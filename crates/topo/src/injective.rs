@@ -9525,46 +9525,49 @@ impl ChartCurve {
     }
 
     /// The row's box over `t` on both axes, before any frame: the hull
-    /// of each lap's box, moved by that lap's shift ([`Self::reduced`]).
-    /// `None` past its span where it is not read there.
+    /// of each lap's box, moved by that lap's shift ([`Self::laps`]).
+    /// `None` past its span where it is not read there, or where a box's
+    /// ends do not certify ([`bounds`]).
     fn raw(&self, t: Interval) -> Option<[Interval; 2]> {
-        self.laps(t, true, |row_t| {
-            Some(self.row.chart_box(at(row_t.lo()), at(row_t.hi())))
+        self.laps(t, |row_t, shift| {
+            let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
+            let [u, v] = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
+            Some([u + shift[0], v + shift[1]])
         })
     }
 
     /// **The hull over the laps `t` covers** ([`Self::reduced`]) of the box
-    /// `read` gives on each lap's part of the row, moved by the lap's shift
-    /// where `shifted` (a point's, not a derivative's); `None` where a lap
-    /// reads none, or a box's ends do not certify ([`bounds`]).
+    /// `lap` reads on each lap's part of the row, handed that lap's shift:
+    /// a point's box moves by it ([`Self::raw`]), a derivative's does not
+    /// ([`Self::derivative`]). `None` where a lap reads none.
     fn laps(
         &self,
         t: Interval,
-        shifted: bool,
-        read: impl Fn(Interval) -> Option<geom_brep::ChartWindow<Interval>>,
+        lap: impl Fn(Interval, [Interval; 2]) -> Option<[Interval; 2]>,
     ) -> Option<[Interval; 2]> {
         let mut acc: Option<[Interval; 2]> = None;
         for (row_t, shift) in self.reduced(t)? {
-            let w = read(row_t)?;
-            let mut lap = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
-            if shifted {
-                lap = [lap[0] + shift[0], lap[1] + shift[1]];
-            }
-            acc = Some(acc.map_or(lap, |h| [hull(h[0], lap[0]), hull(h[1], lap[1])]));
+            let b = lap(row_t, shift)?;
+            acc = Some(acc.map_or(b, |h| [hull(h[0], b[0]), hull(h[1], b[1])]));
         }
         acc
     }
 
     /// A derivative's box over the laps `t` covers on `axis`, in the
-    /// frame's linear part ([`Self::laps`], unshifted); the whole line where
-    /// a lap reads none.
+    /// frame's linear part ([`Self::laps`], not moved by a lap's shift); the
+    /// whole line where a lap reads none, or a box's ends do not certify
+    /// ([`bounds`]).
     fn derivative(
         &self,
         axis: Axis,
         t: Interval,
         read: impl Fn(Interval) -> Option<geom_brep::ChartWindow<Interval>>,
     ) -> Interval {
-        match (self.laps(t, false, read), self.frame) {
+        let unshifted = |row_t, _| {
+            let w = read(row_t)?;
+            Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
+        };
+        match (self.laps(t, unshifted), self.frame) {
             (Some(r), None) => r[axis.index()],
             (Some(r), Some(f)) => f.linear(r)[axis.index()],
             (None, _) => whole_line(),
@@ -10543,19 +10546,23 @@ fn straight_angle(advance: Interval, onward: Sign) -> bool {
 /// **The curve read through a corner, at the vertex and over the columns**:
 /// its chart tangent at the vertex's own parameter and its second
 /// derivative over the columns' parameters, each `(column axis, other)`,
-/// for [`leaving`] and [`leaves_curve`]'s reading at order two.
+/// for [`leaving`] and [`leaves_curve`]'s reading at order two; and the
+/// columns themselves, over which the second derivative holds.
 #[derive(Clone, Copy, Debug)]
 struct Jet {
     at_vertex: (Interval, Interval),
     second: (Interval, Interval),
+    columns: (f64, f64),
 }
 
 impl Jet {
-    fn of(chart: &ChartCurve, column: Axis, t_v: f64, ts: Interval) -> Self {
+    /// `ts` the parameters over which the curve spans `columns`.
+    fn of(chart: &ChartCurve, column: Axis, t_v: f64, ts: Interval, columns: (f64, f64)) -> Self {
         let other = column.other();
         Self {
             at_vertex: (chart.rate(column, at(t_v)), chart.rate(other, at(t_v))),
             second: (chart.second_rate(column, ts), chart.second_rate(other, ts)),
+            columns,
         }
     }
 }
@@ -10563,36 +10570,45 @@ impl Jet {
 /// **The read curve's graph over its column axis, to second order**, as
 /// [`leaving`] and [`leaves_curve`] read an other edge's height over it,
 /// `η = h_b − g(h_a)` (`a` the column axis): `slope` encloses `g′` over
-/// the columns (`τ_b/τ_a`, `τ` the curve's chart tangent over `ts`), `at`
-/// encloses `g′` at the other edge's end, and `second` encloses `g″`
+/// the columns (`τ_b/τ_a`, `τ` the curve's chart tangent over `ts`),
+/// `slope_at_end` encloses `g′` at the other edge's end, and `second` encloses `g″`
 /// (`(τ_a·κ_b − τ_b·κ_a)/τ_a³`, `κ` its second derivative over `ts`);
 /// `orient` turns η onto the face's side (the face's side times the sign
 /// of `τ_a`, decided at [`SELF_INTERSECTION_COLUMN`] over the columns and
 /// at the vertex alike).
 ///
-/// `at` is a true enclosure of `g′` where the other edge ends: the curve's
-/// slope at its own vertex parameter, `τ_b/τ_a` there, plus `g″` over the
-/// columns times `gap`, the column distance from the curve's point at the
-/// vertex to the other edge's end, which [`on_vertex`] holds within the
-/// band (the mean value theorem, both points in the columns).
+/// `slope_at_end` is a true enclosure of `g′` where the other edge ends:
+/// the curve's slope at its own vertex parameter, `τ_b/τ_a` there, plus
+/// `g″` over the columns times the gap, the column distance from the
+/// curve's point at the vertex to the other edge's end, which
+/// [`on_vertex`] holds within the band. That is the mean value theorem,
+/// whose premise is that both points lie in the columns `g″` is enclosed
+/// over: [`OverGraph::of`] checks it, and reads nothing where it fails
+/// (a cell holding the vertex at its column's edge, the end past it).
 struct OverGraph {
     slope: Interval,
-    at: Interval,
+    slope_at_end: Interval,
     second: Interval,
     orient: Interval,
 }
 
 impl OverGraph {
     /// The graph from the curve's tangent over the columns `tau` and its
-    /// [`Jet`], oriented by the face's `side`, its slope read `gap` along
-    /// the columns from the vertex; `None` where `τ_a` is not one sign over
-    /// the columns and at the vertex alike.
+    /// [`Jet`], oriented by the face's `side`, its slope carried from the
+    /// curve's point at the vertex to the other edge's end, at the column
+    /// coordinates `(vertex, end)`; `None` where either is not in the
+    /// jet's columns, or `τ_a` is not one sign over the columns and at the
+    /// vertex alike.
     fn of(
         (tau_a, tau_b): (Interval, Interval),
         jet: Jet,
         side: f64,
-        gap: Interval,
+        (vertex, end): (Interval, Interval),
     ) -> Option<Self> {
+        if !within(hull(vertex, end), jet.columns) {
+            return None;
+        }
+        let gap = end - vertex;
         let sign = column_advance(tau_a)?;
         if column_advance(jet.at_vertex.0) != Some(sign) {
             return None;
@@ -10602,7 +10618,7 @@ impl OverGraph {
         let sign = if sign == Sign::Positive { 1.0 } else { -1.0 };
         Some(Self {
             slope: tau_b / tau_a,
-            at: jet.at_vertex.1 / jet.at_vertex.0 + second * gap,
+            slope_at_end: jet.at_vertex.1 / jet.at_vertex.0 + second * gap,
             second,
             orient: at(side * sign),
         })
@@ -10611,7 +10627,7 @@ impl OverGraph {
     /// η′ at the other edge's end, oriented: `h_b′ − g′·h_a′`, its rate
     /// `(h_a′, h_b′)` there.
     fn rate(&self, (ha, hb): (Interval, Interval)) -> Interval {
-        (hb - self.at * ha) * self.orient
+        (hb - self.slope_at_end * ha) * self.orient
     }
 
     /// η″ over a piece, oriented: `h_b″ − g′·h_a″ − g″·h_a′²`, its rate
@@ -11909,31 +11925,34 @@ fn leaving(
     let (da, db) = (a.of((d[0], d[1])), b.of((d[0], d[1])));
     let side = if rising == above { 1.0 } else { -1.0 };
     let rate = (db * tau_a - da * tau_b) * at(side);
+    // At order two, at a straight angle, where the edge is not shared too
+    // ([`OnShared::Both`]): η over the graph along the edge from the
+    // vertex, `h′ = d` and `h″ = 0` ([`OverGraph`]). η is a distance along
+    // `b`; the larger of the two speeds over `R` bounds `b`'s, as the first
+    // order's step reads them ([`rect_jet`]).
+    let at_order_two = || {
+        let Some((jet, onward)) = order_two else {
+            return false;
+        };
+        if th.corner.on == OnShared::Both || !straight_angle(da, onward) {
+            return false;
+        }
+        let columns = (a.of((vertex[0], vertex[1])), a.of((near[0], near[1])));
+        let Some(g) = OverGraph::of((tau_a, tau_b), jet, side, columns) else {
+            return false;
+        };
+        let zero = at(0.0);
+        bends_onto_face(
+            g.rate((da, db)),
+            || g.bend(da, (zero, zero)),
+            speed[0].max(speed[1]),
+            band,
+        )
+    };
     let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
         Some(Sign::Positive) => Leaves::Face,
         Some(Sign::Negative) => Leaves::Reflex,
-        // At order two, at a straight angle, where the edge is not shared
-        // too ([`OnShared::Both`]): η over the graph along the edge from
-        // the vertex, `h′ = d` and `h″ = 0` ([`OverGraph`]). η is a
-        // distance along `b`; the larger of the two speeds over `R` bounds
-        // `b`'s, as the first order's step reads them ([`rect_jet`]).
-        _ if th.corner.on != OnShared::Both
-            && order_two.is_some_and(|(jet, onward)| {
-                let gap = a.of((near[0], near[1])) - a.of((vertex[0], vertex[1]));
-                OverGraph::of((tau_a, tau_b), jet, side, gap).is_some_and(|g| {
-                    let zero = at(0.0);
-                    straight_angle(da, onward)
-                        && bends_onto_face(
-                            g.rate((da, db)),
-                            || g.bend(da, (zero, zero)),
-                            speed[0].max(speed[1]),
-                            band,
-                        )
-                })
-            }) =>
-        {
-            Leaves::Face
-        }
+        _ if at_order_two() => Leaves::Face,
         _ => Leaves::Undecided,
     };
     Some(Leaving {
@@ -12096,15 +12115,18 @@ fn leaves_curve(
     // too ([`OnShared::Both`]: the curve alone parts no partner across
     // it). η is a distance along `b`; the larger of the two speeds over
     // `R` bounds `b`'s, as the first order's step reads them
-    // ([`rect_jet`]).
+    // ([`rect_jet`]). That lever is an upper bound wherever this is read;
+    // in fact only a plane's chart, of speed one, reaches it: on a chart
+    // with a periodic axis [`reading_in`]'s lean guard gives a straight
+    // angle no curve reading, and on a cylinder's `OnShared::Alone` path
+    // [`graph_read`] reads the run ([`curve_onward`]) instead.
     let graph = (th.corner.on != OnShared::Both)
         .then(|| {
-            let gap =
-                a.of((shifted(start, k)[0], shifted(start, k)[1])) - a.of((vertex[0], vertex[1]));
-            OverGraph::of((tau_a, tau_b), jet, side, gap)
+            let [su, sv] = shifted(start, k);
+            let columns = (a.of((vertex[0], vertex[1])), a.of((su, sv)));
+            OverGraph::of((tau_a, tau_b), jet, side, columns)
         })
         .flatten();
-    let straight = straight_angle(h.rate(a, t_v) * away, onward);
     let metres_per_unit = speed[0].max(speed[1]);
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
@@ -12119,7 +12141,12 @@ fn leaves_curve(
                     SELF_INTERSECTION_CORNER_DEPARTS,
                 )
             }
-            (AtOrder::Two, Some(g)) if straight && on == Some(onward) => {
+            // One straight-angle test, over the piece: its advance decided
+            // `onward` along the columns. The piece holds the vertex, so
+            // this holds at the vertex too (a horn leaves back along the
+            // curve's own ray there), and over the whole piece (a cusp
+            // turns back inside it).
+            (AtOrder::Two, Some(g)) if straight_angle(ha * away, onward) => {
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
                 let bend = || g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
                 bends_onto_face(rate, bend, metres_per_unit, band).then_some(Sign::Positive)
@@ -12434,9 +12461,7 @@ fn present_line_corner<'a>(
     // none at a lens, whose line runs from the vertex both ways.
     let line_away = match enclosure_sign_as(vm_far - vm, SELF_INTERSECTION_CORNER_STRAIGHT) {
         _ if c.lens => None,
-        Some(Sign::Positive) => Some(1.0),
-        Some(Sign::Negative) => Some(-1.0),
-        _ => None,
+        way => way,
     };
     let (lo, hi) = held.of(cell);
     let across = if sigma > 0.0 {
@@ -12550,7 +12575,7 @@ fn present_line_corner<'a>(
             &walked,
             &f.path,
             (held, sigma),
-            line_away.map(|w| -w),
+            line_away.map(Sign::flip),
             point(vm_far),
             band,
         )?;
@@ -12731,7 +12756,11 @@ fn present_plane_corner<'a>(
         (span.0.lo(), span.1.hi()),
         End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
         (Axis::V, 1.0),
-        Some(1.0 - 2.0 * vx),
+        Some(if vertex_first {
+            Sign::Positive
+        } else {
+            Sign::Negative
+        }),
         [at(vx), at(0.0)],
         band,
     )?;
@@ -12741,7 +12770,11 @@ fn present_plane_corner<'a>(
             &reach,
             &path,
             (Axis::V, 1.0),
-            Some(2.0 * vx - 1.0),
+            Some(if vertex_first {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            }),
             [at(1.0 - vx), at(0.0)],
             band,
         )?;
@@ -13812,7 +13845,7 @@ impl FarCorner {
         reach: &Presented<'_>,
         path: &ChartCurve,
         side: (Axis, f64),
-        line_away: Option<f64>,
+        line_away: Option<Sign>,
         vertex: [Interval; 2],
         band: Band,
     ) -> Result<(), Unpresented> {
@@ -13991,7 +14024,7 @@ fn walls_read(
 ///
 /// **At a straight angle** the height's rate holds zero at the vertex and
 /// the piece there is not signed at first order. Where `line_away` gives
-/// the line's own way from the vertex along its free axis (`±1`; `None`
+/// the line's own way from the vertex along its free axis (a [`Sign`]; `None`
 /// asks no second order) and `h` leaves the other way, along the line's
 /// continuation ([`straight_angle`]), that piece is read one order up
 /// ([`bends_onto_face`]): the height's bend over it decided onto the face's
@@ -14012,7 +14045,7 @@ fn leaves_line(
     (t0, t1): (f64, f64),
     end: End,
     (held, sigma): (Axis, f64),
-    line_away: Option<f64>,
+    line_away: Option<Sign>,
     vertex: [Interval; 2],
     band: Band,
 ) -> Result<(), Unpresented> {
@@ -14042,13 +14075,8 @@ fn leaves_line(
     // is a distance along the held axis alone, so that axis's speed over
     // the reach carries it into metres.
     let rate = h.rate(held, at(t_v)) * up;
-    let straight = line_away.is_some_and(|w| {
-        let onward = if w > 0.0 {
-            Sign::Negative
-        } else {
-            Sign::Positive
-        };
-        straight_angle(h.rate(held.other(), at(t_v)) * at(end.away()), onward)
+    let straight = line_away.is_some_and(|way| {
+        straight_angle(h.rate(held.other(), at(t_v)) * at(end.away()), way.flip())
     });
     let read = |t: Interval, order| match order {
         AtOrder::First => enclosure_sign_as(h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS),
@@ -14845,7 +14873,7 @@ fn graph_read(
             Axis::V => [held, ends.along(th.t)],
         };
         let tau = (p.chart.rate(column, ts), p.chart.rate(other, ts));
-        let jet = Jet::of(p.chart, column, th.t, ts);
+        let jet = Jet::of(p.chart, column, th.t, ts, (a0, a1));
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
         if th.corner.lens {
@@ -35966,7 +35994,11 @@ mod presentation_rows {
             span,
             end,
             (Axis::V, 1.0),
-            Some(line_away),
+            Some(if line_away > 0.0 {
+                Sign::Positive
+            } else {
+                Sign::Negative
+            }),
             [iv0(0.0); 2],
             band(),
         )
@@ -36215,7 +36247,7 @@ mod presentation_rows {
             (0.0, 4.0),
             End::Start,
             (Axis::U, 1.0),
-            Some(-1.0),
+            Some(Sign::Negative),
             [iv0(0.0); 2],
             band(),
         )
@@ -36250,28 +36282,33 @@ mod presentation_rows {
         }
     }
 
+    /// The curve's sin coefficient `[−d, d]` that puts its slope at the
+    /// vertex at `[−d, d]` and its chart depth `d²/(2A)`, `A` = 0.1, at `m`
+    /// of the band's zeros.
+    fn slope_for_depth(m: f64) -> Interval {
+        let d = (2.0 * 0.1 * m * band().zero()).sqrt();
+        Interval::from_bounds(-d, d)
+    }
+
     /// **A rim leaving a shared curve at a straight angle**, on a
     /// [`cylinder_of`] radius `radius`: the curve `u = t`,
-    /// `v = A(1 − cos t) + b·sin t` (edge 10, shared) reaches the vertex
-    /// `(0, 0)` from `t = −1.5`, `b` the enclosure `[−d, d]`, so the
-    /// graph's slope at the vertex is `[−d, d]` and holds zero; the rim
-    /// `v = 0` (edge 11) leaves the vertex toward `+u` under the curve's
-    /// continuation, the face below both. `d` puts the chart depth
-    /// `d²/(2A)` at `m` of the band's zeros. Whether the cell about the
-    /// vertex is read by the curve alone ([`leaving`] at order two) or, the
-    /// rim not read as leaving, as one run with it. The rim's end at the
-    /// vertex stands `gap` of the band's zeros along `u` off it.
-    fn rim_off_the_curve(radius: f64, m: f64, gap: f64) -> &'static str {
+    /// `v = A(1 − cos t) + b·sin t` (edge 10, shared, `A` = 0.1) reaches the
+    /// vertex `(0, 0)` from `t = −1.5`, its slope there `b`; the rim `v = 0`
+    /// (edge 11) leaves toward `+u` under the curve's continuation, the face
+    /// below both, its end at the vertex `gap` of the band's zeros along `u`
+    /// off it. Whether the cell `u × (−0.05, 0.05)` is read by the curve
+    /// alone ([`leaving`] at order two) or, the rim not read as leaving, as
+    /// one run with it.
+    fn rim_off_the_curve(radius: f64, b: Interval, gap: f64, u: (f64, f64)) -> &'static str {
         let s = cylinder_of(radius);
         let a = 0.1;
-        let d = (2.0 * a * m * band().zero()).sqrt();
         let mut curve = harmonic_rim(
             10,
             [2, 1],
             Harmonic {
                 p0: [iv0(0.0), iv0(a)],
                 pa: [iv0(0.0), iv0(-a)],
-                pb: [iv0(0.0), Interval::from_bounds(-d, d)],
+                pb: [iv0(0.0), b],
                 pl: [iv0(1.0), iv0(0.0)],
             },
             (-1.5, 0.0),
@@ -36325,7 +36362,7 @@ mod presentation_rows {
             surface: &s,
             whole: false,
             boundary: &b,
-            u: (-0.05, 0.05),
+            u,
             v: (-0.05, 0.05),
             local: &local,
             ball: Ball::holding(origin(), origin()),
@@ -36361,7 +36398,7 @@ mod presentation_rows {
             (1.0, 2.0, "run"),
         ] {
             assert_eq!(
-                rim_off_the_curve(radius, m, 0.0),
+                rim_off_the_curve(radius, slope_for_depth(m), 0.0, (-0.05, 0.05)),
                 want,
                 "radius {radius}, a chart depth of {m} of the band's zero"
             );
@@ -36380,11 +36417,53 @@ mod presentation_rows {
     /// is then read alone off the vertex too).
     #[test]
     fn the_rate_at_the_vertex_is_read_at_the_other_edges_end() {
-        assert_eq!(rim_off_the_curve(1.0, 0.0, 0.0), "alone", "from the vertex");
+        let cell = (-0.05, 0.05);
         assert_eq!(
-            rim_off_the_curve(1.0, 0.0, 0.5),
+            rim_off_the_curve(1.0, iv0(0.0), 0.0, cell),
+            "alone",
+            "from the vertex"
+        );
+        assert_eq!(
+            rim_off_the_curve(1.0, iv0(0.0), 0.5, cell),
             "run",
             "half a zero off it"
+        );
+    }
+
+    /// **The gap term carries the slope to the rim's end with its sign**
+    /// ([`OverGraph`]): the curve of [`rim_off_the_curve`] with its slope at
+    /// its own vertex parameter `−A·tan(gap)`, which excludes zero, so the
+    /// slope is zero at the rim's end, half the band's zero along `u`. With
+    /// the slope carried there by `+g″·gap` the rim's rate there holds zero
+    /// and the corner is read alone. Red if the term is dropped or its sign
+    /// flipped (the rate then excludes zero and the cell is one run).
+    #[test]
+    fn the_gap_term_carries_the_slope_to_the_rims_end_with_its_sign() {
+        let gap = 0.5 * band().zero();
+        let b = iv0(-0.1 * gap.tan());
+        assert_eq!(rim_off_the_curve(1.0, b, 0.5, (-0.05, 0.05)), "alone");
+    }
+
+    /// **The gap term is read only where the rim's end lies in the columns
+    /// `g″` is enclosed over** ([`OverGraph::of`], the mean value theorem's
+    /// premise): the fixture of
+    /// [`the_gap_term_carries_the_slope_to_the_rims_end_with_its_sign`], in
+    /// a cell whose columns end at the vertex, the rim's end half the band's
+    /// zero past them. It is not read at order two there; in the cell about
+    /// the vertex it is. Red if the premise is not checked.
+    #[test]
+    fn the_gap_term_is_read_only_with_the_rims_end_in_the_columns() {
+        let gap = 0.5 * band().zero();
+        let b = iv0(-0.1 * gap.tan());
+        assert_eq!(
+            rim_off_the_curve(1.0, b, 0.5, (-0.05, 0.05)),
+            "alone",
+            "about the vertex"
+        );
+        assert_ne!(
+            rim_off_the_curve(1.0, b, 0.5, (-0.05, 0.0)),
+            "alone",
+            "ending at the vertex"
         );
     }
 
