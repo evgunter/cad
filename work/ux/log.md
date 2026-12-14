@@ -2428,3 +2428,43 @@ The naming of landed cuts (`LoftWall`, and a role for a landed cut) is
 the largest build cost, and is for EMIT to rule on before the build.
 The rounds' material is on `ux/fork-9154-rounds`, a scratch branch
 never merged.
+## 2026-12-14 — 9164 merged
+
+PR 9164 (ux/draw-on-datum) merges at 95759eef43. Review record:
+- FULL on Opus;
+- deltas 1 and 2;
+- my read of round 3, approved;
+- then two merges of main (9151, 9161), whose conflicts were resolved
+  onto main's inspector.
+
+It closes:
+- `a-profile-cannot-be-re-seated-on-a-datum` (P0);
+- `new-plane-ignores-the-picked-face` (P2).
+
+The racy range-stop row from 9161 had two causes, both fixed here as
+test-only changes:
+- **The search ran on a thread.** `Driven` assembles through the real
+  startup, so its ranger is `ThreadRanger`. Class: a `Driven` row that
+  asserts a seam's mid-run state races a worker thread unless it
+  installs an inline or held seam. Rows that read only the settled
+  state through `quiet()` are unaffected. The row now holds the
+  search with a test-only `HeldRanger` (InlineRanger, answering
+  nothing until stop).
+- **The hold moves rows on a scrolling pane.** With the search held,
+  every inspector row moved down 36 (the proving block's two lines)
+  as the pointer arrived on `stop`. This happens only when the pane is
+  taller than its window. It is filed as
+  `the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`.
+  I set it to P1: it breaks the track's own invariant on the common
+  case, a real inspector taller than its window. It is dispatched to
+  `ux/hold-on-scroll`.
+
+The gate's remaining reds are inherited:
+- the three sweep 1e-12 rows
+  (`work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md`);
+- demos `eps_regression::certified_cells_run_green_at_default_eps`
+  (`work/green/main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps.md`).
+
+Tier for `ux/hold-on-scroll` (lane session_013mPGJ3HJPPpYrqmodjduZ2):
+a single FULL review on Opus. The hold's arithmetic is subtle but
+local, and the row it adds is the falsifier.

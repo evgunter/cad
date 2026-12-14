@@ -67,3 +67,14 @@ Re-measured on main `ff5ac60ca9` with this row's instrument, locally. The inflec
 Eight of the 20 Plane/Cylinder `Crosses` at `6v1` are the asks that `work/embedsmooth/at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth.md` named, which refused `SecondOrder` at the `End` ruling's vertex `25v1` on 12-10. Since PR 8900 the end vertex is read apart: the two-face asks `5v3`/`6v1` and `1v3`/`6v1` read `Embedded`. That row is closed.
 
 So these eight now end only on this row's ground: `6v1` against `14v5`, `12v3` or `10v5`, d = 2.276e-10.
+
+## A third body: `join2_r1` (2026-12-13, EMBEDCORNER lane corner-unshared)
+
+`sweep` `join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound` reads `Crosses` at d = 1.16e-13 on `9v1/10v1` (Plane/Cylinder). That is two asks, on a body the test builds SOUND.
+
+- **Where.** EMBED's `embed/corner-order-up` (`42d8d1c18d`) and PR 9076's head stacked on it, alike. Measured locally with EMBEDWALK's gate log cherry-picked on (MEASUREMENT ONLY, default ε); the PR's review re-ran it and got the same.
+- **What the walk logs at the violation.** On `embedcorner/corner-unshared-probe`, a probe note at `Bound::pair`'s violation (`probe_here` → `offer` below):
+  - the pair is at depth 78, past the floor of 40, not fresh;
+  - its reading below is `Indeterminate` on the predicate `self_intersection_gap`, the margin's enclosure `[0, 4.78e-6]`.
+- **The mechanism.** This is the mechanism traced above: a touching pair split past depth 40 and read on the distance path, where a margin starting at 0 lets the verifier confirm a point. The inflection ruling's 20 Plane/Cylinder asks at `6v1` log the same at depths 62–64 (`self_intersection_gap`, margins `[0, 1.6e-5]` to `[0, 2.5e-5]`).
+- **Not traced:** which cells, and that `Near` was empty at that pair. Re-run it with the three tests once the blocker lands.
