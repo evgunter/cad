@@ -2,11 +2,14 @@
 id: patch-bound-offset-fit-recentring-origins
 kind: issue
 title: patch_bound and offset_fit recentre the same homogeneous nets against different origins — unifying the two centres needs a measurement
-status: open
+status: closed
 opened: 2026-09-01
 refs: [1403, 1006]
 priority: P1
 cost: M
+closed: 2026-12-14
+pr: 9253
+branch: encl/recentring-frame
 ---
 
 ## From GitHub issue 1532
@@ -330,3 +333,15 @@ Probe and prototype: `~/.local/share/cad-work/encl-recentre/`, off-repo. The pro
 **The docs say what is true.** `patch_bound::comp_nets`, `offset_fit::channel` and `offset_fit::recentre_origin` no longer describe a seam between the two centres. Each states the rule above. The generic sites' docs say that their frame is the first point at `T`, and why.
 
 **Not measured:** large or high-degree multi-span rational bases, patches far from unit size, and translates along a single axis or past 1e6. A long multi-span base is the case that could bring back a per-cell centre in `offset_fit`. Wide interval control points reaching the generic first-point door have not been checked.
+
+## Closed
+
+2026-12-14. PR 9253 carries out the design above.
+- **`polynomial_area_pieces` reads no frame.** It builds the grid from `points` directly.
+- **`CellBlock::Points(PointBlock)` has private fields** and two doors:
+  - `CellBlock::points`: the first point at `T`, with `P₀ − P₀` an exact zero. Used by `stretch_pieces`; `HomogeneousSpan::of` reads its first point the same way.
+  - `CellBlock::<Interval>::points_about`: an exact `f64` point, lifted with `Interval::from_f64` and marked `concrete`. Used by `patch_bound::rational_cells`, `props/quad/cells.rs`, `ssi/enclose.rs` and `geom`'s `quotient_pieces`.
+- **`offset_fit::recentre_origin`** has no fallback from non-finite to `0.0`.
+- **The docs** on `comp_nets`, `channel` and `recentre_origin` state the rule.
+- **Pins.** The micron row, its far-translate ladder and the rational floors are bit-identical. On `bowed()` the integral floor rises at every station: +4.4e-7 relative on rung 0 at 1e6 and +9.3e-6 on rung 1. `hull_sup` falls (−1.8e-7 relative at 1e6). No committed pin had to move. The numbers are in the PR body.
+- **Residue:** `first-point-frame-on-wide-interval-points-is-unmeasured` (encl).
