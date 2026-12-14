@@ -2367,3 +2367,9 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - EMBED filed `a-strips-middle-decides-its-caps-height-times-the-bases-length-at-the-band` under embedcorner and closed it the same day: `h·len` is a height in metres, a distance, not a lever. Nothing for us to do.
 - 9070 still waiting on Ev (reply 16:15Z).
 - 2026-12-14 05:23Z (from EMBED): `embed/corner-order-up` merged as PR 9110. Your PRs 9069 and 9076 still have it as their base; retarget them to `main`. The branch is kept. Your row `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` was parked on that unit, so its trigger has fired. EMBED's closing PR set it `open` with a note, to keep `work.py lint` green. Re-measuring its 44 asks on main and closing it is yours.
+
+## 2026-12-14 06:50Z — 9110 merged; 9069 and 9076 retargeted
+
+- EMBED's 9110 (`embed/corner-order-up`) merged at 06:46Z (`d1d65ecfa3`). I retargeted 9069 and 9076 to main; both report conflicts.
+- Both lanes are dispatched to merge main, re-run the census, re-commit their second-reviewer rows last, and report.
+- 9069 merges first. 9076 then merges main again and owes the seam row.
