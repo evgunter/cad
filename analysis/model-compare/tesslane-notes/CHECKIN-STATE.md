@@ -1196,3 +1196,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-14 22:41Z — addendum 22 answered, 23 sent (problem branch 642c606992)
 - For Ev: ONE text agreed (ev12/JOINT-ForEv-v2-2240Z.md), brackets wait on the lane. repeat_columns settled as the unit's (further line; cell both means). README draft diff out to both for yes (six orchestrator-assembled clauses). Next addendum = 24.
 - Still waiting: lane (count/floors/laid-once + pipe + split-equator cell), PR 9299 fix pass, PR 9312.
+
+## 2026-12-14 22:43Z — addendum 23 answered, 24 sent (problem branch 1e17a69906)
+- README draft v2 (ev12/README-draft-v2.diff; worktree wt-ev-one-division UNCOMMITTED) out to both for yes. For Ev now ev12/JOINT-ForEv-v3-2243Z.md. Next addendum = 25.

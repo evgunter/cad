@@ -1,0 +1,92 @@
+diff --git a/crates/mesh/README.md b/crates/mesh/README.md
+index d68a3189f0..ab1d2902fd 100644
+--- a/crates/mesh/README.md
++++ b/crates/mesh/README.md
+@@ -127,7 +127,10 @@ more than the work of running it.
+   with would meet one by construction if it were a round fraction of a
+   turn, because a quarter, a half and a whole turn are the windows
+   bodies have. So such a constant sits off the round fractions
+-  (`MAX_ANGULAR_TURNS`, below).
++  (`MAX_ANGULAR_TURNS`, below). A rim that a run divides, and each
++  lattice of that run across the axis it divides, is counted once, as
++  the turn over the run's finest step (the rim-chord rule below), and
++  not edge by edge or face by face.
+ - **Derived numbers are written as derived.** A constant that follows
+   from a lane's theorem is computed from it, never typed in by hand.
+   For example, the NURBS lane's `MAX_RESIDUAL_SQ` is its sliver theorem
+@@ -145,7 +148,36 @@ more than the work of running it.
+   crease joints, whose carrier share is `n/m` of the edge's `n`
+   (`schedule.rs`), so a boundary is chorded finely only where its
+   image is fast. The image is the face's stored row, whose speed is
+-  `geom_brep::Pcurve::speed_bound`.
++  `geom_brep::Pcurve::speed_bound`. A rim that a run divides (next)
++  is chorded by that division, at a step no coarser than this
++  schedule's, and not by this schedule.
++  A rim of a face is an edge of its boundary, of nonzero length, whose
++  curve on the face's chart holds one coordinate fixed while the other
++  runs along an axis of the chart; a pole or an apex is not one. The
++  rims a face's lattice reads along one of its chart's axes, and that
++  lattice, divide that axis as one: no line of the lattice falls
++  inside a rim chord's span, and no end of a rim stands strictly
++  between two neighbouring lines, where a triangle can be wound
++  against the face. Today's means: the run's rims are divided once, at
++  the finest step anything in its run asks, rims and lattices alike (a
++  run being the lattice faces joined through shared rims), and every
++  face of the run reads that one division in its own chart; each rim
++  takes the division's points inside its arc, together with its own
++  ends; @@END-LINE-CLAUSE@@; a rim that a floor holds to more chords
++  than the division gives it (a loop is chorded to at least three
++  points, and two edges between the same two vertices to two chords
++  each) takes them on its own arc, and they are lines as its ends are;
++  points the fold read (the read of `[mesh.winding]`) cannot tell
++  apart are laid once, a rim's own end serving on that rim; and the
++  lattice's lines across that axis are those points and those ends.
++  Nothing in the division depends on the order faces or rims are
++  visited. A run whose faces cannot read one division alike (two
++  routes to a face give offsets the fold read can tell apart) is not
++  divided: its faces keep their lattices' own columns and its rims
++  their own chords. The lens cut (next) is applied after the division:
++  a point it adds splits a chord and puts no lattice line inside
++  either piece. A face with no such rim keeps its lattice's own
++  columns.
+   On a plane, cylinder or cone face no boundary point stands in the
+   lens of a chord of the same face, between the chord and its arc.
+   Where one does (read in space: the triangle of the chord and the
+@@ -168,7 +200,8 @@ more than the work of running it.
+   chords and the cuts of a round are applied together, so no order of
+   edges is read.
+ - **The lattice keeps clear of the boundary.** The relation between a
+-  face's boundary and its lattice runs both ways. A boundary chord
++  face's boundary and its lattice runs both ways (and along an axis
++  its rims run along, the two divide it as one, above). A boundary chord
+   spans at most one lattice step (the rim-chord rule above). A lattice
+   node is laid only where the box `BOUNDARY_CLEARANCE` of its own step
+   each way, per chart axis, meets no side or point of the trim polygon
+@@ -178,16 +211,6 @@ more than the work of running it.
+   point already there serves. A triangle that joins the boundary to a
+   node then reaches `1 + BOUNDARY_CLEARANCE` steps, and the bound for a
+   boundary run is a function of that reach.
+-  A lattice node that a triangle wound against its face joins to two
+-  boundary points is taken out for good, and the face is triangulated
+-  again; no point is added for such a fold. The two boundary points
+-  are fixed by the chords both faces share, and a point the fold's
+-  cure or the δ correction added comes back when it is taken out, so
+-  the lattice node is the one corner the lane can give up. The surface
+-  between a chord and its arc, the chord's lens, is inside the chart's
+-  polygon and outside the mesh's, so a triangle from the chord to a
+-  node there is the plainest such fold. Every other fold, one of
+-  boundary points alone included, keeps the cure at its centre.
+ 
+ ## Where a body touches itself
+ 
+@@ -236,7 +259,9 @@ defined:
+   row answers it as the width on an angle's axis
+   (`AnalyticRow::width`): the lattice counts its columns and rows over
+   it (`AnalyticRow::axis_count`), a chord schedule's pieces take their
+-  width from it, and a cone's rows are laid from it. A step function
++  width from it, and a cone's rows are laid from it. A run's division
++  is capped by the same width, once for all the rims and lattices it
++  divides. A step function
+   returns its theorem's step and nothing else.
+   `MAX_COUNT` caps allocation.
+ - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a
