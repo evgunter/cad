@@ -248,6 +248,24 @@ pub(crate) fn divide(
             // A division point at an end vertex is that vertex.
             let mut drop = false;
             let all = std::env::var_os("LANE_DIV_EPS_ALL").is_some();
+            let mode = std::env::var("LANE_DIV_END").unwrap_or_else(|_| "eps".into());
+            if mode == "res" || mode == "all" {
+                let curve = crate::boundary::edge_curve(body, r.ek)?;
+                let p = curve.carrier().eval((u - phase) / w);
+                for e in 0..2 {
+                    let ev = positions[[ids[0], ids[ids.len() - 1]][e] as usize];
+                    let dist = (p - ev).norm();
+                    let allow = crate::cert::rounding_allowance(crate::cert::coordinate_scale([p, ev, ev]));
+                    let eu = [ua, ub][e];
+                    let du = ((u - eu + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0).abs();
+                    if du == 0.0 { drop = true; }
+                    else if mode == "res" && dist <= allow { drop = true; eps_cmp += 1; eps_dropped += 1; log(&format!("ERES\t{:?}\t{:?}\tdist={dist:e}\tallow={allow:e}\tdu={du:e}", r.fk, r.ek)); }
+                    if du < step / 16.0 && du > 0.0 { log(&format!("ENDNEAR\t{:?}\t{:?}\tdu_steps={:e}\tdist={dist:e}\tallow={allow:e}\tmode={mode}\tdropped={}", r.fk, r.ek, du / step, drop)); }
+                }
+                if drop { continue; }
+                interior.push(u);
+                continue;
+            }
             for e in 0..2 {
                 for (eu, own) in [(end_u[e], false), ([ua, ub][e], true)] {
                     let d = ((u - eu + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0).abs();
@@ -266,6 +284,16 @@ pub(crate) fn divide(
             for m in -2..=2 {
                 let u = u0 + f64::from(m) * TAU;
                 if u > lo && u < hi && u != ua && u != ub && !interior.iter().any(|&x| x == u) {
+                    if std::env::var("LANE_DIV_END").as_deref() == Ok("res") {
+                        let curve = crate::boundary::edge_curve(body, r.ek)?;
+                        let p = curve.carrier().eval((u - phase) / w);
+                        let mut others: Vec<Point3<f64>> = vec![positions[ids[0] as usize], positions[ids[ids.len() - 1] as usize]];
+                        others.extend(interior.iter().map(|&x| curve.carrier().eval((x - phase) / w)));
+                        if let Some(q) = others.iter().find(|q| (p - **q).norm() <= crate::cert::rounding_allowance(crate::cert::coordinate_scale([p, **q, **q]))) {
+                            log(&format!("ERES_END\t{:?}\t{:?}\timported u={u:e}\tdist={:e}", r.fk, r.ek, (p - *q).norm()));
+                            continue;
+                        }
+                    }
                     interior.push(u);
                     extra_laid += 1;
                 }

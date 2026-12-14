@@ -8180,7 +8180,12 @@ mod lane_scratch {
                     crate::lane_probe::set_label(&format!("r{r}_c{c}_d{delta:e}"));
                     let res = match crate::tessellate(&body, delta, Tol::witness()) {
                         Ok(m) => match crate::validate::check_mesh(&m) {
-                            Ok(()) => format!("meshes, check_mesh ok, tris {}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>()),
+                            Ok(()) => {
+                                let mut h: u64 = 0xcbf29ce484222325;
+                                for p in &m.positions { for x in [p.x, p.y, p.z] { h = (h ^ x.to_bits()).wrapping_mul(0x100000001b3); } }
+                                for pt in &m.patches { for t in &pt.triangles { for &i in t { h = (h ^ u64::from(i)).wrapping_mul(0x100000001b3); } } }
+                                format!("meshes, check_mesh ok, tris {} hash {h:016x}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>())
+                            }
                             Err(e) => format!("check_mesh {e:?}"),
                         },
                         Err(e) => format!("{e:?}"),
