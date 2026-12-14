@@ -305,7 +305,7 @@ pub struct Truth {
 #[allow(clippy::panic)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "an oracle of the stored numbers: it reads the stored frame's rotation and, held at its centre, the stored centre (held on its arc, the anchor and phase), never the readings under test"
 )]
 pub fn truth(carrier: &geom::Curve3<f64>, surface: &geom::Surface<f64>) -> Truth {
     let (carrier_frame, (a, b)) = match *carrier {

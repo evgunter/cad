@@ -166,7 +166,7 @@ impl<T: geom_core::Real> Read<T> {
 /// ([`face_read`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a boundary conic's axis line proposed as a depth site: Centre::axis_line's (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn read_under<T: geom_brep::ScalarLanes>(body: &Body<T>, f: FaceKey, cover: Cover<T>) -> Read<T> {
     let face = body.proven_face(f);
@@ -1051,5 +1051,100 @@ mod tests {
                 .all(|d| d.cross(v(1.0, 0.0, 1.0)).norm() < 1e-12),
             "the line of centres, off the axes: {parallel:?}"
         );
+    }
+
+    /// **A far circle's proposed axis clears no gap inside the zero band,
+    /// wherever its cap builds**: a planar cap on a short arc of a circle
+    /// whose centre stands `far` from the arc
+    /// ([`crate::test_support_fixtures::try_arc_cap`]), read by [`face_read`],
+    /// proposes the circle's axis ([`Source::Arc`]); two short segments
+    /// parallel to it beside the arc, `pad + m·ε` apart radially with `m`
+    /// from `−5` to `12` by quarters, are read about that site, for `far`
+    /// from `1e2` up to where the edge certificate refuses the arc (no
+    /// built body holds it past there; at the default ε it refuses before
+    /// the run's rounding reach). The oracle is the radial gap factored as
+    /// `(p₂ − p₁)·(p₁ + p₂ − 2c)/(d₁ + d₂)` about the circle's stored
+    /// centre, right to a few ulps of the gap itself. What it pins is the
+    /// admission rule's promise: no gap whose exact margin is within the
+    /// zero band clears. Red where the pads are dropped, or where the site
+    /// is proposed anywhere but the circle's axis; past the certificate's
+    /// size limit (probe B, without a body) a gap clears with none at
+    /// `ε = 1e-12` from `far = 1e5`.
+    #[test]
+    fn a_far_circles_axis_clears_no_gap_inside_the_zero_band_wherever_its_cap_builds() {
+        let tol = Tol::witness();
+        let (band, eps) = (band(), tol.eps());
+        let pad = 2.0 * sweep_pad_width(band).get();
+        for far in [1e2, 3e2, 1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6, 3e6] {
+            let (mut wrong, mut in_gap, mut cleared) = (0, 0, 0);
+            let mut refused = false;
+            for k in 0..12 {
+                let phi = 0.1 + 0.53 * f64::from(k);
+                let u = v(phi.cos(), phi.sin(), 0.0);
+                let vertex = p(40.0 + 3.7 * f64::from(k), 7.0 - 1.1 * f64::from(k), 3.0);
+                let c = vertex - u * far;
+                let carrier =
+                    geom::Curve3::circle(c, v(0.0, 0.0, 1.0), geom_core::Size::fixture(far), u);
+                let w = 1.0 / far;
+                // The certificate refuses a body on an arc past the kernel's
+                // size limit, which no built body then holds.
+                let Ok((body, cap)) =
+                    crate::test_support_fixtures::try_arc_cap(carrier, (-w, w), Vec3::zero(), tol)
+                else {
+                    refused = true;
+                    break;
+                };
+                let read = face_read(&body, cap, band).expect("a cap is read");
+                let axis = read
+                    .depths
+                    .iter()
+                    .find(|d| matches!(d.source, Source::Arc(..)))
+                    .expect("the arc proposes its circle's axis")
+                    .depth;
+                let ladder = (-20..=48).map(|q| f64::from(q) * 0.25);
+                for m in ladder.chain([50.0]) {
+                    let p1 = vertex + v(0.3, -0.2, 0.0);
+                    let p2 = p1 + u * (pad + m * eps);
+                    let (d1, d2) = ((p1 - c).norm(), (p2 - c).norm());
+                    let sum = v(
+                        (p1.x - c.x) + (p2.x - c.x),
+                        (p1.y - c.y) + (p2.y - c.y),
+                        0.0,
+                    );
+                    let margin = (p2 - p1).dot(sum) / (d1 + d2) - pad;
+                    if margin.abs() < 1e-20 {
+                        continue;
+                    }
+                    let up = v(0.0, 0.0, 1.0);
+                    let s1 = Cover::segment(p1 - up, p1 + up).unwrap();
+                    let s2 = Cover::segment(p2 - up, p2 + up).unwrap();
+                    let (hi, lo) = (s1.range_about(&axis).1, s2.range_about(&axis).0);
+                    if clears(gap(hi, lo, band), band) {
+                        cleared += 1;
+                        if margin <= band.zero() {
+                            wrong += 1;
+                        } else if margin < band.escalate() {
+                            in_gap += 1;
+                        }
+                    }
+                }
+            }
+            assert!(
+                !refused || far > 1e2,
+                "eps {eps:e}: no cap on a circle of radius 100 builds"
+            );
+            assert_eq!(
+                wrong, 0,
+                "eps {eps:e}, far {far:e}: cleared {cleared}, of which {wrong} inside the zero \
+                 band (and {in_gap} past it, inside the band's gap)"
+            );
+            if refused {
+                break;
+            }
+            assert!(
+                cleared > 0,
+                "eps {eps:e}, far {far:e}: a gap of 50ε cleared nowhere"
+            );
+        }
     }
 }

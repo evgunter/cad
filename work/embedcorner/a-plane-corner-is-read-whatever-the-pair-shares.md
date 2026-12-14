@@ -2,10 +2,12 @@
 id: a-plane-corner-is-read-whatever-the-pair-shares
 kind: unit
 title: A plane face's corner reading is chosen by the face and the cell, not by what the pair shares; the shared cells only name the zero (a vertex shared alone, the distance path)
-status: dispatched
+status: closed
+closed: 2026-12-14
 opened: 2026-12-12
 priority: P1
 cost: M
+pr: 9076
 branch: embedcorner/corner-unshared
 ---
 
@@ -40,3 +42,12 @@ Stack it on `embed/corner-order-up`: it edits `corner_of` and `reading_in`, whic
 - `join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound`, which no one has re-measured on main. Re-measure it here, and close or re-title `a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path` by what it shows.
 
 Forms 2 and 3 may still not part once presented. The edge-into-corner question (a tier 3 fact or not) is Ev's, and waits on `embedcorner/crosses-trace`.
+
+## Closed
+
+2026-12-14, by PR 9076 (`0d6a635923`), merged after 9069. A plane
+corner is read whatever the pair shares; what is shared names only the
+zero. The seam with 9069's horn is pinned by
+`injective::lens_reading_rows::a_horn_off_a_shared_line_is_read_from_its_tie_its_zero_named_by_the_share`.
+Census `injective.rs` 366/142; `injective::`, `tied_vertex` and `tier3`
+pass 727/727 at the default ε and at 1e-6.

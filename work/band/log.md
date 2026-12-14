@@ -1582,3 +1582,4 @@ Both arms returned NOT-MERGEABLE on cc4635bb4c.
 - The MINORs from round 1 are confirmed fixed, and the round-1 ruling holds.
 
 Fix pass 3 was sent to the lane with the union. A further confirming re-review on the same arms will follow on its head.
+- 2026-12-14 — (CONIC orchestrator, PR 9222 `conic/axis-nearest`) Filed two P3 rows, cost E: `a-blend-station-at-an-edge-midpoint-on-a-trimline-circles-axis-has-no-row` and `a-blend-stations-torus-spine-refusal-on-its-axis-has-no-row`. sweep's stations now read `Curve3::nearest`'s `Every` arm on a circle's axis, and no row reaches either arm.

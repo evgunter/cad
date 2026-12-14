@@ -398,6 +398,14 @@ fn a_centre_held_conic_in_the_box_keeps_its_small_distances() {
     }
 }
 
+/// The frame at the origin about `z`, its reference `x`: the box rows'
+/// circle's. It is one function, so the centre census reads its mint once;
+/// written in [`in_the_box`], the macro's two expansions would read it
+/// twice and count a test's mint as production.
+fn origin_frame<T: geom_core::Real>(z: Vec3<T>, x: Vec3<T>) -> Frame<T> {
+    Frame::new(Point3::new(T::zero(), T::zero(), T::zero()), z, x)
+}
+
 /// The lower ends of the in-the-box readings at a scalar `T`, a macro
 /// so each scalar is named where it is read: the point
 /// `(c, 0, 0)` from an ellipse of semi-axes `(a, 0.6·a)` about the
@@ -419,10 +427,7 @@ macro_rules! in_the_box {
             x,
         )
         .expect("an ellipse");
-        let circle = Curve3::Circle(geom::Circle::new(
-            Frame::new(point(0.0), z, x),
-            Size::fixture(f(a)),
-        ));
+        let circle = Curve3::Circle(geom::Circle::new(origin_frame(z, x), Size::fixture(f(a))));
         let window = (f(-0.5), f(0.5));
         let (near, _) = piece_distance(&ellipse, window, point(c)).expect("an ellipse");
         let mut out = vec![("ellipse, the point".to_owned(), near.lo())];

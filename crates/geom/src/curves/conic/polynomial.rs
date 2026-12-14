@@ -251,8 +251,12 @@ fn turn_sups<T: Real>(held: Held<T>) -> (T, T) {
     }
 }
 
-/// The truncated product of two jets of order three (Leibniz).
-fn jet_mul<T: Real>(f: [Rounded<T>; 4], g: [Rounded<T>; 4]) -> [Rounded<T>; 4] {
+/// **The truncated product of two jets of order three** (Leibniz):
+/// `[f, f′, f″, f‴]` times `[g, g′, g″, g‴]`, each term carried with its
+/// bound. The one spelling of a jet's product, which
+/// [`ConicPoly::jet_at`] and every reader composing jets at a point read.
+#[must_use]
+pub fn jet_product<T: Real>(f: [Rounded<T>; 4], g: [Rounded<T>; 4]) -> [Rounded<T>; 4] {
     let three = |x: Rounded<T>| x.doubled() + x;
     [
         f[0] * g[0],
@@ -368,6 +372,36 @@ impl<T: Real> ConicPoly<T> {
         self
     }
 
+    /// **This polynomial at another scalar**: each stored coefficient,
+    /// its bound and its magnitude crossed by the sealed `lift`, the
+    /// placement's phase with them, the degree kept. The image of a
+    /// polynomial as it is stated, as a carrier's `map_scalar` is.
+    #[must_use]
+    pub fn map_scalar<U: Real>(&self, lift: &impl geom_core::lift::Lift<T, U>) -> ConicPoly<U> {
+        let mut out = ConicPoly::zero(self.held.with_phase(|(c0, s0)| (lift.of(c0), lift.of(s0))));
+        out.degree = self.degree;
+        for (i, j) in monomials(self.degree) {
+            out.c[i][j] = exact(lift.of(self.c[i][j].value));
+            out.c[i][j].error = lift.of(self.c[i][j].error);
+            out.mag[i][j] = lift.of(self.mag[i][j]);
+        }
+        out
+    }
+
+    /// **This polynomial plus the number `k`, entered exact**: a chart's
+    /// translation.
+    #[must_use]
+    pub fn shifted(self, k: T) -> Self {
+        self.plus(exact(k))
+    }
+
+    /// **This polynomial times the number `k`, entered exact**: a stored
+    /// number, or a sign.
+    #[must_use]
+    pub fn scaled(self, k: T) -> Self {
+        self.times(exact(k))
+    }
+
     /// **The square of this polynomial**: [`Self::product`] with itself.
     #[must_use]
     pub fn square(&self) -> Self {
@@ -465,12 +499,12 @@ impl<T: Real> ConicPoly<T> {
         let mut kp = [one; MAX_DEGREE + 1];
         let mut sp = [one; MAX_DEGREE + 1];
         for i in 1..=d {
-            kp[i] = jet_mul(kp[i - 1], kj);
-            sp[i] = jet_mul(sp[i - 1], sj);
+            kp[i] = jet_product(kp[i - 1], kj);
+            sp[i] = jet_product(sp[i - 1], sj);
         }
         let mut f = [exact(T::zero()); 4];
         for (i, j) in monomials(self.degree) {
-            let m = jet_mul(kp[i], sp[j]);
+            let m = jet_product(kp[i], sp[j]);
             for (fk, mk) in f.iter_mut().zip(m) {
                 *fk = *fk + self.c[i][j] * mk;
             }
@@ -840,6 +874,20 @@ impl<T: Real> ConicPoly<T> {
     pub fn pair(&self) -> (T, T) {
         let (_, p, q) = self.first();
         (p, q)
+    }
+
+    /// **The first degree's constant restated about the centre**: about
+    /// the centre `h` itself, the stored centre's height as formed; about
+    /// an anchor `h − p·cos θ₀ − q·sin θ₀`, derived and so rounded at the
+    /// semi-axes' scale. A datum of the whole conic for a reporter or a
+    /// mint, never a decision's.
+    #[must_use]
+    pub fn centre_constant(&self) -> T {
+        let (h, p, q) = self.first();
+        match self.held {
+            Held::Centre => h,
+            Held::Arc { phase: (kc, ks) } => h - (p * kc + q * ks),
+        }
     }
 
     /// `dH/dθ` at `theta`, `q·cos θ − p·sin θ`: no position enters it.

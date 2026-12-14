@@ -75,13 +75,19 @@ impl<T: Decide> FaceBoundary<'_, T> {
         &self,
         swept: &Span<'_, T>,
         band: Band,
-    ) -> Result<curve_face::BoundaryReading<T>, BoundaryRefusal> {
+    ) -> Result<curve_face::BoundaryReading<T>, BoundaryRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         curve_face::read(swept, &self.spans(), &self.lone_points(), band)
     }
 
     /// **Every meeting of `swept` with the boundary, read past each
     /// member's refusal** ([`curve_face::located`]).
-    pub(crate) fn located(&self, swept: &Span<'_, T>, band: Band) -> curve_face::Located<T> {
+    pub(crate) fn located(&self, swept: &Span<'_, T>, band: Band) -> curve_face::Located<T>
+    where
+        T: geom::StoresFoot,
+    {
         curve_face::located(swept, &self.spans(), &self.lone_points(), band)
     }
 }
