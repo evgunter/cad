@@ -2800,6 +2800,36 @@ impl LoopProgram {
         }
     }
 
+    /// **Where this loop is, as far as it resolves at `env`**: a whole
+    /// loop's centre, or a chain's start
+    /// ([`profile::path::prefix::loop_anchor`] of the steps that resolve
+    /// before the first that does not, or that is found from the pen);
+    /// `None` where that place does not
+    /// resolve, and for a block, which lists no members here.
+    pub(crate) fn anchor_at(
+        &self,
+        env: &VarEnv<f64>,
+        loop_: u32,
+    ) -> Option<geom_core::Point2<f64>> {
+        let centre = |centre: &[VarId; 2]| res_point(centre, &leaf(self.rows(), env, loop_)).ok();
+        match self {
+            LoopProgram::Circle { centre: at, .. }
+            | LoopProgram::CircleSplit { centre: at, .. }
+            | LoopProgram::Rectangle { centre: at, .. } => centre(at),
+            LoopProgram::Chain(steps) => {
+                // A step found from the pen resolves only through the
+                // trace walk (`crate::trace`), and is no anchor: the steps
+                // before it are read.
+                let resolved: Vec<Step<f64>> = (steps.iter().enumerate())
+                    .take_while(|(_, step)| !crate::trace::step_runs_from_the_pen(step))
+                    .map_while(|(i, step)| res_chain_step(step, env, loop_, program_index(i)).ok())
+                    .collect();
+                profile::path::prefix::loop_anchor(&resolved)
+            }
+            LoopProgram::Each { .. } => None,
+        }
+    }
+
     /// Resolves this loop's program as written loop `loop_`, drawn as
     /// kernel loop `kernel_loop`, its trace steps reading `traces`
     /// ([`crate::trace`]): the kernel's steps, and the written address
@@ -2971,6 +3001,12 @@ fn resolve_loops_with<
     Ok(resolved)
 }
 
+/// **One loop of a profile resolved on its own**
+/// ([`ProfileProgram::resolve_each_loop_with`]): a kernel loop's steps,
+/// or for a written loop that did not resolve, where it is as far as it
+/// does ([`LoopProgram::anchor_at`]).
+pub(crate) type LoopResolved = Result<Vec<Step<f64>>, Option<geom_core::Point2<f64>>>;
+
 /// Per written loop, the index it repeats over where it is a block;
 /// empty where none is ([`WrittenAt::block`]).
 fn written_blocks(loops: &[LoopProgram]) -> Vec<Option<VarId>> {
@@ -3104,6 +3140,46 @@ impl ProfileProgram {
         members: &dyn BlockMembers<T>,
     ) -> Result<ResolvedProgram<T>, ProgramResolveFault> {
         resolve_loops_with(&self.loops, env, traces, Some(members))
+    }
+
+    /// **Each written loop resolved on its own** at `env`, as
+    /// [`Self::resolve_with`] resolves it, in order: each kernel loop of
+    /// a loop that resolves, and for a loop that does not one `Err` in
+    /// their place, holding where it is as far as it resolves
+    /// ([`LoopProgram::anchor_at`]). What a profile refused at resolve
+    /// still writes (`crate::eval::WrittenLoops`): the loops that read no
+    /// failing expression, and the place of the one that does.
+    pub(crate) fn resolve_each_loop_with(
+        &self,
+        env: &VarEnv<f64>,
+        traces: Option<&crate::trace::Traces<'_, f64>>,
+        members: &dyn BlockMembers<f64>,
+    ) -> Vec<LoopResolved> {
+        let mut out = Vec::with_capacity(self.loops.len());
+        for (li, lp) in self.loops.iter().enumerate() {
+            let loop_ = program_index(li);
+            let kernel_loop = out.len();
+            let drawn = match lp {
+                LoopProgram::Each { index, body } => {
+                    members.members(*index, env).ok().and_then(|listed| {
+                        (listed.iter().enumerate())
+                            .map(|(k, (_, at))| {
+                                let resolved =
+                                    body.resolve_with(at, loop_, kernel_loop + k, traces);
+                                resolved.ok().map(|(steps, _)| steps)
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    })
+                }
+                _ => (lp.resolve_with(env, loop_, kernel_loop, traces).ok())
+                    .map(|(steps, _)| vec![steps]),
+            };
+            match drawn {
+                Some(steps) => out.extend(steps.into_iter().map(Ok)),
+                None => out.push(Err(lp.anchor_at(env, loop_))),
+            }
+        }
+        out
     }
 
     /// **Whether a step of this program reads a face's trace**: such a
