@@ -778,7 +778,7 @@ pub(crate) fn tessellate_trimmed(
                 None => rows,
             };
             let onediv = std::env::var_os("LANE_ONEDIV").is_some()
-                && matches!(surface, Surface::Torus { .. });
+                && (matches!(surface, Surface::Torus { .. }) || std::env::var_os("LANE_ONEDIV_ALL").is_some());
             let mut cols: Vec<f64> = polygon
                 .points
                 .iter()
