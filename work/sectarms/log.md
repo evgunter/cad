@@ -1453,3 +1453,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - **The new P0** (fallback NURBS re-gate) is held until load allows, since the container is at load 20–30.
 
 - 2026-12-14 ~20:45Z: PR 9282 head 12faebbc6f: closure tests passed on re-run (20:40Z); the earlier deaths look like runner shutdowns, not a build blow-up. osc2 and fix4 lanes resumed after their turns ended mid-wait.
+
+- 2026-12-14 ~21:00Z: PR 9282 fix pass handed back (head 12faebbc6f, CI green). Closure build measured: no crate's peak RSS moves >4%; topo instantiates none of the new generics, so the hosted kills were runner shutdowns. Delta re-review (2094586592..12faebbc6f) dispatched on Fable, scratch rerev9282/. Open design note from the lane: full rational jet costs 35-70x `ders`; the cheaper quotient-rule reading over native nets was not taken — reviewer to say blocker or follow-up.
