@@ -223,3 +223,12 @@
   - MINOR: three named guards are unpinned: ends held by the face, `class_of` on both sides, and no outer walk on a slit face.
   - `slit_sides` skips silently when the snapshot's predicates disagree; it should refuse typed.
   - Awaiting A.
+- 2026-12-14 (orchestrator): PR 8781 reviewer A: merge, nothing blocking.
+  - MINOR: `slit_ends` accepts a record with several cells, despite the doc; A's L-prism notch slit is caught only by the question.
+  - A and B agree on the false "one use" comment, the silent skip in `slit_sides`, and the unpinned guards.
+- 2026-12-14 (orchestrator): fix pass sent for 8781, to follow the flush diagnosis:
+  - tier 3′ refuses EdgeFace unless the record has exactly one cell;
+  - rewrite the "one use" comment, and pin it if a fixture can reach;
+  - `slit_sides` fails loud;
+  - pin or argue the four guards;
+  - one home for the rim_edges scan.
