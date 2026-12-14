@@ -858,6 +858,18 @@ pub enum WedgeRung {
     End,
 }
 
+impl WedgeRung {
+    /// **Whether the rung is a limit of the kernel's reading of a
+    /// spline face** ([`Self::Normal`], [`Self::Image`], [`Self::Span`])
+    /// rather than a decision on a margin of the wedge: no size of the
+    /// wedge and no tolerance moves it, so a refusal at it ends in no
+    /// way through yet, not in a sized or levered recourse.
+    #[must_use]
+    pub const fn is_chart_limit(self) -> bool {
+        matches!(self, Self::Normal | Self::Image | Self::Span)
+    }
+}
+
 /// An escalation of an edge's wedge, with the rung that raised it and,
 /// where a station raised it, that station's sample.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -6002,28 +6002,31 @@ mod tests {
         expected.retain(|e| {
             !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
         });
-        // The circle also leaves the patch it bounds, so the sign of the
-        // wedge between its faces is read at a margin of rounding: at the
-        // default ε and at 1e-6 it escalates, a third finding on the new
-        // edge; at 1e-12 it decides, and the crease the stations agree on
-        // beside the spline face certifies nothing
-        // (`geom_brep::WedgeRung::Span`), so no finding.
+        // A third finding on the new edge differs by ε. At the default
+        // ε and at 1e-6 the circle leaves the patch it bounds by enough
+        // that the sign of the wedge between its faces is read at a
+        // margin of rounding, and escalates (`WedgeCheck::Sign`). At
+        // 1e-12 no sign is read: the new edge's image on the spline face
+        // does not derive (its `General` lane escalates, the pinned red
+        // of `pcert/main-red-a-fan-mev-plane-x-nurbs-row-escalates-its-
+        // general-lane-at-1e-12`), so the fold stops at the image
+        // (`WedgeCheck::Image`) before any station is read.
         let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
-        let sign = found.iter().position(|e| {
+        let third = if Tol::witness().eps() <= 1e-12 {
+            crate::validate::WedgeCheck::Image
+        } else {
+            crate::validate::WedgeCheck::Sign
+        };
+        let at = found.iter().position(|e| {
             matches!(
                 e,
-                crate::ValidationError::SliverDihedral {
-                    edge,
-                    check: crate::validate::WedgeCheck::Sign,
-                    ..
-                } if *edge == created.edge
+                crate::ValidationError::SliverDihedral { edge, check, .. }
+                    if *edge == created.edge && *check == third
             )
         });
-        if Tol::witness().eps() <= 1e-12 {
-            assert_eq!(sign, None, "the sign decides at 1e-12: {found:?}");
-        } else {
-            found.remove(sign.expect("the new edge's wedge sign escalates"));
-        }
+        found.remove(
+            at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
+        );
         assert_eq!(found, expected);
     }
 

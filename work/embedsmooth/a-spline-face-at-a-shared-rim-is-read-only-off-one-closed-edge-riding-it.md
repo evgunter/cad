@@ -36,6 +36,12 @@ before the rim routing in both orders (`CurvedPierceUnsupported` on the
 wall; reversed, `SplineCrossingUnsettled`). `rim_image`'s `Some` path
 has no test.
 
+Even where the image is read, the routing routes no agreeing spline
+rim: the fold's `Span` (and `Image`, `Normal`) all land on
+`RimRouting::ChartUnread`, the boolean's `TangencyUnsupported`, so only
+`Mixed` and `Lamina` route a spline rim until the drift P1's bound
+lands (`a-spline-faces-smooth-edge-walk-carries-no-drift-bound`).
+
 How often the narrower reading refuses on real booleans is unmeasured:
 the census that landed it logged check 4's readings, not the rim
 routing's.

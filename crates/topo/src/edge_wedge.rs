@@ -1,7 +1,7 @@
 //! **An edge's wedge, read whole**: the one door from an edge to its
 //! wedge's faces and walk ([`edge_wedge_walk`]), and the one composition
 //! of its verdict ([`edge_wedge`]): the seam read by identity where the
-//! two sides are one surface record ([`one_surface_seam`]), else the
+//! two sides are one analytic surface record ([`one_surface_seam`]), else the
 //! whole-edge fold over the walk levered at its faces' extent. What the
 //! verdict demands the edge store is read off the same walk
 //! ([`edge_wedge_description`]). Tier 3's check 4 reads its edges
@@ -96,13 +96,21 @@ fn walk_of<T: crate::props::AtRestPolicy>(
 /// of one surface do not cancel, and the fold would read the zero as an
 /// enclosure `[0, w]` in band (ONEHOME fork 259: a cylinder leaf taken
 /// alone at `Sym`). `None` where the sides are two records or two
-/// senses: the fold reads them.
+/// senses: the fold reads them. `None` too where the record is a spline
+/// chart: a spline surface is smooth across its own domain only where its
+/// chart closes G1 there, which neither tier 3 nor a wrap edge's
+/// definition requires, so the fold reads that edge's two sides on the
+/// chart ([`geom_brep::WedgeWalk::on_charts`]) like any other spline
+/// edge, and what they agree on certifies nothing
+/// (`geom_brep::WedgeRung::Span`).
 fn one_surface_seam<T: geom_core::Real>(
     body: &Body<T>,
     sides: crate::readback::EdgeSides,
 ) -> Option<geom_brep::WedgeVerdict> {
     let sense = |face| body.get_face(face).map(|f| f.sense);
-    (sides.plus.surface == sides.minus.surface
+    let surface = body.get_surface(sides.plus.surface).ok()?;
+    (surface.spline_chart().is_none()
+        && sides.plus.surface == sides.minus.surface
         && sense(sides.plus.face)? == sense(sides.minus.face)?)
     .then_some(geom_brep::WedgeVerdict::Seam {
         bend: geom_brep::Bend::UnderDetermined,
@@ -203,4 +211,94 @@ pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
     let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
     let class = geom_brep::WedgeClass::from(verdict);
     Some((class, read.walk.description(class, pair)))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol};
+
+    use crate::Body;
+    use crate::euler::{FaceSurface, MevSite};
+
+    /// **A spline face's wrap edge is read by the fold, not by
+    /// identity.** A closed spline tube whose chart closes at a corner
+    /// (its `u` control polygon turns at `P0 = P3`) carries a wrap edge
+    /// up its closing column, both halves on the one face: one surface
+    /// record, one sense. The identity seam would read it a smooth
+    /// `Seam`; the fold reads its two sides on the chart and, whatever
+    /// the stations agree on beside a spline face, certifies nothing
+    /// (`geom_brep::WedgeRung::Span`).
+    #[test]
+    fn a_spline_wrap_edge_reaches_the_fold() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = Body::<f64>::new();
+        let (p0, p1) = (Point3::new(1.0, 0.0, 0.0), Point3::new(1.0, 0.0, 1.0));
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let ring = [(1.0, 0.0), (0.0, 1.5), (-1.5, 0.0), (1.0, 0.0)];
+        let control: Vec<_> = ring
+            .iter()
+            .flat_map(|&(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let weights = vec![1.0; control.len()];
+        let tube = geom::NurbsSurface::new(ku, kv, control, weights).unwrap();
+        let seed = body.mvfs(p0, true).unwrap();
+        let wall = body
+            .set_face_surface(
+                seed.face,
+                FaceSurface::New {
+                    surface: geom::Surface::Nurbs(std::sync::Arc::new(tube)),
+                    sense: true,
+                },
+            )
+            .unwrap();
+        let edge = body
+            .mev(
+                MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                p1,
+                geom_brep::EdgeCurveSpec {
+                    // The closing column `u = 0`, stated: a wrap edge's
+                    // image is derived on analytic charts alone.
+                    description: geom_brep::EdgeDescriptionSpec::Chart {
+                        surface: wall,
+                        image: Some(geom_brep::Pcurve::IsoLine {
+                            line: geom_brep::ChartLine::column(0.0),
+                            at0: 0.0,
+                            rate: 1.0,
+                        }),
+                        wrap: true,
+                        declared: None,
+                    },
+                    carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()),
+                    param_start: 0.0,
+                    param_end: 1.0,
+                },
+                tol,
+            )
+            .unwrap()
+            .edge;
+        let sides = crate::readback::edge_sides(&body, edge).unwrap();
+        assert_eq!(
+            sides.plus.face, sides.minus.face,
+            "both halves bound the wall"
+        );
+        assert_eq!(
+            super::one_surface_seam(&body, sides),
+            None,
+            "no seam by identity"
+        );
+        let verdict = super::edge_wedge(&body, edge, band).expect("the edge is read");
+        assert!(
+            matches!(
+                verdict,
+                geom_brep::WedgeVerdict::InBand(e) if e.rung() == geom_brep::WedgeRung::Span
+            ),
+            "the fold reads the wrap edge and certifies nothing: {verdict:?}"
+        );
+    }
 }

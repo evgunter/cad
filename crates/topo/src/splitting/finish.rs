@@ -1585,6 +1585,21 @@ impl SplitFinishError {
                 let at_station = escalation
                     .station()
                     .map_or_else(String::new, |i| format!(" at sample {i}"));
+                if escalation.rung().is_chart_limit() {
+                    // A limit of the kernel's chart reading: no lever of
+                    // the cut moves it.
+                    return geom_brep::recourse::undecided_at(
+                        &diag,
+                        format_args!("{question}{at_station}"),
+                        at.map(|at| {
+                            geom_brep::recourse::not_yet(
+                                geom_brep::recourse::RefusedArm::Undecided(&diag),
+                                at,
+                            )
+                        }),
+                    )
+                    .fmt(f);
+                }
                 diag.undecided(
                     format_args!("{question}{at_station}"),
                     diag.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),

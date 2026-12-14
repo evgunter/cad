@@ -3180,9 +3180,11 @@ impl WedgeCheck {
         let arm = RefusedArm::Undecided(cause);
         match self {
             Self::Arm => End::Sized(geom_brep::DIHEDRAL_ARM, arm),
-            // The chart's own regularity at the station: no size of the
-            // wedge moves it.
-            Self::Normal => End::Defect,
+            // The kernel's reading of the chart at the station: a point
+            // near an irregular one by a one-point estimate, two lines
+            // near it, a closure or another sheet in band. None proves
+            // the body bad, and no size of the wedge moves it.
+            Self::Normal => End::NotYet(arm),
             // No image to read: a limit of the kernel, which no size moves.
             Self::Image => End::NotYet(arm),
             // No bound across the spans yet: a limit of the kernel.

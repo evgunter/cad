@@ -48,7 +48,19 @@ refuses, and an escalation at a station is reported. Witness:
 
 So every spline-beside edge whose stations agree is unjudged, as it was
 under the by-kind exemption. That covers the loft and sweep wall
-junctions, which carry their builders' conventional descriptions.
+junctions, which carry their builders' conventional descriptions, and
+a spline face's own wrap edge or a joint between two faces of one
+spline record: the identity seam (`one_surface_seam`,
+`crates/topo/src/edge_wedge.rs`) answers for an analytic record only,
+since a closed spline chart is smooth across its closure only where it
+closes G1, and the fold reads those edges' two sides on the chart.
+
+It covers the shared rim too. With the by-kind routing gone (closed
+`work/splice/the-shared-rim-routing-exempts-a-spline-face-by-kind.md`),
+every agreeing spline rim reaches `Span`, so the routing still refuses
+it as `TangencyUnsupported` through `RimRouting::ChartUnread`; only
+`Mixed` and `Lamina` route otherwise. The bound below is what lets a
+spline rim route.
 
 ## Owed
 
