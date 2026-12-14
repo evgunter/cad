@@ -1029,3 +1029,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - B round 8 second half (ev12/B-round8b-2133Z.md): the count supports NEITHER scope yet (seam guard hid nearly all torus/sphere faces; walked faces unlogged); needs the lifted-guard run with walked faces logged and r 0.1 c 0.95 in controls; regressed control = "rim" undefined (interior coaxial line; 3 explanations to trace); withdraws digest pins as evidence; if something must go to Ev today: one-rim sentence scoped to torus, removal as signed, two-rim face a row — would rather wait. Rows to file: digest rows that do not pin; r 0.1 c 0.95 vs seam guard.
 - Lane told the additions (regressed control traces + two re-runs; c 0.95 guard check; items 3b/4 with seam guard lifted, walked faces logged).
 - Waiting: A on addendum 10 → then round 9.
+
+## 21:50Z (after a compaction; reading list re-read in full from main fbe59ffdf6 at 21:45–21:50Z)
+- A round 8 second half saved (ev12/A-round8b-2134Z.md) and recorded (wt-fork12 @ 999b5665dd): R3 blocking (strike vs keep), narrowed sentence (rims of lattice faces only), R1 seam guard lifted, R2 walked faces logged, R4 on the regressed controls; count supports neither scope.
+- Lane (lattice-node-out) told 21:41Z the NEW ORDER: R3, R4, R1, R2, then trace a–k (g,h,i first), digest rows, arm 3b, arm 4.
+- ROUND 9 dispatched 21:43Z to both (problem branch @ 56353b152d, round9-for-{A,B}.md): each shown the other's round 8 in full; six questions (other's means; what would settle; sentence; "rim"; removal per R3; what goes to Ev and when).
+- PR 9312 CI on 22197447bf: all three reds read, all the lane's own in lens.rs (clippy neg_cmp_op at :349 → lint, python clippy, mesh budget compile; gates bracket-mid-by-hand :300, no-ambient-env :152/:353/:365, cover-kind-match RAISED lens.rs 0→1). Lane told 21:39Z; no PR comment (a fix is coming in its next push).
+- Protocol hashes at row time: `git log -1 --format=%h origin/main -- docs/<NAME>-PROTOCOL.md` in cad-full (not a blob hash).
+- Waiting: round 9 answers; lane R3/R4; PR 9299's two reviews (~22:45Z); chord-cut lane's build.
