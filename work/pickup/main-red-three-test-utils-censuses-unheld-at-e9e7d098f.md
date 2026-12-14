@@ -2,11 +2,12 @@
 id: main-red-three-test-utils-censuses-unheld-at-e9e7d098f
 kind: issue
 title: Main red: three test-utils census rows (hand_written_impl_census, reader_census x2) fail on main and no row holds them
-status: dispatched
+status: review
 opened: 2026-12-14
 priority: P1
 cost: E
 branch: pickup/three-test-utils-censuses
+pr: 9298
 ---
 
 
