@@ -27,11 +27,26 @@
 //!   inequality, which no tolerance governs;
 //! - a crossing of a monotone piece whose ends read past the band on
 //!   opposite sides is closed on the surface's metred residual at the
-//!   carrier's point ([`closed`], `spline_composite_bracket_side`): its
-//!   sign proved at both ends, and the change halved to two adjacent
-//!   scalars. The form says the piece holds one crossing; the residual,
-//!   which is posed where the root is decided, says where. The bracket's
-//!   middle must read ON (`spline_composite_root_on`).
+//!   carrier's point ([`closed`]). The form says the piece holds one
+//!   crossing; the residual, which is posed where the root is decided,
+//!   says where. The bracket's candidate must read ON
+//!   (`spline_composite_root_on`).
+//!
+//! **The pose** ([`posed`]): the monotone verdict and each crossing's
+//! place are read as real numbers (DESIGN `[simple.conditioned]`) only
+//! where their lever is within the session box, at a rounded scalar
+//! (`f64`, a dual's value channel; an enclosure's proved sign holds its
+//! own rounding). The slope's verdict past its lever ([`slope_lever`]) is
+//! a window (`spline_composite_posed`); so is every crossing where the
+//! numbers the residual is formed from pass the box themselves
+//! ([`lever_length`]). A crossing whose place's lever (`L` over a lower
+//! bound on its sine, [`root_lever`]) is within the box is **steep**: its
+//! residual's sign proved at both ends (`spline_composite_bracket_side`)
+//! and the change halved to two adjacent scalars. Past it, it is
+//! **shallow**: each side decided past the band
+//! (`spline_composite_bracket_band`), the bracket about twice the band
+//! over the sine long, and where a span end reads within the band beside
+//! it, joined to that end ([`Closing::Joined`]).
 //!
 //! **A span end within the band** is read once, here, on the monotone
 //! piece that holds it ([`near_end`]), by `f`'s sign there proved
@@ -118,13 +133,16 @@ const POSED: &str = "spline_composite_posed";
 /// speed, so nothing a coarser cut would settle is lost to it.
 const FLOOR_SHARE: f64 = 1.0 / 1_099_511_627_776.0;
 
-/// **The halvings that close on a near end's stretch or run, or on a
-/// continuation's bracket** ([`halved`]): 64. A loop also ends where its
-/// `f64` shadow closes on adjacent `f64`s, which on a piece of a unit
-/// span is first; a piece whose ends stand near parameter zero is cut
-/// 64 times and no finer. Those loops bound a stretch or place an end's
-/// meeting, and a coarser one only leaves a stretch longer or a window at
-/// the end. A crossing's own bracket is closed by the residual's
+/// **The halvings that close on a near end's stretch or run, on a
+/// continuation's bracket, on the part of a monotone piece within the
+/// band a crossing's lever is read over ([`within_the_band`]), and on a
+/// joined bracket's candidate ([`closed`])**: 64. A loop also ends where
+/// its `f64` shadow closes on adjacent `f64`s, which on a piece of a unit
+/// span is first; a piece whose ends stand near parameter zero is cut 64
+/// times and no finer. Those loops bound a stretch, place an end's
+/// meeting, or bound a lever from above, and a coarser one only leaves a
+/// stretch longer, a window at the end, or a lever larger (posed shallow
+/// the sooner). A crossing's own bracket is closed by the residual's
 /// bisection ([`closed`]), which halves to adjacent scalars.
 const BISECTIONS: u32 = 64;
 
@@ -950,7 +968,7 @@ fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
 /// the two radii on a torus (`meters`, the chart's). `L` is the largest
 /// of these. A carrier with no cover has no bound: infinite, and it is
 /// read past the box.
-fn lever_length<T: Decide>(
+pub(super) fn lever_length<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     origin: Point3<T>,
@@ -1124,7 +1142,8 @@ enum Keep {
 /// **The one halving loop**: `piece` cut at its middle, and the half
 /// `keep` names kept, until `keep` names neither or the shadow closes on
 /// adjacent `f64`s, at most [`BISECTIONS`] times. A continuation's
-/// bracket ([`bracket_root`]) and a near end's stretch ([`stretch`])
+/// bracket ([`bracket_root`]), a near end's stretch ([`stretch`]) and
+/// the part of a monotone piece within the band ([`within_the_band`])
 /// each say what a halving keeps; the loop is theirs alike.
 fn halved<T: Decide>(piece: &Piece<T>, keep: impl Fn(&Piece<T>) -> Keep) -> Piece<T> {
     let mut piece = piece.clone();

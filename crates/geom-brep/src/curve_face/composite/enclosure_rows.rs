@@ -515,9 +515,11 @@ fn outer<T: geom_core::Real>(
 ///   change (or one where it reads zero), near parameter zero too, and
 ///   [`Place::decide_each`] reads it at one or two scalars. Its value is
 ///   read as a real number, its rounding the band's headroom's, so an
-///   exact root lies within a short chain's rounding of the far reach
-///   over the sine, `SHORT_CHAIN_ULPS · UNIT_ROUNDOFF · L ÷ s`, along the
-///   carrier: the test's oracle. A crossing posed shallow has a bracket
+///   exact root lies within the point's and the residual's rounding of
+///   the numbers' size over the sine,
+///   `(2d + SHORT_CHAIN_ULPS) · UNIT_ROUNDOFF · L ÷ s` along the carrier
+///   (`d` the degree, `L` the production one, `walk::lever_length`): the
+///   test's oracle, derived at the assertion. A crossing posed shallow has a bracket
 ///   on the residual's signs decided past the band, which holds an exact
 ///   root. The door admits the proposal inside the bracket, with the
 ///   bracket's length as its reach. A shallow bracket wider than its
@@ -559,17 +561,16 @@ fn a_crossings_bracket_encloses_the_models_root() {
         }
         let (places, carrier, surface) = proposed(&fx, &|x| x);
         let span = Span::new(&carrier, fx.span);
-        let scale = fx
-            .net
-            .control()
-            .iter()
-            .map(|&p| (p - Point3::origin()).norm())
-            .fold(1.0, f64::max)
-            + match &fx.surface {
-                Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
-                Surface::Torus { .. } => fx.surface.revolved_radii().0,
-                _ => 0.0,
-            };
+        // The production `L` the pose reads (`walk::lever_length`).
+        let chart = super::chart(&fx.surface, |v| v, f64::is_finite).unwrap();
+        let length = super::walk::lever_length(
+            &geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone())),
+            fx.span,
+            chart.origin,
+            chart.meters,
+        );
+        #[allow(clippy::cast_precision_loss)]
+        let degree = fx.net.knot_values().degree() as f64;
         for place in &places {
             let (lo, hi) = outer(place, |lo, hi| (lo, hi));
             let Place::Proposed(found) = place else {
@@ -595,16 +596,24 @@ fn a_crossings_bracket_encloses_the_models_root() {
                     "{label}: at f64 decide_each reads one or two scalars"
                 );
                 // A steep value is read as a real number, its rounding
-                // the band's headroom's: the exact root stands within a
-                // short chain's rounding of the far reach over the sine,
-                // `SHORT_CHAIN_ULPS · UNIT_ROUNDOFF · L ÷ s`, along the
-                // carrier.
+                // the band's headroom's. The `f64` residual at a parameter
+                // stands from the exact one by the point's rounding and
+                // the residual's: de Boor's convex combinations, `d` deep,
+                // round each coordinate by at most about `2d` units of `u`
+                // at its size, and the residual's own chain (the chart
+                // frame's difference and turn, the form, the metre) by a
+                // short chain's, `SHORT_CHAIN_ULPS` units at the size of
+                // the numbers it is formed from, `L` per coordinate. The
+                // residual grows at least at the sine `s` per metre, so
+                // the exact root stands within
+                // `(2d + SHORT_CHAIN_ULPS) · UNIT_ROUNDOFF · L ÷ s` of the
+                // bracket along the carrier: the test's oracle.
                 let h = 1e-6 * (fx.span.1 - fx.span.0);
                 let residual = |t: f64| crate::implicit_residual(&fx.surface, fx.net.eval(t));
                 let sine = ((residual(lo + h) - residual(lo - h)) / (2.0 * h)).abs() / speed_at(lo);
-                let slack = geom_core::running::SHORT_CHAIN_ULPS
+                let slack = (2.0 * degree + geom_core::running::SHORT_CHAIN_ULPS)
                     * geom_core::running::UNIT_ROUNDOFF
-                    * scale
+                    * length
                     / sine
                     / speed_at(lo);
                 assert!(

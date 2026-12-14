@@ -711,14 +711,17 @@ pub(super) type JoinedEnd<'a, T> = (
 /// ([`Place::decide_each`]). A solved root is read at its one parameter.
 /// A searched root (a ring composite's crossing, a bisected conic root, a
 /// line's crossing of a spline chart closed on) is read at every scalar
-/// of its bracket (at `f64` two adjacent scalars, or a few): the reading
-/// they share is every candidate's, and two that differ refuse
-/// ([`geom_brep::roots::Unsettled::Reach`], [`every_candidates_walk`]).
-/// A root whose candidates lie along a stretch (a line's cell the search
-/// could not close on; a bracket whose ends an enclosure scalar does not
-/// order by a few scalars) refuses there: the run holds every candidate,
-/// and which side of the boundary the root stands on is not the same at
-/// each. The walk runs on parameters as the search computed them, and
+/// of its bracket (at `f64` two adjacent scalars, or a few, for a steep
+/// crossing): the reading they share is every candidate's, and two that
+/// differ refuse ([`geom_brep::roots::Unsettled::Reach`],
+/// [`every_candidates_walk`]). A root whose candidates lie along a
+/// stretch (a ring composite's shallow crossing, its band bracket; a
+/// line's cell the search could not close on; a bracket whose ends an
+/// enclosure scalar does not order by a few scalars) is read whole
+/// ([`Place::decide_bracket`]): it is the run's meeting where one piece
+/// of the run holds the whole bracket and its ends stand inside the span,
+/// and otherwise refuses, since which side of the boundary the root
+/// stands on is not the same at each candidate. The walk runs on parameters as the search computed them, and
 /// only its verdict leaves, a selection that holds no `T`. A meeting
 /// inside is handed back as its place, for a reader that splits there to
 /// store through the door. A run joining several roots that the guard does not clear
@@ -763,9 +766,8 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
     // A bracket whose candidates lie along a stretch (a shallow crossing's
     // band bracket) is read whole: the run's piece that holds all of it.
     let walked = match each {
-        geom_brep::curve_face::Each::Stretch => place.decide_bracket(|bracket| {
-            walk_joined(y, (face, surface), span, end, bracket, band)
-        }),
+        geom_brep::curve_face::Each::Stretch => place
+            .decide_bracket(|bracket| walk_joined(y, (face, surface), span, end, bracket, band)),
         each => every_candidates_walk(each),
     };
     let Some(walked) = walked else {
@@ -884,7 +886,12 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
     };
     // A root past the run's part on the span is the end's (the end rule),
     // as is one in the end's stretch or in a piece off the face.
-    let inside = |t: T| matches!(span.place_param(t, band), Ok(geom_brep::curve_pair::Place::Inside));
+    let inside = |t: T| {
+        matches!(
+            span.place_param(t, band),
+            Ok(geom_brep::curve_pair::Place::Inside)
+        )
+    };
     match read.at_every((lo, hi)) {
         At::Past | At::On(Side::End | Side::Out | Side::Clear) => Ok(Ok(true)),
         At::On(Side::In | Side::Meeting) if inside(lo) && inside(hi) => Ok(Ok(false)),

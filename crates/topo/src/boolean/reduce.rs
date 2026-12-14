@@ -12013,12 +12013,8 @@ mod end_rule_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let (zero, k) = (band.zero(), band.k());
-        let body = crate::test_support_fixtures::brick::<f64>(
-            (0.0, 1.0),
-            (y, y + 1.0),
-            (0.0, 1.0),
-            tol,
-        );
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (y, y + 1.0), (0.0, 1.0), tol);
         let top = crate::test_support_fixtures::face_facing(&body, 1.0);
         let plane = body.face(top).unwrap().surface().unwrap().clone();
         let slope = 0.5 * zero / (20.0 * k * zero);
@@ -12034,7 +12030,11 @@ mod end_rule_rows {
         let (mut lo, mut hi) = (0.0, 1.0);
         for _ in 0..200 {
             let mid = 0.5 * (lo + hi);
-            if height(mid) > 0.0 { lo = mid } else { hi = mid }
+            if height(mid) > 0.0 {
+                lo = mid
+            } else {
+                hi = mid
+            }
         }
         let crossing = x0 + lo;
         let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
@@ -12046,7 +12046,11 @@ mod end_rule_rows {
         let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
         let x = crate::Body::<f64>::new();
-        let edge = (&x, crate::boolean::Operand::A, crate::entity::EdgeKey::default());
+        let edge = (
+            &x,
+            crate::boolean::Operand::A,
+            crate::entity::EdgeKey::default(),
+        );
         let escalated = |diag| BooleanError::Escalated {
             decision: crate::boolean::BooleanDecision::Crossing(
                 geom_brep::edge_crossing::CrossingDecision::OnEdge,
