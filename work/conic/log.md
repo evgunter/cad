@@ -1093,3 +1093,17 @@
       - `a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`, 13 of 21 building, TESSLIE's P1, with the count unchanged by this PR;
       - the torus read-square row, GREEN's `…de72f1dfce`.
     - The rest is green: lint, app, mesh, closure, corrupt input, python, demos at both ε, sym, tools and step export.
+- 2026-12-14, 13:20Z — (CONIC orchestrator) **Wind-down done: every unit this sitting started has merged, and CONIC goes back to ready.**
+  - **Merged this sitting:** 9157, 9150, 9144, 9222, 9152, 9167, 9238 (11:14:10Z), 9165 (11:23:25Z) and 9159 (13:14:49Z). The user asked at about 10:40Z for no new units and the started ones landed. This entry hands the track back: `program.md` goes from `active` to `ready`.
+  - **Times.** Three entries above carry the time they were written, not the merge:
+    - chart-focal (9238): stamped 10:59Z, merged 11:14:10Z. It waited on a clean local rebuild.
+    - poly-sweep (9165): stamped 10:40Z, merged 11:23:25Z. It waited on hosted lint after its slow-set move.
+    - anchor (9159): stamped 12:02Z, merged 13:14:49Z. It waited on hosted CI on the merged head, whose kernel speed gate moved two more rows to the slow set (5b127d7245).
+  - **Left open.**
+    - 9160 (far-touch) stays open, held on its parked row (blocked on ONEROUND's rounding-reach row).
+    - `a-construction-whose-centre-runs-off-still-stores-a-centre` lost its last blocker with 9159 and is open. It was not started.
+  - **CLASS: worktrees sharing one cargo target directory.**
+    - Cargo reused one tree's path crates as fresh in another. This sitting it made 9238's merged head look as if it failed to compile, against main's `geom-brep`.
+    - A check written `cmd | tail; echo $?` reads the exit status of `tail`. That once passed a check that had not compiled.
+    - The fix: touch the tree's sources before a local check, or give each worktree its own target. Each local check behind the last three merges was rebuilt that way.
+  - **Not done.** The end-of-sitting `[ev]` PR with prompt proposals (the reviewer-oracle class from 23:36Z 12-13; the friction notes) is not opened, because the week's usage is low. Its material is in this log's CLASS and friction entries.
