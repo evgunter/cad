@@ -2211,3 +2211,31 @@ small.
 Class finding: **"no driven test is possible" is a claim to falsify.**
 The lane looked for an offer through the editor's fields. The offer
 comes from the session, a door the lane did not try.
+
+## 2026-12-14 — 9168 round 3; narrow delta 3 on Fable
+
+PR 9168's round 3 is at 4abc526cdd. Its gate is red only on the
+inherited rows: the three sweep 1e-12 rows and the tour's walls.rs:90.
+What the round did:
+- **"Under X":** stated only on a ring-free body (`build::rings_free`),
+  and only once the door has built X. A ringed body states the size
+  built as a point ("49.9 mm builds"). The search goes down to 0.25 of
+  the candidate, then halves three times.
+- **The record:** each try runs in `k_stats::detached`, and its record
+  is dropped.
+- **`NOISE`:** now `f64::EPSILON` relative.
+- **Cost (release):** a range-stating refusal costs 4.5 × a build, a
+  point-stating one 5–10 ×, and a no-number one at most a build. A
+  clearance-only dry run is infeasible, because the meters run inside
+  the surgery.
+- **Filed:** the no-candidate rate, as
+  `a-clearance-refusal-with-an-unscaled-pair-states-no-size`.
+- **Tests:** the reviewer's rows were adapted to the ruling, with
+  reasons in the PR body.
+- **Callouts:** each offer is on its own line.
+
+**Tier:** narrow delta 3 on Fable (cloud,
+session_013mPGJ2EHXxmQKGMdwombQA), as planned. The ring-free rule is a
+monotonicity claim that a hunt must try to break, and the adapted tests
+must keep their teeth. Its tests go to
+`ux/failure-at-site-reviewer-tests-4`.
