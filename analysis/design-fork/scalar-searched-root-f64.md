@@ -78,3 +78,13 @@
   - decision 2 against the rejected wording, on one worked example;
   - whether decision 3 is part of 1, and what never allowing it loses;
   - the proposed sentences rewritten to state principles, with details as current means.
+- **A**, round 4, delivered about 05:47Z (`round-4/A.md`; 195,806 tokens, 3 tool uses, 188 s). **Reverses rounds 1–3.**
+  - The split guards a promise the tolerance cannot keep even in exact arithmetic: a root within Kε, along the curve, of the exact one.
+  - It recommends:
+    - 9147's first form (one adjacent-float bracket read as real numbers);
+    - the distance formed in the surface's frame (sure);
+    - a stored root that claims "which root", not "how near";
+    - the trim question re-posed as curve-against-edge within the band, one reader, closed forms included.
+  - The stronger promise, if Ev holds it, forces the pose plus the band bracket, and `Interval` is still optional.
+  - Shallow cases are rare at the true R; the box stand-in and world-frame `L` make them look common.
+  - It asks Ev whether Ev holds the along-the-curve standard (PR 4357, agent-filed).
