@@ -25,8 +25,9 @@
 //! ends are where the touch leaves the two pieces' faces, and the body
 //! records each as a touch of their boundary cells: the two records
 //! whose cells bound one side's cell each. Each end runs into one plane
-//! face per side, its cap, and the two caps lie on one stored plane:
-//! the band is cut off there, as a ruled band is at its caps, and the
+//! face per side, its cap, and the two caps lie on one stored plane (one
+//! surface key; coplanar caps on two keys refuse), each decided square to
+//! the line: the band is cut off there, as a ruled band is at its caps, and the
 //! surgery merges the two caps across the line.
 
 use geom::{Curve3, Surface};
@@ -243,6 +244,11 @@ fn contact_ends<T: Decide>(
             cap(body, placed[k], &sides[k].faces).ok_or_else(|| unbuilt(ContactUnbuilt::Caps))
         };
         let caps = [cap_of(0)?, cap_of(1)?];
+        // The two caps on one stored plane, one surface key: the carve
+        // fuses them into one face, and every rim edge's description names
+        // that one surface. Two coplanar caps a union left on two keys
+        // refuse, the fusion not re-describing the dying cap's rims
+        // (`work/band/a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses.md`).
         let one_plane = matches!(body.face_surface(caps[0]), Ok(Surface::Plane { .. }))
             && body.get_face(caps[0]).map(|f| f.surface)
                 == body.get_face(caps[1]).map(|f| f.surface);

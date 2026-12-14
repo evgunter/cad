@@ -11,8 +11,9 @@
 //!    crescent, end and side: the cap's rim splits at the foot, where
 //!    the support's trimline crosses the cap's plane. The foot is sought
 //!    on the rim of every face on the support's stored surface facing the
-//!    same way, so a chart seam between the line and the foot changes
-//!    nothing.
+//!    same way, so a chart seam between the line and the foot does not
+//!    decide the build (a seam within the tolerance of a foot refuses
+//!    [`crate::blend::ContactUnbuilt::Foot`]).
 //! 3. Per crescent and side: the trimline `mef` along the ruling between
 //!    the two feet. The new face is the side toward the line, the STRIP;
 //!    the support keeps its key. Which side that is is read on the cap's
@@ -29,7 +30,7 @@
 //!    toward the line, the SLIVER, the run of the cycle holding a touch
 //!    vertex) where they stand in one. A face of the
 //!    cap left beside the cap, a loop round the void a self-touching cap
-//!    enclosed, becomes the cap's ring (`kfmrh`).
+//!    enclosed, becomes the cap's ring ([`fuse`] again).
 //! 5. The strips and slivers are one annulus between the two crescents'
 //!    bands, flooded from the faces about the touch vertices across every
 //!    edge but the trimlines and end arcs: every edge
@@ -305,14 +306,21 @@ fn split_rim<T: Decide + topo::AtRestPolicy>(
 /// **`die` fused into `keep`** (`kfmrh`): `die`'s outer loop becomes a
 /// loop of `keep`, and `die` goes, whatever rings either face holds.
 ///
-/// `kfmrh` asks the dying face to hold no ring, and a ring cannot move
-/// between shells (`ring_move`), which the caps of two pieces are. So
-/// each of `die`'s rings is first bridged to its outer loop by an edge
-/// (`mekr`, a chord in the plane between a vertex of each), which leaves
-/// `die` one loop; the fusion moves that loop onto `keep`; and each
-/// bridge is killed again (`kemr`), which parts its ring off as a ring of
-/// `keep`, in the same place. So which piece's cap holds a hole, and
-/// which order the pieces were unioned in, does not decide the build.
+/// One path for every fusion, a cap pair across two shells or a cap and
+/// the loop round a void in one: `kfmrh` asks the dying face to hold no
+/// ring, and a ring cannot move between shells (`ring_move`), so each of
+/// `die`'s rings is first bridged to its outer loop by a chord between a
+/// vertex of each (`mekr_chord`), which leaves `die` one loop; the fusion
+/// moves that loop onto `keep`; and each bridge is killed again (`kemr`),
+/// which parts its ring off as a ring of `keep`, in the same place. So
+/// which piece's cap holds a hole, and which order the pieces were
+/// unioned in, does not decide the build.
+///
+/// Where a chord crosses another loop of `die` it does no harm: nothing
+/// between its `mekr` and its `kemr` reads where it runs against other
+/// loops. `kfmrh` moves keys, and the loop's rows on the plane's chart,
+/// which a straight chord in the plane has; the bridge is never
+/// described, certified against a face, or seen by a finish.
 fn fuse<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     keep: FaceKey,
@@ -331,16 +339,9 @@ fn fuse<T: Decide + topo::AtRestPolicy>(
     let mut bridges = Vec::with_capacity(rings.len());
     for ring in rings {
         let (target, from) = (first(body, outer)?, first(body, ring)?);
-        let at = |h: HalfEdgeKey| {
-            body.get_half_edge(h)
-                .and_then(|x| point_of(body, x.start))
-                .ok_or_else(|| unresolved(EntityId::HalfEdge(h), "a cap loop's vertex"))
-        };
-        let (p, q) = (at(target)?, at(from)?);
         let bridge = body
-            .mekr(
+            .mekr_chord(
                 topo::construction::MekrSite::Cycles { target, ring: from },
-                EdgeCurveSpec::line_between(p, q),
                 tol,
             )
             .map_err(|e| op("contact cap ring bridge", e))?
@@ -522,13 +523,18 @@ impl<T: Decide> ContactPlan<'_, T> {
                                 break;
                             }
                         }
-                        // The record holds the touch inside this rim; a
-                        // seam at the touch within the tolerance refuses as
-                        // a seam at a foot does.
-                        let Some(at) = split else {
-                            return Err(foot_refused());
+                        // The record holds the touch inside this rim: a rim
+                        // that does not hold it disagrees with the record.
+                        let disagree = || {
+                            disagrees(
+                                EntityId::Edge(e),
+                                "a contact's end touch lies inside its record's rim edge",
+                            )
                         };
-                        split_rim(body, &mut piece_of, at, tol, foot_refused)?
+                        let Some(at) = split else {
+                            return Err(disagree());
+                        };
+                        split_rim(body, &mut piece_of, at, tol, disagree)?
                     }
                     Cell::Face(f) => {
                         return Err(disagrees(
@@ -668,6 +674,7 @@ impl<T: Decide> ContactPlan<'_, T> {
         for (j, end) in self.ends.iter().enumerate() {
             let [cap0, cap1] = end.caps;
             source_caps[j] = [cap0, cap1];
+            let mut fused = cap0;
             if cap0 != cap1 {
                 // The cap whose touch lies on one of its rings (a bore
                 // the other piece rests in) encloses the other, so its
@@ -681,11 +688,24 @@ impl<T: Decide> ContactPlan<'_, T> {
                         .ok_or_else(|| unresolved(EntityId::Face(cap), "a contact's cap"))?;
                     Ok(loop_of(body, he_from(body, cap, touch[j][k])?)? != outer)
                 };
-                if on_ring(body, 1)? && !on_ring(body, 0)? {
-                    fuse(body, cap1, cap0, tol)?;
-                } else {
-                    fuse(body, cap0, cap1, tol)?;
-                }
+                let stays = match (on_ring(body, 0)?, on_ring(body, 1)?) {
+                    (false, true) => {
+                        fuse(body, cap1, cap0, tol)?;
+                        cap1
+                    }
+                    (_, false) => {
+                        fuse(body, cap0, cap1, tol)?;
+                        cap0
+                    }
+                    (true, true) => {
+                        return Err(disagrees(
+                            at,
+                            "a contact's two caps hold its touch on a ring each, two holes \
+                             touching from outside",
+                        ));
+                    }
+                };
+                fused = stays;
             }
             let mut beside: Vec<FaceKey> = Vec::new();
             for c in 0..2 {
@@ -716,7 +736,7 @@ impl<T: Decide> ContactPlan<'_, T> {
                             tol,
                         )
                         .map_err(|e| op("contact end arc mef", e))?;
-                    minted_from.insert(created.face, cap0);
+                    minted_from.insert(created.face, fused);
                     created.edge
                 } else {
                     body.mekr(
@@ -748,7 +768,7 @@ impl<T: Decide> ContactPlan<'_, T> {
             caps[j] = match beside[..] {
                 [cap] => cap,
                 [a, b] => {
-                    let (outer, inner) = self.cap_and_ring(body, source, cap0, [a, b])?;
+                    let (outer, inner) = self.cap_and_ring(body, source, fused, [a, b])?;
                     fuse(body, outer, inner, tol)?;
                     outer
                 }

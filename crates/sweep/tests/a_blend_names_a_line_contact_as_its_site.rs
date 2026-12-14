@@ -18,56 +18,12 @@
 
 use std::f64::consts::PI;
 
-use geom_core::{Point2, Sign, Tol};
-use profile::test_support::bulge_loop;
-use profile::{ProfileLoop, SketchPlane};
+use crate::line_contact_support::*;
+
+use geom_core::Sign;
 use sweep::blend::{BlendError, ContactUnbuilt, KnifeRefusal, Meet, chamfer_edges, fillet_edges};
-use sweep::test_support::{corners, extruded, finished};
-use topo::{AtRestBody, BooleanResult, Cell, Contact, ContactKind};
-
-fn tol() -> Tol {
-    Tol::witness()
-}
-
-/// `loops` extruded over `z ∈ [0, 1]`, finished.
-fn slab(loops: Vec<ProfileLoop<f64>>) -> AtRestBody<f64> {
-    slab_h(loops, 1.0)
-}
-
-/// `loops` extruded over `z ∈ [0, h]`, finished.
-fn slab_h(loops: Vec<ProfileLoop<f64>>, h: f64) -> AtRestBody<f64> {
-    finished(
-        "a slab",
-        extruded(SketchPlane::xy(), loops, h, tol()),
-        tol(),
-    )
-}
-
-fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<f64> {
-    bulge_loop(corners(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]))
-}
-
-/// The circle of radius `r` about `c`, two half-turn bulges from the
-/// point at angle `seam` and its antipode: where the circle's chart is
-/// split, which decides whether an edge lies on a touch.
-fn circle(c: (f64, f64), r: f64, seam: f64) -> ProfileLoop<f64> {
-    let (s, k) = seam.sin_cos();
-    bulge_loop(vec![
-        (Point2::new(c.0 + r * k, c.1 + r * s), 1.0),
-        (Point2::new(c.0 - r * k, c.1 - r * s), 1.0),
-    ])
-}
-
-fn union(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
-    match topo::union(a, b, tol()) {
-        Ok(BooleanResult::Body(r)) => r.body,
-        other => panic!("{what}: {other:?}"),
-    }
-}
-
-fn volume(what: &str, body: &AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(what, body, tol()).volume
-}
+use sweep::test_support::finished;
+use topo::{AtRestBody, Cell, Contact, ContactKind};
 
 /// The one record of `body` that touches along a line: read by kind (its
 /// cells are no vertex), and an edge cell must run along `z` (a cap rim's
@@ -132,28 +88,6 @@ fn assert_close(what: &str, got: f64, want: f64) {
     );
 }
 
-/// **One horn between two unit circles about `(0, 0)` and `(2, 0)`**,
-/// touching at `(1, 0)`: the ball of radius `r` rests `1 + r` from both
-/// centres, at `(1, h)`, `h = √(r² + 2r)`. The horn is the triangle of
-/// the three centres less the two unit sectors (half-angle `α = atan h`
-/// each) and the ball's sector (`π − 2α`).
-fn tube_horn(r: f64) -> f64 {
-    let h = (r * r + 2.0 * r).sqrt();
-    let alpha = h.atan();
-    h - alpha - r * r * (PI - 2.0 * alpha) / 2.0
-}
-
-/// **One horn between a unit circle about `(0, 1)` and the line `y = 0`**
-/// it touches at the origin: the ball rests at `(2√r, r)`. The horn is
-/// the trapezoid of the two centres over their feet on the line, less
-/// the circle's sector (angle `θ`, `cos θ = (1 − r)/(1 + r)`) and the
-/// ball's (`π − θ`).
-fn rod_horn(r: f64) -> f64 {
-    let x = 2.0 * r.sqrt();
-    let theta = ((1.0 - r) / (1.0 + r)).acos();
-    x * (1.0 + r) / 2.0 - theta / 2.0 - r * r * (PI - theta) / 2.0
-}
-
 /// The kiss's records, consumed: none of them is on the result.
 fn consumed(what: &str, before: &AtRestBody<f64>, after: &AtRestBody<f64>, contact: Contact) {
     assert!(
@@ -166,71 +100,6 @@ fn consumed(what: &str, before: &AtRestBody<f64>, after: &AtRestBody<f64>, conta
         before.records().len() - 3,
         "{what}: exactly the touch's three records are consumed"
     );
-}
-
-/// **Green's integral of the arc of circle `(o, rad)` from `p` to `q`,
-/// the short way**: `∮ (x dy − y dx) / 2` over it, exact.
-fn arc_green(o: (f64, f64), rad: f64, p: (f64, f64), q: (f64, f64)) -> f64 {
-    let a0 = (p.1 - o.1).atan2(p.0 - o.0);
-    let mut da = (q.1 - o.1).atan2(q.0 - o.0) - a0;
-    if da > PI {
-        da -= 2.0 * PI;
-    } else if da <= -PI {
-        da += 2.0 * PI;
-    }
-    (rad * rad * da + o.0 * (q.1 - p.1) - o.1 * (q.0 - p.0)) / 2.0
-}
-
-/// **One horn between a circle `(c1, r1)` with its material inside and a
-/// circle `(c2, r2)` (`bore`: material outside), touching at `t`, filled
-/// by a ball of radius `r` on the `+y` side**: the three arcs' Green
-/// integrals, exact.
-fn horn(
-    c1: (f64, f64),
-    r1: f64,
-    (c2, r2, bore): ((f64, f64), f64, bool),
-    t: (f64, f64),
-    r: f64,
-) -> f64 {
-    let (d1, d2) = (r1 + r, if bore { r2 - r } else { r2 + r });
-    let (dx, dy) = (c2.0 - c1.0, c2.1 - c1.1);
-    let d = dx.hypot(dy);
-    let a = (d1 * d1 - d2 * d2 + d * d) / (2.0 * d);
-    let h = (d1 * d1 - a * a).sqrt();
-    let (ux, uy) = (dx / d, dy / d);
-    let mut c = (c1.0 + a * ux - h * uy, c1.1 + a * uy + h * ux);
-    if c.1 < t.1 {
-        c = (c1.0 + a * ux + h * uy, c1.1 + a * uy - h * ux);
-    }
-    let foot = |o: (f64, f64), rad: f64| {
-        let n = (c.0 - o.0).hypot(c.1 - o.1);
-        (o.0 + rad * (c.0 - o.0) / n, o.1 + rad * (c.1 - o.1) / n)
-    };
-    let (f1, f2) = (foot(c1, r1), foot(c2, r2));
-    (arc_green(c1, r1, t, f1) + arc_green(c, r, f1, f2) + arc_green(c2, r2, f2, t)).abs()
-}
-
-/// Every record of `body` that touches along a line in `z`.
-fn line_contacts(body: &AtRestBody<f64>) -> Vec<Contact> {
-    body.records()
-        .rows()
-        .iter()
-        .map(|r| r.record)
-        .filter(|c| {
-            matches!(
-                c.kind(),
-                ContactKind::EdgeEdge(..) | ContactKind::EdgeFace(..) | ContactKind::FaceFace(..)
-            ) && c.cells().iter().all(|cell| match *cell {
-                Cell::Edge(e) => {
-                    let (v0, v1) = body.edge_vertices(e).unwrap();
-                    let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-                    (p(v0).z - p(v1).z).abs() > 0.5
-                }
-                Cell::Face(_) => true,
-                Cell::Vertex(_) => false,
-            })
-        })
-        .collect()
 }
 
 /// The line contact one of whose cells is a cylinder (or an edge on a

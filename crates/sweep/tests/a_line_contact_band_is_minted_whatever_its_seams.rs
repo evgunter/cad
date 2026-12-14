@@ -9,93 +9,12 @@
 
 use std::f64::consts::PI;
 
-use geom_core::{Point2, Tol};
+use crate::line_contact_support::*;
+
 use profile::test_support::bulge_loop;
-use profile::{ProfileLoop, SketchPlane};
 use sweep::blend::{BlendError, ContactUnbuilt, Meet, fillet_edges};
-use sweep::test_support::{corners, extruded, finished};
-use topo::{AtRestBody, BooleanResult, Cell, Contact, ContactKind, Fate};
-
-fn tol() -> Tol {
-    Tol::witness()
-}
-
-fn slab(loops: Vec<ProfileLoop<f64>>) -> AtRestBody<f64> {
-    finished(
-        "a slab",
-        extruded(SketchPlane::xy(), loops, 1.0, tol()),
-        tol(),
-    )
-}
-
-fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<f64> {
-    bulge_loop(corners(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]))
-}
-
-/// A circle about `c` of radius `r`, its chart split at each angle of
-/// `seams` (ascending, within one turn).
-fn circle_at(c: (f64, f64), r: f64, seams: &[f64]) -> ProfileLoop<f64> {
-    let n = seams.len();
-    bulge_loop(
-        (0..n)
-            .map(|i| {
-                let a = seams[i];
-                let b = if i + 1 < n {
-                    seams[i + 1]
-                } else {
-                    seams[0] + 2.0 * PI
-                };
-                let (s, k) = a.sin_cos();
-                (Point2::new(c.0 + r * k, c.1 + r * s), ((b - a) / 4.0).tan())
-            })
-            .collect(),
-    )
-}
-
-fn union(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
-    match topo::union(a, b, tol()) {
-        Ok(BooleanResult::Body(r)) => r.body,
-        other => panic!("{what}: {other:?}"),
-    }
-}
-
-fn volume(what: &str, body: &AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(what, body, tol()).volume
-}
-
-fn line_contacts(body: &AtRestBody<f64>) -> Vec<Contact> {
-    body.records()
-        .rows()
-        .iter()
-        .map(|r| r.record)
-        .filter(|c| {
-            matches!(
-                c.kind(),
-                ContactKind::EdgeEdge(..) | ContactKind::EdgeFace(..) | ContactKind::FaceFace(..)
-            ) && c.cells().iter().all(|cell| match *cell {
-                Cell::Edge(e) => {
-                    let (v0, v1) = body.edge_vertices(e).unwrap();
-                    let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-                    (p(v0).z - p(v1).z).abs() > 0.5
-                }
-                Cell::Face(_) => true,
-                Cell::Vertex(_) => false,
-            })
-        })
-        .collect()
-}
-
-fn tube_horn(r: f64) -> f64 {
-    let h = (r * r + 2.0 * r).sqrt();
-    let alpha = h.atan();
-    h - alpha - r * r * (PI - 2.0 * alpha) / 2.0
-}
-
-fn rod_horn(r: f64) -> f64 {
-    let x = 2.0 * r.sqrt();
-    let theta = ((1.0 - r) / (1.0 + r)).acos();
-    x * (1.0 + r) / 2.0 - theta / 2.0 - r * r * (PI - theta) / 2.0
-}
+use sweep::test_support::{corners, finished};
+use topo::{AtRestBody, Cell, Contact, Fate};
 
 /// Fillet `contact` at `r` and report: built or refused, ΔV against
 /// `want`, records before/after, and whether each fate the carve wrote is
@@ -109,14 +28,14 @@ fn probe(
     want: f64,
 ) -> (bool, bool, bool, bool) {
     eprintln!(
-        "RR {what}: faces {} records {} kind {:?}",
+        "{what}: faces {} records {} kind {:?}",
         body.faces().count(),
         body.records().len(),
         contact.kind()
     );
     match fillet_edges(body, &[Meet::Contact(contact)], r, tol()) {
         Err(e) => {
-            eprintln!("RR {what} r={r}: REFUSED {:?}", e.error);
+            eprintln!("{what} r={r}: REFUSED {:?}", e.error);
             (false, false, false, false)
         }
         Ok(out) => {
@@ -127,7 +46,7 @@ fn probe(
                     (Cell::Face(f), Fate::Removed) if out.body.get_face(*f).is_some() => {
                         let band = out.blend_faces.contains(f);
                         eprintln!(
-                            "RR {what}: face {f:?} stated Removed but alive in the result (a band: {band})"
+                            "{what}: face {f:?} stated Removed but alive in the result (a band: {band})"
                         );
                         fates_ok = false;
                     }
@@ -136,7 +55,7 @@ fn probe(
                             if let Cell::Face(g) = p
                                 && out.body.get_face(*g).is_none()
                             {
-                                eprintln!("RR {what}: {cell:?} divided into dead {g:?}");
+                                eprintln!("{what}: {cell:?} divided into dead {g:?}");
                                 fates_ok = false;
                             }
                         }
@@ -146,7 +65,7 @@ fn probe(
             }
             for b in &out.blend_faces {
                 if source_faces.contains(b) {
-                    eprintln!("RR {what}: band face {b:?} wears a source face's key");
+                    eprintln!("{what}: band face {b:?} wears a source face's key");
                     fates_ok = false;
                 }
             }
@@ -155,7 +74,7 @@ fn probe(
             let dv_ok = (dv - want).abs() < 1e-9 * want.abs().max(1.0);
             let down3 = fin.records().len() + 3 == body.records().len();
             eprintln!(
-                "RR {what} r={r}: BUILT dV={dv:.12} want {want:.12} ok={dv_ok}; records {} -> {} (down 3: {down3}); solids {}; fates consistent {fates_ok}; line contacts left {}",
+                "{what} r={r}: BUILT dV={dv:.12} want {want:.12} ok={dv_ok}; records {} -> {} (down 3: {down3}); solids {}; fates consistent {fates_ok}; line contacts left {}",
                 body.records().len(),
                 fin.records().len(),
                 fin.solids().count(),
@@ -290,7 +209,7 @@ fn a_plate_top_split_inside_the_crescent_builds() {
     let p0 = slab(vec![rect(-2.0, -1.0, 0.5, 0.0)]);
     let p1 = slab(vec![rect(0.5, -1.0, 2.0, 0.0)]);
     let plate = union("rr06 plates", &p0, &p1);
-    eprintln!("RR rr06: plate faces {}", plate.faces().count());
+    eprintln!("rr06: plate faces {}", plate.faces().count());
     let rod = slab(vec![circle_at((0.0, 1.0), 1.0, &[0.0, PI])]);
     let on = union("rr06", &plate, &rod);
     let lcs = line_contacts(&on);
@@ -394,7 +313,7 @@ fn band_keys(what: &str, body: &AtRestBody<f64>, r: f64) -> usize {
             .collect();
         let lineage_fate = out.naming.lineage();
         eprintln!(
-            "RR {what}: band {b:?} wears the key of the source's {surf}; stated fate {fate:?}; lineage {:?}",
+            "{what}: band {b:?} wears the key of the source's {surf}; stated fate {fate:?}; lineage {:?}",
             lineage_fate.fate(Cell::Face(*b))
         );
     }
@@ -436,50 +355,12 @@ fn no_band_face_wears_a_source_faces_key() {
         &union("rr09 rod", &plate, &rod),
         0.2,
     );
-    eprintln!("RR rr09 counts: ff {n_ff} seam {n_seam} inside {n_in} rod {n_rod}");
+    eprintln!("rr09 counts: ff {n_ff} seam {n_seam} inside {n_in} rod {n_rod}");
     assert_eq!(
         (n_ff, n_seam, n_in, n_rod),
         (0, 0, 0, 0),
         "no band face wears a source face's key"
     );
-}
-
-/// One horn between circle 1 (material inside) and circle 2 (`bore`:
-/// material outside) touching at `t`, ball `r` on the +y side; by
-/// Green's theorem over the three arcs (as the PR's own `horn`).
-fn horn(
-    c1: (f64, f64),
-    r1: f64,
-    (c2, r2, bore): ((f64, f64), f64, bool),
-    t: (f64, f64),
-    r: f64,
-) -> f64 {
-    let arc_green = |o: (f64, f64), rad: f64, p: (f64, f64), q: (f64, f64)| {
-        let a0 = (p.1 - o.1).atan2(p.0 - o.0);
-        let mut da = (q.1 - o.1).atan2(q.0 - o.0) - a0;
-        if da > PI {
-            da -= 2.0 * PI;
-        } else if da <= -PI {
-            da += 2.0 * PI;
-        }
-        (rad * rad * da + o.0 * (q.1 - p.1) - o.1 * (q.0 - p.0)) / 2.0
-    };
-    let (d1, d2) = (r1 + r, if bore { r2 - r } else { r2 + r });
-    let (dx, dy) = (c2.0 - c1.0, c2.1 - c1.1);
-    let d = dx.hypot(dy);
-    let a = (d1 * d1 - d2 * d2 + d * d) / (2.0 * d);
-    let h = (d1 * d1 - a * a).sqrt();
-    let (ux, uy) = (dx / d, dy / d);
-    let mut c = (c1.0 + a * ux - h * uy, c1.1 + a * uy + h * ux);
-    if c.1 < t.1 {
-        c = (c1.0 + a * ux + h * uy, c1.1 + a * uy - h * ux);
-    }
-    let foot = |o: (f64, f64), rad: f64| {
-        let n = (c.0 - o.0).hypot(c.1 - o.1);
-        (o.0 + rad * (c.0 - o.0) / n, o.1 + rad * (c.1 - o.1) / n)
-    };
-    let (f1, f2) = (foot(c1, r1), foot(c2, r2));
-    (arc_green(c1, r1, t, f1) + arc_green(c, r, f1, f2) + arc_green(c2, r2, f2, t)).abs()
 }
 
 /// Both sides' line faces wholly inside the annulus: tube a's seams at
@@ -524,7 +405,7 @@ fn a_rod_in_a_bore_builds_with_its_seams_on_either_side_up_to_045() {
         let inside = union("rr11", &block, &inner);
         let lcs = line_contacts(&inside);
         let [c] = lcs[..] else {
-            eprintln!("RR rr11 rod seam {rs:.3} bore seam {bs:.3}: line contacts {lcs:?}, skipped");
+            eprintln!("rr11 rod seam {rs:.3} bore seam {bs:.3}: line contacts {lcs:?}, skipped");
             continue;
         };
         for r in [0.2, 0.3, 0.35, 0.4, 0.45] {
@@ -563,7 +444,7 @@ fn both_feet_of_a_crescent_past_seams_build() {
         for (what, body) in [("tubes", &kiss), ("bridged", &bridged)] {
             let lcs = line_contacts(body);
             let [c] = lcs[..] else {
-                eprintln!("RR rr12 {what}: line contacts {lcs:?}, skipped");
+                eprintln!("rr12 {what}: line contacts {lcs:?}, skipped");
                 continue;
             };
             let got = probe(&format!("rr12 {what}"), body, c, r, 2.0 * tube_horn(r));

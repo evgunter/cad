@@ -13,309 +13,17 @@
 
 use std::f64::consts::PI;
 
+use crate::line_contact_support::*;
+
 use geom::Surface;
-use geom_core::{Point2, Tol};
+use profile::SketchPlane;
 use profile::test_support::bulge_loop;
-use profile::{ProfileLoop, SketchPlane};
-use sweep::blend::{BlendError, Meet, fillet_edges};
+use sweep::blend::{Meet, fillet_edges};
 use sweep::test_support::{corners, extruded, finished};
-use topo::{AtRestBody, BooleanResult, Cell, Contact, ContactKind, Fate};
+use topo::{AtRestBody, Cell};
 
-fn tol() -> Tol {
-    Tol::witness()
-}
-
-fn slab_h(loops: Vec<ProfileLoop<f64>>, h: f64) -> AtRestBody<f64> {
-    finished(
-        "a slab",
-        extruded(SketchPlane::xy(), loops, h, tol()),
-        tol(),
-    )
-}
-
-fn slab(loops: Vec<ProfileLoop<f64>>) -> AtRestBody<f64> {
-    slab_h(loops, 1.0)
-}
-
-fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> ProfileLoop<f64> {
-    bulge_loop(corners(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)]))
-}
-
-fn circle(c: (f64, f64), r: f64, seam: f64) -> ProfileLoop<f64> {
-    let (s, k) = seam.sin_cos();
-    bulge_loop(vec![
-        (Point2::new(c.0 + r * k, c.1 + r * s), 1.0),
-        (Point2::new(c.0 - r * k, c.1 - r * s), 1.0),
-    ])
-}
-
-fn union(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
-    match topo::union(a, b, tol()) {
-        Ok(BooleanResult::Body(r)) => r.body,
-        other => panic!("{what}: {other:?}"),
-    }
-}
-
-fn try_subtract(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
-    match topo::subtract(a, b, tol()) {
-        Ok(BooleanResult::Body(r)) => Some(r.body),
-        other => {
-            eprintln!("RR subtract refused: {other:?}");
-            None
-        }
-    }
-}
-
-fn volume(what: &str, body: &AtRestBody<f64>) -> f64 {
-    topo::test_support::pinned_volume(what, body, tol()).volume
-}
-
-fn line_contacts(body: &AtRestBody<f64>) -> Vec<Contact> {
-    body.records()
-        .rows()
-        .iter()
-        .map(|r| r.record)
-        .filter(|c| {
-            matches!(
-                c.kind(),
-                ContactKind::EdgeEdge(..) | ContactKind::EdgeFace(..) | ContactKind::FaceFace(..)
-            ) && c.cells().iter().all(|cell| match *cell {
-                Cell::Edge(e) => {
-                    let (v0, v1) = body.edge_vertices(e).unwrap();
-                    let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-                    (p(v0).z - p(v1).z).abs() > 0.5 * (p(v0).z.abs().max(p(v1).z.abs()))
-                }
-                Cell::Face(_) => true,
-                Cell::Vertex(_) => false,
-            })
-        })
-        .collect()
-}
-
-/// The line contact one of whose cells is on a cylinder about `one` and
-/// the other on a cylinder about `other` (or, `None`, on a plane).
-fn contact_between(body: &AtRestBody<f64>, one: (f64, f64), other: Option<(f64, f64)>) -> Contact {
-    let kind = |f: topo::FaceKey| match body.face_surface(f) {
-        Ok(Surface::Cylinder { frame, .. }) => {
-            let o = frame.origin();
-            Some((o.x, o.y))
-        }
-        _ => None,
-    };
-    let near = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).hypot(a.1 - b.1) < 1e-9;
-    let of_cell = |cell: Cell| match cell {
-        Cell::Face(f) => kind(f),
-        Cell::Edge(e) => {
-            let (a, _) = topo::readback::edge_sides(&**body, e).unwrap().faces();
-            kind(a)
-        }
-        Cell::Vertex(_) => None,
-    };
-    let found: Vec<Contact> = line_contacts(body)
-        .into_iter()
-        .filter(|c| {
-            let [x, y] = c.cells().map(of_cell);
-            let is = |k: Option<(f64, f64)>, want: Option<(f64, f64)>| match (k, want) {
-                (Some(a), Some(b)) => near(a, b),
-                (None, None) => true,
-                _ => false,
-            };
-            (is(x, Some(one)) && is(y, other)) || (is(y, Some(one)) && is(x, other))
-        })
-        .collect();
-    let [c] = found[..] else {
-        panic!("one line contact between {one:?} and {other:?}, found {found:?}");
-    };
-    c
-}
-
-fn tube_horn(r: f64) -> f64 {
-    let h = (r * r + 2.0 * r).sqrt();
-    let alpha = h.atan();
-    h - alpha - r * r * (PI - 2.0 * alpha) / 2.0
-}
-
-fn rod_horn(r: f64) -> f64 {
-    let x = 2.0 * r.sqrt();
-    let theta = ((1.0 - r) / (1.0 + r)).acos();
-    x * (1.0 + r) / 2.0 - theta / 2.0 - r * r * (PI - theta) / 2.0
-}
-
-fn arc_green(o: (f64, f64), rad: f64, p: (f64, f64), q: (f64, f64)) -> f64 {
-    let a0 = (p.1 - o.1).atan2(p.0 - o.0);
-    let mut da = (q.1 - o.1).atan2(q.0 - o.0) - a0;
-    if da > PI {
-        da -= 2.0 * PI;
-    } else if da <= -PI {
-        da += 2.0 * PI;
-    }
-    (rad * rad * da + o.0 * (q.1 - p.1) - o.1 * (q.0 - p.0)) / 2.0
-}
-
-fn bore_horn(r: f64) -> f64 {
-    // Rod (0.5, 0) radius 0.5 inside the unit bore about the origin.
-    let (c1, r1, c2, r2, t) = ((0.5, 0.0), 0.5, (0.0, 0.0), 1.0, (1.0, 0.0));
-    let (d1, d2): (f64, f64) = (r1 + r, r2 - r);
-    let (dx, dy): (f64, f64) = (c2.0 - c1.0, c2.1 - c1.1);
-    let d = dx.hypot(dy);
-    let a = (d1 * d1 - d2 * d2 + d * d) / (2.0 * d);
-    let h = (d1 * d1 - a * a).sqrt();
-    let (ux, uy) = (dx / d, dy / d);
-    let mut c = (c1.0 + a * ux - h * uy, c1.1 + a * uy + h * ux);
-    if c.1 < t.1 {
-        c = (c1.0 + a * ux + h * uy, c1.1 + a * uy - h * ux);
-    }
-    let foot = |o: (f64, f64), rad: f64| {
-        let n = (c.0 - o.0).hypot(c.1 - o.1);
-        (o.0 + rad * (c.0 - o.0) / n, o.1 + rad * (c.1 - o.1) / n)
-    };
-    let (f1, f2) = (foot(c1, r1), foot(c2, r2));
-    (arc_green(c1, r1, t, f1) + arc_green(c, r, f1, f2) + arc_green(c2, r2, f2, t)).abs()
-}
-
-/// What a fillet did.
-enum Outcome {
-    Built(Box<AtRestBody<f64>>, f64),
-    Refused(String),
-}
-
-/// The variant name of a refusal.
-fn variant(e: &BlendError) -> String {
-    let s = format!("{e:?}");
-    let head: String = s
-        .chars()
-        .take_while(|c| c.is_alphanumeric() || *c == '_')
-        .collect();
-    let why = if let BlendError::ContactUnbuilt { why, .. } = e {
-        format!("::{why:?}")
-    } else {
-        String::new()
-    };
-    format!("{head}{why}")
-}
-
-fn is_defect(v: &str) -> bool {
-    [
-        "BodyNotIntact",
-        "SurgeryInvariant",
-        "Op",
-        "Carry",
-        "NotFinished",
-    ]
-    .iter()
-    .any(|d| v.starts_with(d))
-}
-
-/// Fillet, and check the lineage the carve states against the result:
-/// no band face carries a source face's key, a `Removed` cell is gone, a
-/// division's pieces are alive. Returns the lineage complaints too.
-fn fillet(what: &str, operand: &AtRestBody<f64>, meets: &[Meet], r: f64) -> (Outcome, Vec<String>) {
-    let mut bad = Vec::new();
-    match fillet_edges(operand, meets, r, tol()) {
-        Err(e) => {
-            let v = variant(&e.error);
-            eprintln!("RR {what} r={r}: REFUSED {v}: {:?}", e.error);
-            (Outcome::Refused(v), bad)
-        }
-        Ok(out) => {
-            let src_faces: Vec<_> = operand.faces().map(|(k, _)| k).collect();
-            for (band, _) in &out.naming.contact_bands {
-                if src_faces.contains(band) {
-                    bad.push(format!("band face {band:?} carries a SOURCE face's key"));
-                }
-            }
-            let body = finished(what, out.body, tol());
-            let alive = |c: &Cell| match *c {
-                Cell::Face(f) => body.get_face(f).is_some(),
-                Cell::Edge(e) => body.get_edge(e).is_some(),
-                Cell::Vertex(v) => body.get_vertex(v).is_some(),
-            };
-            for (cell, fate) in &out.naming.contact_fates {
-                match fate {
-                    Fate::Removed => {
-                        if alive(cell) {
-                            bad.push(format!("{cell:?} is Removed and alive in the result"));
-                        }
-                    }
-                    Fate::Divided(d) => {
-                        for p in &d.pieces {
-                            if matches!(p, Cell::Face(_)) && !alive(p) {
-                                bad.push(format!("{cell:?}'s piece {p:?} is not in the result"));
-                            }
-                            if let Cell::Face(f) = p
-                                && out.naming.contact_bands.iter().any(|(b, _)| b == f)
-                            {
-                                bad.push(format!("{cell:?}'s piece {p:?} is a band"));
-                            }
-                        }
-                        if d.pieces.is_empty() {
-                            bad.push(format!("{cell:?} is Divided into no piece"));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            let dv = volume(what, &body) - volume(what, operand);
-            eprintln!(
-                "RR {what} r={r}: BUILT dV={dv:.12} solids {}->{} records {}->{} lineage-bad {:?}",
-                operand.solids().count(),
-                body.solids().count(),
-                operand.records().len(),
-                body.records().len(),
-                bad
-            );
-            (Outcome::Built(Box::new(body), dv), bad)
-        }
-    }
-}
-
-fn close(got: f64, want: f64) -> bool {
-    (got - want).abs() < 1e-9 * want.abs().max(1.0)
-}
-
-/// One cell of the seam matrix: must build to the closed form, one
-/// solid, exactly three records consumed, lineage sane.
-fn check(
-    fails: &mut Vec<String>,
-    what: &str,
-    body: &AtRestBody<f64>,
-    c: Contact,
-    r: f64,
-    want: f64,
-) {
-    let (o, bad) = fillet(what, body, &[Meet::Contact(c)], r);
-    match o {
-        Outcome::Built(b, dv) => {
-            if !close(dv, want) {
-                fails.push(format!("{what} r={r}: dV {dv} want {want}"));
-            }
-            if b.solids().count() != 1 {
-                fails.push(format!("{what} r={r}: {} solids", b.solids().count()));
-            }
-            if b.records().len() + 3 != body.records().len() {
-                fails.push(format!(
-                    "{what} r={r}: records {} -> {}",
-                    body.records().len(),
-                    b.records().len()
-                ));
-            }
-        }
-        Outcome::Refused(v) => fails.push(format!("{what} r={r}: refused {v}")),
-    }
-    for b in bad {
-        fails.push(format!("{what} r={r}: lineage: {b}"));
-    }
-}
-
-fn report(tag: &str, fails: &[String]) {
-    eprintln!("{tag} FAILS ({}):", fails.len());
-    for f in fails {
-        eprintln!("{tag}   {f}");
-    }
-}
-
-/// a matrix of seam placements on kissing tubes. Every cell
-/// must build to the closed form.
+/// **Kissing tubes over a matrix of seam placements**: every cell builds
+/// to the closed form.
 #[test]
 fn kissing_tubes_build_alike_over_a_matrix_of_seams() {
     let mut fails: Vec<String> = Vec::new();
@@ -339,7 +47,7 @@ fn kissing_tubes_build_alike_over_a_matrix_of_seams() {
             }
         }
     }
-    report("RR01a", &fails);
+    report("kissing tubes build alike over a matrix of seams", &fails);
     assert!(
         fails.is_empty(),
         "{} seam placements did not build alike",
@@ -347,7 +55,8 @@ fn kissing_tubes_build_alike_over_a_matrix_of_seams() {
     );
 }
 
-/// the seam matrix on a rod on a plate.
+/// **A rod on a plate over its seams**: every placement builds to the
+/// closed form.
 #[test]
 fn a_rod_on_a_plate_builds_alike_over_its_seams() {
     let mut fails: Vec<String> = Vec::new();
@@ -367,7 +76,7 @@ fn a_rod_on_a_plate_builds_alike_over_its_seams() {
             check(&mut fails, &what, &on, c, r, 2.0 * rod_horn(r));
         }
     }
-    report("RR01b", &fails);
+    report("a rod on a plate builds alike over its seams", &fails);
     assert!(
         fails.is_empty(),
         "{} seam placements did not build alike",
@@ -375,7 +84,8 @@ fn a_rod_on_a_plate_builds_alike_over_its_seams() {
     );
 }
 
-/// the seam matrix on a rod in a bore.
+/// **A rod in a bore over pairs of seams**: every placement builds to
+/// the closed form.
 #[test]
 fn a_rod_in_a_bore_builds_alike_over_pairs_of_seams() {
     let mut fails: Vec<String> = Vec::new();
@@ -405,7 +115,7 @@ fn a_rod_in_a_bore_builds_alike_over_pairs_of_seams() {
             check(&mut fails, &what, &inside, c, r, 2.0 * bore_horn(r));
         }
     }
-    report("RR01c", &fails);
+    report("a rod in a bore builds alike over pairs of seams", &fails);
     assert!(
         fails.is_empty(),
         "{} seam placements did not build alike",
@@ -463,7 +173,7 @@ fn three_mutual_touches_each_consume_their_own_records() {
         let body = union("three", &union("two", &plate, &r0), &r1);
         let lcs = line_contacts(&body);
         eprintln!(
-            "RR03 seam={seam:.3}: {} line contacts, {} records",
+            "seam={seam:.3}: {} line contacts, {} records",
             lcs.len(),
             body.records().len()
         );
@@ -525,11 +235,14 @@ fn three_mutual_touches_each_consume_their_own_records() {
             }
         }
     }
-    report("RR03", &fails);
+    report(
+        "three mutual touches each consume their own records",
+        &fails,
+    );
     assert!(fails.is_empty());
 }
 
-/// the two rods on one plate, in the edge-face form (seams on
+/// **Two rods on one plate**, in the edge-face form (seams on
 /// the lines) and mixed, both orders; and order independence of the
 /// result.
 #[test]
@@ -594,7 +307,7 @@ fn two_rods_on_a_plate_build_alike_in_either_order() {
                 Outcome::Refused(v) => fails.push(format!("{then}: refused {v}")),
             }
         }
-        eprintln!("RR04 s0={s0:.3} s1={s1:.3}: finals (volume, faces, records) {finals:?}");
+        eprintln!("s0={s0:.3} s1={s1:.3}: finals (volume, faces, records) {finals:?}");
         if let [x, y] = finals[..]
             && ((x.0 - y.0).abs() > 1e-9 || x.1 != y.1 || x.2 != y.2)
         {
@@ -603,7 +316,7 @@ fn two_rods_on_a_plate_build_alike_in_either_order() {
             ));
         }
     }
-    report("RR04", &fails);
+    report("two rods on a plate build alike in either order", &fails);
     assert!(fails.is_empty());
 }
 
@@ -619,7 +332,7 @@ fn two_rods_close_on_one_plate_build_or_refuse_typed() {
         let b = slab(vec![circle(rods[1], 1.0, 0.3)]);
         let body = union("rods", &union("rod", &plate, &a), &b);
         eprintln!(
-            "RR05 gap={gap}: {} line contacts, {} records",
+            "gap={gap}: {} line contacts, {} records",
             line_contacts(&body).len(),
             body.records().len()
         );
@@ -652,8 +365,8 @@ fn two_rods_close_on_one_plate_build_or_refuse_typed() {
     assert!(fails.is_empty());
 }
 
-/// a support whose stored surface spans faces that are not
-/// adjacent: the plate's top cut into lands by a groove subtracted from
+/// **A support whose stored surface spans faces that are not
+/// adjacent**: the plate's top cut into lands by a groove subtracted from
 /// it. The groove beyond the foot, under the band, and where the foot
 /// would fall. Asserts that a build has the un-grooved closed form only
 /// where the groove is clear of the band, and that no outcome is a
@@ -698,14 +411,14 @@ fn a_grooved_plate_builds_only_where_the_groove_clears_the_band() {
             .collect();
         tops.sort();
         eprintln!(
-            "RR06 groove [{x0},{x1}] through={through}: plate solids {} top faces key/surface/sense {tops:?}",
+            "groove [{x0},{x1}] through={through}: plate solids {} top faces key/surface/sense {tops:?}",
             grooved.solids().count()
         );
         let rod = slab(vec![circle((0.0, 1.0), 1.0, 0.0)]);
         let on = union("grooved+rod", &grooved, &rod);
         let lc = line_contacts(&on);
         let [c] = lc[..] else {
-            eprintln!("RR06   {} line contacts", lc.len());
+            eprintln!("{} line contacts", lc.len());
             continue;
         };
         let what = format!("groove [{x0},{x1}] through={through}");
@@ -715,10 +428,7 @@ fn a_grooved_plate_builds_only_where_the_groove_clears_the_band() {
         match o {
             Outcome::Built(_, dv) => {
                 let ok = close(dv, 2.0 * rod_horn(r));
-                eprintln!(
-                    "RR06   built, dV {dv} closed form {} ok={ok}",
-                    2.0 * rod_horn(r)
-                );
+                eprintln!("built, dV {dv} closed form {} ok={ok}", 2.0 * rod_horn(r));
                 if !clear {
                     fails.push(format!(
                         "{what}: BUILT with a groove under the band, dV {dv}"
@@ -728,7 +438,7 @@ fn a_grooved_plate_builds_only_where_the_groove_clears_the_band() {
                 }
             }
             Outcome::Refused(v) => {
-                eprintln!("RR06   refused {v}");
+                eprintln!("refused {v}");
                 if is_defect(&v) {
                     fails.push(format!("{what}: defect-class refusal {v}"));
                 }
@@ -740,7 +450,10 @@ fn a_grooved_plate_builds_only_where_the_groove_clears_the_band() {
             }
         }
     }
-    report("RR06", &fails);
+    report(
+        "a grooved plate builds only where the groove clears the band",
+        &fails,
+    );
     assert!(fails.is_empty());
 }
 
@@ -766,7 +479,7 @@ fn the_bridged_tubes_cap_ring_reads_at_every_scale() {
             let body = bridged(s, false, 0.9);
             let lc = line_contacts(&body);
             let [c] = lc[..] else {
-                eprintln!("RR07a s={s:e}: {} line contacts", lc.len());
+                eprintln!("s={s:e}: {} line contacts", lc.len());
                 continue;
             };
             let what = format!("bridged s={s:e} r={rr}s");
@@ -775,13 +488,13 @@ fn the_bridged_tubes_cap_ring_reads_at_every_scale() {
             match o {
                 Outcome::Built(_, dv) => {
                     let ok = (dv - want).abs() < 1e-6 * want;
-                    eprintln!("RR07a {what}: built ok={ok} dv={dv:e} want={want:e}");
+                    eprintln!("{what}: built ok={ok} dv={dv:e} want={want:e}");
                     if !ok {
                         fails.push(format!("{what}: dV {dv:e} want {want:e}"));
                     }
                 }
                 Outcome::Refused(v) => {
-                    eprintln!("RR07a {what}: refused {v}");
+                    eprintln!("{what}: refused {v}");
                     if is_defect(&v) {
                         fails.push(format!("{what}: defect-class refusal {v}"));
                     }
@@ -789,7 +502,7 @@ fn the_bridged_tubes_cap_ring_reads_at_every_scale() {
             }
         }
     }
-    report("RR07a", &fails);
+    report("the bridged tubes cap ring reads at every scale", &fails);
     assert!(fails.is_empty());
 }
 
@@ -822,7 +535,7 @@ fn the_bridged_tubes_cap_ring_reads_in_every_shape() {
         let body = bridged(s, true, 0.9);
         let lc = line_contacts(&body);
         eprintln!(
-            "RR07b twice-bridged s={s:e}: solids {} line contacts {}",
+            "twice-bridged s={s:e}: solids {} line contacts {}",
             body.solids().count(),
             lc.len()
         );
@@ -833,10 +546,7 @@ fn the_bridged_tubes_cap_ring_reads_in_every_shape() {
             match o {
                 Outcome::Built(b, dv) => {
                     let ok = (dv - want).abs() < 1e-6 * want;
-                    eprintln!(
-                        "RR07b {what}: built ok={ok} records left {}",
-                        b.records().len()
-                    );
+                    eprintln!("{what}: built ok={ok} records left {}", b.records().len());
                     if !ok {
                         fails.push(format!("{what}: dV {dv:e} want {want:e}"));
                     }
@@ -849,7 +559,7 @@ fn the_bridged_tubes_cap_ring_reads_in_every_shape() {
             }
         }
     }
-    report("RR07b", &fails);
+    report("the bridged tubes cap ring reads in every shape", &fails);
     assert!(fails.is_empty());
 }
 
@@ -891,75 +601,7 @@ fn a_requested_kiss_edge_is_still_an_edge_and_its_contact_still_builds() {
         panic!("one line contact")
     };
     let e = fillet_edges(&inside, &[c], 0.6, tol()).expect_err("no room");
-    eprintln!("RR08 refusal: {:?}", e.error);
-}
-
-/// Where a cell is, for a report: an edge's two ends, a face's surface.
-fn where_is(body: &AtRestBody<f64>, cell: Cell) -> String {
-    match cell {
-        Cell::Edge(e) => {
-            let (v0, v1) = body.edge_vertices(e).unwrap();
-            let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-            let (a, b) = (p(v0), p(v1));
-            format!(
-                "E[({:.3},{:.3},{:.1})-({:.3},{:.3},{:.1})]",
-                a.x, a.y, a.z, b.x, b.y, b.z
-            )
-        }
-        Cell::Vertex(v) => {
-            let a = *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-            format!("V({:.3},{:.3},{:.1})", a.x, a.y, a.z)
-        }
-        Cell::Face(f) => match body.face_surface(f) {
-            Ok(Surface::Cylinder { frame, radius }) => {
-                let o = frame.origin();
-                format!("Fcyl(({:.2},{:.2}) r{:.2})", o.x, o.y, radius.get())
-            }
-            Ok(Surface::Plane { frame }) => {
-                let (o, n) = (frame.origin(), frame.axis());
-                format!(
-                    "Fplane(o({:.2},{:.2},{:.2}) n({:.0},{:.0},{:.0}))",
-                    o.x, o.y, o.z, n.x, n.y, n.z
-                )
-            }
-            _ => "F?".to_string(),
-        },
-    }
-}
-
-fn records_of(body: &AtRestBody<f64>) -> Vec<String> {
-    let mut out: Vec<String> = body
-        .records()
-        .rows()
-        .iter()
-        .map(|r| {
-            let [a, b] = r.record.cells();
-            format!("{} ~ {}", where_is(body, a), where_is(body, b))
-        })
-        .collect();
-    out.sort();
-    out
-}
-
-/// **Every vertex–vertex record of `body` ends a line contact it holds**:
-/// both its vertices bound a cell of one line record. A fillet that
-/// consumed a line's record and left its end records orphans them.
-fn no_orphaned_ends(body: &AtRestBody<f64>) -> bool {
-    let on = |v: topo::VertexKey, cell: Cell| match cell {
-        Cell::Edge(e) => body.edge_vertices(e).is_some_and(|(a, b)| a == v || b == v),
-        Cell::Face(f) => body.faces_of_vertex(v).is_some_and(|fs| fs.contains(&f)),
-        Cell::Vertex(w) => w == v,
-    };
-    let lines = line_contacts(body);
-    body.records()
-        .rows()
-        .iter()
-        .all(|r| match r.record.cells() {
-            [Cell::Vertex(a), Cell::Vertex(b)] => lines.iter().any(|l| {
-                l.cells().iter().any(|&c| on(a, c)) && l.cells().iter().any(|&c| on(b, c))
-            }),
-            _ => true,
-        })
+    eprintln!("refusal: {:?}", e.error);
 }
 
 /// **Two kissing rods on a plate keep each other's records**, their
@@ -1051,8 +693,8 @@ fn a_foot_on_the_quadrant_seam_refuses_typed() {
     assert!(fails.is_empty());
 }
 
-/// a third piece touches the support face a foot
-/// lands on beyond a seam (the face whose key the carve may hand to the
+/// **A third piece touches the support face a foot
+/// lands on beyond a seam** (the face whose key the carve may hand to the
 /// band). The kiss is filleted; the third piece's contact must stay, on
 /// a live face that is no band, and then build.
 #[test]
@@ -1071,7 +713,7 @@ fn a_touch_on_the_face_beyond_a_seam_is_kept() {
         );
         let lcs = line_contacts(&body);
         eprintln!(
-            "RR11 sa={sa}: {} line contacts, {} records",
+            "sa={sa}: {} line contacts, {} records",
             lcs.len(),
             body.records().len()
         );
@@ -1081,7 +723,7 @@ fn a_touch_on_the_face_beyond_a_seam_is_kept() {
             Ok(out) => out,
             Err(e) => {
                 let v = variant(&e.error);
-                eprintln!("RR11 {what}: refused {v}: {:?}", e.error);
+                eprintln!("{what}: refused {v}: {:?}", e.error);
                 if is_defect(&v) {
                     fails.push(format!("{what}: defect-class refusal {v}"));
                 }
@@ -1091,12 +733,12 @@ fn a_touch_on_the_face_beyond_a_seam_is_kept() {
         let bands: Vec<_> = out.naming.contact_bands.iter().map(|(f, _)| *f).collect();
         let built = finished("built", out.body, tol());
         eprintln!(
-            "RR11 {what}: built, records {} -> {}, bands {bands:?}",
+            "{what}: built, records {} -> {}, bands {bands:?}",
             body.records().len(),
             built.records().len()
         );
         for r in records_of(&built) {
-            eprintln!("RR11   after: {r}");
+            eprintln!("after: {r}");
         }
         if built.records().len() + 3 != body.records().len() {
             fails.push(format!(
@@ -1143,7 +785,7 @@ fn a_touch_on_the_face_beyond_a_seam_is_kept() {
             }
         }
     }
-    report("RR11", &fails);
+    report("a touch on the face beyond a seam is kept", &fails);
     assert!(fails.is_empty());
 }
 
@@ -1202,12 +844,12 @@ fn a_rod_in_a_corner_keeps_its_wall_contact() {
         let body = union("a rod in a corner", &corner, &rod);
         let lcs = line_contacts(&body);
         eprintln!(
-            "RR13 seam={seam}: {} line contacts, {} records",
+            "seam={seam}: {} line contacts, {} records",
             lcs.len(),
             body.records().len()
         );
         for r in records_of(&body) {
-            eprintln!("RR13   before: {r}");
+            eprintln!("before: {r}");
         }
         // The floor's: the one with a cell on the plane y = 0 (a face), or
         // an edge through (0, 0).
@@ -1225,7 +867,7 @@ fn a_rod_in_a_corner_keeps_its_wall_contact() {
         match o {
             Outcome::Built(b, dv) => {
                 for r in records_of(&b) {
-                    eprintln!("RR13   after: {r}");
+                    eprintln!("after: {r}");
                 }
                 let left = line_contacts(&b).len();
                 if !close(dv, 2.0 * rod_horn(0.1)) {
@@ -1264,6 +906,6 @@ fn a_rod_in_a_corner_keeps_its_wall_contact() {
             Outcome::Refused(v) => fails.push(format!("seam={seam}: refused {v}")),
         }
     }
-    report("RR13", &fails);
+    report("a rod in a corner keeps its wall contact", &fails);
     assert!(fails.is_empty());
 }

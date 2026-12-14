@@ -584,7 +584,7 @@ bound the crescent on either side: the side's face, or of an edge on
 the line the face of its seam that leaves the line toward the crescent.
 Its ends are the contact's two end records, the touches of its sides'
 boundary cells where the line leaves them, each running into one plane
-cap per side on one stored plane. A side's sheet is smooth (a face, or
+cap per side on one stored plane (one surface key), square to the line. A side's sheet is smooth (a face, or
 a seam of one surface), so the touch is tangent and each crescent is a
 slit's, read by the knife's arm and room (`fillet3_knife_room`); the
 chamfer meets `ChamferArmUnsupported` there as at every knife.
