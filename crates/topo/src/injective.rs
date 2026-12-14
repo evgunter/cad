@@ -1620,7 +1620,7 @@ enum EndExit {
     Refuse,
     /// Refuse naming the contact and its radius
     /// ([`EngineRefusal::TangentContact`]).
-    Contact(f64),
+    Tangent(f64),
 }
 
 /// **An end's exit** ([`departure`]): certified where the arm parted
@@ -1633,7 +1633,7 @@ enum EndExit {
 fn end_exit(read: EndRead, stuck: bool) -> EndExit {
     match read {
         EndRead::Parted => EndExit::Certify,
-        EndRead::Deep(radius) => EndExit::Contact(radius),
+        EndRead::Deep(radius) => EndExit::Tangent(radius),
         EndRead::Undecided if !stuck => EndExit::Split,
         EndRead::Undecided | EndRead::Never => EndExit::Refuse,
     }
@@ -17313,7 +17313,7 @@ fn first_order(
                 refine: Refine::of(needs_smaller(x, &ex, &px), needs_smaller(y, &ey, &py)),
             },
             EndExit::Refuse => refused,
-            EndExit::Contact(radius) => Outcome::Refuse(EngineRefusal::TangentContact {
+            EndExit::Tangent(radius) => Outcome::Refuse(EngineRefusal::TangentContact {
                 a: x.face,
                 b: y.face,
                 shared: SharedCell::Edge(edge),
@@ -55296,7 +55296,7 @@ mod tied_rows {
         for stuck in [false, true] {
             assert_eq!(
                 end_exit(EndRead::Deep(2.5), stuck),
-                EndExit::Contact(2.5),
+                EndExit::Tangent(2.5),
                 "failed at its point, stuck {stuck}"
             );
         }
