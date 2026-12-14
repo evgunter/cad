@@ -1,7 +1,7 @@
 ---
 id: a-profile-failure-cites-no-site
 kind: issue
-title: a profile's junction refusal cites no site, so the cusp's callout docks and its where-line is missing
+title: a profile's junction refusal carries no site entry, so Properties has no where-line for it
 status: open
 opened: 2026-12-13
 priority: P2
@@ -21,11 +21,19 @@ nothing, the callout docks at the viewport's edge, and Properties has no
 (`FailureLever::DeclareCusp { loop_, step }`,
 `crates/editor-core/src/eval/failure.rs`).
 
-## Where it is being built
+## What remains (narrowed at PR 9163)
 
-`ux/failed-profile-loops` (#9035's D3) draws a failed profile as its
-loops with the failing site lit and the failure's callout at it. That
-lane gives the profile failure its site: the junction's point in the
-profile's frame, as a `SiteEntry` the site lane and
-`marks::SiteMark::anchors` read. This row closes with it, and the
-callout then stands on the junction.
+PR 9163 (`ux/failed-profile-loops`) built the callout half. A failed
+profile stands in as the loops it wrote, a junction-cusp refusal's place
+is lit at the stand-in's cut tip, and the callout anchors there instead
+of docking at the viewport's edge.
+
+What remains is the site entry and its where-line.
+`NodeErrorKind::site` still answers `&[]` for `ProfileReplay`, so the
+Properties pane has no *where:* line for a profile's junction refusal,
+and the site is known only through the stand-in. The row closes when
+the profile failure carries its junction as a `SiteEntry` (the point in
+the profile's frame), which the where-line and
+`marks::SiteMark::anchors` both read. The callout then reads that entry
+rather than the stand-in's tip. When it closes, a test pins a cusp
+specifically: 9163 has none.

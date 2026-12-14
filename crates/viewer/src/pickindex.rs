@@ -1152,27 +1152,46 @@ struct Outline {
     /// The copy carrying it there
     /// ([`crate::sketch::CommittedProfile::copy`]).
     copy: Option<RecipeNodeId>,
+    /// Where a failed profile's failing place is, in its space
+    /// ([`crate::sketch::StandIn::site_on`]); `None` for an outline
+    /// that stands in for nothing, or whose refusal lights nothing.
+    site: Option<Point3<f64>>,
 }
 
 impl Outline {
     fn of(profile: crate::sketch::CommittedProfile) -> Self {
-        // A datum's loops are sized where it is measured, so none are
-        // kept in metres here.
-        let loops = if profile.datum {
-            Vec::new()
-        } else {
-            profile
-                .loops
-                .iter()
+        use crate::sketch::OutlineDrawing;
+        let drawn = |profile: &crate::sketch::CommittedProfile| {
+            (profile.loops.iter())
                 .map(|lp| lp.drawn_on(&profile.plane))
                 .collect()
         };
+        let (loops, site) = match &profile.kind {
+            OutlineDrawing::Profile => (drawn(&profile), None),
+            // A stand-in is picked where it is drawn, and its failure's
+            // callout stands on the place its refusal names.
+            // A lit point is picked as a segment of no length, which
+            // measures as the point.
+            OutlineDrawing::StandIn(mark) => {
+                let mut loops: Vec<Vec<Point3<f64>>> = drawn(&profile);
+                loops.extend(mark.points().map(|[x, y]| {
+                    let at = profile.plane.to_world(pncad::geom_core::Point2::new(x, y));
+                    vec![at, at]
+                }));
+                (loops, mark.site_on(&profile.plane))
+            }
+            // A datum's loops are sized where it is measured, so none
+            // are kept in metres here.
+            OutlineDrawing::Datum => (Vec::new(), None),
+        };
+        let datum = matches!(profile.kind, OutlineDrawing::Datum);
         Self {
             node: profile.node,
             loops,
             frame: profile.frame,
             copy: profile.copy,
-            datum: profile.datum.then_some(profile),
+            site,
+            datum: datum.then_some(profile),
         }
     }
 }
@@ -1561,6 +1580,19 @@ impl PickIndex {
     /// picture tints.
     pub fn is_outside(&self, node: RecipeNodeId, body: u32) -> bool {
         self.outside.contains(&(node, body))
+    }
+
+    /// **Where a failed profile's failing place is drawn**: the point
+    /// on its stand-in outline ([`crate::sketch::StandIn::site_on`])
+    /// under the display map that outline is drawn with — the point the
+    /// failure's callout stands on. `None` for a node no outline stands
+    /// in for, one whose refusal lights nothing on it, or one hidden.
+    pub fn stand_in_site(&self, node: RecipeNodeId, display: &DisplayView) -> Option<Point3<f64>> {
+        let outline = (self.outlines.iter())
+            .find(|outline| outline.node == node && outline.site.is_some())?;
+        let site = [vec![outline.site?]];
+        let shown = display.outline(node, outline.frame, outline.copy, &site)?;
+        shown.first()?.first().copied()
     }
 
     /// **The reader with no value the drawn body `body` of `node`
