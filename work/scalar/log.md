@@ -1681,3 +1681,12 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - **Main has had no completed push gate today, and the cause is not a SCALAR merge.** All three `ci.yml` push runs that finished failed in `prime the build cache`, killed by a runner shutdown about ten minutes after `Compiling pncad-py`. The rest were cancelled by later pushes. I filed it on CIW's slate (`work/ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today.md`, P2). So 9200, 9203 and 9249 are read for reds at the nightly alone.
 - **9241's second fix pass is pushed** (`8a4b87e11a`, CI running). Its main merge `8ec75ebdc72` is clean. The lane folded the two unpinned end arms (the P3 row the first pass filed) into its new `CrossingUnread` row, so the P2 row now carries a P3 question. I split it at state-sync.
+
+## 2026-12-14 13:08Z — the recorded end's reading dispatched, stacked on 9241
+
+- **Dispatched: `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` (P1).** `three-readers-hold-three-rules-for-a-window-at-an-end` (P2) rides with it.
+  - Brief: `scalar/briefs` `255abc8fe58`. Branch `scalar/a-recorded-end-reads-its-run`, off 9241's `8a4b87e11a9`. Lane: its own cloud session, Opus 5.5.
+  - The P1 row is parked on 9241's row, which closes at 9241's state-sync. Rule: stack rather than wait. 9241 is through both reviews, and only its last fix pass is in flight.
+  - **Why the P2 rides.** The P2 row asks for one function that answers "is this window the end's, and with what allowance". The P1 row's reader is that answer for `edge_roots`. Building the P1 alone would make a fourth rule, the second-home trap.
+- **Tier: DUAL, letter M, sequential.** Logged before the draw. The reason: a soundness reading of the end's run, with three readers' rules folded into one. Read wrong, it answers silently, and that is P0-shaped.
+- **Still held on `[ev]` 9181:** `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1). Its fix, a curve-against-edge reader, is the "no" side of Ev's open question.
