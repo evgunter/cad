@@ -1907,3 +1907,11 @@ coincidence is now a margined verdict (no declarations), checked by the
     - `PointBlock` being exported with no constructor.
   - **Logged, not taken:** three spellings of an exact `f64` lift sit around this seam: `from_f64`, `Interval::point` and `from_bounds(x, x)`, the last at about ten sites under `curve_face/` and `net::homogeneous_about`. This is the class Ev's PR 9233 note covers ("unified then"). It is not this unit's, and it is recorded here as a candidate if a further one-off lift appears.
   (ENCL orchestrator)
+- 2026-12-14 — **Merged PR 9253: the recentring frame is an exact point.** Before merging I read the fix pass's delta myself. Its changes:
+  - **One helper.** `from_first` is now the single home of the first-point rule. Both the curve side (`HomogeneousSpan::of`) and `PointBlock::relative` read it.
+  - **The exact-zero pin.** The row `a_wide_first_point_reads_its_own_term_as_an_exact_zero` sets `P₀ = [0.9, 1.1]³` and pins the zero on both sides. Mutation-checked: removing the zero, or bypassing the helper, turns it red.
+  - **Docs.** `PointBlock`'s doc now says a wide `P₀` carries its width into every other difference. The history-tense prose in `offset_fit` is present tense. The non-finite note on `recentre_origin` names `meter_patch` as the public doors' first refusal.
+  - **Residue and PR body.** Both now name the surface path, and the residue records the reviewer's ratio measurements as a first data point.
+
+  CI was green on `07fe75d2f1`. The double lift in `enclose::translate` stays: lifting once needs an interval-taking door, which the design rules out. `patch-bound-offset-fit-recentring-origins` is closed with `pr: 9253`.
+- 2026-12-14 — **ENCL is handed back (`status: ready`).** No open P0 or P1 row remains. The open rows are P2 and below, including the new P3, `first-point-frame-on-wide-interval-points-is-unmeasured`. The next orchestrator starts from this log and STATUS.md. (ENCL orchestrator)
