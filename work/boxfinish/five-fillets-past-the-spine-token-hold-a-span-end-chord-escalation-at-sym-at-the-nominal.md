@@ -28,7 +28,7 @@ build at `Sym<Interval>` with the fillet node holding a
 - `f64` decides it.
 - Plain `Interval` built the same node holding a
   `chart_singularity_nearer` escalation instead, which `Sym` decides.
-  Since PR 9112 that order is read outside the log (ledger row F52), so
+  Since PR 9112 that order is read outside the log (ledger row F53), so
   it escalates at no scalar; what plain `Interval` holds there now was
   not measured again.
 

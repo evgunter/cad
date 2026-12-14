@@ -282,7 +282,7 @@ The probes are on the never-merged branch
 | documents | site | class | where it went |
 |---|---|---|---|
 | `boss_union`, `die_pips`, `die_tool`, `die_composed`, then `die_composed_tour` | `geom`'s `Curve3::foot_held`: a circle's foot for a point on its axis. `f64` reads `atan2(0,0)` and logs `curve_carrier_gap`; the box lane's angle covers the whole turn, so its gap `[0, 0.495]` is undecided and unlogged | a reading one scalar takes from an arbitrary point value | built here |
-| `die_fillet`, `die_composed_tour` | `geom-brep`'s `chart_singularity::below`, a heuristic order that was logged (`chart_singularity_nearer`): `f64` decides an exact tie Zero, the enclosure straddles it | a heuristic logged as a decision | built here (ledger row F52) |
+| `die_fillet`, `die_composed_tour` | `geom-brep`'s `chart_singularity::below`, a heuristic order that was logged (`chart_singularity_nearer`): `f64` decides an exact tie Zero, the enclosure straddles it | a heuristic logged as a decision | built here (ledger row F53) |
 | `axis_projection` (1) | `topo`'s census `nearest_offset` on a segment along the axis: at the box lane the unbounded quotient passed `is_finite_length`, and its decoration made `toward`'s margin invalid | one lane skipping a decision through a guard only a point scalar meets | built here |
 | `axis_projection` (2) | `topo`'s `separating::face_axes`, which drops duplicate axes by exact bracket key: rounding decides how many axes there are | a candidate set that rounding moves | see the unit's PR |
 | `axis_projection` (3) | `geom-brep`'s `pose::Polish::closest`: a margin built onto the band's edge | — | filed: `work/cpair/the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently.md` |

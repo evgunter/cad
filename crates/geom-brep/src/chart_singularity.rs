@@ -721,7 +721,7 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
 }
 
 /// Whether `a` is definitely below `b`, an exact order on the
-/// enclosure's sign read outside the log (ledger row F52). It only orders
+/// enclosure's sign read outside the log (ledger row F53). It only orders
 /// candidates to read (the vertex tested, the sample kept, a span halved
 /// or a step bisected), and each answer is decided and logged on the
 /// candidate's own reading (`chart_singularity_at_vertex`,
@@ -736,7 +736,7 @@ fn below<T: Decide>(a: T, b: T) -> bool {
         geom_core::k_stats::choose_at(
             "chart_singularity_nearer",
             Margin::sign_of(a - b),
-            "F52",
+            "F53",
             Band::enclosure_sign()
         ),
         geom_core::k_stats::Pick::Negative
@@ -1754,7 +1754,7 @@ mod order_rows {
     use super::below;
 
     /// **The order that chooses what to read logs nothing, at either
-    /// lane** (ledger row F52): two corners at one distance, a tie `f64`
+    /// lane** (ledger row F53): two corners at one distance, a tie `f64`
     /// decides exactly and an enclosure straddles, leave no row in the
     /// record, and a definite order still orders. Red where `below`
     /// decides on a logged door (`f64` then logs
