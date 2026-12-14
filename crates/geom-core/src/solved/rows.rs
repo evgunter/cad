@@ -227,14 +227,15 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
 /// band. Mutant: the class chosen from the first bound in band alone.
 #[test]
 fn a_bound_in_band_across_zero_from_the_other_is_the_straddle() {
-    for band in [band(), Band::new(1e-12, 1e-11).expect("a band")] {
+    let wide = Band::new(1e-9, 1e-8).expect("a band");
+    for band in [wide, Band::new(1e-12, 1e-11).expect("a band")] {
         let got = decide_reaching_signed("solved_row", 2e-5 - 5e-9, Some(2e-5), band);
         assert!(
             matches!(got, Err(Unreached::Straddle(d)) if d.predicate == Some("solved_row")),
             "band {band:?}: {got:?}"
         );
     }
-    let near = decide_reaching_signed("solved_row", 1e-8, Some(4e-9), band());
+    let near = decide_reaching_signed("solved_row", 1e-8, Some(4e-9), wide);
     assert!(matches!(near, Err(Unreached::InBand(_))), "{near:?}");
 }
 

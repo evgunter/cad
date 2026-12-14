@@ -275,12 +275,10 @@ pub fn decide_reaching_signed<T: Decide>(
                 unreachable!("two decided bounds are read above")
             };
             match hull {
-                Some(hull) if hull.bounds().is_some_and(|(lo, hi)| lo <= 0.0 && 0.0 <= hi) => {
-                    Err(Unreached::Straddle(Indeterminate {
-                        margin: hull,
-                        ..diag
-                    }))
-                }
+                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(Indeterminate {
+                    margin: hull,
+                    ..diag
+                })),
                 _ => Err(Unreached::InBand(diag)),
             }
         }
