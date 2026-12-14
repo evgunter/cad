@@ -2920,7 +2920,16 @@ writes.
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
 they got where a step itself failed, with the failing place lit and the
-failure's callout at it. Clicking them selects the profile.
+failure's callout at it. Clicking them selects the profile. A loop cut
+short is lit where it stops, its tip as the editor marks it; a loop
+refused before its first leg, or whose expressions do not resolve,
+draws no leg and is lit at the place it names as far as that resolves
+(a circle's centre, a chain's start), and the loops beside it that
+resolve are drawn. Nothing is lit, and the callout docks at the
+viewport's edge, where no such place resolves, where the profile is
+refused before any loop is written (the frame it is drawn on unread,
+the run's tolerance), and where it is refused after its loops validated
+(its frame refusing to carry them).
 
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The

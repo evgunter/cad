@@ -52,6 +52,14 @@ pub(crate) fn basis<T: Real>(frame: &Frame<T>, u: T) -> ((T, T), Vec3<T>) {
     ((u.sin_cos()), frame.v_ref())
 }
 
+/// **The angle of a stored unit pair `(cos θ, sin θ)`**, in `[−π, π]`: a
+/// phase the conic stores, read as the parameter it names (an arc-held
+/// ellipse's major vertex, [`crate::MajorFrame::phase`]). No branch is
+/// decided: the pair is a stored datum, unit to its rounding.
+pub(crate) fn of_unit_pair<T: Real>(cos: T, sin: T) -> T {
+    sin.atan2(cos)
+}
+
 /// The unit vector at an azimuth: `u_ref·c + v_ref·s`. A newtype
 /// rather than a bare `Vec3<T>` so that it and [`Tangential`] cannot be
 /// exchanged (module docs).

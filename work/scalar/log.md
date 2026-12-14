@@ -1676,3 +1676,43 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - "Unpinned: …" in a PR body is disclosure, not a schedule. Both reviewers raise it under Q6, so the fix list files a row for each residue.
 - **Logged, not taken:** R1 D6. `region.rs:432` `in_plane` reads an in-plane edge's section at its middle alone, so an edge that passes the section's bound (a great-circle arc through a sphere's pole, in the meridian's plane) is read on one half. This is base behaviour, unsure, and not built. It is not this unit's subject.
 - **Reviewer usage** (Fable 5.2, both rounds cumulative): R1 136,248 output tokens, $24.03; R2 120,592, $23.10. Both archived.
+
+## 2026-12-14 13:03Z — main's push gate has not finished today
+
+- **Main has had no completed push gate today, and the cause is not a SCALAR merge.** All three `ci.yml` push runs that finished failed in `prime the build cache`, killed by a runner shutdown about ten minutes after `Compiling pncad-py`. The rest were cancelled by later pushes. I filed it on CIW's slate (`work/ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today.md`, P2). So 9200, 9203 and 9249 are read for reds at the nightly alone.
+- **9241's second fix pass is pushed** (`8a4b87e11a`, CI running). Its main merge `8ec75ebdc72` is clean. The lane folded the two unpinned end arms (the P3 row the first pass filed) into its new `CrossingUnread` row, so the P2 row now carries a P3 question. I split it at state-sync.
+
+## 2026-12-14 13:08Z — the recorded end's reading dispatched, stacked on 9241
+
+- **Dispatched: `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` (P1).** `three-readers-hold-three-rules-for-a-window-at-an-end` (P2) rides with it.
+  - Brief: `scalar/briefs` `255abc8fe58`. Branch `scalar/a-recorded-end-reads-its-run`, off 9241's `8a4b87e11a9`. Lane: its own cloud session, Opus 5.5.
+  - The P1 row is parked on 9241's row, which closes at 9241's state-sync. Rule: stack rather than wait. 9241 is through both reviews, and only its last fix pass is in flight.
+  - **Why the P2 rides.** The P2 row asks for one function that answers "is this window the end's, and with what allowance". The P1 row's reader is that answer for `edge_roots`. Building the P1 alone would make a fourth rule, the second-home trap.
+- **Tier: DUAL, letter M, sequential.** Logged before the draw. The reason: a soundness reading of the end's run, with three readers' rules folded into one. Read wrong, it answers silently, and that is P0-shaped.
+- **Still held on `[ev]` 9181:** `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1). Its fix, a curve-against-edge reader, is the "no" side of Ev's open question.
+
+## 2026-12-14 13:10Z — 9241's second fix pass accepted; state-sync
+
+- **Read, with no third review, as the 10:59Z entry said.** The delta from `8ec75ebdc72` to `0c10529ff3d` touches `walk.rs`, `on_surface.rs`, `ray_walk.rs`, `region.rs` and `ruled_region_rows.rs`.
+  - Every item of `fdeff0ebf52` is done except item 3 in part and item 4.
+  - **Item 3, in part.** The end scan is sampled and goes red under `n14`. It stays green when the walk's within-band and past-the-end arcs are zeroed, and so does R2's whole scan. On that geometry the end comes in joined by its run, and `reach_of`'s run length covers the walk's arc. Each of those two arcs is pinned by its own row. Accepted.
+  - **Item 4, not built.** No fixture reaches the `several` arm; the attempts are recorded on the P3 row. Accepted.
+  - The lane first folded the P3 arms row into its new P2 row. It split them back at `0c10529ff3d`, a work- and comment-only commit.
+- **CI:** `gate ok` succeeded on `8a4b87e11a`, with every gate job green. `0c10529ff3d` and this state-sync are comment and `work/` only.
+- **Rows:**
+  - the unit row closes;
+  - `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` loses its `blocked_on` (it is dispatched, 13:08Z);
+  - `a-kept-crossings-reach-leaves-crossing-unread-blocked` (P2) and `the-walks-unclosed-and-stretch-end-arms-have-no-row` (P3) hold what is left.
+- **Implementer usage** (Opus 5.5, one session, as the harness reports at 13:09Z): 138,614 output tokens, $17.81. The session reads `worker_epoch` 2, and the figure did not move across its last two turns, so it may not cover the whole session. The second-reviewer row says so.
+
+## 2026-12-14 13:18Z — 9241's implementer usage corrected; a usage reading taken mid-run is stale
+
+- **Corrected:** the 13:10Z entry's implementer figure (138,614 output tokens, $17.81) was read while the session was running. Read again with the session idle (13:12Z), the total is 398,193 output tokens and $65.43. The second-reviewer row records both.
+- **Class, logged:** `get_session`'s usage can stand still while a session runs. Read a lane's usage for the record only once its turn has ended (`session_status` IDLE).
+
+## 2026-12-14 13:31Z — 9241 merged
+
+- **9241 merged** at 13:30:07Z (`246d90e52d0`), at its row commit `a9f5e072c08`. CI on the last code head, `e9299fec4d5`, was green in every job, closure included. The lane is archived.
+  - Row: `docs/second-reviewer-log/rows/PR-9241.md`. Arm FF, letter H. Tally +1 R1: the window's section side read at its middle alone, unilateral, MAJOR and demonstrated.
+  - The row's merge time is corrected on this branch: it was drafted before the merge.
+- **The recorded end's lane** (13:08Z) is told to open against `main` and merge it in.

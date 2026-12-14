@@ -1766,7 +1766,7 @@ mod tests {
                 let (y, _, sideless) = landings[0];
                 let want = Point3::new(rim * az.cos(), rim * az.sin(), 1f64.cos());
                 let want = Point3::new(lift(want.x), lift(want.y), lift(want.z));
-                let miss = (y - want.map(T::without_tangent)).norm();
+                let miss = (y.into_parts().0 - want.map(T::without_tangent)).norm();
                 assert!(
                     hi(miss) < 1e-12 && sideless == end,
                     "azimuth {az} at {scalar}: {y:?} sideless {sideless}"
@@ -2185,7 +2185,7 @@ mod tests {
                 if let Ok(got) = region::landings(&region, &arc, &leg, b)
                     && !got
                         .iter()
-                        .any(|l| (l.0 - at(polar, az)).norm() <= b.escalate())
+                        .any(|l| (l.0.into_parts().0 - at(polar, az)).norm() <= b.escalate())
                 {
                     lost.push(format!("{d:e} from the {end}: landings {got:?}"));
                 }

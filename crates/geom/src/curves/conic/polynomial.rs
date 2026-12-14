@@ -1,11 +1,14 @@
 //! **A conic's position, and the one polynomial along a conic.**
 //!
 //! A conic states where it is as one opaque [`Position`],
-//! `P(θ) = S + U·κ(θ) + V·σ(θ)`: `S` the point it stores, `U` and `V` its
-//! semi-axis vectors, `κ` and `σ` the placement's two functions of the
-//! parameter (`cos θ`, `sin θ` about a centre; `cos θ − cos θ₀`,
-//! `sin θ − sin θ₀` about a point of the arc, the first formed as
-//! `−(2·sin²(θ/2) − (1 − cos θ₀))` so nothing cancels at the anchor).
+//! `P(t) = S + U·κ(t) + V·σ(t)`: `S` the point it stores, `U` and `V` its
+//! conjugate semi-diameters there, and `κ`, `σ` the placement's two
+//! functions of the parameter: `cos t`, `sin t` about a centre, `U` and
+//! `V` its semi-axis vectors; `cos t − 1` (formed as `−2·sin²(t/2)`, so
+//! nothing cancels at the anchor) and `sin t` about a point of the arc,
+//! `U` and `V` the semi-axis vectors turned by the anchor's anomaly
+//! ([`super::Turn::back`]), so every polynomial about an anchor is
+//! written in the parameter from it whatever its phase.
 //! No reader sees `S`, the phase or the placement.
 //!
 //! A reader builds a [`ConicPoly`] from it: a polynomial in `(κ, σ)` of
@@ -29,8 +32,8 @@ use geom_core::running::rounding_charge;
 use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
 use super::{
-    CREST_ROW, Held, anchored_roots, centred_roots, crest_roots, offset_crests, offset_extent,
-    offsets, running_offsets, running_sin_cos,
+    CREST_ROW, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
+    offset_crests, offset_extent, running_anomaly_offsets, running_sin_cos,
 };
 use crate::azimuth::{Azimuth, Quarter};
 use crate::curves::boxes::ArcWindow;
@@ -56,7 +59,8 @@ type Grid<X> = [[X; MAX_DEGREE + 1]; MAX_DEGREE + 1];
 pub struct Position<T: Real> {
     /// `S`, the stored point.
     at: Point3<T>,
-    /// The unit seam and `axis × seam`, as the evaluator reads them.
+    /// The principal directions `û` and `axis × û`, as the evaluator
+    /// reads them; turned by [`Self::turn`] where a polynomial is formed.
     u: Vec3<T>,
     v: Vec3<T>,
     /// The unit plane normal.
@@ -74,7 +78,8 @@ impl<T: Real> core::fmt::Debug for Position<T> {
 
 impl<T: Real> Position<T> {
     /// The position of a conic stored at `at` (`held` names which point
-    /// that is) with unit seam `u`, `v = axis × u` and semi-axes `semi`.
+    /// that is) with principal directions `u`, `v = axis × u` and
+    /// semi-axes `semi`.
     pub(super) fn new(
         at: Point3<T>,
         (u, v, axis): (Vec3<T>, Vec3<T>, Vec3<T>),
@@ -91,7 +96,31 @@ impl<T: Real> Position<T> {
         }
     }
 
-    /// **The height along `n`**, `(a·(u·n), b·(v·n))`, read off `n`'s
+    /// The form every polynomial along this conic is written in: about a
+    /// centre `(cos θ, sin θ)`; about an anchor `(cos t − 1, sin t)`, `t`
+    /// the parameter from it, its two vectors the anchor's conjugate pair
+    /// ([`Self::turn`]).
+    fn form(&self) -> Held<T> {
+        match self.held {
+            Held::Centre => Held::Centre,
+            Held::Arc { .. } => Held::Arc {
+                phase: (T::one(), T::zero()),
+            },
+        }
+    }
+
+    /// The turn into the polynomial's form ([`Self::form`]): about an
+    /// anchor, [`super::Turn::back`], the principal pair read along the
+    /// anchor's conjugate pair `U·cos θ₀ + V·sin θ₀` and
+    /// `V·cos θ₀ − U·sin θ₀`, in which
+    /// `U·(cos(θ₀ + t) − cos θ₀) + V·(sin(θ₀ + t) − sin θ₀)` is
+    /// `·(cos t − 1) + ·sin t`.
+    const fn turn(&self) -> Turn<T> {
+        Turn::of(self.held)
+    }
+
+    /// **The height along `n`**, `(a·(u·n), b·(v·n))` turned to the
+    /// polynomial's form ([`Self::turn`]), read off `n`'s
     /// part across the conic's plane with no cancellation as the conic
     /// turns parallel to `n`'s plane (`(â × n) × â`, `n` moved by `∓|n|·â`
     /// first, so its cross with `â` cancels nothing). `n` need not be unit.
@@ -107,7 +136,7 @@ impl<T: Real> Position<T> {
             key.select_le_zero(away.y, facing.y),
             key.select_le_zero(away.z, facing.z),
         );
-        (a * self.u.dot(d), b * self.v.dot(d))
+        self.turn().back((a * self.u.dot(d), b * self.v.dot(d)))
     }
 
     /// **The conic's height along `n` from `o`**, `(P(θ) − o)·n`, of
@@ -132,23 +161,34 @@ impl<T: Real> Position<T> {
         let compensated =
             |value: T, products: T| unit * value.abs() + T::from_f64(COMPENSATED) * products;
         let origin = [T::zero(); 3];
-        let stated = |plain: T, w: Vec3<T>, k: T| {
+        // The stated pair `(a·(u·n), b·(v·n))`, each to its own bound,
+        // turned to the polynomial's form with the turn's rounding.
+        let stated = |w: Vec3<T>, k: T| {
             let dot = T::difference_dot([w.x, w.y, w.z], origin, [n.x, n.y, n.z]);
             let value = k * dot;
-            let own = unit * value.abs() + k.abs() * compensated(dot, products(w, n));
-            let apart = (plain - value).abs();
-            exact(plain).with_charge(apart + rounding_charge(apart) + own)
+            Rounded {
+                value,
+                error: unit * value.abs() + k.abs() * compensated(dot, products(w, n)),
+            }
+        };
+        let (sp, sq) = self
+            .turn()
+            .back_rounded((stated(self.u, a), stated(self.v, b)));
+        let off = |plain: T, run: Rounded<T>| {
+            let apart = (plain - run.value).abs();
+            exact(plain).with_charge(apart + rounding_charge(apart) + run.error)
         };
         let d = self.at - o;
         let h = crate::frame::plane_offset(o, n, self.at);
-        let mut c = ConicPoly::zero(self.held);
+        let (am, bm) = self.turn().magnitudes((a.abs(), b.abs()));
+        let mut c = ConicPoly::zero(self.form());
         c.c[0][0] = exact(h).with_charge(compensated(h, products(d, n)));
-        c.c[1][0] = stated(p, self.u, a);
-        c.c[0][1] = stated(q, self.v, b);
+        c.c[1][0] = off(p, sp);
+        c.c[0][1] = off(q, sq);
         let reach = n.norm();
         c.mag[0][0] = products(d, n);
-        c.mag[1][0] = a.abs() * reach;
-        c.mag[0][1] = b.abs() * reach;
+        c.mag[1][0] = am * reach;
+        c.mag[0][1] = bm * reach;
         c.degree = 1;
         c
     }
@@ -187,9 +227,18 @@ impl<T: Real> Position<T> {
             core::array::from_fn(|i| p[i] * exact(k))
         };
         let (up, vp) = (scaled(self.u, a), scaled(self.v, b));
-        let (dm, am, bm) = ((self.at - o).norm(), a.abs(), b.abs());
+        // Turned to the polynomial's form ([`Self::turn`]), the stored
+        // phase exact.
+        let turned: [(Rounded<T>, Rounded<T>); 3] =
+            core::array::from_fn(|i| self.turn().back_rounded((up[i], vp[i])));
+        let (up, vp): (V3<T>, V3<T>) = (
+            core::array::from_fn(|i| turned[i].0),
+            core::array::from_fn(|i| turned[i].1),
+        );
+        let (am, bm) = self.turn().magnitudes((a.abs(), b.abs()));
+        let dm = (self.at - o).norm();
         let two = T::from_f64(2.0);
-        let mut c = ConicPoly::zero(self.held);
+        let mut c = ConicPoly::zero(self.form());
         let mut put = |i: usize, j: usize, value: Rounded<T>, mag: T| {
             c.c[i][j] = value;
             c.mag[i][j] = mag;
@@ -209,7 +258,10 @@ impl<T: Real> Position<T> {
     /// as `S + (u·cos + v·sin)·r`, the same point to its rounding).
     #[must_use]
     pub fn point_at(&self, theta: T) -> Point3<T> {
-        let (k, s) = kappa_sigma(self.held, theta);
+        let (k, s) = match self.held {
+            Held::Centre => kappa_sigma(self.held, theta),
+            Held::Arc { phase } => super::offsets(theta, phase),
+        };
         let (a, b) = self.semi;
         self.at + (self.u * (a * k) + self.v * (b * s))
     }
@@ -227,7 +279,7 @@ fn kappa_sigma<T: Real>(held: Held<T>, theta: T) -> (T, T) {
             let (s, c) = theta.sin_cos();
             (c, s)
         }
-        Held::Arc { phase } => offsets(theta, phase),
+        Held::Arc { phase } => anomaly_offsets(theta, phase),
     }
 }
 
@@ -237,7 +289,7 @@ fn kappa_sigma_jets<T: Real>(held: Held<T>, theta: T) -> ([Rounded<T>; 4], [Roun
     let (s, c) = running_sin_cos(theta);
     let (k0, s0) = match held {
         Held::Centre => (c, s),
-        Held::Arc { phase } => running_offsets(theta, phase),
+        Held::Arc { phase } => running_anomaly_offsets(theta, phase),
     };
     ([k0, -s, -c, s], [s0, c, -s, -c])
 }
