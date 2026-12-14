@@ -4258,3 +4258,10 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
 - **Ev's answer:** the concept is good, but the sentence sat before the context that explains it. Ev suggested the principle instead: up to ε reads as zero, between ε and K·ε is indeterminate, above K·ε is definite, and a check that something is indeterminate is not forbidden.
 - **The change:** the sentence leaves the ray's parenthesis. `[verdicts]`'s band bullet now states that principle, and that "not past K·ε" is decided wherever it holds, at a point and over a box. The ray is named as the current case, per the new CLAUDE.md note that a ratified detail is its current means (Ev, PR 9181).
 - Committed as `0d8aa2ea97` on the `[ev]` branch, with the body's decision 2 and a comment updated to match.
+
+## 2026-12-14 07:46 UTC: PR 9097, the band leads `[verdicts]`
+
+- **Ev's answer:** drop the ray sentence, avoid box or interval wording, and lead the section with why the band exists.
+- **The change** (`ca93ba0e46`):
+  - `[verdicts]` gains a first bullet. The band keeps numerical particulars from making a topological difference: zero up to ε, indeterminate to K·ε, definite above. Asking which part of the band a length lies in is decided wherever it holds, "at whatever scalar it is read".
+  - The f64 bullet and the ray parenthesis are back to main's text.
