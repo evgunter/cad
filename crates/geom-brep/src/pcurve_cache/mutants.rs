@@ -24,8 +24,10 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 61] = [
+pub(super) const SITES: [&str; 63] = [
     "class-circle",
+    "fit-held-as-stated",
+    "split-child-unchecked",
     "zero-winding",
     "torus-parallel",
     "torus-parallel-constant",
@@ -540,4 +542,18 @@ pub(crate) fn pair_enters_one_image() -> bool {
 /// `a_tube_about_an_exact_charts_polyline_is_refused_by_name`).
 pub(crate) fn exact_tube_unrefused() -> bool {
     on("exact-tube-unrefused")
+}
+
+/// The fitted lane's door stores the fit it admitted as a stated net
+/// (`PcurveCache::certify_general`), its `General` arm in place of
+/// `Fitted` (its rows are `fitted_arm_rows`).
+pub(crate) fn fit_held_as_stated() -> bool {
+    on("fit-held-as-stated")
+}
+
+/// A carried `Fitted` row keeps its parent's certificate over a split
+/// child's sub-span, its check not run there
+/// (`PcurveCache::certify_stated_image`; its rows are `fitted_arm_rows`).
+pub(crate) fn split_child_unchecked() -> bool {
+    on("split-child-unchecked")
 }
