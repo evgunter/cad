@@ -1472,3 +1472,24 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
     - forming the distance in the surface's frame is owed under every answer.
   - The body is updated, and Ev answered on the PR, once the other two are in. 9147 still lands now: it is reversible, and the stack rests on it.
 - **`[ev]` 9244 opened** (CLAUDE.md, Working style). Ratified text states a principle, and a detail in it is the current means. It takes up Ev's warning above, and waits for Ev.
+
+### 2026-12-14 06:03Z — 9147 merges; Ev's three questions on 9181 come back as one
+
+- **9147 (`a-spline-crossing-on-a-trim-edge-within-its-reach-refuses`, the composite states its enclosure): merged** at 05:49Z, at the reviewed head plus its second-reviewer row.
+  - CI on the reviewed head was red only on main's slow-set `offer_rows` row (GREEN).
+  - The render on an earlier head was still running at the merge; the lane reads it.
+  - The unit row stays open. 9147 builds the enclosure, and the trim edge's refusal is what is left.
+  - 9176, 9200 and the point-window lane were told to merge `origin/main`.
+- **`[ev]` 9181 took two more rounds (4 and 5).**
+  - **All three designers agree:**
+    - the distance is formed locally, so where a part sits drops out of its lever;
+    - no `Interval` inside an `f64` run;
+    - "final" is withdrawn;
+    - the ratified sentences state a principle;
+    - at the true reach, the remaining cases are unnatural.
+  - **One question goes to Ev:** must a stored `f64` root still stand within the band's spare room of the model's own root, as DL5.2 has said since 8145? Two designers say yes, and that is now the diff; one says no (a curve-against-edge reader instead).
+  - **The orchestrator's call, sequencing:** the yes-side's split (past the reach, keep the stretch or refuse) is settled when the reach is threaded, with numbers. The built stretch stays until then.
+  - The body is rewritten, and Ev was answered at 06:03Z.
+- **Class, noted for ONEROUND and CONIC:** 9001's `Interval` question and 9203's foot rest on the same standard. If Ev says no here, they move with it.
+- **The arm unit's census** is on draft 9245. All three choices the unit made were taken, and the build was given the go at 05:50Z.
+- **9209's last run** was cancelled at its merge; that commit was comment-only, and the merge note says so. Its lane is archived.
