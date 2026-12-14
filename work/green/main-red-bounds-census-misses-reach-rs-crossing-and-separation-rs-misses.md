@@ -26,3 +26,10 @@ PR 7537's `test (kernel)` jobs on heads `68e8d3c249` and `8174716d36`.
 
 The roster holds both doors with their dispositions, or the doors are
 no longer sole-bracket bounds.
+
+## 2026-12-14
+
+On `origin/main` at `56fc46e64b` the row names one other door instead:
+`crates/sweep/src/blend/battery.rs`, `impl<T: Bounds> NotRegulated<T>`,
+which has no roster line on main. Hosted: PR 7537's slow-set job on
+head `91c47a8ca8`.
