@@ -2344,3 +2344,70 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - P2 `a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks` (A's measured specks);
     - P3 design `the-bands-edge-reads-more-than-k-eps-in-one-clause-and-at-least-in-another`: the one text question, optional, for Ev.
   - Both designers are archived.
+- 2026-12-13 06:55Z — **EMBED's `embed/corner-order-up` moved** (06:29Z, `79b73784fd`: widths-as-signs merged in, census `injective.rs` 377/160). It also carries `3b6b60477e`, "rows at 1e-6: the acute corners' in-band legs read not presented …", which likely clears the four base reds our stacked PRs listed.
+  - **PR 9076 now conflicts with its base**, in `work/embedcorner/` rows only (add/add on `a-plane-corner-is-read-whatever-the-pair-shares` and `valid-fillet-junction-boxes-…`, plus `a-plane-cell-holding-a-line-arc-vertex-…`); the code merges clean.
+  - PR 9069 merges clean.
+  - No action while the base is still moving. Both lanes merge their base, or main, once 9110 lands, and the census is re-run then.
+
+## 2026-12-13 15:25Z — Ev answered [ev] PR 9070
+
+- Ev approved tier 3 keeping the edge-into-a-face's-corner fact, side only (Q2). On Q1 Ev said to just fix the wording if it was unclear. Ev also asked for one unifying principle in place of item 3's list of cases.
+- b070e71c15: item 3 now states a tied vertex as the body's tangency: two of the body's cells leave the vertex along one tangent ray, and the fact keeps the side one bends to past the other. The body's tangency gives the cases as examples in one sentence, not a closed list. E7 now reads "two cells, faces or edges".
+- PR body updated in place; reply posted asking Ev to confirm. Still owed before merging: the DESIGN-FORK-LOG row's second half, rounds.md on the fork branch, and archiving designers A/B/C.
+
+## 2026-12-13 16:15Z — 9070 round 3
+
+- Ev (15:56Z): the edits still read as case lists. Item 3 should say what tier 3 is for, and the bullets may stay if it is clear why those and only those.
+- Asked the three designers. A and B (Opus) replied independently and agreed: the criterion runs by the kinds of the two cells; "two edges" means any two edges, since the code (`tied_vertex::tied`) already ties any pair; and two faces at a vertex tangent along a sector meet the criterion, yet nothing reads them. C's session hit the Fable usage limit (resets Dec 19) and did not answer.
+- ff72690c3d: item 3 states tier 3 as settling the side, once for every reader, where two cells leave along a common tangent direction. The body's tangency now has four bullets by cell kind. Filed P3 `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`. 011cf295c1 merged main (fork-log rows 9070/9088, both kept); CI green. Waiting on Ev.
+
+## 2026-12-13 23:33Z — EMBED's 9120 merged
+
+- 9120 (`embed/widths-as-signs`) merged at 23:30Z, so 9110 (`embed/corner-order-up`) now targets main. GitHub reports a conflict on it; that is EMBED's to resolve. 9069 and 9076 retarget once 9110 lands.
+- EMBED filed `a-strips-middle-decides-its-caps-height-times-the-bases-length-at-the-band` under embedcorner and closed it the same day: `h·len` is a height in metres, a distance, not a lever. Nothing for us to do.
+- 9070 still waiting on Ev (reply 16:15Z).
+- 2026-12-14 05:23Z (from EMBED): `embed/corner-order-up` merged as PR 9110. Your PRs 9069 and 9076 still have it as their base; retarget them to `main`. The branch is kept. Your row `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` was parked on that unit, so its trigger has fired. EMBED's closing PR set it `open` with a note, to keep `work.py lint` green. Re-measuring its 44 asks on main and closing it is yours.
+
+## 2026-12-14 06:50Z — 9110 merged; 9069 and 9076 retargeted
+
+- EMBED's 9110 (`embed/corner-order-up`) merged at 06:46Z (`d1d65ecfa3`). I retargeted 9069 and 9076 to main; both report conflicts.
+- Both lanes are dispatched to merge main, re-run the census, re-commit their second-reviewer rows last, and report.
+- 9069 merges first. 9076 then merges main again and owes the seam row.
+
+## 2026-12-14 07:25Z — 9069 merged
+
+- PR 9069 (horn at one tied end) merged at `e2dc784775`, after a merge of main at `0e26ebcfb7` with green CI and one conflict in `present_plane_corner` (main's `Sign`-typed `line_away` passed into the horn branch's fallbacks). The census holds at 366/142, and topo passes 746/746 at the default ε and at 1e-6. There was no second-reviewer row. The lane closed EMBED's two rows it had filed, since 9110 fixed both. The unit row is closed here.
+- 9076's lane is told to merge main again, add the seam row and re-commit its row last.
+
+## 2026-12-14 08:00Z — 9076 second merge; no row owed; a re-measure queued
+
+- 9076's lane merged main a second time (`47c262c042`, taking in 9069 with no conflicts). It added the seam row at `16fd79ca03`, `injective::lens_reading_rows::a_horn_off_a_shared_line_is_read_from_its_tie_its_zero_named_by_the_share`, which drives 9069's horn cell through 9076's zero match. Locally: 727/727 at both ε, census 366/142 and 2/2. CI is running.
+- My dispatch asked it to re-commit a second-reviewer row, but 9076 had a single FULL review, so it is outside the population and records none. The error was mine and is corrected.
+- EMBED's 05:23Z note: `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` is unparked, since 9110 merged. Its 44 asks need re-measuring on main, where the fork expects them all `Embedded`. That goes to 9076's lane after its merge, since it holds EMBEDWALK's instrument locally.
+
+## 2026-12-14 08:17Z — [ev] PR 9070 merged
+
+- Ev approved round 3 ("looks good!", 08:05Z), and PR 9070 merged at `64bb2ad357`.
+  - Item 3 states what tier 3 settles at an edge or vertex.
+  - The body's tangency's places come from the kinds of the two cells.
+  - "Two edges" now means any two, as the code reads.
+  - E7 says "common tangent direction".
+- The DESIGN-FORK-LOG row's decision half is `97f4c11160`, and rounds 2–3 are on the fork branch at `68fd6e35d4`. Designers A, B and C are archived, and I unsubscribed from 9070.
+- `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair` gains a "Decided" section: a side-only tier 3 fact, built after PR 8408 and a re-measure.
+
+## 2026-12-14 08:22Z — 9076 merged
+
+- PR 9076 (corner read whatever is shared) merged at `0d6a635923`. Its head was `16fd79ca03`, with main merged twice and the seam row; CI green, census 366/142, 727/727 at both ε. Its unit row is closed.
+- `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path` is unparked, since both its units are in.
+- 9076's lane is re-measuring that row and `an-arc-leaving-…-parted-by-no-separator` (44 asks) on main, and will close or file on `embedcorner/remeasure-junction`.
+
+## 2026-12-14 08:42Z — re-measure merged; track handed back (`ready`)
+
+- PR 9261 merged at `7c06b95c21`. `an-arc-leaving-…-parted-by-no-separator` is closed: all 44 asks are `Embedded` on main, and both junction box tests are 352/352.
+- The departure-path row is parked on PR 8408's row. Ev decided on PR 9070 that the edge-into-corner case is a side-only tier 3 fact, built after PR 8408. Re-measure the inflection ruling (40 `Departure` at a vertex and 20 `Crosses` at d ≈ 5.72e-11, all Plane/Cylinder at `6v1`) before building the tie's producer. The Crosses row has the same counts.
+- With no dispatchable P0 or P1 row left, the sitting ends (`orchestration-model.md`). The three P1 rows left are all parked:
+  - the departure-path row and the fillet-junction `Crosses` row, both on EMBED's PR 8408 row;
+  - the strip middle, on EMBEDWALK's slab row.
+- The program is set to `ready`; the P2/P3 rows are the successor's.
+- Lanes, designers and reviewers this sitting are all archived.
+- Scratch branches Ev may delete: `embedcorner/coincident-tie-to-gate-*` probes, `embedcorner/strip-middle-measure` and the other strip-middle measurement branches.

@@ -422,7 +422,7 @@ pub trait Real:
     /// through [`CertifiedEnclosure::carried`] or by the bridge
     /// ([`Real::certified`]), so a scalar that holds records and cannot
     /// certify is not constructible from this side.
-    type Carries<C: Copy + Debug + Send + Sync + 'static>: Copy + Debug + Send + Sync + 'static;
+    type Carries<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
 
     /// **A certify half, reached from construction that runs at every
     /// scalar** (the crate README, DL5.3): `half` is run where the
@@ -694,12 +694,14 @@ pub trait Real:
     /// evaluation of the squaring at this scalar, and the plain entry
     /// itself wherever that is not certified. Decides nothing.
     ///
-    /// Only a plain enclosure answers (`Interval`, by the squaring's
-    /// centered form). `None`, the default, is every other scalar's
-    /// answer: a point scalar (`f64`, a dual or form over it) has no box
-    /// to enclose, and a dual or form over an enclosure carries a value
-    /// channel the centered form does not speak for, so each squares by
-    /// the plain formula.
+    /// A plain enclosure answers (`Interval`, by the squaring's centered
+    /// form), and a dual over one answers its base's enclosure on the
+    /// value channel with the plain squaring's derivative on the tangent
+    /// (DUAL-DESIGN DL1). `None`, the default, is every other scalar's
+    /// answer, and each squares by the plain formula: a point scalar
+    /// (`f64`, a dual or form over it) has no box to enclose, and a form
+    /// over an enclosure carries an expression the centered form does
+    /// not speak for.
     #[must_use]
     fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
         let _ = (w, u);
@@ -808,21 +810,6 @@ pub trait Real:
     #[must_use]
     fn stated_point(self) -> Option<f64> {
         None
-    }
-
-    /// **A point of this value, chosen**: at a scalar whose value is an
-    /// enclosure, one real it encloses, stated exactly; elsewhere (the
-    /// default) the value itself. It is a choice, not a reading: the
-    /// result encloses a real the value encloses, not the real the value
-    /// stands for, so it serves only a caller to whom any point of the
-    /// enclosure is as good as the true one, such as an anchor whose
-    /// foot on a carrier's orbit is a point of the same carrier wherever
-    /// it is taken (`geom_brep::surface_anchored_at`, a face's anchor).
-    /// The default keeps every point scalar's value and every lane's
-    /// derivative.
-    #[must_use]
-    fn chosen_point(self) -> Self {
-        self
     }
 
     /// **The meet of two readings of one real**, where `first` and the
@@ -2138,8 +2125,8 @@ pub mod bounds_allowlist {
     //! is what keeps `Bounds` off `topo`'s doors: the lane is a sealed
     //! VALUE (`geom_brep::NurbsLane`) whose one constructor carries the
     //! lane bound, handed to the certifying doors as their `lane`
-    //! argument, and `topo`'s doors reach those doors through the
-    //! scalar's policy (`AtRestPolicy::attach_edge`). Injection moves a
+    //! argument, and `topo`'s doors reach those doors through the edge
+    //! door's certify half (`geom_brep::EdgeCurve::attach`). Injection moves a
     //! bound onto a narrower signature; it does not remove one.
     //!
     //! **2026-09-02, amending the entry above rather than adding a row — the
@@ -2174,14 +2161,12 @@ pub mod bounds_allowlist {
     //!
     //! **2026-10-25 (Ev's ruling on PR 5689; `geom-brep` README C2) — the
     //! edge door split as a BOUND.** An edge door is two functions: the
-    //! mint (`geom_brep::EdgeCurve::mint`), construction at any deciding
-    //! scalar, and the certification (`EdgeCurve::certify`,
+    //! mint (`geom_brep::certify`'s `MintedEdge`), construction at any
+    //! deciding scalar, and the certification (`EdgeCurve::certify`,
     //! `certify_stated`, `recertify`, `recertify_stated` and the engine
     //! they share), bounded on `Decide + `[`CertifiedBounds`](super::CertifiedBounds)
     //! and taking the lane as a plain argument. `geom_brep::certify`
-    //! carries those doors for that reason, and `topo::policy_lane` the
-    //! certifying scalars' door bodies their policies run
-    //! (`certifying_attach`, `certifying_reattach`), and nothing else: the
+    //! carries those doors for that reason, and nothing else: the
     //! compound is forced for the reason the entry above gives, and what it
     //! buys is that no code path at a dual can name a certifying function —
     //! a compile error, not a runtime `None`. What an edge carries is the
@@ -2355,7 +2340,52 @@ pub mod bounds_allowlist {
     //! dual by the trait's own clause), and is counted in its own file:
     //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
     //! certification at rest, which hands its arguments to
-    //! `PcurveCache::recertify`.
+    //! `PcurveCache::recertify`; and `geom_brep::certify`'s `EdgeChecks`
+    //! and `AtRest`, the edge door's checks over a minted edge and at
+    //! rest, which hand theirs to the engine and to
+    //! `EdgeCurve::recertify_stated` with `NurbsLane::certified`.
+    //!
+    //! **2026-12-06 (Ev's answer on `[ev]` PR 7835, the crate README's
+    //! DL5.2 place row) — `anchor_place`, the slide's place.** The one
+    //! operation that reads a place off a value is
+    //! `geom_brep::surface_anchored_at`: it slides a plane's origin or a
+    //! cylinder's axis point along the orbit its kind forgets to the foot
+    //! of a face's anchor, so the slid carrier is the stored carrier's set
+    //! wherever the anchor is taken. Its door, `geom_brep::AnchorPlace`,
+    //! holds the bracket read in private fields behind one constructor
+    //! bounded on a sole [`CertifiedBounds`](super::CertifiedBounds), which
+    //! the compound matcher does not read. Each scalar's
+    //! `topo::AtRestPolicy::anchor_place` supplies it, and it travels down
+    //! the face measure's `Decide` chain as a value.
+    //!
+    //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
+    //! an enclosure, anchoring at it whole widens the slid datum by that
+    //! width levered along the orbit, and no evaluator yields a place of it.
+    //! *Decides nothing*: the slide takes the bracket's middle, or keeps a
+    //! coordinate that is no finite enclosure wider than a point, and the
+    //! carrier's set is the same either way. A second use is admitted only
+    //! where its result is the same set at every place it could have been.
+    //!
+    //! *Where it is held*: the slide and the door's constructor are
+    //! `clippy.toml` `disallowed-methods`. A production site carries an
+    //! `#[expect]` saying why its result is the same set. The lint job's
+    //! unforced gating clippy reds a use in a scope that carries no such
+    //! expect of its own. It does not see a use inside a function or
+    //! statement that already carries one for another listed path, nor an
+    //! arm under `cfg(not(feature = …))`, which its `--all-features` pass
+    //! never compiles; and examples and `demos/tour` deny nothing.
+    //! `AtRestPolicy::
+    //! anchor_place` is public and not listed, so only the slide's listing
+    //! stands between the door and a use. Nothing holds the slid origin's
+    //! coordinates: `topo::props::rounding_bound` reads them back as a
+    //! point. It anchors every face, so it is also the slide's plane arm's
+    //! only production reader (a plane with loops goes to `planar_face`
+    //! first). It slides the stored surface again, which is a second place
+    //! read and not the datum the closed form used (that one slides the
+    //! surface moved by `−about`), so its lever's number differs with the
+    //! place and the sentence does not admit it. BOXFINISH's
+    //! `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`
+    //! row holds it.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
@@ -2435,12 +2465,12 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// ([`Real::Carries`]): a constructor of a held record on the trait
     /// a dual does not implement. The other is the bridge
     /// ([`Real::certified`]), which holds the record of the half it ran.
-    fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
+    fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
     where
         Self: Real;
 
     /// The record `held` holds.
-    fn held<C: Copy + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
+    fn held<C: Clone + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
     where
         Self: Real;
 
@@ -2655,12 +2685,9 @@ impl ProvedZero {
 /// **A scalar that transports tangents and never certifies** — the
 /// dual's side of [`Real::Carries`]' partition: its doors construct and
 /// never check, and what they hold in a record's place is
-/// [`Uncertified`]. No scalar implements both this and
-/// [`CertifiedEnclosure`].
-pub trait TangentTransport: Real {
-    /// What this scalar holds in a record's place.
-    fn uncertified<C: Copy + Debug + Send + Sync + 'static>() -> Self::Carries<C>;
-}
+/// [`Uncertified`], which its bridge ([`Real::certified`]) returns. No
+/// scalar implements both this and [`CertifiedEnclosure`].
+pub trait TangentTransport: Real {}
 
 /// `f64` refuses on NaN and only on NaN: the bracket is the value, so
 /// the value being poison is the whole of its domain-violation channel
@@ -2671,11 +2698,11 @@ impl CertifiedEnclosure for f64 {
         (!self.is_nan()).then_some((self, self))
     }
 
-    fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
     }
 
@@ -2860,7 +2887,7 @@ impl Real for f64 {
 
     const NAME: &'static str = "f64";
 
-    type Carries<C: Copy + Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + Debug + Send + Sync + 'static> = C;
 
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,

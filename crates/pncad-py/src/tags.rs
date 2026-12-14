@@ -124,7 +124,7 @@ use crate::errors::{BoundaryEdit, EvalReason, StlRefusal, UnmirroredSelect, Vali
 use pncad::analysis::range::Step as RangeStep;
 use pncad::analysis::{
     AnalysisPolicyError, BudgetKind, DifferenceKind, DriveRefusal, McRefusal, MeasureUnavailable,
-    ParamBoxError, RangeRefusal, RefusalReason, SeedError, Unproven,
+    ParamBoxError, RangeRefusal, RefusalReason, SeedError, SpanRefusal, Unproven,
 };
 use pncad::document::{
     AtRestEvidence, AttrKind, Axis3, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
@@ -611,6 +611,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::ProfileProgramRefused { .. } => "profile_program_refused",
         EditError::UnresolvedInput { .. } => "unresolved_input",
         EditError::WouldCycle { .. } => "would_cycle",
+        EditError::ReadsItsReader { .. } => "reads_its_reader",
         EditError::SelectionShape { .. } => "selection_shape",
         EditError::SelectionNameKind { .. } => "selection_name_kind",
         EditError::PoseShape { .. } => "pose_shape",
@@ -620,6 +621,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::LoftShape { .. } => "loft_shape",
         EditError::LoftSectionsSpelled { .. } => "loft_sections_spelled",
         EditError::SetProgramOnNonProfile { .. } => "set_program_on_non_profile",
+        EditError::SetDrawnOnNonProfile { .. } => "set_drawn_on_non_profile",
         EditError::LoftSectionCount { .. } => "loft_section_count",
         EditError::StepIdsRefused { .. } => "step_ids_refused",
         EditError::SectionIdsRefused { .. } => "section_ids_refused",
@@ -1265,6 +1267,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::UnknownNode { .. } => None,
         EditError::UnresolvedInput { .. } => None,
         EditError::WouldCycle { .. } => None,
+        EditError::ReadsItsReader { .. } => None,
         EditError::SelectionShape { fault, .. } => Some(selection_fault_tag(fault)),
         EditError::SelectionNameKind { .. } => None,
         EditError::PoseShape { fault, .. } => Some(pose_fault_tag(fault)),
@@ -1275,6 +1278,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::LoftShape { fault, .. } => Some(loft_fault_tag(fault)),
         EditError::LoftSectionsSpelled { .. } => None,
         EditError::SetProgramOnNonProfile { .. } => None,
+        EditError::SetDrawnOnNonProfile { .. } => None,
         EditError::LoftSectionCount { .. } => None,
         // What is wrong with the ids is the arm.
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),
@@ -1731,6 +1735,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::ResultInvalid => "result_invalid",
         BooleanErrorKind::UnrepresentableResult => "unrepresentable_result",
         BooleanErrorKind::GraftRecertify => "graft_recertify",
+        BooleanErrorKind::KnownRowUncertified => "known_row_uncertified",
         BooleanErrorKind::Pieces => "pieces",
         BooleanErrorKind::Revert => "revert",
         BooleanErrorKind::EdgeInFace => "edge_in_face",
@@ -1749,6 +1754,7 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
         TransformError::NullScaffold { .. } => "null_scaffold",
         TransformError::Corrupt { .. } => "corrupt",
+        TransformError::Unrestated { .. } => "unrestated",
     }
 }
 
@@ -2151,7 +2157,14 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
 pub fn param_box_error_tag(err: &ParamBoxError) -> &'static str {
     match err {
         ParamBoxError::UnknownParam { .. } => "unknown_param",
-        ParamBoxError::AxisUnrepresentable { .. } => "axis_unrepresentable",
+        ParamBoxError::AxisUnbound {
+            why: SpanRefusal::Unrepresentable,
+            ..
+        } => "axis_unrepresentable",
+        ParamBoxError::AxisUnbound {
+            why: SpanRefusal::NeedsSession,
+            ..
+        } => "axis_needs_session",
         ParamBoxError::SymbolsOverABox => "symbols_over_a_box",
     }
 }

@@ -17,24 +17,24 @@
 //! clock and move with the load, and the cell prints its own on every
 //! run.
 //!
-//! | links | `Interval` | `Sym<Interval>` | cost |
-//! |---|---|---|---|
-//! | 1–4 | **CERTIFIES** | **CERTIFIES** | ~0.1 s / ~2 s |
+//! | links | `Sym<Interval>` | cost |
+//! |---|---|---|
+//! | 1–4 | **CERTIFIES** | ~2 s |
 //!
-//! Both lanes certify the whole study at every link count. Each
-//! joint's rotation is a rigid motion by construction (`RigidMotion`),
-//! and a moved copy carries its certificates
-//! (`topo::FinishedBody::moved`), so no joint's transform re-certifies
-//! an edge whose images it enclosed apart.
+//! The whole study certifies at every link count. Each joint's rotation
+//! is a rigid motion by construction (`RigidMotion`), and a moved copy
+//! carries its certificates (`topo::FinishedBody::moved`), so no
+//! joint's transform re-certifies an edge whose images it enclosed
+//! apart.
 //!
 //! **Which tier "CERTIFIES" means here.** Every node built over the box
 //! with no escalation. The bar and the pins are sweeps, whose leaf at the
 //! box scalars is tier 2 alone while the box-scalar switch lives
 //! (`topo::AtRestPolicy::leaf`), and nothing takes the chain's product,
-//! so at both lanes this table's bodies have had tier 2, not tier 3.
-//! Where the box scalars' leaf is finished, each member's tier 3 runs in
-//! its own frame and the product's gather carries those verdicts through
-//! the joints (`topo::Assembled::carries_its_arrivals`).
+//! so this table's bodies have had tier 2, not tier 3. Where the box
+//! scalars' leaf is finished, each member's tier 3 runs in its own frame
+//! and the product's gather carries those verdicts through the joints
+//! (`topo::Assembled::carries_its_arrivals`).
 //!
 //! # The drive over the whole study
 //!
@@ -97,9 +97,7 @@ fn whole_box(doc: &ProfileDoc) -> EvalOptions {
 
 /// Every node that failed or was poisoned, in evaluation order —
 /// the first entry is the wall, and its text names the predicate.
-fn failures<T: pncad::geom_core::Decide + pncad::topo::AtRestPolicy>(
-    ev: &Evaluation<T>,
-) -> Vec<String> {
+fn failures(ev: &Evaluation<Sym<Interval>>) -> Vec<String> {
     ev.order
         .iter()
         .filter_map(|id| match ev.result(*id) {
@@ -114,30 +112,9 @@ fn failures<T: pncad::geom_core::Decide + pncad::topo::AtRestPolicy>(
         .collect()
 }
 
-/// Which scalar lane a row ran on. An enum rather than the label
-/// itself, because the drive below asks "was this the symbolic one?"
-/// and a string comparison would be a spelling deciding a lane.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Lane {
-    /// The plain enclosure.
-    Interval,
-    /// The enclosure carrying parameter expressions (E12).
-    Symbolic,
-}
-
-impl Lane {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Interval => "Interval",
-            Self::Symbolic => "Sym<Interval>",
-        }
-    }
-}
-
-/// One row of the table: a link count on a scalar lane.
+/// One row of the table: a link count.
 pub struct Row {
     links: usize,
-    lane: Lane,
     /// Nothing failed and nothing was poisoned over the whole box.
     pub certifies: bool,
     /// How many nodes failed or were poisoned.
@@ -147,27 +124,8 @@ pub struct Row {
     pub first: Option<String>,
     /// Wall-clock of the one leaf.
     cost: std::time::Duration,
-    /// The session's decision counts; all zero on the plain `Interval`
-    /// lane, which runs no session at all.
+    /// The session's decision counts.
     counts: SymCounts,
-}
-
-/// One leaf over the whole box at plain `Interval`.
-pub fn interval_leaf(links: usize, doc: &ProfileDoc) -> Row {
-    let opts = whole_box(doc);
-    let t0 = Instant::now();
-    let ev: Evaluation<Interval> = evaluate(doc, None, &CancelToken::new(), &opts, Tol::witness());
-    let cost = t0.elapsed();
-    let bad = failures(&ev);
-    Row {
-        links,
-        lane: Lane::Interval,
-        certifies: bad.is_empty(),
-        refused: bad.len(),
-        first: bad.first().cloned(),
-        cost,
-        counts: SymCounts::default(),
-    }
 }
 
 /// One leaf over the whole box at `Sym<Interval>`, under the driver's
@@ -185,7 +143,6 @@ pub fn sym_leaf(links: usize, doc: &ProfileDoc) -> Row {
     let cost = t0.elapsed();
     Row {
         links,
-        lane: Lane::Symbolic,
         certifies: bad.is_empty(),
         refused: bad.len(),
         first: bad.first().cloned(),
@@ -196,10 +153,9 @@ pub fn sym_leaf(links: usize, doc: &ProfileDoc) -> Row {
 
 fn print_row(r: &Row) {
     println!(
-        "   {:>5} link{}  {:<14}  {:<9}  {:>8.2} s  {:>4} refused  {}",
+        "   {:>5} link{}  {:<9}  {:>8.2} s  {:>4} refused  {}",
         r.links,
         if r.links == 1 { " " } else { "s" },
-        r.lane.label(),
         if r.certifies { "CERTIFIES" } else { "refuses" },
         r.cost.as_secs_f64(),
         r.refused,
@@ -235,18 +191,14 @@ pub fn narration(tol: Tol) {
         POSITION_BOUND * MM
     );
     println!(
-        "   ONE leaf over the WHOLE box per row (no splitting), in the driver's own lane \
-         (the driver's symbolic dials):"
+        "   ONE leaf over the WHOLE box per row (no splitting), at Sym<Interval> under \
+         the driver's own symbolic dials:"
     );
     for links in 1..=LINKS {
         let built: Chain = study(links, tol);
-        for row in [
-            interval_leaf(links, &built.doc),
-            sym_leaf(links, &built.doc),
-        ] {
-            print_row(&row);
-            assert_row(&row);
-        }
+        let row = sym_leaf(links, &built.doc);
+        print_row(&row);
+        assert_row(&row);
     }
 
     // The whole study certifies, so the drive is over the study itself,
@@ -279,24 +231,19 @@ pub fn narration(tol: Tol) {
 }
 
 /// **What the table claims, asserted per row** — the cell panics when
-/// the kernel stops doing what it narrates: both lanes certify the
-/// whole study at every link count.
+/// the kernel stops doing what it narrates: the whole study certifies
+/// at every link count.
 fn assert_row(row: &Row) {
     assert!(
         row.certifies,
-        "the header says the {} lane certifies the whole study at {} link(s); it refused at: \
-         {:?}",
-        row.lane.label(),
-        row.links,
-        row.first
+        "the header says the whole study certifies at {} link(s); it refused at: {:?}",
+        row.links, row.first
     );
-    if row.lane == Lane::Symbolic {
-        assert!(
-            row.counts.symbolic > 0,
-            "the tier is what carries it, so the leaf discharged identities: {:?}",
-            row.counts
-        );
-    }
+    assert!(
+        row.counts.symbolic > 0,
+        "the tier is what carries it, so the leaf discharged identities: {:?}",
+        row.counts
+    );
 }
 
 /// [`CERTIFIED_PIN_BOX`] against the measured enclosures, within 2%,

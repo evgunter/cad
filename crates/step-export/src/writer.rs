@@ -272,10 +272,38 @@ impl<'a> Writer<'a> {
         frame: &geom::Frame<f64>,
         [origin_context, axis_context, ref_context]: [&'static str; 3],
     ) -> Result<u64, StepExportError> {
-        let cp = self.cartesian_point(frame.origin(), origin_context)?;
-        let a = self.direction(frame.axis(), axis_context)?;
-        let r = self.direction(frame.u_ref(), ref_context)?;
+        self.placement(
+            (frame.origin(), frame.axis(), frame.u_ref()),
+            [origin_context, axis_context, ref_context],
+        )
+    }
+
+    /// The one `AXIS2_PLACEMENT_3D` printer: a location, an axis and a
+    /// reference direction, each verbatim ([`Self::axis2_placement`]).
+    fn placement(
+        &mut self,
+        (origin, axis, u_ref): (Point3<f64>, Vec3<f64>, Vec3<f64>),
+        [origin_context, axis_context, ref_context]: [&'static str; 3],
+    ) -> Result<u64, StepExportError> {
+        let cp = self.cartesian_point(origin, origin_context)?;
+        let a = self.direction(axis, axis_context)?;
+        let r = self.direction(u_ref, ref_context)?;
         Ok(self.emit(&format!("AXIS2_PLACEMENT_3D('', #{cp}, #{a}, #{r})")))
+    }
+
+    /// `AXIS2_PLACEMENT_3D` of a conic: its centre's axis line, and its
+    /// stored seam as the reference direction.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a reporter into a centre-form format: STEP's CIRCLE and ELLIPSE are placed at their centre"
+    )]
+    fn conic_placement(
+        &mut self,
+        conic: &dyn geom::Conic<f64>,
+        contexts: [&'static str; 3],
+    ) -> Result<u64, StepExportError> {
+        let geom::Line { origin, dir } = conic.centre().axis_line();
+        self.placement((origin, dir.get(), conic.u_ref()), contexts)
     }
 
     /// `VERTEX_POINT` for a kernel vertex (first encounter mints, later
@@ -307,10 +335,6 @@ impl<'a> Writer<'a> {
     /// (start→end in carrier parameter direction, the M2 forward
     /// contract), geometry from the certified carrier, `same_sense =
     /// .T.` by that same contract.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn edge_curve(&mut self, edge_key: EdgeKey) -> Result<u64, StepExportError> {
         if let Some(&id) = self.shared.edge_curves.get(&edge_key) {
             return Ok(id);
@@ -349,10 +373,8 @@ impl<'a> Writer<'a> {
             // parameter remapping.
             Curve3::Circle(conic_k) => {
                 let radius = conic_k.radius();
-                let placement = self.axis2_placement(
-                    &conic_k.frame(),
-                    ["circle centre", "circle axis", "circle u_ref"],
-                )?;
+                let placement = self
+                    .conic_placement(&conic_k, ["circle centre", "circle axis", "circle u_ref"])?;
                 let r = fmt_real(radius, "circle radius")?;
                 self.emit(&format!("CIRCLE('', #{placement}, {r})"))
             }
@@ -370,8 +392,13 @@ impl<'a> Writer<'a> {
                 let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                 // STEP's `semi_axis_1` lies along the placement's
                 // reference direction, in either order with `semi_axis_2`.
-                let placement = self.axis2_placement(
-                    &conic_k.frame(),
+                // STEP places an ellipse at its centre and nowhere else,
+                // so one held on its arc is written about its derived
+                // centre, rounded at the semi-axes' scale: the file's
+                // curve stands off the kernel's by that rounding (about
+                // `u·a`), the format's limit.
+                let placement = self.conic_placement(
+                    &conic_k,
                     [
                         "ellipse centre",
                         "ellipse axis",

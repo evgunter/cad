@@ -2629,7 +2629,7 @@ where
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
                         (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
                     );
-                    if injective::monotone(&x.surface, hull.0, hull.1, band) {
+                    if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {
                         Outcome::Split {
@@ -4127,6 +4127,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 fn measured_allowance<T: geom_core::Certifies>(
     body: &Body<T>,
     f: FaceView<'_, T>,
+    envelope: impl Fn(&geom_brep::PcurveCache<T>) -> T,
 ) -> crate::cover::RowAllowance<T> {
     let envelope = f
         .boundary_by_loop()
@@ -4135,9 +4136,7 @@ fn measured_allowance<T: geom_core::Certifies>(
             BoundaryMember::Edge { he, .. } => body.pcurve(he),
             BoundaryMember::Isolated { .. } => None,
         })
-        .fold(T::zero(), |widest, row| {
-            widest.max(row.certificate().envelope)
-        });
+        .fold(T::zero(), |widest, row| widest.max(envelope(row)));
     crate::cover::RowAllowance::measured(envelope)
 }
 
@@ -4258,7 +4257,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         return unsupported("a face whose carrier does not certify");
     };
     let superset = |u, v| (u, v, Region::Trimmed);
-    let allowance = measured_allowance(body, f);
+    let allowance = measured_allowance(body, f, |row| row.certificate().envelope);
     // The chart window a torus, sheet, cylinder or sphere face's
     // boundary reads, in the channels its carrier reads; `None` off
     // those.
@@ -8707,8 +8706,11 @@ mod trv_rows {
         };
         for axis in 0..3 {
             let carrier = refusal(&|b| {
-                let Some(crate::SurfaceSlot::Described(Surface::Plane { frame, .. })) =
-                    b.surfaces.values_mut().next()
+                let Some(Surface::Plane { frame, .. }) = b
+                    .surfaces
+                    .values_mut()
+                    .next()
+                    .and_then(crate::SurfaceSlot::plain_mut_for_tests)
                 else {
                     panic!("a brick's faces are planes");
                 };

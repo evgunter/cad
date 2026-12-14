@@ -2,13 +2,14 @@
 id: the-tie-bar-turned-refuses-departure-on-main
 kind: issue
 title: the_tie_bar_turned_is_embedded is red on main: the tie bar's T ∪ P turned refuses Departure on 1v9/3v1 across 6v7
-status: review
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
 refs: [main-red-the-tie-bar-turned-refuses-departure-across-its-torus-wall-edge, 8821]
 pr: 9115
 branch: embedsmooth/tie-bar
+closed: 2026-12-13
 ---
 
 ## Finding

@@ -124,6 +124,8 @@ mod a_flat_frustum_revolves;
 mod a_flipped_shallow_dimple;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
+#[path = "a_jogged_shared_row_line_is_restated.rs"]
+mod a_jogged_shared_row_line_is_restated;
 #[path = "a_keel_on_a_bores_ruling.rs"]
 mod a_keel_on_a_bores_ruling;
 #[path = "a_keel_ring_in_an_elliptic_section.rs"]
@@ -150,6 +152,8 @@ mod a_minted_vertex_on_a_curved_face;
 mod a_mirrored_loft_placement_is_no_sketch_plane;
 #[path = "a_move_through_a_neighbour_inverts_the_body.rs"]
 mod a_move_through_a_neighbour_inverts_the_body;
+#[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
+mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
@@ -280,6 +284,8 @@ mod an_annular_tube_through_a_plate;
 mod an_apex_lying_in_a_partners_face;
 #[path = "an_approximated_face_is_embedded_as_its_fit.rs"]
 mod an_approximated_face_is_embedded_as_its_fit;
+#[path = "an_approximating_faces_certificate_is_read_by_its_support.rs"]
+mod an_approximating_faces_certificate_is_read_by_its_support;
 #[path = "an_arc_loft_seams_its_rational_wall_at_every_spacing.rs"]
 mod an_arc_loft_seams_its_rational_wall_at_every_spacing;
 #[path = "an_arc_off_a_plane_or_cylinder_face_ends_as_its_incidence_read.rs"]

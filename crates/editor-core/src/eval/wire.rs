@@ -2158,8 +2158,9 @@ fn lane_replay_refusal<T: geom_core::Real>(
 ///
 /// This is where a profile parameter reaches the lane, over the
 /// evaluation's own environment ([`LaneEnv::params`]) — a `Dual` seed
-/// on a fillet radius carries its tangent to the vertex it moves, an
-/// interval parameter widens the loop it describes — while structure
+/// on a fillet radius carries its tangent to the vertex it moves, a
+/// parameter over a span of width (at `Sym<Interval>`) widens the loop
+/// it describes — while structure
 /// stays exactly what the f64 pass chose.
 ///
 /// The naming is pass 1's verbatim (PP4): names are canonical indices,
@@ -5932,18 +5933,36 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     // (`topo::AtRestPolicy::leaf_assembled`), as they are: finished at
     // `f64`, its census recording each touch between two members; tier
     // 2 at the box scalars, where a taker finishes it.
-    let topo::CensusedLeaf {
-        leaf: fused,
-        rows,
-        findings,
-    } = T::leaf_assembled(fused, tol)
+    let leaf = T::leaf_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
-    // Its census's rows are the value's coincidences, numbered as the
+    // Where the door's finish decided its graft (`f64`, `Probe`, a dual),
+    // its census's rows are the value's coincidences, numbered as the
     // census numbered them, so a record it minted cites its row there.
-    let (census, reads) = arrivals.named(&fused, &table, rows);
-    let rows: Arc<[crate::coincide::NamedCoincidence]> =
-        census.iter().map(|row| row.row.clone()).collect();
-    let fused = Arc::new(fused);
+    // Where it did not (a box scalar's leaf), the `⊔`'s gate decides its
+    // census, once for every reader of this value, and the door names
+    // that run's rows where they are read.
+    let (fused, decided, rows) = match leaf {
+        topo::CensusedLeaf::Finished {
+            leaf,
+            body,
+            rows,
+            findings,
+        } => {
+            let (census, reads) = arrivals.named(&body, &table, rows);
+            let coincidences: Arc<[crate::coincide::NamedCoincidence]> =
+                census.iter().map(|row| row.row.clone()).collect();
+            let decided = crate::product::Decided::new(body, (census, reads), findings);
+            (leaf, decided, coincidences)
+        }
+        topo::CensusedLeaf::AtItsGate(leaf) => {
+            let decided = crate::product::Decided::AtItsGate {
+                leaf: Arc::clone(&leaf),
+                arrivals,
+                table: Arc::clone(&table),
+            };
+            (leaf, decided, Arc::from([]))
+        }
+    };
     let pieces = Arc::new(super::Pieces { by: id, pieces });
     Ok(OpOut::plain(
         ValuePayload::Body(super::Framed::in_frame_leaf(Arc::clone(&fused), frame)),
@@ -5960,11 +5979,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         census: Some(Arc::new(crate::product::Census::new(
             id,
             Arc::clone(&pieces),
-            Some(crate::product::Decided::new(
-                super::Held::Leaf(fused),
-                (census, reads),
-                findings,
-            )),
+            Some(decided),
         ))),
         censused: true,
         pieces: Some(pieces),
@@ -5976,7 +5991,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
 /// **Which arrival of a `⊔`'s graft each solid came by, and the read
 /// each arrival entered through**: what names its census's rows
 /// ([`crate::checks::at_rest::arrival_rows`]).
-pub(super) struct Arrivals {
+pub(crate) struct Arrivals {
     of_solid: std::collections::BTreeMap<topo::SolidKey, u32>,
     reads: Vec<crate::VarId>,
 }
@@ -6011,8 +6026,8 @@ impl Arrivals {
     /// `rows`, decided over `body`, named in `table`, each with the two
     /// arrivals it is between; and the read each arrival entered
     /// through, in arrival order.
-    pub(super) fn named<T: geom_core::Real>(
-        self,
+    pub(crate) fn named<T: geom_core::Real>(
+        &self,
         body: &topo::Body<T>,
         table: &names::NameTable,
         rows: Vec<topo::OwnRow>,
@@ -6028,7 +6043,7 @@ impl Arrivals {
             },
             rows,
         );
-        (named, self.reads)
+        (named, self.reads.clone())
     }
 }
 

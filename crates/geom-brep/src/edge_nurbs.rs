@@ -48,8 +48,10 @@
 //! curved partner, whose arc bends in the chart, the image the pcurve
 //! mint climbs to for the same carrier (`general_chart_image`), whose
 //! nodes depend on the band. Either is a **structure** selection in
-//! C6's `f64` lane, lifted to the caller's scalar, and certifies nothing
-//! by itself. Limb 2 bounds `sup_t |S(P(t)) − C(t)|` over the whole
+//! C6's `f64` lane, and stays `f64`: a proposal, which the certificate
+//! enters at the caller's scalar through the net entry
+//! (`geom_core::solved::admit_net`) and which certifies nothing by
+//! itself. Limb 2 bounds `sup_t |S(P(t)) − C(t)|` over the whole
 //! span, so an image that wanders off the true foot path inside the
 //! wall's knot rectangle enlarges the bound it must pass. Limb 2 alone
 //! does not hold an image to that rectangle: past the wall's rim it
@@ -92,6 +94,7 @@ use crate::pcurve_cache::Pcurve;
 use core::num::NonZeroUsize;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
+use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
     Band, Bounds, Decide, Decided, Indeterminate, MarginDiag, Point2, Point3, Readable, Real, Sign,
@@ -1175,22 +1178,26 @@ pub(crate) fn residual_nurbs_limbs<T: Decide + Bounds + geom_core::CertifiedEncl
         .reported(min_sin, band)
         .map_err(PlaneNurbsRefusal::ReportedTransversalityPoisoned)?;
 
-    // ---- The rung-3 door: all three limbs, both operands. ----
-    let cert = crate::ssi::certify::certify_branch(
-        carrier,
-        params,
-        crate::ssi::certify::Lane::AtRest {
-            a: &SsiOperand::Analytic(partner),
-            b: &wall_op,
-            pcurve_a: None,
-            pcurve_b: Some(&pcurve),
-        },
-        extent.length(),
-        band,
-        crate::ssi::certify::Limbs::All,
-        &mut crate::ssi::certify::Refused::default(),
-    )
-    .map_err(refusal)?;
+    // ---- The rung-3 door: all three limbs, both operands, the fitted
+    // image admitted by them. ----
+    let (_, cert) = geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
+        crate::ssi::certify::certify_branch(
+            carrier,
+            params,
+            crate::ssi::certify::Lane::AtRest {
+                a: &SsiOperand::Analytic(partner),
+                b: &wall_op,
+                pcurve_a: None,
+                pcurve_b: Some(pcurve),
+            },
+            extent.length(),
+            band,
+            crate::ssi::certify::Limbs::All,
+            &mut crate::ssi::certify::Refused::default(),
+        )
+        .map_err(refusal)
+    })?
+    .into_parts();
     Ok(PlaneNurbsLimbs {
         on_locus_max: cert.on_locus_max,
         hull_sup: cert.hull_sup,
@@ -1210,6 +1217,10 @@ fn plane_partner<T: Real>(plane: &Surface<T>) -> Result<(), PlaneNurbsRefusal> {
         }),
     }
 }
+
+impl<T: Real> geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence<T> {}
+
+impl<T: Real> geom_core::solved::net_certificate_roster::Listed for PlaneNurbsLimbs<T> {}
 
 /// What [`plane_nurbs_incidence`] certified: limbs 1 and 2 over both
 /// operands, as [`PlaneNurbsLimbs`] reports them.
@@ -1701,24 +1712,33 @@ pub fn plane_nurbs_incidence<T: Decide + Bounds + geom_core::CertifiedEnclosure>
     let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
     let fitted =
         chart_image(Schedule::new(&eval, domain, ends), chart, |_, _| Ok(())).and_then(|pcurve| {
-            crate::ssi::certify::incidence_limbs(
-                carrier,
-                params,
-                &[
-                    IncidenceOperand::Analytic(plane),
-                    IncidenceOperand::Chart(chart, &pcurve),
-                ],
-                band,
-                &mut crate::ssi::certify::Refused::default(),
-            )
-            .map_err(refusal)
+            geom_core::solved::admit_net(&pcurve, enter, |pcurve| {
+                #[cfg(test)]
+                if crate::pcurve_cache::mutants::net_entry_unchecked() {
+                    return Ok(PlaneNurbsIncidence {
+                        on_locus_max: T::zero(),
+                        hull_sup: T::zero(),
+                    });
+                }
+                crate::ssi::certify::incidence_limbs(
+                    carrier,
+                    params,
+                    &[
+                        IncidenceOperand::Analytic(plane),
+                        IncidenceOperand::Chart(chart, pcurve),
+                    ],
+                    band,
+                    &mut crate::ssi::certify::Refused::default(),
+                )
+                .map(|(on_locus_max, hull_sup)| PlaneNurbsIncidence {
+                    on_locus_max,
+                    hull_sup,
+                })
+                .map_err(refusal)
+            })
+            .map(|admitted| *admitted.bound())
         });
-    let (on_locus_max, hull_sup) =
-        fitted.map_err(|e| after_exact(e, exact.as_ref().and_then(ExactRim::refused)))?;
-    Ok(PlaneNurbsIncidence {
-        on_locus_max,
-        hull_sup,
-    })
+    fitted.map_err(|e| after_exact(e, exact.as_ref().and_then(ExactRim::refused)))
 }
 
 /// **What an arc rim's exact image read** ([`exact_arc_rim`]): the lane
@@ -1810,6 +1830,18 @@ fn exact_arc_rim<T: Decide>(
 /// through the exact image at the fitted image's knots
 /// ([`exact_chart_image`]), whose windows hold the exact image.
 ///
+/// **What the bound is about.** The two fitted images enter `T` together
+/// through the net entry ([`geom_core::solved::admit_net`]), and the
+/// limbs the lane returns are what admitted them. On a chart whose exact
+/// image certifies, limbs 1 and 2 are the exact image's certificate and
+/// the fitted net is read only for its knots, so those limbs bound the
+/// carrier's distance from the chart, not the fitted net's. A tube built
+/// about an exact chart's polyline refuses along its boundary row
+/// (`work/splice/a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary.md`);
+/// where it would prove one arc, the lane refuses by name
+/// ([`PlaneNurbsRefusal::Unsupported`]) rather than return a bound about
+/// an image it did not admit.
+///
 /// # Errors
 ///
 /// [`PlaneNurbsRefusal`], whose vocabulary this lane shares: a foot that
@@ -1867,69 +1899,87 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let min_sin =
         geom_core::k_stats::gate_measured("nurbs_pair_transversality_reported", min_sin, band)
             .map_err(PlaneNurbsRefusal::ReportedTransversalityPoisoned)?;
-    let (exact_a, exact_b) = (
-        exact_chart_image(carrier, params, (a, &pcurve_a), band)?,
-        exact_chart_image(carrier, params, (b, &pcurve_b), band)?,
-    );
-    // Limbs 1 and 2 on each chart: an exact image's certificate where
-    // one certified, read as a shared row's certificate reads it, the
-    // fitted image's limbs otherwise.
-    let (mut on_locus_max, mut hull_sup) = (T::zero(), T::zero());
-    for (chart, fitted, exact) in [(a, &pcurve_a, &exact_a), (b, &pcurve_b, &exact_b)] {
-        let (on_locus, hull) = match exact {
-            Some(ExactRim::Certified((cache, _))) => cache.certificate().limbs(),
-            _ => crate::ssi::certify::incidence_limbs(
-                carrier,
-                params,
-                &[crate::ssi::certify::IncidenceOperand::Chart(chart, fitted)],
-                band,
-                &mut crate::ssi::certify::Refused::default(),
-            )
-            .map_err(|e| after_exact(refusal(e), exact.as_ref().and_then(ExactRim::refused)))?,
-        };
-        on_locus_max = on_locus_max.max(on_locus);
-        hull_sup = hull_sup.max(hull);
-    }
-    // Limb 3 alone, its tube about the image each chart's limb 2 read.
-    // In this witness lane the choice is unguardable: the exact image's
-    // polyline and the fitted feet agree to the foot's precision, and no
-    // witness through an exact chart reaches `Ok`, since a carrier on a
-    // chart's boundary row refuses here
-    // (`work/splice/a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary.md`).
-    // A rim on both walls' boundary rows is a shared row, certified
-    // without this tube.
-    fn tube_image<'a, C, T: Real>(
-        exact: &'a Option<ExactRim<(C, NurbsCurve2<T>)>>,
-        fitted: &'a NurbsCurve2<T>,
-    ) -> &'a NurbsCurve2<T> {
-        match exact {
-            Some(ExactRim::Certified((_, polyline))) => polyline,
-            _ => fitted,
+    // The two fitted images, admitted together by the limbs below.
+    let pair = (pcurve_a, pcurve_b);
+    let enter_pair = |(image_a, image_b): &(NurbsCurve2<f64>, NurbsCurve2<f64>),
+                      lift: &NetLift<'_, T>| {
+        #[cfg(test)]
+        if crate::pcurve_cache::mutants::pair_enters_one_image() {
+            return Ok((entered(image_a, lift), entered(image_a, lift)));
         }
-    }
-    let cert = crate::ssi::certify::certify_branch(
-        carrier,
-        params,
-        crate::ssi::certify::Lane::AtRest {
-            a: &op_a,
-            b: &op_b,
-            pcurve_a: Some(tube_image(&exact_a, &pcurve_a)),
-            pcurve_b: Some(tube_image(&exact_b, &pcurve_b)),
-        },
-        extent.length(),
-        band,
-        crate::ssi::certify::Limbs::Tube,
-        &mut crate::ssi::certify::Refused::default(),
-    )
-    .map_err(refusal)?;
-    Ok(PlaneNurbsLimbs {
-        on_locus_max,
-        hull_sup,
-        tube: cert.tube,
-        tube_transversality: cert.tube_transversality,
-        tube_boxes: cert.tube_boxes,
-        min_sin_theta: min_sin,
-    })
+        Ok((entered(image_a, lift), entered(image_b, lift)))
+    };
+    let (_, limbs) = geom_core::solved::admit_net(&pair, enter_pair, |(pcurve_a, pcurve_b)| {
+        let (exact_a, exact_b) = (
+            exact_chart_image(carrier, params, (a, pcurve_a), band)?,
+            exact_chart_image(carrier, params, (b, pcurve_b), band)?,
+        );
+        // Limbs 1 and 2 on each chart: an exact image's certificate where
+        // one certified, read as a shared row's certificate reads it, the
+        // fitted image's limbs otherwise.
+        let (mut on_locus_max, mut hull_sup) = (T::zero(), T::zero());
+        for (chart, fitted, exact) in [(a, pcurve_a, &exact_a), (b, pcurve_b, &exact_b)] {
+            let (on_locus, hull) = match exact {
+                Some(ExactRim::Certified((cache, _))) => cache.certificate().limbs(),
+                _ => crate::ssi::certify::incidence_limbs(
+                    carrier,
+                    params,
+                    &[crate::ssi::certify::IncidenceOperand::Chart(chart, fitted)],
+                    band,
+                    &mut crate::ssi::certify::Refused::default(),
+                )
+                .map_err(|e| after_exact(refusal(e), exact.as_ref().and_then(ExactRim::refused)))?,
+            };
+            on_locus_max = on_locus_max.max(on_locus);
+            hull_sup = hull_sup.max(hull);
+        }
+        // Limb 3 alone, its tube about the image each chart's limb 2 read.
+        // In this witness lane the choice is unguardable: the exact image's
+        // polyline and the fitted feet agree to the foot's precision, and no
+        // witness through an exact chart reaches `Ok`, since a carrier on a
+        // chart's boundary row refuses here
+        // (`work/splice/a-two-chart-tube-cannot-prove-one-arc-along-a-chart-boundary.md`).
+        // A rim on both walls' boundary rows is a shared row, certified
+        // without this tube.
+        fn tube_image<'a, C, T: Real>(
+            exact: &'a Option<ExactRim<(C, NurbsCurve2<T>)>>,
+            fitted: &'a NurbsCurve2<T>,
+        ) -> &'a NurbsCurve2<T> {
+            match exact {
+                Some(ExactRim::Certified((_, polyline))) => polyline,
+                _ => fitted,
+            }
+        }
+        let cert = crate::ssi::certify::certify_branch(
+            carrier,
+            params,
+            crate::ssi::certify::Lane::AtRest {
+                a: &op_a,
+                b: &op_b,
+                pcurve_a: Some(tube_image(&exact_a, pcurve_a)),
+                pcurve_b: Some(tube_image(&exact_b, pcurve_b)),
+            },
+            extent.length(),
+            band,
+            crate::ssi::certify::Limbs::Tube,
+            &mut crate::ssi::certify::Refused::default(),
+        )
+        .map_err(refusal)?;
+        // Unreached by any carrier today: an exact image is a chart's
+        // boundary row, and limb 3's tube about it refuses `AlongSide`
+        // above. Its row is at this function's level (`net_entry_rows`).
+        tube_about_admitted([&exact_a, &exact_b])?;
+        Ok(PlaneNurbsLimbs {
+            on_locus_max,
+            hull_sup,
+            tube: cert.tube,
+            tube_transversality: cert.tube_transversality,
+            tube_boxes: cert.tube_boxes,
+            min_sin_theta: min_sin,
+        })
+    })?
+    .into_parts();
+    Ok(limbs)
 }
 
 /// A spline pair's crossing angle refused at a sample, or its reported
@@ -2092,6 +2142,33 @@ fn exact_chart_image<T: Decide>(
     })?;
     Ok(Some(ExactRim::Certified((cache, polyline))))
 }
+
+/// **A pair's proved tube bounds the nets the lane admitted**: refused by
+/// name ([`EXACT_TUBE_PROVED`]) where either chart's exact image
+/// certified, since the tube was then built about that image's polyline
+/// and would bound it, not the fitted net.
+fn tube_about_admitted<C>(exact: [&Option<ExactRim<C>>; 2]) -> Result<(), PlaneNurbsRefusal> {
+    #[cfg(test)]
+    if crate::pcurve_cache::mutants::exact_tube_unrefused() {
+        return Ok(());
+    }
+    if exact
+        .into_iter()
+        .any(|exact| matches!(exact, Some(ExactRim::Certified(_))))
+    {
+        return Err(PlaneNurbsRefusal::Unsupported {
+            what: EXACT_TUBE_PROVED,
+        });
+    }
+    Ok(())
+}
+
+/// [`nurbs_pair_limbs`]'s refusal where limb 3's tube proved one arc
+/// about an exact chart's polyline: the lane's bound would be about an
+/// image it did not admit.
+const EXACT_TUBE_PROVED: &str = "the pair's tube proved one arc about an exact chart image's \
+     polyline, so its limbs would bound that image and not the fitted images the lane admitted; \
+     no rim on a chart's boundary row has reached this, and the lane does not answer it";
 
 /// [`exact_chart_image`]'s refusal where the fitted image is no degree-1
 /// polyline with a knot per control point.
@@ -3217,17 +3294,17 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
 /// interpolated (not approximated, so the image is exact at every foot)
 /// at [`PXN_IMAGE_DEGREE`] on the carrier's own parameter: the OQ4
 /// identity, `P(t)` and `C(t)` the same `t` by construction. The
-/// interpolation runs in C6's `f64` structure lane and is lifted to
-/// `T`; nothing here is certified, and nothing here needs to be — the
-/// image is EVIDENCE, and what makes it sound is that its consumer
-/// bounds `sup_t |S(P(t)) − C(t)|` over the whole span (module docs).
+/// interpolation runs in C6's `f64` structure lane and the image stays
+/// `f64`: it is a proposal, and its consumer enters it at `T` through the
+/// net entry ([`geom_core::solved::admit_net`]) and bounds
+/// `sup_t |S(P(t)) − C(t)|` over the whole span there (module docs).
 ///
 /// **Two consumers, one producer.** [`plane_nurbs_limbs`] certifies the
 /// image as part of the plane × NURBS edge certificate at ADOPT time;
-/// [`crate::FittedLane::general_image`] hands the same image to the pcurve mint
-/// wherever its miss asks for no finer rung, where it becomes a stored
-/// [`crate::Pcurve::General`] cache certified through
-/// [`crate::PcurveCache::certify_general`]. They are the same bits, so
+/// [`crate::FittedLane::general_image`] hands the same image to its door,
+/// [`crate::PcurveCache::certify_general`], wherever its miss asks for no
+/// finer rung, and the pcurve mint stores the admitted
+/// [`crate::Pcurve::General`] row. They are the same bits, so
 /// there the row the edge certificate read is the row the body stores.
 ///
 /// `per_sample` is a hook run at every schedule sample in order, with
@@ -3252,7 +3329,7 @@ pub(crate) fn chart_image<T, F>(
     schedule: Schedule<'_, T>,
     wall: &NurbsSurface<T>,
     mut per_sample: F,
-) -> Result<NurbsCurve2<T>, PlaneNurbsRefusal>
+) -> Result<NurbsCurve2<f64>, PlaneNurbsRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
     F: FnMut(u32, Point2<f64>) -> Result<(), PlaneNurbsRefusal>,
@@ -3275,7 +3352,7 @@ where
     // ([`CERT_SAMPLES`] divides it) and both are `schedule_param`, so
     // limb 1 re-projects at parameters the image passes through
     // exactly, its assigned ends included: the image is re-expressed
-    // on `[t0, t1]` exactly (`on_carrier_domain`), so the foot its last
+    // on `[t0, t1]` exactly (`on_domain`), so the foot its last
     // knot carries is the projection at `t1` itself.
     // The fit's parameters are the schedule's `f64` fractions (the
     // image's knots are the fit's); the carrier is read at the same
@@ -3303,7 +3380,7 @@ where
     }
     let image = NurbsCurve2::<f64>::interpolate_with_params(&uv, PXN_IMAGE_DEGREE, &params)
         .map_err(|_| PlaneNurbsRefusal::PcurveFit)?;
-    on_carrier_domain(&image, t0, t1).map_err(domain_refusal)
+    image.on_domain(t0, t1).map_err(domain_refusal)
 }
 
 /// **The certified foot of ONE point** on a NURBS wall, in the wall's
@@ -3398,7 +3475,7 @@ pub(crate) fn general_chart_image<T, F>(
     wall: &NurbsSurface<T>,
     band: Band,
     per_sample: F,
-) -> Result<NurbsCurve2<T>, PlaneNurbsRefusal>
+) -> Result<NurbsCurve2<f64>, PlaneNurbsRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
     F: FnMut(u32, Point2<f64>) -> Result<(), PlaneNurbsRefusal>,
@@ -3430,10 +3507,7 @@ where
             .fold(0.0_f64, f64::max)
             <= GENERAL_IMAGE_MISS * band.zero()
     };
-    let on_straight = |at: f64| {
-        let p = straight.eval(schedule.station(at));
-        Point2::new(mid(p.x), mid(p.y))
-    };
+    let on_straight = |at: f64| straight.eval(mid(schedule.station(at)));
     // `chart_image`'s feet, read back off the image that interpolates
     // them: the first curved rung's nodes, projected once.
     let first: Vec<PathFoot> = (0..PXN_FIT_SAMPLES)
@@ -3458,7 +3532,7 @@ where
                 last_distance: e.last_distance,
             })
     };
-    let climb = || -> Option<NurbsCurve2<T>> {
+    let climb = || -> Option<NurbsCurve2<f64>> {
         let breaks = crossings(&foot, &first, &knot_lines(wall, GENERAL_IMAGE_DEGREE)).ok()?;
         let mut kept = None;
         for (rung, &feet) in GENERAL_IMAGE_FEET.iter().enumerate() {
@@ -3481,7 +3555,7 @@ where
                 break;
             }
         }
-        on_carrier_domain(&kept?, t0, t1).ok()
+        kept?.on_domain(t0, t1).ok()
     };
     Ok(climb().unwrap_or(straight))
 }
@@ -3800,9 +3874,9 @@ pub const PXN_IMAGE_DEGREE: usize = 1;
 /// A chart foot the projection measured, at the caller's scalar: two
 /// computed values, so at `Sym` two unknowns.
 fn measured_foot<T: Real>(foot: Point2<f64>) -> (T, T) {
-    // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — measured_foot:
-    //   a chart foot the plane x NURBS image is built on; checked by the image's limbs, not at the
-    //   foot
+    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — measured_foot: a chart
+    //   foot evaluated at (a normal's sine) and the plane x NURBS image's nodes; it stores nothing,
+    //   so a place
     (T::from_computed(foot.x), T::from_computed(foot.y))
 }
 
@@ -3819,44 +3893,50 @@ fn normal_angle_sine<T: Real>(plane_normal: Vec3<T>, wall_normal: Vec3<T>) -> T 
     plane_normal.cross(wall_normal).norm() / (n * m)
 }
 
-/// The `f64`-structure chart image re-expressed on the carrier's own
-/// parameter domain and lifted to the caller's scalar — two
-/// operations, in that order: the interpolation's clamped `0 → 1`
-/// knots onto `[t0, t1]` through the curve's own domain door (ends
-/// exact, interior affine, at `f64`), then the control net and the
-/// knots through `T::from_computed`: they are a fit to measured feet,
-/// so at `Sym` each is its own unknown, never a constant. The weights
-/// are the interpolation's unit weights, a constant of its form, and
-/// enter through `from_f64`. The rescale is the only step that can
-/// refuse (the lift carries a validated curve's net verbatim), so the
-/// `Result` is the knot door's alone. The image's end knots are the
-/// carrier's `f64` domain ends and enter with the rest of the knots as
-/// unknowns: sound, but not the carrier's held ends, so an identity
-/// between the image's end and the carrier's does not discharge
+/// **The fitted chart image built at `T`**, the builder its admitting
+/// certificate hands [`geom_core::solved::admit_net`]: the image's knots
+/// and control net through the entry's lift (they are a fit to measured
+/// feet, so at `Sym` each is its own unknown, never a constant), its
+/// weights, the interpolation's unit weights and a constant of its form,
+/// through `from_f64`. The lift is a [`NetLift`], which only the entry
+/// constructs, so the image is built at `T` nowhere else. The image is
+/// already on the carrier's own parameter domain ([`chart_image`]). The
+/// image's end knots are the carrier's `f64` domain ends and enter with
+/// the rest of the knots as unknowns: sound, but not the carrier's held
+/// ends, so an identity between the image's end and the carrier's does not
+/// discharge
 /// (`work/intent/an-edges-parameter-ends-enter-a-carrier-piece-as-constants.md`).
 ///
-/// The knot map's own rounding is not a soundness question — the image
-/// is evidence that limb 2 bounds, not a certified quantity (module
-/// docs).
-fn on_carrier_domain<T: SpanLocate>(
+/// # Panics
+///
+/// Never on a net [`NurbsCurve2::new`] validated. Only
+/// [`geom_core::solved::admit_net`] builds a [`NetLift`], and its lift is
+/// `from_computed` at a certifying scalar, which keeps every value a
+/// point; the counts and the knot structure are carried, and the unit
+/// weights are positive points. So the curve door's every refusal is a
+/// defect here, raised as one.
+pub(crate) fn entered<T: SpanLocate>(
     image: &NurbsCurve2<f64>,
-    t0: f64,
-    t1: f64,
-) -> Result<NurbsCurve2<T>, SplineError> {
-    let image = image.on_domain(t0, t1)?;
-    // from_computed: owed(the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t) — on_carrier_domain:
-    //   a fit's knots and poles, stored as Pcurve::General and certified afterwards
+    lift: &NetLift<'_, T>,
+) -> NurbsCurve2<T> {
+    let computed = |x: f64| lift.enter(x);
     // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-    //   on_carrier_domain: the interpolation's unit weights, a constant of its form
+    //   entered: the interpolation's unit weights, a constant of its form
     NurbsCurve2::new(
-        image.knot_values().lift(T::from_computed),
-        image
-            .control()
-            .iter()
-            .map(|p| p.map(T::from_computed))
-            .collect(),
+        image.knot_values().lift(computed),
+        image.control().iter().map(|p| p.map(computed)).collect(),
         image.weights().iter().map(|w| T::from_f64(*w)).collect(),
     )
+    .unwrap_or_else(|e| unreachable!("a validated net's lift is a validated net: {e:?}"))
+}
+
+/// [`entered`] as [`geom_core::solved::admit_net`]'s builder, refusing in
+/// any `E`: it refuses nothing.
+fn enter<T: SpanLocate, E>(
+    image: &NurbsCurve2<f64>,
+    lift: &NetLift<'_, T>,
+) -> Result<NurbsCurve2<T>, E> {
+    Ok(entered(image, lift))
 }
 
 /// The SSI refusal, in this lane's vocabulary.
@@ -4143,6 +4223,21 @@ mod tests {
     /// ulp above `0.9`, so a computed end would miss it.
     const CARRIER: (f64, f64) = (0.3, 0.9);
 
+    /// `image` as [`chart_image`] leaves it, on the carrier's domain at
+    /// `f64`, then entered at `T` through the net entry with a test's
+    /// certificate (`TestCertificate`) in place of the check: these rows
+    /// are about the lift, not a certificate.
+    fn on_carrier<T: geom_core::Certifies + SpanLocate>(
+        image: &NurbsCurve2<f64>,
+        t0: f64,
+        t1: f64,
+    ) -> Result<NurbsCurve2<T>, SplineError> {
+        let image = image.on_domain(t0, t1)?;
+        let stated =
+            |_: &NurbsCurve2<T>| Ok(geom_core::test_support::TestCertificate::bounding(0.0));
+        geom_core::solved::admit_net(&image, enter, stated).map(|a| a.into_parts().0)
+    }
+
     /// The fit's computed values enter as unknowns at `Sym`: a measured
     /// foot's two coordinates, and every coordinate of the fitted
     /// image's control net. A constant would re-value to its own bits.
@@ -4160,7 +4255,7 @@ mod tests {
         let ((foot, net), _) = with_session(budget, || {
             let (u, v) = measured_foot::<S>(Point2::new(0.25, 0.75));
             let (t0, t1) = CARRIER;
-            let lifted = on_carrier_domain::<S>(&image(), t0, t1).unwrap();
+            let lifted = on_carrier::<S>(&image(), t0, t1).unwrap();
             let net: Vec<_> = lifted
                 .control()
                 .iter()
@@ -4183,10 +4278,10 @@ mod tests {
     /// ends and to the evaluator's rounding between them — and the
     /// only refusal is the knot door's, named as the domain's.
     #[test]
-    fn on_carrier_domain_at_f64_pins_the_domain_carries_the_structure_and_reparametrizes() {
+    fn the_image_on_the_carrier_at_f64_pins_the_domain_carries_the_structure_and_reparametrizes() {
         let image = image();
         let (t0, t1) = CARRIER;
-        let lifted = on_carrier_domain::<f64>(&image, t0, t1).unwrap();
+        let lifted = on_carrier::<f64>(&image, t0, t1).unwrap();
         let (lo, hi) = lifted.domain();
         assert_eq!((lo.to_bits(), hi.to_bits()), (t0.to_bits(), t1.to_bits()));
         assert_eq!(
@@ -4232,7 +4327,7 @@ mod tests {
         );
 
         assert!(matches!(
-            on_carrier_domain::<f64>(&image, t0, t0),
+            on_carrier::<f64>(&image, t0, t0),
             Err(SplineError::DomainInvalid { .. })
         ));
     }
@@ -4255,10 +4350,10 @@ mod tests {
         /// tightly — the lift adds no width (every control bracket is
         /// a point), so what remains is the evaluator's own rounding.
         #[test]
-        fn on_carrier_domain_at_interval_brackets_the_f64_curve() {
+        fn the_image_on_the_carrier_at_interval_brackets_the_f64_curve() {
             let image = image();
             let (t0, t1) = CARRIER;
-            let lifted = on_carrier_domain::<Interval>(&image, t0, t1).unwrap();
+            let lifted = on_carrier::<Interval>(&image, t0, t1).unwrap();
             let want = image.on_domain(t0, t1).unwrap();
             assert_eq!(lifted.knots_f64_interim(), want.knots_f64_interim());
             for t in samples() {
@@ -5072,6 +5167,10 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod net_entry_rows;
 
 /// **A stated arc rim read in band of its wall is no definite refusal**
 /// (`exact_arc_rim`): the row's certificate refuses the rim, and the

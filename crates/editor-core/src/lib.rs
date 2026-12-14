@@ -101,8 +101,8 @@ pub mod witness;
 pub use analysis::{
     AnalysisPolicy, AnalysisPolicyError, AnalyzedBox, AnalyzedParam, AxisScalar, BoxAxis,
     DEFAULT_QUANTILE_MASS, MeasureUnavailable, NotCarried, OffsetInterval, ParamBox, ParamBoxError,
-    SeedError, SeedScalar, Seeding, Unseedable, analyzed_box, box_mass, is_axis, sample_offset,
-    seed_env, std_deviation, tail_mass, var_env_over,
+    SeedError, SeedScalar, Seeding, SpanRefusal, Unseedable, analyzed_box, box_mass, is_axis,
+    sample_offset, seed_env, std_deviation, tail_mass, var_env_over,
 };
 pub use appearance::{
     AppearanceKey, AppearanceLoss, AppearanceLossCause, AppearanceMap, AppearanceRecord,
@@ -139,7 +139,7 @@ pub use edit::{
     EditError, EditRecord, FaceUnread, IndexFault, LoftFault, Maintenance, MaintenanceNet,
     MeasureOutcome, Measured, OnFace, ProductReadFault, Recorded, Recording, SlotValue,
     SourceFault, Took, YieldsFault, apply, apply_replayed, cascade_delete_order, chart_on_face,
-    draw_on_face, measure, nearest_to_face, slot_admits,
+    draw_on_face, measure, nearest_to_face, reading_refusal, slot_admits,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use eval::ComputingTwist;
@@ -162,9 +162,9 @@ pub use sentence::{
     Labelled, LabelledBy, Labels, PASS_A_RESOLVER, RAISE_THE_MEMBER_BUDGET, Recourse, Staged,
 };
 pub use spoken::{
-    FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName, SaidNode,
-    SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar, display_said,
-    held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
+    ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
+    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
+    display_said, held_by, node_kind_noun, node_text, spoken_by, spoken_within, var_text,
 };
 
 pub use expr::{
@@ -219,7 +219,8 @@ pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError};
 pub use persist::{
-    PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load, save,
+    PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load,
+    load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
 #[cfg(debug_assertions)]
@@ -254,8 +255,8 @@ pub use resolve::{
     ResolveRefusal, Resolved, RunCtx, RunStatus, TieWitness, Tombstone, UnnamedEntity,
     UpstreamCause, VerdictFlip, appearance_rebind_suggestions, apply_with_names, body_name,
     derivation_nodes, derivation_reads, diff_verdicts, edge_name, enrich_appearance_loss,
-    enrich_appearance_loss_with_prior, entity_name, face_name, first_turn, rebind_suggestions,
-    resolve, resolve_with_prior, stranded_at, vertex_name,
+    enrich_appearance_loss_with_prior, entity_name, face_name, rebind_suggestions, resolve,
+    resolve_with_prior, stranded_at, vertex_name,
 };
 pub use resolve::{
     NodeVerdicts, SummaryDelta, SummaryDiff, SummaryDivergence, SummaryShift, VerdictRow,

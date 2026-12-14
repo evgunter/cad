@@ -53,13 +53,15 @@ fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
 }
 
-/// The bracket where an eight-leaf drive splits it, `2e3·ε`: with the
+/// The bracket where an eight-leaf drive splits it, `5e3·ε`: with the
 /// normal form in lowest terms
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) the drive
 /// certifies [`bracket`]'s `1e3·ε` whole at its root box, where it used
-/// to split (measured: two certified leaves at `2e3`, the test profile).
+/// to split, and with its line×line fillets recording their radials it
+/// certifies `2e3·ε` and `3e3·ε` whole too (measured: one certified
+/// leaf at `2e3` and `3e3`, two at `5e3`, the test profile).
 fn bracket_split(tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(2.0e3 * tol.eps(), tol).0
+    crate::m10_7_r2_probes_interval::bracket(5.0e3 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities, with two
@@ -561,9 +563,20 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
     let tol = Tol::witness();
     let (doc, cut) = a_door_and_its_reader(tol);
     let (root, half, _) = root_and_half(&doc);
-    let store = Store::<Interval>::new(&doc, &opts_over(&root), None);
-    let first = store.serve(&doc, &root, tol);
-    let log = |ev: &Evaluation<Interval>| {
+    let shared = table();
+    let in_session = |on: &Arc<DriveMemo>, run: &dyn Fn() -> Evaluation<Sym<Interval>>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            on,
+            run,
+        )
+        .0
+    };
+    let store = Store::<Sym<Interval>>::new(&doc, &opts_over(&root), Some(shared.token()));
+    let first = in_session(&shared, &|| store.serve(&doc, &root, tol));
+    let log = |ev: &Evaluation<Sym<Interval>>| {
         let v = ev.value(cut).unwrap_or_else(|| {
             let failed: Vec<String> = ev
                 .order
@@ -578,8 +591,10 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
         (v.verdicts.clone(), v.escalations.clone(), v.marks.clone())
     };
     assert!(!log(&first).0.is_empty(), "the cut decided");
-    let second = store.serve(&doc, &half, tol);
-    let fresh = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts_over(&half), tol);
+    let second = in_session(&shared, &|| store.serve(&doc, &half, tol));
+    let fresh = in_session(&table(), &|| {
+        evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
+    });
     assert!(
         second.reused > 0,
         "the second leaf was served what reads no h"
@@ -945,9 +960,10 @@ fn a_traced_boss_over_its_depth() -> (
 /// **A profile drawn on a face is served to a leaf that moves nothing
 /// it traces**: a boss traced on a cylinder's wall, over a box on its
 /// extrude's depth alone, run over the root box and then its half
-/// through one store. The second leaf is served the footprint, which
-/// reads no `h`, and its value and log are a fresh run's of that leaf;
-/// the boss, which reads `h`, is built again.
+/// through one store, at `Sym<Interval>` in a session on one drive
+/// table (a fresh run on a table of its own). The second leaf is served
+/// the footprint, which reads no `h`, and its value and log are a fresh
+/// run's of that leaf; the boss, which reads `h`, is built again.
 ///
 /// Mutant: the profile's traced faces dropped from its list of reads
 /// (`seen_reads` skipping `OperandSlot::Traced`) leaves the view its
@@ -963,10 +979,23 @@ fn a_traced_profile_is_served_to_a_leaf_that_moves_only_its_extrudes_depth() {
         Some(var),
         "premise: the box varies the depth alone"
     );
-    let store = Store::<Interval>::new(&doc, &opts_over(&root), None);
-    let first = store.serve(&doc, &root, tol);
-    let second = store.serve(&doc, &half, tol);
-    let fresh = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts_over(&half), tol);
+    let shared = table();
+    let in_session = |on: &Arc<DriveMemo>, run: &dyn Fn() -> Evaluation<Sym<Interval>>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            on,
+            run,
+        )
+        .0
+    };
+    let store = Store::<Sym<Interval>>::new(&doc, &opts_over(&root), Some(shared.token()));
+    let first = in_session(&shared, &|| store.serve(&doc, &root, tol));
+    let second = in_session(&shared, &|| store.serve(&doc, &half, tol));
+    let fresh = in_session(&table(), &|| {
+        evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
+    });
     for (label, ev) in [("first", &first), ("second", &second), ("fresh", &fresh)] {
         assert!(
             ev.node_error(footprint).is_none() && ev.node_error(boss).is_none(),
@@ -982,7 +1011,7 @@ fn a_traced_profile_is_served_to_a_leaf_that_moves_only_its_extrudes_depth() {
         ),
         "premise: the second leaf was served the first's footprint, which reads no h"
     );
-    let held = |ev: &Evaluation<Interval>, id| {
+    let held = |ev: &Evaluation<Sym<Interval>>, id| {
         let v = ev.value(id).expect("built");
         (
             v.content_key,

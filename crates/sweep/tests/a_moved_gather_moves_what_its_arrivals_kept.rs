@@ -121,8 +121,8 @@ fn moved_gather_against_moved_arrival<
     assert!(assembled.carries_its_arrivals());
     let leaf = T::leaf_assembled(assembled, tol())
         .expect("the `⊔`'s leaf")
-        .leaf;
-    let moved = LeafBody::moved_by(&leaf, iso, tol()).expect("the leaf moves");
+        .into_leaf();
+    let moved = LeafBody::moved_by(&*leaf, iso, tol()).expect("the leaf moves");
     let taken = topo::take::<T>(&Arc::new(moved), tol()).expect("the moved leaf is taken");
     let control = FinishedBody::moved_by(arrival, iso, tol()).expect("the arrival moves");
     let (got, want) = (ties(&taken), ties(&control));

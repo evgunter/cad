@@ -1101,7 +1101,10 @@ fn a_viewport_picked_revolve_is_its_body_not_a_split_half() {
     let doc = session.committed_doc().clone();
     let mut tool = PatternTool::new();
     tool.pick_at(&doc, revolve, Some(0));
-    let line = viewer::seats::seat_line(tool.seats(), pncad::document::Speaker::of(&doc));
+    let line = viewer::tree::said(&viewer::seats::seat_line(
+        tool.seats(),
+        pncad::document::Speaker::of(&doc),
+    ));
     assert!(
         !line.contains("half"),
         "a revolve is said as a split half: {line}"
@@ -2009,4 +2012,371 @@ fn an_extrudes_profile_re_picks_and_the_solid_follows() {
     tools.close();
     common::stand_as_the_tool_does(&mut session, &tools);
     common::saves_and_reloads_bit_for_bit(&mut session, "repick-profile");
+}
+
+/// **A revolve's axis is drawn while it or its profile is selected**:
+/// on the profile's plane, along the axis its `axis` output answers,
+/// spanning the profile's extent along it — here the free profile's
+/// `+y` through its origin, beside a circle at `x = R` of radius `RO` —
+/// and turning right-handed for a positive angle. Nothing else selected
+/// draws it.
+#[test]
+fn a_revolves_axis_is_drawn_on_its_profiles_plane() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let profile = session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![circle_at([R, 0.0], RO)],
+        },
+    );
+    let revolve = session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            angle: ang(TAU / 4.0),
+        },
+    );
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let display = session.display_view();
+    let axes = |selected| viewer::sketch::revolve_axes(doc, ev, selected, &display, 1e-4, tol);
+    for selected in [revolve, profile] {
+        let [axis] = &axes(selected)[..] else {
+            panic!(
+                "one axis while {selected:?} is selected: {:?}",
+                axes(selected)
+            )
+        };
+        let [tail, head] = axis.ends;
+        for end in [tail, head] {
+            assert!(
+                end.x.abs() < 1e-12 && end.z.abs() < 1e-12,
+                "on the line x = 0 of the profile's plane z = 0: {end:?}"
+            );
+        }
+        assert!(
+            tail.y < -RO && head.y > RO && tail.y > -2.0 * RO && head.y < 2.0 * RO,
+            "running +y across the circle's span with a margin: {tail:?} to {head:?}"
+        );
+        assert!(axis.right_handed, "a positive angle turns right-handed");
+        assert!(
+            (axis.normal.z.abs() - 1.0).abs() < 1e-12,
+            "square to the profile's plane: {:?}",
+            axis.normal
+        );
+    }
+    let block = session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![circle_at([0.0, 0.0], RO)],
+        },
+    );
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    assert!(
+        viewer::sketch::revolve_axes(doc, ev, block, &session.display_view(), 1e-4, tol).is_empty(),
+        "a profile no revolve reads draws no axis"
+    );
+}
+
+/// **The turn arrow runs the way the revolve's angle evaluates**: a
+/// negative angle turns left-handed about the axis (the kernel turns a
+/// positive one right-handed, `sweep::revolve`), so the three-quarter
+/// arc about the head ends on the far side of the profile's plane from
+/// where a positive angle's does — from the plane's in-plane square
+/// `p = n × d`, a right-handed turn of 270° ends at `−n`, a left-handed
+/// one at `+n`, a fixed number of pixels out.
+#[test]
+fn a_revolves_turn_arrow_follows_its_evaluated_angle() {
+    use viewer::camera::Camera;
+    use viewer::input::ViewportSize;
+    let tol = Tol::witness();
+    let pane = ViewportSize {
+        width_px: 1280.0,
+        height_px: 720.0,
+    };
+    let camera = Camera::new(
+        pncad::geom_core::Point3::origin(),
+        0.2,
+        core::f64::consts::FRAC_PI_6,
+        core::f64::consts::FRAC_PI_4,
+        core::f64::consts::FRAC_PI_4,
+        0.2,
+    )
+    .expect("a camera");
+    let view = viewer::screen::view_of(&camera, pane).expect("a view");
+    for (angle, right_handed) in [(TAU / 4.0, true), (-TAU / 4.0, false)] {
+        let mut session = session(tol);
+        let profile = session_insert(
+            &mut session,
+            SessionOp::AddProfile {
+                loops: vec![circle_at([R, 0.0], RO)],
+            },
+        );
+        let revolve = session_insert(
+            &mut session,
+            SessionOp::AddRevolve {
+                profile,
+                axis_through: [len(0.0), len(0.0)],
+                axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+                angle: ang(angle),
+            },
+        );
+        session.pump();
+        let (doc, ev) = session.landed_pair().expect("landed");
+        let display = session.display_view();
+        let [axis] = &viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol)[..]
+        else {
+            panic!("one axis");
+        };
+        assert_eq!(axis.right_handed, right_handed, "angle {angle}");
+        let head = axis.ends[1];
+        let r = view
+            .screen_metres_at(head, viewer::sketch::AXIS_TURN_PX)
+            .expect("a length");
+        let arc = viewer::sketch::RevolveAxis::polylines(axis, Some(view))
+            .into_iter()
+            .find(|line| line.len() > 2)
+            .expect("the turn's arc");
+        let (n, _) = axis.normal.direction_and_length();
+        let start = arc[0] - head;
+        let end = *arc.last().expect("an end") - head;
+        let p = (axis.ends[1] - axis.ends[0]).direction_and_length().0;
+        let p = n.cross(p);
+        assert!(
+            (start - p * r).norm() < 1e-9 * r,
+            "the arc starts at p, {r} m out: {start:?}"
+        );
+        let want = if right_handed { n * -r } else { n * r };
+        assert!(
+            (end - want).norm() < 1e-9 * r,
+            "angle {angle}: the arc ends at {want:?}, not {end:?}"
+        );
+    }
+}
+
+/// **The turn arrow reads the angle as it evaluates, not as it is
+/// written**: a revolve whose angle is written `-a`, `a` holding a
+/// quarter turn, turns left-handed. Its slot reads a formula, which has
+/// no number of its own to read off; a bare `a` would not do, since its
+/// slot reads the free variable itself, whose number is written.
+#[test]
+fn a_revolve_angle_written_as_a_negated_variable_turns_left_handed() {
+    let tol = Tol::witness();
+    let a = pncad::document::VarName::new("a").expect("a name");
+    let (doc, _) = common::edited(
+        &Doc::empty_derived("negated-angle", tol),
+        pncad::document::DocEdit::DeclareVar {
+            name: a.clone(),
+            def: pncad::document::VarDecl::Free(pncad::document::FreeVar::continuous(
+                Dimension::Angle,
+                core::f64::consts::FRAC_PI_2,
+            )),
+        },
+        tol,
+    );
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let profile = session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![circle_at([R, 0.0], RO)],
+        },
+    );
+    let revolve = session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            angle: Formula::neg(Formula::named(a, Dimension::Angle)).expect("-a"),
+        },
+    );
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    assert!(ev.value(revolve).is_some(), "the revolve builds");
+    let display = session.display_view();
+    let [axis] = &viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol)[..] else {
+        panic!("one axis");
+    };
+    assert!(!axis.right_handed, "-a = -90°: left-handed");
+}
+
+/// **A revolve's axis is drawn as its profile's outline is shown**:
+/// free-moved, the profile carries its axis with it, square to the
+/// plane the move left it on; its toggle off, the axis goes with it.
+#[test]
+fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let profile = session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![circle_at([R, 0.0], RO)],
+        },
+    );
+    let revolve = session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            angle: ang(TAU / 4.0),
+        },
+    );
+    session.pump();
+    let axes = |session: &DocSession| {
+        let (doc, ev) = session.landed_pair().expect("landed");
+        viewer::sketch::revolve_axes(doc, ev, revolve, &session.display_view(), 1e-4, tol)
+    };
+    let [still] = &axes(&session)[..] else {
+        panic!("one axis")
+    };
+    let shift = 0.25;
+    // A quarter turn about `x`, then `shift` up: the profile's plane
+    // stands upright, its normal along the space's `-y`.
+    let moved = pncad::document::Frame::rotate_by_turns_then_translate(
+        [1.0, 0.0, 0.0],
+        pncad::geom_core::Turns::quarters(1),
+        [0.0, 0.0, shift],
+        common::band(),
+    )
+    .expect("a frame");
+    for op in [
+        SessionOp::BeginFreeMove { node: profile },
+        SessionOp::PreviewFreeMove {
+            node: profile,
+            frame: moved,
+        },
+        SessionOp::CommitFreeMove { node: profile },
+    ] {
+        let outcome = session.perform(op.clone());
+        assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
+    }
+    let [carried] = &axes(&session)[..] else {
+        panic!("one axis, moved")
+    };
+    for (was, now) in still.ends.iter().zip(&carried.ends) {
+        let want = pncad::geom_core::Point3::new(was.x, -was.z, was.y + shift);
+        assert!(
+            (*now - want).norm() < 1e-12,
+            "an end is carried by the move: {now:?}, not {want:?}"
+        );
+    }
+    assert!(
+        (carried.normal.y.abs() - 1.0).abs() < 1e-12,
+        "square to the plane the move left it on: {:?}",
+        carried.normal
+    );
+    let outcome = session.perform(SessionOp::SetBodyOn {
+        node: profile,
+        on: false,
+    });
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        axes(&session).is_empty(),
+        "the profile hidden, its axis is drawn nowhere"
+    );
+}
+
+/// **A revolve's axis is drawn where a copy stands its profile**: a
+/// profile drawn on a block's top cap stands in the block's space, and
+/// with the block and the revolve each placed into the world a shift
+/// along `x` away, that space is shown only through the copies, so each
+/// axis is drawn there: the axis as drawn before the copies, carried by
+/// the shift.
+#[test]
+fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
+    let tol = Tol::witness();
+    let doc = Doc::empty_derived("axis-on-a-copy", tol);
+    let (doc, section) = common::inserted(&doc, common::rectangle([0.0, 0.0], 0.04, 0.04), tol);
+    let (doc, block) = common::inserted(
+        &doc,
+        Node::Extrude {
+            profile: section.into(),
+            distance: len(0.01),
+        },
+        tol,
+    );
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let top = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::End)],
+        },
+        node: block,
+        body: 0,
+    };
+    let profile = session_insert(
+        &mut session,
+        SessionOp::DrawOnFace {
+            face: top,
+            traced: Vec::new(),
+            chains: vec![common::rectangle_chain([0.004, 0.004], 0.006, 0.004)],
+        },
+    );
+    let revolve = session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            angle: ang(TAU / 4.0),
+        },
+    );
+    session.pump();
+    assert_eq!(
+        session.committed_doc().node_space(profile),
+        session.committed_doc().node_space(block),
+        "premise: the profile stands in the block's space"
+    );
+    let axes = |session: &DocSession| {
+        let (doc, ev) = session.landed_pair().expect("landed");
+        viewer::sketch::revolve_axes(doc, ev, revolve, &session.display_view(), 1e-4, tol)
+    };
+    let [own] = &axes(&session)[..] else {
+        panic!("one axis, where the block's space is shown")
+    };
+    let shift = 0.5;
+    let (doc, _) = common::placed_at(session.committed_doc(), block, [shift, 0.0, 0.0], tol);
+    // `common::placed_at`, the revolve's body port read by name: a
+    // revolve answers its axis too.
+    let (doc, copy) = common::inserted(
+        &doc,
+        common::world_place(pncad::document::Operand::output(revolve, 0)),
+        tol,
+    );
+    let doc = common::pin(
+        &doc,
+        copy,
+        &pncad::document::Frame {
+            translation: [shift, 0.0, 0.0],
+            ..pncad::document::Frame::IDENTITY
+        },
+        &pncad::document::EvalOptions::default(),
+        tol,
+    );
+    let mut placed = common::inline_without_door(doc, tol);
+    placed.pump();
+    let carried = axes(&placed);
+    assert!(!carried.is_empty(), "an axis is drawn on the copies");
+    for axis in &carried {
+        for (now, was) in axis.ends.iter().zip(&own.ends) {
+            let want = pncad::geom_core::Point3::new(was.x + shift, was.y, was.z);
+            assert!(
+                (*now - want).norm() < 1e-12,
+                "an end is carried by its copy: {now:?}, not {want:?}"
+            );
+        }
+        assert!(
+            (axis.normal - own.normal).norm() < 1e-12,
+            "a shift leaves the axis's normal: {:?}",
+            axis.normal
+        );
+    }
 }

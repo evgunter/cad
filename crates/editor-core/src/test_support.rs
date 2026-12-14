@@ -158,7 +158,7 @@ pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
     crate::eval::projected_table(family, port, at)
 }
 
-/// **The per-node content keys a numeric leaf replay reads**
+/// **The per-node content keys a leaf replay reads**
 /// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
 /// stack-up records of a leaf, and what the drive's certified leaf keys
 /// (`drive::LeafResults::node_keys`) are read alongside.
@@ -166,8 +166,7 @@ pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, cr
     crate::eval::replay_leaf(
         doc,
         &crate::EvalOptions::default(),
-        crate::eval::LeafLane::Numeric,
-        &crate::eval::LeafPrior::None,
+        crate::drive::SymbolicDials::default().lane(),
         &crate::CancelToken::new(),
         crate::eval::LeafRequest {
             keys: true,
@@ -1781,8 +1780,8 @@ pub fn said_text<T: crate::Say + ?Sized>(value: &T) -> String {
 /// rather than the mention itself. A sentence that flattened a value
 /// with a sentence (`{value}` inside a `say` body) carries its mentions
 /// as such words, which the viewer cannot link; the law rows over the
-/// refusal corpora hold that none does. An absent node is words by
-/// design and is spelled lower-case (`node <tag>`), so it is not one.
+/// refusal corpora hold that none does. An absent node is a
+/// [`crate::ByTag`] run, not words, so it is not one.
 #[must_use]
 pub fn spelled_mention(said: &crate::Sentence) -> Option<String> {
     said.runs().iter().find_map(|run| match run {
@@ -1929,11 +1928,23 @@ pub struct MeasuredSlab {
 // --- the two lanes at the nominal ------------------------------------
 
 /// **A drive's witness, as each lane records it at the nominal**: the
-/// `f64` witness build's certifying vector and its replay's on the
-/// zero-width box at the nominal, at the scalar the drive's leaves run
-/// at under `config` (`crate::drive::replay`), the witness's first.
-/// E6's kernel rule is that the two are equal; a test over the driven
-/// witnesses holds it.
+/// `f64` witness build and its replay on the zero-width box at the
+/// nominal, at the scalar the drive's leaves run at under `config`
+/// (`crate::drive::replay`). E6's kernel rule is that the two record
+/// alike; a test over the driven witnesses holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lanes {
+    /// The two certifying vectors, the witness's first: what a leaf's
+    /// certificate compares.
+    pub vectors: [crate::VerdictVector; 2],
+    /// The first node, in evaluation order, whose rows differ, and the
+    /// one comparison of its two records there
+    /// ([`crate::resolve::compare_at`], the witness's first): what names
+    /// the difference. `None` where the vectors are equal.
+    pub first: Option<(crate::RecipeNodeId, crate::resolve::NodeComparison)>,
+}
+
+/// The two lanes at the nominal ([`Lanes`]).
 ///
 /// # Errors
 ///
@@ -1947,22 +1958,35 @@ pub fn lanes_at_the_nominal(
     analyzed: &crate::AnalyzedBox,
     config: &crate::DriveConfig,
     tol: geom_core::Tol,
-) -> Result<[crate::VerdictVector; 2], crate::DriveRefusal> {
-    struct Vector<'a>(&'a ProfileDoc);
-    impl crate::drive::LeafRead for Vector<'_> {
-        type Out = crate::VerdictVector;
+) -> Result<Lanes, crate::DriveRefusal> {
+    struct Read<'a> {
+        doc: &'a ProfileDoc,
+        witness: &'a crate::Evaluation<f64>,
+        vector: &'a crate::VerdictVector,
+    }
+    impl crate::drive::LeafRead for Read<'_> {
+        type Out = Lanes;
         fn read<T: topo::AtRestPolicy + geom_core::Decide>(
             self,
             _: &crate::ParamBox,
             leaf: &crate::Evaluation<T>,
             _: geom_core::SymCounts,
         ) -> Self::Out {
-            crate::drive::certifying_vector(self.0, leaf)
+            let ours = crate::drive::certifying_vector(self.doc, leaf);
+            let first = self
+                .vector
+                .differing(&ours)
+                .first()
+                .map(|&node| (node, crate::resolve::compare_at(self.witness, leaf, node)));
+            Lanes {
+                vectors: [self.vector.clone(), ours],
+                first,
+            }
         }
     }
     let stop = crate::Stop::default();
     let opening = crate::drive::open(doc, analyzed, config, &stop, tol)?;
-    let (lane, _, _) = crate::drive::replay(
+    let lanes = crate::drive::replay(
         doc,
         &std::sync::Arc::new(opening.root.at_nominal()),
         config.symbolic,
@@ -1970,10 +1994,15 @@ pub fn lanes_at_the_nominal(
         &crate::drive::leaf_options(None, &stop),
         &stop,
         tol,
-        Vector(doc),
+        Read {
+            doc,
+            witness: &opening.witness,
+            vector: &opening.witness_vector,
+        },
     )
-    .expect("an unstopped replay runs to its end");
-    Ok([opening.witness_vector, lane])
+    .expect("an unstopped replay runs to its end")
+    .0;
+    Ok(lanes)
 }
 
 #[cfg(test)]

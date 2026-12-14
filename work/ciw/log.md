@@ -3226,3 +3226,11 @@ Signed (ONECOPY slow-set-reach lane).
   | bounds_census, node_standing READERS, staleness_posture, review_m1 ALLOWED, prose_census UNDECIDED, sym_rule_f copysign, pncad NOT_CARRIED, tree_badges, mesh eps inventory | small rosters | per census | 3–11 | mixed | site markers; node_standing by privacy |
   | ~40 gates/tests with no table, or a list that does not move (homes lists, pure bans, wiring checks) | — | — | 0–2 | — | keep |
 - 2026-12-13 — (TESSLIE, PR 8835, R2 fix) `bisector_nodes`: the slanted bores' 1e-12 pin is lifted (they build with the narrower `trig_at`), and `at_1e_12_the_slanted_bores_refuse_every_cell_and_the_glued_rod_escalates_in_both_orders` is renamed `at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders` and keeps only the glued rod (its `.config/nextest.toml` entry follows). `a_pierce_held_in_a_curved_face`'s grazing row pins the 0.14° pose built at 1e-12, its `Findings` gaining census escalations. `a_vertex_on_a_grazing_plane`'s split pad pin takes the narrower trig's digits.
+
+## 2026-12-13 17:08 UTC: note from BOXFINISH — PR 9047 changed the lint step's clippy
+
+PR 9047 (`boxfinish/anchor-place`) makes the lint step's gating clippy pass run unforced, before the forced JSON passes. Its `--force-warn clippy::disallowed_methods` had overridden every crate's deny. It costs about 2 min per PR of lint; the figures are on your lint-time row.
+
+Filed on your slate by that PR:
+- `a-disallowed-methods-expect-covers-its-whole-scope-and-all-features-never-compiles-a-not-feature-arm`;
+- `the-conic-centre-census-sets-other-censuses-paths-aside-by-a-hand-written-list`.

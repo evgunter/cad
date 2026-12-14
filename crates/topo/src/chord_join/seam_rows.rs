@@ -1,8 +1,9 @@
-//! **A chord's ellipse is seamed at the principal vertex nearest its
-//! arc** ([`SectionConic::seamed_near`], [`chord_arc`]): an ellipse of
-//! semi-axes `1e4` along `x` and `1` along `y` about `z`, whose arcs
-//! near the minor vertex `(0, 1, 0)` sit at `θ ≈ π/2` in its own frame,
-//! where the parameter resolves only to `ulp(π/2)·1e4 ≈ 2e-12`.
+//! **A chord's ellipse is seamed on one axis of its section, at the end
+//! nearer its arc** ([`SectionConic::seamed_across`], [`chord_arc`]): an
+//! ellipse of semi-axes `1e4` along `x` and `1` along `y` about `z`,
+//! whose arcs near the minor vertex `(0, 1, 0)` sit at `θ ≈ π/2` in its
+//! stored frame, where the parameter resolves only to
+//! `ulp(π/2)·1e4 ≈ 2e-12`.
 
 use super::*;
 
@@ -24,37 +25,62 @@ fn near_minor(d: f64) -> Point3<f64> {
     Point3::new(-A * d.sin(), d.cos(), 0.0)
 }
 
-/// Each middle lands on the vertex the rule names, the dominant one of
-/// its cosine and sine, the quarter-turned frame's semi-axes swapped.
+/// The section's ellipse, held at its centre or on its arc at the
+/// major vertex `(A, 0, 0)`.
+fn held(on_arc: bool) -> SectionConic<f64> {
+    if !on_arc {
+        return conic();
+    }
+    section_conic(geom::Curve3::Ellipse(geom::Ellipse::anchored(
+        Point3::new(A, 0.0, 0.0),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+        geom_core::Size::fixture(A),
+        geom_core::Size::fixture(1.0),
+    )))
+    .unwrap()
+}
+
+/// **Each middle picks an end of one axis the ellipse decides**: the
+/// minor axis held at its centre, the anchor's held on its arc, the end
+/// the middle's direction has a positive component toward (a tie
+/// keeping the stored seam). Every seam states the same locus. That two
+/// arcs of one section are restatements on a frame off the grid, where a
+/// quarter turn rounds, is
+/// [`chords_of_one_section_in_adjacent_quadrants_are_restatements`].
 #[test]
-fn the_seam_goes_to_the_nearest_principal_vertex() {
+fn every_arc_of_a_section_is_seamed_on_one_axis() {
     let pi = core::f64::consts::PI;
-    for (theta, seam, sa) in [
-        (0.1, Vec3::unit_x(), A),
-        (0.7, Vec3::unit_x(), A),
-        (2.4, -Vec3::unit_x(), A),
-        (0.9, Vec3::unit_y(), 1.0),
-        (pi / 2.0 + 0.3, Vec3::unit_y(), 1.0),
-        (-pi / 2.0, -Vec3::unit_y(), 1.0),
-        (pi, -Vec3::unit_x(), A),
-    ] {
-        let s = conic().seamed_near(theta);
-        let (s_seam, (s_sa, _)) = (s.conic().frame().u_ref(), s.conic().semi_axes());
-        assert!(
-            s_seam.equals_exactly(seam) && s_sa == sa,
-            "θ = {theta}: {s_seam:?} {s_sa}"
-        );
-        assert!(
-            matches!(s.carrier, geom::Curve3::Ellipse(_)),
-            "θ = {theta}: an ellipse stays one"
-        );
-        for t in [0.0, 1.0, 2.5, -2.0] {
-            let p = s.carrier.eval(t);
-            let back = conic().carrier.eval(conic().param(p));
+    for on_arc in [false, true] {
+        let (axis, sa) = if on_arc {
+            (Vec3::unit_x(), A)
+        } else {
+            (Vec3::unit_y(), 1.0)
+        };
+        for (theta, x_end, y_end) in [
+            (0.1, 1.0, 1.0),
+            (0.7, 1.0, 1.0),
+            (2.4, -1.0, 1.0),
+            (pi / 2.0 + 0.3, -1.0, 1.0),
+            (-pi / 2.0, 1.0, -1.0),
+            (-0.4, 1.0, -1.0),
+            (pi - 0.1, -1.0, 1.0),
+        ] {
+            let s = held(on_arc).seamed_across(theta);
+            let end = if on_arc { x_end } else { y_end };
+            let (s_seam, (s_sa, _)) = (s.conic().frame().u_ref(), s.conic().semi_axes());
             assert!(
-                p.distance(back) < 1e-10,
-                "θ = {theta}: the same locus at {t}"
+                s_seam.equals_exactly(axis * end) && s_sa == sa,
+                "on arc {on_arc}, θ = {theta}: {s_seam:?} {s_sa}"
             );
+            for t in [0.0, 1.0, 2.5, -2.0] {
+                let p = s.carrier.eval(t);
+                let back = held(on_arc).carrier.eval(held(on_arc).param(p));
+                assert!(
+                    p.distance(back) < 1e-10,
+                    "on arc {on_arc}, θ = {theta}: the same locus at {t}"
+                );
+            }
         }
     }
     let circle = section_conic(geom::Curve3::circle(
@@ -64,7 +90,7 @@ fn the_seam_goes_to_the_nearest_principal_vertex() {
         Vec3::unit_x(),
     ))
     .unwrap()
-    .seamed_near(core::f64::consts::FRAC_PI_2);
+    .seamed_across(core::f64::consts::FRAC_PI_2);
     assert_eq!(
         (circle.conic().frame().u_ref() - Vec3::unit_x()).norm(),
         0.0,
@@ -100,6 +126,60 @@ fn an_arc_near_a_minor_vertex_resolves_at_its_own_scale() {
                 miss < 1e-14,
                 "ccw {ccw}: an end misses its vertex by {miss:e}"
             );
+        }
+    }
+}
+
+/// **Two chords of one section are one ellipse's restatements**, on a
+/// frame off the grid, where a quarter turn rounds, their middles in all
+/// four quadrants and either way round, held at the centre and on the
+/// arc: red if [`chord_arc`] seams each arc near its own middle, which
+/// states arcs in adjacent quadrants a rounded quarter turn apart.
+#[test]
+fn chords_of_one_section_in_adjacent_quadrants_are_restatements() {
+    let (at, n, toward) = (
+        Point3::new(0.3, -1.1, 2.0),
+        Vec3::new(0.2, 0.9, -0.3),
+        Vec3::new(1.0, 0.1, 0.4),
+    );
+    let (a, b) = (geom_core::Size::fixture(1.7), geom_core::Size::fixture(0.6));
+    let on_arc = geom::Ellipse::anchored(at, n, toward, a, b);
+    let at_centre = geom::Ellipse::new(on_arc.frame(), a, b);
+    for (what, e) in [("at its centre", at_centre), ("on its arc", on_arc)] {
+        let conic = section_conic(geom::Curve3::Ellipse(e)).unwrap();
+        let cuts = [-0.3, 0.5, 2.3, 3.6, 5.98];
+        let arcs: Vec<geom::Ellipse<f64>> = cuts
+            .windows(2)
+            .flat_map(|w| [(w[0], w[1], true), (w[1], w[0], false)])
+            .map(|(from, to, ccw)| {
+                let (carrier, _, _) = chord_arc(
+                    SectionCurve::Conic(conic.clone()),
+                    FaceKey::default(),
+                    conic.carrier.eval(from),
+                    Some(conic.carrier.eval(to)),
+                    ccw,
+                )
+                .unwrap();
+                let geom::Curve3::Ellipse(arc) = carrier else {
+                    panic!("{what}: an ellipse stays one");
+                };
+                arc
+            })
+            .collect();
+        for x in &arcs {
+            for y in &arcs {
+                assert!(
+                    x.restatements().iter().any(|r| {
+                        geom::Curve3::Ellipse(*r).same_content(&geom::Curve3::Ellipse(*y))
+                            && r.frame()
+                                .motion()
+                                .v()
+                                .get()
+                                .equals_exactly(y.frame().motion().v().get())
+                    }),
+                    "{what}: {y:?} is no restatement of {x:?}"
+                );
+            }
         }
     }
 }

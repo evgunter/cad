@@ -130,10 +130,6 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
 /// The principal direction (`u_ref`) of the section conic the cycle at
 /// `first` is, when that cycle is one edge on a section conic that is no
 /// placeholder ([`crate::chord_join::lone_site_placeholder`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn whole_conic_principal<T: Real>(
     body: &Body<T>,
     first: crate::entity::HalfEdgeKey,
@@ -146,12 +142,7 @@ fn whole_conic_principal<T: Real>(
     if he.next != first || crate::chord_join::lone_site_placeholder(he.start, end, curve) {
         return None;
     }
-    match *curve.carrier() {
-        ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => {
-            conic.frame().map(|frame| frame.u_ref())
-        }
-        _ => None,
-    }
+    curve.carrier().conic().map(geom::Conic::u_ref)
 }
 
 /// Why a loop's role could not be read.
@@ -353,7 +344,7 @@ impl<K> UnplacedHole<K> {
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.
-pub(super) fn outlines_disjoint<T: Decide>(
+pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
     body: &Body<T>,
     a: LoopKey,
     b: LoopKey,
@@ -444,7 +435,7 @@ fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
 /// apart**: the curve-pair meeting reader
 /// ([`geom_brep::curve_pair::meet`]) over the two spans reads no meeting
 /// and no shared run.
-fn edges_clear<T: Decide>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
+fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
     matches!(
         geom_brep::curve_pair::meet(
             &Span::new(&x.carrier, x.params),
