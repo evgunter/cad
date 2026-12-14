@@ -1,7 +1,7 @@
 ---
 id: the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane
 kind: issue
-title: The hold moves the rows when the pointer arrives on a pane taller than its window
+title: The hold's give-back is painted a frame late, so the rows move as the pointer arrives
 status: dispatched
 opened: 2026-12-14
 priority: P1
@@ -31,14 +31,16 @@ blocks above the pointer to have shrunk by 36 on the pointer's arrival and
 reserved that room. The rows under a person's pointer move as it arrives,
 which is what the hold exists to prevent.
 
-With the same document and no Draw on row (the pane shorter than its
-window) the rows stay put. That suggests the base `settle` judges against
-(`hold.base`, from `hold.last` moved by `hold.last_moves`) is off by the
-proving block's height once the pane scrolls. It may come from the block
-arriving while the pointer was in the menu, and the room being given back
-when the pointer left. Not traced further.
+The premise above, that this needs a pane taller than its window, is
+wrong: in this sequence the pane's content is 207–613 in a 207–1157
+clip, and the same defect is driven on short and tall panes alike. The
+base `settle` judges against was right. As the pointer left the pane,
+`settle`'s give-back (the `pointer.is_none()` arm) scrolled the 36 back
+without asking for the pass to be drawn again, so the leaving frame
+painted the held layout (`stop` at 382) and the next frame, the
+pointer's arrival, the given-back one (418). The finding is a give-back
+painted a frame late, on any pane.
 
-The row now clicks `stop` where it stands once the pointer is on it, so it
-does not depend on this. A row for this defect would drive the same
-sequence in a window shorter than the pane, and assert that `stop`'s top is
-the same before and after the pointer arrives.
+PR 9262 gives the room back on the leaving frame, and the written
+row presses `stop` where the frame before the pointer's arrival drew it,
+asserting it is still there as the pointer arrives.

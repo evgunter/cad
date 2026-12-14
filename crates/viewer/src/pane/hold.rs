@@ -19,16 +19,22 @@
 //! Either way the pass that saw the change is discarded and drawn
 //! again with the room taken up, so no frame paints a row displaced. A
 //! pointer inside a block is on what changed, and is not held. Once the
-//! pointer leaves the pane's rows (the pane, or the room past its end;
-//! a menu open over the pane is one of its rows, since a row opened it
-//! and moves it), or the selection changes, the reserved room
-//! and the held scroll are given back: what the person is not pointing
-//! at lays out as it would with no hold. That pass too is drawn again,
-//! so the frame the pointer leaves on shows the rows where a pointer
-//! arriving from it finds them. The pane's rows are those the frame
-//! started with as well as those the pass draws: a block that shrinks
-//! above a pointer near the pane's end does not take the rows out from
-//! under it.
+//! pointer leaves the pane's rows, or the selection changes, the
+//! reserved room and the held scroll are given back: what the person
+//! is not pointing at lays out as it would with no hold. That pass too
+//! is drawn again, so the frame the pointer leaves on shows the rows
+//! where a pointer arriving from it finds them.
+//!
+//! **The pane's rows** are what the pane draws, within the pane (not
+//! the room past their end, nor beside their widest row), and each
+//! popup the pane opened — a row's menu or combo list, wherever it
+//! reaches, since it moves with the row that opened it. A popup is the
+//! pane's when it is first shown while the pane draws; another tile's
+//! menu over the pane is not one of its rows. Whether the pointer is on
+//! them is judged once a frame, against what the last frame painted:
+//! a block that shrinks above a pointer near the rows' end does not
+//! take the rows out from under it, and a pass that gave the room back
+//! does not bring them under a pointer that had left them.
 //!
 //! **The rule a block keeps: nothing a person can point at sits under
 //! a changing part of its own block.** A pointer inside a block is on
@@ -113,12 +119,15 @@ struct Hold {
     last_moves: f32,
     /// Each block as this pass places it.
     now: Vec<(egui::Id, Placed)>,
-    /// The pane's rows and the menus open over it as `base` lays them
-    /// out: a pointer on them is on the layout the frame started from,
-    /// though a change above it on this pass moved them from under it.
-    rows: Vec<egui::Rect>,
-    /// The pane's rows and menus as the latest pass drew them.
-    last_rows: Vec<egui::Rect>,
+    /// The pane's rows as the latest pass drew them.
+    rows: Option<egui::Rect>,
+    /// The popups the pane opened ([`opened`]), while they are shown.
+    menus: Vec<egui::LayerId>,
+    /// Each of `menus` as the latest pass drew it.
+    menu_rects: Vec<(egui::LayerId, egui::Rect)>,
+    /// Where the pointer is on the pane's rows or menus this frame, as
+    /// its first pass judged it ([`settle`]).
+    pointer: Option<egui::Pos2>,
     /// The change above the pointer this frame's passes have taken up
     /// since `base`.
     taken: f32,
@@ -145,8 +154,11 @@ fn store(ctx: &egui::Context, hold: Hold) {
 /// drawn where that begins.
 pub(crate) fn reserved(ui: &mut egui::Ui) {
     let pass = ui.ctx().cumulative_pass_nr();
-    ui.ctx()
-        .data_mut(|data| data.insert_temp(id().with(RESERVED_ON), pass));
+    let shown = popups(ui.ctx());
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(id().with(RESERVED_ON), pass);
+        data.insert_temp(id().with(SHOWN_BEFORE), shown);
+    });
     let room = load(ui.ctx()).reserved;
     if room > 0.0 {
         ui.add_space(room);
@@ -202,6 +214,42 @@ const DEPTH: &str = "depth";
 /// Where the hold keeps the pass its reserve was last drawn on.
 const RESERVED_ON: &str = "reserved_on";
 
+/// Where the hold keeps the popups shown before this pass drew the
+/// pane.
+const SHOWN_BEFORE: &str = "shown_before";
+
+/// The popup layers (egui's `Foreground` order: menus, combo lists)
+/// shown on the last pass or this one so far.
+fn popups(ctx: &egui::Context) -> Vec<egui::LayerId> {
+    ctx.memory(|memory| {
+        memory
+            .areas()
+            .visible_layer_ids()
+            .into_iter()
+            .filter(|layer| layer.order == egui::Order::Foreground)
+            .collect()
+    })
+}
+
+/// **The popups the pane opened**: `held` while they are still shown,
+/// and each popup first shown between this pass's [`reserved`] and
+/// now. A row's menu or combo list is drawn as the row is, so it is
+/// first shown while the pane draws; another tile's is drawn outside
+/// it, and on every later pass was already shown on the one before.
+fn opened(ctx: &egui::Context, mut held: Vec<egui::LayerId>) -> Vec<egui::LayerId> {
+    let before = ctx
+        .data(|data| data.get_temp::<Vec<egui::LayerId>>(id().with(SHOWN_BEFORE)))
+        .unwrap_or_default();
+    let shown = popups(ctx);
+    held.retain(|layer| shown.contains(layer));
+    for layer in shown {
+        if !before.contains(&layer) && !held.contains(&layer) {
+            held.push(layer);
+        }
+    }
+    held
+}
+
 /// What the hold has reserved and scrolled and not given back.
 #[cfg(test)]
 pub(crate) fn outstanding(ctx: &egui::Context) -> (f32, f32) {
@@ -223,8 +271,27 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         // layout this frame starts from is that pass's moved by it.
         let moves = hold.last_moves;
         hold.base = shifted(core::mem::take(&mut hold.last), moves);
-        hold.rows = shifted_rects(core::mem::take(&mut hold.last_rows), moves);
         hold.taken = 0.0;
+        // Whether the pointer is on the pane's rows is judged once a
+        // frame, against what the last frame painted, which is what the
+        // person points at: the rows, within the pane, or a popup the
+        // pane opened, wherever it reaches (it moves with the row that
+        // opened it). No pass of this frame's displaces that: a pass
+        // that took a change up, or gave the room back, was not painted.
+        // A popup is read where the last frame painted it, and not at
+        // all once the last frame did not paint it.
+        let menus: Vec<egui::Rect> = ui.ctx().memory(|memory| {
+            hold.menu_rects
+                .iter()
+                .filter(|(layer, _)| memory.areas().visible_last_frame(layer))
+                .map(|(_, rect)| *rect)
+                .collect()
+        });
+        hold.pointer = ui.ctx().pointer_hover_pos().filter(|pointer| {
+            ui.clip_rect().contains(*pointer)
+                && hold.rows.is_some_and(|rows| rows.contains(*pointer))
+                || menus.iter().any(|menu| menu.contains(*pointer))
+        });
     }
     hold.last = now.clone();
     // A held scroll the person has wheeled back over is no longer there
@@ -233,19 +300,7 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     hold.scrolled = hold.scrolled.min(offset);
     let (reserved, scrolled) = (hold.reserved, hold.scrolled);
     let was = hold.base.clone();
-    // On the pane's rows: in the pane and within what it draws, past
-    // whose end or beside whose widest row no row comes under the
-    // pointer, or on a menu open over the pane, which a row opened and
-    // which moves with it — as this pass draws them, or as the frame
-    // started.
-    let rows = rows_and_menus(ui);
-    let pointer = ui.ctx().pointer_hover_pos().filter(|pointer| {
-        ui.clip_rect().contains(*pointer)
-            && rows
-                .iter()
-                .chain(&hold.rows)
-                .any(|rect| rect.contains(*pointer))
-    });
+    let pointer = hold.pointer;
     if hold.selection != *selection || pointer.is_none() {
         // Given back: nothing the person points at is held. The pass is
         // drawn again with the room given back, so what the person aims
@@ -258,9 +313,7 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         }
         // The next pass of this frame is held against this one, as the
         // room given back moves it.
-        let moves = hold.scrolled - hold.reserved;
-        hold.base = shifted(now, moves);
-        hold.rows = shifted_rects(rows.clone(), moves);
+        hold.base = shifted(now, hold.scrolled - hold.reserved);
         hold.reserved = 0.0;
         hold.scrolled = 0.0;
         hold.selection = selection.clone();
@@ -293,7 +346,16 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     // The reserve stands above every block and the scroll moves them
     // all: what this pass asked for moves each block by the difference.
     hold.last_moves = (hold.reserved - reserved) - (hold.scrolled - scrolled);
-    hold.last_rows = rows;
+    // Past whose end or beside whose widest row no row comes under the
+    // pointer.
+    hold.rows = Some(ui.min_rect());
+    hold.menus = opened(ui.ctx(), core::mem::take(&mut hold.menus));
+    hold.menu_rects = ui.ctx().memory(|memory| {
+        hold.menus
+            .iter()
+            .filter_map(|menu| Some((*menu, memory.area_rect(menu.id)?)))
+            .collect()
+    });
     let scrolled = hold.scrolled;
     store(ui.ctx(), hold);
     // A held scroll needs content to scroll over: while one is held,
@@ -303,31 +365,6 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     if scrolled > 0.0 && short > 0.0 {
         ui.add_space(short);
     }
-}
-
-/// **The pane's rows, and each menu open over the pane**: a menu is a
-/// popup (egui's `Foreground` order) that overlaps the pane's clip.
-fn rows_and_menus(ui: &egui::Ui) -> Vec<egui::Rect> {
-    let clip = ui.clip_rect();
-    let menus = ui.ctx().memory(|memory| {
-        memory
-            .areas()
-            .visible_layer_ids()
-            .into_iter()
-            .filter(|layer| layer.order == egui::Order::Foreground)
-            .filter_map(|layer| memory.area_rect(layer.id))
-            .filter(|rect| rect.intersects(clip))
-            .collect::<Vec<_>>()
-    });
-    core::iter::once(ui.min_rect()).chain(menus).collect()
-}
-
-/// `rects` each moved down by `by`.
-fn shifted_rects(rects: Vec<egui::Rect>, by: f32) -> Vec<egui::Rect> {
-    rects
-        .into_iter()
-        .map(|rect| rect.translate(egui::vec2(0.0, by)))
-        .collect()
 }
 
 /// `layout` with every block moved down by `by`.
@@ -1026,8 +1063,8 @@ mod tests {
     }
 }
 
-/// Reviewer rows for PR 9262: the give-back as the pointer leaves, the
-/// pane's rows as the frame started, and the menus over the pane, driven
+/// **The give-back as the pointer leaves, the pane's rows as the last
+/// frame painted them, and the popups the pane opened**, driven
 /// over a pane that is one tile of the window (`PANE`), with another
 /// tile beside it and under it.
 #[cfg(test)]
@@ -1420,16 +1457,16 @@ mod reviewer_tests {
             "premise: held by a scroll: {rested:?}"
         );
         let after: Vec<Painted> = (12..16).map(|_| rig.run(Some(at.center()))).collect();
-        // The closed menu still reads as open for the frame after (egui
-        // lists the last frame's layers) and the frame after that (the
-        // rows as the frame started): given back on the third.
+        // The closed menu is read on the frame it closes on, where the
+        // last frame painted it under the pointer: given back on the
+        // frame after.
         assert!(
-            after[2..].iter().all(|p| p.outstanding == (0.0, 0.0)),
+            after[1..].iter().all(|p| p.outstanding == (0.0, 0.0)),
             "given back once the menu closes: {after:?}"
         );
         let want = natural("grow", false);
         assert!(
-            after[2..].iter().all(|p| (p.row - want).abs() < 1.0),
+            after[1..].iter().all(|p| (p.row - want).abs() < 1.0),
             "and painted as no hold lays it ({want}): {after:?}"
         );
     }
@@ -1455,15 +1492,16 @@ mod reviewer_tests {
         (12..16).map(|_| rig.run(Some(over.center()))).collect()
     }
 
-    /// Another tile's menu over the pane keeps the hold (it reads as one
-    /// of the pane's rows); a tooltip, of its own order, does not.
+    /// Another tile's menu over the pane is not one of its rows (the
+    /// pane did not open it), and a tooltip is no menu: on either, the
+    /// room is given back.
     #[test]
-    fn reviewer_another_tiles_menu_holds_and_a_tooltip_does_not() {
+    fn reviewer_another_tiles_menu_and_a_tooltip_do_not_hold() {
         let menu = foreign_over_the_pane(egui::Order::Foreground);
         let tooltip = foreign_over_the_pane(egui::Order::Tooltip);
         assert!(
-            menu.iter().all(|p| p.outstanding.1 > 39.0),
-            "another tile's menu over the pane holds the pane: {menu:?}"
+            menu.iter().all(|p| p.outstanding == (0.0, 0.0)),
+            "another tile's menu over the pane does not hold it: {menu:?}"
         );
         assert!(
             tooltip[1..].iter().all(|p| p.outstanding == (0.0, 0.0)),
@@ -1514,7 +1552,9 @@ mod reviewer_tests {
     /// later pass is then held against that unpainted layout. Red where
     /// the frame paints a layout that depends on the pass the change
     /// landed on: on pass 1 the rows lay out as no hold lays them, on
-    /// pass 2 or 3 30 of room is kept.
+    /// pass 2 30 of room is kept. A pass the frame does not take (it
+    /// takes two: the give-back's, and the one drawn again) is not
+    /// compared.
     #[test]
     fn reviewer_the_layout_after_a_leave_does_not_depend_on_the_changes_pass() {
         let mut painted = Vec::new();
@@ -1537,8 +1577,16 @@ mod reviewer_tests {
             let rested: Vec<Painted> = (1..12).map(|_| rig.run(Some(pointer))).collect();
             let past = egui::pos2(10.0, rested[10].foot + 12.0);
             let after: Vec<Painted> = (12..16).map(|_| rig.run(Some(past))).collect();
-            painted.push((pass + 1, after[0].row, after[3].row, after[3].outstanding));
+            // A change due on a pass the frame does not take lands on the
+            // next frame, judged against the layout this one painted.
+            if pass < after[0].passes {
+                painted.push((pass + 1, after[0].row, after[3].row, after[3].outstanding));
+            }
         }
+        assert!(
+            painted.len() >= 2,
+            "premise: the change lands on two of the leaving frame's passes: {painted:?}"
+        );
         assert!(
             painted
                 .windows(2)
