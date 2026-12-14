@@ -12114,6 +12114,9 @@ fn beside_leave(
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> bool {
+    if std::env::var_os("PROBE_B_STAMP").is_some() {
+        eprintln!("PROBE_B_STAMP beside_leave wall {w} onward {onward:?}");
+    }
     leaving_edge(
         piece,
         (w, th.corner.vertex),
@@ -15177,6 +15180,9 @@ fn graph_read(
         if th.corner.lens {
             // A lens: the parallel decided onto the curve's face side at
             // both ends, at second order; the curve is then read alone.
+            if std::env::var_os("PROBE_B").is_some() && !th.conic && !ending.is_empty() {
+                panic!("PROBE_B lens arm with an unchecked ending wall: {ending:?}");
+            }
             lens_graph(piece, th, column, above, vertex, (x, y), band)?;
         } else if !th.conic {
             let o = piece.boundary.edges.get(th.corner.other)?;
@@ -15289,6 +15295,9 @@ fn graph_read(
                     band,
                 );
                 if th.notch {
+                    if std::env::var_os("PROBE_B").is_some() && !ending.is_empty() {
+                        panic!("PROBE_B notch arm with an unchecked ending wall: {ending:?}");
+                    }
                     // A notch: the curve continued past the vertex is the
                     // first piece's zero, and the other edge leaves onto
                     // its far side. The corner's other premises are
@@ -33895,6 +33904,40 @@ mod presentation_rows {
             !matches!(got, Read::Of(..)),
             "a line past the vertex across the ellipse: {got:?}"
         );
+    }
+
+    /// PROBE_B (review): a line corner pinched by two lines into the
+    /// face: the upper half disc (arc 0 shared, the diameter unshared)
+    /// with two lines from `(1, 0)` into it. Prints what reads it.
+    #[test]
+    fn probe_b_a_line_corner_pinched_by_two_lines() {
+        let s = floor();
+        let diameter = Curve3::line(
+            Point3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            geom_core::UnitVec3::checked(Vec3::new(iv0(-1.0), iv0(0.0), iv0(0.0))),
+        );
+        for (what, near, ends) in [
+            ("arc shared, lines into the half disc", vec![0usize], [(0.6, 0.4), (0.6, 0.1)]),
+            ("arc shared, no pinch control", vec![0usize], [(0.6, 0.4), (0.6, 0.1)]),
+        ] {
+            let mut b = halves(true, 11, Some((diameter.clone(), 2.0)));
+            let pinch = what != "arc shared, no pinch control";
+            if pinch {
+                for (k, end) in ends.into_iter().enumerate() {
+                    let n = 3 + k as u64;
+                    b.edges.push(segment(20 + n, [1, n], (1.0, 0.0), end));
+                    b.vertices
+                        .insert(vertex(n), Point3::new(iv0(end.0), iv0(end.1), iv0(0.0)));
+                }
+            }
+            let b = b.with_runs();
+            let local = Local {
+                edges: if pinch { vec![0, 1, 2, 3] } else { vec![0, 1] },
+                vertices: vec![vertex(1)],
+            };
+            let got = read(present_plane(&piece_on(&s, &b, &local, 1), &near, &[], band()));
+            eprintln!("PROBE_B {what}: {got:?}");
+        }
     }
 
     /// **A corner of two shared arcs is typed unread where no run reads
