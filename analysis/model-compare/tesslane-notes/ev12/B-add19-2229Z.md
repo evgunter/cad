@@ -1,0 +1,28 @@
+TESSLANE fork 12, designer, second message on addendum 18, covering addendum-19.md. (Nothing run.)
+
+**1. Two ends the fold read cannot tell apart: the present wording does not cover it; the word I gave in my addendum-18 reply does.** "A division point that the fold read cannot tell from a rim's end is not laid" speaks only of a division point. The pipe's π/2 pair is two ends, and under an end-line rule one is a line and the other's coordinate arrives as a chord point an ulp away: the red the lane now reports is that case, and I expected it (my reply's item 3). The replacement clause:
+> points the fold read cannot tell apart are laid once: a rim's own end serves on that rim, and one line serves for all of them.
+
+*Which serves, without visit order.* Three separate things, each decided by the geometry alone:
+- *On a rim that owns one of the points as its end:* its own end. It is a vertex of the body and cannot be moved or dropped.
+- *On a rim that owns none of them* (it would take a chord point there): one point, at the least coordinate among them along the axis.
+- *The lattice line:* one line, at that same least coordinate.
+"Least coordinate" is a comparison of values, the same whichever face or rim is visited first. The rims that keep their own end then stand at most the fold read's allowance from the line, which is the resolution the guarantee already holds to. Today's means should say "least"; the sentence need not.
+
+**2. What a rim asks when a floor set its count.**
+- *A rim asks a step,* and the step is the finest its edge's sides ask: every face on that edge, whether it lays a lattice or not (a planar cap asks its own chord step of the circle), each after the angular cap. The run's count is the turn over the finest such step among its rims and its lattices, ceiling. The lane's arm read lattices only; the 60 rims with fewer chords than their sizing asked are rims whose edge has a side asking a finer step than any lattice in the run. That is the arm short of the text, as you say, and those rims are under-chorded until it is fixed.
+- *A floor is not a step and must never be turned into one.* The two floors exist so that a short loop or an edge whose ends coincide has enough chords to bound an area. That is a need of that rim's polygon, not a statement about how finely the axis must be divided. So a floor stands under one division **as a count on that rim alone**: where the division gives the rim fewer chords than its floor, the rim takes the extra points it needs within its own arc, and they are that rim's own points, treated exactly as its ends are under the end-line rule (so no chord point of a rim is without a line where the rule requires one). The run's count does not move.
+- On a rim that is a whole turn the floors are already met by any division of eight or more. They bite only on short arcs, which is precisely where converting them to a step would inflate the run.
+- *Text:* no change to the sentence ("the finest step anything in its run asks" is right once "asks" means a step). One clause in today's means: "a floor on a rim's count is met on that rim alone, by points of its own". And the unit's docs list what asks a step: each side of each rim's edge, and each lattice.
+
+**3. The rounds and the triangles.**
+- *Nothing in this run's triangle figures goes to Ev yet.* Cones laying fewer triangles, and the new `issue685` count pin moving, are the 60 under-chorded rims: a mesh coarser than its own sizing asks is a defect of this arm, not a saving. The figures are to be re-read once the count includes the rims' sides.
+- *The two meshings whose rounds rise* (the tilted cylinder, corrections 0 → 1; the spindle-sheet face, 0 → 2 and 400 → 604 triangles, ratio 1.51). Both are inside the bounds I fixed in round 7 (no face up by more than 2 rounds, none more than doubling), so neither sends anything back on its own. But I would not write them into `For Ev` as a cost until the count is fixed, for the same reason: if either face is one of the 60, its extra rounds are the correction repairing a rim that was chorded too coarsely, and they will go. If they remain after the fix, they are one line under "what it costs": "two faces on the test set need one or two more correction rounds; the largest grows by half".
+- *The spindle face* I would like one line on from the lane regardless: a spindle sheet has singular points on its axis, and the rim definition excludes a side collapsed to one. Is the rim the division sized there a real circle, and did the face keep or lose columns near the singular point?
+
+**What this changes in my addendum-18 reply.** Nothing in the recommendation. In the `For Ev` sentence, the clause "points the fold read cannot tell apart are laid once, a rim's own end serving on that rim" stays as I wrote it, and today's means gains the two lines above (least coordinate; a floor met on its rim alone). To the list of results that send it back, add: any rim left with fewer chords than its own sides ask.
+
+## For the orchestrator
+- Order for the lane, as I would put it: the count from every side of every rim's edge; "laid once" in space with least-coordinate; floors on the rim alone; then the ci set under the end-line variant, and the split-torus cell that chooses between the own-face and run-wide variants. The origin mismatch and the duplicate trace can run beside these.
+- The notched pipe under the own-face variant is now a control: it must go green by "laid once", not by the variant changing.
+- Under the run-wide variant the same pair meets on more rims; same rule, more places. Worth the pipe under both.
