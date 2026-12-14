@@ -61,3 +61,8 @@ The cost no longer grows as the loop shrinks, which is what this row
 owed before the boolean leans on `all()`. The four-coordinate
 mean-value exclusion (site 3 of the same unit) is measured on its own
 PR against the pair rows.
+
+The guard row is
+`nurbs_nurbs_section::a_millimetre_loop_is_read_within_a_few_thousand_cells`,
+at `r = 10⁻³`. It asserts one closed loop and a ceiling of 4 000
+examined cells; the row reads 1 959 to 2 007 at the three ε.
