@@ -19297,6 +19297,44 @@ mod properties_pane_tests {
         )
     }
 
+    /// **A range seam that holds its search after one step until it is
+    /// stopped**: [`crate::evalseam::InlineRanger`], forwarded the start
+    /// and one step, then answering nothing while still busy; a stop is
+    /// forwarded and every poll after it, so the run ends where it stood
+    /// ("stopped after N replays"). A row that presses stop mid-proving
+    /// holds its premise by construction rather than by a race.
+    #[derive(Debug, Default)]
+    struct HeldRanger {
+        inner: crate::evalseam::InlineRanger,
+        polled: usize,
+        stopped: bool,
+    }
+
+    impl crate::evalseam::RangeService for HeldRanger {
+        fn submit(&mut self, request: crate::evalseam::RangeRequest) {
+            self.polled = 0;
+            self.stopped = false;
+            self.inner.submit(request);
+        }
+
+        fn stop(&mut self) {
+            self.stopped = true;
+            self.inner.stop();
+        }
+
+        fn poll(&mut self) -> Option<crate::evalseam::RangeReport> {
+            if !self.stopped && self.polled >= 2 {
+                return None;
+            }
+            self.polled += 1;
+            self.inner.poll()
+        }
+
+        fn busy(&self) -> bool {
+            self.inner.busy()
+        }
+    }
+
     /// **A row shown as written that holds a slot serves that slot's
     /// doors, as a plain row does.** The profile runs `start at`, a
     /// heading, `line to` the point along it whose x is 10 mm (`at_x`,
@@ -19390,8 +19428,18 @@ mod properties_pane_tests {
         }
         // The written row's prover does not finish at once: on the frame
         // after `range…` is clicked its stop is drawn, and clicked it
-        // ends the proving.
+        // ends the proving. The search is held after its first step
+        // until it is stopped ([`HeldRanger`]), so it is still proving
+        // when the stop is pressed, whatever a replay costs: the app's
+        // own ranger is a thread, which would race the click's frames.
         let mut driven = fresh();
+        {
+            let tol = pncad::tolerance::witness();
+            let stand_in =
+                crate::session::DocSession::inline(driven.app.session.doc().clone(), tol);
+            let session = std::mem::replace(&mut driven.app.session, stand_in);
+            driven.app.session = session.with_ranger(Box::new(HeldRanger::default()));
+        }
         let painted = driven.quiet();
         let handle = painted
             .iter()
@@ -19409,6 +19457,12 @@ mod properties_pane_tests {
             .find(|(run, _)| run == "stop")
             .map(|(_, rect)| rect.center())
             .unwrap_or_else(|| panic!("row 2's range… draws its stop while proving: {proving:?}"));
+        // Clicked where it stands once the pointer is on it, as a person
+        // clicks it: the pointer arriving on a pane taller than its window
+        // can move the rows under it
+        // (`work/ux/the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane.md`).
+        let arrived = driven.frame(vec![egui::Event::PointerMoved(stop)]);
+        let stop = Driven::only(&arrived, "stop");
         driven.click_at(stop);
         let stopped = runs(driven.quiet());
         assert!(
