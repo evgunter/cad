@@ -200,3 +200,52 @@ fn the_anchors_mirror_resolves_at_the_semi_axiss_scale() {
     }
     println!("the mirror's worst miss: {worst_seen:.3} u·a");
 }
+
+/// **The read back's remainder is charged where it passes the
+/// coordinates' rounding.** On arc-held ellipses at a general phase, `a`
+/// from `1` to `1e6` over `b = 1`, a point `δ = 1e-3·b` off the arc across
+/// it reads back ([`geom::Conic::param_in`], the foot step) a point no
+/// farther from it than `δ` plus [`geom::Conic::readback_residual`] at
+/// the miss it reads. On the needle (`a/b ≥ 1e4`) that remainder is past
+/// `4u·|p|`, the coordinates' own rounding, so a reader that did not
+/// charge it would read the kernel's remainder as the input's miss.
+#[test]
+fn the_read_backs_remainder_is_charged_on_a_needle() {
+    let (n, toward) = (Vec3::new(0.2, -0.3, 0.9), Vec3::new(1.0, 0.4, 0.1));
+    let (s0, c0) = 0.45_f64.sin_cos();
+    for a in [1.0, 1e2, 1e4, 1e6] {
+        let semi = (Size::fixture(a), Size::fixture(1.0));
+        let c = geom::Curve3::ellipse_anchored_at(
+            Point3::new(3.0, -2.0, 1.0),
+            n,
+            toward,
+            semi,
+            (c0, s0),
+        )
+        .unwrap();
+        let k = c.conic().unwrap();
+        let delta = 1e-3;
+        let mut worst: f64 = 0.0;
+        for i in 0..40 {
+            let t = -3.0 + 6.0 * f64::from(i) / 39.0;
+            let (p, d) = k.jet_at(t);
+            let across = k.axis().cross(d).normalize() * delta;
+            let q = p + across;
+            let read = k.point_at(k.param_in(q, (t, t)));
+            let miss = (read - q).norm();
+            let residual = k.readback_residual(miss);
+            assert!(
+                miss - delta <= residual,
+                "a {a:e}, t {t}: the read stands {miss:e} from a point {delta:e} off, past the \
+                 charge {residual:e}"
+            );
+            worst = worst.max(residual / (4.0 * f64::EPSILON * (q - Point3::origin()).norm()));
+        }
+        if a >= 1e4 {
+            assert!(
+                worst > 1.0,
+                "a {a:e}: the remainder passes the rounding, {worst}"
+            );
+        }
+    }
+}

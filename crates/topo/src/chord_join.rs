@@ -2388,7 +2388,9 @@ fn section_end_reading<T: Real>(curve: &SectionCurve<T>) -> Option<SectionEndRea
 /// end; [`dihedral_sine`]): the carrier is minted off each surface by its
 /// rounding, so it lies that over `sin δ` from their intersection, and at
 /// a plane grazing the face the miss a vertex reads is that lever, not
-/// the input's.
+/// the input's. To that it adds the read back's own remainder at the
+/// miss ([`geom::Conic::readback_residual`]), which on a needle passes the
+/// carrier's rounding.
 ///
 /// Every other check, a carrier with no bound, and an escalation that is
 /// no statement about the input keep the gate's refusal: a margin nobody
@@ -2411,10 +2413,22 @@ fn section_pin_refusal<T: Decide>(
         return refusal.into();
     };
     let tiny = T::from_f64(f64::MIN_POSITIVE);
-    let read_at = |check: C| match check {
-        C::EndpointStart => rho / sines.0.max(tiny),
-        C::EndpointEnd => rho / sines.1.max(tiny),
-        _ => rho,
+    // At an end, the carrier's resolution across the dihedral, and the
+    // read back's own remainder at the miss it reads.
+    let read_at = |check: C| {
+        let end = |t: T, vertex: Point3<T>, sine: T| {
+            let miss = spec.carrier.eval(t).distance(vertex);
+            let residual = spec
+                .carrier
+                .conic()
+                .map_or(T::zero(), |k| k.readback_residual(miss));
+            rho / sine.max(tiny) + residual
+        };
+        match check {
+            C::EndpointStart => end(spec.param_start, at.0, sines.0),
+            C::EndpointEnd => end(spec.param_end, at.1, sines.1),
+            _ => rho,
+        }
     };
     match *error {
         geom_brep::CertifyError::Escalated { check, cause, .. }

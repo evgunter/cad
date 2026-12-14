@@ -817,6 +817,16 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         T::from_f64(2.0)
     }
 
+    /// **How much farther the point at [`Self::param_in`]'s read can stand
+    /// from `p` than `miss`, `p`'s distance from it**: about a centre the
+    /// read is radial and this reads nothing; about an anchor the foot
+    /// step's second-order remainder, `miss²·a/(2b²)` (`a`, `b` the larger
+    /// and smaller semi-axis), which passes the coordinates' own rounding
+    /// on a needle (`a/b²` past about `1/(u·|p|)`).
+    fn readback_residual(&self, _miss: T) -> T {
+        T::zero()
+    }
+
     /// A bound on the curvature over the carrier, `speed_hi / speed_lo²`:
     /// an ellipse's tightest bend, at the ends of its larger semi-axis.
     fn curvature_hi(&self) -> T {
@@ -947,6 +957,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn summand_reach(&self, window: (T, T)) -> T {
         (**self).summand_reach(window)
+    }
+    fn readback_residual(&self, miss: T) -> T {
+        (**self).readback_residual(miss)
     }
     fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {
         (**self).running_principal_anomaly(t)
@@ -2136,6 +2149,15 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         }
     }
 
+    fn readback_residual(&self, miss: T) -> T {
+        match self.held {
+            Held::Centre => T::zero(),
+            Held::Arc { .. } => {
+                miss.powi(2) * self.speed_hi() / (T::from_f64(2.0) * self.speed_lo().powi(2))
+            }
+        }
+    }
+
     fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {
         let (s, c) = running_sin_cos(t);
         match self.held {
@@ -2281,12 +2303,12 @@ impl<T: Real> Conic<T> for Ellipse<T> {
     /// anchor with no cancellation). The radial read carries `p`'s
     /// distance across the arc, `δ`, along it by up to `δ·a/b`, and that
     /// step is the first-order part of the move to the foot. What is left
-    /// is of the order of that miss times `δ·a/b²`, under the
-    /// coordinates' own rounding wherever the conic is resolved at all.
-    /// So a vertex a rounding off the conic reads back the parameter
-    /// whose point is that rounding from it, however thin the conic and
-    /// wherever the part sits, and no read about the moved parameter is
-    /// repeated, so an enclosure is not widened by its own dependency.
+    /// puts the read point at most `δ²·a/(2b²)` farther from `p` than `δ`
+    /// ([`Self::readback_residual`]): under the coordinates' own rounding
+    /// on a fat arc, past it on a needle (`δ/b` `1e-3` and `a/b` `1e6`
+    /// read `483·δ`), where a reader of the miss charges it. No read about
+    /// the moved parameter is repeated, so an enclosure is not widened by
+    /// its own dependency.
     fn param_in(&self, p: Point3<T>, (t0, t1): (T, T)) -> T
     where
         T: Decide,
