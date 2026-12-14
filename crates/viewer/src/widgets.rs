@@ -5717,22 +5717,13 @@ pub(crate) fn offer_controls(
     notation: crate::props::Notation,
     with_bounds: bool,
 ) -> Option<Taken> {
-    use crate::recourse::Offer;
     let mut taken = None;
-    let controls: Vec<_> = offers
-        .iter()
-        .filter_map(|offer| Some((offer.label()?, offer)))
-        .collect();
+    let (controls, words): (Vec<_>, Vec<_>) =
+        offers.iter().partition(|offer| offer.label().is_some());
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
-            for (label, offer) in controls {
-                if ui.button(label).clicked() {
-                    taken = Some(match offer {
-                        Offer::Commit(commit) => Taken::Op(commit.op.clone()),
-                        Offer::Lead(lead) => Taken::Lead(lead.clone()),
-                        Offer::Unoffered(_) => unreachable!("words have no control"),
-                    });
-                }
+            for offer in controls {
+                taken = taken.take().or(offer_control(ui, offer, theme));
                 if let Some(bound) = offer.bound(notation).filter(|_| with_bounds) {
                     ui.label(crate::app::voiced(
                         egui::RichText::new(bound).strong(),
@@ -5743,10 +5734,8 @@ pub(crate) fn offer_controls(
             }
         });
     }
-    for offer in offers {
-        if let Offer::Unoffered(act) = offer {
-            message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
-        }
+    for offer in words {
+        offer_control(ui, offer, theme);
     }
     taken
 }
@@ -5776,6 +5765,30 @@ fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
          (`widgets::hold_working_notation`)"
     );
     held.unwrap_or(pncad::geom_core::Notation::CANONICAL)
+}
+
+/// **One offer, drawn**: its button where it is an act this viewer
+/// takes, answering what a click took; its words where it is not.
+pub(crate) fn offer_control(
+    ui: &mut egui::Ui,
+    offer: &crate::recourse::Offer,
+    theme: &Theme,
+) -> Option<Taken> {
+    use crate::recourse::Offer;
+    match offer {
+        Offer::Commit(commit) => ui
+            .button(offer.label()?)
+            .clicked()
+            .then(|| Taken::Op(commit.op.clone())),
+        Offer::Lead(lead) => ui
+            .button(offer.label()?)
+            .clicked()
+            .then(|| Taken::Lead(lead.clone())),
+        Offer::Unoffered(act) => {
+            message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
+            None
+        }
+    }
 }
 
 /// **A kernel sentence drawn by [`sentence`]**: a mention inside one

@@ -29,32 +29,33 @@
 //! what changed and is not held, so a button drawn under a sentence in
 //! one block would move under the pointer when the sentence arrives.
 //! Draw such a sentence as a block of its own, and the controls under
-//! it outside it, or in a block of their own. Where a block holds
-//! several pointables, they change together, as one thing, and a pointer
-//! on one is on what changed: a profile row's fields (a field's own text
-//! rewraps the row, where the hand typing it is), a status's pointers
-//! and its offers (each set the failure's own), and the selection's
-//! header (its link, its delete door and its label field, which change
-//! with the selection, never under it).
+//! it in a block of their own, one control a line where others can
+//! arrive ahead of it: the hold takes up a change in height, never a
+//! move along a line. Where a block holds several pointables they
+//! change together, as one thing, and a pointer on one is on what
+//! changed: a profile row's fields (a field's own text rewraps the row,
+//! where the hand typing it is), a status's pointers (the failure's
+//! own, drawn on one line), and the selection's header (its link, its
+//! delete door and its label field, which change with the selection,
+//! never under it).
 //!
 //! **Adding a block.** Wrap what can arrive, leave or change height in
 //! [`block`], under a key that names the same block on every frame it
-//! is drawn: a constant for a part drawn once (`"status"`); for one
-//! drawn per item, what it belongs to — a slot's (`("refused", node,
-//! slot)`), or a position where the item has no identity of its own (a
-//! profile row's fields and sentence, keyed by the editor's loop and
-//! row index, a loop's `Close loop` by its index, and a placement
-//! offer's sentence and button by the offer's). A status's pieces are
-//! keyed by what each is (a carried line by its level, a site line by
-//! its entry), and the product's sentence and button apart. A
-//! positional key
-//! names whatever stands at that position: after a row is inserted or
-//! removed it names the next row, which the person's own click moved.
-//! Never the `Ui`'s id, which shifts when something arrives above it.
-//! Draw the block every frame, empty when it has nothing to say, so its
-//! arrival is a height change of a block the hold already knows. A
-//! block drawn inside another counts with the outer one. Draw it after
-//! [`reserved`] and before [`settle`].
+//! is drawn: a constant for a part drawn once (`"display toggle"`); for
+//! one drawn per item, what the item is — a slot's sentence by its slot
+//! (`("refused", node, slot)`), a status's site line by the entry it
+//! cites, a carried line by its words, an offer by what it offers, with
+//! a count of the like before it where two can be the same. A profile
+//! row's fields and sentence are keyed by the editor's loop and row
+//! index, and a loop's `Close loop` by its index: positional keys,
+//! which after a row is inserted or removed name the next row, which
+//! the person's own click moved. Never the `Ui`'s id, which shifts when
+//! something arrives above it. A block drawn only while it has
+//! something to say is a block new on the frame it arrives and gone on
+//! the frame it leaves, which the hold places back where it stood
+//! ([`moved_above`]). A block drawn inside another counts with the
+//! outer one. Draw it after [`reserved`], which a debug build checks,
+//! and before [`settle`].
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
@@ -129,6 +130,9 @@ fn store(ctx: &egui::Context, hold: Hold) {
 /// **The room reserved above what the pane says about the selection**,
 /// drawn where that begins.
 pub(crate) fn reserved(ui: &mut egui::Ui) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(id().with(RESERVED_ON), pass));
     let room = load(ui.ctx()).reserved;
     if room > 0.0 {
         ui.add_space(room);
@@ -160,6 +164,17 @@ pub(crate) fn block<R>(
     if outer == 0 {
         let key = id().with(key);
         let mut hold = load(ui.ctx());
+        // Every correction moves every block by the same amount only
+        // while the reserve stands above them all: in a context the hold
+        // settles in, a block comes after this pass's reserve.
+        debug_assert!(
+            hold.base.is_empty() && hold.last.is_empty()
+                || ui
+                    .ctx()
+                    .data(|data| data.get_temp::<u64>(id().with(RESERVED_ON)))
+                    == Some(ui.ctx().cumulative_pass_nr()),
+            "a held block is drawn after `hold::reserved` on its pass"
+        );
         hold.now.retain(|(each, _)| *each != key);
         hold.now.push((key, (top, height)));
         store(ui.ctx(), hold);
@@ -169,6 +184,9 @@ pub(crate) fn block<R>(
 
 /// Where the hold counts how deep in blocks the drawing is.
 const DEPTH: &str = "depth";
+
+/// Where the hold keeps the pass its reserve was last drawn on.
+const RESERVED_ON: &str = "reserved_on";
 
 /// What the hold has reserved and scrolled and not given back.
 #[cfg(test)]
@@ -197,6 +215,10 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         hold.taken = 0.0;
     }
     hold.last = now.clone();
+    // A held scroll the person has wheeled back over is no longer there
+    // to give back: the pane's offset is what can be.
+    let offset = (ui.clip_rect().top() - ui.max_rect().top()).max(0.0);
+    hold.scrolled = hold.scrolled.min(offset);
     let (reserved, scrolled) = (hold.reserved, hold.scrolled);
     let was = hold.base.clone();
     // On the pane's rows: in the pane and within what it draws, past
@@ -336,6 +358,9 @@ fn scroll(ui: &egui::Ui, by: f32) {
 
 #[cfg(test)]
 mod tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+
     use super::*;
 
     fn key(n: u64) -> egui::Id {
@@ -631,6 +656,123 @@ mod tests {
                 .all(|(i, now)| i == 5 || (now - top).abs() < 1.0),
             "{top} then {tops:?}"
         );
+    }
+
+    /// **A block shrinking after the person scrolled back over a held
+    /// scroll.** Block `a` grows 40 above the row the pointer rests on:
+    /// the hold scrolls the pane by 40. The person then wheels the pane
+    /// back to its top (the pointer still in the pane, so nothing is
+    /// given back) and the pointer follows the row, and `a` shrinks
+    /// again. The pane has no scroll left to give back, so the hold
+    /// reserves the room. Red if the row under the pointer moves on the
+    /// shrink.
+    #[test]
+    fn a_shrink_after_the_person_scrolled_back_over_a_held_scroll_is_reserved() {
+        use std::cell::Cell;
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = PASSES);
+        let frame = Cell::new(0u32);
+        let row = Cell::new(0.0f32);
+        let run = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let n = frame.get();
+                let a = if (6..30).contains(&n) { 50.0 } else { 10.0 };
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                        reserved(ui);
+                        block(ui, "a", |ui| ui.add_space(a));
+                        let said = ui.label("ROW ROW ROW ROW");
+                        row.set(said.rect.top());
+                        ui.add_space(600.0);
+                        settle(ui, &Selection::None);
+                    });
+            });
+            output.textures_delta.clear();
+            frame.set(frame.get() + 1);
+            row.get()
+        };
+        let moved = |at: egui::Pos2| vec![egui::Event::PointerMoved(at)];
+        let top = run(moved(egui::pos2(390.0, 290.0)));
+        let pointer = egui::pos2(10.0, top + 5.0);
+        // Frames 1..=9: the growth at 6 is held.
+        let held: Vec<f32> = (1..10).map(|_| run(moved(pointer))).collect();
+        assert!(
+            held.iter().all(|now| (now - top).abs() < 1.0),
+            "premise: the growth is held: {top} then {held:?}"
+        );
+        let (reserved_room, scrolled) = outstanding(&ctx);
+        assert!(
+            scrolled > 39.0 && reserved_room == 0.0,
+            "premise: held by a scroll: {reserved_room} reserved, {scrolled} scrolled"
+        );
+        // The person wheels the pane back to its top.
+        run(vec![
+            egui::Event::PointerMoved(pointer),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, 400.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::default(),
+            },
+        ]);
+        // Frames 11..=27: the wheel's scroll plays out.
+        let wheeled: Vec<f32> = (11..28).map(|_| run(moved(pointer))).collect();
+        let before = *wheeled.last().expect("frames ran");
+        assert!(
+            (before - (top + 40.0)).abs() < 1.0,
+            "premise: the person's wheel took the pane back to its top, \
+             the row 40 lower: {top} then {wheeled:?}"
+        );
+        // The pointer follows the row down, onto it again: left where it
+        // was, it would rest in `a`, which is then what changes.
+        let pointer = egui::pos2(10.0, before + 5.0);
+        run(moved(pointer));
+        run(moved(pointer));
+        // Frame 30: `a` shrinks back.
+        let after: Vec<f32> = (30..40).map(|_| run(moved(pointer))).collect();
+        assert!(
+            after.iter().all(|now| (now - before).abs() < 1.0),
+            "the row under the pointer stays where the person left it: \
+             {before} then {after:?}"
+        );
+    }
+
+    /// **The "replaces the pointer's block" rule's reach.** A new
+    /// block landing in the span of a block that left is left uncounted
+    /// only while the pointer was inside the one that left; with the
+    /// pointer on a row under it, both the departure and the arrival
+    /// count.
+    #[test]
+    fn a_new_block_in_a_departed_blocks_span_is_not_counted() {
+        // 1 (100..160) leaves; 2, new, 20 tall, is drawn where it began.
+        let was = [(key(9), (50.0, 10.0)), (key(1), (100.0, 60.0))];
+        let now = [(key(9), (50.0, 10.0)), (key(2), (100.0, 20.0))];
+        // Pointer on a row under 1: the row moves up 40.
+        assert_eq!(moved_above(&was, &now, 170.0), -40.0);
+        // Pointer inside 1, under where 2 lands: on what changed.
+        assert_eq!(moved_above(&was, &now, 150.0), 0.0);
+        // Two blocks leave (1 above the pointer's, 3 holding the
+        // pointer) and a new one lands in 3's span: 1's departure
+        // still counts, the arrival in 3's span does not.
+        let was = [
+            (key(9), (50.0, 10.0)),
+            (key(1), (60.0, 40.0)),
+            (key(3), (100.0, 60.0)),
+        ];
+        let now = [(key(9), (50.0, 10.0)), (key(2), (60.0, 20.0))];
+        // 2 is placed back at 60, in 1's span and above the pointer:
+        // it counts, and 1's leaving counts.
+        assert_eq!(moved_above(&was, &now, 150.0), -20.0);
     }
 
     /// a block leaving while another arrives at the same y, and
