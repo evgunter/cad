@@ -109,12 +109,7 @@ fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
         Pcurve::FocalSection(f) => Pcurve::FocalSection(FocalImage {
             u0: c(f.u0),
             t0: c(f.t0),
-            second: crate::Channel::Free {
-                c: c(f.second.coefficients()[0]),
-                a: c(f.second.coefficients()[1]),
-                b: c(f.second.coefficients()[2]),
-                l: c(f.second.coefficients()[3]),
-            },
+            second: channel(f.second),
             beta: c(f.beta),
             sense: c(f.sense),
         }),
@@ -1378,17 +1373,15 @@ fn nudged(image: &Pcurve<f64>, which: usize, delta: f64) -> Pcurve<f64> {
                 }
             },
         },
-        Pcurve::FocalSection(f) => {
-            *[
-                &mut f.u0,
-                &mut f.second.coefficients()[0],
-                &mut f.second.coefficients()[1],
-                &mut f.second.coefficients()[2],
-                &mut f.second.coefficients()[3],
-                &mut f.beta,
-                &mut f.sense,
-            ][which % 7] += delta;
-        }
+        // The second channel moves as its kind does (`nudge`): a cone
+        // section's slant held as the section is, a tube angle's
+        // coefficients one by one.
+        Pcurve::FocalSection(f) => match which % 7 {
+            0 => f.u0 += delta,
+            k @ 1..=4 => nudge(&mut f.second, k - 1),
+            5 => f.beta += delta,
+            _ => f.sense += delta,
+        },
         _ => unreachable!("the search nudges closed forms"),
     }
     image
@@ -1704,19 +1697,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
         room > 1e2 * band().escalate() && room < 0.1,
         "the needle's own β keeps its room a hundred bands clear: {room:e}"
     );
-    let iv = Interval::from_f64;
-    let at_interval = Pcurve::FocalSection(FocalImage {
-        u0: iv(f.u0),
-        t0: iv(f.t0),
-        second: crate::Channel::Free {
-            c: iv(f.second.coefficients()[0]),
-            a: iv(f.second.coefficients()[1]),
-            b: iv(f.second.coefficients()[2]),
-            l: iv(f.second.coefficients()[3]),
-        },
-        beta: iv(f.beta),
-        sense: iv(f.sense),
-    });
+    let at_interval: Pcurve<Interval> = Pcurve::FocalSection(f).map_scalar(geom_core::lift::Embed);
     let image = Pcurve::FocalSection(f);
     assert!(
         super::focal_section_identity(&image, span, &cone, None, band()).is_ok()

@@ -27,50 +27,7 @@ pub(super) fn zero() -> f64 {
 }
 
 pub(super) fn lift_pcurve(p: &Pcurve<f64>) -> Pcurve<Interval> {
-    let f = Interval::from_f64;
-    match *p {
-        Pcurve::Harmonic { u, v: w } => {
-            let lift = |c: Channel<f64>| match c {
-                Channel::Angle { phase, winding } => Channel::Angle {
-                    phase: f(phase),
-                    winding,
-                },
-                Channel::Free { c, a, b, l } => Channel::Free {
-                    c: f(c),
-                    a: f(a),
-                    b: f(b),
-                    l: f(l),
-                },
-                Channel::Along(f) => Channel::Along(f.map_scalar(&geom_core::lift::Embed)),
-            };
-            Pcurve::Harmonic {
-                u: lift(u),
-                v: lift(w),
-            }
-        }
-        Pcurve::FocalSection(FocalImage {
-            u0,
-            t0,
-            second,
-            beta,
-            sense,
-        }) => Pcurve::FocalSection(FocalImage {
-            u0: f(u0),
-            t0: f(t0),
-            second: {
-                let [v0, va, vb, vl] = second.coefficients();
-                crate::Channel::Free {
-                    c: f(v0),
-                    a: f(va),
-                    b: f(vb),
-                    l: f(vl),
-                }
-            },
-            beta: f(beta),
-            sense: f(sense),
-        }),
-        _ => unreachable!("the rows store harmonic and focal-section images"),
-    }
+    p.map_scalar(geom_core::lift::Embed)
 }
 
 /// The sampled `max |S(P(t)) − C(t)|` of `stored` against `carrier`

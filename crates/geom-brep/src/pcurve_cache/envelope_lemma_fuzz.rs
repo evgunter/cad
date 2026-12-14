@@ -2082,6 +2082,120 @@ fn the_closed_form_tables_compose_back_to_the_carrier() {
 }
 
 /// A random tilted plane section of a random cone, and the cone.
+/// [`cone_section`] drawn wider for the focal lemma: a third of the
+/// sections near a parabola (the tilt within `1e-9` to `1e-2` of the
+/// generator's, `e → 1`), and a quarter of the apexes `1e2` to `1e3`
+/// off the origin.
+fn cone_section_wide(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f64>)> {
+    let (axis, u_ref) = frame(s);
+    let reach = if s.below(4) == 0 {
+        s.log_uniform(1e2, 1e3)
+    } else {
+        3.0
+    };
+    let apex = Point3::new(
+        s.range(-reach, reach),
+        s.range(-reach, reach),
+        s.range(-reach, reach),
+    );
+    let half_angle = s.range(0.15, 1.3);
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(apex, axis, u_ref),
+        half_angle: geom::HalfAngle::fixture(half_angle),
+    };
+    let room = FRAC_PI_2 - half_angle;
+    let tilt = if s.below(3) == 0 {
+        (1.0 - s.log_uniform(1e-9, 1e-2)) * room
+    } else {
+        s.range(0.02, 0.8) * room
+    };
+    let side = axis.cross(u_ref);
+    let normal = axis * tilt.cos() + (u_ref * s.range(-1.0, 1.0) + side).normalize() * tilt.sin();
+    let normal = normal.normalize();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            apex + axis * (s.range(0.5, 3.0) * sign(s)),
+            normal,
+            unit(s).cross(normal).normalize(),
+        ),
+    };
+    let fixture_reach = crate::Reach::fixture(apex, 4.0);
+    match crate::intersect::plane_cone_section(&plane, &cone, &fixture_reach, band()) {
+        Ok(crate::intersect::PlaneConeSection::TiltedEllipse(e)) => Some((cone, e)),
+        _ => None,
+    }
+}
+
+/// [`span`] drawn wider for the focal lemma: a third of the spans
+/// under `0.1` rad, about the vertex or anywhere.
+fn focal_span(s: &mut fuzz::Rng) -> (f64, f64) {
+    if s.below(3) == 0 {
+        let t0 = if s.below(2) == 0 {
+            0.0
+        } else {
+            s.range(-PI, PI)
+        };
+        let w = s.log_uniform(1e-6, 0.05);
+        (t0 - w * s.unit(), t0 + w)
+    } else {
+        span(s)
+    }
+}
+
+/// **A rigorous floor under a cone focal image's true miss** over
+/// `span`: at 129 stations, the distance of the chart's point at the
+/// image from the carrier's, each evaluated at `Interval` from the
+/// stored doubles, its lower end. The azimuth reads Kepler's relation
+/// re-posed, `1 − β·cos E = (1 − β) + 2β·sin²(E/2)`, and the slant and
+/// the carrier read through their anchor's offsets, so no enclosure
+/// carries a cancellation's width (a plain `f64` sample near a parabola
+/// is off by about `u/(1 − β)` of the slant, and judges nothing there).
+/// The true sup is at least the largest station's.
+fn cone_truth_floor(
+    image: &FocalImage<f64>,
+    carrier: &Curve3<f64>,
+    surface: &Surface<f64>,
+    (t0, t1): (f64, f64),
+) -> f64 {
+    let iv = Interval::from_f64;
+    let embed = geom_core::lift::Embed;
+    let chart: Surface<Interval> = surface.map_scalar(embed);
+    let curve: Curve3<Interval> = carrier.map_scalar(embed);
+    let Channel::Along(slant) = image.second else {
+        unreachable!("a cone section's slant is its height")
+    };
+    let slant = slant.map_scalar(&embed);
+    let beta = iv(image.beta);
+    (0..=128)
+        .map(|i| t0 + (t1 - t0) * f64::from(i) / 128.0)
+        .map(|t| {
+            let e = iv(t) - iv(image.t0);
+            let (se, _) = e.sin_cos();
+            let (sh, _) = (e * iv(0.5)).sin_cos();
+            let lead = (beta * se).atan2((iv(1.0) - beta) + beta * sh * sh * iv(2.0));
+            let u = iv(image.u0) + iv(image.sense) * (e + lead * iv(2.0));
+            let at = chart.eval(u, slant.at(iv(t)));
+            geom_core::Bounds::lo((at - curve.eval(iv(t))).norm())
+        })
+        .fold(0.0, f64::max)
+}
+
+/// **The arc's own scale** over `span`: the largest distance of the
+/// carrier from the chart's origin (a cone's apex, a torus's centre)
+/// and from the world's, at least `1`, over 65 stations. A tolerance
+/// stated at it does not grow with a section centre that lies far off
+/// the arc.
+fn arc_scale(surface: &Surface<f64>, carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> f64 {
+    let origin = match *surface {
+        Surface::Cone { frame, .. } | Surface::Torus { frame, .. } => frame.origin(),
+        _ => Point3::origin(),
+    };
+    (0..=64)
+        .map(|i| carrier.eval(t0 + (t1 - t0) * f64::from(i) / 64.0))
+        .map(|p| p.distance(origin).max(p.distance(Point3::origin())))
+        .fold(1.0, f64::max)
+}
+
 pub(super) fn cone_section(s: &mut fuzz::Rng) -> Option<(Surface<f64>, Curve3<f64>)> {
     let (axis, u_ref) = frame(s);
     let apex = Point3::new(s.range(-3.0, 3.0), s.range(-3.0, 3.0), s.range(-3.0, 3.0));
@@ -2151,7 +2265,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let Some((chart, exact)) = (if torus {
             Some(villarceau(&mut s))
         } else {
-            cone_section(&mut s)
+            cone_section_wide(&mut s)
         }) else {
             continue;
         };
@@ -2196,27 +2310,47 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
                 v
             }
         };
+        let (u0, t0_image) = (jitter(image.u0), jitter(image.t0));
+        // A cone's slant moves held as the section is; a Villarceau
+        // circle's tube angle, coefficient by coefficient.
+        let mut second = image.second;
+        if torus {
+            second.with_coefficients(|k| k.iter_mut().for_each(|x| *x = jitter(*x)));
+        } else {
+            let (dc, da, db) = (jitter(0.0), jitter(0.0), jitter(0.0));
+            let _ = jitter(0.0);
+            second.moved_along(&exact, (dc, da, db));
+        }
         let stored_image = FocalImage {
-            u0: jitter(image.u0),
-            t0: jitter(image.t0),
-            second: crate::Channel::Free {
-                c: jitter(image.second.coefficients()[0]),
-                a: jitter(image.second.coefficients()[1]),
-                b: jitter(image.second.coefficients()[2]),
-                l: jitter(image.second.coefficients()[3]),
-            },
+            u0,
+            t0: t0_image,
+            second,
             beta: jitter(image.beta),
             sense: jitter(image.sense),
         };
         let stored = Pcurve::FocalSection(stored_image);
-        let (t0, t1) = span(&mut s);
-        let reach = t0.abs().max(t1.abs());
+        let (t0, t1) = focal_span(&mut s);
         let v_sup = stored.chart_box(t0, t1).v_reach();
-        let form = carrier_harmonic(&carrier).unwrap();
-        let envelope =
-            focal_section_envelope(&stored_image, (&carrier, form), &surface, v_sup, (t0, t1));
-        let sup = sampled_sup(&stored, &surface, &carrier, t0, t1);
-        let noise = 64.0 * f64::EPSILON * scale(&surface, &carrier, reach);
+        let envelope = focal_section_envelope(&stored_image, &carrier, &surface, v_sup, (t0, t1));
+        // A cone's truth is read by the rigorous floor (the azimuth's
+        // `f64` sample is off near a parabola); a torus's by the sample,
+        // forgiven its own rounding below.
+        let (sup, floor) = if torus {
+            (sampled_sup(&stored, &surface, &carrier, t0, t1), false)
+        } else {
+            (
+                cone_truth_floor(&stored_image, &carrier, &surface, (t0, t1)),
+                true,
+            )
+        };
+        // At the arc's own scale (`arc_scale`): the sampled sup's own
+        // rounding, `64 u` of it, and an exact row's envelope, the
+        // lemma's charge for its own rounding at most (`24 u` of each of
+        // up to four terms per order, read through a window factor of at
+        // most `4`, in `H − C` and in `R`: `768 u`, taken as `1024 u`).
+        let at_arc = arc_scale(&surface, &carrier, (t0, t1));
+        let noise = 64.0 * f64::EPSILON * at_arc;
+        let exact_ceiling = 1024.0 * f64::EPSILON * at_arc;
         let context = || {
             format!(
                 "trial {trial} (torus {torus}, mode {mode}, δ = {delta:e}, pick {pick}, \
@@ -2224,37 +2358,34 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             )
         };
         assert!(
-            envelope >= sup - noise,
+            envelope >= sup - if floor { 0.0 } else { noise },
             "{}: envelope {envelope:e} under the sampled sup {sup:e} — {}",
             context(),
             fuzz::replay()
         );
+        // An exact row's envelope is the charge (twice its stated
+        // multiple, for a station floor that sits under a long arc's
+        // turn) and a few times the minted image's own miss: near a
+        // parabola the image's `β`, a double, misses its arc by itself
+        // (the ladder's `a = 4.2e9`). Measured: at most 2.7 times the
+        // floor past one charge over five seeds at effort 40.
         if mode == 3 {
             assert!(
-                envelope <= noise,
+                envelope <= 2.0 * exact_ceiling + 4.0 * sup,
                 "{}: an exact row costs {envelope:e} — {}",
                 context(),
                 fuzz::replay()
             );
         }
         let lift = Interval::from_f64;
-        let lifted_image = FocalImage {
-            u0: lift(stored_image.u0),
-            t0: lift(stored_image.t0),
-            second: crate::Channel::Free {
-                c: lift(stored_image.second.coefficients()[0]),
-                a: lift(stored_image.second.coefficients()[1]),
-                b: lift(stored_image.second.coefficients()[2]),
-                l: lift(stored_image.second.coefficients()[3]),
-            },
-            beta: lift(stored_image.beta),
-            sense: lift(stored_image.sense),
+        let lifted: Pcurve<Interval> = stored.map_scalar(geom_core::lift::Embed);
+        let Pcurve::FocalSection(lifted_image) = lifted else {
+            unreachable!("a lift keeps the image's kind")
         };
-        let lifted = Pcurve::FocalSection(lifted_image);
         let lifted_carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
         let at_iv = focal_section_envelope(
             &lifted_image,
-            (&lifted_carrier, carrier_harmonic(&lifted_carrier).unwrap()),
+            &lifted_carrier,
             &surface.map_scalar(geom_core::lift::Stated(&lift)),
             lifted.chart_box(lift(t0), lift(t1)).v_reach(),
             (lift(t0), lift(t1)),
@@ -2326,7 +2457,7 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
     let (t0, t1) = (-0.5, 0.5);
     let envelope = focal_section_envelope(
         &stored_image,
-        (&carrier, carrier_harmonic(&carrier).unwrap()),
+        &carrier,
         &surface,
         stored.chart_box(t0, t1).v_reach(),
         (t0, t1),
@@ -2502,7 +2633,7 @@ mod focal_section_term_rows {
             unreachable!("the rows store focal sections")
         };
         let v_sup = p.chart_box(t0, t1).v_reach();
-        let env = focal_section_envelope(&image, (curve, h), s, v_sup, (t0, t1));
+        let env = focal_section_envelope(&image, curve, s, v_sup, (t0, t1));
         let sup = sup_against(p, s, h, t0, t1);
         assert!(
             env >= sup - 1e-13,
@@ -2696,7 +2827,20 @@ mod focal_section_term_rows {
             geom_core::Size::fixture(a.norm()),
             geom_core::Size::fixture(b.norm()),
         ));
-        (s, exact, carrier)
+        // The carrier read off the exact image's three points; its image
+        // is the mint's, the slant held as the section is.
+        let minted = chart_pcurve(&carrier, &s, band()).unwrap();
+        let Pcurve::FocalSection(f) = minted else {
+            unreachable!("a cone section mints a focal-section image")
+        };
+        let Pcurve::FocalSection(e) = exact else {
+            unreachable!()
+        };
+        assert!(
+            (f.beta - e.beta).abs() < 1e-12 && (f.u0 - e.u0).abs() < 1e-12,
+            "the mint reads the fixture's own β and u0"
+        );
+        (s, minted, carrier)
     }
 
     /// The cone remainder `R`: a slant off the section by `δ·sin t`
@@ -2705,7 +2849,7 @@ mod focal_section_term_rows {
     #[test]
     fn the_cone_remainder_holds_a_slant_off_the_section() {
         let (s, exact, carrier) = cone_exact(0.3, 2.0);
-        let p = with(&exact, |i| i.second.with_coefficients(|k| k[2] += 1e-3));
+        let p = with(&exact, |i| i.second.moved_along(&carrier, (0.0, 0.0, 1e-3)));
         let h = carrier_harmonic(&carrier).unwrap();
         check(
             "the_cone_remainder_holds_a_slant_off_the_section",

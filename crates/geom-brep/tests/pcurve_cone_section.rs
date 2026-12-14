@@ -10,7 +10,8 @@ use crate::shared::tol::{band, eps};
 use geom::{Curve3, Surface};
 use geom_brep::intersect::{PlaneConeSection, plane_cone_section};
 use geom_brep::{
-    EnvelopeStatement, FocalImage, Pcurve, PcurveCache, chart_pcurve, chart_pcurve_over,
+    EnvelopeStatement, FocalImage, Pcurve, PcurveCache, PcurveCertifyError, chart_pcurve,
+    chart_pcurve_over,
 };
 use geom_core::{Affine3, Bounds, Interval, Point3, Real, Vec3};
 
@@ -165,6 +166,71 @@ fn the_image_is_exact_on_both_nappes_and_both_traversals() {
     }
 }
 
+/// **A cone section's slant is its height, held as the section is and
+/// of degree one, and nothing else**: an angle channel, a free harmonic
+/// and a height of degree two in its place are each refused as an image
+/// of another kind, typed, at `f64` and at `Interval`, before any of the
+/// lane's arithmetic reads them.
+#[test]
+fn a_cone_sections_slant_of_another_kind_or_degree_is_refused() {
+    let surface = cone(1.0);
+    let carrier = section();
+    let Pcurve::FocalSection(good) = chart_pcurve(&carrier, &surface, band()).unwrap() else {
+        unreachable!()
+    };
+    let geom_brep::Channel::Along(slant) = good.second else {
+        panic!("a cone section's slant is its height")
+    };
+    let Some(conic) = carrier.conic() else {
+        unreachable!()
+    };
+    let squared = conic.position().squared_distance(Point3::origin(), None);
+    let others = [
+        (
+            "an angle",
+            geom_brep::Channel::Angle {
+                phase: 0.0,
+                winding: 1,
+            },
+        ),
+        (
+            "a free harmonic",
+            geom_brep::Channel::Free {
+                c: slant.at(0.0),
+                a: 0.0,
+                b: 0.0,
+                l: 0.0,
+            },
+        ),
+        (
+            "a height of degree two",
+            geom_brep::Channel::Along(slant.sum(&squared.scaled(1e-9))),
+        ),
+    ];
+    let iv = <Interval as Real>::from_f64;
+    let embed = geom_core::lift::Embed;
+    for (what, second) in others {
+        let bad = Pcurve::FocalSection(FocalImage { second, ..good });
+        let at_f64 = PcurveCache::certify(bad.clone(), 0.3, 4.0, &carrier, &surface, band());
+        assert!(
+            matches!(at_f64, Err(PcurveCertifyError::ImageMismatch { .. })),
+            "{what} at f64: {at_f64:?}"
+        );
+        let at_interval = PcurveCache::certify(
+            bad.map_scalar(embed),
+            iv(0.3),
+            iv(4.0),
+            &carrier.map_scalar(embed),
+            &surface.map_scalar(embed),
+            band(),
+        );
+        assert!(
+            matches!(at_interval, Err(PcurveCertifyError::ImageMismatch { .. })),
+            "{what} at Interval: {at_interval:?}"
+        );
+    }
+}
+
 /// Each number of the image is load-bearing: one moved by `1e-6`, or
 /// the image offered against a different cone, refuses certification.
 #[test]
@@ -172,41 +238,70 @@ fn a_wrong_number_in_the_image_refuses() {
     let surface = cone(1.0);
     let carrier = section();
     let image = chart_pcurve(&carrier, &surface, band()).unwrap();
-    let Pcurve::FocalSection(FocalImage {
-        u0,
-        t0,
-        second,
-        beta,
-        sense,
-    }) = image
-    else {
+    let Pcurve::FocalSection(good) = image else {
         unreachable!()
     };
-    let [v0, va, vb, vl] = second.coefficients();
     let h = 1e-6;
+    // The slant moves held as the section is (`moved_along`): by `h` at
+    // its constant, its `cos t` and its `sin t`.
+    let slant = |d: (f64, f64, f64)| {
+        let mut second = good.second;
+        second.moved_along(&carrier, d);
+        second
+    };
     let wrong = [
-        ("u0", (u0 + h, t0, v0, va, vb, vl, beta, sense)),
-        ("t0", (u0, t0 + h, v0, va, vb, vl, beta, sense)),
-        ("v0", (u0, t0, v0 + h, va, vb, vl, beta, sense)),
-        ("va", (u0, t0, v0, va + h, vb, vl, beta, sense)),
-        ("vb", (u0, t0, v0, va, vb + h, vl, beta, sense)),
-        ("vl", (u0, t0, v0, va, vb, vl + h, beta, sense)),
-        ("beta", (u0, t0, v0, va, vb, vl, beta + h, sense)),
-        ("sense", (u0, t0, v0, va, vb, vl, beta, -sense)),
-    ];
-    for (name, (u0, t0, v0, va, vb, vl, beta, sense)) in wrong {
-        let bad = Pcurve::FocalSection(FocalImage {
-            u0,
-            t0,
-            second: geom_brep::Channel::Free {
-                c: v0,
-                a: va,
-                b: vb,
-                l: vl,
+        (
+            "u0",
+            FocalImage {
+                u0: good.u0 + h,
+                ..good
             },
-            beta,
-            sense,
-        });
+        ),
+        (
+            "t0",
+            FocalImage {
+                t0: good.t0 + h,
+                ..good
+            },
+        ),
+        (
+            "v0",
+            FocalImage {
+                second: slant((h, 0.0, 0.0)),
+                ..good
+            },
+        ),
+        (
+            "va",
+            FocalImage {
+                second: slant((0.0, h, 0.0)),
+                ..good
+            },
+        ),
+        (
+            "vb",
+            FocalImage {
+                second: slant((0.0, 0.0, h)),
+                ..good
+            },
+        ),
+        (
+            "beta",
+            FocalImage {
+                beta: good.beta + h,
+                ..good
+            },
+        ),
+        (
+            "sense",
+            FocalImage {
+                sense: -good.sense,
+                ..good
+            },
+        ),
+    ];
+    for (name, bad) in wrong {
+        let bad = Pcurve::FocalSection(bad);
         assert!(
             PcurveCache::certify(bad, 0.3, 4.0, &carrier, &surface, band()).is_err(),
             "{name} moved by {h} still certifies"
@@ -243,32 +338,15 @@ fn the_envelope_covers_an_admitted_slant_error() {
         let surface = cone_at(1.0, half_angle);
         let carrier = section_of(half_angle, tilt);
         let image = chart_pcurve(&carrier, &surface, band()).unwrap();
-        let Pcurve::FocalSection(FocalImage {
-            u0,
-            t0: vertex,
-            second,
-            beta,
-            sense,
-        }) = image
-        else {
+        let Pcurve::FocalSection(good) = image else {
             unreachable!()
         };
-        let [v0, va, vb, vl] = second.coefficients();
         let h = 0.25 * crate::shared::tol::eps();
-        for (name, va, vb) in [("va", va + h, vb), ("vb", va, vb + h)] {
+        for (name, d) in [("va", (0.0, h, 0.0)), ("vb", (0.0, 0.0, h))] {
             let what = format!("alpha {half_angle}, {name} moved by eps/4");
-            let moved = Pcurve::FocalSection(FocalImage {
-                u0,
-                t0: vertex,
-                second: geom_brep::Channel::Free {
-                    c: v0,
-                    a: va,
-                    b: vb,
-                    l: vl,
-                },
-                beta,
-                sense,
-            });
+            let mut second = good.second;
+            second.moved_along(&carrier, d);
+            let moved = Pcurve::FocalSection(FocalImage { second, ..good });
             let (t0, t1) = (0.3, 4.0);
             let cache = PcurveCache::certify(moved.clone(), t0, t1, &carrier, &surface, band())
                 .unwrap_or_else(|e| {
@@ -432,21 +510,7 @@ fn a_skew_section_near_the_parabola_certifies() {
         surface.map_scalar(geom_core::lift::Stated(&lift)),
     );
     let certify_lifted = |image: &Pcurve<f64>| {
-        let &Pcurve::FocalSection(f) = image else {
-            unreachable!()
-        };
-        let lifted = Pcurve::FocalSection(FocalImage {
-            u0: lift(f.u0),
-            t0: lift(f.t0),
-            second: geom_brep::Channel::Free {
-                c: lift(f.second.coefficients()[0]),
-                a: lift(f.second.coefficients()[1]),
-                b: lift(f.second.coefficients()[2]),
-                l: lift(f.second.coefficients()[3]),
-            },
-            beta: lift(f.beta),
-            sense: lift(f.sense),
-        });
+        let lifted: Pcurve<Interval> = image.map_scalar(geom_core::lift::Embed);
         PcurveCache::certify(lifted, lift(t0), lift(t1), &lc, &ls, band())
     };
     let refuses = summed_miss > band().escalate();
@@ -804,18 +868,8 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         let Ok(Pcurve::FocalSection(at_f64)) = chart_pcurve(&carrier, &surface, band()) else {
             panic!("{at}: the f64 mint");
         };
-        let lifted = Pcurve::FocalSection(FocalImage {
-            u0: lift(at_f64.u0),
-            t0: lift(at_f64.t0),
-            second: geom_brep::Channel::Free {
-                c: lift(at_f64.second.coefficients()[0]),
-                a: lift(at_f64.second.coefficients()[1]),
-                b: lift(at_f64.second.coefficients()[2]),
-                l: lift(at_f64.second.coefficients()[3]),
-            },
-            beta: lift(at_f64.beta),
-            sense: lift(at_f64.sense),
-        });
+        let lifted: Pcurve<Interval> =
+            Pcurve::FocalSection(at_f64).map_scalar(geom_core::lift::Embed);
         let lifted = certify(lifted, &carrier, &surface).unwrap_or_else(|e| {
             panic!(
                 "{at}: the f64 mint, lifted: {e_at}",
@@ -888,20 +942,19 @@ fn an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone() {
     );
 }
 
-/// How many `u` of a flat cone's section `size` its image's envelope may
-/// read, on the `size` `flat_cone_tilted_ellipse.rs` holds the carrier
-/// itself to (16 `u`, `RESOLUTION_ULPS`): `max(larger semi-axis,
-/// |centre|, |apex|)`.
+/// **This row's ceiling, for its three poses and nothing else**: how
+/// many `u` of a flat cone's section `size` (the `size`
+/// `flat_cone_tilted_ellipse.rs` holds the carrier itself to:
+/// `max(larger semi-axis, |centre|, |apex|)`) the image's envelope may
+/// read at the row's three poses. Nothing outside this row reads it,
+/// and it says nothing of other poses.
 ///
-/// **A measured figure, not a pin**: the three envelopes read 16, 21
-/// and 11 `u` with the image built from the point the section stores
-/// (its slant the height polynomial, its vertex the stored curve's), at
-/// both ε, and this is half again over the largest. It says the image
-/// has not got worse; it does not hold the image's construction. It was
-/// 48 while the carrier and its image were both built from one centre,
-/// and 104 while the carrier was held on its arc and the image built
-/// from its derived centre.
-const FLAT_IMAGE_ULPS: f64 = 32.0;
+/// The envelopes read 418, 447 and 440 `u`, almost all of it the
+/// lemma's charge for its own rounding at `f64` (24 `u` of each term at
+/// the arc's scale, read through a whole turn;
+/// `focal_cone_vertex_envelope`), and this is a sixth over the largest.
+/// It says the image has not got worse.
+const FLAT_IMAGE_ULPS: f64 = 512.0;
 
 /// **A flat cone's section images and certifies at its own resolution**
 /// (`work/pcert/focal-section-image-on-a-flat-cone-misses-by-a-cos-squared-factor`).
@@ -914,20 +967,12 @@ const FLAT_IMAGE_ULPS: f64 = 32.0;
 ///
 /// The ceiling binds at every pose: the band's zero is 700 `u` of the
 /// largest `size` here and more of the others, so the ceiling, not the
-/// band, decides. The envelopes read 52, 84 and 98 `u`, the chart's
-/// frame rounding charged ([`geom::Frame::rounding`]; 50, 81 and 95
-/// uncharged). The section is
-/// held on its arc at its near vertex, where it stands on both surfaces
-/// to its own coordinates' rounding, and the image is still built from
-/// the derived centre and the semi-axis, each read through the small
-/// `K`; the envelope is their disagreement
-/// (`work/pcert/the-cone-sections-image-is-built-from-its-derived-centre.md`).
+/// band, decides. The section is held on its arc at its near vertex,
+/// and its image is read from the point it stores (the slant its height
+/// polynomial, the vertex its stored phase).
 ///
 /// What the row holds is that the envelope does not grow past the
-/// measured ceiling ([`FLAT_IMAGE_ULPS`]). It is a weak guard of the
-/// mint: the anchor moved 30 `u` of the semi-axis back along the major
-/// axis reads 42, 160 and 82 `u`, red at one pose of the three and
-/// under the unmoved reading at the other two.
+/// measured ceiling ([`FLAT_IMAGE_ULPS`]).
 #[test]
 fn a_flat_cones_section_images_and_certifies_at_its_own_resolution() {
     let band = geom_core::Band::new(1e-12, 1e-11).unwrap();

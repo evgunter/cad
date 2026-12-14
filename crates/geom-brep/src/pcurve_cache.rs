@@ -259,48 +259,6 @@ fn along_rates<T: Real>(f: &HeightAlong<T>) -> (T, T) {
     f.pair()
 }
 
-#[cfg(test)]
-impl Channel<f64> {
-    /// A conic's channel moved by `dc + da·cos θ + db·sin θ` in `curve`'s
-    /// own angle, held as it is: the `cos θ` and `sin θ` read off two of
-    /// the curve's heights along the world axes (each `c + p·cos θ +
-    /// q·sin θ`), the pair whose `(p, q)` are the least degenerate. For
-    /// a row that perturbs a cone section's slant.
-    #[allow(clippy::panic, reason = "a test helper refuses a misuse loudly")]
-    pub(crate) fn moved_along(&mut self, curve: &Curve3<f64>, (dc, da, db): (f64, f64, f64)) {
-        let Channel::Along(f) = *self else {
-            panic!("moved_along moves a conic's channel")
-        };
-        let Some(conic) = curve.conic() else {
-            panic!("moved_along reads a conic's heights")
-        };
-        let position = conic.position();
-        let o = Point3::origin();
-        let heights = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
-            .map(|e| position.height(o, e))
-            .map(|h| (h.shifted(-h.centre_constant()), h.pair()));
-        let det = |i: usize, j: usize| {
-            let ((_, (p1, q1)), (_, (p2, q2))) = (&heights[i], &heights[j]);
-            *p1 * *q2 - *p2 * *q1
-        };
-        let (i, j) = [(0, 1), (0, 2), (1, 2)]
-            .into_iter()
-            .fold((0, 1), |best, (i, j)| {
-                if det(i, j).abs() > det(best.0, best.1).abs() {
-                    (i, j)
-                } else {
-                    best
-                }
-            });
-        let d = det(i, j);
-        let ((hi, (pi, qi)), (hj, (pj, qj))) = (&heights[i], &heights[j]);
-        // cos θ = (q_j·H_i − q_i·H_j)/d, sin θ = (p_i·H_j − p_j·H_i)/d.
-        let cos = hi.scaled(*qj / d).sum(&hj.scaled(-*qi / d));
-        let sin = hj.scaled(*pi / d).sum(&hi.scaled(-*pj / d));
-        *self = Channel::Along(f.sum(&cos.scaled(da)).sum(&sin.scaled(db)).shifted(dc));
-    }
-}
-
 impl<T: Real> Channel<T> {
     /// An angle with no windings: a constant azimuth or polar angle.
     pub fn fixed_angle(phase: T) -> Self {
@@ -354,8 +312,12 @@ impl<T: Real> Channel<T> {
     /// [`Self::stated`] where the chart holds no conic's channel (every
     /// periodic chart, checked before its readers run).
     fn stated_coefficients(self) -> [T; 4] {
-        self.stated()
-            .unwrap_or_else(|| unreachable!("check_channels holds a conic's channel to a plane"))
+        self.stated().unwrap_or_else(|| {
+            unreachable!(
+                "check_channels holds a conic's channel to a plane, focal_section_identity a \
+                     tube angle to a free channel"
+            )
+        })
     }
 
     /// **The rates `(a, b, l)`** of `cos t`, `sin t` and `t`: no
@@ -399,22 +361,6 @@ impl<T: Real> Channel<T> {
             Channel::Free { c, a, b, l } => Channel::Free { c: c + s, a, b, l },
             Channel::Along(f) => Channel::Along(f.shifted(s)),
         }
-    }
-
-    /// A free channel's coefficients moved by `f`, for a row that
-    /// perturbs them; a conic's channel is moved by
-    /// [`Self::moved_along`] instead, held as it is.
-    #[cfg(test)]
-    #[allow(clippy::disallowed_methods)]
-    pub(crate) fn with_coefficients(&mut self, f: impl FnOnce(&mut [T; 4])) {
-        assert!(
-            !matches!(self, Channel::Along(_)),
-            "a conic's channel is moved held as it is (moved_along)"
-        );
-        let mut k = self.coefficients();
-        f(&mut k);
-        let [c, a, b, l] = k;
-        *self = Channel::Free { c, a, b, l };
     }
 
     /// The windings of an angle channel; `None` on a free one.
@@ -8860,9 +8806,13 @@ fn fidelity<T: Decide>(
 }
 
 /// **A focal-section image's structure**, decided in band, the one
-/// spelling of it for every door that reads one: its sense `±1` and its
-/// tube rate `±1` on a torus (`tube` its minor radius), each a residue
-/// metered at its channel's rate; `|β| < 1`, read by its sign alone.
+/// spelling of it for every door that reads one: its second channel's
+/// kind ([`PcurveCertifyError::ImageMismatch`] past it: a cone section's
+/// slant is its height held as the section is, [`Channel::Along`] of
+/// degree one, and a Villarceau circle's tube angle a
+/// [`Channel::Free`]); its sense `±1` and its tube rate `±1` on a torus
+/// (`tube` its minor radius), each a residue metered at its channel's
+/// rate; `|β| < 1`, read by its sign alone.
 /// Returns the azimuth's arm, metres per radian over the image's box,
 /// with the two unit signs it decided.
 pub(super) fn focal_section_identity<T: Decide>(
@@ -8886,6 +8836,21 @@ pub(super) fn focal_section_identity<T: Decide>(
         image: PcurveKind::FocalSection,
         why,
     };
+    match (tube, image.second) {
+        (None, Channel::Along(f)) if f.degree() == 1 => {}
+        (None, _) => {
+            return Err(mismatch(
+                "a cone section's slant is its height over cos α, held as the section is and of \
+                 degree one",
+            ));
+        }
+        (Some(_), Channel::Free { .. }) => {}
+        (Some(_), _) => {
+            return Err(mismatch(
+                "a Villarceau circle's tube angle is a free channel, `v0 + vl·t`",
+            ));
+        }
+    }
     let boxed = pcurve.chart_box(t0, t1);
     let v_sup = boxed.v_reach();
     let arm = azimuth_lever(surface, v_sup);
@@ -9038,9 +9003,6 @@ fn run_focal_section_checks<T: Decide>(
             });
         }
     };
-    let Some(carrier_form) = carrier_harmonic(carrier) else {
-        unreachable!("carrier_harmonic: an ellipse or circle has its harmonic form")
-    };
     focal_section_identity(pcurve, (t0, t1), surface, tube, band)?;
     let v_sup = pcurve.chart_box(t0, t1).v_reach();
 
@@ -9077,10 +9039,9 @@ fn run_focal_section_checks<T: Decide>(
     // The 3-D envelope cannot see a whole period of either channel, so
     // the row's placement is its own pair of terms (`placement_terms`).
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
-    let envelope =
-        focal_section_envelope(&image, (carrier, carrier_form), surface, v_sup, (t0, t1))
-            + placement.0
-            + placement.1;
+    let envelope = focal_section_envelope(&image, carrier, surface, v_sup, (t0, t1))
+        + placement.0
+        + placement.1;
     envelope_verdict(envelope, band, || {
         placement_check(placement, band, PcurveCheck::Envelope)
     })?;
@@ -9159,7 +9120,7 @@ fn run_focal_section_checks<T: Decide>(
 /// span's own miss (`focal-section-envelope-bounds-the-whole-ellipse-not-the-span`).
 fn focal_section_envelope<T: Real>(
     image: &FocalImage<T>,
-    (curve, carrier): (&Curve3<T>, Harmonic3<T>),
+    curve: &Curve3<T>,
     surface: &Surface<T>,
     v_sup: T,
     span: (T, T),
@@ -9185,31 +9146,39 @@ fn focal_section_envelope<T: Real>(
     let cv = axis.cross(u_ref);
     let d0 = u_ref * cu + cv * su;
     let d1 = (cv * cu - u_ref * su) * sense;
-    let bb = beta.powi(2);
-    let ecc = (beta + beta) / (one + bb);
-    let root = (one - bb) / (one + bb);
-    let (st, ct) = t0.sin_cos();
     let e_max = reach + t0.abs();
     let sense_drift = |lever: T| lever * (sense.abs() - one).abs() * (e_max + T::pi() + one);
-    // A cone section reads about its vertex; a Villarceau circle,
-    // `H = k + x·cos E + y·sin E + (a·cos t + b·sin t + l·t)`, about the
-    // torus centre, with the terms outside `H`.
-    let (k, x, y, a, b, l, outside) = match ideal {
+    match ideal {
+        // A cone section reads about its vertex.
         Surface::Cone {
             frame, half_angle, ..
         } => {
+            let Channel::Along(slant) = second else {
+                unreachable!(
+                    "focal_section_envelope: focal_section_identity refuses a cone's slant \
+                     that is not its height"
+                )
+            };
             let (sin_a, cos_a) = half_angle.sin_cos();
             let lever = |a_len: T| (sin_a * v_sup).max(a_len.abs());
-            return focal_cone_vertex_envelope(
-                (curve, second),
+            focal_cone_vertex_envelope(
+                (curve, slant),
                 (frame.origin(), axis, (sin_a, cos_a)),
                 (d0, d1, t0),
                 beta,
                 span,
                 |a_len| sense_drift(lever(a_len)),
-            ) + frame_defect(surface, v_sup);
+            ) + frame_defect(surface, v_sup)
         }
+        // A Villarceau circle,
+        // `H = k + x·cos E + y·sin E`, about the torus centre, against
+        // the carrier's harmonic form, with the terms outside `H`.
         Surface::Torus { frame, ring, .. } => {
+            let Some(carrier) = carrier_harmonic(curve) else {
+                unreachable!("carrier_harmonic: a circle has its harmonic form")
+            };
+            let (ecc, root, _) = kepler(beta);
+            let (st, ct) = t0.sin_cos();
             let big = ring.major_radius();
             let r = ring.minor_radius();
             let center = frame.origin();
@@ -9219,71 +9188,50 @@ fn focal_section_envelope<T: Real>(
             let tube_drift = (vl.abs() - one).abs();
             let meridional = r * (harmonic_sup_scalar(va, vb) + tube_drift * (e_max + one));
             let phase = harmonic_sup_scalar(r * cv_r + big * ecc, r * sv);
-            let zero = Vec3::new(T::zero(), T::zero(), T::zero());
-            (
-                center - d0 * (big * ecc),
-                d0 * big + axis * (r * sv),
-                d1 * (big * root) + axis * (r * vl * cv_r),
-                zero,
-                zero,
-                zero,
-                meridional + phase + sense_drift(big + r),
-            )
+            let k = center - d0 * (big * ecc);
+            let x = d0 * big + axis * (r * sv);
+            let y = d1 * (big * root) + axis * (r * vl * cv_r);
+            // cos E = cos t·cos t0 + sin t·sin t0, sin E = sin t·cos t0 − cos t·sin t0.
+            let h_a = x * ct - y * st;
+            let h_b = x * st + y * ct;
+            (k - carrier.c).norm()
+                + harmonic_sup(h_a - carrier.a, h_b - carrier.b)
+                + carrier.l.norm() * reach
+                + meridional
+                + phase
+                + sense_drift(big + r)
+                + frame_defect(surface, v_sup)
         }
         _ => unreachable!("focal_section_envelope: check 1 admits cone and torus charts only"),
-    };
-    // cos E = cos t·cos t0 + sin t·sin t0, sin E = sin t·cos t0 − cos t·sin t0.
-    let h_a = a + x * ct - y * st;
-    let h_b = b + x * st + y * ct;
-    (k - carrier.c).norm()
-        + harmonic_sup(h_a - carrier.a, h_b - carrier.b)
-        + (l - carrier.l).norm() * reach
-        + outside
-        + frame_defect(surface, v_sup)
-}
-
-/// **A first-degree trigonometric function's sup over a window** of
-/// half-width `w` about its middle `m`, from its value, first and second
-/// derivatives at `m`: exactly
-/// `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`, read at the
-/// window's `|s|`, or over the whole turn as its mean `D + D″` and its
-/// amplitude `√(D′² + D″²)`, whichever is the less. The numbers are
-/// taken as computed (`[simple.conditioned]`): the posing about `m` is
-/// what keeps their rounding at the window's scale.
-fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
-    let half = T::from_f64(0.5);
-    let reach = w.min(T::pi() * half).sin();
-    let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
-    let local = d[0].abs() + d[2].abs() * bend + d[1].abs() * reach;
-    let turn = (d[0] + d[2]).abs() + (d[1].powi(2) + d[2].powi(2)).sqrt();
-    local.min(turn)
-}
-
-/// A free or a conic's channel's value, first and second derivatives at
-/// `t`: a free channel's as its coefficients state them, a conic's
-/// through its polynomial ([`geom::ConicPoly::jet_at`]).
-fn channel_jet<T: Real>(ch: Channel<T>, t: T) -> [T; 3] {
-    match ch {
-        Channel::Along(f) => {
-            let j = f.jet_at(t);
-            [j[0].value, j[1].value, j[2].value]
-        }
-        ch => {
-            let [c, a, b, l] = ch.stated_coefficients();
-            let (s, k) = t.sin_cos();
-            [
-                c + a * k + b * s + l * t,
-                b * k - a * s + l,
-                T::zero() - a * k - b * s,
-            ]
-        }
     }
+}
+
+/// **The Kepler parameters of a focal image's `β`**: `e = 2β/(1 + β²)`,
+/// `q = √(1 − e²) = (1 − β)(1 + β)/(1 + β²)` and
+/// `1 − e = (1 − β)²/(1 + β²)`, each a product of factors with no
+/// cancellation, so each carries a few `u` of its own size however near
+/// `|β|` is to one (`(1 − β²)/(1 + β²)` would carry `u/(1 − β²)`).
+fn kepler<T: Real>(beta: T) -> (T, T, T) {
+    let one = T::one();
+    let den = one + beta.powi(2);
+    (
+        (beta + beta) / den,
+        (one - beta) * (one + beta) / den,
+        (one - beta).powi(2) / den,
+    )
+}
+
+/// **A first-degree trigonometric function's sup over a window**, the
+/// one-dimensional case of [`first_degree_sup_vec`].
+fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
+    let zero = T::zero();
+    first_degree_sup_vec(d.map(|x| Vec3::new(x, zero, zero)), w)
 }
 
 /// **The focal-section envelope on a cone, read about the vertex**
 /// ([`focal_section_envelope`]'s cone arm). With `E = t − t0`, `A` any
-/// length and `e`, `q` the image's own (from `β`), Kepler's identities
-/// put `A·(1 − e·cos E)·ρ̂(u(t))` at
+/// length and `e`, `q` the image's own (from `β`, [`kepler`]), Kepler's
+/// identities put `A·(1 − e·cos E)·ρ̂(u(t))` at
 /// `A·(1 − e)·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`, so, exactly,
 /// `Ŝ(P(t)) = H(t) + R(t)·ρ̂(u(t))` with
 ///
@@ -9293,11 +9241,10 @@ fn channel_jet<T: Real>(ch: Channel<T>, t: T) -> [T; 3] {
 /// `H − C` (`C` read from the point the carrier stores,
 /// [`geom::Position::height`]) is a first-degree vector function of
 /// `t` and `R` a scalar one, each bounded over the span about its
-/// middle ([`first_degree_sup_vec`], [`first_degree_sup`]): beside the
-/// vertex every term is at the arc's own scale, however far the
-/// section's centre lies. A free slant's `l·t` is not first-degree: the
-/// jets read `l·sin s` for its `l·s` over the window, and the
-/// difference is charged at `(|cos α| + |sin α|)·|l|·w`.
+/// middle ([`first_degree_sup_vec`], [`first_degree_sup`]); `cos E − 1`
+/// is read as `−2·sin²(E/2)`, so a short span's is not a difference of
+/// near-equal numbers. The slant `v` is the section's height over
+/// `cos α`, held as the section is (`HeightAlong`).
 ///
 /// The identity holds for every `A`, so the envelope is the less of
 /// two:
@@ -9313,9 +9260,32 @@ fn channel_jet<T: Real>(ch: Channel<T>, t: T) -> [T; 3] {
 ///   no section's: a slant moved at the vertex is then read in `R`
 ///   alone.
 ///
+/// **The reading's own rounding** (at a point scalar; an enclosure
+/// scalar carries it in its bounds). Every term of `H − C` and of `R`
+/// at the jet order `i` is a product of rounded factors, the longest
+/// `d1·(A·q·sin E)`: `d1` within `3 u` of its size (`u0`'s sine and
+/// cosine, the frame's cross product), `A` within `8 u` (the slant at
+/// the vertex, `sin α`, a product and the division by `1 − e`), `q`
+/// within `4 u` ([`kepler`]: `1 − β` exact near one, a product, `1 + β²`
+/// and the division), `sin E` within `1 u`, and three products: `19 u`.
+/// Summing the four terms and subtracting the carrier's height adds
+/// four roundings, so each component is within `24 u` of its exact
+/// value, relative to the sum of its terms' magnitudes at `m`. The jets of the
+/// slant and of the carrier's heights are first-degree polynomials
+/// posed about the point the section stores, so their own evaluation
+/// is within the same count of their terms at `m`, which near the arc
+/// are of their values' size; the slant's stored coefficients are the
+/// image's own numbers, not a rounding of it. `E = m − t0` is itself
+/// rounded, by `u·|E|`, which moves the `A`-terms by at most
+/// `u·|E|·|A|·(1 + |q|)` at every order. Each component's bound is
+/// read through the window as the jets are (`1`, `1 − cos w`,
+/// `sin w`), and the sup computation's own rounding is charged as
+/// `24 u` of the envelope. Every term is at the arc's own scale at `m`
+/// (the `A`-terms through `cos E − 1` and `sin E`), so the charge is a
+/// multiple of that scale.
 /// `drift` is the sense drift at the azimuth's lever `A`.
 fn focal_cone_vertex_envelope<T: Real>(
-    (curve, v): (&Curve3<T>, Channel<T>),
+    (curve, v): (&Curve3<T>, HeightAlong<T>),
     (apex, n, (sin_a, cos_a)): (Point3<T>, Vec3<T>, (T, T)),
     (d0, d1, t0): (Vec3<T>, Vec3<T>, T),
     beta: T,
@@ -9328,28 +9298,19 @@ fn focal_cone_vertex_envelope<T: Real>(
     let one = T::one();
     let two = T::from_f64(2.0);
     let half = T::from_f64(0.5);
-    let bb = beta.powi(2);
-    let ecc = (beta + beta) / (one + bb);
-    let root = (one - bb) / (one + bb);
-    // `1 − e = (1 − β)²/(1 + β²)`, with no cancellation near a parabola.
-    let short = (one - beta).powi(2) / (one + bb);
+    let (ecc, root, short) = kepler(beta);
     let v_v = v.at(t0);
     let vertex = sin_a * v_v;
     let m = (s0 + s1) * half;
     let w = (s1 - s0).abs() * half;
+    let reach = w.min(T::pi() * half).sin();
+    let bend = (w.min(T::pi()) * half).sin().powi(2) * two;
     let phi = m - t0;
     let (sp, cp) = phi.sin_cos();
     let bent = T::zero() - two * (phi * half).sin().powi(2);
     let cos_less_one = [bent, T::zero() - sp, T::zero() - cp];
     let sin_e = [sp, cp, T::zero() - sp];
-    // A free slant's `l·t` is no first-degree function: the jets read
-    // `l·sin s` for its `l·s`, and the difference, under `|l|·w`, is
-    // charged apart.
-    let slope = match v {
-        Channel::Free { l, .. } => l,
-        _ => T::zero(),
-    };
-    let vj = channel_jet(v, m);
+    let vj = v.jet_at(m);
     let position = conic.position();
     let height = |e: Vec3<T>| position.height(apex, e).jet_at(m);
     let (gx, gy, gz) = (
@@ -9357,27 +9318,50 @@ fn focal_cone_vertex_envelope<T: Real>(
         height(Vec3::unit_y()),
         height(Vec3::unit_z()),
     );
+    let g = |i: usize| Vec3::new(gx[i].value, gy[i].value, gz[i].value);
+    // `u` and `24 u` at a point scalar, none at an enclosure scalar.
+    let (u, unit) = match T::WITNESS {
+        geom_core::Witness::Inexact => (
+            T::from_f64(0.5 * f64::EPSILON),
+            T::from_f64(12.0 * f64::EPSILON),
+        ),
+        geom_core::Witness::Exact => (T::zero(), T::zero()),
+    };
+    let through = |e: [T; 3]| e[0] + e[2] * bend + e[1] * reach;
     let bound = |big_a: T| {
         let c = big_a * short;
+        let at_vertex = |i: usize| if i == 0 { c } else { T::zero() };
         let h = |i: usize| {
-            let at_vertex = if i == 0 { d0 * c } else { d0 * T::zero() };
-            n * (cos_a * vj[i])
-                + at_vertex
+            n * (cos_a * vj[i].value)
+                + d0 * at_vertex(i)
                 + d0 * (big_a * cos_less_one[i])
                 + d1 * (big_a * root * sin_e[i])
         };
-        let miss: [Vec3<T>; 3] =
-            core::array::from_fn(|i| h(i) - Vec3::new(gx[i].value, gy[i].value, gz[i].value));
-        let rem = |i: usize| {
-            let at_vertex = if i == 0 { c } else { T::zero() };
-            sin_a * vj[i] - at_vertex + big_a * ecc * cos_less_one[i]
+        let miss: [Vec3<T>; 3] = core::array::from_fn(|i| h(i) - g(i));
+        let rem = |i: usize| sin_a * vj[i].value - at_vertex(i) + big_a * ecc * cos_less_one[i];
+        let shift = phi.abs() * big_a.abs() * (one + root.abs());
+        let h_err = |i: usize| {
+            let size = n.norm() * (cos_a * vj[i].value).abs()
+                + d0.norm() * (at_vertex(i).abs() + (big_a * cos_less_one[i]).abs())
+                + d1.norm() * (big_a * root * sin_e[i]).abs()
+                + g(i).norm();
+            unit * size + u * shift
         };
-        first_degree_sup_vec(miss, w) + first_degree_sup([rem(0), rem(1), rem(2)], w) + drift(big_a)
+        let r_err = |i: usize| {
+            let size = (sin_a * vj[i].value).abs()
+                + at_vertex(i).abs()
+                + (big_a * ecc * cos_less_one[i]).abs();
+            unit * size + u * shift
+        };
+        first_degree_sup_vec(miss, w)
+            + first_degree_sup([rem(0), rem(1), rem(2)], w)
+            + through([h_err(0), h_err(1), h_err(2)])
+            + through([r_err(0), r_err(1), r_err(2)])
+            + drift(big_a)
     };
-    // The identity holds for any `A`, so each is a bound.
     let own = vertex / short;
     let mean = sin_a * (v_v + v.at(t0 + T::pi())) * half;
-    bound(own).min(bound(mean)) + (cos_a.abs() + sin_a.abs()) * slope.abs() * w
+    bound(own).min(bound(mean)) * (one + unit)
 }
 
 /// **A spiric image's copies of its carrier's three scalars**, decided
@@ -15457,6 +15441,8 @@ pub use projected::{
 pub use speed::{NoSpeedBound, harmonic_range};
 pub(crate) use stated::{EdgeSpan, StatedDoor};
 
+#[cfg(any(test, feature = "test-support"))]
+mod channel_moves;
 #[cfg(test)]
 mod envelope_lemma_fuzz;
 

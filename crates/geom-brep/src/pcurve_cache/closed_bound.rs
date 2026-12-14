@@ -481,7 +481,7 @@ fn focal_residual<T: Decide>(
             };
             let (w, w_t) = unit_winding("pcurve_closed_focal_tube_rate", rate, kind, band)?;
             let reach = t_m.abs() + h;
-            let [v0, va, vb, vl] = image.second.coefficients();
+            let [v0, va, vb, vl] = image.second.stated_coefficients();
             slack = slack + minor_radius.abs() * (va.abs() + vb.abs() + (vl - w_t).abs() * reach);
             let (cos_v, sin_v) = Trig::angle(v0, w, t_m).ok_or_else(winding_past)?;
             let tube = Trig::constant(major_radius).plus(&cos_v.scaled(minor_radius));
