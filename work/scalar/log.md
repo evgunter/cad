@@ -1596,6 +1596,28 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Filed on GREEN, 07:55Z:** `main-red-a-prism-moved-off-the-line-builds-no-vertex-at-meet-at-1e-6` (P3). On main `3db76965f` at ε 1e-6 the union holds no vertex at `MEET` (`three_solids_on_one_line.rs:502`, member order `[3, 1, 2, 0]`); it passes at 1e-9 and 1e-12. It is cross-referenced to HELDRECORDS' P2 fold row.
 - **The lane is archived.** Usage for the measurement, the fix, the review fixes and the 1e-6 capture, on Opus 5.5: 184,178 output tokens, $29.41. The review, on Fable 5.2: 69,284 output tokens, $9.81.
 
+### 2026-12-14 08:19Z — 9241 and 9249: the end meeting carries two facts; the stacking is withdrawn
+
+- **What 9241 built.** Its fix pass built item 1 before the 07:12Z stacking note took effect. It made `Meeting::End(T, Option<T>)` carry the arc each arm bounds (the run times the piece's speed, the reach to the end times speed, and so on). `reach_of` gives a joined end its run's cover ball.
+- **Ruling (sequencing, mine).**
+  - 9241 keeps its arc as the reach, and does not stack on 9249, which is still unreviewed.
+  - When 9249 lands, 9241 merges main and `Meeting::End` carries both facts, set at one site in each arm from the same run:
+    - 9249's run, the parameter window its refusals read;
+    - 9241's arc, the reach.
+  - Rejected alternative: holding 9241's delta re-read until 9249 merges. That would keep a built, mutant-pinned fix pass idle for an hour or more, and the resolution is a merge commit I can read.
+- **The outward side, from 9249's author:** three `End` arms can stand past the end. 9241's arcs must also cover the band's reach past the end: Kε ÷ speed, or the stated chord bound. Each arm is checked, a row with the crossing just past the end is added at sines 1e-3, 1e-4 and 1e-5, and an arm with no outward bound refuses typed.
+
+### 2026-12-14 08:31Z — 9249's review ruled; two rows filed
+
+- **9249 (`a-past-the-end-window-is-a-point-that-misses-the-root-inside-the-span`): review APPROVE-WITH-FIXES on `e84f3d66954`** (single FULL). The walk's change holds on everything the reviewer could build: no window missed a root, and no root was lost, at f64, `Interval` and the dual. The fix list went to the lane at 08:30Z. I read the delta myself, with no second review.
+- **MAJOR 1, demonstrated: no window the walk makes is read as an end's any more.**
+  - A run's far end is always inside the span, and `window_at_an_end` asks for it outside. So a recorded stop near a shallow crossing now refuses at ε 1e-9, where the base read it right.
+  - At 1e-12 and 2e-13 the base's readings included silent losses (the root up to 1,500 bands inside), and the PR closes those.
+  - **Ruled: the typed refusal stays.** The composite arm of `window_at_an_end` is dead and is deleted. The lost reading is `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` (P1, parked on 9241's row). Its route is DL5.2's: the run is monotone, so at a recorded end its one root is the end's meeting, read with the run as its allowance.
+- **MINOR 3: a fifth reader.** `carrier_distance::departure` reads the same run as the end's that `window_at_an_end` does not. So three readers hold three rules for "at an end": `three-readers-hold-three-rules-for-a-window-at-an-end` (P2). The one rule's home is 9241's end, which carries its run and arc.
+- **Class, from a style finding (`sure`): a row pair across crates copies its fixture.** `thin_ring`, `steps`, `ROOT` and `LEN` are in both geom-brep's `end_window_rows.rs` and topo's `classify.rs`, and topo's copy of the `ROOT` pin is checked by nothing in topo. The fix pass gives this pair one home. Look for other cross-crate pairs when reviewing a unit that adds one.
+- **Argued down:** the `option_env!` mutant switch nothing runs follows five such mutants on main.
+- **For 9241:** the reviewer measured the run at ≥ 9 bands even at sine 1, so a reach read off it refuses every end meeting. 9241's arc stays the reach (08:19Z).
 ### 2026-12-14 09:09Z — 9203 state-synced; `stored-solved-values-...` closes
 
 - **9203 (`scalar/one-foot-on-a-carrier`): the three feet on a carrier are one foot and one admission.** With 9200's door half (merged 08:27Z), this closes `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`.
