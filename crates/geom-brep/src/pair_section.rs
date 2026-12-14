@@ -3311,6 +3311,14 @@ pub enum CarryRefusal {
     },
     /// The march refused.
     March(SsiError),
+    /// A spline × implicit section's `Side` region, its section running
+    /// along a side of the wall's rectangle within the band, whose row
+    /// was not certified as the arc along it
+    /// ([`crate::ImplicitSection::region_rows`]): limb 3 holds no piece
+    /// of the row where a stretch of it stands within ε of the partner
+    /// on the side the wall rises away from, since the wall meets the
+    /// partner nowhere along that stretch. Nothing is marched there.
+    SideRow(SsiError),
     /// A branch's winding was not read.
     Winds(WindsRefusal),
     /// A fitted loop's limb-2 bound stands past the pad its points are
@@ -3354,6 +3362,12 @@ impl CarryRefusal {
         let defect: &dyn Display = &geom_core::KERNEL_DEFECT_ENDING;
         match self {
             Self::March(e) => write!(f, "{}", crate::recourse::read_at(e, at)),
+            Self::SideRow(e) => write!(
+                f,
+                "the section runs along a side of a spline wall within the band, and that \
+                 side's row was not certified as its arc: {}",
+                crate::recourse::read_at(e, at)
+            ),
             Self::Unminted(why) => write!(f, "{}. {}", why.sentence(), why.recourse()),
             Self::NoLane { scalar } => write!(
                 f,

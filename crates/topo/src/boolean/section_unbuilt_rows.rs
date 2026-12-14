@@ -36,6 +36,9 @@ fn carried(kind: CarryRefusalKind) -> Vec<(String, SectionUnbuilt)> {
         CarryRefusalKind::March => one(CarryRefusal::March(geom_brep::SsiError::InvalidMarchTol {
             value: -1.0,
         })),
+        CarryRefusalKind::SideRow => one(CarryRefusal::SideRow(
+            geom_brep::SsiError::InvalidMarchTol { value: -1.0 },
+        )),
         CarryRefusalKind::Winds => each("Winds", WindsRefusal::VARIANTS, CarryRefusal::Winds),
         CarryRefusalKind::PadShort => vec![
             (

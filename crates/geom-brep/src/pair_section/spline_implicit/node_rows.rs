@@ -456,11 +456,7 @@ fn a_touch_beside_an_arc_is_listed_with_it() {
 
 /// The cross saddle's reading, its decided points and its outcome, read
 /// as the classification reads them.
-fn crossing() -> (
-    SplineImplicitPose<f64>,
-    Vec<sweep::Critical>,
-    (crate::ssi::SsiOutcome, super::Sides),
-) {
+fn crossing() -> (SplineImplicitPose<f64>, Vec<sweep::Critical>, super::Whole) {
     let (p, w) = (level(0.0), cross());
     let pose = SplineImplicitPose::of(&p, &w).unwrap();
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band()).unwrap();
@@ -473,8 +469,7 @@ fn crossing() -> (
     ) else {
         panic!("the cross saddle is swept loop-free");
     };
-    let sides = super::sides(&reading).unwrap();
-    let out = (super::read_crossing(reading, &decided).unwrap(), sides);
+    let out = super::Whole::read(reading, |r| super::read_crossing(r, &decided)).unwrap();
     (pose, decided, out)
 }
 
@@ -482,7 +477,7 @@ fn crossing() -> (
 fn listing(
     pose: SplineImplicitPose<f64>,
     decided: &[sweep::Critical],
-    out: (crate::ssi::SsiOutcome, super::Sides),
+    out: super::Whole,
 ) -> Result<PairSection<f64>, SectionError> {
     let pivot = pose.pivot();
     let form = crate::ssi::residual::ImplicitForm::of(&pivot.plane)
@@ -536,11 +531,11 @@ fn a_node_whose_rays_are_not_each_claimed_once_refuses() {
         let (pose, decided, mut out) = crossing();
         match edit {
             "doubled" => {
-                let again = out.0.branches[0].clone();
-                out.0.branches.push(again);
+                let again = out.out.branches[0].clone();
+                out.out.branches.push(again);
             }
             _ => {
-                out.0.branches.pop();
+                out.out.branches.pop();
             }
         }
         let got = listing(pose, &decided, out);

@@ -57,11 +57,9 @@ pub(super) fn whole(
     let reading = ImplicitSection::of(&partner, pose.net(), pose.domain(), band)
         .map_err(super::super::whole_reading_refused)?;
     let form = reading.form().clone();
-    let sides = super::sides(&reading)?;
-    let out = (
-        reading.all().map_err(super::super::whole_reading_refused)?,
-        sides,
-    );
+    let out = super::Whole::read(reading, |r| {
+        r.all().map_err(super::super::whole_reading_refused)
+    })?;
     listed(
         pose.clone(),
         Bracketed {
@@ -118,11 +116,9 @@ pub(super) fn section(
         pose.ball().certified_diameter(),
     ) {
         Sweep::Declined(_) => {
-            let sides = super::sides(&reading)?;
-            let out = (
-                reading.all().map_err(super::super::whole_reading_refused)?,
-                sides,
-            );
+            let out = super::Whole::read(reading, |r| {
+                r.all().map_err(super::super::whole_reading_refused)
+            })?;
             listed(
                 pose,
                 Bracketed {

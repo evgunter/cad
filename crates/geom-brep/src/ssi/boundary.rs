@@ -131,6 +131,12 @@ pub enum BoundaryChart {
     Second,
 }
 
+/// **The wall's chart on the plane × NURBS lane**: the lane's system is
+/// the partner's form over the wall's chart ([`super::system::ImplicitChartR2`]),
+/// the partner first and the wall second, so every point on the wall's
+/// knot rectangle the lane names is on the second operand's.
+pub(crate) const WALL_CHART: BoundaryChart = BoundaryChart::Second;
+
 /// Where a branch meets a NURBS operand's knot rectangle: the operand,
 /// a side and the parameter along it (`v` on a `u` side, `u` on a `v`
 /// side).
@@ -874,7 +880,7 @@ impl<P: Partner> Pass<'_, P> {
             })?;
         Ok(Crossing {
             at: BoundaryPoint {
-                chart: BoundaryChart::Second,
+                chart: WALL_CHART,
                 side,
                 t,
             },
