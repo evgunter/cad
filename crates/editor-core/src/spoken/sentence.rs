@@ -66,10 +66,10 @@ pub struct SaidName<'a>(pub(super) &'a StableName, pub(super) Speaker<'a>);
 
 /// **A node as a sentence says it** ([`Speaker::node`],
 /// [`Speaker::node_as`], [`Speaker::mention`]), for [`Sentence::node`]:
-/// `this <noun>` for the sentence's subject, words — `<noun> <tag>` —
-/// for a node no document the speaker had held, and otherwise a
-/// [`Mention`]. An absent node is never a mention, since it has nothing
-/// to link to. A mention's node was held by the document that said it,
+/// `this <noun>` for the sentence's subject, a [`ByTag`] run —
+/// `<noun> <tag>` — for a node no document the speaker had held, and
+/// otherwise a [`Mention`]. An absent node is never a mention, since it
+/// has nothing to link to. A mention's node was held by the document that said it,
 /// or by the hold a speaker fell back to ([`Speaker::or_held`]), so a
 /// reader that links one still checks that the document on screen is
 /// the mention's and holds the node. It has no `Display`: only a whole
@@ -179,13 +179,74 @@ pub(crate) fn spell(mention: &Mention, out: &mut dyn fmt::Write) -> fmt::Result 
     }
 }
 
-/// One run of a [`Sentence`]: words, or a mention.
+/// One run of a [`Sentence`]: words, a mention, or a thing it can say
+/// only by its tag.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Run {
     /// Words, as written.
     Words(String),
     /// A node or variable it names.
     Mention(Mention),
+    /// A thing it names that has no name to say and nothing to link to.
+    ByTag(ByTag),
+}
+
+/// **A thing a sentence can say only by its tag**: a node the speaker's
+/// document did not hold (`<noun> <tag>`), a space with no name and no
+/// node defining it (`the space <id>`), a read (`read <tag>`), or a
+/// variable's id as an aside (` (<id>)`). Its text is that spelling; a
+/// reader that keeps tags out of plain view says it in words of its own
+/// and keeps the tag for a hover — which is why it is a run, not words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ByTag {
+    /// A node the speaker's document did not hold, and the noun the
+    /// sentence calls it by.
+    Absent(&'static str, RecipeNodeId),
+    /// A space with no name and no defining node.
+    Space(crate::var::VarId),
+    /// A variable read, said by its tag where no document says what
+    /// defines it ([`super::Speaker::read`]).
+    Read(crate::var::VarId),
+    /// The read a name's carry came through (`through read <tag> at
+    /// …`): the name's own, which no document is asked to say.
+    Carry(crate::var::VarId),
+    /// A variable the speaker's document names nothing, called by the
+    /// noun the sentence gives it (`variable <id>`, `index <id>`).
+    Var(&'static str, crate::var::VarId),
+    /// A profile step the speaker's document does not place, by its tag
+    /// (`the profile step <tag>`).
+    Step(crate::node::StepId),
+    /// A loft section the speaker's document does not place, by its tag
+    /// (`the loft section <tag>`).
+    Section(crate::node::SectionId),
+    /// A variable's id as an aside, ` (<id>)`, where the sentence has
+    /// already said which variable by another word (the name it
+    /// holds): a reader that keeps ids out of plain view says nothing
+    /// for it, and keeps the id for a hover.
+    Aside(crate::var::VarId),
+}
+
+impl ByTag {
+    /// Its text: `<noun> <tag>`, `the space <id>` or `read <tag>`.
+    fn spell(&self, f: &mut dyn fmt::Write) -> fmt::Result {
+        match *self {
+            Self::Absent(noun, id) => write!(f, "{noun} {id}"),
+            Self::Space(id) => write!(f, "the space {id}"),
+            Self::Read(var) | Self::Carry(var) => write!(f, "{}", super::ReadTag(var)),
+            Self::Aside(var) => write!(f, " ({var})"),
+            Self::Step(step) => write!(f, "the profile step {step}"),
+            Self::Section(section) => write!(f, "the loft section {section}"),
+            Self::Var(noun, var) => write!(f, "{noun} {var}"),
+        }
+    }
+}
+
+/// Its text, by its tag: what a reader that says it in words of its
+/// own shows on hover.
+impl fmt::Display for ByTag {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.spell(f)
+    }
 }
 
 /// **A sentence as a value**: words, written through [`fmt::Write`],
@@ -220,7 +281,7 @@ impl Sentence {
     pub fn mentions(&self) -> impl Iterator<Item = &Mention> {
         self.0.iter().filter_map(|piece| match piece {
             Run::Mention(mention) => Some(mention),
-            Run::Words(_) => None,
+            Run::Words(_) | Run::ByTag(_) => None,
         })
     }
 
@@ -238,12 +299,20 @@ impl Sentence {
     pub fn node(&mut self, said: SaidNode) -> fmt::Result {
         match said.0 {
             SaidNodeIs::This(noun) => write!(self, "this {noun}"),
-            SaidNodeIs::Absent(noun, id) => write!(self, "{noun} {id}"),
+            SaidNodeIs::Absent(noun, id) => {
+                self.0.push(Run::ByTag(ByTag::Absent(noun, id)));
+                Ok(())
+            }
             SaidNodeIs::Mention(mention) => {
                 self.0.push(Run::Mention(mention));
                 Ok(())
             }
         }
+    }
+
+    /// Writes `tagged`, a thing said only by its tag.
+    pub(crate) fn by_tag(&mut self, tagged: ByTag) {
+        self.0.push(Run::ByTag(tagged));
     }
 
     /// Writes the variable `said`.
@@ -328,9 +397,9 @@ impl Sentence {
                         lines.push(line);
                     }
                 }
-                mention @ Run::Mention(_) => {
+                run @ (Run::Mention(_) | Run::ByTag(_)) => {
                     if let Some(line) = lines.last_mut() {
-                        line.0.push(mention.clone());
+                        line.0.push(run.clone());
                     }
                 }
             }
@@ -346,7 +415,7 @@ impl Sentence {
         for piece in other.0 {
             match piece {
                 Run::Words(words) => self.push_words(&words),
-                mention @ Run::Mention(_) => self.0.push(mention),
+                run @ (Run::Mention(_) | Run::ByTag(_)) => self.0.push(run),
             }
         }
     }
@@ -380,6 +449,13 @@ impl fmt::Write for Sentence {
 impl From<Mention> for Sentence {
     fn from(mention: Mention) -> Self {
         Self(vec![Run::Mention(mention)])
+    }
+}
+
+/// A thing said only by its tag, alone.
+impl From<ByTag> for Sentence {
+    fn from(tagged: ByTag) -> Self {
+        Self(vec![Run::ByTag(tagged)])
     }
 }
 
@@ -417,6 +493,7 @@ impl Sentence {
             match run {
                 Run::Words(words) => f.write_str(words)?,
                 Run::Mention(mention) => spell(mention, f)?,
+                Run::ByTag(tagged) => tagged.spell(f)?,
             }
         }
         Ok(())
@@ -451,7 +528,7 @@ impl Lines {
         debug_assert!(
             lines.iter().flat_map(Sentence::runs).all(|run| match run {
                 Run::Words(words) => !words.contains('\n'),
-                Run::Mention(_) => true,
+                Run::Mention(_) | Run::ByTag(_) => true,
             }),
             "a line of a report holds a line break: {lines:?}"
         );
@@ -600,7 +677,8 @@ impl crate::expr::Unparsed for Readers<'_, '_> {
 
 /// **What [`say!`](crate::say) writes into a sentence**: words (`&str`,
 /// `String`, `format_args!`) or a mention ([`SaidNode`], [`SaidVar`],
-/// [`SaidName`]), a [`Sentence`], or a value [`Said`].
+/// [`SaidName`]), a run said by its tag ([`ByTag`]), a [`Sentence`], or a
+/// value [`Said`].
 pub trait Put {
     /// Writes itself into `out`.
     fn put(self, out: &mut Sentence);
@@ -633,6 +711,12 @@ impl Put for SaidNode {
 impl Put for SaidVar {
     fn put(self, out: &mut Sentence) {
         let _ = out.var(self);
+    }
+}
+
+impl Put for ByTag {
+    fn put(self, out: &mut Sentence) {
+        out.by_tag(self);
     }
 }
 

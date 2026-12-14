@@ -306,6 +306,8 @@ impl<T> SsiTube<T> {
     }
 }
 
+impl<T: Real> geom_core::solved::net_certificate_roster::Listed for SsiCertificate<T> {}
+
 /// The three-limb certificate of a rung-3 fitted carrier. Every field
 /// is a bound the corresponding limb proved, in the unit its own doc
 /// names: metres, except the chart tube's pads ([`SsiTube::Chart`]).

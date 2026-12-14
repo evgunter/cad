@@ -1446,3 +1446,11 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Class: refusal text that is true of no cause.** The residual `Corrupt { UNSTRETCHED }` now fires only for a `Fitted` description or a collapsing knot scale, and its text describes neither. Each gets a true text and kind.
 - **The new P2 rounding row** is cross-linked with `a-lifted-rows-shift-rounding-is-charged-by-no-reader`, not merged. It also takes the reviewer's adjacent, older observation: frame axes squared with the length discarded.
 - No re-review follows, since nothing is MAJOR. 9225 merges on its fix pass's CI, my read and the state-sync.
+### 2026-12-14 05:37Z — 9209 merges; Ev approves DL5.3's "nothing maps an admitted value" (9223); the arm unit is dispatched
+
+- **9209 (`the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t`): closed.** A fitted net enters the scalar only through `admit_net`, whose check is a sealed certificate and whose lift is a token. The pcurve mint fits and admits in one call. My read of fix pass 2 and of the last comment-only commit: accepted.
+  - The hosted reds on `d726eba589a` are main's: the slow-set census row `pcurves::lift_agreement_rows::no_file_outside_the_mint_pins_a_chart_branch`, and the three sweep rows at 1e-12. Each has its GREEN row.
+- **Class (from 9209's review): a token census keyed on `file:fn` or `file:Type` reads a same-named item in a nested module as the listed one.** It is recorded in the gate's header and on ciw's P3 `token-censuses-in-scripts-gates-are-blind-to-a-use-as-rename`.
+- **`[ev]` 9223: approved, merged.** Ev asked whether mapping is unsound, and was told it is, by more than rounding. Ev also wants no fake zero tangents at a dual. That is the end state of `from-computed-claims-a-zero-tangent-at-a-dual` (P1), which takes the remaining duty: once the last of the 85 owed `from_computed` calls goes, the dual's `from_computed` comes off by type.
+- **Dispatched `an-admitted-fit-is-a-pcurve-arm-of-its-own`** (P1, H), stacked on 9209's head. It is coupled with 9225's fix pass, which moves "nothing maps a net row" onto the row type; each lane is told of the other.
+  - **Tier: DUAL**, letter **H**, so a concurrent pair and a draw at the first review. It changes what `Pcurve` means across geom-brep, topo and mesh, and is hard to change later.
