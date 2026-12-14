@@ -287,7 +287,8 @@ fn cross<T: Real>(a: [T; 3], b: [T; 3]) -> [T; 3] {
 /// by this module's builders ([`speed_pieces`], [`accel_pieces`],
 /// [`cell_quotients`], [`cell_second_quotients`],
 /// [`polynomial_area_pieces`], [`stretch_pieces`],
-/// [`cell_measure_quotients`]), which hold both preconditions.
+/// [`cell_measure_quotients`], [`CellJet::cut`]), which hold both
+/// preconditions.
 #[derive(Clone, Debug)]
 pub struct QuotientPiece<T, const D: usize> {
     numer: Vec<[T; D]>,
@@ -1751,6 +1752,135 @@ impl CellFirstQuotients<Interval> {
             want_v.then(|| restricted_over(&self.v, cuts, &denom)),
         )
     }
+}
+
+/// **A cell block's jet, formed once** (module docs, "The second
+/// order"): the point `S − c = A/W` in the block's frame `c`, the first
+/// partials `N_u/W²` and `N_v/W²`, and the second `M_uu`, `M_uv`, `M_vv`
+/// over `W³`, each raised to its weight power's bidegree. At the interval
+/// scalar [`CellJet::cut`] reads all six on any closed sub-rectangle of
+/// the block, a side of no width among them.
+#[derive(Clone, Debug)]
+pub struct CellJet<T> {
+    point: Raised<T, 3>,
+    first: [Raised<T, 3>; 2],
+    second: [Raised<T, 3>; 3],
+}
+
+/// The jet of `block` along `axes`, formed once over the block. `None`
+/// as [`cell_second_quotients`].
+///
+/// **Equal weights are a polynomial.** Where every weight of the block
+/// states one `f64` ([`Real::stated_point`]) and all are the same, `W`
+/// is that constant, read as one once the weights are taken over their
+/// greatest (module docs): each quantity is its own polynomial over a
+/// weight power of exactly one at its own degree, `A`, `A_u`, `A_uu` and
+/// the rest, the quotient rule's weight terms identically zero. No term
+/// is dropped, so the statement is the rational one, read at degree `p`
+/// where the rational one reads `3p`.
+pub fn cell_jet<T: Real>(
+    axes: (CellAxis<'_, T>, CellAxis<'_, T>),
+    block: CellBlock<'_, T>,
+) -> Option<CellJet<T>> {
+    let weights = match block {
+        CellBlock::Points(b) => b.weights,
+        CellBlock::Homogeneous { w, .. } => w,
+    };
+    let first = weights.first()?.stated_point();
+    let equal = first.is_some() && weights.iter().all(|w| w.stated_point() == first);
+    let whole = cell_whole(axes, block, Second::All)?;
+    if equal {
+        let over_one = |g: &Grid<T, 3>| Raised {
+            numer: g.clone(),
+            denom: g.map(|_| [T::one()]),
+        };
+        // A degree-1 axis's second partial is identically zero.
+        let zero = || {
+            Grid::new(1, vec![Vector([T::zero(); 3])]).map(|g| Raised {
+                denom: g.map(|_| [T::one()]),
+                numer: g,
+            })
+        };
+        let second = whole.second.as_ref()?;
+        let read = |g: &Option<(Grid<T, 3>, Grid<T, 1>)>| match g {
+            Some((a, _)) => Some(over_one(a)),
+            None => zero(),
+        };
+        return Some(CellJet {
+            point: over_one(&whole.a),
+            first: [over_one(&whole.au), over_one(&whole.av)],
+            second: [read(&second.uu)?, read(&second.uv)?, read(&second.vv)?],
+        });
+    }
+    let first = whole.first_raised(false)?;
+    let second = whole.second_raised()?;
+    Some(CellJet {
+        point: Raised::of(&whole.a, whole.w.clone())?,
+        first: [first.u, first.v],
+        second: [second.uu, second.uv, second.vv],
+    })
+}
+
+/// [`CellJet::cut`]'s reading: each quantity over the cut as one piece,
+/// the point's in the block's frame.
+#[derive(Clone, Debug)]
+pub struct JetPieces {
+    /// `S − c = A/W`.
+    pub point: QuotientPiece<Interval, 3>,
+    /// `S_u` and `S_v`, over `W²`.
+    pub first: [QuotientPiece<Interval, 3>; 2],
+    /// `S_uu`, `S_uv` and `S_vv`, over `W³`.
+    pub second: [QuotientPiece<Interval, 3>; 3],
+}
+
+impl CellJet<Interval> {
+    /// **Every quantity over the part of the block `cuts` keeps**, an
+    /// axis given `None` kept whole and an axis cut to `[a, a]` read at
+    /// `a`: every line of every numerator and weight power restricted to
+    /// the cut ([`CellFirstQuotients::restrict`]'s restriction, which a
+    /// cut of no width reads as the blossom at its one point), each
+    /// quantity read on the cut as one piece, a convex combination of its
+    /// coefficient ratios ([`QuotientPiece::ratio_vectors`]). `None` where
+    /// a piece does not form; a refused restriction refuses its ratios.
+    #[must_use]
+    pub fn cut(&self, cuts: (Option<AxisCut>, Option<AxisCut>)) -> Option<JetPieces> {
+        let [point] = cut_pieces_over([&self.point], cuts)?;
+        let first = cut_pieces_over([&self.first[0], &self.first[1]], cuts)?;
+        let [uu, uv, vv] = &self.second;
+        let second = cut_pieces_over([uu, uv, vv], cuts)?;
+        Some(JetPieces {
+            point,
+            first,
+            second,
+        })
+    }
+}
+
+/// Each quotient over `cuts` as one piece, over its own weight power
+/// ([`CellJet::cut`]). The powers of one bidegree among them are one
+/// power (`W²` or `W³`, or one at equal weights), restricted once.
+fn cut_pieces_over<const N: usize>(
+    numers: [&Raised<Interval, 3>; N],
+    cuts: (Option<AxisCut>, Option<AxisCut>),
+) -> Option<[QuotientPiece<Interval, 3>; N]> {
+    let first = numers.first()?.denom.degree();
+    let shared = numers.first()?.denom.restricted(cuts);
+    let pieces = numers.map(|q| {
+        let denom = if q.denom.degree() == first {
+            shared.clone()
+        } else {
+            q.denom.restricted(cuts)
+        };
+        QuotientPiece::new(
+            q.numer.restricted(cuts).arrays(),
+            denom.c.iter().map(|w| w.0[0]).collect(),
+        )
+    });
+    pieces
+        .into_iter()
+        .collect::<Option<Vec<_>>>()?
+        .try_into()
+        .ok()
 }
 
 /// `q`'s numerator restricted to `cuts`, over `denom`: `W²` restricted

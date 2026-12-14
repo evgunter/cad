@@ -90,8 +90,9 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::{cross, div_down, dot, max_bound, min_bound, norm_sq, norm_sup};
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
-    AxisCut, CellAxis, CellBlock, CellFirstQuotients, IntervalPieces, KnotVector, Knots,
-    ParamRange, RingRefinement, Span, TensorNet, basis::basis_funs_in, cell_first_quotients,
+    AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellJet, IntervalPieces, KnotVector, Knots,
+    ParamRange, QuotientPiece, RingRefinement, Span, TensorNet, basis::basis_funs_in,
+    cell_first_quotients, cell_jet,
 };
 use geom_core::{CertifiedBounds, CertifiedEnclosure, Interval, Point3, SupSpeed, Vec3};
 
@@ -1290,7 +1291,9 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     /// Each span cell's whole net, row-major by `(su, sv)` over the cell
     /// knots' span indices, built on its first read: a function of the
     /// cell alone, which every rectangle touching the cell reads whole.
-    nets: CellNets,
+    nets: CellNets<CellNet>,
+    /// Each span cell's jet ([`Self::jet`]), likewise.
+    jets: CellNets<CellJetNet>,
     /// The surface's knot values lifted to certification arithmetic,
     /// for [`Self::rect_box`]'s midpoint, on the first read.
     knots: OnceCell<(Knots<Interval>, Knots<Interval>)>,
@@ -1299,14 +1302,14 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     point_knots: OnceCell<Option<(Vec<f64>, Vec<f64>)>>,
 }
 
-/// [`NurbsBoxes`]'s whole-cell nets, `v`-span count wide.
+/// [`NurbsBoxes`]'s whole-cell readings, `v`-span count wide.
 #[derive(Debug)]
-struct CellNets {
+struct CellNets<X> {
     nv: usize,
-    cells: Vec<OnceCell<Option<CellNet>>>,
+    cells: Vec<OnceCell<Option<X>>>,
 }
 
-impl CellNets {
+impl<X> CellNets<X> {
     fn over((ku, kv): (&KnotVector, &KnotVector)) -> Self {
         let (nu, nv) = (ku.knots().len(), kv.knots().len());
         Self {
@@ -1316,21 +1319,13 @@ impl CellNets {
     }
 
     /// Cell `(su, sv)`'s net, built by `build` on the first read.
-    fn get(
-        &self,
-        (su, sv): (usize, usize),
-        build: impl FnOnce() -> Option<CellNet>,
-    ) -> Option<&CellNet> {
+    fn get(&self, (su, sv): (usize, usize), build: impl FnOnce() -> Option<X>) -> Option<&X> {
         if sv >= self.nv {
             return None;
         }
         self.cells
             .get(su * self.nv + sv)?
-            .get_or_init(|| {
-                #[cfg(test)]
-                tests::WHOLE_NETS.with(|n| n.set(n.get() + 1));
-                build()
-            })
+            .get_or_init(build)
             .as_ref()
     }
 
@@ -1344,10 +1339,12 @@ impl CellNets {
 impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// Wrap a surface, reading its own cells.
     pub(crate) fn new(surface: &'a NurbsSurface<T>) -> Self {
+        let knots = (surface.knots_u_f64_interim(), surface.knots_v_f64_interim());
         Self {
             surface,
             grid: None,
-            nets: CellNets::over((surface.knots_u_f64_interim(), surface.knots_v_f64_interim())),
+            nets: CellNets::over(knots),
+            jets: CellNets::over(knots),
             knots: OnceCell::new(),
             point_knots: OnceCell::new(),
         }
@@ -1360,6 +1357,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             surface,
             grid: Some(grid),
             nets: CellNets::over((&grid.ku, &grid.kv)),
+            jets: CellNets::over((&grid.ku, &grid.kv)),
             knots: OnceCell::new(),
             point_knots: OnceCell::new(),
         }
@@ -1382,14 +1380,28 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     fn cell(&self, su: usize, sv: usize) -> Option<(&CellNet, (Span<'a>, Span<'a>))> {
         let (ku, kv) = self.cell_knots();
         let spans = (ku.span(su)?, kv.span(sv)?);
-        let net = self.nets.get((su, sv), || match self.grid {
-            Some(g) => CellNet::of_spans(spans, kv.control_count(), |k| {
-                let (p, w, h) = g.entry(k)?;
-                Some((p, w, Some(h)))
-            }),
-            None => CellNet::of_cell(self.surface.window(su, sv)?),
+        let net = self.nets.get((su, sv), || {
+            #[cfg(test)]
+            tests::WHOLE_NETS.with(|n| n.set(n.get() + 1));
+            Some(CellNet::of_block(&self.block(su, sv)?))
         })?;
         Some((net, spans))
+    }
+
+    /// The control block of the cell at spans `(su, sv)`: the grid's
+    /// entries, or the surface's own window's.
+    fn block(&self, su: usize, sv: usize) -> Option<Block<'a>> {
+        match self.grid {
+            Some(g) => Block::of_spans(
+                (g.ku.span(su)?, g.kv.span(sv)?),
+                g.kv.control_count(),
+                |k| {
+                    let (p, w, h) = g.entry(k)?;
+                    Some((p, w, Some(h)))
+                },
+            ),
+            None => Block::of_cell(self.surface.window(su, sv)?),
+        }
     }
 
     /// The surface boxed.
@@ -1556,6 +1568,98 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             Box3::hull,
         )
         .unwrap_or_else(refused_box)
+    }
+
+    /// **The wall's jet over the closed rectangle**: its point and its
+    /// first and second partials, each enclosed per coordinate. On every
+    /// nonempty span cell the rectangle touches, the cell's jet
+    /// ([`CellJetNet`]) is read on the rectangle's part of the cell, a
+    /// side of no width read at its one value, so a rectangle that is a
+    /// point reads the jet there and a crease line's stretch the line's
+    /// own; the cells' readings are hulled. A rectangle on a knot reads
+    /// both spans' polynomials there. Each reading is about the cell's
+    /// own frame, so its width follows the rectangle, not the wall's
+    /// distance from the origin.
+    ///
+    /// `None` for a rectangle not inside the knot rectangle (no reading
+    /// here clamps it) or a refused cell; a refused restriction or ratio
+    /// leaves its channel uncertified.
+    pub(crate) fn jet(&self, w: UvWindow) -> Option<geom::SurfaceJet<Interval>> {
+        if self.clamped(w) != w {
+            return None;
+        }
+        let (ku, kv) = self.cell_knots();
+        let range = self.cells(w);
+        let cut = |k: &KnotVector, span: usize, r: ParamRange| {
+            let (&ta, &tb) = k.knots().get(span).zip(k.knots().get(span + 1))?;
+            let (a, b) = (r.start().max(ta), r.end().min(tb));
+            // A side met in no point keeps the cell out; the whole span is
+            // read uncut.
+            Some((a <= b).then_some((a > ta || b < tb).then_some(((ta, tb), (a, b)))))
+        };
+        let mut out: Option<geom::SurfaceJet<Interval>> = None;
+        for su in range.u.0..=range.u.1 {
+            for sv in range.v.0..=range.v.1 {
+                if !(ku.span_is_nonempty(su) && kv.span_is_nonempty(sv)) {
+                    continue;
+                }
+                let (Some(cu), Some(cv)) = (cut(ku, su, w.u)?, cut(kv, sv, w.v)?) else {
+                    continue;
+                };
+                let net = self.jets.get((su, sv), || {
+                    let block = self.block(su, sv)?;
+                    Some(CellJetNet {
+                        frame: block.frame,
+                        jet: block.read(cell_jet)?,
+                    })
+                })?;
+                let r = net.jet.cut((cu, cv))?;
+                // Each quantity a convex combination of its ratios: their
+                // hull, per coordinate.
+                let hull = |piece: &QuotientPiece<Interval, 3>| {
+                    piece
+                        .ratio_vectors()
+                        .into_iter()
+                        .reduce(|a, b| core::array::from_fn(|c| Interval::hull(a[c], b[c])))
+                        .map(|[x, y, z]| Vec3::new(x, y, z))
+                };
+                let p = hull(&r.point)?;
+                let at = |k: usize, c: Interval| Interval::point(net.frame[k]) + c;
+                let piece = geom::SurfaceJet {
+                    point: Point3::new(at(0, p.x), at(1, p.y), at(2, p.z)),
+                    du: hull(&r.first[0])?,
+                    dv: hull(&r.first[1])?,
+                    duu: hull(&r.second[0])?,
+                    duv: hull(&r.second[1])?,
+                    dvv: hull(&r.second[2])?,
+                };
+                out = Some(match out {
+                    None => piece,
+                    Some(acc) => {
+                        let hull = |a: Vec3<Interval>, b: Vec3<Interval>| {
+                            Vec3::new(
+                                Interval::hull(a.x, b.x),
+                                Interval::hull(a.y, b.y),
+                                Interval::hull(a.z, b.z),
+                            )
+                        };
+                        geom::SurfaceJet {
+                            point: Point3::new(
+                                Interval::hull(acc.point.x, piece.point.x),
+                                Interval::hull(acc.point.y, piece.point.y),
+                                Interval::hull(acc.point.z, piece.point.z),
+                            ),
+                            du: hull(acc.du, piece.du),
+                            dv: hull(acc.dv, piece.dv),
+                            duu: hull(acc.duu, piece.duu),
+                            duv: hull(acc.duv, piece.duv),
+                            dvv: hull(acc.dvv, piece.dvv),
+                        }
+                    }
+                });
+            }
+        }
+        out
     }
 
     /// An upper bound on `‖∂S/∂u‖` (or `‖∂S/∂v‖`) over the rectangle,
@@ -1956,73 +2060,16 @@ struct CellNet {
 }
 
 impl CellNet {
-    /// The cell's own control block. `None` when a read leaves the net
-    /// or the knots: the window's invariants (`index ≥ degree`,
-    /// `index ≤ last_span()`) put every read in range, so this is the
-    /// total spelling (D9: an out-of-range read is a refused box, never
-    /// an index panic), not a refusal any input reaches.
-    fn of_cell<T: CertifiedBounds>(win: SurfaceWindow<'_, T>) -> Option<Self> {
-        let s = win.surface();
-        let (ctl, wts) = (s.control(), s.weights());
-        Self::of_spans((win.span_u(), win.span_v()), win.stride(), |k| {
-            let (p, &w) = ctl.get(k).zip(wts.get(k))?;
-            Some((
-                [
-                    Interval::from_certified(p.x),
-                    Interval::from_certified(p.y),
-                    Interval::from_certified(p.z),
-                ],
-                Interval::from_certified(w),
-                None,
-            ))
-        })
-    }
-
-    /// The control block of the cell at `(spu, spv)` of a row-major net
-    /// `stride` columns wide, each entry's point, weight and (from a
-    /// grid) homogeneous channels read through `at` by flat index.
-    /// `None` when a read leaves the net or the knots.
-    fn of_spans(
-        (spu, spv): (Span<'_>, Span<'_>),
-        stride: usize,
-        at: impl Fn(usize) -> Option<([Interval; 3], Interval, Option<[Interval; 4]>)>,
-    ) -> Option<Self> {
-        let (pu, pv) = (spu.degree(), spv.degree());
-        let mut pts = Vec::with_capacity((pu + 1) * (pv + 1));
-        let mut ws = Vec::with_capacity((pu + 1) * (pv + 1));
-        let mut hom = Some(Vec::with_capacity((pu + 1) * (pv + 1)));
-        for i in 0..=pu {
-            let row = (spu.first_control() + i) * stride + spv.first_control();
-            for j in 0..=pv {
-                let (p, w, h) = at(row + j)?;
-                pts.push(p);
-                ws.push(w);
-                hom = hom.zip(h).map(|(mut v, h)| {
-                    v.push(h);
-                    v
-                });
-            }
-        }
-        let (c, h) = translate(&pts, &ws, hom.as_deref())?;
-        let (held_u, held_v) = (held(spu), held(spv));
-        let axes = (CellAxis::Span(spu, &held_u), CellAxis::Span(spv, &held_v));
-        let (a, w): (Vec<[Interval; 3]>, Vec<Interval>) =
-            h.iter().map(|c| ([c[0], c[1], c[2]], c[3])).unzip();
-        let raised = if hom.is_some() {
-            cell_first_quotients(axes, CellBlock::Homogeneous { a: &a, w: &w })
-        } else {
-            // Exact points: the pair form reads equal points with equal
-            // weights as an exact zero, which differencing their
-            // translated channels would not.
-            cell_first_quotients(axes, CellBlock::points_about(&pts, &ws, c))
-        };
+    /// The quotients of `block`, read along its spans.
+    fn of_block(block: &Block<'_>) -> Self {
+        let raised = block.read(cell_first_quotients);
         // Both axes or neither: a refusal of either refuses the cell.
         let splits = (BLOCK_PIECE_SPLITS, BLOCK_PIECE_SPLITS);
         let (u, v) = raised
             .as_ref()
             .and_then(|r| Some((r.axis_pieces(true, splits)?, r.axis_pieces(false, splits)?)))
             .unzip();
-        Some(Self { raised, u, v })
+        Self { raised, u, v }
     }
 
     /// This cell's quotients cut to `wu × wv`: along each axis whose
@@ -2148,6 +2195,123 @@ impl CellNet {
     }
 }
 
+/// **A span cell's control block** in the frame `c` of its first point's
+/// lower bracket end ([`translate`]), as [`CellNet`] and [`CellJetNet`]
+/// read it: off the points and weights for the surface's own cells, off
+/// the homogeneous channels `(w·(P − c), w)` for a grid's.
+struct Block<'a> {
+    spans: (Span<'a>, Span<'a>),
+    points: Vec<[Interval; 3]>,
+    weights: Vec<Interval>,
+    frame: [f64; 3],
+    /// `(w·(P − c), w)`, and whether they are a grid's own channels.
+    channels: (Vec<[Interval; 4]>, bool),
+}
+
+impl<'a> Block<'a> {
+    /// The cell's own control block. `None` when a read leaves the net
+    /// or the knots: the window's invariants (`index ≥ degree`,
+    /// `index ≤ last_span()`) put every read in range, so this is the
+    /// total spelling (D9: an out-of-range read is a refused box, never
+    /// an index panic), not a refusal any input reaches.
+    fn of_cell<T: CertifiedBounds>(win: SurfaceWindow<'a, T>) -> Option<Self> {
+        let s = win.surface();
+        let (ctl, wts) = (s.control(), s.weights());
+        Self::of_spans((win.span_u(), win.span_v()), win.stride(), |k| {
+            let (p, &w) = ctl.get(k).zip(wts.get(k))?;
+            Some((
+                [
+                    Interval::from_certified(p.x),
+                    Interval::from_certified(p.y),
+                    Interval::from_certified(p.z),
+                ],
+                Interval::from_certified(w),
+                None,
+            ))
+        })
+    }
+
+    /// The control block of the cell at `(spu, spv)` of a row-major net
+    /// `stride` columns wide, each entry's point, weight and (from a
+    /// grid) homogeneous channels read through `at` by flat index.
+    /// `None` when a read leaves the net or the knots.
+    fn of_spans(
+        (spu, spv): (Span<'a>, Span<'a>),
+        stride: usize,
+        at: impl Fn(usize) -> Option<([Interval; 3], Interval, Option<[Interval; 4]>)>,
+    ) -> Option<Self> {
+        let (pu, pv) = (spu.degree(), spv.degree());
+        let mut points = Vec::with_capacity((pu + 1) * (pv + 1));
+        let mut weights = Vec::with_capacity((pu + 1) * (pv + 1));
+        let mut hom = Some(Vec::with_capacity((pu + 1) * (pv + 1)));
+        for i in 0..=pu {
+            let row = (spu.first_control() + i) * stride + spv.first_control();
+            for j in 0..=pv {
+                let (p, w, h) = at(row + j)?;
+                points.push(p);
+                weights.push(w);
+                hom = hom.zip(h).map(|(mut v, h)| {
+                    v.push(h);
+                    v
+                });
+            }
+        }
+        let (frame, h) = translate(&points, &weights, hom.as_deref())?;
+        Some(Self {
+            spans: (spu, spv),
+            points,
+            weights,
+            frame,
+            channels: (h, hom.is_some()),
+        })
+    }
+
+    /// `build` over the block along its spans: off the homogeneous
+    /// channels where they are a grid's, else off the points and weights
+    /// about the frame, whose pair form reads equal points with equal
+    /// weights as an exact zero, which differencing their translated
+    /// channels would not.
+    fn read<R>(
+        &self,
+        build: impl FnOnce(
+            (CellAxis<'_, Interval>, CellAxis<'_, Interval>),
+            CellBlock<'_, Interval>,
+        ) -> Option<R>,
+    ) -> Option<R> {
+        let (held_u, held_v) = (held(self.spans.0), held(self.spans.1));
+        let axes = (
+            CellAxis::Span(self.spans.0, &held_u),
+            CellAxis::Span(self.spans.1, &held_v),
+        );
+        let (h, homogeneous) = &self.channels;
+        if *homogeneous {
+            let (a, w): (Vec<[Interval; 3]>, Vec<Interval>) =
+                h.iter().map(|c| ([c[0], c[1], c[2]], c[3])).unzip();
+            build(axes, CellBlock::Homogeneous { a: &a, w: &w })
+        } else {
+            build(
+                axes,
+                CellBlock::points_about(&self.points, &self.weights, self.frame),
+            )
+        }
+    }
+}
+
+/// **One span cell's jet** ([`geom_core::spline::CellJet`]): the point,
+/// first and second partials, formed once from the cell's [`Block`] about
+/// its frame `c` and read on any closed sub-rectangle of the cell
+/// ([`NurbsBoxes::jet`]). Every reading is a coefficient ratio of a
+/// numerator over a weight power: the point's `w·(P − c)` over `W`, which
+/// a translation moves only through `c`, and the partials', which are
+/// differences of the channels and translation-free, so the width of a
+/// reading follows the cell and the sub-rectangle, not where the wall
+/// stands.
+#[derive(Debug)]
+struct CellJetNet {
+    frame: [f64; 3],
+    jet: CellJet<Interval>,
+}
+
 /// The block reading's piece schedule per direction (D9: structure,
 /// never a decision): every block, whole or cut, is read on this many
 /// exact dyadic pieces along each axis, as `geom::NurbsSurface`'s
@@ -2225,7 +2389,7 @@ pub(super) mod tests {
     use super::*;
 
     std::thread_local! {
-        /// Whole-cell nets built on this thread ([`CellNets::get`]).
+        /// Whole-cell nets built on this thread ([`NurbsBoxes`]' `cell`).
         pub(in crate::ssi) static WHOLE_NETS: core::cell::Cell<usize> =
             const { core::cell::Cell::new(0) };
     }
@@ -3016,7 +3180,7 @@ pub(super) mod tests {
                     };
                     let (ua, ub) = (ku.knots()[su], ku.knots()[su + 1]);
                     let (va, vb) = (kv.knots()[sv], kv.knots()[sv + 1]);
-                    let net = CellNet::of_cell(win).expect("the cell's block");
+                    let net = CellNet::of_block(&Block::of_cell(win).expect("the cell's block"));
                     for along_u in [true, false] {
                         let b = net.derivative_box(along_u);
                         // A cell's far end belongs to the next span (`ders`
@@ -4721,6 +4885,98 @@ pub(super) mod tests {
             assert!(!bad.x.is_certified() && !bad.y.is_certified() && !bad.z.is_certified());
             let good = Box3::around(c, operand(1.0));
             assert!(good.x.is_certified(), "the healthy half must still build");
+        }
+    }
+
+    /// The six channels of a jet, point first, as `[x, y, z]` triples.
+    fn channels<T: geom_core::Real>(j: &geom::SurfaceJet<T>) -> [[T; 3]; 6] {
+        let v = |d: Vec3<T>| [d.x, d.y, d.z];
+        [
+            [j.point.x, j.point.y, j.point.z],
+            v(j.du),
+            v(j.dv),
+            v(j.duu),
+            v(j.duv),
+            v(j.dvv),
+        ]
+    }
+
+    /// **The jet over a closed rectangle holds the wall's jet at every
+    /// point of it** ([`NurbsBoxes::jet`]), on the varied and wide-weight
+    /// nets, the rational wall and the two-span patch: over the whole
+    /// domain, a rectangle inside one cell, one across the patches'
+    /// interior knots, a side of no width and a single point. Each
+    /// sample is `ders`' `f64` jet there, inside the enclosure up to its
+    /// own rounding. Red if a cell's frame is left off the point, if a
+    /// channel reads another's net, or if a cut keeps the wrong part.
+    #[test]
+    fn the_jet_holds_the_sampled_jet() {
+        let mut nets = varied_nets();
+        nets.extend(wide_weight_nets());
+        nets.push(("rational wall", rational_wall(0.0)));
+        nets.push(("two-span patch", multiplicity_2_patch()));
+        let windows = [
+            (0.0, 1.0, 0.0, 1.0),
+            INSIDE_ONE_CELL,
+            (0.25, 0.7, 0.3, 0.65),
+            (0.37, 0.37, 0.2, 0.9),
+            (0.52, 0.52, 0.61, 0.61),
+        ];
+        let n = 12;
+        for (name, s) in &nets {
+            let boxes = NurbsBoxes::new(s);
+            for w in windows {
+                let jet = boxes.jet(win(w)).expect("the jet reads");
+                let got = channels(&jet);
+                for i in 0..=n {
+                    for j in 0..=n {
+                        let u = w.0 + (w.1 - w.0) * f64::from(i) / f64::from(n);
+                        let v = w.2 + (w.3 - w.2) * f64::from(j) / f64::from(n);
+                        let want = channels(&s.ders(u, v));
+                        for (k, (g, x)) in got.iter().zip(want).enumerate() {
+                            for (c, x) in g.iter().zip(x) {
+                                let slack = 64.0 * f64::EPSILON * x.abs().max(1.0);
+                                assert!(
+                                    c.lo() - slack <= x && x <= c.hi() + slack,
+                                    "{name}: channel {k} {x} at ({u}, {v}) outside [{}, {}] \
+                                     over {w:?}",
+                                    c.lo(),
+                                    c.hi()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **The jet's width does not move with the wall.** The rational
+    /// wall over `u ∈ [0.4, 0.41]`, `v ∈ [0.45, 0.55]` (the window the
+    /// interval `ders` read 0.26 wide in `S_u`'s `x` at the origin and 54
+    /// wide at 100 m) at each of [`TRANSLATIONS`]: every channel's width
+    /// is the origin's, up to the rounding of the translated net's
+    /// differences, `2⁻⁴⁰·(1 + t)`. Red if a cell's net is read about the
+    /// origin rather than its own frame.
+    #[test]
+    fn the_jets_width_does_not_move_with_the_wall() {
+        let w = win((0.4, 0.41, 0.45, 0.55));
+        let width = |t: f64| {
+            let s = rational_wall(t);
+            let jet = NurbsBoxes::new(&s).jet(w).expect("the jet reads");
+            channels(&jet).map(|c| c.map(|i| i.hi() - i.lo()))
+        };
+        let origin = width(0.0);
+        for &t in &TRANSLATIONS[1..] {
+            let moved = width(t);
+            for (k, (a, b)) in origin.iter().zip(moved).enumerate() {
+                for (a, b) in a.iter().zip(b) {
+                    assert!(
+                        (b - a).abs() <= (1.0 + t) * 2f64.powi(-40),
+                        "channel {k} reads {b:e} wide at {t} m, {a:e} at the origin"
+                    );
+                }
+            }
         }
     }
 }

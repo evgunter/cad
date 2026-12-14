@@ -4,7 +4,7 @@ kind: issue
 title: The regularity sweep runs out of cells about a nearly osculating node, deciding its critical points only at the floor
 status: review
 opened: 2026-12-11
-branch: sectarms/sweep-per-cell-decision
+branch: sectarms/sweep-hessian-from-nets
 pr: 9266
 priority: P1
 cost: M

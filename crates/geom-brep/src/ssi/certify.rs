@@ -3277,21 +3277,27 @@ fn node_ends<T: CertifiedBounds>(
     };
     let domain = wall.boxes().domain();
     let unit = wall.speeds().pad(1.0);
-    let mut jets: Option<Option<super::node::Jets>> = None;
+    // The wall's own points, where every coordinate is one: the node's
+    // reading is taken off them.
+    let lifted: core::cell::OnceCell<Option<NurbsSurface<f64>>> = core::cell::OnceCell::new();
+    let jets: core::cell::OnceCell<Option<super::node::Jets<'_>>> = core::cell::OnceCell::new();
     core::array::from_fn(|end| {
         let at = pcurve_end(pcurve, &spans, end)?;
         let jets = jets
-            .get_or_insert_with(|| {
-                let inexact = core::cell::Cell::new(false);
-                let at_f64 = wall.surface().map_scalar(|x| {
-                    exact_certified(x).unwrap_or_else(|| {
-                        inexact.set(true);
-                        f64::NAN
+            .get_or_init(|| {
+                let at_f64 = lifted
+                    .get_or_init(|| {
+                        let inexact = core::cell::Cell::new(false);
+                        let at_f64 = wall.surface().map_scalar(|x| {
+                            exact_certified(x).unwrap_or_else(|| {
+                                inexact.set(true);
+                                f64::NAN
+                            })
+                        });
+                        (!inexact.get()).then_some(at_f64)
                     })
-                });
-                (!inexact.get())
-                    .then(|| super::node::Jets::of(&at_f64))
-                    .flatten()
+                    .as_ref()?;
+                Some(super::enclose::NurbsBoxes::new(at_f64))
             })
             .as_ref()?;
         let SpanHull { hull, .. } = if end == 0 {

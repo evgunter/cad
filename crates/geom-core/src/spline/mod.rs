@@ -75,9 +75,9 @@ pub use compose::{
     TorusPose,
 };
 pub use derivative::{
-    AreaSlopes, AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellMeasureQuotients,
-    CellQuotients, CellSecondQuotients, IntervalPieces, PointBlock, QUOTIENT_MAX_DEGREE,
-    QuotientPiece, accel_pieces, accel_pieces_by_span, cell_first_quotients,
+    AreaSlopes, AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellJet, CellMeasureQuotients,
+    CellQuotients, CellSecondQuotients, IntervalPieces, JetPieces, PointBlock, QUOTIENT_MAX_DEGREE,
+    QuotientPiece, accel_pieces, accel_pieces_by_span, cell_first_quotients, cell_jet,
     cell_measure_quotients, cell_quotients, cell_second_quotients, derivative_net, derivative_pair,
     polynomial_area_pieces, span_derivative_scale, speed_pieces, speed_pieces_by_span,
     stretch_pieces,

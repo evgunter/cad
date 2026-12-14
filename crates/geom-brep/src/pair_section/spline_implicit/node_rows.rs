@@ -1019,12 +1019,11 @@ fn carried_to(
 /// hundred units across each list one node and carry their four arcs to
 /// it, at the run's ε. At a hundredth of a unit and ε 1e-6 the node's
 /// settle reach is a quarter of the wall, and its box reaches past the
-/// box the march entered, where one reading of the wall's jet over it
-/// no longer contracts.
+/// box the march entered.
 ///
-/// Red against: the node box read with one reading of the Hessian over
-/// it (`node::NODE_BOX_SPLITS` 1): at a hundredth of a unit the node is
-/// not read at the chain's end, whose tube straddles.
+/// Red against: no mutant measured. The node box read with one reading
+/// of the Hessian over it (`node::NODE_BOX_SPLITS` 1) is green at each
+/// ε (`work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`).
 #[test]
 fn a_node_is_listed_and_carried_to_at_every_scale() {
     for s in [0.01, 1.0, 100.0] {
@@ -1163,7 +1162,7 @@ fn the_node_reading_decides_a_node_and_nothing_else() {
         let Surface::Nurbs(net) = &wall else {
             panic!("a spline wall")
         };
-        let jets = Jets::of(net).expect("the wall lifts");
+        let jets = Jets::new(net);
         let form = ImplicitForm::of(&level(h)).expect("a plane");
         let got = decide(&jets, &form, rect, band()).map(|d| d.kind);
         assert_eq!(got, want, "{what}");
