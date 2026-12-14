@@ -936,6 +936,16 @@
   - PR 9150 merged at `1d8bb5ad07`. Its head, `83674f5c62`, carries the state-sync and then a merge of main: 180 commits, with conflicts in only two pins (`mutants::SITES` 59; `bare-rounding-sites.tsv`). Locally all 74 gate scripts and `cargo check --workspace --all-targets` were green. Its PR-9150 second-reviewer row is the last commit. The hosted run on that head is read at the next check-in; a red in it that is 9150's gets fixed on main first.
   - PRs 9152, 9165, 9167, 9144 and 9159 are retargeted from `conic/polynomial` to `main`. Each lane is told to merge main and re-take its census pins. 9238 stays on `conic/chart-image` until the 9152 merge lane's head is green.
   - **Class:** a stacked PR whose base moves under it conflicts with that base, and then hosted CI creates no run at all. A suite that was red therefore stays unseen (PR 9152: four test rows red on its fix heads, found 15 h later by the lane stacked on it). The PR-9152 row records the instance. Rule for this sitting: at each check-in, a stacked PR whose `mergeable_state` is `dirty` gets its base merged.
+- 2026-12-14, 07:45Z — (CONIC orchestrator) **poly-topo (PR 9144) merges after its small pass, on the orchestrator's read.**
+  - The review was a single FULL review: APPROVE on 0bb34f96c5 (2026-12-13 20:15Z), with items owed at its next base merge. The small pass took them all, at 354467198a:
+    - the merges of polynomial and then main, with the census pins re-taken;
+    - the plane read through the gated `Conic::plane()` in one scope, same bits;
+    - an F4 row that goes red under `roots(0)` (5.07e-13 to 2.03e-9 off);
+    - the depth-gap row renamed for what it pins, densified, with two mutants red;
+    - the two stale work rows corrected;
+    - the squared-distance sweep, with no hit.
+  - **Runs.** The fast set over the six crates on the base-merged head is green at default ε and 1e-6. At 1e-12 it has 3 reds, main's filed GREEN row. After the main merge the default run is 11958/11958. Clippy, all 74 gates and ruff pass. On 354467198a, hosted lint, the slow set, mesh and merge ref were green before the merge, and kernel ran during it.
+  - **The row closes.** The Centre callers go to the P2 reporters row, `path_resolution` to the Level row, and far conic nesting to its P3 row.
 - 2026-12-14, 07:00Z — (CONIC orchestrator) **axis-nearest (PR 9222) fix pass in; its delta read is dispatched.**
   - **The pass, at `4d9ad20564`.** Hosted CI is green on every job, the slow set included.
     - MAJOR-1 is disclosed and narrowed under C6, not re-decided. OVOID's row narrows, and the class is filed on OVOID (`a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame`, P2), with the C6 question for Ev if OVOID needs parity. A tilted answer-alike row is added.
