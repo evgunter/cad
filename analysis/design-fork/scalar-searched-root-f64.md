@@ -115,3 +115,9 @@
   - All three keep 9147's built guard as the interim.
   - B and C swapped on past-R handling (refuse or stretch). Both call it reversible and confined to the rare rows. The orchestrator's sequencing call: the stretch, which is built, stays; refuse-or-keep is settled when R is threaded, with numbers, as a current means. Ev is not asked.
 - **To Ev, 06:03Z.** 9181's body was rewritten around the one question ("yes", from two designers, is the diff), the two sentences restated as principles, the fork-log row's reconciliation and question cells updated (`fd226fd3e83`), and Ev answered on the PR (comment 7689308309). The PR is retitled.
+- **Ev asks, 06:27Z** (comment 7689764472): what was decision 2, since the rewritten body dropped it; and why is "yes" recommended over "no". **Answered at 06:29Z** (comment 7689805892), and the body was given the same text:
+  - the original decision-2 sentence quoted, and the rejected wording beside it;
+  - the difference is one condition, and "no" is close to the rejected wording, made sound by changing the claim and re-posing the readers;
+  - "yes" recommended because it keeps 8145's claim and outcome, needs nothing new built, and does not answer on the wrong side meanwhile;
+  - A's case stated fairly: fewer moving parts in the placing doors, and the ε ÷ sine disagreement on an edge's side, which the "yes" designers would serve with its own reader under either answer;
+  - "yes" is the reversible answer.
