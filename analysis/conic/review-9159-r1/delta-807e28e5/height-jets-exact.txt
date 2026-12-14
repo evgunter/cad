@@ -1,0 +1,30 @@
+entries 50976, over the bound 0, worst 1
+  1  E265 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E265 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E265 n3 o0 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E1321 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E1321 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E1321 n3 o0 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E529 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-17 err=9.681e-18
+  1  E529 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-17 err=9.681e-18
+  1  E529 n3 o0 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-17 err=9.681e-18
+  1  E661 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-11 err=9.681e-12
+  1  E661 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-11 err=9.681e-12
+  1  E661 n3 o0 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-11 err=9.681e-12
+  1  E925 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-15 err=9.681e-16
+  1  E925 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-15 err=9.681e-16
+entries 50544, over the bound 0, worst 1
+  1  E617 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E617 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E617 n3 o0 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-13 err=9.681e-14
+  1  E881 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-17 err=9.681e-18
+  1  E881 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-17 err=9.681e-18
+  1  E881 n3 o0 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-17 err=9.681e-18
+  1  E1013 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-11 err=9.681e-12
+  1  E1013 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-11 err=9.681e-12
+  1  E1013 n3 o0 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-11 err=9.681e-12
+  1  E221 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-15 err=9.681e-16
+  1  E221 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-15 err=9.681e-16
+  1  E221 n3 o0 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-15 err=9.681e-16
+  1  E1277 n3 o2 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-15 err=9.681e-16
+  1  E1277 n3 o1 t=0 jet[1] b/a=0.37 c0=1 val=1.027e-15 err=9.681e-16

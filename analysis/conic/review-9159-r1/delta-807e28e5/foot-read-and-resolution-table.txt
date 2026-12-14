@@ -1,0 +1,97 @@
+far  a/b 1e0 δ 1e-12: worst miss/δ 1.4603e0 @ a 1e3 b 9.99e2 th0 1.5607963 t 2 at 0.0 radial 1.460e0 iv width·speed/δ 7.099e0 holds true
+far  a/b 1e0 δ 1e-3: worst miss/δ 1.0000e0 @ a 1e0 b 9.99999999e-1 th0 -2.6 t 2 at 30.0 radial 1.000e0 iv width·speed/δ 6.661e-12 holds true
+far  a/b 1e0 δ 1e-6: worst miss/δ 1.0000e0 @ a 1e3 b 9.99e2 th0 1.5607963 t 2 at 0.0 radial 1.000e0 iv width·speed/δ 7.543e-6 holds true
+far  a/b 1e0 δ 1e-8: worst miss/δ 1.0000e0 @ a 1e3 b 9.99e2 th0 -2.6 t 2 at 0.0 radial 1.000e0 iv width·speed/δ 8.654e-4 holds true
+far  a/b 1e0 δ 1e-9: worst miss/δ 1.0002e0 @ a 1e3 b 9.99e2 th0 1.85 t -1.4 at 0.0 radial 1.000e0 iv width·speed/δ 6.656e-3 holds true
+far  a/b 1e0 δ 1e0: worst miss/δ 1.0000e0 @ a 1e3 b 9.99e2 th0 1.85 t 2 at 0.0 radial 1.000e0 iv width·speed/δ 9.330e-12 holds true
+far  a/b 1e0 δ 4u|P|: worst miss/δ 1.6297e0 @ a 1e3 b 9.99e2 th0 1.85 t -1.4 at 0.0 radial 1.630e0 iv width·speed/δ 1.474e1 holds true
+far  a/b 1e2 δ 1e-12: worst miss/δ 1.0138e0 @ a 1e2 b 1e0 th0 3.1415 t 2 at 30.0 radial 3.885e1 iv width·speed/δ 1.518e1 holds true
+far  a/b 1e2 δ 1e-3: worst miss/δ 1.0011e0 @ a 1e2 b 1e0 th0 1.5607963 t -1.4 at 0.0 radial 1.588e1 iv width·speed/δ 2.536e-8 holds true
+far  a/b 1e2 δ 1e-6: worst miss/δ 1.0000e0 @ a 1e2 b 1e0 th0 -2.6 t 2 at 30.0 radial 4.661e1 iv width·speed/δ 2.619e-5 holds true
+far  a/b 1e2 δ 1e-8: worst miss/δ 1.0000e0 @ a 1e2 b 1e0 th0 -2.6 t 0.9 at 30.0 radial 1.281e1 iv width·speed/δ 1.232e-3 holds true
+far  a/b 1e2 δ 1e-9: worst miss/δ 1.0000e0 @ a 1e2 b 1e0 th0 -2.6 t 2 at 30.0 radial 4.661e1 iv width·speed/δ 2.197e-2 holds true
+far  a/b 1e2 δ 4u|P|: worst miss/δ 3.1260e1 @ a 1e2 b 1e0 th0 0.9273 t -1.8546 at 0.0 radial 3.126e1 iv width·speed/δ 1.700e3 holds true
+far  a/b 1e4 δ 1e-12: worst miss/δ 4.5524e0 @ a 1e4 b 1e0 th0 1.5607963 t -3.1215926 at 30.0 radial 9.774e1 iv width·speed/δ 3.553e1 holds true
+far  a/b 1e4 δ 1e-3: worst miss/δ 4.7577e0 @ a 1e4 b 1e0 th0 1.5607963 t -1.4 at 0.0 radial 1.585e3 iv width·speed/δ 2.681e-4 holds true
+far  a/b 1e4 δ 1e-6: worst miss/δ 1.0000e0 @ a 1e4 b 1e0 th0 1.5607963 t -1.4 at 0.0 radial 1.580e3 iv width·speed/δ 2.873e-1 holds true
+far  a/b 1e4 δ 1e-8: worst miss/δ 1.0001e0 @ a 1e4 b 1e0 th0 -2.6 t 2 at 0.0 radial 4.661e3 iv width·speed/δ 2.035e1 holds true
+far  a/b 1e4 δ 1e-9: worst miss/δ 1.0004e0 @ a 1e4 b 1e0 th0 0 t 2 at 0.0 radial 3.787e3 iv width·speed/δ 1.446e2 holds true
+far  a/b 1e4 δ 4u|P|: worst miss/δ 7.2745e3 @ a 1e4 b 1e0 th0 -2.6 t 5.2 at 0.0 radial 7.274e3 iv width·speed/δ 1.700e5 holds true
+far  a/b 1e6 δ 1e-12: worst miss/δ 4.4409e2 @ a 1e6 b 1e0 th0 1.5607963 t -3.1215926 at 0.0 radial 9.773e3 iv width·speed/δ 3.553e3 holds true
+far  a/b 1e6 δ 1e-3: worst miss/δ 4.6514e2 @ a 1e6 b 1e0 th0 1.5607963 t -1.4 at 0.0 radial 1.585e5 iv width·speed/δ 2.745e0 holds true
+far  a/b 1e6 δ 1e-5: worst miss/δ 4.6514e2 @ a 1e4 b 1e-2 th0 1.5607963 t -1.4 at 0.0 radial 1.585e5 iv width·speed/δ 2.680e0 holds true
+far  a/b 1e6 δ 1e-6: worst miss/δ 4.6804e1 @ a 1e4 b 1e-2 th0 1.5607963 t -1.4 at 0.0 radial 1.581e5 iv width·speed/δ 3.051e1 holds true
+far  a/b 1e6 δ 1e-8: worst miss/δ 1.1204e0 @ a 1e4 b 1e-2 th0 3.1415 t -6.283 at 30.0 radial 9.216e1 iv width·speed/δ 4.115e-7 holds true
+far  a/b 1e6 δ 1e-9: worst miss/δ 1.1287e0 @ a 1e6 b 1e0 th0 1.85 t -1.4 at 0.0 radial 3.957e5 iv width·speed/δ 2.578e6 holds true
+far  a/b 1e6 δ 4u|P|: worst miss/δ 7.2745e5 @ a 1e6 b 1e0 th0 -2.6 t 5.2 at 0.0 radial 7.274e5 iv width·speed/δ 1.700e7 holds true
+far  a/b 2e0 δ 1e-12: worst miss/δ 1.0083e0 @ a 2.5e0 b 1e0 th0 0 t 0.9 at 30.0 radial 1.437e0 iv width·speed/δ 7.984e-3 holds true
+far  a/b 2e0 δ 1e-3: worst miss/δ 1.0000e0 @ a 2.5e0 b 1e0 th0 0.9273 t 2 at 0.0 radial 1.091e0 iv width·speed/δ 2.421e-11 holds true
+far  a/b 2e0 δ 1e-6: worst miss/δ 1.0000e0 @ a 2.5e0 b 1e0 th0 0.45 t -0.9 at 30.0 radial 1.295e0 iv width·speed/δ 9.091e-9 holds true
+far  a/b 2e0 δ 1e-8: worst miss/δ 1.0000e0 @ a 2.5e0 b 1e0 th0 -2.6 t 0.9 at 30.0 radial 1.035e0 iv width·speed/δ 1.323e-6 holds true
+far  a/b 2e0 δ 1e-9: worst miss/δ 1.0000e0 @ a 2.5e0 b 1e0 th0 3.1415 t 0.9 at 30.0 radial 1.430e0 iv width·speed/δ 9.352e-6 holds true
+far  a/b 2e0 δ 4u|P|: worst miss/δ 1.7000e0 @ a 2.5e0 b 1e0 th0 0 t -1.4 at 0.0 radial 1.115e0 iv width·speed/δ 1.828e1 holds true
+far  a/b 3e0 δ 1e-12: worst miss/δ 1.0065e0 @ a 1e0 b 3.7e-1 th0 0.9273 t -1.4 at 30.0 radial 1.384e0 iv width·speed/δ 8.360e-3 holds true
+far  a/b 3e0 δ 1e-6: worst miss/δ 1.0000e0 @ a 1e0 b 3.7e-1 th0 1.5707963267948966 t 0.9 at 30.0 radial 1.513e0 iv width·speed/δ 6.625e-9 holds true
+far  a/b 3e0 δ 1e-8: worst miss/δ 1.0000e0 @ a 1e0 b 3.7e-1 th0 -2.6 t 5.2 at 30.0 radial 1.436e0 iv width·speed/δ 9.138e-7 holds true
+far  a/b 3e0 δ 1e-9: worst miss/δ 1.0000e0 @ a 1e0 b 3.7e-1 th0 0.45 t -1.4 at 30.0 radial 1.489e0 iv width·speed/δ 9.155e-6 holds true
+far  a/b 3e0 δ 4e-4: worst miss/δ 1.0000e0 @ a 1e0 b 3.7e-1 th0 0.9273 t 2 at 0.0 radial 1.111e0 iv width·speed/δ 2.769e-11 holds true
+far  a/b 3e0 δ 4u|P|: worst miss/δ 2.3840e0 @ a 1e0 b 3.7e-1 th0 0.45 t -1.4 at 0.0 radial 1.290e0 iv width·speed/δ 3.448e1 holds true
+near a/b 1e0 δ 1e-12: worst miss/δ 1.0428e0 @ a 1e3 b 9.99e2 th0 0 t -0.2 at 30.0 radial 1.043e0 iv width·speed/δ 8.873e-1 holds true
+near a/b 1e0 δ 1e-3: worst miss/δ 1.0000e0 @ a 1e0 b 9.99999999e-1 th0 1.85 t 0.03 at 30.0 radial 1.000e0 iv width·speed/δ 1.249e-13 holds true
+near a/b 1e0 δ 1e-6: worst miss/δ 1.0000e0 @ a 1e3 b 9.99e2 th0 0.9273 t 0.5 at 0.0 radial 1.000e0 iv width·speed/δ 3.053e-6 holds true
+near a/b 1e0 δ 1e-8: worst miss/δ 1.0000e0 @ a 1e3 b 9.99e2 th0 0.45 t 0.5 at 0.0 radial 1.000e0 iv width·speed/δ 2.886e-4 holds true
+near a/b 1e0 δ 1e-9: worst miss/δ 1.0001e0 @ a 1e3 b 9.99e2 th0 0.45 t 0.5 at 30.0 radial 1.000e0 iv width·speed/δ 2.497e-3 holds true
+near a/b 1e0 δ 1e0: worst miss/δ 1.0000e0 @ a 1e3 b 9.99e2 th0 1.85 t 0.5 at 30.0 radial 1.000e0 iv width·speed/δ 2.555e-12 holds true
+near a/b 1e0 δ 4u|P|: worst miss/δ 1.1736e0 @ a 1e0 b 9.99999999e-1 th0 0.000001 t -0.001 at 30.0 radial 1.174e0 iv width·speed/δ 1.179e-4 holds true
+near a/b 1e2 δ 1e-12: worst miss/δ 1.0085e0 @ a 1e2 b 1e0 th0 0 t 0.03 at 30.0 radial 3.181e0 iv width·speed/δ 6.472e-4 holds true
+near a/b 1e2 δ 1e-3: worst miss/δ 1.0010e0 @ a 1e2 b 1e0 th0 0.000001 t -0.2 at 0.0 radial 1.954e1 iv width·speed/δ 1.364e-10 holds true
+near a/b 1e2 δ 1e-6: worst miss/δ 1.0000e0 @ a 1e2 b 1e0 th0 0.000001 t -0.001 at 30.0 radial 1.005e0 iv width·speed/δ 6.320e-12 holds true
+near a/b 1e2 δ 1e-8: worst miss/δ 1.0000e0 @ a 1e2 b 1e0 th0 0.9273 t 0.5 at 30.0 radial 1.419e1 iv width·speed/δ 7.571e-4 holds true
+near a/b 1e2 δ 1e-9: worst miss/δ 1.0000e0 @ a 1e2 b 1e0 th0 1.85 t 0.5 at 30.0 radial 5.000e1 iv width·speed/δ 8.330e-3 holds true
+near a/b 1e2 δ 4u|P|: worst miss/δ 1.4072e0 @ a 1e2 b 1e0 th0 3.1415 t 0.5 at 0.0 radial 4.695e1 iv width·speed/δ 2.686e2 holds true
+near a/b 1e4 δ 1e-12: worst miss/δ 1.1440e0 @ a 1e4 b 1e0 th0 0 t 0.5 at 0.0 radial 4.428e3 iv width·speed/δ 1.436e4 holds true
+near a/b 1e4 δ 1e-3: worst miss/δ 4.9310e0 @ a 1e4 b 1e0 th0 0.000001 t 0.03 at 0.0 radial 3.048e2 iv width·speed/δ 3.955e-9 holds true
+near a/b 1e4 δ 1e-6: worst miss/δ 1.0000e0 @ a 1e4 b 1e0 th0 0.000001 t 0.03 at 30.0 radial 2.998e2 iv width·speed/δ 3.775e-6 holds true
+near a/b 1e4 δ 1e-8: worst miss/δ 1.0000e0 @ a 1e4 b 1e0 th0 1.85 t 0.5 at 0.0 radial 5.000e3 iv width·speed/δ 7.067e0 holds true
+near a/b 1e4 δ 1e-9: worst miss/δ 1.0001e0 @ a 1e4 b 1e0 th0 0.9273 t -0.2 at 30.0 radial 4.966e3 iv width·speed/δ 2.446e1 holds true
+near a/b 1e4 δ 4u|P|: worst miss/δ 2.4489e0 @ a 1e4 b 1e0 th0 0.9273 t 0.5 at 0.0 radial 1.264e3 iv width·speed/δ 5.927e4 holds true
+near a/b 1e6 δ 1e-12: worst miss/δ 1.0815e0 @ a 1e4 b 1e-2 th0 0.45 t -0.2 at 30.0 radial 2.538e5 iv width·speed/δ 8.624e5 holds true
+near a/b 1e6 δ 1e-3: worst miss/δ 4.8287e2 @ a 1e6 b 1e0 th0 0.000001 t 0.03 at 30.0 radial 3.048e4 iv width·speed/δ 3.750e-5 holds true
+near a/b 1e6 δ 1e-5: worst miss/δ 4.8287e2 @ a 1e4 b 1e-2 th0 0.000001 t 0.03 at 0.0 radial 3.048e4 iv width·speed/δ 3.906e-5 holds true
+near a/b 1e6 δ 1e-6: worst miss/δ 4.9732e1 @ a 1e4 b 1e-2 th0 3.1415 t 0.03 at 0.0 radial 2.994e4 iv width·speed/δ 3.479e-4 holds true
+near a/b 1e6 δ 1e-8: worst miss/δ 1.1204e0 @ a 1e4 b 1e-2 th0 3.1415 t 0.000001 at 0.0 radial 9.116e1 iv width·speed/δ 2.611e-11 holds true
+near a/b 1e6 δ 1e-9: worst miss/δ 1.0043e0 @ a 1e6 b 1e0 th0 0.9273 t -0.2 at 0.0 radial 4.990e5 iv width·speed/δ 2.174e5 holds true
+near a/b 1e6 δ 4u|P|: worst miss/δ 8.7311e1 @ a 1e6 b 1e0 th0 1.5707963267948966 t 0.5 at 0.0 radial 1.381e7 iv width·speed/δ 6.418e8 holds true
+near a/b 2e0 δ 1e-12: worst miss/δ 1.0055e0 @ a 2.5e0 b 1e0 th0 1.5607963 t 0.5 at 30.0 radial 1.327e0 iv width·speed/δ 8.514e-3 holds true
+near a/b 2e0 δ 1e-3: worst miss/δ 1.0000e0 @ a 2.5e0 b 1e0 th0 0.45 t -0.2 at 30.0 radial 1.120e0 iv width·speed/δ 1.627e-12 holds true
+near a/b 2e0 δ 1e-6: worst miss/δ 1.0000e0 @ a 2.5e0 b 1e0 th0 1.85 t 0.5 at 30.0 radial 1.450e0 iv width·speed/δ 9.130e-9 holds true
+near a/b 2e0 δ 1e-8: worst miss/δ 1.0000e0 @ a 2.5e0 b 1e0 th0 1.85 t -0.001 at 30.0 radial 1.143e0 iv width·speed/δ 1.784e-9 holds true
+near a/b 2e0 δ 1e-9: worst miss/δ 1.0000e0 @ a 2.5e0 b 1e0 th0 1.85 t 0.5 at 30.0 radial 1.450e0 iv width·speed/δ 8.812e-6 holds true
+near a/b 2e0 δ 4u|P|: worst miss/δ 1.2873e0 @ a 2.5e0 b 1e0 th0 -2.6 t 0.5 at 0.0 radial 1.350e0 iv width·speed/δ 2.078e1 holds true
+near a/b 3e0 δ 1e-12: worst miss/δ 1.0075e0 @ a 1e0 b 3.7e-1 th0 1.85 t 0.000001 at 30.0 radial 1.184e0 iv width·speed/δ 7.164e-9 holds true
+near a/b 3e0 δ 1e-6: worst miss/δ 1.0000e0 @ a 1e0 b 3.7e-1 th0 0.9273 t 0.5 at 30.0 radial 1.053e0 iv width·speed/δ 4.071e-9 holds true
+near a/b 3e0 δ 1e-8: worst miss/δ 1.0000e0 @ a 1e0 b 3.7e-1 th0 0 t 0.03 at 30.0 radial 1.002e0 iv width·speed/δ 3.605e-9 holds true
+near a/b 3e0 δ 1e-9: worst miss/δ 1.0000e0 @ a 1e0 b 3.7e-1 th0 0.9273 t 0.03 at 30.0 radial 1.485e0 iv width·speed/δ 1.730e-7 holds true
+near a/b 3e0 δ 4e-4: worst miss/δ 1.0000e0 @ a 1e0 b 3.7e-1 th0 0.45 t -0.2 at 30.0 radial 1.146e0 iv width·speed/δ 1.666e-12 holds true
+near a/b 3e0 δ 4u|P|: worst miss/δ 1.4009e0 @ a 1e0 b 3.7e-1 th0 1.5607963 t 0.5 at 0.0 radial 2.232e0 iv width·speed/δ 1.701e1 holds true
+ε/K = 1e-10; window ±1e-6 rad about the anchor
+x 1e4 anchor (0.0, 0.0, 0.0): held ρ 3.625e-15 (resolved) | the same arc centre-held ρ 7.155e-11 (resolved)
+x 1e4 anchor (0.0, 1.0, 0.0): held ρ 3.625e-15 (resolved) | the same arc centre-held ρ 7.155e-11 (resolved)
+x 1e4 anchor (10.0, 0.0, 0.0): held ρ 3.625e-15 (resolved) | the same arc centre-held ρ 7.155e-11 (resolved)
+x 1e4 anchor (0.0, 0.0, 100.0): held ρ 3.625e-15 (resolved) | the same arc centre-held ρ 7.155e-11 (resolved)
+x 1e4 anchor (900.0, 0.0, 0.0): held ρ 3.625e-15 (resolved) | the same arc centre-held ρ 7.155e-11 (resolved)
+x 3e4 anchor (0.0, 0.0, 0.0): held ρ 3.769e-15 (resolved) | the same arc centre-held ρ 2.147e-10 (UNRESOLVED)
+x 3e4 anchor (0.0, 1.0, 0.0): held ρ 3.769e-15 (resolved) | the same arc centre-held ρ 2.147e-10 (UNRESOLVED)
+x 3e4 anchor (10.0, 0.0, 0.0): held ρ 3.769e-15 (resolved) | the same arc centre-held ρ 2.147e-10 (UNRESOLVED)
+x 3e4 anchor (0.0, 0.0, 100.0): held ρ 3.769e-15 (resolved) | the same arc centre-held ρ 2.147e-10 (UNRESOLVED)
+x 3e4 anchor (900.0, 0.0, 0.0): held ρ 3.769e-15 (resolved) | the same arc centre-held ρ 2.147e-10 (UNRESOLVED)
+x 1e5 anchor (0.0, 0.0, 0.0): held ρ 4.274e-15 (resolved) | the same arc centre-held ρ 7.155e-10 (UNRESOLVED)
+x 1e5 anchor (0.0, 1.0, 0.0): held ρ 4.274e-15 (resolved) | the same arc centre-held ρ 7.155e-10 (UNRESOLVED)
+x 1e5 anchor (10.0, 0.0, 0.0): held ρ 4.274e-15 (resolved) | the same arc centre-held ρ 7.155e-10 (UNRESOLVED)
+x 1e5 anchor (0.0, 0.0, 100.0): held ρ 4.274e-15 (resolved) | the same arc centre-held ρ 7.155e-10 (UNRESOLVED)
+x 1e5 anchor (900.0, 0.0, 0.0): held ρ 4.274e-15 (resolved) | the same arc centre-held ρ 7.155e-10 (UNRESOLVED)
+x 1e6 anchor (0.0, 0.0, 0.0): held ρ 1.077e-14 (resolved) | the same arc centre-held ρ 7.155e-9 (UNRESOLVED)
+x 1e6 anchor (0.0, 1.0, 0.0): held ρ 1.077e-14 (resolved) | the same arc centre-held ρ 7.155e-9 (UNRESOLVED)
+x 1e6 anchor (10.0, 0.0, 0.0): held ρ 1.077e-14 (resolved) | the same arc centre-held ρ 7.155e-9 (UNRESOLVED)
+x 1e6 anchor (0.0, 0.0, 100.0): held ρ 1.077e-14 (resolved) | the same arc centre-held ρ 7.155e-9 (UNRESOLVED)
+x 1e6 anchor (900.0, 0.0, 0.0): held ρ 1.077e-14 (resolved) | the same arc centre-held ρ 7.155e-9 (UNRESOLVED)

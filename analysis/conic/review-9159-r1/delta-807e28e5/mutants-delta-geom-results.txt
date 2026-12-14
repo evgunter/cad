@@ -1,0 +1,53 @@
+turn_back_sign: KILLED (12 failing; pattern occurrences 1) Summary [  25.805s] 262 tests run: 250 passed, 12 failed, 484 skipped
+    ( 81/262) geom curves::conic::door_rows::the_height_along_a_direction_is_read_about_the_stored_point
+    ( 82/262) geom curves::conic::phase_rows::a_general_phase_positions_polynomials_hold_the_conic
+    ( 83/262) geom curves::conic::phase_rows::a_point_reads_back_its_parameter_at_a_general_phase
+    ( 84/262) geom curves::conic::phase_rows::the_gauge_at_a_general_phase_bounds_the_distance_from_below
+    ( 85/262) geom curves::conic::phase_rows::the_point_and_its_derivatives_read_the_anomaly_on_from_the_anchor
+    ( 86/262) geom curves::conic::phase_rows::the_semi_diameters_harmonics_and_major_phase_read_the_one_turn
+turn_back_identity: KILLED (14 failing; pattern occurrences 1) Summary [  31.321s] 262 tests run: 248 passed, 14 failed, 484 skipped
+    ( 81/262) geom curves::conic::door_rows::the_height_along_a_direction_is_read_about_the_stored_point
+    ( 82/262) geom curves::conic::phase_rows::a_general_phase_positions_polynomials_hold_the_conic
+    ( 83/262) geom curves::conic::phase_rows::a_point_reads_back_its_parameter_at_a_general_phase
+    ( 84/262) geom curves::conic::phase_rows::the_gauge_at_a_general_phase_bounds_the_distance_from_below
+    ( 85/262) geom curves::conic::phase_rows::the_point_and_its_derivatives_read_the_anomaly_on_from_the_anchor
+    ( 86/262) geom curves::conic::phase_rows::the_semi_diameters_harmonics_and_major_phase_read_the_one_turn
+turn_on_sign: KILLED (6 failing; pattern occurrences 1) Summary [  29.218s] 262 tests run: 256 passed, 6 failed, 484 skipped
+    ( 82/262) geom curves::conic::phase_rows::a_general_phase_positions_polynomials_hold_the_conic
+    ( 83/262) geom curves::conic::phase_rows::a_point_reads_back_its_parameter_at_a_general_phase
+    ( 84/262) geom curves::conic::phase_rows::the_gauge_at_a_general_phase_bounds_the_distance_from_below
+    ( 85/262) geom curves::conic::phase_rows::the_point_and_its_derivatives_read_the_anomaly_on_from_the_anchor
+    (161/262) geom cover::tests::held_arc_rows::an_arc_held_cover_holds_its_stored_points_at_f64
+    (168/262) geom cover::tests::held_arc_rows::an_arc_held_cover_encloses_its_stored_points_at_interval
+magnitudes_identity: SURVIVED (0 failing; pattern occurrences 1) Summary [  29.338s] 262 tests run: 262 passed, 484 skipped
+magnitudes_small: KILLED (1 failing; pattern occurrences 1) Summary [  77.632s] 262 tests run: 261 passed, 1 failed, 484 skipped
+    ( 82/262) geom curves::conic::phase_rows::a_general_phase_positions_polynomials_hold_the_conic
+back_rounded_uncharged: KILLED (1 failing; pattern occurrences 1) Summary [  72.024s] 262 tests run: 261 passed, 1 failed, 484 skipped
+    (118/262) geom curves::conic::tests::the_arc_held_offsets_bound_holds_each_charge_it_names
+back_rounded_second_sign: KILLED (3 failing; pattern occurrences 1) Summary [  22.062s] 262 tests run: 259 passed, 3 failed, 484 skipped
+    ( 82/262) geom curves::conic::phase_rows::a_general_phase_positions_polynomials_hold_the_conic
+    ( 91/262) geom curves::conic::polynomial::polynomial_rows::a_second_harmonics_remainder_stays_within_its_bound
+    ( 96/262) geom curves::conic::polynomial::polynomial_rows::the_half_angle_bounds_hold_the_exact_coefficients
+on_rounded_first_sign: KILLED (1 failing; pattern occurrences 1) Summary [  21.991s] 262 tests run: 261 passed, 1 failed, 484 skipped
+    ( 85/262) geom curves::conic::phase_rows::the_point_and_its_derivatives_read_the_anomaly_on_from_the_anchor
+foot_radial: KILLED (1 failing; pattern occurrences 1) Summary [  25.144s] 262 tests run: 261 passed, 1 failed, 484 skipped
+    ( 83/262) geom curves::conic::phase_rows::a_point_reads_back_its_parameter_at_a_general_phase
+foot_sign: KILLED (1 failing; pattern occurrences 1) Summary [  21.502s] 262 tests run: 261 passed, 1 failed, 484 skipped
+    ( 83/262) geom curves::conic::phase_rows::a_point_reads_back_its_parameter_at_a_general_phase
+foot_double_step: KILLED (1 failing; pattern occurrences 1) Summary [  21.118s] 262 tests run: 261 passed, 1 failed, 484 skipped
+    ( 83/262) geom curves::conic::phase_rows::a_point_reads_back_its_parameter_at_a_general_phase
+foot_no_phase: KILLED (1 failing; pattern occurrences 1) Summary [  21.746s] 262 tests run: 261 passed, 1 failed, 484 skipped
+    ( 83/262) geom curves::conic::phase_rows::a_point_reads_back_its_parameter_at_a_general_phase
+level_norm_defect: KILLED (1 failing; pattern occurrences 1) Summary [  22.401s] 262 tests run: 261 passed, 1 failed, 484 skipped
+    ( 76/262) geom curves::conic::door_rows::a_foreign_points_level_is_read_from_the_stored_point
+level_half: KILLED (4 failing; pattern occurrences 1) Summary [  21.939s] 262 tests run: 258 passed, 4 failed, 484 skipped
+    ( 76/262) geom curves::conic::door_rows::a_foreign_points_level_is_read_from_the_stored_point
+    ( 83/262) geom curves::conic::phase_rows::a_point_reads_back_its_parameter_at_a_general_phase
+    (112/262) geom curves::conic::tests::a_re_seamed_arc_held_ellipse_reads_back_lifts_and_moves_as_itself
+    (114/262) geom curves::conic::tests::an_arc_held_ellipse_reads_from_its_anchor
+offsets_first_sign: PATTERN COUNT 0
+quarter_phase_no_negation: KILLED (2 failing; pattern occurrences 1) Summary [  22.053s] 262 tests run: 260 passed, 2 failed, 484 skipped
+    (110/262) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+    (117/262) geom curves::conic::tests::running_an_ellipse_back_is_its_own_door_and_not_a_frames_reversal
+summand_reach_centre_value: SURVIVED (0 failing; pattern occurrences 1) Summary [  20.188s] 262 tests run: 262 passed, 484 skipped
+summand_reach_no_offsets: SURVIVED (0 failing; pattern occurrences 1) Summary [  20.614s] 262 tests run: 262 passed, 484 skipped
