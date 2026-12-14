@@ -45,3 +45,11 @@ shown), with the lattice data coming from `crates/profile`.
 ## Closed (2026-12-04, PR 8203)
 
 Each verb's one sentence lives in `crates/profile`'s `transition_table!` (`means`, mandatory in the grammar; `Verb::meaning()`, and the verb's rustdoc opens with it). The second line, `viewer::sketch::verb_follows`, reads `Verb::states()`, expanded from the same rows the replay runs, phrased per state with `sketch::tip_state_words`. The hover is on the verb picker (closed, offered, refused) and on rows shown as written. Ev kept the fine-grained vocabulary on the PR; the concision follow-up is `a-verbs-hover-state-line-names-whole-classes-once-verbs-take-them`. The Python docstrings' restated meanings are `work/pydoor/pncad-py-verb-docstrings-restate-the-tables-verb-meanings.md`.
+
+## Adopted by UX (2026-12-13, `ux/profile-rows`)
+
+Moved here under Ev's 2026-12-10 ruling. The hover is unchanged
+(`sketch::verb_hover`: `Verb::meaning`, then `verb_follows`); the verb
+menu now also shows each verb's sentence beside its phrase, cut to one
+line, so a person reads what each does before hovering
+(`pane::profile`'s `the_verb_menu_says_each_verbs_phrase_and_sentence`).

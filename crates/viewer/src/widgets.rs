@@ -1740,15 +1740,15 @@ pub(crate) fn vec3_row_ops(
 /// the unit because the unit is half of what failed and the picker
 /// beside the form is the repair.
 ///
-/// Answers whether the person edited the value this frame — the
-/// widget's own word, so a caller that has to react to an edit asks
-/// the field rather than comparing values.
+/// Answers the field drawn — `None` where the marker stands in its
+/// place — whose `changed()` is whether the person edited the value
+/// this frame, the widget's own word.
 pub(crate) fn named_field(
     ui: &mut egui::Ui,
     name: &str,
     writing: FieldWriting,
     canonical: &mut f64,
-) -> bool {
+) -> Option<egui::Response> {
     // A draft that is itself not finite is the same non-number in every
     // notation, so it is shown as it is and stays a field to type over.
     let shown = if canonical.is_finite() {
@@ -1765,7 +1765,7 @@ pub(crate) fn named_field(
             } else {
                 format!("{name} {marker}")
             });
-            return false;
+            return None;
         }
     };
     let mut field = number_field(&mut written, writing.tick, over);
@@ -1779,7 +1779,7 @@ pub(crate) fn named_field(
     if response.changed() {
         *canonical = over.canonical_of(written);
     }
-    response.changed()
+    Some(response)
 }
 
 /// **A whole-number field** — an index, an instance, a subdivision
@@ -1799,14 +1799,29 @@ pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberF
 /// number in the editor's notation ([`WrittenIn`]).
 pub(crate) trait ArgDoors {
     /// Argument `arg` of row `row`, named `name` in its field, its
-    /// number `value` held canonical.
-    fn field(&mut self, ui: &mut egui::Ui, row: usize, arg: StepArg, name: &str, value: &mut f64);
-    /// The written-unit picker for `args` of row `row` — one
-    /// quantity, a point's two coordinates or one number — drawn
-    /// after their fields.
-    fn unit(&mut self, ui: &mut egui::Ui, row: usize, args: &[StepArg]);
-    /// What row `row`'s arguments say and offer under the row, once
-    /// it is drawn.
+    /// number `value` held canonical. Answers the field's id, where a
+    /// field was drawn (a marker can stand in its place).
+    fn field(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        arg: StepArg,
+        name: &str,
+        value: &mut f64,
+    ) -> Option<egui::Id>;
+    /// The doors of row `row`'s arguments, in the menu its handle
+    /// opens: answers whether it drew any. The unit a field is written
+    /// in is one of them: the row itself has no unit picker.
+    fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
+        false
+    }
+    /// Whether row `row` holds a slot with doors where it drew no field
+    /// to say so: a step shown as written, its values a committed
+    /// step's slots. No default: an adapter that forgot it would hide
+    /// those doors without a word.
+    fn written_doors(&self, row: usize) -> bool;
+    /// What row `row`'s arguments say under the row once it is drawn:
+    /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
 }
 
@@ -1848,22 +1863,32 @@ const DOOR_OPENED: &str = "door_opened";
 pub(crate) struct WrittenIn(pub(crate) props::Notation);
 
 impl ArgDoors for WrittenIn {
-    fn field(&mut self, ui: &mut egui::Ui, _: usize, arg: StepArg, name: &str, value: &mut f64) {
+    fn field(
+        &mut self,
+        ui: &mut egui::Ui,
+        _: usize,
+        arg: StepArg,
+        name: &str,
+        value: &mut f64,
+    ) -> Option<egui::Id> {
         named_field(
             ui,
             name,
             FieldWriting::of(arg.dimension(), None, self.0),
             value,
-        );
+        )
+        .map(|field| field.id)
     }
 
-    fn unit(&mut self, _: &mut egui::Ui, _: usize, _: &[StepArg]) {}
+    /// Plain numbers are no slots: no row of them has doors.
+    fn written_doors(&self, _: usize) -> bool {
+        false
+    }
 
     fn under(&mut self, _: &mut egui::Ui, _: usize) {}
 }
 
-/// A point's two coordinates as arguments `x` and `y` of row `row`,
-/// then the one picker they are written in.
+/// A point's two coordinates as arguments `x` and `y` of row `row`.
 fn point_args(
     ui: &mut egui::Ui,
     args: &mut dyn ArgDoors,
@@ -1873,10 +1898,9 @@ fn point_args(
 ) {
     args.field(ui, row, x, "x", &mut point.x);
     args.field(ui, row, y, "y", &mut point.y);
-    args.unit(ui, row, &[x, y]);
 }
 
-/// One number as argument `arg` of row `row`, then its picker.
+/// One number as argument `arg` of row `row`.
 fn number_arg(
     ui: &mut egui::Ui,
     args: &mut dyn ArgDoors,
@@ -1886,7 +1910,6 @@ fn number_arg(
     value: &mut f64,
 ) {
     args.field(ui, row, arg, name, value);
-    args.unit(ui, row, &[arg]);
 }
 
 /// The incoming spec's role, or the arrival spec's twin of it — a
@@ -2112,6 +2135,63 @@ pub(crate) fn arc_fields(
             number_arg(ui, args, row, len_arg, "arc length", len);
         }
     }
+}
+
+/// **The first field a row draws, and whether it has values at all**,
+/// recorded as the fields pass through to the doors that draw them: a
+/// value with no reading in the notation draws a marker, no field, and
+/// is a value all the same.
+struct FirstField<'a> {
+    doors: &'a mut dyn ArgDoors,
+    first: Option<egui::Id>,
+    values: bool,
+}
+
+impl ArgDoors for FirstField<'_> {
+    fn field(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        arg: StepArg,
+        name: &str,
+        value: &mut f64,
+    ) -> Option<egui::Id> {
+        let id = self.doors.field(ui, row, arg, name, value);
+        self.first = self.first.or(id);
+        self.values = true;
+        id
+    }
+
+    fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
+        self.doors.doors(ui, row)
+    }
+
+    fn written_doors(&self, row: usize) -> bool {
+        self.doors.written_doors(row)
+    }
+
+    fn under(&mut self, ui: &mut egui::Ui, row: usize) {
+        self.doors.under(ui, row);
+    }
+}
+
+/// [`path_step_fields`], answering the id of the first field it drew
+/// (the one a step brought into view puts the keyboard in) and whether
+/// the step has any value at all (a field or a no-reading marker).
+pub(crate) fn path_step_fields_first(
+    ui: &mut egui::Ui,
+    salt: &str,
+    (args, row): (&mut dyn ArgDoors, usize),
+    state: Option<TipState>,
+    step: &mut Step<f64>,
+) -> (Option<egui::Id>, bool) {
+    let mut recording = FirstField {
+        doors: args,
+        first: None,
+        values: false,
+    };
+    path_step_fields(ui, salt, (&mut recording, row), state, step);
+    (recording.first, recording.values)
 }
 
 /// **One authoring verb's own fields.**
@@ -2514,7 +2594,7 @@ fn doors_hover(doors: &ValueDoors) -> Option<String> {
 
 /// **What a [`doors_menu`] lists**: the unit door, then each
 /// component's naming and range doors, under its tag where it has one.
-fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPicked> {
+pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPicked> {
     let mut picked = None;
     if let Some(unit) = &doors.unit {
         let menu = ui.add_enabled_ui(unit.refused.is_none(), |ui| {
