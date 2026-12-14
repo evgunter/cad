@@ -1171,3 +1171,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - addendum-20-for-{A,B}.md @ 172f7c732d: ONE assembled text for yes/fewest words (bracket for (c)|(b)); means paragraph; spindle rule before trace; can the two For Ev go as they stand. Next addendum = 21.
 - Lane build order sent 22:31Z: 1 count (sides), 2 floors per rim, 3 laid once in space (identity, then least coordinate), 4 cells A–D + ci/pole map under (c), 5 spindle face, 6 origin/duplicate/repeat_columns/memo key/slivers. Send-back bounds: stricter of each designer's (B: ~10% overall or a face doubling; A: correction rise of 2 on a face scopes that surface out).
 - PR draft plan: branch tesslane/ev-one-division off tesslane/ev-rim-chord-fold when (c)|(b) is decided and the ci run under it is in; body = both For Ev verbatim (A, B), brackets filled by each designer.
+
+## 2026-12-14 22:37Z — after compaction; reading list re-read in full from main a41ea9fd6c (no drift vs b88f36e7e5; hashes 01b2fbcb3f, f8f4ecb124)
+- Fork 12: addendum 20 answered (text yes ×2; one For Ev, B's base); addendum 21 sent @ 6c1a8bacfc (five words; one spindle list a–f; B writes the one For Ev; lane items 3–5 with two questions). Next addendum = 22.
+- Lane probe @ 5ed567fc84: duplicate = probe defect (fixed); origin = π phase, LANE_DIV_PHASE, 0 mismatches; repeat_columns bypassed. Told: build order of 22:31Z, count fix first.
+- PR 9312: new head cb5485b00b (run on 78eebc17 cancelled by the push). PR 9299: fix pass running. Ev: no new comment (latest 8761 19:31Z).
