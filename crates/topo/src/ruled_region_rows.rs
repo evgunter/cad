@@ -1799,8 +1799,13 @@ fn a_steep_crossing_joined_to_the_edges_end_is_reached_from_the_end() {
 /// read against the exact crossing at height `0.8`, `0.5` along the leg:
 /// the reach handed on covers the distance from the landing's point to
 /// the model's crossing, and no corner is read on the side the model's
-/// crossing contradicts. Mutants: a joined end handed its place's own
-/// reach; the walk's within-band or past-the-end arc zeroed.
+/// crossing contradicts. Mutant: a joined end handed its place's own
+/// reach. The walk's within-band and past-the-end arcs are pinned by
+/// their own rows (`a_crossing_the_composite_reads_as_the_edges_end_carries_its_arc`,
+/// `a_crossing_just_past_the_edges_end_is_read_with_its_reach`): here
+/// the end reaches the leg joined by its run, whose reach
+/// (`on_surface::reach_of`) covers theirs, and zeroing either is green
+/// over the review's whole scan as over this sample.
 #[test]
 fn no_end_read_crossing_carries_a_reach_short_of_the_exact_crossing() {
     let truth = wall(0.0, 0.8);

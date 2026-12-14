@@ -1988,15 +1988,11 @@ mod tests {
         let a = 1e-3;
         assert!((y - truth).norm() <= a, "the point is within its reach");
         let round = leg(unit_round(), None).values();
-        let spread = round
-            .place(y, Some(a), AT, b())
-            .expect("the start is decided")
-            .expect("ahead of it");
-        let image = spread.image.expect("a reach has an image");
+        let got = round.place(y, Some(a), AT, b());
         assert!(
-            (theta - spread.place).abs() <= image,
-            "the spread {} ± {image:e} holds the true place {theta}",
-            spread.place
+            matches!(got, Ok(Some(Spread { place, image: Some(image) }))
+                if (theta - place).abs() <= image),
+            "the spread {got:?} holds the true place {theta}"
         );
     }
 
