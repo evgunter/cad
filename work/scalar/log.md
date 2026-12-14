@@ -1379,3 +1379,15 @@ Usage, per `get_session` at each phase's end:
   - `landings`' window-middle arm is the same class.
 - **Split, one point:** whether a straddle sets the path aside as `Blocked` (`CrossingUnread`) or `InBand`. Round 1 shows each designer the others' reports and asks them to settle it on `RayFault`'s own rule.
 - If the designers agree, this is a faithful elaboration of DL5.2 with no ratified text moved, and it is built without an `[ev]` PR.
+
+**2026-12-14 03:20Z, the leg-place fork after two rounds; its build dispatched.**
+- **Agreed by all three designers.** Everything in the 03:02Z entry holds, plus two settled points:
+  - A straddle that a tighter ε or a subdivided box can decide is in band, steep or shallow, never a silent graze.
+  - A bound reading `Zero` against a definite one is a straddle. A graze needs both bounds at `Zero`, which is today's reading when the reach is zero.
+- **The measured case is not a wrong answer.** The bracket's other scalar fails `admit_stored`, so it is no candidate the door could store. The row's measurement paragraph is corrected in the build.
+- **Still open, one narrow point.** The class of a steep straddle whose reach is only the edge's own float step, on an edge coarser than the band: in band, or `Blocked` as the nearest spelling of the ladder's `Unsettled`. One designer proposes that the door state a tighter reach, `min(bracket, zero ÷ sine)`, which would remove the case. Round 3 asks whether that bound is sound, and whether it reads DL5.2's "how far another admissible candidate could lie" faithfully or changes it.
+- **Sequencing (mine): a unit of its own, stacked on 9176, dispatched now.**
+  - `scalar/a-kept-crossing-is-placed-with-its-reach`, brief `briefs/a-kept-crossing-is-placed-with-its-reach.md` @ `12679a10bab` on `scalar/briefs`.
+  - The alternative was folding it into 9176. 9176 is reviewed, and its section side is safe, if too broad, until this lands. Re-opening it would cost a second review of both.
+  - The open point is built as one site each (the straddle's filing and the reach's computation), in band for now.
+- **Review tier: DUAL, letter H.** It reworks the region walk's certified reading across `geom-brep` and `topo`, and the fault classes it files are hard to change later.
