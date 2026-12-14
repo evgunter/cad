@@ -2,8 +2,10 @@
 id: main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective
 kind: issue
 title: face_normal's no_source_file_folds_the_bit_by_hand is red on main: an unnamed fold of the sense bit in sweep/src/blend/battery.rs (axis) and in topo/src/injective.rs (1.0)
-status: open
+status: closed
 opened: 2026-12-03
+pr: 9305
+closed: 2026-12-14
 ---
 
 
@@ -36,3 +38,7 @@ Each hit is either a normal folded by hand, which goes through
 `OutwardNormal::from_chart` or a `face_normal` door, or a genuinely
 signed scalar, which joins the row's sanctioned list with what it
 negates. Not decided here: the lane that wrote each fold knows which.
+
+## Closed (2026-12-14, PR 9305)
+
+Both sites fold through their doors: `battery.rs`'s `plane_normal` via `geom_brep::OutwardNormal::from_chart`, and `injective.rs`'s `turn_read` via `face_normal::chart_outward_normal`. Duplicate of GREEN's `main-red-two-topo-source-gates-name-files-again-after-their-rows-closed`, closed with it.

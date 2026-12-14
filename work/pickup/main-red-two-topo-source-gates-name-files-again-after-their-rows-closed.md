@@ -2,11 +2,14 @@
 id: main-red-two-topo-source-gates-name-files-again-after-their-rows-closed
 kind: issue
 title: Main red (slow set): the hand-fold census and the public-surface-door gate name files again after their rows closed
-status: open
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: E
 refs: [main-red-offset-axial-folds-the-face-sense-by-hand, main-red-trimmed-and-injective-fold-a-face-sense-by-hand, main-red-two-kernel-tests-broken-by-the-records-merge]
+branch: pickup/two-topo-source-gates
+pr: 9305
+closed: 2026-12-14
 ---
 
 
@@ -47,4 +50,8 @@ own door. Name the merge that brought each back.
 
 Filed by the BOXFINISH orchestrator from PR 8523's hosted run.
 
-**2026-12-14, seen by SPLICE lane H** on `splice/handed-verdict-one-form`, which branches from main at `9d7ab2580`. Neither file is touched by that branch. `live::tests::the_public_surface_door_is_read_only_outside_the_crate` names `crates/topo/src/chord_join.rs` beside `crates/topo/src/one_record_rows.rs`.
+## Closed (2026-12-14, PR 9305)
+
+The surface-door gate is green: `one_record_rows.rs` and `chord_join.rs` (which arrived after this row was filed) read a face's surface through its `FaceView`. The fold census names one site, down from three. `battery.rs`'s `plane_normal` and `injective.rs`'s `turn_read` fold through `OutwardNormal::from_chart` and `face_normal::chart_outward_normal`, both bit-identical. `offset_axial.rs`'s ±`T::one()` is SHELL's representation choice, and `work/shell/main-red-offset-axial-mints-a-caps-material-sign-from-the-sense-bit.md` (P1) now holds that red.
+
+The merge that brought each back was not found: `offset_axial`'s fold predates this checkout's shallow graft. Whether the census's keys moved under it (`work/onedoor/the-fold-census-keys-on-file-and-text-not-on-a-site`) or the code changed cannot be read from here.

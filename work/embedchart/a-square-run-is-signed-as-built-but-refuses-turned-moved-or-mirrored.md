@@ -1,8 +1,11 @@
 ---
 id: a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored
 kind: issue
-title: A torus run turning square at its vertex is signed square to both faces in every pose but a hundred units out, where the corner's line reaches past the vertex's reading by design; the bar less the ring refuses in every pose, untraced
-status: open
+title: A torus run turning square at its vertex is signed square to both faces in every pose at both scalars, and the bar less the ring is parted by the torus carrier in every pose
+status: closed
+closed: 2026-12-14
+pr: 9301
+branch: embedchart/after-torus-carrier
 opened: 2026-12-06
 priority: P2
 ---
@@ -106,3 +109,27 @@ main as on the branch.
 ## 2026-12-13: the torus carrier landed (PR 8652), from EMBED
 
 PR 8652 embeds this row's residue, the bar less the ring, in all 5 poses at both scalars (the pairs the torus carrier parts there meet at a vertex alone). Re-read whether anything of the finding is left.
+
+## Closed (2026-12-14, lane `embedchart/after-torus-carrier`)
+
+Nothing of the finding is left. Measured on main `98ddaa2650`
+(probes on `embedchart/after-torus-carrier-measure` @ `50d3ee6595`,
+dev opt-level 1).
+
+- `the_fat_rings_wide_bar_differences_are_pinned_in_every_pose`
+  (`crates/sweep/tests/a_torus_wall_corner_against_its_cutting_plane.rs:308`)
+  asserts `Embedded` for both differences in all five poses at both
+  scalars, and it is green at the default ε, 1e-6 and 1e-12. That
+  includes the ring less the bar a hundred units out, which this
+  title kept refused by design: it is now read by the torus's notch
+  (`present_notch`, `crates/topo/src/injective.rs:13570`). The 1e-12
+  stop in `moved` noted on 2026-12-06 is gone too.
+- **The bar less the ring needs the carrier, and only the carrier.**
+  With `implicit_of`'s torus arm off (`TMP_NOTORUS`), all 10 of its
+  bodies refuse `Uncertified { Departure }` on plane `3v1` and torus
+  `6v3` at vertex `10v1`. With the arm on, all 10 embed. That is the
+  reading the ruling designed, at a vertex alone. The ring less the bar
+  embeds in all 10 either way.
+- The square-run signing (`square_to_both`, the graph's gradient norm,
+  `places_line`) holds as PR 8575 landed it, with no refusal left to
+  trace.
