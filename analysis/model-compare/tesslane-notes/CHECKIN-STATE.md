@@ -1237,3 +1237,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-14 23:10Z — NEW GAP put to designers (addendum 30, e6e90fc677): the arm divides u ONLY; sentence says "one of its chart's axes"; rim definition makes rulings/seam rims along v. Next addendum = 31.
 - Lane: B cells don't separate (c)/(b); C not a test (v not built); pole-guard cell meshes plain; told NOT to build v yet; count faces with u-holding edges; four held items first.
 - PR to Ev now waits on: designers' answer on the other axis + the four lane items.
+
+## 2026-12-14 23:15Z — after compaction: reading list re-read in full from main 59ab8e8b0a (no drift vs a41ea9fd6c; no tracker commit on work/tesslane since 401fe516a2).
+- Addendum 30 answered by both, DIFFERENTLY (ev12/A-add30-2311Z.md, B-add30-2311Z.md; on the record). A: principle on either axis, rim = curved in space, limit stated in today's means, count meridian-rim faces. B: scope definition+principle to the turn about the axis, drop undivided-run sentence and "one case not claimed", nothing more measured.
+- Addendum 31 (571074f1df) sent to both 23:20Z: each shown the other whole; three questions; README present tense / no status. Next addendum = 32.
+- Lane still owes the four held items + count of u-holding edges (straight/curved; do curved ones fold today).
