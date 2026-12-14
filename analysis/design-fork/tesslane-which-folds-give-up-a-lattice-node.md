@@ -812,3 +812,35 @@ earlier one; this is the first round on the question.
 Addendum 31 (problem branch @ 571074f1df) shows each the other's reply
 whole, with the same three questions and one constraint of the page's
 (present tense, no status). Sent to both at 23:20Z.
+
+## Addendum 31 answered: both on the scoped rule; addendum 32 sent (2026-12-14 23:18Z)
+
+Correction to the section above: addendum 31 was sent at about 23:15Z
+(the designers' sessions show 23:15:36Z), not 23:20Z; I wrote that time
+without reading the clock.
+
+Both replies are beside this file (`…-add31-A.md`, `…-add31-B.md`).
+
+- **A moved** to B's definition and principle, word for word. What
+  moved it, in its words: under its own text a torus's seam meridian
+  is a curved rim on the other axis and today's means does not divide
+  that axis, so the page would state a principle that is false on
+  every torus face holding its seam; and its "change of means under a
+  sentence Ev has signed" depended on the principle already being
+  true. It now holds that an arm on the other axis goes back to Ev.
+  It re-worded B's closing sentence to carry no status.
+- **B held**, taking A's reason for which edges the rule is about
+  (those whose chords are not their arcs), and gave a closing sentence
+  with no status and no list.
+- Agreed by both: the not-divided-run sentence and the `For Ev`'s "one
+  case is not claimed" go (the walk's check stays as an assertion);
+  "the lattice's columns"; a `For Ev` paragraph on what was not
+  measured; a tracker row for a meridian rim near the axis, carrying
+  B's computation as a claim to test.
+- They differ only in the closing sentence. Addendum 32 (problem
+  branch @ a23d768359) puts one assembled paragraph to both for yes,
+  with B's shorter closing sentence chosen and the reason given, the
+  three smaller README edits, the `For Ev` edits, and the lane's two
+  reports (triangles against today's main: +0.63% overall, walked
+  cones +9.43%, no face more than doubling; the scaled sliver cells),
+  both beside this file word for word and unchecked by me.
