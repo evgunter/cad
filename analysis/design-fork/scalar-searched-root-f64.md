@@ -174,3 +174,18 @@
 - **Ev answered** at 17:21:00Z (comment 7707654979). The answer corrects the 17:13Z comment's date and says the 06:29Z points 1 and 2 do not survive.
 - **ONEROUND told** on its log (PR 9284).
 - **Round 7 (closing)** dispatched at about 17:23Z (`briefs/fork-f64-root/round-7-closing.md` @ `cdf980266f5`): the orchestrator's draft "no" text, three edits (two in DL5.2, one in "Float rounding"), for each designer to sign or amend, with the contradictions left elsewhere.
+- **Round 7 replies** (`round-7/{A,B,C}.md`). All three amended the draft.
+  - **A.** The reach must bound the bracket, not the piece. Feet are not covered. It flagged a new refusal zone between ε ÷ sine and Kε ÷ sine, and that the geom-brep `Stored` paragraph describes the code.
+  - **B.** The reading must hold at every scalar, or the `Interval` leaf and the `f64` witness read 8145's example differently. The reading is posed per feature. The body is split at the meeting. Drop "searched" and the residual sentence.
+  - **C.** The meeting is the answer and the split. Closed forms are named. The pole clause is stated as a re-posing.
+- **Round 8, the second closing round** (`briefs/fork-f64-root/round-8-closing.md` @ `ce36e715903`): one merged text, the majority taken at each split.
+  - **A and B** signed, each fixing the same clause in edit 2: "between the stored number and the root".
+  - **C** signed edits 2 and 3 and corrected edits 1 and 4 against the code. The check admits within the bracket inside the enclosure. The bracket is "two adjacent floats where the walk proves each end's sign, longer where the band decides an end" (`walk.rs:940`). Edit 4 is scoped to `f64`.
+  - **A and B signed C's corrections and C signed the clause** (about 17:29Z). **Agreed.**
+- **Body checks.** None of the body items was called wrong. Sharpened:
+  - the refusal zone is a bound, (K−1)ε ÷ sine wide for a curve leaving across the edge;
+  - the vertex moves up to ε ÷ sine;
+  - feet keep main's claim.
+- **Dropped.** A's citation of a "PR 7140 count condition": PR 7140's thread holds no such condition. The body says only that the count is taken before the reader lands.
+- **To Ev.** The diff `cbbaa53f8c3` states "no" (DL5.2 check, enclosure, reach and readers; "Float rounding" pole clause), with the fork-log row updated. The body was rewritten and the PR retitled. Ev was told at 17:31:25Z (comment 7707967328).
+- **Usage** (harness subagent totals, cumulative per designer at the end of round 8): A 254,292; B 271,883; C 99,426. These are as reported per resume, not summed across resumes.
