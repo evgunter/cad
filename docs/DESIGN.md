@@ -514,12 +514,18 @@ curve pairs.
   on a choice inside the band that its answer cannot depend on, it is
   posed so that the choice does not arise (a ray within the band of an
   edge meets the edge, half a crossing for each face the edge bounds;
-  within the band of a vertex it reads nothing). Being within the band
-  is itself a reading, decided where the distance lies below Kε at
-  every member and undecided only where it straddles Kε.
+  within the band of a vertex it reads nothing).
 - At `T = f64` predicates are total: margins within K·ε escalate (the
   *sliver band* — semantically indeterminate even under exact
-  arithmetic). K is a policy dial — refusal rate and f64 noise headroom
+  arithmetic). The band is a rule about what a length can mean: up to
+  ε it reads as zero, between ε and K·ε it is indeterminate, and above
+  K·ε it is definite. That forbids deciding a sign inside the band. It
+  does not forbid asking which part of the band a length lies in: that
+  a length is not past K·ε is itself decided wherever it holds, at a
+  point value and at every member of a box alike, and is undecided
+  only where an enclosure straddles K·ε. The ray above is the current
+  case: a ray that is within the band of an edge at every member
+  meets the edge. K is a policy dial — refusal rate and f64 noise headroom
   — not a correctness parameter: soundness rests on
   escalate-never-guess, [tolerance.residuals] certification and interval replay, for
   any K > 2. At K ≤ 2, two pieces decided at least K·ε apart can both
