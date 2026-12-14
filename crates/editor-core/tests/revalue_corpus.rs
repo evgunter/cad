@@ -599,7 +599,10 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// cross-section reading went through its axial class gate (PR 9136),
 /// which decides an exact rim it used to skip: 12 more
 /// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
-/// check, at every ε row.
+/// check, at every ε row. Then the within-band reader read a span
+/// against its surface's stored frame only within the frame's reach
+/// (PR 9167): 6 more `curve_face_stored_frame_reach` decisions in step,
+/// pairing no check, at every ε row.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
@@ -609,7 +612,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2569, 4042),
+        (2575, 4042),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,
