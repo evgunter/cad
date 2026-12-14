@@ -4919,6 +4919,27 @@ pub enum BooleanError {
     ///
     /// An abort: a kernel fault (row 4).
     GraftRecertify(geom_brep::CertifyError),
+    /// A row two spline faces share, picked from a face's edges to hand
+    /// the section reading as known (`spline_known`), whose image on one
+    /// of the two walls does not certify there: the face's own image of
+    /// the edge, or the image the side pick drew on the other wall. The
+    /// pick decides that the row is shared; its certificate checks it,
+    /// and a refusal is this finding, never a row left out (DL5.3).
+    ///
+    /// Classed by its payload, at the boolean's own reading, the one its
+    /// text is ended at ([`geom_brep::PcurveCertifyError::standing`]): a
+    /// reading in band ranks by its margin, a lane the certificate does
+    /// not cover is a limit, and a definite miss stands as that read's
+    /// defect ending stands.
+    KnownRowUncertified {
+        /// Operand A's face whose edge carries the row (the section
+        /// certificate reads A's faces against B's).
+        face: FaceKey,
+        /// The half-edge of that face whose carrier the row is.
+        half_edge: HalfEdgeKey,
+        /// The image's certificate's refusal.
+        error: geom_brep::PcurveCertifyError,
+    },
     /// The result sort could not read which piece of material a shell
     /// of the result belongs to ([`crate::pieces`]): a solid is one
     /// piece, and the result is not handed back under a guessed
@@ -5278,6 +5299,8 @@ pub enum BooleanErrorKind {
     UnrepresentableResult,
     /// [`BooleanError::GraftRecertify`].
     GraftRecertify,
+    /// [`BooleanError::KnownRowUncertified`].
+    KnownRowUncertified,
     /// [`BooleanError::Pieces`].
     Pieces,
     /// [`BooleanError::Revert`].
@@ -5543,6 +5566,7 @@ impl BooleanError {
             Self::ResultInvalid { .. } => BooleanErrorKind::ResultInvalid,
             Self::UnrepresentableResult => BooleanErrorKind::UnrepresentableResult,
             Self::GraftRecertify(_) => BooleanErrorKind::GraftRecertify,
+            Self::KnownRowUncertified { .. } => BooleanErrorKind::KnownRowUncertified,
             Self::Pieces(_) => BooleanErrorKind::Pieces,
             Self::Revert { .. } => BooleanErrorKind::Revert,
             Self::EdgeInFace { .. } => BooleanErrorKind::EdgeInFace,
@@ -5623,6 +5647,9 @@ impl BooleanError {
                 Refusal::Limit
             }),
             Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
+            Self::KnownRowUncertified { error, .. } => {
+                error.standing(geom_brep::recourse::Reading::Build)
+            }
             Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
@@ -6791,6 +6818,17 @@ impl BooleanError {
                     read_at(e, at)
                 )
             }
+            Self::KnownRowUncertified {
+                face,
+                half_edge,
+                error,
+            } => write!(
+                f,
+                "a row two spline faces share, along half-edge {half_edge:?} of face {face:?}, \
+                 was picked to hand the section reading as known, and its image on a wall \
+                 does not certify there: {}",
+                read_at(error, at)
+            ),
             Self::Pieces(e) => write!(
                 f,
                 "the result could not be sorted into solids: {}",
@@ -11413,6 +11451,7 @@ mod tests {
                 BooleanErrorKind::ResultInvalid => "ResultInvalid",
                 BooleanErrorKind::UnrepresentableResult => "UnrepresentableResult",
                 BooleanErrorKind::GraftRecertify => "GraftRecertify",
+                BooleanErrorKind::KnownRowUncertified => "KnownRowUncertified",
                 BooleanErrorKind::Pieces => "Pieces",
                 BooleanErrorKind::Revert => "Revert",
                 BooleanErrorKind::EdgeInFace => "EdgeInFace",

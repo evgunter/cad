@@ -792,8 +792,10 @@ fn every_mutation_door_declares_its_pcurve_posture() {
 /// the `test-support` build, which the compiler holds for every crate's
 /// default build; this row holds it for the code a `test-support` build
 /// compiles too, over every crate's `src/` — the mutation-door walk above
-/// reads `topo/src`'s `&mut Body` surface alone. A test, a `cfg(test)`
-/// item and a `cfg(any(test, …))` item are test code and may call it.
+/// reads `topo/src`'s `&mut Body` surface alone. A test, and an item
+/// under a cfg that holds in no build without `test` or a test-only
+/// feature (`test_utils::source::test_only_cfg`), are test code and
+/// may call it.
 #[test]
 fn no_production_code_in_any_crate_calls_the_minting_pass() {
     let crates = test_utils::source::repo_root(env!("CARGO_MANIFEST_DIR")).join("crates");

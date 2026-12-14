@@ -1208,7 +1208,7 @@ mod tests {
             let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
             let face = body.faces().next().unwrap().0;
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = surface.into();
+            *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(surface).unwrap();
             body
         };
         let net = crate::test_support_fixtures::declined_cube::<f64>(tol).body;

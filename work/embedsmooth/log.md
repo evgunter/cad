@@ -336,6 +336,30 @@ The routes are:
 
 Each is a design choice, and the row records them with the evidence.
 
+## 2026-12-13 — the spline wedge-0 fork goes to Ev (`[ev]` PR 9191)
+
+Two designers weighed `the-second-order-arm-certifies-a-declared-wedge-0-edge` over three rounds. The reports are kept off-repo, at `~/.local/share/cad-work/wedge-spline-fork-designer-{1,2}.md`. Both designers ran on Opus (the Fable outage Ev ruled on for this sitting), so per DESIGN-FORK-PROTOCOL rule 8 no draw was taken and no fork-log row is recorded.
+
+- **Agreed, decided by existing rulings.** The arm is built on PR 8634, with `Psi::Quadric` (carrier first), entered where the order-one enclosure holds zero. Witness 2 is read by the depth, and `cusp`/`CUSP_DEPTH` retire after a census. The quadric needs no text change, because `[topology.tiers]`'s separator is "the zero set of a function the proof chooses" (PR 8624).
+- **Put to Ev.**
+  - Whether tier 3 reads a spline face's wedge from its jet, retiring the by-kind exemption.
+  - The order. The designers split on it: that change first, or the arm first under an interim band guard.
+  - A minor confirmation on witness 2's tied vertex.
+- **Provenance of the exemption text, checked with `git log -S`** (the checkout is shallow, so the oldest commit a search returns may be a graft):
+  - **O5**, "`Approx` faces inherit the NURBS-adjacent exemption": moved from `docs/OFFSET-DESIGN.md` O5, written in `5eafd903e1` (2026-08-21). That doc was signed off at #907 (`1ae5ad8efe`). The ratified sentence records the existing exemption and calls narrowing it "its own future conversation". This PR is that conversation.
+  - **C7**, "NURBS- and `Approx`-adjacent edges are exempt by kind (`Unmarked`)": agent prose from the ledger sweep (`585b3422ff`, 2026-09-03). It came from DESIGN.md's prefer-intrinsic paragraph, where the clause was added by a currency pass to match code (`4eda8abec4`, 2026-08-28). Not a ratification.
+  - **O2**, "dihedral classification answers `InBand` for it as for `Nurbs`": agent-written in a review fix pass (`9db2a90a7c`, 2026-10-09). Not a ratification.
+  - **The prefer-intrinsic paragraph's "(in band, or beside a spline face)"**: no originating commit could be found in the shallow history.
+  - **The code posture itself** ("M6-3 flip B", check 4 by kind): code commit `14fe8e9b10` (2026-08-04), authored under the account name. Whether Ev ruled on it could not be told.
+- **Scope line drawn in the diff.** The jet reading does not extend the prefer-intrinsic must-carry demand to spline-beside edges. That would make lofts' conventional `Chart` wall junctions refuse `TransverseNotIntrinsic`, and is its own row if Ev wants it.
+- **Not edited: the code notes.** These are `validate.rs`'s check-4 header and in-loop note, the `TransverseNotIntrinsic`/`TangentNotIntrinsic` docs, `rim_wedge.rs`'s `SplineFace`, and `rest_facts.rs`'s module doc. They change with the code.
+- **Owed after Ev answers:**
+  - the census of spline bodies that pass only by the exemption;
+  - the rows the designers named:
+    - check 4 reads no crease closing at an end vertex, if Ev's confirmation is "no";
+    - the panic in the `Interval` loft of the lune;
+    - whether an equal-section loft should mint its analytic wall (the sweep program's);
+  - the check that `tied_vertex` keeps witness 2's cap corner as a tie.
 ## 2026-12-13 — the meridian fork weighed; banded-meridian dispatched
 
 revolved-plane (PR 9180, findings only, merged) stopped at a fork: a meridian coplanar only to rounding (dome at 30°, dome moved) gets no plane, and no route keeps the stored net on any plane exactly. Two Opus designers (`~/.local/share/cad-work/meridian-fork-designer-{1,2}.md`) agreed independently: the row's premise that the pole corner "needs the side's zero exactly" is false (the corner's concession already starts from |ψ∘Φ| ≤ |n|ε); choose a plane near the edge, list the edge `Banded`, and read the corner's regular side by value at the band (the restricted-net hull), the posture `Banded` already takes for lines. Same ε strip, no ratified text moves, not Ev's call. Their one difference (keep the exact tier or retire it) is settled by measurement: retire unless the value reading fails where membership reads. Dispatched `embedsmooth/banded-meridian`.
@@ -356,3 +380,7 @@ Built per the two designers' reconciled reading (the exact tier retired: the 0°
 Open in EMBEDSMOOTH: the wedge-0 spline arm waits on Ev at `[ev]` PR 9191 (and on EMBED's draft 8634, which it builds on); the rest is P3/P4. No P0/P1 row is dispatchable.
 
 Per the sitting rule (Ev, 2026-10-19) the track is handed back `ready`: no P0/P1 row is dispatchable, and the P3 rows are. The orchestrator stays subscribed to 9191 for Ev's answer; once Ev rules, the arm is built on 8634 (both designers' "For the orchestrator" items are in their reports: the `tied_vertex` check on witness 2, the lune loft's Interval panic, the equal-section loft question for the sweep program).
+
+## 2026-12-14 — Ev answers PR 9191
+
+Ev: "nice, sounds good! no opinion on ordering, as long as it doesn't get dropped (e.g. if you're not doing it it should be at least P1)". The README edits stand as ratified. Filed P1 `tier-3-reads-a-spline-faces-wedge-from-its-jet`; ordered first, so the arm needs no interim guard. The arm row loses `design: true` and waits on that row and on EMBED's 8634. The track is taken back up for the P1.
