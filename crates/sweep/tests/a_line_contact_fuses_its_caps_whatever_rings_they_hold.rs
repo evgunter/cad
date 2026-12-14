@@ -566,7 +566,9 @@ fn kiss(what: &str, body: &AtRestBody<f64>) -> Result<(), String> {
 /// (`fillet3_contact_caps_one_plane`), and the kiss refuses
 /// `ContactUnbuilt::Caps`. The tilted plate is unioned rod first, the
 /// order whose union builds at every ε row
-/// (`work/sect/a-plate-and-a-rod-with-caps-tilted-1e-10-unions-in-one-operand-order-only.md`).
+/// (`work/sect/a-plate-and-a-rod-with-caps-tilted-1e-10-unions-in-one-operand-order-only.md`),
+/// and only on the plate 500 wide: on the plate 50 wide the turned rod
+/// and the plate refuse to union in either order at every ε row.
 /// A rod's small cap tilted by ε/40 beside a plate 2 wide is one plane
 /// within ε, and builds in either order.
 #[test]
@@ -608,5 +610,33 @@ fn caps_not_one_plane_over_both_extents_refuse_caps() {
         }
     }
     report("caps not one plane", &fails);
+    assert!(fails.is_empty());
+}
+
+/// **Two caps on one stored plane are one plane exactly, so the plane
+/// they share stands off each cap by that cap's own term alone.** A rod's
+/// small top cap tilted by `0.4 · ε / 2` beside a plate 2 wide: the
+/// plate's far rims stand about ε/2 off the tilted plane, within ε, and
+/// twice that is not. Where the union leaves both caps on one stored
+/// plane the reading is that one term, and the kiss builds in both
+/// orders.
+#[test]
+fn caps_on_one_stored_plane_a_hair_off_square_build() {
+    let th = 0.4 * tol().eps() / 2.0;
+    let (rod, p) = (
+        rod_with_a_tilted_cap(th),
+        slab(vec![rect(-2.0, -1.0, 2.0, 0.0)]),
+    );
+    let mut fails = Vec::new();
+    for (order, body) in [
+        ("plate, rod", union("plate, rod", &p, &rod)),
+        ("rod, plate", union("rod, plate", &rod, &p)),
+    ] {
+        let what = format!("small cap tilted th={th:e}, plate 2 wide, {order}");
+        if let Err(got) = kiss(&what, &body) {
+            fails.push(format!("{what}: {got}, want built"));
+        }
+    }
+    report("caps on one stored plane", &fails);
     assert!(fails.is_empty());
 }

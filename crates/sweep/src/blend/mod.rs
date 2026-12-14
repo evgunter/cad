@@ -323,12 +323,13 @@ pub enum BlendDecision {
     /// the cap's plane against the source cap's.
     ContactCapRing,
     /// `fillet3_contact_caps_one_plane`: a line contact's two caps at an
-    /// end are one plane over both their extents. One reading per end:
-    /// the sum over the two caps of the touch's distance from the cap's
-    /// plane and the sine of the cap's tilt off square, levered at the
-    /// larger of the two caps' reaches from the touch. Zero puts every
-    /// point of either cap within the band of the other's plane. Passes
-    /// only at zero.
+    /// end are one plane over both their extents. One reading per end,
+    /// of each cap's term: the touch's distance from the cap's plane and
+    /// the sine of the cap's tilt off square, levered at the larger of
+    /// the two caps' reaches from the touch. The reading is the sum of the
+    /// two terms where the caps lie on two stored surfaces, and the larger
+    /// where they lie on one. Zero puts every point of either cap within
+    /// the band of the other's plane. Passes only at zero.
     ContactCapsOnePlane,
     /// `fillet3_support_coaxiality`: a curved support pair shares the
     /// axis or ruling its arm is derived from. Passes only at zero.
@@ -532,9 +533,10 @@ impl BlendDecision {
             }
             Self::ContactCapsOnePlane => {
                 "whether a line contact's two caps at an end are one plane over both their \
-                 extents (the margin is the sum, over the two caps, of the touch's distance \
-                 from the cap's plane and the sine of the cap's tilt off square levered at the \
-                 farther cap's reach from the touch)"
+                 extents (each cap's term is the touch's distance from the cap's plane and the \
+                 sine of the cap's tilt off square levered at the farther cap's reach from the \
+                 touch; the margin is the two terms' sum where the caps lie on two stored \
+                 surfaces, and the larger where they lie on one)"
             }
             Self::CapTransverse => {
                 "whether a cylinder band's plane end face is perpendicular to its spine, \

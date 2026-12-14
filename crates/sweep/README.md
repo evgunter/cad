@@ -587,7 +587,8 @@ boundary cells where the line leaves them, each running into one plane
 cap per side, square to the line. The two caps of an end are one plane
 by geometry, not by surface key: predicate 6 decides, in one reading
 per end, the two caps' distances from the touch and their tilts off
-square levered at the farther cap's reach from it
+square levered at the farther cap's reach from it, summed where the
+caps lie on two stored planes and the larger where they lie on one
 (`fillet3_contact_caps_one_plane`), so every point of either cap lies
 within the band of the other's plane, and of the one plane square to
 the line through the touch. A union

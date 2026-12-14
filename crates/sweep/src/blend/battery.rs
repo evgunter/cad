@@ -3090,7 +3090,10 @@ fn shared_pieces<T: Decide, B>(
 /// from the touch. Cap `k`'s plane stands off `Π` by at most
 /// `|d_k| + sin θ_k · R` within `R` of the touch, `d_k` the touch's
 /// distance from that plane and `θ_k` its tilt off square. The reading is
-/// the sum of the two caps' terms. So where it is decided Zero, every
+/// the sum of the two caps' terms where they lie on two stored surfaces,
+/// and the larger term where they lie on one (one stored surface is one
+/// plane exactly, so each cap stands off the plane the other wears by its
+/// own term alone). So where it is decided Zero, every
 /// point of either cap lies within the band's zero width of the other
 /// cap's plane, whichever cap the carve keeps when it fuses them
 /// (`open::contact::fuse`, which restates the other's rims on it). The
@@ -3155,9 +3158,19 @@ fn contact_caps_square<T: geom_brep::ScalarLanes, B: Banded<T>>(
             .map(|&(_, _, arm)| arm)
             .reduce(Lever::max)
             .ok_or_else(caps_refused)?;
-        let apart = planes.iter().fold(T::zero(), |sum, &(off, tilt, _)| {
-            sum + off + Margin::levered(tilt, reach).value()
-        });
+        let terms = planes
+            .iter()
+            .map(|&(off, tilt, _)| off + Margin::levered(tilt, reach).value());
+        // One stored surface is one plane exactly: the cap that dies sits
+        // on the plane that stays, so only its own term bounds it there.
+        let [a, b] = end.caps;
+        let one_surface =
+            body.get_face(a).map(|f| f.surface) == body.get_face(b).map(|f| f.surface);
+        let apart = if one_surface {
+            terms.fold(T::zero(), T::max)
+        } else {
+            terms.fold(T::zero(), |sum, term| sum + term)
+        };
         zero(BlendDecision::ContactCapsOnePlane, Margin::of(apart))?;
     }
     Ok(())
