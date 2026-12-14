@@ -2394,6 +2394,40 @@ for both MAJORs, so no fresh delta unless round 4 reaches beyond them.
   has the record). The PR will be updated in place with what they
   converge on.
 
+## 2026-12-14 — 9154 revised after Ev's first answer
+
+The three follow-up designers converged in three rounds, and PR 9154
+was rewritten in place (c388ca0558; body and title).
+
+The design:
+- the loft carries a required match, one per loft, with no default;
+- the skin takes struts;
+- `in_order` (PR 3102, by run) and `struts` ship;
+- a strut lands by rule only on a whole circle, from its written
+  centre;
+- on a loop with corners every strut end is written: a corner, a
+  station, or a side plus a fraction;
+- `facing` (every corner landing on the others) comes later, carrying
+  the relay row's coincidence decision;
+- the viewer fills `in_order` where it builds.
+
+Asked of Ev:
+- the match itself;
+- whether `in_order` lands on a circle (the lean) or refuses it, with
+  `facing(section)` as a third way;
+- whether the Loft tool pre-fills (the lean).
+
+Class finding from round 3: **a derived point that reads another
+section slides under a continuous edit of that section.** Nearest-point
+landing on a polygon moves along a side and then refuses at a corner,
+so an ordinary dimension edit elsewhere breaks a loft that built. In a
+parametric document a derived point should read only what is written
+on its own loop: a circle's centre, not a neighbour's position.
+
+The naming of landed cuts (`LoftWall`, and a role for a landed cut) is
+the largest build cost, and is for EMIT to rule on before the build.
+The rounds' material is on `ux/fork-9154-rounds`, a scratch branch
+never merged.
 ## 2026-12-14 — 9164 merged
 
 PR 9164 (ux/draw-on-datum) merges at 95759eef43. Review record:
@@ -2434,3 +2468,98 @@ The gate's remaining reds are inherited:
 Tier for `ux/hold-on-scroll` (lane session_013mPGJ3HJPPpYrqmodjduZ2):
 a single FULL review on Opus. The hold's arithmetic is subtle but
 local, and the row it adds is the falsifier.
+
+## 2026-12-14 — friction: 9164's re-gate
+
+After the state-sync merged main (#9225), the head re-gated in about
+25 min. The viewer app-feature job alone took 08:12–08:37, of which
+12 min was its step "slow-set tests (the ones this diff adds or
+edits)". That is over the 15-min bar, and not queue time. The likely
+cause is that a merge of main widens "this diff". Not chased: the
+step's selection lives in CI, outside this track. If it recurs it
+needs a row.
+
+## 2026-12-14 — 9262 (hold-on-scroll) opened; FULL review dispatched
+
+PR 9262 fixes `the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`.
+The filed premise was wrong. The cause is that the hold's give-back
+(pointer leaving) requested no discard, so it was painted a frame late,
+on any pane.
+
+The class check found two siblings:
+- the "pointer on the rows" test read the pass's own shrunk rect;
+- a menu a row opened past the rows read as leaving the pane.
+
+All three are fixed, with a leave-and-arrive matrix added to the hold's
+tests. The FULL review is on Opus (session_013mPGJ6CUFqa24gNcpF1EES) at
+fba460081d. It was dispatched alongside the hosted gate, since the
+review and the gate are independent.
+
+## 2026-12-14 — 9262 FULL review → round 2
+
+The review ran on Opus at fba460081d. Its tests are on
+`ux/hold-on-scroll-reviewer-tests` at 287d7e2880. Its rig puts the pane
+in a 200×300 tile of a 400×400 window, so the pointer can leave the
+clip. Claims 1, 2, 4, 5 and 6 held, and claim 3 broke. It confirmed the
+filed premise was wrong.
+
+Rulings:
+- **MAJOR.** Fix 3 stopped at the pane's clip. A menu a row opened that
+  reaches past the tile, over Variables, still read as "left", and its
+  item jumped 40 pt. A menu now counts because the pane's own rows
+  opened it, identified structurally, not because it overlaps the clip.
+- **should-fix.** A change on pass 2 or 3 was judged against an unpainted
+  give-back, so the painted layout depended on the pass.
+- **Accepted as pinned:** the closed-menu give-back lagging ≤2 frames.
+- **Style:** `shifted` and `shifted_rects` become one.
+- The row is retitled, keeping its id.
+- To file at P3: the graph refits its camera when its canvas resizes,
+  so it moves under a resting pointer (`graph.rs:511-517`).
+
+Class finding: **a fix scoped by geometry ("over the clip") instead of
+by ownership ("opened by this pane") re-creates the defect at the
+geometry's edge.** The fix for sibling B made a new instance of it
+wherever a menu reaches past the tile. Its tests could not see this,
+since their pane was the whole window. A hold's tests must let the
+pointer leave the clip.
+
+The reviewer also noted that egui 0.36 tooltips are `Order::Tooltip`,
+not Foreground. A future `Modal` backdrop would have held the pane
+forever under the clip rule.
+
+## 2026-12-14 — 9262 round 2 approved on my read; row closed
+
+Round 2 at d420adf2fe (`gate ok` green, all seven reviewer rows green,
+the hold module 24/24). The mechanism changed: whether the pointer is on
+the pane's rows is judged once a frame, on pass 0, against what the last
+frame painted (`settle`), and later passes reuse that judgement. The
+pane's popups are now picked by ownership, not geometry: `hold::opened`
+takes as the pane's any popup first shown between `reserved` and
+`settle`, and keeps it while it stays shown. That answers the MAJOR the
+way its class finding asked. `shifted_rects` is gone. The closed-menu
+lag is down to one frame, and its reviewer row is tightened to
+`after[1..]`.
+
+Approved on my read, with no delta. The change can be read and believed,
+the reviewer's own rows pin both findings, and a missed defect costs a
+one-frame shift.
+
+The lane edited two reviewer rows, and both edits are accepted:
+- `reviewer_another_tiles_menu_holds_and_a_tooltip_does_not` is renamed
+  `..._and_a_tooltip_do_not_hold`. It now asserts no hold, to match the
+  round-1 ruling.
+- The pass-independence row now compares only the passes the leaving
+  frame takes, with a floor of 2. A change due on pass 3 lands on the
+  next frame, which is judged against the given-back layout the leaving
+  frame painted. Holding there is the hold's principle.
+
+Argued, not tested: a foreign menu drawn before the pane on the same
+pass. It is already in `SHOWN_BEFORE`, whereas the rig draws the
+foreign menu after the pane, which is the harder case.
+
+Filed by the lane: `the-graph-refits-its-camera-when-its-canvas-resizes`
+(P3).
+
+`the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`
+is closed with PR 9262. Main is merged in, bringing nothing under
+`crates/viewer`, so this merges over its running CI.

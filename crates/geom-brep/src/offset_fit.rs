@@ -164,16 +164,16 @@
 //! The `τ²/‖E‖` term takes the same floor, or `|d| − dist` when that
 //! is larger — three lower bounds on one norm, whose max is one too.
 //!
-//! **Recentring, and what it did and did not buy.** Every net above
-//! is built against one origin — the base control net's bbox midpoint
-//! ([`recentre_origin`]) — so the composite's intermediates are the
-//! size of the PATCH rather than of its coordinates. The identity is
-//! exact in ℝ (`Ẽ` and `M̃` are both invariant under shifting base and
-//! fit together), so nothing about the claim moves; only the rounding
-//! does. What that bought is translation invariance, which the
-//! residual always had and the bound did not: a micron offset on a
-//! metre patch a kilometre from the origin certified as `inf` and now
-//! certifies at the same `1.5e-5` the patch gives at the origin.
+//! **Recentring, and what it does and does not reach.** Every net
+//! above is built against one origin — the base control net's bbox
+//! midpoint ([`recentre_origin`]) — so the composite's intermediates
+//! are the size of the PATCH rather than of its coordinates. The
+//! identity is exact in ℝ (`Ẽ` and `M̃` are both invariant under
+//! shifting base and fit together), so nothing about the claim moves;
+//! only the rounding does. That makes the bound translation invariant,
+//! as the residual is: a micron offset on a metre patch a kilometre
+//! from the origin certifies at the same bound the patch gives at the
+//! origin, where world coordinates would round it to `inf`.
 //!
 //! What it does not reach is the floor on `‖E‖`: that one is not a
 //! rounding problem at any origin, and it is answered above by the
@@ -2131,26 +2131,19 @@ struct Composite {
 /// with the surface's two knot vectors and optionally weighted (the
 /// homogeneous `A^c = w·P^c`).
 ///
-/// `patch_bound::comp_nets` is the same extraction, and the two
-/// share one storage shape: `geom_core::spline::TensorCoeffs`, which
-/// `PatchSpans::decompose` consumes and whose net `window_hull`
-/// reads. What is shared is also the arithmetic — `weight ·
-/// coordinate`, in that order — and a change to it is a change to
-/// both. Where they still differ is WHEN the recentring happens: this
-/// one folds the centre into the net, because the net feeds
-/// polynomial products formed once for the whole patch; `patch_bound`
-/// applies it at the hull read, because it reads a cell-local centre
-/// off the cell's own control window.
+/// It shares its storage shape, `geom_core::spline::TensorCoeffs`, with
+/// `patch_bound::comp_nets`: `PatchSpans::decompose` consumes it and
+/// `window_hull` reads its net.
 ///
-/// **Recentred**, on the shared `centre` all of the composite's nets
-/// are built against: the entry is `w·(P − centre)`, so the net
-/// describes `S − centre` rather than `S`. The subtraction is the
-/// RING's, not `f64`'s, which is what makes this sound — an `f64`
-/// difference would round to a control point the base does not have,
-/// and the certificate would then be about a surface nobody supplied.
-/// Interval arithmetic's outward rounding of `P − centre` is one ulp of the
-/// DIFFERENCE, i.e. of the patch's extent, where the unrecentred net
-/// carried one ulp of the coordinate.
+/// **Read in a frame**: the entry is `w·(P − c)` for the composite's
+/// one `origin` ([`recentre_origin`]), so the net describes `S − c`
+/// rather than `S`. A frame changes only rounding: every certified
+/// quantity is the same set in ℝ wherever `c` sits, so `c` has to be an
+/// exact point near the data, and where near the data is this site's
+/// free choice. The subtraction is the RING's, not `f64`'s — an `f64`
+/// difference would round to a control point the base does not have —
+/// so its outward rounding is one ulp of the difference, the patch's
+/// extent, where world zero would carry one ulp of the coordinate.
 fn channel<'n>(
     n: &'n NurbsSurface<f64>,
     c: usize,
@@ -2242,21 +2235,19 @@ struct CellTerms {
 #[derive(Clone, Copy)]
 struct Origin([f64; 3]);
 
-/// The composite's recentring origin: the midpoint of the BASE's
-/// control-net bounding box, per coordinate.
+/// The composite's frame: the midpoint of the BASE's control-net
+/// bounding box, per coordinate, an exact `f64` point near the data.
 ///
-/// Every net in the composite is built against this one point, which
-/// is what keeps the recentring exact in ℝ: `Ẽ = F̃·w − A·w_fit` and
-/// `M̃` are both invariant under `P ↦ P − c` applied to base and fit
-/// together (`Ã = A − c·w`, and knot differencing is linear, so
-/// `Ã_u = A_u − c·w_u`). Only the rounding moves.
-///
-/// A whole-patch centre, not a per-cell one: the composite's products
-/// are formed once over the merged break structure and read per cell,
-/// so a per-cell centre would mean rebuilding the cost centre per
-/// cell. What that would buy over this is the patch extent against
-/// the cell extent, and the measurement that would justify it has not
-/// been taken.
+/// Every net in the composite is built against this one point, so the
+/// frame changes only rounding: `Ẽ = F̃·w − A·w_fit` and `M̃` are both
+/// invariant under `P ↦ P − c` applied to base and fit together
+/// (`Ã = A − c·w`, and knot differencing is linear, so
+/// `Ã_u = A_u − c·w_u`). Any exact point near the patch would do as
+/// well; this one is the site's choice. A non-finite coordinate of the
+/// midpoint poisons that coordinate's nets, and what reads them
+/// refuses. Only a direct `Composite::build` caller meets one:
+/// [`fit_offset_at`] and [`certify_offset_at`] run `meter_patch` first,
+/// which refuses such a patch.
 fn recentre_origin(base: &NurbsSurface<f64>) -> Origin {
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -2266,15 +2257,7 @@ fn recentre_origin(base: &NurbsSurface<f64>) -> Origin {
             hi[c] = hi[c].max(v);
         }
     }
-    let mut out = [0.0; 3];
-    for c in 0..3 {
-        // A non-finite or empty net recentres on the origin: the
-        // composite's own refusal handling is what reports it, and a
-        // NaN centre would silently refuse every cell instead.
-        let m = geom::mid_param(lo[c], hi[c]);
-        out[c] = if m.is_finite() { m } else { 0.0 };
-    }
-    Origin(out)
+    Origin(core::array::from_fn(|c| geom::mid_param(lo[c], hi[c])))
 }
 
 /// Componentwise cross product of two triples of channels.
