@@ -185,6 +185,7 @@
 
 use core::ops::{Add, Mul, Sub};
 
+use crate::interval::Interval;
 use crate::real::Real;
 
 use super::knot_values::Knots;
@@ -874,7 +875,8 @@ impl<'a, T: Real> Axis<'a, T> {
     }
 
     /// The derivative windows of the homogeneous `w·(P − c)` and of
-    /// `w`, read off the points and weights in the pair form
+    /// `w`, read off the points, their differences `rel = P − c` from
+    /// the frame, and the weights in the pair form
     /// `w₁·(P₁ − P₀) + (w₁ − w₀)·(P₀ − c)`: every point enters as a
     /// difference with another, so equal points with equal weights read
     /// an exact zero at any scalar, and a translation moves a term by
@@ -883,17 +885,21 @@ impl<'a, T: Real> Axis<'a, T> {
     fn derive_pairs<const D: usize>(
         &self,
         pts: &[Vector<T, D>],
+        rel: &[Vector<T, D>],
         ws: &[Vector<T, 1>],
-        c: Vector<T, D>,
     ) -> Option<(Vec<Vector<T, D>>, Vec<Vector<T, 1>>)> {
+        if rel.len() != pts.len() {
+            return None;
+        }
         pts.windows(2)
+            .zip(rel)
             .zip(ws.windows(2))
             .enumerate()
-            .map(|(k, (p, w))| {
+            .map(|(k, ((p, r0), w))| {
                 let s = self.scale(k)?;
                 let dw = w[1] - w[0];
                 Some((
-                    (scale_by(p[1] - p[0], w[1]) + scale_by(p[0] - c, dw)) * s,
+                    (scale_by(p[1] - p[0], w[1]) + scale_by(*r0, dw)) * s,
                     dw * s,
                 ))
             })
@@ -1203,8 +1209,11 @@ fn span_window<'k, T: Real, const D: usize>(
 
 /// One span's homogeneous setup, which every rational curve quotient
 /// reads: the weights over their greatest, `A = w·(P − c)` in the frame
-/// of the span's first point, the pair-form derivative windows of `A`
-/// and `w` ([`Axis::derive_pairs`]), and the Bernstein rows of all four.
+/// of the span's first point at `T` (the frame generic code has: it
+/// lifts no number, and `P₀ − P₀` is an exact zero, so a wide first
+/// point does not enter its own term twice), the pair-form derivative
+/// windows of `A` and `w` ([`Axis::derive_pairs`]), and the Bernstein
+/// rows of all four.
 struct HomogeneousSpan<T, const D: usize> {
     da: Vec<Vector<T, D>>,
     dw: Vec<Vector<T, 1>>,
@@ -1223,12 +1232,23 @@ impl<T: Real, const D: usize> HomogeneousSpan<T, D> {
     fn of(axis: &Axis<'_, T>, pts: &[Vector<T, D>], ws: &[T]) -> Option<Self> {
         let w: Vec<Vector<T, 1>> = normalised(ws)?.0.into_iter().map(|w| Vector([w])).collect();
         let c = *pts.first()?;
-        let a = pts
+        let rel: Vec<_> = pts
+            .iter()
+            .enumerate()
+            .map(|(k, x)| {
+                if k == 0 {
+                    Vector([T::zero(); D])
+                } else {
+                    *x - c
+                }
+            })
+            .collect();
+        let a = rel
             .iter()
             .zip(&w)
-            .map(|(x, w)| scale_by(*x - c, *w))
+            .map(|(x, w)| scale_by(*x, *w))
             .collect::<Vec<_>>();
-        let (da, dw) = axis.derive_pairs(pts, &w, c)?;
+        let (da, dw) = axis.derive_pairs(pts, &rel, &w)?;
         let rows = (
             axis.row(&a, 0)?,
             axis.row(&w, 0)?,
@@ -1373,17 +1393,9 @@ pub fn accel_pieces_by_span<T: Real, const D: usize>(
 /// A cell block's control net, row-major `(p + 1) × (q + 1)`.
 #[derive(Clone, Copy, Debug)]
 pub enum CellBlock<'a, T> {
-    /// Cartesian points and weights, read in the frame of `origin`:
-    /// the derivatives in the pair form `w₁·(P₁ − P₀) + (w₁ − w₀)·(P₀ − c)`,
-    /// so equal points with equal weights read an exact zero.
-    Points {
-        /// The control points.
-        points: &'a [[T; 3]],
-        /// Their weights.
-        weights: &'a [T],
-        /// The frame `c`, any one point.
-        origin: [T; 3],
-    },
+    /// Cartesian points and weights, read in a frame `c`
+    /// ([`CellBlock::points`], [`CellBlock::points_about`]).
+    Points(PointBlock<'a, T>),
     /// The homogeneous channels `w·(P − c)` and `w`, for one frame `c`:
     /// the derivatives are their differences.
     Homogeneous {
@@ -1392,6 +1404,90 @@ pub enum CellBlock<'a, T> {
         /// `w`.
         w: &'a [T],
     },
+}
+
+/// The points and weights of a [`CellBlock::Points`] block and the
+/// frame `c` they are read in: `A = w·(P − c)`, the derivatives in the
+/// pair form `w₁·(P₁ − P₀) + (w₁ − w₀)·(P₀ − c)`, so equal points with
+/// equal weights read an exact zero.
+///
+/// **A frame changes only rounding.** Every quotient is the same set in
+/// ℝ wherever `c` sits; what the frame moves is how large the rounded
+/// differences are. So `c` must be an exact point near the data: a
+/// frame far from the block rounds at the coordinate's scale rather
+/// than the block's, and an interval frame adds its own width to every
+/// `P − c`. Where near the data it sits is each caller's free choice.
+/// The fields are private, and the two constructors are the two frames
+/// that are exact points.
+#[derive(Clone, Copy, Debug)]
+pub struct PointBlock<'a, T> {
+    points: &'a [[T; 3]],
+    weights: &'a [T],
+    frame: Frame<T>,
+}
+
+/// A [`PointBlock`]'s frame.
+#[derive(Clone, Copy, Debug)]
+enum Frame<T> {
+    /// The block's own first point, read at `T`.
+    First,
+    /// An exact point.
+    At([T; 3]),
+}
+
+impl<'a, T: Real> CellBlock<'a, T> {
+    /// `points` and `weights` in the frame of the block's own first
+    /// point. The one frame generic code has: it is formed at `T` from
+    /// the data, so it lifts no number, and `P₀ − P₀` reads an exact
+    /// zero, so a wide first point does not enter its own term twice.
+    #[must_use]
+    pub fn points(points: &'a [[T; 3]], weights: &'a [T]) -> Self {
+        Self::Points(PointBlock {
+            points,
+            weights,
+            frame: Frame::First,
+        })
+    }
+}
+
+impl<'a> CellBlock<'a, Interval> {
+    /// `points` and `weights` in the frame of the exact point `frame`,
+    /// which the caller chooses near the block. A non-finite `frame`
+    /// poisons every coordinate, and the block's readings refuse.
+    #[must_use]
+    pub fn points_about(
+        points: &'a [[Interval; 3]],
+        weights: &'a [Interval],
+        frame: [f64; 3],
+    ) -> Self {
+        Self::Points(PointBlock {
+            points,
+            weights,
+            // from_f64: concrete — the frame is an f64 point, embedded exactly
+            frame: Frame::At(frame.map(Interval::from_f64)),
+        })
+    }
+}
+
+impl<T: Real> PointBlock<'_, T> {
+    /// The frame `c` as a point, `None` on an empty block.
+    fn origin(&self) -> Option<Vector<T, 3>> {
+        match self.frame {
+            Frame::First => self.points.first().copied().map(Vector),
+            Frame::At(c) => Some(Vector(c)),
+        }
+    }
+
+    /// `P − c` for every point, the first an exact zero in the
+    /// first-point frame.
+    fn relative(&self) -> Option<Vec<Vector<T, 3>>> {
+        let c = self.origin()?;
+        let mut rel: Vec<_> = self.points.iter().map(|x| Vector(*x) - c).collect();
+        if let (Frame::First, Some(r)) = (self.frame, rel.first_mut()) {
+            *r = Vector([T::zero(); 3]);
+        }
+        Some(rel)
+    }
 }
 
 /// **The surface statement's pieces on one cell block** (module docs):
@@ -1445,7 +1541,8 @@ pub fn cell_second_quotients<T: Real>(
 /// in `u` then `v`. The rational form's `M̃/W³` would carry degree `3p`
 /// for nothing, so an integral patch reaches `p = 28` here, where the
 /// rational area stops at `18`. `None` on a degree below one, a block
-/// of the wrong size, or a degree above [`QUOTIENT_MAX_DEGREE`].
+/// of the wrong size, or a degree above [`QUOTIENT_MAX_DEGREE`]. The
+/// area reads only differences of the points, so it takes no frame.
 pub fn polynomial_area_pieces<T: Real>(
     axes: (CellAxis<'_, T>, CellAxis<'_, T>),
     points: &[[T; 3]],
@@ -1456,8 +1553,7 @@ pub fn polynomial_area_pieces<T: Real>(
     if p == 0 || q == 0 || points.len() != (p + 1) * (q + 1) {
         return None;
     }
-    let c = Vector(*points.first()?);
-    let g = Grid::new(q + 1, points.iter().map(|x| Vector(*x) - c).collect())?;
+    let g = Grid::new(q + 1, points.iter().map(|x| Vector(*x)).collect())?;
     let du = cell_grid(&g.map_u(|col| au.derive(col))?, (&au, 1), (&av, 0))?;
     let dv = cell_grid(&g.map_v(|row| av.derive(row))?, (&au, 0), (&av, 1))?;
     let numer = product(&du, &dv, cross)?;
@@ -1728,36 +1824,35 @@ fn cell_whole<T: Real>(
     let grid3 = |x: &[[T; 3]]| Grid::new(q + 1, x.iter().map(|v| Vector(*v)).collect());
     let grid1 = |x: &[T]| Grid::new(q + 1, x.iter().map(|v| Vector([*v])).collect());
     let (a, w, (au_w, wu_w), (av_w, wv_w)) = match block {
-        CellBlock::Points {
-            points,
-            weights,
-            origin,
-        } => {
+        CellBlock::Points(block) => {
+            let (points, weights) = (block.points, block.weights);
             if points.len() != count || weights.len() != count {
                 return None;
             }
-            let (pg, wg, c) = (
+            let (pg, rg, wg) = (
                 grid3(points)?,
+                Grid::new(q + 1, block.relative()?)?,
                 grid1(&normalised(weights)?.0)?,
-                Vector(origin),
             );
             let a = Grid::new(
                 q + 1,
-                pg.c.iter()
+                rg.c.iter()
                     .zip(&wg.c)
-                    .map(|(x, w)| scale_by(*x - c, *w))
+                    .map(|(x, w)| scale_by(*x, *w))
                     .collect(),
             )?;
-            let (pc, wc) = (pg.columns()?, wg.columns()?);
+            let (pc, rc, wc) = (pg.columns()?, rg.columns()?, wg.columns()?);
             let along_u = pc
                 .iter()
+                .zip(&rc)
                 .zip(&wc)
-                .map(|(x, w)| au.derive_pairs(x, w, c))
+                .map(|((x, r), w)| au.derive_pairs(x, r, w))
                 .collect::<Option<Vec<_>>>()?;
             let along_v =
                 pg.c.chunks_exact(q + 1)
+                    .zip(rg.c.chunks_exact(q + 1))
                     .zip(wg.c.chunks_exact(q + 1))
-                    .map(|(x, w)| av.derive_pairs(x, w, c))
+                    .map(|((x, r), w)| av.derive_pairs(x, r, w))
                     .collect::<Option<Vec<_>>>()?;
             let (ua, uw): (Vec<_>, Vec<_>) = along_u.into_iter().unzip();
             let (va, vw): (Vec<_>, Vec<_>) = along_v.into_iter().unzip();
@@ -1831,7 +1926,8 @@ type PiecePairs<T> = Vec<(CellQuotients<T>, Option<CellSecondQuotients<T>>)>;
 /// rational tensor patch over `knots_u` × `knots_v` with row-major
 /// `points` and `weights` (`[iu·nv + iv]`): [`cell_quotients`] per cell
 /// in ascending `(su, sv)`, each cell's window read in the frame of its
-/// first active point. `None` as [`cell_quotients`] or on an index past an
+/// first active point at `T` ([`CellBlock::points`]: the frame generic
+/// code has, lifting no number). `None` as [`cell_quotients`] or on an index past an
 /// array; empty when no cell is nonempty.
 pub fn stretch_pieces<T: Real>(
     (knots_u, knots_v): (&Knots<T>, &Knots<T>),
@@ -1860,11 +1956,7 @@ pub fn stretch_pieces<T: Real>(
                     CellAxis::Span(su, knots_u.values()),
                     CellAxis::Span(sv, knots_v.values()),
                 ),
-                CellBlock::Points {
-                    origin: *points.first()?,
-                    points: &points,
-                    weights: &weights,
-                },
+                CellBlock::points(&points, &weights),
                 splits,
                 area,
             )?);
@@ -1909,8 +2001,8 @@ pub struct AreaSlopes<T> {
 
 /// The measure quotients of the [`CellBlock::Points`] `block` along
 /// `axes` (module docs, "The measure quotients"), the flux read in the
-/// coordinates its points are stated in: the block's `origin` is the
-/// frame `c` of `N = A·(A_u×A_v) + c·M̃`. `None` on a
+/// coordinates its points are stated in: the block's frame is the
+/// `c` of `N = A·(A_u×A_v) + c·M̃`. `None` on a
 /// [`CellBlock::Homogeneous`] block, whose channels name no frame, on a
 /// degree below one, a block of the wrong size, or a common degree
 /// `5·max(p, q)` above [`QUOTIENT_MAX_DEGREE`].
@@ -1918,9 +2010,10 @@ pub fn cell_measure_quotients<T: Real>(
     axes: (CellAxis<'_, T>, CellAxis<'_, T>),
     block: CellBlock<'_, T>,
 ) -> Option<CellMeasureQuotients<T>> {
-    let CellBlock::Points { origin: frame, .. } = block else {
+    let CellBlock::Points(points) = block else {
         return None;
     };
+    let frame = points.origin()?.0;
     let (au, av) = (Axis::of(axes.0)?, Axis::of(axes.1)?);
     let (ends_u, ends_v) = (au.ends(), av.ends());
     let h = cell_whole(axes, block, Second::Pure)?;
@@ -2456,11 +2549,7 @@ mod tests {
             let points: Vec<[Interval; 3]> =
                 pts.iter().map(|x| x.map(Interval::from_f64)).collect();
             let weights: Vec<Interval> = wts.iter().copied().map(Interval::from_f64).collect();
-            let block = super::CellBlock::Points {
-                points: &points,
-                weights: &weights,
-                origin: [Interval::from_f64(0.0); 3],
-            };
+            let block = super::CellBlock::points_about(&points, &weights, [0.0; 3]);
             let whole =
                 super::cell_first_quotients(axes, block).expect("a block under the ceiling");
             let cut = |rng: &mut test_utils::fuzz::Rng, (s0, s1): (f64, f64)| {
@@ -2600,12 +2689,7 @@ mod tests {
             let weights: Vec<Interval> = wts.iter().copied().map(Interval::from_f64).collect();
             // A frame away from every point: the flux reads `c·M̃` too.
             let frame: [f64; 3] = core::array::from_fn(|_| rng.range(-5.0, 5.0));
-            let origin = frame.map(Interval::from_f64);
-            let block = super::CellBlock::Points {
-                points: &points,
-                weights: &weights,
-                origin,
-            };
+            let block = super::CellBlock::points_about(&points, &weights, frame);
             let whole =
                 super::cell_measure_quotients(axes, block).expect("a block under the ceiling");
             let cut = |rng: &mut test_utils::fuzz::Rng, (s0, s1): (f64, f64)| {
