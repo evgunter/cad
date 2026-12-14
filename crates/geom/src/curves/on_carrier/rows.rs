@@ -987,8 +987,9 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
 ///   no wider than the box makes it. Red where the distance is read at a
 ///   point of the circle (`|q − C(near)|`).
 /// - A point a few ulps of the centre's own magnitude beside the axis is
-///   directed, at `f64` and on its thin box, and reads its angle, `0`.
-///   Red where every enclosure reads undirected.
+///   directed, at `f64` and on its thin box, and reads its angle, `0`;
+///   so is a box with width beside it that does not reach it. Red where
+///   every enclosure reads undirected.
 /// - A line reads its projection, an ellipse nothing (its centre is not
 ///   equidistant).
 #[test]
@@ -1054,6 +1055,17 @@ fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
         assert!(
             t.lo() <= 0.0 && 0.0 <= t.hi() && t.hi() - t.lo() < 1e-9,
             "{o:e}: {t:?}"
+        );
+        // A box with width, 64 ulps beside the axis and 16 wide: it does
+        // not reach the axis, so it is directed.
+        let wide = Point3::new(
+            Interval::from_bounds(o + 56.0 * ulp, o + 72.0 * ulp),
+            Interval::from_bounds(-o - 8.0 * ulp, -o + 8.0 * ulp),
+            Interval::from_f64(o + 4.0),
+        );
+        assert!(
+            matches!(ci.nearest(wide, Interval::from_f64(0.3)), Nearest::At(_)),
+            "{o:e}: a box beside the axis is directed"
         );
     }
     let e = ellipse(2.0, 1.0);
