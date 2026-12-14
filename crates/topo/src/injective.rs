@@ -59059,6 +59059,11 @@ mod lens_reading_rows {
         bend: f64,
         parting: f64,
     ) -> Result<((f64, f64), bool), Unpresented> {
+        plane_corner(&horn_piece(order, bend, parting), 11, [0, 1])
+    }
+
+    /// [`plane_horn`]'s cell: `E` is edge 0, `O` edge 1, `V` vertex 11.
+    fn horn_piece(order: [u64; 2], bend: f64, parting: f64) -> Piece<'static> {
         let arc = (
             circle_from((0.0, 0.5 * bend), (0.0, 0.0), 0.5, bend),
             (iv0(0.0), iv0(1.0)),
@@ -59074,13 +59079,68 @@ mod lens_reading_rows {
         } else {
             vec![(11, tie(order, 1.0, parting, 0.5))]
         };
-        let piece = plane_piece(
+        plane_piece(
             edges,
             &[(11, (0.0, 0.0)), (12, far), (13, (1.0, 0.0))],
             ties,
             ((-0.01, 0.05), (-0.01, 0.01)),
+        )
+    }
+
+    /// **The seam of the horn's tie and the unshared corner's zero**: PR
+    /// 9069 reads a plane horn's side from tier 3's tie
+    /// ([`present_plane_corner`]'s tied branch, through [`lens_leaves`]),
+    /// and PR 9076 reads a plane line corner whatever the pair shares,
+    /// naming only the zero by the share ([`corner_of`]'s
+    /// [`OnShared::Alone`] and [`OnShared::Nothing`], [`after_quadrant`],
+    /// the zero's `match` on `c.on`). Each reads what the other changes:
+    /// the tie's reading runs inside the region 9076 presents at an
+    /// unshared share, and 9076's zero is named on the region the tie
+    /// decided. [`plane_horn`]'s cell through [`present_plane`], the whole
+    /// dispatch: the quadrant refuses the horn `Local`, the line reads it
+    /// from the tie. Tied toward the face, at a vertex shared alone, it is
+    /// the line's side through `V`; with nothing shared, the same region
+    /// with no zero. Tied away, or with no tie kept, nothing reads it at
+    /// either share. Red if the tie is read at only one share, if the zero
+    /// names the line's side off a shared line, or if a horn the tie does
+    /// not decide is read.
+    #[test]
+    fn a_horn_off_a_shared_line_is_read_from_its_tie_its_zero_named_by_the_share() {
+        use super::margin_rows::key;
+        let local: &'static Local = Box::leak(Box::new(Local {
+            edges: vec![0, 1],
+            vertices: vec![key(11)],
+        }));
+        let read = |parting: f64, near: &[VertexKey]| {
+            let piece = Piece {
+                local,
+                ..horn_piece([1, 2], 1.0, parting)
+            };
+            match present_plane(&piece, &[], near, band()) {
+                Ok(Presentation::Of(q)) => Ok((q.y.0, q.zero)),
+                Ok(_) => Err(None),
+                Err(e) => Err(Some(e)),
+            }
+        };
+        let alone = read(1.0, &[key(11)]);
+        assert!(
+            matches!(&alone, Ok((y, Zero::Through(Side::YLo, a, v)))
+                if *y == 0.0 && a.edges == [key(1)] && *v == key(11)),
+            "tied toward the face, the vertex shared alone: the line's side through V: {alone:?}"
         );
-        plane_corner(&piece, 11, [0, 1])
+        let nothing = read(1.0, &[]);
+        assert!(
+            matches!(&nothing, Ok((y, Zero::None)) if *y == 0.0),
+            "tied toward the face, nothing shared: the line's face side, no zero: {nothing:?}"
+        );
+        for (parting, what) in [(-1.0, "tied away"), (0.0, "no tie kept")] {
+            for near in [vec![key(11)], vec![]] {
+                assert!(
+                    matches!(read(parting, &near), Err(Some(Unpresented::Local(None)))),
+                    "{what}, shared {near:?}: not read"
+                );
+            }
+        }
     }
 
     /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
