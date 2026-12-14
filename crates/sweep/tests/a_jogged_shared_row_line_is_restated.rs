@@ -8,6 +8,7 @@
 //! answering `k ≠ 1`), the joint's parameter is stretched by `k`, so
 //! each wall's row image is read on the new parameter: it is the old
 //! image restated by `geom_brep::Pcurve::stretched(k)`, bit for bit, and
+//! reads at `k·t` the point the old image read at `t`, to rounding; and
 //! the finished body moves through its door.
 //!
 //! Mutant it reds: the map leaving the shared row's images unstretched
@@ -131,6 +132,23 @@ fn a_jogged_shared_row_line_is_restated() {
                     format!("{before:?}"),
                     "step {n}: {ek:?}'s row on {key:?} moved with its parameter"
                 );
+                // Independently of the arm's own restatement: the moved
+                // image reads at `k·t` what the old one read at `t`.
+                let (t0, t1) = body
+                    .get_curve_geom(body.get_edge(ek).unwrap().curve)
+                    .and_then(topo::CurveGeom::certified)
+                    .unwrap()
+                    .params();
+                for i in 0..=8 {
+                    let t = t0 + (t1 - t0) * f64::from(i) / 8.0;
+                    let (p, q) = (before.eval(t), after.eval(t * k));
+                    let scale = 1.0 + p.x.abs().max(p.y.abs()) + t.abs();
+                    assert!(
+                        (p.x - q.x).abs().max((p.y - q.y).abs()) <= 16.0 * f64::EPSILON * scale,
+                        "step {n}: {ek:?}'s row on {key:?} reads at k·t what it read at t: \
+                         {p:?} vs {q:?}"
+                    );
+                }
             }
         }
         let finished = topo::finish(topo::Built::of(body.clone()), tol)
@@ -142,8 +160,8 @@ fn a_jogged_shared_row_line_is_restated() {
     panic!("no step of 400 squares a joint");
 }
 
-/// **Review row (PR 9225): a stretched line's closed-form rows are
-/// restated, never dropped.** The same L, jogged the same way. At every
+/// **A stretched line's closed-form rows are restated, never
+/// dropped.** The same L, jogged the same way. At every
 /// step, each line edge the step squares keeps every pcurve row it
 /// stored whose image is not a net, and that row is the old one read on
 /// the stretched parameter (`PcurveCache::stretched(k)`); only a net row
@@ -152,12 +170,12 @@ fn a_jogged_shared_row_line_is_restated() {
 /// stores none.
 ///
 /// Mutant it reds: the map dropping every row on a stretched line, the
-/// closed-form ones among them, for the door to derive again (green on
-/// every row of the PR: completion derives an `IsoLine` again and the
-/// finished door hides the difference, while `transform_rigid` hands
-/// out a body with rows missing that it could have carried).
+/// closed-form ones among them, for the door to derive again. The
+/// finished door hides that (completion derives an `IsoLine` again),
+/// but `transform_rigid` would hand out a body missing rows it could
+/// have carried.
 #[test]
-fn review_a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
+fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
     let tol = Tol::witness();
     let p = |x: f64, y: f64| Point2::new(x, y);
     let d = bulge_loop(vec![
@@ -224,7 +242,11 @@ fn review_a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
                         row.pcurve()
                     )
                 });
-                let want = row.stretched(k).expect("a line's closed-form row restates");
+                let geom_brep::RowStretch::Carried(want) =
+                    row.stretched(k).expect("a line's closed-form row restates")
+                else {
+                    panic!("step {n}: {ek:?}'s closed-form row on {he:?} is not carried")
+                };
                 assert_eq!(
                     format!("{:?} {:?}", kept.pcurve(), kept.params()),
                     format!("{:?} {:?}", want.pcurve(), want.params()),

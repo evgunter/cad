@@ -14,27 +14,45 @@ priority: P2
 and restates every stated chart image on it through
 `geom_brep::Pcurve::stretched`. Each restatement rounds once:
 
-- an `IsoLine`'s `rate / k`, and a linear `Harmonic` channel's `l / k`
-  (`pcurve_cache.rs` `Pcurve::stretched`);
-- a `General` net's knots, each `knot · k`
-  (`geom` `NurbsCurve2::knots_scaled`, the same function's `General` arm).
+- an `IsoLine`'s `rate / k`, and a linear `Harmonic` channel's `l / k`;
+- a stated `General` net's knots, each `knot · k`
+  (`geom` `NurbsCurve2::knots_scaled`), in an edge's `Chart` description.
 
-The restated image therefore reads at `k·t` a point that differs from
-the old image's at `t` by a few roundings of its own size. Nothing
-charges that difference. `PcurveCache::stretched` carries the row's
+A stored net row is not restated: it is dropped and derived again at
+the door (`PcurveCache::stretched`), so its certificate is fresh. Every
+other restated image reads at `k·t` a point that differs from the old
+image's at `t` by a few roundings of its own size, and nothing charges
+that difference. `PcurveCache::stretched` carries a closed-form row's
 certificate verbatim ("its certificate states distances, which the map
 keeps"), `EdgeCurve::carried` carries the edge's, and a finished body's
 move carries its verdict without asking tier 3 again (`finish.rs`
-`moved_and_asked`), so the certificate's `max_residual` is the source
-image's, not the restated one's.
+`moved_and_asked`). So a carried certificate's `max_residual` is the
+source image's, not the restated one's.
 
-**Size.** `k − 1` is a few `ε` (the squaring threshold is
-`rounding_charge`, about `3.6e-15`), so the shift is of order `ε` times
-the image's coordinates and the parameter, far inside any band. It is
-uncharged, not large.
+**Size, per squaring.** `k − 1` is a few `ε` (the squaring threshold is
+`rounding_charge`, about `3.6e-15`), so one restatement shifts the image
+by about `ε` times its coordinates and the parameter. A chain of moves
+squares again every few dozen steps (median 78, the measurement in
+`topo/tests/a_rotation_squares_a_line_direction_how_often.rs`), and each
+squaring rounds again on top of the last, so the uncharged shift grows
+with the number of squarings while the carried certificate stays the
+source's.
+
+**How it differs from `a-lifted-rows-shift-rounding-is-charged-by-no-reader`.**
+That row is an additive whole-period shift applied at read time,
+uncapped in `k`, and closed by a reader's tracked arithmetic. This one
+is a multiplicative restatement stored at map time, bounded at a few
+`ε` per squaring, and closed by a charge on the carried certificate.
 
 **What a fix decides.** Whether the map adds the restatement's rounding
 to the carried certificate's residual (a charge of the form
 `rounding_charge(|image| + |t|·|p'|)`), or states that a carried
 certificate holds up to its own rounding and the at-rest band absorbs
 it. Both restating sites should take the same answer.
+
+**Adjacent, unsure, and older than the stretch (review of PR 9225).**
+A frame's axes are squared with the length discarded
+(`geom-core` `linalg/rigid_motion.rs`, around :701 and :721), and a
+cylinder's chart `v` runs along its axis, so a squared axis rescales the
+chart's axial coordinate by the same few `ε` with nothing restating the
+rows read along it. Not measured.

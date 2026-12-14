@@ -2465,8 +2465,9 @@ pub enum NodeErrorKind {
     /// operation that assembles a body itself (a graft of pieces)
     /// finishes it at its own end ([`topo::AtRestPolicy::finish`]), and
     /// one that moves a finished body (a placement's read into a frame,
-    /// a mirror, the twist) asks the session box again
-    /// ([`topo::FinishedBody::moved`]). Every finding, each read through
+    /// a mirror, the twist) asks the session box again and derives again
+    /// the rows its map does not carry ([`topo::FinishedBody::moved`]).
+    /// Every finding, each read through
     /// its family.
     NotFinished {
         /// The finish's findings.

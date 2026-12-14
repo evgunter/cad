@@ -26,9 +26,12 @@
 //! of the source is one of the image. It keeps every parameter too, but
 //! for one rescale rounding forces: a line whose image direction a chain
 //! of maps carried past its rounding is squared, and its parameter, arc
-//! length, stretched by the length divided by. That edge's span, its
-//! description's chart image and its half-edges' pcurve rows are read on
-//! the stretched parameter ([`map_carrier_stretched`]).
+//! length, stretched by the length divided by. That edge's span and its
+//! stated chart images (its description's, its shared row's) are read
+//! on the stretched parameter ([`map_carrier_stretched`]), and so are its
+//! half-edges' closed-form pcurve rows; a net row is not carried, and the
+//! door that finishes the image derives it again
+//! ([`geom_brep::PcurveCache::stretched`]).
 //! The map decides nothing: [`transform_rigid`] and [`crate::mirror`]
 //! return construction state, which the finish that follows decides,
 //! and a finished body's own door ([`crate::FinishedBody::moved`])
@@ -93,6 +96,15 @@ pub enum TransformError {
         /// What the walk found, as a clause.
         found: &'static str,
     },
+    /// The body is sound, but the map cannot state its image: a line
+    /// whose parameter the map stretched holds a stated chart image the
+    /// representation cannot restate on the new parameter (a stated fit,
+    /// which nothing maps, or a stated net whose knots collapse when
+    /// stretched). A limit of the representation, not of the body.
+    Unrestated {
+        /// What the map could not restate, as a clause.
+        found: &'static str,
+    },
 }
 
 impl TransformError {
@@ -131,6 +143,9 @@ impl TransformError {
             Self::Corrupt { found } => {
                 write!(f, "the body is corrupt: {found}{}", ended(defect))
             }
+            Self::Unrestated { found } => {
+                write!(f, "the map cannot restate {found}")
+            }
         }
     }
 }
@@ -142,6 +157,22 @@ geom_brep::ended_by_write!(TransformError);
 // chain is already in the message and a walker would re-read what it
 // just printed.
 impl std::error::Error for TransformError {}
+
+/// A stretched line's chart image the map cannot restate, as the
+/// refusal that is true of why ([`geom_brep::Unstretched`]).
+fn unstretched(why: geom_brep::Unstretched) -> TransformError {
+    match why {
+        geom_brep::Unstretched::NotAffine => TransformError::Corrupt {
+            found: "a line's chart image is not affine in its parameter",
+        },
+        geom_brep::Unstretched::Fit => TransformError::Unrestated {
+            found: "a stretched line's stated chart image, a fit, which nothing maps",
+        },
+        geom_brep::Unstretched::KnotsCollapse => TransformError::Unrestated {
+            found: "a stretched line's stated chart net, whose knots collapse when stretched",
+        },
+    }
+}
 
 fn map_vec<T: Real>(map: &Affine3<T>, v: Vec3<T>) -> Vec3<T> {
     map.linear * v
@@ -647,11 +678,9 @@ impl OrientationClass {
 }
 
 /// **A body's data under an isometry** ([`map_isometry`]): the image,
-/// and the half-edges whose pcurve rows the map could not carry. A row
-/// is dropped where its line's parameter was stretched and its image is
-/// a net, which nothing maps; the image's other rows are carried. The
-/// door that finishes the image derives the dropped rows again
-/// ([`crate::finish::moved_and_asked`]).
+/// and the half-edges whose rows the map did not carry
+/// ([`geom_brep::PcurveCache::stretched`]), for the door that finishes
+/// the image to derive again ([`crate::finish::moved_and_asked`]).
 #[derive(Debug)]
 pub(crate) struct Mapped<T: Real> {
     /// The image.
@@ -724,15 +753,9 @@ pub(crate) fn map_isometry<T: Decide>(
         let (carrier, stretch) = map_carrier_stretched(iso, old.stored_carrier())?;
         let (param_start, param_end) = (param_start * stretch, param_end * stretch);
         // A squared line's parameter is stretched, so its chart images are
-        // read on the new one. A stated image is restated
-        // ([`geom_brep::Pcurve::stretched`]): the description's, a shared
-        // row's, and a pcurve row whose image is closed-form. A pcurve row
-        // whose image is a net (`General`, `Fitted`) is a fit or a
-        // derivation, which nothing maps: it is dropped, with the joint
-        // elements on either side of it, and reported in [`Mapped`] for
-        // the door to derive again on the moved body.
+        // read on the new one: each stated image restated, each stored row
+        // as the row answers ([`geom_brep::PcurveCache::stretched`]).
         let stretched = stretch.structure_bracket() != Some((1.0, 1.0));
-        const UNSTRETCHED: &str = "a line's chart image is not affine in its parameter";
         if stretched {
             let edge = out.edges.get(ek).ok_or(TransformError::Corrupt {
                 found: "an edge vanished mid-walk",
@@ -741,21 +764,23 @@ pub(crate) fn map_isometry<T: Decide>(
                 let Some(row) = out.pcurves.get(he) else {
                     continue;
                 };
-                if matches!(
-                    row.pcurve(),
-                    geom_brep::Pcurve::General(_) | geom_brep::Pcurve::Fitted(_)
-                ) {
-                    out.pcurves.remove(he);
-                    out.joints.remove(he);
-                    if let Some(next) = out.half_edges.get(he).map(|h| h.next) {
-                        out.joints.remove(next);
+                match row.stretched(stretch).map_err(unstretched)? {
+                    geom_brep::RowStretch::Carried(row) => {
+                        out.pcurves.insert(he, row);
                     }
-                    dropped.push(he);
-                } else {
-                    let row = row
-                        .stretched(stretch)
-                        .ok_or(TransformError::Corrupt { found: UNSTRETCHED })?;
-                    out.pcurves.insert(he, row);
+                    // A door that leaves a half rowless leaves no joint
+                    // element on either side of it (`Body::joints`). No
+                    // row reds a kept element: it is an integer deck
+                    // element between image ends the stretch does not
+                    // move, so completion would read it again unchanged.
+                    geom_brep::RowStretch::NotCarried => {
+                        out.pcurves.remove(he);
+                        out.joints.remove(he);
+                        if let Some(next) = out.half_edges.get(he).map(|h| h.next) {
+                            out.joints.remove(next);
+                        }
+                        dropped.push(he);
+                    }
                 }
             }
         }
@@ -775,9 +800,7 @@ pub(crate) fn map_isometry<T: Decide>(
                             })?;
                             let image = mapped_image(body, k, image, hand)?;
                             let image = if stretched {
-                                image
-                                    .stretched(stretch)
-                                    .ok_or(TransformError::Corrupt { found: UNSTRETCHED })?
+                                image.stretched(stretch).map_err(unstretched)?
                             } else {
                                 image
                             };
@@ -800,19 +823,13 @@ pub(crate) fn map_isometry<T: Decide>(
             EdgeDescription::OnPair { pair } => EdgeDescription::OnPair { pair: *pair },
             // A chart image is a PARAMETER-SPACE fact: under a proper map
             // the mapped surface carries the whole map, and under a
-            // reflection the image is restated with its chart. On a
-            // stretched line it is restated on the new parameter. A
-            // `Fitted` image is refused: it is a fit, which nothing maps,
-            // and a description is the edge's statement, which no door
-            // derives again.
+            // reflection the image is restated with its chart.
             EdgeDescription::Chart(c) => EdgeDescription::Chart(geom_brep::ChartCurve {
                 surface: c.surface,
                 pcurve: {
                     let image = mapped_image(body, c.surface, &c.pcurve, hand)?;
                     if stretched {
-                        image
-                            .stretched(stretch)
-                            .ok_or(TransformError::Corrupt { found: UNSTRETCHED })?
+                        image.stretched(stretch).map_err(unstretched)?
                     } else {
                         image
                     }

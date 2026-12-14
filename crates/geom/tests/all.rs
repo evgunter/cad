@@ -222,11 +222,11 @@ mod surfaces_stretch_sup;
 mod surfaces_value_views;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "a_scaled_knot_vector_keeps_its_curve.rs"]
+mod a_scaled_knot_vector_keeps_its_curve;
 #[path = "curves/n3r2_c24_meter.rs"]
 mod curves_n3r2_c24_meter;
 #[path = "curves/n3r2_probes.rs"]
 mod curves_n3r2_probes;
 #[path = "n3r1_probes.rs"]
 mod n3r1_probes;
-#[path = "review_9225_knots_scaled.rs"]
-mod review_9225_knots_scaled;

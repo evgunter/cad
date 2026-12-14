@@ -535,6 +535,13 @@ macro_rules! nurbs_curve {
             /// knot `0` stays `0`, and two curves whose ends agree bit
             /// for bit agree after the scale.
             ///
+            /// [`Self::on_domain`] re-expresses the knots too, onto a
+            /// domain named by its ends, through an affine map formed
+            /// from them. It is kept separate because the product is
+            /// what keeps this door's ends bit-equal to a span scaled by
+            /// the same `k` elsewhere (a stretched line's edge), which
+            /// the affine map's rounding does not promise.
+            ///
             /// # Errors
             ///
             /// [`Knots::new`]'s on the scaled runs (a `k` that is not
@@ -545,7 +552,12 @@ macro_rules! nurbs_curve {
                 let runs = self
                     .knots
                     .runs()
-                    .map(|(v, m)| (v * k, core::num::NonZeroUsize::new(m).unwrap_or(core::num::NonZeroUsize::MIN)))
+                    .map(|(v, m)| {
+                        let Some(m) = core::num::NonZeroUsize::new(m) else {
+                            unreachable!("a knot structure holds no run of multiplicity zero")
+                        };
+                        (v * k, m)
+                    })
                     .collect();
                 let knots = Knots::new(runs, self.knots.degree())?;
                 net::carrier_knots(&knots)?;
@@ -567,7 +579,8 @@ macro_rules! nurbs_curve {
             /// at `lo + (hi − lo)·s` is this curve at `a + (b − a)·s`,
             /// to the rounding of the knot map. The domain's own
             /// validity is the knot door's question, and its `Result`
-            /// is that door's and nothing else.
+            /// is that door's and nothing else. A parameter scaled by a
+            /// factor, ends included, is [`Self::knots_scaled`]'s.
             ///
             /// # Errors
             ///

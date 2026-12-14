@@ -1,5 +1,5 @@
-//! **Review row (PR 9225): `NurbsCurve2::knots_scaled(k)` over the knot
-//! vectors its own row leaves out.** The lane's row
+//! **`NurbsCurve2::knots_scaled(k)` over the knot vectors its own row
+//! leaves out.** That row
 //! (`geom-brep` `stretched_rows::a_stated_net_is_restated_and_a_fit_is_not`)
 //! reads one quadratic with one simple interior knot on `[0.25, 3]`.
 //! Here: an interior knot of full multiplicity (a C0 joint), a cubic, a
@@ -82,7 +82,7 @@ fn nets() -> Vec<(&'static str, NurbsCurve2<f64>)> {
 }
 
 #[test]
-fn review_knots_scaled_keeps_the_curve_over_every_knot_shape() {
+fn knots_scaled_keeps_the_curve_over_every_knot_shape() {
     let ks = [
         1.0 + 2.0 * f64::EPSILON,
         1.0 - 3.0 * f64::EPSILON,
@@ -147,7 +147,7 @@ fn review_knots_scaled_keeps_the_curve_over_every_knot_shape() {
 /// neighbours, and both times `1 + ε` round to `2`. Never a panic, and
 /// never a silently merged knot.
 #[test]
-fn review_knots_scaled_refuses_a_collapsing_scale() {
+fn knots_scaled_refuses_a_collapsing_scale() {
     let (_, net) = nets().remove(0);
     for k in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert!(net.knots_scaled(k).is_err(), "k = {k}");
