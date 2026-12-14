@@ -18,6 +18,12 @@ const TAU: f64 = std::f64::consts::TAU;
 
 /// Each face's division count, for the columns.
 pub(crate) static FACE_N: Mutex<Option<HashMap<FaceKey, usize>>> = Mutex::new(None);
+/// Each face's extra lines (rim ends), in its own chart u.
+pub(crate) static FACE_EXTRA: Mutex<Option<HashMap<FaceKey, Vec<f64>>>> = Mutex::new(None);
+
+pub(crate) fn face_extra(fk: FaceKey) -> Vec<f64> {
+    FACE_EXTRA.lock().unwrap().as_ref().and_then(|m| m.get(&fk).cloned()).unwrap_or_default()
+}
 
 pub(crate) fn face_n(fk: FaceKey) -> Option<usize> {
     FACE_N.lock().unwrap().as_ref().and_then(|m| m.get(&fk).copied())
@@ -64,6 +70,7 @@ pub(crate) fn divide(
     body: &Body<f64>,
     band: Band,
     eps: f64,
+    delta: f64,
     chords: &mut ChordPass,
     positions: &mut Vec<Point3<f64>>,
 ) -> Result<(), crate::types::TessellateError> {
@@ -119,9 +126,28 @@ pub(crate) fn divide(
             if a != b { parent.insert(a, b); }
         }
     }
+    // Each run face's lattice count over a full turn on u, at its own step
+    // after the angular cap (the step its sizing asks).
+    let mut lattice_turn: HashMap<FaceKey, usize> = HashMap::new();
+    for &f in &faces {
+        let Ok(surface) = body.face_surface(f) else { continue };
+        let Ok(row) = crate::chart_table::AnalyticRow::of(body, f, &surface) else { continue };
+        let (hu, _) = crate::trimmed::arm_steps(&row, delta);
+        if let Ok(n) = row.axis_count(ChartAxis::U, TAU, hu) { lattice_turn.insert(f, n); }
+    }
+    let by_step = std::env::var_os("LANE_DIV_SPANCOUNT").is_none();
+    let mut run_src: HashMap<FaceKey, String> = HashMap::new();
     // Each run's n.
     let mut run_n: HashMap<FaceKey, usize> = HashMap::new();
-    for r in &rims {
+    if by_step {
+        for &f in &faces {
+            let root = find(&mut parent, f);
+            let Some(&n) = lattice_turn.get(&f) else { continue };
+            let e = run_n.entry(root).or_insert(0);
+            if n > *e { *e = n; run_src.insert(root, format!("lattice step of {f:?} ({})", kinds[&f])); }
+        }
+    }
+    for r in rims.iter().filter(|_| !by_step) {
         let ts = &chords.params[&r.ek];
         let (t0, t1) = (ts[0], ts[ts.len() - 1]);
         let span = (r.pcurve.eval(t1).x - r.pcurve.eval(t0).x).abs();
@@ -136,6 +162,21 @@ pub(crate) fn divide(
     for &f in &faces {
         let root = find(&mut parent, f);
         if let Some(&n) = run_n.get(&root) { face_n.insert(f, n); }
+    }
+    // The ends-shared variants: a rim's ends as extra lines and chord points.
+    let ends_mode = std::env::var("LANE_DIV_ENDS").unwrap_or_default();
+    let mut extra: HashMap<FaceKey, Vec<f64>> = HashMap::new();
+    if ends_mode == "face" || ends_mode == "run" {
+        for r in &rims {
+            let ts = &chords.params[&r.ek];
+            let ends = [r.pcurve.eval(ts[0]).x, r.pcurve.eval(ts[ts.len() - 1]).x];
+            let targets: Vec<FaceKey> = if ends_mode == "face" { vec![r.fk] } else {
+                let root = find(&mut parent, r.fk);
+                faces.iter().copied().filter(|&f| find(&mut parent, f) == root).collect()
+            };
+            for f in targets { extra.entry(f).or_default().extend(ends); }
+        }
+        for v in extra.values_mut() { v.sort_by(f64::total_cmp); v.dedup_by(|a, b| a.to_bits() == b.to_bits()); }
     }
     // Lay each rim edge once, from the first face that holds it.
     let mut done: HashSet<EdgeKey> = HashSet::new();
@@ -183,6 +224,16 @@ pub(crate) fn divide(
             if drop { continue; }
             interior.push(u);
         }
+        let mut extra_laid = 0usize;
+        for &u0 in extra.get(&r.fk).map(Vec::as_slice).unwrap_or(&[]) {
+            for m in -2..=2 {
+                let u = u0 + f64::from(m) * TAU;
+                if u > lo && u < hi && u != ua && u != ub && !interior.iter().any(|&x| x == u) {
+                    interior.push(u);
+                    extra_laid += 1;
+                }
+            }
+        }
         let t_of = |u: f64| (u - phase) / w;
         let mut new_ts: Vec<f64> = interior.iter().map(|&u| t_of(u)).collect();
         let asc = t1 > t0;
@@ -204,11 +255,14 @@ pub(crate) fn divide(
         }
         out_ts.push(t1);
         out_ids.push(ids[ids.len() - 1]);
-        log(&format!("DIVRIM\t{:?}\t{:?}\t{}\tn={n}\tbefore={}\tafter={}\tshortest_end_piece={:.4}\tjoined={:?}", r.fk, r.ek, kinds[&r.fk], ts.len() - 1, out_ts.len() - 1, shortest, joined));
+        let rim_turn = { let span = (ub - ua).abs(); ((ts.len() - 1) as f64 * TAU / span).ceil() as usize };
+        let root = find(&mut parent, r.fk);
+        log(&format!("DIVRIM\t{:?}\t{:?}\t{}\tn={n}\tbefore={}\tafter={}\tshortest_end_piece={:.4}\tjoined={:?}\tspan_deg={:.3}\trim_step_deg={:.3}\trim_turn_count={rim_turn}\tface_lattice_turn={:?}\tn_set_by={}\textra_laid={extra_laid}", r.fk, r.ek, kinds[&r.fk], ts.len() - 1, out_ts.len() - 1, shortest, joined, (ub - ua).abs().to_degrees(), ((ub - ua).abs() / (ts.len() - 1) as f64).to_degrees(), lattice_turn.get(&r.fk), run_src.get(&root).cloned().unwrap_or_default()));
         chords.params.insert(r.ek, out_ts);
         chords.ids.insert(r.ek, out_ids);
     }
     log(&format!("DIVBODY\truns={}\trims={}\teps_compared={eps_cmp}\teps_dropped={eps_dropped}\tnonaffine={nonaffine}\torigin_mismatch={origin_mismatch}\tjoined_near={joined_near}", run_n.len(), rims.len()));
     *FACE_N.lock().unwrap() = Some(face_n);
+    *FACE_EXTRA.lock().unwrap() = Some(extra);
     Ok(())
 }

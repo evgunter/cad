@@ -462,7 +462,7 @@ fn tessellate_impl(
         crate::lane_cut::cut(body, band, &mut chords, &mut positions)?;
     }
     if std::env::var_os("LANE_DIV").is_some() {
-        crate::lane_div::divide(body, band, tol.get().eps, &mut chords, &mut positions)?;
+        crate::lane_div::divide(body, band, tol.get().eps, chordal, &mut chords, &mut positions)?;
     }
     // Every id a face can SHARE with another face is now minted:
     // topology vertices, then chord points, then (per face, below) that
