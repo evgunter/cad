@@ -760,7 +760,7 @@ pub(crate) struct EdgeInputs {
     /// pcurve schedule).
     pub(crate) chord_params: Vec<f64>,
     /// The half-edge's stored pcurve, if any (the chart lane's).
-    pub(crate) pcurve: Option<topo::pcurves::LiftedImage<f64>>,
+    pub(crate) pcurve: Option<geom_brep::LiftedImage<f64>>,
 }
 
 /// Everything a face's lane reads — the memo key, as a value. The
@@ -812,7 +812,7 @@ impl FaceInputs {
         // stored row in the new gauge, so it is not a function of the
         // ring's own lift bit for bit, and the key folds the image the lane
         // reads. The other lanes read no image, so there is none.
-        let mut lifted: HashMap<topo::HalfEdgeKey, topo::pcurves::LiftedImage<f64>> = domain
+        let mut lifted: HashMap<topo::HalfEdgeKey, geom_brep::LiftedImage<f64>> = domain
             .map(|lift| {
                 crate::trimmed::every_loop(lift)
                     .flat_map(|l| l.rows().iter())
@@ -946,11 +946,11 @@ impl FaceInputs {
                         }
                         match &e.pcurve {
                             None => w.u8(0),
-                            Some(topo::pcurves::LiftedImage::Placed(p)) => {
+                            Some(geom_brep::LiftedImage::Placed(p)) => {
                                 w.u8(1);
                                 w.pcurve(p);
                             }
-                            Some(topo::pcurves::LiftedImage::Beside { stored, by }) => {
+                            Some(geom_brep::LiftedImage::Beside { stored, by }) => {
                                 w.u8(2);
                                 w.pcurve(stored);
                                 w.f64(by.x);
@@ -1371,7 +1371,7 @@ mod tests {
             ids: ids.to_vec(),
             positions: ids.iter().map(|&i| p(f64::from(i))).collect(),
             chord_params: vec![0.0, 0.5, 1.0],
-            pcurve: Some(topo::pcurves::LiftedImage::Placed(Pcurve::IsoLine {
+            pcurve: Some(geom_brep::LiftedImage::Placed(Pcurve::IsoLine {
                 line: geom_brep::ChartLine::column(seed),
                 at0: 0.0,
                 rate: 1.0,
@@ -1528,7 +1528,7 @@ mod tests {
         (
             "a pcurve",
             |f| {
-                f.loops[0][1].pcurve = Some(topo::pcurves::LiftedImage::Placed(Pcurve::IsoLine {
+                f.loops[0][1].pcurve = Some(geom_brep::LiftedImage::Placed(Pcurve::IsoLine {
                     line: geom_brep::ChartLine::column(3.0),
                     at0: 0.0,
                     rate: 1.0,

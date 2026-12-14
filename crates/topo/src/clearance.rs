@@ -187,8 +187,8 @@ use crate::injective::{
     self, Axis, Boundary, Iso, Local, Near, Outcome, Piece, Refine, Rim, Shared, Use, full_turn,
 };
 use crate::live::{BoundaryMember, FaceView, proven};
-use crate::pcurves::LiftedImage;
 use crate::validate::definitely_positive;
+use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
 /// The funnel site name of the clearance comparison — the separation
@@ -7420,7 +7420,7 @@ mod extent_rows {
             ..
         }) = super::certified_lift(|lift| {
             row_of(
-                &crate::pcurves::LiftedImage::Placed(arch()),
+                &geom_brep::LiftedImage::Placed(arch()),
                 (Interval::from_f64(0.0), Interval::from_f64(PI)),
                 flat(PI),
                 lift,
@@ -7439,7 +7439,7 @@ mod extent_rows {
             CYLINDER,
             [super::certified_lift(|lift| {
                 row_of(
-                    &crate::pcurves::LiftedImage::Placed(arch()),
+                    &geom_brep::LiftedImage::Placed(arch()),
                     (Interval::from_f64(0.0), Interval::from_f64(PI)),
                     flat(PI),
                     lift,
@@ -7491,7 +7491,7 @@ mod extent_rows {
             let row = || {
                 super::certified_lift(|lift| {
                     row_of(
-                        &crate::pcurves::LiftedImage::Placed(p.clone()),
+                        &geom_brep::LiftedImage::Placed(p.clone()),
                         (Interval::from_f64(t0), Interval::from_f64(t1)),
                         [end(t0), end(t1)],
                         lift,
@@ -7551,7 +7551,7 @@ mod extent_rows {
             hull(
                 CYLINDER,
                 [super::certified_lift(|lift| row_of(
-                    &crate::pcurves::LiftedImage::Placed(arch()),
+                    &geom_brep::LiftedImage::Placed(arch()),
                     (Interval::from_f64(0.0), Interval::from_f64(TAU)),
                     flat(TAU),
                     lift,
@@ -7565,7 +7565,7 @@ mod extent_rows {
         );
         let wide = [super::certified_lift(|lift| {
             row_of(
-                &crate::pcurves::LiftedImage::Placed(arch()),
+                &geom_brep::LiftedImage::Placed(arch()),
                 (Interval::from_f64(0.0), Interval::from_f64(TAU)),
                 flat(TAU),
                 lift,
@@ -7627,7 +7627,7 @@ mod extent_rows {
         };
         let row = super::certified_lift(|lift| {
             row_of(
-                &crate::pcurves::LiftedImage::Placed(p.clone()),
+                &geom_brep::LiftedImage::Placed(p.clone()),
                 (Interval::from_f64(t0), Interval::from_f64(t1)),
                 [end(t0), end(t1)],
                 lift,
@@ -7690,7 +7690,7 @@ mod extent_rows {
         };
         let row = super::certified_lift(|lift| {
             row_of(
-                &crate::pcurves::LiftedImage::Placed(p.clone()),
+                &geom_brep::LiftedImage::Placed(p.clone()),
                 (Interval::from_f64(0.0), Interval::from_f64(1.0)),
                 [end(0.0), end(1.0)],
                 lift,
@@ -7753,7 +7753,7 @@ mod extent_rows {
         let curve = |p: &Pcurve<f64>| {
             super::certified_lift(|lift| {
                 super::row_at_interval(
-                    &crate::pcurves::LiftedImage::Placed(p.clone()),
+                    &geom_brep::LiftedImage::Placed(p.clone()),
                     (Interval::from_f64(-2.0), Interval::from_f64(3.0)),
                     lift,
                 )
@@ -7793,7 +7793,7 @@ mod extent_rows {
             ..
         }) = super::certified_lift(|lift| {
             row_of(
-                &crate::pcurves::LiftedImage::Placed(p.clone()),
+                &geom_brep::LiftedImage::Placed(p.clone()),
                 (Interval::from_f64(-1.0), Interval::from_f64(1.0)),
                 [end(-1.0), end(1.0)],
                 lift,
@@ -7905,7 +7905,7 @@ mod extent_rows {
         let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
         let row = super::certified_lift(|lift| {
             row_of(
-                &crate::pcurves::LiftedImage::Placed(helix.clone()),
+                &geom_brep::LiftedImage::Placed(helix.clone()),
                 (Interval::from_f64(0.0), Interval::from_f64(TAU)),
                 [at(0.0), at(TAU)],
                 lift,
@@ -8119,7 +8119,7 @@ mod winding_rate {
             };
             let h = super::certified_lift(|lift| {
                 row_at_interval(
-                    &crate::pcurves::LiftedImage::Placed(image.clone()),
+                    &geom_brep::LiftedImage::Placed(image.clone()),
                     (Interval::from_f64(0.0), Interval::from_f64(1.0)),
                     lift,
                 )

@@ -15504,6 +15504,7 @@ mod iso_arc_weight_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_search;
+mod lifted;
 mod line_incidence;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -15538,6 +15539,8 @@ mod speed_net_rows;
     clippy::panic
 )]
 mod speed_net_search;
+pub use lifted::LiftedImage;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod speed_rows;

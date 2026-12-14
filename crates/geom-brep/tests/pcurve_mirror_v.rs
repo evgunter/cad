@@ -193,7 +193,7 @@ fn fit() -> Pcurve<f64> {
     ));
     let carrier = Curve3::Nurbs(Arc::new(
         geom::NurbsCurve3::new(
-            net.knots_f64_interim().clone(),
+            net.knot_values().clone(),
             net.control()
                 .iter()
                 .map(|q| Point3::new(q.x, q.y, 0.0))

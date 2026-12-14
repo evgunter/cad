@@ -44,12 +44,13 @@ use geom_brep::ChartWindow;
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign};
 
-use super::{ChartPeriods, Lift, LiftGap, LiftedImage, polar_arm};
+use super::{ChartPeriods, Lift, LiftGap, polar_arm};
 use crate::body::Body;
 use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, ray_parity_as};
 use crate::entity::{FaceKey, LoopKey};
 use crate::joint::{Deck, Winding};
 use crate::validate::decide;
+use geom_brep::LiftedImage;
 
 /// A point's clearance from an analytic face's outer loop, along the
 /// chart.
@@ -1282,7 +1283,7 @@ mod tests {
         let placed: Vec<_> = rows
             .iter()
             .cloned()
-            .map(super::LiftedImage::Placed)
+            .map(geom_brep::LiftedImage::Placed)
             .collect();
         let at = pick_reference(
             placed
@@ -1369,7 +1370,7 @@ mod tests {
         let reader = Outer::from_pieces(Vec::new(), &torus, Some(Period::new(TAU)));
         let ring = chart_circle::<f64>(1.0, 0.3, 0.1);
         let band = Band::linear(Tol::witness()).unwrap();
-        let placed = super::LiftedImage::Placed(ring.clone());
+        let placed = geom_brep::LiftedImage::Placed(ring.clone());
         let at = pick_reference([(&placed, (0.0, TAU))], |q| reader.lever(q, band));
         #[allow(clippy::cast_precision_loss)] // a handful of samples
         let first = ring.eval(TAU / (2.0 * REFERENCE_SAMPLES as f64));

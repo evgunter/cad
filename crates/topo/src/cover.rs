@@ -1789,7 +1789,7 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
             // A fit read beside its deck element has no image placed on
             // the sheet: its step is `None`, which abandons the window.
             for row in lift.into_iter().flatten() {
-                if let crate::pcurves::LiftedImage::Placed(image) = row.image {
+                if let geom_brep::LiftedImage::Placed(image) = row.image {
                     lifted.insert(row.half_edge, image);
                 }
             }

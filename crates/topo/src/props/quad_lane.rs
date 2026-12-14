@@ -3277,12 +3277,12 @@ mod tests {
                     vec![1.0, 1.0],
                 )
                 .unwrap();
-                diagonal[1].image = crate::pcurves::LiftedImage::Placed(Pcurve::General(
+                diagonal[1].image = geom_brep::LiftedImage::Placed(Pcurve::General(
                     std::sync::Arc::new(slanted.map_scalar(f)),
                 ));
                 refused::<T>(diagonal, "not an iso image");
                 let mut harmonic = polygon::<T>(&SQUARE);
-                harmonic[1].image = crate::pcurves::LiftedImage::Placed(Pcurve::free_harmonic(
+                harmonic[1].image = geom_brep::LiftedImage::Placed(Pcurve::free_harmonic(
                     Point2::new(f(1.0), f(0.0)),
                     Vec2::new(f(0.0), f(0.0)),
                     Vec2::new(f(1e-3), f(0.0)),
@@ -3317,7 +3317,7 @@ mod tests {
         fn a_side_whose_way_is_undecided_refuses() {
             let mut rows = polygon::<Interval>(&SQUARE);
             let LiftedRow { image, .. } = &mut rows[0];
-            *image = crate::pcurves::LiftedImage::Placed(Pcurve::IsoLine {
+            *image = geom_brep::LiftedImage::Placed(Pcurve::IsoLine {
                 line: geom_brep::ChartLine::row(Interval::zero()),
                 at0: Interval::zero(),
                 rate: Interval::from_bounds(-1e-300, 1.0),
@@ -3470,7 +3470,7 @@ mod tests {
                     .apply(stored.image.placed().unwrap(), &surface, periods)
                     .unwrap();
                 let mut lifted = stored.moved_for_tests(ONCE);
-                lifted.image = crate::pcurves::LiftedImage::Placed(image);
+                lifted.image = geom_brep::LiftedImage::Placed(image);
                 rows[1] = lifted;
                 read(rows)
             }

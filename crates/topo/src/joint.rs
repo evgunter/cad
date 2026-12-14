@@ -177,7 +177,7 @@ impl Deck {
     }
 
     /// `image` on the sheet this element names, as a lift holds it
-    /// ([`crate::pcurves::LiftedImage`]): an image that takes a map moved
+    /// ([`geom_brep::LiftedImage`]): an image that takes a map moved
     /// by [`Deck::apply`], and a fit, which nothing maps (DL5.3), kept as
     /// stored beside the chart translation the element names. A fit on the
     /// sheet it is stored on is placed there as it is. `None` where the
@@ -189,8 +189,8 @@ impl Deck {
         image: &Pcurve<T>,
         surface: &Surface<T>,
         periods: crate::pcurves::ChartPeriods<T>,
-    ) -> Option<crate::pcurves::LiftedImage<T>> {
-        use crate::pcurves::LiftedImage;
+    ) -> Option<geom_brep::LiftedImage<T>> {
+        use geom_brep::LiftedImage;
         if !matches!(image, Pcurve::Fitted(_)) {
             return self.apply(image, surface, periods).map(LiftedImage::Placed);
         }
