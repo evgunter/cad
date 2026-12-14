@@ -310,7 +310,9 @@ impl Seat {
 /// the role a held FACE plays, as [`Seat`] names a held node's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FaceRole {
-    /// The face the profile-on-a-face form draws its profile on.
+    /// The face or datum a profile is drawn on: the profile-on-a-face
+    /// form's, and a live profile's frame
+    /// (`crate::combine::Repicking::Frame`).
     DrawnOn,
     /// An assertion's first seat, held as a face — the
     /// seat [`Seat::AssertedFirst`] holds as a body, and named as it is.
@@ -327,7 +329,7 @@ impl FaceRole {
     /// The role's name, for sentences.
     pub fn name(self) -> &'static str {
         match self {
-            Self::DrawnOn => "face to draw on",
+            Self::DrawnOn => "face or datum to draw on",
             Self::AssertedFirst => "first seat",
             Self::AssertedSecond => "second seat",
             Self::Referenced => "referenced face",

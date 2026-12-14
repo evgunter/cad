@@ -3897,9 +3897,9 @@ pub const PXN_IMAGE_DEGREE: usize = 1;
 /// A chart foot the projection measured, at the caller's scalar: two
 /// computed values, so at `Sym` two unknowns.
 fn measured_foot<T: Real>(foot: Point2<f64>) -> (T, T) {
-    // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — measured_foot:
-    //   a chart foot the plane x NURBS image is built on; checked by the image's limbs, not at the
-    //   foot
+    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — measured_foot: a chart
+    //   foot evaluated at (a normal's sine) and the plane x NURBS image's nodes; it stores nothing,
+    //   so a place
     (T::from_computed(foot.x), T::from_computed(foot.y))
 }
 

@@ -41,6 +41,12 @@ disallowed-methods = [
     { path = "geom::Centre::axis_line", reason = "a conic's centre is a datum no decision reads: only a reporter into a centre-form format or a mint of a new entity's datum (a surface about the conic's axis, a section loop's turning axis) takes its axis line" },
     { path = "geom::Centre::coordinates", reason = "a conic's centre is a datum no decision reads: only a reporter into a centre-form format or a mint of a new entity's datum takes its coordinates" },
     { path = "geom::cover::Cover::arc", reason = "an arc's cover on a frame the caller restates: a carrier's is Curve3::cover_over" },
+    # A chart image's coefficients restated about the centre: a conic's
+    # channel (`Channel::Along`) is held as the conic is, and its
+    # centre-form constant is derived, a datum for a reporter or a mint.
+    { path = "geom_brep::Channel::coefficients", reason = "a chart channel restated about the centre, its constant derived on a conic's image: read the image through Channel::at and Channel::rates" },
+    { path = "geom_brep::harmonic_form_of", reason = "a harmonic image restated about the centre, its constant derived on a conic's image: read the image through Pcurve::eval, Channel::at and Channel::rates" },
+    { path = "geom_brep::Pcurve::harmonic_form", reason = "a harmonic image restated about the centre, its constant derived on a conic's image: read the image through Pcurve::eval, Channel::at and Channel::rates" },
     # The frame mints that square raw directions with no decision. Production
     # holds a carrier's frame (Frame::with_origin, Frame::placed, RigidMotion::rolled)
     # or states one it decided (UnitVec3::new, then Frame::of_motion); tests and

@@ -57,7 +57,7 @@ crates/geom-brep/src/pair_section/spline_implicit.rs	prod	1	re-pose
 crates/geom-brep/src/pair_section/torus.rs	prod	2	re-pose
 crates/geom-brep/src/pair_section/torus_arms.rs	prod	2	re-pose
 crates/geom-brep/src/pcurve_cache.rs	prod	14	re-pose
-crates/geom-brep/src/pcurve_cache.rs	test	5	oracle
+crates/geom-brep/src/pcurve_cache.rs	test	9	oracle
 crates/geom-brep/src/pcurve_cache/circle_lane_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/cone_line_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/cylinder_line_rows.rs	test	2	oracle
@@ -128,6 +128,7 @@ crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
 crates/geom/src/curves/conic/polynomial.rs	prod	38	re-pose,far-centre
 crates/geom/src/curves/conic/polynomial_rows.rs	test	11	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
+crates/geom/src/curves/on_carrier/rows.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
 crates/geom/src/pole_form.rs	test	2	oracle
@@ -141,6 +142,7 @@ crates/geom/tests/curves/swaying_corner_meter.rs	test	2	oracle
 crates/geom/tests/n3r1_probes.rs	test	1	oracle
 crates/geom/tests/r2_turn_probes.rs	test	1	oracle
 crates/geom/tests/reversal_contract/mod.rs	test	1	oracle
+crates/geom/tests/a_scaled_knot_vector_keeps_its_curve.rs	test	6	oracle
 crates/geom/tests/surfaces/review_m2_pr1_interval.rs	test	1	oracle
 crates/mesh/src/cert.rs	prod	1	re-pose
 crates/mesh/src/cert.rs	test	1	oracle
@@ -182,10 +184,11 @@ crates/sweep/examples/conic_past_band_probe.rs	test	1	oracle
 crates/sweep/examples/near_tangent_census_probe.rs	test	1	oracle
 crates/sweep/examples/split_near_tangent_census_probe.rs	test	1	oracle
 crates/sweep/src/blend/open/end_face.rs	test	1	oracle
-crates/sweep/src/blend/reach.rs	test	4	oracle
+crates/sweep/src/blend/reach.rs	test	5	oracle
 crates/sweep/src/swept.rs	test	3	oracle
 crates/sweep/tests/a_cylinder_split_just_off_its_rim_vertex.rs	test	1	oracle
 crates/sweep/tests/a_frame_within_its_rounding_is_kept_and_one_beyond_it_refuses.rs	test	1	oracle
+crates/sweep/tests/a_jogged_shared_row_line_is_restated.rs	test	1	oracle
 crates/sweep/tests/a_keel_on_a_bores_ruling.rs	test	1	oracle
 crates/sweep/tests/a_slit_tip_on_a_curved_face_reads_its_full_turn.rs	test	1	oracle
 crates/sweep/tests/a_sweep_keeps_the_frame_it_is_handed.rs	test	2	oracle
@@ -261,6 +264,7 @@ crates/topo/tests/mesh12_parse_vs_certification.rs	test	1	oracle
 crates/topo/tests/review_m3_pr1.rs	test	3	oracle
 crates/topo/tests/review_m4_pr2_transform.rs	test	1	oracle
 crates/topo/tests/rigid_map_near_eps_plane_nurbs.rs	test	1	oracle
+crates/topo/tests/stated_general_image_mint.rs	test	1	oracle
 demos/tour/src/assembly.rs	test	1	oracle
 demos/tour/src/bud.rs	test	1	oracle
 demos/tour/src/fivewall.rs	test	3	oracle

@@ -2373,3 +2373,41 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - EMBED's 9110 (`embed/corner-order-up`) merged at 06:46Z (`d1d65ecfa3`). I retargeted 9069 and 9076 to main; both report conflicts.
 - Both lanes are dispatched to merge main, re-run the census, re-commit their second-reviewer rows last, and report.
 - 9069 merges first. 9076 then merges main again and owes the seam row.
+
+## 2026-12-14 07:25Z — 9069 merged
+
+- PR 9069 (horn at one tied end) merged at `e2dc784775`, after a merge of main at `0e26ebcfb7` with green CI and one conflict in `present_plane_corner` (main's `Sign`-typed `line_away` passed into the horn branch's fallbacks). The census holds at 366/142, and topo passes 746/746 at the default ε and at 1e-6. There was no second-reviewer row. The lane closed EMBED's two rows it had filed, since 9110 fixed both. The unit row is closed here.
+- 9076's lane is told to merge main again, add the seam row and re-commit its row last.
+
+## 2026-12-14 08:00Z — 9076 second merge; no row owed; a re-measure queued
+
+- 9076's lane merged main a second time (`47c262c042`, taking in 9069 with no conflicts). It added the seam row at `16fd79ca03`, `injective::lens_reading_rows::a_horn_off_a_shared_line_is_read_from_its_tie_its_zero_named_by_the_share`, which drives 9069's horn cell through 9076's zero match. Locally: 727/727 at both ε, census 366/142 and 2/2. CI is running.
+- My dispatch asked it to re-commit a second-reviewer row, but 9076 had a single FULL review, so it is outside the population and records none. The error was mine and is corrected.
+- EMBED's 05:23Z note: `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` is unparked, since 9110 merged. Its 44 asks need re-measuring on main, where the fork expects them all `Embedded`. That goes to 9076's lane after its merge, since it holds EMBEDWALK's instrument locally.
+
+## 2026-12-14 08:17Z — [ev] PR 9070 merged
+
+- Ev approved round 3 ("looks good!", 08:05Z), and PR 9070 merged at `64bb2ad357`.
+  - Item 3 states what tier 3 settles at an edge or vertex.
+  - The body's tangency's places come from the kinds of the two cells.
+  - "Two edges" now means any two, as the code reads.
+  - E7 says "common tangent direction".
+- The DESIGN-FORK-LOG row's decision half is `97f4c11160`, and rounds 2–3 are on the fork branch at `68fd6e35d4`. Designers A, B and C are archived, and I unsubscribed from 9070.
+- `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair` gains a "Decided" section: a side-only tier 3 fact, built after PR 8408 and a re-measure.
+
+## 2026-12-14 08:22Z — 9076 merged
+
+- PR 9076 (corner read whatever is shared) merged at `0d6a635923`. Its head was `16fd79ca03`, with main merged twice and the seam row; CI green, census 366/142, 727/727 at both ε. Its unit row is closed.
+- `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path` is unparked, since both its units are in.
+- 9076's lane is re-measuring that row and `an-arc-leaving-…-parted-by-no-separator` (44 asks) on main, and will close or file on `embedcorner/remeasure-junction`.
+
+## 2026-12-14 08:42Z — re-measure merged; track handed back (`ready`)
+
+- PR 9261 merged at `7c06b95c21`. `an-arc-leaving-…-parted-by-no-separator` is closed: all 44 asks are `Embedded` on main, and both junction box tests are 352/352.
+- The departure-path row is parked on PR 8408's row. Ev decided on PR 9070 that the edge-into-corner case is a side-only tier 3 fact, built after PR 8408. Re-measure the inflection ruling (40 `Departure` at a vertex and 20 `Crosses` at d ≈ 5.72e-11, all Plane/Cylinder at `6v1`) before building the tie's producer. The Crosses row has the same counts.
+- With no dispatchable P0 or P1 row left, the sitting ends (`orchestration-model.md`). The three P1 rows left are all parked:
+  - the departure-path row and the fillet-junction `Crosses` row, both on EMBED's PR 8408 row;
+  - the strip middle, on EMBEDWALK's slab row.
+- The program is set to `ready`; the P2/P3 rows are the successor's.
+- Lanes, designers and reviewers this sitting are all archived.
+- Scratch branches Ev may delete: `embedcorner/coincident-tie-to-gate-*` probes, `embedcorner/strip-middle-measure` and the other strip-middle measurement branches.

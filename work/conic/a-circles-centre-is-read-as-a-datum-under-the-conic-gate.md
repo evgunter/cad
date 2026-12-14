@@ -59,6 +59,8 @@ reading:
 - `sweep/src/blend/junction.rs` `rim_trim_circles`'s `(centre, Size)` pairs
 - `step-import/src/on_built.rs` `Conic::of`'s `center`
 
+Re-pointed here by `conic/chart-image` (PR 9152), which converted the rest of each function: geom-brep `pcurve_cache.rs` `derive_class_zero`° (the cone arm's rim class: the rim circle's centre on the axis and its height), `torus_oblique_circle`° (the Villarceau gates on the circle's centre); `props/curved.rs` `cone_loop_winding`° (a rim's turn carried to the axis about its centre).
+
 ## Decided (Ev, PR 7523, 2026-11-23): `Centre`, a datum no decision reads
 
 The centre is a wrapped value that cannot be added to a vector, stored on a centre-held conic and derived (rounded at the semi-axes' scale) on an arc-held one; asking for it never panics. It has two doors, `axis_line()` and one coordinate door, each gated with a reason per caller, and its callers are a closed list: reporters into a format that is centre-form by its own definition (the STEP writer, a sketch arc written back) and mints of a new entity's datum (a blend surface about a rim's axis, a section loop's turning axis). A classification of the 79 circle readers by an agent told nothing of the designers' positions (39 decide, 22 construct, 12 evaluate) is on `analysis/design-fork/conic-reader-interface` (`circle-reads-classified.md`): the readers that decide go through the polynomial or the point-against-conic readings, not through `Centre`.
