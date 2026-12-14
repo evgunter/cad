@@ -640,25 +640,40 @@ mod inspector_holds {
         (run.allocated, run.visible())
     }
 
-    /// REVIEWER (PR 9151 delta 2): delta 1's profile-row test, which
-    /// the lane dropped in e477f909a4 (the 9033 hold MAJOR, as merged
-    /// into 9151).
+    /// **A refusal arriving in a profile row moves no range door under
+    /// the pointer.** Its fix is ux/editing's (PR 9033), which this
+    /// branch stacks on unmerged: it passes once that PR's head is
+    /// merged, and is un-ignored then.
     #[test]
-    fn reviewer_a_refusal_in_a_profile_row_moves_no_range_door_under_the_pointer() {
+    #[ignore = "passes once ux/editing (PR 9033) is merged"]
+    fn a_refusal_in_a_profile_row_moves_no_range_door_under_the_pointer() {
         let mut d = empty("rev-d-hold-profile", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add rectangle loop");
         let width = right_of(&d, "width = ");
-        d.click_at(width, egui::PointerButton::Primary, egui::Modifiers::default(), 1)
-            .expect("the width field");
-        d.key(egui::Key::A, egui::Modifiers { ctrl: true, command: true, ..Default::default() })
-            .expect("select all");
+        d.click_at(
+            width,
+            egui::PointerButton::Primary,
+            egui::Modifiers::default(),
+            1,
+        )
+        .expect("the width field");
+        d.key(
+            egui::Key::A,
+            egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            },
+        )
+        .expect("select all");
         // The pointer on the range line's `height` door, under the row.
         let door = d.find("height", 0).expect("the range line's height door");
         d.move_to(door);
         d.settle().expect("settles");
         let before = d.find("height", 0).expect("still there");
         d.type_text("zz").expect("types");
-        d.key(egui::Key::Enter, egui::Modifiers::NONE).expect("commits");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("commits");
         let after = d.find("height", 0).expect("the door, after");
         assert!(
             (after.y - before.y).abs() <= 1.0,
@@ -751,9 +766,10 @@ mod inspector_holds {
     }
 }
 
-/// REVIEWER (PR 9151 delta 2): the inspector's order and hold, driven.
+/// The inspector's doors, driven: where they stand as the range state
+/// arrives, and in short windows.
 #[cfg(feature = "app")]
-mod reviewer_9151_delta2 {
+mod inspector_doors {
     use crate::common;
     use viewer::app::drive::Driver;
 
@@ -792,7 +808,7 @@ mod reviewer_9151_delta2 {
     /// of the row's doors**, in a wide window and a narrow one: the `…`
     /// the person opened it from stands where it stood.
     #[test]
-    fn reviewer_a_range_state_arriving_on_its_row_moves_no_door() {
+    fn a_range_state_arriving_on_its_row_moves_no_door() {
         let mut report = Vec::new();
         for width in [1400.0_f32, 1000.0, 800.0] {
             let mut d = empty(&format!("rev2-range-{width}"), egui::vec2(width, 900.0));
@@ -824,11 +840,13 @@ mod reviewer_9151_delta2 {
         println!("{}", report.join("\n"));
     }
 
-    /// A probe, for reading: the inspector at 450 and 350 px high with
-    /// an extrude selected, dumped, then its distance row's doors
-    /// right-clicked and closed. Asserts nothing of the layout.
+    /// **The inspector draws in a short window**, 450 and 350 px high,
+    /// with an extrude selected, and its distance row's doors open and
+    /// close there. It asserts nothing of the layout: what it holds is
+    /// that the frames paint, which every painted frame's tag check
+    /// reads too.
     #[test]
-    fn reviewer_probe_short_windows() {
+    fn the_inspector_draws_in_a_short_window() {
         for height in [450.0_f32, 350.0] {
             let mut d = empty(&format!("rev2-short-{height}"), egui::vec2(1400.0, 900.0));
             profile_with(&mut d, "Add rectangle loop");

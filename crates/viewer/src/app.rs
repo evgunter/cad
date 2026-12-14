@@ -12912,16 +12912,15 @@ mod properties_pane_tests {
         );
     }
 
-    /// REVIEWER (PR 9151 delta 2): **the open tool growing above the
-    /// selection's name moves no row under the pointer**. The open tool
-    /// is drawn above `hold::reserved` and in no hold block, so a change
-    /// in its height is not taken up. The boolean tool holds the
+    /// **The open tool growing above the selection's name moves no row
+    /// under the pointer**: its lines that change are hold blocks
+    /// (`pane::hold`), under the room the hold reserves. The boolean tool holds the
     /// extrude; the extrude takes a label long enough that the tool's
     /// held-picks line wraps, while the pointer rests on the depth row's
     /// doors. With the pointer off the pane, the same rename moves the
     /// row down (the premise: the tool grew).
     #[test]
-    fn reviewer_the_open_tool_growing_above_the_name_moves_no_row_under_the_pointer() {
+    fn the_open_tool_growing_above_the_name_moves_no_row_under_the_pointer() {
         const LONG: &str = "a label long enough that the boolean tool's held-picks line \
                             wraps onto more lines than one in the inspector pane";
         let rename = || SessionOp::SetLabel {
@@ -16162,6 +16161,7 @@ mod properties_pane_tests {
             let [(slot, why)] = unread.as_slice() else {
                 panic!("one argument reads nothing: {unread:?}")
             };
+            let why = crate::tree::said(why);
             assert_eq!(
                 *slot,
                 outline(2, StepArg::TargetX),

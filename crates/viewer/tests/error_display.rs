@@ -574,16 +574,19 @@ fn startup_error_forwards_every_payload_arm() {
     );
 }
 
-/// REVIEWER (PR 9151 delta 2): **a read said with no document reads as
-/// English**. `Speaker::read` with no document is a `ByTag::Read` run,
-/// which `tree::by_tag_text` words as `a read` whatever the sentence
-/// around it: here a mate fault, as the placement editor's pending line
-/// and a refusal's `Display` (both `Speaker::TAG`) say it.
+/// **A read said with no document reads as English**: `Speaker::read`
+/// with no document is a `ByTag::Read` run, which `tree::by_tag_text`
+/// words as an unnamed variable (the carry's `ByTag::Carry` keeps `a
+/// read`) — here a mate fault, as a refusal's `Display` (by
+/// `Speaker::TAG`) says it.
 #[test]
-fn reviewer_a_read_said_with_no_document_reads_as_english() {
+fn a_read_said_with_no_document_reads_as_english() {
     use pncad::document::{ConstraintId, MateFault, MateRef, MateSense, MateSide, VarId};
     let fault = MateFault::Reversed {
-        mate: MateRef::new(RecipeNodeId::new(0, tagged(2)), ConstraintId::placeholder(0)),
+        mate: MateRef::new(
+            RecipeNodeId::new(0, tagged(2)),
+            ConstraintId::placeholder(0),
+        ),
         side: MateSide::On,
         var: VarId::new(0, tagged(3)),
         both: false,

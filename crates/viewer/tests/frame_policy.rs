@@ -2592,6 +2592,23 @@ fn a_twin_copys_face_wears_the_same_name_and_the_cross_check_tells_the_copies_ap
         copies.contains(&left_node) && copies.contains(&right_node),
         "the two sides are said apart, by their copies: {sentence:?}"
     );
+    // Each run hovers its own copy: the hovers tell apart what the words
+    // say alike.
+    let hovers: Vec<String> = sentence
+        .runs()
+        .iter()
+        .filter_map(|run| match run {
+            pncad::document::Run::ByTag(tagged) => Some(viewer::tree::by_tag_hover(tagged)),
+            _ => None,
+        })
+        .collect();
+    for node in [left_node, right_node] {
+        let tag = test_utils::refusal::tag(node.0.digest());
+        assert!(
+            hovers.iter().any(|hover| hover.contains(&tag)),
+            "a run's hover names the copy {tag}: {hovers:?}"
+        );
+    }
 }
 
 fn face_of(hit: &pncad::select::PickHit) -> FaceSelection {

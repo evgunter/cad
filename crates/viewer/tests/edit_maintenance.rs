@@ -139,7 +139,16 @@ fn line_after(outcome: &OpOutcome, op: SessionOp) -> String {
 /// carries — split back on the notice boundary, so a row the line
 /// dropped or merged fails here by name.
 fn assert_line_words(line: &str, rows: &[Maintenance]) {
-    let words: Vec<String> = rows.iter().map(ToString::to_string).collect();
+    // The words as the viewer writes the row's sentence (G4): each node
+    // by its label or kind, never its tag.
+    let words: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            viewer::tree::said(
+                &pncad::document::Said(row, pncad::document::Speaker::TAG).sentence(),
+            )
+        })
+        .collect();
     assert_eq!(
         line.split(frame::NOTICE_SEPARATOR).collect::<Vec<_>>(),
         words,
@@ -227,13 +236,13 @@ fn every_maintenance_row_rides_beside_a_refusal() {
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} node 000000000003 carries a name for the face of node \
-         000000000007; this edit deleted node 000000000007, which minted the name, so the \
-         name resolves to nothing until it is rebound \u{2022} the appearance store holds an \
-         attachment under a name for the face of node 000000000008 read in \
-         #0:0000000000090000; this edit deleted node 000000000008, which minted the name, so \
-         the name resolves to nothing until it is rebound, re-attached in a live body or \
-         cleared"
+        "nothing to undo \u{2022} a node not in this document carries a name for the face of \
+         a node not in this document; this edit deleted a node not in this document, which \
+         minted the name, so the name resolves to nothing until it is rebound \u{2022} the \
+         appearance store holds an attachment under a name for the face of a node not in this \
+         document read in an unnamed variable; this edit deleted a node not in this document, \
+         which minted the name, so the name resolves to nothing until it is rebound, \
+         re-attached in a live body or cleared"
     );
 }
 
