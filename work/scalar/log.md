@@ -1404,3 +1404,14 @@ Usage, per `get_session` at each phase's end:
 - Round 4, on the cap alone, settled its facts from the tree. The walk's `settle` reads `ROOT_ON` at the candidate before proposing, so every proposed crossing reads on. The factor is two, from the reach's contract ("another admissible candidate"). The cap is sound only where the crossing is posed steep, and binds only on edges whose float step is coarser than the band. There the walk proposes about `zero ÷ (sine × step image)` of the crossings and blocks the rest on the edge.
 - Round 5, on the lean: all three lean no (likely). The gain is a few proposed crossings near a corner on rare coarse edges, which another path usually answers. The price is re-stating a term Ev approved removing. The refusal a user reads is true either way. The cap is recorded as a sound, rejected alternative.
 - So there is no `[ev]` PR and no design-fork row (the population is forks put to Ev). The build lane was told the cap is rejected. It was asked to add a third in-band kind (a reach longer than the band, which only a looser band or a finer parametrization moves) to `RayFault::InBand`'s doc, `Rung::InBand` and `Kept::InBand`, and to file two rows: a straddle's ending offers no tolerance at `f64`, and `landings` files the walk's `ROOT_ON` window as `Blocked` though a looser band moves it.
+
+### 2026-12-14 04:48Z — 9147's second re-read is in; fix list 3 sent
+
+Both reviewers re-read `900679ed4` against rulings 1, 2, 3 and 5. Both read APPROVE-WITH-FIXES: rulings 1, 2 and 5 hold, and ruling 3 holds for soundness. Fix list 3 is `briefs/fix-the-composite-states-its-enclosure-delta-2.md` (`scalar/briefs` `2a6880ff2b8`).
+- **`L` per coordinate becomes the largest magnitude the chain carries:** `max(|lo|, |hi|, |O|, |lo − O|, |hi − O|)` off the cover box. The sum `|P| + |O|` refused parts 600 m out whose numbers all stand in the box.
+  - The narrower `max(|P|, |O|)` was weighed and not taken. The chain rounds at `|P − O|`, so a threshold without it would rest on a measurement rather than the check's bound.
+  - The 1 km cylinders still refuse.
+- **A joined bracket's reach gets a from-below pin.**
+- **A joined shallow bracket lying wholly inside the face refuses.** The two reviews read ruling 1 differently here, and under both readings sits a design question: is a crossing within reach of an end vertex on the face that vertex's meeting, or an interior pierce? It is filed as a P2 design row and not decided in this pass.
+- **A point window `(end, end)` at ε 2e-13, which predates this PR on main, is filed.** Its band depends on whether anything re-reads a refusal's window.
+- **No re-review follows:** every item is MINOR or below.
