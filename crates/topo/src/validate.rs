@@ -3781,8 +3781,8 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
              tolerance, the kernel's approximation limit"
         }
         CertifyError::AnalyticRung3(A::PastReach { .. }) => {
-            "its curve lies too far from the point a face stores for that face's stored frame \
-             to be read within the tolerance, the kernel's approximation limit"
+            "its curve lies past the reach within which a face's stored frame is read, the \
+             kernel's approximation limit"
         }
         CertifyError::AnalyticRung3(A::NoOffsetBound { .. }) => {
             "its curve's distance from a face has no certified bound (it reaches a cone's \
