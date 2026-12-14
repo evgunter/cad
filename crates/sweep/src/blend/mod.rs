@@ -2365,9 +2365,9 @@ impl From<BandError> for BlendError {
 /// **The clearance screen's failure in the blend's own terms**
 /// ([`BlendError::FaceClearanceUncertified`]): what the blend takes from
 /// the face beside the room the face has for it, as the caller that
-/// metered it measured them, and what the blend door has shown of a size
-/// that passes ([`ClearanceFit::shown`]). A caller whose margin is no
-/// such difference states none of it.
+/// metered it measured them, and a size the blend door built in the
+/// requested one's place ([`ClearanceFit::builds`]). A caller whose
+/// margin is no such difference states none of it.
 #[derive(Clone, Debug)]
 pub struct ClearanceFit {
     /// The blend size the request set, where the setback scales with it.
@@ -2376,53 +2376,46 @@ pub struct ClearanceFit {
     pub setback_beside_room: geom_core::Compared,
     /// What the room is measured to.
     pub room: Room,
-    /// What the blend door has shown of the sizes that pass the whole
-    /// clearance decision ([`ClearanceFit::shown`]); `None` where it
-    /// showed nothing.
-    pub(crate) passing: Option<Passing>,
-}
-
-/// **A size the clearance decision passes at, in metres, and how far it
-/// reaches**: the one record a refusal's stated size is told from, so
-/// the number told and the number tried are never two fields to keep
-/// equal.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Passing {
-    /// The size, in metres.
-    pub(crate) metres: f64,
-    /// Whether every size under it passes too, or only it was shown to.
-    pub(crate) every_size_under: bool,
-}
-
-/// **What a refusal says of a size that passes** ([`BlendLever::Size`]):
-/// only what the blend door has shown true (`build::bound_that_holds`).
-#[derive(Clone, Debug, PartialEq)]
-pub enum SizeShown {
-    /// Every size under this one passes: shown where the decision falls
-    /// as the size grows by construction, a size just under it built.
-    /// Offered at three figures of the reader's unit, rounded down.
-    Under(Told),
-    /// This size builds; a smaller one may not, where a ring the larger
-    /// size swallows is crossed by a smaller one. Told as the size the
-    /// door built, which types back exactly.
-    Builds(Told),
+    /// The size the screen that refused names as the place to start
+    /// from, in metres: the least of its failing pairs' own bounds,
+    /// shown by nothing. Only the door reads it, as where its search
+    /// begins ([`build::Search`]).
+    pub(crate) candidate: Option<f64>,
+    /// What the blend door built below the refused size, and how it
+    /// searched for it: filled by the door alone (`build::Search` has no
+    /// other maker), so [`ClearanceFit::builds`] reads only a size that
+    /// was built.
+    pub(crate) search: Option<build::Search>,
 }
 
 impl ClearanceFit {
-    /// **What the door has shown of the sizes that pass**: the record of
-    /// [`Passing`], told.
+    /// **A size the blend door built where the requested one was
+    /// refused**: the size tried, three figures of a metre, told as the
+    /// number tried, so typed back it is the size that built. Only that
+    /// size: a smaller one can be refused where it builds (a far feature
+    /// met only at middling sizes, a ring a larger blend swallows and a
+    /// smaller one crosses). `None` where the door built none, or did
+    /// not search.
     #[must_use]
-    pub fn shown(&self) -> Option<SizeShown> {
-        let passing = self.passing?;
-        Some(if passing.every_size_under {
-            SizeShown::Under(Told::at_most_figures(
-                &passing.metres,
-                geom_core::Dimension::Length,
-                3,
-            ))
-        } else {
-            SizeShown::Builds(Told::given(&passing.metres, geom_core::Dimension::Length))
-        })
+    pub fn builds(&self) -> Option<Told> {
+        let built = self.search.as_ref()?.built()?;
+        Some(Told::given(&built, geom_core::Dimension::Length))
+    }
+
+    /// **How many sizes the door built in its search**, the refusal's
+    /// own run not counted: at most [`build::MOST_TRIES`]; zero where it
+    /// did not search.
+    #[must_use]
+    pub fn tries(&self) -> usize {
+        self.search.as_ref().map_or(0, build::Search::tries)
+    }
+
+    /// **The step of the door's search that first built**, an index
+    /// into its fractions of the candidate, before any halving; `None`
+    /// where none built or it did not search.
+    #[must_use]
+    pub fn landed_on(&self) -> Option<usize> {
+        self.search.as_ref()?.landed()
     }
 }
 
@@ -2453,11 +2446,11 @@ impl Room {
 #[derive(Clone, Debug)]
 pub enum BlendLever {
     /// The blend size: the fillet's radius or the chamfer's setback,
-    /// with the size the door has shown passes the decision, where it
-    /// showed one.
+    /// with a size the door built in its place, where it built one.
     Size {
-        /// What the door has shown of a size that passes the decision.
-        shown: Option<SizeShown>,
+        /// A size the door built, where it built one
+        /// ([`ClearanceFit::builds`]).
+        builds: Option<Told>,
     },
     /// The support face at the site, made larger, or the face the band
     /// reaches, moved clear.
@@ -2590,13 +2583,13 @@ impl BlendError {
                 levers: if *cross_chain {
                     vec![
                         BlendLever::Split,
-                        BlendLever::Size { shown: None },
+                        BlendLever::Size { builds: None },
                         BlendLever::Geometry,
                     ]
                 } else {
                     vec![
                         BlendLever::Size {
-                            shown: fit.as_ref().and_then(|fit| fit.shown()),
+                            builds: fit.as_ref().and_then(|fit| fit.builds()),
                         },
                         BlendLever::Geometry,
                         BlendLever::Earlier,
@@ -3226,10 +3219,8 @@ mod recourse_tests {
                     setback_beside_room: Told::computed(&0.25, Dimension::Length)
                         .beside(&Told::computed(&0.2, Dimension::Length)),
                     room: super::Room::BetweenEdges,
-                    passing: Some(super::Passing {
-                        metres: 0.16,
-                        every_size_under: true,
-                    }),
+                    candidate: Some(0.16),
+                    search: None,
                 })),
                 cross_chain: false,
             },
@@ -3242,7 +3233,8 @@ mod recourse_tests {
                     setback_beside_room: Told::computed(&0.25, Dimension::Length)
                         .beside(&Told::computed(&0.2, Dimension::Length)),
                     room: super::Room::BetweenEdges,
-                    passing: None,
+                    candidate: None,
+                    search: None,
                 })),
                 cross_chain: true,
             },

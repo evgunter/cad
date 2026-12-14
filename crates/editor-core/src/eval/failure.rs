@@ -27,17 +27,17 @@ use crate::{Doc, ProfilePayload, Sentence};
 /// document: a lever as data, which each door offers its own way.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FailureLever {
-    /// A slot's value: the field it is typed in, with what the decision
-    /// has shown of a value that passes stated beside it where it showed
-    /// one. A lead, never a value typed for the person.
+    /// A slot's value: the field it is typed in, with a value the
+    /// decision's door built stated beside it where it built one. A
+    /// lead, never a value typed for the person.
     Slot {
         /// The node.
         node: RecipeNodeId,
         /// Its slot.
         slot: SlotId,
-        /// The values shown to pass: every one under a bound, or one
-        /// that builds.
-        shown: Option<sweep::blend::SizeShown>,
+        /// A value that builds, where the door built one: that value,
+        /// and nothing of the values under it.
+        builds: Option<geom_core::Told>,
     },
     /// A cusp declared at a profile loop's junction: an act the failure
     /// determines whole.
@@ -269,13 +269,13 @@ fn blend_lever(
 ) -> FailureLever {
     use sweep::blend::{BlendKind, BlendLever};
     match lever {
-        BlendLever::Size { shown } => FailureLever::Slot {
+        BlendLever::Size { builds } => FailureLever::Slot {
             node,
             slot: match verb {
                 BlendKind::Fillet => SlotId::Radius,
                 BlendKind::Chamfer => SlotId::ChamferDistance,
             },
-            shown,
+            builds,
         },
         BlendLever::Geometry => {
             FailureLever::Words("enlarge the face, or move the face the band reaches clear of it")

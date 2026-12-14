@@ -87,17 +87,16 @@ pub enum Lead {
         label: String,
     },
     /// **A slot's field, for a failure whose lever it is**: the node
-    /// selected and the field focused, what the failing decision has
-    /// shown of a value that passes stated beside it. The value is the
+    /// selected and the field focused, a value the failing decision's
+    /// door built stated beside it. The value is the
     /// person's: a bound is not a value anyone would keep.
     Slot {
         /// The node.
         node: RecipeNodeId,
         /// The slot.
         slot: SlotId,
-        /// What the decision has shown of a value that passes, where it
-        /// showed one.
-        shown: Option<pncad::prelude::SizeShown>,
+        /// A value the decision's door built, where it built one.
+        builds: Option<pncad::geom_core::Told>,
         /// The units the failure is told in, the field's written unit
         /// first ([`pncad::document::Failure::notation`]), which the
         /// bound is said in.
@@ -182,27 +181,21 @@ impl Offer {
         }))
     }
 
-    /// **The bound a lead states beside its control** — "under 50 mm"
-    /// beside a radius every size under 50 mm of which passes, "49.9 mm
-    /// builds" beside one where only that size was shown to — told in
-    /// the failure's notation for a reader working in `notation`; `None`
-    /// for any other offer.
+    /// **The value a lead states beside its control** — "49.9 mm
+    /// builds" beside a radius whose door built 49.9 mm in the refused
+    /// one's place — told in the failure's notation for a reader working
+    /// in `notation`; `None` for any other offer.
     pub fn bound(&self, notation: crate::props::Notation) -> Option<String> {
         use pncad::geom_core::Tell as _;
-        use pncad::prelude::SizeShown;
         let Self::Lead(Lead::Slot {
-            shown: Some(shown),
+            builds: Some(size),
             written,
             ..
         }) = self
         else {
             return None;
         };
-        let notation = written.over(notation);
-        Some(match shown {
-            SizeShown::Under(bound) => format!("under {}", bound.told_in(notation)),
-            SizeShown::Builds(size) => format!("{} builds", size.told_in(notation)),
-        })
+        Some(format!("{} builds", size.told_in(written.over(notation))))
     }
 
     /// The control's label, `None` for words.
@@ -668,12 +661,12 @@ fn lever_offer(
     written: pncad::document::WrittenUnits,
 ) -> Offer {
     match lever {
-        FailureLever::Slot { node, slot, shown } => Offer::Lead(Lead::Slot {
+        FailureLever::Slot { node, slot, builds } => Offer::Lead(Lead::Slot {
             written,
             label: format!("{}…", lever.words()),
             node: *node,
             slot: *slot,
-            shown: shown.clone(),
+            builds: builds.clone(),
         }),
         FailureLever::DeclareCusp {
             profile,

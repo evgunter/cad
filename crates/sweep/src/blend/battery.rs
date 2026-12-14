@@ -793,7 +793,8 @@ impl ClearanceClaim {
             size: self.size.map(about),
             setback_beside_room: about(self.setback).beside(&about(self.room)),
             room: self.room_kind,
-            passing: None,
+            candidate: None,
+            search: None,
         }
     }
 }
@@ -868,10 +869,7 @@ impl ClearanceScreen {
                 });
         let mut binding = self.failed.swap_remove(at).0;
         if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut binding {
-            fit.passing = Some(super::Passing {
-                metres: least,
-                every_size_under: true,
-            });
+            fit.candidate = Some(least);
         }
         Err(binding)
     }
