@@ -44,7 +44,7 @@
 //! end falls inside it, under [`RUN_CUTS`]; the boundary's bracket is
 //! first cut to where it decides, under a quarter of that.
 
-use geom::cover::{Cover, high_end, least_magnitude, low_end};
+use geom::cover::{Cover, least_magnitude};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::Real as _;
@@ -177,16 +177,30 @@ struct Pair {
     low: f64,
 }
 
-/// The low end of a distance's enclosure, from below
-/// ([`geom::cover::low_end`]): zero where it does not certify.
+/// The low end of a distance's enclosure, from below: zero where it is
+/// poison.
+///
+/// **Why a value's ends here are read off its bracket, certified or
+/// not.** Every enclosure this reading takes the ends of is a distance or
+/// a signed distance: a norm, a square root of a sum of squares, an
+/// affine form of a point. Its true value lies in the domain of every
+/// operation that computes it; a clamped (`Trv`) decoration says only
+/// that the enclosure's overestimate crossed a domain's edge (a sum of
+/// squares whose enclosure dips below zero), and the bracket of the
+/// values that were defined still holds the true one
+/// ([`Interval::is_certified`]). Reading such a value as nothing would
+/// only weaken the reading, which then spends its cuts; poison, which
+/// brackets nothing, reads nothing.
 fn lo(x: Interval) -> f64 {
-    low_end(x).max(0.0)
+    use geom_core::spline::SpanLocate as _;
+    x.structure_bracket().map_or(0.0, |(l, _)| l.max(0.0))
 }
 
 /// **The bracket of a place**: a parameter, or a point to read the
 /// surface or the curve at, where any point of the bracket serves and no
 /// value is decided from it, so it is read whether or not the enclosure
-/// certifies. A value's ends are read by [`lo_signed`] and [`hi`].
+/// certifies. A value's ends are read by [`lo`], [`lo_signed`] and
+/// [`hi`].
 fn place(x: Interval) -> (f64, f64) {
     use geom_core::spline::SpanLocate as _;
     x.structure_bracket().unwrap_or((f64::NAN, f64::NAN))
@@ -204,16 +218,18 @@ fn width(enc: &Point3<Interval>) -> f64 {
     (d(enc.x).powi(2) + d(enc.y).powi(2) + d(enc.z).powi(2)).sqrt()
 }
 
-/// The low end of a value's enclosure where it certifies, `−∞` where
-/// it does not ([`geom::cover::low_end`]).
+/// The low end of a value's enclosure, `−∞` where it is poison ([`lo`]
+/// says why a clamped enclosure's is read).
 fn lo_signed(x: Interval) -> f64 {
-    low_end(x)
+    use geom_core::spline::SpanLocate as _;
+    x.structure_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
 }
 
-/// The high end of a value's enclosure where it certifies, `+∞` where
-/// it does not ([`geom::cover::high_end`]).
+/// The high end of a value's enclosure, `+∞` where it is poison
+/// ([`lo`]).
 fn hi(x: Interval) -> f64 {
-    high_end(x)
+    use geom_core::spline::SpanLocate as _;
+    x.structure_bracket().map_or(f64::INFINITY, |(_, h)| h)
 }
 
 /// Whether `d` is decided more than the band, at the gap's site. An
