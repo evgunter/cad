@@ -1047,7 +1047,7 @@ fn screened<T: Decide + Bounds>(
             vacant &= depth.lo() >= 0.0;
             let depth = across.map_or(depth, |b| depth.max(b.at(p)));
             if sure_below(VERTEX_INSIDE, depth, band) {
-                face_clearance_margin(face, depth, gap(p), false, band)?;
+                face_clearance_margin(face, depth, gap(p), None, false, band)?;
             }
         }
     }

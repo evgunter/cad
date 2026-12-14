@@ -507,6 +507,13 @@ impl Message {
         for run in said.into().runs() {
             out.append(match run {
                 Run::Words(words) => unmarked(words),
+                // Kept told, so the surface that draws it says it in its
+                // reader's notation (`widgets::sentence`).
+                Run::Told(told) => {
+                    let mut kept = Sentence::new();
+                    kept.told(told.clone());
+                    kept
+                }
                 Run::ByTag(tagged) => Sentence::from(tagged.clone()),
                 Run::Mention(mention) => {
                     let spelled = crate::tree::said(&Sentence::from(mention.clone()));
@@ -4170,7 +4177,10 @@ mod tests {
         let states: usize = [
             RowStatus::Ok,
             RowStatus::Failed {
-                message: Sentence::new(),
+                failure: Box::new(pncad::document::Failure::said(
+                    RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    Sentence::new(),
+                )),
                 carried: Vec::new(),
                 site: Vec::new(),
             },

@@ -58,12 +58,14 @@ fn seeds() -> Vec<BlendError> {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
+            fit: None,
             cross_chain: false,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
+            fit: None,
             cross_chain: true,
         },
         BlendError::WedgeUnsettled {

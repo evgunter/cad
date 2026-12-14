@@ -86,6 +86,43 @@ failure-output = "immediate-final"
 # (this box, debug):
 #    0.32 s  editor-core::all a_node_failure_carries_its_site::a_fold_steps_accumulated_shell_reads_back_to_its_members_faces
 #    0.61 s  editor-core::all a_node_failure_carries_its_site::a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said
+# A failure's stated bound held by the whole clearance decision: each row
+# builds blends on plates, a parallelogram, a holed plate and a spike at
+# sizes around every bound a refusal states, three blend runs a probe plus
+# the door's own retries (PR 9168, the gate's build, alone):
+#    6.85 s  editor-core::all a_failure_is_one_value::a_bound_holds_on_a_holed_plate
+#    6.10 s  editor-core::all a_failure_is_one_value::a_bound_holds_on_two_edge_requests
+#    3.38 s  editor-core::all a_failure_is_one_value::a_bound_holds_on_single_edges_of_a_plate_and_a_parallelogram
+#    1.10 s  editor-core::all a_failure_is_one_value::a_size_under_the_stated_bound_builds_on_a_holed_plate
+#    1.04 s  editor-core::all a_failure_is_one_value::the_strip_meters_own_bound_holds_on_a_spike
+#    0.58 s  editor-core::all a_failure_is_one_value::a_size_under_the_pairwise_bound_clears_the_strip_meter_too
+# A stated size held to building: each row builds and refuses blends
+# around every number a refusal states, the door's own tries included
+# (PR 9168's third round, this box, debug, parallel pass):
+#  117.1 s  editor-core::all a_stated_bound_is_a_size_that_builds::on_holed_plates
+#   98.1 s  editor-core::all a_stated_bound_is_a_size_that_builds::on_two_edge_requests
+#   80.2 s  editor-core::all a_stated_bound_is_a_size_that_builds::a_stated_bound_is_near_the_largest_size_that_builds
+#   43.4 s  editor-core::all a_stated_bound_is_a_size_that_builds::on_a_spike
+#   31.7 s  editor-core::all a_stated_bound_is_a_size_that_builds::on_a_parallelogram
+#   23.2 s  editor-core::all a_stated_bound_is_a_size_that_builds::on_a_plate
+#   20.9 s  editor-core::all a_stated_bound_is_a_size_that_builds::on_an_l
+#    8.8 s  editor-core::all a_stated_bound_is_a_size_that_builds::on_a_building_sized_plate
+#    0.42 s editor-core::all a_stated_bound_is_a_size_that_builds::a_refused_blends_verdicts_are_the_ones_its_own_size_took
+#    1.52 s editor-core::all a_failure_is_one_value::the_size_told_in_inches_types_back_and_builds
+#    1.03 s editor-core::all a_failure_is_one_value::a_size_just_under_the_stated_bound_passes_on_a_parallelogram
+#    0.28 s editor-core::all a_failure_is_one_value::an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit
+# A size stated held to building, round 4 (this box, debug, parallel pass):
+#  167.9 s  editor-core::all a_range_stated_is_a_range_that_builds::a_range_builds_down_to_a_quarter_on_the_delta_2_bodies
+#   80.2 s  editor-core::all a_range_stated_is_a_range_that_builds::a_range_builds_down_to_a_quarter_on_a_hollow_body
+#   39.7 s  editor-core::all a_range_stated_is_a_range_that_builds::a_point_told_is_three_figures_and_types_back_to_the_size_tried
+#   15.5 s  editor-core::all a_range_stated_is_a_range_that_builds::a_refusal_builds_at_most_the_stated_number_of_sizes
+#    7.1 s  editor-core::all a_range_stated_is_a_range_that_builds::a_stated_size_holds_on_cylinders
+#    2.3 s  editor-core::all a_range_stated_is_a_range_that_builds::the_point_told_on_a_saws_tooth_builds
+#    7.7 s  editor-core::all a_refusals_record_is_its_own_sizes::a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took
+#    2.6 s  editor-core::all a_refusals_record_is_its_own_sizes::a_refused_blends_symbolic_record_is_the_one_its_own_size_took
+# Read at the gate when PR 9168 edited their files (the gate's build, alone):
+#    0.29 s  viewer::all tree_badges::two_faults_in_succession_on_one_placement_never_serve_a_stale_one
+#    0.27 s  viewer::all assembly_display::a_replacement_takes_the_landings_untaken_report
 # A three-member fold refusing at its second step, its site lit on the
 # stand-ins (this box, debug):
 #    0.31 s  viewer::all failure_site::a_folds_accumulated_shell_lights_its_members_faces
@@ -1304,6 +1341,11 @@ not (
   (binary_id(topo) & test(=pcurves::staleness_posture::every_mutation_door_declares_its_pcurve_posture)) |
   (binary_id(viewer) & (test(=app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile) | test(=app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back))) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
+  (binary_id(editor-core::all) & (test(=a_stated_bound_is_a_size_that_builds::on_holed_plates) | test(=a_stated_bound_is_a_size_that_builds::on_two_edge_requests) | test(=a_stated_bound_is_a_size_that_builds::a_stated_bound_is_near_the_largest_size_that_builds) | test(=a_stated_bound_is_a_size_that_builds::on_a_spike) | test(=a_stated_bound_is_a_size_that_builds::on_a_parallelogram) | test(=a_stated_bound_is_a_size_that_builds::on_a_plate) | test(=a_stated_bound_is_a_size_that_builds::on_an_l) | test(=a_stated_bound_is_a_size_that_builds::on_a_building_sized_plate) | test(=a_stated_bound_is_a_size_that_builds::a_refused_blends_verdicts_are_the_ones_its_own_size_took))) |
+  (binary_id(editor-core::all) & (test(=a_failure_is_one_value::the_size_told_in_inches_types_back_and_builds) | test(=a_failure_is_one_value::a_size_just_under_the_stated_bound_passes_on_a_parallelogram) | test(=a_failure_is_one_value::an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit))) |
+  (binary_id(editor-core::all) & (test(=a_range_stated_is_a_range_that_builds::a_range_builds_down_to_a_quarter_on_the_delta_2_bodies) | test(=a_range_stated_is_a_range_that_builds::a_range_builds_down_to_a_quarter_on_a_hollow_body) | test(=a_range_stated_is_a_range_that_builds::a_point_told_is_three_figures_and_types_back_to_the_size_tried) | test(=a_range_stated_is_a_range_that_builds::a_refusal_builds_at_most_the_stated_number_of_sizes) | test(=a_range_stated_is_a_range_that_builds::a_stated_size_holds_on_cylinders) | test(=a_range_stated_is_a_range_that_builds::the_point_told_on_a_saws_tooth_builds) | test(=a_refusals_record_is_its_own_sizes::a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took) | test(=a_refusals_record_is_its_own_sizes::a_refused_blends_symbolic_record_is_the_one_its_own_size_took))) |
+  (binary_id(editor-core::all) & (test(=a_failure_is_one_value::a_bound_holds_on_a_holed_plate) | test(=a_failure_is_one_value::a_bound_holds_on_two_edge_requests) | test(=a_failure_is_one_value::a_bound_holds_on_single_edges_of_a_plate_and_a_parallelogram) | test(=a_failure_is_one_value::a_size_under_the_stated_bound_builds_on_a_holed_plate) | test(=a_failure_is_one_value::the_strip_meters_own_bound_holds_on_a_spike) | test(=a_failure_is_one_value::a_size_under_the_pairwise_bound_clears_the_strip_meter_too))) |
+  (binary_id(viewer::all) & (test(=tree_badges::two_faults_in_succession_on_one_placement_never_serve_a_stale_one) | test(=assembly_display::a_replacement_takes_the_landings_untaken_report))) |
   (binary_id(editor-core::all) & (test(=a_node_failure_carries_its_site::a_fold_steps_accumulated_shell_reads_back_to_its_members_faces) | test(=a_node_failure_carries_its_site::a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said))) |
   (binary_id(editor-core::all) & (test(=member_read_shapes::keys_are_the_same_on_both_schedules) | test(=member_read_shapes::readers_across_ranks) | test(=member_read_shapes::a_familys_count_moves_under_its_readers) | test(=member_read_shapes::a_mirror_across_another_members_face) | test(=docm4_evaluation_identity::a_prior_under_the_other_symbols_setting_is_refused))) |
   (binary_id(geom) & (test(=cover::tests::held_arc_rows::an_arc_held_cover_holds_its_stored_points_at_f64) | test(=cover::tests::held_arc_rows::an_arc_held_cover_encloses_its_stored_points_at_interval) | test(=cover::tests::held_arc_rows::an_arc_held_extent_holds_both_its_ends))) |

@@ -1737,8 +1737,8 @@ FAMILIES: dict[str, str] = {
     # THE MAP WAS EMPTY ONCE, and it could be again: every family the
     # LIB residual register's category B enumerated is closed
     # (B-READBACK, B-CHECKS, B-CANCEL, B-FACE-FRAME, B-PART,
-    # B-NOTATION, B-DISTRIBUTIONS, B-MEASURES), and neither of the two
-    # below comes from that register either.
+    # B-NOTATION, B-DISTRIBUTIONS, B-MEASURES), and none of the
+    # families below comes from that register either.
     #
     # THE FIRST IS A MEMBER-RULE FINDING: a member of a curated type
     # Python spells identically, so the name match accounted it and no
@@ -1902,6 +1902,17 @@ FAMILIES: dict[str, str] = {
         "place or said unnamed with why, and the judged pair or box "
         "read's member. Closing it needs a Python shape for a site entry "
         "and one test row per `NotNamed` reason."
+    ),
+    # A node's failure as one value arrived with the viewer's callout
+    # (work/ux/a-failure-reads-in-kernel-vocabulary.md, first unit), and
+    # the Python door was left reading the whole message.
+    "B-FAILURE": (
+        "`NodeError::failure` on `EvaluationError`: the decision's "
+        "headline and account told in the units the author wrote, and "
+        "its levers in the Python door's own spelling (a parameter to "
+        "change and the bound that passes, `.cusp()` for a declared "
+        "cusp). Closing it needs a Python shape for the value and one "
+        "test row per `FailureLever` arm."
     ),
 }
 
@@ -2616,6 +2627,9 @@ NOT_BOUND = {
     "SaidNode": SHAPE,
     "SaidVar": SHAPE,
     "Sentence": SHAPE,
+    # A sentence's told run: Python reads it in the message text, told
+    # in metres and radians as every refusal's text is.
+    "ToldText": SHAPE,
     # A report as lines of sentences: Python takes its text.
     "Lines": SHAPE,
     "say": SHAPE,
@@ -2702,6 +2716,11 @@ NOT_BOUND = {
     "NotNamed": f"{GAP}: B-SITE why a cited entity has no name",
     "NaryAt": f"{GAP}: B-SITE which of a combine's runs refused, by member places",
     "SiteOn": f"{GAP}: B-SITE the body a cited entity lies in",
+    "Failure": f"{GAP}: B-FAILURE a node's failure as one value",
+    "DECLARE_A_CUSP": f"{GAP}: B-FAILURE the words of the act a cusp failure offers",
+    "FailureLever": f"{GAP}: B-FAILURE what a failure offers to change, resolved to the document",
+    "WrittenUnits": f"{GAP}: B-FAILURE the units a failure is told in, as its author wrote them",
+    "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",
     "OperandRead": f"{GAP}: B-READS one read a node's operand seat makes, and the node it reaches",
     "ReadIndex": f"{GAP}: B-READS the whole document's reads and read-by, built in one walk",
     "MaintenanceNet": f"{GAP}: B-MAINT-NET the net of a sequence of edits' maintenance rows",
@@ -3360,6 +3379,12 @@ NOT_BOUND = {
     # `BlendSite::Link`'s crescent: which of a line contact's two void
     # crescents a refusal is at, inside the `BlendError` its tag names.
     "Crescent": INTERIOR,
+    # `FaceClearanceUncertified`'s fit and its room, and the levers
+    # `BlendError::story` answers: interior as every blend payload is,
+    # since `BlendError` projects no arm into Python.
+    "ClearanceFit": INTERIOR,
+    "Room": INTERIOR,
+    "BlendLever": INTERIOR,
     "SegmentKind": INTERIOR,
     "StepArg": INTERIOR,
     "StepSegmentsError": f"{GAP}: B-STEP-SEGMENTS the refusal of the door "
