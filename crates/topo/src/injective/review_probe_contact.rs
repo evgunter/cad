@@ -269,6 +269,17 @@ fn review_a_spline_charts_point_read_is_the_rectangles() {
             (key(1), &[], &[(key(1), Some(crate::EdgeClass::End(geom_brep::WedgeEnd::Cusp)))]),
             band(),
         );
+        // The base's criterion (72682e4ba2 `end_parted`/`curves_off`): the
+        // curvature's least magnitude as a sagitta at tier 3's run, decided
+        // past the band; no rate read.
+        let base = |run: f64| {
+            definite_as(
+                SELF_INTERSECTION_SECOND_ORDER,
+                Margin::sagitta(kappa.abs(), geom_core::test_support::fixture_lever(iv0(run))),
+                band(),
+            ) == Some(Sign::Positive)
+        };
+        eprintln!("REVIEW trough h={h:e}: base criterion at run 1 m: {}, at 5 mm: {}", base(1.0), base(5e-3));
         eprintln!(
             "REVIEW trough h={h:e}: kappa=[{:e},{:e}] one_sign={} point_sine={point:?} contact_depth={got:?} end_parted={end:?}",
             kappa.lo(),
