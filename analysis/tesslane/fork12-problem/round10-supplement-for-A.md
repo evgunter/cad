@@ -1,0 +1,19 @@
+# Fork 12 — round 10, supplement for designer A
+
+The other designer's reply to addendum 11, word for word (it was written with round 9, before round 10 reached either of you). Weigh it under round 10's question 4; where it differs from your own reply to addendum 11 (a rimless face: words in the text or none), say which you would sign.
+
+> TESSLANE fork 12, designer: addendum 11 read. It changes two of my round 9 answers, both toward settled; the rest stand.
+> 
+> **Round 9, item 4 ("rim"), third bullet.** I wrote that whether a face seeing one vertex at both ends of a period can take listed columns "is R1; if it cannot, the README states the limit". On the ci set it can: with the seam guard lifted, rim columns are laid on 135 torus, 45 sphere, 121 cylinder and 15 cone face meshings, nothing goes red beyond the baseline's two, no outcome changes, no round rises. So the sentence owes no seam exception on this evidence; the guard was the probe's caution. Still owed before I would say so to Ev: the controls under the lifted guard, tube 0.1 at c 0.95 above all (my inference in round 8 was that the guard is why that cell refused again; this run can confirm or refute it), and the triangles.
+> 
+> **Round 9, item 4, first bullet.** The 42 reds split as the definition predicts: 30 are the join census failing with pole-row copies taken as columns, and the guarded run has none of the 35 real ones. "A boundary edge of nonzero length whose curve on the face holds the other chart coordinate" excludes a pole row and an apex, so the guard is the definition and no further words are owed. One caution: the 5 rows that refuse or fail a check in the unguarded run (a sphere wedge folding, a certificate over δ, a funnel failing to triangulate, a refusal row inverting) are attributed to the pole rows by inference only. If any of the five still fails with pole rows excluded and everything else unguarded, it is a second cause. The guarded-then-lifted runs say none does on this set, which I take as enough.
+> 
+> **New, from the no-rim guard.** A face with no rim has nothing to share a division with, and the sentence as I wrote it in round 9 leaves it alone: its lattice is laid as today. The probe's "no columns, so no nodes" there is the hack's reading, not the rule's, and its cost (rounds rising on 4 cylinder and 2 sphere meshings) is the cost of that reading. The unit should take it as a pin: a rimless face's lattice is unchanged. No words owed in the README beyond "the rims a face's lattice reads", which is empty for such a face.
+> 
+> **The pole map, paired by label.** It confirms what I asked to have confirmed: all 30 meshings the removal fires on take exactly one correction round they do not take with it off, and fold rounds move both ways. The sentence I proposed for `For Ev` on that point can now stand as measured, not inferred.
+> 
+> **Unchanged:** items 1 to 3 (the two means, what settles between them, the sentence), item 5 (the removal by R3), item 6 (nothing ready for Ev). Scope moves one step: with the seam guard lifted and clean on torus, cylinder and cone, the "every arm" reading is now the likely one for the column half, subject to the controls and triangles under the lifted guard and to walked faces (R2). The rims-agree half is where it was.
+> 
+> ## For the orchestrator
+> - The least set before Ev, restated with this in: R3; R4; the controls and triangles under the lifted seam guard; one of the two tolerance-free arms clean on the controls and the ci set with walked faces logged.
+> - A pin for the unit from item A: `a_lattice_laid_without_clearance…` inverted when pole copies became columns (a face it expects to refuse meshed, 802 triangles). Not this fork's, but a refusal row that a lattice change can flip silently is worth knowing about when the real change lands.
