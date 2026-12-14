@@ -19535,7 +19535,7 @@ mod row_support_rows {
 
 /// A chart image read on a stretched parameter ([`Pcurve::stretched`]).
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod stretched_rows {
     use super::{Channel, Pcurve};
 
