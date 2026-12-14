@@ -1262,12 +1262,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
 
 /// A dual's doors construct and never check (DL1, DL3): what it holds in
 /// a certifying door's record's place is [`crate::Uncertified`].
-impl<T: KinkJacobian, D: Tangent<T>> crate::real::TangentTransport for Dual<T, D> {
-    fn uncertified<C: Clone + core::fmt::Debug + Send + Sync + 'static>() -> crate::real::Uncertified
-    {
-        crate::real::Uncertified
-    }
-}
+impl<T: KinkJacobian, D: Tangent<T>> crate::real::TangentTransport for Dual<T, D> {}
 
 /// Span selection by **value channel**, verbatim — the ratified kink
 /// convention applied to the knot lattice (see

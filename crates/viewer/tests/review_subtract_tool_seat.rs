@@ -85,6 +85,8 @@ fn a_vanished_tool_among_several_drops_alone_and_the_labels_follow() {
     tool.pick(&doc, plate);
     tool.pick(&doc, raw);
     tool.pick_at(&doc, holes, Some(1));
+    // The member row narrows the pick to member 1.
+    tool.choose_member(2, vec![1]);
     assert_eq!(tool.picks(), [plate, raw, holes]);
     let line = tool.line(Speaker::of(&doc));
     assert!(
