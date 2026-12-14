@@ -660,17 +660,9 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
         ));
         let lane = crate::FittedLane::<f64>::certified();
         let image = lane
-            .general_image(&carrier, span, chart(&wall), band())
+            .fit(&carrier, span, chart(&wall), band())
             .expect("the mint's image");
-        crate::PcurveCache::certify_general(
-            std::sync::Arc::new(image),
-            span.0,
-            span.1,
-            &carrier,
-            &wall,
-            band(),
-            Some(lane),
-        )
+        crate::PcurveCache::certify_general(image, span.0, span.1, &carrier, &wall, band(), lane)
     };
     let inside = row(-1e-6).expect("an arc a micrometre inside the rim certifies");
     let half = row(0.5 * eps).expect("a dip of half the band certifies");

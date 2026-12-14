@@ -1213,3 +1213,416 @@ fn the_extremes_about_an_anchor_hold_the_exact_ones() {
     }
     assert!(moved, "some extreme is off the exact one");
 }
+
+/// **A height's bounded extent holds a trough in a window too small for
+/// the window's own crest test**, which cancels to a few ulps of the
+/// swing: on an arc-held ellipse of semi-axes `11388` and `5989` near
+/// its anchor, the height along the inward normal at `t₀` from a point
+/// `4.3e-9` outside has its trough at `t₀`, and over windows of `1.3·w`,
+/// `w` from `2e-9` to `1e-7`, holding `t₀` off their middle, the
+/// extent's lower end stays at or below the least of the height at 201
+/// parameters and at `t₀`. The window's own test read an end for the
+/// trough on 2096 of these 6000 windows, past it by up to `2e-15`.
+#[test]
+fn a_heights_bounded_extent_holds_a_trough_its_windows_test_cannot_see() {
+    use crate::curves::boxes::ArcWindow;
+    let s = Point3::new(243.867_409_790_033_66, -966.246_928_497_268_3, 0.125);
+    let semi = (
+        geom_core::Size::fixture(11_387.701_322_913_905),
+        geom_core::Size::fixture(5_989.301_555_032_827),
+    );
+    let curve = Curve3::ellipse_anchored(s, Vec3::unit_z(), Vec3::unit_x(), semi).unwrap();
+    let k = curve.conic().unwrap();
+    let position = k.position();
+    for i in 0..2000 {
+        let t0 = -2.5e-6 + f64::from(i) * 1.0e-9;
+        let d = k.derivative_at(t0);
+        let normal = Vec3::new(d.y, -d.x, 0.0).normalize();
+        let height = position.height(k.point_at(t0) + normal * 4.3e-9, -normal);
+        for w in [2.0e-9, 1.0e-8, 1.0e-7] {
+            let (lo, hi) = (t0 - 0.3 * w, t0 + w);
+            let least = (0..=200)
+                .map(|j| height.at(lo + (hi - lo) * f64::from(j) / 200.0))
+                .fold(height.at(t0), f64::min);
+            let (bound, _) = height.extent_rounded(&ArcWindow::new(lo, hi));
+            assert!(
+                bound.lower_end() <= least,
+                "t₀ {t0:e}, w {w:e}: the extent's least {:e} past the height's {least:e}",
+                bound.lower_end()
+            );
+        }
+    }
+}
+
+/// **A height's extent over a window carries the window's own bound,
+/// and it holds the exact height.** Heights of a far arc-held ellipse
+/// (`a = 1e6`, each phase) and a centre-held one, along a direction off
+/// every axis, over windows beside the stored point and across the turn:
+/// the exact height at every sampled parameter (the exact polynomial at
+/// the exact angle) lies within the extent's ends as bounded, and each
+/// end's distance from the exact height there is within its bound (red
+/// where the ends carry no bound, or the crest's chain or an end's own
+/// reading is dropped). Beside an anchor at the seam's own vertex, whose
+/// offsets cancel nothing, the bound is the window's, a thousandth of the
+/// turn's or less (at the other phases an offset cancels to `u` there,
+/// and the ends carry that).
+#[test]
+fn a_heights_extent_carries_its_windows_bound_and_holds_the_exact_height() {
+    use crate::curves::boxes::ArcWindow;
+    let frame = Frame::new(
+        Point3::new(7.0e2, -3.0e2, 2.0e2),
+        Vec3::new(0.3, -0.7, 0.9),
+        Vec3::new(1.0, 0.4, -0.2),
+    );
+    let mut cases = Vec::new();
+    for phase in PHASES {
+        let pos = Position::new(
+            frame.origin(),
+            (frame.u_ref(), frame.v_ref(), frame.axis()),
+            (1e6, 3e5),
+            Held::Arc { phase },
+        );
+        cases.push((pos, Some(geom_core::Real::atan2(phase.1, phase.0))));
+    }
+    let centre = Position::new(
+        frame.origin(),
+        (frame.u_ref(), frame.v_ref(), frame.axis()),
+        (1e3, 3e2),
+        Held::Centre,
+    );
+    cases.push((centre, None));
+    let mut reached = 0.0_f64;
+    for (pos, anchor) in cases {
+        let (o, n) = (
+            pos.at + Vec3::new(0.31, -0.22, 0.17),
+            Vec3::new(0.41, 0.53, -0.74),
+        );
+        let (h, e) = (pos.height(o, n), stated_height(&pos, o, n));
+        let theta0 = anchor.unwrap_or(0.3);
+        for (w0, w1) in [
+            (theta0 - 1e-6, theta0 + 3e-6),
+            (theta0 - 0.2, theta0 + 0.5),
+            (-2.0, 2.0),
+            (-3.0, 3.5),
+        ] {
+            let (lo, hi) = h.extent_rounded(&ArcWindow::new(w0, w1));
+            for t in samples((w0, w1)) {
+                let ex = e.jet(t).swap_remove(0);
+                assert!(
+                    q(lo.value).sub(&q(lo.error)).sub(&ex).cmp_f64(0.0).is_le()
+                        && q(hi.value).add(&q(hi.error)).sub(&ex).cmp_f64(0.0).is_ge(),
+                    "{anchor:?} ({w0}, {w1}) θ {t}: the exact {:e} outside [{lo:?}, {hi:?}]",
+                    ex.to_f64_report()
+                );
+            }
+            for (end, t) in [(lo, w0), (lo, w1), (hi, w0), (hi, w1)] {
+                if end.value == h.at(t) {
+                    let ex = e.jet(t).swap_remove(0);
+                    assert!(
+                        within(end.value, &ex, end.error),
+                        "{anchor:?} end at {t}: {end:?}"
+                    );
+                    reached = reached.max(distance(end.value, &ex) / end.error);
+                }
+            }
+            if anchor == Some(0.0) && w1 - w0 < 1e-5 {
+                let (turn, _) = h.extremes_rounded();
+                assert!(
+                    lo.error <= 1e-3 * turn.error,
+                    "{anchor:?}: beside the anchor the bound {:e} is the window's, not the turn's {:e}",
+                    lo.error,
+                    turn.error
+                );
+            }
+        }
+    }
+    assert!(
+        reached > 1e-3,
+        "an end's exact distance reaches its bound's scale ({reached:e})"
+    );
+}
+
+/// **A round, axis-aligned conic's first-degree constant about an anchor
+/// is the stored point's own, not re-based** (on a generic frame it also
+/// carries `A`'s rounding, `u·a²`, within its bound). A round ellipse held at its seam vertex on an
+/// axis-aligned frame (so `c₂₀ − c₀₂` and `c₁₁` are exactly zero), `a`
+/// from `1e4` to `1e9`, its squared distance from a point `0.42 m`
+/// beside the anchor: the first degree read at the anchor is the
+/// constant `c₀₀` to its own rounding, and holds the exact squared
+/// distance within its bound. Red where the constant is summed through
+/// `(c₂₀ + c₀₂)/2 ~ a²` and back (`−128 m²` at `1e9` against `0.17`).
+#[test]
+fn a_round_axis_aligned_conics_first_degree_constant_is_the_stored_points_own() {
+    for a in [1e4, 1e6, 1e8, 1e9] {
+        let pos = Position::new(
+            Point3::new(0.5, -0.25, 0.125),
+            (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()),
+            (a, a),
+            Held::Arc { phase: (1.0, 0.0) },
+        );
+        let o = pos.at + Vec3::new(-0.3, 0.24, 0.18);
+        let f = pos.squared_distance(o, None);
+        let (first, _, _) = f.split_second();
+        let (got, own) = (first.c[0][0], f.c[0][0]);
+        assert!(
+            (got.value - own.value).abs() <= 4.0 * geom_core::UNIT_ROUNDOFF * own.value.abs(),
+            "a {a:e}: the first degree's constant {} against the stored point's {}",
+            got.value,
+            own.value
+        );
+        let exact = stated_squared_distance(&pos, o, None);
+        assert!(
+            within(got.value, &exact.c[0][0], got.error),
+            "a {a:e}: {got:?} misses the exact {:e}",
+            exact.c[0][0].to_f64_report()
+        );
+    }
+}
+
+/// A polynomial with each coefficient's value and bound as given.
+fn stated_with_bounds(held: Held<f64>, terms: &[((usize, usize), f64, f64)]) -> ConicPoly<f64> {
+    let mut p = ConicPoly::zero(held);
+    for &((i, j), v, e) in terms {
+        p.c[i][j] = geom_core::Rounded::exact(v).with_charge(e);
+        p.mag[i][j] = v.abs() + e;
+        p.degree = p.degree.max(u8::try_from(i + j).unwrap());
+    }
+    p
+}
+
+/// **Each charge covers what its coefficients' bounds admit**, on poses
+/// where that charge alone stands between the reading and the exact
+/// polynomial the bounds admit (review 9150 r1's separating poses):
+/// - about a centre, `c₁₁ = 0 ± δ` alone: the remainder `δ·κσ` reaches
+///   `δ/2`, so `split_second`'s bound is at least that (red where it
+///   drops its coefficients' bounds);
+/// - about an anchor at `(1, 0)`, `c₂₀ = 1 ± e` alone: `|F″(π)|` is `4`
+///   and `F(π)` moves by `4e`, so the window's `F″` bound about `π` and
+///   the noise cover both (red where the turn's sups are read as `1`);
+/// - about that anchor, the first degree `p = 1 ± 10⁻³`: the trough
+///   `−2p` reaches `−2.002` (red where the extremes drop the pair's
+///   bound);
+/// - about a centre, `p = 1 ± 10⁻³`, a window holding the crest: the
+///   window's crest reaches `1.001` (red where the crest inside a window
+///   drops the coefficients' bounds);
+/// - about each phase, exact coefficients and a generic pair: the
+///   extremes' own chain is all their bound, and it holds the exact
+///   extremes (red where the chain's operations go uncharged).
+#[test]
+fn each_charge_covers_what_its_coefficients_bounds_admit() {
+    let delta = 1e-6;
+    let p = stated_with_bounds(Held::Centre, &[((1, 1), 0.0, delta)]);
+    let (_, _, rest) = p.split_second();
+    assert!(
+        rest >= 0.5 * delta,
+        "the remainder δκσ reaches δ/2: rest {rest:e}"
+    );
+
+    let anchor = Held::Arc { phase: (1.0, 0.0) };
+    let e = 1e-6;
+    let p = stated_with_bounds(anchor, &[((2, 0), 1.0, e)]);
+    let pi = core::f64::consts::PI;
+    let exact = QPoly::values_of(&p).jet(pi)[2].to_f64_report().abs();
+    let over = p.derivative_over(2, (pi - 0.01, pi + 0.01));
+    assert!(over >= exact, "|F″(π)| {exact} past the window's {over}");
+    assert!(
+        p.noise() >= 4.0 * e,
+        "F(π) moves by 4e under c₂₀'s bound: noise {:e}",
+        p.noise()
+    );
+
+    let p = stated_with_bounds(anchor, &[((1, 0), 1.0, 1e-3)]);
+    let (lo, _) = p.extremes_rounded();
+    assert!(
+        q(lo.value).sub(&q(lo.error)).cmp_f64(-2.002).is_le(),
+        "the trough −2p reaches −2.002 under p's bound: {lo:?}"
+    );
+
+    let p = stated_with_bounds(Held::Centre, &[((1, 0), 1.0, 1e-3)]);
+    let (_, hi) = p.extent_rounded(&crate::curves::boxes::ArcWindow::new(-0.5, 0.5));
+    assert!(
+        q(hi.value).add(&q(hi.error)).cmp_f64(1.001).is_ge(),
+        "a crest inside the window reaches 1.001 under p's bound: {hi:?}"
+    );
+
+    let mut moved = false;
+    for phase in PHASES {
+        // A fixed walk of generic pairs (a fixture, not a search): enough
+        // that the crest's chain rounds past one rounding of its result.
+        let mut x = 0x9e37_79b9_u64;
+        let mut next = move || {
+            x = x
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (x >> 11) as f64 / (1_u64 << 53) as f64 - 0.5
+        };
+        let pairs: Vec<(f64, f64)> = (0..200).map(|_| (next(), next())).collect();
+        for (pv, qv) in pairs {
+            let f = stated_exactly(Held::Arc { phase }, &[((1, 0), pv), ((0, 1), qv)]);
+            let e = QPoly::values_of(&f);
+            let (lo, hi) = f.extremes_rounded();
+            let p2 = e.c[1][0].mul(&e.c[1][0]).add(&e.c[0][1].mul(&e.c[0][1]));
+            let base = q0()
+                .sub(&e.c[1][0].mul(&q(phase.0)))
+                .sub(&e.c[0][1].mul(&q(phase.1)));
+            let ends = [
+                (
+                    hi,
+                    q(hi.value).sub(&q(hi.error)).sub(&base),
+                    q(hi.value).add(&q(hi.error)).sub(&base),
+                    q(hi.value).sub(&base),
+                ),
+                (
+                    lo,
+                    base.sub(&q(lo.value).add(&q(lo.error))),
+                    base.sub(&q(lo.value).sub(&q(lo.error))),
+                    base.sub(&q(lo.value)),
+                ),
+            ];
+            for (end, below, above, at) in ends {
+                assert!(
+                    brackets_root(&below, &above, &p2),
+                    "{phase:?} ({pv}, {qv}): {end:?} misses the exact"
+                );
+                moved |= at.mul(&at).sub(&p2).cmp_f64(0.0).is_ne();
+            }
+        }
+    }
+    assert!(moved, "some exact extreme is off its computed value");
+}
+
+/// **Two polynomials about anchors of different phases do not
+/// combine**: their coefficients are of different functions of `θ`.
+#[test]
+#[should_panic(expected = "different placements")]
+fn polynomials_about_two_phases_do_not_combine() {
+    let one = stated_exactly(Held::Arc { phase: (1.0, 0.0) }, &[((1, 0), 1.0)]);
+    let other = stated_exactly(Held::Arc { phase: (0.0, 1.0) }, &[((1, 0), 1.0)]);
+    let _ = one.sum(&other);
+}
+
+/// **A trough beside an arc-held ellipse's anchor reads at its own size**
+/// ([`ConicPoly::extent_rounded`]): the ellipse of semi-axes `(a, 0.6a)`
+/// held at its vertex `S`, and the height from `c = S + δ·u` (`δ` formed
+/// by Sterbenz) along `−u`, whose trough is `δ` at the vertex, the arc
+/// curving away from `c`. Over a metre of arc about the vertex, on a
+/// symmetric window and on windows holding it off their middle, the
+/// extent's least lies at or below `δ` and short of it by no more than
+/// `1.5e-15` m, at every size to the edge certificate's limit; at
+/// `Interval` (`a = 1e4`) its enclosure's lower end likewise. A crest read
+/// through the whole swing's chain charges `u·a` here instead.
+#[test]
+fn a_trough_beside_an_anchor_reads_at_its_own_size() {
+    use geom_core::{Bounds, Interval, Real};
+    let s = Point3::new(0.25, -0.5, 0.125);
+    let (z, x) = (Vec3::unit_z(), Vec3::unit_x());
+    for a in [1.0e2, 1.0e4, 1.0e6, 1.7e6] {
+        let semi = (
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(0.6 * a),
+        );
+        let curve = Curve3::ellipse_anchored(s, z, x, semi).unwrap();
+        let k = curve.conic().unwrap();
+        let c = Point3::new(s.x + 1.0e-3, s.y, s.z);
+        let delta = c.x - s.x;
+        let height = k.height_along(c, -x);
+        let w = 1.0 / (0.6 * a);
+        for (f0, f1) in [(-1.0, 1.0), (-0.3, 1.0), (-0.011, 1.0), (-1.0, 0.37)] {
+            let window = crate::curves::boxes::ArcWindow::new(f0 * w, f1 * w);
+            let (lo, _) = height.extent_rounded(&window);
+            let least = lo.lower_end();
+            let what = format!("a = {a:e} over ({f0}, {f1})");
+            assert!(
+                least <= delta,
+                "{what}: {least:e} past the trough {delta:e}"
+            );
+            assert!(
+                delta - least <= 1.5e-15,
+                "{what}: {least:e} short of {delta:e}"
+            );
+        }
+    }
+    let i = Interval::from_f64;
+    let a = 1.0e4;
+    let semi = (
+        geom_core::Size::fixture(i(a)),
+        geom_core::Size::fixture(i(0.6 * a)),
+    );
+    let si = Point3::new(i(s.x), i(s.y), i(s.z));
+    let curve = Curve3::ellipse_anchored(si, Vec3::unit_z(), Vec3::unit_x(), semi).unwrap();
+    let k = curve.conic().unwrap();
+    let cx = s.x + 1.0e-3;
+    let delta = cx - s.x;
+    let height = k.height_along(Point3::new(i(cx), i(s.y), i(s.z)), -Vec3::unit_x());
+    let w = 1.0 / (0.6 * a);
+    for (f0, f1) in [(-1.0, 1.0), (-0.3, 1.0)] {
+        let window = crate::curves::boxes::ArcWindow::new(i(f0 * w), i(f1 * w));
+        let (lo, _) = height.extent_rounded(&window);
+        let least = lo.lower_end().lo();
+        let what = format!("Interval, a = 1e4 over ({f0}, {f1})");
+        assert!(
+            least <= delta,
+            "{what}: {least:e} past the trough {delta:e}"
+        );
+        assert!(
+            delta - least <= 1.5e-15,
+            "{what}: {least:e} short of {delta:e}"
+        );
+    }
+}
+
+/// **A height along a direction near the conic's axis holds the exact
+/// height's jet, its pair's bound the measured distance from the stated
+/// pair.** Arc-held ellipses (`a = 1` to `1e6`, `b/a = 0.37, 1e-3`) on
+/// generic frames, along `0.3·û + â`: at the anchor and beside it, each
+/// jet entry is within its bound of the exact one (the stored numbers,
+/// the exact angle). There the pair's bound is nearly all its measured
+/// distance from the stated pair, so the entry can stand close to its
+/// bound; the row states the worst ratio it reads.
+#[test]
+fn a_height_near_the_axis_holds_its_exact_jet() {
+    let mut worst = 0.0_f64;
+    for (k, (axis, seam)) in [
+        (Vec3::new(2.0, 2.0, 1.0), Vec3::new(1.0, -2.0, 2.0)),
+        (Vec3::new(1e-3, -0.4, 1.0), Vec3::new(1.0, -2.0, 2.0)),
+        (Vec3::new(0.3, -0.7, 0.9), Vec3::new(1.0, 0.4, -0.2)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let frame = Frame::new(
+            Point3::new(3.5e3, -1e3, 2e3 + f64::from(k as u8)),
+            axis,
+            seam,
+        );
+        for a in [1.0, 1e2, 1e4, 1e6] {
+            for ratio in [0.37, 1e-3] {
+                let pos = Position::new(
+                    frame.origin(),
+                    (frame.u_ref(), frame.v_ref(), frame.axis()),
+                    (a, ratio * a),
+                    Held::Arc { phase: (1.0, 0.0) },
+                );
+                let n = frame.u_ref() * 0.3 + frame.axis();
+                let o = pos.at + Vec3::new(1.0, 2.0, -1.0);
+                let (h, e) = (pos.height(o, n), stated_height(&pos, o, n));
+                for t in [0.0, 2e-7, -1e-3, 0.3] {
+                    let (jet, ex) = (h.jet_at(t), e.jet(t));
+                    for i in 0..4 {
+                        let d = distance(jet[i].value, &ex[i]);
+                        assert!(
+                            within(jet[i].value, &ex[i], jet[i].error),
+                            "a {a:e} b/a {ratio} frame {k} θ {t}: F{i} {d:e} past its bound {:e}",
+                            jet[i].error
+                        );
+                        if jet[i].error > 0.0 {
+                            worst = worst.max(d / jet[i].error);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("the worst jet entry stands at {worst} of its bound");
+    assert!(worst > 0.0, "some entry is off the exact one");
+}

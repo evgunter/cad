@@ -13,7 +13,7 @@
 #
 # WHO COUNTS THE READS: clippy, by type, and not this script.
 # `clippy.toml`'s `disallowed-methods` names the doors that hand out the
-# centre (`Conic::frame`, `Conic::center`, `Circle::frame`,
+# centre (`Conic::frame`, `Conic::center`, `Conic::plane`, `Circle::frame`,
 # `Ellipse::frame`, `Curve3::frame`), the one that reads a point about
 # it (`Conic::unit_in_plane`), and the two that take a conic restated on
 # a caller's frame (`Curve3::circle_at`, `Cover::arc`). The lint job's
@@ -81,7 +81,7 @@ CENSUS=scripts/conic_centre_census.py
 WORKFLOW=.github/workflows/ci.yml
 ARMING='#![cfg_attr(not(test), deny(clippy::disallowed_methods))]'
 FORCE='--force-warn clippy::disallowed_methods'
-DOORS=(geom::Conic::frame geom::Conic::center geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc geom::Centre::axis_line geom::Centre::coordinates)
+DOORS=(geom::Conic::frame geom::Conic::center geom::Conic::plane geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc geom::Centre::axis_line geom::Centre::coordinates)
 # The frame mints, whose library uses the census holds at $MINT_PINS.
 MINTS=(geom::Frame::new geom::Curve3::circle geom::Ellipse::anchored geom_core::RigidMotion::squared geom_core::RigidMotion::squared_about)
 

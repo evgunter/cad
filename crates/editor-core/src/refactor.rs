@@ -1573,8 +1573,10 @@ impl crate::Say for SplitError {
                 f,
                 "split: ",
                 Said(&name, by),
+                " spells a piece of ",
+                crate::ByTag::Step(*step),
                 format_args!(
-                    " spells a piece of the profile step {step}, which no profile \
+                    ", which no profile \
                  of this document draws any more. {}",
                     Recourse("rebind that name to a live entity (Rebind), then split")
                 )
@@ -1583,8 +1585,10 @@ impl crate::Say for SplitError {
                 f,
                 "split: ",
                 Said(&name, by),
+                " spells ",
+                crate::ByTag::Section(*section),
                 format_args!(
-                    " spells the loft section {section}, which no loft of this \
+                    ", which no loft of this \
                  document holds any more. {}",
                     Recourse("rebind that name to a live entity (Rebind), then split")
                 )
@@ -2062,8 +2066,10 @@ impl crate::Say for InlineError {
                 f,
                 "inline: ",
                 Said(&name, by),
+                " spells a piece of ",
+                crate::ByTag::Step(*step),
                 format_args!(
-                    " spells a piece of the profile step {step}, which no profile \
+                    ", which no profile \
                  of the referenced document draws any more. {}",
                     Recourse(STRANDED_IN_THE_PART)
                 )
@@ -2072,8 +2078,10 @@ impl crate::Say for InlineError {
                 f,
                 "inline: ",
                 Said(&name, by),
+                " spells ",
+                crate::ByTag::Section(*section),
                 format_args!(
-                    " spells the loft section {section}, which no loft of the \
+                    ", which no loft of the \
                  referenced document holds any more. {}",
                     Recourse(STRANDED_IN_THE_PART)
                 )

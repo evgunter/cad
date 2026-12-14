@@ -209,13 +209,7 @@ fn takes_the_general_lane(
 /// `b − zero` of the escalation band. A minor semi-axis inside the band
 /// takes the lane too, and ends at the meter, as on every lane.
 ///
-/// It certifies at every ε at `f64`, and at `Interval` but at ε 1e-12 on
-/// nappe 1, whose `Interval` certificate escalates `pcurve_envelope`, its
-/// margin's enclosure missing ε by `2.7e-16`; nappe −1 certifies there.
-/// That is an over-charge, not the band's edge: at `Interval` a
-/// `Rounded`'s enclosure and its first-order charge hold each rounding
-/// twice
-/// (`work/conic/a-rounded-enclosure-and-its-first-order-charge-hold-one-rounding-twice-at-interval.md`).
+/// It certifies at every ε, at `f64` and at `Interval`, on both nappes.
 #[test]
 fn an_in_band_cone_section_certifies_through_the_projected_lane() {
     let cone = cone(0.5);
@@ -224,10 +218,7 @@ fn an_in_band_cone_section_certifies_through_the_projected_lane() {
         for span in [(0.3, 2.5), (-1.0, TAU - 1.0)] {
             let what = format!("nappe {sigma}, span {span:?}");
             takes_the_general_lane(&what, &needle, span, &cone, true);
-            // Nappe 1's `Interval` envelope stands at the band's edge at
-            // ε 1e-12 (doc above).
-            let pin = (sigma > 0.0).then_some((1.0e-12, 1.05e-12));
-            certifies_projected_at(&what, &needle, span, &cone, pin);
+            certifies_projected_at(&what, &needle, span, &cone, None);
         }
         let thin = cone_needle(&cone, sigma, 1.2, (0.3, 0.5 * band().escalate(), 0.0), 0.0);
         let (image, image_i) = derived(&thin, (0.3, 2.5), &cone);

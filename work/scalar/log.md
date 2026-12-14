@@ -574,6 +574,11 @@ Usage, per `get_session` at each phase's end:
   A moved row comes to me before it is re-baselined.
 - **Notes left** on ONEROUND's log (cut the threading out of its WIP branch as its own unit) and on CONIC's log (PR 9160's lever test, and one L helper).
 
+### 2026-12-13 22:35Z — 9142 (the edge door folds into the certify bridge): fix pass 2 in; state-sync
+
+- Fix pass 2 at `dc3c095d58`: the second review's A–D and style items taken, its row ported; main merged with PR 9108, keeping this PR's shape (under it a dual holds no edge certificate, so `HeldLocus`, `certify_carrying`, `locus_certificate`, `EdgeCurve::uncertified` and `TangentTransport::uncertified` go); `d789b14355`'s lint red (a row read knots through the interim accessor) fixed; `work/green/` row filed for main's seat4/7/8 digest pins.
+- Row `the-edge-door-folds-into-the-certify-bridge` closed. BOXFINISH's design row on what a dual's edge door owes checks 3–6 stays open; this PR's interim gap is recorded there and on the PR body.
+- The experiment row rides this commit.
 ### 2026-12-13 21:55Z — PR 9148 (a dual pierces on the value channel): state-sync
 
 - **Review.** Tier SINGLE FULL, Fable 5.2. Verdict APPROVE-WITH-FIXES with no MAJOR. All nine findings were taken.
@@ -586,3 +591,35 @@ Usage, per `get_session` at each phase's end:
 - **Usage**, as the harness reports it:
   - implementer and fix pass, Opus 5.5: 200,514 output tokens, $36.75;
   - review, Fable 5.2: 69,247 output tokens, $15.73.
+
+### 2026-12-14 03:34Z — 9170 state-synced
+
+- The fix pass at `0cbc07a03` did all ten items. A picked arc rim now comes back unchecked from `picked_pcurve_of` to the two readers that certify it (`seam_intersection`'s shared row, the boolean's `certify_side_row`), so no `.ok()?` drops a picked row on a certificate's refusal. `KnownRowUncertified` stands as its payload's `standing(Build)` and cites operand A's face and half-edge. The review's five rows are ported with a definite-off row; under the reviewer's mutant five of the six go red.
+- I read the source delta. It is the review's own fix list, so there is no second review; it merges on its gate. What moved: no body that built before refuses; the band helper at `Interval` 1e-12 refuses as the shared row's in-band finding rather than "does not certify"; the sheath row's on-row checks go from 100 to 52 because each rim is certified once.
+- `gate ok` is red on one slow row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, main's own (`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`), annotated on the PR at merge.
+- Filed: `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f` on GREEN (P1; the lane found two `sweep` slow rows red on main with no open row), and `a-duals-skipped-measured-step-refuses-as-the-general-lane` here (P4, site 3's naming residue). The unit's row is closed in this commit.
+
+### 2026-12-14 05:37Z — 9209 merges; Ev approves DL5.3's "nothing maps an admitted value" (9223); the arm unit is dispatched
+
+- **9209 (`the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t`): closed.** A fitted net enters the scalar only through `admit_net`, whose check is a sealed certificate and whose lift is a token. The pcurve mint fits and admits in one call. My read of fix pass 2 and of the last comment-only commit: accepted.
+  - The hosted reds on `d726eba589a` are main's: the slow-set census row `pcurves::lift_agreement_rows::no_file_outside_the_mint_pins_a_chart_branch`, and the three sweep rows at 1e-12. Each has its GREEN row.
+- **Class (from 9209's review): a token census keyed on `file:fn` or `file:Type` reads a same-named item in a nested module as the listed one.** It is recorded in the gate's header and on ciw's P3 `token-censuses-in-scripts-gates-are-blind-to-a-use-as-rename`.
+- **`[ev]` 9223: approved, merged.** Ev asked whether mapping is unsound, and was told it is, by more than rounding. Ev also wants no fake zero tangents at a dual. That is the end state of `from-computed-claims-a-zero-tangent-at-a-dual` (P1), which takes the remaining duty: once the last of the 85 owed `from_computed` calls goes, the dual's `from_computed` comes off by type.
+- **Dispatched `an-admitted-fit-is-a-pcurve-arm-of-its-own`** (P1, H), stacked on 9209's head. It is coupled with 9225's fix pass, which moves "nothing maps a net row" onto the row type; each lane is told of the other.
+  - **Tier: DUAL**, letter **H**, so a concurrent pair and a draw at the first review. It changes what `Pcurve` means across geom-brep, topo and mesh, and is hard to change later.
+
+### 2026-12-14 06:32Z — 9176 state-synced
+
+- The head `5364339ce` merges 9147's final head (`4f4c808c5`). The merge resolution keeps both sides in `cross.rs`: 9147's `decide_bracket` beside the unit's `Shared` fold. The last commit is a tracker note.
+- Hosted run on that head: `gate ok` and `closure` both succeed, with no red row. The lane's local `ci` profile of geom-brep, topo and sweep passed 11,072, and every mutant is red: M5 in four rows, the bound beside a refused side in three, and M7 and M8 in the ruled row.
+- I read the delta since the review's fix list: items 1–9 at `236884ea1`, items 10–12 at `7a3fd5cda`, and the merge. All of it is the review's own fix list, so there is no second review.
+- **Measured on the final base:** a joined meeting is read at its end's point alone, as the brief kept it. Over the `ci` run, six joined proposed readings reach the reader, all steep and all agreeing with the end. No shallow joined bracket reaches it on a built fixture. Noted on 9147's P2 design row `a-joined-shallow-bracket-wholly-inside-the-face-refuses`, whose answer the leg's reader takes too.
+- The unit's row is closed in this commit. The rows it filed stay open:
+  - `a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone` (P1), which is PR 9241, stacked on this one;
+  - the departure row (P2);
+  - the Interval stretch row;
+  - the halving-count row;
+  - the next-crossing row.
+- **Usage**, as the harness reports it:
+  - implementer and fix passes, Opus 5.5: 196,987 output tokens, $29.47;
+  - review, Fable 5.2: 76,605 output tokens, $13.16.

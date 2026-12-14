@@ -325,7 +325,8 @@ drive(doc, box) -> ParamBoxVerdict {
                | Parted { node, at }  // the vectors differ, no decision turned:
                  // a kernel defect whose known cause is still open. `at` says
                  // where the two built records part: in the choices or the
-                 // checks; at a query's mark, another step, or one's end
+                 // checks, at a query's mark, another step, or one's end;
+                 // or, both walks agreeing, at a check moved against the choices
                | Bifurcation(WitnessBifurcation) | Infeasible  // E8
                | Budget { depth/work bound hit }
                | ReadsNoVariable { node, undecided | failed } } ],

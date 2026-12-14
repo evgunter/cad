@@ -15,7 +15,8 @@
 //! mirrored at all: the boolean operations, the path verbs, the arc
 //! modes and the target forms are drawn from the kernel's own `ALL`
 //! and only their words are written here, at an exhaustive match (the
-//! verbs not even that — `profile::Verb`'s `Display` is its word). What
+//! verbs' phrases at `crate::sketch::verb_phrase`, beside the other
+//! words a profile's rows say). What
 //! no compiler holds is a DELIBERATELY PARTIAL list, which claims no
 //! completeness and so cannot be held to it (`partial_mirror!`,
 //! `crates/viewer/src/vocab.rs`, holds such a list to the weaker thing
@@ -110,8 +111,9 @@ vocabulary! {
 /// one: a mode the vocabulary gains reaches the picker from
 /// `ArcMode::ALL` with no membership edit here, and its word from
 /// this match.
-/// The verbs need no such function: `profile::Verb`'s own `Display`
-/// is the authoring spelling, declared on the transition table's row.
+/// The verbs' phrases are the same kind of match,
+/// `crate::sketch::verb_phrase`: `profile::Verb`'s own `Display` is the
+/// method name, for API readers.
 pub(crate) fn arc_mode_label(mode: ArcMode) -> &'static str {
     match mode {
         ArcMode::Radius => "radius",
@@ -128,7 +130,7 @@ pub(crate) fn arc_mode_label(mode: ArcMode) -> &'static str {
 pub(crate) fn target_kind_label(kind: TargetKind) -> &'static str {
     match kind {
         TargetKind::Point => "point",
-        TargetKind::Start => "Start (close)",
+        TargetKind::Start => crate::sketch::START_LABEL,
         TargetKind::StartArriving => "Start, arriving tangent",
     }
 }
