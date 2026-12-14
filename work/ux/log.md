@@ -2181,3 +2181,33 @@ that body's node or one it reads, so it closes no loop that `face.node`
 does not. The pick now asks `reading_refusal` of the same `seat_read`,
 at e3749f494. The existing pin has name.node ≠ node on both of its
 faces. **Approved**; 9164 merges after 9151.
+
+## 2026-12-14 — 9161 delta 5 adjudicated; round 6
+
+Narrow delta review 5 of PR 9161 (Opus, cloud) at b6cc8740d7 found no
+MAJOR, and all 6 claims held:
+- The evaluation read is never of another list while the cap is
+  nonzero: undo, redo, other edits, variable changes, cancelled runs,
+  the scratch doc and two profiles were all traced.
+- Kernel steps lower 1:1 to rows.
+- The written-row doors read one list.
+- The merge keeps round 5.
+
+One should-fix: the lane's premise that no profile field produces an
+offer is false. A `SetSlot` through the session opens one under a held
+row. The block was right; the PR body's claim was not.
+
+Nits and style:
+- the README states a corpus count as design text;
+- `landed_builds` carries sentinel integers;
+- the lane's door test passes without the stop showing.
+
+The review's tests are on `ux/profile-rows-reviewer-tests-6`
+(9413f679e5, both green). Round 6 was sent: every item accepted, all
+small.
+
+**Tier next:** my own read, then merge after 9151.
+
+Class finding: **"no driven test is possible" is a claim to falsify.**
+The lane looked for an offer through the editor's fields. The offer
+comes from the session, a door the lane did not try.
