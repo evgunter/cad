@@ -991,3 +991,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 21:10Z
 - Both designers answered addendum 8 (ev12/{A,B}-on-add8-2108Z.md; record db1e126f2e): no move; For Ev amended (removal costs a correction round on the pole map; no single rim cures the two-rim face). Fallback wording (signed vs wide) differs between them, live only on a withdraw. Lane asked to label pole-map cells so the pairing is by label.
+
+## 21:12Z
+- Lane's plan for the merged count received (ev12/lane-count-plan-2112Z.md), accepted. WARNING from lane (unchecked): an unguarded M-h (columns = rim points on every analytic arm) turned 42 of 424 ci rows red, removal on and off alike — mostly ball/pole and digest rows (pole fans, one-face ball, placed balls, cone through apex, funnel, byte/digest pins). NOT yet relayed to designers: relay with the guarded result (or sooner if the list arrives). ETA lane says: ~1 h build + 30 min runs → about 22:45Z; (1),(5),(6) earlier.
