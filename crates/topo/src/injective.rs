@@ -7898,15 +7898,7 @@ fn present_plane<'a>(
     // shared cell ([`past_read`]).
     let straight = |e1: usize, e2: usize, vtx: VertexKey| {
         let (r1, r2) = (b.edges.get(e1)?, b.edges.get(e2)?);
-        let opposed = self::End::of(r1, vtx)? != self::End::of(r2, vtx)?;
-        let one_way = match (r1.stated.as_ref(), r2.stated.as_ref(), &r1.arc, &r2.arc) {
-            (Some(Curve3::Line(a)), Some(Curve3::Line(c)), ..) => a.dir.is_exactly(c.dir),
-            (_, _, Some((Curve3::Line(a), _)), Some((Curve3::Line(c), _))) => {
-                one_vector(a.dir.get(), c.dir.get())
-            }
-            _ => return None,
-        };
-        if !(one_stored_line(r1, r2) && opposed == one_way) {
+        if !one_stored_line(r1, r2) {
             return None;
         }
         let (z1, z2) = (near_edges.contains(&e1), near_edges.contains(&e2));
@@ -7926,6 +7918,13 @@ fn present_plane<'a>(
                 on2: (v2, w2),
                 ..
             } = two_edges(e1, e2, vtx)?;
+            // On one line the two leave `vtx` opposed (straight) or along
+            // one ray (a spike, read as a corner's pieces, which refuse
+            // it): their far ends' vectors' dot product, `∓|e1|·|e2|`.
+            let dot = to1[0] * a[0] + to1[1] * a[1];
+            if enclosure_sign_as(-dot, SELF_INTERSECTION_CORNER) != Some(Sign::Positive) {
+                return pieces(e1, e2, vtx);
+            }
             let len2 = a[0].powi(2) + a[1].powi(2);
             let (len, len1) = (len2.sqrt(), (to1[0].powi(2) + to1[1].powi(2)).sqrt());
             let d = [cell_u - o.x, cell_v - o.y];
@@ -19582,34 +19581,25 @@ fn stated_parallel(r: &Rim, s: &Rim) -> bool {
     }
 }
 
-/// **Whether two line edges are on one stored line**: their stored
-/// directions one or opposed as values, and the run from one stored
-/// origin to the other along that direction, its cross product with it
-/// enclosing the point zero alone. A point-scalar body reads its stated
-/// lines, each number lifted as itself; a body held as enclosures reads
-/// its lifts, which hold one value only where every member does. Either
-/// way the two carriers are one line, so a separator built through one
-/// vanishes on the other for every member.
+/// **Whether two line edges are on one stored line**: their carriers'
+/// directions one or opposed as values, and the run from one carrier's
+/// origin to the other's, its cross product with that direction, the
+/// point zero alone. Read on the carriers the question holds, which are
+/// what a separator is built from: a lift is one value only where every
+/// member of it is, so the two are one line for every member, and a
+/// separator built through one vanishes on the other.
 fn one_stored_line(r: &Rim, s: &Rim) -> bool {
     let zero = |v: Vec3<Interval>| {
         [v.x, v.y, v.z]
             .iter()
             .all(|c| c.is_certified() && c.lo() == 0.0 && c.hi() == 0.0)
     };
-    match (r.stated.as_ref(), s.stated.as_ref()) {
-        (Some(Curve3::Line(a)), Some(Curve3::Line(b))) => {
-            let lift = |p: Point3<f64>| Point3::new(at(p.x), at(p.y), at(p.z));
+    match (r.arc.as_ref(), s.arc.as_ref()) {
+        (Some((Curve3::Line(a), _)), Some((Curve3::Line(b), _))) => {
             let d = a.dir.get();
-            (a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir))
-                && zero((lift(b.origin) - lift(a.origin)).cross(Vec3::new(at(d.x), at(d.y), at(d.z))))
+            one_line(d, b.dir.get()) && zero((b.origin - a.origin).cross(d))
         }
-        _ => match (r.arc.as_ref(), s.arc.as_ref()) {
-            (Some((Curve3::Line(a), _)), Some((Curve3::Line(b), _))) => {
-                let d = a.dir.get();
-                one_line(d, b.dir.get()) && zero((b.origin - a.origin).cross(d))
-            }
-            _ => false,
-        },
+        _ => false,
     }
 }
 
