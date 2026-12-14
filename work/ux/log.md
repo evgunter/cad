@@ -2749,3 +2749,22 @@ State-sync:
 - `a-profile-edit-that-fails-lands-anyway` (P1) is closed with PR 9163.
 - `a-profile-failure-cites-no-site` (P2) is narrowed to the site entry
   and its where-line, and cites 9163 for the callout half.
+
+## 2026-12-14 — 9272 round 2: ruling 3 narrowed
+
+The lane found that `pncad/src/workspace.rs` `scan` also guards every
+write door (save_at, create, resave, through `locked`). The strict scan
+keeps document ids unique, since an unreadable header might be the head
+of the id being written. So a save beside an empty `.pncad` refuses, and
+the reviewer's row is red before it reaches the chooser.
+
+Ruled (b):
+- The chooser and resolution get a per-file read: an unreadable header
+  is its own greyed row.
+- The write doors stay strict. Their guarantee belongs to the program
+  that owns them, not to a UX PR.
+- The reviewer row writes the bad file after the plate's save.
+- "A save refused because another file in the folder has an unreadable
+  header" is filed at P2 on that program's slate, beside the
+  `DuplicateId` row, with the note that `Driver::save` swallows the
+  refusal in tests.
