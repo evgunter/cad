@@ -1231,3 +1231,17 @@ Usage, per `get_session` at each phase's end:
     - what a value held in `Admits` asserts (that a check ran on this net, or that this band is a proved allowance for this edge on this wall);
     - whether a lifted copy is a new value at all, or the row beside a deck element that each reader applies, which is what C4's words describe;
     - whether the open P1 changes what is sound today.
+
+### 2026-12-14 01:48Z — 9200's step-import STOP ruled: a band reading at a vertex is decided as not fixing it
+
+- **The STOP.** 9200's second fix pass reported its delta fixes at `125cc61e2a3`. On the touch shape, `topo::root_along` now answers `CornerVerdict::Undecided`, a reading in the band. step-import's `root_read` read that as `Unsettled`, so `rooted` returned `Err`. A spline edge tangent to a third plane face at a vertex therefore failed to import with `BuildEscalated`. Main imported it: it read `BoundaryGraze` as decided and footed the vertex. step-import's corpus never reaches this shape.
+- **Ruled (b).** `Undecided` reads `RootRead::Decided`; a real escalation (`Err`) stays `Unsettled`.
+  - `rooted` already holds that a construction on a tangency is square-root-conditioned, and that a decided graze does not fix the vertex. A reading the band cannot tell from a graze fixes it no better. This is the same reasoning as the derived-section rule in `corner_of_root`.
+  - No value is taken from the undecided reading, so DL5.2 is untouched.
+  - (a) escalate and (c) unsupported would each refuse a valid file class that main imports.
+  - The backstop: a free vertex is footed from its printed point and read at ε on every incident carrier. The lane names that check, with a row or a P2.
+- **Moves listed in 9200's body.**
+  - A non-derived `CornerSection(Ssi|Unsupported)` now escalates. Its readers are `solve_corners`, editor-core's fold and step-import's `root_read`.
+  - Two real roots 10ε below a touch are now a band reading.
+  - Under (b), both import in step-import as on main, with the vertex free.
+- **Next:** the same reviewer reads items 2–3 on the lane's new head. 9200 merges after 9147.
