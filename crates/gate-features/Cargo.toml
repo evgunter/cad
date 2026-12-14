@@ -20,7 +20,10 @@ workspace = true
 # scripts/ci-filter.py (`with_gate_features`) adds `-p gate-features` to every
 # scope the gate and closure.yml build, and scripts/check-gate-features.py,
 # run on each scope first, reds when a member resolves differently from
-# `--workspace`. No test target, so nothing here is built on its account.
+# `--workspace`. No test target, so `cargo nextest` builds nothing here on
+# its account; `cargo test --doc` does build every dev-dependency below, so
+# they are kernel-shard members only, and the app-layer members' pins live in
+# crates/gate-features-app, which only a scope that resolves them selects.
 
 [lib]
 path = "src/lib.rs"
@@ -29,7 +32,6 @@ doctest = false
 
 [dev-dependencies]
 bvh = { path = "../bvh", features = ["test-support"] }
-editor-core = { path = "../editor-core", features = ["test-support"] }
 geom = { path = "../geom", features = ["test-support"] }
 geom-brep = { path = "../geom-brep", features = ["read-pins-testing", "test-support"] }
 geom-core = { path = "../geom-core", features = [
@@ -38,7 +40,6 @@ geom-core = { path = "../geom-core", features = [
     "sym-revalue-testing",
     "test-support",
 ] }
-pncad = { path = "../pncad", features = ["test-support"] }
 profile = { path = "../profile", features = ["test-support"] }
 sweep = { path = "../sweep", features = ["test-support"] }
 topo = { path = "../topo", features = ["sweep-testing", "test-support"] }

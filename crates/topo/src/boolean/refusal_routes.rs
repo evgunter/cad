@@ -3210,6 +3210,79 @@ pub(in crate::boolean) mod tests {
         }
     }
 
+    /// **Two neighbours one plane by each datum and not by their sum are
+    /// undecided** (`[coincidence.door]`): the brick's split top, one
+    /// half lifted `0.6ε` and tilted about the diagonal by `0.6ε` over
+    /// the ball enclosing both halves, whose radius is the half-diagonal.
+    /// The plane ladder reads each datum Zero and so one plane. The
+    /// tilt lowers the re-described plane over its own half, whose
+    /// points it holds within `0.6ε`, and raises it over the other,
+    /// whose far corner stands `1.2ε` off it: over both faces the pair
+    /// is not shown one carrier. The merge and the maximal-faces gate
+    /// read the pair through the face-pair door, so both refuse it as an
+    /// undecided coincidence and neither glues it.
+    #[test]
+    fn neighbours_one_plane_by_each_datum_and_in_band_by_their_sum_are_undecided() {
+        let (b, tol) = (band(), Tol::witness());
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let split = |lift: f64, tilt: f64| {
+            top_split_redescribed_face(move |p0, along, _| crate::Surface::Plane {
+                frame: geom::Frame::new(
+                    p0 + up * lift,
+                    up * tilt.cos() + along.cross(up) * tilt.sin(),
+                    along,
+                ),
+            })
+        };
+        let pair_of = |body: &crate::body::Body<f64>, half| {
+            let other = body
+                .faces()
+                .filter(|&(f, _)| f != half)
+                .find_map(|(f, _)| {
+                    let normal = crate::face_normal::face_plane(body, f)?.normal;
+                    (normal.z > 0.5).then_some(f)
+                })
+                .expect("the top's other half");
+            [half, other]
+        };
+        let (flat, half) = split(0.0, 0.0);
+        let [f1, f2] = pair_of(&flat, half);
+        let reach = crate::boolean::carrier_pair::pair_extent(&flat, f1, &flat, f2, b)
+            .expect("the split top's extent reads")
+            .reach
+            .radius();
+        let share = 0.6 * b.zero();
+        let (body, half) = split(share, share / reach);
+        let [f1, f2] = pair_of(&body, half);
+        let extent = crate::boolean::carrier_pair::pair_extent(&body, f1, &body, f2, b)
+            .expect("the split top's extent reads");
+        let plane = |f| crate::face_normal::face_plane(&body, f).expect("a planar half");
+        assert_eq!(
+            geom_brep::oriented_plane_eq(&plane(f1), &plane(f2), &extent.consumed(), b),
+            Ok(geom_brep::CarrierRelation::SameOriented),
+            "the plane ladder reads each datum Zero"
+        );
+        let refusal = body
+            .clone()
+            .merge_coplanar_faces(tol)
+            .expect_err("the merge does not glue the pair");
+        assert!(
+            matches!(
+                refusal,
+                crate::merge_faces::MergeCoplanarError::Escalated {
+                    decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
+                    ..
+                }
+            ),
+            "the merge's refusal: {refusal:?}"
+        );
+        let gate = super::super::reduce::gate_maximal_faces(&body, Operand::A, b, tol);
+        assert!(
+            matches!(gate, Err(BooleanError::CoplanarNeighbours { .. })),
+            "the gate's refusal: {gate:?}"
+        );
+    }
+
     /// **The maximal-faces gate levers a bend at a ball holding both
     /// faces** (F7): a disc on a block's top, its circle split into arcs
     /// of 270° and 90°, the disc bent about its diameter along `x` by an

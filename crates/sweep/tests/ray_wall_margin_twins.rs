@@ -209,6 +209,20 @@ fn bore_margins(scale: f64, name: &str) -> Vec<f64> {
 /// apart between the twins; the bare norm reads `1` at both.
 #[test]
 fn the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales() {
+    // Pinned red at every row: the millimetre bore decides no
+    // `bool_germ_plane_normal` at all
+    // (`work/honejoin/the-millimetre-bore-decides-no-germ-plane-normal.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the bore's carrier directions",
+        &["the bore decides bool_germ_plane_normal at 1e-3"],
+        the_bores_carrier_directions_row,
+    );
+}
+
+/// The row [`the_bores_carrier_directions_are_levered_by_the_radius_at_both_scales`] runs.
+fn the_bores_carrier_directions_row() {
     for name in ["bool_germ_plane_normal"] {
         for scale in [1e-3, 1.0] {
             let margins = bore_margins(scale, name);

@@ -2,7 +2,7 @@
 id: topo
 kind: program
 title: TOPO — the Euler operators: the surgery doors' P2 breaks, their describing contract, torn records, and their endings, cost and hygiene
-status: active
+status: ready
 opened: 2026-09-04
 group: kernel/topo/euler
 prefix: topo/

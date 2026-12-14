@@ -266,14 +266,18 @@ fn painted(
     time: Option<f64>,
     events: Vec<egui::Event>,
 ) -> Painted {
-    let input = egui::RawInput {
+    let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
         time,
         events,
         ..Default::default()
     };
+    // What eframe's own loop does before each pass.
+    eframe::App::raw_input_hook(app, ctx, &mut input);
+    let mut plain = PlainView::default();
     let output = ctx.run_ui(input, |ui| {
         eframe::App::ui(app, ui, frame);
+        plain = PlainView::of(ui.ctx());
     });
     let viewport = output
         .shapes
@@ -282,11 +286,199 @@ fn painted(
             egui::Shape::Callback(callback) => Some(callback.rect),
             _ => None,
         });
+    let landed = landed_in(&output.shapes);
+    let mut textures = output.textures_delta;
+    let spelled = tags_in_plain_view(&plain);
+    if !spelled.is_empty() {
+        // Emptied first: a delta dropped unapplied panics again.
+        textures.clear();
+        panic!("a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}");
+    }
     Painted {
-        landed: landed_in(&output.shapes),
+        landed,
         viewport,
         shapes: output.shapes,
-        textures: output.textures_delta,
+        textures,
+    }
+}
+
+/// **The runs a frame painted outside a hover** — a tooltip's layer is
+/// where a tag belongs (GUI-DESIGN G4) — read off the frame's paint
+/// lists layer by layer while the frame is still open, so a run is told
+/// a hover by the layer it is painted on, never by where it lies nor by
+/// its galley (egui's layout cache hands one galley to every identical
+/// job, a tooltip's and a plain row's alike).
+#[derive(Default)]
+pub(crate) struct PlainView(Vec<String>);
+
+impl PlainView {
+    /// The text of every run `ctx` holds for the pass being drawn on a
+    /// layer other than a tooltip's: read at the end of a pass, inside
+    /// `run_ui`.
+    pub(crate) fn of(ctx: &egui::Context) -> Self {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                egui::Shape::Vec(inner) => inner.iter().for_each(|shape| walk(shape, out)),
+                _ => {}
+            }
+        }
+        let layers: Vec<egui::LayerId> = ctx.memory(|memory| {
+            memory
+                .layer_ids()
+                .filter(|layer| layer.order != egui::Order::Tooltip)
+                .collect()
+        });
+        let mut runs = Vec::new();
+        ctx.graphics(|graphics| {
+            for layer in &layers {
+                if let Some(list) = graphics.get(*layer) {
+                    for clipped in list.all_entries() {
+                        walk(&clipped.shape, &mut runs);
+                    }
+                }
+            }
+        });
+        Self(runs)
+    }
+}
+
+/// **Every painted run that spells a tag outside a hover** (GUI-DESIGN
+/// G4): a node's tag (twelve hex digits, a word of their own), a
+/// variable's, space's or node's id (`#<ordinal>:<hex>`, or whole
+/// without its `#`), or an id's `Debug` spelling. Every run the frame
+/// laid out is read, scrolled out of view or not; a run painted on a
+/// tooltip's layer is a hover ([`PlainView`]). Checked on every frame the
+/// harness paints, and on every headless pane frame
+/// (`pane::headless`), so every driven test is a probe of it; a site
+/// this check cannot yet hold is in [`KNOWN_TAG_SITES`], by the row
+/// that owns it, matched by its whole text.
+pub(crate) fn tags_in_plain_view(plain: &PlainView) -> Vec<String> {
+    plain
+        .0
+        .iter()
+        .filter(|run| spells_a_tag(run))
+        .filter(|run| !KNOWN_TAG_SITES.iter().any(|(_, site)| *run == site))
+        .cloned()
+        .collect()
+}
+
+/// **The sites [`tags_in_plain_view`] does not yet hold**, each the
+/// whole text of the run and the row whose work it is: a known, counted
+/// exception rather than a silent one, and one exception per entry.
+const KNOWN_TAG_SITES: [(&str, &str); 0] = [];
+
+/// An id's `Debug` spelling, which is the type's name and its fields.
+const DEBUG_IDS: [&str; 5] = [
+    "MintId {",
+    "RecipeNodeId(",
+    "VarId(",
+    "StepId(",
+    "SectionId(",
+];
+
+/// Whether `text` holds a node's tag or a variable's id as words.
+fn spells_a_tag(text: &str) -> bool {
+    if DEBUG_IDS.iter().any(|debug| text.contains(debug)) {
+        return true;
+    }
+    let bytes = text.as_bytes();
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut at = 0;
+    while at < bytes.len() {
+        // `<digits>:<16 hex>` standing as a word — an id shown whole
+        // (`FullId`, `MintId`'s `Display`), its `#` or not.
+        if bytes[at].is_ascii_digit() && (at == 0 || !word(bytes[at - 1]) || bytes[at - 1] == b'#')
+        {
+            let digits = bytes[at..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            let colon = at + digits;
+            let run = bytes
+                .get(colon + 1..)
+                .map_or(0, |rest| rest.iter().take_while(|&&b| hex(b)).count());
+            if bytes.get(colon) == Some(&b':') && run == 16 {
+                return true;
+            }
+        }
+        // `#<digits>:<hex>` — a variable's or a space's id.
+        if bytes[at] == b'#' {
+            let digits = bytes[at + 1..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            let colon = at + 1 + digits;
+            if digits > 0
+                && bytes.get(colon) == Some(&b':')
+                && bytes.get(colon + 1).is_some_and(|&b| hex(b))
+            {
+                return true;
+            }
+        }
+        // Twelve hex digits standing as a word — a node's tag.
+        if hex(bytes[at]) && (at == 0 || !word(bytes[at - 1])) {
+            let run = bytes[at..].iter().take_while(|&&b| hex(b)).count();
+            let after = bytes.get(at + run).copied();
+            if run == 12 && after.is_none_or(|b| !word(b)) {
+                return true;
+            }
+            at += run.max(1);
+            continue;
+        }
+        at += 1;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::spells_a_tag;
+
+    /// **Delta-3: an id shown whole without its `#`** (`FullId`,
+    /// `MintId`'s `Display`, the machine channel's spelling) is an id in
+    /// words all the same. Nothing paints it at b95bf57720; the probe
+    /// pins what the check is blind to.
+    #[test]
+    fn an_id_shown_whole_without_its_hash_is_found() {
+        assert!(spells_a_tag("node 3:3fa9c1d2a0b1c3d4"));
+    }
+
+    /// An id's `Debug` spelling is an id in words too.
+    #[test]
+    fn an_id_debug_formatted_is_found() {
+        for spelled in [
+            "RecipeNodeId(MintId { ordinal: 9, digest: 4484907511938753565 })",
+            "VarId(MintId { ordinal: 2, digest: 7 })",
+        ] {
+            assert!(spells_a_tag(spelled), "{spelled}");
+        }
+        assert!(!spells_a_tag("3:30 pm"), "a time is no id");
+    }
+
+    #[test]
+    fn a_tag_or_an_id_in_words_is_found_and_numbers_are_not() {
+        for spelled in [
+            "node 000000000003 is not live",
+            "Extrude 3fa9c1d2a0b1",
+            "\"base\" (3fa9c1d2a0b1)",
+            "target x = #16:ee5d0123",
+            "the space #18:0a",
+        ] {
+            assert!(spells_a_tag(spelled), "{spelled}");
+        }
+        for plain in [
+            "10 mm",
+            "0.003 m",
+            "member 1: Extrude",
+            "1234567890123",
+            "#1 of 3",
+            "abcdef",
+            "deadbeefcafe0",
+        ] {
+            assert!(!spells_a_tag(plain), "{plain}");
+        }
     }
 }
 
@@ -469,9 +661,10 @@ pub struct Driver {
 }
 
 impl Driver {
-    /// The startup document at `tol`, settled, in a [`WINDOW`]-sized
-    /// window, with preferences read from and written to `prefs` (a path that
-    /// does not exist yet reads as no preferences).
+    /// The startup document at `tol` — empty and untitled, as the
+    /// viewer opens — settled, in a [`WINDOW`]-sized window, with
+    /// preferences read from and written to `prefs` (a path that does
+    /// not exist yet reads as no preferences).
     ///
     /// # Errors
     ///
@@ -479,8 +672,23 @@ impl Driver {
     /// [`DriveError::Unsettled`] when its startup evaluation did not
     /// land.
     pub fn start(prefs: PathBuf, tol: Tol) -> Result<Self, DriveError> {
+        Self::start_on(prefs, tol, None)
+    }
+
+    /// [`Self::start`], starting on `document` instead where one is
+    /// given: a fixture a driven row begins from, under a fresh id as
+    /// the startup document's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::start`].
+    pub fn start_on(
+        prefs: PathBuf,
+        tol: Tol,
+        document: Option<pncad::document::Doc<pncad::document::ProfileProgram>>,
+    ) -> Result<Self, DriveError> {
         let ctx = egui::Context::default();
-        let mut app = ViewerApp::assemble_with(&ctx, tol, FileStore::at(prefs))
+        let mut app = ViewerApp::assemble_with(&ctx, tol, FileStore::at(prefs), document)
             .map_err(|error| DriveError::Startup(Box::new(error)))?;
         app.chooser = ChooserBackend::Absent;
         let mut driver = Self {

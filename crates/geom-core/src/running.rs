@@ -1,7 +1,16 @@
-//! **Running error bounds** — a value carried with a first-order bound
-//! on its accumulated rounding, for the meters that charge an
-//! evaluation chain's own error rather than a fixed count of ulps of a
-//! term bound.
+//! **Running error bounds**: a value carried with a first-order bound
+//! on its accumulated rounding ([`Rounded`], [`Tracked`]), the doors that
+//! read several such bounds as one, and the charges built on the unit
+//! roundoff ([`rounding_charge`], [`direction_rounding`]).
+//!
+//! The rule they are read under is DESIGN `[simple.conditioned]`: at
+//! `f64` nothing charges, pads or estimates float rounding, and what
+//! must account for it is evaluated at `Interval`, whose enclosure is the
+//! bound. Uses of this module outside `geom-core` are counted by
+//! `scripts/gates/bare-rounding-allowlist.sh` (its header names what it
+//! cannot see) and listed with their reasons in
+//! `scripts/gates/bare-rounding-sites.tsv`; this module is no home for a
+//! new charge.
 //!
 //! Each correctly rounded operation adds `u·|result|`, `u` the unit
 //! roundoff ([`UNIT_ROUNDOFF`]), and carries its operands' bounds
@@ -15,8 +24,7 @@
 //! Several values' bounds are read as one by [`summed_bound`],
 //! [`widest_bound`] and [`weighted_bound`], a box of points' by
 //! [`box_drift`] and [`euclidean`], and a homogeneous net's by
-//! [`Tracked::net_drift`]; each hands back the bound as a bare scalar,
-//! which its caller then combines.
+//! [`Tracked::net_drift`].
 //!
 //! It is a rounding ESTIMATE in the `f64` lane's sense, not an
 //! enclosure: at `Interval` a [`Rounded`]'s value is already an enclosure
@@ -674,21 +682,6 @@ pub fn euclidean<T: Real, const N: usize>(bounds: [T; N]) -> T {
         .sqrt()
 }
 
-/// `|v|² − 1` for an EXACT vector `v`, pivoted on its largest component
-/// `m` as `(m − 1)(m + 1) + (the other two squares)`: a unit axis
-/// vector then evaluates with no charge at all, where `Σvᵢ² − 1` would
-/// charge three roundings of `1`.
-pub fn unit_defect<T: Real>(v: Vec3<T>) -> Rounded<T> {
-    let one = Rounded::exact(T::one());
-    let [x, y, z] = exact_vec(v);
-    let pivoted = |m: Rounded<T>, a: Rounded<T>, b: Rounded<T>| {
-        (m - one) * (m + one) + (a.square() + b.square())
-    };
-    let (ax, ay, az) = (v.x.abs(), v.y.abs(), v.z.abs());
-    let on_xy = Rounded::select_le_zero(ax - ay, pivoted(y, x, z), pivoted(x, y, z));
-    Rounded::select_le_zero(ax.max(ay) - az, pivoted(z, x, y), on_xy)
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -826,40 +819,6 @@ mod tests {
             r.with_charge(-0.25).error,
             w.error,
             "a negative charge widens as its size does, never shrinks"
-        );
-    }
-
-    /// **An axis-aligned chain reports no error; a rounded one reports
-    /// at least its rounding.** The unit defect of `ẑ` is exactly zero
-    /// with a zero bound. For `(0.6, 0.8, 0)`, whose squares round, the
-    /// bound covers the gap between the `f64` value and the exact
-    /// defect `0.6² + 0.8² − 1` of the stored (rounded) components,
-    /// evaluated here in exact dyadic arithmetic on the bits.
-    #[test]
-    fn the_bound_is_zero_on_exact_chains_and_covers_rounded_ones() {
-        let z = unit_defect(Vec3::new(0.0, 0.0, 1.0));
-        assert_eq!((z.value, z.error), (0.0, 0.0), "ẑ's defect is exact");
-        let neg = unit_defect(Vec3::new(0.0, -1.0, 0.0));
-        assert_eq!((neg.value, neg.error), (0.0, 0.0), "−ŷ's defect is exact");
-        let (a, b) = (0.6_f64, 0.8_f64);
-        let d = unit_defect(Vec3::new(a, b, 0.0));
-        // Exact: a = ma·2^ea, b likewise; a² + b² − 1 over 2^(2·min e).
-        let exact = |x: f64| {
-            let bits = x.to_bits();
-            let e = i64::try_from((bits >> 52) & 0x7ff).unwrap() - 1075;
-            let m = i128::from((bits & ((1 << 52) - 1)) | (1 << 52));
-            (m, e)
-        };
-        let ((ma, ea), (mb, eb)) = (exact(a), exact(b));
-        assert_eq!(ea, eb, "the fixture's components share an exponent");
-        let scale = -2 * ea; // the squares are m²·2^(2e); 1 is 2^scale·2^(2e)
-        let num = ma * ma + mb * mb - (1_i128 << scale);
-        let exact_defect = num as f64 * 2f64.powi(i32::try_from(2 * ea).unwrap());
-        assert!(
-            (d.value - exact_defect).abs() <= d.error && d.error > 0.0,
-            "(0.6, 0.8): f64 defect {} ± {} against the exact {exact_defect}",
-            d.value,
-            d.error
         );
     }
 

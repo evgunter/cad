@@ -23,7 +23,7 @@ use geom_core::{Band, BandError, Indeterminate, MarginDiag, Sign, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{
     BlendError, BlendKind, BlendRefusal, BlendSite, ClassifiedMargin, Convexity, KnifeRefusal,
-    OddEdge, UnbuiltEnd,
+    OddEdge, PairMiss, UnbuiltEnd,
 };
 use sweep::test_support::cube;
 use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
@@ -58,12 +58,14 @@ fn seeds() -> Vec<BlendError> {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
+            fit: None,
             cross_chain: false,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
+            fit: None,
             cross_chain: true,
         },
         BlendError::WedgeUnsettled {
@@ -71,12 +73,12 @@ fn seeds() -> Vec<BlendError> {
             wedge: sweep::blend::UnsettledWedge::Lamina,
         },
         BlendError::KnifeEdge {
-            edge: EdgeKey::default(),
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
             refusal: KnifeRefusal::NoRoom { radius: 1.2 },
         },
         BlendError::BallDoesNotFit {
-            edge: EdgeKey::default(),
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
             radius: 0.6,
         },
@@ -103,6 +105,11 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
             vertex: VertexKey::default(),
+            margin: None,
+        }),
+        BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+            vertex: VertexKey::default(),
+            margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::Indeterminate {
             vertex: VertexKey::default(),
@@ -115,6 +122,7 @@ fn seeds() -> Vec<BlendError> {
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross {
             edge: EdgeKey::default(),
+            margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
         }),
         BlendError::UnbuiltEnd(UnbuiltEnd::RunOut {
             vertex: VertexKey::default(),
@@ -132,14 +140,27 @@ fn seeds() -> Vec<BlendError> {
         BlendError::ObliqueMixedCorner {
             vertex: VertexKey::default(),
             odd: EdgeKey::default(),
+            margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
         },
         BlendError::SpineUnsupported {
-            edge: EdgeKey::default(),
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             supports: "a support pair with no analytic arm",
+            miss: PairMiss::Kinds,
+        },
+        BlendError::SpineUnsupported {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+            supports: "a curved support pair off one axis",
+            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
         },
         BlendError::ChamferArmUnsupported {
-            edge: EdgeKey::default(),
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
             supports: "non-(plane–plane)",
+            miss: PairMiss::Kinds,
+        },
+        BlendError::ChamferArmUnsupported {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+            supports: "non-(plane–plane)",
+            miss: PairMiss::NotCoaxial(decided("fillet3_support_coaxiality", 1e-3, Sign::Positive)),
         },
         BlendError::Escalated {
             site: BlendSite::Chain,
@@ -163,7 +184,8 @@ fn seeds() -> Vec<BlendError> {
         },
         BlendError::Escalated {
             site: BlendSite::Link {
-                edge: EdgeKey::default(),
+                meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+                crescent: sweep::blend::Crescent::First,
             },
             decision: sweep::blend::BlendDecision::RingClearance,
             source: Indeterminate {
@@ -185,11 +207,11 @@ fn seeds() -> Vec<BlendError> {
                 terminal_sliver: false,
             },
         },
-        BlendError::RepeatedEdge {
-            edge: EdgeKey::default(),
+        BlendError::Repeated {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
         },
         BlendError::Size {
-            refusal: geom_core::SizeRefusal::NaN,
+            refusal: sweep::blend::BlendSizeRefusal::Size(geom_core::SizeRefusal::NaN),
         },
         BlendError::UnsupportedChain {
             edge: EdgeKey::default(),

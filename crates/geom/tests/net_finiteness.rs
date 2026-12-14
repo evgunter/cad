@@ -165,12 +165,11 @@ fn the_widened_answer_survives_a_lift() {
 }
 
 /// The box doors are the second member of the same class, and the one
-/// that lives in this crate: a certified-conservative AABB folded over
-/// a net poisoned in ONE channel is poison on that axis and FINITE on
-/// the others, and `Aabb::overlaps` is a per-axis test — so the finite
-/// axes witness disjointness and the box PRUNES. A box that prunes on
-/// geometry it cannot bound is unsound, and the module's own contract
-/// (poison never prunes) is what it violates.
+/// that lives in this crate: a box over a net poisoned in ONE channel
+/// must be poison on every axis, or its finite axes would witness
+/// disjointness and the box would prune on geometry it cannot bound —
+/// the module's own contract (poison never prunes) is what that
+/// violates.
 #[test]
 fn a_net_poisoned_in_one_channel_yields_the_poison_box_on_every_axis() {
     // A box far away on y and z, disjoint from the masquerade's finite

@@ -273,11 +273,14 @@ fn exact_pair<N: Natural, D: Natural>(num: N, den: D, what: &str) -> (f64, f64) 
 
 /// [`Real::lit`]'s body, the one step from a [`Lit`] to a scalar.
 pub(crate) fn lit<T: Real>(c: Lit) -> T {
+    // from_f64: door — the constant door's one step: a Lit, built only from a Constant's associated
+    //   const
     T::from_f64(c.0)
 }
 
 /// [`Real::integer`]'s body, the one step from an integer to a scalar.
 pub(crate) fn integer<T: Real, N: Integer>(n: N) -> T {
+    // from_f64: door — the integer door's one step: an integer
     T::from_f64(n.to_f64())
 }
 
@@ -320,6 +323,7 @@ impl Share {
 
 /// [`Real::share`]'s body, the one step from a share to a scalar.
 pub(crate) fn share<T: Real>(s: Share) -> T {
+    // from_f64: door — the share door's one step: a Share, built only from two integers
     T::from_f64(s.get())
 }
 

@@ -4,6 +4,8 @@ kind: issue
 title: A replay's shape report is bounded per decision and not as a whole: a document with thousands of blocked decisions on deep forms holds gigabytes
 status: open
 opened: 2026-11-24
+priority: P3
+cost: M
 ---
 
 

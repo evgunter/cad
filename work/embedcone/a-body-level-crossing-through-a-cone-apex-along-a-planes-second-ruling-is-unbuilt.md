@@ -39,3 +39,14 @@ flap crosses the wall along that ruling from the apex out, and only
 cells at the apex are near both the shared ruling and the crossing. No
 cone wall sheet fixture exists (`cyl_wall_sheet_keyed` is the
 cylinder's, and a cone's bottom collapses to the apex).
+
+- 2026-12-10 — (lane `embedcone/apex-planes`, PR 8840) This body, a
+  cone face and a plane face sharing one ruling with the plane's second
+  ruling inside the cone's window, is also the body-level crossing that
+  would guard `topo::injective::rates_on`'s centred form. Its cells are
+  guarded today only at the unit level
+  (`rates_on_rows::a_cell_holding_the_planes_crossing_is_never_signed_and_its_control_is`,
+  lifted from the review's run `48515774241`, where dropping the cross
+  term, the own term, both, or halving the half-spans signs a crossing
+  cell). Grafted copies and flaps hung from the apex are not decided by
+  the form (`work/embed/grafted-copy-crossing-pins-find-their-witness-before-any-cell-is-signed.md`).

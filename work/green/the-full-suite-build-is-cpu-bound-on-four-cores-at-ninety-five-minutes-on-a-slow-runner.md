@@ -2,10 +2,12 @@
 id: the-full-suite-build-is-cpu-bound-on-four-cores-at-ninety-five-minutes-on-a-slow-runner
 kind: issue
 title: The nightly's full-suite build is CPU-bound on one 4-core runner, so a slow runner still takes 95 of its 120 minutes
-status: open
+status: review
 opened: 2026-11-22
-priority: P2
+priority: P0
 cost: M
+pr: 8877
+branch: green/nightly-build-timeout
 ---
 
 
@@ -55,3 +57,54 @@ Either lever cuts the work on one runner, and each has a cost:
   first.
 
 Weigh either against the runner-minutes a second build job costs.
+
+## 2026-12-10 — P0: the job has not finished for three nights (PR 8877)
+
+Raised to P0 by GREEN (the nightly's whole signal is gone): with no
+archive, no eps leg, no `full suite coverage` and no `attribution` has
+run since 12-07.
+
+| nightly | head | `build and archive` | job |
+|---|---|---|---|
+| 47756289266 (12-07) | `059359cd12` | 98.4 min, green | 101 min |
+| 47993928472 (12-08) | `cc5202b3e4` | cancelled at 120, still compiling (`geom`, `editor-core/all`) | 120 |
+| 48236222323 (12-09) | `2acfd61461` | cargo `Finished` in 119m 17s, archived; job cancelled at 120 before the upload | 120 |
+| 48479865826 (12-10) | `4b00dc40d1` | runner lost communication 86 min in; no log | 86 |
+
+**Where the time went.** The sampler's per-process spans
+(`scripts/ci-resource-sampler.sh`, one line a minute) put every heavy unit
+about 1.27x slower on 12-08 and 12-09 than on 12-07: `editor_core` lib
+33 → 42 min, `editor_core[test]` 30 → 38-41, `editor-core/all[test]` 56 →
+63, `sweep/all[test]` 34 → 44-47, `topo[test]` 26 → 31-33, `topo` lib 9 →
+13. Between the 12-07 and 12-08 heads `crates/editor-core` changed by 281
+lines added and 190 removed, and from 12-08 to 12-09 four files changed
+in `crates/`; the image (ubuntu-26.04 20261129.15.1), LLVM (23.1.5) and
+the restored dependency cache (331 MB, partial) are the same on all
+three. A uniform slowdown at a near-static head reads as runner speed,
+not growth: 12-07's 98 min matches 11-22's 96 min on a slow runner, so
+the build itself has barely grown in two weeks, and the 12-08/12-09
+runners are slower than any this row measured before.
+
+**12-10's lost runner.** That kind of loss keeps no log, so its cause is
+not measured. The annotation names CPU or memory starvation, and the
+sampler shows both pressures on every night read, green 12-07 included:
+load 5-6 on 4 cores, available memory down to 0.7-0.8 GB (against 2.2 GB
+on PR 7365's night), and 7.4-8.0 GB of the 15 GB swap in use. Nothing
+there sets 12-10 apart, since its log is gone. Disk is not it: 60 GB
+free at the end of the 12-08 build.
+
+**The change (PR 8877).** `timeout-minutes` 120 → 200, about 1.65x
+the slowest build read (a hosted job may run 360). The build runs under
+`nice -n 10`, so the runner agent outranks rustc for the CPU, and the
+agent's `Runner.Listener` and `Runner.Worker` get `oom_score_adj -1000`,
+so an OOM kill lands on a rustc, with a log, rather than on the agent.
+The second half is a cheap guard against an unmeasured cause, not a fix
+of a measured one; `the-nightly-build-job-holds-over-five-scheduled-main-nights`
+is still the row that watches for a returning kill.
+
+**Not taken.** Splitting the archive across two runners (above) is the
+structural lever, but it changes every leg and the coverage job and is not a one-night fix. The
+proof of this change is the next scheduled nightly's `full suite, build
+once` going green; once it does, this row's P0 harm is gone and what is
+left is the original P2 (the build is CPU-bound on one runner), to be
+re-banded rather than closed.

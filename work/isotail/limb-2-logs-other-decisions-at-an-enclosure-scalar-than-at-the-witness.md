@@ -64,3 +64,10 @@ kinds or taken off the log on a ledger row that argues it; and the
 reaches it. The class is
 `the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same`
 (BOXFINISH).
+
+**M13's population for this pair** (added by BOXFINISH's lane-partings
+unit, PR 9112, 2026-12-13). In M13's build-record measurement
+(`probe/M13-REPORT.md`, `boxfinish/probe-build-record` at `447298e0b`),
+51 of the 2,311 parting builds out of 8,673 part at `ssi_hull_sup`
+against `pcurve_projected_lever`. That predates PR 9112's repairs and
+was not measured again.

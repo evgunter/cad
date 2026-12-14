@@ -2,7 +2,8 @@
 id: main-red-recourse-roster-misses-chain-parity-and-spline-trim-decide-sites
 kind: issue
 title: main is red (slow set): recourse_roster does not list the indirect decide sites in chain_parity.rs and spline_trim.rs
-status: open
+status: closed
+closed: 2026-12-10
 priority: P2
 opened: 2026-11-21
 ---
@@ -86,3 +87,7 @@ That lane's branch prints the same lines and nothing else.
   - `a listed indirect site the census no longer finds: ring_path.rs: spline_crossings:`.
 
   New since this row's last note: the two `census.rs: meeting_point` pairs (`dir` became `dir.get()`), `pcurves/sheet_apex_rows.rs: joint`, and `ring_path.rs: spline_crossings`.
+
+## Closed
+
+Nightly 47756289266 (2026-12-07): `topo::all recourse_roster::every_decided_name_has_its_door_and_every_site_is_read` PASS at the default ε (job 146462502684), 1e-12 (job 146462502688) and 1e-6 (job 146462502802), and it is not pinned red. The title's two sites are listed as `FORWARDS` (`crates/topo/tests/recourse_roster.rs:891, 900`, commit `40e57d7be1`, `embed/roster-main-drift`). Later re-cuts of the roster list the further lines this row recorded (e.g. `:609`, `:644`). The gating gap that lets a roster drift past a PR stays with `work/green/a-src-change-that-moves-a-decide-site-skips-its-crates-recourse-roster`.

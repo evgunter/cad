@@ -140,6 +140,18 @@ impl<T: Real> Turn<T> {
         }
     }
 
+    /// **Where the turn ends a band's trimline on `face`**: the
+    /// trimlines' crossing on the shared face, the band's foot
+    /// ([`Self::foot_on`]) on either of the third edge's faces. `None`
+    /// for a face of neither.
+    pub fn trim_end(&self, face: FaceKey) -> Option<Point3<T>> {
+        if face == self.meet.trihedron.shared {
+            Some(self.meet.crossing)
+        } else {
+            self.foot_on(face)
+        }
+    }
+
     /// The band's foot on `face`, where its trimline there starts: the
     /// turn foot, but on the near band's face at an overrun, the mitre's
     /// end. `None` for a face not in [`Trihedron::others`].

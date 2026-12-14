@@ -62,3 +62,5 @@ whole family:
   are the same carrier `axis` and `u_ref`.
 
 Moved from PROBE to TOPO on 2026-11-20, by `git mv`, when PROBE merged into TOPO: PROBE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TOPO carries.
+
+`implicit::circle_residual_extremes`, `circle_residual_curvature_bound` and `circle_arc_residual_range` are deleted by `oneround/dead-doors` (2026-12-11), with no production caller; their entry above has no site left.

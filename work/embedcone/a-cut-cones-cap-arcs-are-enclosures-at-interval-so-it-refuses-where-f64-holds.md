@@ -2,11 +2,12 @@
 id: a-cut-cones-cap-arcs-are-enclosures-at-interval-so-it-refuses-where-f64-holds
 kind: issue
 title: At Interval a cut cone's two section arcs are held as enclosures, which one_conic's lifted arm never reads as one value, so the body refuses on its cut cap where the f64 body holds
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
-refs: [two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic, a-balls-seam-meridians-in-one-bracket-are-not-one-plane-so-its-pole-refuses-at-interval, 7605]
+refs: [a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading]
+closed: 2026-12-09
 ---
 
 
@@ -85,3 +86,81 @@ edge (a section arc the wall does not read at `Interval` at this band)
 met by the one-stuck-one-presented walk of
 `a-face-with-no-chart-is-split-to-the-depth-floor-beside-a-local-partner`.
 The row pins each leg by what it reads, and costs about 170 s at 1e-12.
+
+## Re-measured on main (2026-12-09, embedcone/cut-remeasure)
+
+**Narrowed: no cut through the wall alone reaches `one_conic`'s lifted
+arm on main, so the seven cuts' question closes; the mechanism lives on
+at a cap cut's two-arc vertex**, where the `f64` body holds by the cap's
+one stated conic and the `Interval` twin refuses.
+
+Measured on `embedcone/cut-remeasure-measure` (main `c090d42943` (and `40a4c3e886` before it, the same verdicts) with
+the census door harness and read-only prints: `TMPLIFT` at the lifted
+ellipse arm of `injective::one_conic_read`, `TMPBOTH` at
+`injective::reading_in`'s both-shared arm; release build, ε default).
+
+**The wall cuts.** The seven cuts' exact list is on no branch, so the
+grid they were drawn from is asked whole: eight cuts, the frustum on the
+grid `(1.0, 0.5, 1.0)` cut at `(0.5, 0.25, ψ)` and off it
+`(0.7, 0.31, 0.9)` at `(0.43, 0.3, ψ)`, ψ = 0 (toward a ruling) and 0.7
+(off it), either side kept; each as built, turned, a hundred out and
+mirrored, at both scalars (`tmp_row2_wall_cuts`).
+
+| | asks | `Embedded` | section ellipses per body | lifted-arm calls | both-shared corners |
+|---|---|---|---|---|---|
+| `f64` | 32 | 32 | 1 (all 32) | 0 | 0 |
+| `Interval` | 32 | 32 | 1 | 0 | 0 |
+
+Splits are the same at both scalars in every ask: 100 to 155 as built
+and out, 270 to 341 turned, 328 to 501 mirrored. A full revolve's wall
+is one band, so the section is one closed ellipse on one edge: no two
+arcs meet, no corner of two shared arcs is formed, and `one_conic` is
+never asked of two ellipses. The census door read 399 intermediate
+bodies of the run, all `Embedded`.
+
+**Where the lifted arm is still reached: a cap cut.** A cut that runs
+out through the top cap leaves the wall's section in two arcs, cut by
+the wrap edge, and the wall and the cut cap share both and the vertex
+between them (the P1
+`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`).
+At `Interval` the two arcs carry no statement (`Rim::stated` is `None`),
+the lifted arm reads their frames as brackets, `one_conic` is false, the
+cap's corner is not `Reading::Conic`, and `unsigned_against` holds the
+cap stuck against the unread wall: `Uncertified { Departure }` at the
+vertex, depth 0. At `f64` the same cone body holds where the two arcs
+are one stated conic, by the cap's `Reading::Conic`. A cylinder's wall
+has read the corner since PR 8747 (`cylinder_run`), so the cap's
+brackets no longer refuse it:
+
+| body (`tmp_row3_cap_cuts`) | `f64`, 4 poses | `Interval`, 4 poses |
+|---|---|---|
+| cone, cap cut toward a ruling `((0.7,0.31,0.9),(0.86,0.3,0.0),below)`: arcs a half turn apart | `Embedded`, 144 / 325 / 144 / 385 splits | refused at the vertex `4v3`, depth 0, 2 splits, every pose |
+| cylinder `(0.7,0.7,1.9)`, cap cut `(1.75,0.3,0.7)` below | `Embedded`, 38 / 58 / 38 / 55 | `Embedded` since PR 8747, 63 / 94 / 63 / 101 (refused at `4v3` on `40a4c3e886`) |
+| cylinder, cap cut toward a ruling `(1.75,0.3,0.0)` below | `Embedded`, 75 / 81 / 75 / 89 | `Embedded` since PR 8747, 89 / 116 / 89 / 127 (refused on `40a4c3e886`) |
+
+So the `Interval` refusal this row describes is now met only where two
+arcs are shared, at the vertex between them, and only on a cone. There
+it takes two unread sides: the cap's corner (the lifted arm's brackets,
+this row's) and the wall's corner (its arcs are `focalsection` rows,
+which `reads_curve` reads as no curve, the P1's). Reading the cap's
+corner as one conic at `Interval` would release the half-turn cut, as
+`f64` shows. Reading the wall's corner would likely release it too. That
+is not measured on a cone; on a cylinder whose wall is read, the pair
+holds at `Interval` with the cap's corner still unread.
+
+**The base cut (the 2026-12-01 section).** At the default ε `THROUGH_BASE`
+reads `Embedded` at both scalars in all four poses, 188 / 374 / 188 / 386
+splits, the same at both. Not re-run at 1e-12.
+
+**Disposition, as measured.** What is left of this row is one exit: the
+lifted arm's brackets at a cone cap cut's two-arc vertex at `Interval`.
+Its one body, the half-turn cap cut, is also the P1's, and the wall's
+reading alone would likely release it. The row adds no body of its own.
+
+## Closed (2026-12-09, EMBEDCONE orchestrator)
+
+Subsumed. Every wall cut is `Embedded` at both scalars, and `one_conic`'s
+lifted arm is reached only at a cone cap cut's two-arc vertex, where the
+refusal at `Interval` is the cone wall's unread side. That is
+`a-pair-sharing-two-arcs-of-one-conic-and-the-vertex-between-them-has-no-corner-reading`,
+whose fix does not rest on `one_conic` (its re-measure says why).

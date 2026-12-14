@@ -74,8 +74,10 @@
 //!
 //! Well-conditioned by construction — u's length before normalizing
 //! is the loop's own extent scale, and the off-plane component it
-//! sheds is bounded by the carrier residual (≤ ε) — with no new
-//! tolerance and no value snapping.
+//! sheds is bounded by the carrier residual (≤ ε) — with no value
+//! snapping. The two lengths are decided under the run's band
+//! ([`chart_frame`]), so a loop that encloses no area refuses
+//! [`TessellateError::OuterLoopEnclosesNoArea`] at the frame.
 //!
 //! The anchor being an INPUT point rather than a constructed centroid
 //! is load-bearing, not a style choice, because of spade's coordinate
@@ -162,10 +164,7 @@
 //! — the slit cancellation below depends on exactly that, and it is
 //! why the write above selects its point by the BITS of the position
 //! rather than by walk index: the slit's two traversals of the far
-//! point are one 3-D point met twice and must stay one chart point. A
-//! degenerate outer loop (zero extent or zero area vector) yields
-//! non-finite frame components, which spade's `insert` refuses — the
-//! typed [`TessellateError::Triangulation`] path, fail-loud.
+//! point are one 3-D point met twice and must stay one chart point.
 //!
 //! Slit note: a face whose hole is joined to its outer cycle by a slit
 //! is a *slit* polygon — one loop traversing the slit segment twice
@@ -204,7 +203,7 @@
 
 use std::collections::HashMap;
 
-use geom_core::{Point3, Vec3};
+use geom_core::{Band, OrthonormalizeError, Point3, RigidMotion, Vec3};
 use spade::{
     ConstrainedDelaunayTriangulation, Point2 as SpadePoint, Triangulation,
     handles::{DirectedEdgeHandle, FixedVertexHandle, InnerTag},
@@ -229,6 +228,7 @@ pub(crate) fn tessellate_planar(
     fk: FaceKey,
     chords: &HashMap<EdgeKey, Vec<u32>>,
     shared: &[Point3<f64>],
+    band: Band,
 ) -> Result<Patch, TessellateError> {
     let face = body
         .face(fk)
@@ -243,7 +243,8 @@ pub(crate) fn tessellate_planar(
     // The frame from the outer boundary alone (rings lie inside the
     // outer loop, so its extent governs the conditioning), then the
     // pure per-point projection of every loop.
-    let frame = chart_frame(&loops[0], shared);
+    let frame = chart_frame(&loops[0], shared, band)
+        .map_err(|error| TessellateError::OuterLoopEnclosesNoArea { face: fk, error })?;
     let project = |id: &u32| -> [f64; 2] { frame.project(shared[*id as usize]) };
     let polygons: Vec<Vec<[f64; 2]>> = loops
         .iter()
@@ -331,6 +332,10 @@ fn flip_boundary_slivers(triangles: &mut [[PatchVertex; 3]], shared: &[Point3<f6
     }
 }
 
+/// The K funnel name [`chart_frame`] decides a planar face's normal and
+/// in-plane axis under.
+const CHART_FRAME: &str = "tess_chart_frame";
+
 /// The boundary-derived chart of a planar face: anchor, in-plane axes,
 /// and the far point `u` was built from.
 struct ChartFrame {
@@ -386,10 +391,33 @@ impl ChartFrame {
 /// floor argument); certification is deliberately absent —
 /// tessellation does not re-validate (crate docs), and the in-plane
 /// axis is this lane's own extent-aligned composition, not the
-/// reference a `newell_plane` caller passes. A degenerate
-/// loop propagates non-finite components to the CDT, which refuses
-/// typed.
-fn chart_frame(outer: &[u32], positions: &[Point3<f64>]) -> ChartFrame {
+/// reference a `newell_plane` caller passes.
+///
+/// The triple is [`RigidMotion::gram_schmidt`]'s, under the run's
+/// `band` and [`CHART_FRAME`]: the normal is the kept axis and `u` the
+/// far point's residual perpendicular to it. The normal's length is
+/// decided on the Newell sum over the loop's extent — twice its area
+/// over its farthest reach, a width — because the band is a length
+/// and the sum is an area.
+///
+/// # Errors
+///
+/// [`OrthonormalizeError`] under [`OrthoAxis::U`] for a loop whose
+/// width the band does not decide positive (a sliver, a lamina whose
+/// walk returns along itself, collinear points: `Degenerate`, or
+/// `Escalated` in the band), or has no width at all (every point at
+/// the anchor, or an extent whose square underflows: the width is
+/// 0/0, `NonFiniteLength`); under [`OrthoAxis::V`] for one whose
+/// farthest point has no decided reach off the normal (a compact loop
+/// within the band of its anchor, which can still clear U).
+///
+/// [`OrthoAxis::U`]: geom_core::OrthoAxis::U
+/// [`OrthoAxis::V`]: geom_core::OrthoAxis::V
+fn chart_frame(
+    outer: &[u32],
+    positions: &[Point3<f64>],
+    band: Band,
+) -> Result<ChartFrame, OrthonormalizeError> {
     let at = |id: u32| positions[id as usize];
     // Anchor: the walk's first point, verbatim.
     let origin = at(outer[0]);
@@ -402,7 +430,6 @@ fn chart_frame(outer: &[u32], positions: &[Point3<f64>]) -> ChartFrame {
         let next = at(outer[(i + 1) % outer.len()]);
         normal_sum = normal_sum + (at(id) - origin).cross(next - origin);
     }
-    let normal = normal_sum.normalize();
     // u: toward the walk's farthest point from the anchor (strict >
     // keeps the FIRST maximum in walk order — deterministic on exact
     // ties), shed of its off-plane component.
@@ -418,13 +445,14 @@ fn chart_frame(outer: &[u32], positions: &[Point3<f64>]) -> ChartFrame {
             far_at = at(id);
         }
     }
-    let u_ref = far.reject_from(normal).normalize();
-    ChartFrame {
+    let width = normal_sum / far_d2.sqrt();
+    let motion = RigidMotion::gram_schmidt(origin, width, far, CHART_FRAME, band)?;
+    Ok(ChartFrame {
         origin,
-        u_ref,
-        v_ref: normal.cross(u_ref),
+        u_ref: motion.v().get(),
+        v_ref: motion.w().get(),
         far_at,
-    }
+    })
 }
 
 /// Triangulates a face already reduced to its chart: `loops[i][j]` is
@@ -842,6 +870,10 @@ mod tests {
     use super::{PatchVertex, triangulate_chart};
     use topo::FaceKey;
 
+    fn band() -> geom_core::Band {
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band")
+    }
+
     /// The square `[−3, 3]²` less two triangular notches meeting at the
     /// origin: one runs to the bottom edge, the other stands inside. The
     /// one outer loop passes the origin twice, as ids 2 and 5, and the
@@ -1126,7 +1158,7 @@ mod tests {
             "loop no longer discriminates the centroid anchor — pick new coordinates"
         );
 
-        let frame = super::chart_frame(&outer, &positions);
+        let frame = super::chart_frame(&outer, &positions, band()).expect("the frame");
         let (origin, u_ref, v_ref) = (frame.origin, frame.u_ref, frame.v_ref);
         assert_eq!(
             (origin.x.to_bits(), origin.y.to_bits(), origin.z.to_bits()),
@@ -1186,7 +1218,7 @@ mod tests {
                 .collect();
             #[allow(clippy::cast_possible_truncation)]
             let outer: Vec<u32> = (0..positions.len() as u32).collect();
-            let frame = super::chart_frame(&outer, &positions);
+            let frame = super::chart_frame(&outer, &positions, band()).expect("the frame");
 
             // The far point is (2, 1, 2ν) — the diagonal corner.
             let far = frame.far_at;
@@ -1238,7 +1270,7 @@ mod tests {
             .collect();
         #[allow(clippy::cast_possible_truncation)]
         let outer: Vec<u32> = (0..positions.len() as u32).collect();
-        let frame = super::chart_frame(&outer, &positions);
+        let frame = super::chart_frame(&outer, &positions, band()).expect("the frame");
         for (i, p) in positions.iter().enumerate() {
             let [_, v] = frame.project(*p);
             if Point3::same_bits(*p, frame.far_at) {
@@ -1295,7 +1327,7 @@ mod tests {
     fn frame_of(pts: &[Point3<f64>]) -> super::ChartFrame {
         #[allow(clippy::cast_possible_truncation)]
         let outer: Vec<u32> = (0..pts.len() as u32).collect();
-        super::chart_frame(&outer, pts)
+        super::chart_frame(&outer, pts, band()).expect("the frame")
     }
 
     /// A cheap deterministic LCG so the sweep is reproducible.
@@ -1325,6 +1357,13 @@ mod tests {
         let mut rng = Lcg(0x5eed_1421);
         let mut worst: f64 = 0.0;
         let mut worst_case = String::new();
+        // Where a refusal is predicted: the loop's width (twice its area
+        // over its reach) is at least 0.04·scale — its xy shadow alone
+        // has area ≥ ½·3·0.3²·sin 120°·scale², and its reach is at most
+        // ~4.9·scale under the tilt and the largest noise — so a loop
+        // refuses at the frame only where 0.04·scale ≤ K·ε.
+        let tol = geom_core::Tol::witness().get();
+        let narrow = |scale: f64| 0.04 * scale <= tol.k * tol.eps;
         for trial in 0..4000 {
             let n = 3 + (trial % 9);
             // Scale spans 1e-8 .. 1e8; noise law varies per trial.
@@ -1339,10 +1378,13 @@ mod tests {
                     Point3::new(x, y, 0.25 * x + x * nu + y * nu * rng.range(-1.0, 1.0))
                 })
                 .collect();
-            let f = frame_of(&pts);
-            if !f.u_ref.x.is_finite() || !f.v_ref.x.is_finite() {
-                continue; // degenerate loop: refused typed elsewhere
-            }
+            #[allow(clippy::cast_possible_truncation)]
+            let outer: Vec<u32> = (0..pts.len() as u32).collect();
+            let f = match super::chart_frame(&outer, &pts, band()) {
+                Ok(f) => f,
+                Err(_) if narrow(scale) => continue,
+                Err(e) => panic!("trial {trial}: scale {scale:e} refused at the frame: {e}"),
+            };
             let w = f.far_at - f.origin;
             let raw = w.dot(f.v_ref);
             // The scale of the dot product's own rounding.
@@ -1382,18 +1424,19 @@ mod tests {
         // `p - origin` subtraction as ±0.0.
         let pts = vec![
             Point3::new(0.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
             Point3::new(0.0, 2.0, 0.0 * nu),
             Point3::new(-0.0, 2.0, -0.0 * nu), // the same 3-D point, -0.0 x
             Point3::new(0.0, 1.0, 0.0),
         ];
         let f = frame_of(&pts);
-        let a = f.project(pts[1]);
-        let b = f.project(pts[2]);
+        let a = f.project(pts[2]);
+        let b = f.project(pts[3]);
         println!("PROBE2: far_at={:?} a={a:?} b={b:?}", f.far_at);
         println!(
             "PROBE2: Point3::same_bits(p1,p2) = {}, p1 == p2 (float) = {}",
-            Point3::same_bits(pts[1], pts[2]),
-            pts[1].x == pts[2].x && pts[1].y == pts[2].y && pts[1].z == pts[2].z
+            Point3::same_bits(pts[2], pts[3]),
+            pts[2].x == pts[3].x && pts[2].y == pts[3].y && pts[2].z == pts[3].z
         );
         // Documented, not asserted as a defect: record whether the two
         // representations of one point still project alike.
@@ -1401,72 +1444,6 @@ mod tests {
             println!("PROBE2: SPLIT — one 3-D point projected to two chart points");
         } else {
             println!("PROBE2: no split on this configuration");
-        }
-    }
-
-    /// PROBE 3 (premise failure: far point coincident with the anchor).
-    /// Every loop point equal to the anchor — `far` is the zero vector,
-    /// `far_at` is the anchor, and `u_ref` is NaN. The write must not
-    /// launder that into something spade accepts.
-    #[test]
-    fn r2_all_points_coincident_still_fails_loud() {
-        let p = Point3::new(1.0, 2.0, 3.0);
-        let pts = vec![p, p, p, p];
-        let f = frame_of(&pts);
-        let c = f.project(p);
-        println!(
-            "PROBE3: u_ref={:?} v_ref={:?} project={c:?}",
-            f.u_ref, f.v_ref
-        );
-        assert!(
-            !c[0].is_finite() || !c[1].is_finite() || (c[0] == 0.0 && c[1] == 0.0),
-            "PROBE3: degenerate frame produced a spade-legal finite nonzero {c:?}"
-        );
-    }
-
-    /// PROBE 4 (premise failure: degenerate normal). A collinear loop
-    /// has a zero Newell sum, so `normal` is NaN. Check the written
-    /// zero does not mask the NaN in the OTHER coordinate.
-    #[test]
-    fn r2_collinear_loop_normal_is_degenerate_and_still_refuses() {
-        let pts: Vec<Point3<f64>> = (0..4)
-            .map(|k| Point3::new(f64::from(k), 2.0 * f64::from(k), 3.0 * f64::from(k)))
-            .collect();
-        let f = frame_of(&pts);
-        let c = f.project(f.far_at);
-        println!(
-            "PROBE4: normal-derived u_ref={:?} project(far)={c:?}",
-            f.u_ref
-        );
-        assert!(
-            !c[0].is_finite(),
-            "PROBE4: collinear loop yielded a finite u {c:?} while v was written 0.0 — \
-             a degenerate chart would reach spade looking legal"
-        );
-    }
-
-    /// PROBE 5 (denormal / sub-floor COORDINATES, not just residues).
-    /// A loop whose own coordinates are subnormal: the far point's v is
-    /// written 0.0, but nothing writes anyone else's, so the chart is
-    /// still refused. Records what actually comes out.
-    #[test]
-    fn r2_denormal_coordinate_loop() {
-        let s = 1.0e-160_f64; // squares to ~1e-320, subnormal
-        let pts = vec![
-            Point3::new(0.0, 0.0, 0.0),
-            Point3::new(2.0 * s, 0.0, 0.0),
-            Point3::new(2.0 * s, s, 0.0),
-            Point3::new(0.0, s, 0.0),
-        ];
-        let f = frame_of(&pts);
-        for (i, p) in pts.iter().enumerate() {
-            let c = f.project(*p);
-            let bad = |x: f64| x != 0.0 && x.abs() < FLOOR;
-            println!(
-                "PROBE5: pt{i} -> {c:?}  subfloor_u={} subfloor_v={}",
-                bad(c[0]),
-                bad(c[1])
-            );
         }
     }
 
@@ -1568,7 +1545,7 @@ mod tests {
             let ring = mk(&[(-0.4, -0.4), (-0.4, 0.4), (0.4, 0.4), (0.4, -0.4)]);
             #[allow(clippy::cast_possible_truncation)]
             let ids: Vec<u32> = (0..outer.len() as u32).collect();
-            let f = super::chart_frame(&ids, &outer);
+            let f = super::chart_frame(&ids, &outer, band()).expect("the frame");
             let mut bad = Vec::new();
             for (tag, pts) in [("outer", &outer), ("ring", &ring)] {
                 for (i, p) in pts.iter().enumerate() {
@@ -1611,7 +1588,7 @@ mod tests {
         let ring = mk(&[(-0.4, -0.4), (-0.4, 0.4), (0.4, 0.4), (0.4, -0.4)]);
         #[allow(clippy::cast_possible_truncation)]
         let ids: Vec<u32> = (0..outer.len() as u32).collect();
-        let f = super::chart_frame(&ids, &outer);
+        let f = super::chart_frame(&ids, &outer, band()).expect("the frame");
         let mut cdt: ConstrainedDelaunayTriangulation<SP<f64>> =
             ConstrainedDelaunayTriangulation::new();
         let mut raw_ok = true;
@@ -1676,7 +1653,7 @@ mod tests {
             .collect();
         #[allow(clippy::cast_possible_truncation)]
         let outer: Vec<u32> = (0..positions.len() as u32).collect();
-        let f = super::chart_frame(&outer, &positions);
+        let f = super::chart_frame(&outer, &positions, band()).expect("the frame");
         let mut moved = 0;
         for (i, p) in positions.iter().enumerate() {
             if Point3::same_bits(*p, f.far_at) {
@@ -1706,83 +1683,95 @@ mod tests {
         //! failure directions, by execution.
         #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-        use crate::planar::{ChartFrame, chart_frame, triangulate_chart};
-        use geom_core::Point3;
-        use topo::FaceKey;
+        use super::band;
+        use crate::planar::{ChartFrame, chart_frame};
+        use geom_core::{OrthoAxis, OrthonormalizeError, Point3, UnitVec3Error};
 
         fn frame_of(pts: &[(f64, f64, f64)]) -> (ChartFrame, Vec<Point3<f64>>, Vec<u32>) {
             let positions: Vec<Point3<f64>> =
                 pts.iter().map(|&(x, y, z)| Point3::new(x, y, z)).collect();
             #[allow(clippy::cast_possible_truncation)]
             let outer: Vec<u32> = (0..positions.len() as u32).collect();
-            let frame = chart_frame(&outer, &positions);
+            let frame = chart_frame(&outer, &positions, band()).expect("the frame");
             (frame, positions, outer)
         }
 
-        /// Premise attack: all boundary points coincident. The far point
-        /// degenerates to the anchor, the frame goes non-finite, and the
-        /// write must NOT convert the fail-loud refusal into an accept:
-        /// v is written 0.0 for the anchor-far, but u stays NaN, so the
-        /// CDT refuses typed.
-        #[test]
-        fn r1_all_coincident_loop_still_refuses_typed() {
-            let (frame, positions, outer) =
-                frame_of(&[(1.0, 2.0, 3.0), (1.0, 2.0, 3.0), (1.0, 2.0, 3.0)]);
-            assert!(
-                Point3::same_bits(frame.far_at, positions[0]),
-                "far degenerates to anchor"
-            );
-            let polys: Vec<Vec<[f64; 2]>> =
-                vec![positions.iter().map(|p| frame.project(*p)).collect()];
-            // v written 0.0 (anchor == far_at), u must be non-finite.
-            for c in &polys[0] {
-                assert_eq!(c[1], 0.0, "anchor-far v written");
-                assert!(!c[0].is_finite(), "u must stay non-finite: {c:?}");
+        fn refusal(pts: &[(f64, f64, f64)]) -> OrthonormalizeError {
+            let positions: Vec<Point3<f64>> =
+                pts.iter().map(|&(x, y, z)| Point3::new(x, y, z)).collect();
+            #[allow(clippy::cast_possible_truncation)]
+            let outer: Vec<u32> = (0..positions.len() as u32).collect();
+            match chart_frame(&outer, &positions, band()) {
+                Err(e) => e,
+                Ok(f) => panic!("a degenerate loop minted a frame: u {:?}", f.u_ref),
             }
-            let r = triangulate_chart(FaceKey::default(), &[outer], &polys);
-            assert!(r.is_err(), "degenerate loop must refuse typed, got {r:?}");
         }
 
-        /// Premise attack: collinear loop (Newell normal is the zero
-        /// vector). Frame non-finite; refusal must survive the write.
+        /// Loops with no width refuse at the frame, naming the normal
+        /// (the kept axis) and the direction door's reason, before any
+        /// coordinate reaches the CDT. The near-collinear row is the one
+        /// an undecided `normalize` passes: its Newell sum is rounding
+        /// residue, not zero, and normalizes to a finite noise normal.
         #[test]
-        fn r1_collinear_loop_still_refuses_typed() {
-            let (frame, positions, outer) = frame_of(&[
-                (0.0, 0.0, 0.0),
-                (1.0, 0.0, 0.0),
-                (2.0, 0.0, 0.0),
-                (3.0, 0.0, 0.0),
-            ]);
-            let polys: Vec<Vec<[f64; 2]>> =
-                vec![positions.iter().map(|p| frame.project(*p)).collect()];
-            let far = polys[0][3];
-            assert_eq!(far[1], 0.0, "far v written even on a garbage frame");
-            assert!(!far[0].is_finite(), "far u must stay non-finite");
-            let r = triangulate_chart(FaceKey::default(), &[outer], &polys);
-            assert!(r.is_err(), "collinear loop must refuse typed, got {r:?}");
-        }
-
-        /// Premise attack: denormal-extent loop. Every d2 underflows to
-        /// 0.0, which never beats the anchor's own 0.0 under strict `>`,
-        /// so far stays the anchor and the frame goes non-finite — refuse,
-        /// not a wrong mesh. (Same selection behaviour as the merge base;
-        /// the write changes nothing here.)
-        #[test]
-        fn r1_denormal_extent_loop_refuses_typed() {
+        fn a_loop_with_no_width_refuses_at_its_frame() {
             let s = 1.0e-200; // s*s underflows to 0.0
-            let (frame, positions, outer) =
-                frame_of(&[(0.0, 0.0, 0.0), (s, 0.0, 0.0), (s, s, 0.0), (0.0, s, 0.0)]);
+            let d = (0.1, 0.7, 0.3);
+            let rows = [
+                (
+                    "near-collinear",
+                    (0..4)
+                        .map(|k| {
+                            let t = f64::from(k) * 1.37;
+                            (d.0 * t + 0.25, d.1 * t - 3.0, d.2 * t + 1.1)
+                        })
+                        .collect::<Vec<_>>(),
+                    UnitVec3Error::Degenerate,
+                ),
+                (
+                    "exactly collinear",
+                    vec![
+                        (0.0, 0.0, 0.0),
+                        (1.0, 0.0, 0.0),
+                        (2.0, 0.0, 0.0),
+                        (3.0, 0.0, 0.0),
+                    ],
+                    UnitVec3Error::Degenerate,
+                ),
+                (
+                    "all coincident",
+                    vec![(1.0, 2.0, 3.0); 3],
+                    UnitVec3Error::NonFiniteLength,
+                ),
+                (
+                    "denormal extent",
+                    vec![(0.0, 0.0, 0.0), (s, 0.0, 0.0), (s, s, 0.0), (0.0, s, 0.0)],
+                    UnitVec3Error::NonFiniteLength,
+                ),
+            ];
+            // The near-collinear row's premise: its Newell sum is rounding
+            // residue, not zero, so an undecided normalize would mint a
+            // finite frame from it.
+            let near = &rows[0].1;
+            let o = Point3::new(near[0].0, near[0].1, near[0].2);
+            let at = |p: (f64, f64, f64)| Point3::new(p.0, p.1, p.2) - o;
+            let sum = (0..near.len()).fold(geom_core::Vec3::zero(), |acc, i| {
+                acc + at(near[i]).cross(at(near[(i + 1) % near.len()]))
+            });
             assert!(
-                Point3::same_bits(frame.far_at, positions[0]),
-                "far collapses to anchor"
+                sum.norm() > 0.0,
+                "the near-collinear Newell sum is not zero: {sum:?}"
             );
-            let polys: Vec<Vec<[f64; 2]>> =
-                vec![positions.iter().map(|p| frame.project(*p)).collect()];
-            let r = triangulate_chart(FaceKey::default(), &[outer], &polys);
-            assert!(
-                r.is_err(),
-                "denormal-extent loop must refuse typed, got {r:?}"
-            );
+            for (name, pts, want) in rows {
+                let got = refusal(&pts);
+                assert_eq!(
+                    got,
+                    OrthonormalizeError {
+                        axis: OrthoAxis::U,
+                        error: want
+                    },
+                    "{name}"
+                );
+            }
         }
 
         /// Derivation attack: an exact far-distance TIE. Only the FIRST

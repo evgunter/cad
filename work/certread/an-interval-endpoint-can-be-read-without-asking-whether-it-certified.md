@@ -55,3 +55,14 @@ narrow with it.
 What would close it: forgetting the refusal at a new read site is a
 compile error or an explicitly named escape, and
 `certified_endpoint_census` no longer pins counts of ordinary reads.
+
+**2026-12-11, the census redesign (PR 8965, Q7a).** Ev approved the
+direction: types, with the census deleted, and no `[ev]` PR needed unless
+the design turns out unclear. The three census designers' sketch: a
+certification bracket is its own type, returned by `from_certified` and
+the `Certification` doors, with no `Bounds` impl; its ends are read as
+`certified() -> Option<…>` or through a named unchecked read under a
+clippy `#[expect(reason)]`. The evaluation `Interval` keeps the
+decoration-blind `Bounds`. They judged renaming `Interval::lo`/`hi` alone
+weaker, since a generic `T: Bounds` read at `Interval` would still pass
+unseen.
