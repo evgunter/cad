@@ -1306,3 +1306,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9299 head 232429d94ac (main merged in); fix pass still running; slow-set red on a5b5a3c = inherited prose census (already annotated).
 - d9_mesh_goldens tilted reds: not in nightly at default eps on df8b29aa7bb; reviewer of 9312 asked to run them (claim 11).
 - Use origin/main, never FETCH_HEAD, in cad-full.
+
+## 2026-12-14 23:52Z
+- Fork 12: v8 NOT going to Ev. A and B answered 40 differently on the lens cut's point (A: a line, principle "chord point"; B: For Ev paragraph honest + row). Lane found a REGRESSION: rim end 1.5x allowance inside a division point -> Triangulation on 8v1 at delta 1e9, 1 (main meshes). Addendum 41 sent to both (problem @ 78078286af). Record @ 3ecd5ef69c. Lane directed (priority now): characterise, then two laid-once readings as data, then panic text + pole map source.
+- Re-counts unchanged: 63 of 1,993 rim-calls (10 of 368 distinct, lower bound), 21 laid once, 103 end_served.
+- Drafts for the [ev] PR: ev12/pr/log-entry.md, ev12/pr/body.md (need updating for whatever addendum 41 yields; add the clearance pointer to "Other ratified text edited"; A's figure: two-hundredth).
+- Lanes: send at priority NOW to a running lane ("next" arrives only at turn end).
