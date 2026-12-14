@@ -2035,3 +2035,16 @@ Class findings:
   order.
 - **A preview that re-spells a door's refusal drifts from it.** Ask
   the door's own classification.
+
+## 2026-12-14 — the revalue pins red on main, filed on GREEN
+
+The two `revalue_corpus` apart-to-parting pins seen red in 9164's
+narrow delta are main's, not 9164's. Hosted probes found both red with
+the same values on main at 240d446397 (run 49203635278) and on
+`ux/draw-on-datum` (run 49203632774). No open row held them.
+
+They are filed on GREEN's slate as
+`main-red-two-revalue-apart-to-parting-pins-moved-on-240d446397`
+(P1, E), via tracker PR 9232. Both rows are in the slow set, so no
+per-PR gate draws them. That is how they went red without a holding
+row.
