@@ -222,35 +222,52 @@ What the Spec expected and what was measured, where they differ:
   slow sets were not run whole (orchestrator's ruling): the suite
   file's slow rows were.
 
-## 2026-12-06: the two asks, built before the walk
+## The asks as built (PR 8408, after its review's fix pass)
 
-What landed on `embed/near-run` against `briefs/brief-part-distance.md`
-(the lever this section described before the re-aim is gone; main's
-gate, tier 3's kept far run, is unchanged on this head):
+`docs/DESIGN.md` `[topology.tiers]` asks three distances beside what two
+faces share. This unit builds the first and the third; **the second ("the
+rest of an edge that meets what they share") is not built here**: it is
+`the-rest-of-an-edge-that-meets-what-two-faces-share-is-asked-past-where-it-first-leaves-the-band`
+(P1), which `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question`
+waits on. Main's gate, tier 3's kept far run, is unchanged on this head.
 
 - **The parts** (`injective::near_run::Keyed::parts_beside`): what two
   faces share is every edge and vertex on both; a part is an edge with
-  no vertex among them, or a vertex off them.
-- **The part reading** (`clearance::part_distance::distance_to_face`):
-  first `geom_brep::NearRun` from the part to every edge and vertex of
-  the other face's boundary (points on the face, so its high end is a
-  distance to the face), stepped up to `RUN_CUTS / 4` until it decides;
-  then best-first over pairs of a piece of the part and a cell of the
-  other face's window, each cell its region decides `Outside` dropped,
-  `Undecided` kept, `Inside` adding to the high end a point certainly on
-  the face (a chart point near the foot, never an undecided cell's
-  station). The low end of a pair is the greatest of the enclosures'
-  box separation, the parent's low and, where the face's carrier has a
-  closed form (plane, sphere, cylinder, torus, spindle sheet), the
-  piece's distance to the whole carrier. Past the band it clears;
-  inside it it refuses `Sliver { near: Some(NearPart) }`; at
-  `RUN_CUTS` or at the rounding's floor it refuses
-  `Budget { RunCuts }`.
+  no vertex among them, or a vertex off them. A part with no point to
+  read it at refuses (`PoisonEnclosure`).
+- **The part reading** (`clearance::part_distance::distance_to_face`),
+  in order:
+  1. the part past the band from the other face's whole carrier (its
+     carrier floor) clears;
+  2. `geom_brep::NearRun` from the part to every edge and vertex of the
+     other face's boundary, stepped up to `RUN_CUTS / 4` cuts; a high end
+     in the band refuses by name;
+  3. placement (`by_placement`) where the trim's low end is past the
+     band and the carrier has a closed form and a reach (a plane's is
+     unbounded): one station per run of pieces within
+     `L = min(trim low, reach / 4)` of the carrier, placed by the face's
+     point door;
+  4. else the cells: best-first over pairs of a piece of the part and a
+     cell of the other face's window, `Outside` dropped, `Undecided` kept
+     (a plane face's undecided cell read as its part of the cell,
+     `clearance::part_gap`), `Inside` adding a point certainly on the face
+     to the high end. A pair's low end is the greatest of the box
+     separation, its parent's, and the piece's floor: the carrier's signed
+     forms (plane, sphere, cylinder, ring torus, a cone's two lines), its
+     range at a level, its support along a plane's normal, an arc read in
+     `(ρ, h)` off a cone or a torus, and the mean value along it.
+  Past the band it clears; inside it it refuses `Sliver { near: Some }`;
+  at `RUN_CUTS` it refuses `Budget { RunCuts }`.
 - **Wholeness** (`a_point_clear_of`), for a face with no part: its
-  vertices, edge middles and the centre stations of the cells of a
-  three-halving grid on its own window decided `Inside`, farthest from
-  what the two share first, each read as a part until one clears; none
-  clear refuses `Budget { RunCuts }`.
+  vertices and edge middles, then stations of its own window's cells,
+  climbing toward its farthest point (cells in order of their nearest
+  on-face station's found distance), halved across the side longer in
+  model space while wider than the band, a cell dropped once its
+  station's distance from above plus its width is not past the band. A
+  station the face's point door places `In` that clears is the witness;
+  none found refuses `Budget { WitnessCells }` at `WITNESS_CELLS`.
 - **Where**: `Engine::run` asks both of each pair of distinct faces that
   share a cell, under the injectivity question, before the pair's first
-  task.
+  task. Any refusal an ask gives is held and the pair walked; a crossing
+  the walk proves outranks it (ruling B), and nothing the walk certifies
+  lifts it.
