@@ -2,7 +2,8 @@
 id: a-contact-between-pieces-of-unequal-length-refuses-its-ends
 kind: issue
 title: a line contact whose two pieces end at different heights refuses ContactUnbuilt::Ends
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-12-14
 priority: P1
 cost: H
@@ -15,3 +16,11 @@ Filed from the review of PR 8994 (`a-blend-names-a-line-contact-as-its-site`). P
 **What it would take.** The band ends where the shorter piece's cap meets the longer piece's wall. On the longer side, the cut-off runs across the wall's face rather than along a cap. The carve's step 4 (`open/contact.rs`, the end arcs in the caps) needs a second form, an arc on one cap and a trim across the other piece's wall. Then predicate 6's square-cap test has one cap, not two.
 
 This is the commonest arrangement of touching stock (a short rod on a long plate), so P1.
+
+## Closed (2026-12-14)
+
+A line contact whose pieces end at different heights builds. At an end where one piece stops and the other runs on, `contact_ends` (`crates/sweep/src/blend/contact.rs`) takes the record pairing the stopping side's boundary cell with the running side's own face, and names the stopping piece's cap for both of the end's caps. Predicate 6 (`contact_caps_square`, `crates/sweep/src/blend/battery.rs`) reads that one cap, levered over the running wall too. The carve (`crates/sweep/src/blend/open/contact.rs`) cuts a trim across the running wall, a line on a plane and an arc on a cylinder. Where the side stops at its other end, the strip below the trim is fused into the cap. Where it runs on past both ends, the band's outline is drawn in the cap and the wall keeps the rest as a ring.
+
+Rows: `crates/sweep/tests/a_line_contact_between_pieces_of_unequal_length_builds.rs`. They cover a shorter tube at either end, an offset tube, a short tube in the middle, a rod on a longer plate and a plate shorter than its rod, a rod in a deep bore, and a tube 16ε and 1024ε short. Each row checks the closed-form volume in both union orders, and each is red on main (`ContactUnbuilt::Ends`) and green at ε 1e-9, 1e-6 and 1e-12.
+
+Residue: a side running on along a seam of its piece still refuses `Ends`, and a trim foot beyond a wall seam refuses `Foot`. Both are in `a-line-contact-side-running-on-along-a-seam-refuses-its-ends`.

@@ -907,7 +907,14 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut contact_faces: Vec<(FaceKey, &ContactLink<T>)> = Vec::new();
     for (plan, carve) in contact_plans.iter().zip(&mut contact_carves) {
         let records = topo::FinishedBody::records(operand);
-        carve.carve_bands(&mut body, (source, records), &sources, &mut rec, tol)?;
+        carve.carve_bands(
+            &mut body,
+            (source, records),
+            (plan, &mut described),
+            &sources,
+            &mut rec,
+            tol,
+        )?;
         contact_faces.extend(super::open::contact::band_links(plan, carve));
     }
     blend_rows.sort_by_key(|(o, _, _)| o.edge());
@@ -4355,7 +4362,9 @@ pub(super) enum ContactCarrier<T: Real> {
     /// A straight edge where two surfaces meet TRANSVERSALLY: every
     /// edge a chamfer mints, since a strip meets its supports and its
     /// corner patches at a definite angle, and two planes crossing at
-    /// an angle intersect exactly in the line between the endpoints.
+    /// an angle intersect exactly in the line between the endpoints;
+    /// and a line contact's trim across a plane wall that runs on past
+    /// the band's end, where the stopping piece's cap crosses it.
     Chord,
     /// A corner arc about the corner ball's centre (sweep < π).
     CornerArc { center: Point3<T>, radius: T },
@@ -4364,7 +4373,9 @@ pub(super) enum ContactCarrier<T: Real> {
     /// plan placed about the spine's crossing, run forward from one
     /// foot to the other (sweep < π) — where the band meets the cap
     /// TRANSVERSALLY, so it is described as the plain intersection
-    /// locus, never a tangent one.
+    /// locus, never a tangent one. A line contact's trim across a
+    /// cylinder wall that runs on past the band's end is the same
+    /// plane's section of that wall, the short way between its feet.
     Transverse(Curve3<T>),
     /// An exact stored arc (the rim trim circles — π-safe).
     Exact(Curve3<T>, T, T),
@@ -6425,7 +6436,7 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 /// The mint's [`OrthonormalizeError`]: under
 /// [`geom_core::OrthoAxis::V`] a first foot at the centre, under
 /// [`geom_core::OrthoAxis::U`], with no stored axis, feet in line with it.
-fn contact_arc_frame<T: Decide>(
+pub(super) fn contact_arc_frame<T: Decide>(
     center: Point3<T>,
     radius: Size<T>,
     (p0, p1): (Point3<T>, Point3<T>),

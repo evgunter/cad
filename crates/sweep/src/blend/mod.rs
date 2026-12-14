@@ -1033,10 +1033,15 @@ pub enum ContactUnbuilt {
     /// side. (A skew pair touches at a point, and refuses as
     /// [`ContactUnbuilt::Ends`].)
     Line,
-    /// The body does not record the touch's two ends, one touch of the
-    /// two sides' boundary cells at each.
+    /// The body does not record the touch's two ends: at each, a touch
+    /// of the two sides' boundary cells where both pieces stop, or of the
+    /// stopping side's boundary cell with the other side's face where
+    /// that piece runs on past the end. Or a side that runs on past an
+    /// end is an edge (a seam of its surface on the line), across which
+    /// the trim over its wall is not built.
     Ends,
-    /// An end does not run into one plane face per side, a cap is
+    /// An end does not run into one plane face per side that stops
+    /// there, a cap is
     /// decided oblique to the line, or the two caps are decided not one
     /// plane over their extent (`fillet3_contact_caps_one_plane`). Caps
     /// that pass are one plane whichever stored planes they wear.
@@ -1072,7 +1077,10 @@ impl ContactUnbuilt {
                 "does not touch along a straight line between two cylinders, \
                  a cylinder and a plane, or a straight edge"
             }
-            Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
+            Self::Ends => {
+                "has no two recorded ends where its line leaves the two pieces' faces, \
+                 or runs on past an end along a seam of one piece"
+            }
             Self::Caps => {
                 "does not end in one plane face on each side, the two caps one plane square to \
                  the line through the touch across their whole extent"

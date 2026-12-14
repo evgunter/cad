@@ -188,6 +188,12 @@ impl<T: Real> LinkSite for ContactSite<T> {
 
 /// **One end of a contact link**: the record of the touch where the line
 /// ends, its point, and the cap each side runs into there.
+///
+/// Both pieces may stop at an end, or only one: a shorter piece, or one
+/// offset along the line, stops where the other runs on. A side that
+/// runs on holds its own cell in [`Self::cells`], and the band ends in
+/// the one cap of the side that stops, which both entries of
+/// [`Self::caps`] name.
 #[derive(Clone, Copy, Debug)]
 pub struct ContactEnd<T: Real> {
     /// The record holding the touch at this end.
@@ -195,11 +201,22 @@ pub struct ContactEnd<T: Real> {
     /// Where the touch line ends.
     pub point: geom_core::Point3<T>,
     /// The record's two cells in the contact's cell order: the boundary
-    /// cell of each side the touch ends on.
+    /// cell of each side the touch ends on, or, for a side that runs on
+    /// past the end, that side's own cell (the contact's cell there).
     pub cells: [topo::Cell; 2],
     /// The plane face each side runs into here, in the contact's cell
-    /// order: one plane, the band's cap, on one or two stored planes.
+    /// order: one plane, the band's cap, on one or two stored planes. A
+    /// side that runs on runs into the cap of the side that stops, so
+    /// at such an end both entries are that one face.
     pub caps: [FaceKey; 2],
+}
+
+impl<T: Real> ContactSite<T> {
+    /// Whether side `k` (the contact's cell order) runs on past end `j`:
+    /// its cell there is its own, the other piece stopping alone.
+    pub(crate) fn runs_on(&self, j: usize, k: usize) -> bool {
+        self.ends[j].cells[k] == self.contact.cells()[k]
+    }
 }
 
 /// A contact's link: a [`Link`] whose site is a contact's crescent.
