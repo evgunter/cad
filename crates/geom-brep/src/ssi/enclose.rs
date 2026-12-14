@@ -1314,6 +1314,36 @@ impl UvWindow {
 /// surface's net refined in certification arithmetic, whose finer cells
 /// read tighter hulls. Evaluation ([`NurbsBoxes::rect_box`]'s midpoint)
 /// and the boundary rows always read the surface itself.
+/// **The wall's box over a window, read in two steps**
+/// ([`NurbsBoxes::rect_read`]): the first-order box, and that box met
+/// with the restricted net's hull ([`NurbsBoxes::rect_box`]). The net
+/// costs a few times the first-order box, so a reader that decides on
+/// the first reads the net only where that does not decide.
+pub(crate) struct RectRead<'r, 'a, T: CertifiedBounds> {
+    boxes: &'r NurbsBoxes<'a, T>,
+    w: UvWindow,
+    first: Box3,
+}
+
+impl<T: CertifiedBounds> RectRead<'_, '_, T> {
+    /// The first-order box ([`NurbsBoxes::first_order_box`]).
+    pub(crate) fn first(&self) -> Box3 {
+        self.first
+    }
+
+    /// The first-order box met with the restricted net's hull where that
+    /// is certified ([`NurbsBoxes::rect_box`]). A point window's
+    /// first-order box is its point's enclosure, which a net restricted
+    /// to the point only repeats.
+    pub(crate) fn met(&self) -> Box3 {
+        let w = self.w;
+        if w.u.start() == w.u.end() && w.v.start() == w.v.end() {
+            return self.first;
+        }
+        self.first.meet_sound(self.boxes.net_hull(w))
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     surface: &'a NurbsSurface<T>,
@@ -1323,7 +1353,7 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     /// cell alone, which every rectangle touching the cell reads whole.
     nets: CellNets,
     /// The surface's knot values lifted to certification arithmetic,
-    /// for [`Self::rect_box`]'s midpoint, on the first read.
+    /// for [`Self::first_order_box`]'s midpoint, on the first read.
     knots: OnceCell<(Knots<Interval>, Knots<Interval>)>,
     /// The same knot values as `f64`s where every one is a point, for
     /// the midpoint's double-word reading ([`super::compensated`]).
@@ -1724,47 +1754,38 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// first-order box, and a box that already decides gains nothing
     /// from being narrower.
     pub(crate) fn rect_box_unless(&self, w: UvWindow, decides: impl Fn(Box3) -> bool) -> Box3 {
-        let first = self.first_order_box(w);
-        if decides(first) {
-            return first;
+        let read = self.rect_read(w);
+        if decides(read.first()) {
+            return read.first();
         }
-        self.narrowed(w, first)
+        read.met()
     }
 
-    /// `first`, a box of the wall over `w`, met with the restricted net's
-    /// hull there ([`NurbsBoxes::net_hull`]) where that is certified. A
-    /// point window's first-order box is its point's enclosure, which a
-    /// net restricted to the point only repeats.
-    pub(crate) fn narrowed(&self, w: UvWindow, first: Box3) -> Box3 {
-        if w.u.start() == w.u.end() && w.v.start() == w.v.end() {
-            return first;
-        }
-        match self.net_hull(w) {
-            Some(hull) => first.meet_sound(hull),
-            None => first,
+    /// The wall's box over `w` read in two steps ([`RectRead`]).
+    pub(crate) fn rect_read(&self, w: UvWindow) -> RectRead<'_, 'a, T> {
+        RectRead {
+            boxes: self,
+            w,
+            first: self.first_order_box(w),
         }
     }
 
     /// The hull of the surface's control net restricted to the
-    /// rectangle, clamped to the knot domains
-    /// ([`NurbsSurface::rect_net`], over the surface lifted to
-    /// certification arithmetic): the convex hull property of the
-    /// restricted piece. `None` where the restriction refuses.
-    fn net_hull(&self, w: UvWindow) -> Option<Box3> {
+    /// rectangle, clamped to the knot domains: the lifted surface's
+    /// [`NurbsSurface::rect_enclosure`], refused where the restriction
+    /// refuses.
+    fn net_hull(&self, w: UvWindow) -> Box3 {
         let w = self.clamped(w);
         let lifted = self
             .lifted
             .get_or_init(|| self.surface.map_scalar(Interval::from_certified));
         let span = |r: ParamRange| (r.start(), r.end());
-        lifted
-            .rect_net(span(w.u), span(w.v))?
-            .into_iter()
-            .map(|p| Box3 {
-                x: p.x,
-                y: p.y,
-                z: p.z,
-            })
-            .reduce(Box3::hull)
+        let p = lifted.rect_enclosure(span(w.u), span(w.v));
+        Box3 {
+            x: p.x,
+            y: p.y,
+            z: p.z,
+        }
     }
 
     /// A **first-order** certified box for `S` over an arbitrary
@@ -1775,7 +1796,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// Sound by the mean value theorem componentwise, and — unlike a
     /// span cell's control hull — it **keeps shrinking below the span
     /// cell**.
-    pub(crate) fn first_order_box(&self, w: UvWindow) -> Box3 {
+    fn first_order_box(&self, w: UvWindow) -> Box3 {
         let w = self.clamped(w);
         let (u0, u1, v0, v1) = (w.u.start(), w.u.end(), w.v.start(), w.v.end());
         let um = geom::mid_param(u0, u1);
@@ -3553,6 +3574,178 @@ pub(super) mod tests {
                 hi - lo
             );
         }
+    }
+
+    /// **The met box holds the wall over its window and lies inside the
+    /// first-order box.** Random nets (degree 1 to 3 per axis, 1 to 3
+    /// spans, a crease on every fourth, weights 0.5 to 2, every third far
+    /// from the origin) and random windows: interior, touching the
+    /// domain's edge, an iso line, and across a knot. At a grid of points
+    /// in each window the lifted surface's point enclosure meets the met
+    /// box on every axis (the box holds the exact point, the enclosure
+    /// does too), and the met box is certified and inside the first-order
+    /// box wherever that is certified. Red against a net hull that misses
+    /// part of its window (restricted to the wrong rectangle, or not
+    /// rounded outward), and against a meet that refuses an axis the
+    /// first-order box certifies.
+    #[test]
+    fn the_met_box_holds_the_wall_inside_its_first_order_box() {
+        use test_utils::fuzz;
+        let mut rng = fuzz::start("enclose::met_box_holds_the_wall");
+        let knots = |rng: &mut fuzz::Rng, p: usize, spans: usize, crease: bool| {
+            let mut k = vec![0.0; p + 1];
+            let mut inner: Vec<f64> = (1..spans).map(|_| rng.range(0.05, 0.95)).collect();
+            inner.sort_by(f64::total_cmp);
+            if crease && let Some(&c) = inner.first() {
+                inner.extend(vec![c; p - 1]);
+                inner.sort_by(f64::total_cmp);
+            }
+            k.extend(inner);
+            k.extend(vec![1.0; p + 1]);
+            geom_core::spline::KnotVector::clamped(k, p).expect("clamped")
+        };
+        for case in 0..fuzz::scaled(16) {
+            let (pu, pv) = (1 + rng.below(3), 1 + rng.below(3));
+            let (su, sv) = (1 + rng.below(3), 1 + rng.below(3));
+            let crease = case % 4 == 1;
+            let (ku, kv) = (
+                knots(&mut rng, pu, su, crease),
+                knots(&mut rng, pv, sv, false),
+            );
+            let (nu, nv) = (ku.knots().len() - pu - 1, kv.knots().len() - pv - 1);
+            let far = if case % 3 == 0 { 100.0 } else { 0.0 };
+            let (control, weights): (Vec<_>, Vec<_>) = (0..nu * nv)
+                .map(|_| {
+                    (
+                        Point3::new(
+                            far + rng.range(-1.0, 1.0),
+                            far + rng.range(-1.0, 1.0),
+                            far + rng.range(-1.0, 1.0),
+                        ),
+                        rng.range(0.5, 2.0),
+                    )
+                })
+                .unzip();
+            let net = NurbsSurface::new(ku, kv, control, weights).expect("a valid net");
+            let lifted = net.map_scalar(Interval::from_certified);
+            let boxes = NurbsBoxes::new(&net);
+            for shape in 0..8 {
+                let side = |rng: &mut fuzz::Rng| {
+                    let width = 10f64.powf(rng.range(-6.0, 0.0));
+                    let lo = rng.range(0.0, 1.0 - width);
+                    (lo, lo + width)
+                };
+                let ((mut u0, mut u1), (v0, mut v1)) = (side(&mut rng), side(&mut rng));
+                match shape % 4 {
+                    1 => (u0, u1) = (0.0, u1 - u0),
+                    2 => v1 = v0,
+                    3 => (u0, u1) = (0.04, 0.96),
+                    _ => {}
+                }
+                let read = boxes.rect_read(win((u0, u1, v0, v1)));
+                let (first, met) = (read.first(), read.met());
+                let n = 4;
+                for i in 0..=n {
+                    for j in 0..=n {
+                        let u = u0 + (u1 - u0) * f64::from(i) / f64::from(n);
+                        let v = v0 + (v1 - v0) * f64::from(j) / f64::from(n);
+                        let at = lifted.point_eval(u.min(u1), v.min(v1));
+                        for (axis, m, e) in
+                            [("x", met.x, at.x), ("y", met.y, at.y), ("z", met.z, at.z)]
+                        {
+                            assert!(
+                                !e.is_certified() || (m.lo() <= e.hi() && e.lo() <= m.hi()),
+                                "case {case}, window {shape}: S({u}, {v}) {axis} = {e:?} outside \
+                                 {m:?}; {}",
+                                fuzz::replay()
+                            );
+                        }
+                    }
+                }
+                for (axis, f, m) in [
+                    ("x", first.x, met.x),
+                    ("y", first.y, met.y),
+                    ("z", first.z, met.z),
+                ] {
+                    assert!(
+                        !f.is_certified()
+                            || (m.is_certified() && f.lo() <= m.lo() && m.hi() <= f.hi()),
+                        "case {case}, window {shape}, axis {axis}: met {m:?} not inside first {f:?}; {}",
+                        fuzz::replay()
+                    );
+                }
+            }
+        }
+    }
+
+    /// **`rect_box_unless` reads the first-order box where it decides, and
+    /// the met box where it does not.** On the dome beside its apex the
+    /// first-order box's `y` side is wider than the met box's: a reader
+    /// that takes any box gets the first-order one, a reader that takes
+    /// none gets the met one, which is `rect_box`.
+    #[test]
+    fn rect_box_unless_reads_the_net_only_where_the_first_box_does_not_decide() {
+        let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+            .expect("clamped quadratic");
+        let control = (0..9u8)
+            .map(|n| {
+                let y = if n == 4 { -1.0 } else { 0.0 };
+                Point3::new(f64::from(n / 3) / 2.0, y, f64::from(n % 3) / 2.0)
+            })
+            .collect();
+        let dome = NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).expect("the dome");
+        let boxes = NurbsBoxes::new(&dome);
+        let w = win((0.49, 0.51, 0.49, 0.51));
+        let read = boxes.rect_read(w);
+        assert!(read.met().y.width() < read.first().y.width());
+        let same = |a: Box3, b: Box3| {
+            [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
+                .iter()
+                .all(|(p, q)| p.lo() == q.lo() && p.hi() == q.hi())
+        };
+        assert!(same(boxes.rect_box_unless(w, |_| true), read.first()));
+        assert!(same(boxes.rect_box_unless(w, |_| false), read.met()));
+        assert!(same(boxes.rect_box(w), read.met()));
+    }
+
+    /// **`meet_sound` meets where both sides are certified and keeps the
+    /// certified side where one is not.** Per axis: two certified sides
+    /// meet; a refused side gives the other; two refused sides stay
+    /// refused.
+    #[test]
+    fn meet_sound_keeps_the_certified_side() {
+        let (a, b) = (
+            Interval::from_bounds(0.0, 2.0),
+            Interval::from_bounds(1.0, 3.0),
+        );
+        let refused = Interval::refused();
+        let got = Box3 {
+            x: a,
+            y: refused,
+            z: refused,
+        }
+        .meet_sound(Box3 {
+            x: b,
+            y: b,
+            z: refused,
+        });
+        assert_eq!((got.x.lo(), got.x.hi()), (1.0, 2.0), "both certified meet");
+        assert_eq!(
+            (got.y.lo(), got.y.hi()),
+            (1.0, 3.0),
+            "the certified side is kept"
+        );
+        assert!(!got.z.is_certified(), "two refused sides stay refused");
+        let kept = Box3 { x: a, y: a, z: a }.meet_sound(Box3 {
+            x: refused,
+            y: refused,
+            z: refused,
+        });
+        assert_eq!(
+            (kept.x.lo(), kept.x.hi()),
+            (0.0, 2.0),
+            "a refused other is ignored"
+        );
     }
 
     /// **The derivative box over a window is never wider than the whole

@@ -4934,14 +4934,15 @@ fn rounds_at_the_wall(
 /// the dome's level loop takes about 19 230 marched samples, inside the
 /// branch's 20 000 steps, and limb 2 reads it in band at about 8.6e-15 m.
 /// One refinement round fits the budget, to about 19 560 samples, and its
-/// refused residual does not fall (8.611e-15 to 8.607e-15 m), so the wall refuses before the next
-/// round, naming the two refused rounds and the arithmetic's floor. At
-/// 8.5e-15 the loop certifies, so 8.2e-15 is where this row's subject
-/// is. A branch never grows past the wall, and the refusal is the
-/// resource limit, not a verdict on the carrier. (The plane's ℝ⁴ trace
-/// marched about 19 350 samples too, but its first round would have
-/// overrun the steps, so it refused on one round, the residual's trend
-/// unread, with the march's levers.)
+/// refused residual does not fall (8.611e-15 to 8.607e-15 m), so the
+/// wall refuses before the next round, naming the two refused rounds and
+/// the arithmetic's floor. At 8.5e-15 the loop certifies, so 8.2e-15 is
+/// where this row's subject is. A branch never grows past the wall, and
+/// the refusal is the resource limit, not a verdict on the carrier. (The
+/// plane's ℝ⁴ trace, read at 8e-15 when the wall's boxes were
+/// first-order alone, marched about 19 350 samples, but its first round
+/// would have overrun the steps, so it refused on one round, the
+/// residual's trend unread, with the march's levers.)
 #[test]
 fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let d = 1.0;

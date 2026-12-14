@@ -604,7 +604,10 @@ fn a_touch_with_a_large_sphere_at_a_side_is_no_exclusion() {
     let ball = sphere(pt(0.5, 0.0, above), 100.0);
     let swept = super::swept(&half_dome, &ball, band());
     assert!(
-        matches!(swept, super::Sweep::Declined(super::Declined::Floor(_, Some(_)))),
+        matches!(
+            swept,
+            super::Sweep::Declined(super::Declined::Floor(_, Some(_)))
+        ),
         "the sweep declines at a floor cell in band at the top: {swept:?}"
     );
     let got = read(&half_dome, &ball);
@@ -709,6 +712,31 @@ fn a_top_in_band_of_a_sphere_is_not_decided() {
     assert!(
         escalated(&got),
         "a top {lift:e} under the sphere reads {got:?}"
+    );
+}
+
+/// **A top just past the band of a sphere is loop free.** The dome under
+/// the unit sphere whose lowest point stands `1.05` of the band's
+/// escalation above the top: the sweep excludes the cells about the top
+/// on the wall's box met with its restricted net, and reads the pose
+/// loop free with no critical point; the section is the certified empty.
+/// Red against the cells read on the first-order box alone, which does
+/// not exclude them before the floor (the sweep declines and the whole
+/// reading spends its cell budget).
+#[test]
+fn a_top_just_past_the_band_of_a_sphere_is_loop_free() {
+    let b = band();
+    let gap = 1.05 * b.escalate();
+    let ball = sphere(pt(0.5, 0.5, 1.0 + gap), 1.0);
+    let swept = super::swept(&dome(), &ball, b);
+    assert!(
+        matches!(&swept, super::Sweep::LoopFree(c) if c.is_empty()),
+        "a top {gap:e} under the sphere sweeps {swept:?}"
+    );
+    let got = read(&dome(), &ball);
+    assert!(
+        certified_empty(&got),
+        "a top {gap:e} under the sphere reads {got:?}"
     );
 }
 

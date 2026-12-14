@@ -808,8 +808,8 @@ fn a_cell_meeting_a_decided_region_is_not_claimed() {
 /// `5(x − 0.3)(x − 0.5)(y − ½) + h(x − 0.5)/(0.3 − 0.5)` against `z = 0`,
 /// `h` half the band's escalation width: a saddle at `(0.3, ½)` of height
 /// `h`, within the band but not decided zero, and a node at `(0.5, ½)`,
-/// decided. The sweep declines at the saddle (`Floor`, within a
-/// thousandth of it), not `LoopFree` with the node alone.
+/// decided. The sweep declines at the saddle in band (`InBand`, within
+/// a thousandth of it), not `LoopFree` with the node alone.
 #[test]
 fn a_point_in_band_beside_a_decided_node_declines() {
     let h = 0.5 * band().escalate();
@@ -825,7 +825,7 @@ fn a_point_in_band_beside_a_decided_node_declines() {
         ),
     );
     assert!(
-        matches!(got, Sweep::Declined(Declined::Floor((u, v), _))
+        matches!(got, Sweep::Declined(Declined::InBand((u, v), _))
             if (u - 0.3).abs() < 1e-3 && (v - 0.5).abs() < 1e-3),
         "the saddle off zero declines: {got:?}"
     );

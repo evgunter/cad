@@ -1401,7 +1401,8 @@ pub(crate) fn account_pair(
 
 /// The pair lane's exclusion rule, over the one shared [`sweep`]: a cell
 /// is solution-free when a component of `S₁ − S₂`, enclosed by the two
-/// charts' first-order boxes over it, excludes zero.
+/// charts' boxes over it ([`PairBoxes::residual_unless`]), excludes
+/// zero.
 fn sweep_pair(
     pair: &PairBoxes<'_, f64>,
     floor: SweepFloor<PairCell>,

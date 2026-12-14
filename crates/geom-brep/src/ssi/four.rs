@@ -9,8 +9,8 @@
 //! treated one of four ways ([`face_walk`]):
 //!
 //! - dropped where a component of `F`, enclosed over the piece by the
-//!   two charts' first-order boxes ([`NurbsBoxes::rect_box`]), is
-//!   zero-free;
+//!   two charts' boxes ([`NurbsBoxes::rect_box`]: the first-order box
+//!   met with the restricted net's hull), is zero-free;
 //! - kept where the Krawczyk operator of `F` restricted to the face maps
 //!   the piece strictly into its own interior: exactly one solution,
 //!   enclosed by the image;
@@ -29,7 +29,7 @@ use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::interval::certification::Certification;
 use geom_core::{Bounds, CertifiedBounds, Interval, Point2};
 
-use super::enclose::{Box3, NurbsBoxes, UvWindow, refused_box};
+use super::enclose::{Box3, NurbsBoxes, RectRead, UvWindow, refused_box};
 use super::exhaust::UvRect;
 use super::one_arc::{EXIT_CUT, EXIT_DEPTH, EXIT_PIECES, Shortfall};
 use super::section::sign;
@@ -177,19 +177,24 @@ impl<'a, T: CertifiedBounds> PairBoxes<'a, T> {
         x: Box4,
         decides: impl Fn(&[Interval; 3]) -> bool,
     ) -> [Interval; 3] {
-        let (wa, wb) = (x.window_a(), x.window_b());
-        let read = |n: &NurbsBoxes<'_, T>, w: Option<UvWindow>| {
-            w.map_or_else(refused_box, |w| n.first_order_box(w))
+        let (a, b) = (
+            x.window_a().map(|w| self.a.rect_read(w)),
+            x.window_b().map(|w| self.b.rect_read(w)),
+        );
+        // Each wall's first-order box, or (`met`) its met box.
+        let gap = |met: bool| {
+            let read = |r: &Option<RectRead<'_, '_, T>>| {
+                r.as_ref()
+                    .map_or_else(refused_box, |r| if met { r.met() } else { r.first() })
+            };
+            let (a, b) = (read(&a), read(&b));
+            [a.x - b.x, a.y - b.y, a.z - b.z]
         };
-        let gap = |a: Box3, b: Box3| [a.x - b.x, a.y - b.y, a.z - b.z];
-        let (a, b) = (read(&self.a, wa), read(&self.b, wb));
-        let first = gap(a, b);
+        let first = gap(false);
         if decides(&first) {
             return first;
         }
-        let narrowed =
-            |n: &NurbsBoxes<'_, T>, w: Option<UvWindow>, b: Box3| w.map_or(b, |w| n.narrowed(w, b));
-        gap(narrowed(&self.a, wa, a), narrowed(&self.b, wb, b))
+        gap(true)
     }
 
     /// An enclosure of `F`'s Jacobian over `x`: column `j` is `∂F/∂xⱼ`,
@@ -454,7 +459,12 @@ fn face_walk<T: CertifiedBounds>(
         return Err(None);
     }
     let walked = bisect_within([(x, 0u32)], pieces, |(x, depth)| {
-        if pair.residual(x).iter().any(|c| sign(*c).is_some()) || covered(x, skip) {
+        if pair
+            .residual_unless(x, |r| r.iter().any(|c| sign(*c).is_some()))
+            .iter()
+            .any(|c| sign(*c).is_some())
+            || covered(x, skip)
+        {
             return Step::Settled;
         }
         match krawczyk(pair, x, free) {
