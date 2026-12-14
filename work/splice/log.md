@@ -2543,3 +2543,8 @@ I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tie
 - Rewrote the DM4 paragraph principle-first per CLAUDE.md's new rule (PR 9181), as "A decision has one form, and is made once", with today's means marked.
 - Reopened the reuse row with the ruling and Ev's condition. If the build needs a new channel or a further special case, the lane stops and raises an `[ev]` PR. Decision 2 goes first.
 - Took `[ev]` off the title and put the answer at the top of the body. Merging once the gate is green, then dispatching an implementer.
+
+2026-12-14 18:24Z — **PR 8684 MERGED** (9d7ab2580b) with a green gate; DM4 now carries "A decision has one form, and is made once". Unsubscribed from 8684. **Dispatched lane H** (session_01BJC3B5j5CUeAmR3wfwizGc) on the reopened reuse row, in two PRs:
+- `splice/handed-verdict-one-form` first (decision 2);
+- then `splice/fold-step-one-is-its-judgement` (decision 1), with Ev's condition binding: a new channel or special case means stop and report.
+Gates include demo-tour and topo's slow gates. H opens its PRs but does not merge them; I review and merge.
