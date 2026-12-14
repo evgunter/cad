@@ -10,3 +10,4 @@
   - B: Opus 5.5 (model `opus`), agent `ab03b6536d98f3e8d`;
   - C: Fable 5.2 (model `fable`), agent `af4804322acea6575`.
   Each writes to its own directory under `~/.local/share/cad-work/scalar-fork-leg-r1/` and is forbidden the others' directories, `analysis/`, and the lane's item file (which sketches fixes).
+- Correction: the dispatch was at about 02:45Z (the clock read 02:46:18Z just after), not 02:48Z.
