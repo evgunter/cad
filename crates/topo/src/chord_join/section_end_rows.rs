@@ -126,7 +126,8 @@ fn read(
     section_pin_refusal(
         reading,
         FaceKey::default(),
-        (spec, at, (1.0, 1.0)),
+        (spec, at),
+        (1.0, 1.0),
         refusal,
         band(),
     )

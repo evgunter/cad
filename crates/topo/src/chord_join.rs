@@ -2399,7 +2399,8 @@ fn section_end_reading<T: Real>(curve: &SectionCurve<T>) -> Option<SectionEndRea
 fn section_pin_refusal<T: Decide>(
     reading: SectionEndReading,
     face: FaceKey,
-    (spec, at, sines): (&EdgeCurveSpec<T>, (Point3<T>, Point3<T>), (T, T)),
+    (spec, at): (&EdgeCurveSpec<T>, (Point3<T>, Point3<T>)),
+    sines: (T, T),
     refusal: EulerOpError,
     band: Band,
 ) -> JoinError {
@@ -3587,7 +3588,7 @@ impl<T: Decide> SegmentCurve<T> {
                 }
             }
             (_, Some((reading, spec))) => {
-                section_pin_refusal(reading, face, (&spec, at, sines), refusal, band)
+                section_pin_refusal(reading, face, (&spec, at), sines, refusal, band)
             }
             (_, None) => refusal.into(),
         }
