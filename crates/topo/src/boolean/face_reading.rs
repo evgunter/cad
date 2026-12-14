@@ -786,33 +786,23 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
 type Walked = Result<Result<bool, CrossWhy>, &'static str>;
 
 /// **The one stretch reading every candidate of a joined end's root
-/// shares** ([`joined_on_face`]), or `None` where they share none.
+/// shares** ([`joined_on_face`], [`geom_brep::curve_face::Each::shared`]),
+/// or `None` where they share none.
 ///
-/// A root in closed form has one. A searched root read at every scalar
-/// of its bracket has the answer they agree on (past the run, in the
-/// end's stretch, off the face, or a meeting inside); a refusal at any
-/// is the reading's own; two definite answers that differ are no
-/// answer. A root that stands anywhere on a stretch the run holds has
-/// none: where the boundary may reach the run, which side of it the
-/// root is on is not the same at every candidate, and the end vertex's
-/// answer has no containment after it to refuse it.
+/// A refusal at any candidate is the reading's own. Two definite
+/// answers that differ are no answer, as is a root that stands anywhere
+/// on a stretch the run holds: where the boundary may reach the run,
+/// which side of it the root is on is not the same at every candidate,
+/// and the end vertex's answer has no containment after it to refuse it.
 fn every_candidates_walk(each: geom_brep::curve_face::Each<Walked>) -> Option<Walked> {
-    use geom_brep::curve_face::Each;
-    match each {
-        Each::One(walked) => Some(walked),
-        Each::Every(walks) => {
-            let mut shared = None;
-            for walked in walks {
-                match (walked, shared) {
-                    (Ok(Ok(_)), None) => shared = Some(walked),
-                    (Ok(Ok(at)), Some(Ok(Ok(held)))) if at == held => {}
-                    (Ok(Ok(_)), Some(_)) => return None,
-                    (refused @ (Err(_) | Ok(Err(_))), _) => return Some(refused),
-                }
-            }
-            shared
-        }
-        Each::Stretch => None,
+    use geom_brep::curve_face::Shared;
+    match each.shared(|walked| match walked {
+        Ok(Ok(at)) => Ok(at),
+        refused => Err(refused),
+    }) {
+        Shared::Agreed(at) => Some(Ok(Ok(at))),
+        Shared::Refused(refused) => Some(refused),
+        Shared::Differ(_) | Shared::Stretch => None,
     }
 }
 

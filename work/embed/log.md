@@ -1832,6 +1832,9 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Class: a row's "Red if" sentence written from the brief's wording rather than from the mutant table.** Both delta reviewers found two such docs naming reds no built mutant produces (the cap row under `zero`/`abs`, the strip end's straight leg under `zero`); the fix pass checked every "Red if" sentence on the branch against the rows' panics under each mutant and found two more wrong. Any brief that asks a lane for "Red if" docs now asks for them to be read off the mutant run, not written ahead of it.
 - Ruled: `[topology.tiers]` has two kinds of reading, a sign and a distance; a sign of an advance, an eigenvalue or a slope is a sign, and no third kind is coined.
 - `embed/no-run-gate` (PR 8537) restated the twisted-loft row against main's then-red form; with main green again, the lane is to take main's form on its next merge and drop the restatement if main's row is green there.
+- 2026-12-14 05:23Z: **corner-order-up (PR 9110) merges at `20bd1c07ef`** with its second-reviewer row (H, dual, byte 144 → FO). Hosted `gate ok` on `8016e6fa5f` with every job run; `20bd1c07ef` adds only two `work/` files, so it merges on that run (the slow set's re-run on it was still going). The unit row is closed. Both reviewers and the implementer are released.
+  - **[ev] PR 9184 approved by Ev (05:07Z) and merged:** `[topology.tiers]` gains "A pair of cells shown to cross". wedge-clears (PR 8359) builds it: `embed/w3-briefs` `briefs/build-routed-crossing.md` @ `2e3adf8bd4`; the same reviewer pair takes a delta round on its frozen head.
+  - **A correction to PR 9120's row**, appended in this PR: its blind coder was Fable 5.2 (configured `fable` at dispatch), not Opus 5.5.
 
 ## 2026-12-14 03:58Z — near-run reviewed; its third distance is a unit of its own (orchestrator)
 

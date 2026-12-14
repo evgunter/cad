@@ -3056,7 +3056,7 @@ fn an_arc_held_edges_plane_reads_a_line_against_it() {
                 },
             );
             let line = SurfaceCurve::u_line(&chart, geom_core::Point2::new(0.0, 0.0)).unwrap();
-            edge.under(&line, (0.0, 4.0), false, band())
+            edge.under(&line.carrier(), (0.0, 4.0), false, band())
         };
         let lies = under(f.p, f.n, f.d);
         assert!(
@@ -3120,7 +3120,7 @@ fn the_plane_door_reads_an_arc_held_ellipses_own_plane() {
 /// side of it, at
 /// `f64` and at `Interval`; and the same plane moved `30ε` off the arc,
 /// away from it, as missed. The graze's side is read off the height's
-/// extremes ([`geom::Height::extremes`]).
+/// extremes ([`geom::ConicPoly::extremes`]).
 #[test]
 fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
     use crate::curve_face::plane_crossing::tests::{Meet, on_plane};
