@@ -316,6 +316,21 @@ fn m3_the_plain_names_report_the_corrupt_m7_8_wall_edge_by_edge_and_nothing_else
                     );
                     None
                 }
+                // Check 4 reads a spline face beside an edge on the
+                // edge's pcurve there, and the rowless wall's derivation
+                // is refused above, so the wall's edges read no normal on
+                // it.
+                ValidationError::SliverDihedral {
+                    edge,
+                    check: crate::validate::WedgeCheck::Normal,
+                    ..
+                } => {
+                    assert!(
+                        expect.contains(edge),
+                        "{door}: an edge off the wall reads no normal: {edge:?}"
+                    );
+                    None
+                }
                 other => panic!(
                     "{door}: reports {other:?} beside the edge findings — a `VolumeUncomputable` \
                      here is the lane-keeping body's answer, which this name no longer gives"

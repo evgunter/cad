@@ -9599,10 +9599,14 @@ fn rim_routing<T: geom_brep::ScalarLanes>(
         crate::rim_wedge::rim_image(b, fb, rim, band),
     ];
     crate::rim_wedge::classify_shared_rim(
-        sa,
-        sense_a,
-        sb,
-        sense_b,
+        geom_brep::SideFace {
+            surface: sa,
+            sense: sense_a,
+        },
+        geom_brep::SideFace {
+            surface: sb,
+            sense: sense_b,
+        },
         rim,
         images,
         reach.bounds(),

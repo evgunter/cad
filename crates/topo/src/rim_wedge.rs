@@ -1397,33 +1397,25 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 ///
 /// `reach` is the lever arm the wedge's margins are metered at — the
 /// two faces' extent ([`fn@crate::wedge_reach`]), as every reader of the
-/// wedge between an edge's faces levers it. `sense_plus`/`sense_minus`
-/// are the two faces' `Face::sense` BITS, which the fold turns the
-/// normals by itself.
+/// wedge between an edge's faces levers it. `plus` and `minus` carry the
+/// two faces' `Face::sense` BITS, which the fold turns the normals by
+/// itself.
 ///
 /// # Errors
 ///
 /// [`Indeterminate`] naming the predicate that could not decide.
 pub(crate) fn classify_shared_rim<T: Decide>(
-    s_plus: &geom::Surface<T>,
-    sense_plus: bool,
-    s_minus: &geom::Surface<T>,
-    sense_minus: bool,
+    plus: geom_brep::SideFace<'_, T>,
+    minus: geom_brep::SideFace<'_, T>,
     rim: Rim<T>,
     images: [Option<geom_brep::SideImage<T>>; 2],
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<RimRouting, Indeterminate> {
     let circle = rim.circle();
-    let face = |surface, sense| geom_brep::SideFace { surface, sense };
     let [image_plus, image_minus] = images;
-    let walk = geom_brep::WedgeWalk::around_circle(
-        face(s_plus, sense_plus),
-        face(s_minus, sense_minus),
-        &circle,
-        RIM_PHASES,
-    )
-    .on_charts(image_plus, image_minus);
+    let walk = geom_brep::WedgeWalk::around_circle(plus, minus, &circle, RIM_PHASES)
+        .on_charts(image_plus, image_minus);
     use geom_brep::WedgeVerdict as V;
     match geom_brep::rim_routing_wedge(&walk, reach, band) {
         V::Crease { .. } => Ok(RimRouting::Transverse),
@@ -1754,10 +1746,14 @@ mod redfirst {
             geom_core::Size::fixture(1.0),
         ));
         let same = classify_shared_rim(
-            &sphere,
-            true,
-            &cylinder,
-            true,
+            geom_brep::SideFace {
+                surface: &sphere,
+                sense: true,
+            },
+            geom_brep::SideFace {
+                surface: &cylinder,
+                sense: true,
+            },
             equator,
             [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(equator)),
@@ -1765,10 +1761,14 @@ mod redfirst {
         )
         .expect("the equator tangency routes");
         let opposed = classify_shared_rim(
-            &sphere,
-            true,
-            &cylinder,
-            false,
+            geom_brep::SideFace {
+                surface: &sphere,
+                sense: true,
+            },
+            geom_brep::SideFace {
+                surface: &cylinder,
+                sense: false,
+            },
             equator,
             [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(equator)),
@@ -1820,10 +1820,14 @@ mod redfirst {
             geom_core::Size::fixture(0.8),
         ));
         let got = classify_shared_rim(
-            &sphere,
-            true,
-            &plane,
-            true,
+            geom_brep::SideFace {
+                surface: &sphere,
+                sense: true,
+            },
+            geom_brep::SideFace {
+                surface: &plane,
+                sense: true,
+            },
             rim,
             [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(rim)),
@@ -1835,10 +1839,14 @@ mod redfirst {
             "a definite 53-degree crossing is not a smooth seam: {got:?}"
         );
         let flipped = classify_shared_rim(
-            &sphere,
-            true,
-            &plane,
-            false,
+            geom_brep::SideFace {
+                surface: &sphere,
+                sense: true,
+            },
+            geom_brep::SideFace {
+                surface: &plane,
+                sense: false,
+            },
             rim,
             [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(rim)),
@@ -1916,10 +1924,14 @@ mod r2_probes {
     #[test]
     fn r2_a_plainly_transverse_rim_is_not_classified_as_a_seam() {
         let got = classify_shared_rim(
-            &sphere(),
-            true,
-            &cut_plane(1.0),
-            true,
+            geom_brep::SideFace {
+                surface: &sphere(),
+                sense: true,
+            },
+            geom_brep::SideFace {
+                surface: &cut_plane(1.0),
+                sense: true,
+            },
             cut_rim(),
             [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
@@ -1947,20 +1959,28 @@ mod r2_probes {
     #[test]
     fn r2_the_same_crossing_cannot_flip_arm_with_the_stored_normal() {
         let up = classify_shared_rim(
-            &sphere(),
-            true,
-            &cut_plane(1.0),
-            true,
+            geom_brep::SideFace {
+                surface: &sphere(),
+                sense: true,
+            },
+            geom_brep::SideFace {
+                surface: &cut_plane(1.0),
+                sense: true,
+            },
             cut_rim(),
             [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         let down = classify_shared_rim(
-            &sphere(),
-            true,
-            &cut_plane(-1.0),
-            true,
+            geom_brep::SideFace {
+                surface: &sphere(),
+                sense: true,
+            },
+            geom_brep::SideFace {
+                surface: &cut_plane(-1.0),
+                sense: true,
+            },
             cut_rim(),
             [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),

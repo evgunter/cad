@@ -2,10 +2,11 @@
 id: tier-3-reads-a-spline-faces-wedge-from-its-jet
 kind: issue
 title: Tier 3 reads a spline face's wedge and κ_rel from its parametric jet, retiring check 4's and rim_wedge's by-kind exemption (Ev, PR 9191)
-status: open
+status: dispatched
 opened: 2026-12-14
 priority: P1
 cost: H
+branch: embedsmooth/spline-jet
 ---
 
 
@@ -45,3 +46,42 @@ escalates"), lamina or mixed edge refuses at rest.
   `SplineFace`, `rest_facts.rs`'s module doc.
 - Witness 2's tied vertex (Ev confirmed with the PR): legal where the
   tie is jet-determinate; check that `tied_vertex` keeps it as a tie.
+
+## Built (branch `embedsmooth/spline-jet`)
+
+- Check 4's whole-edge fold reads a spline face at each station off its
+  chart's jet at the edge's stored pcurve point (`SideImage`,
+  `FaceJet`, `dihedral_side::chart_station_jet`): normal `S_u × S_v`,
+  bend `−II(d̂,d̂)/I(d̂,d̂)`, curvature arm the radius of the jet's largest
+  principal curvature. A station within the band of an irregular point or
+  a crease line, or a spline face with no image, escalates at the new
+  `WedgeRung::Normal` (`WedgeCheck::Normal`; predicates
+  `wedge_chart_regular`, `wedge_chart_crease`).
+- The by-kind exemption in check 4 and `RimRouting::SplineFace` retire;
+  the shared-rim routing reads a spline face through `rim_image`.
+  `TransverseNotIntrinsic`/`TangentNotIntrinsic` stay off spline-beside
+  edges.
+- Witnesses: the lune loft's seam classes `End(Cusp)`, marked
+  `SmoothUnderdetermined`, both ends tied; the disagreeing-sections loft's
+  seam classes `Crease(Convex)`, the cusp section's cap corner the one
+  tied vertex (`crates/sweep/tests/a_swept_cusp_is_legal_at_rest.rs`).
+- Census: every spline-beside edge the logged census reached (about
+  7,200 readings over editor-core's slow set and sweep, step-import,
+  verbs, topo and geom-brep, each run cut at 58 minutes) classes Crease,
+  Seam or End; the only in-band readings were rowless or corrupt test
+  walls (now read on their derived pcurve where one derives).
+- Stopped before the PR: a later focused run reds lofts the loft door
+  pins as building. `pinned_corners_at_the_loft_door` (the tilted D, the
+  tilted circle elbow, the tight-bend tube, the elbow's spellings) and
+  `degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two`
+  refuse `MixedDihedral`; the tilted D's bottom arc edge is read off the
+  wall's jet turning from convex to concave where its rulings cross the
+  cap's plane (probed: the stored rows land on the carrier to 5e-16).
+  `shell_general_door`'s spline-capped box restates its cap edges with
+  another description, and the carvetail loft now refuses at tier 3
+  before injectivity is asked. Whether these are D1's mixed refusal
+  (the loft door then has to refuse them first) or a misreading is the
+  orchestrator's call before this row goes on.
+- Filed: `a-spline-faces-smooth-edge-walk-carries-no-drift-bound` (P3),
+  `a-spline-face-at-a-shared-rim-is-read-only-off-one-closed-edge-riding-it`
+  (P3).

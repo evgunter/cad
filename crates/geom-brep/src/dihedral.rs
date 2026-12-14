@@ -1519,8 +1519,11 @@ pub(crate) struct WalkSpan<'f, T: Real> {
     /// `None` outside the tangency certificate's lane.
     drift: Option<T>,
     /// The span's two ends with the faces read there, where it has ends.
-    ends: Option<[(Station<T>, [FaceJet<'f, T>; 2]); 2]>,
+    ends: Option<[ReadStation<'f, T>; 2]>,
 }
+
+/// A station with the two faces read at it.
+type ReadStation<'f, T> = (Station<T>, [FaceJet<'f, T>; 2]);
 
 impl<'f, T: Decide> WalkSpan<'f, T> {
     /// An edge's span `[t0, t1]` on `carrier`, read at the certification

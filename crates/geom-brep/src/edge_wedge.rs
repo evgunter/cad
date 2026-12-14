@@ -1216,6 +1216,32 @@ mod tests {
         }
     }
 
+    /// **A station at an irregular point of its chart reads no normal**:
+    /// a wall whose first two profile controls coincide has `S_v = 0`
+    /// all along the edge, so `S_u × S_v` vanishes at every station.
+    #[test]
+    fn a_station_at_an_irregular_chart_point_escalates_at_its_normal() {
+        let wall = spline_wall(
+            [
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.5),
+            ],
+            [1.0; 3],
+        );
+        let floor = plane(Vec3::unit_z());
+        let axis = line(-1.0, 1.0);
+        let walk = WedgeWalk::along_edge(face(&wall, true), face(&floor, false), &axis, 0.0, 2.0)
+            .on_charts(Some(floor_row()), None);
+        match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
+            WedgeVerdict::InBand(stop) => {
+                assert_eq!(stop.rung(), WedgeRung::Normal);
+                assert_eq!(stop.diag().predicate, Some("wedge_chart_regular"));
+            }
+            other => panic!("irregular: {other:?}"),
+        }
+    }
+
     /// **A station on a line the chart's normal may break across reads
     /// no normal**: a wall whose `u` knots break at the edge's midpoint
     /// (degree 1, so the knot is a crease run) escalates at the normal

@@ -5954,7 +5954,7 @@ mod tests {
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(crate::validate::validate_closed(&body), Ok(()));
         // Tier 3 does not. Over the pillow's own at-rest reading it
-        // adds two, both on the new edge: its circle's description is
+        // adds three, all on the new edge (the third below): its circle's description is
         // the scaffolding door's, which is transient and not at rest
         // (`ScaffoldAtRest`), and the circle leaves the plane face it
         // bounds (`PlanarBoundaryResidual`). No
@@ -5992,10 +5992,32 @@ mod tests {
                 },
             ],
         );
-        assert_eq!(
-            crate::validate::validate_geometric(&body, tol),
-            Err(expected)
-        );
+        // The pillow's two edges meet at the M7-8 edge's start as a tie
+        // tier 3 cannot read (`TiedVertexUnread`); the split moves that
+        // edge onto the new vertex, so the two no longer meet there.
+        let left = pillow.get_half_edge(hp).unwrap().start;
+        expected.retain(|e| {
+            !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == left)
+        });
+        // The circle also leaves the patch it bounds, so the sign of the
+        // wedge between its faces is read at a margin of rounding and
+        // escalates: a third finding on the new edge.
+        let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
+        let sign = found
+            .iter()
+            .position(|e| {
+                matches!(
+                    e,
+                    crate::ValidationError::SliverDihedral {
+                        edge,
+                        check: crate::validate::WedgeCheck::Sign,
+                        ..
+                    } if *edge == created.edge
+                )
+            })
+            .expect("the new edge's wedge sign escalates");
+        found.remove(sign);
+        assert_eq!(found, expected);
     }
 
     #[test]
