@@ -900,6 +900,20 @@
   - Structural fix asked: one three-way door in geom (a nearest parameter, every point equally near, or no closed-form nearest point). It replaces sweep's private `Foot` and an `unreachable!` held across crates.
   - 9152's four test fixes are on `conic/chart-image` at bb7407d5ba, with the fast set green at all three ε (orchestrator's read). 9152 now waits only for 9150.
   - Class: a row that asserts two lanes read alike, built only on coordinate frames, holds the one family where the reading cannot part.
+- 2026-12-14, 06:12Z — (CONIC orchestrator) **polynomial (PR 9150) merges: the first reviewer's last delta read is APPROVE.**
+  - **The read**, on the frozen head 41056c7275:
+    - E1 is resolved. The row is green, its reference (the exact sine and cosine of the stored α) is right, and the bound holds against the reviewer's own oracle.
+    - The door sweep is byte-identical to the previous head's: 189 refusals became answers and 0 answers were flagged wrong.
+    - The skewed-frame heights reach 0.999999999984 of their bound, and never pass it.
+    - `extent_rounded` reaches 0.42 of its bound over 37,422 windows.
+  - **The three notes:**
+    - f1: `exact_q::sin_cos` claimed every finite `x`, but it has no argument reduction, so `x = 1e5` hangs. It is fixed here: the doc now states `|x| ≤ 4` within `2⁻¹⁴⁰`, and it refuses past that.
+    - f2: `one_placement` skips the phase check at `Sym` and `Probe`. Filed P3 as `two-phases-combine-unchecked-at-the-symbolic-and-recording-scalars`.
+    - f3: an arc-held extent is at the arc's scale only at phase (1, 0); at a = 1e9 the other phases read about 5e-7 m. That is sound and older than this PR. Filed P2 as `an-arc-held-extent-reads-at-the-arcs-scale-only-at-the-seam-vertex-phase`, for anchor (PR 9159) to check, since its general anchors make the off-vertex phases common.
+  - **The row closes.** Its remaining readers are carried by the torus (9167), topo (9144), blend (9165) and level rows. PR 7523's choice 5, the arc-held first degree at `Interval`, was never re-measured; it goes to the P2 row on arc-held `Interval` seam turns.
+  - **Hosted CI on 41056c7275:** only main's filed reds. Those are the three sweep rows at 1e-12 (a GREEN row), and in the slow set the window oracle's `pinned_red` and `a_torus_section_read_square`.
+  - **Class (the orchestrator's own):** this log named the draw's arm and the reviewers' models at dispatch and adjudication (20:56Z, 21:38Z and 21:51Z on 12-13). That is the exposure rule 5 of `docs/SECOND-REVIEWER-PROTOCOL.md` forbids until the row lands. A unit in the experiment is logged by its reviewers' slots (r1, r2) only, and the arm and models go in the row. The PR-9150 row records the exposure for each round.
+  - **Next:** chart-image (9152) merges polynomial, retargets to main, and lands with its row. Poly-topo (9144) gets its small pass. Poly-sweep (9165), poly-torus (9167), anchor (9159) and chart-focal (9238) merge the new main.
 - 2026-12-14, 05:06Z — (CONIC orchestrator) **9238 chart-focal: review NOT-MERGEABLE on three narrow MAJORs; fix pass ruled.**
   - The lemma's identity holds, and every ladder verdict and oracle figure reproduces. Off the ladder there are three findings.
   - **An f64 wrong certificate at ε 1e-12.** `q` is formed in the cancelling form `(1 − β²)/(1 + β²)`, under a comment that says the neighbouring `1 − e` is formed with no cancellation.
