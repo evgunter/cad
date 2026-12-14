@@ -2,10 +2,12 @@
 id: main-red-two-revalue-apart-to-parting-pins-moved-on-240d446397
 kind: issue
 title: Main red: two revalue_corpus apart-to-parting pins moved on 240d446397 (boss_union by 12, plate_param by 16)
-status: open
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: E
+closed: 2026-12-14
+branch: pickup/revalue-parting-pins
 ---
 
 
@@ -41,3 +43,17 @@ counts? The moved count is decisions, not flips (`flips: []`,
 re-pin and say what moved. If it is not, fix the code that added it.
 
 Filed by the UX orchestrator.
+
+## Closed (2026-12-14, PR 9309)
+
+**Bisect.** Run on hosted `probe.yml` over the 417 first-parent merges from 523b55a7b, the merge that set the pins, to 240d44639. The cause is merge 368 (`72f181a12`), PR 9136 (`scalar/iso-reading-class-zero`); merge 367 is green.
+
+**What moved.** Diffing the `seen` maps shows one predicate moved: `pcurve_cylinder_chart_axial` went 0 → 12 decisions in `boss_union` and 0 → 16 in `plate_param`. Each new decision is compared in step and pairs one check. There are no flips and no drift.
+
+**Why it is right.** PR 9136 deliberately routes the cylinder's cross-section reading through its axial `class_gate`, so an exact rim now decides there instead of skipping the decision. That PR re-baselined sweep's washer counts for the same reason, but stopped its slow set before reaching these rows.
+
+**A second move.** Since 240d44639, `boss_union` moved again, at every ε: 6 `curve_face_stored_frame_reach` decisions, pairing no check. They come from PR 9167's `within_reach`, CONIC's stand-in reach door, tracked as `work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`.
+
+**Re-pinned.** `plate_param` (3267, 7464) and `boss_union` (2575, 4042), with doc comments naming both moves. Hosted probes are green at default ε, 1e-6, 1e-9 and 1e-12, and every floor clears.
+
+**A third red in the file.** The PR's slow set runs every row of `revalue_corpus.rs`, and `revalue_cut_cylinder` is also red on main: "compared under another move than its pin". Its apart move now parts the builds. A separate bisect names merge 539, PR 9159 (`conic/anchor`); merge 538 is green. A probe there shows decision 971, `period_near_mark`, reading exactly 0.0 at p0 and 4.4e-16 at p1, so the anchor puts a period mark exactly on the parameter. It is filed on CONIC as `cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159` (P1). At 1e-6 and 1e-12 the moved margin rounds back to zero and the row holds `Apart` with its floor, so the parting is ε-dependent. The row stays `Apart` and is pinned red at the default ε alone (`test_utils::pinned_red::row`), on its fallback to the in-step move at 2537 decisions.
