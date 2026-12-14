@@ -2968,6 +2968,22 @@ fn case_bits(
     )
 }
 
+/// The same ellipse stored about its centre: a centre held far off the
+/// arc, whose heights carry its own scale's rounding (the lemma charges
+/// the carrier's heights' bounds for it).
+#[allow(clippy::disallowed_methods)]
+fn centre_held(carrier: &Curve3<f64>) -> Curve3<f64> {
+    let Curve3::Ellipse(e) = carrier else {
+        unreachable!("a cone section")
+    };
+    let (a, b) = e.semi_axes();
+    Curve3::Ellipse(geom::Ellipse::new(
+        geom::Conic::frame(e),
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    ))
+}
+
 /// The review's near-parabolic section: the cone of half-angle `alpha`
 /// about `z` from `apex`, cut by the plane through the generator point
 /// `slant` along azimuth `phi`, tilted `delta` past the generator.
@@ -3092,6 +3108,13 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
             "{id}: the rebuilt section is the review's, its β bit for bit"
         );
         judge_near_parabola(id, &cone, &carrier, image, (bits(t0), bits(t1)));
+        judge_near_parabola(
+            &format!("{id}, its carrier stored about its centre"),
+            &cone,
+            &centre_held(&carrier),
+            image,
+            (bits(t0), bits(t1)),
+        );
     }
     let mut s = fuzz::start("pcurve_cache::envelope_lemma::near_parabola");
     let mut made = 0;
