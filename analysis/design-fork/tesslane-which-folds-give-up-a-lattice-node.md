@@ -126,3 +126,7 @@ Round 7 to both at once (`round7-for-{A,B}.md` @ 4173922d70): each shown the oth
 - a kind with no face the cut touches is said to be not reached, not measured (A); a mend on a face other than a torus face is stated and offsets nothing (B).
 
 Both wrote a `For Ev` with named blanks for the count; the two are the same decision and the same sentence.
+
+### Addendum 8 relayed, and both answers (files `…-add8-A.md`, `…-add8-B.md`, queued 21:08Z)
+
+Addendum 8 (problem branch @ 36131373f2): the single-rim runs, the body's other faces, and the pole map's rounds with removal off against on, as the implementer reports them; sent to both in one identical message, to fold into round 7. Neither moves: the decision and the count's reading stand. Both amend their `For Ev` (the removal is not free on the pole map: each face it fires on takes a correction round it would not otherwise take; no single rim's columns cure the two-rim face). B adds that the wide wording is no longer settled for the fallback (it takes nodes from a face that needs none and doubles its triangles), so if the count withdraws the cut, signed against wide is weighed again; A keeps the wide wording for the fallback unless it costs an outcome. That difference is live only on a withdraw. B asks that the probe label the pole map's cells before a per-face statement goes to Ev (the pairing was by position, inferred).
