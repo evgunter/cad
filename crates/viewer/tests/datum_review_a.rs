@@ -353,7 +353,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
         "the create is one step"
     );
     let mut tools = viewer::tools::Tools::new();
-    tools.awaiting_datum(VarKind::Axis);
+    tools.awaiting_datum(VarKind::Axis, None);
     tools.datum_made(&op, Some(datum), session.committed_doc());
     let tool = tools.placement_mut().expect("the editor opened").clone();
     assert_eq!(tool.door().map(|d| d.placement), Some(datum));

@@ -78,3 +78,11 @@ So these eight now end only on this row's ground: `6v1` against `14v5`, `12v3` o
   - its reading below is `Indeterminate` on the predicate `self_intersection_gap`, the margin's enclosure `[0, 4.78e-6]`.
 - **The mechanism.** This is the mechanism traced above: a touching pair split past depth 40 and read on the distance path, where a margin starting at 0 lets the verifier confirm a point. The inflection ruling's 20 Plane/Cylinder asks at `6v1` log the same at depths 62–64 (`self_intersection_gap`, margins `[0, 1.6e-5]` to `[0, 2.5e-5]`).
 - **Not traced:** which cells, and that `Near` was empty at that pair. Re-run it with the three tests once the blocker lands.
+
+## Re-measured on main (2026-12-14, EMBEDCORNER lane corner-unshared)
+
+On main `0d6a635923` (EMBED's 9110 and EMBEDCORNER's 9069 and 9076 in), with EMBEDWALK's gate-log instrument (MEASUREMENT ONLY, local, default ε):
+- The six Plane/Plane pairs this row was opened for read `Embedded`. Both junction box tests are 352/352.
+- `a_box_along_an_inflection_ruling` still reads 20 `Crosses`, all Plane/Cylinder at the cylinder `6v1`: against `9v3`, `10v5`, `12v3` and `14v5` (4 each), `11v3` (2), and `4v3/6v1` (2). Their d moved from ≈ 2.28e-10 to ≈ 5.72e-11.
+
+The same counts are in `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`.

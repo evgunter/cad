@@ -82,13 +82,7 @@ pub(super) fn harmonic_residual<T: Real>(
     surface: &Surface<T>,
     span: EdgeSpan<T>,
 ) -> Result<Residual<T>, PcurveCertifyError> {
-    let chart = surface.kind();
-    let Some((period_u, period_v)) = surface.angle_periods() else {
-        unreachable!("harmonic_residual: a closed form takes this door on an analytic chart only")
-    };
-    if (u.winding().is_some(), v.winding().is_some()) != (period_u.is_some(), period_v.is_some()) {
-        return Err(PcurveCertifyError::ChannelKindMismatch { chart });
-    }
+    super::check_channels((u, v), surface, Some(carrier))?;
     let Some(form) = super::carrier_harmonic(carrier) else {
         return Err(unheld(
             PcurveKind::Harmonic,
@@ -539,9 +533,15 @@ enum Read<T> {
     Angle(Trig<T>, Trig<T>),
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
+)]
 fn read<T: Real>(channel: Channel<T>, t_m: T) -> Result<Read<T>, PcurveCertifyError> {
     Ok(match channel {
-        Channel::Free { .. } => Read::Free(Trig::free(channel.coefficients(), t_m)),
+        Channel::Free { .. } | Channel::Along(_) => {
+            Read::Free(Trig::free(channel.coefficients(), t_m))
+        }
         Channel::Angle { phase, winding } => {
             let (cos, sin) = Trig::angle(phase, winding, t_m).ok_or_else(winding_past)?;
             Read::Angle(cos, sin)
