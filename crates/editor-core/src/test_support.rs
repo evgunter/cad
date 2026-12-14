@@ -74,6 +74,24 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
     [len(v[0]), len(v[1])]
 }
 
+/// **A straight path** ([`Node::Path`]): one line leg `metres` long,
+/// from its own origin along its own x — the least path a sweep reads.
+///
+/// # Panics
+///
+/// If `metres` is not finite.
+pub fn straight_path(metres: f64) -> crate::AuthoredNode {
+    Node::Path(ProfileProgram {
+        loops: vec![LoopProgram::Chain(vec![
+            crate::ProgramStep::At(len2([0.0, 0.0])),
+            crate::ProgramStep::Angle(ang(0.0)),
+            crate::ProgramStep::Line(len(metres)),
+        ])],
+        ids: Vec::new(),
+        on: None,
+    })
+}
+
 // --- the stored form ------------------------------------------------
 
 /// **Every member's body of a family of bodies**, in member order: the
@@ -140,7 +158,7 @@ pub fn projected_table<T: topo::AtRestPolicy + geom_core::Decide>(
     crate::eval::projected_table(family, port, at)
 }
 
-/// **The per-node content keys a numeric leaf replay reads**
+/// **The per-node content keys a leaf replay reads**
 /// (`eval::replay_leaf` asked for its keys), in evaluation order: what a
 /// stack-up records of a leaf, and what the drive's certified leaf keys
 /// (`drive::LeafResults::node_keys`) are read alongside.
@@ -148,8 +166,7 @@ pub fn leaf_keys(doc: &ProfileDoc, tol: geom_core::Tol) -> Vec<(RecipeNodeId, cr
     crate::eval::replay_leaf(
         doc,
         &crate::EvalOptions::default(),
-        crate::eval::LeafLane::Numeric,
-        &crate::eval::LeafPrior::None,
+        crate::drive::SymbolicDials::default().lane(),
         &crate::CancelToken::new(),
         crate::eval::LeafRequest {
             keys: true,
@@ -613,15 +630,13 @@ pub fn placed_against_in(
             by: len(along),
         }))
     };
-    let flipped = m.dot(d) < 0.0;
-    let on = plane(body, copy_face);
-    let on = if flipped {
-        crate::Operand::Pose(Box::new(PoseDef::Flip {
-            pose: RoleRead::plain(on),
-        }))
+    // The two faces facing each other rest opposed; laid one way, flush.
+    let sense = if m.dot(d) < 0.0 {
+        crate::mate::MateSense::Opposed
     } else {
-        on
+        crate::mate::MateSense::Same
     };
+    let on = plane(body, copy_face);
     // The orientation nearest where `at` turns the copy, which puts its
     // face's normal on the target's: the least turn is the identity, the
     // slides are the target's own coordinates across the normal, and the
@@ -643,7 +658,7 @@ pub fn placed_against_in(
         (0.0, -1.0) => {
             Formula::neg(Formula::turn_over(4).expect("a quarter turn")).expect("an angle")
         }
-        (c, s) => ang(s.atan2(c)),
+        (c, s) => ang(geom_core::Real::atan2(s, c)),
     };
     let across = [TargetAxis::of_index(k + 1), TargetAxis::of_index(k + 2)];
     let across = if across[0] < across[1] {
@@ -663,7 +678,7 @@ pub fn placed_against_in(
         mates: vec![crate::Mate {
             on: on.into(),
             to: to.into(),
-            orient,
+            sensed: Some(crate::mate::Sensed { sense, orient }),
         }],
         values: vec![
             (Coord::slide(across[0]), slide(coordinate(across[0]))),
@@ -1716,7 +1731,7 @@ pub fn quieting(
 #[must_use]
 pub fn saying(
     row: &crate::coincide::NamedCoincidence,
-) -> Option<(&'static [crate::measure::MeasureVerb], bool)> {
+) -> Option<(&'static [crate::measure::PairMeasure], bool)> {
     crate::checks::at_rest::saying_of(row)
 }
 
@@ -1765,8 +1780,8 @@ pub fn said_text<T: crate::Say + ?Sized>(value: &T) -> String {
 /// rather than the mention itself. A sentence that flattened a value
 /// with a sentence (`{value}` inside a `say` body) carries its mentions
 /// as such words, which the viewer cannot link; the law rows over the
-/// refusal corpora hold that none does. An absent node is words by
-/// design and is spelled lower-case (`node <tag>`), so it is not one.
+/// refusal corpora hold that none does. An absent node is a
+/// [`crate::ByTag`] run, not words, so it is not one.
 #[must_use]
 pub fn spelled_mention(said: &crate::Sentence) -> Option<String> {
     said.runs().iter().find_map(|run| match run {
@@ -1908,6 +1923,86 @@ pub struct MeasuredSlab {
     pub profile: crate::RecipeNodeId,
     /// The extrude.
     pub block: crate::RecipeNodeId,
+}
+
+// --- the two lanes at the nominal ------------------------------------
+
+/// **A drive's witness, as each lane records it at the nominal**: the
+/// `f64` witness build and its replay on the zero-width box at the
+/// nominal, at the scalar the drive's leaves run at under `config`
+/// (`crate::drive::replay`). E6's kernel rule is that the two record
+/// alike; a test over the driven witnesses holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lanes {
+    /// The two certifying vectors, the witness's first: what a leaf's
+    /// certificate compares.
+    pub vectors: [crate::VerdictVector; 2],
+    /// The first node, in evaluation order, whose rows differ, and the
+    /// one comparison of its two records there
+    /// ([`crate::resolve::compare_at`], the witness's first): what names
+    /// the difference. `None` where the vectors are equal.
+    pub first: Option<(crate::RecipeNodeId, crate::resolve::NodeComparison)>,
+}
+
+/// The two lanes at the nominal ([`Lanes`]).
+///
+/// # Errors
+///
+/// The drive's own refusal of the witness ([`crate::DriveRefusal`]).
+///
+/// # Panics
+///
+/// If the replay stops: nothing here asks it to.
+pub fn lanes_at_the_nominal(
+    doc: &ProfileDoc,
+    analyzed: &crate::AnalyzedBox,
+    config: &crate::DriveConfig,
+    tol: geom_core::Tol,
+) -> Result<Lanes, crate::DriveRefusal> {
+    struct Read<'a> {
+        doc: &'a ProfileDoc,
+        witness: &'a crate::Evaluation<f64>,
+        vector: &'a crate::VerdictVector,
+    }
+    impl crate::drive::LeafRead for Read<'_> {
+        type Out = Lanes;
+        fn read<T: topo::AtRestPolicy + geom_core::Decide>(
+            self,
+            _: &crate::ParamBox,
+            leaf: &crate::Evaluation<T>,
+            _: geom_core::SymCounts,
+        ) -> Self::Out {
+            let ours = crate::drive::certifying_vector(self.doc, leaf);
+            let first = self
+                .vector
+                .differing(&ours)
+                .first()
+                .map(|&node| (node, crate::resolve::compare_at(self.witness, leaf, node)));
+            Lanes {
+                vectors: [self.vector.clone(), ours],
+                first,
+            }
+        }
+    }
+    let stop = crate::Stop::default();
+    let opening = crate::drive::open(doc, analyzed, config, &stop, tol)?;
+    let lanes = crate::drive::replay(
+        doc,
+        &std::sync::Arc::new(opening.root.at_nominal()),
+        config.symbolic,
+        &opening.memo,
+        &crate::drive::leaf_options(None, &stop),
+        &stop,
+        tol,
+        Read {
+            doc,
+            witness: &opening.witness,
+            vector: &opening.witness_vector,
+        },
+    )
+    .expect("an unstopped replay runs to its end")
+    .0;
+    Ok(lanes)
 }
 
 #[cfg(test)]

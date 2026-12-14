@@ -37,3 +37,15 @@ not a fix pass.
 Moved from `work/paths/` to PROFILETAIL (`work/profiletail/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILETAIL to PROFILE on 2026-11-20, by `git mv`, when PROFILETAIL merged into PROFILE: PROFILETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## The same writer takes its winding off the stored number (2026-12-06)
+
+Found by PR 8365's review (BOXFINISH arc-turn). The `Center` step this
+row describes takes its `winding` as `if arc.sweep > 0.0 { Ccw } else
+{ Cw }` (`lift::chain_form`, the `Segment::Arc(arc) =>
+Step::ArcTo(ArcData::Center { .. })` arm): a sense read off a stored
+arc's `f64` number with no gate, a zero sweep falling to clockwise.
+Pre-existing, `f64`, a development-side writer; a stored arc has no
+decided turn to read instead, so the fix rides on what this row
+decides for the writer (a step that carries the stored sweep, whose
+sign is then the datum's own, needs no sense read at all).

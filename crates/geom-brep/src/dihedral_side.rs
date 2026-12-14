@@ -91,7 +91,9 @@
 
 use geom::{NurbsSurface, RunSide, SpanBeside, Surface, SurfaceJet};
 use geom_core::k_stats::Magnitude;
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Real, Vec3};
+use geom_core::{
+    Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Real, UnitVec3, Vec3,
+};
 
 #[cfg(test)]
 use crate::certify::NurbsLane;
@@ -292,6 +294,8 @@ fn foot_normal<T: Decide>(
         role,
         last_distance: e.last_distance,
     })?;
+    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — foot_normal: a foot
+    //   the side's normal is read at, to decide; a place held at T
     let uv = (T::from_computed(foot.u), T::from_computed(foot.v));
     chart_point_normal(chart, sense, uv, p, reach, "dihedral_side_foot", band).map_err(|refusal| {
         match refusal {
@@ -365,6 +369,9 @@ pub fn chart_point_normal<T: Decide>(
 /// The bound is `Real<Value = T>`, "no tangent transport" and nothing
 /// more, as every place step's is: the step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
+    // from_computed: place-step — dihedral_side::at_place: a chart point a placement chose, stepped
+    //   inside chart_point_normal_at, which exists only at a scalar with no tangent (T:
+    //   Decide<Value = T>)
     T::from_computed(x)
 }
 
@@ -375,8 +382,7 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 /// (`geom-core`'s README, DL5.2's place row). The reading therefore
 /// exists only at a scalar that carries no tangent, `Value = T`: a
 /// build at another scalar reads its chart's value view here, and is
-/// handed the normal at `T::Value`, or holds this scalar's lane
-/// ([`NurbsLaneOf::chart_point_normal`]), which has no values there.
+/// handed the normal at `T::Value`.
 ///
 /// ```compile_fail,E0271
 /// use geom_core::{Band, Dual64, Lever, Point3};
@@ -718,8 +724,8 @@ fn normal_of_jet<T: Decide>(
 /// the corner ([`crate::Pcurve::chart_box`]). Each box's side of each line
 /// is decided ([`side_of_line`]): where both name one side of every
 /// line, and the corner is decided convex about that side's normal
-/// ([`crate::sector_shape::sector_shape`] on `(own, next)`, the corner's
-/// counter-clockwise-last and -first bounding chords as that module
+/// ([`crate::sector_shape::sector_shape`] on `(own, next)` at `arm`, the
+/// corner's counter-clockwise-last and -first bounds as that module
 /// takes them), the jet is read on the span beside each line there
 /// ([`geom::NurbsSurface::ders_beside`]). Otherwise the sector may hold
 /// both sides, and it reads only if the one-sided normals on every side
@@ -741,7 +747,10 @@ pub fn chart_normal_beside<T: Decide>(
     sense: bool,
     (u, v): (T, T),
     bounds: [&crate::ChartWindow<T>; 2],
-    (own, next): (Vec3<T>, Vec3<T>),
+    ((own, next), arm): (
+        (UnitVec3<T>, UnitVec3<T>),
+        crate::sector_shape::CornerArm<T>,
+    ),
     reach: Lever<T>,
     band: Band,
 ) -> Result<(OutwardNormal<T>, Lever<T>), CreaseReading> {
@@ -792,7 +801,7 @@ pub fn chart_normal_beside<T: Decide>(
     // lie beside, so it holds every side.
     if let ([bu], [bv]) = (of_u.as_slice(), of_v.as_slice()) {
         let side = normal_of_jet(&chart.ders_beside(u, v, (*bu, *bv)), sense, reach, band)?;
-        if let Ok(shape) = crate::sector_shape::sector_shape(own, next, side.0, false, band)
+        if let Ok(shape) = crate::sector_shape::sector_shape((own, next), arm, side.0, false, band)
             && shape.bisector.is_none()
         {
             return Ok(side);
@@ -900,7 +909,7 @@ mod tests {
     }
 
     /// **A chart point that is a place reads the `f64` build's normal at
-    /// a dual, bit for bit, and through a lane the build's own.** The
+    /// a dual, bit for bit.** The
     /// chart and the point carry the tangent `1e3·(0.37 − x)·(0.9 + x)`
     /// on every number `x` (not a similarity's velocity, which would move
     /// no normal); the dual build reads its value view, so its normal and
@@ -913,11 +922,9 @@ mod tests {
     /// normal it returns carries a non-zero tangent on this fixture: the
     /// number no reader may take for the normal's derivative, and the
     /// reason the fixture can tell the two paths apart. No change to
-    /// [`chart_point_normal_at`] reddens it. The row that goes red when
-    /// a dual is let through to a normal is `topo`'s
-    /// `vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_holds_no_normal`
-    /// (PR 8165's review dropped the lane and entered the chart point as
-    /// a `T`; hosted run 47309529600 reds it).
+    /// [`chart_point_normal_at`] reddens it. `topo`'s
+    /// `vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build`
+    /// reads a dual's pierce of a spline face end to end.
     #[test]
     fn a_placed_chart_normal_is_the_value_channels_at_a_dual() {
         use geom_core::Dual64;
@@ -928,9 +935,6 @@ mod tests {
         let p = chart.eval(uv.0, uv.1);
         let reach = fixture_lever(1.0);
         let at_f64 = chart_point_normal_at(&chart, true, uv, p, reach, "a_row", band()).unwrap();
-        let through_the_lane = NurbsLane::<f64>::certified()
-            .chart_point_normal(&chart, true, uv, p, reach, "a_row", band())
-            .unwrap();
         let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
         let dual = chart.map_scalar(seeded);
         let (normal, arm): (OutwardNormal<f64>, Lever<f64>) = chart_point_normal_at(
@@ -951,11 +955,6 @@ mod tests {
             bits(normal, arm),
             bits(at_f64.0, at_f64.1),
             "the dual build's reading"
-        );
-        assert_eq!(
-            bits(through_the_lane.0, through_the_lane.1),
-            bits(at_f64.0, at_f64.1),
-            "the lane's reading"
         );
         let frozen = chart_point_normal(
             &dual,
@@ -1472,8 +1471,19 @@ mod tests {
         let [a, b] = bounds.map(window);
         let net = geom::cover::Cover::net(chart.control().to_vec());
         let reach = crate::ExtentBall::of_cover_from(net.as_ref(), at).lever();
-        chart_normal_beside(chart, true, (u, v), [&a, &b], chords, reach, band())
-            .map(|(normal, _)| normal.vec())
+        let bound = |c: Vec3<f64>| (UnitVec3::chord(c).0, crate::EdgeReach::of_chord(at, at + c));
+        let ((own, ro), (next, rn)) = (bound(chords.0), bound(chords.1));
+        let arm = crate::sector_shape::CornerArm::of(ro, rn);
+        chart_normal_beside(
+            chart,
+            true,
+            (u, v),
+            [&a, &b],
+            ((own, next), arm),
+            reach,
+            band(),
+        )
+        .map(|(normal, _)| normal.vec())
     }
 
     /// A convex corner's chords inside the box `bound`: from the chart

@@ -173,6 +173,44 @@ pub struct Tier3Facts<T: geom_core::Real> {
     ties: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
 }
 
+/// **Two edges leaving a vertex along one carrier**, as tier 3 found
+/// them (`crate::tied_vertex::settle`): a coincidence, not a tie, so no
+/// fact of it is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Coincident {
+    pub(crate) vertex: VertexKey,
+    /// The two edges, in key order.
+    pub(crate) edges: [EdgeKey; 2],
+}
+
+/// **The coincidences tier 3 found**, each pair once, returned beside
+/// its facts and never among them. The at-rest gate takes them
+/// ([`Self::into_pairs`]) and refuses each that no record backs; every
+/// other reader of tier 3 says it leaves them
+/// ([`Self::left_to_the_gate`]).
+#[derive(Debug, Default)]
+#[must_use]
+pub(crate) struct Coincidences(Vec<Coincident>);
+
+impl Coincidences {
+    /// Hands on `found`, once per pair of edges.
+    pub(crate) fn hand_on(&mut self, found: Coincident) {
+        if !self.0.iter().any(|c| c.edges == found.edges) {
+            self.0.push(found);
+        }
+    }
+
+    /// The pairs, for the gate that reads them.
+    pub(crate) fn into_pairs(self) -> Vec<Coincident> {
+        self.0
+    }
+
+    /// **Read by no one here**: a door that runs tier 3 alone, or a
+    /// reading whose census reads every overlap itself, leaves the
+    /// coincidences to the at-rest gate and refuses none of them.
+    pub(crate) fn left_to_the_gate(self) {}
+}
+
 impl<T: geom_core::Real> Default for Tier3Facts<T> {
     fn default() -> Self {
         Self {
@@ -256,6 +294,121 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         self.ties[vertex].push(tie);
     }
 
+    /// **These facts on the aggregate `dst` their body `src` was grafted
+    /// into** with `keys` ([`crate::Assembled::graft_finished`]): every
+    /// key re-keyed to the one the graft minted for it. A tie's sides are
+    /// half-edges, which the key bridge does not name: each is the side
+    /// of its edge's image in the same slot (`he_plus` or `he_minus`), as
+    /// the transplant mints it. Nothing else changes: a disjoint graft
+    /// moves no datum, so every length and class is the source's.
+    ///
+    /// # Panics
+    ///
+    /// Where `keys` has no image of a key the facts hold, or a half-edge
+    /// the facts hold is not on `src`: the graft maps every cell of its
+    /// source and the facts are that source's, so either is a kernel bug.
+    pub(crate) fn grafted_into(
+        &self,
+        src: &crate::Body<T>,
+        dst: &crate::Body<T>,
+        keys: &crate::GraftKeys,
+    ) -> Self {
+        let face = |f: FaceKey| {
+            keys.face(f).unwrap_or_else(|| {
+                unreachable!("the graft maps every face of its source, {f:?} among them")
+            })
+        };
+        let edge = |e: EdgeKey| {
+            keys.edge(e).unwrap_or_else(|| {
+                unreachable!("the graft maps every edge of its source, {e:?} among them")
+            })
+        };
+        let vertex = |v: VertexKey| {
+            keys.vertex(v).unwrap_or_else(|| {
+                unreachable!("the graft maps every vertex of its source, {v:?} among them")
+            })
+        };
+        let side = |he: HalfEdgeKey| {
+            let on = src
+                .half_edges
+                .get(he)
+                .unwrap_or_else(|| unreachable!("a kept tie's side {he:?} is its body's"))
+                .edge;
+            let plus = src.edges[on].he_plus == he;
+            let image = &dst.edges[edge(on)];
+            if plus { image.he_plus } else { image.he_minus }
+        };
+        let mut grafted = Self::default();
+        for (e, class) in &self.classes {
+            grafted.classes.insert(edge(e), *class);
+        }
+        for (f, runs) in &self.edge_runs {
+            grafted.edge_runs.insert(
+                face(f),
+                runs.iter().map(|(&e, &run)| (edge(e), run)).collect(),
+            );
+        }
+        for (f, runs) in &self.vertex_runs {
+            grafted.vertex_runs.insert(
+                face(f),
+                runs.iter().map(|(&v, &run)| (vertex(v), run)).collect(),
+            );
+        }
+        for (f, at) in &self.singular {
+            grafted
+                .singular
+                .insert(face(f), at.iter().map(|&v| vertex(v)).collect());
+        }
+        for (v, ties) in &self.ties {
+            let ties = ties
+                .iter()
+                .map(|tie| TiedVertex {
+                    sides: tie.sides.map(side),
+                    edges: tie.edges.map(edge),
+                    horn: tie.horn.map(|horn| Horn {
+                        face: face(horn.face),
+                        ..horn
+                    }),
+                    ..*tie
+                })
+                .collect();
+            grafted.ties.insert(vertex(v), ties);
+        }
+        grafted
+    }
+
+    /// **`other`'s facts beside these**: the facts of two arrivals of one
+    /// disjoint graft, whose keys no two share.
+    ///
+    /// # Panics
+    ///
+    /// Where a key is held by both: two arrivals of a disjoint graft
+    /// share no cell, so that is a kernel bug.
+    pub(crate) fn absorb(&mut self, other: Self) {
+        fn into<K: slotmap::Key, V>(mine: &mut SecondaryMap<K, V>, theirs: SecondaryMap<K, V>) {
+            for (k, v) in theirs {
+                if mine.insert(k, v).is_some() {
+                    unreachable!(
+                        "two arrivals of one disjoint graft hold a fact at one key: the graft \
+                         mints fresh keys for every cell, so this is a kernel defect"
+                    );
+                }
+            }
+        }
+        let Self {
+            classes,
+            edge_runs,
+            vertex_runs,
+            singular,
+            ties,
+        } = other;
+        into(&mut self.classes, classes);
+        into(&mut self.edge_runs, edge_runs);
+        into(&mut self.vertex_runs, vertex_runs);
+        into(&mut self.singular, singular);
+        into(&mut self.ties, ties);
+    }
+
     /// **These facts on `body`'s image under `map`**, an isometry's
     /// affine form; `reflected` where it reverses orientation. A tie's
     /// directions (its ray, the direction it parts along, the whole
@@ -279,6 +432,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         map: &geom_core::Affine3<T>,
         reflected: bool,
     ) -> Result<Self, crate::TransformError> {
+        if !reflected {
+            return Ok(self.turned(map));
+        }
         let mut moved = self.clone();
         let turned = |v: geom_core::Vec3<T>| {
             let v = map.transform_vec(v);
@@ -305,6 +461,26 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             }
         }
         Ok(moved)
+    }
+
+    /// **These facts on their body's image under a rigid motion's
+    /// affine form `map`** ([`Self::moved`] without a reflection): each
+    /// tie's directions move as vectors, and nothing else changes. A rigid
+    /// motion keeps every loop's direction, so no side is read again and
+    /// nothing can refuse.
+    pub(crate) fn turned(&self, map: &geom_core::Affine3<T>) -> Self {
+        let mut turned = self.clone();
+        for (_, ties) in &mut turned.ties {
+            for tie in ties {
+                tie.ray = map.transform_vec(tie.ray);
+                tie.parting = map.transform_vec(tie.parting);
+                tie.parting_dir = map.transform_vec(tie.parting_dir);
+                if let Some(horn) = &mut tie.horn {
+                    horn.across = map.transform_vec(horn.across);
+                }
+            }
+        }
+        turned
     }
 
     /// `vertex`'s ties: empty where no two of its sides leave it along
@@ -357,6 +533,21 @@ pub struct Geometric<'b, T: geom_core::Real> {
     facts: Arc<Tier3Facts<T>>,
 }
 
+/// One run tier 3 kept, beside what it is read from
+/// ([`Geometric::edge_runs_beside_their_stations`]).
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug)]
+pub struct KeptRun<T: geom_core::Real> {
+    /// The edge's carrier.
+    pub carrier: geom::Curve3<T>,
+    /// The edge's span on it.
+    pub span: (T, T),
+    /// The run kept.
+    pub kept: Lever<T>,
+    /// The face's stations.
+    pub stations: Vec<geom_core::Point3<T>>,
+}
+
 impl<'b, T: geom_core::Real> Geometric<'b, T> {
     pub(crate) fn new(body: &'b Body<T>, facts: Arc<Tier3Facts<T>>) -> Self {
         Self { body, facts }
@@ -383,7 +574,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
     where
         T: geom_core::Decide,
     {
-        let wedges = crate::WedgeReach::new(body);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut facts = Tier3Facts::default();
         for (edge, record) in body.edges() {
             let Some(curve) = body
@@ -416,7 +607,7 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
         T: geom_core::Decide,
     {
         let body = self.body;
-        let wedges = crate::WedgeReach::new(body);
+        let wedges = crate::WedgeReach::for_runs(body);
         let mut runs = Vec::new();
         for (edge, record) in body.edges() {
             let Some(curve) = body
@@ -431,6 +622,42 @@ impl<'b, T: geom_core::Real> Geometric<'b, T> {
                     let reference =
                         wedges.run_from_edge_by_covers(face, curve.carrier(), curve.params());
                     runs.push((curve.carrier().kind(), kept, reference));
+                }
+            }
+        }
+        runs
+    }
+
+    /// **Every kept edge run beside what it is read from**: for each
+    /// face beside each certified edge, the edge's carrier and span, the
+    /// run tier 3 kept, and the face's stations
+    /// ([`crate::WedgeReach::stations_of`]). A slot tier 3 kept no run
+    /// on is not listed.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn edge_runs_beside_their_stations(&self) -> Vec<KeptRun<T>>
+    where
+        T: geom_core::Decide,
+    {
+        let body = self.body;
+        let wedges = crate::WedgeReach::for_runs(body);
+        let mut runs = Vec::new();
+        for (edge, record) in body.edges() {
+            let Some(curve) = body
+                .curves
+                .get(record.curve)
+                .and_then(crate::null::CurveGeom::certified)
+            else {
+                continue;
+            };
+            for face in crate::edge_faces(body, edge) {
+                if let Some(kept) = self.facts.edge_run(face, edge) {
+                    runs.push(KeptRun {
+                        carrier: curve.carrier().clone(),
+                        span: curve.params(),
+                        kept,
+                        stations: wedges.stations_of(face),
+                    });
                 }
             }
         }

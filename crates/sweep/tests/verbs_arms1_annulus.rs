@@ -146,7 +146,7 @@ fn every_annulus_output_entity_is_a_recorded_mint_or_a_survivor() {
         tol(),
     )
     .unwrap();
-    let rec = out.naming.as_ref().expect("the surgery keeps its records");
+    let rec = &out.naming;
 
     // The annulus's own shape, pinned: one band over one source edge,
     // one foot, one seam split, one remnant (the curved support's; the

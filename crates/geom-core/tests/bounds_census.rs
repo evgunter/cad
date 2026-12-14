@@ -169,16 +169,6 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
-        path: "crates/geom-brep/src/curve_face/store.rs",
-        subject: "impl<T: geom_core::Bounds> Bounded<T>",
-        why: Payload(
-            "`candidates` hands a stored crossing's reach to the reader that decides its place \
-             (`contain::placed_within_reach`): the door's own where a check admitted it, and at \
-             a dual, which runs no check, `Along::metres` beside the band's zero \
-             (`solved::Reach::restated`): the same payload, branched on nowhere here",
-        ),
-    },
-    Site {
         path: "crates/geom-brep/src/edge_nurbs.rs",
         subject: "impl<T: Bounds> FeetRefusal<T>",
         why: Payload(
@@ -211,7 +201,7 @@ const ROSTER: &[Site] = &[
     },
     Site {
         path: "crates/geom-core/src/dual.rs",
-        subject: "impl<T> Bounds for Dual<T>",
+        subject: "impl<T, D> Bounds for Dual<T, D>",
         why: Impl(
             "the D1 impl itself, written with a where-clause so the obligation reads \
              directly; the gate's KNOWN GAP 2 sanctions this exact spelling",
@@ -359,6 +349,68 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "impl<T: Bounds> Position<T>",
+        why: Selection(
+            "the norm of a conic's heights over a window (`norm_over`, `distance_over`, \
+             `segment_distance_over`): its brackets SELECT which regimes of a segment a \
+             piece's reach along the line may fall in; a regime enters wherever it may \
+             hold, so every selection reads a lower bound. The bounds go to the blend's \
+             end-face meters (`piece_distance`, `SectionFrame::depth` and `outside`, \
+             `apart`), whose margins `ring_clearance` and `sure` decide, so it inherits \
+             their DL5(b) disposition and no other",
+        ),
+    },
+    Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "impl<'a, T: Bounds, const K: usize> Norm<'a, T, K>",
+        why: Selection(
+            "a piece's reading of the norm: the bracket of each candidate start's norm \
+             SELECTS where Newton starts and the bracket of each coefficient SELECTS the \
+             axis a perpendicular is crossed from; any start and any axis give a bound, so \
+             the selection moves only its tightness, and the result goes to `Position`'s \
+             norm doors, inheriting their disposition and no other",
+        ),
+    },
+    Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "impl<T: Bounds> Segment<'_, T>",
+        why: Selection(
+            "a piece of a segment's distance: the brackets of its reach along the line \
+             SELECT the regimes it may fall in, each entering wherever it may hold, so \
+             every selection reads a lower bound; the result goes to \
+             `Position::segment_distance_over`, inheriting its disposition and no other",
+        ),
+    },
+    Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "refine",
+        why: Selection(
+            "the brackets of each piece's bound and value SELECT which piece to halve and \
+             when to stop; every piece's bound holds whatever was halved, so the least of \
+             them does too, and it goes to `Position`'s norm doors, inheriting their \
+             disposition and no other",
+        ),
+    },
+    Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "pieces",
+        why: Selection(
+            "the window's width bracket SELECTS how many equal pieces to cut it into, a whole \
+             number and locally constant; the pieces cover the window whatever the count, \
+             and `refine` reads each, inheriting nothing from the count but its cost",
+        ),
+    },
+    Site {
+        path: "crates/sweep/src/blend/battery.rs",
+        subject: "impl<T: Bounds> NotRegulated<T>",
+        why: Payload(
+            "a link predicate 3 did not regulate, told as the request's refusal: \
+             `refusal` reads the lower bracket of a radius already decided into the \
+             refusal's `radius` field, and stops",
+        ),
+    },
+    Site {
         path: "crates/sweep/src/blend/battery.rs",
         subject: "classified",
         why: Payload(
@@ -387,20 +439,6 @@ const ROSTER: &[Site] = &[
             "the one bracket read behind every blend refusal payload: both ends into a \
              `MarginDiag` and stop, so a refusal reports the enclosure its scalar held \
              rather than one endpoint of it. Nothing downstream branches on it",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/blend/build.rs",
-        subject: "nonpositive_size_gate",
-        why: Selection(
-            "both blend doors' size gate: the read decides whether the REQUEST is \
-             admissible at all — `lo() > 0` refuses, anything else proceeds — and that \
-             classification is value-channel-decided (a dual's bracket is its value \
-             channel's, so the door answers exactly what the f64 lane answers). The \
-             selected quantity is locally constant in the choice: on either side of the \
-             boundary the whole neighbourhood takes the same branch, and the branch it \
-             takes when refusing carries no geometry, only the low end as an f64 payload \
-             in `BlendError::NonpositiveSize`",
         ),
     },
     Site {
@@ -536,6 +574,16 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/sweep/src/blend/open/end_face.rs",
+        subject: "conic_off_segment",
+        why: Selection(
+            "`apart`'s segment-against-a-conic reading: it reads no bracket itself (its \
+             reads are `Position::segment_distance_over`'s), and its result is one term of \
+             `CapSliver::inside_point` or `ring_inside`, which only `sure` decides, so it \
+             inherits that door's DL5(b) disposition and no other",
+        ),
+    },
+    Site {
         path: "crates/sweep/src/blend/surgery.rs",
         subject: "past_misses",
         why: Selection(
@@ -612,11 +660,12 @@ const ROSTER: &[Site] = &[
     },
     Site {
         path: "crates/topo/src/clearance.rs",
-        subject: "stated_conic",
+        subject: "stated_carrier",
         why: Payload(
-            "a conic carrier as the body stores it, each scalar its bracket's lower end, for \
-             `injective`'s stated-conic equality: an `f64` payload compared bit for bit, and \
-             `None` where a size's bracket straddles zero (`geom_core::lift::LowerEnd`)",
+            "a line or conic carrier as the body stores it, each scalar its bracket's lower \
+             end, for `injective`'s stated-conic equality and stated parallel lines: an \
+             `f64` payload compared bit for bit, and `None` where a size's bracket straddles \
+             zero (`geom_core::lift::LowerEnd`)",
         ),
     },
     Site {
@@ -626,28 +675,6 @@ const ROSTER: &[Site] = &[
             "a point's bracket becomes an f64 `Aabb` through `Aabb::from_points` and is \
              tested against the f64 hull of the prototype's padded face boxes; the \
              endpoints stop in that box, as the `bvh` constructor's do",
-        ),
-    },
-    Site {
-        path: "crates/topo/src/validate.rs",
-        subject: "surface_datum_errors",
-        why: Selection(
-            "check 1's surface datum findings: reads no bracket itself, and carries the \
-             bound only to hand the surface's margins to `analytic_datum_verdicts`, whose \
-             line is this file's one representability read",
-        ),
-    },
-    Site {
-        path: "crates/topo/src/validate.rs",
-        subject: "analytic_datum_verdicts",
-        why: Selection(
-            "tier-3 check 1's representability read: `Bounds::lo` of each STORED datum's \
-             convention margin (`geom::Surface::representability_margins`) compared \
-             with zero — whether a datum lies inside the convention its variant states, a \
-             locally constant fact about data, not a geometric quantity of the body. It \
-             selects the refusal and never crosses into a certificate; the argument is \
-             the `bounds_allowlist` 2026-09-02 certified at-rest entry in `real.rs`, which \
-             discloses this as the file's one bracket read",
         ),
     },
 ];
@@ -718,7 +745,7 @@ fn top_level_params(inner: &str) -> Vec<&str> {
 /// The `where` clause between an item's generic list and its body, if it
 /// has one. Found by the KEYWORD rather than by `"where "`: `rustfmt` puts
 /// a multi-line clause's first bound on the next line, which is how the
-/// one where-clause site in the tree (`impl Bounds for Dual<T>`) is
+/// one where-clause site in the tree (`impl Bounds for Dual<T, D>`) is
 /// written and how a search for the keyword-plus-space misses it.
 fn where_clause(after_list: &str) -> Option<&str> {
     let head = after_list.split('{').next()?;

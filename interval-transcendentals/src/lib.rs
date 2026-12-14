@@ -137,6 +137,7 @@
 //! here as a statement that none exists.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
 mod algebraic;
 mod arith;

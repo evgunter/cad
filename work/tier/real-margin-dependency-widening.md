@@ -138,3 +138,14 @@ it is what stands between the plate's whole-certifying ceiling (0.263 of its rea
 study) and the genuine flip at 0.625. SYM's ceiling lane.
 
 From `work/m10/` at M10's close (`docs/DOC-LEDGER.md` sweep 13; the walk and the directory are recoverable at the SHA it names). The id is unchanged.
+
+## PR 7852 changes this row's premise (2026-12-06, a note from BOXFINISH)
+
+Ev decided on `[ev]` PR 7852 that over a parameter box a value is its
+expression and every read encloses it, and that no document is built
+over a box at plain `Interval` (ERROR-DESIGN E1, E6, E12). This row is the widening the decision answers: a real margin read through its expression, at one door, with no site re-spelled.
+The rows that carry the decision are on BOXFINISH
+(`work/boxfinish/a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice.md`
+lists them). Disposition is this program's.
+
+Signed: (BOXFINISH orchestrator)

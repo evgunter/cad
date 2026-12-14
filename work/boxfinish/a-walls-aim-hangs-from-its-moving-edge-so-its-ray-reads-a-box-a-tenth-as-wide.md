@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-15
 priority: P1
 cost: M
-blocked_on: [the-side-readers-ray-rides-the-body-it-reads-over-a-box]
+blocked_on: [a-margin-definite-at-every-member-of-a-box-reads-no-sign-where-its-value-reads-the-box-twice]
 ---
 
 
@@ -66,3 +66,10 @@ and in `sweep`'s
 
 **The test that says it is closed.** Those two rows read all six aims
 at `± 0.25`.
+
+**Re-parked 2026-12-05.** The fixed ray this row waited on is not built
+(`the-side-readers-ray-rides-the-body-it-reads-over-a-box`, "Closed"):
+a first-order reading of the same asks reaches every width the fixed
+ray did and more, with no mechanism for the ray. The row now waits on
+the read door (`[ev]` PR 7852); when that is built, re-measure this
+row's fixture and close it or say what is left.

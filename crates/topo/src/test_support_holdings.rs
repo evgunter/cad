@@ -11,8 +11,8 @@ use geom_core::Tol;
 
 use crate::AtRestBody;
 use crate::boolean::{
-    BooleanResult, Held, MemberFace, MemberInputs, NaryEnd, NaryMember, NaryOp, Operand,
-    SweepStrategy, nary_boolean,
+    BooleanResult, Held, MemberFace, NaryEnd, NaryMember, NaryOp, Operand, SweepStrategy,
+    nary_boolean,
 };
 use crate::entity::FaceKey;
 
@@ -32,19 +32,11 @@ pub fn union_in(
     order: &[usize],
     tol: Tol,
 ) -> (AtRestBody<f64>, Table, BTreeSet<MemberFace>) {
-    let inputs: Vec<MemberInputs> = order
-        .iter()
-        .map(|&i| MemberInputs {
-            rank: u32::try_from(i).unwrap(),
-            ..MemberInputs::default()
-        })
-        .collect();
     let members: Vec<NaryMember<'_, f64>> = order
         .iter()
-        .zip(&inputs)
-        .map(|(&i, inputs)| NaryMember {
+        .map(|&i| NaryMember {
             body: &bodies[i],
-            inputs,
+            rank: u32::try_from(i).unwrap(),
         })
         .collect();
     let run = nary_boolean(NaryOp::Union, &members, SweepStrategy::Realized, tol);

@@ -39,3 +39,19 @@ schedule retries another ray. The doc's rung-3 story is wrong about
 which rays reach it. Decide on `α = √z` (a length) instead, or widen
 the biquadratic arm to meet the resolvent's own threshold. Either
 choice moves k-lint margins and wants re-baselining.
+
+
+## The fuzz draw changed under this row's seeds (2026-12-05)
+
+From ONEROUND's system-libm unit (PR 8258). `test_utils::fuzz::Rng::log_uniform`
+reads `libm::pow(10, range(libm::log10(lo), libm::log10(hi)))` from that PR
+on, where it read std's `powf`/`log10` (the system libm); about one draw in
+ten changes in its last bit, so a recorded seed can draw another input than
+it did. Each seed this row records was replayed with the row's test on main
+at `f7619cccd` (before) and on PR 8258's fix head (after), at the default ε,
+1e-6 and 1e-12 (a test that sets its own band reads it at every row), on
+glibc 2.39; red/green before → after, and whether the output is the same:
+
+- `r1_generic_poses_agree_with_the_geometric_oracle`, `CAD_FUZZ_SEED=0x2ce3095461764e3a` (effort 1): default: green → green, 1e-6: green → green, 1e-12: green → green.
+
+No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.

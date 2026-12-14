@@ -2,10 +2,13 @@
 id: moved-sym-interval-door-bodies-walk-wider-boxes-than-they-lift-since-7659
 kind: issue
 title: Since PR 7659 three faces of the moved Sym<Interval> door bodies walk a wider parameter box than they lift, so walked and lifted differ bitwise at every ε
-status: open
+status: closed
 opened: 2026-12-03
 priority: P1
 cost: E
+closed: 2026-12-04
+branch: onehome/sym-anchor-at-a-point
+pr: 8270
 ---
 
 Moved here from GREEN's main-red row
@@ -45,3 +48,23 @@ that assertion.
 Restore the invariant for a moved `Sym<Interval>` body (the walk and the
 lift reading the anchor alike), or revise the row's claim with a ruling
 from its owner. Then lift the pin.
+
+## Closed (2026-12-04)
+
+The cause was the anchor's scalar. The walk reads a curved face's closed
+form at `Sym<Interval>` and lifts it (`walked_closed_form`,
+`crates/topo/src/props.rs`); the lift reads it at `Interval`
+(`lifted_closed_form`). Both anchor the face at its mean vertex's chosen
+point (`face_anchored` → `geom_brep::surface_anchored_at`). `Interval`
+chooses its midpoint; `Sym<T>` kept `Real::chosen_point`'s default, the
+whole enclosure. So a moved copy, whose vertex enclosures are wide,
+anchored the walk at a box and the lift at a point.
+
+Fixed in `crates/geom-core/src/sym.rs`: `Sym<T>::chosen_point` is the value
+channel's, with its node that point's literal. The value channel then stays
+the `T` run's bit for bit, and the walk and the lift anchor alike. The pin is
+off: the row passes at the default ε, 1e-6 and 1e-12. Two mutants turn it
+red with the same three faces at every ε: `Sym` back on the default, and the
+literal node kept over the unmoved value. `geom-core`'s
+`sym::tests::a_sym_interval_chooses_its_value_channels_point` holds the
+choice at its source.

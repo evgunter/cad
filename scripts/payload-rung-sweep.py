@@ -152,6 +152,10 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                                "declaration in crates/topo/src/validate.rs; the carry "
                                "is the facade crate's row and owes the CUR3 property "
                                "row plus a Python word"),
+    "UncoveredCause": ("argued", "non-carriage with its falsifier, beside the "
+                       "declaration in crates/topo/src/validate.rs; the carry "
+                       "is the facade crate's row and owes the CUR3 property "
+                       "row plus a Python word"),
     "BuiltEntity": ("argued", "non-carriage with its falsifier, beside the "
                     "declaration in crates/step-import/src/error.rs; the carry "
                     "is the facade crate's row and owes the CUR3 property "
@@ -172,10 +176,18 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
                    "declaration in crates/sweep/src/loft.rs; the carry "
                    "is the facade crate's row and owes the CUR3 property "
                    "row plus a Python word"),
+    "ClassReading": ("argued", "non-carriage with its falsifier, beside the "
+                     "declaration in crates/topo/src/one_record.rs; the carry "
+                     "is the facade crate's row and owes the CUR3 property "
+                     "row plus a Python word"),
     "JunctionEndGap": ("argued", "non-carriage with its falsifier, beside the "
                        "declaration in crates/topo/src/boolean/mod.rs; the carry "
                        "is the facade crate's row and owes the CUR3 property "
                        "row plus a Python word"),
+    "PoisonedDatum": ("argued", "non-carriage with its falsifier, beside the "
+                      "declaration in crates/topo/src/boolean/mod.rs; the carry "
+                      "is the facade crate's row and owes the CUR3 property "
+                      "row plus a Python word"),
     "SetAsideWhy": ("argued", "non-carriage with its falsifier, beside the "
                     "declaration in crates/topo/src/side_reader.rs; the carry "
                     "is the facade crate's row and owes the CUR3 property "
@@ -372,9 +384,6 @@ CROSS_LIST_DISPOSITIONS: dict[str, tuple[str, str]] = {
     "EntityKind": ("argued", "the naming vocabulary is `select`'s and is spelled once, "
                              "crates/pncad/src/select.rs; the general rule is at the "
                              "payload-rule header of crates/pncad/src/document.rs"),
-    "SplitHalf": ("argued", "the naming vocabulary is `select`'s and is spelled once, "
-                            "crates/pncad/src/select.rs; the general rule is at the "
-                            "payload-rule header of crates/pncad/src/document.rs"),
     # Where a name door reads a table (NAMES N1): a node at its one output or
     # a read. `SitedRef<At>` meets it through a type parameter of the same
     # name, which the sweep reads by name.
@@ -428,6 +437,12 @@ CROSS_LIST_DISPOSITIONS: dict[str, tuple[str, str]] = {
     "SlotId": ("argued", "the recipe vocabulary is `document`'s and is spelled once, "
                          "beside `Node`; the general rule is at the payload-rule "
                          "header of crates/pncad/src/document.rs"),
+    # `ResolvedProgram::loops` is the path layer's `profile::Step`, which the
+    # profile list carries; blind spot (h) resolves the bare identifier to
+    # `editor_core::range::Step`, the one `Step` its carrier's crate declares.
+    "Step": ("argued", "the step vocabulary is the path layer's and is spelled once, "
+                       "on crates/pncad/src/profile.rs; the general rule is at the "
+                       "payload-rule header of crates/pncad/src/document.rs"),
 }
 
 
@@ -475,12 +490,13 @@ _BARE_PUB_FIELD = re.compile(r"^\s*(?:#\[[^]]*\]\s*)*pub\s")
 class Decl:
     """One `pub enum` / `pub struct` declaration in the dependency set."""
 
-    __slots__ = ("body", "crate", "kind", "line", "module", "name", "path")
+    __slots__ = ("body", "crate", "defaults", "kind", "line", "module", "name", "path")
 
-    def __init__(self, name, kind, crate, path, line, body, module=()):
+    def __init__(self, name, kind, crate, path, line, body, module=(), defaults=frozenset()):
         self.name, self.kind, self.crate = name, kind, crate
         self.path, self.line, self.body = path, line, body
         self.module = module
+        self.defaults = defaults
 
     @property
     def site(self) -> str:
@@ -522,6 +538,35 @@ def _body_after(code: str, at: int) -> tuple[str, str]:
     return "unit", ""
 
 
+def _generic_defaults(code: str, at: int) -> frozenset[str]:
+    """The identifiers of each generic parameter's default, where the
+    declaration at `at` (just past the type's name) opens a `<…>` list:
+    `pub struct Row<C = Cell>` is a `Row<Cell>` wherever a caller does not
+    spell `C`, so `Cell` is a payload of it as a field's type would be."""
+    i = at
+    while i < len(code) and code[i] in " \t\n":
+        i += 1
+    if i >= len(code) or code[i] != "<":
+        return frozenset()
+    depth, j = 0, i
+    while j < len(code):
+        if code[j : j + 2] == "->":
+            j += 2
+            continue
+        if code[j] == "<":
+            depth += 1
+        elif code[j] == ">":
+            depth -= 1
+            if depth == 0:
+                break
+        j += 1
+    names: set[str] = set()
+    for param in _split_top(code[i + 1 : j]):
+        if "=" in param:
+            names.update(_IDENT.findall(param.split("=", 1)[1]))
+    return frozenset(names)
+
+
 def _split_top(text: str) -> list[str]:
     """`text` split on commas at nesting depth zero."""
     parts, depth, cur = [], 0, []
@@ -561,12 +606,14 @@ def payload_identifiers(decl: Decl) -> set[str]:
     BLIND SPOT (d), OPEN: a generic parameter instantiated to an uncurated
     type. What is read here is the declaration as written, so a field typed
     `Slot<T>` names `Slot` and `T`, and the type `T` is actually instantiated
-    to at the call sites is not in this text at all.
+    to at the call sites is not in this text at all. A parameter's DEFAULT is
+    read (`decl.defaults`, [`_generic_defaults`]): it is what the carrier means
+    where a caller spells no argument, so it is a payload as a field's type is.
     """
     shape, text = decl.body
+    names: set[str] = set(decl.defaults)
     if shape == "unit":
-        return set()
-    names: set[str] = set()
+        return names
     for chunk in _split_top(text):
         if decl.kind == "enum":
             m = _IDENT.search(chunk)
@@ -710,7 +757,16 @@ def declarations(root: Path, crates: dict[str, Path]) -> dict[str, list[Decl]]:
                 line = code.count("\n", 0, m.start()) + 1
                 body = _body_after(code, m.end())
                 index.setdefault(name, []).append(
-                    Decl(name, kind, ident, rel, line, body, module_of(src_dir, path))
+                    Decl(
+                        name,
+                        kind,
+                        ident,
+                        rel,
+                        line,
+                        body,
+                        module_of(src_dir, path),
+                        _generic_defaults(code, m.end()),
+                    )
                 )
     return index
 
@@ -1266,6 +1322,23 @@ def selftest() -> int:
 
         crates = dependency_set(root)
         want("the path closure is transitive", sorted(crates), ["abeta", "alpha", "pncad"])
+        want(
+            "blind spot (d): a generic parameter's default is read as a payload",
+            sorted(
+                payload_identifiers(
+                    Decl(
+                        "Row",
+                        "struct",
+                        "alpha",
+                        "x.rs",
+                        1,
+                        ("brace", "pub cells: [C; 2], pub more: Option<C>"),
+                        defaults=_generic_defaults("<C: Copy = Cell, D = Vec<Rung>> {", 0),
+                    )
+                )
+            ),
+            ["C", "Cell", "Option", "Rung", "Vec", "cells", "more", "pub"],
+        )
 
         result = sweep(root, ALL_LISTS)
         counts = result["counts"]

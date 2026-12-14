@@ -194,8 +194,14 @@ impl Cube {
             }
         };
         fixture::corner_frame(
-            name(EntityKind::Edge, RoleSeg::LateralEdge(self.corners[0])),
-            name(EntityKind::Vertex, RoleSeg::CapVertex(end, self.corners[1])),
+            name(
+                EntityKind::Edge,
+                RoleSeg::LateralEdge(self.corners[0].clone()),
+            ),
+            name(
+                EntityKind::Vertex,
+                RoleSeg::CapVertex(end, self.corners[1].clone()),
+            ),
         )
     }
 }
@@ -467,7 +473,7 @@ fn a_second_plane_mate_on_one_copy_refuses_overconstrained_at_the_door() {
     );
     let fault = fixture::door_refusal(
         &doc,
-        fixture::mate(plane(head(top_part.cap(top, CapEnd::End))), plane(copy_end)),
+        fixture::same(plane(head(top_part.cap(top, CapEnd::End))), plane(copy_end)),
     );
     let editor_core::MateFault::Overconstrained {
         placement,

@@ -273,7 +273,7 @@ fn p3_a_petrie_hexagon_cycle_never_assembles_into_a_closed_chain() {
         )
     });
     validate_geometric(&out.body, tol()).expect("the mitred hexagon is tier-3 valid");
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     assert_eq!(
         (rec.mitres.len(), out.blend_faces.len()),
         (6, 6),
@@ -419,7 +419,7 @@ fn p6_one_edge_rims_bit_dump_for_the_merge_base_differential() {
         validate_geometric(&out.body, tol())
             .unwrap_or_else(|e| panic!("{name} tier-3 valid, got {e:?}"));
         let vol = volume(&out.body);
-        let naming = out.naming.as_ref().expect("naming recorded");
+        let naming = &out.naming;
         let counts = (
             out.body.vertices().count(),
             out.body.edges().count(),

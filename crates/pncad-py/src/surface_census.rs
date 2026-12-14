@@ -642,10 +642,11 @@ fn options_doors() -> Vec<Roster> {
         boolean_sweep: _,
         resolver: _,
         param_box: _,
-        seed: _,
+        seeding: _,
         symbols: _,
         pin: _,
-        computing_twist: _,
+        #[cfg(feature = "test-support")]
+            computing_twist: _,
         member_budget: _,
     } = &eval;
 
@@ -725,9 +726,9 @@ fn options_doors() -> Vec<Roster> {
                     },
                 ),
                 (
-                    "seed",
+                    "seeding",
                     Spelling::NotBound {
-                        would_be: &["seed"],
+                        would_be: &["seeding"],
                         reason: "the E4 tangent seed needs a scalar that carries a tangent, \
                                  and an f64 evaluation carries none — the box's twin, but \
                                  with no degenerate form that reaches f64 at all",
@@ -754,6 +755,9 @@ fn options_doors() -> Vec<Roster> {
                                  here, the switch would buy a canonicalization per run",
                     },
                 ),
+                // A test's setting: the option exists in a test build
+                // alone, and so does its entry.
+                #[cfg(feature = "test-support")]
                 (
                     "computing_twist",
                     Spelling::NotBound {

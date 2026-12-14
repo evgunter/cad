@@ -72,7 +72,7 @@ fn on_pair(
         ends.0,
         ends.1,
         move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -177,6 +177,7 @@ fn a_side_of_an_approx_wall_certifies_on_the_pair() {
     let approx =
         geom_brep::offset_fit::approx_offset_surface_at(Arc::new(flat_patch()), 0.05, 1e-6, band())
             .expect("the flat patch's offset fits");
+    let approx = Surface::Approx(Arc::clone(approx.surface()));
     let side = segment(approx.eval(0.0, 0.0), approx.eval(0.0, 1.0));
     assert_eq!(
         (side.eval(0.0).y, side.eval(1.0).y),
@@ -226,6 +227,7 @@ fn an_approx_wall_is_metered_against_its_fit() {
     let d = 0.05;
     let approx = geom_brep::offset_fit::approx_offset_surface_at(Arc::new(base), d, 1e-3, band())
         .expect("the parabolic cylinder's offset fits");
+    let approx = Surface::Approx(Arc::clone(approx.surface()));
     // The true offset at `v`: `(x, v − 6v·d/n, 3v² + d/n)`, `n = √(1 + 36v²)`.
     let v = 0.75_f64;
     let n = (1.0 + 36.0 * v * v).sqrt();
@@ -344,7 +346,7 @@ fn arc_on_pair(
         ends.0,
         ends.1,
         move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
         stated.as_ref(),
@@ -620,7 +622,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         ends.0,
         ends.1,
         surfaces,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         lane(),
         Some(&stated),
@@ -631,7 +633,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
         ends.0,
         ends.1,
         surfaces,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         lane(),
     )
@@ -647,7 +649,7 @@ fn a_split_child_recertifies_through_its_parents_stored_image() {
             ends.0,
             ends.1,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             lane(),
             Some(&stated),

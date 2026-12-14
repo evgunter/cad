@@ -57,3 +57,5 @@ door's `OuterOpen` (`a-curved-faces-domain-is-read-from-every-loop`).
 `SphereTrimCause::PoleInside`, the polygon-side test this row names, is
 retired with it. The seam traversed twice and the image past a pole
 mid-edge stand as they were.
+
+- 2026-12-05 — **the "pole INSIDE" bullet is not reach.** `docs/DESIGN.md` `[topology]` makes a chart singularity a vertex of every face whose closure holds it, so a face holding a pole inside it is not valid at rest: the rim-only sphere caps the rectangle measurement ran through the tiers refuse tier 3 `ChartSingularityNotAVertex` (`tesslane/rectangle-measure` @ `148358f8512`, `measure/rectangle-lanes/data/at-rest-probes.txt`). That refusal stands for an invalid body. The other two bullets are as they were.

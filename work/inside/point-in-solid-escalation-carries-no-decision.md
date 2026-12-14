@@ -65,3 +65,15 @@ follow from 3493's finding:
 - a ray-cast rung is no size the user chose.
 
 Then end the `Display` arms through the decision.
+
+## Note (GERM `[sizes]` S7, PR 8230, 2026-12-05)
+
+`TorusConvention` (`geom_brep::torus_convention`, re-exported from
+`topo`), cited above, is deleted. Its two halves are now decided where a
+torus is minted: the ring half `R − r` under `ring_torus_convention`
+(`geom::RING_ROW`) by `geom::RingTorus::of`, whichever producer mints,
+and the tube half as a radius under its producer's row
+(`geom::RadiusMint`). A repair above that ends in
+`TorusConvention::{Tube, Ring}` ends in those mints' refusals
+(`geom::NotARingTorus`, the radius mint's) instead; the question this
+row asks is unchanged.

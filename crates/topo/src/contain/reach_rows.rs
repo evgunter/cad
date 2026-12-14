@@ -68,15 +68,17 @@ fn placed<T: Scalar>(
     // Read for itself, as a closed form's is, or with the reach its
     // door admitted it with.
     let candidates = reach.map_or(Candidates::Model, |along| {
-        let (admitted, ()) =
-            decide_admit::<T, (), f64, _>("spline_composite_root_on", 0.5 * x, band(), |_| {
-                Checked {
-                    residual: Margin::of(off),
-                    reach: along,
-                    witness: (),
-                }
-            })
-            .unwrap_or_else(|why| panic!("x = {x}: the arc's point reads ON the plane: {why:?}"));
+        let (admitted, ()) = decide_admit::<T, ()>(
+            "spline_composite_root_on",
+            0.5 * x,
+            &geom_core::test_support::enclosure((0.5 * x, 0.5 * x), along),
+            band(),
+            |_| Checked {
+                residual: Margin::of(off),
+                witness: (),
+            },
+        )
+        .unwrap_or_else(|why| panic!("x = {x}: the arc's point reads ON the plane: {why:?}"));
         let reach: Reach = admitted.into_parts().1;
         Candidates::Within(reach)
     });
@@ -105,11 +107,17 @@ fn placed<T: Scalar>(
 /// past it. Two definite topologies and a third verdict, from four
 /// parameters of one crossing.
 ///
-/// Read with the stretch as their reach, none of the four answers: the
-/// point over the edge is beyond its reach (the reach is not inside the
-/// band's zero, so no boundary reading is every candidate's), and the
-/// other three escalate, the edge within the reach of each. With the
-/// trim edge ten reaches away, every parameter of the stretch reads `In`.
+/// Read with the stretch as their reach, what the check alone would
+/// admit, none of the four answers: the point over the edge is beyond its
+/// reach (the reach is not inside the band's zero, so no boundary reading
+/// is every candidate's), and the other three escalate, the edge within
+/// the reach of each. With the trim edge ten reaches away, every
+/// parameter of the stretch reads `In`.
+///
+/// The walk's crossing is admitted only inside the bracket its search
+/// closed on (a float step, [`the_walks_reach_for_the_arc_is_its_bracket`]),
+/// and read with that reach it answers as the model's root does: `In` at
+/// the true crossing, and `OnEdge` with the trim edge moved over it.
 #[test]
 fn a_shallow_crossings_containment_answers_one_way_or_refuses() {
     one_way_or_refuses::<f64>();
@@ -145,6 +153,17 @@ fn one_way_or_refuses<T: Scalar>() {
             reaching(x)
         );
     }
+    let bracket = Some(1e-6 * zero);
+    assert!(
+        matches!(placed::<T>(x1, truth, bracket), Ok(Ok(FaceContainment::In)))
+            && matches!(
+                placed::<T>(truth, truth, bracket),
+                Ok(Ok(FaceContainment::OnEdge(_)))
+            ),
+        "with the walk's bracket as its reach: {:?} {:?}",
+        placed::<T>(x1, truth, bracket),
+        placed::<T>(truth, truth, bracket)
+    );
     let far = 0.5 + 10.0 * (escalate + stretch());
     for along in [-0.9, -0.4, 0.0, 0.4, 0.9] {
         let x = 0.5 + along * zero / H;
@@ -170,14 +189,13 @@ fn a_crossing_reaching_less_than_the_zero_band_keeps_its_boundary_verdict() {
     );
 }
 
-/// **The stretch these rows state is the walk's reach**: the arc as the
-/// ring composite reads it against the face's plane, stored through the
-/// door, leaves with a reach along of the band's zero over the slope,
-/// `zero / H` and a little more: half the stretch [`stretch`] states,
-/// which is the reach about any parameter of it and not about the
-/// walk's own.
+/// **The walk's reach for the arc is its bracket**: the arc as the ring
+/// composite reads it against the face's plane, stored through the door,
+/// leaves with a reach along of the bracket its residual's sign change
+/// was closed on, under a thousandth of the band's zero, where the ON
+/// stretch [`stretch`] states is two hundred zero bands.
 #[test]
-fn the_walks_reach_for_the_arc_is_half_the_stretch_the_rows_state() {
+fn the_walks_reach_for_the_arc_is_its_bracket() {
     use geom_brep::curve_face::{OnSpan, cross};
     use geom_brep::curve_pair::Span;
     let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
@@ -203,13 +221,13 @@ fn the_walks_reach_for_the_arc_is_half_the_stretch_the_rows_state() {
         .stored(&span, &plane, band())
         .expect("the door admits it")
         .into_parts();
-    let Candidates::Within(reach) = bounded.candidates(band()) else {
+    let Candidates::Within(reach) = bounded else {
         panic!("the composite states its reach: {bounded:?}");
     };
-    let half = 0.5 * stretch();
     assert!(
-        half <= reach.along() && reach.along() <= 1.1 * half,
-        "the walk's reach {} against half the stretch {half}",
-        reach.along()
+        reach.along() < 1e-3 * band().zero() && 100.0 * band().zero() < stretch(),
+        "the walk's reach {} against the stretch {}",
+        reach.along(),
+        stretch()
     );
 }

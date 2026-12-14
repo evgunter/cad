@@ -100,8 +100,8 @@
 //!
 //! The carriers' frames are [`RigidMotion`](super::RigidMotion)s, whose
 //! axes are this type, and a line's `dir` (`geom::Line`) is this type,
-//! its parameter arc length. The 2-D analogue, `profile::path::Dir<T>`,
-//! is that crate's own and is left where it is.
+//! its parameter arc length. A direction of a plane is
+//! [`UnitVec2`](super::UnitVec2).
 
 use core::ops::Neg;
 

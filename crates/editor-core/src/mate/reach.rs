@@ -255,12 +255,11 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 // radial, a sketch radial square to it: squared about the
                 // normal, nothing decided.
                 let up = geom_core::UnitVec3::exact_z();
-                let axis = if turn == geom_core::Sign::Negative {
-                    -up
-                } else {
-                    up
+                let axis = match turn {
+                    geom_core::ArcSweep::Cw => -up,
+                    geom_core::ArcSweep::Ccw => up,
                 };
-                let start = geom_core::Vec3::new(start.x, start.y, T::zero());
+                let start = geom_core::Vec3::new(start.get().x, start.get().y, T::zero());
                 debug_assert!(
                     geom_core::RigidMotion::square_to_rounding(axis, start),
                     "a sketch radial lies in the sketch plane"
@@ -273,7 +272,7 @@ pub(crate) fn loops_reach_from<T: Decide>(
                 Cover::arc(
                     &frame,
                     (arc.radius, arc.radius),
-                    ParamWindow::new(T::zero(), arc.sweep.abs()),
+                    ParamWindow::new(T::zero(), arc.angle_swept(turn)),
                 )
             }
             profile::SegmentKind::Line { .. } => Cover::segment(lift(s.start), lift(s.end)),
@@ -302,4 +301,41 @@ pub(crate) fn lever_reach<T: super::SolveScalar>(
             Err(ReachRefusal::NoFiniteBound)
         }
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::loops_reach_from;
+    use geom_core::{Point2, Point3, RigidMotion, Tol};
+
+    /// **An arc's reach is read from its own start radial**: a D of a
+    /// sixty-degree arc of radius 1 about `(10, 0)`, from `-30°` to `+30°`,
+    /// closed by its chord. The arc's farthest point from the origin is
+    /// `(11, 0)`, inside its own window; a window opened from its END
+    /// radial runs from `+30°` to `+90°` (or, read clockwise, from `-30°`
+    /// to `-90°`), whose farthest point stands
+    /// `√((10 + cos 30°)² + sin² 30°) ≈ 10.877` off the origin. *Breaks
+    /// if* the cover's frame is laid on the end radial (`radials: [_,
+    /// start]`), or the window misses the arc's own far point.
+    #[test]
+    fn an_arcs_reach_is_read_from_its_start_radial() {
+        let (c, s) = (3.0_f64.sqrt() / 2.0, 0.5);
+        let bulge = 2.0 - 3.0_f64.sqrt();
+        let d = profile::test_support::bulge_loop(vec![
+            (Point2::new(10.0 + c, -s), bulge),
+            (Point2::new(10.0 + c, s), 0.0),
+        ]);
+        let plane = profile::SketchPlane::from_frame(RigidMotion::axes_xy(Point3::origin()));
+        let validated = profile::Profile::new(plane, vec![d])
+            .validate(Tol::witness())
+            .expect("a D of an arc and its chord validates");
+        let reach = loops_reach_from(&validated, Point3::origin())
+            .expect("a D's reach reads")
+            .expect("a D has an extent");
+        assert!(
+            (reach - 11.0).abs() < 1e-6,
+            "the D's reach is its arc's far point, 11 from the origin: {reach}"
+        );
+    }
 }

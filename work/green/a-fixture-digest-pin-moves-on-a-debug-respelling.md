@@ -53,3 +53,22 @@ fix narrows to stating that cost in the doc, or to dropping type
 nesting as field names were dropped. Since 7501, the 96 residual moves
 from 7411 would no longer show at all. That is by design: the doc says
 a change to a check's arithmetic moves no digest.
+
+**The same channel reaches names and resolutions, and adding a field
+counts as a respelling there too** (PR 8505, REPEAT,
+`a-profile-piece-name-carries-its-member`). `ProfileEdgeRef::Piece` and
+`ProfileVertexRef::Piece` gained a `member` field that is empty outside
+a block. The derived `Debug` printed `member: []`, which `canonical`
+keeps, because it drops field names but not values. No value moved,
+but four pins went red: `seat4_verb_lowering`'s and
+`seat8_split_lowering`'s committed evaluation digests (through
+`fixture/digest.rs` `named`), `m4_pr4_ci::diagnosis_corpus_is_golden`
+(its own `{res:?}` FNV) and `asm2b_multisolid` row 5. To keep them
+still, the PR had to hand-write a production `Debug` (`piece_debug!` in
+`names/role.rs`) that omits an empty member. So the cost is no longer
+confined to geometry types. Any field added to a type that a name or a
+resolution holds moves these digests, and the way to keep them still
+is to bend production `Debug`. A fix in this row's direction would let
+a name enter the digest through its wire text or its content key, not
+its `Debug`. That would also cover the name-side pins, which do not go
+through `fixture::digest`: `m4_pr4_ci.rs` and `asm2b_multisolid.rs`.

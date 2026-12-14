@@ -19,7 +19,7 @@ fn a_director_is_the_heading_and_a_leg_end_its_incoming_tangent() {
         .expect("the prefix replays")
         .expect("a positioned tip");
     assert_eq!((pen.at.x, pen.at.y), (1.0, 2.0));
-    let h = pen.heading.expect("a director binds a heading");
+    let h = pen.heading.expect("a director binds a heading").get();
     assert_eq!(
         (h.x, h.y, pen.state.pen()),
         (0.0, 1.0, profile::PenAt::Heading { directed: true })
@@ -30,7 +30,7 @@ fn a_director_is_the_heading_and_a_leg_end_its_incoming_tangent() {
         .expect("the prefix replays")
         .expect("a positioned tip");
     assert_eq!((pen.at.x, pen.at.y), (1.0, 5.0));
-    let h = pen.heading.expect("a leg end carries its tangent");
+    let h = pen.heading.expect("a leg end carries its tangent").get();
     assert_eq!(
         (h.x, h.y, pen.state.pen()),
         (0.0, 1.0, profile::PenAt::Heading { directed: false })

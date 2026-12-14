@@ -350,13 +350,14 @@ fn a_keel_with_a_wall_near_tangent_to_the_bore_refuses_typed() {
 }
 
 /// **The slit form holds**: two keel edges from the top to the tip, each
-/// bounding the bore's face, the closed form, and tiers 3 and 3′.
+/// bounding the bore's face, the closed form, and tiers 3 and 3′, the
+/// latter on the union's own records (its edge–edge record of the two).
 #[test]
 fn the_slit_form_holds_its_closed_form() {
     let body = slit_block();
     holds("the slit block", &body, whole());
     assert_eq!(
-        validate_pseudomanifold(&body, &topo::ContactRecords::default(), tol()),
+        validate_pseudomanifold(&body, body.records(), tol()),
         Ok(()),
         "tier 3′"
     );

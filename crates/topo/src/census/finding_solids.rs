@@ -59,10 +59,7 @@ pub fn census_finding_solids<T: Real>(
         touch @ E::UnrecordedContact { .. } => {
             let [x, y] = crate::census_contact_row(touch)?
                 .cells
-                .map(|cell| match cell {
-                    crate::RowCell::Result { cell } => crate::census_cell_solid(body, cell),
-                    crate::RowCell::Input { .. } | crate::RowCell::Tool => None,
-                });
+                .map(|cell| crate::census_cell_solid(body, cell));
             (x?, y?)
         }
         E::CoincidentWedgesOverlap { edges: [a, b], .. }
@@ -99,19 +96,19 @@ pub fn census_finding_solids<T: Real>(
         // geometry, never a pair of solids. Listed rather than a
         // wildcard, so a finding topo adds is placed here by hand.
         E::OutsideSessionBox { .. }
+        | E::SessionBoxUnshown { .. }
+        | E::SessionBoxUncovered { .. }
         | E::Band { .. }
         | E::DanglingDescription { .. }
         | E::UncertifiableSurface { .. }
         | E::PoisonedSurfaceDescription { .. }
         | E::ApproxCertification { .. }
         | E::ApproxLaneUnsupported { .. }
-        | E::DegenerateTorus { .. }
-        | E::DegenerateTorusEscalated { .. }
         | E::SheetApexReached { .. }
         | E::PoisonedSurfaceDatum { .. }
-        | E::UnrepresentableSurfaceDatum { .. }
         | E::PoisonedCurveDatum { .. }
-        | E::SurfaceDatumUndecided { .. }
+        | E::CreasedSurface { .. }
+        | E::CreasedCurve { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
         | E::PlanarFaceResidual { .. }

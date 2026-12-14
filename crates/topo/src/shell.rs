@@ -88,7 +88,8 @@
 //!    For `k` voids the result holds `k + 1` solids and `2(k + 1)`
 //!    shells, and every operand shell survives under its key. A
 //!    single-shell operand takes this step vacuously;
-//! 4. one closing pcurve mint, then one validation (below).
+//! 4. the cavity's pcurve rows completed by the finish, then one
+//!    validation (below).
 //!
 //! **Which way a void moves is not a special case.** `inward` reads a
 //! face's `sense` to move it into the material, and a void's faces are
@@ -131,8 +132,8 @@
 //! shell OF ONE SOLID — a void wall facing the outer wall, or two
 //! voids facing each other, across less than `2t` refuses exactly as
 //! two outer walls do, while two faces of DIFFERENT solids never gate
-//! at any separation, because there is no material between two solids
-//! to be too thin —
+//! at any separation or overlap, because each piece is shelled as its
+//! own (`shell(p ⊔ q)` is `shell(p) ⊔ shell(q)`) —
 //! with each face's footprint grown by `t` before the separation test,
 //! because an inward offset reaches past every concave edge by `t`: a
 //! pair whose operand footprints are disjoint by less than `2t` across
@@ -158,8 +159,9 @@
 //! validates and its volume is wrong. A box-based curved gate is not the
 //! answer — a shelled tube's concentric walls overlap boxes by
 //! construction. What closes it is E7's self-intersection question,
-//! asked of the whole moved clone through the verdict door, every face
-//! pair across its shells, before the void door grafts it
+//! asked of the moved clone through the verdict door over each solid's
+//! faces, every pair across that solid's shells, before the void door
+//! grafts it
 //! ([`cavity_embedded`]): a crossing refuses
 //! [`ShellError::CavityCrosses`] with its witness, and a cavity the
 //! engine cannot certify refuses [`ShellError::CavityUncertified`]. The
@@ -395,6 +397,29 @@ use crate::live::{BoundaryMember, NAMES_ONLY_LIVE, proven};
 use crate::props::ShellRole;
 use crate::replace_face::ReplaceFaceError;
 
+/// **Why a wall thickness builds no thin solid**: the one mint's refusal,
+/// or the band's verdict on a size.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ThicknessRefusal {
+    /// The thickness is no size ([`geom_core::Size::given`]): a zero,
+    /// a negative, NaN or an unbounded value, told as given.
+    Size(geom_core::SizeRefusal),
+    /// The thickness is a size the band does not decide positive
+    /// (`shell_thickness`).
+    Band(ThicknessVerdict),
+}
+
+/// **The band's verdict on a minted thickness, when not positive.** A
+/// minted size is above zero somewhere, so `shell_thickness` never
+/// decides it negative: what is left is zero or no decision.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ThicknessVerdict {
+    /// Decided zero: under the band's zero.
+    Zero,
+    /// Undecided: in the band, or an enclosure the band cannot sign.
+    Undecided(geom_core::Indeterminate),
+}
+
 /// Typed refusal of the shell verb (closed enum, D4 ¶3).
 #[derive(Clone, Debug)]
 pub enum ShellError<T: Real> {
@@ -406,12 +431,15 @@ pub enum ShellError<T: Real> {
         /// The band constructor's typed refusal.
         error: BandError,
     },
-    /// The wall thickness is not finite, or not certifiably positive: a
-    /// zero or negative wall is not a thin solid, and the ambiguity band
-    /// escalates rather than guessing.
+    /// The wall thickness is no size, or a size the band does not
+    /// certify positive (`shell_thickness`): a zero or negative wall is
+    /// not a thin solid, an unbounded one moves no face, and the
+    /// ambiguity band escalates rather than guessing.
     Thickness {
         /// The thickness as given, echoed as data.
         thickness: T,
+        /// Which read refused it.
+        refusal: ThicknessRefusal,
     },
     /// The body carries no solid, so there is nothing to thicken.
     /// This is an EMPTY operand, not an unsupported arity: shelling is
@@ -489,9 +517,9 @@ pub enum ShellError<T: Real> {
     },
     /// **The cavity crosses itself.** Where the shell asks
     /// ([`CavityGate`]), the moved clone is asked E7's self-intersection
-    /// question before it is inserted ([`cavity_embedded`]), and two of
-    /// its points that are
-    /// not one point of its boundary were found coincident: somewhere
+    /// question over each operand solid's faces before it is inserted
+    /// ([`cavity_embedded`]), and two points of one solid's faces that
+    /// are not one point of its boundary were found coincident: somewhere
     /// the material is thinner than the two walls, on any carrier and
     /// at any angle. [`ShellError::WallClearance`] and
     /// [`ShellError::OffsetsCross`] are the closed-form planar readings
@@ -679,18 +707,23 @@ impl<T: Real> ShellError<T> {
         use geom_brep::recourse::read_at;
         match self {
             Self::Band { error } => write!(f, "{error}"),
-            Self::Thickness { thickness } => {
-                let (fails, supply) = if geom_core::is_finite_length(*thickness) {
-                    ("certifiably positive", "a positive")
-                } else {
-                    ("finite", "a finite")
-                };
-                write!(
-                    f,
-                    "the wall thickness ({thickness:?} m) is not {fails}. Recourse: supply \
-                     {supply} thickness"
-                )
-            }
+            Self::Thickness {
+                thickness,
+                refusal: ThicknessRefusal::Band(_),
+            } => write!(
+                f,
+                "the wall thickness ({thickness:?} m) is not certifiably positive. Recourse: \
+                 supply a positive thickness"
+            ),
+            Self::Thickness {
+                refusal: ThicknessRefusal::Size(refusal),
+                ..
+            } => write!(
+                f,
+                "the wall thickness is no size: {refusal}. Recourse: supply a {supply} \
+                 thickness",
+                supply = refusal.wanted(),
+            ),
             Self::NoSolid => write!(
                 f,
                 "the body carries no solid, so there is no material to thicken. Recourse: shell \
@@ -862,7 +895,7 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
-        R::CollapsedChart { .. } => "a wall's chart collapses an edge to a point".into(),
+        R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
              there"
@@ -1081,7 +1114,7 @@ impl<T: crate::props::AtRestPolicy> Shelled<T> {
 fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
     {
         use crate::boolean::Cell;
-        use crate::lineage::{Descent, Division, Fate, roots};
+        use crate::lineage::{Division, Fate};
         let outer: Vec<&RimNaming> = naming
             .rims
             .iter()
@@ -1166,8 +1199,16 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
                 lineage = remove(lineage, Cell::Face(f), fate);
             }
             let corners = ring_vertices(rim);
-            for root in roots(&rim.seam_pieces) {
-                let pieces: Vec<EdgeKey> = Descent::of(root, &rim.seam_pieces).cells().collect();
+            // `seam_pieces` is a map from each piece to the seam it
+            // divides, the outer seam's first piece keeping its key.
+            let mut divided: std::collections::BTreeMap<EdgeKey, Vec<EdgeKey>> =
+                std::collections::BTreeMap::new();
+            for &(piece, seam) in &rim.seam_pieces {
+                divided.entry(seam).or_default().push(piece);
+            }
+            for (seam, mut pieces) in divided {
+                pieces.sort_unstable();
+                pieces.dedup();
                 let mut minted: Vec<Cell> = Vec::new();
                 for &e in &pieces {
                     let ends = body.edge_vertices(e).map(|(a, b)| [a, b]);
@@ -1179,7 +1220,7 @@ fn lineage<T: Real>(body: &Body<T>, naming: &ShellNaming) -> crate::Lineage {
                 }
                 lineage = remove(
                     lineage,
-                    Cell::Edge(root),
+                    Cell::Edge(seam),
                     opened(pieces.into_iter().map(Cell::Edge).collect(), minted),
                 );
             }
@@ -1408,10 +1449,7 @@ pub struct RimNaming {
     /// the first piece keeps that very key, so its row maps the seam to
     /// itself, which a mint list refuses. The rows are a map from each
     /// piece to the seam it divides, written once per rim from two keys
-    /// the surgery holds. `Shelled::lineage` still reads them through
-    /// `lineage::roots` and `Descent` as if they were mints, which drops
-    /// the outer rim's seam and lists the void rim's twin among its own
-    /// pieces (`work/shell/shell-lineage-drops-an-outer-rims-divided-seam.md`).
+    /// the surgery holds, and `Shelled::lineage` reads them as that map.
     pub seam_pieces: Vec<(EdgeKey, EdgeKey)>,
 }
 
@@ -1517,8 +1555,8 @@ pub struct ShellRetired {
 /// [`ShellError`] — [`ShellError::Band`] when the committed tolerance
 /// admits no ambiguity band, the thickness gate, the per-face offset
 /// refusals (which are the containment evidence's own decides), the
-/// void door's refusals, the closing pcurve mint's refusal, and a
-/// result that does not validate.
+/// void door's refusals, the cavity's finish findings
+/// ([`ShellError::NotValid`]), and a result that does not validate.
 /// **The scalar must be able to certify**, because this verb validates
 /// what it built: its last act is [`validate_geometric`](crate::validate_geometric), whose +V
 /// invariant is a certified claim. A scalar without certification
@@ -1583,14 +1621,28 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     let band = Band::linear(tol).map_err(|error| ShellError::Band { error })?;
 
     // ---- Decide: the thickness. ----
-    // An infinite wall decides positive, and no offset door can move a
-    // face by it.
-    if !geom_core::is_finite_length(thickness) {
-        return Err(ShellError::Thickness { thickness });
-    }
-    match decide("shell_thickness", Margin::of(thickness), band) {
-        Ok(Sign::Positive) => {}
-        _ => return Err(ShellError::Thickness { thickness }),
+    // A size first, through the one mint: an infinite wall would decide
+    // positive, and no offset door can move a face by it. Then the band,
+    // on the size held. The offset doors below move a face by a signed
+    // distance, so the verb carries the number on, not the size.
+    let size = geom_core::Size::given(thickness).map_err(|refusal| ShellError::Thickness {
+        thickness,
+        refusal: ThicknessRefusal::Size(refusal),
+    })?;
+    let verdict = match decide("shell_thickness", Margin::of(size.get()), band) {
+        Ok(Sign::Positive) => None,
+        Ok(Sign::Zero) => Some(ThicknessVerdict::Zero),
+        Err(why) => Some(ThicknessVerdict::Undecided(why)),
+        Ok(Sign::Negative) => unreachable!(
+            "shell_thickness decided a minted size negative: the mint admits only a size \
+             above zero somewhere"
+        ),
+    };
+    if let Some(verdict) = verdict {
+        return Err(ShellError::Thickness {
+            thickness,
+            refusal: ThicknessRefusal::Band(verdict),
+        });
     }
 
     // ---- Decide: there is a solid to thicken. ----
@@ -1819,7 +1871,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     moved_walls_cross(&cavity, &partition, thickness, band)?;
 
     // ---- Decide: the cavity is embedded. ----
-    cavity_embedded(&cavity, tol, band)?;
+    cavity_embedded(&cavity, &mut scope, &solids, tol, band)?;
 
     // ---- The evidence: the construction's own decides, carried. ----
     //
@@ -3662,7 +3714,7 @@ fn along<T: Decide>(
 /// it; a pair is asked the must-carry rule again over that interval
 /// ([`geom_brep::reask_pair`]), since the verdict reads the edge's
 /// extent and stations, which the shortening moves.
-fn re_anchored<T: Decide>(
+fn re_anchored<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     edge: EdgeKey,
     moved: VertexKey,
@@ -4132,7 +4184,7 @@ fn chart_read<T: Decide>(
         if us.is_empty() {
             continue;
         }
-        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::count(us.len());
+        let mean = us.iter().fold(T::zero(), |sum, &u| sum + u) / T::integer(us.len());
         let shift = match reference {
             None => {
                 reference = Some(mean);
@@ -4182,7 +4234,7 @@ fn centroid_of<T: Real>(runs: &[&[geom_core::Point3<T>]]) -> geom_core::Point3<T
     if n == 0 {
         return base;
     }
-    base + sum / T::count(n)
+    base + sum / T::integer(n)
 }
 
 /// The mean distance of a point run from `centre`.
@@ -4191,7 +4243,7 @@ fn mean_radius<T: Real>(points: &[geom_core::Point3<T>], centre: geom_core::Poin
     for p in points {
         sum = sum + (*p - centre).norm();
     }
-    sum / T::count(points.len())
+    sum / T::integer(points.len())
 }
 
 /// Which offset door moves a body's charts — ONE decision, read on a
@@ -4255,6 +4307,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::TogetherFaceRepeated { face }
         | ReplaceFaceError::TogetherAxialUnsupported { face, .. }
         | ReplaceFaceError::TogetherNotAxial { face, .. }
+        | ReplaceFaceError::TogetherAxialMeetingLine { wall: face, .. }
         | ReplaceFaceError::NappeStraddles { face, .. }
         | ReplaceFaceError::Offset { face, .. }
         | ReplaceFaceError::Fit { face, .. }
@@ -4282,6 +4335,7 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
         | ReplaceFaceError::ReanchorInconclusive { edge, .. }
         | ReplaceFaceError::NurbsLaneUnsupported { edge, .. }
         | ReplaceFaceError::NeighborPoseUnroutable { edge, .. }
+        | ReplaceFaceError::MovedEdgeOffRegion { edge, .. }
         | ReplaceFaceError::EdgeUncovered { edge, .. }
         | ReplaceFaceError::NeighborPairUnroutable { edge, .. }
         | ReplaceFaceError::FittedBoundaryUnsupported { edge, .. }
@@ -4439,10 +4493,11 @@ fn wall_clearance<T: Decide>(
     for (i, a) in planes.iter().enumerate() {
         for b in &planes[i + 1..] {
             // **A pair of DIFFERENT solids never gates.** The gate is
-            // about a WALL — material between two offsets that would
-            // cross — and there is no material between two solids: two
-            // parts facing each other across space each thicken into
-            // their own material, however close they stand.
+            // about a WALL of one solid's material between two offsets
+            // that would cross, and the shell of an assembly is each
+            // piece's shell: two pieces each thicken into their own
+            // material however close they stand, and where they overlap
+            // their offsets overlap as the pieces already did.
             if a.solid != b.solid {
                 continue;
             }
@@ -4519,21 +4574,28 @@ fn wall_clearance<T: Decide>(
     Ok(())
 }
 
-/// **The cell-pair budget of the cavity's self-intersection question**,
-/// the document door's own default for the same question
-/// (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`). A recorded run
-/// dial: exhausting it refuses typed and never answers.
+/// **The cell-pair budget of ONE solid's cavity self-intersection
+/// question** ([`cavity_embedded`]), the document door's default for its
+/// whole-body question (`editor_core::clearance::DEFAULT_MAX_CELL_PAIRS`).
+/// It applies per solid, so an `N`-solid operand may spend `N` times it.
+/// A recorded run dial: exhausting it refuses typed and never answers.
 const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 
 /// **The cavity is embedded**: the verdict door
-/// ([`crate::clearance::embedded`]) asked of the moved clone, every face
-/// against every face and itself, before the void door grafts it. A
-/// verified crossing refuses [`ShellError::CavityCrosses`] with its
-/// witness, and a refusal of the question
-/// [`ShellError::CavityUncertified`]; the gate never passes a cavity it
-/// did not certify. It asks where [`CavityGate::at`] says it does. Faces
-/// of different solids are read too: their cavities are eroded apart,
-/// so a pair of them is never touching and is decided by distance.
+/// ([`crate::clearance::embedded`]) asked of the moved clone once per
+/// operand solid, over that solid's faces — every one against every one
+/// and itself — before the void door grafts it. A verified crossing
+/// refuses [`ShellError::CavityCrosses`] with its witness, and a refusal
+/// of the question [`ShellError::CavityUncertified`]; the gate never
+/// passes a cavity it did not certify. It asks where [`CavityGate::at`]
+/// says it does.
+///
+/// **A face is never read against another solid's.** The shell of an
+/// assembly is each piece's shell (`shell(p ⊔ q)` is
+/// `shell(p) ⊔ shell(q)`): two pieces whose interiors overlap have
+/// cavities that overlap the same way, and a cavity wall where the
+/// pieces already overlapped is the operand's own overlap, not a
+/// crossing the shell made.
 ///
 /// The question takes tier 3's facts, and the cavity is not finished, so
 /// tier 3's local battery is run over it here ([`crate::geometric`]). A
@@ -4541,6 +4603,8 @@ const CAVITY_MAX_CELL_PAIRS: usize = 65_536;
 /// findings: the assembled body holds these faces and would not finish.
 fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     cavity: &Body<T>,
+    scope: &mut crate::offset_together::Scope,
+    solids: &[SolidKey],
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
@@ -4552,25 +4616,32 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     let geometric = crate::geometric(cavity, tol).map_err(|findings| ShellError::NotValid {
         findings: crate::NotFinished::new(findings),
     })?;
-    let faces = cavity.faces().map(|(k, _)| k).collect();
     let budgets = Budgets {
         max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
         max_cell_pairs: CAVITY_MAX_CELL_PAIRS,
     };
-    match embedded(&geometric, faces, band, budgets).verdict {
-        Embedding::Embedded => Ok(()),
-        Embedding::Crosses(Crossing {
-            faces: (face, other),
-            stations,
-            distance,
-        }) => Err(ShellError::CavityCrosses {
-            face,
-            other,
-            stations,
-            distance,
-        }),
-        Embedding::Refused(refusal) => Err(ShellError::CavityUncertified { refusal }),
+    for &solid in solids {
+        scope.re_scope(cavity, &[solid]);
+        match embedded(&geometric, scope.faces_in_scope(), band, budgets).verdict {
+            Embedding::Embedded => {}
+            Embedding::Crosses(Crossing {
+                faces: (face, other),
+                stations,
+                distance,
+            }) => {
+                return Err(ShellError::CavityCrosses {
+                    face,
+                    other,
+                    stations,
+                    distance,
+                });
+            }
+            Embedding::Refused(refusal) => {
+                return Err(ShellError::CavityUncertified { refusal });
+            }
+        }
     }
+    Ok(())
 }
 
 /// **Whether the shell asks its cavity the verdict door at a scalar.**
@@ -4582,7 +4653,7 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
 /// 32 valid shells the suite builds (spheres, domes and tori out of
 /// pairs, departure-floor refusals), so asking there would refuse them.
 /// The switch waits on those engine rows:
-/// `work/embed/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
+/// `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`.
 enum CavityGate {
     /// The cavity is asked.
     Asks,
@@ -5142,10 +5213,6 @@ impl<T: Decide> MovedWall<T> {
 
     /// [`Self::cut`] with a point on `L` (a Zero side) counted with the
     /// positive side when `zero_up`, else with the negative one.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn cut_counting(
         &self,
         line: geom::Line<T>,
@@ -5194,18 +5261,26 @@ impl<T: Decide> MovedWall<T> {
                 let Some(conic) = carrier.conic() else {
                     unreachable!("a conic edge's carrier is a circle or an ellipse")
                 };
-                // The side of `L` along the conic is the sinusoid
-                // `sc + A·cos θ + B·sin θ`, monotone between its extremes
-                // at `φ` and `φ + π`: split there, and each piece crosses
-                // once exactly when its two ends' sides differ, at the
-                // root of its own half-turn.
-                let (a, b) = conic.along(m);
-                let sc = (conic.frame().origin() - line.origin).dot(m);
-                let phi = b.atan2(a);
-                let root = (-sc / (a.powi(2) + b.powi(2)).sqrt())
-                    .max(-T::one())
-                    .min(T::one())
-                    .acos();
+                // The side of `L` along the conic is its height along
+                // `m`, a first harmonic monotone between its extremes at
+                // its crest `φ` and `φ + π`: split there, and each piece
+                // crosses once exactly when its two ends' sides differ, at
+                // the root of its own half-turn.
+                let height = conic.height_along(line.origin, m);
+                let phi = height.crest();
+                // The extreme nearer `L` read through the belly, to its
+                // own digits, so a crossing near it keeps its half-chord's.
+                let (lo, hi) = height.extremes();
+                let crest_nearer = hi.abs() - lo.abs();
+                let reach =
+                    T::meet_readings(conic.belly_along(line.origin, m), || hi.min(T::zero() - lo));
+                let [falling, rising] = height.roots_from(
+                    T::zero(),
+                    (
+                        crest_nearer.select_le_zero(lo, T::zero() - reach),
+                        crest_nearer.select_le_zero(reach, hi),
+                    ),
+                );
                 let at = |theta: T| conic.point_at(theta);
                 let mut ends: Vec<(T, bool)> = vec![(from.0, side_of((Some(from.1), at(from.0)))?)];
                 // Parameters are compared as arc lengths on the larger
@@ -5237,11 +5312,11 @@ impl<T: Decide> MovedWall<T> {
                     if s_lo == s_hi {
                         continue;
                     }
-                    // A piece in the half-turn after `φ` holds `φ + root`,
-                    // one in the half-turn before it `φ − root`.
+                    // A piece in the half-turn after `φ` holds the falling
+                    // root, one in the half-turn before it the rising one.
                     let half =
                         geom_core::period::Period::angle().run_from(phi, geom::mid_param(lo, hi));
-                    let theta = (half - T::pi()).select_le_zero(phi + root, phi - root);
+                    let theta = (half - T::pi()).select_le_zero(falling, rising);
                     crossings.push(line.height(at(theta)));
                 }
                 continue;
@@ -5737,6 +5812,81 @@ mod tests {
                  0.001 m (margin -0.0001 m), so its offset folds over itself. {ending}"
             )
         );
+    }
+
+    /// **A cut just inside a disc's crest keeps its half-chord's digits**
+    /// ([`MovedWall::cut`]'s conic arm): a whole circle of radius `r` about
+    /// a centre off the origin, its seam stored along `(0.6, 0.8, 0)`, cut
+    /// by the line `δ` inside its crest, `δ` a power of two so the line's
+    /// offset is exact. The oracle is the stored circle's half-chord: its
+    /// radius is `r·|u|`, so half² is `r²·(|u|² − 1) + δ·(2r − δ)`, the
+    /// first term read exactly ([`Expansion::dot`](geom_core::exact::Expansion::dot)).
+    /// The ends stand within the evaluator's own rounding, `1e-15·(r + 10)`.
+    /// Red where the roots are read from the extremes as `c₀ ± A`
+    /// (`ConicPoly::roots`), which reads the frame as square and the crest
+    /// `r·(|u| − 1)` low: its half-chord misses by `5e-13` m at `r = 100`,
+    /// `δ = 2⁻¹⁰`, and by `2e-9` m at `r = 1000`, `δ = 2⁻²⁴`.
+    #[test]
+    fn a_cut_beside_a_discs_crest_keeps_its_half_chord() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        for r in [1e2, 1e3] {
+            let c = Point3::new(-3.25, 7.5 - r, 0.0);
+            let frame = geom::Frame::new(c, z, Vec3::new(0.6, 0.8, 0.0));
+            let carrier =
+                geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
+            let east = (key(1), carrier.eval(0.0));
+            let u = carrier.conic().expect("a circle").plane_basis().0;
+            let disc = MovedWall {
+                face: FaceKey::default(),
+                solid: SolidKey::default(),
+                origin: c,
+                normal: z,
+                edges: vec![BoundaryEdge {
+                    edge: EdgeKey::default(),
+                    start: east,
+                    end: east,
+                    curve: EdgeArc::Conic {
+                        carrier,
+                        from: (0.0, east.0),
+                        to: (core::f64::consts::TAU, east.0),
+                    },
+                }],
+                vertices: Vec::new(),
+                lo: c,
+                hi: c,
+            };
+            for k in [10, 16, 20, 24] {
+                let delta = (-f64::from(k)).exp2();
+                // The stored circle's radius is `r·|u|`: half² is
+                // `r²·(|u|² − 1) + δ·(2r − δ)`, the first term exact.
+                let unit_less_one = {
+                    let mut e = geom_core::exact::Expansion::dot([u.x, u.y, u.z], [u.x, u.y, u.z]);
+                    e.add(-1.0);
+                    e.estimate()
+                };
+                let half = (r * r * unit_less_one + delta * (2.0 * r - delta)).sqrt();
+                let got = disc
+                    .cut(
+                        geom::Line {
+                            origin: Point3::new(c.x, 7.5 - delta, 0.0),
+                            dir: geom::stated_direction(x),
+                        },
+                        band,
+                    )
+                    .unwrap();
+                let off = got
+                    .iter()
+                    .map(|&(lo, hi)| (lo + half).abs().max((hi - half).abs()))
+                    .fold(0.0_f64, f64::max);
+                assert!(
+                    off <= 1e-15 * (r + 10.0),
+                    "r {r:e}, δ {delta:e}: the cut's ends stand {off:e} off ±{half:e}"
+                );
+            }
+        }
     }
 
     /// **The tilted read cuts a conic at its roots.** A face's cut of a
@@ -6832,5 +6982,50 @@ mod gate_reads_carried_records {
             ),
             other => panic!("the shell's carry refuses: {:?}", other.map(|_| ())),
         }
+    }
+}
+
+/// **A corner whose root reads in the band keeps naming its face**: the
+/// replace-face door refuses such a non-derived corner as a corner
+/// section with the reading (`CornerVerdict::Undecided`), so the shell's
+/// door names the vertex's face as the one that failed, where a bare
+/// escalation names none.
+///
+/// Mutant: the band reading refused as a bare escalation (the face is
+/// lost).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod a_band_corner_names_its_face {
+    use super::offending_face;
+    use crate::replace_face::ReplaceFaceError;
+
+    #[test]
+    fn a_corner_read_in_the_band_names_the_vertexs_face() {
+        let prism = crate::test_support::prism::<f64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            1.0,
+            geom_core::Tol::witness(),
+        );
+        let (body, vertex) = (prism.body, prism.top[0]);
+        let (edge, _) = body.edges().next().unwrap();
+        let source = geom_core::k_stats::decide(
+            "shell_band_corner_row",
+            geom_core::Margin::of(0.5e-9),
+            geom_core::Band::new(1e-10, 1e-9).unwrap(),
+        )
+        .unwrap_err();
+        let corner = ReplaceFaceError::CornerSection {
+            vertex,
+            edge,
+            verdict: crate::offset_derive::CornerVerdict::Undecided { source },
+        };
+        assert!(
+            offending_face(&body, &corner).is_some(),
+            "the band-read corner names the vertex's face"
+        );
+        assert!(
+            offending_face(&body, &ReplaceFaceError::Escalated { source }).is_none(),
+            "a bare escalation names none"
+        );
     }
 }

@@ -69,13 +69,15 @@ use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
 use geom_core::{Band, Point3, Real, Vec3};
 
-use crate::convention::RepresentabilityMargin;
 use crate::curves::Line;
 use crate::datum::{AnalyticData, DatumValue};
 use crate::frame::Frame;
 
 use crate::azimuth;
-pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec};
+pub use approx::{
+    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
+    SurfaceSpec,
+};
 pub use half_angle::{HalfAngle, HalfAngleRefusal};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
@@ -280,18 +282,13 @@ pub enum Surface<T: Real> {
 
     /// An **approximating** surface: a fitted NURBS standing in for a
     /// surface the kernel cannot represent exactly, carrying the
-    /// intensional description of what it approximates and a
-    /// certificate bounding the distance between them
+    /// intensional description of what it approximates
     /// ([`ApproxSurface`]).
     ///
     /// The fit **is** the geometry: every evaluator, box and mesh arm
-    /// delegates to it, and the certificate says how far that stands
-    /// from the intent. The description is what re-certification
-    /// measures against — the validator re-derives per face and never
-    /// trusts the stored certificate.
-    ///
-    /// The payload is certified by construction ([`ApproxSurface`] has
-    /// no other door).
+    /// delegates to it. The certificate bounding its distance from the
+    /// description is a fact a body holds about a face, on the face's
+    /// surface slot, and is read there by its support (O5).
     ///
     /// **Its own kind, not `Nurbs`** ([`SurfaceKind::Approx`]), and its
     /// fit as geometry: evaluation, boxes, pcurves and sections read the
@@ -332,14 +329,16 @@ pub enum SurfaceKind {
 }
 
 impl<T: Real> Surface<T> {
-    /// **Whether `other` is this surface by content, each value read by
-    /// `same`**: one kind, and every value that states an analytic
-    /// surface one by `same`. A spline or approximating surface is the
-    /// same allocation (`Arc::ptr_eq`): no reader compares their content
-    /// today. The one home of the walk, beside
-    /// [`crate::Curve3::same_content_by`].
+    /// **Whether `other` shares this surface's content, each value read
+    /// by `same`**: one kind, and every value that states an analytic
+    /// surface one by `same`; a spline or approximating surface is the
+    /// same allocation (`Arc::ptr_eq`). A payload is answered by its
+    /// address here, and by value only through its own `same_values`
+    /// ([`NurbsSurface::same_values`], [`ApproxSurface::same_values`]),
+    /// which the slot's carry reads. [`crate::Curve3::same_content_by`]
+    /// reads a curve's payload by value instead.
     #[must_use]
-    pub fn same_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+    pub fn shares_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
         let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
         let frame = |f: &Frame<T>, g: &Frame<T>| {
@@ -396,6 +395,22 @@ impl<T: Real> Surface<T> {
             ) => false,
         }
     }
+    /// The approximating surface this is, or `None` for every other
+    /// kind.
+    #[must_use]
+    pub fn approx(&self) -> Option<&Arc<ApproxSurface<T>>> {
+        match self {
+            Self::Approx(a) => Some(a),
+            Self::Plane { .. }
+            | Self::Cylinder { .. }
+            | Self::Cone { .. }
+            | Self::Sphere { .. }
+            | Self::Torus { .. }
+            | Self::Spindle { .. }
+            | Self::Nurbs(_) => None,
+        }
+    }
+
     /// Which variant this surface is.
     ///
     /// **No wildcard arm**: a new [`Surface`] variant is a compile error
@@ -528,73 +543,28 @@ impl SurfaceKind {
     }
 }
 
-/// **The ring-torus convention's ring half, decided: its one home.**
-///
-/// D3's convention for a torus is `R > r > 0`. This decides the half
-/// that relates the two datums, `R − r > 0`, as a length on the band
-/// under the one name `ring_torus_convention`. It lives here, in the
-/// crate that defines [`Surface::Torus`], so that every door that leans
-/// on the ring reads it whatever its layer: the spiric carrier's
-/// constructor in this crate, the offset door and the plane×torus
-/// section in `geom_brep`, and in `topo` tier 3, the trim door's
-/// meridian frame and the regular outward normal. Each maps a
-/// non-`Positive` answer into its own refusal; the verdict keeps the
-/// reporting margin for a refusal that quotes it (tier 3's
-/// `DegenerateTorus`).
-///
-/// The tube half `r > 0` is a separate datum and is not decided here:
-/// `R − r` alone passes a nonpositive tube radius whenever the
-/// difference stays positive (`r = −0.3` against `R = 0.75`), so a door
-/// that needs both asks the tube first.
-///
-/// A chart's azimuth stretch floor is the same number, `R − r`, read off
-/// the ring the torus holds and decided nothing further.
-///
-/// # Errors
-///
-/// [`geom_core::Indeterminate`] when the margin lands in the
-/// escalation band.
-pub fn ring_torus<T: geom_core::Decide>(
-    major_radius: T,
-    minor_radius: T,
-    band: Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    ring_half_as(crate::rows::RING_ROW, major_radius, minor_radius, band)
-}
-
-/// The ring half's one spelling, `R − r` as a length, under `name`.
-fn ring_half_as<T: geom_core::Decide>(
-    name: &'static str,
-    major_radius: T,
-    minor_radius: T,
-    band: Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    geom_core::k_stats::decide_reported(
-        name,
-        geom_core::Margin::of(major_radius - minor_radius),
-        band,
-    )
-}
-
 /// **A circular spine decided regular for its tube**: the blend's
 /// spine-regularity margin `r − r²·(1/s)`, for a spine circle of radius
 /// `s` swept by a tube of radius `r`, decided `Positive` on a band by
-/// [`SpineRegular::regular_as`], its one mint. A positive margin with
-/// `0 < r` puts `s > r` on the band, so both halves of the ring
-/// convention hold and [`RingTorus::of_regular_spine`] takes the token
-/// as its ring without a second decision.
+/// [`SpineRegular::regular_as`], its one mint, and then the ring half
+/// `s − r` decided `Positive` on that band under the ring convention's
+/// row ([`crate::rows::RING_ROW`]), as [`RingTorus`]'s own mint decides
+/// it. P3's margin `(s − r)·r/s` and `s − r` share a zero but not a
+/// value: at `f64` the margin can clear the band where the rounded
+/// difference does not, so the token carries the ring's own decision.
+/// The tube needs none: the margin is under `r`, so a margin past the
+/// band puts `r` past it too. [`RingTorus::of_regular_spine`] takes the
+/// token as its ring without a further decision.
 ///
-/// **What a holder may assume**: the token was decided for exactly the
-/// radii and the band it carries, and certifies no others
-/// ([`SpineRegular::certifies`]). It is neither `Clone` nor `Copy`, so it
-/// mints one ring.
+/// **What a holder may assume**: the token was decided regular for
+/// exactly the radii it carries, on the band its mint was handed. It is
+/// neither `Clone` nor `Copy`, so it mints one ring.
 ///
 /// A token is minted only by the decision:
 ///
 /// ```compile_fail,E0451
 /// let s = geom_core::Size::new(2.0_f64).unwrap();
-/// let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-/// let _ = geom::SpineRegular { spine: s, tube: s, band };
+/// let _ = geom::SpineRegular { spine: s, tube: s };
 /// ```
 ///
 /// and spends once:
@@ -608,7 +578,6 @@ fn ring_half_as<T: geom_core::Decide>(
 pub struct SpineRegular<T> {
     spine: geom_core::Size<T>,
     tube: geom_core::Size<T>,
-    band: Band,
 }
 
 /// **A spine the decision did not mint a token for**.
@@ -625,6 +594,30 @@ pub enum SpineMiss<T> {
     /// The margin read `Positive` and the spine is no size: past the
     /// float range, where `1/s` vanishes and the margin is the tube's.
     Spine(geom_core::SizeRefusal),
+    /// The margin read `Positive` and the ring half `s − r`, decided on
+    /// the same band under the ring convention's row, did not: the two
+    /// share a zero, and the margin's rounding cleared the band where the
+    /// difference's did not.
+    Ring {
+        /// `s − r`, meters.
+        margin: T,
+        /// Its verdict.
+        verdict: Result<geom_core::Sign, geom_core::Indeterminate>,
+    },
+}
+
+impl<T: Copy> SpineRegular<T> {
+    /// The spine's radius the token was decided regular for.
+    #[must_use]
+    pub fn spine(&self) -> geom_core::Size<T> {
+        self.spine
+    }
+
+    /// The tube's radius the token was decided regular for.
+    #[must_use]
+    pub fn tube(&self) -> geom_core::Size<T> {
+        self.tube
+    }
 }
 
 impl<T: geom_core::Decide> SpineRegular<T> {
@@ -636,15 +629,18 @@ impl<T: geom_core::Decide> SpineRegular<T> {
     }
 
     /// **The one mint**: the margin decided on `band` under the
-    /// caller's row `site`, and the token on `Positive` only, for a spine
-    /// that is a size. A caller may assume a token it holds certifies
-    /// exactly `(spine, tube, band)` and nothing else.
+    /// caller's row `site`, then the ring half `s − r` under the ring
+    /// convention's row on the same band, and the token where both read
+    /// `Positive`, for a spine that is a size. A caller may assume a
+    /// token it holds was decided regular for exactly `(spine, tube)` on
+    /// `band`, and holds those radii and no others.
     ///
     /// # Errors
     ///
     /// [`SpineMiss::Folds`] with the margin and its verdict on any other
-    /// sign, or where it is undecided; [`SpineMiss::Spine`] where it reads
-    /// `Positive` on a spine the mint refuses.
+    /// sign, or where it is undecided; [`SpineMiss::Ring`] where it reads
+    /// `Positive` and the ring half does not; [`SpineMiss::Spine`] where
+    /// both read `Positive` on a spine the mint refuses.
     pub fn regular_as(
         site: &'static str,
         spine: T,
@@ -653,40 +649,31 @@ impl<T: geom_core::Decide> SpineRegular<T> {
     ) -> Result<Self, SpineMiss<T>> {
         let margin = Self::margin(spine, tube.get());
         match geom_core::k_stats::decide(site, geom_core::Margin::of(margin), band) {
-            Ok(geom_core::Sign::Positive) => Ok(Self {
-                spine: geom_core::Size::new(spine).map_err(SpineMiss::Spine)?,
-                tube,
-                band,
-            }),
-            verdict => Err(SpineMiss::Folds { margin, verdict }),
+            Ok(geom_core::Sign::Positive) => {}
+            verdict => return Err(SpineMiss::Folds { margin, verdict }),
         }
+        let ring = spine - tube.get();
+        match geom_core::k_stats::decide_reported(
+            crate::rows::RING_ROW,
+            geom_core::Margin::of(ring),
+            band,
+        ) {
+            Ok(geom_core::Decided {
+                sign: geom_core::Sign::Positive,
+                ..
+            }) => {}
+            verdict => {
+                return Err(SpineMiss::Ring {
+                    margin: ring,
+                    verdict: verdict.map(|d| d.sign),
+                });
+            }
+        }
+        Ok(Self {
+            spine: geom_core::Size::new(spine).map_err(SpineMiss::Spine)?,
+            tube,
+        })
     }
-}
-
-impl<T: Real> SpineRegular<T> {
-    /// **Whether this token was decided for exactly `(spine, tube)` on
-    /// `band`**: the same band, and each number the token's own — the
-    /// same value ([`Real::same_value`]) at a scalar that reads one, and
-    /// otherwise a difference exactly zero at every point it carries (a
-    /// dual's value channel, which its decision read).
-    #[must_use]
-    pub fn certifies(&self, spine: T, tube: T, band: Band) -> bool {
-        band == self.band
-            && same_number(spine, self.spine.get())
-            && same_number(tube, self.tube.get())
-    }
-}
-
-/// `a` and `b` one number: [`Real::same_value`], or `a − b` at or below
-/// zero and at or above it at every point, read exactly
-/// ([`Real::select_le_zero`]). Poison is no number.
-fn same_number<T: Real>(a: T, b: T) -> bool {
-    if a.same_value(b) {
-        return true;
-    }
-    let le_zero = |x: T| geom_core::size::le_zero(x) == Some(true);
-    let d = a - b;
-    le_zero(d) && le_zero(T::zero() - d)
 }
 
 impl<T: Real> Surface<T> {
@@ -875,69 +862,6 @@ impl<T: Real> Surface<T> {
             Surface::Nurbs(_) | Surface::Approx(_) => None,
         }
     }
-
-    /// **The representability margins of this surface's datum
-    /// conventions** — each quantity a variant's docs require to be
-    /// strictly positive for its stored datum to describe the surface
-    /// its variant names at all, named by the datum it constrains and
-    /// the END of the convention it measures:
-    ///
-    /// - `Cylinder`, `Sphere`: `radius`, lower end (`radius > 0`), which
-    ///   its witness holds ([`Radius`]);
-    /// - `Cone`: none. Its `half_angle` is strictly inside `(0, π/2)` by
-    ///   its type ([`HalfAngle`]);
-    /// - `Torus`: `minor_radius`, lower end (the `r > 0` half of the
-    ///   ring convention `R > r > 0`). The other half, `R > r`, relates
-    ///   two datums rather than bounding one, and is not a margin here;
-    /// - `Spindle`: none: its datums are held decided a sheet's on the
-    ///   band where it was minted ([`SpindleSheet`]), `r > 0` with them;
-    /// - **no frame margin**, for any kind: a carrier's frame is a
-    ///   [`crate::Frame`], a `RigidMotion`, unit and square by its type
-    ///   (fork 274 decision 1). At an enclosure scalar its entries
-    ///   enclose a rotation (the polar read), so a length or a tilt read
-    ///   off them reads only their width; at `f64` its rounding is
-    ///   charged where it is levered (`Frame::rounding`);
-    /// - `Plane`, `Nurbs`, `Approx`: no scalar margin — a plane stores
-    ///   no scalar datum, and a spline's datum is its net
-    ///   ([`NurbsSurface::is_finite`]).
-    ///
-    /// **This is the one place in code these bounds are computed for
-    /// the at-rest check**, and it is not the only place they are
-    /// stated: the variant docs above state them in prose,
-    /// and `geom_brep`'s section arms decide the torus's
-    /// (`torus_tube_positive`) on the tolerance band rather than against
-    /// zero — a different posture on the same fact, recorded where each
-    /// is. A cylinder's and a sphere's radius is decided on the band
-    /// where the surface is minted ([`Radius`]), so its margin here is
-    /// positive by its type.
-    ///
-    /// **Nothing is decided here.** The quantities are computed at `T`
-    /// and returned; whether one is positive is the consumer's
-    /// question, asked with the consumer's posture. Evaluation does not
-    /// ask it — a value outside a convention evaluates as given, per
-    /// the crate docs' conventional-and-unchecked rule — and a margin
-    /// of a poisoned datum is poison. The variants are destructured
-    /// without `..`, so a field a variant gains is a compile error
-    /// here rather than a convention this door silently omits.
-    pub fn representability_margins(&self) -> Vec<RepresentabilityMargin<T>> {
-        use crate::convention::lower;
-        match self {
-            Surface::Cylinder { frame: _, radius } | Surface::Sphere { frame: _, radius } => {
-                vec![lower(SurfaceDatum::Radius, radius.get())]
-            }
-            Surface::Torus { frame: _, ring } => {
-                vec![lower(SurfaceDatum::MinorRadius, ring.minor_radius())]
-            }
-            Surface::Spindle { frame: _, sheet: _ }
-            | Surface::Plane { frame: _ }
-            | Surface::Cone {
-                frame: _,
-                half_angle: _,
-            }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => Vec::new(),
-        }
-    }
 }
 
 /// A stored datum of an analytic [`Surface`] — the FIELD, named apart
@@ -1050,7 +974,7 @@ impl<T: Real> Surface<T> {
     /// build that first instantiates the walk (`AnalyticData::new`'s
     /// bound), which `cargo check` does not reach.
     pub fn data(&self) -> SurfaceData<'_, T> {
-        use DatumValue::{Direction, Held, Point, Scalar};
+        use DatumValue::{Direction, Held, Point};
         use SurfaceDatum as D;
         SurfaceData::Analytic(match *self {
             Surface::Plane { frame } => {
@@ -1066,7 +990,7 @@ impl<T: Real> Surface<T> {
                 AnalyticData::new([
                     (D::Origin, Point(origin)),
                     (D::Axis, Direction(axis)),
-                    (D::Radius, Scalar(radius.get())),
+                    (D::Radius, Held(radius.get())),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1083,7 +1007,7 @@ impl<T: Real> Surface<T> {
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 AnalyticData::new([
                     (D::Center, Point(center)),
-                    (D::Radius, Scalar(radius.get())),
+                    (D::Radius, Held(radius.get())),
                     (D::Axis, Direction(axis)),
                     (D::URef, Direction(u_ref)),
                 ])
@@ -1095,8 +1019,8 @@ impl<T: Real> Surface<T> {
                 AnalyticData::new([
                     (D::Center, Point(center)),
                     (D::Axis, Direction(axis)),
-                    (D::MajorRadius, Scalar(major_radius)),
-                    (D::MinorRadius, Scalar(minor_radius)),
+                    (D::MajorRadius, Held(major_radius)),
+                    (D::MinorRadius, Held(minor_radius)),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1106,8 +1030,8 @@ impl<T: Real> Surface<T> {
                 AnalyticData::new([
                     (D::Center, Point(center)),
                     (D::Axis, Direction(axis)),
-                    (D::MajorRadius, Scalar(major_radius)),
-                    (D::MinorRadius, Scalar(minor_radius)),
+                    (D::MajorRadius, Held(major_radius)),
+                    (D::MinorRadius, Held(minor_radius)),
                     (D::URef, Direction(u_ref)),
                 ])
             }
@@ -1500,14 +1424,6 @@ mod tests {
         let size = |x: f64| geom_core::Size::new(x).unwrap();
         let token = SpineRegular::regular_as("fillet3_spine_regularity", 2.0, size(0.5), band)
             .expect("s > r mints");
-        assert!(token.certifies(2.0, 0.5, band), "its own numbers");
-        assert!(!token.certifies(2.0, 0.25, band), "another tube");
-        assert!(
-            !token.certifies(2.0 + 1e-15, 0.5, band),
-            "another spine, by a bit"
-        );
-        let other = Band::least();
-        assert!(!token.certifies(2.0, 0.5, other), "another band");
         let ring = RingTorus::of_regular_spine(token);
         assert_eq!((ring.major_radius(), ring.minor_radius()), (2.0, 0.5));
         for (s, want) in [
@@ -1977,19 +1893,9 @@ mod tests {
     /// the geometry, so the lifted surface evaluates to the source —
     /// and the description, window and certificate ride along verbatim.
     #[test]
-    fn approx_lifts_as_its_payload_with_its_record() {
+    fn approx_lifts_as_its_payload() {
         let Surface::Nurbs(fit) = arch_sheet_nurbs() else {
             panic!("fixture is a NURBS");
-        };
-        let certificate = OffsetCertificate {
-            distance: 0.25,
-            cells: 4,
-            samples: 3,
-            on_locus_max: 1e-9,
-            hull_sup: 2e-9,
-            normal_floor: 0.5,
-            curvature_reach: 1.5,
-            rounds: 2,
         };
         let spec = SurfaceSpec {
             description: SurfaceDescription::Offset {
@@ -1999,15 +1905,13 @@ mod tests {
             fit: (*fit).clone(),
             window: ApproxWindow::of(&*fit),
         };
-        let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
+        let approx = ApproxSurface::new(spec);
         let s = Surface::Approx(Arc::new(approx));
         let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Approx(lifted) = &sd else {
             panic!("an approximating surface lifted to another variant");
         };
         assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        assert_eq!(lifted.certificate().hull_sup, certificate.hull_sup);
-        assert_eq!(lifted.certificate().rounds, certificate.rounds);
         let SurfaceDescription::Offset { d, .. } = lifted.description();
         assert_eq!(d.value, 0.25);
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
@@ -2375,6 +2279,144 @@ mod tests {
                 "R = {major}"
             );
         }
+    }
+
+    /// **A witness's radii are walked as held**: a cylinder's and a
+    /// sphere's radius, a torus's ring and a spindle's sheet were
+    /// decided where the surface was minted, so the datum walk hands
+    /// them out as numbers no reader checks again
+    /// ([`DatumValue::Held`]); tier 3's check 1 reads only a `Scalar`.
+    /// The frame's entries are walked as before.
+    ///
+    /// Mutant: any one of the six radii walked as a `Scalar` again.
+    #[test]
+    fn a_witnesss_radii_are_walked_as_held() {
+        let tol = geom_core::Tol::witness();
+        let frame = || Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let surfaces = [
+            Surface::Cylinder {
+                frame: frame(),
+                radius: Radius::fixture(0.5, tol),
+            },
+            Surface::Sphere {
+                frame: frame(),
+                radius: Radius::fixture(0.5, tol),
+            },
+            Surface::Torus {
+                frame: frame(),
+                ring: RingTorus::fixture(2.0, 0.5, tol),
+            },
+            Surface::Spindle {
+                frame: frame(),
+                sheet: SpindleSheet::fixture(-0.5, 1.0, tol),
+            },
+        ];
+        for surface in &surfaces {
+            let SurfaceData::Analytic(data) = surface.data() else {
+                panic!("{:?} is analytic", surface.kind());
+            };
+            let mut radii = 0;
+            for (datum, value) in data {
+                let radius = matches!(
+                    datum,
+                    SurfaceDatum::Radius | SurfaceDatum::MajorRadius | SurfaceDatum::MinorRadius
+                );
+                let held = matches!(value, DatumValue::Held(_));
+                assert_eq!(held, radius, "{:?}'s {datum:?}", surface.kind());
+                radii += usize::from(radius);
+            }
+            let want = match surface.kind() {
+                SurfaceKind::Cylinder | SurfaceKind::Sphere => 1,
+                _ => 2,
+            };
+            assert_eq!(radii, want, "{:?} walks its radii", surface.kind());
+        }
+        let band = Band::linear(tol).unwrap();
+        let spiric = crate::Curve3::spiric(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+            RingTorus::fixture(2.0, 0.5, tol),
+            0.3,
+            band,
+        )
+        .expect("two ovals");
+        let crate::CurveData::Analytic(data) = spiric.data() else {
+            panic!("a spiric is analytic");
+        };
+        let walked: Vec<_> = data
+            .into_iter()
+            .map(|(datum, value)| (datum, matches!(value, DatumValue::Held(_))))
+            .collect();
+        let mut radii = 0;
+        for (datum, held) in walked {
+            let ring = matches!(
+                datum,
+                crate::CurveDatum::MajorRadius | crate::CurveDatum::MinorRadius
+            );
+            assert_eq!(held, ring, "the spiric's {datum:?}");
+            radii += usize::from(ring);
+        }
+        assert_eq!(radii, 2, "the spiric walks its ring's two radii");
+    }
+
+    /// **The spine token decides the ring half on its band**: P3's margin
+    /// `r − r²/s` can clear the band at `f64` where `s − r` does not (they
+    /// share a zero, not a value). At `r = 1.8387531069110892`,
+    /// `s = 1.8387531169110891` the margin reads `Positive` on the
+    /// default band and `s − r ≈ 9.99999994e-9` lands in its escalation,
+    /// so no token is minted: the ring half escalates under the ring's row,
+    /// as [`RingTorus::new`] refuses the same pair. At `Interval` the
+    /// margin's own enclosure straddles the band's edge, so P3 escalates
+    /// first and no token is minted there either. A spine clear of the
+    /// band mints its token.
+    ///
+    /// Mutant: the mint without its ring decision hands out the token.
+    #[test]
+    fn the_spine_token_decides_its_ring_half() {
+        // The reviewers' pair is the default band's (zero `1e-9`,
+        // escalation `1e-8`), stated here whatever the run's ε.
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (r, s) = (1.8387531069110892_f64, 1.8387531169110891_f64);
+        let p3 = |m: f64| m - m.powi(2) * (1.0 / s);
+        assert!(
+            p3(r) >= band.escalate(),
+            "the premise: P3's margin clears the band"
+        );
+        assert!(
+            s - r < band.escalate(),
+            "the premise: the ring half does not"
+        );
+        let ring_refuses = |got: Result<SpineRegular<f64>, SpineMiss<f64>>| match got {
+            Err(SpineMiss::Ring {
+                verdict: Err(cause),
+                ..
+            }) => cause.predicate == Some(crate::rows::RING_ROW),
+            _ => false,
+        };
+        let got = SpineRegular::regular_as("p3", s, geom_core::Size::fixture(r), band);
+        assert!(ring_refuses(got), "f64: the ring half escalates");
+        assert!(
+            RingTorus::new(s, r, band).is_err(),
+            "the ring's own mint refuses the same pair"
+        );
+        let iv = geom_core::Interval::from_f64;
+        let at_interval =
+            SpineRegular::regular_as("p3", iv(s), geom_core::Size::fixture(iv(r)), band);
+        assert!(
+            matches!(
+                at_interval,
+                Err(SpineMiss::Folds {
+                    verdict: Err(_),
+                    ..
+                })
+            ),
+            "Interval: P3 itself escalates: {at_interval:?}"
+        );
+        assert!(
+            SpineRegular::regular_as("p3", 1.9, geom_core::Size::fixture(r), band).is_ok(),
+            "a spine clear of the band mints its token"
+        );
     }
 
     /// **A spindle a hair past the ring refuses without a false

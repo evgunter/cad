@@ -28,7 +28,7 @@ use crate::session::Selection;
 pub struct Related(Sentence);
 
 impl Related {
-    /// The node `node`, said as the tree says it (its spelling, then
+    /// The node `node`, said as its row says it (its spelling, then
     /// which one of its kind it is, [`crate::tree::node_label`]), a
     /// mention in `doc`.
     pub(crate) fn node(doc: &Doc<ProfileProgram>, node: RecipeNodeId, files: &PartFiles) -> Self {
@@ -255,11 +255,9 @@ fn read_row(
         .iter()
         .filter_map(|&at| match at {
             // The world is no node a click selects: its words alone.
-            RecipeNodeId::WORLD => Some(Related::plain(
-                Said(&doc.spoken_space(read.read), Speaker::of(doc))
-                    .sentence()
-                    .to_string(),
-            )),
+            RecipeNodeId::WORLD => Some(Related::plain(crate::tree::said(
+                &Said(&doc.spoken_space(read.read), Speaker::of(doc)).sentence(),
+            ))),
             _ => doc.node(at).map(|_| Related::node(doc, at, files)),
         })
         .collect();

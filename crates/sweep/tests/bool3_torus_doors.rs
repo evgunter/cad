@@ -656,9 +656,9 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 /// **No reader of a torus decides its ring again** (`[sizes]`): the
 /// donut's torus faces hold the ring the revolve minted, and a union
 /// with it, its containment walk and its tier-3 finish decide nothing of
-/// that ring beyond what tier 3's check 1 asks of every torus face it
-/// reads (until S7 retires it), the same over the boolean and over a
-/// tier-3 run on its result alone. Two readings of "decides":
+/// that ring, and tier 3 alone over its result decides nothing of it
+/// either: its check 1 reads no torus datum. Two readings of
+/// "decides":
 ///
 /// - by name: the verdicts logged under `torus_tube_positive` and
 ///   `ring_torus_convention`;
@@ -681,10 +681,11 @@ fn a_disjoint_union_with_a_donut_now_assembles() {
 /// `min(r, R − r)`), kind-blind, and is named in
 /// `work/germ/torus-arms-a-held-ring-leaves-unreached.md`.
 ///
-/// Mutant: any retired reader's decision restored, under its own row or
+/// Mutants: any retired reader's decision restored, under its own row or
 /// any other (the cover's chart window, the torus region's guard, the
 /// injective arm, the section certificate's guard, the shared-row reader,
-/// the chart arm's gate), logs a watched margin the tier-3 run does not.
+/// the chart arm's gate, tier 3's check 1), logs a watched margin or a
+/// ring row.
 #[test]
 fn a_boolean_on_a_torus_decides_no_ring() {
     use geom_core::k_stats::margin_watch;
@@ -748,9 +749,8 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         let during_values = watch.finish();
         let during = ring_rows(log);
         let result = out.body().expect("the boolean is not empty");
-        // Tier 3's check 1 still asks the ring of every torus face it
-        // reads (`[sizes]` S7 retires it); the boolean's own reading asks
-        // nothing beyond the finish's tier 3 over its result.
+        // Tier 3 over the result alone, check 1 with it, asks nothing of
+        // the ring.
         let log = geom_core::k_stats::Bracket::open();
         let watch = margin_watch::watch(&watched);
         assert_eq!(
@@ -760,14 +760,15 @@ fn a_boolean_on_a_torus_decides_no_ring() {
         let tier3_values = watch.finish();
         let tier3 = ring_rows(log);
         assert_eq!(
-            during, tier3,
-            "{what}: a reader re-decided the ring, by name"
+            (during, tier3),
+            (vec![], vec![]),
+            "{what}: a reader re-decided the ring, by name (the boolean, tier 3)"
         );
-        // The two readings that classify the ring half's value: tier 3's
-        // check 1, and the seam length of a parallel on the inner equator,
-        // a circle of radius `R − r` (`on_surface_circle_frame`, a frame's
-        // decision, not the ring's). Any other is a reader of the ring.
-        let named = ["ring_torus_convention", "on_surface_circle_frame"];
+        // The one reading that classifies the ring half's value: the seam
+        // length of a parallel on the inner equator, a circle of radius
+        // `R − r` (`on_surface_circle_frame`, a frame's decision, not the
+        // ring's). Any other is a reader of the ring.
+        let named = ["on_surface_circle_frame"];
         for (run, hits) in [("the boolean", &during_values), ("tier 3", &tier3_values)] {
             let others: Vec<_> = hits
                 .iter()

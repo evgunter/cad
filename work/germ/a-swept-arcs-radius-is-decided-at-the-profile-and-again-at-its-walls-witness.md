@@ -13,7 +13,7 @@ Filed by GERM's S3a lane (`germ/sizes-s3a`).
 
 ## Measured
 
-S3a (`docs/GERM-SIZES-BUILD-SPEC.md` §S3a) mints a cylinder's and a
+S3a (the `[sizes]` build spec (`docs/GERM-SIZES-BUILD-SPEC.md`, deleted when its last stage merged; read it at `358240c112`) §S3a) mints a cylinder's and a
 sphere's radius witness (`geom::Radius`) where the surface comes to
 exist. Two sweep producers mint it from a profile arc's radius:
 

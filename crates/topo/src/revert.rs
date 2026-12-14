@@ -106,10 +106,11 @@
 //! along one curve need a band to read, which this map does not hold, so
 //! it reverts them. ∖ reads them before it reverts an operand part
 //! (`crate::census::curved_overlaps`) and refuses
-//! [`RevertError::CoincidentArcs`]; where the two tie at a vertex, tier 3
-//! refuses the tie (`HigherOrder`), right side or wrong, so no door
-//! finishes them. A single cusp is one edge, so its revert, the knife
-//! slit, is unaffected.
+//! [`RevertError::CoincidentArcs`]; where the two leave a vertex along
+//! one curve, tier 3 hands the coincidence to the at-rest gate, which
+//! refuses it unrecorded and reads its sides where a record backs it. A
+//! single cusp is one edge, so its revert, the knife slit, is
+//! unaffected.
 //!
 //! Functional style (the plan's assumption, made concrete): `revert`
 //! takes `&self` and returns a **new body value** — the operand is
@@ -361,10 +362,15 @@ impl<T: Real> Body<T> {
             out.write_joint(he_key, element);
         }
         for (_, slot) in out.surfaces.iter_mut() {
-            if let SurfaceSlot::Described(surface) = slot
+            if let Ok(surface) = slot.described()
                 && let Reversal::Chart(reversed) = Reversal::of(surface)
             {
-                *surface = reversed;
+                *slot = match SurfaceSlot::plain(reversed) {
+                    Ok(plain) => plain,
+                    Err(crate::UncertifiedApprox) => {
+                        unreachable!("revert: an approximating surface keeps its chart")
+                    }
+                };
             }
         }
         // The reversed charts' images and rows go with their frames
@@ -901,13 +907,20 @@ mod tests {
                 "u coefficients are untouched"
             );
         }
-        for (before, after) in [(p0.y, q0.y), (pa.y, qa.y), (pb.y, qb.y), (pl.y, ql.y)] {
+        // A circle's plane image is its heights (`Channel::Along`), which
+        // store a constant and the pair and no linear term: those three
+        // are negated bit for bit, and the linear term reads zero.
+        for (before, after) in [(p0.y, q0.y), (pa.y, qa.y), (pb.y, qb.y)] {
             assert_eq!(
                 (-before).to_bits(),
                 after.to_bits(),
                 "v coefficients are negated"
             );
         }
+        assert!(
+            pl.y == 0.0 && ql.y == 0.0,
+            "a conic's height has no linear term"
+        );
         let surfaces = |k| reverted.get_surface(k).cloned();
         // The control: the unmirrored image against the reverted plane
         // is the defect, its miss located over the span.
@@ -917,7 +930,7 @@ mod tests {
                     start,
                     end,
                     surfaces,
-                    geom_core::test_support::fixture_lever(1.0),
+                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                     band,
                     geom_brep::NurbsLane::certified()
                 ),
@@ -930,7 +943,7 @@ mod tests {
                 start,
                 end,
                 surfaces,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 geom_brep::NurbsLane::certified(),
             )

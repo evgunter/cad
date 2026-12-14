@@ -12,11 +12,12 @@
 //!   and −29.3% on the rimless two-band arm. The extent must come from
 //!   the arc's **stored span** — the torus's own derivation — not from
 //!   its endpoints.
-//! * **The rim lever collapses toward the poles** (issue 893). Sphere
-//!   rims minted `RimLevel::Unit(sin v, 0)`, so the level chord is the
-//!   AXIAL separation `R·|Δ sin v|`, which vanishes as `cos v̄ → 0`:
-//!   two genuinely distinct near-polar rims decide `Zero` and a
-//!   non-rectangular domain PASSES the iso-rectangle predicate.
+//! * **The rim lever must not collapse toward the poles** (issue 893).
+//!   A sphere rim level of the axial sine alone, `(sin v, 0)`, makes the
+//!   level chord the AXIAL separation `R·|Δ sin v|`, which vanishes as
+//!   `cos v̄ → 0`: two genuinely distinct near-polar rims would decide
+//!   `Zero` and a non-rectangular domain would PASS the iso-rectangle
+//!   predicate. A `UnitLevel` carries the full `(sin v, cos v)` pair.
 //!
 //! Every row asserts the closed form (or the typed refusal), never a
 //! regression capture. Offsets in the near-polar rows come from the
@@ -213,7 +214,7 @@ fn near_polar_staircase(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
 /// between them. This is how the certified world states a step of
 /// sub-band height: two on-sphere rims a band apart with their
 /// junction inside the endpoint band construct through the Euler
-/// doors (`topo/tests/mesh12_rim_row_reach.rs`), and the parse then
+/// doors (`mesh/tests/mesh12_rim_row_reach.rs`), and the parse then
 /// asks `props_rim_level` whether the two rims are one level — the
 /// same decide, at the same lever, the staircase asks above the band.
 fn near_polar_two_level_row(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
@@ -233,7 +234,7 @@ fn near_polar_two_level_row(v0: f64, v1: f64, v2: f64) -> Vec<LoopEdge<f64>> {
 /// and any K — while their AXIAL separation is
 /// `R·Δsin v ≈ R·dv·(δ0 + dv/2) < 0.007·(10·escalate) < zero`: the
 /// collapsed `(sin v, 0)` lever decided the pair `Zero` and the
-/// staircase passed as a rectangle. The shape door (`mesh`'s) refuses
+/// staircase passed as a rectangle. The shape door refuses
 /// it by the one named predicate; the flux lane reads no level and
 /// measures the staircase's own area.
 #[test]

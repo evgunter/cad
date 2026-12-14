@@ -121,7 +121,7 @@ fn the_chamfer_records_every_birth_and_death() {
         Tol::witness(),
     )
     .expect("chamfers");
-    let rec = out.naming.expect("the surgery is the only producer");
+    let rec = out.naming;
 
     assert_eq!(rec.blends.len(), 12, "a strip per source edge");
     assert_eq!(rec.corners.len(), 8, "a patch per source vertex");
@@ -434,7 +434,7 @@ fn the_strip_mints_an_outward_normal_on_a_concave_edge() {
         D,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Chamfer, geom_core::Tol::witness());
     let Surface::Plane { frame, .. } = strip.surface else {
         panic!("a chamfer strip is a plane");
     };

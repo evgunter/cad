@@ -666,6 +666,32 @@ fn the_actionable_voice_is_told_from_the_panel_and_both_text_voices() {
     }
 }
 
+/// **The recipe graph's marks stay apart from each other and from
+/// what the graph draws them on**: the three cone marks and the
+/// selected and hovered borders, against each other and against the
+/// canvas, a box's fill, a plain box's border, an arrow outside every
+/// cone and the actionable indicator; and the cone marks on a box
+/// nothing uses, composited at `viewer::graph::UNUSED_OPACITY` over that
+/// dimmed box, against each other, the dimmed box and the canvas.
+/// egui's colours are read from its own `Visuals` for the theme's
+/// polarity. Under the vision types the theme claims, as
+/// [`the_actionable_voice_is_told_from_the_panel_and_both_text_voices`]
+/// is.
+#[cfg(feature = "app")]
+#[test]
+fn the_graphs_marks_are_told_apart_and_from_what_they_are_drawn_on() {
+    for theme in Theme::ALL {
+        for (pair, d) in cvd::graph_marks_against_the_graph(theme) {
+            assert!(
+                d >= cvd::MIN_SEPARATION,
+                "{}: {pair} separated by only {d:.4} in OKLab, under the suite's {:.4} bar",
+                theme.name,
+                cvd::MIN_SEPARATION,
+            );
+        }
+    }
+}
+
 /// The simulation, and the rows that check the oracle before the
 /// oracle is used to check anything else.
 ///
@@ -1085,6 +1111,113 @@ mod cvd {
             for kind in kinds_of(theme) {
                 let d = distance(seen(actionable, *kind), seen(color(against), *kind));
                 out.push((format!("{name} under {}", name_of(*kind)), d));
+            }
+        }
+        out
+    }
+
+    /// **What the recipe graph draws its marks on and beside**: egui's
+    /// canvas (`extreme_bg_color`), a box's fill (the panel), a plain
+    /// box's border, an arrow outside every cone (weak text over the
+    /// canvas), and the theme's actionable colour.
+    #[cfg(feature = "app")]
+    fn graph_beside_its_marks(theme: &Theme) -> [(&'static str, Rgba8); 5] {
+        use viewer::theme::Polarity;
+        let visuals = match theme.polarity {
+            Polarity::Light => egui::Visuals::light(),
+            Polarity::Dark => egui::Visuals::dark(),
+        };
+        let opaque = |what: &str, c: egui::Color32| {
+            assert_eq!(c.a(), 255, "{}: egui's {what} is opaque", theme.name);
+            Rgba8::opaque(c.r(), c.g(), c.b())
+        };
+        let canvas = visuals.extreme_bg_color;
+        let weak = visuals.weak_text_color();
+        let over_canvas = |ch: u8, under: u8| {
+            let blended = f32::from(ch) + f32::from(under) * (1.0 - f32::from(weak.a()) / 255.0);
+            blended.round().clamp(0.0, 255.0) as u8
+        };
+        [
+            ("the canvas", opaque("canvas", canvas)),
+            ("a box", opaque("panel", visuals.panel_fill)),
+            (
+                "a plain box's border",
+                opaque("border", visuals.widgets.noninteractive.bg_stroke.color),
+            ),
+            (
+                "an arrow outside the cones",
+                Rgba8::opaque(
+                    over_canvas(weak.r(), canvas.r()),
+                    over_canvas(weak.g(), canvas.g()),
+                    over_canvas(weak.b(), canvas.b()),
+                ),
+            ),
+            ("the actionable colour", theme.actionable),
+        ]
+    }
+
+    /// `color` drawn at `UNUSED_OPACITY` over `under`, as the display
+    /// encoding blends it.
+    #[cfg(feature = "app")]
+    fn dimmed(color: Rgba8, under: Rgba8) -> Rgba8 {
+        let a = viewer::graph::UNUSED_OPACITY;
+        let mix = |c: u8, u: u8| (f32::from(c) * a + f32::from(u) * (1.0 - a)).round() as u8;
+        Rgba8::opaque(
+            mix(color.r, under.r),
+            mix(color.g, under.g),
+            mix(color.b, under.b),
+        )
+    }
+
+    /// The graph's marks, [`Theme::cones`] and the selected and hovered
+    /// borders, against each other and against [`graph_beside_its_marks`];
+    /// and the cone marks on a dimmed box against each other, the dimmed
+    /// box and the canvas. Under each vision type the theme claims,
+    /// every pair named.
+    #[cfg(feature = "app")]
+    pub(super) fn graph_marks_against_the_graph(theme: &Theme) -> Vec<(String, f64)> {
+        let color = |c: Rgba8| {
+            let [r, g, b] = linear(c);
+            Color::new(f64::from(r), f64::from(g), f64::from(b))
+        };
+        let mut pairs: Vec<(String, Rgba8, Rgba8)> = Vec::new();
+        let mut against = |marks: &[(String, Rgba8)], beside: &[(String, Rgba8)]| {
+            for (i, (a, a_color)) in marks.iter().enumerate() {
+                for (b, b_color) in marks[i + 1..].iter().chain(beside) {
+                    pairs.push((format!("{a}/{b}"), *a_color, *b_color));
+                }
+            }
+        };
+        let named = |list: &[(&'static str, Rgba8)]| -> Vec<(String, Rgba8)> {
+            list.iter().map(|(n, c)| ((*n).to_owned(), *c)).collect()
+        };
+        let beside = graph_beside_its_marks(theme);
+        let mut marks = named(&theme.cones.named()[..]);
+        marks.push(("the selected border".to_owned(), theme.selected.tint));
+        marks.push(("the hovered border".to_owned(), theme.hovered.tint));
+        against(&marks[..], &named(&beside[..])[..]);
+
+        let [(_, canvas), (_, panel), ..] = beside;
+        let dim_box = dimmed(panel, canvas);
+        let dim_marks: Vec<(String, Rgba8)> = theme
+            .cones
+            .named()
+            .iter()
+            .map(|(n, c)| (format!("{n} on a dimmed box"), dimmed(*c, dim_box)))
+            .collect();
+        against(
+            &dim_marks[..],
+            &[
+                ("the canvas".to_owned(), canvas),
+                ("a dimmed box".to_owned(), dim_box),
+            ][..],
+        );
+
+        let mut out = Vec::new();
+        for (pair, a, b) in pairs {
+            for kind in kinds_of(theme) {
+                let d = distance(seen(color(a), *kind), seen(color(b), *kind));
+                out.push((format!("{pair} under {}", name_of(*kind)), d));
             }
         }
         out

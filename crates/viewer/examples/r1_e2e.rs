@@ -33,11 +33,14 @@ fn show_tree(session: &DocSession) {
         } else {
             ""
         };
-        let message = row
-            .status
-            .message()
-            .map(|m| format!("  [{m}]"))
-            .unwrap_or_default();
+        let message = match &row.status {
+            viewer::tree::RowStatus::Failed { failure, .. } => format!("  [{}]", failure.line),
+            viewer::tree::RowStatus::Poisoned {
+                message: Some(pointer),
+                ..
+            } => format!("  [{pointer}]"),
+            _ => String::new(),
+        };
         println!(
             "   {} {}{world}{message}",
             row.status.badge(),
@@ -350,10 +353,10 @@ fn main() {
         for row in &rows {
             if row.spoken.kind() == Some("InstantiatePart") {
                 match &row.status {
-                    RowStatus::Failed { message, .. } => {
+                    RowStatus::Failed { failure, .. } => {
                         instantiate_failures += 1;
                         this_doc_failed = true;
-                        println!("   {file}: InstantiatePart FAILED [{message}]");
+                        println!("   {file}: InstantiatePart FAILED [{}]", failure.line);
                     }
                     other => panic!(
                         "{file}: InstantiatePart should fail typed without a resolver, got {other:?}"

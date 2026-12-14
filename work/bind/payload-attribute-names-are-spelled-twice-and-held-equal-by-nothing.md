@@ -1,7 +1,7 @@
 ---
 id: payload-attribute-names-are-spelled-twice-and-held-equal-by-nothing
 kind: issue
-title: 31 payload attribute names are spelled in two files and nothing holds the two equal
+title: 39 payload attribute names are spelled in a payload module's presence() and again at its door's raise, and nothing holds the two equal
 status: open
 opened: 2026-09-15
 priority: P3
@@ -15,34 +15,38 @@ is read by an instrument.** Three are —
 `crates/pncad-py/src/tags.rs` (`TAG_INVENTORY`),
 `crates/pncad-py/src/node_kind.rs` (`NODE_KIND_ROSTER`) and, from that
 unit, `crates/pncad-py/src/errors.rs` (`ERRORS_MINTING_ITEMS`). The
-four payload modules are not, and what they spell is Python-visible.
+payload modules are not, and what they spell is Python-visible.
 
 ## The measurement
 
-Every arm's payload record in `crates/pncad-py/src/edit_payload.rs`,
-`check_payload.rs`, `mate_payload.rs` and `pick_payload.rs` carries a
-`presence()` map built from an exhaustive destructure, whose rows are
-`("word", field.is_some())`:
+Re-measured 2026-12-05 against the tree after
+`bind/persist-err-named-fields`. Every arm's payload record in the
+**five** payload modules — `crates/pncad-py/src/edit_payload.rs`,
+`mate_payload.rs`, `persist_payload.rs`, `check_payload.rs` and
+`pick_payload.rs` — carries a `presence()` map built from an
+exhaustive destructure, whose rows are `("word", field.is_some())`:
 
-- **67 such rows across the four files** — 31 in `mate_payload.rs`, 21
-  in `edit_payload.rs`, 12 in `check_payload.rs`, 3 in
-  `pick_payload.rs` — naming **64 distinct words**.
-- **All 67 currently pair the word with the identically named field**,
+- **68 such rows across the five files** — 25 in `edit_payload.rs`,
+  18 in `mate_payload.rs`, 14 in `persist_payload.rs`, 8 in
+  `check_payload.rs`, 3 in `pick_payload.rs` — naming **59 distinct
+  words**.
+- **All 68 currently pair the word with the identically named field**,
   so there is no live defect. What holds them equal is that someone
   wrote them that way: the destructure is exhaustive, so a NEW field
   is an `E0027` and arrival is the compiler's, but the WORD beside it
   is a free literal and `("nodes", node.is_some())` compiles.
-- **31 of the 64 are spelled a second time** at a raise site under
-  `crates/pncad-py/src/py/`, as the key of a payload tuple —
+- **39 of the 59 are spelled a second time** at a raise site under
+  `crates/pncad-py/src/py/`, as the key of the door's payload list —
   `("referenced_by", node(payload.referenced_by))` in
-  `crates/pncad-py/src/py/doc.rs`'s edit-boundary raise is one. Each of
-  the 31 was checked at a real payload-tuple site, not sampled: the
-  list is `count`, `escalate`, `expected`, `field`, `first`, `found`,
-  `from_kind`, `index`, `inner_variant`, `input`, `instance`, `key`,
-  `kind`, `margin`, `margin_high`, `margin_low`, `name`, `node`,
-  `param`, `patch`, `path`, `pin`, `predicate`, `reason`,
-  `referenced_by`, `slot`, `to_kind`, `triangle`, `value`,
-  `value_path`, `zero`.
+  `crates/pncad-py/src/py/doc.rs`'s edit-boundary raise is one, and
+  `persist_err`'s fourteen keys in the same file are the newest. The
+  list is `again`, `column`, `count`, `declared`, `detail`,
+  `document`, `expected`, `expected_kind`, `fault`, `first`, `found`,
+  `found_kind`, `from_kind`, `given`, `header`, `index`,
+  `inner_variant`, `input`, `key`, `kind`, `line`, `mate`, `name`,
+  `node`, `offered`, `param`, `patch`, `path`, `pin`, `process`,
+  `reason`, `site`, `slot`, `snapshot`, `to_kind`, `triangle`, `unit`,
+  `value`, `value_path`.
 
 So an attribute name has **three spellings** — the Rust field, the
 `presence()` literal, and the raise-site key — and nothing in the tree
@@ -52,8 +56,8 @@ holds any two of them equal.
 
 The raise-site key is the word Python sees. The `presence()` literal
 is what `present()` answers, and `present()` is read only by
-`crates/pncad-py/src/tests.rs`, at five call sites in the four
-`every_*_arm_projects_the_payload_it_carries` tests, which assert
+`crates/pncad-py/src/tests.rs`, at six call sites in the five
+modules' arm-table tests, which assert
 which attributes an arm carries. So a drift between the two does not change
 what Python receives — it makes those assertions pin a name Python
 never sees, which is a pin that reports agreement about the wrong
@@ -72,13 +76,32 @@ vocabulary.
 
 The `py/` half was found with a `\("([a-z_0-9]+)",\s` pattern over
 `src/py/*.rs`, which **over-matches** — any two-tuple opening with a
-lowercase literal — so the 106 distinct words it saw are an upper
-bound and only the 31-word intersection is claimed. It **under-matches**
+lowercase literal — so the 109 distinct words it saw (2026-12-05) are
+an upper bound and only the 39-word intersection is claimed. It **under-matches**
 a payload key written across lines, or one passed as a `const` rather
-than a literal, so 31 is a floor on the overlap rather than the whole
+than a literal, so 39 is a floor on the overlap rather than the whole
 of it.
 
 Territory: `crates/pncad-py/*` is LIB's fence and CENSUS's `keep_out`
 announces its pncad-py rows there.
 
 Moved from CENSUS to BIND on 2026-11-20, by `git mv`, when CENSUS merged into BIND: CENSUS held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BIND carries.
+
+## 2026-12-05 — a fifth payload module
+
+`bind/persist-err-named-fields` added `crates/pncad-py/src/persist_payload.rs`
+(`PersistPayload::presence`), whose 14 rows each pair a word with the
+identically named field; `persist_err` in `crates/pncad-py/src/py/doc.rs`
+spells the same 14 words a second time as the keys of its raise. Same
+shape as the other four modules, same fix; the measurement above
+counts it.
+
+## 2026-12-05 — test scaffolding in the library
+
+`presence()` and `present()` are `pub` in all five payload modules
+(`EditPayload`, `MateFaultPayload`, `PersistPayload`, `CheckEvidencePayload`,
+`IndexPayload`), yet nothing in the library or the
+Python door reads either: every caller is `crates/pncad-py/src/tests.rs`
+(six call sites). They are test scaffolding shipped as public API of
+the crate, and the `presence()` literal they rest on is the second
+spelling this row is about.

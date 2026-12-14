@@ -208,8 +208,9 @@ impl Default for ClearanceConfig {
 /// no other part of the verdict moves.
 ///
 /// **The claim is the implementor's, and the engine cannot check it.**
-/// A sign-definite `Dual<Interval>` enclosure of `∂d/∂pᵢ` composed with
-/// the leaf's box is what earns a `Some` here; the seed door that
+/// A sign-definite enclosure of `∂d/∂pᵢ` over the leaf's box is what
+/// earns a `Some` here (at which scalar one is read is open:
+/// `work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`); the seed door that
 /// produces one is a sibling unit's, and until it lands the shipped
 /// implementor is [`NoTangents`], which forfeits every pruning. That is
 /// why the accelerator is defined as a value the caller supplies rather
@@ -279,10 +280,10 @@ pub struct ClearanceQuery<'a> {
     /// at its scalar (`ASSEMBLY.md` A11 (5)), so a face frame's pose
     /// encloses over the box like any other geometry.
     pub resolver: Option<&'a Arc<dyn crate::part::PartResolver>>,
-    /// **The tier the leaf was certified at**, which is the lane it is
-    /// replayed on ([`crate::drive::ParamBoxVerdict::symbolic`]): a leaf
-    /// the symbolic tier certified can carry a node a numeric replay
-    /// refuses. [`clearance_over_at_dials`] reads it off the verdict instead.
+    /// **The dials the leaf was certified at**, which are the dials it is
+    /// replayed at ([`crate::drive::ParamBoxVerdict::symbolic`]): which
+    /// decisions the tier proves rides on them, so a replay at other
+    /// dials can refuse a node the drive's replay certified. [`clearance_over_at_dials`] reads it off the verdict instead.
     pub symbolic: crate::drive::SymbolicDials,
 }
 
@@ -418,17 +419,6 @@ impl ClearanceVerdict {
             Self::Holds | Self::Within(_) => Some(true),
             Self::Violated(_) | Self::Exceeded => Some(false),
             Self::Refused(_) => None,
-        }
-    }
-
-    /// **The parameter point the verdict stands at**, where it cites a
-    /// pair the `f64` rebuild verified: that rebuild's point. `None`
-    /// for a verdict that cites no pair, which says nothing of where
-    /// the rebuild stood.
-    pub fn point(&self) -> Option<&ParamWitness> {
-        match self {
-            Self::Within(witness) | Self::Violated(witness) => Some(&witness.param),
-            Self::Holds | Self::Exceeded | Self::Refused(_) => None,
         }
     }
 }
@@ -763,8 +753,8 @@ impl crate::spoken::Say for ClearanceRefusal {
                 f,
                 "a clearance is decided by the certified sweep, which the {scalar} scalar cannot \
                  run: a point search finds a near pair, not a verdict. Recourse: certify it at \
-                 the {interval} lane",
-                interval = <geom_core::Interval as geom_core::Real>::NAME,
+                 Sym<Interval> inside a symbolic session, which certifies over a point and over a \
+                 span of width alike"
             ),
             Self::ToleranceHasNoBand(error) => {
                 write!(f, "the run's tolerance admits no linear band: {error}")
@@ -1063,6 +1053,34 @@ pub struct ClearanceReport {
     receipt: CellReceipt,
     widths: DischargeWidths,
     decided: usize,
+    /// What the verdict read of the `f64` rebuild, where it read it
+    /// ([`RebuildHold`]): serving state, which a memo holds a prior
+    /// report to, and no reader of the report sees.
+    read: Option<RebuildHold>,
+}
+
+/// **What a verdict that read the `f64` rebuild stands on.**
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum RebuildHold {
+    /// The rebuild built a keyed result at both sides ([`RebuildRead`]).
+    Stood(RebuildRead),
+    /// The verifier read a side the rebuild built no keyed result at (a
+    /// node that failed there): nothing holds the verdict to what it
+    /// read, and it is decided again.
+    Unkeyed,
+}
+
+/// **What a clearance's verdict read of the `f64` rebuild**: the point
+/// the rebuild stood at, the two sides the verifier read there, and the
+/// rebuild's content key at each. A verdict that read the rebuild (a
+/// pair it verified, or a refusal its verifier raised) is the document
+/// at that point; the point alone fixes it only while the document's
+/// expressions are the ones it read, and the keys fix what was built.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RebuildRead {
+    pub(crate) param: ParamWitness,
+    pub(crate) sides: [(RecipeNodeId, u32); 2],
+    pub(crate) keys: [crate::ContentKey; 2],
 }
 
 impl ClearanceReport {
@@ -1240,7 +1258,18 @@ impl ClearanceReport {
             receipt: report.receipt,
             widths: report.widths,
             decided: report.decided,
+            read: None,
         }
+    }
+
+    /// This report, standing on what its verdict read of the rebuild.
+    pub(crate) fn having_read(self, read: Option<RebuildHold>) -> Self {
+        Self { read, ..self }
+    }
+
+    /// What the verdict read of the rebuild, where it read it.
+    pub(crate) fn rebuild_read(&self) -> Option<&RebuildHold> {
+        self.read.as_ref()
     }
 
     /// A report that never got as far as a subdivision.
@@ -1250,6 +1279,7 @@ impl ClearanceReport {
             receipt: CellReceipt::default(),
             widths: DischargeWidths::empty(),
             decided: 0,
+            read: None,
         }
     }
 }
@@ -1539,6 +1569,7 @@ impl crate::eval::AtLeaf for Replayed<'_> {
             receipt: report.receipt,
             widths: report.widths,
             decided: report.decided,
+            read: None,
         }
     }
 }
@@ -1753,6 +1784,7 @@ impl LeafFold {
                 receipt: self.receipt,
                 widths: self.widths,
                 decided: self.decided,
+                read: None,
             }
             .serialize()
         );
@@ -1787,6 +1819,7 @@ impl LeafFold {
             receipt: self.receipt,
             widths: self.widths,
             decided: self.decided,
+            read: None,
         }
         .rendered();
         let mut s = String::new();

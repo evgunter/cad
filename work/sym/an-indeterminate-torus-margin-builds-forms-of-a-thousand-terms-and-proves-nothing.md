@@ -48,3 +48,8 @@ defect is a missing rule or a spelling upstream, in the torus readings)
 or genuine non-identities (then the question is how soon the tier can
 know to stop); any of it on a switch-on tree.
 (BOXFINISH orchestrator)
+
+## 2026-12-06 (BOXFINISH, M24c): the revolved circle's finish, and a third predicate
+
+With the box-scalar switch's box arm off, the revolved circle's finish is 759 ms of a 0.900 s test (0.104 s with the switch on), and about 700 ms of it is three predicates climbing the ladder to no answer: `curve_pair_span_end_chord` (16 decisions, 322 ms), `bool_torus_region_component` (16, 241 ms; 12 undecided) and `curve_face_end_run_at` (16, 136 ms), which this row did not name and no open row does. The build's own `pcurve_torus_chart_incident` climbs unproved in both arms (10 decisions, 46 ms). `probe/M24-REPORT.md` on `boxfinish/probe-4` at `8571572869`; `probe/briefs/M24c-report.md` on `boxfinish/briefs`.
+

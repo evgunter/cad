@@ -77,14 +77,15 @@ fn name<T>(r: Result<OnCarrier<T>, CarrierRefusal>) -> &'static str {
 
 /// **Every kind reads a point by its distance**: half a zero band off
 /// the carrier is on it, thirty bands off is off it, read at the foot
-/// found from a seed a whole radian away. A thin ellipse (`a/b = 1000`)
-/// is the case the unit-coordinate angle alone gets wrong.
+/// found from a seed a whole radian away. A thin ellipse (`a/b = 999`,
+/// inside the session box) is the case the unit-coordinate angle alone
+/// gets wrong.
 #[test]
 fn a_point_is_on_or_off_every_carrier_by_its_distance() {
     for (c, t) in [
         (circle(), 0.7),
         (ellipse(2.0, 1.0), 0.7),
-        (ellipse(1e3, 1.0), 0.9),
+        (ellipse(999.0, 1.0), 0.9),
         (ellipse(1.0, 1e-2), 2.1),
         (spiric(), 0.8),
         (spline(), 0.3),
@@ -142,7 +143,7 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     let c = ellipse(1e3, 1.0);
     let t = 0.9;
     let q = c.eval(t) + normal(&c, t) * ZERO;
-    let foot = c.foot(q, 0.0);
+    let foot = c.foot(q, 0.0, band());
     assert!(foot.gap() < 1.5 * ZERO, "{}", foot.gap());
     assert!((foot.seed() - t).abs() < 1e-6, "{}", foot.seed());
     assert!(foot.point().equals_exactly(q));
@@ -183,7 +184,7 @@ fn a_closed_splines_point_across_its_seam_reads_on_through_the_walk() {
     ));
     for (t, seed) in [(0.99, 0.0), (0.01, 1.0)] {
         let q = c.eval(t);
-        let foot = c.foot(q, seed);
+        let foot = c.foot(q, seed, band());
         assert!(
             foot.gap() > ZERO,
             "t {t} from {seed}: the foot polishes from its seed alone, held at its end: \
@@ -302,7 +303,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     let (c, p) = hairpin(0.2);
     let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
-    let (foot, rec) = detached(|| ci.foot(boxed(p, 0.1), seed));
+    let (foot, rec) = detached(|| ci.foot(boxed(p, 0.1), seed, band()));
     assert!(
         foot.seed().lo() > 0.5,
         "the tie keeps the seed's branch: {:?}",
@@ -312,7 +313,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == "curve_foot_polish"),
+            .any(|e| e.predicate() == "curve_foot_nearer"),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -384,16 +385,70 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
     );
 }
 
+/// **A carrier past the session box poses its foot against the box, on
+/// a path that holds only a band**: the thin ellipse of `a = 1000` about
+/// (0.2, −0.1, 0.4) reaches 1000.2 m from the origin, so its hull's
+/// largest coordinate alone passes the box `Curve3::on_carrier` stands in
+/// for the run's rounding reach `R` with, and its foot is posed shallow
+/// (`geom::one_foot`'s `steep`). A shallow bracket's ends are decided past
+/// the band, so its reach is about twice the escalation along the
+/// carrier, and a point half a zero off reads not `On` but the straddle
+/// of its gap and reach against the lower bound. The answer is
+/// conservative, not wrong: posed against the run's `R` (about 5e6 m at
+/// the default ε) the foot is steep and the point is `On`. `R` is owed to
+/// this path (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
+#[test]
+fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
+    let c = ellipse(1e3, 1.0);
+    let t = 0.9;
+    let q = c.eval(t) + normal(&c, t) * (0.5 * ZERO);
+    let got = c.on_carrier(q, t + 1.0, band());
+    assert!(
+        matches!(
+            got,
+            Err(CarrierRefusal::Escalated(CarrierEscalation::Straddle(_)))
+        ),
+        "past the box, half a zero off: {got:?}"
+    );
+}
+
+/// **A seed no search admitted certifies no parameter**: on the thin
+/// ellipse past the box, a point exactly at a held interval's lower end
+/// is posed shallow there, its residual reads in the band's zero, so the
+/// held end is neither claimed nor bracketed and the foot is the seed,
+/// admitted by nothing. Its gap reads zero, and that is refused
+/// (`curve_carrier_unadmitted`) rather than read `On`. Red under
+/// `ONE_FOOT_MUTANT=seed-admitted`.
+#[test]
+fn a_seed_no_search_admitted_certifies_no_parameter() {
+    let c = ellipse(1e3, 1.0);
+    let (lo, hi) = (0.9, 1.4);
+    let q = c.eval(lo);
+    let foot = c.foot_within(q, (lo, hi), lo, band());
+    assert!(
+        foot.unsettled().is_some(),
+        "the seed is unsettled: {foot:?}"
+    );
+    let got = foot.on_carrier(band());
+    assert!(
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some("curve_carrier_unadmitted")),
+        "{got:?}"
+    );
+}
+
 /// **Below the band's zero, `On` certifies the point and not the
 /// branch**. A hairpin whose branches lie 1e-10 apart, inside the 1e-9
 /// zero, reads `On` at the seed's branch (`t = 0.92`, the reversed
-/// tangent): at `Interval` with nothing logged, on a ±1e-10 box whose
-/// two branches' gaps tie, and at `f64` too, since the foot polishes from
-/// its seed alone and its gap there is in the zero. Both are true of the
-/// point: it lies within the band of the carrier at either parameter. A reader of the
-/// branch (a tangent) rests on the boundary being embedded at the band,
-/// which the at-rest gate certifies (`DESIGN.md` `[topology.tiers]`),
-/// not on `On`.
+/// tangent): at `Interval` on a ±1e-10 box, and at `f64` too, since the
+/// foot is searched from its seed alone and its gap there, with the
+/// reach its admission carries, is in the zero. Both are true of the
+/// point: it lies within the band of the carrier at either parameter. A
+/// reader of the branch (a tangent) rests on the boundary being embedded
+/// at the band, which the at-rest gate certifies (`DESIGN.md`
+/// `[topology.tiers]`), not on `On`. Red at `Interval` where the seed's
+/// foot's reach grows past what its gap leaves of the zero (the walk's
+/// kept piece then reads the other branch), or where the search leaves
+/// the seed's branch.
 #[test]
 fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval() {
     use geom_core::{Bounds, Interval, Real};
@@ -402,7 +457,7 @@ fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval()
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.5),
-        "On's t is the seed's branch below the band: {on:?}"
+        "On's t is the seed's branch below the band at Interval: {on:?}"
     );
     assert!(
         matches!(c.on_carrier(p, 0.92, band()), Ok(OnCarrier::On { t, .. }) if t > 0.5),
@@ -446,7 +501,7 @@ fn a_splines_point_reads_on_at_its_own_branch_from_any_seed() {
     ));
     let p = c.eval(0.35);
     for seed in [0.0, 0.3, 0.5, 1.0] {
-        let read = c.foot(p, seed).on_carrier(band());
+        let read = c.foot(p, seed, band()).on_carrier(band());
         assert!(
             matches!(read, Ok(OnCarrier::On { t, .. }) if (t - 0.35).abs() < 1e-6),
             "seed {seed}: on at the point's own branch: {read:?}"
@@ -514,7 +569,7 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
     const READERS: &[(&str, usize, &str)] = &[
         (
             "geom/src/curves/on_carrier/rows.rs",
-            9,
+            10,
             "the foot's own rows",
         ),
         (
@@ -544,17 +599,19 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",
-            9,
+            11,
             "the held-end row reads that the foot over the span stopped exactly at an \
-             end, and the far-foot rows that it stopped at a stationary point inside the \
-             span: each the premise of the place it pins",
+             end, the far-foot rows that it stopped at a stationary point inside the \
+             span, and the axis-point row that the chosen parameter is the seed: each \
+             the premise of the place it pins",
         ),
         (
             "topo/src/boolean/edge_join.rs",
-            1,
-            "`read_far` inverts a periodic cubic's far end by its whole-carrier foot, \
-             named in the turn nearest the parameter walked from: the foot's parameter \
-             taken as the end's, which no reading certifies (filed with fork 275 step 3b)",
+            2,
+            "`walk` seeds each sample's foot from the last one's, in the turn nearest it \
+             on a closed carrier, and its last is the far end's parameter on the kept \
+             carrier: the foot's parameter taken as the end's, which no reading certifies \
+             (`work/onehome/a-joins-periodic-far-end-is-read-off-a-foots-uncertified-parameter.md`)",
         ),
         (
             "topo/src/solid_contain/curved_edges.rs",
@@ -564,8 +621,49 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/ssi/exhaust.rs",
-            2,
+            1,
             "a cell's own `seed()`, not a foot's",
+        ),
+        (
+            "geom/src/curves/one_foot/exact_rows.rs",
+            3,
+            "the one foot's exact rows, which read the foot a dual stores against its base's",
+        ),
+        (
+            "geom/src/curves/one_foot/rows.rs",
+            4,
+            "the one foot's rows, which read the admitted foot a dual stores against its \
+             base's",
+        ),
+        (
+            "viewer/src/placement.rs",
+            1,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
+        ),
+        (
+            "viewer/src/props.rs",
+            2,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
+        ),
+        (
+            "viewer/src/scene.rs",
+            1,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
+        ),
+        (
+            "viewer/src/test_support.rs",
+            1,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
+        ),
+        (
+            "viewer/src/widgets.rs",
+            2,
+            "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
+             edit opens on), not a foot's",
         ),
         (
             "viewer/src/session/range.rs",
@@ -642,7 +740,7 @@ fn measure_spline_foot_misses() {
             for s in 0..21 {
                 total += 1;
                 let clock = std::time::Instant::now();
-                let gap = c.foot(p, f64::from(s) / 20.0).gap();
+                let gap = c.foot(p, f64::from(s) / 20.0, band()).gap();
                 spent += clock.elapsed();
                 if gap > 1e-6 {
                     misses += 1;
@@ -814,7 +912,7 @@ fn a_foot_over_an_interval_is_no_farther_than_its_ends() {
         -0.980_066_577_841_241_6,
         -1.697_525_107_621_187_7,
     );
-    let foot = c.foot_within(q, span, span.1);
+    let foot = c.foot_within(q, span, span.1, band());
     let ends = [span.0, span.1].map(|t| (q - c.eval(t)).norm());
     assert!(
         foot.gap() <= ends[0].min(ends[1]),
@@ -854,7 +952,7 @@ fn periodic_loop() -> (Curve3<f64>, (f64, f64)) {
 fn a_periodic_cubics_whole_carrier_foot_runs_on_past_its_turn() {
     let (c, (u0, u1)) = periodic_loop();
     let t = u1 + 0.1 * (u1 - u0);
-    let foot = c.foot(c.eval(t), t);
+    let foot = c.foot(c.eval(t), t, band());
     assert!(
         foot.gap() < ZERO,
         "on the carrier past the turn: {:e}",
@@ -877,9 +975,245 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
     let (c, (u0, u1)) = periodic_loop();
     let at = |f: f64| u0 + f * (u1 - u0);
     let span = (at(0.1), at(0.3));
-    let t = c.foot_within(c.eval(at(0.6)), span, at(0.2)).seed();
+    let t = c.foot_within(c.eval(at(0.6)), span, at(0.2), band()).seed();
     assert!(
         (span.0..=span.1).contains(&t),
         "the foot is held to the span: {t} in {span:?}"
+    );
+}
+
+/// **A point on a circle's axis is read at a chosen parameter, alike at
+/// every scalar**: its angle is undefined, so the foot's parameter is
+/// chosen and its gap `|q − C(t)|` read there. At the centre, `f64` and a
+/// zero-width `Interval` box log the same `curve_carrier_gap` and
+/// `curve_carrier_clear`, and neither claims the parameter nearest. Over
+/// a wide box about the axis, the gap holds `|q − C(t)|` for each member
+/// at the chosen `t`. Red where the chosen foot keeps the nearest claim,
+/// and where the enclosure's whole turn is read as the parameter (its gap
+/// then holds zero and goes unlogged at the box lane).
+#[test]
+fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar() {
+    use geom_core::{Bounds, Interval, Real, k_stats::detached};
+    let c = circle();
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let centre = Point3::new(0.0, 0.0, 1.0);
+    let logged = |rec: &geom_core::k_stats::Detached| -> Vec<_> {
+        rec.recorded()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect()
+    };
+    let (point, at_f64) = detached(|| c.on_carrier(centre, 0.3, band()));
+    let (enclosed, at_box) =
+        detached(|| ci.on_carrier(boxed(centre, 0.0), Interval::from_f64(0.3), band()));
+    assert_eq!(name(point), "off", "the centre is off the circle at f64");
+    assert_eq!(
+        name(enclosed),
+        "off",
+        "the centre is off the circle at Interval"
+    );
+    assert_eq!(logged(&at_f64), logged(&at_box), "the two lanes log alike");
+    assert!(
+        logged(&at_f64)
+            .iter()
+            .any(|(p, _)| *p == "curve_carrier_gap"),
+        "the gap is logged: {:?}",
+        logged(&at_f64)
+    );
+    assert!(
+        c.foot(centre, 0.3, band()).nearest().is_none(),
+        "no nearest claim at f64"
+    );
+    let r = 1e-3;
+    let foot = ci.foot(boxed(centre, r), Interval::from_f64(0.3), band());
+    assert!(foot.nearest().is_none(), "no nearest claim over a wide box");
+    let t = foot.seed();
+    assert_eq!(t.lo(), t.hi(), "the chosen parameter is a point: {t:?}");
+    let t = t.lo();
+    let gap = foot.gap();
+    let h = 0.5 * r;
+    for (dx, dy, dz) in [(h, 0.0, 0.0), (0.0, -h, h), (-h, h, -h), (0.0, 0.0, 0.0)] {
+        let member = (Point3::new(dx, dy, 1.0 + dz) - c.eval(t)).norm();
+        assert!(
+            gap.lo() <= member && member <= gap.hi(),
+            "the member ({dx}, {dy}, {dz}) at {member} lies in the gap {gap:?}"
+        );
+    }
+}
+
+/// **A point on a circle's axis names no nearest parameter, at every
+/// scalar**: [`Curve3::nearest`] answers [`super::Nearest::Every`] with
+/// the point's one distance, `√(r² + h²)`, as [`super::Foot::nearest`]
+/// names none. `r = 3`, `h = 4`: the distance is `5`, exact. At `f64`,
+/// on a thin box and on a ±1e-3 box reaching the axis, centres from the
+/// origin out to `1e9`.
+/// - The wide box's distance is a lower bound on its members' distances
+///   (its low end at most the nearest member's, a corner of the box). Red
+///   where the distance is read at a point of the circle
+///   (`|q − C(near)|`). Its width here, on this z frame, is within `6r`:
+///   that is this fixture's figure, not a bound on every frame (a tilted
+///   frame's rounding widens it).
+/// - A point a few ulps of the centre's own magnitude beside the axis is
+///   directed, at `f64` and on its thin box, and reads its angle, `0`;
+///   so is a box with width beside it that does not reach it. Red where
+///   every enclosure reads undirected.
+/// - A line reads its projection, whatever the seed, and an ellipse
+///   nothing (its centre is not equidistant).
+#[test]
+#[allow(clippy::panic)]
+fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
+    use super::Nearest;
+    use geom_core::{Bounds, Interval, Real, lift::Embed};
+    let thin = |p: Point3<f64>| {
+        Point3::new(
+            Interval::from_f64(p.x),
+            Interval::from_f64(p.y),
+            Interval::from_f64(p.z),
+        )
+    };
+    for o in [0.0, 1e3, 1e6, 1e9] {
+        let centre = Point3::new(o, -o, o);
+        let c = Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(3.0),
+            Vec3::unit_x(),
+        );
+        let ci: Curve3<Interval> = c.map_scalar(Embed);
+        let q = Point3::new(o, -o, o + 4.0);
+        assert_eq!(
+            c.nearest(q, 0.3),
+            Nearest::Every { clearance: 5.0 },
+            "{o:e}: every point, 5 from it, at f64"
+        );
+        let Nearest::Every { clearance: d } = ci.nearest(thin(q), Interval::from_f64(0.3)) else {
+            panic!("{o:e}: every point on the thin box")
+        };
+        assert!(
+            d.lo() <= 5.0 && 5.0 <= d.hi() && d.hi() - d.lo() <= 1e-12,
+            "{o:e}: {d:?}"
+        );
+        let r = 1e-3;
+        let Nearest::Every { clearance: d } = ci.nearest(boxed(q, r), Interval::from_f64(0.3))
+        else {
+            panic!("{o:e}: every point on the box reaching the axis")
+        };
+        // The box as it rounds, from its own bounds (each difference is
+        // exact): its corner nearest the circle.
+        let qb = boxed(q, r);
+        let reach = |x: Interval, at: f64| (x.hi() - at).max(at - x.lo());
+        let rho = reach(qb.x, o).hypot(reach(qb.y, -o));
+        let h = qb.z.lo() - o;
+        let nearest_member = (h.powi(2) + (3.0 - rho).powi(2)).sqrt() * (1.0 + 1e-15);
+        assert!(
+            d.lo() <= nearest_member && 5.0 <= d.hi() && d.hi() - d.lo() <= 6.0 * r,
+            "{o:e} ±{r:e}: a lower bound no wider than the box: {d:?}, nearest member {nearest_member}"
+        );
+        let ulp = f64::EPSILON * o.abs().max(1.0);
+        let beside = Point3::new(o + 4.0 * ulp, -o, o + 4.0);
+        assert_eq!(
+            c.nearest(beside, 0.3),
+            Nearest::At(0.0),
+            "{o:e}: 4 ulps beside the axis"
+        );
+        let Nearest::At(t) = ci.nearest(thin(beside), Interval::from_f64(0.3)) else {
+            panic!("{o:e}: 4 ulps beside the axis on the thin box")
+        };
+        assert!(
+            t.lo() <= 0.0 && 0.0 <= t.hi() && t.hi() - t.lo() < 1e-9,
+            "{o:e}: {t:?}"
+        );
+        // A box with width, 64 ulps beside the axis and 16 wide: it does
+        // not reach the axis, so it is directed.
+        let wide = Point3::new(
+            Interval::from_bounds(o + 56.0 * ulp, o + 72.0 * ulp),
+            Interval::from_bounds(-o - 8.0 * ulp, -o + 8.0 * ulp),
+            Interval::from_f64(o + 4.0),
+        );
+        assert!(
+            matches!(ci.nearest(wide, Interval::from_f64(0.3)), Nearest::At(_)),
+            "{o:e}: a box beside the axis is directed"
+        );
+    }
+    let e = ellipse(2.0, 1.0);
+    assert_eq!(
+        e.nearest(Point3::new(0.2, -0.1, 0.4), 0.0),
+        Nearest::Unread,
+        "an ellipse's nearest point is not read in closed form"
+    );
+    let line = Curve3::Line(crate::Line {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        dir: crate::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+    });
+    for near in [0.0, 7.0, -3.25] {
+        assert_eq!(
+            line.nearest(Point3::new(0.5, 0.0, 3.0), near),
+            Nearest::At(0.5),
+            "a line's projection, whatever the seed ({near})"
+        );
+    }
+}
+
+/// **A direction is undirected only where neither component is held
+/// apart from zero, at every scale and at both lanes**: one whose squares
+/// underflow (`1e-170`) still has an angle, which `near` and
+/// `principal_in` both read; and a point `ρ = 1e-300` beside a circle's
+/// axis (the z frame at the origin) is directed at `f64` and on its
+/// zero-width box alike, reading its angle `0`. Red where either arm
+/// keys on the length (the box's squares underflow there).
+///
+/// At `ρ = 5e-324`, the subnormal floor, the lanes part honestly: the
+/// circle's azimuth scales the offset by its radius, and the box's
+/// outward rounding of `3·5e-324` reaches zero (`[0, 3.5e-323]`), so the
+/// box cannot hold the direction apart from zero and reads every point,
+/// with the distance `5` in its clearance, while `f64`'s nearest
+/// rounding keeps it and reads its angle.
+#[test]
+#[allow(clippy::panic)]
+fn a_direction_whose_squares_underflow_still_has_an_angle() {
+    use super::Nearest;
+    use geom_core::{Bounds, Interval, Real, lift::Embed};
+    let tiny = crate::Azimuth::of(1e-170, 0.0);
+    assert!(
+        !tiny.is_undirected(),
+        "an underflowing direction has an angle"
+    );
+    let t = tiny.near(0.0);
+    assert!((t - core::f64::consts::FRAC_PI_2).abs() < 1e-15, "{t}");
+    let p = tiny.principal_in(crate::Window::Angle, geom_core::Band::least());
+    assert!(
+        (p - core::f64::consts::FRAC_PI_2).abs() < 1e-15,
+        "principal_in: {p}"
+    );
+    assert!(crate::Azimuth::of(0.0, -0.0).is_undirected(), "exact zero");
+    let c = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(3.0),
+        Vec3::unit_x(),
+    );
+    let ci: Curve3<Interval> = c.map_scalar(Embed);
+    let thin = |rho: f64| {
+        Point3::new(
+            Interval::from_f64(rho),
+            Interval::from_f64(0.0),
+            Interval::from_f64(4.0),
+        )
+    };
+    for rho in [1e-300, 5e-324] {
+        let q = Point3::new(rho, 0.0, 4.0);
+        assert_eq!(c.nearest(q, 0.3), Nearest::At(0.0), "{rho:e} at f64");
+    }
+    let Nearest::At(t) = ci.nearest(thin(1e-300), Interval::from_f64(0.3)) else {
+        panic!("1e-300: directed on the zero-width box too")
+    };
+    assert!(t.lo() <= 0.0 && 0.0 <= t.hi(), "1e-300: {t:?}");
+    let Nearest::Every { clearance } = ci.nearest(thin(5e-324), Interval::from_f64(0.3)) else {
+        panic!("5e-324: the box's rounding reaches zero")
+    };
+    assert!(
+        clearance.lo() <= 5.0 && 5.0 <= clearance.hi(),
+        "5e-324: {clearance:?}"
     );
 }

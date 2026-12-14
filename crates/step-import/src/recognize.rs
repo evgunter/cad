@@ -661,7 +661,7 @@ fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Sur
     let Some((frame, slope, rise)) = cone_pose(patch, file) else {
         return Ok(None);
     };
-    match geom::HalfAngle::new(slope.atan()) {
+    match geom::HalfAngle::new(geom_core::Real::atan(slope)) {
         Ok(half_angle) => Ok(Some(Surface::Cone { frame, half_angle })),
         Err(_) => Err(rise),
     }
@@ -1008,7 +1008,7 @@ fn refine_torus(
             let q = patch.eval(u, v) - center;
             let h = q.dot(axis);
             let (w_hat, rho) = (q - axis * h).checked_direction().ok()?;
-            let s = (rho - major).hypot(h);
+            let s = libm::hypot(rho - major, h);
             if !(s.is_finite() && s > 0.0) {
                 return None;
             }

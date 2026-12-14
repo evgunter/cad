@@ -11,7 +11,7 @@
 use crate::Formula;
 use crate::doc::Doc;
 use crate::edit::{DocEdit, EditError, Recorded, Recording};
-use crate::measure::{AssertionRelation, Claim, MeasurePrimitive, MeasureVerb};
+use crate::measure::{AssertionRelation, Claim, MeasurePrimitive, PairMeasure};
 use crate::names::StableName;
 use crate::node::Node;
 use crate::operand::{BodyRead, Operand};
@@ -160,20 +160,20 @@ impl QuietingRef {
 /// ```compile_fail,E0451
 /// fn forge(r: [editor_core::QuietingRef; 2]) -> editor_core::Quieting {
 ///     editor_core::Quieting {
-///         measure: editor_core::MeasureVerb::Gap,
+///         measure: editor_core::PairMeasure::Gap,
 ///         references: r,
 ///     }
 /// }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Quieting {
-    measure: MeasureVerb,
+    measure: PairMeasure,
     references: [QuietingRef; 2],
 }
 
 impl Quieting {
     /// The assertion `measure(references) = 0`, as the mint writes it.
-    pub(crate) fn minted(measure: MeasureVerb, references: [QuietingRef; 2]) -> Self {
+    pub(crate) fn minted(measure: PairMeasure, references: [QuietingRef; 2]) -> Self {
         Self {
             measure,
             references,
@@ -183,7 +183,7 @@ impl Quieting {
     /// The measure related to zero: a `Gap`, its references outer then
     /// inner, or a `Distance`.
     #[must_use]
-    pub fn measure(&self) -> MeasureVerb {
+    pub fn measure(&self) -> PairMeasure {
         self.measure
     }
 
@@ -211,21 +211,14 @@ impl Quieting {
     pub fn primitive<P: crate::ProfilePayload>(&self, doc: &Doc<P>) -> MeasurePrimitive<Operand> {
         let [a, b] = &self.references;
         let (a, b) = (a.operand(doc), b.operand(doc));
-        match self.measure {
-            MeasureVerb::Gap => MeasurePrimitive::Gap { outer: a, inner: b },
-            MeasureVerb::Distance => MeasurePrimitive::Distance { a, b },
-            MeasureVerb::Angle => MeasurePrimitive::Angle { a, b },
-        }
+        self.measure.over(a, b)
     }
 
     /// The claim over the measure's output `value`: `value = 0`, at the
     /// measure's dimension.
     #[must_use]
     pub fn claim(&self, value: VarId) -> Claim<Formula> {
-        let dimension = match self.measure {
-            MeasureVerb::Angle => crate::Dimension::Angle,
-            MeasureVerb::Gap | MeasureVerb::Distance => crate::Dimension::Length,
-        };
+        let dimension = self.measure.dim();
         Claim::Value {
             value: Formula::var(value, dimension),
             bound: Formula::zero(dimension),
@@ -310,9 +303,9 @@ impl Quieting {
         };
         // The measure as a claim spells it: the verb, capitalized.
         let measure = match self.measure {
-            MeasureVerb::Gap => "Gap",
-            MeasureVerb::Distance => "Distance",
-            MeasureVerb::Angle => "Angle",
+            PairMeasure::Gap => "Gap",
+            PairMeasure::Distance => "Distance",
+            PairMeasure::Angle => "Angle",
         };
         let [a, b] = &self.references;
         crate::sentence!(measure, "(", reference(a), ", ", reference(b), ") = 0")

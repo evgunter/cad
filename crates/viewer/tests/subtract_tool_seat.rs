@@ -1,8 +1,10 @@
 //! **The boolean tool's subtraction holds a tool list** (DESIGN
-//! `[repetition]`, REFERENCES DM4): a pattern picked whole in the tree
+//! `[repetition]`, REFERENCES DM4): a pattern picked whole in the graph
 //! at the tool seat is every member, so a plate minus a pattern of two
 //! holes is one plate with two holes; a viewport pick on a drawn copy
-//! is that member; and the panel says "every member" at the tool seat.
+//! at the tool seat is the family whole too, until the member row
+//! chooses one; at the body kept it is that member; and the panel says
+//! "every member" at the tool seat.
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
@@ -61,7 +63,7 @@ fn one_body(session: &mut DocSession, node: RecipeNodeId, tol: Tol) -> f64 {
 }
 
 /// **A plate minus a pattern of two holes picked whole is one plate
-/// with two holes**: the tree pick at the tool seat reads the pattern
+/// with two holes**: the graph pick at the tool seat reads the pattern
 /// whole, the panel says so, and the cut is `C_VOL − 2·OVERLAP`. Red if
 /// the seat reads a family whole one member at a time (two plates of
 /// one hole each).
@@ -74,7 +76,7 @@ fn a_plate_minus_a_pattern_picked_whole_is_one_plate_with_two_holes() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, plate);
     tool.pick(&doc, holes);
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains(", every member"),
         "the tool seat takes the pattern whole: {line}"
@@ -97,12 +99,14 @@ fn a_plate_minus_a_pattern_picked_whole_is_one_plate_with_two_holes() {
     );
 }
 
-/// **A viewport pick on a drawn copy is that member**, and a further
-/// pick adds a tool rather than
-/// replacing one: the plate cut by member 1 and then by the pattern
-/// whole is the plate with both holes.
+/// **A viewport pick on a drawn copy at the tool seat cuts every
+/// member** (`work/ux/subtracting-a-pattern-takes-only-the-member-clicked.md`):
+/// the tool seat is a list seat, so a click on member 1 reads the
+/// pattern whole, as a graph pick does, the line says so, and the cut is
+/// one plate with both holes. Red if the click reads the member clicked
+/// (one hole, the other member standing).
 #[test]
-fn a_viewport_pick_on_a_copy_is_that_member_and_a_further_pick_adds_a_tool() {
+fn a_viewport_pick_on_a_copy_at_the_tool_seat_cuts_every_member() {
     let tol = Tol::witness();
     let (mut session, plate, holes) = plate_and_holes(tol);
     let doc = session.committed_doc().clone();
@@ -110,6 +114,53 @@ fn a_viewport_pick_on_a_copy_is_that_member_and_a_further_pick_adds_a_tool() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, plate);
     tool.pick_at(&doc, holes, Some(1));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    assert!(
+        line.contains(", every member"),
+        "the click on a member reads the family: {line}"
+    );
+    let spec = tool.spec().expect("seated");
+    assert_eq!(
+        spec,
+        BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![holes.into()],
+        },
+        "the pattern whole, as a graph pick reads it"
+    );
+    let made = common::session_insert(&mut session, SessionOp::AddBoolean { spec });
+    let v = one_body(&mut session, made, tol);
+    assert!(
+        (v - (C_VOL - 2.0 * OVERLAP)).abs() < 1e-12,
+        "one plate with two holes: {v:e}, against {:e}",
+        C_VOL - 2.0 * OVERLAP
+    );
+}
+
+/// **The member row narrows a viewport pick at the tool seat to one
+/// member**, and a further pick adds a tool rather than replacing one:
+/// the plate cut by member 1 and then by the pattern whole is the plate
+/// with both holes.
+#[test]
+fn the_member_row_narrows_a_tool_pick_and_a_further_pick_adds_a_tool() {
+    let tol = Tol::witness();
+    let (mut session, plate, holes) = plate_and_holes(tol);
+    let doc = session.committed_doc().clone();
+    let mut tool = BooleanTool::new();
+    tool.set_operation(BooleanOp::Subtract);
+    tool.pick(&doc, plate);
+    tool.pick_at(&doc, holes, Some(1));
+    assert_eq!(
+        tool.family_picks(),
+        [(1, holes)],
+        "the member row is offered on the tool"
+    );
+    tool.choose_member(1, vec![1]);
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    assert!(
+        line.contains("[1]") && !line.contains("every member"),
+        "the line says the member chosen: {line}"
+    );
     tool.pick(&doc, holes);
     let member = BodyRead::indexed(holes, vec![Formula::count(1)]);
     let spec = tool.spec().expect("seated");
@@ -119,9 +170,9 @@ fn a_viewport_pick_on_a_copy_is_that_member_and_a_further_pick_adds_a_tool() {
             from: plate.into(),
             tool: vec![member, holes.into()],
         },
-        "the drawn copy's member, then the pattern whole"
+        "the member chosen, then the pattern whole"
     );
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("body removed 1:") && line.contains("body removed 2:"),
         "two tools, each by its place: {line}"
@@ -131,5 +182,32 @@ fn a_viewport_pick_on_a_copy_is_that_member_and_a_further_pick_adds_a_tool() {
     assert!(
         (v - (C_VOL - 2.0 * OVERLAP)).abs() < 1e-12,
         "a hole cut twice is cut once: {v:e}"
+    );
+}
+
+/// **A viewport pick on a drawn copy at the body kept is that member**:
+/// the body kept is a one-body seat, so a click on member 1 reads
+/// `holes[1]`, as it did before list seats read the family.
+#[test]
+fn a_viewport_pick_on_a_copy_at_the_body_kept_is_that_member() {
+    let tol = Tol::witness();
+    let (session, plate, holes) = plate_and_holes(tol);
+    let doc = session.committed_doc().clone();
+    let mut tool = BooleanTool::new();
+    tool.set_operation(BooleanOp::Subtract);
+    tool.pick_at(&doc, holes, Some(1));
+    tool.pick(&doc, plate);
+    assert_eq!(
+        tool.spec().expect("seated"),
+        BooleanSpec::Subtract {
+            from: BodyRead::indexed(holes, vec![Formula::count(1)]),
+            tool: vec![plate.into()],
+        },
+        "the body kept reads the member clicked"
+    );
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
+    assert!(
+        line.contains("[1]") && !line.contains("every member"),
+        "{line}"
     );
 }

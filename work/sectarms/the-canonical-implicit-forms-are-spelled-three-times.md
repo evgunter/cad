@@ -57,3 +57,5 @@ series along a path (`crates/geom-brep/src/ssi/jet.rs`,
 constant term against `implicit_residual`, but nothing ties either to
 `Curved`'s canonical forms beyond the divisor `2R` each assumes.
 
+
+- 2026-12-06 — SPLICE, PR 8520's sweep. The torus's curve composite (`compose::canonical_composite`) and piece rows (`CanonicalSurface::piece_rows`) now pose each span per `geom_core::spline::compose::TorusPose`, about the centre or about a point of the tube's core. `pair_section::spline_implicit::curved::hull` now associates the torus as the patch composite does (`A² + 4R²W²(Z² − r²W²)`), with no `R⁴` term. `ssi::residual`'s `frame_gradient` and `frame_hessian` still read the centre form's derivatives (`4s − 8R²`, `s = |q|² + R² − r²`, both of size `R²`). Not this unit's, and not changed.

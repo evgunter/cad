@@ -296,11 +296,37 @@ fn slit_form_keel(b: &Body<f64>, pose: &Pose, row: &Row, what: &str) {
     }
 }
 
+/// **The keel's two edges are the result's one record**, edge–edge (Ev,
+/// PR 5967 decision 2), which the census infers from no shared bound,
+/// and tier 3′ passes on the records:
+/// red where the parting records nothing, or records another pair.
+fn keel_recorded(b: &Body<f64>, records: &ContactRecords, keel: &[EdgeKey], what: &str) {
+    let kinds: Vec<_> = records.rows().iter().map(|c| c.record.kind()).collect();
+    assert!(
+        matches!(
+            kinds[..],
+            [topo::ContactKind::EdgeEdge(x, y)] if keel.contains(&x) && keel.contains(&y)
+        ),
+        "{what}: records {kinds:?}, not the keel's {keel:?} edge–edge"
+    );
+    assert_eq!(
+        topo::test_support::unrecorded_shared_segments(b, records.edge_edge()),
+        Vec::<[EdgeKey; 2]>::new(),
+        "{what}: lines on one segment no record holds"
+    );
+    assert_eq!(
+        validate_pseudomanifold(b, records, t()),
+        Ok(()),
+        "{what}: tier 3′"
+    );
+}
+
 /// **Each extent subtracts as its slit form, at every pose and through
-/// every door**: tiers 1, 2, 3 and 3′ with no records, the closed-form
-/// volume and solid count, and the keel as two distinct edges on one
-/// line, each between the floor and its own wall, carried by the floor
-/// as a ring, a slit of its outline, or across two floor faces.
+/// every door**: tiers 1, 2, 3 and 3′ on its one record, the keel's
+/// ([`keel_recorded`]), the closed-form volume and solid count, and the
+/// keel as two distinct edges on one line, each between the floor and
+/// its own wall, carried by the floor as a ring, a slit of its outline,
+/// or across two floor faces.
 #[test]
 fn a_keel_on_the_floor_subtracts_as_its_slit_form() {
     let tol = t();
@@ -311,20 +337,7 @@ fn a_keel_on_the_floor_subtracts_as_its_slit_form() {
                 assert_eq!(validate(b), Ok(()), "{what}: tier 1");
                 assert_eq!(validate_closed(b), Ok(()), "{what}: tier 2");
                 assert_eq!(validate_geometric(b, tol), Ok(()), "{what}: tier 3");
-                assert!(
-                    r.contacts().rows().is_empty(),
-                    "{what}: records {:?}",
-                    r.contacts()
-                        .rows()
-                        .iter()
-                        .map(|c| c.record.kind())
-                        .collect::<Vec<_>>()
-                );
-                assert_eq!(
-                    validate_pseudomanifold(b, &ContactRecords::default(), tol),
-                    Ok(()),
-                    "{what}: tier 3′"
-                );
+                keel_recorded(b, r.contacts(), &keel_edges(b, &pose, row.ends()), &what);
                 let v = topo::test_support::pinned_volume("the measured body", b, tol).volume;
                 assert!(
                     (v - row.volume).abs() < 1e-9 * row.volume,
@@ -422,11 +435,11 @@ fn a_cavity_resting_its_keel_on_the_floor_opens_through_it_as_a_ring() {
         let b = &r.body;
         assert_eq!(validate_closed(b), Ok(()), "{what}: tier 2");
         assert_eq!(validate_geometric(b, tol), Ok(()), "{what}: tier 3");
-        assert!(r.contacts().rows().is_empty(), "{what}: records");
-        assert_eq!(
-            validate_pseudomanifold(b, &ContactRecords::default(), tol),
-            Ok(()),
-            "{what}: tier 3′"
+        keel_recorded(
+            b,
+            r.contacts(),
+            &keel_edges(b, &pose, [[1.5, 2.0, 0.0], [2.5, 2.0, 0.0]]),
+            what,
         );
         // `16 − ½ · 0.3 · 0.5` along the trench's unit length.
         let v = topo::test_support::pinned_volume("the measured body", b, tol).volume;
@@ -572,17 +585,12 @@ fn a_face_glued_to_the_slit_floor_merges_its_two_edges() {
                     } else {
                         (&cut, &other)
                     };
-                    let r = match topo::boolean_op_with(
-                        g.op,
-                        a,
-                        b,
-                        &topo::BooleanInputs::default(),
-                        topo::SweepStrategy::Realized,
-                        tol,
-                    ) {
-                        Ok(BooleanResult::Body(r)) => r,
-                        other => panic!("{what}: {other:?}"),
-                    };
+                    let r =
+                        match topo::boolean_op_with(g.op, a, b, topo::SweepStrategy::Realized, tol)
+                        {
+                            Ok(BooleanResult::Body(r)) => r,
+                            other => panic!("{what}: {other:?}"),
+                        };
                     let b = &r.body;
                     assert_eq!(validate(b), Ok(()), "{what}: tier 1");
                     assert_eq!(validate_closed(b), Ok(()), "{what}: tier 2");
@@ -653,7 +661,6 @@ fn a_slab_flush_with_the_slit_floor_intersects_it_keeping_the_keel() {
                         topo::BooleanOp::Intersect,
                         a,
                         b,
-                        &topo::BooleanInputs::default(),
                         topo::SweepStrategy::Realized,
                         tol,
                     ) {
@@ -689,7 +696,7 @@ fn a_slab_flush_with_the_slit_floor_intersects_it_keeping_the_keel() {
 }
 
 /// **A partner flush beside the keel, its edge along the keel's line,
-/// unions with the slit at tier 3**: the slit form open at one end
+/// unions with the slit at tier 3′**: the slit form open at one end
 /// (the Boolean's), ∪ a part whose bottom lies on the floor on one side
 /// of the keel and whose edge runs along the keel's line: the box
 /// `[1, 3] × [2, 2.5] × [0, 0.5]`, and the prisms over the `(y, z)`
@@ -699,11 +706,13 @@ fn a_slab_flush_with_the_slit_floor_intersects_it_keeping_the_keel() {
 /// tip. Each builds, tiers 1, 2 and 3, one solid, at the closed-form
 /// volume: the slit's `16 − 0.3 · 2.5` and the part's share of the
 /// trench (`0.3 z` wide at height `z` for the box, `0.96 / 13` of the
-/// triangle's section for the prisms) along their x overlap. Tier 3′
-/// refuses an `EdgeEdgeOverlap` the result carries no record of
-/// (`work/heldrecords/a-union-beside-a-slit-misses-an-edge-overlap-record.md`);
-/// the Boolean door certifies tier 3, and 3′ waits on REACHHOLD's census
-/// over its result. At every pose.
+/// triangle's section for the prisms) along their x overlap, and tier
+/// 3′ on its own records: the slit's two edges' record carried through
+/// the union, which the census infers from no shared bound. Red where
+/// the slit's parting records
+/// nothing (it refused an `EdgeEdgeOverlap` the result carried no record
+/// of before, `work/heldrecords/a-union-beside-a-slit-misses-an-edge-overlap-record.md`).
+/// At every pose.
 #[test]
 fn a_partner_flush_beside_the_keel_unions_with_the_slit_at_tier_three() {
     let tol = t();
@@ -774,7 +783,6 @@ fn a_partner_flush_beside_the_keel_unions_with_the_slit_at_tier_three() {
                 topo::BooleanOp::Union,
                 &cut,
                 x,
-                &topo::BooleanInputs::default(),
                 topo::SweepStrategy::Realized,
                 tol,
             ) {
@@ -792,21 +800,16 @@ fn a_partner_flush_beside_the_keel_unions_with_the_slit_at_tier_three() {
                 (v - want).abs() < 1e-9 * want,
                 "{what}: volume {v}, closed form {want}"
             );
-            match validate_pseudomanifold(b, r.contacts(), tol) {
-                Err(errs) => assert!(
-                    errs.iter().all(|e| matches!(
-                        e,
-                        topo::ValidationError::UnrecordedContact {
-                            contact: topo::CensusContact::EdgeEdgeOverlap { .. },
-                            ..
-                        }
-                    )),
-                    "{what}: tier 3′ refuses {errs:?}, not only an unrecorded edge overlap"
-                ),
-                Ok(()) => panic!(
-                    "{what}: tier 3′ passes: the overlap is recorded now, so pin it and close the row"
-                ),
-            }
+            assert_eq!(
+                topo::test_support::unrecorded_shared_segments(b, r.contacts().edge_edge()),
+                Vec::<[EdgeKey; 2]>::new(),
+                "{what}: lines on one segment no record holds"
+            );
+            assert_eq!(
+                validate_pseudomanifold(b, r.contacts(), tol),
+                Ok(()),
+                "{what}: tier 3′"
+            );
         }
     }
 }
@@ -1456,31 +1459,25 @@ fn lump_in_box((polygon, z): Lump, b: [(f64, f64); 3]) -> f64 {
     area * (z.1.min(b[2].1) - z.0.max(b[2].0)).max(0.0)
 }
 
-/// `lumps` united in order at `pose`, with the records each step's
-/// result carries into the next op.
-fn lumps_united(lumps: &[Lump], pose: &Pose) -> (AtRestBody<f64>, topo::OperandRecords) {
+/// `lumps` united in order at `pose`, each step's result holding the
+/// records it carries into the next op.
+fn lumps_united(lumps: &[Lump], pose: &Pose) -> AtRestBody<f64> {
     let tol = t();
     let body = |(polygon, z): Lump| prism(pose, "a lump", polygon, z, &|x, y, z| [x, y, z]);
     let (first, rest) = lumps.split_first().expect("a lump");
-    let mut acc = (body(*first), topo::OperandRecords::default());
+    let mut acc = body(*first);
     for &lump in rest {
-        let inputs = topo::BooleanInputs {
-            records_a: acc.1,
-            ..topo::BooleanInputs::default()
-        };
         let r = topo::boolean_op_with(
             topo::BooleanOp::Union,
-            &acc.0,
+            &acc,
             &body(lump),
-            &inputs,
             topo::SweepStrategy::Realized,
             tol,
         );
         let Ok(BooleanResult::Body(r)) = r else {
             panic!("{}: the lumps unite, got {:?}", pose.label, r.map(|_| ()));
         };
-        let carried = r.contacts().carried();
-        acc = (r.body, carried);
+        acc = r.body;
     }
     acc
 }
@@ -1494,7 +1491,7 @@ fn lumps_united(lumps: &[Lump], pose: &Pose) -> (AtRestBody<f64>, topo::OperandR
 fn builds_against(
     what: &str,
     pose: &Pose,
-    (lumps, (x, records)): (&[Lump], &(AtRestBody<f64>, topo::OperandRecords)),
+    (lumps, x): (&[Lump], &AtRestBody<f64>),
     (partner, corners): ([(f64, f64); 3], &[Corner]),
     (op, partner_first): (topo::BooleanOp, bool),
 ) -> usize {
@@ -1512,17 +1509,8 @@ fn builds_against(
         (topo::BooleanOp::Intersect, _) => common,
         (topo::BooleanOp::Union, _) => total + whole - common,
     };
-    let (records_a, records_b) = if partner_first {
-        (topo::OperandRecords::default(), records.clone())
-    } else {
-        (records.clone(), topo::OperandRecords::default())
-    };
-    let inputs = topo::BooleanInputs {
-        records_a,
-        records_b,
-    };
     let (a, b) = if partner_first { (&y, x) } else { (x, &y) };
-    let r = topo::boolean_op_with(op, a, b, &inputs, topo::SweepStrategy::Realized, tol);
+    let r = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol);
     let Ok(BooleanResult::Body(r)) = r else {
         panic!("{what}: builds, got {:?}", r.map(|_| ()));
     };

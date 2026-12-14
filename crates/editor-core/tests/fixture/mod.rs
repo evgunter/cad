@@ -90,6 +90,37 @@ pub fn run(doc: &editor_core::ProfileDoc, o: &EvalOptions) -> Evaluation<f64> {
     ev
 }
 
+/// **`doc` over `o`'s box at `Sym<Interval>`**, inside a session at the
+/// shipped dials (`SymbolicDials::default()`): the scalar a document is
+/// evaluated at over a parameter box of width (ERROR-DESIGN E1).
+pub fn run_over(
+    doc: &editor_core::ProfileDoc,
+    o: &EvalOptions,
+) -> Evaluation<geom_core::Sym<geom_core::Interval>> {
+    in_session(|| evaluate(doc, None, &CancelToken::new(), o, Tol::witness()))
+}
+
+/// `f` inside a symbolic session at the shipped dials
+/// (`SymbolicDials::default()`).
+pub fn in_session<R>(f: impl FnOnce() -> R) -> R {
+    let dials = editor_core::drive::SymbolicDials::default();
+    geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, f).0
+}
+
+/// **A drive's table at the shipped dials**: what a node store at
+/// `Sym<Interval>` is seated on ([`on_table`]).
+pub fn drive_table() -> std::sync::Arc<geom_core::sym::DriveMemo> {
+    let dials = editor_core::drive::SymbolicDials::default();
+    std::sync::Arc::new(geom_core::sym::DriveMemo::new(dials.budget(), dials.rules))
+}
+
+/// `f` inside a symbolic session at the shipped dials on `table`, as a
+/// drive's leaf runs.
+pub fn on_table<R>(table: &std::sync::Arc<geom_core::sym::DriveMemo>, f: impl FnOnce() -> R) -> R {
+    let dials = editor_core::drive::SymbolicDials::default();
+    geom_core::sym::with_session_memo_retry(dials.budget(), dials.rules, dials.retry, table, f).0
+}
+
 /// **`doc` evaluated over `prior`**: what the memo reuses by key.
 pub fn run_with_prior(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -239,27 +270,53 @@ pub fn flip(pose: editor_core::Operand) -> editor_core::Operand {
 }
 
 /// **A rest of face `on` against face `to`** (A5, FORK-S3M): `on`'s
-/// plane equated with `to`'s flipped, so the two faces face each other
-/// — a plain plane mate equates outward normals, and stacking carries a
-/// flip. `on` reads the copy the mate places.
+/// plane and `to`'s, opposed, so the two faces face each other. `on`
+/// reads the copy the mate places.
 pub fn rest(
     on: impl Into<editor_core::Operand>,
     to: impl Into<editor_core::Operand>,
 ) -> editor_core::Mate<Formula> {
-    editor_core::Mate {
-        on: plane(on).into(),
-        to: flip(plane(to)).into(),
-        orient: editor_core::Orientation::IDENTITY,
-    }
+    opposed(plane(on), plane(to))
 }
 
-/// **A mate equating two poses** as written, `on` reading the copy.
+/// **A point or a frame mate equating two poses** as written, `on`
+/// reading the copy: it holds no sense.
 pub fn mate(on: editor_core::Operand, to: editor_core::Operand) -> editor_core::Mate<Formula> {
     editor_core::Mate {
         on: on.into(),
         to: to.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: None,
     }
+}
+
+/// **A plane, an axis or a direction mate equating two poses under
+/// `sense`**, `on` reading the copy, under the identity orientation.
+pub fn sensed(
+    on: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
+    to: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
+    sense: editor_core::MateSense,
+) -> editor_core::Mate<Formula> {
+    editor_core::Mate {
+        on: on.into(),
+        to: to.into(),
+        sensed: Some(editor_core::Sensed::new(sense)),
+    }
+}
+
+/// [`sensed`], the two the same way.
+pub fn same(
+    on: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
+    to: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
+) -> editor_core::Mate<Formula> {
+    sensed(on, to, editor_core::MateSense::Same)
+}
+
+/// [`sensed`], the two opposed.
+pub fn opposed(
+    on: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
+    to: impl Into<editor_core::pose::RoleRead<editor_core::Operand>>,
+) -> editor_core::Mate<Formula> {
+    sensed(on, to, editor_core::MateSense::Opposed)
 }
 
 /// **The placement whose copy an authored face side reads**: the node
@@ -1354,7 +1411,7 @@ pub fn circular(
     let read = body_read(&doc, input.into());
     let placed = editor_core::Placed::of(
         &doc,
-        vec![mate(axis.clone(), axis)],
+        vec![same(axis.clone(), axis)],
         vec![
             (editor_core::Coord::SPIN, spin),
             (editor_core::Coord::SLIDE, len(0.0)),
@@ -1715,6 +1772,12 @@ pub fn newest(doc: &ProfileDoc) -> RecipeNodeId {
     *doc.ids().last().expect("the document holds a node")
 }
 
+/// **Whether `id` evaluated to ∅**, the empty value
+/// ([`editor_core::ValuePayload::is_empty`]).
+pub fn is_empty(ev: &Evaluation<f64>, id: RecipeNodeId) -> bool {
+    ev.value(id).is_some_and(|v| v.payload.is_empty())
+}
+
 pub fn insert(doc: ProfileDoc, node: AuthoredNode) -> (ProfileDoc, RecipeNodeId) {
     let (doc, minted) = step(
         doc,
@@ -1803,7 +1866,7 @@ pub fn authored(
             editor_core::ConstraintKind::Mate(editor_core::Mate {
                 on: editor_core::Operand::Var(m.on.read).into(),
                 to: editor_core::Operand::Var(m.to.read).into(),
-                orient: editor_core::Orientation::IDENTITY,
+                sensed: m.sensed.map(|s| editor_core::Sensed::new(s.sense)),
             })
         }
         editor_core::ConstraintKind::Value(v) => {
@@ -2475,11 +2538,7 @@ impl Recorder {
         )));
         self.constrain(
             copy,
-            editor_core::Mate {
-                on: cap().into(),
-                to: cap().into(),
-                orient: editor_core::Orientation::IDENTITY,
-            },
+            same(cap(), cap()),
             vec![
                 (
                     editor_core::Coord::slide(editor_core::TargetAxis::X),
@@ -2842,11 +2901,7 @@ impl Recorder {
         self.insert_placed(
             read,
             editor_core::Placed {
-                mates: vec![editor_core::Mate {
-                    on: own.into(),
-                    to: frame.into(),
-                    orient: editor_core::Orientation::IDENTITY,
-                }],
+                mates: vec![mate(own, frame)],
                 values: Vec::new(),
             },
         )
@@ -2883,7 +2938,10 @@ impl Recorder {
                     }
                     .into(),
                     to: to.into(),
-                    orient,
+                    sensed: Some(editor_core::Sensed {
+                        sense: editor_core::MateSense::Same,
+                        orient,
+                    }),
                 }],
                 values: vec![
                     (editor_core::Coord::slide(editor_core::TargetAxis::Z), along),
@@ -3641,7 +3699,7 @@ pub fn prism_edges(doc: &editor_core::ProfileDoc, node: RecipeNodeId, n: u32) ->
     let mut out = Vec::new();
     for seg in 0..n as usize {
         let e = piece(doc, node, 0, seg);
-        out.push(rim_edge(node, CapEnd::Start, e));
+        out.push(rim_edge(node, CapEnd::Start, e.clone()));
         out.push(rim_edge(node, CapEnd::End, e));
         out.push(ename(node, RoleSeg::LateralEdge(vpiece(doc, node, 0, seg))));
     }
@@ -3742,6 +3800,7 @@ pub fn leg(step: u64) -> ProfileEdgeRef {
     ProfileEdgeRef::Piece {
         step: editor_core::StepId::new(0, step),
         role: editor_core::PieceRole::Leg,
+        member: Vec::new(),
     }
 }
 
@@ -3767,6 +3826,7 @@ pub fn no_piece() -> ProfileEdgeRef {
     ProfileEdgeRef::Piece {
         step: editor_core::StepId::new(0, 0),
         role: editor_core::PieceRole::Piece(7),
+        member: Vec::new(),
     }
 }
 
@@ -3781,6 +3841,7 @@ pub fn no_piece_of(doc: &editor_core::ProfileDoc) -> ProfileEdgeRef {
             .next()
             .expect("the document has minted a step"),
         role: editor_core::PieceRole::Piece(7),
+        member: Vec::new(),
     }
 }
 
@@ -4016,6 +4077,8 @@ fn embedded_names(seg: &RoleSeg) -> Vec<&StableName> {
         RoleSeg::OutputBody
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Leg(_)
+        | RoleSeg::LegJoint(_)
         | RoleSeg::Cap(_)
         | RoleSeg::Lateral(_)
         | RoleSeg::RimEdge(..)

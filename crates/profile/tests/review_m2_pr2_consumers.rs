@@ -71,9 +71,8 @@ fn pr4_dry_run_rounded_rect_arc_frames_on_a_tilted_plane() {
         let start3 = vp.plane().to_world(seg.start);
         let end3 = vp.plane().to_world(seg.end);
         let axis = match turn {
-            geom_core::Sign::Positive => normal,
-            geom_core::Sign::Negative => normal * -1.0,
-            geom_core::Sign::Zero => panic!("Arc turn is never Zero"),
+            geom_core::ArcSweep::Ccw => normal,
+            geom_core::ArcSweep::Cw => normal * -1.0,
         };
         let u_ref = (start3 - center3) / radius;
         let circle = Curve3::circle(center3, axis, geom_core::Size::fixture(radius), u_ref);
@@ -126,7 +125,7 @@ fn pr4_dry_run_hole_arcs_flip_axis() {
         else {
             panic!("hole is all arcs");
         };
-        assert_eq!(turn, geom_core::Sign::Negative, "hole canonicalized CW");
+        assert_eq!(turn, geom_core::ArcSweep::Cw, "hole canonicalized CW");
         assert!(stored_sweep(seg) < 0.0);
         let center3 = vp.plane().to_world(centre);
         let start3 = vp.plane().to_world(seg.start);

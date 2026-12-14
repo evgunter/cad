@@ -12,7 +12,7 @@ use crate::real::{Real, is_finite_length, is_underflowed_length, is_zero_length,
 use crate::spline::SpanLocate;
 
 /// A vector of the 2-D linear (tangent) space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Vec2<T: Real> {
     /// The x component.
     pub x: T,
@@ -21,7 +21,7 @@ pub struct Vec2<T: Real> {
 }
 
 /// A vector of the 3-D linear (tangent) space.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Vec3<T: Real> {
     /// The x component.
     pub x: T,
@@ -419,6 +419,14 @@ impl<T: Real> Vec2<T> {
     /// predicate layer / residual certification is where it is caught.
     pub fn normalize(self) -> Self {
         self.direction_and_length().0
+    }
+
+    /// This vector scaled by the power of two its normalization reads it
+    /// at ([`Vec2::normalize`]'s prescale): exact, the same direction,
+    /// and squares that neither overflow nor underflow for any finite
+    /// vector. For a formula that reads only a vector's direction.
+    pub(crate) fn prescaled(self) -> Self {
+        prescaled(self, self.norm_witness()).0
     }
 
     /// `(direction, length)`: [`normalize`](Self::normalize)'s unit

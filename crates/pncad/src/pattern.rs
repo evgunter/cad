@@ -190,7 +190,8 @@ pub enum RingStep {
 #[derive(Clone, Debug, PartialEq)]
 pub enum RingAxis {
     /// One `Axis` mate equating `on`, an axis read off the copy, with
-    /// `to`, an axis in the target: each member rides the line, spun
+    /// `to`, an axis in the target, the two one way (`MateSense::Same`):
+    /// each member rides the line, spun
     /// about it and slid `slide` along the mated direction.
     Mated {
         /// The copy's axis.
@@ -234,7 +235,7 @@ pub fn circular_pattern(
             vec![Mate {
                 on: on.into(),
                 to: to.into(),
-                orient: editor_core::Orientation::IDENTITY,
+                sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
             }],
             vec![(Coord::SPIN, spun), (Coord::SLIDE, slide)],
         ),

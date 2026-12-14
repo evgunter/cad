@@ -162,7 +162,7 @@ pub enum RingPlacementError {
     OuterEmpty,
     /// A ring is one vertex (`LoopBoundary::Empty`): it has no edge, so
     /// no lift and no place in the chart, and it bounds no region of the
-    /// face. Tier 2 admits one at rest, as a lone vertex inside a face.
+    /// face. Tier 2 refuses one at rest (`ScaffoldingEmptyLoop`).
     RingEmpty {
         /// The ring.
         ring: LoopKey,
@@ -529,9 +529,7 @@ fn pick_reference<'a, T: Decide + 'a>(
     let mut best: Option<(f64, Point2<T>)> = None;
     for (pcurve, (entry, exit)) in rows {
         for j in 0..REFERENCE_SAMPLES {
-            #[allow(clippy::cast_precision_loss)] // a handful of samples
-            let s = (2.0 * j as f64 + 1.0) / (2.0 * REFERENCE_SAMPLES as f64);
-            let at = pcurve.eval(entry + (exit - entry) * T::from_f64(s));
+            let at = pcurve.eval(T::station(entry, exit, 2 * j + 1, 2 * REFERENCE_SAMPLES));
             let lever = lever(at);
             if best.as_ref().is_none_or(|(b, _)| lever > *b) {
                 best = Some((lever, at));
@@ -716,6 +714,8 @@ impl<'a, T: Decide> Outer<'a, T> {
             let room = [size[0] / scale, size[1] / scale];
             // The window's ends are places the arms are read over, not
             // bounds decided against.
+            // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — Ring::side:
+            //   the v window a chart's arms are read over
             let rv = T::from_computed(room[1]);
             let arms = match self.arms(v - rv, v + rv, band) {
                 Ok(arms) => arms,

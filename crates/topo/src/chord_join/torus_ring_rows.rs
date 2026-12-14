@@ -412,7 +412,7 @@ fn wall_off(
         .mef(site, spec, FaceSurface::Shared { key, sense: true }, tol())
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
-    ChordJoiner::new(band()).rehome_rings(body, face, made.face, remainder)?;
+    ChordJoiner::new(band()).rehome_rings(body, face, made.face, remainder, tol())?;
     Ok(made.face)
 }
 

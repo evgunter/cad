@@ -94,18 +94,18 @@ use geom_core::UnitVec3;
 use std::collections::{BTreeMap, VecDeque};
 
 use geom::cover::{BoxAxes, Cover};
-use geom::{Curve3, Frame, Surface};
+use geom::{Curve3, Frame, Nearest, Surface};
 use geom_core::k_stats::TestSite;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
 
-use super::arms::{chamfer_corner_patch, corner_ball, line_meet};
+use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
     Convexity, SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
 };
 use super::build::corner_missed;
-use super::chain::{Chain, Link};
+use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
 use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused, classify};
@@ -454,6 +454,8 @@ impl<T: Real> Cell<T> {
     /// coordinate enters as one computed value ([`Real::from_computed`]).
     fn new(lo: [f64; 3], hi: [f64; 3]) -> Self {
         let p = |v: [f64; 3]| {
+            // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — new:
+            //   a cell corner read at T
             let [x, y, z] = v.map(T::from_computed);
             Point3::new(x, y, z)
         };
@@ -619,8 +621,8 @@ impl<T: Real> Bound<T> {
 /// approximating surface).
 ///
 /// Every torus read here is a ring torus (`R > r`): a stored face's by
-/// tier 3, which refuses a horn or spindle at rest (`DegenerateTorus`),
-/// and a band's by predicate 3 (the spine's radius exceeds the ball's).
+/// its ring ([`geom::RingTorus`]), and a band's by predicate 3 (the
+/// spine's radius exceeds the ball's).
 /// On a spindle sheet `|(ρ − R, z)| − r` would be no distance off the
 /// lemon near its apexes.
 fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
@@ -919,10 +921,28 @@ fn faces_at<T: Decide>(body: &Body<T>, v: VertexKey) -> Result<Vec<FaceKey>, Ble
         .ok_or_else(|| unwalked(EntityId::Vertex(v), "a chain vertex's face fan"))
 }
 
-/// The point of `curve` nearest `p` ([`Curve3::nearest`]: a band's
-/// trimline or spine); `None` for a carrier with no nearest foot.
-fn foot_on<T: Decide>(curve: &Curve3<T>, p: Point3<T>) -> Option<Point3<T>> {
-    curve.nearest(p, T::zero()).map(|t| curve.eval(t))
+/// **The point of `curve` nearest `p`** ([`Curve3::nearest`]: a band's
+/// trimline or spine), the foot a station's sector is drawn through, or
+/// the station's refusal at `at` where there is none: a circle every
+/// point of which is equally near `p` ([`Nearest::Every`]), where every
+/// point is a foot and no sector through one is the band's; and a
+/// carrier with no closed-form nearest point ([`Nearest::Unread`]).
+fn foot_on<T: Decide>(
+    curve: &Curve3<T>,
+    p: Point3<T>,
+    at: EntityId,
+) -> Result<Point3<T>, BlendError> {
+    match curve.nearest(p, T::zero()) {
+        Nearest::At(t) => Ok(curve.eval(t)),
+        Nearest::Every { .. } => Err(disagrees(
+            at,
+            "a link's edge point lies on its trimline or spine circle's axis, where every point of the circle is its foot",
+        )),
+        Nearest::Unread => Err(disagrees(
+            at,
+            "a link's trimline is neither a line nor a circle",
+        )),
+    }
 }
 
 /// The mean of some points.
@@ -932,7 +952,7 @@ fn centroid<T: Real>(pts: &[Point3<T>]) -> Point3<T> {
         .fold(Vec3::new(T::zero(), T::zero(), T::zero()), |s, p| {
             s + (*p - Point3::origin())
         });
-    Point3::origin() + sum / T::count(pts.len())
+    Point3::origin() + sum / T::integer(pts.len())
 }
 
 /// The side bound of one support in space: its signed distance, signed
@@ -1027,7 +1047,7 @@ fn screened<T: Decide + Bounds>(
             vacant &= depth.lo() >= 0.0;
             let depth = across.map_or(depth, |b| depth.max(b.at(p)));
             if sure_below(VERTEX_INSIDE, depth, band) {
-                face_clearance_margin(face, depth, gap(p), false, band)?;
+                face_clearance_margin(face, depth, gap(p), None, false, band)?;
             }
         }
     }
@@ -1052,13 +1072,13 @@ impl<T: Real> Station<T> {
     }
 }
 
-fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, BlendError> {
-    let at = EntityId::Edge(link.edge);
-    let (carrier, t0, t1) = carrier_of(body, link.edge)?;
-    let p = carrier.eval(geom::mid_param(t0, t1));
-    let off_trim = || disagrees(at, "a link's trimline is neither a line nor a circle");
-    let fa = foot_on(&link.blend.trim_a.0, p).ok_or_else(off_trim)?;
-    let fb = foot_on(&link.blend.trim_b.0, p).ok_or_else(off_trim)?;
+fn station<T: Decide, S: LinkSite>(
+    link: &Link<T, EdgeBlend<T>, S>,
+    p: Point3<T>,
+) -> Result<Station<T>, BlendError> {
+    let at = link.meet().entity();
+    let fa = foot_on(&link.blend.trim_a.0, p, at)?;
+    let fb = foot_on(&link.blend.trim_b.0, p, at)?;
     let c = match link.blend.surface {
         Surface::Cylinder { radius, .. } => link
             .blend
@@ -1066,13 +1086,36 @@ fn station<T: Decide>(body: &Body<T>, link: &Link<T>) -> Result<Station<T>, Blen
             .axis_line()
             .map(|axis| (axis.foot(p), radius.get())),
         Surface::Torus { frame, ring } => {
-            let minor_radius = ring.minor_radius();
-            foot_on(&Curve3::Circle(geom::Circle::new(frame, ring.major())), p)
-                .map(|c| (c, minor_radius))
+            let spine = Curve3::Circle(geom::Circle::new(frame, ring.major()));
+            Some((foot_on(&spine, p, at)?, ring.minor_radius()))
         }
         _ => None,
     };
     Ok(Station { p, fa, fb, c })
+}
+
+/// What the reach reads of a request: its chains, its contacts' links,
+/// and the mixed corners and turns predicate 6 admitted.
+type Request<'a, T> = (
+    &'a [Chain<T>],
+    &'a [[ContactLink<T>; 2]],
+    &'a [MixedVertex],
+    &'a [Turn<T>],
+);
+
+/// **Where a straight link's window ends**: at a vertex of its edge, or
+/// at an end of a contact's touch line, where it runs into the two
+/// pieces' caps.
+#[derive(Clone, Copy)]
+enum WindowEnd<T: Real> {
+    Vertex {
+        v: VertexKey,
+        edge: EdgeKey,
+    },
+    Contact {
+        point: Point3<T>,
+        caps: [FaceKey; 2],
+    },
 }
 
 /// What a straight link's two ends may be besides a corner patch: the
@@ -1087,17 +1130,22 @@ type LinkEnds<'a, T> = (
 
 /// **The reach of one straight link** (module docs): the cross-section
 /// prism over the edge's window.
-fn straight_reach<T: Decide + Bounds>(
+#[allow(clippy::too_many_arguments)] // two call sites, each a link's own window.
+fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     body: &Body<T>,
-    link: &Link<T>,
+    link: &Link<T, EdgeBlend<T>, S>,
+    ends_at: [WindowEnd<T>; 2],
     st: &Station<T>,
     corners: &[(VertexKey, Vec<PatchEnd<T>>)],
     (request, taken, sections, cut): LinkEnds<'_, T>,
     chain: usize,
     band: Band,
 ) -> Result<Stretch<T>, BlendError> {
-    let start = point_of(body, link.start)?;
-    let end = point_of(body, link.end)?;
+    let point = |here: &WindowEnd<T>| match *here {
+        WindowEnd::Vertex { v, .. } => point_of(body, v),
+        WindowEnd::Contact { point, .. } => Ok(point),
+    };
+    let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
     let tau = UnitVec3::squared(end - start);
     let q = st.inside();
     let mut cross = Vec::new();
@@ -1162,17 +1210,34 @@ fn straight_reach<T: Decide + Bounds>(
     let mut core: Vec<Bound<T>> = cross.iter().map(|(_, b)| b.clone()).collect();
     let mut caps = Vec::new();
     let mut skip = Vec::new();
-    for v in [link.start, link.end] {
-        let pv = point_of(body, v)?;
+    for (idx, here) in ends_at.iter().enumerate() {
+        let pv = point(here)?;
+        let vertex = match *here {
+            WindowEnd::Vertex { v, edge } => Some((v, edge)),
+            WindowEnd::Contact { .. } => None,
+        };
+        // The faces the window runs into here: a vertex's fan, or the two
+        // caps a contact's end runs into.
+        let faces_here: Vec<FaceKey> = match *here {
+            WindowEnd::Vertex { v, .. } => faces_at(body, v)?,
+            WindowEnd::Contact { caps, .. } => {
+                let mut caps = caps.to_vec();
+                caps.dedup();
+                caps
+            }
+        };
+        let at = vertex.map_or(link.meet().entity(), |(v, _)| EntityId::Vertex(v));
         // At a junction onto a link on other supports the band runs on
         // into that link's: this link's material ends in the section
         // plane through the vertex, normal to the spine, which the two
         // bands share.
-        if sections.contains(&v) {
+        if let Some((v, _)) = vertex
+            && sections.contains(&v)
+        {
             let cap = half_space(pv, tau.get(), q);
             core.push(cap.clone());
             caps.push((Role::Other, cap));
-            for f in faces_at(body, v)? {
+            for &f in &faces_here {
                 if f != link.face_a && f != link.face_b {
                     skip.push(f);
                 }
@@ -1184,7 +1249,9 @@ fn straight_reach<T: Decide + Bounds>(
         // At a mixed turn the near band is cut off in the far band's
         // strip plane, its material and its strips wholly past that
         // plane's run across the section.
-        if let Some(c) = cut.iter().find(|c| c.vertex == v && c.near == link.edge) {
+        if let Some((v, edge)) = vertex
+            && let Some(c) = cut.iter().find(|c| c.vertex == v && c.near == edge)
+        {
             let n = c.normal.normalize();
             // The far strip's plane holds the odd edge, square to `E`
             // which holds the near edge, so it runs along the near edge
@@ -1200,30 +1267,33 @@ fn straight_reach<T: Decide + Bounds>(
             let cap = half_space(c.origin, n, q);
             core.push(cap.clone());
             caps.push((Role::Other, cap));
-            for f in faces_at(body, v)? {
+            for &f in &faces_here {
                 if f != link.face_a && f != link.face_b {
                     skip.push(f);
                 }
             }
             let sc = geom::plane_offset(start, tau.get(), pv) + (c.origin - pv).dot(n) / along;
             let pad = reach * (n.cross(tau.get()).norm() / along.abs());
-            let inner = if v == link.start { sc + pad } else { sc - pad };
+            let inner = if idx == 0 { sc + pad } else { sc - pad };
             ends.push((inner, inner, sc - pad, sc + pad));
             continue;
         }
-        let patch = match corners.iter().find(|(cv, _)| *cv == v) {
-            Some((_, ends)) => {
-                Some(ends.iter().find(|e| e.edge == link.edge).ok_or_else(|| {
-                    disagrees(
-                        EntityId::Vertex(v),
-                        "a corner patch's reach ends no window of a link at its vertex",
-                    )
-                })?)
-            }
+        let patch = match vertex.and_then(|(v, edge)| {
+            corners
+                .iter()
+                .find(|(cv, _)| *cv == v)
+                .map(|(_, ends)| (ends, edge))
+        }) {
+            Some((ends, edge)) => Some(ends.iter().find(|e| e.edge == edge).ok_or_else(|| {
+                disagrees(
+                    at,
+                    "a corner patch's reach ends no window of a link at its vertex",
+                )
+            })?),
             None => None,
         };
         let mut pad = T::zero();
-        for f in faces_at(body, v)? {
+        for &f in &faces_here {
             if f == link.face_a || f == link.face_b {
                 continue;
             }
@@ -1236,7 +1306,7 @@ fn straight_reach<T: Decide + Bounds>(
                 // the end face's plane crosses the spine.
                 let Some(along) = crossing(n, tau.get()).map(|a| a.abs()) else {
                     return Err(BlendError::SurgeryInvariant {
-                        at: EntityId::Vertex(v),
+                        at,
                         detail: "a straight band's window ends in a plane along its spine, \
                                  which predicate 6 refuses (DependentNormals) before the \
                                  reach is read",
@@ -1272,7 +1342,7 @@ fn straight_reach<T: Decide + Bounds>(
                 };
                 let (lo, hi) = span(&end.window);
                 let (near, far) = span(&end.core);
-                let core = if v == link.start { far } else { near };
+                let core = if idx == 0 { far } else { near };
                 (core, core, lo, hi)
             }
             // Ended by the plane it runs into: the cross-section within
@@ -1379,7 +1449,12 @@ fn straight_reach<T: Decide + Bounds>(
         .normalize();
         let across = half_space(st.p - n * slab, n, foot);
         let gap = |p: Point3<T>| tube.at(p) + chord;
-        if !screened(body, (request, taken), f, &b, Some(&across), gap, band)? {
+        // A contact's support runs up to the touch line, where its own
+        // boundary is: the replaced region takes the across half-space
+        // unscreened, the smaller region a cell is cleared by.
+        if matches!(link.meet(), Meet::Contact(_))
+            || !screened(body, (request, taken), f, &b, Some(&across), gap, band)?
+        {
             b.push(across);
         }
         replaces.push((f, b));
@@ -1415,7 +1490,12 @@ fn straight_reach<T: Decide + Bounds>(
         chains: vec![chain],
         skip,
         width: reach,
-        spine: Some((link.edge, tau.get())),
+        // A contact's band has no crease to consume a feature along: a
+        // feature wholly inside it refuses (`Unclear::unconsumed_inside`).
+        spine: match link.meet() {
+            Meet::Edge(edge) => Some((edge, tau.get())),
+            Meet::Contact(_) => None,
+        },
         strips,
     })
 }
@@ -1444,18 +1524,19 @@ fn circular_reach<T: Decide + Bounds>(
     // station that disagrees with its own arm.
     let axis_line = link.blend.surface.axis_line().ok_or_else(|| {
         disagrees(
-            EntityId::Edge(link.edge),
+            EntityId::Edge(link.edge()),
             "a circular link's band is not a surface of revolution",
         )
     })?;
     let axis = axis_line.dir;
-    let ball = if link.arm.is_coaxial_torus() {
-        Some(
-            st.c.ok_or_else(|| disagrees(EntityId::Edge(link.edge), "a torus band's spine point"))?,
-        )
-    } else {
-        None
-    };
+    let ball =
+        if link.arm.is_coaxial_torus() {
+            Some(st.c.ok_or_else(|| {
+                disagrees(EntityId::Edge(link.edge()), "a torus band's spine point")
+            })?)
+        } else {
+            None
+        };
     let (circle, reach) = match ball {
         Some((c, _)) => (c, (st.p - c).norm()),
         None => (st.p, (st.fa - st.p).norm().max((st.fb - st.p).norm())),
@@ -1475,7 +1556,7 @@ fn circular_reach<T: Decide + Bounds>(
         .map(|c| c.box_in(&BoxAxes::World))
         .ok_or_else(|| {
             disagrees(
-                EntityId::Edge(link.edge),
+                EntityId::Edge(link.edge()),
                 "a circular link's band is no finite tube about its axis",
             )
         })?;
@@ -1488,7 +1569,7 @@ fn circular_reach<T: Decide + Bounds>(
     let mut bounds = Vec::new();
     // The supports, read about the band's axis.
     let (qr, qz) = sheet(st.inside());
-    let mut exact = link.start == link.end;
+    let mut exact = link.start() == link.end();
     let mut sides = Vec::new();
     for f in [link.face_a, link.face_b] {
         let s = surface_of(body, f)?;
@@ -1559,8 +1640,8 @@ fn circular_reach<T: Decide + Bounds>(
     // strips there. An arc whose pieces do not read certainly under a
     // half turn keeps the whole circle.
     let mut wedges: Vec<Vec<Bound<T>>> = Vec::new();
-    if sections.contains(&link.start) && sections.contains(&link.end) {
-        let (c, t0, t1) = carrier_of(body, link.edge)?;
+    if sections.contains(&link.start()) && sections.contains(&link.end()) {
+        let (c, t0, t1) = carrier_of(body, link.edge())?;
         if let (Some(circle), Some(pieces)) = (c.as_circle(), super::surgery::arc_pieces(t0, t1)) {
             let o = circle.frame().origin();
             for (ta, tb) in pieces {
@@ -1674,7 +1755,7 @@ fn mixed_cuts<T: Real>(
         let link = |e: EdgeKey| {
             all.iter()
                 .map(|(_, l)| *l)
-                .find(|l| l.edge == e)
+                .find(|l| l.edge() == e)
                 .ok_or_else(|| {
                     disagrees(
                         EntityId::Vertex(t.vertex),
@@ -1705,7 +1786,7 @@ fn mixed_cuts<T: Real>(
         };
         cuts.push(MixedCut {
             vertex: t.vertex,
-            near: pair[o.near()].edge,
+            near: pair[o.near()].edge(),
             origin: a.origin,
             normal: a.dir.get().cross(b.origin - a.origin),
         });
@@ -1737,9 +1818,10 @@ fn corner_reach<T: Decide + Bounds>(
     v: VertexKey,
     here: &[(usize, &Link<T>)],
     mixed: &[MixedVertex],
-    (size, kind): (T, BlendKind),
+    (ball, kind): (Size<T>, BlendKind),
     band: Band,
 ) -> Result<Option<CornerReach<T>>, BlendError> {
+    let size = ball.get();
     let links: Vec<&Link<T>> = here.iter().map(|(_, l)| *l).collect();
     let mut chains: Vec<usize> = here.iter().map(|(ci, _)| *ci).collect();
     chains.sort_unstable();
@@ -1775,7 +1857,7 @@ fn corner_reach<T: Decide + Bounds>(
             *m,
             here,
             (&faces, pv, normals),
-            (size, kind, band),
+            (ball, kind, band),
             chains,
         )
         .map(Some);
@@ -1784,7 +1866,7 @@ fn corner_reach<T: Decide + Bounds>(
     let mut confine = None;
     let (q, anchors, surface) = match kind {
         BlendKind::Fillet => {
-            let ball = corner_ball([pv; 3], normals, size, links[0].convexity, band)
+            let ball = corner_ball([pv; 3], normals, ball, links[0].convexity, band)
                 .map_err(corner_missed(v))?;
             let c = ball.center;
             bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
@@ -1806,7 +1888,7 @@ fn corner_reach<T: Decide + Bounds>(
             // it lies behind (an oblique corner), the band runs past the
             // vertex and the plane bounds nothing here.
             for l in &links {
-                let far = if l.start == v { l.end } else { l.start };
+                let far = l.far_end(v);
                 let tau = point_of(body, far)? - pv;
                 // A sign read alone: `tau` is the edge's chord, not unit,
                 // so the offset is not metres, and only its sign (which
@@ -1884,7 +1966,7 @@ fn corner_reach<T: Decide + Bounds>(
     let ends = links
         .iter()
         .map(|l| PatchEnd {
-            edge: l.edge,
+            edge: l.edge(),
             window: anchors.clone(),
             core: vec![pv],
         })
@@ -1952,7 +2034,7 @@ fn mixed_corner_reach<T: Decide + Bounds>(
     m: MixedVertex,
     here: &[(usize, &Link<T>)],
     (faces, pv, normals): (&[FaceKey], Point3<T>, [Vec3<T>; 3]),
-    (size, kind, band): (T, BlendKind, Band),
+    (ball, kind, band): (Size<T>, BlendKind, Band),
     chains: Vec<usize>,
 ) -> Result<CornerReach<T>, BlendError> {
     let v = m.vertex;
@@ -1963,12 +2045,12 @@ fn mixed_corner_reach<T: Decide + Bounds>(
         host_normal: n_e,
         pair,
         ..
-    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), (size, kind), band)?;
+    } = mixed_corner_geometry((v, m), &links, faces, (pv, normals), (ball, kind), band)?;
     // The patch is the pair's link, and does to the material what the
     // pair's bands do: the reach is named by a pair band's chain.
     let chain = here
         .iter()
-        .find(|(_, l)| l.edge == pair[0].edge)
+        .find(|(_, l)| l.edge() == pair[0].edge)
         .map_or(0, |(ci, _)| *ci);
     let mut bounds = Vec::new();
     let mut ends = Vec::new();
@@ -2718,6 +2800,8 @@ fn prism_inside<T: Decide>(
         return Ok(Some(least - slack));
     };
     let corner = |v: [f64; 3]| {
+        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — prism_inside:
+        //   a cell corner read at T
         let [x, y, z] = v.map(T::from_computed);
         Point3::new(x, y, z)
     };
@@ -2988,8 +3072,8 @@ fn section_vertices<T: Real, B>(
 /// [`BlendError::BodyNotIntact`] for a body the meter cannot read.
 pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
-    (chains, mixed, turns): (&[Chain<T>], &[MixedVertex], &[Turn<T>]),
-    size: T,
+    (chains, contacts, mixed, turns): Request<'_, T>,
+    ball: Size<T>,
     kind: BlendKind,
     band: Band,
     mut unclear: Unclear<T>,
@@ -2999,18 +3083,18 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         .enumerate()
         .flat_map(|(ci, c)| c.links().map(move |l| (ci, l)))
         .collect();
-    let mut requested: Vec<EdgeKey> = all.iter().map(|(_, l)| l.edge).collect();
+    let mut requested: Vec<EdgeKey> = all.iter().map(|(_, l)| l.edge()).collect();
     requested.sort_unstable();
     let at = |v: VertexKey| -> Vec<(usize, &Link<T>)> {
         all.iter()
-            .filter(|(_, l)| l.start == v || l.end == v)
+            .filter(|(_, l)| l.start() == v || l.end() == v)
             .copied()
             .collect()
     };
     // Corner patches first: a link's window ends at its corner's.
     let mut reaches: Vec<Stretch<T>> = Vec::new();
     let mut corners: Vec<(VertexKey, Vec<PatchEnd<T>>)> = Vec::new();
-    let mut verts: Vec<VertexKey> = all.iter().flat_map(|(_, l)| [l.start, l.end]).collect();
+    let mut verts: Vec<VertexKey> = all.iter().flat_map(|(_, l)| [l.start(), l.end()]).collect();
     verts.sort_unstable();
     verts.dedup();
     let ends_all = verts.clone();
@@ -3021,7 +3105,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         if !fan.iter().all(|e| requested.binary_search(e).is_ok()) {
             continue;
         }
-        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (size, kind), band)? {
+        if let Some((r, ends)) = corner_reach(body, v, &at(v), mixed, (ball, kind), band)? {
             reaches.push(r);
             corners.push((v, ends));
         }
@@ -3039,13 +3123,19 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         .collect();
     let sections = section_vertices(body, chains)?;
     for (ci, link) in &all {
-        let st = station(body, link)?;
+        let (carrier, t0, t1) = carrier_of(body, link.edge())?;
+        let st = station(*link, carrier.eval(geom::mid_param(t0, t1)))?;
         let pieces = if link.arm.is_coaxial() {
             circular_reach(body, link, &st, (&ends_all, &sections), *ci, band)?
         } else {
+            let ends_at = [link.start(), link.end()].map(|v| WindowEnd::Vertex {
+                v,
+                edge: link.edge(),
+            });
             vec![straight_reach(
                 body,
-                link,
+                *link,
+                ends_at,
                 &st,
                 &corners,
                 (&ends_all, &taken, &sections, &cut),
@@ -3060,13 +3150,53 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             reaches.push(r);
         }
     }
+    // A contact's crescents read as one chain apart from every edge's: the
+    // supports of both are skipped by each, and the two meet at no vertex
+    // but share the touch line, so neither meters the other's band.
+    for (k, pair) in contacts.iter().enumerate() {
+        let ci = chains.len() + k;
+        let supports: Vec<FaceKey> = pair.iter().flat_map(|l| [l.face_a, l.face_b]).collect();
+        for link in pair {
+            let [e0, e1] = link.site.ends;
+            let st = station(link, e0.point.mid(e1.point))?;
+            let ends_at = [e0, e1].map(|e| WindowEnd::Contact {
+                point: e.point,
+                caps: e.caps,
+            });
+            let mut r = straight_reach(
+                body,
+                link,
+                ends_at,
+                &st,
+                &corners,
+                (&ends_all, &taken, &sections, &cut),
+                ci,
+                band,
+            )?;
+            r.skip.extend(&supports);
+            r.skip.sort_unstable();
+            r.skip.dedup();
+            reaches.push(r);
+        }
+    }
     let boxes = FaceBoxes::of(body, band);
     // Two chains that share a vertex meet there in a corner or a turn,
     // which the corner predicate and the surgery judge: their bands
     // touch by construction.
+    // A chain index past the request's chains is a contact's
+    // (`contacts`, above), whose links end at no vertex.
+    let convexity_of = |ci: usize| match chains.get(ci) {
+        Some(chain) => chain.first().convexity,
+        None => contacts[ci - chains.len()][0].convexity,
+    };
+    let meet_of = |ci: usize| match chains.get(ci) {
+        Some(chain) => chain.first().meet(),
+        None => contacts[ci - chains.len()][0].meet(),
+    };
     let ends: Vec<Vec<VertexKey>> = chains
         .iter()
-        .map(|c| c.links().flat_map(|l| [l.start, l.end]).collect())
+        .map(|c| c.links().flat_map(|l| [l.start(), l.end()]).collect())
+        .chain(contacts.iter().map(|_| Vec::new()))
         .collect();
     let meet = |a: usize, b: usize| ends[a].iter().any(|v| ends[b].contains(v));
     let decision = BlendDecision::FaceClearance;
@@ -3167,7 +3297,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 if classify_bound(depth)? == Sign::Negative && sure(BOUNDARY_OUT, out, band) {
                     return Err(BlendError::FaceClearance {
                         at: EntityId::Face(face),
-                        chain: chains[exact.chain].first().convexity,
+                        chain: convexity_of(exact.chain),
                         margin: classified(decision, depth, band, Sign::Negative),
                         bounded: false,
                     });
@@ -3180,7 +3310,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 let sign = classify_bound(deep)?;
                 let refusal = BlendError::WhollyInside {
                     at: EntityId::Face(face),
-                    chain: chains[exact.chain].first().convexity,
+                    chain: convexity_of(exact.chain),
                     margin: classified(decision, deep, band, sign),
                 };
                 // A straight band's exact core lies in its prism.
@@ -3242,6 +3372,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                         .collect();
                     let in_beside = |c: &Curve3<T>, span| depth_in(&strip.bounds, c, span);
                     let corner = |v: [f64; 3]| {
+                        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — band_reach:
+                        //   a cell corner read at T
                         let [x, y, z] = v.map(T::from_computed);
                         Point3::new(x, y, z)
                     };
@@ -3286,7 +3418,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                         deep,
                         BlendError::WhollyInside {
                             at: EntityId::Face(face),
-                            chain: chains[reach.chain].first().convexity,
+                            chain: convexity_of(reach.chain),
                             margin: classified(decision, deep, band, sign),
                         },
                     );
@@ -3297,7 +3429,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 bound,
                 BlendError::FaceClearance {
                     at: EntityId::Face(face),
-                    chain: chains[reach.chain].first().convexity,
+                    chain: convexity_of(reach.chain),
                     margin: classified(decision, bound, band, sign),
                     bounded: true,
                 },
@@ -3311,15 +3443,16 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         // it adds, and what the convex band leaves is metered against the
         // concave reach (its faces' surviving parts above, its own band
         // surface here, the other way round).
-        let removes = chains[reach.chain].first().convexity == Convexity::Convex;
+        let removes = convexity_of(reach.chain) == Convexity::Convex;
         let apart = |r: &Stretch<T>| {
             r.chains
                 .iter()
                 .all(|x| reach.chains.iter().all(|y| x != y && !meet(*x, *y)))
         };
-        for other in reaches.iter().filter(|r| {
-            apart(r) && !(removes && chains[r.chain].first().convexity == Convexity::Concave)
-        }) {
+        for other in reaches
+            .iter()
+            .filter(|r| apart(r) && !(removes && convexity_of(r.chain) == Convexity::Concave))
+        {
             let olo = [other.lo.x.lo(), other.lo.y.lo(), other.lo.z.lo()];
             let ohi = [other.hi.x.hi(), other.hi.y.hi(), other.hi.z.hi()];
             if (0..3).any(|k| ohi[k] < rlo[k] || rhi[k] < olo[k]) {
@@ -3368,8 +3501,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 unclear.bound(
                     bound,
                     BlendError::FaceClearance {
-                        at: EntityId::Edge(chains[other.chain].first().edge),
-                        chain: chains[reach.chain].first().convexity,
+                        at: meet_of(other.chain).entity(),
+                        chain: convexity_of(reach.chain),
                         margin: classified(decision, bound, band, sign),
                         bounded: true,
                     },
@@ -3457,26 +3590,28 @@ pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
     req: &super::BlendRequest<'_, T>,
     band: Band,
 ) -> Result<(), BlendError> {
-    let mut links = Vec::with_capacity(req.edges.len());
-    for edge in &req.edges {
+    let mut links = Vec::with_capacity(req.meets.len());
+    for meet in &req.meets {
+        let super::chain::Meet::Edge(edge) = *meet else {
+            return Err(super::surgery::unbuilt_geometry(
+                meet.entity(),
+                "the reach's test door reads a request of edges",
+            ));
+        };
         if let super::battery::Resolved::Link(link) =
-            super::battery::resolve_link(req.body, *edge, req.size, band, BlendKind::Fillet)?
+            super::battery::resolve_link(req.body, edge, req.size, band, BlendKind::Fillet)?
         {
             links.push(link);
         }
     }
     let (chains, _) =
         super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
-    let mut regular = Vec::new();
-    for link in chains.iter().flat_map(super::chain::Chain::links) {
-        regular.extend(super::battery::link_spine(link, |s, r, e| {
-            super::battery::spine_regularity(s, r, (e, band))
-        })?);
-    }
-    let chains = super::battery::minted(chains, regular, band)?;
+    let chains = super::battery::regulated(chains, super::BlendKind::Fillet, band)
+        .map_err(super::battery::NotRegulated::refusal)?;
+    let chains = super::battery::minted(chains)?;
     band_reach(
         req.body,
-        (&chains, &[], &[]),
+        (&chains, &[], &[], &[]),
         req.size,
         BlendKind::Fillet,
         band,
@@ -3485,6 +3620,97 @@ pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
     .map_or(Ok(()), |consumed| {
         super::consume::plan(req.body, &consumed).map(|_| ())
     })
+}
+
+#[cfg(test)]
+mod foot_rows {
+    use geom::Curve3;
+    use geom_core::interval::Interval;
+    use geom_core::lift::Embed;
+    use geom_core::{Point3, Real, Size, Vec3};
+    use topo::{EdgeKey, EntityId};
+
+    use super::super::BlendError;
+    use super::foot_on;
+
+    /// The refusal's detail, or `None` where a foot is read.
+    fn refused<T: Real>(r: Result<Point3<T>, BlendError>) -> Option<&'static str> {
+        match r {
+            Ok(_) => None,
+            Err(BlendError::BodyNotIntact { detail, .. }) => Some(detail),
+            Err(other) => Some(Box::leak(format!("{other:?}").into_boxed_str())),
+        }
+    }
+
+    /// **A station point on a trimline circle's axis has every point of
+    /// the circle for its foot, and the station refuses naming that**,
+    /// at `f64` and at `Interval`, with centres out to `1e9`: no sector
+    /// through one foot is the band's. A few ulps of the centre's own
+    /// magnitude beside the axis, the foot is the circle's point at the
+    /// point's angle. A line's foot is its projection, and an ellipse's
+    /// is not read in closed form. Red where the axis point is read at a
+    /// parameter (the seed's point, a foot).
+    #[test]
+    #[allow(clippy::panic)]
+    fn a_station_point_on_a_trimline_circles_axis_is_refused_as_every_points_foot() {
+        let at = EntityId::Edge(EdgeKey::default());
+        let thin = |p: Point3<f64>| {
+            Point3::new(
+                Interval::from_f64(p.x),
+                Interval::from_f64(p.y),
+                Interval::from_f64(p.z),
+            )
+        };
+        for o in [0.0, 1e3, 1e6, 1e9] {
+            let centre = Point3::new(o, -o, o);
+            let c = Curve3::circle(centre, Vec3::unit_z(), Size::fixture(3.0), Vec3::unit_x());
+            let ci: Curve3<Interval> = c.map_scalar(Embed);
+            let p = Point3::new(o, -o, o + 4.0);
+            for detail in [
+                refused(foot_on(&c, p, at)),
+                refused(foot_on(&ci, thin(p), at)),
+            ] {
+                assert!(
+                    detail.is_some_and(|d| d.contains("axis")),
+                    "{o:e}: the refusal names the axis: {detail:?}"
+                );
+            }
+            let ulp = f64::EPSILON * o.abs().max(1.0);
+            let beside = Point3::new(o + 4.0 * ulp, -o, o + 4.0);
+            let Ok(f) = foot_on(&c, beside, at) else {
+                panic!("{o:e}: a foot 4 ulps beside the axis")
+            };
+            assert!(
+                f.equals_exactly(Point3::new(o + 3.0, -o, o)),
+                "{o:e}: the circle's point at angle 0: {f:?}"
+            );
+            assert!(
+                foot_on(&ci, thin(beside), at).is_ok(),
+                "{o:e}: a foot at the box"
+            );
+        }
+        let line = Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, 0.0, 0.0),
+            dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+        });
+        let Ok(f) = foot_on(&line, Point3::new(0.5, 0.0, 4.0), at) else {
+            panic!("a line's foot")
+        };
+        assert!(
+            f.equals_exactly(Point3::new(0.5, 0.0, 0.0)),
+            "a line's projection: {f:?}"
+        );
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            Size::fixture(2.0),
+            Size::fixture(1.0),
+        ));
+        let detail = refused(foot_on(&ellipse, Point3::new(0.0, 0.0, 4.0), at));
+        assert!(
+            detail.is_some_and(|d| d.contains("neither a line nor a circle")),
+            "an ellipse's foot is not read in closed form: {detail:?}"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -4509,8 +4735,9 @@ mod tests {
             .collect();
         let req = BlendRequest {
             body: &body,
-            edges: rim,
-            size: 0.1,
+            records: &topo::ContactRecords::default(),
+            meets: crate::blend::Meet::edges(rim),
+            size: geom_core::Size::fixture(0.1),
         };
         let band = Band::linear(t).expect("the witness band");
         let verdict = run_battery_for(&req, band, BlendKind::Fillet).expect("the battery passes");

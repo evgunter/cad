@@ -795,7 +795,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
             ends.0,
             ends.1,
             arena,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )
@@ -822,7 +822,7 @@ fn the_door_certifies_a_closed_form_carrier_on_a_spline_pair() {
         arc.eval(t0),
         arc.eval(t1),
         arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         lane,
     );
@@ -867,7 +867,7 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
             ends.0,
             ends.1,
             arena,
-            fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(fixture_lever(1.0)),
             band(),
             lane,
         )
@@ -883,9 +883,11 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
     let images: Vec<Vec<(f64, f64)>> = [&spline, &line]
         .into_iter()
         .map(|c| {
-            let image = fitted
-                .general_image(c, (0.0, 1.0), &flat_wall(), band())
-                .unwrap();
+            let chart = geom::Surface::Nurbs(std::sync::Arc::new(flat_wall()));
+            let row = fitted.general_image(c, (0.0, 1.0), &chart, band()).unwrap();
+            let geom_brep::Pcurve::General(image) = row.pcurve() else {
+                panic!("the general lane stores a General row: {:?}", row.pcurve());
+            };
             assert_eq!(
                 image.knots_f64_interim().domain(),
                 (0.0, 1.0),

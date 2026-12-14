@@ -240,7 +240,7 @@ fn one_profile_at_several_stations_names_its_walls_apart() {
     let pieces: BTreeSet<_> = walls
         .iter()
         .map(|n| match n.path.first() {
-            Some(RoleSeg::LoftWall(at)) => at.iter().map(|&(_, e)| e).collect::<Vec<_>>(),
+            Some(RoleSeg::LoftWall(at)) => at.iter().map(|(_, e)| e.clone()).collect::<Vec<_>>(),
             _ => unreachable!(),
         })
         .collect();

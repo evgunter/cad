@@ -39,3 +39,7 @@ lattice is laid. Whether that is this row's cell, and where the base
 spent its time, was not measured; the item stays open for a cone face the
 route does not walk.
 
+
+## 2026-12-05 — the sphere's budget is gone (TESSLANE, branch `tesslane/near-pole-circle`)
+
+`trimmed::MAX_SPHERE_EDGE_CHORDS`, named above as the sphere arm's bound on one face's boundary, is retired: the chord schedule is graded along the edge (`mesh`'s `chords::Schedule`), so an image fast near one point of an edge (an arc passing a sphere's pole or a cone's apex) is chorded finely only there. The one work bound left on the chord pass is `schedule::MAX_PIECE_ASKS`, on the search, not on the count. Whether this cell's hour moves is not measured here.

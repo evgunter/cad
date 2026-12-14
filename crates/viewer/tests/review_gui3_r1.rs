@@ -473,13 +473,7 @@ fn r1_a_two_hop_poison_chain_reports_the_root_cause() {
                 );
                 assert_eq!(
                     message.as_deref(),
-                    Some(
-                        format!(
-                            "upstream failure at Extrude {} — that row carries the cause",
-                            test_utils::refusal::tag(extrude.0.digest())
-                        )
-                        .as_str()
-                    ),
+                    Some("upstream failure at Extrude — its status says why"),
                     "and points the reader at that row rather than reciting its error"
                 );
             }

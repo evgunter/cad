@@ -17,7 +17,8 @@ hardware not shared with any other lane and its result is a durable artifact.
 
 **The per-PR gate is sized for latency, and the nightly holds the rest.**
 `.github/workflows/ci.yml` runs the default-eps suite minus the slow set (the
-`ci` profile in `.config/nextest.toml`), the slow tests whose name your
+`ci` profile in `.config/nextest.toml`) over the crates your diff touches (a
+workspace-level diff: over every crate), the slow tests whose name your
 diff spells and those in every test file it edits (or whose string
 literals name a data file it edits), the 1e-6 and 1e-12 rows of the eps-sensitive crates your diff touches
 and of every test file it adds or edits, lint (fmt, clippy `--all-features`,
@@ -28,7 +29,16 @@ only at the nightly, which names the merge that turned it red.
 `.github/workflows/nightly.yml` runs everything else:
 the whole suite at every eps row, the k-lint rows, the render lanes, rustdoc,
 wasm32. The `change filter` job's log prints what this run selected, and
-`gate ok` is the one check to read.
+`gate ok` is the one check to wait for.
+
+- **`closure` is the rest of your change's reach, outside the gate.**
+  `.github/workflows/closure.yml` runs the same suite over the crates that
+  depend on the ones you touched. Do not wait for it: merge on `gate ok`. If
+  it has already finished red when you merge, read it first: a red your
+  change caused is yours to fix before merging, and one already red on main
+  (other PRs show it, or a `work/` item names it) is not. A red after you
+  merge is filed for you on GREEN's slate and noted on the PR; if your change
+  caused it, the fix is yours.
 
 - **A green PR is not a green nightly.** Running more locally is your call,
   not a hoop: if a slow test, another eps row or a demo is directly relevant
@@ -266,4 +276,6 @@ at the time; drop it, or `#[ignore]` it with its run command. The same holds
 for a one-shot comparison artefact once its comparison has been taken.
 
 **No silent skips.** A bare `return` at some ε reports green having asserted
-nothing; use `test_utils::loud_skip_marker!` so the absence shows in the log.
+nothing. A row that runs and cannot enter its mode says so from inside with
+`test_utils::vacuity::stood_down`; a binary whose rows did not compile carries
+`test_utils::loud_skip_marker!`.

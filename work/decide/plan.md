@@ -11,7 +11,6 @@ At DECIDE-9's close (2026-10-02), the budget counts `open` and `spec` rows only 
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P1 | `declared-tangency-needs-the-registered-identity-door` | H | a constructor-declared tangency (Fillet's carrier_line_circle) is a live consumer for the registered-identity door M10-8 left unbuilt |
 | P1 | `revolve-carriers-state-only-the-rim` | H | the revolve latitude carriers register the rim identity but cannot state the span one: the builder is never handed the far endpoint |
 | P2 | `a0-folds-a-rounded-constant-decision-at-a-point-scalar` | — | A0's exact constant fold at Select/min/max takes the other arm from a point scalar's rounded comparison; its reach includes the coincidence replay's `Sym<f64>`, unshown |
 | P2 | `rule-g-trades-sixteen-of-the-links-carrier-on-surface-2` | H | rule G costs the link's carrier_on_surface_2 four theorems at one attempt per rung (88 -> 84, eight more through the door); with the kept-atom ladder the predicate reads 88/0/8/12, the eight to the door on the coefficient ring and two numeric on the term budget |
@@ -66,9 +65,11 @@ since the flag it named is gone. It filed A0's point-scalar fold (P2),
 `a0-leaves-max-and-min-of-constants-opaque` closed with DECIDE-3 and
 `coefficient-ring-width-is-not-monotone-in-reach` (SYM's) with SYM-9.
 
-Then `declared-tangency-needs-the-registered-identity-door`, which is
-what the PATHS fillet family is waiting on (and which waits on BLEND's
-constructor change). `interval-self-dot-straddles-before-rule-a` closed
+`declared-tangency-needs-the-registered-identity-door` closed on
+measurement (2026-12-10): no measured document is bounded by a tangency,
+so the arc-carrier fillets' registration is deferred under E6
+(`arc-carrier-fillets-register-no-tangency`).
+`interval-self-dot-straddles-before-rule-a` closed
 on DECIDE-1's measurement (#3001) and
 `registered-is-spelled-five-times-and-pinned-once` on DECIDE-2's pins
 (#3011), both 2026-09-21.

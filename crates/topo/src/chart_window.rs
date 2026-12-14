@@ -12,7 +12,7 @@
 //! Its home follows `[topo.homes]` (`crates/topo/README.md`): a shared
 //! reading, refusing in its own error type.
 
-use geom_core::{Band, Decide, Indeterminate};
+use geom_core::{Band, Indeterminate};
 
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -110,7 +110,7 @@ impl ChartWindowError {
 ///
 /// On a torn hop past `face` ([`crate::live::FaceView::outer_cycle`],
 /// [`Lift::decided`]).
-pub(crate) fn face_azimuth_window<T: Decide>(
+pub(crate) fn face_azimuth_window<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,
@@ -139,7 +139,7 @@ pub(crate) fn face_azimuth_window<T: Decide>(
 ///
 /// As [`face_azimuth_window`].
 #[cfg(feature = "sweep-testing")]
-pub fn face_azimuth_window_traces<T: Decide>(
+pub fn face_azimuth_window_traces<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     band: Band,

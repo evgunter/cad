@@ -39,3 +39,7 @@ pose, every op in both orders, to see what each builds or refuses
 today.
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## 2026-12-07 — no sense gate (SPLICE, `splice/sense-free-coplanar-overlap`)
+
+`sector_overlap` no longer asks the faces' senses: `bounds_overlap` reads each curved bound against the other sector's curved bounds by its wall (`within_curve_signs`), on any face with a tangent plane at the vertex, and `crescent` is left for bounds with no wall, between plane faces of either orientation. A spline bound, a bisector and an `Unbounded` conic still read no crescent; two faces on one curved carrier now meet the wall reading where their bounds are lines or circles. Unmeasured beyond the slow set.

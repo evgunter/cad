@@ -111,7 +111,6 @@ fn pip_tool() -> AtRestBody<f64> {
             BooleanOp::Union,
             &tool,
             &pip(*c, *n),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             Tol::witness(),
         )
@@ -134,7 +133,6 @@ fn subtract(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Body<f64> {
         BooleanOp::Subtract,
         a,
         b,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )

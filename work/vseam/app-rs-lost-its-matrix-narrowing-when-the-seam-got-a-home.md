@@ -55,3 +55,5 @@ in its six-`use`-statement receipt. The count is unchanged —
 `pane/viewport.rs` still imports `ViewerBehavior` and `chrome` — and
 only the name in the list is now wrong. Reported here and in the PR
 body rather than edited across two fences.
+
+§6 note (PR 8538): `crates/viewer/src/pane/features.rs` is deleted; the `usize as f32` indent step this cites lives in `pane/status.rs` (`nested_indent`). The graph pane's one `f64` to `f32` cast (`pane/graph.rs`, wheel zoom factor) now goes through `crate::narrowing`.

@@ -72,8 +72,13 @@ pub enum Rung<A, E> {
     /// The reading decided, and its decision leaves the question to the
     /// later rungs.
     Passes,
-    /// The reading did not decide, on a margin a tighter tolerance would
-    /// decide: kept.
+    /// **The reading did not decide, on a margin**, of one of three
+    /// kinds: a margin in the band, which a tighter tolerance would
+    /// decide; an enclosure reaching past the band's edge, which a
+    /// narrower box would; or a reading over a reach longer than the band
+    /// (a straddle of a crossing whose reach is a float step on a coarse
+    /// edge), which only a looser band or a finer parametrization moves.
+    /// Kept. The one home of the three; every in-band class points here.
     InBand(E),
     /// The reading met a limit no tolerance moves: kept, and ranked ahead
     /// of an in-band one ([`Evidence`]).
@@ -89,7 +94,7 @@ pub enum Rung<A, E> {
 /// [`Rung::Blocked`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kept<E> {
-    /// A margin a tighter tolerance would decide.
+    /// A margin in band, of [`Rung::InBand`]'s three kinds.
     InBand(E),
     /// A limit no tolerance moves.
     Blocked(E),
@@ -180,6 +185,19 @@ pub enum Ending {
 }
 
 impl Ending {
+    /// **The standing whose ending this is**, the inverse of
+    /// [`Refusal::recourse`]: a reader that renders a payload's ending
+    /// stands it by the same value, so the two cannot part.
+    #[must_use]
+    pub const fn standing(self) -> Refusal {
+        match self {
+            Self::Sized(diag) => Refusal::Margin(diag),
+            Self::Move => Refusal::InBand,
+            Self::KernelLimit => Refusal::Unsettled,
+            Self::NotYet => Refusal::Limit,
+        }
+    }
+
     /// The ending's words.
     #[must_use]
     pub fn render(self) -> std::borrow::Cow<'static, str> {

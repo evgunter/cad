@@ -872,6 +872,14 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// within-band reader (`[ev]` PR 7898): the reader logs its answer,
 /// `within_band`, where limb 2's `ssi_hull_sup` rows stood, and its
 /// closed forms answer some carriers with no `ssi_hull_sup` row at all.
+///
+/// `min_clearance_neck`'s full key moved, and not the filter
+/// (`dropped=1` held, its certifying key and `plain_distance` unmoved),
+/// when a plane, axis or direction mate came to hold its sense: the
+/// neck's placement (`slid_by`, a `placed_against` rest) writes its rest
+/// as an opposed plane mate where it wrote a flip on its side, so the
+/// placement's mint preimage moved, and with it the ids the full
+/// vector's rows name. No verdict row moved.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();

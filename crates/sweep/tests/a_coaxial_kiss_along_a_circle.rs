@@ -19,8 +19,7 @@
 //!   `[−3, 3]² × [−2, 0]`. The union is the outer operand, the common part
 //!   the inner, the inner less the outer empty, and the outer less the
 //!   inner owes two coincident cusp edges along the circle, which no arm
-//!   builds: it refuses where the finish reads the face–face record on
-//!   its material crescent;
+//!   builds: its finish refuses them missing;
 //! - **a face ending on the circle**: the unit rod `z ∈ [−2, 0]` with the
 //!   unit ball centred on its end. The union is the capped tube, the rod
 //!   less the ball the hollow with its knife rim, the others hemispheres.
@@ -243,9 +242,9 @@ fn at_rest(what: &str, body: Body<f64>, turned: bool) -> AtRestBody<f64> {
 /// face–face record per face pair the circle runs through, each bounded
 /// by the edge–face or edge–edge records where a chart seam crosses the
 /// circle; nothing else carries a record. A nested pair's outer less
-/// inner refuses `ContactContradicted` on the tangent table's `Overlap`
-/// row: its crescents are material, so the circle owes two coincident
-/// cusp edges, which no arm builds. A rod with the ball on its end leaves
+/// inner refuses `CuspEdgesMissing` where its finish confirms the
+/// walls' record: its crescents are material, so the circle owes two
+/// coincident cusp edges, which no arm builds. A rod with the ball on its end leaves
 /// a seam or a knife rim on its end circle and no record.
 #[test]
 fn a_coaxial_kiss_along_a_circle_answers_every_op_in_both_orders() {
@@ -265,18 +264,10 @@ fn a_coaxial_kiss_along_a_circle_answers_every_op_in_both_orders() {
                                 if !findings.as_slice().is_empty()
                                     && findings.as_slice().iter().all(|f| matches!(
                                         f,
-                                        ValidationError::ContactContradicted {
-                                            verdict: topo::ContactVerdict::Tangent(
-                                                topo::TangentRuling::Row {
-                                                    row: topo::TangentRow::Overlap,
-                                                    ..
-                                                }
-                                            ),
-                                            ..
-                                        }
+                                        ValidationError::CuspEdgesMissing { .. }
                                     ))
                         ),
-                        "{label}: the material crescent refuses on its record, got {:?}",
+                        "{label}: the material crescent refuses its missing cusp edges, got {:?}",
                         got.map(|_| ())
                     );
                     continue;
@@ -633,16 +624,10 @@ fn nary_union(bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
 
 /// The n-ary `op` of `bodies`, each its own rank in list order.
 fn nary(op: topo::NaryOp, bodies: &[AtRestBody<f64>]) -> topo::NaryRun<f64> {
-    let inputs: Vec<topo::MemberInputs> = (0..bodies.len())
-        .map(|rank| topo::MemberInputs {
-            rank: u32::try_from(rank).expect("a small rank"),
-            ..topo::MemberInputs::default()
-        })
-        .collect();
     let members: Vec<topo::NaryMember<'_, f64>> = bodies
         .iter()
-        .zip(&inputs)
-        .map(|(body, inputs)| topo::NaryMember { body, inputs })
+        .zip(0..)
+        .map(|(body, rank)| topo::NaryMember { body, rank })
         .collect();
     topo::nary_boolean(op, &members, topo::SweepStrategy::Realized, tol())
 }

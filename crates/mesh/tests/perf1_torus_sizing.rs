@@ -41,7 +41,6 @@ use mesh::tessellate;
 use mesh::validate::check_mesh;
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, revolve};
-use topo::Body;
 use topo::chart::Chart;
 
 /// The unit's minor radius; `R/r` and `δ/r` are the sweep's axes.
@@ -52,7 +51,7 @@ const MINOR: f64 = 1.0;
 /// (`V = π` each), the full circle's two rim vertex circles at
 /// `φ = ±π/2`, and on a partial sweep two planar caps whose edges are
 /// meridian semicircles.
-fn tube(major: f64, sweep: Revolution<f64>) -> Body<f64> {
+fn tube(major: f64, sweep: Revolution<f64>) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(major, -MINOR), 1.0),
         (Point2::new(major, MINOR), 1.0),
@@ -60,7 +59,6 @@ fn tube(major: f64, sweep: Revolution<f64>) -> Body<f64> {
     revolve(&validated(vec![lp]), axis_y(), sweep, Tol::witness())
         .unwrap()
         .body
-        .into_body()
 }
 
 /// The derivation's steps, re-derived: `h_u = √(4δ/((1+β)(R+r)))`,
@@ -72,8 +70,12 @@ fn steps(delta: f64, major: f64) -> (f64, f64) {
     ((share / a).sqrt(), (share / MINOR).sqrt())
 }
 
-fn cap(h: f64) -> f64 {
-    h.min(FRAC_PI_4)
+/// `h`, asserted under `π/4` so the restated count is the kernel's: `π/4`
+/// is a sufficient bound under the angular cap, not the cap
+/// (`mesh::sizing::turn_step` is `pub(crate)`, so this file cannot ask it).
+fn uncapped(h: f64) -> f64 {
+    assert!(h < FRAC_PI_4, "a step {h} the angular cap may bind on");
+    h
 }
 
 fn count(span: f64, h: f64) -> usize {
@@ -113,7 +115,7 @@ fn sweep_row(major: f64, delta: f64, sweep: Revolution<f64>) {
     let mesh = tessellate(&body, delta, Tol::witness()).unwrap();
     assert_eq!(check_mesh(&mesh), Ok(()), "R/r {major} delta {delta}");
     let (hu, hv) = steps(delta, major);
-    let (nu, nv) = (count(uspan, cap(hu)), count(PI, cap(hv)));
+    let (nu, nv) = (count(uspan, uncapped(hu)), count(PI, uncapped(hv)));
     let label = format!("R/r {major} delta {delta} sweep {uspan:.3} (nu {nu}, nv {nv})");
 
     let mut worst: f64 = 0.0;

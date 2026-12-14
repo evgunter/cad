@@ -18,8 +18,9 @@ loop carries a non-iso carrier. No door builds such a face, so no body
 in the suite meshes on that row:
 
 - A revolve of a profile meeting its axis at two vertices (the lemon,
-  a bulge loop from `(0, −√0.75)` to `(0, √0.75)`) builds two spindle
-  faces bounded by meridians alone, and they mesh on the curved lane.
+  a bulge loop from `(0, −√0.75)` to `(0, √0.75)`) builds one spindle
+  face bounded by its wrap meridian alone, and it meshes on the curved
+  lane.
 - Splitting the lemon by a tilted, an axial or a level plane refuses
   `SplitReduceError::CurvedBooleanUnsupported { kind: Spindle }`
   (`crates/topo/src/splitting/neighborhood.rs:54`, `:114`).
@@ -58,3 +59,17 @@ body reaches that on the spindle row either. The first fixture this row
 asks for should include a cut whose remnant keeps the sheet's seam (the
 plane clear of the seam meridian, so the seam survives into a trimmed
 face), meshed as above.
+
+## Still unreached, and a thin lemon is the next fixture (TESSLANE, 2026-12-05)
+
+Re-measured on `tesslane/thin-lemon-band` (main 48454945ffc plus the
+curved lane's row floor for a wrap strip with both rows singular): the
+thin lemons `(R, r)` = `(−9.9999, 10)`, `(−0.99999, 1)` and `(−0.999, 1)`
+revolved full, `topo::boolean::subtract` by a plane slab tilted across
+the band and by a rod through it, refuse at the operand gate,
+`CurvedPairUnsupported { site: OperandGate, kind: Spindle, other_kind:
+Plane }`, all six. When a door admits a spindle operand, the first
+fixture should include a lemon whose span is under the trimmed lattice
+step and whose cut leaves a two-apex strip, the shape the curved lane's
+`meridian_rows` floor answers: the trimmed lane has no such floor of its
+own, and whether its lattice lays a node there is unmeasured.

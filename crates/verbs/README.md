@@ -33,9 +33,9 @@ implementation under both.
 | S2 `select_where` as a wrapper | `crates/editor-core/src/names/geompred.rs` |
 | S3 flush detector at the body seat | `crates/topo/src/flush.rs`, verifier at `crates/topo/src/boolean/carrier_pair.rs` (`carrier_pair_relation`); the name-level wrapper at `crates/editor-core/src/names/flush.rs` |
 | S4 band derived at op entry | `crates/sweep/src/blend/build.rs`, `crates/topo/src/shell.rs` |
-| V1 the closed kernel-side declaration | `crates/verbs/src/verb.rs` (`Blend`, `Boolean`, `Members`, `Sweep`, `Split`, `Shell`, `VerbKind`), `run.rs` (the doors, `VerbOut`/`PairOut`/`SplitOut`/`VerbRecord`/`VerbError`), `flow.rs` (`ParamFlow`) |
+| V1 the closed kernel-side declaration | `crates/verbs/src/verb.rs` (`Blend`, `Boolean`, `Members`, `Extrude`, `Revolve`, `Split`, `Shell`, `VerbKind`), `run.rs` (the doors, `VerbOut`/`BooleanRecord`/`PairOut`/`SplitOut`/`VerbError`), `flow.rs` (`ParamFlow`) |
 | V2 owner-held stable-tag commitments | `crates/editor-core/src/eval/mod.rs` (`verb_content_tag`) |
-| V3 per-verb correspondence | `crates/editor-core/src/verbs/{mod,blend,boolean,sweep,split,shell}.rs`; the generic lowerings in `crates/editor-core/src/eval/wire.rs` |
+| V3 per-verb correspondence | `crates/editor-core/src/verbs/{mod,blend,sweep,split,shell}.rs`; the lowerings in `crates/editor-core/src/eval/wire.rs` |
 | V4 additive migration | `crates/verbs/src/lib.rs` (what is on the seat and what is not) |
 | P1 the flow and its reader | `crates/verbs/src/flow.rs` (`ParamFlow`, `FlowSource`); `crates/editor-core/src/param_source.rs` (`flow_bearing`, `operand_flow_bearing`, `feed_content_key`) |
 | The censuses and guards | `crates/verbs/tests/{layer_guard,run_door,param_flow}.rs`; `VerbKind::ALL`, `ScalarParam::ALL`, `FlowSource::ALL` |
@@ -153,14 +153,13 @@ project onto (`verbs/src/verb.rs`). The payloads hold an operation's
 parameters as data:
 
 - `Blend` — `Fillet` and `Chamfer`, edge keys and a scalar;
-- `Sweep` — `Extrude`, a depth and a side, and `Revolve`, a sketch-plane
-  axis and a classified `Revolution`;
-- `Boolean` — the regularized op and its two operands' carried records
-  in arena keys;
+- `Extrude` — a depth and a side;
+- `Revolve` — a sketch-plane axis and a classified `Revolution`;
+- `Boolean` — the regularized op; each operand's records are its own,
+  read off the finished body the door takes;
 - `Members` — a union or an intersect over a list of members, and each
-  member's carried records and rank (`topo::MemberInputs`), in list
-  order: the kernel's n-ary door (`topo::nary_boolean`), whose kind is
-  the boolean's;
+  member's rank (`topo::NaryMember::rank`), in list order: the kernel's
+  n-ary door (`topo::nary_boolean`), whose kind is the boolean's;
 - `Split` — the parting plane;
 - `Shell` — a thickness and the faces to open (one verb, since an empty
   designation IS the sealed hollow).
@@ -188,25 +187,34 @@ Each verb owns:
   of the boolean's contract, F8), `Members::run_members` (a list of
   bodies in, the kernel's `NaryRun`: every judgement's and fold step's
   pair-boolean body and record, and how the operation ended, a refusal
-  included, so it has no `VerbError` arm), `Sweep::run_profile` (one borrowed
-  `ValidatedProfile`, the door's whole bundle back as the record),
-  `Split::run_split` (`SplitOut`, two sides each a body or the typed
-  empty) and `Shell::run_shell`. Every check,
-  refusal and minted entity is the op door's; these dispatch and re-wrap.
-- **its birth-record shape.** `VerbOut` carries the operation's own
-  record in `VerbRecord`, one variant per record family, the kernel's
-  own types moved across by value and never restated. A verb without a
-  birth channel cannot join the vocabulary: the record is what lets the
-  document layer name what the operation created.
+  included, so it has no `VerbError` arm), `Extrude::run_profile` and
+  `Revolve::run_profile` (one borrowed `ValidatedProfile`, the door's
+  whole bundle back as the record), `Split::run_split` (`SplitOut`, two
+  sides each a body or the typed empty) and `Shell::run_shell`. Every
+  check, refusal and minted entity is the op door's; these dispatch and
+  re-wrap.
+- **its birth-record shape, typed at its door.** Each door hands back
+  its own family's record, the kernel's own type moved across by value
+  and never restated: `VerbOut<T, R>` carries it beside the body (`R`
+  is the blends' `BlendNaming`, the boolean's `BooleanRecord`, the
+  shell's `ShellNaming`), `SplitOut` beside the two sides, and a
+  sweep's bundle (`Extruded`, `Revolved`) is its record with the body
+  inside, because the naming door each family owns reads the whole
+  bundle. So a consumer holds its family's record with nothing to
+  project and no other family to refuse. A verb without a birth record
+  cannot join the vocabulary: the record is what lets the document
+  layer name what the operation created.
 - **its parameter→field flow** (`verbs/src/flow.rs`), as data — §3's
   channel, and the reason the declaration sits beside the op: only the
   op knows where its parameters end up.
 
 **The doors differ along three axes** — the operand, the out-type, and
 the bound the door can run at. `Blend::run` and `Split::run_split` take
-the same operand and are two doors because their out-types differ.
-`Blend::run` and `Shell::run_shell` agree at both ends and are two doors
-because the shell's op door demands certification rights
+the same operand and are two doors because their out-types differ, and
+so are `Extrude::run_profile` and `Revolve::run_profile`, whose bundles
+differ. `Blend::run` and `Shell::run_shell` take the same operand and
+both hand back a `VerbOut`, and are two doors because their records
+differ and because the shell's op door demands certification rights
 (`Decide + CertifiedBounds + AtRestPolicy`) that no `Dual` scalar has.
 
 `Shell::run_shell` asks for those rights as a VALUE: a `topo::ShellDoor<T>`
@@ -255,22 +263,28 @@ geometry.
 correspondence once.** A verb's `Node` payload remains typed document
 data — `Expr` per slot, a frozen canonical `Vec<StableName>` selection,
 `RecipeNodeId` inputs — because that IS the document's semantics. What
-is declared once per verb, in `editor-core/src/verbs/`, is the
-CORRESPONDENCE: which `SlotId` feeds which verb parameter, which payload
-selection feeds the key list, which emitter mints the names, which arm
-of the record channel the result arrives in. Five exist — `BlendVerb`,
-`PairVerb`, `ProfileVerb`, `SplitVerb`, `ShellVerb` — each per-instance
-data (function pointers and literals, no match over a verb vocabulary
-anywhere in those files), and the generic lowerings in `eval/wire.rs`
-run off them: `wire_blend`, `wire_subtract` and `wire_combine`,
-`wire_swept`, `wire_split`, `wire_shell`.
+connects a node to its kernel verb is the CORRESPONDENCE: which
+`SlotId` feeds which verb parameter, how the resolved selection and
+values become the payload, which emitter mints the names. Each verb's
+lowering in `eval/wire.rs` states it once.
+
+Where one lowering serves two verbs, the correspondence is data in
+`editor-core/src/verbs/`, per instance (function pointers and literals,
+no match over a verb vocabulary): `BlendVerb` (`{ build, slots }`) for
+the fillet and the chamfer through `wire_blend`, and `ProfileVerb`
+(`{ run, read }`, generic in the arguments and the bundle) for the
+extrude and the revolve through `wire_swept`. A verb with a lowering of
+its own — the boolean (`wire_subtract`, `wire_combine`), the split
+(`wire_split`), the shell (`wire_shell`) — builds its payload and calls
+its door and its emitter there directly; `verbs/` keeps only what
+another reader needs, the shell's slot join (`SHELL_SLOTS`, which the
+content key reads too), the split's tool reading and the shell's
+refusal fold.
 
 Document semantics stay upstairs where they are authored — the
 boolean's pairwise contact judgement over its members, the
 revolve's axis frame check and angle classification, the split's
-not-a-plane refusal. `read_record` is the one rule for taking a family's
-record out of the closed channel: the correspondence's own exhaustive
-projection, a foreign family refused typed.
+not-a-plane refusal.
 
 **V4 — migration is per-verb and additive, and complete for every verb
 the document authors.** The seat carries the blend pair, the two sweeps,
@@ -329,8 +343,7 @@ it is the `unproven-coincidence` lint's.
   `Node::Op` slot-map variant is rejected — it trades compile-time
   exhaustiveness at the document layer for runtime arity checking, the
   silent-dispatch shape D3 forbids. No macro is needed: the residual
-  per-verb arm noise is the routed `verb_refused` arm and the record
-  projections.
+  per-verb arm noise is the routed `verb_refused` arm.
 - **VS-Q5 — `RimSide`/`RimSupport` keeps its twin.** The indirection is
   not load-bearing for two variants, and `RimSide` belongs to the BIRTH
   RECORD rather than to a verb's payload, so a collapse is a change to
@@ -349,7 +362,7 @@ it is the `unproven-coincidence` lint's.
   name's value is persistence across re-evaluation, so anchors minted by
   seatless calls have meaning only where a replayable call log exists,
   and the trigger is a real consumer. Nothing here forecloses it — the
-  birth-record channel V1 requires per verb is the substrate that
+  birth record V1 requires per verb is the substrate that
   proposal would widen, and the verb payloads are what such a log would
   store.
 - **The #917 `OpGroup::Fillet` rename** — its own issue, its own scale.

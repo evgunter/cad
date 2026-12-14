@@ -16,7 +16,7 @@
 use crate::common;
 use common::*;
 use geom_core::Tol;
-use topo::{BooleanInputs, BooleanOp, boolean_op_with};
+use topo::{BooleanOp, boolean_op_with};
 
 fn slab(y0: f64) -> topo::AtRestBody<f64> {
     let body =
@@ -35,7 +35,6 @@ fn r2_bool_door_near_pole() {
             BooleanOp::Intersect,
             &ball,
             &slab(y0),
-            &BooleanInputs::default(),
             topo::SweepStrategy::Realized,
             Tol::witness(),
         );

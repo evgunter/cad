@@ -196,8 +196,9 @@ fn a_dome_equator_rim_decides_convex_at_an_honest_lever() {
     let rim = dome.one_edge_rim(0, EQUATOR);
     let req = BlendRequest {
         body: &dome,
-        edges: vec![rim],
-        size: 0.05,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![rim]),
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a plane–sphere closed rim resolves");
     let link = verdict.chains[0].first();
@@ -238,8 +239,9 @@ fn a_boss_root_rim_decides_concave_at_an_honest_lever() {
     let rim = boss.one_edge_rim(0, 3);
     let req = BlendRequest {
         body: &boss,
-        edges: vec![rim],
-        size: 0.05,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![rim]),
+        size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("a plane–sphere closed rim resolves");
     let link = verdict.chains[0].first();

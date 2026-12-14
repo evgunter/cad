@@ -4,6 +4,8 @@ kind: issue
 title: Two doors decide a vertex's plane side on the plain offset (q − o)·n and charge its rounding, where plane_offset is now posed compensated
 status: open
 opened: 2026-11-22
+priority: P2
+cost: M
 ---
 
 

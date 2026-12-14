@@ -72,9 +72,9 @@ use geom_core::{
 
 use super::program::Overrun;
 use super::{
-    ArcData, CornerReason, CornerRefusal, CornerWindow, Dir, LegFit, LeveredTurn, PathError,
-    PathNoCornerReason, TurnLever, angle, authored_length, length, linear_band, radius_lever,
-    ratio,
+    ArcData, CornerReason, CornerRefusal, CornerWindow, LegFit, LeveredTurn, PathError,
+    PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length, linear_band,
+    radius_lever, ratio,
 };
 use crate::fillet_select::{nearest_candidate, nearest_joint};
 use crate::structure::{
@@ -94,7 +94,7 @@ use crate::validate::FilletLegCarrier;
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum SideCarrier<T: Real> {
     /// The line through the side's anchor along this **unit** ray.
-    Ray(Vec2<T>),
+    Ray(UnitVec2<T>),
     /// The circle through the side's anchor about `centre`, swept
     /// `winding` (structural, as in the `Center` mode).
     Circle {
@@ -136,8 +136,8 @@ pub(crate) struct ArcFilletTrims<T: Real> {
     /// The fillet arc's own carrier.
     pub arc: ArcData<T>,
     /// What the offset construction proved of the centre
-    /// ([`crate::sugar::ArcFilletCandidate::centre_facts`]).
-    pub centre_facts: crate::Facts,
+    /// ([`crate::sugar::ArcFilletCandidate::centre_held`]).
+    pub centre_held: crate::Held,
     /// The fillet's turn sense, the corner's decided turn
     /// ([`crate::sugar::ArcFilletCandidate::sense`]).
     pub sense: ArcSweep,
@@ -146,12 +146,12 @@ pub(crate) struct ArcFilletTrims<T: Real> {
 impl<T: Real> ArcFilletTrims<T> {
     /// The fillet arc as this resolution built it, from `t1` — or from
     /// the chain head the exact fit absorbed `t1` into — to `t2`
-    /// ([`super::fillet_arc`], [`super::fillet_facts`]).
+    /// ([`super::fillet_arc`], [`super::fillet_held`]).
     pub(crate) fn fillet(&self) -> crate::BuiltArc<T> {
         super::fillet_arc(
             self.arc,
             self.bulge,
-            super::fillet_facts(self.centre_facts, self.fit_in),
+            crate::Facts::minted(super::fillet_held(self.centre_held, self.fit_in)),
         )
         .sensed(self.sense)
     }
@@ -198,7 +198,7 @@ impl<T: Real> FilletSide<T> {
                 Gate::PathCornerAdvance,
                 geom_core::Line2 {
                     origin: from,
-                    dir: u,
+                    dir: u.get(),
                 }
                 .height(to),
             ),
@@ -385,7 +385,7 @@ fn derive<T: Decide>(
     match (inc.carrier, arr.carrier) {
         (SideCarrier::Ray(u), SideCarrier::Circle { centre, .. }) => ray_circle(
             inc.anchor,
-            u,
+            u.get(),
             centre,
             (arr.anchor - centre).norm_squared(),
             radius,
@@ -394,7 +394,7 @@ fn derive<T: Decide>(
         .map(Vec::from),
         (SideCarrier::Circle { centre, .. }, SideCarrier::Ray(u)) => ray_circle(
             arr.anchor,
-            u,
+            u.get(),
             centre,
             (inc.anchor - centre).norm_squared(),
             radius,
@@ -1089,7 +1089,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             center: c.center,
             radius,
         },
-        centre_facts: c.centre_facts,
+        centre_held: c.centre_held,
         sense: c.sense,
     })
 }
@@ -1117,7 +1117,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
 /// classifier: deciding the sign first answers `Positive` and the
 /// `turn / radius` scale below is `±0`, so the stored ray is the zero
 /// vector. An anchor at `(1e200, 0)` about the origin returned
-/// `Ok(Dir { unit: (-0, 0), ang: π })` before this question went
+/// a tangent `(-0, 0)` before this question went
 /// first — an angle asserted over a ray of nothing.
 ///
 /// **Underflow before sign, too**, and it is the silent end. `|P − O|`
@@ -1154,7 +1154,7 @@ pub(crate) fn carrier_tangent<T: Decide>(
     centre: Point2<T>,
     winding: ArcSweep,
     band: Band,
-) -> Result<Dir<T>, PathError<T>> {
+) -> Result<UnitVec2<T>, PathError<T>> {
     let v = p - centre;
     let radius = v.checked_length().map_err(|e| match e {
         LengthOutOfFormat::NonFinite => PathError::NonFiniteDirection {
@@ -1175,8 +1175,7 @@ pub(crate) fn carrier_tangent<T: Decide>(
         }
         Err(source) => return Err(PathError::escalated(source)),
     }
-    let turn = winding.sign::<T>();
-    Ok(Dir::from_unit(Vec2::new(-v.y, v.x) * (turn / radius)))
+    Ok(UnitVec2::normalized(v).quarter_turn().sensed(winding))
 }
 
 /// The scalar obligation the arc-carrier arrival binders impose, NAMED.

@@ -10,7 +10,7 @@ cost: E
 
 ## Finding
 
-- **Where**: `crates/topo/tests/crosslap_rest.rs`'s `notched_beams`
+- **Where**: `crates/stl/tests/crosslap_rest.rs`'s `notched_beams`
   against the body of `m5_s1_rest_zip.rs`'s
   `rest_subtract_and_intersect_resolve_structurally`.
 - **Importance**: medium

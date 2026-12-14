@@ -32,7 +32,7 @@ use pncad::sweep::ExtrudeSide;
 use pncad::authoring::{p2, p3, polygon, v3, validated};
 use pncad::geom_core::{RigidMotion, Tol};
 use pncad::prelude::{Open, Start};
-use pncad::profile::{ArcSweep, Center, ConstructedLoop, Profile, SketchPlane, ValidatedProfile};
+use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, ValidatedProfile};
 use pncad::sweep::{Extrusion, extrude};
 use pncad::topo::splitting::{SplitPart, split};
 use pncad::topo::{AtRestBody, Body, BooleanResult, EdgeDescription};
@@ -57,9 +57,7 @@ fn disc<S: Scalar>(tol: Tol) -> ValidatedProfile<S> {
     let lp = pncad::profile::circle(p2::<S>(0.0, 0.0), S::from_f64(R), tol)
         .expect("disc radius is positive")
         .into();
-    Profile::new(SketchPlane::xy(), vec![lp])
-        .validate(tol)
-        .expect("the disc profile validates")
+    validated(SketchPlane::xy(), vec![lp], tol).expect("the disc profile validates")
 }
 
 /// One glyph of the lettering: its outline in sketch coordinates and

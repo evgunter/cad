@@ -77,29 +77,37 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
         "the datum is mated on the face"
     );
     session.pump();
-    let rows = session.tree_rows();
-    let row = rows
-        .iter()
-        .find(|row| row.id == datum)
-        .expect("the datum has a tree row");
+    assert!(
+        session.tree_rows().iter().any(|row| row.id == datum),
+        "the datum has a row"
+    );
     assert_eq!(
-        row.constraints.iter().filter(|c| c.is_mate).count(),
+        crate::common::constraints_of(&session, datum)
+            .iter()
+            .filter(|c| c.is_mate)
+            .count(),
         1,
-        "the datum's row holds its mate, which the edit placement button edits"
+        "the datum holds its mate, which the edit placement button edits"
     );
     let outcome = session.perform(SessionOp::DeleteNode { node: datum });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     assert!(session.doc().node(datum).is_none(), "the datum deletes");
 }
 
-/// **A datum is drawn as a display aid in its space**: its xy plane's
-/// square about its origin, which the pick index measures a cursor
-/// against as it measures a committed profile's outline, so a pick on it
-/// selects the datum.
+/// **A datum is drawn as a display aid in its space, a fixed size on
+/// screen**: its xy plane's square about its origin, at
+/// [`viewer::sketch::DATUM_HALF_PX`] at the origin's depth whatever the
+/// zoom, which the pick index measures a cursor against at the size
+/// drawn, so a pick on it selects the datum from near and from far.
 #[test]
-fn a_datum_is_drawn_as_a_square_on_its_xy_plane() {
+fn a_datum_is_drawn_and_picked_at_a_fixed_size_on_screen() {
+    use pncad::geom_core::Point3;
+    use viewer::camera::Camera;
+    use viewer::input::ViewportSize;
+    use viewer::pickindex::{PickIndex, PickKinds, PictureKey};
+    use viewer::session::Hovered;
     let tol = Tol::witness();
-    let (doc, _, _) = viewer::test_support::boss_on_block("datum-drawn", tol);
+    let doc = pncad::document::Doc::empty_derived("datum-drawn", tol);
     let mut session = DocSession::inline(doc, tol);
     let datum = session
         .perform(SessionOp::AddDatum {
@@ -115,26 +123,119 @@ fn a_datum_is_drawn_as_a_square_on_its_xy_plane() {
         .iter()
         .find(|d| d.node == datum)
         .expect("the datum is drawn");
-    let h = viewer::sketch::DATUM_HALF;
-    let square = datum_drawn.loops[0].drawn_on(&datum_drawn.plane);
-    let corners: Vec<[f64; 3]> = square.iter().map(|p| [p.x, p.y, p.z]).collect();
+    let display = session.display_view();
+    let shown = viewer::sketch::shown_datum(datum_drawn, &display).expect("shown");
     assert_eq!(
-        corners,
-        vec![
-            [-h, -h, 0.0],
-            [h, -h, 0.0],
-            [h, h, 0.0],
-            [-h, h, 0.0],
-            [-h, -h, 0.0]
-        ],
-        "a datum at the world's origin is drawn on the world's xy plane"
+        [shown.origin.x, shown.origin.y, shown.origin.z],
+        [0.0; 3],
+        "a datum at the world's origin is shown there"
     );
+    let index = PickIndex::build(
+        doc,
+        ev,
+        PictureKey::of(
+            session.generation(),
+            viewer::test_support::plate_delta(),
+            viewer::world::Shown::none(),
+        ),
+        tol,
+    )
+    .expect("the datum indexes");
+    let pane = ViewportSize {
+        width_px: 1280.0,
+        height_px: 720.0,
+    };
+    let aspect = pane.aspect().expect("a positive aspect");
+    let px = |camera: &Camera, at: Point3<f64>| {
+        let ndc = camera
+            .project(at, aspect)
+            .expect("projects")
+            .expect("in front of the eye");
+        pane.cursor_of([ndc[0], ndc[1]]).expect("a positive area")
+    };
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    for distance in [0.05, 50.0] {
+        let camera = Camera::new(
+            origin,
+            distance,
+            std::f64::consts::FRAC_PI_6,
+            std::f64::consts::FRAC_PI_4,
+            std::f64::consts::FRAC_PI_4,
+            distance,
+        )
+        .expect("a camera");
+        let view = viewer::screen::view_of(&camera, pane).expect("a view");
+        let half = view
+            .screen_metres_at(origin, viewer::sketch::DATUM_HALF_PX)
+            .expect("a length");
+        let square = &shown.sized(Some(view))[0];
+        let corner = square[2];
+        assert!(
+            (corner.x - half).abs() < 1e-12 * half && (corner.y - half).abs() < 1e-12 * half,
+            "from {distance} m the square's corner is {corner:?}, at {half} m: \
+             DATUM_HALF_PX at the origin's depth"
+        );
+        let hovered = |at: Point3<f64>| {
+            index
+                .hovered_for(ev, &camera, pane, px(&camera, at), &display, PickKinds::Any)
+                .expect("the pick answers")
+        };
+        let on_its_axis = Point3::new(0.9 * half, 0.0, 0.0);
+        assert_eq!(
+            hovered(on_its_axis),
+            Some(Hovered::Datum(datum)),
+            "from {distance} m a cursor on the drawn x axis picks the datum"
+        );
+        let past_it = Point3::new(4.0 * half, 0.0, 0.0);
+        assert_eq!(
+            hovered(past_it),
+            None,
+            "from {distance} m a cursor well past the drawn square picks nothing"
+        );
+        let seen = display.clone().seen_through(Some(view));
+        let lit = lit_reach(&index, &seen, datum);
+        assert!(
+            (lit - half).abs() < 1e-6 * half,
+            "from {distance} m the selected datum is lit at the size drawn: {lit} against {half}"
+        );
+    }
+    // Seen through no view, it is drawn, picked and lit at a stated size.
+    let unseen = viewer::sketch::DATUM_HALF_UNSEEN;
+    let corner = shown.sized(None)[0][2];
+    assert!(
+        (corner.x - unseen).abs() < 1e-15 && (corner.y - unseen).abs() < 1e-15,
+        "with no view the square's corner is at the stated half side: {corner:?}"
+    );
+    let lit = lit_reach(&index, &display, datum);
+    assert!(
+        (lit - unseen).abs() < 1e-6 * unseen,
+        "with no view the selected datum is lit at the stated size: {lit}"
+    );
+}
+
+/// How far along `x` the marks of `datum` selected reach, under
+/// `display`: half the side its square is lit at.
+fn lit_reach(
+    index: &viewer::pickindex::PickIndex,
+    display: &viewer::display::DisplayView,
+    datum: pncad::document::RecipeNodeId,
+) -> f64 {
+    viewer::marks::edge_overlay(
+        index,
+        display,
+        &viewer::session::Selection::Node(datum),
+        None,
+    )
+    .selected
+    .iter()
+    .map(|p| f64::from(p[0].abs()))
+    .fold(0.0, f64::max)
 }
 
 /// **A copy rests on a datum picked whole**: the placement editor on the
 /// block's world copy, its bottom cap picked on the copy and a world
 /// datum picked whole, mates the cap's plane to the datum's xy plane,
-/// turned to face it, even with the datum at all-zero values.
+/// opposed to face it, even with the datum at all-zero values.
 #[test]
 fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
     let tol = Tol::witness();
@@ -183,16 +284,10 @@ fn a_datum_picked_whole_is_a_mates_far_side_through_its_role() {
         },
         PoseRole::Xy,
     );
-    assert!(
-        matches!(
-            &mate.mate.to.read,
-            Operand::Pose(def) if matches!(
-                &**def,
-                pncad::document::pose::PoseDef::Flip { pose } if *pose == own
-            )
-        ),
-        "the far side is the datum's xy plane, turned to face the cap: {:?}",
-        mate.mate.to
+    assert_eq!(
+        (&mate.mate.to, mate.mate.sense()),
+        (&own, Some(pncad::document::MateSense::Opposed)),
+        "the far side is the datum's xy plane, opposed to face the cap"
     );
     let outcome = session.perform(proposal.op());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
@@ -361,4 +456,165 @@ fn the_datum_doors_row_takes_every_pick_across_its_landings() {
         Some(cap(CapEnd::Start).name),
         "its far side re-seated on the bottom"
     );
+}
+
+/// **A datum picked whole stands through the frame's reconcile, and so
+/// does the mate once landed and loaded, its line saying the datum as
+/// the picks did**: the default set's guard that no per-frame read
+/// rewrites a side.
+#[test]
+fn a_datum_side_stands_through_reconcile_and_reads_landed() {
+    use pncad::document::{MateSide, Speaker};
+    let tol = Tol::witness();
+    let (doc, block, _) = viewer::test_support::boss_on_block("datum-side-reconciled", tol);
+    let mut session = DocSession::inline(doc, tol);
+    let datum = session
+        .perform(SessionOp::AddDatum {
+            space: pncad::document::VarId::WORLD,
+        })
+        .made
+        .expect("the op makes the datum");
+    session.pump();
+    let doc = session.doc();
+    let copy = doc
+        .placements()
+        .into_iter()
+        .find(|&p| {
+            doc.copied_read(p)
+                .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
+        })
+        .expect("the block's copy");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    tool.add_mate(VarKind::Plane);
+    let bottom = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::Start)],
+        },
+        node: copy,
+        body: 0,
+    };
+    assert!(tool.pick(doc, bottom).is_none(), "the cap is taken");
+    tool.pick_datum(doc, datum);
+    let before = tool.rows().to_vec();
+    let events = tool.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(tool.rows(), before, "reconcile leaves the datum side");
+    assert_eq!(tool.rows()[0].side(MateSide::To).datum(), Some(datum));
+    let picked = tool.line(0, Speaker::of(session.committed_doc()));
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool.proposal(doc, ev, tol).expect("proposes");
+    let outcome = session.perform(proposal.op());
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let mut loaded = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
+    let rows = loaded.rows().to_vec();
+    let events = loaded.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(
+        loaded.rows(),
+        rows,
+        "reconcile leaves a loaded mate as written"
+    );
+    for side in [MateSide::On, MateSide::To] {
+        assert!(
+            loaded.rows()[0].side(side).is_written(),
+            "{side:?} as written"
+        );
+    }
+    assert!(!loaded.differs_from_base() && loaded.pending().is_none());
+    let line = loaded.line(0, Speaker::of(session.committed_doc()));
+    eprintln!("datum, picked: {picked}");
+    eprintln!("datum, landed: {line}");
+    assert_eq!(line, picked, "the landed mate reads as its picks did");
+}
+
+/// **An empty profile drawn on a datum's frame evaluates**, as the same
+/// profile with a loop does, on a datum mated flush with a block's top
+/// and stood off it, its frame off the space's origin. The datum's own
+/// turn is decided over what its reader carries from the datum's origin
+/// (`mate::value::Pending::carries`), so the profile's reach reaches the
+/// verdict: a profile with no loop reaches nowhere, a reach of zero
+/// (`eval::anchor::loops_reach`), and is not refused for want of extent.
+#[test]
+fn an_empty_profile_on_a_datums_frame_evaluates() {
+    let tol = Tol::witness();
+    let (doc, block, _) = viewer::test_support::boss_on_block("empty-on-a-datum", tol);
+    let space = doc.node_space(block).expect("the block is in its space");
+    let mut session = DocSession::inline(doc, tol);
+    let datum = session
+        .perform(SessionOp::AddDatum { space })
+        .made
+        .expect("the op makes the datum");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), datum).expect("the editor opens on a datum");
+    tool.add_mate(VarKind::Plane);
+    let top = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::End)],
+        },
+        node: block,
+        body: 0,
+    };
+    assert!(tool.pick(session.doc(), top).is_none(), "the pick is taken");
+    tool.set_offset(0, Some(viewer::test_support::len(0.005)));
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool
+        .proposal(doc, ev, tol)
+        .expect("the datum's bundle proposes");
+    let outcome = session.perform(proposal.op());
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let doc = session.committed_doc().clone();
+    let own = doc.output(datum, 0).expect("a datum defines its frame");
+    for loops in [
+        Vec::new(),
+        vec![crate::common::circle_at([0.0, 0.0], 0.003)],
+    ] {
+        let empty = loops.is_empty();
+        let (doc, profile) = crate::common::inserted(
+            &doc,
+            Node::Profile(pncad::document::ProfileProgram {
+                loops,
+                ids: Vec::new(),
+                on: Some(pncad::document::DrawnOn {
+                    frame: Operand::Var(own),
+                    faces: Vec::new(),
+                }),
+            }),
+            tol,
+        );
+        let ev = editor_core::evaluate::<f64>(
+            &doc,
+            None,
+            &editor_core::CancelToken::new(),
+            &editor_core::EvalOptions::default(),
+            tol,
+        );
+        let Some(value) = ev.value(profile) else {
+            panic!(
+                "empty {empty}: {:?}",
+                ev.node_error(profile).map(|e| e.kind.to_string())
+            )
+        };
+        let pncad::document::ValuePayload::Profile(drawn) = &value.payload else {
+            panic!("a profile's value is a profile: {:?}", value.payload)
+        };
+        let origin = drawn.drawn_frame().expect("drawn on a frame").origin();
+        let top = viewer::test_support::BOSS_BLOCK[2] + 0.005;
+        assert!(
+            (origin.z - top).abs() < 1e-12,
+            "empty {empty}: the frame stands on the datum, off the space's origin: {origin:?}"
+        );
+    }
 }

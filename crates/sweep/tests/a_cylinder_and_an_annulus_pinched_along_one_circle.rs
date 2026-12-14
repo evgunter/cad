@@ -16,6 +16,11 @@
 //!   passes it. With its records complete, tier 3′ refuses it
 //!   `CoincidentWedgesOverlap` alone (pass 5′'s side reading,
 //!   `census::curved_overlap_sides`).
+//! - **The finish gate**, handed each side's records, confirms the
+//!   record of the two rims and reads their wedges as tier 3′ does: the
+//!   right side finishes, the wrong side refuses `CoincidentWedgesOverlap`
+//!   alone. Red if the gate's edge–edge confirm reads no sides of a
+//!   curved pair, or reads a right side's as overlapping.
 //! - **`∖`.** `subtract(brick, union)` refuses the union before reverting
 //!   it, `Revert { CoincidentArcs }`, as it refuses two coincident lines
 //!   `CoincidentEdges`.
@@ -120,6 +125,12 @@ fn a_cylinder_and_an_annulus_pinched_along_one_circle_read_their_sides() {
             .all(|e| matches!(e, ValidationError::CensusUndecidable { .. }))),
         "the right side, its records complete: {right:?}"
     );
+    let gate = topo::finish(topo::Built::of(union.clone()).recording(records), tol());
+    assert!(
+        gate.is_ok(),
+        "the right side finishes, the gate reading the circle's wedges disjoint: {:?}",
+        gate.map(drop)
+    );
     let host = sweep::test_support::brick::<f64>((-3.0, 3.0), (-1.0, 3.0), (-3.0, 3.0), tol());
     let (solid, _) = host.solids().next().expect("the brick's solid");
     let mut voided = host.clone();
@@ -150,6 +161,15 @@ fn a_cylinder_and_an_annulus_pinched_along_one_circle_read_their_sides() {
                 .iter()
                 .all(|e| matches!(e, ValidationError::CoincidentWedgesOverlap { .. }))),
         "voided: tier 3′ {sides:?}"
+    );
+    let gate =
+        topo::finish(topo::Built::of(voided).recording(records), tol()).map(|done| done.bar());
+    assert!(
+        gate.as_ref().is_err_and(|refusal| matches!(
+            refusal.as_slice(),
+            [ValidationError::CoincidentWedgesOverlap { .. }]
+        )),
+        "voided: the gate confirms the circle's record and refuses its wedges: {gate:?}"
     );
     let cut = subtract(
         &finished("the brick", host, tol()),

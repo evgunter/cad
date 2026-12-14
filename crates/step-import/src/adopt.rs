@@ -349,12 +349,14 @@ fn adopt_edges(
                         )
                     })
                 };
-                let reach = topo::wedge_reach(
+                let reach_read = topo::wedge_reach(
                     body,
                     [sides.plus.face, sides.minus.face],
                     &edge.carrier,
                     interval,
+                    band,
                 );
+                let reach = reach_read.bounds();
                 match must_carry_rung(
                     [(fs_plus, surface(fs_plus)), (fs_minus, surface(fs_minus))],
                     &edge.carrier,
@@ -398,7 +400,7 @@ fn adopt_edges(
             }
             Description::Iso { wall, image } => (
                 AdoptionCandidate::IsoCurve,
-                EdgeDescriptionSpec::chart_image(key(*wall), image.clone()),
+                EdgeDescriptionSpec::chart_image(key(*wall), (**image).clone()),
             ),
             Description::Wrap => (AdoptionCandidate::Wrap, EdgeDescriptionSpec::wrap(fs_plus)),
             Description::Chart { chart } => {
@@ -470,7 +472,7 @@ fn must_carry_rung(
     surfaces: [(geom_brep::SurfaceKey, &Surface<f64>); 2],
     carrier: &Curve3<f64>,
     interval: (f64, f64),
-    reach: geom_core::Lever<f64>,
+    reach: geom_brep::ReachBounds<'_, f64>,
     declared: Option<MappedCurve<f64>>,
     band: geom_core::Band,
     edge: topo::EdgeKey,
@@ -684,7 +686,7 @@ mod tests {
                 [(kp, a), (kc, b)],
                 &carrier,
                 (0.0, 1.0),
-                reach,
+                geom_brep::ReachBounds::exact(reach),
                 None,
                 band,
                 topo::EdgeKey::default(),

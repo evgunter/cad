@@ -39,7 +39,6 @@ pub fn clip(base: Body<f64>, angle: f64, axis: Vec3<f64>) -> Option<Body<f64>> {
         BooleanOp::Intersect,
         &finished("the base", base, Tol::witness()),
         &finished("the tilted cube", tilted, Tol::witness()),
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )

@@ -211,7 +211,7 @@ pub enum OperandSlot {
     Profile,
     /// Section `i` of a loft.
     Section(usize),
-    /// A sweep's path profile.
+    /// The path a sweep reads.
     Path,
     /// The axis a circular rule turns about.
     Axis,
@@ -336,7 +336,8 @@ impl OperandSlot {
     #[must_use]
     pub fn kind(self) -> SlotKind {
         match self {
-            Self::Profile | Self::Section(_) | Self::Path => SlotKind::Is(VarKind::Profile),
+            Self::Profile | Self::Section(_) => SlotKind::Is(VarKind::Profile),
+            Self::Path => SlotKind::Is(VarKind::Path),
             Self::Axis => SlotKind::Is(VarKind::Axis),
             Self::Frame => SlotKind::Is(VarKind::Frame),
             Self::Tool | Self::Plane => SlotKind::Is(VarKind::Plane),

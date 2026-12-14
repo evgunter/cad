@@ -13,7 +13,7 @@ Filed by GERM's S2 lane (`germ/sizes-s2`), from the S2 review (R2).
 
 ## Measured
 
-Ruled Q8 (`docs/GERM-SIZES-BUILD-SPEC.md` §3) mints a mixed corner's
+Ruled Q8 (the `[sizes]` build spec (`docs/GERM-SIZES-BUILD-SPEC.md`, deleted when its last stage merged; read it at `358240c112`) §3) mints a mixed corner's
 torus as `Size(r + r)` and then `RingTorus::of` on the run's band, and
 says no second decision is added. The decision is made in
 `open::planar::mixed_corner_geometry`, which two callers reach for one

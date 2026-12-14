@@ -19,3 +19,7 @@ Found by the U-lever review (PR 5204, finding m2); grep `\* ?extent\b|extent ?\*
 `geom_brep::edge_extent` no longer exists (OFFSET, PR 5875). Its home is `geom_brep::extent`, beside the reach family, as three functions: `edge_extent_inf` (≤ the edge's diameter `D`: the chord, the minor-axis folds and the sampled pairs; the lever of a reading whose Zero only refuses), `edge_extent_sup` (≥ `D`; a reading whose Zero is acted on and whose definite signs only refuse) and `edge_reach_from` (the edge's farthest distance from a point of it; a reading that acts on every sign, read from that point). `offset_derive::section_closed`'s plane pair still reads the edge's extent from below (its Zero refuses, its Positive certifies the crossing); the torus's axis fork and the cone and cylinder's parallelism now read `edge_extent_sup`, since they act on their Zero.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+
+## The plane pair's new home (SHELL, 2026-12-06)
+
+`offset_derive`'s own `plane_plane` is gone: the lane reads the C5 door `geom_brep::plane_plane_section`, which decides the parallelism through `carrier_pose::directions_parallel` (`PlaneNormals`, K name `carrier_pose_planes_parallel`), at the arm the caller hands it. `section_closed` still hands it `extent`, the moved edge's own extent from below, so the finding stands as written; its fix is now the argument `section_closed` hands that door.

@@ -475,10 +475,12 @@ impl Say for IdMapError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for IdMapError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -502,10 +504,12 @@ impl Say for PickIndexError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PickIndexError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -550,10 +554,12 @@ impl Say for UndrawnBody {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for UndrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1134,31 +1140,58 @@ type DrawnOutline<'a> = (RecipeNodeId, bool, Cow<'a, [Vec<Point3<f64>>]>);
 #[derive(Debug)]
 struct Outline {
     node: RecipeNodeId,
+    /// A profile's loops, in its space; empty for a datum.
     loops: Vec<Vec<Point3<f64>>>,
-    /// Whether the outline is a datum's square ([`PickedKind::Datum`])
-    /// rather than a profile's.
-    datum: bool,
+    /// A datum's drawing ([`PickedKind::Datum`]), which is sized on
+    /// screen where it is measured ([`crate::sketch::ShownDatum`]);
+    /// `None` for a profile's outline.
+    datum: Option<crate::sketch::CommittedProfile>,
     /// The picture it is drawn in
     /// ([`crate::sketch::CommittedProfile::frame`]).
     frame: crate::display::FrameKey,
     /// The copy carrying it there
     /// ([`crate::sketch::CommittedProfile::copy`]).
     copy: Option<RecipeNodeId>,
+    /// Where a failed profile's failing place is, in its space
+    /// ([`crate::sketch::StandIn::site_on`]); `None` for an outline
+    /// that stands in for nothing, or whose refusal lights nothing.
+    site: Option<Point3<f64>>,
 }
 
 impl Outline {
     fn of(profile: crate::sketch::CommittedProfile) -> Self {
-        let loops = profile
-            .loops
-            .iter()
-            .map(|lp| lp.drawn_on(&profile.plane))
-            .collect();
+        use crate::sketch::OutlineDrawing;
+        let drawn = |profile: &crate::sketch::CommittedProfile| {
+            (profile.loops.iter())
+                .map(|lp| lp.drawn_on(&profile.plane))
+                .collect()
+        };
+        let (loops, site) = match &profile.kind {
+            OutlineDrawing::Profile => (drawn(&profile), None),
+            // A stand-in is picked where it is drawn, and its failure's
+            // callout stands on the place its refusal names.
+            // A lit point is picked as a segment of no length, which
+            // measures as the point.
+            OutlineDrawing::StandIn(mark) => {
+                let mut loops: Vec<Vec<Point3<f64>>> = drawn(&profile);
+                loops.extend(mark.points().map(|[x, y]| {
+                    let at = profile.plane.to_world(pncad::geom_core::Point2::new(x, y));
+                    vec![at, at]
+                }));
+                (loops, mark.site_on(&profile.plane))
+            }
+            // A datum's loops are sized where it is measured, so none
+            // are kept in metres here.
+            OutlineDrawing::Datum => (Vec::new(), None),
+        };
+        let datum = matches!(profile.kind, OutlineDrawing::Datum);
         Self {
             node: profile.node,
             loops,
-            datum: profile.datum,
             frame: profile.frame,
             copy: profile.copy,
+            site,
+            datum: datum.then_some(profile),
         }
     }
 }
@@ -1190,7 +1223,7 @@ enum Line {
 /// The line a cursor walk answers with.
 enum Near {
     Edge(EdgePick),
-    Profile(RecipeNodeId),
+    Profile(ProfilePick),
     Datum(RecipeNodeId),
 }
 
@@ -1549,10 +1582,34 @@ impl PickIndex {
         self.outside.contains(&(node, body))
     }
 
+    /// **Where a failed profile's failing place is drawn**: the point
+    /// on its stand-in outline ([`crate::sketch::StandIn::site_on`])
+    /// under the display map that outline is drawn with — the point the
+    /// failure's callout stands on. `None` for a node no outline stands
+    /// in for, one whose refusal lights nothing on it, or one hidden.
+    pub fn stand_in_site(&self, node: RecipeNodeId, display: &DisplayView) -> Option<Point3<f64>> {
+        let outline = (self.outlines.iter())
+            .find(|outline| outline.node == node && outline.site.is_some())?;
+        let site = [vec![outline.site?]];
+        let shown = display.outline(node, outline.frame, outline.copy, &site)?;
+        shown.first()?.first().copied()
+    }
+
     /// **The reader with no value the drawn body `body` of `node`
     /// stands in for**, if it is a stand-in, which the picture marks.
     pub fn stands_in_for(&self, node: RecipeNodeId, body: u32) -> Option<RecipeNodeId> {
         self.stand_ins.get(&(node, body)).copied()
+    }
+
+    /// **Each node a drawn body stands in for, beside the node that
+    /// body is**: `(stand-in, reader)`, once per pair, in node order.
+    pub fn stand_in_pairs(&self) -> Vec<(RecipeNodeId, RecipeNodeId)> {
+        let pairs: BTreeSet<(RecipeNodeId, RecipeNodeId)> = self
+            .stand_ins
+            .iter()
+            .map(|(&(node, _), &reader)| (node, reader))
+            .collect();
+        pairs.into_iter().collect()
     }
 
     /// **The standing of the run this index was built from**: the one
@@ -1750,6 +1807,42 @@ impl PickIndex {
             return Ok(SceneMesh::nothing(self.key.delta()));
         }
         SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
+    }
+
+    /// **Where the patch `id` is drawn**: the mean of its triangles'
+    /// corners, under the display map its part is drawn with
+    /// ([`Self::scene_marked`]) — the point a failure's callout stands
+    /// on ([`crate::marks::SiteMark::anchors`]). `None` for an id no
+    /// drawn part carries.
+    pub fn patch_centre(&self, id: u32, display: &DisplayView) -> Option<Point3<f64>> {
+        let part = self.parts.iter().find(|part| {
+            !display.hides(part.node(), part.body())
+                && self
+                    .patches
+                    .in_target(part.node(), part.body())
+                    .contains(&id)
+        })?;
+        let ids = self.patches.in_target(part.node(), part.body());
+        let index = ids.iter().position(|&at| at == id)?;
+        let mesh = part.mesh();
+        let corners: Vec<Point3<f64>> = mesh
+            .patches
+            .get(index)?
+            .triangles
+            .iter()
+            .flatten()
+            .filter_map(|&i| mesh.positions.get(i as usize).copied())
+            .collect();
+        let n = corners.len() as f64;
+        let sum = corners.iter().fold([0.0; 3], |acc, p| {
+            [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
+        });
+        let centre = Point3::new(sum[0] / n, sum[1] / n, sum[2] / n);
+        let map = crate::scene::composed(
+            display.space_frame(part.node()).map(|frame| frame.affine()),
+            crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
+        );
+        (!corners.is_empty()).then(|| map.map_or(centre, |map| map.transform_point(centre)))
     }
 
     /// The nearest face a ray meets, as a stable name.
@@ -2136,6 +2229,43 @@ impl PickIndex {
         )
     }
 
+    /// **Where on a profile's outline a cursor is**: the profile
+    /// [`PickIndex::hovered_for`] answers for the same cursor, with the
+    /// loop and the polyline segment of its drawing the cursor was
+    /// nearest — the same measurement, occlusion and radius, so the
+    /// segment is the one the pick chose. `None` where the cursor
+    /// means anything other than a profile.
+    ///
+    /// # Errors
+    ///
+    /// As [`PickIndex::hovered_for`].
+    pub fn profile_pick_for(
+        &self,
+        eval: &Evaluation<f64>,
+        camera: &Camera,
+        viewport: ViewportSize,
+        cursor: [f64; 2],
+        display: &DisplayView,
+        kinds: PickKinds,
+    ) -> Result<Option<ProfilePick>, PickError> {
+        if !kinds.admits(PickedKind::Profile) {
+            return Ok(None);
+        }
+        let front = self.seed(eval, camera, viewport, cursor, display)?;
+        let lines = Lines {
+            front: &front,
+            edges: kinds.admits(PickedKind::Edge),
+            outlines: true,
+            datums: kinds.admits(PickedKind::Datum),
+        };
+        Ok(
+            match self.near(eval, camera, viewport, cursor, display, lines)? {
+                Some(Near::Profile(pick)) => Some(pick),
+                Some(Near::Edge(_) | Near::Datum(_)) | None => None,
+            },
+        )
+    }
+
     /// **The faces under a cursor**, whichever entity the priority rule
     /// would answer with — the ray path's own answer, un-narrowed:
     /// empty for a miss, one face ordinarily, and the whole
@@ -2301,7 +2431,7 @@ impl PickIndex {
                 }
                 return Ok(Some(Hovered::Edge(edge.selection())));
             }
-            Some(Near::Profile(node)) => return Ok(Some(Hovered::Profile(node))),
+            Some(Near::Profile(pick)) => return Ok(Some(Hovered::Profile(pick.node))),
             Some(Near::Datum(node)) => return Ok(Some(Hovered::Datum(node))),
             None => {}
         }
@@ -2393,7 +2523,7 @@ impl PickIndex {
             else {
                 continue;
             };
-            let distance = (pixel[0] - cursor[0]).hypot(pixel[1] - cursor[1]);
+            let distance = libm::hypot(pixel[0] - cursor[0], pixel[1] - cursor[1]);
             if distance <= VERTEX_PICK_RADIUS_PX && nearest.is_none_or(|(best, _)| distance < best)
             {
                 nearest = Some((distance, end));
@@ -2466,7 +2596,8 @@ impl PickIndex {
         // measuring it would need clipping, and a line running through
         // the eye is not something a cursor is aiming at.
         let mut candidates: Vec<(Line, Candidate)> = Vec::new();
-        let outlines = self.drawn_outlines(display);
+        // A datum is measured at the size this camera draws it.
+        let outlines = self.drawn_outlines(display, crate::screen::view_of(camera, viewport).ok());
         if lines.outlines || lines.datums {
             for (rank, (node, datum, loops)) in outlines.iter().enumerate() {
                 let (node, datum) = (*node, *datum);
@@ -2584,7 +2715,11 @@ impl PickIndex {
             return Ok(Some(match line {
                 Line::Outline(rank) => match &outlines[rank] {
                     (node, true, _) => Near::Datum(*node),
-                    (node, false, _) => Near::Profile(*node),
+                    (node, false, _) => Near::Profile(ProfilePick {
+                        node: *node,
+                        loop_: candidate.boundary,
+                        segment: candidate.segment,
+                    }),
                 },
                 Line::Edge(rank) => {
                     let part = bodies[rank];
@@ -2619,7 +2754,8 @@ impl PickIndex {
     /// outline as `display` shows it ([`DisplayView::outline`]: none
     /// where it is hidden, under its space's frame where that is
     /// moved). What the pick measures a cursor against and what the
-    /// profile marks light.
+    /// profile marks light. A datum's is sized as `display` is seen
+    /// ([`DisplayView::screen`], [`crate::sketch::ShownDatum::sized`]).
     pub fn drawn_outline<'a>(
         &'a self,
         node: RecipeNodeId,
@@ -2640,7 +2776,7 @@ impl PickIndex {
         node: RecipeNodeId,
         display: &'a DisplayView,
     ) -> Vec<Cow<'a, [Vec<Point3<f64>>]>> {
-        self.drawn_outlines(display)
+        self.drawn_outlines(display, display.screen)
             .into_iter()
             .filter(|(drawn, _, _)| *drawn == node)
             .map(|(_, _, loops)| loops)
@@ -2650,8 +2786,13 @@ impl PickIndex {
     /// **Every profile outline the picture draws**, by node
     /// ([`PickIndex::drawn_outline`]): the committed ones in document
     /// order, the previewed node's in its committed one's place, or
-    /// last where the index holds no committed outline of it.
-    fn drawn_outlines<'a>(&'a self, display: &'a DisplayView) -> Vec<DrawnOutline<'a>> {
+    /// last where the index holds no committed outline of it. A datum's
+    /// is sized against `screen` ([`crate::sketch::ShownDatum::sized`]).
+    fn drawn_outlines<'a>(
+        &'a self,
+        display: &'a DisplayView,
+        screen: Option<crate::screen::View>,
+    ) -> Vec<DrawnOutline<'a>> {
         // Each committed outline is its own drawing: a profile or datum
         // shown through two copies is drawn, and picked, at both.
         // The edit preview is drawn by the preview lane, as it stands.
@@ -2659,6 +2800,10 @@ impl PickIndex {
             .outlines
             .iter()
             .filter_map(|outline| {
+                if let Some(datum) = &outline.datum {
+                    let sized = crate::sketch::shown_datum(datum, display)?.sized(screen);
+                    return Some((outline.node, true, Cow::Owned(sized)));
+                }
                 let loops = match &display.previewed_profile {
                     Some(previewed) if previewed.node == outline.node => {
                         Cow::Borrowed(previewed.outline.as_slice())
@@ -2670,7 +2815,7 @@ impl PickIndex {
                         &outline.loops,
                     )?,
                 };
-                Some((outline.node, outline.datum, loops))
+                Some((outline.node, false, loops))
             })
             .collect();
         if let Some(previewed) = &display.previewed_profile
@@ -2771,6 +2916,20 @@ impl PickIndex {
 /// arithmetic still means something", not a tuned constant, and the
 /// answer on either side of it is the same segment endpoint.
 const PARALLEL_REL: f64 = 1.0e-12;
+
+/// **A cursor on a profile's drawn outline** ([`PickIndex::profile_pick_for`]):
+/// the profile, the loop of its drawing, and the segment of that loop's
+/// polyline the cursor was nearest (its index in
+/// [`crate::sketch::PreviewLoop::points`], the segment starting there).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfilePick {
+    /// The profile node.
+    pub node: RecipeNodeId,
+    /// The loop, in the order its drawing lists them.
+    pub loop_: usize,
+    /// The polyline segment, by the point it starts at.
+    pub segment: usize,
+}
 
 /// A successful edge pick: the stable name, where it was drawn, and
 /// how near the cursor came. No arena key — the name IS the reference
@@ -3218,7 +3377,7 @@ impl pncad::document::Say for VertexNameFault {
         by: pncad::document::Speaker<'_>,
     ) -> core::fmt::Result {
         match self {
-            Self::Lookup(error) => write!(f, "{error}"),
+            Self::Lookup(error) => pncad::document::say!(f, Said(error, by)),
             Self::Unnamed(error) => pncad::document::say!(f, Said(error, by)),
         }
     }
@@ -3227,7 +3386,7 @@ impl pncad::document::Say for VertexNameFault {
 /// Its sentence, each node said by tag.
 impl core::fmt::Display for VertexNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, pncad::document::Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3270,10 +3429,12 @@ impl Say for PatchNameFault {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PatchNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3339,10 +3500,12 @@ impl Say for EdgeNameFault {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for EdgeNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3404,10 +3567,12 @@ impl Say for EdgeNamesRefused {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for EdgeNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3454,10 +3619,12 @@ impl Say for VertexNamesRefused {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for VertexNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3494,10 +3661,12 @@ impl Say for PickError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PickError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3547,8 +3716,8 @@ mod tests {
             assert_eq!(
                 copy.to_string(),
                 format!(
-                    "node 000000000007 is not drawn: {}",
-                    Said(&error, Speaker::TAG.about(node)).sentence()
+                    "a node not in this document is not drawn: {}",
+                    crate::tree::said(&Said(&error, Speaker::TAG.about(node)).sentence())
                 ),
                 "the copy's sentence for {error:?}"
             );
@@ -3595,14 +3764,16 @@ mod tests {
             badge.label(),
             format!(
                 "picture: {}",
-                Said(
-                    &UndrawnBody {
-                        node: copy,
-                        error: refusal
-                    },
-                    Speaker::of(&doc).within(&eval)
+                crate::tree::said(
+                    &Said(
+                        &UndrawnBody {
+                            node: copy,
+                            error: refusal
+                        },
+                        Speaker::of(&doc).within(&eval)
+                    )
+                    .sentence()
                 )
-                .sentence()
             ),
             "the copy, by name, in the build's own words"
         );
@@ -3635,7 +3806,10 @@ mod tests {
         );
         assert_eq!(
             PatchNameFault::Unnamed { id: 9, error }.to_string(),
-            format!("id 9, a drawn patch: {error}")
+            format!(
+                "id 9, a drawn patch: {}",
+                crate::tree::said(&Said(&error, Speaker::TAG).sentence())
+            )
         );
     }
 

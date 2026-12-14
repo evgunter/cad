@@ -2,11 +2,12 @@
 id: the-foots-gap-climbs-the-ladder-where-its-clearance-already-decides-the-point-off
 kind: unit
 title: A foot's gap climbs the symbolic ladder to no answer where the clearance read after it decides the point off the carrier: a third of the tour's leaf time with the box arm off, once the wall's roots are bounded
-status: spec
+status: closed
 opened: 2026-11-29
 priority: P1
 cost: M
 branch: boxfinish/gap-after-clear
+closed: 2026-12-05
 ---
 
 
@@ -95,3 +96,44 @@ what moved, and no verdict may turn.
 **Letter and tier:** M; a single FULL review (a core reader every
 on-carrier decision goes through; the change is small and its claim,
 "no verdict turns", takes a differential to believe).
+
+## Closed (2026-12-05): not built; the premise does not occur on a drive
+
+The unit was re-scoped to three measurements when its lane found that
+its "Done when" could not be met as written, and the measurements
+close it (lane report, branch `boxfinish/gap-after-clear` at
+`037706c14c`; `work/boxfinish/log.md`, 2026-12-05).
+
+- **The combination the title names has no instance on a drive.** A
+  census of every `Foot::on_carrier` call over the fast set of five
+  crates (1.85 M calls) and `editor-core`'s whole suite (26 M): "gap
+  undecided, clearance Positive, Off" occurs 450 times, at `f64` and
+  `Interval` only, never under a symbolic session and never in a leaf
+  replay; on the tour's first drive, 0 of 312 calls. A gap the tier
+  proves zero from an undecided value occurs nowhere measured.
+- **The climbs that answer nothing are real and are the tier's.** On
+  the drive, 192 gap climbs end undecided with the clearance undecided
+  too. Four traced: the margin's graph holds `Hull` nodes (the foot's
+  angle window and the period's tie), the point reading declines a
+  whole reading on a hull, so nothing is refuted and the ladder climbs
+  a form (`sqrt(a + b + c)`) no rung can answer. At every sampled
+  member the value is definite, 1.7e-4 clear of zero; over the box it
+  is `[0, 9.8e-3]`.
+- **The cost this row was filed for is gone from main for another
+  reason.** On the tour's first drive, quiet, box arm off: main
+  `ffb39e17b4` spends 0.85 to 0.98 s on the gap's ladder (208 climbs of
+  1,548 asks) of 274 to 285 s of leaf time; the wall-roots base spent
+  7.1 to 7.2 s (192 climbs of 312). The row's own figure (3,208 climbs,
+  a third of leaf time) was main at `4b57f4dc01`; which of the 246
+  commits since moved it was not found.
+
+Where the residue is held:
+- the hull that declines the point reading:
+  `work/sym/a-margin-over-a-hull-declines-the-point-reading-and-climbs-to-nothing-where-every-member-reads-it-definite.md`;
+- the ray's foot reading millimetres wide over a box of hundredths:
+  `work/inside/a-rays-foot-on-a-curved-edge-reads-millimetres-wide-over-a-box-of-hundredths.md`;
+- the overruled escalation left on the log at `f64` and `Interval`:
+  `work/boxfinish/a-foots-overruled-gap-escalation-stays-on-the-log-where-its-clearance-reads-the-point-off.md`.
+
+No source changed and no review ran; no experiment row (dispatched
+under the concluded model comparison).

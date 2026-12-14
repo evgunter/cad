@@ -73,7 +73,7 @@ impl<T: Real> Star<T> {
     /// vertex the sector's own geometry is known, where [`germ_line`]
     /// levers its line.
     pub(crate) fn span(&self, k: usize) -> Lever<T> {
-        span(self.bounds[k].reach, self.start(k).reach)
+        span(self.bounds[k].support(), self.start(k).support())
     }
 }
 

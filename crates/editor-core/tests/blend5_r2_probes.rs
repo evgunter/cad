@@ -7,7 +7,7 @@
 //!   suite's prose numbers (4 and 84 band trimlines, nineteen rows with
 //!   none), measured mechanically — and, as a corollary, that the
 //!   LADDER rim phase already drove `BandTrim` emission through
-//!   `names::emit_fillet` from registered documents before this unit.
+//!   `names::emit_blend` from registered documents before this unit.
 //! - `the_base_rim_hosts_its_plane_too` /
 //!   `a_bore_rim_hosts_its_plane_too`: the pinned host-is-planar
 //!   invariant on two MORE plane-and-curved rims of the same lantern
@@ -142,7 +142,7 @@ fn trims(ev: &Evaluation<f64>, id: RecipeNodeId) -> Vec<(RimSupport, Surface<f64
 /// Nothing in the tree computes those numbers; this row does.
 ///
 /// Corollary: both documents carve LADDER rims, so the rim-trim channel
-/// of `BlendNaming` reached `names::emit_fillet` from registered
+/// of `BlendNaming` reached `names::emit_blend` from registered
 /// documents before BLEND-5 — the new suite's annulus rows are the
 /// first ANNULUS-path coverage, not the first rim-phase coverage.
 #[test]
@@ -183,7 +183,7 @@ fn the_corpus_band_trim_census_is_the_recorded_one() {
             "{name}: {n} band-trim names, the digest suite's comment says {want}"
         );
     }
-    assert_eq!(got.len(), 34, "the registry the comment counts over");
+    assert_eq!(got.len(), 35, "the registry the comment counts over");
 }
 
 /// The pinned invariant on the lantern's BASE rim (profile vertex 1:

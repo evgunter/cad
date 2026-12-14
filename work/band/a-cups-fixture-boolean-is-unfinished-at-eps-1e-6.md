@@ -2,8 +2,11 @@
 id: a-cups-fixture-boolean-is-unfinished-at-eps-1e-6
 kind: issue
 title: The cups-mouth fixture's own boolean returns an unfinished body at eps 1e-6 (a face's area not certified positive), so band_strip_mouth_cups' trimline row is red on main
-status: open
+status: closed
 opened: 2026-11-12
+closed: 2026-12-11
+pr: 8989
+branch: band/cups-1e-6
 priority: P1
 cost: M
 ---
@@ -40,3 +43,25 @@ Bisected, first-parent, at ε 1e-6: green at `690c83eb6` (PR 6511) and `e996c004
 The row is under `test_utils::pinned_red::row` at ε 1e-6 on the fixture's message (`green/eps-1e-6`). Take the pin off with the fix.
 
 **Whose it is** (GREEN, 2026-11-14, PR 6934's fix pass). The first move is ONEDOOR's: the fixture built at ε 1e-6 until PR 6505, so ONEDOOR says which face the one surface record leaves unmeasurable and whether that is intended (`work/onedoor/log.md` carries a line pointing here). The row stays on BAND's slate because the fixture and the row it blocks are BAND's, and BAND acts only if ONEDOOR's answer is that the hair is the fixture's to scale.
+
+## Closed
+
+2026-12-11, PR 8989. The hair was the fixture's.
+
+**Measured.** A probe at the boolean's finish gate, on the last red merge `4096468a92`, at ε 1e-6:
+
+- **The face.** The refusal is `VolumeUncomputable` on face `13v11`. That is the boss's half-cylinder wall: radius `0.006`, `z` from `0.5` to `0.50001`, true area `π·a·h = 1.885e-7 m²`. It belongs to the cup a hair across the trimline, `1e-5` deep.
+- **The certificate.** `cylinder_chart`'s `require_extent` (`props_face_extent`, `PropsCheck::Extent`) reads the wall's axial extent. Its enclosure was `[9.9999999995104e-6, 1.0000000000842668e-5]` against the escalate edge `9.999999999999999e-6`, so Indeterminate.
+- **The depth.** The fixture's `1e-5` is exactly `10ε` at 1e-6.
+
+**Why it moved.** PR 6505 anchored the carrier at the face's mean vertex (`extent::surface_anchored_at`). In the interval lane that anchor is an enclosure, and its width widened the wall's extent across the edge.
+
+**Why it is green now.** On main `76c8fa4d8b` the row already passed under its pin. A first-parent bisect names PR 7659 (`ca6b6414cf`, `onehome/anchor-at-a-point`), which reads the anchor at a point of its enclosure. The enclosure is now `[1.0000000000065512e-5, 1.0000000000176534e-5]`, a few ulps clear of the edge.
+
+**The fix.** The fixture sat on the edge either way, so the three trimline cups now take one depth, `SHALLOW = 3e-5`:
+
+- `30ε` at 1e-6;
+- above the fillet arc's `5·10⁻⁸` stand-off;
+- under the chamfer chord's `1e-4`.
+
+The row stands down above ε `1.5e-6`, and its pin is off. It was not ONEDOOR's planar volume term (`work/onedoor/a-planar-faces-volume-term-reads-its-unweighted-mean-vertex-so-in-band-vertices-lever-over-the-face.md`).

@@ -1,7 +1,8 @@
 //! Test vocabulary over this crate's types, for the suites downstream.
 
 use crate::{
-    Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, RigidMotion, Tol, Told,
+    Affine3, Band, Decide, ErrorTextReading, Indeterminate, MarginDiag, Real, RigidMotion, Tol,
+    Told,
 };
 
 /// The upper end of a reporting margin: the point margin, or the
@@ -140,6 +141,27 @@ pub fn offered_tolerance(text: &str) -> Option<f64> {
         .strip_suffix(" m")?
         .parse()
         .ok()
+}
+
+/// **A test's number, at the scalar the test states it at**: the door
+/// a fixture's coordinate, radius or parameter enters by (the crate
+/// README, DL5.2, the table's last row). The number at `f64`, its point
+/// at an enclosure scalar, a literal at [`Sym`](crate::Sym), a zero
+/// tangent at a dual: true because a test is the author of its fixture
+/// and has no document unknown to move it.
+///
+/// It takes an `f64` and checks nothing, so only test builds compile
+/// it: this module stands behind `cfg(any(test, feature =
+/// "test-support"))`, no non-dev dependency edge enables that feature
+/// (`scripts/gates/test-features-dev-only.sh`), and the constant gate
+/// holds the `cfg` (`scripts/gates/from-f64-allowlist.sh`). It enters
+/// numbers: a claim built on them (a frame, a unit direction, a rigid
+/// motion) is built at `T` through that claim's own door ([`rigid`]).
+#[must_use]
+pub fn fixture<T: Real>(x: f64) -> T {
+    // from_f64: door — the test door's one step: a test's number, in a module only test builds
+    //   compile
+    T::from_f64(x)
 }
 
 /// **A matrix a suite holds, admitted as the rigid motion it is** at
@@ -622,6 +644,34 @@ pub fn polar_distance(m: &RigidMotion<f64>) -> (f64, f64) {
     (column(2), column(0))
 }
 
+/// **The exact sign of `x² + y² − 1`**, from an error-free expansion:
+/// whether a stated `f64` pair is a unit as numbers, and which side of
+/// one it lies on where it is not.
+#[must_use]
+pub fn unit_gram_sign(x: f64, y: f64) -> f64 {
+    let mut e = crate::exact::Expansion::product(x, x);
+    e.add_expansion(&crate::exact::Expansion::product(y, y));
+    e.add(-1.0);
+    e.compressed().estimate()
+}
+
+/// **Whether the box `[x] × [y]` holds a point at distance one** from
+/// the origin: its nearest point lies within one and its farthest does
+/// not, each read exactly ([`unit_gram_sign`]).
+#[must_use]
+pub fn box_holds_a_unit(x: crate::Interval, y: crate::Interval) -> bool {
+    use crate::Bounds;
+    let near = |i: crate::Interval| {
+        if i.lo() <= 0.0 && 0.0 <= i.hi() {
+            0.0
+        } else {
+            i.lo().abs().min(i.hi().abs())
+        }
+    };
+    let far = |i: crate::Interval| i.lo().abs().max(i.hi().abs());
+    unit_gram_sign(near(x), near(y)) <= 0.0 && unit_gram_sign(far(x), far(y)) >= 0.0
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod offer_tests {
@@ -673,3 +723,56 @@ mod offer_tests {
         );
     }
 }
+
+/// **An enclosure a test states** ([`crate::solved::Encloses`]): the
+/// parameters `over` and the carrier's length `length` over them, as a
+/// search would have proved them. The test door for an enclosure, as
+/// [`fixture`] is for a number: a test is the author of the root it
+/// encloses, and it stands behind the `test-support` feature, which no
+/// non-dev dependency edge enables.
+#[must_use]
+pub const fn enclosure(over: (f64, f64), length: f64) -> Stated {
+    Stated { over, length }
+}
+
+/// What [`enclosure`] states.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stated {
+    over: (f64, f64),
+    length: f64,
+}
+
+impl crate::solved::Encloses for Stated {
+    fn over(&self) -> (f64, f64) {
+        self.over
+    }
+
+    fn length(&self) -> f64 {
+        self.length
+    }
+}
+
+/// **A test's certificate for [`crate::solved::admit_net`]**: a bound a
+/// row states, standing for what a certificate would have measured. Only
+/// test builds compile it, so a production caller of the entry still has
+/// to return a certificate's own result.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TestCertificate {
+    bound: f64,
+}
+
+impl TestCertificate {
+    /// A certificate that bounded `bound`, as the row states it.
+    #[must_use]
+    pub const fn bounding(bound: f64) -> Self {
+        Self { bound }
+    }
+
+    /// The bound the row stated.
+    #[must_use]
+    pub const fn bound(self) -> f64 {
+        self.bound
+    }
+}
+
+impl crate::solved::net_certificate_roster::Listed for TestCertificate {}

@@ -494,20 +494,23 @@ impl InputMap {
 /// It is worth being exact about what this does and does not reserve,
 /// because the name "preset" invites the wrong reading. [`InputMap`]
 /// binds POINTERS: two rate scalars and a table of pointer gestures
-/// ([`Binding`]). **There is no
-/// keyboard-binding vocabulary in this crate at all** — so a modal or
+/// ([`Binding`]). **There is no keyboard-binding vocabulary in this
+/// crate** — no table of keys a preset could rearrange — so a modal or
 /// vim-shaped preset is not a row that can be added here. It needs
 /// that vocabulary built first: which key means which
 /// `CameraOp`/`SessionOp`, how modal state is held, how a chord is
 /// represented.
 ///
-/// **One key is read, and reading is not binding.**
-/// [`crate::widgets::drag_gesture_ops`] asks whether Escape was
-/// pressed on the frame a drag ended, because `egui` ends a drag on
-/// Escape and on nothing else and the chrome would otherwise report
-/// that abandonment as a release. The key is the toolkit's already;
-/// what the branch decides is which of two things the toolkit did, not
-/// which operation a key denotes.
+/// **One key is bound all the same, hard-coded and outside any
+/// preset: Escape**, every read of it in [`crate::widgets::escape`].
+/// Most of its readers follow the toolkit:
+/// [`crate::widgets::drag_gesture_ops`] asks whether Escape ended a
+/// drag (`egui` ends a drag on Escape and on nothing else, and the
+/// chrome would otherwise report that as a release), and a field
+/// holding refused text puts back the held value. One is a binding in
+/// its own right: an Escape nothing else took closes the floating
+/// windows (`app::Floating`). None of it is something a preset can
+/// change.
 ///
 /// What this reserves is the door and the naming: a preferences file
 /// may say which preset it wants, an unknown name is refused rather
@@ -574,7 +577,7 @@ impl InputMap {
                     return None;
                 }
                 Some(CameraOp::Dolly {
-                    factor: (-units * self.zoom_rate_per_notch).exp(),
+                    factor: libm::exp(-units * self.zoom_rate_per_notch),
                 })
             }
             ViewportEvent::Pinch { factor } => {
@@ -649,7 +652,8 @@ impl InputMap {
         if !(viewport.height_px.is_finite() && viewport.height_px > 0.0) {
             return None;
         }
-        let visible_height = 2.0 * camera.distance() * (camera.fov_y() * 0.5).tan();
+        let visible_height =
+            2.0 * camera.distance() * pncad::geom_core::Real::tan(camera.fov_y() * 0.5);
         let scale = visible_height / viewport.height_px;
         scale.is_finite().then_some(scale)
     }

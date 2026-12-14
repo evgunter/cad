@@ -8,7 +8,7 @@
 //! vertex a survivor still reaches).
 //!
 //! **What is first here is the RULED band, not the roles.** All five
-//! roles already reach `names::emit_fillet` from the registry — the
+//! roles already reach `names::emit_blend` from the registry — the
 //! corpus's `die_fillet` mints feet and end arcs at every corner of its
 //! cube, and `blend5_rim_support` drives a closed rim. What no document
 //! drove is the carve of `sweep::blend::open::ruled`: the band on

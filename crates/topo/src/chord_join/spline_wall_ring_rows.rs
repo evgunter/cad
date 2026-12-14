@@ -300,7 +300,7 @@ fn island(
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
     ChordJoiner::new(band())
-        .rehome_rings(&mut body, face, made.face, remainder)
+        .rehome_rings(&mut body, face, made.face, remainder, tol())
         .unwrap();
     let moved = rings
         .into_iter()

@@ -1286,6 +1286,33 @@ fn named_vertices_at<'t>(
 /// An operand face, by a point of it and its normal ([`operand_face_on`]).
 type Wall = ([f64; 3], [f64; 3]);
 
+/// Each side of the split `sp` passes tier 3′ on its own records: where
+/// the cut crosses two edges on one pair of point keys, its two crossings
+/// share one key, and the pocket's two coincident corner edges the
+/// Boolean recorded edge–edge are carried onto each side's halves.
+fn assert_sides_pass_tier_3_prime(ev: &Evaluation<f64>, sp: RecipeNodeId, what: &str) {
+    for side in [SplitHalf::Above, SplitHalf::Below] {
+        let framed = ev
+            .value(sp)
+            .unwrap()
+            .payload
+            .output_body(side.output_body())
+            .unwrap();
+        let body = framed.body();
+        let records = framed.holding().records();
+        assert_eq!(
+            topo::test_support::unrecorded_shared_segments(body, records.edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{what}, {side:?}: lines on one segment no record holds"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(body, records, Tol::witness()),
+            Ok(()),
+            "{what}, {side:?}: tier 3′ on its records"
+        );
+    }
+}
+
 /// The split of [`moat_split`]'s block round the pin `pin`, with the moat
 /// `moat`, whose corners touch the pocket's wall at `touches`: below, the
 /// merged face is bounded by the moat's outer faces and the faces
@@ -1302,6 +1329,7 @@ fn assert_moat_split(
 ) {
     let (ev, cut, sp) = moat_split(pin.clone(), moat.clone());
     assert!(ev.value(sp).is_some(), "{:?}", ev.node_error(sp));
+    assert_sides_pass_tier_3_prime(&ev, sp, &format!("the moat {moat:?}"));
     let cut_body = ev.value(cut).unwrap().payload.output_body(0).unwrap();
     let cut_table = ev.table(ev.output_var(cut, 0).unwrap()).unwrap();
     let half = |side: SplitHalf| {
@@ -1430,6 +1458,7 @@ fn a_moat_reaching_the_block_walls_at_its_corners_quarters_both_sections() {
     let moat = vec![(2.0, 0.0), (4.0, 2.0), (2.0, 4.0), (0.0, 2.0)];
     let (ev, cut, sp) = moat_split(square(1.5, 2.5), moat);
     assert!(ev.value(sp).is_some(), "{:?}", ev.node_error(sp));
+    assert_sides_pass_tier_3_prime(&ev, sp, "the moat reaching the block walls at its corners");
     let face = |p, n| operand_face_on(&ev, cut, p, n);
     let h = std::f64::consts::FRAC_1_SQRT_2;
     let pin = |y| {
@@ -1530,10 +1559,10 @@ fn diamond(r: f64) -> Vec<(f64, f64)> {
 /// [`moat_split_in`] with the pocket the diamond whose corners touch
 /// the block's four walls, round the pin `[1.5, 2.5]²`, and the moat
 /// `moat` of area `area`: each half builds at its closed-form volume and
-/// passes tier 3′ with no contact records. At each pocket corner the rim
+/// passes tier 3′ on its own records. At each pocket corner the rim
 /// above the floor is two wedges meeting along a line, two coincident
-/// edges in the block's wall; the wall wraps round their foot on the
-/// plane, a full turn.
+/// edges in the block's wall, which the pocket's subtract records
+/// edge–edge; the wall wraps round their foot on the plane, a full turn.
 fn assert_diamond_pocket_split(moat: Vec<(f64, f64)>, union_area: f64, moat_area: f64) {
     let (ev, _, sp) = moat_split_in(diamond(2.0), square(1.5, 2.5), moat.clone());
     assert!(ev.value(sp).is_some(), "{moat:?}: {:?}", ev.node_error(sp));
@@ -1544,13 +1573,13 @@ fn assert_diamond_pocket_split(moat: Vec<(f64, f64)>, union_area: f64, moat_area
         (SplitHalf::Above, 2.0 * (16.0 - (union_area - 1.0))),
         (SplitHalf::Below, 16.0 - 0.5 * (moat_area - 1.0)),
     ] {
-        let body = ev
+        let framed = ev
             .value(sp)
             .unwrap()
             .payload
             .output_body(side.output_body())
-            .unwrap()
-            .body();
+            .unwrap();
+        let body = framed.body();
         let finished = topo::test_support::finished(
             "the split's half",
             topo::Body::clone(body),
@@ -1562,10 +1591,16 @@ fn assert_diamond_pocket_split(moat: Vec<(f64, f64)>, union_area: f64, moat_area
             (got - want).abs() < 1e-9,
             "{moat:?} {side:?}: volume {got}, want {want}"
         );
+        let records = framed.holding().records();
         assert_eq!(
-            topo::validate_pseudomanifold(body, &topo::ContactRecords::default(), Tol::witness()),
+            topo::test_support::unrecorded_shared_segments(body, records.edge_edge()),
+            Vec::<[topo::EdgeKey; 2]>::new(),
+            "{moat:?} {side:?}: lines on one segment no record holds"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(body, records, Tol::witness()),
             Ok(()),
-            "{moat:?} {side:?}: tier 3′"
+            "{moat:?} {side:?}: tier 3′ on its records"
         );
     }
 }

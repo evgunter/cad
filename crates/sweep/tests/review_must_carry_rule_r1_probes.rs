@@ -89,7 +89,14 @@ fn kappa_rel_varies_along_a_lane_admitted_carrier_and_the_second_station_decides
     let extent = geom_core::test_support::fixture_lever(2.0 * 0.25);
     let at = |i: u32| {
         let t = geom_brep::sample_param(0.0, TAU, i);
-        geom_brep::tangent_second_order(&a, &b, carrier.eval(t), carrier.deriv(t), extent, band())
+        geom_brep::tangent_second_order(
+            &a,
+            &b,
+            carrier.eval(t),
+            carrier.deriv(t),
+            geom_brep::ReachBounds::exact(extent),
+            band(),
+        )
     };
     let (s1, s2, s4) = (at(1), at(2), at(4));
     assert_eq!(
@@ -114,7 +121,15 @@ fn kappa_rel_varies_along_a_lane_admitted_carrier_and_the_second_station_decides
         s4.jet.kappa_rel
     );
 
-    let answer = must_carry_over_edge(&a, &b, &carrier, 0.0, TAU, extent, band());
+    let answer = must_carry_over_edge(
+        &a,
+        &b,
+        &carrier,
+        0.0,
+        TAU,
+        geom_brep::ReachBounds::exact(extent),
+        band(),
+    );
     assert_eq!(
         answer,
         MustCarryVerdict::UnderDetermined,
@@ -158,7 +173,7 @@ fn an_edge_decided_at_the_second_station_spends_two_samples() {
         &carrier,
         pr(0.0),
         pr(TAU),
-        geom_core::test_support::fixture_lever(pr(0.5)),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(pr(0.5))),
         band(),
     );
     let spent = k_stats::take_samples()

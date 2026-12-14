@@ -106,7 +106,7 @@ fn seat(
             by: len(standoff),
         }))
     };
-    fixture::mate(fixture::plane(fixture::head(on)), fixture::flip(target))
+    fixture::opposed(fixture::plane(fixture::head(on)), target)
 }
 
 /// **`mate` added with a value on each freedom it leaves**: a slide of

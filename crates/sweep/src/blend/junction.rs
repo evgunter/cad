@@ -74,11 +74,10 @@ use super::open::end_face::feet_in_order;
 use super::surgery::{
     ContactCarrier, Described, ExpectedSource, SourceFaces, SplitFragments, certified_curve,
     disagrees, halves_of, host_side_half, loop_of_half, op, point_of, retire_fragment,
-    seam_split_param, split_fragment, stored_piece, unbuilt_chain, unbuilt_end, unbuilt_geometry,
-    unresolved,
+    seam_split_param, split_fragment, stored_piece, unbuilt_chain, unbuilt_geometry, unresolved,
 };
 use super::trihedron::{Misread, Trihedron, VALENCE, off_edge, shared_face};
-use super::{BlendError, BlendSite, UnbuiltEnd, carrier_frame_refused};
+use super::{BlendError, BlendSite, carrier_frame_refused};
 
 /// A junction's link is none of the bands with a section.
 pub(super) const JUNCTION_UNSECTIONED: &str =
@@ -344,7 +343,7 @@ pub(super) fn mixed_trims<T: Decide>(
     let tangential = l.arm.meets_supports_tangentially();
     let trim = |curve| MixedTrim { curve, tangential };
     if l.arm.is_coaxial() {
-        let ((ca, sa), (cb, sb)) = rim_trim_circles(l.edge, &l.blend, l.face_a == host)?;
+        let ((ca, sa), (cb, sb)) = rim_trim_circles(l.edge(), &l.blend, l.face_a == host)?;
         let rc = rim_carrier(body, l, host)?;
         let (hc, h0, h1) = scaled(&rc, ca, sa, rc.plus_on_host);
         let (mc, m0, m1) = scaled(&rc, cb, sb, !rc.plus_on_host);
@@ -357,7 +356,7 @@ pub(super) fn mixed_trims<T: Decide>(
     let line = |c: &Curve3<T>| match c {
         Curve3::Line(line) => Ok(trim(TrimCurve::Line(*line))),
         _ => Err(unbuilt_geometry(
-            EntityId::Edge(l.edge),
+            EntityId::Edge(l.edge()),
             "a plane–plane band's trimline on a plane is not a line",
         )),
     };
@@ -402,7 +401,7 @@ pub(super) fn read<T: Decide>(
     let of = |l: &Link<T>| {
         BallSection::of(&l.blend.record.band, p).ok_or_else(|| {
             unbuilt_geometry(
-                EntityId::Edge(l.edge),
+                EntityId::Edge(l.edge()),
                 "a junction's band has no rolling-ball section",
             )
         })
@@ -445,8 +444,8 @@ pub(super) fn band_chart<T: Decide>(
     let l = *run.first();
     let seamed = |origin: Point3<T>, axis, reference| {
         frame_about(origin, axis, reference, band).map_err(carrier_frame_refused(
-            BlendSite::Link { edge: l.edge },
-            EntityId::Edge(l.edge),
+            BlendSite::edge(l.edge()),
+            EntityId::Edge(l.edge()),
         ))
     };
     Ok(match (&l.blend.surface, at) {
@@ -522,7 +521,7 @@ fn run_middle<T: Decide>(
     origin: Point3<T>,
 ) -> Result<geom_core::Vec3<T>, BlendError> {
     let middle = |l: &Link<T>| -> Result<_, BlendError> {
-        let (c, (t0, t1)) = stored_piece(body, l.edge)?;
+        let (c, (t0, t1)) = stored_piece(body, l.edge())?;
         Ok((
             c.eval(geom::mid_param(t0, t1)) - origin,
             (c.eval(t1) - c.eval(t0)).norm(),
@@ -838,7 +837,7 @@ fn record<T: Real>(
         Section::Circle(circle) => ContactCarrier::Section(circle),
         Section::Generator => ContactCarrier::Generator,
     };
-    described.push((split.near, carrier, link));
+    described.push((split.near, carrier, crate::blend::chain::LinkAt::edge(link)));
     record_feet(rec, split, host_foot, vertex, band);
     rec.sections.push((split.near, split.source, vertex));
     rec.dead.vertices.push(vertex);
@@ -883,7 +882,7 @@ fn record<T: Real>(
 ///
 /// # Errors
 ///
-/// [`BlendError::UnbuiltEnd`] ([`UnbuiltEnd::FeetCross`] on the link);
+/// [`BlendError::UnbuiltEnd`] ([`super::UnbuiltEnd::FeetCross`] on the link);
 /// [`BlendError::Escalated`] in band.
 pub(super) fn feet_clear<T: Decide + Bounds>(
     body: &Body<T>,
@@ -917,9 +916,7 @@ pub(super) fn feet_clear<T: Decide + Bounds>(
             };
             let d = (at(chord.to)? - at(chord.from)?).normalize();
             let span = (chord.feet[1] - chord.feet[0]).dot(d);
-            if !feet_in_order(chord.edge, Margin::of(span), band)? {
-                return Err(unbuilt_end(UnbuiltEnd::FeetCross { edge: chord.edge }));
-            }
+            feet_in_order(chord.edge, Margin::of(span), band)?;
         }
     }
     Ok(())
@@ -970,8 +967,8 @@ pub(super) fn rim_trim_circles<T: Real>(
 
 /// A rim edge's stored circle carrier, read once.
 pub(super) struct RimCarrier<T: Real> {
-    /// The stored circle's frame, which the band's arcs carry.
-    pub(super) frame: geom::Frame<T>,
+    /// The stored circle, whose placement the band's arcs carry.
+    pub(super) circle: geom::Circle<T>,
     pub(super) t0: T,
     pub(super) t1: T,
     /// Whether the host-side half is the edge's `he_plus`.
@@ -979,19 +976,15 @@ pub(super) struct RimCarrier<T: Real> {
 }
 
 /// One rim edge's stored circle carrier, plus which side its `he_plus`
-/// lies on. The band inherits this frame rather than reconstructing it,
+/// lies on. The band inherits this circle rather than reconstructing it,
 /// which is what keeps every arc's seam structure and parameter window
 /// the rim's own.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(super) fn rim_carrier<T: Decide>(
     body: &Body<T>,
     link: &Link<T>,
     host: FaceKey,
 ) -> Result<RimCarrier<T>, BlendError> {
-    let e = link.edge;
+    let e = link.edge();
     let ed = body
         .get_edge(e)
         .ok_or_else(|| unresolved(EntityId::Edge(e), "a rim edge"))?;
@@ -1007,7 +1000,7 @@ pub(super) fn rim_carrier<T: Decide>(
     };
     let (t0, t1) = c.params();
     Ok(RimCarrier {
-        frame: circle_3.frame(),
+        circle: circle_3,
         t0,
         t1,
         plus_on_host: ed.he_plus == host_half,
@@ -1015,7 +1008,8 @@ pub(super) fn rim_carrier<T: Decide>(
 }
 
 /// The scaled trim carrier for the arc REPLACING a rim edge on one
-/// side: same frame, same parameter window, oriented so `he_plus` runs
+/// side: the rim's circle centred at `center` at `radius`, its axis and
+/// seam kept, over the same parameter window, oriented so `he_plus` runs
 /// with that side's loop — reversed by [`Curve3::reversed`] over the
 /// negated window, never by an endpoint `atan2` (π-arc safe).
 pub(super) fn scaled<T: Real>(
@@ -1024,7 +1018,7 @@ pub(super) fn scaled<T: Real>(
     radius: Size<T>,
     forward: bool,
 ) -> (Curve3<T>, T, T) {
-    let circle = Curve3::Circle(geom::Circle::new(rc.frame.with_origin(center), radius));
+    let circle = Curve3::Circle(rc.circle.centred_at(center).concentric(radius));
     if forward {
         (circle, rc.t0, rc.t1)
     } else {
@@ -1175,8 +1169,9 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let request = BlendRequest {
             body: &body,
-            edges,
-            size: 0.1,
+            records: &topo::ContactRecords::default(),
+            meets: crate::blend::Meet::edges(edges),
+            size: geom_core::Size::fixture(0.1),
         };
         let verdict = run_battery(&request, band).expect("the run's verdict");
         let [chain] = &verdict.chains[..] else {
@@ -1195,7 +1190,7 @@ mod tests {
             .map(|(v, section)| {
                 let o = *opens
                     .iter()
-                    .find(|o| o.link().start == *v || o.link().end == *v)
+                    .find(|o| o.link().start() == *v || o.link().end() == *v)
                     .unwrap();
                 let c = cut_off_plan(
                     &body,
@@ -1256,13 +1251,33 @@ mod tests {
             feet_clear(&body, &[top(0.0)], straight, band).is_ok(),
             "the planned feet are in order"
         );
-        let got = feet_clear(&body, &[top(1.75)], straight, band);
+        let crossed = top(1.75);
+        let got = feet_clear(&body, std::slice::from_ref(&crossed), straight, band);
+        let Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, margin })) = got else {
+            panic!("a junction's foot past the cut-off's refuses, got {got:?}")
+        };
+        // The margin is the feet's distance along the line, in metres,
+        // negative as they cross: here a few centimetres, so a reading
+        // scaled off the distance shows.
+        let chord = crossed
+            .chords()
+            .iter()
+            .find(|c| c.edge == edge)
+            .expect("the refused link's chord");
+        let apart = (chord.feet[1] - chord.feet[0]).norm();
         assert!(
-            matches!(
-                &got,
-                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { .. }))
-            ),
-            "a junction's foot past the cut-off's refuses, got {got:?}"
+            apart > 1e-2,
+            "the feet cross by centimetres, got {apart:e} m"
+        );
+        assert_eq!(margin.sign, geom_core::Sign::Negative, "crossed feet");
+        let reading = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a point reading at f64");
+        assert!(
+            (reading + apart).abs() < 1e-12,
+            "the margin is the crossed feet's distance {apart:e} m, got {reading:e} m"
         );
     }
 
@@ -1319,7 +1334,13 @@ mod tests {
         };
         let band = Band::linear(tol).unwrap();
         let link = |e| -> Link<f64, crate::blend::arms::ArmRecord<f64>> {
-            match resolve_link(&body, e, 0.1, band, BlendKind::Fillet) {
+            match resolve_link(
+                &body,
+                e,
+                geom_core::Size::fixture(0.1),
+                band,
+                BlendKind::Fillet,
+            ) {
                 Ok(Resolved::Link(l)) => l,
                 _ => panic!("an L-plate edge resolves as a link"),
             }
@@ -1330,12 +1351,12 @@ mod tests {
         let bottom_side = link(edge([2.0, 0.3, 0.0], [2.0, 1.0, 0.0]));
         let down = edge([1.7, 0.0, 0.5], [1.7, 0.0, 0.0]);
         let at = vertex([1.7, 0.0, 0.5]);
-        let named = top_line.edge;
+        let named = top_line.edge();
 
         let t = shape(&body, at, &top_line, &top_arc, named).expect("the junction reads");
         assert_eq!(
             t.edges,
-            [top_line.edge, top_arc.edge],
+            [top_line.edge(), top_arc.edge()],
             "arriving then leaving"
         );
         assert_eq!(t.third, down, "the mate edge is the one down");

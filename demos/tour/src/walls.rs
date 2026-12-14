@@ -137,30 +137,17 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         wall: 4,
         rows: &["a-nurbs-face-against-a-cone-or-sphere-has-no-section-arm"],
     },
-    // The handle's union builds; the joined pot does not mesh, on the
-    // section edge between the vessel's sphere and the handle's torus.
-    JoinStop {
-        scene: "teapot",
-        wall: 2,
-        rows: &[
-            "cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm",
-            "a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound",
-        ],
-    },
-    // At ε 1e-6 and 1e-9 the union builds and does not mesh, on the
-    // section edge's projected spline image on the vessel's sphere; at
+    // At ε 1e-6 and 1e-9 the union builds and its joined pot meshes; at
     // 1e-12 it stops in the join (`teapot::wall3_probe`).
     JoinStop {
         scene: "teapot",
         wall: 3,
-        rows: &[
-            "cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm",
-            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
-        ],
+        rows: &["a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung"],
     },
     // At the tour's scalar the union gets past its torus × spline
-    // sections and the pierce pass, and stops at a leaf rim arc asked
-    // against the leaf's other spline wall at 1e-9; at 1e-6, in the join.
+    // sections, the pierce pass and the slit, and stops at its result's
+    // volume, a rational chart the trimmed lane does not integrate, at
+    // 1e-9; at 1e-6, in the join.
     // The K sweep's scalar, which has no march lane, reads the section
     // one refusal short, and that is the probe's pin, not the scene's
     // stop.
@@ -168,9 +155,9 @@ pub const CURVED_JOIN_STOPS: &[JoinStop] = &[
         scene: "lily",
         wall: 8,
         rows: &[
-            "an-unread-rider-related-only-by-its-own-vertices-refuses",
-            "a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero",
-            "lily-wall-8-at-1e-12-spends-the-stem-sections-march-on-limb-2-against-the-thin-torus",
+            "a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane",
+            "the-chart-tube-never-narrows-a-window-below-its-pcurve-span",
+            "a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung",
         ],
     },
 ];

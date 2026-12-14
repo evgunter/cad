@@ -1,5 +1,5 @@
 //! LIB-U2 PR-1 differential suite: for a representative family of
-//! loops, the PATHS-algebra-lowered [`ProfileLoop`] is IDENTICAL to a
+//! loops, the PATHS-algebra-lowered loop ([`ConstructedLoop`]) is IDENTICAL to a
 //! **recorded fixture** — **bit-level on every coordinate the
 //! authoring determines exactly** (authored points, authored bulges,
 //! sharp chains, tangent-arc bulges through the same closed-form
@@ -68,7 +68,11 @@ fn recorded(name: &str, algebra: &ConstructedLoop<f64>) -> ConstructedLoop<f64> 
         println!("    (");
         println!("        {name:?},");
         println!("        &[");
-        for (v, s) in algebra.vertices().iter().zip(algebra.segments()) {
+        for (v, s) in algebra
+            .vertices()
+            .iter()
+            .zip(algebra.clone().into_loop().segments())
+        {
             let [cx, cy, r, sweep] = match *s {
                 profile::Segment::Line => [0.0; 4],
                 profile::Segment::Arc(arc) => [arc.centre.x, arc.centre.y, arc.radius, arc.sweep],
@@ -246,7 +250,7 @@ static FIXTURES: &[(&str, &[[f64; 6]], &[usize])] = &[
                 0.7499999999999999,
                 -0.75,
                 0.25,
-                1.5707963267948966,
+                1.5707963267948968,
             ],
             [0.9999999999999999, -0.75, 0.0, 0.0, 0.0, 0.0],
             [
@@ -255,7 +259,7 @@ static FIXTURES: &[(&str, &[[f64; 6]], &[usize])] = &[
                 0.75,
                 0.7499999999999999,
                 0.25,
-                1.5707963267948966,
+                1.5707963267948968,
             ],
             [0.75, 0.9999999999999999, 0.0, 0.0, 0.0, 0.0],
             [
@@ -273,7 +277,7 @@ static FIXTURES: &[(&str, &[[f64; 6]], &[usize])] = &[
                 -0.7499999999999999,
                 -0.75,
                 0.25,
-                1.5707963267948966,
+                1.5707963267948968,
             ],
         ],
         &[1, 2, 3, 4, 5, 6, 7, 0],
@@ -377,8 +381,8 @@ fn assert_loops_identical(algebra: &ConstructedLoop<f64>, hand: &ConstructedLoop
             h.y
         );
         assert_eq!(
-            segment_bits(algebra.segments()[i]),
-            segment_bits(hand.segments()[i]),
+            segment_bits(algebra.segments()[i].segment()),
+            segment_bits(hand.segments()[i].segment()),
             "segment {i}"
         );
     }
@@ -394,51 +398,22 @@ fn assert_loops_identical(algebra: &ConstructedLoop<f64>, hand: &ConstructedLoop
 /// Both loops validate Ok, and their canonical forms are identical
 /// (bit-identical inputs make this near-trivial; asserting it pins
 /// that the lowered form really is the v1 form the verifier expects).
-fn assert_validate_identically(algebra: &ProfileLoop<f64>, hand: &ProfileLoop<f64>) {
+fn assert_validate_identically(algebra: &ConstructedLoop<f64>, hand: &ConstructedLoop<f64>) {
+    let (algebra, hand) = (algebra.clone().into_loop(), hand.clone().into_loop());
     let va = Profile::new(SketchPlane::xy(), vec![algebra.clone()])
         .validate(Tol::witness())
         .expect("algebra-lowered loop validates");
     let vh = Profile::new(SketchPlane::xy(), vec![hand.clone()])
         .validate(Tol::witness())
         .expect("hand-built loop validates");
-    // The algebra's segments record the directions their verbs drew
-    // them along, and the hand table's are decided at validate from its
-    // points, so the two agree to rounding there. Everything else is
-    // compared bit for bit by construction: the hand table re-validated
-    // with the algebra's recorded directions, one canonical direction on
-    // both sides, must give the algebra's validated form whole.
-    let directed: ProfileLoop<f64> = RawLoop::new_directed(
-        hand.vertices()
-            .iter()
-            .zip(hand.segments())
-            .zip(algebra.directions())
-            .map(|((&v, &s), &d)| (v, s, d)),
-    );
-    let vd = Profile::new(SketchPlane::xy(), vec![directed])
-        .validate(Tol::witness())
-        .expect("the hand table with the algebra's directions validates");
+    // Both are tables, so neither carries directions: each is decided
+    // at validate from the same points, and the two validated forms are
+    // one, bit for bit.
     assert_eq!(
         format!("{va:?}"),
-        format!("{vd:?}"),
+        format!("{vh:?}"),
         "canonical validated forms"
     );
-    let units = |k: profile::SegmentKind<f64>| match k {
-        profile::SegmentKind::Line { director } => vec![director],
-        profile::SegmentKind::Arc {
-            radials: [start, end],
-            ..
-        } => vec![start, end],
-    };
-    for (la, lh) in va.loops().iter().zip(vh.loops()) {
-        for (k, (sa, sh)) in la.segments().iter().zip(lh.segments()).enumerate() {
-            for (a, h) in units(sa.kind).into_iter().zip(units(sh.kind)) {
-                assert!(
-                    (a - h).norm() < 1e-12,
-                    "segment {k}'s directions: {a:?} vs {h:?}"
-                );
-            }
-        }
-    }
 }
 
 /// D1 — sharp polygon: lines only, closed with `line_to(Start)`.
@@ -518,7 +493,7 @@ fn tangent_arc_leg_matches_loopbuilder() {
     // now it is asserted directly): vertex 1's arc is lowered from the
     // X of the documented closed form, bit for bit, so its sweep is
     // that X's 4·atan.
-    let profile::Segment::Arc(arc) = algebra.segments()[1] else {
+    let profile::Segment::Arc(arc) = algebra.clone().into_loop().segments()[1] else {
         panic!("vertex 1 leaves on an arc: {:?}", algebra.segments()[1]);
     };
     assert_eq!(
@@ -611,11 +586,13 @@ fn fillets_off_a_right_angle_match_the_closed_form() {
             .unwrap()
             .loop_;
         let k = lp
+            .clone()
+            .into_loop()
             .segments()
             .iter()
             .position(|s| matches!(s, profile::Segment::Arc(_)))
             .expect("the fillet stores an arc");
-        let profile::Segment::Arc(arc) = lp.segments()[k] else {
+        let profile::Segment::Arc(arc) = lp.clone().into_loop().segments()[k] else {
             unreachable!("position found an arc")
         };
         let v = lp.vertices();

@@ -298,3 +298,5 @@ ratified text, so the orchestrator adopted them rather than opening an
   - Run each gate on its own; a loop misreported one.
   - A test-only cfg leaves dead code in non-test builds (wheel, wasm).
   - A fix pass needs a re-review when it retires tests.
+
+- 2026-12-05 (GREEN orchestrator): two reds bisected to PR 7941. (1) Filed P1 `the-split-ball-control-is-refused-at-rest-and-measured-by-the-raw-door`: `sphere_face_flips`' split-ball control, which GREEN moved to its own row and pinned. (2) `germ_circle_torus::a_coaxial_seam_on_the_torus_is_placed_by_its_arc`'s intersection now builds through the edge-midpoint torus witness; GREEN re-blessed it to build at its inclusion–exclusion volume (`green/sweep-pins`).

@@ -12,7 +12,7 @@ use std::collections::HashSet;
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{pinned_square, rigid_places, turn_about};
-use topo::Body;
+use topo::{AtRestBody, Body};
 
 use super::{Along, CollapsedSide, CollapsedSides, PolygonOf, SidePoints};
 use crate::chart_table::ChartRow;
@@ -24,7 +24,7 @@ fn about_corner(angle: f64, off: f64) -> Affine3<f64> {
         * turn_about([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], angle)
 }
 
-fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> Body<f64> {
+fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let section = if sections == 4 {
         pinned_square()
@@ -47,7 +47,6 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> Body<f64> {
     )
     .unwrap_or_else(|e| panic!("the loft builds: {e}"))
     .body
-    .into_body()
 }
 
 /// **Every collapsed side the loft builds**, by name: a hinge (the wedge,
@@ -58,7 +57,7 @@ fn loft(sections: usize, ms: &[Affine3<f64>], v_degree: usize) -> Body<f64> {
 /// both ends of its chart's `u`. Every side is a `u` column: the loft
 /// builds no collapsed `v` row, and no import fixture holds a collapsed
 /// side, so a `v` side is covered by the unit rows alone.
-fn the_class() -> Vec<(&'static str, Body<f64>)> {
+fn the_class() -> Vec<(&'static str, AtRestBody<f64>)> {
     let hinge = |a| turn_about([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], a);
     let far = || turn_about([0.0, 1.0, 0.0], [1.0, 0.0, 0.0], -0.3);
     let lift = |z| Affine3::translation(Vec3::new(0.0, 0.0, z));
@@ -432,11 +431,7 @@ fn a_lune_walks_both_its_collapsed_sides() {
     })
     .unwrap();
     assert_eq!(singular.len(), 2, "one vertex per side");
-    let (_, hv) = row.steps(super::face_target(
-        surface,
-        crate::tessellate::Lane::Trimmed,
-        delta,
-    ));
+    let (_, hv) = row.steps(delta);
     let want = crate::sizing::ceil_count(1.0, hv).unwrap() + 1;
     for id in &singular {
         let copies: Vec<(f64, f64)> = polygon
@@ -475,11 +470,12 @@ fn a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point() {
     let band = band();
     let hinge = turn_about([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], 0.5);
     let on = loft(4, &[Affine3::identity(), hinge], 1);
-    let mut off = on.clone();
+    let mut off = on.clone().into_body();
     topo::test_support::restate_geometry(&mut off, |at, x| match at {
         topo::test_support::Stored::Point => x.next_up(),
         _ => x,
     });
+    let off = topo::test_support::finished("the restated wedge", off, Tol::witness());
     let fk = collapsed(&off)[0];
     let surface = off.face_surface(fk).unwrap();
     let sides = CollapsedSides::of(surface);
@@ -519,7 +515,7 @@ fn a_vertex_in_a_sides_band_is_on_it_and_meshes_as_the_vertex_on_its_point() {
             > 2,
         "its side is walked"
     );
-    let counts = |body: &Body<f64>, delta: f64| -> Vec<usize> {
+    let counts = |body: &AtRestBody<f64>, delta: f64| -> Vec<usize> {
         let mesh = crate::tessellate(body, delta, Tol::witness())
             .unwrap_or_else(|e| panic!("δ = {delta}: meshes, got {e:?}"));
         mesh.patches.iter().map(|p| p.triangles.len()).collect()
@@ -554,18 +550,27 @@ fn fnv(h: &mut u64, x: u64) {
 /// `work/tesslane/pole-identification-lets-eps-choose-between-two-meshes-of-a-cone-face.md`'s.
 #[test]
 fn the_class_meshes_to_one_digest_at_every_eps() {
+    // Re-taken where the join splits these lofts' sides (`mesh::join`),
+    // the same at ε 10⁻⁹, 10⁻⁶ and 10⁻¹²; ten of the eleven moved from
+    // the bytes main pinned before it.
     let pinned: [u64; 11] = [
-        0x64da_6acc_06e7_1657,
-        0xae0a_c8ac_6b69_faa2,
-        0x6cd1_df2c_f0c6_0eb9,
-        0x06bc_c7d0_141f_a080,
-        0xd42d_7b0e_e0bd_87e2,
-        0xcfb1_f8f9_0dfb_b012,
-        0x7cae_777e_ef9e_68ce,
-        0x8367_7240_b74f_176b,
-        0xb069_2be6_2b6a_9a55,
+        0x4a35_f95f_f08f_36d8,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x8c29_c3ac_f78d_03d8,
+        0x8dae_5c35_b89e_6abb,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x79b5_1250_0c91_ede6,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x01c7_caeb_70a1_ab9a,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x5a19_4c21_9b16_36bd,
+        0x2c6f_7c0d_2fd5_66bf,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0xae22_6cab_820a_b8a4,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x6d9e_3276_a89f_4ba8,
         0x758d_081e_2182_e9dd,
-        0x7ea9_5432_c8e3_2bb5,
+        0x1867_9531_1a91_e0a1,
     ];
     let got: Vec<u64> = the_class()
         .iter()

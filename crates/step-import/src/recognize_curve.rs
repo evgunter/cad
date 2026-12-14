@@ -862,6 +862,10 @@ const TURN_MARGIN: f64 = core::f64::consts::FRAC_PI_6;
 // silently accept it. Same convention, same reason, as
 // `geom_core::spline::compose`'s weight checks.
 #[allow(clippy::neg_cmp_op_on_partial_ord)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
+)]
 fn turning(
     curve: &NurbsCurve3<f64>,
     center: Point3<f64>,
@@ -905,7 +909,7 @@ fn turning(
         // cone is the same test with `δ` of clearance, and it is still
         // a convex set containing no direction and its opposite, so
         // every step below reads the same.
-        let clearance = (TURN_MARGIN / 2.0).sin();
+        let clearance = libm::sin(TURN_MARGIN / 2.0);
         let (mut sx, mut sy) = (0.0f64, 0.0f64);
         for p in &control[j - degree..=j] {
             let (x, y) = plane(*p);
@@ -916,7 +920,7 @@ fn turning(
         let (dx, dy) = (d.x, d.y);
         for p in &control[j - degree..=j] {
             let (x, y) = plane(*p);
-            let radial = x.hypot(y);
+            let radial = libm::hypot(x, y);
             // A control point AT the centre has no azimuth and would
             // put the centre in the hull; `!(… > 0.0)` also refuses a
             // NaN, here and below.

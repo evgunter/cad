@@ -268,7 +268,7 @@ fn a_direction_row_on_a_datum_is_refused_typed() {
     );
 }
 
-/// The realistic New-plane flow: the block selected in the tree puts
+/// The realistic New-plane flow: the block selected in the graph puts
 /// the datum in the block's own space; the face the person then picks
 /// in the viewport is on the world copy. What does the editor do?
 #[test]
@@ -353,7 +353,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
         "the create is one step"
     );
     let mut tools = viewer::tools::Tools::new();
-    tools.awaiting_datum(VarKind::Axis);
+    tools.awaiting_datum(VarKind::Axis, None);
     tools.datum_made(&op, Some(datum), session.committed_doc());
     let tool = tools.placement_mut().expect("the editor opened").clone();
     assert_eq!(tool.door().map(|d| d.placement), Some(datum));

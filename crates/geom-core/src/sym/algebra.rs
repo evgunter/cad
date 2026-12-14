@@ -36,7 +36,7 @@
 //! can only add a discharge; the un-reduced form is kept wherever the
 //! cap or the budget stops a reduction.
 
-use super::form::{Form, Mono, Poly, exp_of, within};
+use super::form::{Cx, Form, Mono, Poly, exp_of, within};
 use super::rational::Rat;
 use super::{AtomInfo, IndetMap, SymBudget, SymOp, SymRules, indet_atom};
 
@@ -87,7 +87,7 @@ fn find_square(
     f: &Form,
     rules: SymRules,
     atoms: &IndetMap<AtomInfo>,
-    budget: SymBudget,
+    cx: Cx,
     absent: &mut Vec<u128>,
     twins: &mut Vec<(u128, AtomInfo)>,
 ) -> Option<Square> {
@@ -131,7 +131,7 @@ fn find_square(
                 // only fail to find a cancellation must. The
                 // `Sqrt` arm cannot refuse, so there is nothing
                 // to make consistent there.
-                let Some(x) = arg.mul(arg, budget) else {
+                let Some(x) = arg.mul(arg, cx) else {
                     continue;
                 };
                 return Some(Square { id, x });
@@ -183,16 +183,16 @@ macro_rules! site {
 /// at every term and the running form grew as a product — which is
 /// what a 138-second nominal replay was made of. The powers of `N` and
 /// `D` are built once, up to `h`.
-fn poly_subst_square(poly: &Poly, id: u128, repl: &Form, budget: SymBudget) -> Option<Form> {
+fn poly_subst_square(poly: &Poly, id: u128, repl: &Form, cx: Cx) -> Option<Form> {
     if repl.poisoned {
         return Some(Form::poison());
     }
     let half = |m: &Mono| exp_of(m, id) / 2;
     let h = poly.monos().map(half).max().unwrap_or(0);
     site!("the powers of N");
-    let nums = powers(&repl.num, h, budget)?;
+    let nums = powers(&repl.num, h, cx.budget)?;
     site!("the powers of D");
-    let dens = powers(&repl.den, h, budget)?;
+    let dens = powers(&repl.den, h, cx.budget)?;
     let mut acc = Poly::zero();
     for (mono, coeff) in poly.terms() {
         let e = exp_of(mono, id);
@@ -206,9 +206,9 @@ fn poly_subst_square(poly: &Poly, id: u128, repl: &Form, budget: SymBudget) -> O
         site!("N^k · D^(h-k)");
         let factor = nums
             .get(k as usize)?
-            .mul(dens.get((h - k) as usize)?, budget)?;
+            .mul(dens.get((h - k) as usize)?, cx.budget)?;
         site!("term · factor");
-        let product = term.mul(&factor, budget)?;
+        let product = term.mul(&factor, cx.budget)?;
         site!("the running sum");
         acc = acc.add(&product)?;
         // The budget holds the SUM too, not only each product: every
@@ -217,20 +217,20 @@ fn poly_subst_square(poly: &Poly, id: u128, repl: &Form, budget: SymBudget) -> O
         // budget on a guided profile at `Sym` (62832 terms at 4096) and
         // the next of `REDUCE_STEPS` substitutions started from there.
         // Past the budget the reduction freezes, as `reduce` says.
-        if acc.terms().len() > budget.max_terms {
+        if acc.terms().len() > cx.budget.max_terms {
             return None;
         }
     }
-    Some(Form::quotient(acc, dens.into_iter().nth(h as usize)?))
+    Form::quotient(acc, dens.into_iter().nth(h as usize)?, cx)
 }
 
 /// Applies one square reduction: substitute in numerator and
 /// denominator, re-form the quotient.
-fn apply(f: &Form, sq: &Square, budget: SymBudget) -> Option<Form> {
-    let num = poly_subst_square(&f.num, sq.id, &sq.x, budget)?;
-    let den = poly_subst_square(&f.den, sq.id, &sq.x, budget)?;
+fn apply(f: &Form, sq: &Square, cx: Cx) -> Option<Form> {
+    let num = poly_subst_square(&f.num, sq.id, &sq.x, cx)?;
+    let den = poly_subst_square(&f.den, sq.id, &sq.x, cx)?;
     site!("the quotient's product");
-    num.mul(&den.recip()?, budget)
+    num.mul(&den.recip(cx)?, cx)
 }
 
 /// The most substitutions `reduce` takes before it FREEZES. Each step
@@ -248,29 +248,21 @@ const REDUCE_STEPS: usize = 256;
 pub(super) fn reduce(
     f: &Form,
     rules: SymRules,
-    budget: SymBudget,
+    cx: Cx,
     atoms: &IndetMap<AtomInfo>,
 ) -> Option<Form> {
-    reduce_steps(f, rules, budget, atoms, REDUCE_STEPS)
+    reduce_steps(f, rules, cx, atoms, REDUCE_STEPS)
 }
 
 /// R1 PROBE: [`reduce`] with the step cap chosen by the caller.
 pub(super) fn reduce_steps(
     f: &Form,
     rules: SymRules,
-    budget: SymBudget,
+    cx: Cx,
     atoms: &IndetMap<AtomInfo>,
     steps: usize,
 ) -> Option<Form> {
-    reduce_noting(
-        f,
-        rules,
-        budget,
-        atoms,
-        steps,
-        &mut Vec::new(),
-        &mut Vec::new(),
-    )
+    reduce_noting(f, rules, cx, atoms, steps, &mut Vec::new(), &mut Vec::new())
 }
 
 /// [`reduce_steps`], pushing to `absent` every id the reduction looked
@@ -287,7 +279,7 @@ pub(super) fn reduce_steps(
 pub(super) fn reduce_noting(
     f: &Form,
     rules: SymRules,
-    budget: SymBudget,
+    cx: Cx,
     atoms: &IndetMap<AtomInfo>,
     steps: usize,
     absent: &mut Vec<u128>,
@@ -298,10 +290,10 @@ pub(super) fn reduce_noting(
     }
     let mut cur = f.clone();
     for _step in 0..steps {
-        let Some(sq) = find_square(&cur, rules, atoms, budget, absent, twins) else {
+        let Some(sq) = find_square(&cur, rules, atoms, cx, absent, twins) else {
             return Some(cur);
         };
-        let Some(next) = apply(&cur, &sq, budget) else {
+        let Some(next) = apply(&cur, &sq, cx) else {
             #[cfg(feature = "sym-profile-testing")]
             super::profile::reduce_exit("the ring or a product refused", _step);
             return None;
@@ -310,7 +302,7 @@ pub(super) fn reduce_noting(
         if cur.poisoned {
             return Some(cur);
         }
-        if !within(budget, &cur) {
+        if !within(cx.budget, &cur) {
             #[cfg(feature = "sym-profile-testing")]
             super::profile::reduce_exit("past the budget", _step);
             return None;
@@ -351,9 +343,9 @@ mod tests {
         );
         let resid = Poly::term(vec![(atom, 2)], Rat::new(1, 1, 0).unwrap());
         let f = Form::poly(resid)
-            .add(&Form::poly(x).neg().unwrap(), budget())
+            .add(&Form::poly(x).neg().unwrap(), Cx::plain(budget()))
             .unwrap();
-        let out = reduce(&f, SymRules::all(), budget(), &atoms).unwrap();
+        let out = reduce(&f, SymRules::all(), Cx::plain(budget()), &atoms).unwrap();
         assert!(out.is_zero(), "sqrt(x)² − x reduces to zero");
     }
 
@@ -377,10 +369,11 @@ mod tests {
             max_degree: 128,
         };
         assert!(
-            poly_subst_square(&poly, id, &repl, at(8)).is_none(),
+            poly_subst_square(&poly, id, &repl, Cx::plain(at(8))).is_none(),
             "a ten-term sum past a budget of eight freezes"
         );
-        let out = poly_subst_square(&poly, id, &repl, at(10)).expect("inside the budget");
+        let out =
+            poly_subst_square(&poly, id, &repl, Cx::plain(at(10))).expect("inside the budget");
         assert_eq!(out.num.terms().len(), 10);
     }
 }

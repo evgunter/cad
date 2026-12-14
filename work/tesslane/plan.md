@@ -41,7 +41,7 @@ The reach rows are one gap (the 2026-11-14 measurement, in `log.md`): a curved f
 
 So it is charts plus images, not charts times images, and a face is never routed by what kind of curve bounds it.
 
-**The units, in order.** Units 1 to 4 turn refusals into meshes and move nothing the mesh emits today.
+**The units, in order.** Units 1 to 4 turn refusals into meshes and move nothing the mesh emits today; unit 6 moves every swept face's mesh once.
 
 | | unit | closes |
 |---|---|---|
@@ -52,9 +52,9 @@ So it is charts plus images, not charts times images, and a face is never routed
 | 4b | `a-boundary-run-on-a-chart-iso-line-gets-a-lattice-line` | re-scoped on its measurement (2026-11-23): the chart lane's cylinder arm lays no rows, and a cylinder triangle its certificate refuses gets the lane's correction (PR 7526) |
 | 5 | `one-containment-lemma-for-an-oblique-boundary` | three missing-theorem rows; independent of 2 to 4 |
 | 4c | `a-ruled-face-with-a-split-side-meshes-at-the-density-of-the-face-without-it` | the rows the chart lane lays on a cylinder or cone face with a split side, and its headroom there: three cures measured (no rows with refinement on the certificate; one held edge per split side; a walk of the face's rows), then one built; after the interim route (PR 7049, merged) |
-| 6 | `rectangle-faces-move-to-the-chart-lane` | the curved lane; Ev's call, with a density measurement taken per chart, after 4c |
+| 6 | `rectangle-faces-move-to-the-chart-lane` | the curved lane: every non-planar face is meshed by the chart lane from its stored lift, a two-row cylinder or cone face walked and every other face on the lattice; the second copy of each chart's lattice and of a loop's place in its chart; after 4c |
 
-**What is Ev's.** Unit 6, and with it the re-cut of `crates/mesh/README.md` `[mesh.sizing]`'s list of lanes. Until then the page's rule is unchanged and its lanes still exist; where a unit moves a mechanism the page names (the rim-chord bullet's three doors become one), the page is re-worded with that unit.
+**The page and the lanes.** The rule of `crates/mesh/README.md` `[mesh.sizing]` names no lane: each chart's lattice step comes from its cell bound. Its rim-chord bullet still names the curved lane's reader, and is re-worded with unit 6, which retires it. What a cone face the walk does not take should lay is a design question of its own (`a-cone-and-a-spline-cylinder-keep-the-rows-a-cylinder-face-no-longer-lays`); until it is answered the page lists those rows as a debt.
 
 **Not this design.** A section spline with a full-multiplicity knot and the turned ball's pole entry are separate defects with their own rows. The interior-pole form Ev tabled is not needed: a loop that does not close refuses in one place, which is where it would be taught if reopened.
 

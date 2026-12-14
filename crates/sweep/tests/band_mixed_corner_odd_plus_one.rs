@@ -92,7 +92,7 @@ fn builds<T: Scalar + topo::CertifiedPolicy>(
         pad < 1e-9 && (dv - truth).abs() < 1e-12 + pad,
         "{what}: ΔV {dv} ± {pad} vs the closed form {truth}"
     );
-    let rec = out.naming.as_ref().expect("the carve records its births");
+    let rec = &out.naming;
     assert_eq!(
         (rec.mitres.len(), rec.turn_feet.len(), rec.host_feet.len()),
         (corners, corners, 0),
@@ -423,7 +423,7 @@ fn a_curved_link_at_the_corner_refuses_the_chamfer_arm() {
         for (i, j) in [(0, 1), (0, 2), (1, 2)] {
             let got = chamfer(&body, &[es[i], es[j]], S);
             let typed = if j == 2 {
-                matches!(got, Err(BlendError::ChamferArmUnsupported { edge, .. }) if edge == es[2])
+                matches!(got, Err(BlendError::ChamferArmUnsupported { meet, .. }) if meet == sweep::blend::Meet::Edge(es[2]))
             } else {
                 matches!(got, Err(BlendError::ChainNotG1 { .. }))
             };

@@ -23,6 +23,8 @@ workspace = true
 probe = ["topo/probe"]
 
 [dependencies]
+# D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
+libm = { workspace = true }
 # The reader rebuilds finished kernel bodies: Euler-operator assembly
 # and geometry attachment through `topo`'s public doors, carriers and
 # surfaces from the geometry crates, tolerance machinery from

@@ -159,3 +159,48 @@ fn a_cap_cut_again_through_its_pole_halves() {
         membership::holds(&what, &built, half, &region, LATTICE, 5);
     }
 }
+
+/// **The turn at the pole, on the mark, is served at both bounds of its
+/// reach.** At the normal `(0, 1, 1)` the turn's gap at the pole reads a
+/// Zero on the half-period mark at the bound from below of its reach.
+/// The minted face's cover bounds the reach from above, where the mark
+/// reads a Zero again, and the Zero stands: no turn at the pole is
+/// refused, on either hemisphere, on either side of the cut. With no
+/// bound from above the Zero would be refused, though the cut still
+/// builds, so the refusal is read off the run's escalations.
+#[test]
+fn the_turn_at_the_pole_is_served_on_the_mark_at_both_bounds() {
+    let tool = tilted_box(Vec3::new(0.0, 1.0, 1.0));
+    for body in [
+        finished("the hemisphere", hemisphere(), tol()),
+        finished(
+            "the tipped hemisphere",
+            one_wrap_edge(hemisphere(), true).0,
+            tol(),
+        ),
+    ] {
+        let ((), read) = geom_core::k_stats::detached(|| {
+            assert!(intersect(&body, &tool, tol()).is_ok(), "the cap builds");
+            // The rest has a zero-angle corner at the rim and refuses its
+            // measure (module docs); its turns at the pole are read first.
+            let _ = subtract(&body, &tool, tol());
+        });
+        let read = read.recorded();
+        let refused: Vec<_> = read
+            .escalations
+            .iter()
+            .map(geom_core::k_stats::Escalation::predicate)
+            .filter(|p| p.starts_with("pcurve_singular_turn"))
+            .collect();
+        assert!(
+            refused.is_empty(),
+            "a turn at the pole is refused: {refused:?}"
+        );
+        let on_mark = read
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == "pcurve_singular_turn" && v.sign == geom_core::Sign::Zero)
+            .count();
+        assert!(on_mark > 0, "a turn at the pole reads its gap on the mark");
+    }
+}

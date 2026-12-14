@@ -268,6 +268,14 @@ impl<T: Real> OutwardNormal<T> {
     pub fn vec(self) -> Vec3<T> {
         self.0
     }
+
+    /// The same normal on the value channel ([`Real::without_tangent`]
+    /// of each component): a side is decided by it, and its sense is
+    /// the one this normal already carries.
+    #[must_use]
+    pub fn without_tangent(self) -> OutwardNormal<T::Value> {
+        OutwardNormal(self.0.map(Real::without_tangent))
+    }
 }
 
 /// A **reference normal**: a normal that DEFINES an Above/Below
@@ -316,6 +324,13 @@ impl<T: Real> ReferenceNormal<T> {
         Self(normal.vec())
     }
 
+    /// The same reference on the value channel
+    /// ([`Real::without_tangent`] of each component).
+    #[must_use]
+    pub fn without_tangent(self) -> ReferenceNormal<T::Value> {
+        ReferenceNormal(self.0.map(Real::without_tangent))
+    }
+
     /// The reference normal as a plain vector, for the predicates' own
     /// dot products. Extraction cannot mint an [`OutwardNormal`].
     #[must_use]
@@ -349,6 +364,46 @@ pub fn enters_material<T: Decide>(
     band: Band,
 ) -> Result<EntersMaterial, LeverEscalation> {
     enters_material_reported(dir, outward_normal, arm, band).map(|(verdict, _)| verdict)
+}
+
+/// [`enters_material`]'s rows at a wedge's reach
+/// ([`crate::decide_at_reach`]): entering, exiting and tangent are three
+/// actions.
+pub const ENTERS_MATERIAL_ROWS: crate::ReachRows<crate::EverySign> = crate::ReachRows {
+    name: "enters_material",
+    straddle: "enters_material_straddle",
+    acts: crate::EverySign,
+};
+
+/// **[`enters_material`] levered at a wedge's reach**: the arm gated at
+/// the bound from below (`"enters_material_arm"`, a gate that passes only
+/// a definite sign), and the rise decided through the door, whose
+/// `Tangent` is acted on ([`crate::decide_at_reach`]).
+///
+/// # Errors
+///
+/// As [`enters_material`], and the door's straddle or missing bound from
+/// above.
+pub fn enters_material_at_reach<T: Decide>(
+    dir: Vec3<T>,
+    outward_normal: OutwardNormal<T>,
+    reach: crate::ReachBounds<'_, T>,
+    band: Band,
+) -> Result<EntersMaterial, LeverEscalation> {
+    crate::gate_at_reach(reach, |arm| departure_arm(arm, band))?;
+    let rise = dir.normalize().dot(outward_normal.vec());
+    let Decided { sign, .. } = crate::decide_at_reach(
+        ENTERS_MATERIAL_ROWS,
+        crate::Levered::first(rise),
+        reach,
+        band,
+    )
+    .map_err(LeverEscalation::reading)?;
+    Ok(match sign {
+        Sign::Negative => EntersMaterial::Enters,
+        Sign::Positive => EntersMaterial::Exits,
+        Sign::Zero => EntersMaterial::Tangent,
+    })
 }
 
 /// [`enters_material`], keeping the reporting margin the verdict was

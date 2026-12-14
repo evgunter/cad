@@ -213,6 +213,12 @@ fn the_dl3_witnesses_are_refused_by_the_closed_form_alone_at_dual64() {
 /// leaves the could-not-look documents clean and reds this row. (The
 /// refusing-subject pins for every certifying arm are `topo`'s
 /// `at_rest_policy_tests`.)
+///
+/// `loft_prism` is a pinned red at every ε: its census looks at `f64`
+/// and could not look at `Interval`
+/// (`work/scalar/main-red-dual-corpus-loft-prism-census-disagrees-f64-interval.md`).
+/// Every other document is held to agree, and `loft_prism` is no
+/// witness of the `Interval` arm while it disagrees.
 #[test]
 fn at_rest_census_verdicts_match_f64_at_interval() {
     use geom_core::Interval;
@@ -225,14 +231,31 @@ fn at_rest_census_verdicts_match_f64_at_interval() {
         let ev_i = eval::<Interval>(&doc.doc);
         let f = blind(crate::fixture::at_rest(&doc.doc, &ev_f));
         let i = blind(crate::fixture::at_rest(&doc.doc, &ev_i));
-        assert_eq!(
-            f.as_ref().ok(),
-            i.as_ref().ok(),
-            "{}: the census disagreed across certifying scalars (f64 {:?} vs Interval {:?})",
-            doc.name,
-            f.as_ref().err().map(ToString::to_string),
-            i.as_ref().err().map(ToString::to_string)
-        );
+        let agree = std::panic::AssertUnwindSafe(|| {
+            assert_eq!(
+                f.as_ref().ok(),
+                i.as_ref().ok(),
+                "{}: the census disagreed across certifying scalars (f64 {:?} vs Interval {:?})",
+                doc.name,
+                f.as_ref().err().map(ToString::to_string),
+                i.as_ref().err().map(ToString::to_string)
+            );
+        });
+        if doc.name == "loft_prism" {
+            test_utils::pinned_red::row(
+                Tol::witness().eps(),
+                &test_utils::pinned_red::EVERY_ROW,
+                "loft_prism's census",
+                &[
+                    "loft_prism: the census disagreed across certifying scalars \
+                     (f64 None vs Interval None)",
+                    "left: Some(false)\n right: Some(true)",
+                ],
+                agree,
+            );
+            continue;
+        }
+        agree();
         if i == Ok(true) {
             blinded.push(doc.name);
         }

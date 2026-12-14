@@ -78,8 +78,8 @@ impl GlueClass {
     }
 
     /// **The relation that glues a face pair under this class**: the one
-    /// table between classes and relations. [`crate::Relation::glued_class`]
-    /// and [`Self::carrier_relation`] read it.
+    /// table between classes and relations, which
+    /// [`crate::Relation::glued_class`] reads.
     #[must_use]
     pub const fn relation(self) -> crate::Relation {
         match self {
@@ -90,9 +90,35 @@ impl GlueClass {
         }
     }
 
+    /// **The one-carrier class of two faces whose outward normals agree
+    /// (`aligned`, a continuation) or oppose (a `Rest` contact)**: the
+    /// one table between a one-carrier orientation and its class.
+    #[must_use]
+    pub(crate) const fn one_carrier(aligned: bool) -> Self {
+        if aligned {
+            Self::Continuation
+        } else {
+            Self::Rest
+        }
+    }
+
+    /// Whether a one-carrier class's outward normals agree, by
+    /// [`Self::one_carrier`]'s table; none for a tangency or a junction.
+    #[must_use]
+    pub(crate) const fn aligned(self) -> Option<bool> {
+        match self {
+            Self::Continuation => Some(true),
+            Self::Rest => Some(false),
+            Self::Tangent | Self::Junction => None,
+        }
+    }
+
     /// The carrier relation a one-carrier class glues under: its
     /// [`Self::relation`] as the carrier ladder spells it. `None` for a
-    /// tangency or a junction, whose carriers are distinct.
+    /// tangency or a junction, whose carriers are distinct. A row's
+    /// statement of a class: the operation reads a pair's verdict off its
+    /// glue record, never off its class.
+    #[cfg(test)]
     pub(crate) const fn carrier_relation(self) -> Option<geom_brep::CarrierRelation> {
         match self.relation() {
             crate::Relation::SameOriented => Some(geom_brep::CarrierRelation::SameOriented),

@@ -42,9 +42,12 @@
 //! The roots of a crossing the pose read are this core's
 //! ([`harmonic_roots_as`]):
 //!
-//! - **root slack** — at either root the extremes' errors move the
-//!   residual by `δR = (hi·δlo − lo·δhi)/(hi − lo)` — the NEAR extreme's
-//!   error, plus only a share `|near|/(hi − lo)` of the far one's — so
+//! - **root slack** — at either root the residual is the extremes'
+//!   blend with weights `hi/(hi − lo)` and `−lo/(hi − lo)`, so their
+//!   errors move it by `δR = |hi/(hi − lo)|·δlo + |lo/(hi − lo)|·δhi`
+//!   (`(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle zero, the
+//!   pose's crossing, and larger off it) — the NEAR extreme's error, plus
+//!   only a share `|near|/(hi − lo)` of the far one's — so
 //!   the root moves by `δR / |R′|`, `|R′| = √(−lo·hi)` at both roots;
 //!   the phase's error moves it by itself, and the angle arithmetic
 //!   rounds by [`geom_core::SHORT_CHAIN_ULPS`] half-ulps of a turn. That
@@ -157,7 +160,7 @@ pub type FirstHarmonicRoots<T> = Roots<T, 2, OnCarrier>;
 /// already moves the roots by no more than that over `|R′|`, the
 /// phase's share included.
 #[derive(Clone, Copy, Debug)]
-pub struct FirstHarmonic<T> {
+pub struct FirstHarmonic<T: geom_core::Real> {
     /// The least residual, `c₀ − A₁`, with the bound on its error.
     pub lo: Rounded<T>,
     /// The greatest residual, `c₀ + A₁`, with the bound on its error.
@@ -168,6 +171,12 @@ pub struct FirstHarmonic<T> {
     pub sin_part: T,
     /// The bound on the phase components' error, in their units.
     pub phase_noise: T,
+    /// The residual's first degree as the polynomial along the conic,
+    /// where the door has it: its roots are then posed by its placement's
+    /// own rule ([`geom::ConicPoly::roots_from`]), about the point the
+    /// conic stores; the phase components are its pair
+    /// ([`geom::ConicPoly::pair`]).
+    pub posed: Option<geom::ConicPoly<T>>,
 }
 
 impl<T: Decide> FirstHarmonic<T> {
@@ -181,7 +190,7 @@ impl<T: Decide> FirstHarmonic<T> {
     /// larger of the extremes' error bounds, a bound on the residual's
     /// error at every `θ`.
     pub fn noise(&self) -> T {
-        self.lo.error.max(self.hi.error)
+        geom_core::running::widest_bound([self.lo, self.hi])
     }
 }
 
@@ -210,15 +219,19 @@ pub fn harmonic_roots_as<T: Decide>(
         cos_part,
         sin_part,
         phase_noise,
+        posed,
     } = *h;
     let (lo_value, hi_value) = (lo.value, hi.value);
     // At either root `R = lo·(1 − cos ψ)/2 + hi·(1 + cos ψ)/2` with
-    // `(1 + cos ψ)/2 = −lo/(hi − lo)`, so the extremes' errors move the
-    // residual there by `(hi·δlo − lo·δhi)/(hi − lo)`, and the phase's
-    // moves the root itself; `|R′| = √(−lo·hi)` at both roots.
+    // `(1 + cos ψ)/2 = −lo/(hi − lo)`: the extremes' errors move the
+    // residual there by their shares under those two weights' magnitudes,
+    // which is `(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle
+    // zero; the phase's moves the root itself; `|R′| = √(−lo·hi)` at both
+    // roots.
     let swing = hi_value - lo_value;
     let slope = ((T::zero() - lo_value) * hi_value).max(T::zero()).sqrt();
-    let at_root = (hi_value * lo.error - lo_value * hi.error) / swing;
+    let at_root =
+        geom_core::running::weighted_bound([(hi_value / swing, lo), (lo_value / swing, hi)]);
     let phase = phase_noise / (cos_part.powi(2) + sin_part.powi(2)).sqrt();
     let angle = at_root / slope + phase + geom_core::rounding_charge(T::tau());
     let held = matches!(
@@ -233,8 +246,16 @@ pub fn harmonic_roots_as<T: Decide>(
     // `Period::near`'s span argument. Its readers read an end of a
     // whole-turn span alike.
     let middle = geom::mid_param(t0, t1);
-    let phi = geom::Azimuth::of(sin_part, cos_part).near(middle);
-    let (a, b) = (phi - half_chord, phi + half_chord);
+    let (a, b) = match posed {
+        Some(first) => {
+            let [falling, rising] = first.roots_from(T::zero(), (lo_value, hi_value));
+            (rising, falling)
+        }
+        None => {
+            let phi = geom::Azimuth::of(sin_part, cos_part).near(middle);
+            (phi - half_chord, phi + half_chord)
+        }
+    };
     let turn = Period::angle();
     let roots = [turn.near(a, middle), turn.near(b, middle)];
     if held {
@@ -302,7 +323,31 @@ mod tests {
             cos_part: 1.0,
             sin_part: 0.0,
             phase_noise: 0.0,
+            posed: None,
         };
         assert_eq!(h.most(), 0.75, "the larger magnitude, bound included");
+    }
+
+    /// **The noise is the larger extreme's bound, on either side.** With
+    /// the wider bound on the lower extreme and then on the upper, the
+    /// noise is that wider one each time.
+    #[test]
+    fn the_noise_is_the_wider_extremes_bound() {
+        let harmonic = |lo_error: f64, hi_error: f64| FirstHarmonic {
+            lo: Rounded {
+                value: -0.5,
+                error: lo_error,
+            },
+            hi: Rounded {
+                value: 0.6,
+                error: hi_error,
+            },
+            cos_part: 1.0,
+            sin_part: 0.0,
+            phase_noise: 0.0,
+            posed: None,
+        };
+        assert_eq!(harmonic(0.25, 0.1).noise(), 0.25, "the lower's wider");
+        assert_eq!(harmonic(0.1, 0.25).noise(), 0.25, "the upper's wider");
     }
 }

@@ -164,13 +164,16 @@
 
 use geom_core::{Decide, Real};
 
+pub(crate) mod corner;
 mod cut;
+mod departure;
 
 mod order;
 mod walk;
 pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
+pub(crate) use departure::{Behind, Departure};
 pub(crate) use order::{OrderFault, Ties, Turn, before, germ_order, leaned, same_sense, turn};
-pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault, departure};
+pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
 
 use crate::body::{Body, WALKS_CLOSE};
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey, VertexKey};
@@ -221,7 +224,7 @@ impl<T: Real> Star<T> {
             .enumerate()
             .map(|(k, b)| Moved {
                 he: b.he,
-                real: b.real,
+                real: b.real(),
                 moved: moved(k),
             })
             .collect()

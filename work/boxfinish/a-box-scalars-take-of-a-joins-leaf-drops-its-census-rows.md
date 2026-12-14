@@ -28,3 +28,21 @@ the records arrive. What is lost is the census's report. It retires
 with the box-scalar leaf switch
 (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`) or
 needs the taker to hand the report back to the value that owns it.
+
+## 2026-12-06 — traced from HELDRECORDS (`heldrecords/census-rows`)
+
+A value's `coincidences` now holds a `⊔`'s census rows, and a record's
+`Decided(k)` is row `k` of the rows its gate returns, numbered from 0
+(`Assembled::numbering_from` and the replay's held `first_row` are
+gone). At a box scalar the `⊔`'s value still lists none: its leaf runs
+no census, and `take` (`AtRestPolicy::take`, the box impls in
+`crates/topo/src/props.rs`) drops `Censused::rows`. The minted records
+reach the taker's body through `editor_core::eval::Held::finished`, and
+a Boolean taking that body re-cites them as `Backing::Carried` into its
+operand, so at the box scalars a carried citation can name a record
+the `⊔`'s value (whose replay holds only its arrivals' records) does
+not list. Neither of the new checks sees it: the value door checks
+`Decided` citations only, and the box `⊔` value holds none. The rows
+would land on the taker's list where the taker is a door with one; at
+the product's gather they already do (a leaf with no finish runs the
+gather's own census, `Decided::censused` answering `None`).

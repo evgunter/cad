@@ -115,7 +115,7 @@ fn seated(r: &mut Recorder, pin: Revolved, housing: Revolved, seat: RecipeNodeId
     )));
     r.constrain(
         placement,
-        crate::fixture::mate(on, to),
+        crate::fixture::same(on, to),
         vec![
             (Coord::slide(TargetAxis::Y), len(HOUSING_H)),
             (Coord::SPIN, Formula::zero(Dimension::Angle)),

@@ -239,6 +239,8 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     ) -> Self {
         let at = |i: u32| {
             let phase = core::f64::consts::TAU * (f64::from(i) / f64::from(n.get()));
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a fixed station of a rim's uniform-phase schedule (WedgeWalk::around_circle)
             T::from_f64(phase)
         };
         let phase = |i: u32| Station::on(circle, at(i));
@@ -329,7 +331,7 @@ enum Read<T: Real> {
 #[must_use]
 pub fn edge_wedge_over<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> WedgeVerdict {
     edge_wedge_over_as(walk, reach, band, Role::Choice)
@@ -349,7 +351,7 @@ pub fn edge_wedge_over<T: Decide>(
 #[must_use]
 pub fn edge_wedge_over_as<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
     side: Role,
 ) -> WedgeVerdict {
@@ -366,7 +368,7 @@ pub fn edge_wedge_over_as<T: Decide>(
 #[must_use]
 pub fn rim_routing_wedge<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> WedgeVerdict {
     fold(walk, reach, band, Role::Check, BendInBand::SeamStands)
@@ -383,7 +385,7 @@ pub(crate) enum BendInBand {
 
 fn fold<T: Decide>(
     walk: &WedgeWalk<'_, T>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
     side: Role,
     in_band: BendInBand,
@@ -479,7 +481,7 @@ pub(crate) fn class_pass<T: Decide>(
     s1: &geom::Surface<T>,
     s2: &geom::Surface<T>,
     stations: impl Iterator<Item = (u32, Station<T>)>,
-    reach: geom_core::Lever<T>,
+    reach: crate::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Vec<ClassRead<T>>, (u32, crate::LeverEscalation)> {
     stations
@@ -667,7 +669,7 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
         &floor,
         &floor,
         geom_core::Point3::new(0.0, 0.0, 0.0),
-        arm,
+        crate::ReachBounds::exact(arm),
         band,
     ) else {
         panic!("a plane meets itself smoothly");
@@ -850,7 +852,7 @@ mod tests {
         carrier: &geom::Curve3<f64>,
     ) -> WedgeVerdict {
         let walk = WedgeWalk::along_edge(plus, minus, carrier, 0.0, 1.0);
-        edge_wedge_over(&walk, fixture_lever(1.0), band())
+        edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band())
     }
 
     /// A crease's sign, `None` for any other verdict.

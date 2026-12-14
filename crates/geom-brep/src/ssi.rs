@@ -127,19 +127,20 @@ use geom::cover::Lattice;
 use geom::{Collocation, Curve3, FitError, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::Bounds;
-use geom_core::{Band, Indeterminate, MarginDiag, NOT_YET_ENDING, Point3, Real, SizedPass};
+use geom_core::{Band, Indeterminate, MarginDiag, Point3, Real, SizedPass};
 
 use crate::certify::CertCheck;
 use crate::recourse::{
-    DoorCheck, ReadAt, Refused, RefusedArm, RefusedSide, SizedDecision, Unsized, defect_ending,
+    DoorCheck, End, ReadAt, Refused, RefusedArm, RefusedSide, SizedDecision, Unsized,
 };
+use geom_core::ladder::Aborts;
 
 pub use boundary::{
     BoundaryChart, BoundaryPoint, ChartCorner, ChartEnd, ChartSide, SsiBoundaryContact,
 };
 pub use certify::{
-    OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK, SSI_TUBE_RADIUS, SsiCertificate,
-    SsiLimb, SsiTube,
+    CoverStop, NarrowRung, OneArcRefusal, SSI_CERT_SPANS, SSI_HULL_CUTS, SSI_HULL_WORK,
+    SSI_TUBE_RADIUS, SsiCertificate, SsiLimb, SsiTube,
 };
 pub use exhaust::{
     ExhaustLane, Exhaustiveness, ExhaustivenessRefusal, FloorFault, FloorKind, FloorRefusal,
@@ -548,20 +549,24 @@ pub enum SsiError {
         /// rest built no chain.
         refused: u32,
     },
-    /// Limb 3's lower bound on the crossing angle is not clear of the
-    /// zero band over the tube chain at any rung (its enclosure straddles
-    /// zero, or the bound lies inside the band). Either two branches pass
-    /// within the band of each other, a genuine sliver (F6), or the
-    /// enclosure's remaining slack does not resolve the pair; both
-    /// escalate, typed, never retried.
+    /// Limb 3 decided the crossing angle zero over the narrowest rung's
+    /// chain: its transversality enclosure lies wholly inside the zero
+    /// band, both ends decided zero. The two branches pass within the
+    /// band of each other, a sliver (F6) at this tolerance. An enclosure
+    /// that does not clear the band but reaches past it proves nothing,
+    /// and escalates instead ([`SsiError::CertificateEscalated`] on
+    /// [`SsiLimb::Tube`], [`SsiError::tube_enclosure_undecided`]).
     TubeStraddles {
-        /// The verdict on the certified transversality clearance: a
-        /// dimensionless sine-like lower bound levered by the feature
-        /// extent, so a length in metres (zero when the enclosure
-        /// straddles).
+        /// The verdict on the chain's transversality: a dimensionless
+        /// sine-like bound levered by the feature extent, so a length in
+        /// metres — the enclosure's upper end.
         verdict: crate::recourse::Refused,
         /// Boxes in the chain.
         boxes: u32,
+        /// On the ℝ³ arm, why the narrowest rung's cover stopped halving
+        /// short of a graph ([`certify::CoverStop`]); `None` on the
+        /// chart arms, whose chains are not halved.
+        stop: Option<certify::CoverStop>,
     },
     /// Limb 3, at every door (either arm): at every rung whose boxes made
     /// the locus a graph, the chain was not proved to hold one arc
@@ -1052,12 +1057,17 @@ impl core::fmt::Display for SsiError {
                  no chain), so limb 3 has nothing to decide — a structural refusal, with \
                  no margin behind it"
             ),
-            Self::TubeStraddles { verdict, boxes } => write!(
+            Self::TubeStraddles {
+                verdict,
+                boxes,
+                stop,
+            } => write!(
                 f,
-                "ssi: over its {boxes}-box chain {} is not clear of the zero band (bound {:e} \
-                 m), so a second branch may lie inside the tube",
+                "ssi: over its {boxes}-box chain {} lies inside the zero band (bound {:e} m), \
+                 so a second branch may lie inside the tube{}",
                 crate::certify::TUBE_CROSSING_BOUND,
-                verdict.margin()
+                verdict.margin(),
+                certify::HalvedUntil(*stop)
             ),
             Self::TubeNotOneArc { rungs, cause } => write!(
                 f,
@@ -1329,6 +1339,21 @@ impl core::fmt::Display for SsiError {
 impl std::error::Error for SsiError {}
 
 impl SsiError {
+    /// **Whether limb 3 escalated on a transversality enclosure it could
+    /// not decide** ([`certify::tube_enclosure_undecided`]): the tube's
+    /// failure to read the crossing, as against a decided sliver
+    /// ([`SsiError::TubeStraddles`]) or an in-band clearance.
+    #[must_use]
+    pub fn tube_enclosure_undecided(&self) -> bool {
+        matches!(
+            self,
+            Self::CertificateEscalated {
+                limb: SsiLimb::Tube,
+                cause,
+            } if certify::tube_enclosure_undecided(cause)
+        )
+    }
+
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
@@ -1475,51 +1500,54 @@ impl SsiError {
     #[must_use]
     pub fn ending(&self, reading: impl Into<crate::recourse::ReadAt>) -> String {
         let reading = reading.into();
+        self.end(reading).render(reading)
+    }
+
+    /// **[`Self::ending`]'s [`End`]**, which the standing of a door that
+    /// carries this refusal reads too (`crate::recourse::Decision::standing`).
+    /// A refusal of a caller's knobs at the SSI door itself (a march
+    /// tolerance, an operand, a domain, a lane named wrong) is that
+    /// caller's invalid input, row 1(a), and stands so beside its lever.
+    #[must_use]
+    pub fn end(&self, reading: crate::recourse::ReadAt) -> End<'_> {
         match self {
             Self::TransversalityBand { verdict, .. } => {
-                CertCheck::Transversality.recourse(verdict.arm(), reading)
+                CertCheck::Transversality.end(verdict.arm())
             }
-            Self::PairTangent { pair, verdict } => pair.sized().recourse(verdict.arm(), reading),
-            Self::CoincidentTori => {
-                TORI_COINCIDENT.recourse(RefusedArm::SignCertain(None), reading)
-            }
-            Self::DegenerateCone { .. } => {
-                CONE_APERTURE.recourse(RefusedArm::SignCertain(None), reading)
-            }
-            Self::Escalated { decision, cause } => {
-                SsiDecision::Trace(*decision).ending(cause, reading)
-            }
-            Self::CertificateEscalated { limb, cause } => {
-                SsiDecision::Limb(*limb).ending(cause, reading)
-            }
-            Self::CertificateLimb { limb, .. } => limb
-                .check()
-                .recourse(RefusedArm::SignCertain(None), reading),
+            Self::PairTangent { pair, verdict } => End::Sized(*pair.sized(), verdict.arm()),
+            Self::CoincidentTori => End::Sized(TORI_COINCIDENT, RefusedArm::SignCertain(None)),
+            Self::DegenerateCone { .. } => End::Sized(CONE_APERTURE, RefusedArm::SignCertain(None)),
+            Self::Escalated { decision, cause } => SsiDecision::Trace(*decision).end(cause),
+            Self::CertificateEscalated { limb, cause } => SsiDecision::Limb(*limb).end(cause),
+            Self::CertificateLimb { limb, .. } => limb.check().end(RefusedArm::SignCertain(None)),
             // The search's one lever ([`OneArcRefusal::ending`]).
-            Self::TubeNotOneArc { cause, .. } => cause.ending(OneArcDoor::Search, reading),
-            Self::TubeStraddles { verdict, .. } => {
-                SsiLimb::Tube.check().recourse(verdict.arm(), reading)
-            }
+            Self::TubeNotOneArc { cause, .. } => cause.end(OneArcDoor::Search),
+            Self::TubeStraddles { verdict, .. } => SsiLimb::Tube.check().end(verdict.arm()),
             Self::SelfCrossingLocus { .. } => {
-                SELF_CROSSING.recourse(RefusedArm::SignCertain(None), reading)
+                End::Sized(SELF_CROSSING, RefusedArm::SignCertain(None))
             }
             // Only a certifying door edited to march at another tolerance
             // reaches it.
-            Self::MarchTolMismatch { .. } => defect_ending(reading).to_owned(),
-            Self::InvalidMarchTol { .. } => {
-                "Recourse: name a march tolerance that is a positive finite length".to_owned()
-            }
-            Self::OperandNotFinite { operand, datum } => {
-                format!("Recourse: give the {operand} a finite {datum}")
-            }
+            Self::MarchTolMismatch { .. } => End::Defect,
+            Self::InvalidMarchTol { .. } => End::Text(
+                "Recourse: name a march tolerance that is a positive finite length".into(),
+                Err(Aborts),
+            ),
+            Self::OperandNotFinite { operand, datum } => End::Text(
+                format!("Recourse: give the {operand} a finite {datum}").into(),
+                Err(Aborts),
+            ),
             Self::DomainUnusable { field, .. } => {
                 let (name, must) = field.words();
-                format!("Recourse: give the domain a {name} that is {must}")
+                End::Text(
+                    format!("Recourse: give the domain a {name} that is {must}").into(),
+                    Err(Aborts),
+                )
             }
             // A floor too fine for the domain is the geometry's scale,
             // decided exactly: no band, so no tolerance to name. One that
             // is not a length is the caller's knobs.
-            Self::FloorUnresolvable(r) => r.ending(reading),
+            Self::FloorUnresolvable(r) => r.end(reading),
             // The same decision as a floor too fine for its domain: the
             // geometry's scale, decided exactly.
             Self::SettlingUnresolvable(r) => {
@@ -1529,11 +1557,11 @@ impl SsiError {
                     (ExhaustLane::R3, ReachBound::Partner) => PARTNER_SCALE,
                     (ExhaustLane::Chart { .. }, _) => exhaust::CHART_SCALE,
                 };
-                scale.recourse(RefusedArm::SignCertain(None), reading)
+                End::Sized(scale, RefusedArm::SignCertain(None))
             }
             // The same decision, and so the same ending, as the edge
             // lane's refusal of the same fact.
-            Self::ChartSpeed(r) => r.check().recourse(RefusedArm::SignCertain(None), reading),
+            Self::ChartSpeed(r) => r.check().end(RefusedArm::SignCertain(None)),
             // A step that cannot be taken or that collapses into the
             // band is the operands' scale against the domain the caller
             // named, decided without a margin to name. A march speed
@@ -1543,11 +1571,11 @@ impl SsiError {
             | Self::StepUnusable {
                 fault: StepFault::NotFinite | StepFault::DoesNotMove,
                 ..
-            } => STEP_SCALE.recourse(RefusedArm::SignCertain(None), reading),
+            } => End::Sized(STEP_SCALE, RefusedArm::SignCertain(None)),
             Self::StepUnusable {
                 fault: StepFault::SpeedUnusable,
                 ..
-            } => defect_ending(reading).to_owned(),
+            } => End::Defect,
             // The march's wall, met by refinement: where the refused
             // residual was still falling it is the branch's size, whose
             // levers are the curvature-held march's. One that stopped
@@ -1558,23 +1586,22 @@ impl SsiError {
                 stop: RefineStop::StepBudget { trend, .. },
                 ..
             } => match trend {
-                ResidualTrend::Stalled => STEP_BUDGET_FLOOR_RECOURSE,
-                ResidualTrend::Falling => step_budget_recourse(StepBound::Curvature, reading),
-            }
-            .to_owned(),
+                ResidualTrend::Stalled => End::last_resort(STEP_BUDGET_FLOOR_RECOURSE),
+                ResidualTrend::Falling => step_budget_end(StepBound::Curvature),
+            },
             // Refinement reached the band where the refusal sits: the
             // certificate's own ending is the one that applies.
             Self::RefinementExhausted {
                 stop: RefineStop::NothingToHalve { .. },
                 refusal,
                 ..
-            } => refusal.ending(reading),
+            } => refusal.end(reading),
             // Refinement hands the fit the cubic's samples or refuses
             // (`refine::fit_minimum`), and a sample that is not a number
             // `chord_parameters` refuses as `NonFinitePoint` before the
             // interpolation counts: a short polyline reaching the count
             // is the kernel's.
-            Self::Fit(FitError::TooFewPoints { .. }) => defect_ending(reading).to_owned(),
+            Self::Fit(FitError::TooFewPoints { .. }) => End::Defect,
             // Interpolation takes no tolerance, runs no knot algebra and
             // reads no rows: these are the approximating fits' refusals,
             // and the march asks no degree 0 (`Structure`).
@@ -1584,7 +1611,7 @@ impl SsiError {
                 | FitError::KnotAlgebra(_)
                 | FitError::RaggedRows { .. }
                 | FitError::BudgetExhausted { .. },
-            ) => defect_ending(reading).to_owned(),
+            ) => End::Defect,
             // The march's states are finite and each moves the last; their
             // 3-D images and chord parameters are computed afterwards in
             // f64. A chord below the running total's rounding is absorbed,
@@ -1602,88 +1629,83 @@ impl SsiError {
                 | FitError::ParamCountMismatch { .. }
                 | FitError::Assembly(_)
                 | FitError::Lsq(_),
-            ) => Unsized::Fit.recourse(RefusedArm::SignCertain(None), reading),
-            Self::TraceUnresolved { .. } => TRACE_UNRESOLVED_RECOURSE.to_owned(),
-            Self::BoundaryGraze { side, verdict, .. } => graze_recourse(*side, verdict, reading),
+            ) => End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None)),
+            Self::TraceUnresolved { .. } => End::lever(TRACE_UNRESOLVED_RECOURSE),
+            Self::BoundaryGraze { side, verdict, .. } => End::Text(
+                graze_recourse(*side, verdict, reading).into(),
+                GRAZE.standing(verdict.arm(), reading),
+            ),
             // The surfaces' tangency along the side: the march's own
             // transversality decision, read across the wall's edge.
-            Self::BoundaryTangent { verdict, .. } => {
-                CertCheck::Transversality.recourse(verdict.arm(), reading)
-            }
-            Self::SideSignBudget { .. } => SIDE_SIGN_BUDGET_RECOURSE.to_owned(),
+            Self::BoundaryTangent { verdict, .. } => CertCheck::Transversality.end(verdict.arm()),
+            Self::SideSignBudget { .. } => End::lever(SIDE_SIGN_BUDGET_RECOURSE),
             // The section certified a sign change in the bracket, so a
             // root is there; one that will not settle is the settling's
             // limit.
-            Self::EndNotOnLocus { .. } => {
-                Unsized::Fit.recourse(RefusedArm::SignCertain(None), reading)
-            }
+            Self::EndNotOnLocus { .. } => End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None)),
             // The march is untrusted: a march that loses its branch is the
             // march's limit, whatever it matched.
             Self::CrossingUnmatched { .. } => {
-                Unsized::Fit.recourse(RefusedArm::SignCertain(None), reading)
+                End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None))
             }
             Self::ShortBranchUncertified {
                 verdict,
                 bounded_by,
                 ..
             } => match bounded_by {
-                BranchBound::Wall => SHORT_BRANCH.recourse(verdict.arm(), reading),
-                BranchBound::Slab => SHORT_TRACE.recourse(verdict.arm(), reading),
+                BranchBound::Wall => End::Sized(SHORT_BRANCH, verdict.arm()),
+                BranchBound::Slab => End::Sized(SHORT_TRACE, verdict.arm()),
             },
-            Self::MarchStepInBand { verdict, .. } => {
-                MARCH_STEP_BEND.recourse(verdict.arm(), reading)
-            }
+            Self::MarchStepInBand { verdict, .. } => End::Sized(MARCH_STEP_BEND, verdict.arm()),
             // A candidate generator's limit: the march's samples and
             // every midpoint between them, read as they settled.
             Self::MarchShortOfFit { .. } => {
-                Unsized::Fit.recourse(RefusedArm::SignCertain(None), reading)
+                End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None))
             }
-            Self::ExhaustivenessInconclusive(_) => EXHAUSTIVENESS_RECOURSE.to_owned(),
-            Self::CellBudget { .. } => CELL_BUDGET_RECOURSE.to_owned(),
+            Self::ExhaustivenessInconclusive(_) => End::lever(EXHAUSTIVENESS_RECOURSE),
+            Self::CellBudget { .. } => End::lever(CELL_BUDGET_RECOURSE),
             // The idealized step is the extent's. The diagonal ends an
             // open branch in one step, so its spending the budget is the
             // kernel's. A curvature-held count
             // goes as the curvature against the tolerance: the domain
             // shortens an open branch, and the tolerance is the last
             // resort.
-            Self::StepBudget { bound, .. } => step_budget_recourse(*bound, reading).to_owned(),
+            Self::StepBudget { bound, .. } => step_budget_end(*bound),
             // The certifying doors read a seed that will not settle as no
             // branch; only a door seeded by its caller reports it.
-            Self::SeedRefinementFailed { .. } => SEED_RECOURSE.to_owned(),
+            Self::SeedRefinementFailed { .. } => End::lever(SEED_RECOURSE),
             // A definite Negative on the settled seed, sign-certain; the
             // certifying doors read it as no branch, so only a door seeded
             // by its caller reports it.
-            Self::SeedOffDomain { .. } => SEED_OFF_DOMAIN_RECOURSE.to_owned(),
+            Self::SeedOffDomain { .. } => End::lever(SEED_OFF_DOMAIN_RECOURSE),
             // Settling a coordinate scale cannot resolve refuses first
             // (`SettlingUnresolvable`), so a step that still will not
             // settle is the march's own limit.
             Self::StepRefinementFailed { .. } => {
-                Unsized::Fit.recourse(RefusedArm::SignCertain(None), reading)
+                End::Unsized(Unsized::Fit, RefusedArm::SignCertain(None))
             }
             // `r >= floor` is decided exactly, so the extent alone.
-            Self::TubeLadderEmpty { .. } => {
-                TUBE_EXTENT.recourse(RefusedArm::SignCertain(None), reading)
-            }
+            Self::TubeLadderEmpty { .. } => End::Sized(TUBE_EXTENT, RefusedArm::SignCertain(None)),
             Self::TubeDegenerate(TubeDegeneracy::WallConstantAcrossLocus) => {
-                WALL_COLLAPSED_RECOURSE.to_owned()
+                End::lever(WALL_COLLAPSED_RECOURSE)
             }
             // A refused enclosure is a pair or box the tube cannot yet
             // enclose.
-            Self::TubeProbeSilent { refused, .. } if *refused > 0 => NOT_YET_ENDING.to_owned(),
+            Self::TubeProbeSilent { refused, .. } if *refused > 0 => {
+                End::NotYet(RefusedArm::SignCertain(None))
+            }
             // The box chain and the pcurve are the kernel's: a fitted
             // cubic's span hulls meet at the knots it passes through, and
             // its tangent names a direction.
             Self::TubeProbeSilent { .. }
-            | Self::TubeDegenerate(TubeDegeneracy::PcurveTangentUnusable) => {
-                defect_ending(reading).to_owned()
-            }
+            | Self::TubeDegenerate(TubeDegeneracy::PcurveTangentUnusable) => End::Defect,
             // A wall that validated re-wraps every boundary row.
-            Self::ChartRow { .. } => defect_ending(reading).to_owned(),
+            Self::ChartRow { .. } => End::Defect,
             Self::PairBoundaryUnresolved { .. } | Self::PairRowTangent => {
-                PAIR_BOUNDARY_RECOURSE.to_owned()
+                End::lever(PAIR_BOUNDARY_RECOURSE)
             }
             Self::SeedOutsideTube { .. } | Self::SeedOutsideChartTube { .. } => {
-                SEED_RECOURSE.to_owned()
+                End::lever(SEED_RECOURSE)
             }
             // A foot the projection would not settle has no residual to
             // read: limb 1 was never decided, so no door may read it as a
@@ -1691,8 +1713,8 @@ impl SsiError {
             // Nothing the caller changes settles it today.
             Self::FootPointInconclusive { .. }
             | Self::UnsupportedCertificate { .. }
-            | Self::CarrierEnclosure(_) => NOT_YET_ENDING.to_owned(),
-            Self::WrongLane { .. } => WRONG_LANE_RECOURSE.to_owned(),
+            | Self::CarrierEnclosure(_) => End::NotYet(RefusedArm::SignCertain(None)),
+            Self::WrongLane { .. } => End::Text(WRONG_LANE_RECOURSE.into(), Err(Aborts)),
         }
     }
 
@@ -2132,7 +2154,7 @@ impl SsiDomain {
     }
 
     /// The slab as a enclosure box.
-    fn slab(&self) -> Box3 {
+    pub(crate) fn slab(&self) -> Box3 {
         Box3::around(self.center, self.half_extent)
     }
 
@@ -2310,13 +2332,15 @@ fn step_cap_words(cap: StepCap) -> &'static str {
 /// The step budget's ending, by the rungs that held the branch's steps:
 /// [`SsiError::StepBudget`]'s, and a refinement's that met the budget
 /// while its refused residual was still falling, which the curvature held.
-fn step_budget_recourse(bound: StepBound, reading: ReadAt) -> &'static str {
+fn step_budget_end(bound: StepBound) -> End<'static> {
     match bound {
         StepBound::Cap(StepCap::Idealized) | StepBound::Both(StepCap::Idealized) => {
-            STEP_BUDGET_IDEALIZED_RECOURSE
+            End::lever(STEP_BUDGET_IDEALIZED_RECOURSE)
         }
-        StepBound::Cap(StepCap::Diagonal) => defect_ending(reading),
-        StepBound::Curvature | StepBound::Both(StepCap::Diagonal) => STEP_BUDGET_CURVATURE_RECOURSE,
+        StepBound::Cap(StepCap::Diagonal) => End::Defect,
+        StepBound::Curvature | StepBound::Both(StepCap::Diagonal) => {
+            End::last_resort(STEP_BUDGET_CURVATURE_RECOURSE)
+        }
     }
 }
 
@@ -2489,14 +2513,16 @@ impl FittedR3 {
 /// The ℝ³ box chain of a certified branch — the tubes the accounting
 /// pass consumes. A branch with no spatial tube banks nothing, which
 /// only makes the accounting harder.
-fn branch_tubes(branch: &SsiBranch) -> Vec<Box3> {
-    let (Some(Ok(c)), SsiTube::Spatial { radius }) = (
+pub(crate) fn branch_tubes(branch: &SsiBranch, pair: (&Surface<f64>, &Surface<f64>)) -> Vec<Box3> {
+    let (Some(Ok(c)), SsiTube::Spatial { radius, .. }) = (
         branch.carrier.clamped_net(branch.params),
         branch.certificate.tube,
     ) else {
         return Vec::new();
     };
-    certify::tube_boxes(&c, radius)
+    certify::counted_chain(&c, pair, (radius, branch.certificate.tube_boxes))
+        .map(|chain| chain.into_iter().map(|(b, _, _)| b).collect())
+        .unwrap_or_default()
 }
 
 /// The chart windows of a certified chart-lane branch — the tubes
@@ -2685,39 +2711,44 @@ impl TraceDecision {
     ///   own arithmetic went unreadable, which is the kernel's.
     #[must_use]
     pub fn ending(self, cause: &Indeterminate, at: impl Into<ReadAt>) -> String {
-        let at = at.into();
+        self.end(cause).render(at)
+    }
+
+    /// [`Self::ending`]'s [`End`], which a door's standing reads too.
+    #[must_use]
+    pub fn end(self, cause: &Indeterminate) -> End<'_> {
         let arm = RefusedArm::Undecided(cause);
         match self {
-            Self::TransversalityArm => CertCheck::TransversalityArm.recourse(arm, at),
-            Self::Transversality => CertCheck::Transversality.recourse(arm, at),
-            Self::CylinderSphereTangency => TangentPair::CylinderSphere.sized().recourse(arm, at),
-            Self::SphereTorusTangency => TangentPair::SphereTorus.sized().recourse(arm, at),
-            Self::CylinderTorusTangency => TangentPair::CylinderTorus.sized().recourse(arm, at),
-            Self::TorusTorusTangency => TangentPair::TorusTorus.sized().recourse(arm, at),
-            Self::ConeTorusTangency => TangentPair::ConeTorus.sized().recourse(arm, at),
-            Self::PlaneTorusTangency => TangentPair::PlaneTorus.sized().recourse(arm, at),
-            Self::PlaneTorusAxis => PLANE_TORUS_AXIS.recourse(arm, at),
-            Self::ConeTorusAxis => CONE_TORUS_AXIS.recourse(arm, at),
-            Self::ConeTorusApex => CONE_TORUS_APEX.recourse(arm, at),
-            Self::ConeAperture => CONE_APERTURE.recourse(arm, at),
-            Self::ConeRuledPose => CONE_RULED_POSE.recourse(arm, at),
-            Self::ConeRuledTangency => TangentPair::ConeRuled.sized().recourse(arm, at),
-            Self::PairCoaxial => PAIR_COAXIAL.recourse(arm, at),
-            Self::SphereTorusCoaxial => SPHERE_TORUS_COAXIAL.recourse(arm, at),
-            Self::CylinderTorusAxis => CYLINDER_TORUS_AXIS.recourse(arm, at),
-            Self::TorusTorusAxis => TORUS_TORUS_AXIS.recourse(arm, at),
+            Self::TransversalityArm => CertCheck::TransversalityArm.end(arm),
+            Self::Transversality => CertCheck::Transversality.end(arm),
+            Self::CylinderSphereTangency => End::Sized(*TangentPair::CylinderSphere.sized(), arm),
+            Self::SphereTorusTangency => End::Sized(*TangentPair::SphereTorus.sized(), arm),
+            Self::CylinderTorusTangency => End::Sized(*TangentPair::CylinderTorus.sized(), arm),
+            Self::TorusTorusTangency => End::Sized(*TangentPair::TorusTorus.sized(), arm),
+            Self::ConeTorusTangency => End::Sized(*TangentPair::ConeTorus.sized(), arm),
+            Self::PlaneTorusTangency => End::Sized(*TangentPair::PlaneTorus.sized(), arm),
+            Self::PlaneTorusAxis => End::Sized(PLANE_TORUS_AXIS, arm),
+            Self::ConeTorusAxis => End::Sized(CONE_TORUS_AXIS, arm),
+            Self::ConeTorusApex => End::Sized(CONE_TORUS_APEX, arm),
+            Self::ConeAperture => End::Sized(CONE_APERTURE, arm),
+            Self::ConeRuledPose => End::Sized(CONE_RULED_POSE, arm),
+            Self::ConeRuledTangency => End::Sized(*TangentPair::ConeRuled.sized(), arm),
+            Self::PairCoaxial => End::Sized(PAIR_COAXIAL, arm),
+            Self::SphereTorusCoaxial => End::Sized(SPHERE_TORUS_COAXIAL, arm),
+            Self::CylinderTorusAxis => End::Sized(CYLINDER_TORUS_AXIS, arm),
+            Self::TorusTorusAxis => End::Sized(TORUS_TORUS_AXIS, arm),
             Self::StepProgress | Self::ClosureTangent | Self::BranchOpenEnd
                 if cause.margin.is_invalid() =>
             {
-                defect_ending(at).to_owned()
+                End::Defect
             }
-            Self::StepProgress => STEP_SCALE.recourse(RefusedArm::SignCertain(None), at),
-            Self::ClosureTangent => SELF_CROSSING.recourse(RefusedArm::SignCertain(None), at),
-            Self::BranchOpenEnd => OPEN_END.recourse(RefusedArm::SignCertain(None), at),
-            Self::ClosureReturn => Unsized::Fit.recourse(arm, at),
+            Self::StepProgress => End::Sized(STEP_SCALE, RefusedArm::SignCertain(None)),
+            Self::ClosureTangent => End::Sized(SELF_CROSSING, RefusedArm::SignCertain(None)),
+            Self::BranchOpenEnd => End::Sized(OPEN_END, RefusedArm::SignCertain(None)),
+            Self::ClosureReturn => End::Unsized(Unsized::Fit, arm),
             // Every arm is reported; a poisoned distance is no input's,
             // since both operands are refused at the door unless finite.
-            Self::BoundarySection => defect_ending(at).to_owned(),
+            Self::BoundarySection => End::Defect,
         }
     }
 }
@@ -2741,9 +2772,15 @@ impl SsiDecision {
     /// check, as the limb's decided refusal ends.
     #[must_use]
     pub fn ending(self, cause: &Indeterminate, at: impl Into<ReadAt>) -> String {
+        self.end(cause).render(at)
+    }
+
+    /// [`Self::ending`]'s [`End`], which a door's standing reads too.
+    #[must_use]
+    pub fn end(self, cause: &Indeterminate) -> End<'_> {
         match self {
-            Self::Trace(decision) => decision.ending(cause, at),
-            Self::Limb(limb) => limb.check().recourse(RefusedArm::Undecided(cause), at),
+            Self::Trace(decision) => decision.end(cause),
+            Self::Limb(limb) => limb.check().end(RefusedArm::Undecided(cause)),
         }
     }
 }
@@ -2842,8 +2879,14 @@ impl OneArcRefusal {
     /// ([`SizedDecision::recourse`]).
     #[must_use]
     pub fn ending(self, door: OneArcDoor, at: impl Into<ReadAt>) -> String {
+        self.end(door).render(at)
+    }
+
+    /// [`Self::ending`]'s [`End`], which a door's standing reads too.
+    #[must_use]
+    pub fn end(&self, door: OneArcDoor) -> End<'_> {
         let (decision, arm) = self.decision(door);
-        decision.recourse(arm, at)
+        End::Sized(decision, arm)
     }
 
     /// The decision `door` reads this refusal as, and which arm of it.
@@ -3959,7 +4002,7 @@ where
             Err(e) => return Err(e),
         };
         let branch = finish_r3(&sys, &trace, a, b, &domain, &ctx, band)?;
-        tubes.extend(branch_tubes(&branch));
+        tubes.extend(branch_tubes(&branch, (a, b)));
         branches.push(branch);
     }
     Ok((branches, tubes))
@@ -3985,8 +4028,7 @@ fn seam_tol(tol: MarchTol, band: Band) -> Result<f64, SsiError> {
 }
 
 /// Fit, certify and wrap an ℝ³ trace, refined where the certificate
-/// refuses it and where its samples hold its tube narrow
-/// ([`refine::refine_for_tube`]).
+/// refuses it ([`refine::refine_by_certificate`]).
 fn finish_r3(
     sys: &ImplicitPairR3<'_>,
     trace: &Trace<3, march::SlabEnd>,
@@ -3999,12 +4041,8 @@ fn finish_r3(
     use system::LocalSystem as _;
     let march_tol = seam_tol(ctx.tol, band)?;
     let closed = trace.end == march::SlabEnd::Closed;
-    let (carrier, cert) = refine::refine_for_tube(
-        sys,
-        trace.states.clone(),
-        ctx,
-        band,
-        |states, limbs| {
+    let (carrier, cert) =
+        refine::refine_by_certificate(sys, trace.states.clone(), ctx, band, |states, limbs| {
             let points: Vec<Point3<f64>> = states.iter().map(|s| sys.point(s)).collect();
             let carrier = FittedR3::of(&points, closed)?;
             let cert = certify::certify_located(
@@ -4018,16 +4056,7 @@ fn finish_r3(
                 limbs,
             )?;
             Ok((carrier, cert))
-        },
-        |(carrier, cert)| {
-            let SsiTube::Spatial { radius } = cert.tube else {
-                return None;
-            };
-            let spans =
-                certify::coarse_tube_spans(carrier.net(), (a, b), radius, (domain.extent, band));
-            Some((radius, spans))
-        },
-    )?;
+        })?;
     let params = carrier.net().domain();
     let carrier = carrier.carrier();
     let witness = carrier.mid_point(params.0, params.1);
@@ -4531,7 +4560,10 @@ mod ending_tests {
         for (kind, s, kappa) in rows {
             let (point, _) = point_arm(kappa, reach(e));
             let point = point.length();
-            let folded = crate::folded_lever_arm(&s, &plane, o, reach(e)).length();
+            let folded =
+                crate::folded_lever_arm(&s, &plane, o, crate::ReachBounds::exact(reach(e)))
+                    .below()
+                    .length();
             assert!(
                 (point - folded).abs() <= 4.0 * f64::EPSILON * folded,
                 "{kind}, κ = {kappa:e}: point arm {point:e}, folded arm {folded:e}"
@@ -4548,10 +4580,20 @@ mod ending_tests {
             poison_extent.is_nan(),
             "point arm, E poison: {poison_extent:e}"
         );
-        let folded = crate::folded_lever_arm(&sphere(0.1), &plane, o, reach(f64::NAN)).length();
+        let folded = crate::folded_lever_arm(
+            &sphere(0.1),
+            &plane,
+            o,
+            crate::ReachBounds::exact(reach(f64::NAN)),
+        )
+        .below()
+        .length();
         assert!(folded.is_nan(), "folded arm, E poison: {folded:e}");
         let nurbs = geom::test_support::unit_patch();
-        let folded = crate::folded_lever_arm(&nurbs, &plane, o, reach(e)).length();
+        let folded =
+            crate::folded_lever_arm(&nurbs, &plane, o, crate::ReachBounds::exact(reach(e)))
+                .below()
+                .length();
         assert!(folded.is_nan(), "folded arm on a NURBS carrier: {folded:e}");
     }
 
@@ -4602,6 +4644,7 @@ mod ending_tests {
             SsiError::TubeStraddles {
                 verdict: zero,
                 boxes: 4,
+                stop: None,
             },
             SsiError::CertificateEscalated {
                 limb: SsiLimb::Tube,
@@ -4738,6 +4781,7 @@ mod ending_tests {
                 band: band(),
             }),
             boxes: 12,
+            stop: None,
         };
         let shown = tube.to_string();
         let literal = shown.split_whitespace().count();
@@ -5509,6 +5553,7 @@ mod ending_tests {
                 SsiError::TubeStraddles {
                     verdict: zero,
                     boxes: 12,
+                    stop: None,
                 },
             ),
             (
@@ -5921,8 +5966,8 @@ mod budget_tests {
     /// **A sliver pair refuses on few tries.** The two branches of
     /// [`bend_pair`] 1e-4 m apart, straight and then bending by
     /// `−½(u − ½)²`: the wall's slope across them is 1e-4, so no tube
-    /// around either is proved clear of the other and the certificate
-    /// refuses, at ε 1e-6. Each march's step is the curvature's, kept by
+    /// around either is proved clear of the other: the tube's enclosure
+    /// straddles, and the certificate escalates, at ε 1e-6. Each march's step is the curvature's, kept by
     /// its residual and restarted at twice the last kept, so the refusal
     /// comes under a budget of 40 tries a branch, every halving counted
     /// (20 spend it).
@@ -5949,8 +5994,10 @@ mod budget_tests {
             "20 tries a branch spend the budget"
         );
         match run(40) {
-            Err(SsiError::TubeStraddles { .. }) => {}
-            other => panic!("under 40 tries a branch: expected the tube's refusal, got {other:?}"),
+            Err(e) if e.tube_enclosure_undecided() => {}
+            other => {
+                panic!("under 40 tries a branch: expected the tube's escalation, got {other:?}")
+            }
         }
     }
 }

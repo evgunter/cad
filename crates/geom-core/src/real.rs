@@ -422,7 +422,7 @@ pub trait Real:
     /// through [`CertifiedEnclosure::carried`] or by the bridge
     /// ([`Real::certified`]), so a scalar that holds records and cannot
     /// certify is not constructible from this side.
-    type Carries<C: Copy + Debug + Send + Sync + 'static>: Copy + Debug + Send + Sync + 'static;
+    type Carries<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
 
     /// **A certify half, reached from construction that runs at every
     /// scalar** (the crate README, DL5.3): `half` is run where the
@@ -513,10 +513,12 @@ pub trait Real:
     /// Embeds an `f64` exactly (a point interval, a constant dual number).
     ///
     /// **For a constant only**, and a constant enters by where it comes
-    /// from (DL5.2): a number the source wrote through [`Real::lit`], a
-    /// count through [`Real::count`], a band through
+    /// from (DL5.2): a number the source wrote through [`Real::lit`],
+    /// an integer through [`Real::integer`], a share that `f64`
+    /// structure holds through [`Real::share`], a band through
     /// [`crate::BandWidth::at`], an authored value through the
-    /// document's parameter door. This is the step those doors and a
+    /// document's parameter door, a test's number through the test's
+    /// door (`geom_core::test_support::fixture`). This is the step those doors and a
     /// scalar's own impl take; which other calls still stand, and the
     /// work item each is owed to, is `scripts/gates/from-f64-allowlist.sh`.
     ///
@@ -537,21 +539,49 @@ pub trait Real:
         crate::constant::lit(c)
     }
 
-    /// **A count**, at this scalar ([`crate::Count`]): a number of
-    /// pieces, an index, a degree. The integer itself at every scalar,
-    /// a literal at [`crate::Sym`], a zero tangent at a dual.
+    /// **An integer**, at this scalar ([`crate::Integer`]): a count, an
+    /// index, a degree, a rational's part. The integer itself at every
+    /// scalar, a literal at [`crate::Sym`], a zero tangent at a dual.
     #[must_use]
-    fn count<N: crate::Count>(n: N) -> Self {
-        crate::constant::count(n)
+    fn integer<N: crate::Integer>(n: N) -> Self {
+        crate::constant::integer(n)
     }
 
-    /// **The `f64` quotient of two counts**, at this scalar: a
-    /// schedule's fraction `i/n` as the one `f64` the schedule names,
-    /// a point at an enclosure scalar and never the enclosure of the
-    /// rational. The same number at every valuation, as its counts are.
+    /// **A share that `f64` structure holds bit for bit**, at this
+    /// scalar ([`crate::Share`]): a knot, a break. The one `f64` the
+    /// structure reads ([`crate::Share::get`]) at `f64`, its point at an
+    /// enclosure scalar and never the enclosure of the rational, a
+    /// literal at [`crate::Sym`], a zero tangent at a dual.
     #[must_use]
-    fn count_ratio<N: crate::Count, D: crate::Count>(num: N, den: D) -> Self {
-        crate::constant::count_ratio(num, den)
+    fn share(s: crate::Share) -> Self {
+        crate::constant::share(s)
+    }
+
+    /// **Station `i` of `n` along the span `[t0, t1]`**, whose ends are
+    /// held at this scalar: `t0 + (t1 − t0)·(i/n)` in that order, the
+    /// share `i/n` formed at this scalar from the two integers. Nothing
+    /// re-enters: the ends keep what they carry, no `f64` quotient is
+    /// made, and the result is a point of their span (DL5.2, the
+    /// paragraph after the table).
+    ///
+    /// - `f64`: the expression as written, the share its correctly
+    ///   rounded quotient. `i = n` is `t0 + (t1 − t0)`, which is not
+    ///   `t1` in general: a schedule that names its ends assigns them.
+    /// - an enclosure scalar: the ends' enclosures carried through; the
+    ///   share a point where an `f64` holds it (a dyadic count) and the
+    ///   enclosure of the rational, an ulp or two wide, where none does.
+    /// - [`crate::Sym`]: affine in the two ends, their symbols kept, the
+    ///   coefficient `i · Inv(n)`, whose form is the rational `i/n`.
+    /// - a dual: each end's tangent weighted by its side of the share.
+    ///
+    /// # Panics
+    ///
+    /// On `n = 0`, on `i > n`, and on an integer of 2⁵³ or more: a
+    /// schedule's broken precondition, refused so that what returns is
+    /// a point of the span.
+    #[must_use]
+    fn station<I: crate::Natural, N: crate::Natural>(t0: Self, t1: Self, i: I, n: N) -> Self {
+        crate::constant::station(t0, t1, i, n)
     }
 
     /// Embeds an `f64` that a NUMERICAL routine computed: the value is
@@ -654,6 +684,27 @@ pub trait Real:
     #[must_use]
     fn enclose_rotation(m: [[Self; 3]; 3]) -> Option<[[Self; 3]; 3]> {
         let _ = m;
+        None
+    }
+
+    /// **The frame [`RigidMotion::squared`](crate::RigidMotion::squared)
+    /// squares from bracket directions `w` and `u`, enclosed**: columns
+    /// `[u, v, w]` that hold, entry by entry, the frame every point of the
+    /// box `(w, u)` squares to over the reals, each inside the plain
+    /// evaluation of the squaring at this scalar, and the plain entry
+    /// itself wherever that is not certified. Decides nothing.
+    ///
+    /// A plain enclosure answers (`Interval`, by the squaring's centered
+    /// form), and a dual over one answers its base's enclosure on the
+    /// value channel with the plain squaring's derivative on the tangent
+    /// (DUAL-DESIGN DL1). `None`, the default, is every other scalar's
+    /// answer, and each squares by the plain formula: a point scalar
+    /// (`f64`, a dual or form over it) has no box to enclose, and a form
+    /// over an enclosure carries an expression the centered form does
+    /// not speak for.
+    #[must_use]
+    fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        let _ = (w, u);
         None
     }
 
@@ -761,31 +812,21 @@ pub trait Real:
         None
     }
 
-    /// **A point of this value, chosen**: at a scalar whose value is an
-    /// enclosure, one real it encloses, stated exactly; elsewhere (the
-    /// default) the value itself. It is a choice, not a reading: the
-    /// result encloses a real the value encloses, not the real the value
-    /// stands for, so it serves only a caller to whom any point of the
-    /// enclosure is as good as the true one, such as an anchor whose
-    /// foot on a carrier's orbit is a point of the same carrier wherever
-    /// it is taken (`geom_brep::surface_anchored_at`, a face's anchor).
-    /// The default keeps every point scalar's value and every lane's
-    /// derivative.
-    #[must_use]
-    fn chosen_point(self) -> Self {
-        self
-    }
-
     /// **The meet of two readings of one real**, where `first` and the
     /// value `second` builds enclose the same real by independent
-    /// spellings: at a scalar whose value is a plain enclosure, their
-    /// intersection (the tighter enclosure, sound because whatever lies
-    /// outside either is not the real); elsewhere `first` alone (the
-    /// default), and `second` is never built, so a point or symbolic
-    /// scalar reads exactly the one spelling and records no other. A
-    /// caller reaches for it where each spelling widens in its own regime
-    /// and neither bounds the other (`turn_arms`, geom-brep). Decides
-    /// nothing.
+    /// spellings, and neither bounds the other where each widens in its
+    /// own regime (`turn_arms` and `line_quadric::Moved`, geom-brep).
+    /// Decides nothing.
+    ///
+    /// - A plain enclosure (`Interval`): their intersection, the tighter
+    ///   enclosure, sound because whatever lies outside either is not the
+    ///   real.
+    /// - A point scalar (`f64`, the default): `first` alone, and `second`
+    ///   is never built.
+    /// - `Sym<T>`: the value is `T`'s meet of the two values and the
+    ///   expression is `first`'s, so the symbolic run's value channel is
+    ///   the plain run's; `second` is built only where `T` meets.
+    /// - `Dual<T>`: the default, `first` alone.
     ///
     /// **Only for two readings of one real**, each a sound enclosure of
     /// it by its own argument: never a general narrowing of an enclosure
@@ -793,6 +834,18 @@ pub trait Real:
     /// and `Certification::meet`'s business. Two such readings cannot be
     /// disjoint, so a disjoint meet is a kernel defect: it fails a debug
     /// assertion and answers poison.
+    ///
+    /// **An uncertified reading poisons the meet**: at `Interval` (and so
+    /// at `Sym<Interval>`), if either reading is not certified the answer
+    /// is NaI, even where the other reading alone is a sound enclosure.
+    /// A caller whose first reading can be uncertified where the second
+    /// is not loses both (`work/scalar/a-meet-of-two-readings-poisons-on-one-uncertified-reading-where-the-other-is-sound.md`).
+    ///
+    /// **`second` must mint no name.** At `Sym<T>` it is built where `T`
+    /// meets and not elsewhere, so an `opaque` or `from_computed` inside
+    /// it would move every later name at `Sym<Interval>` and not at
+    /// `Sym<f64>`; the `Sym` override asserts it in debug builds. Every
+    /// caller's second reading today is arithmetic over values it holds.
     #[must_use]
     fn meet_readings(first: Self, second: impl FnOnce() -> Self) -> Self {
         let _ = second;
@@ -924,6 +977,9 @@ pub trait Real:
     /// (`interval_transcendentals::DInterval::scale_pow2`). A `k` that
     /// is not one is never wrong, only not exact.
     fn scale_pow2(self, k: f64) -> Self {
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a helper's f64:
+        //   scale_pow2's default: the power of two a subdivision's 2^-r scale names, a constant of
+        //   the cut
         self * Self::from_f64(k)
     }
 
@@ -2069,8 +2125,8 @@ pub mod bounds_allowlist {
     //! is what keeps `Bounds` off `topo`'s doors: the lane is a sealed
     //! VALUE (`geom_brep::NurbsLane`) whose one constructor carries the
     //! lane bound, handed to the certifying doors as their `lane`
-    //! argument, and `topo`'s doors reach those doors through the
-    //! scalar's policy (`AtRestPolicy::attach_edge`). Injection moves a
+    //! argument, and `topo`'s doors reach those doors through the edge
+    //! door's certify half (`geom_brep::EdgeCurve::attach`). Injection moves a
     //! bound onto a narrower signature; it does not remove one.
     //!
     //! **2026-09-02, amending the entry above rather than adding a row — the
@@ -2105,14 +2161,12 @@ pub mod bounds_allowlist {
     //!
     //! **2026-10-25 (Ev's ruling on PR 5689; `geom-brep` README C2) — the
     //! edge door split as a BOUND.** An edge door is two functions: the
-    //! mint (`geom_brep::EdgeCurve::mint`), construction at any deciding
-    //! scalar, and the certification (`EdgeCurve::certify`,
+    //! mint (`geom_brep::certify`'s `MintedEdge`), construction at any
+    //! deciding scalar, and the certification (`EdgeCurve::certify`,
     //! `certify_stated`, `recertify`, `recertify_stated` and the engine
     //! they share), bounded on `Decide + `[`CertifiedBounds`](super::CertifiedBounds)
     //! and taking the lane as a plain argument. `geom_brep::certify`
-    //! carries those doors for that reason, and `topo::policy_lane` the
-    //! certifying scalars' door bodies their policies run
-    //! (`certifying_attach`, `certifying_reattach`), and nothing else: the
+    //! carries those doors for that reason, and nothing else: the
     //! compound is forced for the reason the entry above gives, and what it
     //! buys is that no code path at a dual can name a certifying function —
     //! a compile error, not a runtime `None`. What an edge carries is the
@@ -2207,40 +2261,17 @@ pub mod bounds_allowlist {
     //! last act is that entry.
     //!
     //! **What it owes "brackets never decide", stated at the substance and
-    //! not at the grep.** ONE `lo` and ONE `hi` call appear in
-    //! `validate.rs`, and they are disclosed here rather than left to be
-    //! discovered: check 1's
-    //! [`Bounds::lo`](super::Bounds::lo) of each representability margin an
-    //! analytic surface's or edge carrier's conventions state (`geom`'s
-    //! `Surface::representability_margins` — a cylinder's, sphere's or
-    //! torus tube's radius; a carrier's sizes are held by their types; a
-    //! carrier's frame has no margin, being a `geom::Frame`, rigid by its
-    //! type, so no bracket of it is read), the representability read. Its `hi` decides nothing either: the datum
-    //! passes on `lo` alone, and `hi` only says which refusal a margin not
-    //! passed is reported as, outside the convention where the whole
-    //! bracket is, undecided where it straddles zero (ONEHOME fork 259).
-    //! The certified half's own
+    //! not at the grep.** No `lo` or `hi` call appears in `validate.rs`:
+    //! the one it held, check 1's read of each stored datum's convention
+    //! margin against zero, retired with the margins, since every scalar
+    //! datum an analytic surface or carrier stores is held inside its
+    //! convention by its type (DESIGN `[sizes]`). The certified half's own
     //! bracket read is `props`' certified quadrature, already ratified at
-    //! the `props.rs` seam; this one compares a STORED DATUM's margin inside
-    //! its convention with zero — a radius that is zero, negative or poison
-    //! does not describe a small cylinder, sphere or torus, it fails to
-    //! describe one — so the read is about whether the datum lies inside
-    //! the convention its variant states and not about where geometry lies,
-    //! and the value never crosses into a certificate. It takes no `k_stats` name and
-    //! no band of its own precisely because it meters nothing — the chamfer's
-    //! `NonpositiveSize` precedent; where a convention is itself stated to
-    //! within the run's ε (the frame's), the ε is inside the margin `geom`
-    //! computes and the read still compares with zero — and the geometric
-    //! question beside it (`R - r`) does go through `decide`. `S88`'s named blind spot (a
-    //! bracket read behind a renamed accessor) has no instance here any
-    //! more: the accessor is gone and the read is spelled `Bounds::lo`
-    //! where a grep sees it. What this entry discloses is a different
-    //! shape — a bracket read that DECIDES NOTHING — with its one in-fence
-    //! instance written down, and the count is not left to prose:
+    //! the `props.rs` seam. The count is not left to prose:
     //! `scripts/gates/bounds-allowlist.sh` pins compound BOUNDS per file,
     //! not reads, so `crates/topo/tests/r1_lane1_bracket_read_census.rs`
     //! counts the file's bracket reads over the code view against the
-    //! two disclosed here and reds on a third. The door itself carries
+    //! none disclosed here and reds on one. The door itself carries
     //! [`Bounds`](super::Bounds) beside [`CertifiedEnclosure`](super::CertifiedEnclosure)
     //! for its callee: the certified quadrature it hands the body to
     //! reads both, under the M5 PR 11 entry.
@@ -2309,7 +2340,52 @@ pub mod bounds_allowlist {
     //! dual by the trait's own clause), and is counted in its own file:
     //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
     //! certification at rest, which hands its arguments to
-    //! `PcurveCache::recertify`.
+    //! `PcurveCache::recertify`; and `geom_brep::certify`'s `EdgeChecks`
+    //! and `AtRest`, the edge door's checks over a minted edge and at
+    //! rest, which hand theirs to the engine and to
+    //! `EdgeCurve::recertify_stated` with `NurbsLane::certified`.
+    //!
+    //! **2026-12-06 (Ev's answer on `[ev]` PR 7835, the crate README's
+    //! DL5.2 place row) — `anchor_place`, the slide's place.** The one
+    //! operation that reads a place off a value is
+    //! `geom_brep::surface_anchored_at`: it slides a plane's origin or a
+    //! cylinder's axis point along the orbit its kind forgets to the foot
+    //! of a face's anchor, so the slid carrier is the stored carrier's set
+    //! wherever the anchor is taken. Its door, `geom_brep::AnchorPlace`,
+    //! holds the bracket read in private fields behind one constructor
+    //! bounded on a sole [`CertifiedBounds`](super::CertifiedBounds), which
+    //! the compound matcher does not read. Each scalar's
+    //! `topo::AtRestPolicy::anchor_place` supplies it, and it travels down
+    //! the face measure's `Decide` chain as a value.
+    //!
+    //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
+    //! an enclosure, anchoring at it whole widens the slid datum by that
+    //! width levered along the orbit, and no evaluator yields a place of it.
+    //! *Decides nothing*: the slide takes the bracket's middle, or keeps a
+    //! coordinate that is no finite enclosure wider than a point, and the
+    //! carrier's set is the same either way. A second use is admitted only
+    //! where its result is the same set at every place it could have been.
+    //!
+    //! *Where it is held*: the slide and the door's constructor are
+    //! `clippy.toml` `disallowed-methods`. A production site carries an
+    //! `#[expect]` saying why its result is the same set. The lint job's
+    //! unforced gating clippy reds a use in a scope that carries no such
+    //! expect of its own. It does not see a use inside a function or
+    //! statement that already carries one for another listed path, nor an
+    //! arm under `cfg(not(feature = …))`, which its `--all-features` pass
+    //! never compiles; and examples and `demos/tour` deny nothing.
+    //! `AtRestPolicy::
+    //! anchor_place` is public and not listed, so only the slide's listing
+    //! stands between the door and a use. Nothing holds the slid origin's
+    //! coordinates: `topo::props::rounding_bound` reads them back as a
+    //! point. It anchors every face, so it is also the slide's plane arm's
+    //! only production reader (a plane with loops goes to `planar_face`
+    //! first). It slides the stored surface again, which is a second place
+    //! read and not the datum the closed form used (that one slides the
+    //! surface moved by `−about`), so its lever's number differs with the
+    //! place and the sentence does not admit it. BOXFINISH's
+    //! `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`
+    //! row holds it.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
@@ -2389,12 +2465,12 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// ([`Real::Carries`]): a constructor of a held record on the trait
     /// a dual does not implement. The other is the bridge
     /// ([`Real::certified`]), which holds the record of the half it ran.
-    fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
+    fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
     where
         Self: Real;
 
     /// The record `held` holds.
-    fn held<C: Copy + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
+    fn held<C: Clone + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
     where
         Self: Real;
 
@@ -2482,6 +2558,11 @@ impl<C> Admission<C> {
 /// ```compile_fail,E0277
 /// use geom_core::{CertifiedEnclosure, Dual64};
 /// let _ = <Dual64 as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_core::{CertifiedEnclosure, Dual64x4};
+/// let _ = <Dual64x4 as CertifiedEnclosure>::admit(1_u32);
 /// ```
 ///
 /// ```compile_fail,E0277
@@ -2604,12 +2685,9 @@ impl ProvedZero {
 /// **A scalar that transports tangents and never certifies** — the
 /// dual's side of [`Real::Carries`]' partition: its doors construct and
 /// never check, and what they hold in a record's place is
-/// [`Uncertified`]. No scalar implements both this and
-/// [`CertifiedEnclosure`].
-pub trait TangentTransport: Real {
-    /// What this scalar holds in a record's place.
-    fn uncertified<C: Copy + Debug + Send + Sync + 'static>() -> Self::Carries<C>;
-}
+/// [`Uncertified`], which its bridge ([`Real::certified`]) returns. No
+/// scalar implements both this and [`CertifiedEnclosure`].
+pub trait TangentTransport: Real {}
 
 /// `f64` refuses on NaN and only on NaN: the bracket is the value, so
 /// the value being poison is the whole of its domain-violation channel
@@ -2620,11 +2698,11 @@ impl CertifiedEnclosure for f64 {
         (!self.is_nan()).then_some((self, self))
     }
 
-    fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
     }
 
@@ -2779,7 +2857,7 @@ const LESS_SIN_LAST_TERM: u16 = 10;
 pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
     let q = x.powi(2);
     let nested = (1..=LESS_SIN_LAST_TERM).rev().fold(tail, |inner, k| {
-        T::one() - q / T::count((2 * k + 2) * (2 * k + 3)) * inner
+        T::one() - q / T::integer((2 * k + 2) * (2 * k + 3)) * inner
     });
     x * q / T::from_f64(6.0) * nested
 }
@@ -2791,6 +2869,10 @@ pub(crate) fn less_sin_series<T: Real>(x: T, tail: T) -> T {
 /// marginal predicate (D9). `sqrt` and `abs` use the std/hardware
 /// operations because IEEE 754 *requires* them to be exact/correctly
 /// rounded, so they are already bit-identical everywhere (and faster).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one home of `libm`'s trig at f64 (clippy.toml, the system libm)"
+)]
 impl Real for f64 {
     fn same_value(self, other: Self) -> bool {
         self.to_bits() == other.to_bits()
@@ -2805,7 +2887,7 @@ impl Real for f64 {
 
     const NAME: &'static str = "f64";
 
-    type Carries<C: Copy + Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + Debug + Send + Sync + 'static> = C;
 
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
@@ -3149,6 +3231,35 @@ impl Real for f64 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    /// **`libm`'s trig is `<f64 as Real>`'s, bit for bit.** The
+    /// certification files, which may not name `Real`, spell trig at
+    /// `f64` as `libm::sin`/`cos`/`atan2` (`system_libm_census.py`'s
+    /// `CERTIFICATION_SITES`) on this equality. Re-pointing either side
+    /// at another function reds here.
+    #[test]
+    fn libm_trig_is_reals_f64_trig() {
+        let mut moved = Vec::new();
+        for k in -4000_i32..=4000 {
+            let x = f64::from(k) * 1.0e-3 * core::f64::consts::PI + 1.0e-7 * f64::from(k % 7);
+            let y = f64::from(k % 61) - 30.5;
+            let pairs = [
+                ("sin", <f64 as Real>::sin(x), libm::sin(x)),
+                ("cos", <f64 as Real>::cos(x), libm::cos(x)),
+                ("sin_cos.0", <f64 as Real>::sin_cos(x).0, libm::sin(x)),
+                ("sin_cos.1", <f64 as Real>::sin_cos(x).1, libm::cos(x)),
+                ("atan2", <f64 as Real>::atan2(y, x), libm::atan2(y, x)),
+            ];
+            for (name, real, pinned) in pairs {
+                if real.to_bits() != pinned.to_bits() {
+                    moved.push(format!(
+                        "{name}({x:e}, {y}): Real {real:e}, libm {pinned:e}"
+                    ));
+                }
+            }
+        }
+        assert!(moved.is_empty(), "Real's f64 trig is not libm's: {moved:?}");
+    }
 
     /// **A scalar's width about zero** ([`width`]): zero at a finite
     /// point, the enclosure's own width either side of zero at

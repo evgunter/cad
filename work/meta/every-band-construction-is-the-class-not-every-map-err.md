@@ -2,11 +2,12 @@
 id: every-band-construction-is-the-class-not-every-map-err
 kind: issue
 title: The 'a typed cause is destroyed' sweeps key on map_err, and the class has more spellings: let-else, expect, From impls and unit variants at the rendering sites
-status: open
+status: closed
 opened: 2026-09-11
 refs: [2378]
 priority: P1
-cost: D
+cost: E
+closed: 2026-12-05
 ---
 
 
@@ -69,3 +70,7 @@ naming. The `BandError` family alone reaches 15+ enums across `topo`,
 `geom-brep`, `profile` and `mesh`.
 
 Moved from `work/issues/` to `work/meta/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+## Closed
+
+2026-12-05. Ev ruled on PR 8163 (2026-12-04), which proposed the §5 paragraph this row asked for: "i think i'll count this as already covered; i think this points to a real issue but i'm not convinced that giving one example will help, since the point is kind of 'sometimes you don't think of all the shapes something could take'". The PR was closed unmerged; `docs/prompts/implementer-discipline.md` §5 ("grep for the **shape** — not the symbol") stands as the rule. Re-priced from legacy `D` to `E` on closing.

@@ -2,12 +2,12 @@
 id: the-viewer-cannot-author-a-sweep
 kind: issue
 title: viewer: a sweep has no create path, and none is worth building while Node::Sweep evaluates to a refusal
-status: parked
+status: open
 opened: 2026-12-04
 priority: P1
 cost: H
 parent: the-viewer-cannot-author-a-loft-tube-shell-or-sweep
-blocked_on: [node-sweep-has-no-evaluating-spelling]
+refs: [node-sweep-has-no-evaluating-spelling, python-authors-a-path-and-a-sweep]
 ---
 
 
@@ -45,3 +45,7 @@ ever author a refusal is not a create path. The blocker is the one
 `work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md` names
 (the sweep banked, and no node authors an open path); this row waits on
 it and stays open until a sweep evaluates.
+
+- 2026-12-06 — opened: its trigger, `node-sweep-has-no-evaluating-spelling` (PYDOOR), closed. `Node::Sweep` now reads `{ profile, path, heading }`: `path` is a `Node::Path`, an open chain of line and arc legs written in the PATHS steps, and `heading` an Angle in the profile's plane. A sweep builds along its path (`wire_sweep`, `crates/editor-core/src/eval/wire.rs`; DESIGN `[variables.kinds]`), and refuses typed (`NodeErrorKind::PathSweep`) at a cusp, at a section reaching across a corner's or an arc's axis, and as `sweep::path_sweep` does otherwise. The facts above about `SWEEP_FRONTIER`, `stations` and `v_degree` no longer hold; the inputs a create path gathers are a profile, a path and a heading. (PYDOOR sweep-eval lane)
+
+- 2026-12-13 — evidence from UX's exploratory drive 2 (`ux/drive-2`): a first-time author asked to sweep a profile along a curve finds no door. `Add feature`, `Combine bodies`, `Reshape a body` and `Assemble parts` list no sweep and no path; a profile's Properties offer `Extrude` and `Revolve` only, and `Add path loop` adds a closed loop to the profile. Since the 2026-12-06 note the node builds, so this is the one sweep that cannot be authored from the GUI at all; by UX's bands (Ev, 2026-12-10: P0 if something cannot be authored at all) it reads as P0 for a person at the window. (UX drive lane)

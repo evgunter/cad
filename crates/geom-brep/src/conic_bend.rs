@@ -57,14 +57,12 @@ pub enum BendBounds<T: Real> {
 /// by its tangent, never its chord.
 #[derive(Clone, Copy, Debug)]
 pub struct ConicDeparture<T: Real> {
-    /// The departure's unit tangent scaled to [`Self::extent`]: its
-    /// `.norm()` is the sector predicates' lever arm, its
-    /// `.normalize()` the direction.
-    pub dir: Vec3<T>,
+    /// The departure's unit tangent.
+    pub tangent: geom_core::UnitVec3<T>,
     /// The edge's extent from below ([`crate::edge_extent_inf`]): no
     /// longer than its arc, which [`conic_bend_side`]'s witness needs.
     pub extent: geom_core::Lever<T>,
-    /// How the edge bends off [`Self::dir`].
+    /// How the edge bends off [`Self::tangent`].
     pub bend: ConicBend<T>,
 }
 
@@ -87,7 +85,7 @@ impl<T: Decide> ConicDeparture<T> {
             t1 - t0,
         );
         Self {
-            dir: tangent.normalize() * extent.length(),
+            tangent: geom_core::UnitVec3::squared(tangent),
             extent,
             bend,
         }
@@ -101,6 +99,34 @@ impl<T: Decide> ConicDeparture<T> {
 pub fn curvature_vector<T: Real>(deriv: Vec3<T>, deriv2: Vec3<T>) -> Vec3<T> {
     let t = deriv.normalize();
     (deriv2 - t * deriv2.dot(t)) / deriv.norm_squared()
+}
+
+impl<T: Real> ConicBend<T> {
+    /// This bend on the value channel ([`Real::without_tangent`] of every
+    /// number it holds), for a side decided against a face read there.
+    #[must_use]
+    pub fn without_tangent(self) -> ConicBend<T::Value> {
+        let v = Real::without_tangent;
+        ConicBend {
+            curvature: self.curvature.map(v),
+            bounds: match self.bounds {
+                BendBounds::Planar {
+                    least,
+                    reach,
+                    rise,
+                    arc,
+                    lifts_to,
+                } => BendBounds::Planar {
+                    least: v(least),
+                    reach: v(reach),
+                    rise: v(rise),
+                    arc: v(arc),
+                    lifts_to: v(lifts_to),
+                },
+                BendBounds::Unbounded => BendBounds::Unbounded,
+            },
+        }
+    }
 }
 
 impl<T: Decide> ConicBend<T> {
@@ -144,7 +170,7 @@ impl<T: Decide> ConicBend<T> {
             // turn at the greatest curvature.
             geom::Curve3::Ellipse(e) => {
                 let (a, b) = e.semi_axes_by_size();
-                let most = a / b.powi(2);
+                let most = geom::carrier_speed::curvature_hi(carrier);
                 BendBounds::Planar {
                     least: b / a.powi(2),
                     reach: a * T::from_f64(2.0),

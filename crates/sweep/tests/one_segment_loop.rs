@@ -340,7 +340,6 @@ fn a_boolean_on_an_extruded_seam_wall_builds_along_and_across_it() {
             op,
             &topo::test_support::finished("the seam cylinder", cyl.clone(), tol()),
             &topo::test_support::finished("the tool", tool, tol()),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             tol(),
         );

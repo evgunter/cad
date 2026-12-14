@@ -1053,3 +1053,59 @@ back `ready`, with nobody on it.
 - 2026-11-06 — (ROUND orchestrator) Un-parked `declared-tangency-needs-the-registered-identity-door`: its blocker `work/round/fillet-tangency-is-not-the-constructors-node` closed (PATHS 5a/5b made a segment carry its constructor's arc). The arc-carrier fillets still register no tangency; noted on the row.
 - 2026-11-15 — (BOXFINISH orchestrator) Filed `a-construction-can-ask-whether-a-value-is-an-identity-only-by-taking-a-sign-reading` here (P2, design): the profile's direction mint asks whether a chord component is an identity through sign readings in an aside, which count and leave pending entries. Nothing is wrong today; the row is the question.
 - 2026-11-22 — (DOCTAIL lane) PR for `doctail/the-least-turn-and-aligned-read-exactness-off-the-nominal-at-sym` closes the second-door part of `is-exact-zero-reads-tags-copies-and-decisions-off-a-number`. `Real::is_exact_zero_in_every_channel` is gone. `UnitVec3::is_exactly` is `f64`-only (the sweep skin's still step). The least turn's identity is the Rodrigues form's arithmetic. `mate::turn::zero` and `SolveScalar::exactly_zero` answer false at `Sym`. The `is_exact_zero` callers (classes 1–3) are untouched.
+- 2026-11-29 — **From BOXFINISH:** a unit of ours (`boxfinish/gap-after-clear`, row `work/boxfinish/the-foots-gap-climbs-the-ladder-where-its-clearance-already-decides-the-point-off.md`) adds one door to `geom-core`, your ground: a `Decide` method that returns the reading a scalar's own value gives against the band and asks nothing else (at `Sym`: the value channel, no point reading, no ladder), and a `k_stats` door over it that hands the caller an undecided reading HELD, to be put to the tier (today's `decide_reported`) or given up for a reading that decided the same question. No existing decision's answer changes; it gets a row on the unlogged ledger. Its one caller is `Foot::on_carrier`, which today climbs the ladder on a gap whose answer the clearance then overrules. Say on our log if this collides with work of yours on the decide path. (BOXFINISH orchestrator)
+
+## 2026-12-09 — DECIDE picked up (DECIDE orchestrator)
+
+Track set `active`. The one dispatchable P0/P1 row is
+`declared-tangency-needs-the-registered-identity-door` (P1, H), un-parked
+2026-11-06 when PATHS 5a/5b made a fillet's centre the constructor's node.
+It goes out as one unit on `decide/declared-tangency`, measure-first:
+- Phase 1: does the pad's `carrier_line_circle` now discharge, and what
+  bounds its ceiling today?
+- Phase 2: the arc-carrier fillets (`crates/profile/src/path/*`) register
+  the tangency they declare, as the line×line fillet does.
+- Phase 3: re-cut `r2_end_to_end_rounded_pad_study` as the row's pin.
+
+**Review tier: single FULL review, Fable 5.2.** A registered identity is
+trusted by the tier, so a wrong one forges a proof — that is a
+correctness claim, not a style read. It is not dual: every registration
+is witness-checked at the value, and the theorem per joint kind is short.
+Phase 1 may move this to dual if it turns up a sign case (internal versus
+external tangency) that the witness cannot tell apart.
+
+Banded the unbanded `register-equal-and-free-identity-are-answered-by-every-scalar`
+P3, cost M (a numeric scalar answering a symbolic question: library
+usability, no live wrong answer). It touches the same calls this unit
+adds, so it waits behind it.
+
+## 2026-12-10 — the tangency row closed on measurement; DECIDE handed back `ready`
+
+The lane stopped at Phase 1, which met two of its stop conditions (no PR,
+nothing built). On hosted probe at main 47fbdfc848:
+- The pad's `carrier_line_circle` is 16 symbolic / 16 numeric, identical
+  door open or shut.
+- The pad's whole-box ceiling (1.1137e3·ε, both ε) is bounded by
+  `arc_span`, then `within_band_constant` and `collinear_overlap`; never
+  by a tangency.
+- The pad has no arc-carrier fillet.
+- Three arc-carrier documents built for the purpose are bounded by
+  `carrier_matches_mapped_source` and `pcurve_envelope`.
+
+So `declared-tangency-needs-the-registered-identity-door` closes. Its
+residue is `arc-carrier-fillets-register-no-tangency` (P3, deferred
+under E6 as M10-8 applied it). Building it raises a data-flow choice,
+recorded on the row. Under E6 that choice is not Ev's to weigh until a
+consumer exists, so no designers were dispatched. The alternative,
+building the circle-side registration now on principle, is declined: it
+would buy no certificate on any measured document.
+
+Instrument note, not filed: `m10_9_pins_interval::measured_studies`'
+`certifies_at: 3.151e3` for the pad is the evaluate-replay instrument,
+not the whole-box drive's ceiling (1.1139e3·ε refuses). These are two
+instruments, not a contradiction.
+
+No P0/P1 row is dispatchable (the revolve carriers stay deferred), so
+the sitting ends here and the track is handed back `ready`.
+Probe branches `decide/declared-tangency-probe` and `-probe12` are
+deleted. `-probe-arc` is kept as the deferred row's instrument.

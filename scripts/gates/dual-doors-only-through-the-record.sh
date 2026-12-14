@@ -35,6 +35,13 @@
 #   - `editor-core/src/analysis.rs`: the lane environment's binding of a
 #     dual's tangent (`Dual::constant`, `Dual::variable`), read by an
 #     evaluation the service runs.
+#   - `geom-core/src/linalg/unit_vec2.rs`: the plane witness's crossing
+#     into `Dual<T>` (`PlaneUnitTarget`), a stored `f64` unit as a
+#     constant jet (`Dual::new(x, 0)`); a value a fixture door lifts,
+#     which reaches no topo door by itself.
+#   - `verbs/src/mono_anchors.rs`: the verb doors instantiated at
+#     `Dual<f64>` so that editor-core's record-bound callers link verbs'
+#     copy; a `#[used]` table of function pointers nothing calls.
 #
 # KNOWN GAPS, stated rather than hidden:
 #   1. TEST CODE IS NOT READ: `#[cfg(test)]` items, `crates/*/tests/`,
@@ -55,12 +62,14 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-DUAL_SUBJECT='the dual instantiation homes: the type, the bound E4/E5 driver, the lane environment'
+DUAL_SUBJECT='the dual instantiation homes: the type, the bound E4/E5 driver, the lane environment, the plane witness crossing, the verb door anchor table'
 DUAL_HOMES=(
   crates/geom-core/src/dual.rs
   crates/geom-core/src/lib.rs
   crates/editor-core/src/stackup.rs
   crates/editor-core/src/analysis.rs
+  crates/geom-core/src/linalg/unit_vec2.rs
+  crates/verbs/src/mono_anchors.rs
 )
 
 DUAL_NEEDLE='(^|[^A-Za-z0-9_])(Dual64|DualInterval|DualProbe|Dual[[:space:]]*(::)?[[:space:]]*<[[:space:]]*[A-Za-z_][A-Za-z0-9_:]{1,}|Dual[[:space:]]*\{|Dual[[:space:]]*::[[:space:]]*[a-z_]|(Dual|Dual64|DualInterval)[[:space:]]+as[[:space:]])'

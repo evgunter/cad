@@ -139,7 +139,16 @@ fn line_after(outcome: &OpOutcome, op: SessionOp) -> String {
 /// carries — split back on the notice boundary, so a row the line
 /// dropped or merged fails here by name.
 fn assert_line_words(line: &str, rows: &[Maintenance]) {
-    let words: Vec<String> = rows.iter().map(ToString::to_string).collect();
+    // The words as the viewer writes the row's sentence (G4): each node
+    // by its label or kind, never its tag.
+    let words: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            viewer::tree::said(
+                &pncad::document::Said(row, pncad::document::Speaker::TAG).sentence(),
+            )
+        })
+        .collect();
     assert_eq!(
         line.split(frame::NOTICE_SEPARATOR).collect::<Vec<_>>(),
         words,
@@ -227,13 +236,13 @@ fn every_maintenance_row_rides_beside_a_refusal() {
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} node 000000000003 carries a name for the face of node \
-         000000000007; this edit deleted node 000000000007, which minted the name, so the \
-         name resolves to nothing until it is rebound \u{2022} the appearance store holds an \
-         attachment under a name for the face of node 000000000008 read in \
-         #0:0000000000090000; this edit deleted node 000000000008, which minted the name, so \
-         the name resolves to nothing until it is rebound, re-attached in a live body or \
-         cleared"
+        "nothing to undo \u{2022} a node not in this document carries a name for the face of \
+         a node not in this document; this edit deleted a node not in this document, which \
+         minted the name, so the name resolves to nothing until it is rebound \u{2022} the \
+         appearance store holds an attachment under a name for the face of a node not in this \
+         document read in an unnamed variable; this edit deleted a node not in this document, \
+         which minted the name, so the name resolves to nothing until it is rebound, \
+         re-attached in a live body or cleared"
     );
 }
 
@@ -413,8 +422,8 @@ fn a_profile_edit_that_flips_the_sense_reports_nothing() {
 
 /// A square `(0, 0) → (2, 2)` whose corner at `(2, 0)` is sharp, or
 /// filleted at radius `0.5` when `filleted`: the fillet's arrival
-/// `at` stands at its tangent point, and the `line` after it runs on
-/// to `(2, 2)` along the fillet's run out. Each sharp step has a step
+/// `at` stands at its tangent point, and the `line` after it draws the
+/// right wall on to `(2, 2)`. Each sharp step has a step
 /// of the same verb in the filleted program.
 fn corner(filleted: bool) -> LoopProgram<Formula> {
     let toward = |dx: f64, dy: f64| ProgramStep::Toward {
@@ -444,20 +453,20 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
     LoopProgram::Chain(steps)
 }
 
-/// **A fillet inserted before a framed leg is counted before it lands
-/// and reported after.** The path editor keeps every step and inserts
-/// a fillet at the corner below the right wall: the fillet's run out
-/// takes that wall's segment, so the kept leg the frame names is no
-/// longer drawn. The door's own report before the commit — the verdict
-/// the editor asks for before a change lands — names the frame's
-/// strand, and the landed edit reports the same row to the line, the
-/// kept leg said at its row in the program the edit made.
+/// **A fillet inserted before a framed leg trims it and reports
+/// nothing, before it lands and after.** The path editor keeps every
+/// step and inserts a fillet at the corner below the right wall: the
+/// kept leg the frame names still draws that wall, from the fillet's
+/// tangent point (N1: a fillet inserted between two legs renames
+/// neither). The door's own report before the commit — the verdict the
+/// editor asks for before a change lands — is empty, and so is the
+/// landed edit's.
 #[test]
-fn a_fillet_inserted_before_a_framed_leg_is_counted_and_reported() {
+fn a_fillet_inserted_before_a_framed_leg_reports_nothing() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("maint-profile-shadow", Tol::witness());
     let (doc, profile, extrude) = extruded(&doc, vec![corner(false)]);
     let right = wall(&doc, extrude, 0, 1);
-    let (doc, carrier) = shell_on(&doc, extrude, right.clone());
+    let (doc, _carrier) = shell_on(&doc, extrude, right);
     let Some(Node::Profile(base)) = doc.node(profile) else {
         panic!("the fixture's profile")
     };
@@ -465,15 +474,72 @@ fn a_fillet_inserted_before_a_framed_leg_is_counted_and_reported() {
     let mut ids = base.kept_in_place();
     ids[0].insert(3, None);
     ids[0].insert(5, None);
-    let before = doc.clone();
     let mut session = DocSession::inline(doc, Tol::witness());
     let counted = session
         .edit_profile_report(profile, &base, vec![corner(true)], ids.clone())
         .expect("the reshaping is legal");
-    let op = SessionOp::EditProfile {
+    let outcome = session.perform(SessionOp::EditProfile {
         node: profile,
         base,
         loops: vec![corner(true)],
+        ids,
+    });
+    assert_eq!(counted, Vec::new(), "the report before the change lands");
+    assert_eq!(
+        crate::fixture::without_anonymous(&outcome.maintenance),
+        Vec::new(),
+        "the landed edit reports nothing"
+    );
+}
+
+/// **A reshaping that stops drawing a framed piece is counted before it
+/// lands and reported after.** A square carries a `circle_split` hole
+/// of four arcs, and a shell opens the hole's `Piece(3)`. The path
+/// editor keeps the hole's step and cuts its count to three, so the
+/// kept step no longer draws the piece the frame names. The door's own
+/// report before the commit — the verdict the editor asks for before a
+/// change lands — names the frame's strand, and the landed edit reports
+/// the same row to the line, the kept step said at its row in the
+/// program the edit made.
+#[test]
+fn a_count_cut_under_a_framed_piece_is_counted_and_reported() {
+    let split = |n: u32| LoopProgram::CircleSplit {
+        centre: [common::len(1.0), common::len(1.0)],
+        radius: common::len(0.5),
+        n,
+        phase: Formula::zero(Dimension::Angle),
+    };
+    let square = || common::rectangle_loop([0.0, 0.0], 2.0, 2.0);
+    let doc: Doc<ProfileProgram> = Doc::empty_derived("maint-profile-count", Tol::witness());
+    let (doc, profile, extrude) = extruded(&doc, vec![square(), split(4)]);
+    let Some(Node::Profile(base)) = doc.node(profile) else {
+        panic!("the fixture's profile")
+    };
+    let base = viewer::sketch::written_program(&doc, base);
+    let ids = base.kept_in_place();
+    let hole = ids[1][0].expect("the hole's step is minted");
+    let piece = StableName {
+        kind: EntityKind::Face,
+        node: extrude,
+        path: vec![RoleSeg::Lateral(
+            editor_core::ProfileEdgeRef::Piece {
+                step: hole,
+                role: editor_core::PieceRole::Piece(3),
+                member: Vec::new(),
+            }
+            .into(),
+        )],
+    };
+    let (doc, carrier) = shell_on(&doc, extrude, piece.clone());
+    let before = doc.clone();
+    let mut session = DocSession::inline(doc, Tol::witness());
+    let counted = session
+        .edit_profile_report(profile, &base, vec![square(), split(3)], ids.clone())
+        .expect("the reshaping is legal");
+    let op = SessionOp::EditProfile {
+        node: profile,
+        base,
+        loops: vec![square(), split(3)],
         ids,
     };
     let outcome = session.perform(op.clone());
@@ -481,7 +547,7 @@ fn a_fillet_inserted_before_a_framed_leg_is_counted_and_reported() {
         var: before.spoken_var(face_of(&before, carrier)),
         readers: vec![before.spoken(carrier)],
         name: before
-            .spoken_name(&right)
+            .spoken_name(&piece)
             .steps_respoken(session.committed_doc()),
         took: pncad::document::Took::Piece,
     }];
@@ -718,11 +784,10 @@ fn the_delete_button_counts_the_names_its_click_strands() {
     let (doc, victim) = block(&doc, 4.0);
     let named = wall(&doc, victim, 0, 0);
     let (doc, _) = shell_on(&doc, kept, named.clone());
-    let tag = test_utils::refusal::tag(victim.0.digest());
 
     let one = DocSession::inline(doc.clone(), tol).delete_affordance(victim);
     assert_eq!(one.stranded, 1, "the shell's name");
-    assert_eq!(one.label, format!("Delete Extrude {tag}, stranding 1 name"));
+    assert_eq!(one.label, "Delete Extrude, stranding 1 name");
     assert_eq!(
         one.hover.as_deref(),
         Some("Strands 1 name that the document keeps and that resolves to nothing until rebound")
@@ -744,7 +809,7 @@ fn the_delete_button_counts_the_names_its_click_strands() {
     assert_eq!(two.stranded, 2, "the shell's name and the paint's key");
     assert_eq!(
         two.label,
-        format!("Delete Extrude {tag} and 1 dependent feature, stranding 2 names")
+        "Delete Extrude and 1 dependent feature, stranding 2 names"
     );
     assert_eq!(
         two.hover.as_deref(),
@@ -833,13 +898,7 @@ fn the_delete_button_does_not_count_a_strand_on_a_carrier_it_deletes() {
     );
     assert_eq!(affordance.stranded, 0, "the carrier went with it");
     assert_eq!(stranded_names(&outcome.maintenance), 0);
-    assert_eq!(
-        affordance.label,
-        format!(
-            "Delete Extrude {} and 2 dependent features",
-            test_utils::refusal::tag(target.0.digest())
-        )
-    );
+    assert_eq!(affordance.label, "Delete Extrude and 2 dependent features");
 }
 
 /// **A name handed back to the continued body is not counted, and a

@@ -78,7 +78,7 @@
 //! a kernel bug, and the graft panics naming it (D2 row 4) inside its
 //! stage, before `dst` is written.
 
-use geom_core::{Decide, Sign};
+use geom_core::Sign;
 
 use super::combine::{GraftMap, graft_solids_disjoint};
 use crate::body::Body;
@@ -304,7 +304,7 @@ impl VoidInserted {
 /// # Errors
 ///
 /// [`VoidInsertError`] — [`insert_voids`]'s, before any mutation.
-pub fn insert_void<T: Decide>(
+pub fn insert_void<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solid: SolidKey,
     cavity: Body<T>,
@@ -347,7 +347,7 @@ pub fn insert_void<T: Decide>(
 /// Where a record of the cavity does not resolve, naming it (D2 row 4):
 /// a body no public door leaves. The graft is staged, so `dst` is
 /// unwritten when it fires.
-pub fn insert_voids<T: Decide>(
+pub fn insert_voids<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     cavity: Body<T>,
@@ -371,7 +371,7 @@ pub fn insert_voids<T: Decide>(
 /// # Errors
 ///
 /// As [`insert_voids`], less [`VoidInsertError::HollowCavity`].
-pub(crate) fn insert_hollow_voids<T: Decide>(
+pub(crate) fn insert_hollow_voids<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     dst_solids: &[SolidKey],
     cavity: Body<T>,

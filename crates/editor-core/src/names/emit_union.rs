@@ -3441,6 +3441,7 @@ mod tests {
                         crate::names::role::ProfileVertexRef::Piece {
                             step: crate::node::StepId::new(0, 0),
                             role: crate::names::PieceRole::Leg,
+                            member: Vec::new(),
                         },
                     )],
                 }
@@ -3651,6 +3652,7 @@ mod tests {
                 crate::names::role::ProfileVertexRef::Piece {
                     step: crate::node::StepId::new(0, 0),
                     role: crate::names::PieceRole::Leg,
+                    member: Vec::new(),
                 },
             )],
         };

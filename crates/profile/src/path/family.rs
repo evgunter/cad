@@ -133,14 +133,15 @@
 use geom_core::{Point2, Real, Sign, Tol};
 
 use crate::gate::Gate;
+use crate::structure::PieceRole;
 
 use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, Dir, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
-    PathError, PendingMeta, Plain, SeamArrival, Start, Tip, WithIncoming, in_state, leg_end_tip,
-    linear_band, seam_joint,
+    Core, Emitted, Flavor, HasAng, HasPos, Incoming, Leaving, NoAng, NoPos, Open, PAIRED,
+    PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
+    leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -153,7 +154,7 @@ use super::{
 pub(super) fn open_ray<T: geom_core::Decide>(
     core: &mut Core<T>,
     at: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     radius: T,
     tol: Tol,
 ) -> Result<(), PathError<T>> {
@@ -163,17 +164,14 @@ pub(super) fn open_ray<T: geom_core::Decide>(
             radius: super::authored_length(r),
         }
     })?;
-    let meta = PendingMeta {
-        bound_at: core.current_step()?,
-        incoming_radius: false,
-    };
+    let bound_at = core.current_step()?;
     core.open_pending(
         verbs::Pending::Ray(verbs::PendingRay {
             origin: at,
             dir,
             radius,
         }),
-        meta,
+        bound_at,
     );
     Ok(())
 }
@@ -182,7 +180,6 @@ pub(super) fn open_ray<T: geom_core::Decide>(
 pub(super) fn open_arc<T: ArcCarrierScalar>(
     core: &mut Core<T>,
     arc: PendingArc<T>,
-    incoming_radius: bool,
     tol: Tol,
 ) -> Result<(), PathError<T>> {
     let band = linear_band(tol)?;
@@ -191,11 +188,8 @@ pub(super) fn open_arc<T: ArcCarrierScalar>(
             radius: super::authored_length(r),
         }
     })?;
-    let meta = PendingMeta {
-        bound_at: core.current_step()?,
-        incoming_radius,
-    };
-    core.open_pending(verbs::Pending::Arc(arc), meta);
+    let bound_at = core.current_step()?;
+    core.open_pending(verbs::Pending::Arc(arc), bound_at);
     Ok(())
 }
 
@@ -237,12 +231,12 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
     });
     let band = linear_band(tol)?;
     let dir = carrier_tangent(anchor, centre, winding, band)?;
-    let (pending, meta) =
+    let (pending, bound_at) =
         core.take_pending("arc-carrier fillet arrival without an opened fillet")?;
-    let trims = core.resolving(meta.bound_at, false, |core| {
+    let trims = core.resolving(bound_at, false, |core| {
         let trims = core.fit_arc_fillet(
             resolver,
-            meta.bound_at,
+            bound_at,
             [
                 pending.side(),
                 arc_fillet::FilletSide {
@@ -253,15 +247,13 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, &meta, pending.run())?;
+        core.emit_fillet_in(&trims, pending.run(), pending.side().anchor)?;
         // The carrier run to the anchor follows the fillet arc
         // tangentially by construction, so the arc's outgoing joint is
         // declared exactly when that run exists; on an exact fit the
         // fillet arc ends the side at the anchor itself and the
         // outgoing direction stays free.
-        let follows =
-            (trims.fit_out == Sign::Positive).then_some(super::ArrivalCarrier::AuthoredArc);
-        core.emit_fillet_arc(&trims, follows, meta.bound_at, tol)?;
+        core.emit_fillet_arc(&trims, trims.fit_out == Sign::Positive, bound_at)?;
         Ok(trims)
     })?;
     let tip = if trims.fit_out == Sign::Positive {
@@ -275,23 +267,14 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             centre,
             radius,
             winding,
-            crate::Facts::Registered,
+            crate::Held::ByConstruction,
         )
         .through(through);
-        // The arrival spec is an argument of the FUSED VERB that
-        // opened the fillet — `fillet_arc(r, spec)`,
-        // `arc_fillet_arc(spec, r, spec2)` — and not of the step being
-        // lowered: a `Radius` or `Via` arrival binds its anchor and
-        // its director on LATER steps, each of which records itself,
-        // so the step under construction here is one of those and
-        // holds no radius at all.
-        if arrival_radius.is_some() {
-            core.record_radius(meta.bound_at, crate::structure::RadiusRole::Carrier2)?;
-        }
-        // The authored arrival arc is the fillet's run out, whichever
-        // step lowers it.
-        core.claim(meta.bound_at, crate::structure::PieceRole::RunOut);
-        core.push_arc(anchor, arc)?;
+        core.push(
+            anchor,
+            Emitted::ArcLeg(Leaving::Arc(arc)),
+            PieceRole::RunOut,
+        )?;
         let chord = (anchor - head).norm_squared().sqrt();
         leg_end_tip(anchor, dir, radius.min(chord))
     } else {
@@ -303,6 +286,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
         // fillet arc's — the segment actually behind the tip. The two
         // circles are tangent there by construction, so the direction
         // agrees between them to the band.
+        core.not_drawn(PieceRole::RunOut)?;
         let head = core.head()?;
         let end_dir = carrier_tangent(head, centre, winding, band)?;
         let chord = (head - trims.t1).norm_squared().sqrt();
@@ -321,7 +305,6 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
     core: &mut Core<T>,
     resolver: verbs::ArcResolver<T>,
     circle: ArrivalCircle<T>,
-    arrival_radius: bool,
     seam: SeamArrival,
     tol: Tol,
 ) -> Result<ClosedLoop<T>, PathError<T>> {
@@ -344,11 +327,11 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
     // The arrival's END tangent is the carrier's tangent at the entry
     // point — the incoming half of the seam junction.
     let end_ang = carrier_tangent(start_pos, centre, winding, band)?;
-    let (pending, meta) = core.take_pending("arc-carrier close without an opened fillet")?;
-    let trims = core.resolving(meta.bound_at, true, |core| {
+    let (pending, bound_at) = core.take_pending("arc-carrier close without an opened fillet")?;
+    let trims = core.resolving(bound_at, true, |core| {
         let trims = core.fit_arc_fillet(
             resolver,
-            meta.bound_at,
+            bound_at,
             [
                 pending.side(),
                 arc_fillet::FilletSide {
@@ -359,20 +342,15 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             pending.radius(),
             tol,
         )?;
-        core.emit_fillet_in(&trims, &meta, pending.run())?;
+        core.emit_fillet_in(&trims, pending.run(), pending.side().anchor)?;
         Ok(trims)
     })?;
     let radius = (start_pos - centre).norm_squared().sqrt();
     if trims.fit_out == Sign::Positive {
         // The arrival still has carrier run left: the fillet arc is an
         // interior segment and the run itself closes the loop.
-        core.resolving(meta.bound_at, true, |core| {
-            core.emit_fillet_arc(
-                &trims,
-                Some(super::ArrivalCarrier::AuthoredArc),
-                meta.bound_at,
-                tol,
-            )
+        core.resolving(bound_at, true, |core| {
+            core.emit_fillet_arc(&trims, true, bound_at)
         })?;
         let head = core.head()?;
         let arc = super::side_arc(
@@ -381,16 +359,10 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             centre,
             radius,
             winding,
-            crate::Facts::Registered,
+            crate::Held::ByConstruction,
         )
         .through(through);
-        // The arrival spec's own step is the fused verb's (see
-        // `resolve_arc_arrival`), never the step being lowered.
-        if arrival_radius {
-            core.record_radius(meta.bound_at, crate::structure::RadiusRole::Carrier2)?;
-        }
-        core.claim(meta.bound_at, crate::structure::PieceRole::RunOut);
-        core.close_leaving(Some(arc), FirstSeg::Arc)?;
+        core.close_leaving(Emitted::ArcLeg(Leaving::Arc(arc)), PieceRole::RunOut)?;
         let chord = (start_pos - head).norm_squared().sqrt();
         seam_joint(
             core,
@@ -408,9 +380,13 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         // other fillet arc, so the close re-reads its STORED form too —
         // the seam junction check below reads the resolver's computed
         // carrier and says nothing about what was stored.
-        let leaving = core.resolving(meta.bound_at, true, |core| {
-            let leaving = core.record_fillet_arc(trims.arc.radius, meta.bound_at)?;
-            core.close_leaving(Some(trims.fillet().decided()), FirstSeg::Arc)?;
+        let leaving = core.resolving(bound_at, true, |core| {
+            let leaving = core.record_fillet_arc(trims.arc.radius, bound_at)?;
+            core.close_leaving(
+                Emitted::ArcLeg(Leaving::Arc(trims.fillet().decided())),
+                PieceRole::Arc,
+            )?;
+            core.not_drawn(PieceRole::RunOut)?;
             Ok(leaving)
         })?;
         debug_assert_eq!(leaving, core.verts.len() - 1, "{PAIRED}");
@@ -484,7 +460,6 @@ impl<T: ArcCarrierScalar> ArrivalSpec<T> for Center<T, Start> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
     fn apply(mut core: Core<T>, spec: Self, tol: Tol) -> Self::Out {
         let Start = spec.p;
-        let arrival_radius = ArrivalSpec::to_wire(&spec).carries_radius();
         resolve_arc_close(
             &mut core,
             arc_fillet::resolve::<T>,
@@ -493,7 +468,6 @@ impl<T: ArcCarrierScalar> ArrivalSpec<T> for Center<T, Start> {
                 winding: spec.winding,
                 through: None,
             },
-            arrival_radius,
             SeamArrival::Undeclared,
             tol,
         )
@@ -516,7 +490,6 @@ impl<T: ArcCarrierScalar> ArrivalSpec<T> for Center<T, Start> {
 impl<T: ArcCarrierScalar> ArrivalSpec<T> for Center<T, super::ArrivesTangent> {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
     fn apply(mut core: Core<T>, spec: Self, tol: Tol) -> Self::Out {
-        let arrival_radius = ArrivalSpec::to_wire(&spec).carries_radius();
         resolve_arc_close(
             &mut core,
             arc_fillet::resolve::<T>,
@@ -525,7 +498,6 @@ impl<T: ArcCarrierScalar> ArrivalSpec<T> for Center<T, super::ArrivesTangent> {
                 winding: spec.winding,
                 through: None,
             },
-            arrival_radius,
             SeamArrival::Checked,
             tol,
         )
@@ -710,7 +682,7 @@ impl<T: Real> RadiusArrivalAt<T> {
 pub struct RadiusArrivalDir<T: Real> {
     core: Core<T>,
     spec: Radius<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
 }
 
@@ -734,7 +706,7 @@ fn radius_complete<T: geom_core::Decide>(
     core: Core<T>,
     spec: Radius<T>,
     at: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
@@ -776,7 +748,7 @@ impl<T: geom_core::Decide> RadiusArrival<T> {
         RadiusArrivalDir {
             core: self.core,
             spec: self.spec,
-            dir: Dir::from_angle(theta),
+            dir: UnitVec2::of_angle(theta),
             resolver: self.resolver,
         }
     }
@@ -815,7 +787,7 @@ impl<T: geom_core::Decide> RadiusArrivalAt<T> {
             self.core,
             self.spec,
             self.at,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             tol,
         )
@@ -875,7 +847,7 @@ impl<T: geom_core::Decide> ViaArrival<T> {
             self.core,
             self.q,
             self.p,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             tol,
         )
@@ -916,7 +888,7 @@ fn via_complete<T: geom_core::Decide>(
     core: Core<T>,
     q: Point2<T>,
     p: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     tol: Tol,
 ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
@@ -971,7 +943,7 @@ impl<T: geom_core::Decide> ViaArrivalStart<T> {
         via_close(
             self.core,
             self.q,
-            Dir::from_angle(theta),
+            UnitVec2::of_angle(theta),
             self.resolver,
             SeamArrival::Undeclared,
             tol,
@@ -1003,7 +975,7 @@ impl<T: geom_core::Decide> ViaArrivalStart<T> {
 fn via_close<T: geom_core::Decide>(
     mut core: Core<T>,
     q: Point2<T>,
-    dir: Dir<T>,
+    dir: UnitVec2<T>,
     resolver: verbs::ArcResolver<T>,
     seam: SeamArrival,
     tol: Tol,
@@ -1021,7 +993,6 @@ fn via_close<T: geom_core::Decide>(
             winding,
             through: Some(q),
         },
-        false,
         seam,
         tol,
     )
@@ -1099,14 +1070,14 @@ pub trait PointIncoming<T: ArcCarrierScalar> {
 /// centred the radius off the tip along its normal; a `Center` carrier
 /// is the authored centre, on which the tip lies only to the door's
 /// `path_arc_center_equidistant` decision.
-fn head_on_circle<T: Real>(wire: &ArcData<T>) -> crate::Facts {
+fn head_on_circle<T: Real>(wire: &ArcData<T>) -> crate::Held {
     match wire {
         ArcData::Bulge { .. }
         | ArcData::Via { .. }
         | ArcData::Radius { .. }
         | ArcData::Sweep { .. }
-        | ArcData::ArcLen { .. } => crate::Facts::Registered,
-        ArcData::Center { .. } => crate::Facts::Decided,
+        | ArcData::ArcLen { .. } => crate::Held::ByConstruction,
+        ArcData::Center { .. } => crate::Held::ByDecision,
     }
 }
 
@@ -1125,7 +1096,7 @@ fn through_point<T: Real>(wire: &ArcData<T>) -> Option<Point2<T>> {
 
 /// A point-mode incoming's derived pieces: (centre, winding, start
 /// tangent, anchor).
-type PointCarrier<T> = (Point2<T>, crate::sugar::ArcSweep, Dir<T>, Point2<T>);
+type PointCarrier<T> = (Point2<T>, crate::sugar::ArcSweep, UnitVec2<T>, Point2<T>);
 
 /// The shared Bulge-shaped derivation: carrier from chord + bulge (the
 /// existing closed form), winding from the bulge's sign, start tangent
@@ -1137,7 +1108,7 @@ fn bulge_carrier<T: geom_core::Decide>(
     b: T,
     told: fn(T) -> geom_core::Told,
     tol: Tol,
-) -> Result<(Point2<T>, crate::sugar::ArcSweep, Dir<T>), PathError<T>> {
+) -> Result<(Point2<T>, crate::sugar::ArcSweep, UnitVec2<T>), PathError<T>> {
     let band = linear_band(tol)?;
     // The bulge's sign IS the travel sense, so the classification that
     // gates it degenerate also decides the winding — one funnel row.
@@ -1417,10 +1388,9 @@ fn entry_arc_open<T: ArcCarrierScalar>(
             resolver: arc_fillet::resolve::<T>,
             circle_radius: (spec.p - spec.c).norm(),
             // The chain is seeded at the anchor itself.
-            head_on_circle: crate::Facts::Registered,
+            head_on_circle: crate::Held::ByConstruction,
             through: None,
         },
-        PointIncoming::to_wire(spec).carries_radius(),
         tol,
     )
 }
@@ -1486,6 +1456,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         radius: T,
         tol: Tol,
     ) -> Result<(), PathError<T>> {
+        self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
         let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
         open_arc(
@@ -1498,10 +1469,9 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
                 resolver: arc_fillet::resolve::<T>,
                 circle_radius: leg.arc.radius,
                 // The leg's end is its start rotated about the centre.
-                head_on_circle: crate::Facts::Registered,
+                head_on_circle: crate::Held::ByConstruction,
                 through: None,
             },
-            spec.to_wire().carries_radius(),
             tol,
         )
     }
@@ -1513,18 +1483,26 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         spec: S,
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
+        self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
         let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
-        // A leg emits on its OWN step, which the row recorded before
-        // this kernel ran.
-        if spec.to_wire().carries_radius() {
-            let step = self.core.current_step()?;
-            self.core
-                .record_radius(step, crate::structure::RadiusRole::Carrier)?;
-        }
-        self.core.push_arc(
+        // The centre is the start moved `σ·r` along the departure's left
+        // normal and the end is the start turned through the sweep, so
+        // each end's radial is its tangent turned
+        // ([`crate::radial_from_tangent`]).
+        self.core.push(
             leg.end,
-            crate::BuiltArc::new(leg.arc, crate::Facts::Registered).sensed(leg.winding),
+            Emitted::ArcLeg(Leaving::Arc(
+                crate::BuiltArc::new(
+                    leg.arc,
+                    crate::Facts::Registered {
+                        radials: [ang, leg.end_dir]
+                            .map(|u| crate::radial_from_tangent(u, leg.winding)),
+                    },
+                )
+                .sensed(leg.winding),
+            )),
+            PieceRole::Leg,
         )?;
         let arm = leg.arc.radius.min(leg.chord);
         Ok(in_state(self.core, leg_end_tip(leg.end, leg.end_dir, arm)))
@@ -1602,7 +1580,6 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<Plain>, NoAng> {
                 head_on_circle: head_on_circle(&spec.to_wire()),
                 through: through_point(&spec.to_wire()),
             },
-            spec.to_wire().carries_radius(),
             tol,
         )
     }
@@ -1711,7 +1688,6 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         // exists only downstream of a leg, and every leg's chain bound
         // its entry direction before emitting — the Plain entry path
         // (`point_arc_open`) is where seeding lives.
-        let incoming_radius = spec.to_wire(tol).carries_radius();
         match spec.incoming(DirectedPoint { at, dir: inc.ang }, tol)? {
             FusedIncoming::Anchored((centre, winding, start, anchor)) => {
                 self.core.pend_junction(&inc, start, tol)?;
@@ -1727,7 +1703,6 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
                         head_on_circle: head_on_circle(&spec.to_wire(tol)),
                         through: through_point(&spec.to_wire(tol)),
                     },
-                    incoming_radius,
                     tol,
                 )
             }
@@ -1746,10 +1721,9 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
                         resolver: arc_fillet::resolve::<T>,
                         circle_radius,
                         // The anchor is the chain head itself.
-                        head_on_circle: crate::Facts::Registered,
+                        head_on_circle: crate::Held::ByConstruction,
                         through: None,
                     },
-                    incoming_radius,
                     tol,
                 )
             }

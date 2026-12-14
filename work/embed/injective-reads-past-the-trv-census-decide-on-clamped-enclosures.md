@@ -51,3 +51,20 @@ census note's pointer to this row with the disposition.
 `f`) through `injective::ChartCurve::on`/`at`, so the clamped square
 root this row names now lives in `geom_brep`'s spiric box. The claim
 is unchanged.
+
+## Note (2026-12-05, `embedchart/endpoint-census`, PR 8295)
+
+The chart-row half is closed: `injective::bounds`, the one door every
+`ChartCurve` box is read through (`raw`, `rate`, `deck`), now refuses a
+box with an end that does not certify, and `ChartCurve::at` and `rate`
+read a refused box as the whole line, which no strict read passes. So
+`present_wall`'s and `present_walls`' `g` and reach, `graph_read`'s,
+`runs`', `Ends::before`/`after`, `narrow`, `reach_of` and the
+`meets_range`/`widened`/`within` helpers over them read a certified
+image or the whole line. The spiric's clamped square root (in
+`geom_brep`'s `chart_box`) is refused by that ask rather than argued.
+Row: `presentation_rows::a_chart_rows_box_that_does_not_certify_is_the_whole_line`.
+
+What remains is `speeds` (2 reads, `[fx.norm().hi(), fy.norm().hi()]`),
+the jet bound minted as `f64` levers; the census's roster note for
+`injective.rs` names it as this row's.

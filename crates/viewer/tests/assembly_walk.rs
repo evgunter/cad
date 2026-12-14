@@ -268,9 +268,7 @@ fn the_exit_demo_walk() {
         0,
         "no probe survives the mate"
     );
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "solved");
     // …and the at-rest badge landed with the evaluation: the
     // seat is recorded at the door and certified — the verification
     // does not die at the commit.
@@ -311,18 +309,15 @@ fn the_exit_demo_walk() {
     let rows = reopened.tree_rows();
     assert_eq!(
         rows.len(),
-        4,
-        "three instances, the mate a child of post_b's row, and the product's ⊔"
+        5,
+        "three instances, the product's ⊔ and the space post_b left for the shelf's"
     );
     assert!(
-        common::row_of(&rows, bench.post_b)
-            .constraints
+        common::constraints_of(&reopened, bench.post_b)
             .iter()
             .any(|child| child.said.ends_with(": mate"))
     );
-    for row in &rows {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&reopened, "reopened");
     // The solved placement survives the round trip bit-for-bit at the
     // assertion tolerance: the mate is the document, the probe never
     // was.

@@ -377,7 +377,7 @@ fn a_circle_in_a_bisector_plane_does_not_lie_on_the_partner_wall() {
         frame: geom::Frame::new(Point3::origin(), n, u),
     };
     assert!(
-        matches!(pose(&span, &plane, band()), Ok(Pose::Lies)),
+        matches!(pose(&span, &plane, band()), Ok(Pose::Lies(_))),
         "the circle lies in the bisector plane"
     );
     let partner = geom::Surface::Cylinder {
@@ -386,7 +386,7 @@ fn a_circle_in_a_bisector_plane_does_not_lie_on_the_partner_wall() {
     };
     let read = pose(&span, &partner, band());
     assert!(
-        !matches!(read, Ok(Pose::Lies)),
+        !matches!(read, Ok(Pose::Lies(_))),
         "the circle does not lie on the partner wall: {read:?}"
     );
 }
@@ -534,6 +534,7 @@ fn a_tangency_window_wholly_inside_the_span_keeps_the_frontier() {
     let (circle, (s, _), origin, normal) = crescent(0.0);
     let span = geom_brep::curve_pair::Span::new(&circle, (-0.1, 0.1));
     let answer = Err(geom_brep::curve_face::CrossRefusal {
+        beside_ends: Vec::new(),
         found: Vec::new(),
         windows: vec![tangency((-s, s))],
     });

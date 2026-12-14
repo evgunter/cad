@@ -4,6 +4,8 @@ kind: issue
 title: Three interval lanes read exact structure off a lifted copy's value channel: a clearance row's held axis, a trim rectangle's held value and way, and a spiric or spline cycle's winding
 status: open
 opened: 2026-11-22
+priority: P2
+cost: M
 ---
 
 
@@ -118,3 +120,15 @@ row's sense read as an exact `±1` on the value channel, moved into
 sense is not exactly `±1`) and `ChartCurve::wall` (the wall view, its
 `σ` found by `exactly(sense, ±1)`). `iso_of` and `monotone_line` stay
 where they were. The claim above is unchanged.
+
+## 2026-12-05: `monotone_line` and `Row::Bulging` are gone
+
+Since `embedchart/extent-sliver` (PR 8266), `clearance::extent_of`
+reads a row per axis: `monotone_axes` says which axes it moves
+monotonically on, and an axis that is not is read by the row's chart
+box (`AxisRead::Box`, what `Row::Bulging` was). `monotone_line` is
+gone; `iso_of` stays, and now also decides `Row::held`, the axis a
+corner is met on (the mover's end there becomes the overlap of the two
+rows' end enclosures).
+
+So this row's exact-zero concern now gates the corner meet as well: a channel whose zero is exact only as a form reads as not held, and its corner is not met (the extent keeps the rows' own ends, wider, never narrower). `monotone_axes` reads `exactly(lift(a|b), 0.0)` as `monotone_line` did.

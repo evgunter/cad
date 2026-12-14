@@ -2,10 +2,11 @@
 id: spline-lanes-lever-their-per-sample-reads-at-the-spans-diameter
 kind: issue
 title: the spline lanes lever each sample's transversality at the span's diameter from below, not at its reach from that sample
-status: open
+status: parked
 opened: 2026-11-23
 priority: P1
 cost: H
+blocked_on: [a-definite-sign-over-a-face-is-levered-past-its-displacement-arm]
 ---
 
 

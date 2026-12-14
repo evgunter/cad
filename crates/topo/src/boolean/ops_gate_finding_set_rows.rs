@@ -136,6 +136,8 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
     )]);
     let held = super::Held {
         contacts: Box::leak(Box::new(records.clone())),
+        // The op returns the one row the record cites.
+        rows: 1,
         records: [Box::leak(Box::default()), Box::leak(Box::default())],
     };
     let jointed: Vec<HalfEdgeKey> = base
@@ -197,4 +199,66 @@ fn the_gates_refused_set_is_the_finishs_with_the_records_it_holds() {
     }
     assert!(exercised > 0, "no plant made completion refuse");
     println!("{on_the_record} of {exercised} sets hold a finding of the record");
+}
+
+/// **A record citing a row the op does not return refuses at the
+/// gate**: a bolt on a plate, its seat recorded by the census (records
+/// citing rows `0..n`), gated with one row fewer than its records cite,
+/// then with every row they cite. Red where the gate finishes a body
+/// whose record names nothing, refuses it for anything but the range,
+/// or refuses the body whose rows are all returned.
+#[test]
+fn a_record_citing_past_the_ops_rows_refuses_at_the_gate() {
+    use crate::test_support_meeting::{Pose, posed_boxes};
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let body = posed_boxes(
+        "a bolt on a plate",
+        &[
+            [(-0.2, 0.2), (-0.2, 0.2), (0.2, 1.2)],
+            [(-1.0, 1.0), (-1.0, 1.0), (0.0, 0.2)],
+        ],
+        &Pose::rest(),
+        tol,
+    );
+    let groups: std::collections::BTreeMap<crate::SolidKey, u32> =
+        body.solids().map(|(s, _)| s).zip(0..).collect();
+    let recorded = crate::record_at_rest(
+        &body,
+        &crate::ContactRecords::default(),
+        |records| {
+            crate::validate_pseudomanifold(&body, records, tol)
+                .err()
+                .unwrap_or_default()
+        },
+        &|s| groups.get(&s).copied(),
+    );
+    let rows = recorded.rows.len();
+    assert!(
+        recorded.findings.is_empty() && rows > 0,
+        "the premise: the seat is recorded: {:?}",
+        recorded.findings
+    );
+    let contacts: &'static crate::ContactRecords = Box::leak(Box::new(recorded.records));
+    let held = |rows| super::Held {
+        contacts,
+        rows,
+        records: [Box::leak(Box::default()), Box::leak(Box::default())],
+    };
+    let body = crate::AtRestBody::into_body(body);
+    match super::gate(body.clone(), &held(rows - 1), band, tol) {
+        Err(crate::boolean::BooleanError::JoinDesync { what }) => assert_eq!(
+            what, "a contact record cites a row the op does not return",
+            "the range refuses"
+        ),
+        other => panic!(
+            "a record citing row {} of {} rows refuses: {:?}",
+            rows - 1,
+            rows - 1,
+            other.map(drop)
+        ),
+    }
+    if let Err(e) = super::gate(body, &held(rows), band, tol) {
+        panic!("every row its records cite returned, the body finishes: {e:?}");
+    }
 }

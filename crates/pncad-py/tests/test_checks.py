@@ -301,6 +301,32 @@ class TestTheRegistryVocabulary(unittest.TestCase):
         self.assertEqual(str(CheckId.Connectedness), "connectedness")
         self.assertEqual(str(CheckId.AtRest), "at-rest")
 
+    def test_a_knob_not_given_is_the_kernels_default(self):
+        """`ChecksConfig()` is the kernel's `ChecksConfig::default()`:
+        every resident at `Warn`, nothing expected. Each knob spelled
+        `None` is the knob not given."""
+        default = ChecksConfig()
+        self.assertEqual(default.connectedness, Severity.Warn, "connectedness")
+        self.assertEqual(default.unproven_coincidence, Advisory.Warn, "unproven_coincidence")
+        self.assertEqual(default.at_rest, Severity.Warn, "at_rest")
+        self.assertEqual(default.unused, Advisory.Warn, "unused")
+        self.assertEqual(default.expected_components, [], "expected_components")
+        self.assertEqual(
+            ChecksConfig(
+                connectedness=None,
+                expected_components=None,
+                unproven_coincidence=None,
+                at_rest=None,
+                unused=None,
+            ),
+            default,
+            "every knob spelled None",
+        )
+        self.assertEqual(ChecksConfig(at_rest=None), default, "one knob spelled None")
+        self.assertNotEqual(
+            ChecksConfig(at_rest=Severity.Error), default, "a knob given is the one written"
+        )
+
     def test_the_configuration_reads_one_severity_vocabulary(self):
         cfg = ChecksConfig(
             connectedness=Severity.Error,

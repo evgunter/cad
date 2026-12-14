@@ -120,12 +120,12 @@ fn seam_delta(
         p0,
         p1,
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
     .expect("this seam class certified on main and must still certify");
-    let cert = *certified.certificate();
+    let cert = certified.certificate().clone();
     let legacy = legacy_seam_max(&spec, &surface, anchor, axis, u_ref, p0, p1);
     (ulps(cert.max_residual, legacy), legacy, cert.max_residual)
 }

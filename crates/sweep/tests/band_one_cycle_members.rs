@@ -179,7 +179,7 @@ pub(crate) fn assert_taken<
     validate_pseudomanifold(&out.body, &ContactRecords::default(), tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3′, {e:?}"));
     assert_naming_totality(body, &out, edges, what);
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     for f in cups {
         assert!(
             out.body.get_face(*f).is_none() && rec.dead.faces.contains(f),

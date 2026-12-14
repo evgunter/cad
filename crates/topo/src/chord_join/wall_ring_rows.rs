@@ -579,7 +579,7 @@ fn spline_island_rehome(
         )
         .unwrap();
     let remainder = body.get_half_edge(after).unwrap().parent_loop;
-    ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder)?;
+    ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder, tol())?;
     Ok(rings
         .into_iter()
         .map(|ring| body.get_loop(ring).unwrap().face == made.face)
@@ -771,7 +771,7 @@ fn node_chord(
     let (u1, u2) = (vertex_at(&body, from), vertex_at(&body, to));
     let mut ctx = CarriedCtx {
         component,
-        partner,
+        partner: crate::SurfaceSlot::plain(partner).unwrap(),
         partner_key: None,
         // The unit wall's radius, the scale its sections turn on.
         lever: geom_core::Lever::curvature_radius(1.0),

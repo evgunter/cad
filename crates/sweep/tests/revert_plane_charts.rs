@@ -37,7 +37,7 @@ use geom_brep::{
     PcurveCertifyError, PcurveCheck,
 };
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point2, Point3, Vec2, Vec3};
+use geom_core::{Band, Point2, Point3, Vec3};
 use topo::construction::{FaceSurface, MevSite};
 use topo::{Body, EdgeKey, HalfEdgeKey, ValidationError};
 
@@ -378,7 +378,7 @@ fn a_plane_face_with_an_iso_line_or_nurbs_image_reverts_and_recertifies() {
             start,
             end,
             surfaces,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band,
             geom_brep::NurbsLane::certified(),
         );
@@ -394,7 +394,7 @@ fn a_plane_face_with_an_iso_line_or_nurbs_image_reverts_and_recertifies() {
                 start,
                 end,
                 surfaces,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band,
                 geom_brep::NurbsLane::certified(),
             )
@@ -433,16 +433,23 @@ fn a_signed_zero_lands_in_the_mirrored_image_and_never_in_its_certificate() {
         geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
-    let image = Pcurve::free_harmonic(
-        Point2::new(0.0, 0.0),
-        Vec2::new(1.0, 0.0),
-        Vec2::new(0.0, 1.0),
-        Vec2::new(0.0, 0.0),
-    );
+    // A conic's plane image is its heights along the chart's axes, so
+    // the circle's is minted, not written as free harmonics.
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    let image = geom_brep::chart_pcurve(&circle, &plane, band).unwrap();
     let body = plane_face_with(image, circle, 0.0, core::f64::consts::PI);
     let reverted = body.revert().unwrap();
     let m = only_curve(&reverted);
-    let img = format!("{:?}", image_of(&m));
+    // The circle's `v` height is `0·cos t + 1·sin t`: mirrored, its
+    // `cos` coefficient is `−0.0` (the stored polynomial's `Debug`
+    // elides its numbers, so its rates are read).
+    let Pcurve::Harmonic { v, .. } = image_of(&m) else {
+        panic!("a circle's plane image is harmonic")
+    };
+    let img = format!("{:?}", v.rates());
     assert!(
         img.contains("-0.0"),
         "the mirrored image carries signed zeros: {img}"

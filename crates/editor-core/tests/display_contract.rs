@@ -1390,7 +1390,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 a: editor_core::VarId::new(0, tagged(7)),
                 b: editor_core::VarId::new(0, tagged(8)),
             },
-            vec!["width is held by two variables, #0:0000000000070000 and #0:0000000000080000"],
+            vec!["width is held by two variables (#0:0000000000070000) (#0:0000000000080000)"],
         ),
         (
             SnapshotError::ReaderOfUnmintedVar {
@@ -1554,7 +1554,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "Profile 000000000005's step ids",
-                "step id 000000000003 stands for two steps",
+                "the profile step 000000000003's id stands for two steps",
             ],
         ),
         (
@@ -1565,8 +1565,8 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 },
             },
             vec![
-                "Loft 000000000005's section id 000000000003",
-                "stands for a second section in the document",
+                "Loft 000000000005 holds the loft section 000000000003",
+                "as a second section in the document",
             ],
         ),
         (
@@ -1633,6 +1633,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                             editor_core::ProfileEdgeRef::Piece {
                                 step: StepId::new(0, tagged(8)),
                                 role: editor_core::PieceRole::Leg,
+                                member: Vec::new(),
                             }
                             .into(),
                         )],
@@ -1643,7 +1644,7 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             },
             vec![
                 "of \"base plate\" (000000000005) spells",
-                "profile step id 000000000008",
+                "spells the profile step 000000000008",
                 "mint log does not hold",
             ],
         ),
@@ -1885,6 +1886,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
             ProfileVertexRef::Piece {
                 step: StepId::new(0, tagged(1)),
                 role: editor_core::PieceRole::Leg,
+                member: Vec::new(),
             },
         )],
     };
@@ -1895,6 +1897,7 @@ fn a_resized_group_states_the_group_fact_and_claims_no_flip() {
             ProfileEdgeRef::Piece {
                 step: StepId::new(0, tagged(step)),
                 role: editor_core::PieceRole::Leg,
+                member: Vec::new(),
             }
             .into(),
         )],
@@ -2057,7 +2060,7 @@ fn a_parting_says_where_and_claims_no_cause() {
 fn the_path_and_upstream_scopes_state_which_one_answered() {
     use editor_core::{RecipeEditRef, UpstreamCause};
     use geom_core::predicate::Sign;
-    let count = SlotId::Stations.label();
+    let count = SlotId::VDegree.label();
     let path = [
         (
             Diagnosis::PredicateFlip {
@@ -2072,7 +2075,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         (
             Diagnosis::StructuralParam {
                 node: RecipeNodeId::new(0, tagged(9)),
-                param: SlotId::Stations,
+                param: SlotId::VDegree,
             },
             format!(
                 "a structural parameter changed on the derivation path: slot {count} of node 000000000009"
@@ -2120,7 +2123,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         (
             upstream(UpstreamCause::StructuralParam {
                 node: RecipeNodeId::new(0, tagged(10)),
-                param: SlotId::Stations,
+                param: SlotId::VDegree,
             }),
             format!("a structural parameter changed: slot {count} of node 00000000000a{tail}"),
         ),
@@ -2631,6 +2634,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                             editor_core::ProfileVertexRef::Piece {
                                 step: StepId::new(0, tagged(0)),
                                 role: editor_core::PieceRole::Leg,
+                                member: Vec::new(),
                             },
                         )],
                     })
@@ -2702,6 +2706,7 @@ fn naming_error_display_names_its_content_not_its_struct() {
                     path: vec![RoleSeg::LateralEdge(editor_core::ProfileVertexRef::Piece {
                         step: StepId::new(0, tagged(2)),
                         role: editor_core::PieceRole::Leg,
+                        member: Vec::new(),
                     })],
                 }),
             },
@@ -2881,8 +2886,10 @@ test_utils::f6_variants! {
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
+        ValueRemeasured,
         AnonymousVarRemoved,
         YieldRemoved,
+        BoundDropped,
     ];
 }
 
@@ -3009,6 +3016,17 @@ fn maintenance_display_says_what_the_edit_did() {
             ],
         ),
         (
+            Maintenance::ValueRemeasured {
+                placement: held(5, "Place"),
+                coord: editor_core::Coord::slide(editor_core::TargetAxis::Y),
+                by: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
+            },
+            vec![
+                "Place 000000000005's slide along y read #0:0000000000070000",
+                "it measured the freedom again where the copy stands",
+            ],
+        ),
+        (
             Maintenance::AnonymousVarRemoved {
                 var: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
                 distribution: None,
@@ -3034,6 +3052,26 @@ fn maintenance_display_says_what_the_edit_did() {
                 var: editor_core::SpokenVar::new(editor_core::VarId::new(0, tagged(7)), None),
             },
             vec!["yields #0:0000000000070000 no more", "the edit removed it"],
+        ),
+        (
+            Maintenance::BoundDropped {
+                assertion: held(5, "Assertion"),
+                end: editor_core::BoundEnd::Low,
+                reads: vec![
+                    editor_core::SpokenVar::new(
+                        editor_core::VarId::new(0, tagged(3)),
+                        Some(editor_core::VarName::from_static("wall")),
+                    ),
+                    editor_core::SpokenVar::new(
+                        editor_core::VarId::new(0, tagged(7)),
+                        Some(editor_core::VarName::from_static("gap")),
+                    ),
+                ],
+            },
+            vec![
+                "Assertion 000000000005's low bound read wall and gap",
+                "the shape written holds no such end, so this edit dropped the bound",
+            ],
         ),
     ];
     assert_f6_every_variant(&cases, &MAINTENANCE, &[]);
@@ -3149,7 +3187,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
                 step: StepId::new(0, tagged(9)),
             },
             vec![
-                "step id 000000000009",
+                "the profile step 000000000009",
                 "not a step of the program this node holds",
             ],
         ),
@@ -3157,14 +3195,14 @@ fn a_step_id_fault_names_the_id_or_the_count() {
             StepIdFault::Repeated {
                 step: StepId::new(0, tagged(4)),
             },
-            vec!["step id 000000000004 stands for two steps"],
+            vec!["the profile step 000000000004's id stands for two steps"],
         ),
         (
             StepIdFault::NotMinted {
                 step: StepId::new(0, tagged(12)),
             },
             vec![
-                "step id 00000000000c",
+                "the profile step 00000000000c",
                 "not in the document's mint log",
                 "never minted it",
             ],
@@ -3180,7 +3218,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
         },
         &[
             "Profile 000000000004's program cannot take the step ids given",
-            "step id 000000000002 stands for two steps",
+            "the profile step 000000000002's id stands for two steps",
         ],
         &["StepIdsRefused", "Repeated"],
     );
@@ -3195,6 +3233,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
                         editor_core::ProfileEdgeRef::Piece {
                             step: StepId::new(0, tagged(9)),
                             role: editor_core::PieceRole::Leg,
+                            member: Vec::new(),
                         }
                         .into(),
                     )],
@@ -3206,7 +3245,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
         &[
             "the end rim edge over the profile step 000000000009 of Extrude \
              000000000003",
-            "profile step id 000000000009",
+            "spells the profile step 000000000009",
             "never minted",
             "mint log does not hold it",
         ],
@@ -3217,7 +3256,7 @@ fn a_step_id_fault_names_the_id_or_the_count() {
             node: held(4, "Extrude"),
         },
         &[
-            "Extrude 000000000004 holds no profile program",
+            "Extrude 000000000004 holds no profile or path program",
             "no program to set",
         ],
         &["SetProgramOnNonProfile"],
@@ -3231,7 +3270,7 @@ test_utils::f6_variants! {
     /// in words a consumer can act on.
     const STEP_SEGMENTS_ERROR: StepSegmentsError =
         [NoSuchLoop, NoSuchStep, NoRecord, RecordShape, LoopOrder, RadiusNotAnArgument,
-         EmissionOffTheLoop, CarrierRecordsEmissions, SpanOffTheLoop];
+         EmissionOffTheLoop, CarrierRecordsEmissions, EmissionOffTheSteps, SpanOffTheLoop];
 }
 
 #[test]
@@ -3291,6 +3330,17 @@ fn step_segments_error_display_names_its_content_not_its_struct() {
                 "loop 0 is a carrier form, whose one radius is the whole boundary's \
                  and draws no segment of its own, and its record carries 3 radius \
                  emissions",
+            ],
+        ),
+        (
+            StepSegmentsError::EmissionOffTheSteps {
+                loop_: 1,
+                step: 7,
+                steps: 5,
+            },
+            vec![
+                "the record says step 7 of loop 1 drew a radius, and it records 5 steps \
+                 for that loop",
             ],
         ),
         (

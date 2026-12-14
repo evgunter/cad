@@ -52,8 +52,9 @@ const WAIST_R: f64 = 0.05;
 fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::Link<f64> {
     let req = BlendRequest {
         body,
-        edges: arcs.to_vec(),
-        size: r,
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(arcs.to_vec()),
+        size: geom_core::Size::fixture(r),
     };
     let verdict = run_battery(&req, band()).unwrap_or_else(|e| panic!("the battery passes: {e:?}"));
     verdict
@@ -201,12 +202,12 @@ fn the_plane_sphere_fold_is_an_xnor_in_all_four_quadrants() {
             u,
             sphere_c,
             big_r,
-            r,
+            geom_core::Size::fixture(r),
             sphere_convex,
             convexity,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted(geom_core::Tol::witness());
+        .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let Surface::Torus {
             frame: carrier_frame,
             ring,

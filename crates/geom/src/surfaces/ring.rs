@@ -316,7 +316,9 @@ impl<T: Real> RingTorus<T> {
     }
 
     /// **The ring of a spine decided regular**: `R = s`, `r` the tube,
-    /// read off the token and decided nothing further.
+    /// read off the token, whose mint decided the ring half on the band
+    /// as this type's own mint does ([`SpineRegular::regular_as`]), and
+    /// decided nothing further.
     #[must_use]
     pub fn of_regular_spine(token: SpineRegular<T>) -> Self {
         Self {

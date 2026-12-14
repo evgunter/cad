@@ -22,7 +22,9 @@ use crate::{Conic, Curve3, Frame, Line, Surface, SurfaceKind};
 
 test_utils::gated_to![
     "crates/geom/src/curves/boxes.rs",
-    "crates/geom/src/curves.rs"
+    "crates/geom/src/curves.rs",
+    "crates/geom/src/cover/gauge.rs",
+    "crates/geom/src/curves/conic.rs"
 ];
 
 fn iv(x: f64) -> Interval {
@@ -2393,7 +2395,7 @@ fn a_far_sections_cover_holds_its_stored_arc() {
             geom_core::Size::fixture(a),
             geom_core::Size::fixture(b),
         );
-        let stored = (anchor, e.axis(), e.u_ref());
+        let stored = (anchor, e.axis(), e.plane_basis().0);
         let cover = Curve3::Ellipse(e)
             .cover_over(ParamWindow::new(-half, half))
             .unwrap();
@@ -2476,6 +2478,7 @@ fn a_far_sections_cover_holds_its_stored_arc() {
     }
 }
 
+mod gauge_rows;
 mod held_arc_rows;
 mod held_arc_sweep;
 
@@ -2502,9 +2505,9 @@ fn a_crest_beside_a_far_anchor_reads_at_the_arcs_scale() {
             geom_core::Size::fixture(a),
             geom_core::Size::fixture(b),
         );
-        let stored = (anchor, e.axis(), e.u_ref());
+        let stored = (anchor, e.axis(), e.plane_basis().0);
         for tilt in [1e-8, -3e-8, 6e-8] {
-            let d = (e.u_ref() + e.v_ref() * tilt).normalize();
+            let d = (e.plane_basis().0 + e.plane_basis().1 * tilt).normalize();
             let (p, q) = Conic::along(&e, d);
             let crest = q.atan2(p);
             let half = 3.0 / a;
@@ -2578,7 +2581,7 @@ fn a_borrowed_conic_and_each_direction_door_read_the_conic() {
         (
             k.extent_along(w, o, d),
             k.cover_over(ParamWindow::new(-0.2, 0.9)).unwrap().ball(),
-            [k.axis(), k.u_ref(), k.v_ref()],
+            [k.axis(), k.plane_basis().0, k.plane_basis().1],
         )
     }
     let bits = |((lo, hi), (m, r), dirs): ConicRead| {
@@ -2605,11 +2608,11 @@ fn a_borrowed_conic_and_each_direction_door_read_the_conic() {
     };
     let (fe, fc) = (Conic::frame(&e), Conic::frame(&c));
     same(e.axis(), Conic::axis(&e), "ellipse axis");
-    same(e.u_ref(), Conic::u_ref(&e), "ellipse u_ref");
-    same(e.v_ref(), Conic::v_ref(&e), "ellipse v_ref");
+    same(e.plane_basis().0, Conic::plane_basis(&e).0, "ellipse û");
+    same(e.plane_basis().1, Conic::plane_basis(&e).1, "ellipse v̂");
     same(e.axis(), fe.axis(), "ellipse axis by the frame");
-    same(e.u_ref(), fe.u_ref(), "ellipse u_ref by the frame");
-    same(e.v_ref(), fe.v_ref(), "ellipse v_ref by the frame");
+    same(e.plane_basis().0, fe.u_ref(), "ellipse û by the frame");
+    same(e.plane_basis().1, fe.v_ref(), "ellipse v̂ by the frame");
     same(e.axis_unit().get(), e.axis(), "ellipse axis as a unit");
     same(
         Conic::axis_unit(&e).get(),
@@ -2628,8 +2631,8 @@ fn a_borrowed_conic_and_each_direction_door_read_the_conic() {
         "a borrowed ellipse's axis as a unit",
     );
     same(c.axis(), Conic::axis(&c), "circle axis");
-    same(c.u_ref(), Conic::u_ref(&c), "circle u_ref");
-    same(c.v_ref(), Conic::v_ref(&c), "circle v_ref");
+    same(c.u_ref(), Conic::plane_basis(&c).0, "circle u_ref");
+    same(c.v_ref(), Conic::plane_basis(&c).1, "circle v_ref");
     same(c.axis(), fc.axis(), "circle axis by the frame");
     same(c.u_ref(), fc.u_ref(), "circle u_ref by the frame");
     same(c.v_ref(), fc.v_ref(), "circle v_ref by the frame");
@@ -2658,7 +2661,7 @@ fn a_centre_held_arcs_farthest_distance_holds_a_pieces_crest() {
         let p = Conic::point_at(&e, t);
         // The outward normal of `(a·cos, b·sin)` is along `(cos/a, sin/b)`.
         let (s, c) = t.sin_cos();
-        let out = (e.u_ref() * (c / a) + e.v_ref() * (s / b)).normalize();
+        let out = (e.plane_basis().0 * (c / a) + e.plane_basis().1 * (s / b)).normalize();
         let site = p - out * 50.0;
         let (_, far) = Curve3::Ellipse(e)
             .cover_over(ParamWindow::new(lo, hi))

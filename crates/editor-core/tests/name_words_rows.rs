@@ -62,6 +62,7 @@ fn wall(step: u64) -> StableName {
             ProfileEdgeRef::Piece {
                 step: StepId::new(0, step << 16),
                 role: PieceRole::Leg,
+                member: Vec::new(),
             }
             .into(),
         )],
@@ -239,6 +240,7 @@ fn random_rich(rng: &mut fuzz::Rng, depth: u32, pool: usize) -> StableName {
                     ProfileEdgeRef::Piece {
                         step: StepId::new(0, step << 16),
                         role: PieceRole::Leg,
+                        member: Vec::new(),
                     }
                     .into(),
                 )],
@@ -750,6 +752,7 @@ fn unheld(r: &Recorder, block: RecipeNodeId, kind: EntityKind) -> StableName {
     let piece = ProfileEdgeRef::Piece {
         step: fixture::step_of(&fixture::piece(&r.doc, block, 0, 1)),
         role: PieceRole::Arc,
+        member: Vec::new(),
     };
     StableName {
         kind,

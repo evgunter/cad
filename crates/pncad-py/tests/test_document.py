@@ -388,6 +388,22 @@ class TestTheUnionGluesItsContacts(unittest.TestCase):
         relations = [row.relation for row in ev.coincidences(fused)]
         self.assertEqual(relations, ["same_opposite"] + ["on_carrier"] * 4)
 
+    def test_an_assembly_lists_its_census_row(self):
+        """The same two slabs assembled, not fused: the `⊔`'s census
+        records the resting contact between its members, and the row
+        it decided is among the node's coincidences, the lower's top
+        against the upper's bottom, each named by its member's read."""
+        doc, lower, upper = self.stacked()
+        joined = doc.insert(Node.assemble([lower, upper]))
+        ev = evaluate(doc)
+        rows = ev.coincidences(joined)
+        self.assertEqual(
+            [(row.relation, row.site) for row in rows],
+            [("same_opposite", "census_at_rest")],
+        )
+        reads = {read for read, _ in rows[0].cells}
+        self.assertEqual(len(reads), 2, "one cell of each member")
+
     def test_a_stepped_pyramid_glues(self):
         """Three slabs stacked as a stepped pyramid meet in two resting
         contacts, and the union glues both, recording each and the four
@@ -558,12 +574,7 @@ class TestPersistence(unittest.TestCase):
         # attribute is present and `None`, so a caller reads the
         # payload without first branching on `variant`.
         self.assertEqual(refusal.found, "not a document")
-        for absent in (
-            "inner_variant", "site", "node", "name", "unit", "declared",
-            "detail", "header", "snapshot", "line", "column", "process",
-            "document",
-        ):
-            self.assertIsNone(getattr(refusal, absent), absent)
+        self.assert_carries_only(refusal, ("found",))
 
     def test_a_body_this_build_cannot_read_is_a_typed_refusal(self):
         """The format carries no schema version: a document a build
@@ -583,6 +594,50 @@ class TestPersistence(unittest.TestCase):
         self.assertGreater(refusal.column, 0)
         self.assertIn("no_such_field", refusal.detail)
         self.assertIsNone(refusal.found)
+
+    PERSIST_ATTRIBUTES = (
+        "inner_variant", "site", "node", "name", "unit", "declared",
+        "detail", "found", "header", "snapshot", "line", "column",
+        "process", "document",
+    )
+
+    def assert_carries_only(self, refusal, carried):
+        unknown = set(carried) - set(self.PERSIST_ATTRIBUTES)
+        self.assertFalse(unknown, f"not a PersistError attribute: {sorted(unknown)}")
+        for absent in set(self.PERSIST_ATTRIBUTES) - set(carried):
+            self.assertIsNone(getattr(refusal, absent), absent)
+
+    def test_a_body_the_json_reader_rejects_is_a_typed_refusal(self):
+        """Bytes that are not JSON at all: the reader's position and its
+        own words, on the attributes the unreadable arm uses for them."""
+        with self.assertRaises(pncad.PersistError) as caught:
+            load(f"id: {'0' * 32}\n\n\n{{")
+        refusal = caught.exception
+        self.assertEqual(refusal.variant, "parse")
+        # The body starts after the header line: two blank lines put the
+        # truncated object on its third, so `line` and `column` differ.
+        self.assertEqual(refusal.line, 3)
+        self.assertGreater(refusal.column, 0)
+        self.assertIsInstance(refusal.detail, str)
+        self.assertGreater(len(refusal.detail), 0)
+        self.assert_carries_only(refusal, ("line", "column", "detail"))
+
+    def test_a_document_recorded_at_another_epsilon_names_both(self):
+        """One process holds one ε (D4): a file recorded at another
+        refuses, and says which ε is the process's and which the file's."""
+        doc = Doc()
+        unit_box(doc, 1 * m, 1 * m, 1 * m)
+        ambient = doc.epsilon
+        # Commits the process ε, or confirms it is this document's.
+        load(doc.save())
+        doc.apply(DocEdit.set_tolerance(ambient * 2))
+        with self.assertRaises(pncad.PersistError) as caught:
+            load(doc.save())
+        refusal = caught.exception
+        self.assertEqual(refusal.variant, "tolerance_conflict")
+        self.assertEqual(refusal.process, ambient)
+        self.assertEqual(refusal.document, ambient * 2)
+        self.assert_carries_only(refusal, ("process", "document"))
 
     def test_a_saved_expression_the_dimension_checker_refuses_crosses_whole(self):
         """The load door's half of the never-strings contract.
@@ -1271,6 +1326,7 @@ EDIT_ATTRS = (
     "value_path",
     "pin",
     "fault",
+    "path_fault",
 )
 
 
@@ -1411,7 +1467,9 @@ class TestAuthoredStepHandles(unittest.TestCase):
         self.bind = start.step
         opened = start.fillet(0.5 * m)
         self.fillet = opened.step
-        top = opened.toward(0, 1).to((2 * m, 2 * m)).line_to((0 * m, 2 * m))
+        far = opened.toward(0, 1).to((2 * m, 2 * m))
+        self.far = far.step
+        top = far.line_to((0 * m, 2 * m))
         self.top = top.step
         self.loop = top.line_to(Start)
         self.doc = Doc()
@@ -1424,18 +1482,23 @@ class TestAuthoredStepHandles(unittest.TestCase):
         self.assertNotEqual(a, self.doc.step(self.b, 0, self.top))
         self.assertEqual(self.doc.step_ids(self.a)[0][self.top.index], a)
 
-    def test_the_right_wall_is_the_fillets_run_out(self):
-        wall = self.doc.piece(self.a, 0, self.fillet.run_out)
-        self.assertEqual(wall, Piece(self.doc.step(self.a, 0, self.fillet), Role.RunOut))
+    def test_the_right_wall_is_the_far_ends_leg(self):
+        wall = self.doc.piece(self.a, 0, self.far.leg)
+        self.assertEqual(wall, Piece(self.doc.step(self.a, 0, self.far), Role.Leg))
         self.assertIn(wall, self.doc.pieces(self.a)[0])
 
     def test_the_accessors_are_the_verbs_role_list(self):
         self.assertEqual(self.top.leg.role, Role.Leg)
         self.assertEqual(
-            [self.fillet.run_in.role, self.fillet.arc.role, self.fillet.run_out.role],
-            [Role.RunIn, Role.Arc, Role.RunOut],
+            [self.fillet.run_in.role, self.fillet.arc.role],
+            [Role.RunIn, Role.Arc],
         )
-        for handle, role in ((self.top, "arc"), (self.fillet, "leg"), (self.bind, "leg")):
+        for handle, role in (
+            (self.top, "arc"),
+            (self.fillet, "leg"),
+            (self.fillet, "run_out"),
+            (self.bind, "leg"),
+        ):
             with self.assertRaises(AttributeError, msg=f"{handle!r}.{role}"):
                 getattr(handle, role)
         ring = circle_split((0 * m, 0 * m), 1 * m, 3, 0 * rad)

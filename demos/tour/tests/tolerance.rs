@@ -166,9 +166,9 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
     #[test]
     fn the_cut_plate_evaluates_over_its_study_box_with_no_node_refusing() {
         use demo_tour::plate::cut_plate;
-        use pncad::analysis::{DriveConfig, ParamBox};
+        use pncad::analysis::{ParamBox, SymbolicDials};
         use pncad::document::{Evaluation, Node, NodeResult};
-        use pncad::geom_core::{Interval, Sym, SymBudget};
+        use pncad::geom_core::{Interval, Sym};
         let tol = Tol::witness();
         let p = cut_plate(SPACING_HALF_WIDTH, RADIUS_SIGMA, WEB_BOUND, tol);
         let analyzed = analyzed_box(&p.doc, &AnalysisPolicy::default());
@@ -176,14 +176,12 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
             param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
             ..EvalOptions::default()
         };
-        // The drive's own default dials.
-        let dials = DriveConfig::default().symbolic;
-        let budget = SymBudget {
-            max_terms: dials.max_terms,
-            max_degree: dials.max_degree,
-        };
-        let (refused, subtracts) =
-            pncad::geom_core::sym::with_session_rules(budget, dials.rules, || {
+        let dials = SymbolicDials::default();
+        let (refused, subtracts) = pncad::geom_core::sym::with_session_retry(
+            dials.budget(),
+            dials.rules,
+            dials.retry,
+            || {
                 let ev: Evaluation<Sym<Interval>> =
                     evaluate(&p.doc, None, &CancelToken::new(), &opts, tol);
                 let refused: Vec<String> = ev
@@ -203,8 +201,9 @@ certifiable: nominal Holds Holds { measured: 4558673246493684320, bound: 4558673
                     })
                     .count();
                 (refused, subtracts)
-            })
-            .0;
+            },
+        )
+        .0;
         assert!(refused.is_empty(), "no node refuses: {refused:#?}");
         assert_eq!(subtracts, 2, "both holes are cut");
     }

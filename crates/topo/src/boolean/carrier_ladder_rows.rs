@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::carrier_eq::fixtures::{OrientationPose, orientation_in_zero_band};
-use geom_brep::{CarrierEqError, CarrierRelation, CarrierVerdict, PlaneRung, oriented_plane_eq};
+use geom_brep::{CarrierEqError, CarrierRelation, PlaneRung, oriented_plane_eq};
 use geom_core::{Indeterminate, MarginDiag, Point3, Tol, Vec3};
 
 use super::BooleanError;
@@ -90,11 +90,8 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
             let sense = a.get_face(fa).unwrap().sense;
             o.set_face_sense(fo, !sense).unwrap();
             let read = match carrier_pair_decided(&a, fa, &o, fo, b) {
-                Ok(Ok(CarrierVerdict::One {
-                    relation: CarrierRelation::SameOpposite,
-                    ..
-                })) => Some(true),
-                Ok(Ok(CarrierVerdict::Apart(_))) => Some(false),
+                Ok(Ok(super::PairVerdict::One(verdict))) if !verdict.aligned() => Some(true),
+                Ok(Ok(super::PairVerdict::Apart(_))) => Some(false),
                 Ok(Err(CarrierEqError::Undecided { .. })) => None,
                 other => panic!("{what}: the door read {other:?}"),
             };

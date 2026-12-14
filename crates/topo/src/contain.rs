@@ -153,14 +153,22 @@ impl ContainDecision {
         diag: &Indeterminate,
         reading: impl Into<geom_brep::recourse::ReadAt>,
     ) -> String {
-        let reading: geom_brep::recourse::ReadAt = reading.into();
-        let arm = escalation.arm(diag);
+        self.end(escalation.arm(diag)).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`geom_brep::recourse::End`], which a reader at
+    /// rest stands the refusal by too.
+    #[must_use]
+    pub fn end(self, arm: RefusedArm<'_>) -> geom_brep::recourse::End<'_> {
+        use geom_brep::recourse::End;
         let lever = placement_lever(Some(self));
         match self {
-            Self::Loop(d) => d.ending(escalation, diag, reading),
-            Self::ArcEnd | Self::Carrier => LeverOnly { lever }.recourse(arm, reading),
-            Self::OneCircle => placement_sized(lever, "gap between circles", SizedPass::AnySign)
-                .recourse(arm, reading),
+            Self::Loop(d) => d.end(arm),
+            Self::ArcEnd | Self::Carrier => End::Lever(LeverOnly { lever }, arm),
+            Self::OneCircle => End::Sized(
+                placement_sized(lever, "gap between circles", SizedPass::AnySign),
+                arm,
+            ),
         }
     }
 
@@ -186,10 +194,24 @@ pub fn placement_ending(
     diag: &Indeterminate,
     reading: impl Into<geom_brep::recourse::ReadAt>,
 ) -> String {
-    let reading: geom_brep::recourse::ReadAt = reading.into();
+    placement_end(decision, escalation.arm(diag)).render(reading)
+}
+
+/// [`placement_ending`]'s [`geom_brep::recourse::End`], which a reader at
+/// rest stands the refusal by too.
+#[must_use]
+pub(crate) fn placement_end(
+    decision: Option<ContainDecision>,
+    arm: RefusedArm<'_>,
+) -> geom_brep::recourse::End<'_> {
     match decision {
-        Some(decision) => decision.ending(escalation, diag, reading),
-        None => unnamed_placement_ending(escalation.arm(diag), reading),
+        Some(decision) => decision.end(arm),
+        None => geom_brep::recourse::End::Lever(
+            LeverOnly {
+                lever: placement_lever(None),
+            },
+            arm,
+        ),
     }
 }
 
@@ -679,7 +701,7 @@ pub(crate) fn loop_circle<T: Decide>(
 /// # Errors
 ///
 /// [`ContainError`] — sliver escalations or unwalkable topology.
-pub(super) fn curved_boundary_containment<T: Decide>(
+pub(super) fn curved_boundary_containment<T: geom::StoresFoot>(
     body: &Body<T>,
     face: FaceKey,
     q: Point3<T>,
@@ -715,10 +737,6 @@ pub(crate) struct BeyondReach;
 ///   candidate's. On a boundary cell, the point is read again with the
 ///   band's zero moved in by the reach, which answers the same cell only
 ///   where every candidate lies within the zero of it.
-/// - **A searched crossing whose door states no reach** is read at
-///   `band` on the candidate alone: nothing bounds its other candidates,
-///   and the answer is not shown to be theirs
-///   (`work/splice/a-bisected-conic-root-and-a-lines-spline-chart-cell-are-stored-with-no-reach.md`).
 ///
 /// # Errors
 ///
@@ -733,8 +751,6 @@ pub(crate) fn placed_within_reach<V, E>(
     use geom_brep::curve_face::Candidates;
     let reach = match candidates {
         Candidates::Model => return read(band).map(Ok),
-        // Exposed: the candidate alone (the doc's third arm).
-        Candidates::Unbounded(_) => return read(band).map(Ok),
         Candidates::Within(reach) => reach,
     };
     let Ok((clear, on)) = reach.bands(band) else {
@@ -779,7 +795,7 @@ pub(crate) fn placed_within_reach<V, E>(
 /// holder and no later cell answers past it: a vertex's escalation
 /// refuses ahead of every edge, and one loop's ahead of every later loop,
 /// as [`crate::splitting::containment::CarrierLoop::place_off`] refuses ahead of a later edge.
-fn boundary_pre_pass<T: Decide>(
+fn boundary_pre_pass<T: geom::StoresFoot>(
     loops: &AreaLoops<'_, T>,
     q: Point3<T>,
     band: Band,
@@ -791,7 +807,7 @@ fn boundary_pre_pass<T: Decide>(
 /// [`boundary_pre_pass`] over `cycles` and the lone-vertex rings `lone`,
 /// whatever face they bound: a face's whole boundary, or one loop of it
 /// ([`loop_placement`]).
-fn cycles_pre_pass<T: Decide>(
+fn cycles_pre_pass<T: geom::StoresFoot>(
     cycles: &[CycleLoop<'_, T>],
     lone: &[crate::live::LoneRing<T>],
     q: Point3<T>,
@@ -1252,7 +1268,8 @@ fn region_placement(
         Err(
             e @ (RegionRefusal::RayExhausted
             | RegionRefusal::WoundPastPeriod
-            | RegionRefusal::Unreadable(_)),
+            | RegionRefusal::Unreadable(_)
+            | RegionRefusal::CrossingUnread { .. }),
         ) => Err(solid_err(e.of_face(face))),
     }
 }

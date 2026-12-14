@@ -340,6 +340,16 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
+                    ValuePayload::Path(chain) => {
+                        d.u64(23);
+                        for leg in chain.legs() {
+                            d.s(leg.from.x);
+                            d.s(leg.from.y);
+                            d.s(leg.to.x);
+                            d.s(leg.to.y);
+                            d.s(leg.length());
+                        }
+                    }
                     // The measured quantity IS a lane value, so it is
                     // digested through the same value-channel bracket
                     // every coordinate takes.

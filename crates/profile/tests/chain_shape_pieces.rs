@@ -1,15 +1,13 @@
 //! **A chain's shape draws what its replay draws.** For every chain of
 //! the census corpus and a set of fillet arrangements (every fillet verb
-//! among the chains compared whole), the pieces
-//! `chain_shape` says the structure draws are the replay record's, in
-//! order, where every fillet's runs fit `Positive`; where one fits
-//! `Zero` the record draws a subset, and what it leaves out is that
-//! fillet's run in or run out.
+//! among the chains where every fit is `Positive`), the replay leaves
+//! out of the schedule `chain_shape` walks exactly the pieces its fits
+//! leave undrawn (`chain_shape_random::filled`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::coverage_corpus;
 use geom_core::{Point2, Tol};
-use profile::{ArcData, PieceRole, ReplayStructure, Step, Target, chain_shape, replay_recording};
+use profile::{ArcData, ReplayStructure, Step, Target, chain_shape, replay_recording};
 use std::f64::consts::FRAC_PI_2;
 
 fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
@@ -19,7 +17,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
     let up = Step::Toward { dx: 0.0, dy: 1.0 };
     let east = Step::Toward { dx: 1.0, dy: 0.0 };
     vec![
-        // The far-end anchor's own segment is the run out.
+        // The far-end anchor's own segment is its leg.
         (
             "far end",
             vec![
@@ -45,7 +43,8 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
-        // A riding arrival: the next straight leg is the run out.
+        // A riding arrival: the next straight leg draws the run out, as
+        // its own leg.
         (
             "rides on",
             vec![
@@ -59,7 +58,8 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
-        // The arrival bound by `line_to` from its anchor: that leg is the run out.
+        // The arrival bound by `line_to` from its anchor: that leg draws
+        // the run out.
         (
             "line_to arrival",
             vec![
@@ -72,7 +72,8 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
-        // Two fillets in a row: the second's run in is the first's run out.
+        // Two fillets in a row: the side between them is the second's
+        // run in.
         (
             "two fillets",
             vec![
@@ -86,6 +87,54 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::Angle(core::f64::consts::PI),
                 Step::Line(1.0),
                 Step::LineTo(Target::Start),
+            ],
+        ),
+        // The second fillet's run in fits `Zero`, and the first's run
+        // out trails the anchor: the run in is drawn to the anchor.
+        (
+            "two fillets, the second's run in zero",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                fillet(0.5),
+                Step::At(p(2.0, 1.0)),
+                Step::Angle(FRAC_PI_2),
+                fillet(2.0),
+                Step::Toward { dx: -1.0, dy: 0.0 },
+                Step::At(p(-1.0, 3.0)),
+                Step::Line(1.0),
+                Step::LineTo(Target::Start),
+            ],
+        ),
+        // An `arc_onto`'s leg is filled at its director.
+        (
+            "arc onto",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::Line(5.0),
+                Step::ArcOnto(Target::Point(p(10.0, 3.0))),
+                up,
+                lt(0.0, 10.0),
+                Step::LineTo(Target::Start),
+            ],
+        ),
+        // The fused verb's arrival arc is consumed whole by its fillet:
+        // its run out fits `Zero` and is not drawn.
+        (
+            "fused arrival, exact fit",
+            vec![
+                Step::At(p(0.0, 2.0)),
+                lt(0.0, 0.0),
+                Step::Toward { dx: 2.0, dy: 0.0 },
+                Step::FilletArc {
+                    radius: 1.0,
+                    spec: ArcData::Center {
+                        c: p(0.0, 0.0),
+                        winding: profile::ArcSweep::Ccw,
+                        target: Target::Start,
+                    },
+                },
             ],
         ),
         // A fillet on an arc leg's end runs in along its tangent ray.
@@ -104,7 +153,7 @@ fn arrangements() -> Vec<(&'static str, Vec<Step<f64>>)> {
                 Step::LineTo(Target::Start),
             ],
         ),
-        // A fillet at the seam is the closing segment; it draws no run out.
+        // A fillet at the seam is the closing segment.
         (
             "seam",
             vec![
@@ -146,7 +195,7 @@ fn a_chains_shape_draws_what_its_replay_draws() {
         .map(|(i, closed)| (format!("corpus {i}"), closed.program))
         .collect();
     chains.extend(arrangements().into_iter().map(|(n, s)| (n.to_owned(), s)));
-    let (mut compared, mut subsets) = (0, 0);
+    let (mut compared, mut undrawn) = (0, 0);
     let mut whole: Vec<profile::Verb> = Vec::new();
     for (name, steps) in &chains {
         let forms: Vec<profile::StepForm> = steps.iter().map(Step::form).collect();
@@ -154,36 +203,17 @@ fn a_chains_shape_draws_what_its_replay_draws() {
             chain_shape(&forms).unwrap_or_else(|f| panic!("{name}: the shape refuses {f:?}"));
         let (_, record) = replay_recording(steps, Tol::witness())
             .unwrap_or_else(|e| panic!("{name} does not replay: {e}"));
-        let drawn: Vec<_> = record.pieces.clone();
+        let left = crate::chain_shape_random::filled(steps, &shape, &record)
+            .unwrap_or_else(|what| panic!("{name}: {what}"));
+        undrawn += left;
         if generic(&record) {
-            assert_eq!(
-                drawn, shape.pieces,
-                "{name}: the shape's pieces are the record's"
-            );
             compared += 1;
             whole.extend(steps.iter().map(Step::verb));
-            continue;
-        }
-        subsets += 1;
-        let mut rest = shape.pieces.iter();
-        for piece in &drawn {
-            assert!(
-                rest.any(|p| p == piece),
-                "{name}: the record draws {piece:?}, which the shape does not, or out of order: \
-                 {drawn:?} against {:?}",
-                shape.pieces,
-            );
-        }
-        for piece in &shape.pieces {
-            assert!(
-                drawn.contains(piece) || matches!(piece.role, PieceRole::RunIn | PieceRole::RunOut),
-                "{name}: the record leaves out {piece:?}, which no fit suppresses",
-            );
         }
     }
     assert!(
-        compared >= 10 && subsets >= 1,
-        "{compared} compared whole, {subsets} as subsets"
+        compared >= 10 && undrawn >= 4,
+        "{compared} compared whole, {undrawn} pieces a fit left undrawn"
     );
     for verb in [
         profile::Verb::Fillet,
@@ -196,4 +226,122 @@ fn a_chains_shape_draws_what_its_replay_draws() {
             "a chain compared whole holds {verb:?}"
         );
     }
+}
+
+/// **A seam fillet's close fills its run in and arc, settles the seam
+/// and retrims the first piece's start**, each item's window the steps
+/// since the last fill, the seam's and the retrim's the first piece's
+/// too; an `arc_onto`'s leg is filled at its director, its window both;
+/// and the fill after a binder resolved a fillet trails its arrival.
+#[test]
+fn the_close_settles_the_seam_and_retrims_the_first_piece() {
+    use profile::{Piece, PieceRole as R, Scheduled, Settles};
+    let p = Point2::new;
+    let lt = |x, y| Step::LineTo(Target::Point(p(x, y)));
+    let piece = |step, role| Piece { step, role };
+    let item = |settles, window: &[usize]| Scheduled {
+        settles,
+        window: window.to_vec(),
+        trails: false,
+    };
+    let seam: Vec<Step<f64>> = vec![
+        Step::At(p(4.0, 0.0)),
+        lt(10.0, 0.0),
+        lt(10.0, 10.0),
+        lt(5.0, 5.0),
+        Step::Fillet { radius: 1.0 },
+        Step::CloseTo,
+    ];
+    let forms: Vec<_> = seam.iter().map(Step::form).collect();
+    let shape = chain_shape(&forms).expect("the seam chain walks");
+    let (first, run_in, arc) = (piece(1, R::Leg), piece(4, R::RunIn), piece(4, R::Arc));
+    assert_eq!(
+        shape.schedule.step(5),
+        [
+            item(Settles::Fill(run_in), &[4, 5]),
+            item(
+                Settles::Joint {
+                    at: run_in,
+                    continues: true
+                },
+                &[4, 5]
+            ),
+            item(Settles::Fill(arc), &[4, 5]),
+            item(
+                Settles::Joint {
+                    at: arc,
+                    continues: false
+                },
+                &[4, 5]
+            ),
+            item(
+                Settles::Joint {
+                    at: first,
+                    continues: false
+                },
+                &[0, 1, 4, 5]
+            ),
+            item(Settles::Retrim(first), &[0, 1, 4, 5]),
+        ],
+        "the close's schedule"
+    );
+    assert!(
+        shape.schedule.step(4).is_empty(),
+        "the fillet fills nothing"
+    );
+    let onto: Vec<Step<f64>> = vec![
+        Step::At(p(0.0, 0.0)),
+        Step::Toward { dx: 1.0, dy: 0.0 },
+        Step::Line(5.0),
+        Step::ArcOnto(Target::Point(p(10.0, 3.0))),
+        Step::Toward { dx: 0.0, dy: 1.0 },
+        lt(0.0, 10.0),
+        Step::LineTo(Target::Start),
+    ];
+    let forms: Vec<_> = onto.iter().map(Step::form).collect();
+    let shape = chain_shape(&forms).expect("the arc_onto chain walks");
+    let (_, record) = replay_recording(&onto, Tol::witness()).expect("the arc_onto chain replays");
+    let owned: Vec<Vec<usize>> = (0..onto.len()).map(|k| record.owned(k).collect()).collect();
+    assert_eq!(
+        owned,
+        [vec![], vec![], vec![0], vec![1], vec![], vec![2], vec![3]],
+        "the arc_onto owns its leg, and the director that fills it owns nothing"
+    );
+    assert_eq!(
+        shape.schedule.step(4)[0],
+        item(Settles::Fill(piece(3, R::Leg)), &[3, 4]),
+        "the director fills the arc_onto's leg"
+    );
+    let bound: Vec<Step<f64>> = vec![
+        Step::At(p(0.0, 0.0)),
+        Step::Toward { dx: 1.0, dy: 0.0 },
+        Step::Fillet { radius: 1.0 },
+        Step::At(p(5.0, 5.0)),
+        Step::Toward { dx: 0.0, dy: 1.0 },
+        Step::Fillet { radius: 1.0 },
+        Step::At(p(0.0, 10.0)),
+        Step::Toward { dx: -1.0, dy: 0.0 },
+        Step::Line(1.0),
+    ];
+    let forms: Vec<_> = bound.iter().map(Step::form).collect();
+    let shape = profile::path_shape(&forms).expect("the bound chain walks");
+    let trails: Vec<(usize, Piece, bool)> = shape
+        .schedule
+        .items()
+        .filter_map(|(at, item)| match item.settles {
+            Settles::Fill(piece) => Some((at, piece, item.trails)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        trails,
+        [
+            (4, piece(2, R::RunIn), false),
+            (4, piece(2, R::Arc), false),
+            (7, piece(5, R::RunIn), true),
+            (7, piece(5, R::Arc), false),
+            (8, piece(8, R::Leg), true),
+        ],
+        "a fill trails the arrival a binder bound, until a piece is filled"
+    );
 }

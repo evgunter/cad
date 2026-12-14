@@ -40,11 +40,6 @@ fn a_rounded_unit_axis_at_a_far_placement_is_never_under_its_residual() {
         frame: geom::Frame::new(Point3::origin(), axis, u_ref),
         radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
     };
-    assert!(
-        cyl.representability_margins()
-            .iter()
-            .all(|m| m.margin > 0.0)
-    );
     let ruling = Curve3::line(
         Point3::origin() + u_ref * radius + axis * far,
         geom::stated_direction(axis),

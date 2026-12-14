@@ -69,6 +69,7 @@ use geom_core::{
 use geom_core::k_stats::decide_reported;
 
 use crate::plane_eq::{PlaneDesc, PlaneRung, plane_ladder};
+use crate::plane_gap::{FacesReach, PlaneGap};
 
 /// The relation between two oriented carriers: the three outcomes
 /// every kind's ladder produces.
@@ -317,9 +318,15 @@ impl<T: geom_core::Real> CarrierDesc<T> {
 }
 
 /// **The region a carrier verdict is consumed on**: a ball enclosing
-/// both faces ([`crate::ExtentBall`]). The ball bounds the
-/// displacement between the carriers from ABOVE at every consumed
-/// point, and levers the angular data.
+/// both faces ([`crate::ExtentBall`]), the extent a coincidence is used
+/// over, since it makes the two faces one over all of both. The ball
+/// bounds the displacement between the carriers from ABOVE at every
+/// consumed point, and levers the angular data. A touch is used only
+/// where both faces are, so a face–face tangency is read over the two
+/// faces' meet instead (`crates/topo/README.md`, tier 3′: a pair's number
+/// is read over the extent its verdict is used over): at rest by
+/// `topo`'s census; at the door that glues it, owed by
+/// `work/heldrecords/a-glued-tangency-is-decided-and-consumed-over-both-faces-union-at-the-door.md`.
 #[derive(Clone, Copy, Debug)]
 pub struct ConsumedExtent<T: geom_core::Real> {
     /// A ball enclosing both faces.
@@ -569,6 +576,10 @@ fn ladder_reading<T: Decide>(
 /// comes back as such, for the door to ask the faces for a witness
 /// ([`PairDoorReading::RingApart`]).
 ///
+/// This reads every kind's bound over the extent's ball: the door for
+/// a reader that holds no faces. A door that holds them reads two
+/// planes over the faces themselves ([`pair_door_reading_over`]).
+///
 /// # Errors
 ///
 /// As [`carrier_eq`].
@@ -578,14 +589,48 @@ pub fn pair_door_reading<T: Decide>(
     extent: &ConsumedExtent<T>,
     band: Band,
 ) -> Result<PairDoorReading, CarrierEqError> {
+    pair_door_reading_over(c1, c2, extent, &FacesReach::none(), band)
+}
+
+/// [`pair_door_reading`] with two planes' displacement read over the
+/// faces the verdict is read over ([`FacesReach`]): the two planes' gap
+/// ([`PlaneGap`]), its largest magnitude over every piece of those
+/// faces' regions, read here. Two planes whose faces read decide their
+/// coincidence on that reading, under the same rows; with no faces
+/// ([`FacesReach::none`]), on the ball's bound. Every other kind reads
+/// the ball's bound, its displacement not affine in the point.
+///
+/// The region a verdict is used over is the faces' regions, read as
+/// their covers; the ball is that region's payload (`crates/geom-core/README.md`,
+/// the consumed extent; DESIGN `[coincidence.door]`). Each face lies in
+/// the ball, so on two planes the faces' reading is that region's, from
+/// above, where the ball's bounds it over the whole ball. The door reads
+/// the faces' geometry itself: no caller hands it a bound.
+///
+/// # Errors
+///
+/// As [`carrier_eq`].
+pub fn pair_door_reading_over<T: Decide>(
+    c1: &CarrierDesc<T>,
+    c2: &CarrierDesc<T>,
+    extent: &ConsumedExtent<T>,
+    faces: &FacesReach<T>,
+    band: Band,
+) -> Result<PairDoorReading, CarrierEqError> {
     match ladder_reading(c1, c2, extent, band)? {
         PairDoorReading::Verdict(CarrierVerdict::One { relation, margin }) => {
-            let margin = coincident_over_extent(c1, c2, extent, margin, band).map_err(|diag| {
-                CarrierEqError::Undecided {
+            let over_faces = match (c1, c2) {
+                (CarrierDesc::Plane(p1), CarrierDesc::Plane(p2)) => {
+                    faces.sup(&PlaneGap::of(p1, p2, relation))
+                }
+                _ => None,
+            };
+            let margin = coincident_over_extent(c1, c2, extent, over_faces, margin, band).map_err(
+                |diag| CarrierEqError::Undecided {
                     coincidence: CoincidenceMeasure::not_zero(diag),
                     relation,
-                }
-            })?;
+                },
+            )?;
             Ok(PairDoorReading::Verdict(CarrierVerdict::One {
                 relation,
                 margin,
@@ -849,13 +894,15 @@ fn coincident_over_extent<T: Decide>(
     c1: &CarrierDesc<T>,
     c2: &CarrierDesc<T>,
     extent: &ConsumedExtent<T>,
+    over_faces: Option<T>,
     data: MarginDiag,
     band: Band,
 ) -> Result<MarginDiag, Indeterminate> {
     // Two tori's coincidence already stands on this bound.
-    let Some(((row, straddle), upper)) = reading(c1, c2, extent.reach) else {
+    let Some(((row, straddle), over_ball)) = reading(c1, c2, extent.reach) else {
         return Ok(data);
     };
+    let upper = over_faces.unwrap_or(over_ball);
     match decide_reported(row, Margin::of(upper), band) {
         Ok(Decided {
             sign: Sign::Zero,
@@ -987,6 +1034,65 @@ fn reading<T: Decide>(
         }
         _ => return None,
     })
+}
+
+/// **The displacement's upper bound between two descriptions of one
+/// kind over `reach`**: the distance from any point of either carrier in
+/// the ball to the other carrier is at most this. The plane, sphere,
+/// cylinder and cone arms are [`reading`]'s (derived there); two tori
+/// take their displacement's bound ([`crate::TorusDisplacement`]'s
+/// `upper`), which holds at every point of both tori whatever the ball,
+/// their axes tilted or not. `None` for two kinds.
+///
+/// **Two cones are bounded only where their axes stand within a right
+/// angle** (`class_cone_axes_acute`, decided at the rounding band on the
+/// axes' cosine). [`reading`]'s cone arm turns the axes by their LINE
+/// tilt, the nearer of `|a₁ − a₂|` and `|a₁ + a₂|`, which bounds the
+/// move of a double cone; a face lies on one nappe, and the nappe its
+/// description names turns by the directed chord `|a₁ − a₂|`. Within a
+/// right angle the two chords are one; past it, or undecided, the pair
+/// has no bound here (`None`), so two cones whose axes point apart
+/// (opposite nappes, whose bound would read zero) are never held one.
+///
+/// A sound bound at an enclosure scalar (its upper end), and the bound
+/// to rounding at `f64`, as [`reading`]'s. A reader holding two
+/// descriptions of one surface over a face's region decides it at its
+/// own band, under its own name: topo's class reading
+/// (`one_record::worst_cell`, ledger row F51 in
+/// `docs/predicate-dimension-audit.md`).
+pub fn displacement_over<T: Decide>(
+    c1: &CarrierDesc<T>,
+    c2: &CarrierDesc<T>,
+    reach: crate::ExtentBall<T>,
+) -> Option<T> {
+    match (*c1, *c2) {
+        (
+            CarrierDesc::Torus {
+                center: p1,
+                axis: a1,
+                ring: r1,
+                ..
+            },
+            CarrierDesc::Torus {
+                center: p2,
+                axis: a2,
+                ring: r2,
+                ..
+            },
+        ) => Some(crate::TorusDisplacement::of(torus((p1, a1, r1)), torus((p2, a2, r2))).upper),
+        (CarrierDesc::Cone { axis: a1, .. }, CarrierDesc::Cone { axis: a2, .. }) => {
+            let acute = decide_reported(
+                "class_cone_axes_acute",
+                Margin::of(a1.get().dot(a2.get())),
+                Band::rounding(),
+            );
+            acute
+                .is_ok_and(|d| d.sign == Sign::Positive)
+                .then(|| reading(c1, c2, reach).map(|(_, upper)| upper))
+                .flatten()
+        }
+        _ => reading(c1, c2, reach).map(|(_, upper)| upper),
+    }
 }
 
 /// [`reading`]'s plane arm: the pair's offset plus the normals' sine
@@ -1163,6 +1269,32 @@ mod tests {
     /// refusals `concat!` is [`INVENTORY`] in its order, and each kind
     /// in it has a description.
     #[test]
+    fn two_cones_are_bounded_over_a_region_only_within_a_right_angle() {
+        // A point of the up cone (half-angle 0.5 about +z, apex at the
+        // origin), one unit up its axis: it stands about one unit off the
+        // down cone, whose nappe is the other one.
+        let up = cone([0.0; 3], [0.0, 0.0, 1.0], 0.5, true);
+        let p = Point3::new(0.5_f64.tan(), 0.0, 1.0);
+        let ball = crate::ExtentBall::fixture(p, 0.25);
+        for (what, axis) in [
+            ("opposite nappes", [0.0, 0.0, -1.0]),
+            ("axes past a right angle", [0.3, 0.0, -1.0]),
+            ("axes at a right angle", [1.0, 0.0, 0.0]),
+        ] {
+            let other = cone([0.0; 3], axis, 0.5, true);
+            assert_eq!(
+                displacement_over(&up, &other, ball),
+                None,
+                "{what}: a line's tilt is no bound on a cone's"
+            );
+        }
+        let near = cone([0.0; 3], [1e-3, 0.0, 1.0], 0.5, true);
+        let bound = displacement_over(&up, &near, ball).expect("acute axes are bounded");
+        assert!(bound > 0.0 && bound < 1e-2, "{bound}");
+        assert_eq!(displacement_over(&up, &up, ball), Some(0.0));
+    }
+
+    #[test]
     fn the_inventory_named_is_the_inventory() {
         let names: Vec<&str> = INVENTORY.iter().map(|k| k.name()).collect();
         assert_eq!(inventory_named!(), names.join(", "));
@@ -1283,6 +1415,61 @@ mod tests {
             }
             other => panic!("the pair door: {other:?}"),
         }
+    }
+
+    /// **Two planes decide on the faces' own region where the door holds
+    /// it.** Planes `0.6·ε` apart at the ball's centre and tilted `0.6·ε`
+    /// across its radius: each datum decides zero, the ball's sum
+    /// (`1.2·ε`) does not. A face whose corners lie where the gap is at
+    /// most `0.36·ε` (one side read as a segment's cover) glues the pair;
+    /// with no faces the door reads the ball's sum, in band. A sphere pair
+    /// reads the ball whatever faces it is handed. Mutants: the faces'
+    /// reading ignored refuses the first; the faces asked about a curved
+    /// pair glue the last.
+    #[test]
+    fn two_planes_decide_on_the_faces_region_and_on_the_ball_without_it() {
+        use crate::plane_gap::{FacesReach, RegionPiece};
+        let e = band().zero();
+        let t = 0.6 * e;
+        let a = CarrierDesc::Plane(fixtures::plane([0.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
+        let b = CarrierDesc::Plane(fixtures::plane(
+            [0.0, 0.0, 0.6 * e],
+            [t.sin(), 0.0, t.cos()],
+        ));
+        let extent = ConsumedExtent::arm(1.0);
+        let corner = |x: f64, y: f64| Point3::new(x, y, 0.0);
+        let mut faces = FacesReach::none();
+        faces.seat(
+            None,
+            vec![
+                RegionPiece::point(corner(0.4, -0.3)),
+                RegionPiece::point(corner(0.9, 0.3)),
+                RegionPiece::cover(
+                    geom::cover::Cover::segment(corner(0.4, 0.3), corner(0.9, -0.3)).unwrap(),
+                ),
+            ],
+        );
+        match pair_door_reading_over(&a, &b, &extent, &faces, band()) {
+            Ok(PairDoorReading::Verdict(CarrierVerdict::One {
+                relation: CarrierRelation::SameOriented,
+                ..
+            })) => {}
+            other => panic!("read over the faces: {other:?}"),
+        }
+        match pair_door_reading(&a, &b, &extent, band()) {
+            Err(CarrierEqError::Undecided {
+                coincidence: CoincidenceMeasure::Undecided(diag),
+                ..
+            }) => assert_eq!(diag.predicate, Some(PLANE_REACH.0), "{diag:?}"),
+            other => panic!("read over the ball: {other:?}"),
+        }
+        let s1 = sphere([0.0, 0.0, 0.0], 2.0, true);
+        let s2 = sphere([0.6 * e, 0.0, 0.0], 2.0 + 0.6 * e, true);
+        assert_eq!(
+            pair_door_reading_over(&s1, &s2, &extent, &faces, band()),
+            pair_door_reading(&s1, &s2, &extent, band()),
+            "a sphere pair reads the ball"
+        );
     }
 
     /// **A coincidence at the face-pair door stands for every Zero it

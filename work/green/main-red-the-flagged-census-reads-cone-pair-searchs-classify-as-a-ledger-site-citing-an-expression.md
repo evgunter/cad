@@ -2,8 +2,9 @@
 id: main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-ledger-site-citing-an-expression
 kind: issue
 title: main red: flagged_census reads cone_pair_search's classify call as a door site citing its ledger row as an expression
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-05
 priority: P1
 cost: C
 ---
@@ -24,3 +25,7 @@ literal`. That line is `let sec = classify(` in `check`
 wherever it runs; it is in the slow set, so only a PR touching
 geom-core, or the nightly, sees it. The class is CIW's
 `tree-wide-source-censuses-in-the-slow-set-run-on-no-pr-that-moves-a-site`.
+
+## Closed
+
+Duplicate of `main-red-the-flagged-census-reads-cone-pair-searchs-classify-as-a-door-citing-an-expression`. It was greened there by `green/census-batch`, which renamed `k_stats::margin_watch::note`'s `predicate` parameter to `name`.

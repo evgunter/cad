@@ -80,6 +80,13 @@ impl Shape {
             Self::Box { x, y, z } => boxed(x, y, z),
         }
     }
+    /// The closed-form volume: `πr²h`, or the box's product.
+    fn volume(self) -> f64 {
+        match self {
+            Self::Cyl { r, z, .. } => core::f64::consts::PI * r * r * (z.1 - z.0),
+            Self::Box { x, y, z } => (x.1 - x.0) * (y.1 - y.0) * (z.1 - z.0),
+        }
+    }
     fn has(self, p: Point3<f64>) -> bool {
         match self {
             Self::Cyl { c, r, z } => {
@@ -290,6 +297,16 @@ fn pose(a: Shape, b: Shape, meet: f64, union_solids: Option<usize>) -> Vec<Strin
     };
     let (va, vb) = (vol(&ba), vol(&bb));
     let scale = va.max(vb);
+    // The operands' volumes, which every op's volume is read against, are
+    // their closed forms' too: the check does not lean on the measured
+    // volumes alone.
+    for (shape, v) in [(a, va), (b, vb)] {
+        assert!(
+            (v - shape.volume()).abs() <= 1e-9 * scale,
+            "{shape:?}: measured volume {v} against its closed form {}",
+            shape.volume()
+        );
+    }
     let (lo, hi) = a.bbox();
     // Steady past the band's escalation width: a sample nearer a face
     // than that honestly reads on the boundary.
@@ -409,23 +426,10 @@ fn touch_pairs() -> Vec<(&'static str, Shape, Shape)> {
 /// [`past_f64_headroom`]. Prints each line; red on any other outcome.
 #[test]
 fn review_4781_touch_pairs_every_op() {
-    // Pinned since PR 5728 (limb 2 for every carrier): at ε = 1e-12 a
-    // cylinder fixture (extent 671, at its pair's far scale) refuses as
-    // limb 2's kernel limit, bound 1.33e-12
-    // (`work/shell/main-red-two-review-4781-rows-refuse-at-limb-2s-kernel-limit-since-5728`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the review 4781 touch rows",
-        &[
-            "Op { source: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error: AnalyticRung3(KernelLimit { operand: Cylinder, bound: 1.333925562600302e-12",
-            "extent: 670.8203932499385",
-        ],
-        review_4781_touch_pairs_every_op_row,
-    );
+    review_4781_touch_pairs_every_op_row();
 }
 
-/// The row [`review_4781_touch_pairs_every_op`] runs, under its pin.
+/// The row [`review_4781_touch_pairs_every_op`] runs.
 fn review_4781_touch_pairs_every_op_row() {
     let eps = tol().get().eps;
     let mut bad = Vec::new();
@@ -459,9 +463,8 @@ fn review_4781_touch_pairs_every_op_row() {
 }
 
 /// **A touch pair's cylinder past the session box is refused by it**:
-/// the equal cylinders' first, scaled until it reaches 1001 m. At
-/// ε = 1e-12 limb 2's kernel limit on the cylinder reads first, and that
-/// is what the row asserts there.
+/// the equal cylinders' first, scaled until it reaches 1001 m, at every
+/// ε.
 #[test]
 fn a_touch_pairs_cylinder_past_the_session_box_is_refused_by_it() {
     let (_, a, _) = touch_pairs()
@@ -471,10 +474,13 @@ fn a_touch_pairs_cylinder_past_the_session_box_is_refused_by_it() {
     let Shape::Cyl { c, r, z } = a.scaled(1001.0 / a.reach()) else {
         unreachable!("the equal cylinders' first is a cylinder");
     };
+    // The box reads first at every ε since a conic's plane image is
+    // its heights about the point it stores (`conic/chart-image`): the
+    // caps' circles no longer pass ε at 1e-12 before the box gate.
     crate::common::refused_by_the_box_or_limb_2(
         "the cylinder reaching 1001 m",
         1001.0,
-        &[1e-12],
+        &[],
         extruded_cyl(c.0, c.1, r, z.0, z.1),
     );
 }
@@ -659,10 +665,6 @@ fn review_4781_ee_record_after_a_later_op() {
     };
     let first: Vec<_> = u.contacts().edge_edge().collect();
     println!("first union ee: {first:?}");
-    let inputs = topo::BooleanInputs {
-        records_a: u.contacts().carried(),
-        ..topo::BooleanInputs::default()
-    };
     let far = boxed((10.0, 11.0), (0.0, 1.0), (0.0, 1.0));
     let notch = boxed((-0.5, 0.5), (-0.5, 0.5), (1.5, 3.0));
     let top = boxed((0.5, 1.5), (-0.2, 0.2), (1.5, 3.0));
@@ -694,14 +696,7 @@ fn review_4781_ee_record_after_a_later_op() {
             f64::NAN,
         ),
     ] {
-        match topo::boolean_op_with(
-            op,
-            &u.body,
-            cutter,
-            &inputs,
-            topo::SweepStrategy::Realized,
-            tol(),
-        ) {
+        match topo::boolean_op_with(op, &u.body, cutter, topo::SweepStrategy::Realized, tol()) {
             Ok(BooleanResult::Body(r)) => {
                 let ee: Vec<_> = r.contacts().edge_edge().collect();
                 let v =

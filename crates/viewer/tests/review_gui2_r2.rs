@@ -47,7 +47,7 @@ use crate::common::len;
 use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::{Point3, Tol};
 use pncad::prelude::StableName;
-use pncad::select::{Ray, Resolution};
+use pncad::select::{HitTestError, Ray, Resolution};
 use viewer::camera::Camera;
 use viewer::display::DisplayView;
 use viewer::evalseam::{EvalDone, EvalRequest, EvalService, InlineEvaluator};
@@ -699,6 +699,19 @@ fn the_ray_path_and_the_id_map_invert_each_other_patch_included() {
     );
 }
 
+/// **How far `p` stands from the nearest edge of the box from the origin
+/// to `extent`**: over each pair of axes, its distance from that pair's
+/// nearer bounds, and from the third axis's span.
+fn from_an_edge(p: Point3<f64>, extent: [f64; 3]) -> f64 {
+    let at = [p.x, p.y, p.z];
+    let to_bound = |i: usize| at[i].abs().min((at[i] - extent[i]).abs());
+    let outside = |i: usize| (-at[i]).max(at[i] - extent[i]).max(0.0);
+    [(0, 1, 2), (1, 2, 0), (0, 2, 1)]
+        .into_iter()
+        .map(|(i, j, k)| (to_bound(i).powi(2) + to_bound(j).powi(2) + outside(k).powi(2)).sqrt())
+        .fold(f64::INFINITY, f64::min)
+}
+
 /// A sweep of cursors over the visible face: every cursor that hits
 /// answers a name that is drawn under some id, and every such id
 /// inverts to a patch whose own name is that answer.
@@ -742,8 +755,39 @@ fn cursors_across_the_pane_never_disagree_with_the_id_map() {
     });
     for cursor in witness.iter().copied().chain(random) {
         let ray = camera.ray_through(cursor, pane).expect("un-projects");
-        let Some(hit) = index.pick(evaluation(&session), &ray).expect("no refusal") else {
-            continue;
+        // A cursor on an edge between two faces meets both inside the
+        // ordering band: the kernel's documented tie
+        // (`editor_core::resolve::pick::pick_front`), which names no one patch and
+        // so has no id to disagree with. It is passed over only as that
+        // tie: drawn faces, met within the band of the slab's edges.
+        // Every other refusal is a defect.
+        let hit = match index.pick(evaluation(&session), &ray) {
+            Ok(Some(hit)) => hit,
+            Ok(None) => continue,
+            Err(HitTestError::Ambiguous { hits: tied }) => {
+                let band = tol().get();
+                let near = tied
+                    .iter()
+                    .map(|tie| from_an_edge(tie.point, [0.03, 0.02, 0.01]))
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    tied.len() >= 2 && near <= 2.0 * band.k * band.eps,
+                    "a tie {near} m from the slab's edges, at {cursor:?}: {tied:?} ({})",
+                    test_utils::fuzz::replay()
+                );
+                for tie in &tied {
+                    assert!(
+                        !index.ids_of(&tie.name).is_empty(),
+                        "a tied face nothing is drawn under, at {cursor:?}: {tie:?} ({})",
+                        test_utils::fuzz::replay()
+                    );
+                }
+                continue;
+            }
+            Err(refusal) => panic!(
+                "the pick refused at {cursor:?}: {refusal:?} ({})",
+                test_utils::fuzz::replay()
+            ),
         };
         hits += 1;
         let ids = index.ids_of(&hit.name);
@@ -1127,7 +1171,7 @@ fn the_two_mappings_partition_the_event_stream() {
 // -------------------------------------------------------------------
 
 /// One value: a viewport pick lights the owning feature's tree row and
-/// fills the property panel, and a tree click needs no pick.
+/// fills the property panel, and a graph click needs no pick.
 #[test]
 fn the_viewport_and_the_tree_read_one_selection() {
     let (doc, extrude) = slab(0.03, 0.02, 0.01, "r2-unity");

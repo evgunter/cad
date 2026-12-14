@@ -57,6 +57,8 @@ mod common;
 mod a_boxed_rectangle_validates;
 #[path = "a_far_arcs_lens_reads_its_own_width.rs"]
 mod a_far_arcs_lens_reads_its_own_width;
+#[path = "a_lifted_direction_encloses_a_unit.rs"]
+mod a_lifted_direction_encloses_a_unit;
 #[path = "a_radius_is_decided_before_it_is_read.rs"]
 mod a_radius_is_decided_before_it_is_read;
 #[path = "arc_fillet.rs"]
@@ -100,6 +102,8 @@ mod bool12_probes;
 #[path = "bool12_r1_probes.rs"]
 mod bool12_r1_probes;
 
+#[path = "a_reversed_constructed_loop_keeps_its_joints.rs"]
+mod a_reversed_constructed_loop_keeps_its_joints;
 #[path = "bool12r2_probes.rs"]
 mod bool12r2_probes;
 #[path = "bool8_r1_probes.rs"]
@@ -142,6 +146,8 @@ mod lift_census;
 mod onarc_probe;
 #[path = "one_segment_loop.rs"]
 mod one_segment_loop;
+#[path = "open_path.rs"]
+mod open_path;
 #[path = "path_differential.rs"]
 mod path_differential;
 #[path = "path_program.rs"]
@@ -228,3 +234,6 @@ mod cusp_fillet_keeps_its_leg;
 mod fillet_radius_at_anchor;
 #[path = "fillet_run_fit.rs"]
 mod fillet_run_fit;
+
+#[path = "a_recorded_radial_points_at_its_own_vertex.rs"]
+mod a_recorded_radial_points_at_its_own_vertex;

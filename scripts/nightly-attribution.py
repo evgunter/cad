@@ -11,7 +11,9 @@ may run on any branch; a night whose build died reported nothing). A test is
 NEWLY RED at a row when it failed there in this run and passed in its
 baseline. A test a leg was running when that leg stopped at its budget is
 marked failed by nextest without having failed; on either side it counts as
-not reported, and this run's are listed as `leg stopped`.
+not reported, and this run's are listed as `leg stopped`. A test that ran
+past the nightly's per-test end (`.config/nextest-nightly.toml`) is a red
+(`test timeout`) whether or not its leg was stopped too.
 
 Each newly red test is attributed over EVERY first-parent commit after its
 baseline's sha (good) up to this run's sha (bad):
@@ -81,6 +83,7 @@ JUNIT_PREFIX = "full-suite-junit-"
 LEG = re.compile(r"^(?P<row>.+?)(?:-(?P<k>\d+)of(?P<n>\d+))?$")
 MERGE = re.compile(r"^Merge pull request #(\d+)")
 PANIC = "test failure with exit code 101"
+TIMEOUT = "test timeout"
 NO_TESTS_RUN = 4
 PASS, FAIL = "pass", "fail"
 progress = print  # the selftest silences it
@@ -123,7 +126,8 @@ def read_junit_dir(base: Path, leg_budget_s: float) -> dict[str, dict[str, Case]
     """{row: {"<binary-id> <test>": Case}} over `<base>/full-suite-junit-<leg>/junit.xml`.
 
     A leg whose run lasted `leg_budget_s` or more was stopped at its budget;
-    its failures other than a panic are the tests it was running then."""
+    its failures other than a panic or a test timeout are the tests it was
+    running then."""
     rows: dict[str, dict[str, Case]] = {}
     for report in sorted(base.glob(f"{JUNIT_PREFIX}*/junit.xml")):
         leg = report.parent.name[len(JUNIT_PREFIX) :]
@@ -132,7 +136,7 @@ def read_junit_dir(base: Path, leg_budget_s: float) -> dict[str, dict[str, Case]
         stopped = float(root.get("time") or 0) >= leg_budget_s
         for c in root.iter("testcase"):
             ft = failure_type(c)
-            killed = stopped and bool(ft) and ft != PANIC
+            killed = stopped and bool(ft) and ft not in (PANIC, TIMEOUT)
             cases[f"{c.get('classname')} {c.get('name')}"] = Case(ft, float(c.get("time") or 0), killed)
     return rows
 
@@ -784,12 +788,12 @@ def selftest() -> int:
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         _junit(t / "head", "default", {"a::all x": PANIC, "a::all y": PANIC, "b z": "", "c new": PANIC, "d s": ""})
-        _junit(t / "head", "1e-12-1of2", {"a::all x": PANIC, "d s": "test abort with signal 9"}, time_s=6400)
+        _junit(t / "head", "1e-12-1of2", {"a::all x": PANIC, "d s": "test abort with signal 9", "e t": TIMEOUT}, time_s=6400)
         _junit(t / "head", "1e-12-2of2", {"b z": PANIC})
         _junit(t / "n1", "default", {"a::all x": "", "a::all y": PANIC})
         _junit(t / "n1", "1e-12-1of2", {"a::all x": "test abort with signal 9"}, time_s=6400)
         _junit(t / "n2", "default", {"b z": ""})
-        _junit(t / "n2", "1e-12-1of2", {"a::all x": ""})
+        _junit(t / "n2", "1e-12-1of2", {"a::all x": "", "e t": ""})
         _junit(t / "n2", "1e-12-2of2", {"b z": ""})
         head = read_junit_dir(t / "head", 6300)
         assert set(head) == {"default", "1e-12"}, f"shards fold into one row: {set(head)}"
@@ -799,8 +803,9 @@ def selftest() -> int:
         # x @ default: green at n1. x @ 1e-12: n1's stopped leg was running it,
         # so its baseline is n2, green. y: red before. z @ 1e-12: n1 lacks the
         # row, n2 has it green. c: in no baseline. d @ 1e-12: this run's
-        # stopped leg was running it.
-        want = {("a::all x", "default", 1), ("a::all x", "1e-12", 2), ("b z", "1e-12", 2)}
+        # stopped leg was running it. e: timed out in this run's stopped leg,
+        # which is a red of its own, green at n2.
+        want = {("a::all x", "default", 1), ("a::all x", "1e-12", 2), ("b z", "1e-12", 2), ("e t", "1e-12", 2)}
         assert got == want, f"newly red: {got}"
         assert unreported == 1, f"unreported: {unreported}"
         assert stopped == [("d s", "1e-12")], f"leg stopped: {stopped}"

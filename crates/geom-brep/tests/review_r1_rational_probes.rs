@@ -84,8 +84,10 @@ const MOEBIUS_FLOOR: f64 = 1.451_877_376_029e-8;
 /// against the area pass's 32 cells a span: the meter divides the flux
 /// width by the area's midpoint, which that pass sets.
 const HYPAR_FLOOR: f64 = 2.470_462_025_577e-6;
-/// Quarter torus, R = 2 m, r = 0.5 m. Round 7's own width.
-const QUARTER_TORUS_FLOOR: f64 = 9.301_184_424_390e-8;
+/// Quarter torus, R = 2 m, r = 0.5 m. Its stopping width, measured at
+/// ε 1e-12 with the torus's composites posed per span
+/// (`geom_core::spline::compose::TorusPose`).
+const QUARTER_TORUS_FLOOR: f64 = 2.475_933_777_350e-8;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see
 /// the row for why). Round 8's own width.

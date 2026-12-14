@@ -2,7 +2,7 @@
 //! (GAUTH-3). A directory of part documents, a new assembly authored
 //! into it through `SessionOp::AddInstance`, the two instances mated
 //! with the shipped op, saved, reloaded and re-evaluated — plus every
-//! refusal arm the door owns, and the tree badges an authored
+//! refusal arm the door owns, and the status badges an authored
 //! reference can end up wearing.
 //!
 //! The fixture is the gallery-shaped workspace the GUI-4 suites use
@@ -611,7 +611,7 @@ fn the_chooser_lists_the_sessions_read_and_a_re_read_lists_the_folder_again() {
 // --- what an authored reference can end up badging -----------------
 //
 // The instantiate node's resolution refusals are the document layer's
-// and render on the feature tree GUI-3 built. These rows drive them
+// and render on the node rows GUI-3 built. These rows drive them
 // from the AUTHORED path: an instance placed by the door above, whose
 // part then moves, vanishes, or turns out to record another ε.
 
@@ -707,7 +707,7 @@ fn failed_badge(path: &Path, node: RecipeNodeId, tol: Tol) -> String {
     let rows = session.tree_rows();
     let row = common::row_of(&rows, node);
     let message = match &row.status {
-        RowStatus::Failed { message, .. } => message.to_string(),
+        RowStatus::Failed { failure, .. } => failure.line.to_string(),
         other => panic!("expected the instance to fail, got {other:?}"),
     };
     assert_eq!(row.status.badge(), "FAILED");
@@ -845,7 +845,7 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     let mut session = DocSession::inline(held.doc().clone(), tol);
     session.pump();
     let none = match &common::status_of(&session.tree_rows(), instance) {
-        RowStatus::Failed { message, .. } => message.to_string(),
+        RowStatus::Failed { failure, .. } => failure.line.to_string(),
         other => panic!("an instance with no file fails, got {other:?}"),
     };
     assert!(

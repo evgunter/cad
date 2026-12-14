@@ -353,7 +353,9 @@ pub struct KvfsResult {
     /// The vertex's point (dead key), if killing the vertex orphaned it
     /// and it was removed; `None` if another vertex still references it
     /// (an op's copies of one vertex share its point, `Body::mev_null`;
-    /// so do two vertices a boolean recorded as one point, `Body::share_point`).
+    /// so do a split's vertex and the held vertex it landed on,
+    /// `Body::split_edge_onto`, and two vertices a boolean recorded as one
+    /// point, `Body::share_point`).
     pub killed_point: Option<PointKey>,
 }
 
@@ -3117,7 +3119,7 @@ mod tests {
                 point(e.he_plus),
                 point(e.he_minus),
                 |k| body.get_surface(k).cloned(),
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 geom_core::Band::linear(tol).unwrap(),
                 geom_brep::NurbsLane::certified(),
             )

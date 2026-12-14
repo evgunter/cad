@@ -16,8 +16,8 @@
 //! description of where they are.
 //!
 //! **And a verb here need not be a verb the DOCUMENT can author.** The
-//! vocabulary is complete per verb — its door, its record channel and
-//! its refusal — whether or not a `Node` builds it, and every commitment
+//! vocabulary is complete per verb — its door, its record and its
+//! refusal — whether or not a `Node` builds it, and every commitment
 //! keyed on the vocabulary states what a kernel-only verb means rather
 //! than skipping the row (`editor-core`'s content tag is an `Option`
 //! for exactly that). Today every verb has a node, the shell's the last
@@ -30,8 +30,8 @@
 //!
 //! # What lives here, and what may never
 //!
-//! A verb's payload ([`Blend`], [`Boolean`], [`Members`], [`Sweep`],
-//! [`Split`], [`Shell`]) is the operation's parameters reified as plain data:
+//! A verb's payload ([`Blend`], [`Boolean`], [`Members`], [`Extrude`],
+//! [`Revolve`], [`Split`], [`Shell`]) is the operation's parameters reified as plain data:
 //! scalars at `T`, entity references as arena keys. Operand bodies are
 //! NOT in the payload — they are borrowed at run time, and the payload's
 //! type is the door that answers it instead (one body in and one out
@@ -61,14 +61,13 @@
 //!
 //! # What the birth record is for
 //!
-//! [`VerbOut`] carries the operation's per-entity birth record beside
-//! the body, in the record channel for the verb's family
-//! ([`VerbRecord`]); [`SplitOut`] carries the split's beside its two
-//! sides. A verb without a birth channel cannot join this
-//! vocabulary: the record is what lets the document layer mint
-//! derivation-path names for what the operation created, and an
-//! operation whose output cannot be named is one no recipe can build
-//! on.
+//! Each door hands back its own family's per-entity birth record, typed:
+//! [`VerbOut`] carries it beside the body, [`SplitOut`] beside the split's
+//! two sides, and a sweep's bundle is its record with the body inside. A
+//! verb without a birth record cannot join this vocabulary: the record is
+//! what lets the document layer mint derivation-path names for what the
+//! operation created, and an operation whose output cannot be named is one
+//! no recipe can build on.
 //!
 //! # The name
 //!
@@ -80,9 +79,11 @@
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 pub mod flow;
+#[cfg(all(shared_generics, not(test)))]
+mod mono_anchors;
 mod run;
 mod verb;
 
 pub use flow::{EdgeScalar, FieldRole, FlowSource, ParamFlow, RoleFamily, ScalarParam};
-pub use run::{DoorScalar, PairOut, PlacedPairOut, SplitOut, VerbError, VerbOut, VerbRecord};
-pub use verb::{Blend, Boolean, Members, Shell, Split, Sweep, VerbKind};
+pub use run::{BooleanRecord, DoorScalar, PairOut, PlacedPairOut, SplitOut, VerbError, VerbOut};
+pub use verb::{Blend, Boolean, Extrude, Members, Revolve, Shell, Split, VerbKind};

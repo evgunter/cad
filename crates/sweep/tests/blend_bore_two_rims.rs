@@ -163,7 +163,7 @@ fn each_wall_seam_is_split_once_per_band_and_named_after_its_source() {
     for b in bores() {
         let requested = both_rims(&b);
         let out = one_call(&b);
-        let rec = out.naming.as_ref().expect("the surgery keeps its records");
+        let rec = &out.naming;
         assert_eq!(rec.bands.len(), 2, "{}: two band rows", b.what);
         let seams: Vec<EdgeKey> = {
             let mut s: Vec<EdgeKey> = rec.meridian_splits.iter().map(|(_, m, _)| *m).collect();

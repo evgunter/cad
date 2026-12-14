@@ -11,8 +11,8 @@
 //! decided only below about `10⁻⁵°`. What stands behind check 1 on the
 //! same disc, the edges' and pcurves' readings at first order, is
 //! `a-body-moved-by-a-boxed-turn-refuses-its-edges-and-pcurves-at-first-order-in-the-box`;
-//! this row reads only check 1. Red where the frame margins are restored,
-//! read off the entries.
+//! this row reads only check 1. Red where check 1 reads a turned
+//! frame's enclosing entries as poison.
 
 #![allow(clippy::expect_used)]
 
@@ -52,14 +52,10 @@ fn disc() -> topo::Body<Interval> {
     .into_body()
 }
 
-/// Check 1's datum findings: a surface's datum outside its convention or
-/// undecided against it.
+/// Check 1's surface datum finding: a datum that is no number, or a
+/// direction that is the zero vector.
 fn check_1(e: &ValidationError) -> bool {
-    matches!(
-        e,
-        ValidationError::UnrepresentableSurfaceDatum { .. }
-            | ValidationError::SurfaceDatumUndecided { .. }
-    )
+    matches!(e, ValidationError::PoisonedSurfaceDatum { .. })
 }
 
 #[test]

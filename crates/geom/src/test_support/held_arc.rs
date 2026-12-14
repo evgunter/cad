@@ -35,7 +35,7 @@ impl<T: SpanLocate> HeldArc<T> {
     /// a point.
     pub fn new(r: T, theta: T, m: NonZeroUsize) -> Result<Self, SplineError> {
         let m = m.get();
-        let steps = T::count(m);
+        let steps = T::integer(m);
         let delta = theta / steps;
         let (_, half_w) = (delta * T::from_f64(0.5)).sin_cos();
         let at = |angle: T, radius: T| {
@@ -45,7 +45,7 @@ impl<T: SpanLocate> HeldArc<T> {
         let mut control = vec![at(T::zero(), r)];
         let mut weights = vec![T::one()];
         for k in 0..m {
-            let base = delta * T::count(k);
+            let base = delta * T::integer(k);
             control.push(at(base + delta * T::from_f64(0.5), r / half_w));
             weights.push(half_w);
             control.push(at(base + delta, r));
@@ -57,7 +57,7 @@ impl<T: SpanLocate> HeldArc<T> {
         );
         let mut runs = vec![(T::zero(), triple)];
         for k in 1..m {
-            runs.push((T::count(k) / steps, double));
+            runs.push((T::integer(k) / steps, double));
         }
         runs.push((T::one(), triple));
         Ok(Self {

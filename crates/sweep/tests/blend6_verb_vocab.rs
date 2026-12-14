@@ -185,10 +185,7 @@ fn every_reachable_chamfer_refusal_speaks_as_the_chamfer() {
     // Invalid input, checked at the door: a nonpositive setback.
     let nonpositive = chamfer_edges(&sweep::test_support::at_rest(&body, t), &edges[..1], 0.0, t)
         .expect_err("a zero setback has no band to build");
-    assert!(matches!(
-        nonpositive.error,
-        BlendError::NonpositiveSize { .. }
-    ));
+    assert!(matches!(nonpositive.error, BlendError::Size { .. }));
     assert_speaks_as_the_chamfer(&nonpositive, "nonpositive-size");
 
     // Invalid input: a repeated edge.
@@ -199,7 +196,7 @@ fn every_reachable_chamfer_refusal_speaks_as_the_chamfer() {
         t,
     )
     .expect_err("a repeated edge would double a link");
-    assert!(matches!(repeated.error, BlendError::RepeatedEdge { .. }));
+    assert!(matches!(repeated.error, BlendError::Repeated { .. }));
     assert_speaks_as_the_chamfer(&repeated, "repeated-edge");
 
     // The shared clearance screen, on the chamfer's own setbacks: all
@@ -335,7 +332,7 @@ fn a_chamfer_leaves_a_co_surface_seam_and_refuses_a_cusp_as_the_chamfer() {
     )
     .expect_err("a cusp's strip is not built");
     assert!(
-        matches!(err.error, BlendError::ChamferArmUnsupported { edge, .. } if edge == kiss),
+        matches!(err.error, BlendError::ChamferArmUnsupported { meet: sweep::blend::Meet::Edge(edge), .. } if edge == kiss),
         "expected the chamfer's arm refusal on the kiss, got {:?}",
         err.error
     );

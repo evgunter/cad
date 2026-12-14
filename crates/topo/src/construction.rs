@@ -51,7 +51,7 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// **Minting order** (D9, exact): point, surface, vertex, solid,
     /// shell, loop, face. The seed face's surface slot is pending
-    /// ([`crate::SurfaceSlot::Pending`]) — "no description yet" (module
+    /// ([`crate::SurfaceSlot::pending`]) — "no description yet" (module
     /// docs, geometry policy): a construction attaches the real surface via
     /// [`Body::set_face_surface`](crate::construction::Construct::set_face_surface) once it exists; a body reaching rest
     /// with it fails tier 3.
@@ -1583,8 +1583,9 @@ pub trait Construct<T: geom_core::Real> {
     /// rule); `v.emanating` is rebound to `n⁻` iff it was `hm` (which
     /// no longer starts at v); all other anchors are untouched.
     ///
-    /// **Minting order** (D9, exact): point, first-child curve,
-    /// second-child curve, vertex, edge, `he_plus`, `he_minus`. **Kill
+    /// **Minting order** (D9, exact): point (none where the split lands
+    /// on a held vertex's key, the crate's `split_edge_onto`), first-child
+    /// curve, second-child curve, vertex, edge, `he_plus`, `he_minus`. **Kill
     /// order**: the parent's curve iff orphaned, after the parent edge
     /// is repointed to the first-child curve.
     ///
@@ -1610,8 +1611,7 @@ pub trait Construct<T: geom_core::Real> {
     /// no angular placement, is the parent's restricted to the
     /// sub-interval. Either is certified through the door that states
     /// it (`PcurveCache::certify_stated_image`: `PcurveCache::certify` for an exact row,
-    /// `certify_projected`, `certify_fitted` or `certify_general` for
-    /// the rest, the last three through the scalar's
+    /// the fitted door for the rest, through the scalar's
     /// [`crate::AtRestPolicy::fitted_lane`]). Both children are
     /// certified in the plan phase
     /// ([`crate::pcurves::split_cache`]), so a face this op touches is
@@ -1881,7 +1881,7 @@ pub trait Construct<T: geom_core::Real> {
     /// resolve; [`EulerOpError::DescriptionNotAdjacent`] on a
     /// description whose surfaces are not the edge's faces' surfaces;
     /// [`EulerOpError::DescriptionUncertified`] on a failed gate, the scalar's
-    /// edge door ([`crate::AtRestPolicy::attach_edge`]);
+    /// edge door ([`geom_brep::EdgeCurve::attach`]);
     /// [`EulerOpError::PcurveMint`] where a face is
     /// re-minted and a half-edge of it does not resolve.
     /// The body is untouched on `Err`.

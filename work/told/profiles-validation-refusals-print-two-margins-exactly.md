@@ -13,10 +13,10 @@ Found by the told-quantity build's second sweep pass
 (`the-told-quantity-type-and-profiles-refusals-on-it`), shaped at what
 its gate cannot match: a scalar reaching a sentence through a bare `{}`.
 
-`ProfileError::ArcBelowSceneResolution` and
-`ProfileError::DirectionBelowSceneResolution`
+`ProfileError::ArcBelowSceneResolution`
 (`crates/profile/src/validate.rs`, `impl fmt::Display for ProfileError`)
-write `{margin}` and `{headroom}`, each a `geom_core::MarginDiag`
+writes `{margin}` and `{headroom}` (its twin
+`DirectionBelowSceneResolution` went with the table door in PR 8364), each a `geom_core::MarginDiag`
 through its own `Display`: every digit of the float, and no unit word.
 They are the only scalars `crates/profile` still tells outside
 `geom_core::Told`. `MarginDiag::readable` tells a computed length; the

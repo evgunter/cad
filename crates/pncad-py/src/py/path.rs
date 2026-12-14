@@ -252,6 +252,168 @@ impl ClosedLoop {
     }
 }
 
+/// An ended path: the open chain and the program that produced it.
+///
+/// `PathDirectedPoint.end()` returns this; `Node.path` builds the
+/// document node from the RECORDED program, as `Node.profile` does from
+/// a `ClosedLoop`.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct OpenPath(pub(crate) pf::OpenPath<f64>);
+
+#[pymethods]
+impl OpenPath {
+    /// How many legs the lowered chain has: each line and arc drawn, a
+    /// fillet's arc among them.
+    #[getter]
+    fn leg_count(&self) -> usize {
+        self.0.chain.legs().count()
+    }
+
+    /// How many steps the recorded program has.
+    #[getter]
+    fn step_count(&self) -> usize {
+        self.0.program.len()
+    }
+
+    /// The handle of the path's last step.
+    #[getter]
+    fn step(&self) -> AuthoredStep {
+        last_step(&self.0.program)
+    }
+}
+
+/// Where along its path a path sweep refused: a drawn leg, or the
+/// corner after one.
+///
+/// `variant` is which (`"leg"` or `"corner_after"`), and `index` the
+/// drawn leg, or the drawn leg before the corner. Legs count from zero
+/// in the order the path draws them, corners not counted, as
+/// `PathPlace` counts in Rust; the refusal's message spells the same
+/// place from one.
+#[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct PathPlace {
+    variant: &'static str,
+    index: usize,
+}
+
+impl PathPlace {
+    fn of(place: d::PathPlace) -> Self {
+        let index = match place {
+            d::PathPlace::Leg { leg } => leg,
+            d::PathPlace::CornerAfter { after } => after,
+        };
+        Self {
+            variant: crate::tags::path_place_tag(&place),
+            index,
+        }
+    }
+}
+
+#[pymethods]
+impl PathPlace {
+    /// Which place: `"leg"` or `"corner_after"`.
+    #[getter]
+    fn variant(&self) -> &'static str {
+        self.variant
+    }
+
+    /// The drawn leg, or the drawn leg before the corner, from zero.
+    #[getter]
+    fn index(&self) -> usize {
+        self.index
+    }
+
+    fn __repr__(&self) -> String {
+        format!("PathPlace({}={})", self.variant, self.index)
+    }
+}
+
+/// The place along its path a node's refusal names: a path sweep's
+/// refusal wherever it names a leg or a corner, and no other refusal.
+pub(crate) fn place_of(kind: &d::NodeErrorKind) -> Option<PathPlace> {
+    use d::NodeErrorKind as K;
+    match kind {
+        K::PathSweep(refusal) => match refusal {
+            d::PathSweepRefusal::Cusp { leg } => Some(d::PathPlace::Leg { leg: *leg }),
+            d::PathSweepRefusal::Corner { after, .. } => {
+                Some(d::PathPlace::CornerAfter { after: *after })
+            }
+            d::PathSweepRefusal::Build { place, .. } => *place,
+        }
+        .map(PathPlace::of),
+        K::Expr { .. }
+        | K::Profile(_)
+        | K::ProfileReplay { .. }
+        | K::RepeatedProfile { .. }
+        | K::ProfileLaneReplay { .. }
+        | K::Trace(_)
+        | K::Extrude(_)
+        | K::Revolve(_)
+        | K::Tube(_)
+        | K::Split(_)
+        | K::ContactCarry { .. }
+        | K::Blend { .. }
+        | K::Boolean { .. }
+        | K::Transform(_)
+        | K::Mirror(_)
+        | K::Motion(_)
+        | K::Skin(_)
+        | K::Loft(_)
+        | K::MissingInput { .. }
+        | K::ToleranceConflict { .. }
+        | K::ParamBox { .. }
+        | K::Seed { .. }
+        | K::RecordRefused
+        | K::RecordMispaired(_)
+        | K::WrongOperand { .. }
+        | K::NoSuchPiece { .. }
+        | K::PieceShape { .. }
+        | K::UnresolvedRead { .. }
+        | K::SelectResolve { .. }
+        | K::EmptyOperand { .. }
+        | K::NotFinished { .. }
+        | K::PastSessionBox { .. }
+        | K::UnfinishedLeaf { .. }
+        | K::MemberOutOfRange { .. }
+        | K::MemberRefused { .. }
+        | K::TwoBinders { .. }
+        | K::YieldsNothing { .. }
+        | K::IndexCount { .. }
+        | K::IndexCountOutOfRange { .. }
+        | K::DegenerateDirection { .. }
+        | K::NonFiniteDirection { .. }
+        | K::UnderflowedDirection { .. }
+        | K::Band(_)
+        | K::MissingSlot { .. }
+        | K::Escalated { .. }
+        | K::MeasureEscalated { .. }
+        | K::PlacementAxisEscalated { .. }
+        | K::PoseDirectionEscalated { .. }
+        | K::PoseRead { .. }
+        | K::PoseDegenerate { .. }
+        | K::PoseScalar { .. }
+        | K::CountOutOfRange { .. }
+        | K::UnschedulableCycle
+        | K::Naming(_)
+        | K::FoldStep { .. }
+        | K::Shell(_)
+        | K::ShellLaneUnsupported { .. }
+        | K::WitnessBifurcation(_)
+        | K::Part { .. }
+        | K::Mate(_)
+        | K::CrossingUnverified { .. }
+        | K::SpaceMismatch { .. }
+        | K::MeasureRefUnreadable { .. }
+        | K::MeasureNonFinite { .. }
+        | K::MeasureNotParallel { .. }
+        | K::MeasureUnsupported(_)
+        | K::PayloadExpr { .. }
+        | K::AssertionDimension { .. } => None,
+    }
+}
+
 /// A leg's target: an authored absolute point, `Start`, or `Start`
 /// with the seam's tangent joint declared.
 ///
@@ -1171,6 +1333,17 @@ point_state!(
                 .clone()
                 .arc_fillet_arc(si, r, s2, tol)))
         }
+
+        /// End the path here, OPEN: the chain lowers as it stands, its
+        /// last leg ending at this tip. A leg end is the one state that
+        /// ends a path; `Node.path` makes the result a document node.
+        fn end(&self, py: Python<'_>) -> PyResult<OpenPath> {
+            self.0
+                .clone()
+                .end(Tol::witness())
+                .map(OpenPath)
+                .map_err(|err| path_err(py, &err))
+        }
     }
 );
 
@@ -1598,7 +1771,22 @@ pub(crate) fn loop_program(
     py: Python<'_>,
     closed: &ClosedLoop,
 ) -> PyResult<d::LoopProgram<d::Formula>> {
-    d::LoopProgram::from_recorded(&closed.0.program).map_err(|err| {
+    recorded_program(py, &closed.0.program)
+}
+
+/// [`loop_program`] for an ended path's one chain.
+pub(crate) fn path_program(
+    py: Python<'_>,
+    open: &OpenPath,
+) -> PyResult<d::LoopProgram<d::Formula>> {
+    recorded_program(py, &open.0.program)
+}
+
+fn recorded_program(
+    py: Python<'_>,
+    steps: &[pf::Step<f64>],
+) -> PyResult<d::LoopProgram<d::Formula>> {
+    d::LoopProgram::from_recorded(steps).map_err(|err| {
         typed_err(
             py,
             ErrorClass::Literal,
@@ -1623,6 +1811,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<StartToken>()?;
     m.add_class::<ArrivesTangentToken>()?;
     m.add_class::<ClosedLoop>()?;
+    m.add_class::<OpenPath>()?;
+    m.add_class::<PathPlace>()?;
     m.add_class::<ArcSweep>()?;
     m.add_class::<ArcSide>()?;
     m.add_class::<PathRadiusArrival>()?;

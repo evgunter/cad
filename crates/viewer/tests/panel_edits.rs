@@ -738,6 +738,7 @@ test_utils::f6_variants! {
         OfferIsNamed,
         ConstantRefused,
         EmptyName,
+        NotAFileName,
         WrongNodeKind,
         PickedMember,
         NotABodyRead,
@@ -771,6 +772,7 @@ test_utils::f6_variants! {
         PlacementFails,
         StrandedPick,
         InTheProduct,
+        NoValue,
         ClaimHeld,
     ];
 }
@@ -868,9 +870,18 @@ fn refusals_render_as_sentences() {
         .perform(SessionOp::BeginVariableGesture { var: absent })
         .refusal
         .expect("dragging an absent variable refuses");
+    // It names the variable as a mention, its id on the mention's
+    // hover rather than in the words (GUI-DESIGN G4).
     assert!(
-        lookup.to_string().contains(&absent.to_string()),
+        lookup
+            .said(pncad::document::Speaker::TAG, None)
+            .mentions()
+            .any(|mention| mention.var().map(|var| var.id()) == Some(absent)),
         "the lookup arm names the variable: {lookup}"
+    );
+    assert!(
+        !lookup.to_string().contains(&absent.to_string()),
+        "and says no id: {lookup}"
     );
     let kind = session
         .perform(SessionOp::AddExtrude {
@@ -1747,7 +1758,7 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
     // Every Count-dimensioned slot, so the refusal is the DIMENSION's
     // and not one slot's: `SlotId::is_structural` is defined as this
     // dimension, so these are exactly the structural slots.
-    for slot in [SlotId::VDegree, SlotId::Stations, INDEX] {
+    for slot in [SlotId::VDegree, INDEX] {
         assert!(slot.is_structural(), "{slot:?} is not a structural slot");
         assert!(
             SlotValue::of(slot.expr_dimension(), f64::INFINITY).is_err(),
@@ -1774,6 +1785,81 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
         matches!(carried, SlotValue::Continuous(v) if v.is_nan()),
         "the continuous arm answered {carried:?} instead of carrying its value to the literal door"
     );
+}
+
+/// **A count slot's typed `0`, through the door the panel now sends
+/// it by** (`pane::properties::slot_doors`: a lone zero goes through the
+/// text door as `0`): the member read's index, a structural `Count`
+/// slot, is answered the same by `SetSlotExpression "0"` as by the
+/// number door's `SetSlot Count(0)` it replaced — the same refusal or
+/// the same document. Red if routing a count's zero through the text
+/// door changed what the person is told or what is written.
+#[test]
+fn a_count_slots_zero_is_answered_alike_by_both_doors() {
+    let tol = Tol::witness();
+    let (doc, _extrude, member) = literal_and_pattern_doc(tol);
+    let mut by_number = DocSession::inline(doc.clone(), tol);
+    let number = by_number.perform(SessionOp::SetSlot {
+        node: member,
+        slot: INDEX,
+        value: SlotValue::Count(0),
+    });
+    let mut by_text = DocSession::inline(doc, tol);
+    let text = by_text.perform(SessionOp::SetSlotExpression {
+        node: member,
+        slot: INDEX,
+        text: "0".to_owned(),
+    });
+    assert_eq!(
+        format!("{:?}", number.refusal),
+        format!("{:?}", text.refusal),
+        "the two doors answer a count's zero alike"
+    );
+    assert_eq!(number.committed.len(), text.committed.len());
+    let index = |session: &DocSession| {
+        props::slot_rows(session.committed_doc(), member)
+            .into_iter()
+            .find(|row| row.slot == INDEX)
+            .map(|row| format!("{:?} {:?}", row.value, row.driver))
+    };
+    assert_eq!(
+        index(&by_number),
+        index(&by_text),
+        "and leave the same index"
+    );
+}
+
+/// **A finite count no `i64` holds is refused, not saturated.** The
+/// cast saturates there too (`1e30` would commit `i64::MAX`), so the
+/// door refuses both ends; the largest values inside the range still
+/// come back as the counts they name, `i64::MIN` exactly.
+#[test]
+fn a_count_slot_refuses_a_finite_value_no_i64_holds() {
+    use pncad::document::DimensionError;
+
+    for value in [
+        1e30,
+        -1e30,
+        9.3e18,
+        -9.3e18,
+        f64::MAX,
+        f64::MIN,
+        2f64.powi(63),
+    ] {
+        assert_eq!(
+            SlotValue::of(Dimension::Count, value),
+            Err(DimensionError::CountOutOfRange),
+            "a Count slot read {value}, which no i64 holds"
+        );
+    }
+    let below = 2f64.powi(63) - 1024.0;
+    for (value, expected) in [(-(2f64.powi(63)), i64::MIN), (below, below as i64)] {
+        assert_eq!(
+            SlotValue::of(Dimension::Count, value),
+            Ok(SlotValue::Count(expected)),
+            "a Count slot refused {value}, which an i64 holds"
+        );
+    }
 }
 
 /// **A rename moves the name and nothing keyed by the id.**

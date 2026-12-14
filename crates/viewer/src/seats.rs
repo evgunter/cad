@@ -83,15 +83,17 @@
 //!
 //! A pick is a node and the output of it the seat reads (`Port`): the
 //! node alone, one output of a node that defines several, or a split's
-//! half by its port. A viewport pick names the output it hit; a tree
+//! half by its port. A viewport pick names the output it hit; a graph
 //! pick of a split names none, so a body seat holding it waits for its
 //! half ([`Seats::choose_half`]) and its commit refuses
 //! [`SeatError::HalfUnchosen`] until then. At a seat reading one member
-//! ([`Seat::reads_member`]) a viewport pick on a drawn member of a family
-//! nothing copies reads that member by its indices; a tree pick of the
-//! family reads it whole until a member is chosen
-//! ([`Seats::choose_member`]). A member read keeps its output, so a
-//! split of a family reads one half of one member.
+//! ([`Seat::reads_member`]) a family nothing copies is read whole by a
+//! graph pick, and by a viewport pick on a drawn member where the seat
+//! reads a click whole ([`Seat::reads_a_click_whole`]); elsewhere that
+//! viewport pick reads the member by its indices. The member row
+//! chooses one member, or every member again ([`Seats::choose_member`]).
+//! A member read keeps its output, so a split of a family reads one
+//! half of one member.
 //!
 //! **What is shared is the classifier, not the table.** Which kind a
 //! seat wants is stated here AND at each door's own `require_kind`
@@ -142,9 +144,13 @@ vocabulary! {
     /// composed the same way wherever it appears.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Seat {
-        /// A union's or an intersect's member — one of any number, held
-        /// in pick order by the boolean tool rather than in a [`Seats`].
+        /// A union's member — one of any number, held in pick order by
+        /// the boolean tool rather than in a [`Seats`].
         Member,
+        /// An intersect's member, held as a union's is. A seat of its
+        /// own because a click on one drawn member of a family reads
+        /// that member here ([`Seat::reads_a_click_whole`]).
+        IntersectMember,
         /// The body a subtraction KEEPS (`from`).
         SubtractFrom,
         /// The body a subtraction REMOVES (`tool`).
@@ -167,6 +173,13 @@ vocabulary! {
         /// The body a shell hollows, held by the shell tool beside the
         /// faces it opens rather than in a [`Seats`].
         ShelledBody,
+        /// The profile a live node's profile, section or path is
+        /// re-picked onto (`crate::combine::RepickTool`).
+        Profile,
+        /// The body a live node's reference is re-picked onto: a
+        /// clearance's or a measure's, which reads a body whole as well
+        /// as one face (`crate::combine::RepickTool`).
+        Referenced,
     }
 
     /// Every seat, so a sweep over the vocabulary cannot silently
@@ -194,8 +207,9 @@ impl Seat {
     pub fn wants(self) -> NodeKindWanted {
         match self {
             Self::PartInstance => NodeKindWanted::Instances,
-            Self::LoftSection => NodeKindWanted::Profile,
+            Self::LoftSection | Self::Profile => NodeKindWanted::Profile,
             Self::Member
+            | Self::IntersectMember
             | Self::SubtractFrom
             | Self::SubtractTool
             | Self::SplitTarget
@@ -203,7 +217,8 @@ impl Seat {
             | Self::MirrorBody
             | Self::AssertedFirst
             | Self::AssertedSecond
-            | Self::ShelledBody => NodeKindWanted::Body,
+            | Self::ShelledBody
+            | Self::Referenced => NodeKindWanted::Body,
         }
     }
 
@@ -213,7 +228,7 @@ impl Seat {
     /// reads what its pick reaches whole.
     pub fn reads_member(self) -> bool {
         match self {
-            Self::Member | Self::SubtractFrom | Self::SubtractTool => true,
+            Self::Member | Self::IntersectMember | Self::SubtractFrom | Self::SubtractTool => true,
             Self::SplitTarget
             | Self::PatternBody
             | Self::PartInstance
@@ -221,16 +236,18 @@ impl Seat {
             | Self::AssertedFirst
             | Self::AssertedSecond
             | Self::LoftSection
-            | Self::ShelledBody => false,
+            | Self::ShelledBody
+            | Self::Profile
+            | Self::Referenced => false,
         }
     }
 
     /// **Whether the seat takes a family read whole as every member at
-    /// once** (a `Bodies` seat: a union's member, a subtraction's tool,
-    /// D10 `[repetition]`).
+    /// once** (a `Bodies` seat: a union's or an intersect's member, a
+    /// subtraction's tool, D10 `[repetition]`).
     pub fn takes_every(self) -> bool {
         match self {
-            Self::Member | Self::SubtractTool => true,
+            Self::Member | Self::IntersectMember | Self::SubtractTool => true,
             Self::SubtractFrom
             | Self::SplitTarget
             | Self::PatternBody
@@ -239,14 +256,40 @@ impl Seat {
             | Self::AssertedFirst
             | Self::AssertedSecond
             | Self::LoftSection
-            | Self::ShelledBody => false,
+            | Self::ShelledBody
+            | Self::Profile
+            | Self::Referenced => false,
+        }
+    }
+
+    /// **Whether a click on one drawn member of a family reads the
+    /// family whole here**: a union's member and a subtraction's tool,
+    /// where every member is what a row of pins is for. An intersect's
+    /// member reads the member clicked, since a row intersected whole is
+    /// empty wherever its members stand apart, and so does every
+    /// one-body seat.
+    pub fn reads_a_click_whole(self) -> bool {
+        match self {
+            Self::Member | Self::SubtractTool => true,
+            Self::IntersectMember
+            | Self::SubtractFrom
+            | Self::SplitTarget
+            | Self::PatternBody
+            | Self::PartInstance
+            | Self::MirrorBody
+            | Self::AssertedFirst
+            | Self::AssertedSecond
+            | Self::LoftSection
+            | Self::ShelledBody
+            | Self::Profile
+            | Self::Referenced => false,
         }
     }
 
     /// The seat's name, for sentences.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Member => "member",
+            Self::Member | Self::IntersectMember => "member",
             Self::SubtractFrom => "body kept",
             Self::SubtractTool => "body removed",
             Self::SplitTarget => "split target",
@@ -257,6 +300,8 @@ impl Seat {
             Self::AssertedSecond => FaceRole::AssertedSecond.name(),
             Self::LoftSection => "loft section",
             Self::ShelledBody => "shelled body",
+            Self::Profile => "profile",
+            Self::Referenced => "referenced body",
         }
     }
 }
@@ -265,22 +310,29 @@ impl Seat {
 /// the role a held FACE plays, as [`Seat`] names a held node's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FaceRole {
-    /// The face the profile-on-a-face form draws its profile on.
+    /// The face or datum a profile is drawn on: the profile-on-a-face
+    /// form's, and a live profile's frame
+    /// (`crate::combine::Repicking::Frame`).
     DrawnOn,
     /// An assertion's first seat, held as a face — the
     /// seat [`Seat::AssertedFirst`] holds as a body, and named as it is.
     AssertedFirst,
     /// Its second seat, held as a face.
     AssertedSecond,
+    /// The face a live node's reference is re-picked onto: a face a
+    /// profile traces, a clearance's or a measure's
+    /// (`crate::combine::RepickTool`).
+    Referenced,
 }
 
 impl FaceRole {
     /// The role's name, for sentences.
     pub fn name(self) -> &'static str {
         match self {
-            Self::DrawnOn => "face to draw on",
+            Self::DrawnOn => "face or datum to draw on",
             Self::AssertedFirst => "first seat",
             Self::AssertedSecond => "second seat",
+            Self::Referenced => "referenced face",
         }
     }
 }
@@ -357,7 +409,7 @@ pub enum SeatError {
         /// The set's role.
         role: EdgeRole,
     },
-    /// A seat holds a split picked in the tree, and which of its two
+    /// A seat holds a split picked in the graph, and which of its two
     /// halves it reads is not chosen yet.
     HalfUnchosen {
         /// Which one.
@@ -372,6 +424,9 @@ impl core::fmt::Display for SeatError {
             Self::OnlyOne { seat } => {
                 return write!(f, "one {} picked: pick a second", seat.name());
             }
+            Self::NoFace {
+                role: FaceRole::DrawnOn,
+            } => (FaceRole::DrawnOn.name(), ": click one in the viewport"),
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
             Self::NoEdges { role } => (role.name(), ""),
@@ -427,7 +482,7 @@ impl pncad::document::Say for SeatEvent {
 /// Its sentence, each node as the seat kept it.
 impl core::fmt::Display for SeatEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -477,7 +532,7 @@ pub struct Seats {
     /// **The drawn part each viewport pick hit**: the node whose drawn
     /// part was under the pointer, a copy or a body drawn as itself,
     /// which the seat reads as it is ([`crate::world::seat_read`]).
-    /// `None` for a tree pick, which hit no part. Where the person aimed, for a preview drawn where they
+    /// `None` for a graph pick, which hit no part. Where the person aimed, for a preview drawn where they
     /// aimed.
     through: [Option<RecipeNodeId>; 2],
 }
@@ -493,7 +548,7 @@ pub(crate) enum Output {
     Port(u8),
     /// A split's half, read by its port.
     Half(SplitHalf),
-    /// A split picked in the tree, its half not chosen yet.
+    /// A split picked in the graph, its half not chosen yet.
     HalfPending,
 }
 
@@ -542,12 +597,41 @@ impl Output {
 pub(crate) enum Members {
     /// The read as it is: no family, or a seat that reads one whole.
     Plain,
-    /// A family read whole where one member may be chosen: a tree pick,
-    /// which names the node and so every member.
+    /// A family read whole where one member may be chosen.
     Every,
     /// One member, by its index values (`xs[i]`,
     /// [`crate::world::members_of`]).
     One(Vec<i64>),
+}
+
+impl Members {
+    /// **What a pick reads at `seat`** — the one decision. Not a family
+    /// read (`family` false, or a seat reading no member): plain. A seat
+    /// reading a click whole, or a graph pick (`drawn` none): every
+    /// member. Otherwise the member drawn where the viewport pick hit.
+    fn picked(seat: Seat, family: bool, drawn: Option<&[i64]>) -> Self {
+        match drawn {
+            _ if !(family && seat.reads_member()) => Self::Plain,
+            Some(at) if !seat.reads_a_click_whole() => Self::One(at.to_vec()),
+            _ => Self::Every,
+        }
+    }
+}
+
+/// **How a port's members were chosen**, which a re-seat asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Chosen {
+    /// By the pick, decided again ([`Members::picked`]) at each seat it
+    /// is moved to.
+    Picked {
+        /// Whether the pick reached a family nothing copies.
+        family: bool,
+        /// The member drawn where a viewport pick hit; none for a graph
+        /// pick.
+        drawn: Option<Vec<i64>>,
+    },
+    /// By the panel's member row, kept wherever it is moved.
+    Row,
 }
 
 /// **What a pick reads of its node**: the output, and at a seat reading
@@ -559,6 +643,8 @@ pub(crate) struct Port {
     pub(crate) output: Output,
     /// The members read of it.
     pub(crate) members: Members,
+    /// How they were chosen.
+    chosen: Chosen,
 }
 
 impl Port {
@@ -566,14 +652,18 @@ impl Port {
     pub(crate) const ALONE: Self = Self {
         output: Output::Alone,
         members: Members::Plain,
+        chosen: Chosen::Picked {
+            family: false,
+            drawn: None,
+        },
     };
 
     /// **What a pick on `picked` reads at `seat`**, of the node and port
     /// the seat reads it as (`read`, [`crate::world::seat_read`]): its
-    /// output ([`Output::of_pick`]), and at a seat reading one member a family
-    /// nothing reads along a seen path ([`crate::world::is_seen`]) reads
-    /// the member drawn where a viewport pick hit (`body`,
-    /// [`crate::world::seat_member`]), or for a tree pick every member.
+    /// output ([`Output::of_pick`]) and its members ([`Members::picked`]),
+    /// for a family nothing reads along a seen path
+    /// ([`crate::world::is_seen`]) from the member drawn where a viewport
+    /// pick hit (`body`, [`crate::world::seat_member`]).
     /// A family something copies, a `⊔` reads or the product reads is
     /// read whole: those readers read it whole, and a member read leaves
     /// them drawing the family beside the result — what a member read
@@ -588,16 +678,28 @@ impl Port {
         seat: Seat,
     ) -> Self {
         let output = Output::of_pick(doc, node, port, seat.wants());
-        let reads_one = seat.reads_member()
-            && admits(doc, node, NodeKindWanted::Instances)
-            && !crate::world::is_seen(doc, node);
-        let members = if reads_one {
-            body.and_then(|body| crate::world::seat_member(doc, picked, body))
-                .map_or(Members::Every, |(_, at)| Members::One(at))
-        } else {
-            Members::Plain
+        let family =
+            admits(doc, node, NodeKindWanted::Instances) && !crate::world::is_seen(doc, node);
+        let drawn = body
+            .filter(|_| family)
+            .and_then(|body| crate::world::seat_member(doc, picked, body))
+            .map(|(_, at)| at);
+        Self {
+            output,
+            members: Members::picked(seat, family, drawn.as_deref()),
+            chosen: Chosen::Picked { family, drawn },
+        }
+    }
+
+    /// **This port moved to `seat`** by a change of operation: members
+    /// the pick chose are decided again for the new seat
+    /// ([`Members::picked`]), and members the row chose are kept.
+    pub(crate) fn reseated(self, seat: Seat) -> Self {
+        let members = match &self.chosen {
+            Chosen::Picked { family, drawn } => Members::picked(seat, *family, drawn.as_deref()),
+            Chosen::Row => self.members.clone(),
         };
-        Self { output, members }
+        Self { members, ..self }
     }
 
     /// **The variable `node` is read by at this port** ([`Output::read`]):
@@ -624,19 +726,28 @@ impl Port {
         Self { output, ..self }
     }
 
-    /// This port reading one member, where it reads a family: whole, or
-    /// another member.
-    pub(crate) fn chosen_member(self, at: Vec<i64>) -> Self {
-        let members = match self.members {
-            Members::Every | Members::One(_) => Members::One(at),
-            Members::Plain => Members::Plain,
-        };
-        Self { members, ..self }
+    /// This port reading one member (`Some`), or every member again
+    /// (`None`), where it reads a family; chosen in the row, so a re-seat
+    /// keeps it.
+    pub(crate) fn chosen_member(self, at: Option<Vec<i64>>) -> Self {
+        match self.members {
+            Members::Plain => self,
+            Members::Every | Members::One(_) => Self {
+                members: at.map_or(Members::Every, Members::One),
+                chosen: Chosen::Row,
+                ..self
+            },
+        }
     }
 
     /// Whether this port holds a split whose half is still to choose.
     pub(crate) fn awaits_half(&self) -> bool {
         self.output == Output::HalfPending
+    }
+
+    /// Whether this port reads one member of a family.
+    pub(crate) fn reads_one_member(&self) -> bool {
+        matches!(self.members, Members::One(_))
     }
 
     /// Whether this port reads a family whose member a panel may
@@ -658,9 +769,13 @@ pub(crate) fn member_said(at: &[i64]) -> String {
 /// member it reads (`[1]`, or the family whole), and the half it reads
 /// or still waits for. A family read whole is "every member" where the
 /// seat takes them all at once ([`Seat::takes_every`]).
-pub(crate) fn pick_said(by: Speaker<'_>, kept: &SpokenNode, port: &Port, seat: Seat) -> String {
+pub(crate) fn pick_said(
+    by: Speaker<'_>,
+    kept: &SpokenNode,
+    port: &Port,
+    seat: Seat,
+) -> pncad::document::Sentence {
     let held = HeldNodes::of_nodes(by.document(), [kept.clone()]);
-    let node_said = pncad::document::sentence!(by.or_held(&held).node(kept.id())).to_string();
     let member = match &port.members {
         Members::One(at) => member_said(at),
         Members::Every if seat.takes_every() => ", every member".to_owned(),
@@ -671,7 +786,7 @@ pub(crate) fn pick_said(by: Speaker<'_>, kept: &SpokenNode, port: &Port, seat: S
         Output::HalfPending => ", half not chosen".to_owned(),
         Output::Alone | Output::Port(_) => String::new(),
     };
-    format!("{node_said}{member}{half}")
+    pncad::document::sentence!(by.or_held(&held).node(kept.id()), member, half)
 }
 
 impl Seats {
@@ -712,7 +827,7 @@ impl Seats {
         Some(self.ports[i].body_read(node))
     }
 
-    /// **The half a seat holding a split reads**, chosen after a tree
+    /// **The half a seat holding a split reads**, chosen after a graph
     /// pick named the split alone; a no-op on a seat holding anything
     /// else.
     pub fn choose_half(&mut self, i: usize, half: SplitHalf) {
@@ -727,7 +842,7 @@ impl Seats {
     /// anything else.
     pub fn choose_member(&mut self, i: usize, at: Vec<i64>) {
         if let Some(port) = self.ports.get_mut(i) {
-            *port = core::mem::replace(port, Port::ALONE).chosen_member(at);
+            *port = core::mem::replace(port, Port::ALONE).chosen_member(Some(at));
         }
     }
 
@@ -745,7 +860,7 @@ impl Seats {
     /// **Seat `i`'s pick as the panel says it** ([`pick_said`]) by
     /// `by`, a node `by` does not hold by the label the seat kept: the
     /// item [`seat_line`] composes; `None` for an open seat.
-    pub(crate) fn said(&self, by: Speaker<'_>, i: usize) -> Option<String> {
+    pub(crate) fn said(&self, by: Speaker<'_>, i: usize) -> Option<pncad::document::Sentence> {
         let kept = self.held[i].as_ref()?;
         Some(pick_said(by, kept, &self.ports[i], self.roles[i]))
     }
@@ -790,7 +905,7 @@ impl Seats {
     /// Ev, PR 6353): a placement's row, or the copy it draws, is a pick
     /// of that copy, which is what a tool authors against — a split's
     /// half by its port. `body` is the output a viewport pick hit; a
-    /// tree pick names none, and a split picked so waits for its half
+    /// graph pick names none, and a split picked so waits for its half
     /// ([`Seats::choose_half`]).
     pub fn pick(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId) {
         self.pick_at(doc, node, None);
@@ -798,7 +913,7 @@ impl Seats {
 
     /// [`Seats::pick`] of the output `body` a viewport pick hit.
     pub fn pick_at(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: Option<u32>) {
-        // A viewport pick names the body it hit; a tree pick names none.
+        // A viewport pick names the body it hit; a graph pick names none.
         let through = body.map(|_| node);
         let picked = node;
         let read = crate::world::seat_read(doc, node, body);
@@ -897,7 +1012,7 @@ impl Seats {
     }
 
     /// **The drawn part seat `i`'s viewport pick hit** (the field's
-    /// rule), `None` for a tree pick or an empty seat.
+    /// rule), `None` for a graph pick or an empty seat.
     pub fn through(&self, i: usize) -> Option<RecipeNodeId> {
         self.through.get(i).copied().flatten()
     }
@@ -992,7 +1107,7 @@ pub(crate) fn respeak_each(held: &mut [Option<SpokenNode>], doc: &Doc<ProfilePro
 /// ([`crate::frame::landed_speaker`]), a node it no longer holds by the
 /// label the seat kept — the label the drop notice says — so the panel
 /// and the notice about the same pick call it one thing.
-pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> String {
+pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> pncad::document::Sentence {
     picks_line((0..seats.arity()).map(|i| (seats.roles[i].name(), seats.said(by, i))))
 }
 
@@ -1028,23 +1143,27 @@ pub(crate) const NONE_PICKED: &str = "none picked";
 /// **An open pick, named by its role** — `role: none picked`, the item a
 /// held-picks line gives an open seat, and the blend tool's edge line
 /// with no edge held.
-pub(crate) fn open_pick(role: impl core::fmt::Display) -> String {
+pub(crate) fn open_pick(role: impl crate::tree::Plain) -> String {
     format!("{role}: {NONE_PICKED}")
 }
 
-pub(crate) fn picks_line<R: core::fmt::Display>(
-    picks: impl IntoIterator<Item = (R, Option<String>)>,
-) -> String {
+pub(crate) fn picks_line<R: crate::tree::Plain>(
+    picks: impl IntoIterator<Item = (R, Option<pncad::document::Sentence>)>,
+) -> pncad::document::Sentence {
+    use pncad::document::Sentence;
     let picks: Vec<_> = picks.into_iter().collect();
     if picks.iter().all(|(_, held)| held.is_none()) {
-        return NONE_PICKED.to_owned();
+        return Sentence::from(NONE_PICKED);
     }
-    picks
-        .iter()
-        .map(|(role, held)| match held {
-            Some(held) => format!("{role}: {held}"),
-            None => open_pick(role),
-        })
-        .collect::<Vec<_>>()
-        .join("; ")
+    Sentence::joined(
+        picks.into_iter().map(|(role, held)| match held {
+            Some(held) => {
+                let mut item = Sentence::from(format!("{role}: "));
+                item.append(held);
+                item
+            }
+            None => Sentence::from(open_pick(role)),
+        }),
+        "; ",
+    )
 }

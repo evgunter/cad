@@ -67,3 +67,40 @@ Then the three sites go back to the typed door at every ε.
   and the in-box tube builds through major 750 at ε = 1e-12; from about
   800 m it refuses on the whole-turn parallels' carried misses:
   `work/nearpoint/a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar.md`.
+
+## Evidence added by BOXFINISH (2026-12-05, main `533ea02208`)
+
+**A ring torus finished at home is refused once turned, at ε = 1e-12.**
+The torus of major 450, minor 400 (`sweep::test_support::try_revolved_about_y_at`,
+profile `[(450, −400) bulge 1, (450, 400) bulge 1]`, `Revolution::Full`)
+finishes at home. Turned 1.2992118052213777 rad about
+(−0.6819546443669604, −0.6197745770461575, 0.3883520782403376) through
+the origin (`topo::transform_rigid`), `topo::validate_geometric` refuses
+it with `VolumeUncomputable { face: 3v1, Escalated { margin: [0, 9.60e-12],
+band {1e-12, 1e-11}, predicate: "props_chart_loop_whole" } }`.
+
+- **The reading** is `closed_loop_turns`' interval lane
+  (`crates/geom-brep/src/props/closure.rs`), in the tube coordinate.
+  The two half-meridian circles (lever 400 m) charge `lever·|miss|`.
+  Their miss is read back against their ends' enclosures.
+  - **At home** each miss is ±2.3e-15 rad, so the two sum to 1.86e-12.
+    That is 62% of the slack of 3ε = 3e-12, so the read passes.
+  - **Turned** each miss is ±1.7e-14 rad, 7 times wider, so the two sum
+    to 1.37e-11, past the slack.
+  - The `f64` lane reads 1.6e-14 at home and about 2e-13 turned, and
+    passes both times.
+- **What widens it.** At home the meridians lie in the xy plane with
+  the axis, so their `z` terms are exact zeros. Turned, every
+  coordinate of each end's offset from the centre carries rounding at
+  about 650 m.
+- **Why it is the ε floor.** The reading is not exact at home either:
+  the width is the ends' own enclosure, and the turn only multiplies it
+  past `VERTEX_SLACK·ε`. This is the meridian twin of
+  `work/nearpoint/a-carried-arcs-miss-is-charged-its-ends-enclosure-width-at-the-interval-scalar.md`,
+  which covers the rim and parallel arcs.
+- **Its class** in r2's differential (14 revolved profiles, 4 revolutions
+  each, 14 random turns, each taken turned and turned-and-shifted by up
+  to 250 m along each axis). At 1e-12 only 154 of the 756 bodies finish
+  at home. Of those, about 50 placements of four ring tori refuse this
+  way: R 450 r 400, R 300 r 250 (oblique seams), the fat torus R 350
+  r 300, and the spool. At 1e-9 and 1e-6 none do.

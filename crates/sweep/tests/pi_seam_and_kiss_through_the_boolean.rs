@@ -413,7 +413,12 @@ fn the_sphere_capped_tube_builds_with_its_hemisphere_turned() {
 /// by how far its rim vertices sit apart. Inside the zero band it is the
 /// aligned body. Where the rim vertices sit in the sliver band apart,
 /// the glue door reads the shared rim and escalates the seam cover's
-/// order there, under every op and in both operand orders. Further apart it builds: the hemisphere is one sphere
+/// order there, under every op and in both operand orders. Where the
+/// sphere face's reach stands in band of the tube's seam ruling
+/// (`apart = ±√(R·escalate)`, the reach `escalate/2` off), the union
+/// reads the ruling's side at the rim by its departure, which no band
+/// verdict settles, and refuses typed in both orders, while ∖ and ∩
+/// part the two. Further apart it builds: the hemisphere is one sphere
 /// face, so the tube's seam ruling ends on that face's own rim rather
 /// than just outside a half-face beside it. Wherever ∪ builds, ∖ and ∩
 /// part the two at the rim ([`tube_and_cap_part`]).
@@ -423,6 +428,9 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
         Builds((usize, usize, usize, usize)),
         /// The glue door's rim routing escalates.
         RimDoor,
+        /// ∪ refuses the seam ruling's side at the rim, read by its
+        /// departure `apart²/2R` off the sphere face's reach.
+        Departure,
     }
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -437,8 +445,8 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
         (0.01 * zero, Expect::Builds((4, 7, 5, 1))),
         (2.0 * (zero * escalate).sqrt(), Expect::RimDoor),
         (5.0 * escalate, Expect::Builds((4, 8, 6, 1))),
-        ((R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
-        (-(R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
+        ((R * escalate).sqrt(), Expect::Departure),
+        (-(R * escalate).sqrt(), Expect::Departure),
         ((2000.0 * R * escalate).sqrt(), Expect::Builds((4, 8, 6, 1))),
     ] {
         let deg = (apart / R).to_degrees();
@@ -465,11 +473,33 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                         "{label}: the seam cover's order: {r:?}"
                     );
                 }
+                Expect::Departure => {
+                    let reach = apart * apart / (2.0 * R);
+                    assert!(
+                        matches!(
+                            &r,
+                            Err(BooleanError::Escalated {
+                                decision: topo::BooleanDecision::Coincidence(
+                                    topo::Coincide::SectorSide,
+                                    _
+                                ),
+                                diag,
+                            }) if diag.predicate == Some("curve_face_departure")
+                                && matches!(
+                                    diag.margin.diagnostic_f64_for_error_text(),
+                                    geom_core::ErrorTextReading::Value(m)
+                                        if (m.abs() - reach).abs() <= 1e-3 * zero
+                                )
+                        ),
+                        "{label}: the ruling's side at the rim, by its departure \
+                         {reach:e}: {r:?}"
+                    );
+                }
             }
         }
         let label = format!("turned {deg}°");
         match expect {
-            Expect::Builds(_) => tube_and_cap_part(&label, &tube, &hemi),
+            Expect::Builds(_) | Expect::Departure => tube_and_cap_part(&label, &tube, &hemi),
             Expect::RimDoor => {
                 for (op, r) in [
                     ("tube ∖ cap", topo::subtract(&tube, &hemi, tol)),
@@ -822,7 +852,7 @@ fn a_rim_in_band_of_the_partners_wall_escalates() {
 /// unioned with the dome both ways round: each member
 /// order answers alike at every offset.
 ///
-/// - `k ∈ {0, ±¼, ±½}`: both build, the census of the exact abutment,
+/// - `k ∈ {0, ±¼, ±½, ±0.9}`: both build, the census of the exact abutment,
 ///   and each order's volume within `slack(k)` of the closed form, the
 ///   two orders within `slack(k)` of each other. The rim keeps the
 ///   first operand's circle (the copy the join keeps), and the merge
@@ -837,10 +867,6 @@ fn a_rim_in_band_of_the_partners_wall_escalates() {
 ///   `0.6`. A `1e-9` relative error in either reds the row at the
 ///   default ε and at 1e-12. At a negative `k` the dome's disc overhangs
 ///   the tube's by a lamina of no volume.
-/// - `k = ±0.9`: the dome's meridian meets the tube's wall `√2·|k|·zero`
-///   along its arc from the rim, and the crossing layer escalates on that
-///   arc length (located at the edge and the face it reads), both orders
-///   (`work/germ/boolean-in-span-readings-of-grazing-roots-are-levered-by-arc-length.md`).
 /// - `k = ±1.1, ±2`: in band, both orders escalate. Which question
 ///   escalates first follows the operand walked first.
 #[test]
@@ -869,7 +895,7 @@ fn a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders() {
         let mut built = Vec::new();
         for (order, r) in unions_both_ways(&tube, &dome).into_iter().enumerate() {
             let label = format!("k = {k}, order {order}");
-            if (-0.5..=0.5).contains(&k) {
+            if (-0.9..=0.9).contains(&k) {
                 let b = match r {
                     Ok(BooleanResult::Body(b)) => b.body,
                     other => panic!("{label}: the union builds: {other:?}"),
@@ -890,34 +916,13 @@ fn a_rim_offset_inside_the_zero_band_answers_alike_in_both_member_orders() {
                 continue;
             }
             let e = r.err().unwrap_or_else(|| panic!("{label}: refuses"));
-            match k {
-                // The wall root's own escalation: its chord to the rim,
-                // `√2·0.9·zero` along the meridian at 45°, not the shared
-                // predicate alone, which another reader could escalate.
-                0.9 | -0.9 => assert!(
-                    matches!(
-                        &e,
-                        BooleanError::Escalated { diag, .. }
-                        | BooleanError::CurvedPierceEscalated { diag, .. }
-                            if diag.predicate == Some("curve_pair_span_end_chord")
-                                && matches!(
-                                    diag.margin.diagnostic_f64_for_error_text(),
-                                    geom_core::ErrorTextReading::Value(m)
-                                        if (m.abs() - 0.9 * 2f64.sqrt() * band.zero()).abs()
-                                            <= 1e-3 * band.zero()
-                                )
-                    ),
-                    "{label}: the meridian's root, by its chord to the span's end, \
-                     √2·0.9·zero: {e:?}"
+            assert!(
+                matches!(
+                    e,
+                    BooleanError::Escalated { .. } | BooleanError::CurvedPierceEscalated { .. }
                 ),
-                _ => assert!(
-                    matches!(
-                        e,
-                        BooleanError::Escalated { .. } | BooleanError::CurvedPierceEscalated { .. }
-                    ),
-                    "{label}: in band: {e:?}"
-                ),
-            }
+                "{label}: in band: {e:?}"
+            );
         }
         for (label, volume) in &built {
             assert!(
@@ -1481,22 +1486,25 @@ fn a_ball_seated_in_a_hemispherical_cup_answers_every_op() {
     }
 }
 
-/// **An arc lying in a curved face refuses `EdgeInFace` (`Curved`)**
-/// where its two faces both leave it into the face's material: the
-/// material parts it into two coincident arcs
-/// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`).
+/// **An arc lying in a curved face refuses `EdgeInFace`, a parting not
+/// built** ([`topo::EdgeInFaceGap::is_defect`] false), where its two
+/// faces both leave it into the face's material, rather than ship it as
+/// one edge. The material parts it into two coincident arcs, which leave
+/// a slit or a zero-area ring of the curved face, not measured
+/// (`CurvedFace`), or divide it between two pieces of the result that
+/// touch only along the rim, whose curved faces the census does not read
+/// (`PartsTouch`); at some poses a crossing the parting does not place
+/// refuses first (`Unplaced`), or an end on the boundary it does not
+/// divide there (`EndOnBoundary`).
 /// The bowl a sunk dome leaves meets the tube's wall so along the rim's
 /// arcs, and a rod's top rim on the dome's sphere meets the sphere so.
 fn refuses_the_rims_slit(label: &str, r: Result<BooleanResult<f64>, BooleanError>) {
     assert!(
         matches!(
-            r,
-            Err(BooleanError::EdgeInFace {
-                gap: topo::EdgeInFaceGap::Curved,
-                ..
-            })
+            &r,
+            Err(BooleanError::EdgeInFace { gap, .. }) if !gap.is_defect()
         ),
-        "{label}: refuses the rim's slit: {:?}",
+        "{label}: refuses the rim's parting: {:?}",
         r.map(|_| ())
     );
 }
@@ -1647,10 +1655,11 @@ fn quartered_tube() -> AtRestBody<f64> {
 /// pocket the dome leaves meets the wall along the whole rim, the
 /// dome's faces at each rim arc leaving it into the wall's material, so
 /// each arc is two coincident arcs and `t ∖ d` refuses `EdgeInFace`
-/// (`Curved`, [`refuses_the_rims_slit`]). The record carriage it pinned
-/// (v-v at the rulings, v-f off them, v-e and e-e where the join took a
-/// split vertex) is owed back with the curved slit form
-/// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`).
+/// ([`refuses_the_rims_slit`]): where the arcs divide the wall, the
+/// pocket's lump touches the rest only along them (`PartsTouch`). The
+/// record carriage it pinned (v-v at the rulings, v-f off them, v-e and
+/// e-e where the join took a split vertex) is owed back with that touch's
+/// reading.
 #[test]
 fn a_dome_sunk_across_the_tubes_seam_rulings_builds_every_op_undeclared() {
     type Censuses = [(usize, usize, usize, usize); 3];
@@ -1755,10 +1764,10 @@ fn a_dome_sunk_across_the_tubes_seam_rulings_builds_every_op_undeclared() {
 /// the tube meets the tube's wall along the rim's two semicircles, whose
 /// ends rest on the wall's seam ruling (v-e), and the dome's faces at
 /// each leave it into the wall's material. Each semicircle is two
-/// coincident arcs, which refuses `EdgeInFace` (`Curved`,
-/// [`refuses_the_rims_slit`]); the v-e record carriage this row held is
-/// owed back with the curved slit form
-/// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`).
+/// coincident arcs, its ends resting on vertices the seam ruling is
+/// divided at, and the wall divides between pieces of the result that
+/// touch only along the rim, whose curved faces the census does not read
+/// (`EdgeInFace`, `PartsTouch`).
 #[test]
 fn a_tube_through_the_domes_base_builds_every_op_undeclared() {
     let tol = Tol::witness();
@@ -1768,7 +1777,17 @@ fn a_tube_through_the_domes_base_builds_every_op_undeclared() {
     let above = cap_volume(rho, R + rho - 2.2);
     let inside = cap_volume(rho, rho - R) - above;
     let tube = PI * R * R * 2.2;
-    refuses_the_rims_slit("t ∖ d", topo::subtract(&tall, &dome, tol));
+    let r = topo::subtract(&tall, &dome, tol);
+    assert!(
+        matches!(
+            r,
+            Err(BooleanError::EdgeInFace {
+                gap: topo::EdgeInFaceGap::PartsTouch,
+                ..
+            })
+        ),
+        "t ∖ d: parts into pieces touching along the rim: {r:?}"
+    );
     for (label, r, want, census, contacts) in [
         (
             "t ∪ d",
@@ -2366,9 +2385,10 @@ fn a_turned_rim_on_a_wall_bounded_by_an_ellipse_builds_every_op_undeclared() {
 /// band's positional slack over less than a unit of surface. `d ∖ a`
 /// leaves the rod's top rim on the sphere with the rod's top and wall
 /// both going into the dome's material, two coincident arcs, and refuses
-/// `EdgeInFace` (`Curved`, [`refuses_the_rims_slit`]); its edge-edge
-/// records at the seam meridian are owed back with the curved slit form
-/// (`work/heldrecords/a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs.md`).
+/// `EdgeInFace` ([`refuses_the_rims_slit`]): the arcs divide the sphere,
+/// and the cap above the rod's top touches the rest only along the rim
+/// (`PartsTouch`); its edge-edge records at the seam meridian are owed
+/// back with that touch's reading.
 #[test]
 fn a_rod_rim_on_the_dome_across_its_seam_meridian_builds_every_op_undeclared() {
     let tol = Tol::witness();

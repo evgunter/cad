@@ -271,7 +271,9 @@ macro_rules! door_at {
                     start,
                     end,
                     |k| table.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(<$t as Real>::one()),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                        <$t as Real>::one(),
+                    )),
                     band(),
                     NurbsLane::certified(),
                 )
@@ -309,7 +311,9 @@ macro_rules! door_at {
                     start,
                     end,
                     |k| table.get(k).cloned().ok_or(crate::SurfaceMiss::Stale),
-                    geom_core::test_support::fixture_lever(<$t as Real>::one()),
+                    crate::ReachBounds::exact(geom_core::test_support::fixture_lever(
+                        <$t as Real>::one(),
+                    )),
                     band(),
                     NurbsLane::certified(),
                 )

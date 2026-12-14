@@ -2,12 +2,12 @@
 id: the-at-rest-gate-certifies-embedding
 kind: issue
 title: The at-rest gate certifies that a finished body's boundary is embedded off its recorded contacts, at every scalar with certification rights (Ev, PR 6301)
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P0
 cost: H
 design: true
-branch: embed/gate
+branch: embedgate/gate
 ---
 
 
@@ -832,6 +832,386 @@ test-support fixture built by Euler operators and finished through
   shape (not traced to the cell), and is re-banded P0.
 - On CLEAVETAIL's slate: `two-tour-wall-probes-moved-on-main`.
 
+## Census (lane C, embed/gate, 2026-11-18, main `362cd72fd2`)
+
+**The gate measured.** `AtRestBody::validate` asks `topo::clearance::embedded`
+of every face of the body after tier 3, at `DEFAULT_MAX_CELL_DEPTH` and
+65,536 pairs (`GATE_BUDGETS`), with **no exclusion**: `finish(body, tol)`
+holds no `ContactRecords` (they reach only `validate_pseudomanifold`, after
+the finish), so the exclusion has nothing to read there. That is a fork,
+sent to the orchestrator; the census measures what it costs (class 3).
+`validate_pseudomanifold` does not ask again: the finish already asked a
+superset of its pairs.
+
+**How.** An uncommitted log at the gate wrote one row per ask: the test,
+the scalar, the face count, the receipt, the seconds, the verdict, and the
+kind and solid of each face the verdict names. Workspace:
+`cargo nextest run --workspace --profile ci --ignore-default-filter
+--no-fail-fast` in CI's build configuration (libraries opt-1, test crates
+opt-0), 4 cores, 15 GB. Every failure was run once more with the
+solid-logging build (1,752 of 1,846; the other 94 keep the first run's
+reading, without solids). Outside the workspace: the tour walk
+(`demo-tour <dir>`, release) and `demos/wild` with the gate logging and
+passing, so every body is read; the tour suite (`cargo nextest run
+--release`); `tools/tess-meter`. `benches` holds no tests; `tools/k-lint`,
+`tools/tess-lint` and `interval-transcendentals` do not depend on `topo`.
+The engine lanes that landed after `362cd72fd2` (conic arcs, the cylinder's
+vertex corner) are not in this census.
+
+### Workspace: 1,846 of 19,376 tests fail
+
+| class | tests |
+|---|---:|
+| 1. not embedded: the gate is right, the test pinned a later refusal | ~12 |
+| 2. a valid body the engine refuses | 1,056 |
+| 3. a contact the exclusion should cover (no records at the finish) | ~752 |
+| 4. other | 26 |
+
+- **Class 1** (named, not traced): tests that expect tier 3′'s own wedge
+  or crossing refusal of an invalid body and now meet the gate's
+  `BoundaryMeetsItself` first: `a_face_inside_an_edges_wedge_refuses_at_tier_3_prime::the_keel_in_the_floor_refuses_at_tier_3_prime`,
+  the two `boolean_pinch_copies::pinches_along_an_operand_edge_refuse_their_overlapping_wedges`
+  rows, `review_4740_r1_probes`' two `refuses_its_overlapping_wedges` rows,
+  `ring_carry_through_by_piece::a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges`,
+  `a_doubled_line_does_not_revert`'s four refusing rows,
+  `an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime`,
+  `review_6020_seam_probes::a_counterbore_half_with_two_faces_on_each_other_refuses_at_the_point`.
+  Undecided between 1 and 3: `the_fin_crown_winds_as_a_solid::the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself`.
+- **Class 3**: every crossing on a valid body. 506 + 56 cross between
+  two solids of one body (assemblies, products of touching copies,
+  disjoint unions resting on each other: `bench` is this); about 190 cross
+  inside one solid at a slit, keel, pinch, edge lying in a face or ring
+  on a line (`a_keel_on_the_floor_subtracts_as_a_slit`,
+  `union_flush_onto_edge_contact`, `three_solids_on_one_line`,
+  `join_pierce_runs_sweep`, `split_pinch_keeps`). Every crossing is at
+  distance 0 to 3e-16 m. A further 208 of class 2's refusals are in tests
+  named for a pinch, slit, keel, touch, flush face, contact, mate or
+  tangency; their pairs may be ones records would exclude. Not traced;
+  they move with the fork's answer.
+- **Class 4**: 9 tests whose gate refusal is in a child process (the
+  offer rows in `topo` and `sweep`, `the_corners_offer_executes`,
+  `fillet_h6_cap_rim`'s and `review_blend_k_rk_probes`' three probes,
+  `stl`'s `eps_rows_export_identical_bytes`); 6 source censuses red on
+  files this diff does not touch (main's own); 2 of
+  `mass_props_are_thread_count_invariant`, whose verdict count moved:
+  the gate's windows (`Side::windows`) are read outside F41's scope, so
+  the gate's readings reach the log (change 3's "one logged row" is
+  where this goes); `torus_doors_join::a_rod_across_the_outer_equator_builds_at_its_volume`
+  (`JoinPairsTied`) and `square_search` (a seeded fuzz), untraced; and 7
+  that pass when run again (one OOM kill, one seeded fuzz, and five
+  rows of this branch's own that it then fixed).
+
+**Class 2 by refusal shape** (tests; the first refusal of each test):
+
+| refusal | tests | f64 / Interval |
+|---|---:|---|
+| `Uncertified`, Departure, at an edge | 512 | 485 / 27 |
+| `Uncertified`, Departure, at a vertex | 179 | 172 / 7 |
+| `Budget(Pairs)` | 136 | 135 / 1 |
+| `Budget(Depth)` | 90 | 86 / 4 |
+| `Unsupported`: "a face whose carrier window is not a finite rectangle" | 59 | f64 |
+| `Uncertified`, SecondOrder, at an edge | 52 | 51 / 1 |
+| `Unsupported`: a spindle sheet's face | 20 | f64 |
+| `Unsupported`: an approximated face | 7 | f64 |
+| `Sliver` | 1 | f64 |
+
+The departure arm at an edge, by its two faces' kinds: plane/plane 104,
+plane/cylinder 100 (and 63 cylinder/plane), sphere/sphere 47,
+plane/torus 37, cylinder/cylinder 30, plane/cone 27, cone/cone 22.
+Traced to its cell, one plane/plane row (`dsc_checks::a_thin_slab_counts_as_one_component`)
+is a slab `(1 + K)·ε` thick: the side's departure at a top edge reads
+the bottom face one ε past the band. The other plane/plane rows are not
+traced.
+
+**The ten largest groups** (class, shape, faces' kinds; one test):
+
+| tests | group | one test |
+|---:|---|---|
+| 506 | 3, crossing between solids, plane/plane | `editor-core` `names::emit_topo::a_pairs_flush_line::a_crossing_of_two_flush_edges_running_opposite_ways_reads_each` |
+| 163 | 3, crossing in one solid, plane/plane | `a_keel_on_the_floor_names_its_two_edges::a_keel_on_the_floor_names_its_two_edges_apart` |
+| 136 | 2, `Budget(Pairs)` | `names::emit_sweep::tests::a_full_revolves_axis_cavities_are_named` |
+| 104 | 2, departure at an edge, plane/plane | `dsc_checks::a_thin_slab_counts_as_one_component` |
+| 100 | 2, departure at an edge, plane/cylinder | `band_closed_mixed_chain_names::a_rounded_plate_filleted_by_name_names_each_section_once` |
+| 90 | 2, `Budget(Depth)` | `names::emit_topo::touch_reread_rows::a_corner_held_as_several_result_vertices_is_a_fragment_at_each` |
+| 79 | 2, departure at a vertex, plane/plane | `emit_crossing_sense::a_corner_resting_on_a_face_is_the_corner_in_either_order` |
+| 63 | 2, departure at an edge, cylinder/plane | `names::emit_shell::tests::a_joined_edge_over_an_upstream_set_is_one_flat_set` |
+| 47 | 2, departure at an edge, sphere/sphere | `mesh` `chords::tests::each_arm_of_the_rule_answers_its_lanes_lattice` |
+| 37 | 2, departure at an edge, plane/torus | `band_mixed_corner_names::the_brackets_mixed_corners_name_each_entity_once_and_keep_their_names` |
+
+Next: window not a finite rectangle on a cylinder (37,
+`mesh` `lift_probes::the_spline_section_bodies_read_lifts_that_close`),
+second order cylinder/cylinder (35,
+`a_blend_refusal_names_its_edge::a_knife_edge_refusal_names_the_edge_by_its_stable_name`).
+
+### Outside the workspace
+
+- **The tour walk**: 8 of its 86 stops refuse somewhere in their build
+  (against 26 of 85 bodies at the gate row's first measure): `bracket`
+  (departure, plane/cylinder edge), `budfillet` (departure, sphere/sphere
+  edge), `teapotvessel` (departure, torus/plane edge), `projectbox`
+  (`Budget(Pairs)`), and `bench`, `bench60`, `bench90` (crossings
+  between solids, class 3). The MC chain's 20,000 samples: 1,026 cross
+  between links (10-solid bodies, class 3). The lily, the heatsinks, the
+  snowman bodies, `klein_bulb` and `diepips` hold in the walk.
+- **The tour suite**: 15 of 106 fail: the three `eps_regression` tour
+  rows and `bracket`'s stop (the bracket's edge), `chaintol`'s three rows,
+  `certified_cells` and `gallery` (the chain, class 3), `projectbox`'s two
+  rows and `review_blend2_r1_probes::p5` (`Budget(Pairs)`), the two
+  `snowman` rows with a head moved off the axis (departure, sphere edges),
+  `teapot`'s wall walk (torus/plane edge), `verbs_teapot_r2_probes`' two
+  rows (window not a finite rectangle, cylinder), `lily::verbs_gate_r1_probes::wall7_…`
+  (departure, sphere edge), and `lily::review_probes::the_spine_curl_wall_re_measured`
+  (a wall crossing itself: class 1 or 2, not traced).
+- **`demos/wild`**: 2 of its 8 cells refuse, both departure at a vertex:
+  `805_slide_switch` (plane/plane) and `nist_ftc_09_asme1_rd`
+  (cylinder/cone).
+- **`tools/tess-meter`**: 2 of 36 fail
+  (`a_public_door_mints_the_removed_refusal`: departure, edge;
+  `r2_overflow_edge_needle_cone`: `Budget(Pairs)`).
+
+### The price
+
+Summed per ask, in the workspace run: 247,480 asks, 27,344 s of gate
+(15,171 s on the 233,719 that held; 12,173 s on the 13,761 that refused or
+crossed). The suite took 8,786 s wall on 4 cores. By binary (seconds of
+test time, of which the gate):
+
+| binary | tests | test time | gate | gate on refusals |
+|---|---:|---:|---:|---:|
+| `sweep::all` | 3,718 | 22,758 | 20,255 | 10,672 |
+| `editor-core::all` | 3,034 | 5,883 | 4,404 | 260 |
+| `viewer::all` | 1,027 | 1,154 | 1,025 | 108 |
+| `mesh::all` | 282 | 1,236 | 1,024 | 756 |
+| `step-import::all` | 236 | 357 | 276 | 177 |
+| `topo::all` | 1,256 | 350 | 126 | 70 |
+| `step-export::all` | 60 | 35 | 29 | 0 |
+
+So the gate is about 90% of `sweep::all`'s and 75% of `editor-core::all`'s
+test time: every intermediate finish asks, not only the doors' final
+bodies. Two `review_d2_adv_probes` rows run 50 minutes each, nearly all of
+it the gate (3,467 asks, 635 refusing, many at `Budget(Pairs)` after 10 s
+each). The tour walk: 24,258 asks, 706 s of gate in a 2,002 s release walk.
+
+## Lane C stage 2 landed on embed/gate (2026-11-18)
+
+- **One pair budget.** `topo::clearance::GATE_MAX_CELL_PAIRS` (65,536)
+  and `GATE_BUDGETS` (with `DEFAULT_MAX_CELL_DEPTH`). The shell's
+  `CAVITY_MAX_CELL_PAIRS` and editor-core's `DEFAULT_MAX_CELL_PAIRS` are
+  gone; `ClearanceConfig::default()` is `GATE_BUDGETS`, and the three test
+  files that restated 65,536 read the constant.
+- **Change 3.** `EmbeddingUncertified { refusal, width }`:
+  `clearance::blocking_width` reads `Family` where a vertex's coordinate,
+  crossed into the engine, is wider than the band's escalation, and
+  `Cell` otherwise; the text gives "narrow the parameter box" for the
+  first and the kernel-limit recourse for the second. A crossing is read
+  again at the body's own scalar (`AtRestBody::embedded`): the two
+  carriers at the verifier's stations, decided once at
+  `SELF_INTERSECTION_GAP`, the one logged row; apart there it is
+  `WitnessUnverified`, undecided it names the width. `embedded` now reads
+  the windows inside F41's scope too (the census's `mass_props` goldens
+  moved because they did not).
+- **Records.** `ContactRecords::face_pairs(body)` replaces the engine-side
+  reduction (`[topo.homes]`: the engine names no boolean item). A cell
+  reduces to every face holding a vertex of its closure: measured on two
+  resting bricks, the face-to-face record alone left the crossing between
+  a side face and the other brick's contact face offered.
+- **The loft.** `LoftError::SelfIntersecting { meeting, witness, findings }`
+  names each face as `LoftedFace::{Top, Bottom, Wall { loop_index,
+  segment, slab }}` with the sections it spans and its chart station;
+  `BoundaryMeetsItself` carries its two `stations` for it. Python tag
+  `self_intersecting`.
+- **Pins:** `topo` `the_at_rest_gate_asks_the_certificate` (two resting
+  bricks cross with no exclusion and hold off their records' pairs; the
+  same bricks refuse the finish `BoundaryMeetsItself`; a slab `(1 + K)·ε`
+  thick refuses `EmbeddingUncertified`, width `Cell`); `sweep`
+  `the_crossing_lofts_refuse_at_their_door_naming_their_faces` (9 and 13
+  rad arc spines: one wall against itself; the closed spine: bottom and
+  top caps; CARVETAIL: walls 0 and 3; 0.8 s, in the slow set).
+- **Mutants, all run:** no gate call reds the slab, the bricks' finish and
+  the lofts; a refusal mapped to `Ok` reds the slab; no exclusion in
+  `Sweep::run` reds the bricks' exclusion row.
+- **Not pinned:** the `bench` finishes (they wait on the fork: the finish
+  holds no records), and the box leaf at `w = 0.1` (the slab stands in as
+  the engine-refusal row).
+
+## The gate's price, measured for the price fork (2026-11-18)
+
+The measuring harness is on `embed/gate-measure` (not for merge):
+`topo::gate_measure` writes one row per ask to `$CAD_GATE_LOG/<pid>.log`
+(test, scalar, faces, receipt, seconds, verdict, the kinds and solids of
+the faces a verdict names, and at a Boolean's `gate` the records its door
+holds); `CAD_GATE_OFF=1` skips the ask, `CAD_GATE_DECOMPOSE=<min leaves>`
+asks each face pair of a holding ask alone, `CAD_GATE_CENSUS=1` times the
+tier-3′ census at a Boolean's `gate` with its records. Each item below says
+how it was run.
+
+### In-solid crossings and their records (for PR 7068)
+
+Per-solid gate, `embed/gate-measure` at `674724090` (after PRs 7071 and
+7089): the 202 workspace tests the census found crossing inside one solid
+or with solids unlogged. 161 still fail on a gate finding: 147 on a
+crossing, 14 on an engine refusal (departure, before any crossing).
+
+| crossing inside one solid (147 tests) | tests |
+|---|---:|
+| a Boolean result whose door held a record of two cells of that solid, covering the crossing's face pair | 55 |
+| — point records only (vertex–vertex 14, vertex–face 4, vertex–edge 3) | 21 |
+| — edge records, with or without points | 32 |
+| — an area record (face–face) | 2 |
+| a Boolean result whose door held no contact record (11 named for a refusal) | 56 |
+| finished elsewhere (split, Euler-built fixtures, loft), records not visible to the harness | 36 |
+
+The harness reads `Held.contacts`, not `Held.records` (operand
+declarations), so some of the 56 may hold a declared record.
+
+### Item 5: the refusals' share (census log, whole-body ask, `362cd72fd2`)
+
+| verdict | asks | seconds | mean |
+|---|---:|---:|---:|
+| holds | 233,719 | 15,171 | 65 ms |
+| departure, at an edge | 1,839 | 5,126 | 2.8 s |
+| `Budget(Pairs)` | 834 | 5,095 | 6.1 s |
+| departure, at a vertex | 1,593 | 1,352 | 0.85 s |
+| `Budget(Depth)` | 484 | 468 | 0.97 s |
+| crossing | 8,727 | 61 | 7 ms |
+| second order | 65 | 59 | 0.9 s |
+| sliver | 1 | 12 | 12 s |
+| unsupported (window, spindle, approximated) | 218 | 1 | — |
+
+Every `Budget(Pairs)` ask runs to the full budget (65,493 splits on
+average). **A refusing ask does not stop at its first refusal.** `Bound`
+keeps the first refusal (`lower_refusal.get_or_insert`) and the walk goes
+on, looking for a verified crossing, until the frontier empties or the
+budget is spent (`walk`, `Walk::split`). The twelve most expensive asks
+are all departure refusals at an edge on four- to seven-face torus
+bodies (`germ_torus_components`, `germ_sphere_torus_placements`,
+`quadric_pair_sections`): 126–498 s each, at 27,000–65,500 splits.
+
+### The distribution (same log)
+
+| faces | asks | holding: asks, s | refusing: asks, s |
+|---|---:|---|---|
+| 1–6 | 175,019 | 173,422, 5,472 | 1,597, 5,101 |
+| 7–12 | 46,132 | 36,472, 3,671 | 9,660, 4,432 |
+| 13–24 | 17,626 | 15,679, 1,592 | 1,947, 1,565 |
+| 25–48 | 5,197 | 4,752, 2,708 | 445, 937 |
+| 49–96 | 2,826 | 2,719, 1,547 | 107, 63 |
+| 97+ | 680 | 675, 181 | 5, 75 |
+
+The most expensive holding ask: 40.9 s, 89 faces, 471 candidate pairs,
+45,271 splits (`coincidence_door::every_band_a_revolve_mints_is_about_its_axis_output_at_sym`,
+at `Sym`).
+
+### Item 4: is the certificate a conjunction of face-pair facts?
+
+Yes, exactly, on every holding ask measured. `embed/gate-measure`,
+per-solid gate, `demos/tour` release walk with `CAD_GATE_PASS=1
+CAD_GATE_DECOMPOSE=200`: each holding ask with at least 200 cell-pair
+leaves (discharged, violated, refused, within) had every face pair asked
+alone (`Side::faces = [a, b]`, the two self-pairs excluded; a self-pair as
+`[a]`), once per body signature. 250 asks, 2 to 111 faces, among them the
+Klein loop, the die chain, lofts, the teapot vessel, revolves and the
+impellers.
+
+- The whole ask's candidate pairs are exactly the pairs that are
+  candidates alone: 250 of 250.
+- The lone asks' leaves, splits and discharges sum to the whole ask's:
+  250 of 250 each.
+- Every lone verdict holds: 250 of 250.
+- So the memos `Sweep::run` shares across pairs (`RegionMemo`,
+  `LocalMemo`, `across`, `cornered`, `widths`) change time only: the lone
+  asks take 135.0 s against the whole asks' 112.2 s.
+- Refusing asks were not decomposed: `walk` refuses a whole level, so a
+  pair's spend there is not defined.
+
+**The budget's two numbers.** The largest spend of any single face pair
+on a holding body is 12,774 leaves, 19.5% of 65,536 (the Klein loop, a
+NURBS wall against a NURBS wall; the whole ask is 51,322, 78%). On the
+largest holding bodies the receipt grows linearly with faces: the die
+chain at 76 to 111 faces takes 4,092 to 6,283 leaves (about 57 a face,
+3.4 candidate pairs a face, largest pair 77 to 88); impeller-like bodies
+of 76 to 86 faces take 6,791 to 8,141 (largest pair 91). One 89-face tour
+body takes 45,742, spread over many pairs (largest 557).
+
+Repeat: `cd demos/tour && CAD_GATE_LOG=<dir> CAD_GATE_PASS=1
+CAD_GATE_DECOMPOSE=200 cargo run --release -- <out>` on
+`embed/gate-measure`; the `DECOMP` rows hold each ask's sums.
+
+### Item 2: per-ask price at CI's build against release
+
+The same tour walk at the dev profile with libraries at opt-1 (CI's
+`CARGO_PROFILE_DEV_OPT_LEVEL=1`), set ask by ask against the release
+walk: 1,542 asks matched by sequence and signature (faces, candidates,
+splits, discharges) before a worker restart stopped the dev walk at stop
+70 of 85. CI's build takes 601.0 s on them against release's 490.5 s,
+1.23×; on the 1,533 that hold, 271 ms against 229 ms an ask. So the build
+is not the gap between the tour's 29 ms and the workspace's 65 ms an ask:
+that gap is which bodies are asked.
+
+### Item 3, partial: where the asks come from and what a door carries (2026-11-18)
+
+**Partial, and stopped on purpose** (the interim answered what it was
+for). `embed/gate-measure`, full suite with `CAD_GATE_CARRY=1
+CAD_GATE_CENSUS=1`, stopped after 3,012 of 19,460 tests: 2,521 of
+`editor-core::all`, all 422 of `editor-core`'s unit tests, 57 of `bvh`
+and 12 of `sweep::all`. So the tables below are editor-core's; `sweep` is
+not measured. Five tests were killed for memory under the decomposition
+(two `coincidence_door` rows, `corpus_finish_count`, `docm5_subject`,
+`germ_torus_components::two_donuts_in_general_pose_pass_the_germ_mint`);
+their asks up to the kill are counted.
+
+Every finish site is tagged (`gate_measure::site`). Gate seconds by site:
+
+| site | asks | seconds | share | holding: seconds |
+|---|---:|---:|---:|---:|
+| Boolean `gate` | 46,696 | 3,147 | 57.0% | 2,085 |
+| blend | 708 | 1,448 | 26.2% | 1,337 |
+| revolve | 1,846 | 285 | 5.2% | 277 |
+| extrude | 40,898 | 179 | 3.2% | 179 |
+| a moved leaf (`LeafBody::moved_by`) | 18,468 | 177 | 3.2% | 177 |
+| the product's aggregate | 5,243 | 153 | 2.8% | 153 |
+| `topo::finish` called directly (fixtures) | 1,939 | 65 | 1.2% | 65 |
+| the `⊔` graft | 6,635 | 49 | 0.9% | 49 |
+| split | 1,355 | 15 | 0.3% | 15 |
+| shell | 45 | 6 | 0.1% | 6 |
+| loft and sweep | 139 | 2 | 0.0% | 2 |
+| `distribute`, `topo::take`, `carved` | 50 | 0 | — | 0 |
+
+The leaf doors (extrude, revolve, loft, a moved leaf) hold about 15% of
+the holding seconds; the deciding doors about 80%.
+
+**The carry fraction.** At the four deciding doors every holding ask's
+candidate face pairs were asked alone (exact, item 4) and classed by their
+faces against the door's operands, matched by a fingerprint of the
+`Debug` bits of carrier and sense and of every rim's curve and start
+point: *carried* (both faces bit-identical to faces of one operand),
+*trimmed* (both on one operand's carriers and senses, at least one with
+new loops), *two operands*, *new* (a face on no operand's carrier).
+Shares of the lone-ask seconds:
+
+| door | carried | trimmed | two operands | new |
+|---|---:|---:|---:|---:|
+| Boolean `gate` (1.70 M pairs) | 65% | 16% | 8% | 11% |
+| blend | 5% | 18% | — | 77% |
+| split | 1% | 73% | — | 27% |
+| shell | 8% | 4% | — | 89% |
+
+A Boolean's untouched faces do match their operand's bit for bit: that is
+where the 906,507 carried pairs come from.
+
+**Item 6, partial: the census at a Boolean's `gate`.** The tier-3′
+census (`AtRestPolicy::census_at_rest`) over each finished Boolean result
+with its door's records: 28,033 runs, 30 s in all (the gate there took
+3,147 s), 814 of them with records. It refused 17 bodies the gate had
+finished: 11 asks of `atrest_operation_rows_quiet::a_rod_on_a_plate_is_quiet_under_its_gap`
+(3 records, 7 findings), 5 of `face_face_touch_carry::a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records`
+(3 records, 3 findings), and 1 of `docm6_seam_declarations::a_boolean_over_a_product_keeps_its_parts`
+(no records, 1 finding). Not traced.
+
+Repeat: on `embed/gate-measure`, `CAD_GATE_LOG=<dir> CAD_GATE_CARRY=1
+CAD_GATE_CENSUS=1 cargo nextest run …`; the `CARRY` and `CENSUS` rows,
+summed by `site`, give these tables.
+
 ### Fork `embed-price`: what a finish asks
 
 Raised by the gate lane's census on 2026-11-18: the gate as built is
@@ -872,3 +1252,257 @@ budget's unit (`docs/DESIGN-FORK-LOG.md`, row 286); the design is in
   lone verdict holds, 250 of 250. The pin above is that measurement
   made a test.
 
+
+## Census, second take: per solid, on main after the first engine wave (2026-11-18)
+
+Main `c2a0c41f40` (after PRs 7071, 7089, 7093, 7080, 7086 and 7105),
+`embed/gate-measure` at `30bfba1fe9`. The gate asks each solid against
+itself (Ev, PR 7068 decision 1); nothing else differs from the first take's
+method: the same CI build, the full suite with the slow set,
+`--no-fail-fast`, here in 22 resumable chunks at 2 test threads. The
+first take was the whole-body ask on `362cd72fd2`.
+
+### Workspace: 1,313 of 19,504 tests fail (first take: 1,846 of 19,376)
+
+| class | first take | this take |
+|---|---:|---:|
+| 1. not embedded (named for a refusal; untraced) | ~12 | 37 |
+| 2. a valid body the engine refuses | 1,056 | 1,076 |
+| 3. a crossing at a contact | ~752 | 179 |
+| — between two solids | 562 | 0 |
+| — inside one solid | ~190 | 179 |
+| 4. other | 26 | 21 |
+
+Class 1 is still read off test names (rows named for a refusal whose first
+finding is a crossing), not traced; it is wider than the first take's
+because more rows now reach the gate.
+
+**In-solid crossings, 216 tests (classes 1 and 3), by the records the
+Boolean door held at its `gate`:**
+
+| | class 3 | class 1 |
+|---|---:|---:|
+| a contact record of two cells of that solid covers the crossing's faces | 93 | 14 |
+| — point records only | 39 | 3 |
+| — edge records | 49 | 11 |
+| — an area record | 5 | 0 |
+| a Boolean result with no contact record and no declared operand record | 59 | 14 |
+| finished at a door the harness cannot see records at (split, fixtures) | 27 | 9 |
+
+No test with a Boolean result and no contact record held a declared
+operand record (`Held.records`) either.
+
+**Class 2 by refusal shape** (the first take's counts in brackets):
+
+| refusal | tests |
+|---|---:|
+| `Uncertified`, departure, at an edge | 564 (512) |
+| `Uncertified`, departure, at a vertex | 154 (179) |
+| `Budget(Pairs)` | 124 (136) |
+| `Budget(Depth)` | 84 (90) |
+| `Unsupported`: a carrier window not a finite rectangle | 66 (59) |
+| `Uncertified`, second order, at an edge | 54 (52) |
+| `Unsupported`: a spindle sheet's face | 20 (20) |
+| `Unsupported`: an approximated face | 7 (7) |
+| `Unsupported`: a free-form face with a boundary edge not an iso of its chart | 2 (new) |
+| `Sliver` | 1 (1) |
+
+**Class 2 by shape and faces' kinds, with the test cheapest to trace**
+(its test time):
+
+| tests | bucket | cheapest test |
+|---:|---|---|
+| 124 | `Budget(Pairs)` | `topo::all a_doubled_line_does_not_revert::bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds` (1.3 s) |
+| 116 | departure, edge, plane/plane | `editor-core::all m10_3_r1_probes_interval::a_one_leaf_budget_still_covers_the_box_exactly` (0.09 s) |
+| 108 | departure, edge, plane/cylinder | `sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip` (0.13 s) |
+| 101 | departure, vertex, plane/plane | `topo::all review_m9_1_probes::probe_records_partialeq_bites_on_mutation` (0.11 s) |
+| 84 | `Budget(Depth)` | `sweep::all band_planar_mitre::an_acute_turn_symmetric_only_by_its_angles_escalates` (0.10 s) |
+| 77 | departure, edge, sphere/sphere | `step-import::all review_pole_vertex_probes::a_sphere_face_holding_both_poles_with_its_vertex_at_the_equator` (0.15 s) |
+| 67 | departure, edge, cylinder/plane | `editor-core names::emit_shell::tests::a_joined_ring_arc_is_named_as_the_set_of_its_halves` (0.21 s) |
+| 61 | departure, edge, cylinder/cylinder | `topo boolean::node_probe_rows::a_piece_of_the_subtraction_built_by_hand_is_a_finished_body` (0.09 s) |
+| 37 | window not a finite rectangle, cylinder | `mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale` (1.2 s) |
+| 35 | second order, edge, cylinder/cylinder | `editor-core::all m10_2_measure::a_split_half_of_a_cusp_extrude_gathers` (0.10 s) |
+| 33 | departure, edge, plane/torus | `sweep::all band_mixed_corner::an_inset_corner_with_all_three_edges_requested_builds_at_its_closed_form` (0.35 s) |
+| 29 | window not a finite rectangle, plane | `sweep::all sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges` (0.16 s) |
+| 26 | departure, edge, plane/cone | `mesh::all review_m2_pr6_walk_shapes::survives_near_full_wedge_pole_junction_unwrap` (0.09 s) |
+| 24 | departure, edge, cone/cone | `sweep::all reach_cone_split::a_tilted_cone_cut_is_never_misread_by_containment` (0.21 s) |
+| 20 | spindle sheet | `sweep::all the_football_revolves::a_horn_reached_at_its_cusp_from_one_side_is_a_needle_tip` (0.09 s) |
+| 13 | departure, edge, cone/plane | `sweep::all a_cone_apex_meets_a_vertex::a_box_corner_at_the_apex_holds_the_cones_quadrant` (0.41 s) |
+| 13 | departure, edge, cylinder/torus | `sweep::all blend_value_decided_rows::a_disc_rim_records_its_joints_and_its_supports` (0.76 s) |
+| 12 | departure, vertex, cylinder/plane | `sweep::all face_face_touch::a_bridged_rod_standing_off_the_plate_discovers_nothing` (0.21 s) |
+| 11 | departure, vertex, cylinder/cylinder | `topo boolean::node_probe_rows::the_bicylinder_built_by_hand_is_a_finished_body` (0.08 s) |
+| 11 | departure, edge, torus/torus | `sweep::all self_intersection_proves_injectivity::a_one_face_torus_cut_certifies_its_caps_by_the_wall_alone` (0.18 s) |
+
+Smaller buckets (under 10 tests each, 61 tests) are in the run's
+`classified.json` beside the harness. Class 4: the same child-process
+and source-census rows as before, the `mass_props` goldens gone,
+`torus_doors_join` and `square_search` again, three `revalue_corpus`
+rows and two `coincidence_door` rows that ran out of memory, and four
+`topo` unit rows (`face_normal`, `link::cone_fuzz`, `live`) untraced.
+
+### Outside the workspace
+
+- **The tour walk:** 4 of 85 stops refuse, the same four as before
+  (`bracket`, departure at a plane/cylinder edge; `budfillet`,
+  sphere/sphere edge; `teapotvessel`, torus/plane edge; `projectbox`,
+  `Budget(Pairs)`). The benches and the Monte-Carlo chain now hold: no
+  pair between solids is asked.
+- **The tour suite:** 12 of 106 fail (15 before): the three
+  `eps_regression` rows and `bracket`'s stop, `projectbox`'s two rows and
+  `review_blend2_r1_probes::p5` (`Budget(Pairs)`), the two off-axis
+  `snowman` heads, `teapot`'s wall walk, and the two `lily` rows. The
+  `chaintol`, `certified`, `gallery` and `verbs_teapot_r2` rows pass now.
+- **`demos/wild`:** 2 of 8 cells refuse, as before (`805_slide_switch`,
+  departure at a plane/plane vertex; `nist_ftc_09_asme1_rd`, a
+  cylinder/cone vertex).
+- **`tools/tess-meter`:** 2 of 36, as before.
+
+### The price, and two questions for the refusal row
+
+341,880 asks, 29,187 s of gate: 17,754 s on asks that hold, 11,434 s on
+refusals. Crossings are cheap: an ask that ends in a verified crossing
+after it already kept a refusal happened 38 times, for 5 s in all. So
+nearly all of the refusal seconds are on valid bodies the engine refuses
+(class 2), not on the bodies that truly cross.
+
+## Measured (lane C, 2026-12-06)
+
+**What was measured.** `embedgate/gate`: `embed/gate` with main merged
+on 2026-12-06 (after PRs 7124, 7319 and 7666). The gate is re-shaped
+onto main as `AtRestBody::embedded`, at `validate` and
+`validate_assembled`. Per solid, it asks `clearance::embedded` over the
+verdict the body holds (`AtRestBody::geometric`), at `GATE_BUDGETS`. A
+solid that holds a record between two of its own cells is not asked and
+refuses `SelfContactUnread`. The harness is `embedgate/gate-measure`,
+whose commits are MEASUREMENT ONLY: one `GATE` row per solid ask
+(scalar, faces, receipt, seconds, verdict, the named faces' kinds, the
+finish site off the stack), plus `CAD_GATE_PASS` and `CAD_GATE_OFF`.
+`measure/`-style data is not committed.
+
+**How.** `cargo nextest run --workspace --profile ci
+--ignore-default-filter --no-fail-fast`, in CI's build configuration
+(libraries at opt 1, test crates at opt 0, line tables) on 4 cores. Each
+test is capped at 900 s, a local override: uncapped, `sweep::all`'s slow
+tests ran past 900 s each. Every binary was run in full except
+`sweep::all`. There, 402 of 4,169 tests were run (a 1-in-10 sample, by
+the SHA-1 of the name mod 10) and multiplied by 10.37. The 143 `sweep::all`
+reds seen outside the sample are named below but not counted. Every red
+test was then run again with `CAD_GATE_OFF`. The 48 still red without
+the gate are not the gate's: source censuses that read the harness file,
+and main's own reds. The tour walk (`demo-tour <dir>`, release) and
+`demos/wild` ran with the gate logging and passing.
+
+### (a) Valid bodies the gate refuses
+
+**Workspace: about 733 of 22,540 tests go red with the gate on and green
+with it off.** That is 256 outside `sweep::all`, plus 46 of its sample
+(143 observed in all).
+
+| class | outside `sweep::all` | `sweep::all` seen / in sample | workspace (est.) |
+|---|---:|---:|---:|
+| engine refusal: departure at an edge | 58 | 53 / 17 | 234 |
+| engine refusal: departure at a vertex | 12 | 17 / 7 | 85 |
+| engine refusal: pair budget | 3 | 6 / 2 | 24 |
+| engine refusal: depth budget | 11 | 15 / 1 | 21 |
+| engine refusal: second order at an edge | 1 | 0 / 0 | 1 |
+| crossing at an unrecorded in-solid meeting (slit, keel, pinch, line; ≤ 4e-11 m) | 73 | 10 / 6 | 135 |
+| crossing between a pinned-corner loft's walls (NURBS, distance 0) | 10 | 1 / 1 | 20 |
+| recorded self-contact (`SelfContactUnread`): vertex–vertex | 21 | 21 / 7 | 94 |
+| — vertex–face | 25 | 9 / 3 | 56 |
+| — vertex–edge | 32 | 1 / 0 | 32 |
+| — edge–edge | 2 | 6 / 2 | 23 |
+| — face–face | 0 | 1 / 0 | — |
+| ran out its 900 s inside an ask (no finding logged) | 7 | 3 / 0 | 7 |
+| a refusal in a child process (`the_corners_offer_executes`) | 1 | 0 / 0 | 1 |
+
+- **Engine refusals** are on valid bodies. By arm and kinds:
+  `embedchart/the-departure-arm-refuses-valid-bodies-at-the-merged-gate`
+  and `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`.
+- **Crossings at unrecorded in-solid meetings** are valid bodies that
+  meet themselves where the door recorded nothing:
+  `embedgate/a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate`,
+  a design question. Named for a refusal, and so possibly a true
+  crossing whose pin must move (untraced):
+  `a_face_inside_an_edges_wedge_refuses_at_tier_3_prime::the_keel_in_the_floor_refuses_at_tier_3_prime`,
+  `a_doubled_line_does_not_revert`'s five refusing rows,
+  `three_solids_on_one_line::an_edge_crossing_both_wedges_refuses_typed_in_every_op_and_its_recourse_builds`.
+  No other crossing is a body the gate rightly catches.
+- **Pinned-corner lofts**:
+  `embedchart/a-pinned-corner-lofts-walls-read-as-crossing-at-distance-zero`.
+- **Recorded self-contacts** refuse as ratified (Ev, PR 7068): 118
+  tests observed, about 205 workspace-wide. The demos hold none, as the
+  fork expected. They are mostly `names::emit_topo` and Boolean rows whose
+  result touches itself at a point.
+
+**Tour walk: 24,084 asks, 5 not embedded** (logged with the gate
+passing; scenes named from a second walk that marks each ask in the
+walk's own output). **`demos/wild`:
+7 cells build, 10 asks, all embedded.** The two cells pinned as refusing
+refuse at import, as before.
+
+| scene | body | refusal | faces' kinds | ask s |
+|---|---|---|---|---:|
+| `teapot` | the lid, filleted (flange rim, dome foot, knob top), twice | `Uncertified` departure at an edge | Torus/Torus | 4.4, 4.3 |
+| `teapot` | the handle joining the pot | `Uncertified` departure at an edge | Sphere/Nurbs | 1.8 |
+| `projectbox` | the round-wire spring (`sweep_body` on a 6-turn helix), twice | `Budget(Pairs)` | Nurbs/Nurbs | 33.7, 33.2 |
+
+So with the gate refusing, 2 of the walk's 34 sections stop (`teapot`, and
+`projectbox`'s spring). The rest of the tour's bodies are embedded,
+`bench`, `bench60` and `bench90` among them (each solid asked alone).
+
+### (b) The price
+
+**Workspace: about 421,000 asks and 80,200 gate-seconds against
+113,800 test-seconds with the gate on (71%).** On 18 Nov it was 247,480
+asks and 27,344 s. Refusals are 49,100 s of the 80,200 (61%). Timeouts
+truncate both, so both are low.
+
+| binary | tests | asks | gate s | test s (gate on) | gate share | tests at the 900 s cap |
+|---|---:|---:|---:|---:|---:|---:|
+| `sweep::all` (×10.37) | 4,169 | 146,516 | 68,997 | 81,969 | 84% | 31 |
+| `mesh::all` | 325 | 7,822 | 4,967 | 15,154 | 33% | 15 |
+| `editor-core::all` | 3,417 | 221,152 | 4,546 | 8,511 | 53% | 1 |
+| `step-import::all` | 335 | 1,591 | 721 | 1,012 | 71% | 0 |
+| `viewer::all` | 1,237 | 16,818 | 445 | 904 | 49% | 0 |
+| `topo::all` | 1,314 | 20,084 | 294 | 1,920 | 15% | 0 |
+| `step-export::all` | 60 | 4,635 | 201 | 1,123 | 18% | 1 |
+| the other 25 binaries | 11,683 | 2,834 | 75 | 3,225 | 2% | 0 |
+| **all** | 22,540 | 421,452 | 80,245 | 113,818 | 71% | 48 |
+
+The tour walk is 632 gate-seconds of a 1,636 s walk (39%), and
+`demos/wild` 2 of 2.4 s.
+
+**By finish site** (from the stack; `sweep::all` weighted):
+
+| door | kind (fork `embed-price`) | asks | gate s | of which refusing |
+|---|---|---:|---:|---:|
+| Boolean `gate` | deciding | 160,621 | 53,023 | 42,364 |
+| blend surgery | deciding | 12,987 | 12,319 | 5,331 |
+| test fixtures, direct `finish` | leaf | 70,648 | 10,496 | 96 |
+| extrude | leaf | 111,349 | 1,188 | 68 |
+| split | deciding | 9,281 | 1,073 | 427 |
+| revolve | leaf | 13,212 | 789 | 280 |
+| STEP import | leaf | 825 | 619 | 465 |
+| product gather | regrouping | 6,080 | 328 | 0 |
+| `⊔` graft, distribute | regrouping | 31,020 | 120 | 0 |
+| framed move | regrouping | 3,438 | 101 | 76 |
+| loft, sweep | leaf | 668 | 100 | 5 |
+| shell | deciding | 1,102 | 89 | 0 |
+
+**What a carry of unchanged face pairs would save**
+(`a-finish-carries-the-embedding-facts-of-unchanged-face-pairs`): at
+most about 18,900 s of the 80,200 (24%). That counts every embedded
+second at the regrouping doors (470 s) and every embedded second at the
+deciding doors (18,400 s), an upper bound: a deciding door still asks its
+new, trimmed and cross-operand pairs. A carry saves nothing at a leaf
+door, and nothing of a refusal: a pair that refuses is never a
+certified fact to carry. The price is the refusals first (61%, mostly
+`embedwalk/a-refusing-departure-ask-spends-minutes-before-it-refuses`),
+then the deciding doors' embedded asks.
+
+**Against the CI bar.** The gate adds about 80,000 s of test time to a
+suite that takes about 34,000 s without it, and `sweep::all` alone goes
+from about 13,000 s to 82,000 s. That is far above the bar. Take away every
+refusal's seconds and the most a carry saves, and about 12,200 gate-seconds
+remain (the suite ×1.36). That is before the refused pairs pay for
+whatever reading certifies them.

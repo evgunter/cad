@@ -3,26 +3,25 @@
 
 #![allow(clippy::expect_used)]
 
-use super::{Checked, Unadmitted, decide_admit, decide_reaching};
+use super::{
+    Checked, Unadmitted, Unreached, decide_admit, decide_reaching, decide_reaching_signed,
+};
+use crate::test_support::{Stated, enclosure};
 use crate::{Band, Bounds, Interval, Margin, Sign, Tol};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the witness band")
 }
 
+/// An enclosure about `0.25` of length `along`.
+fn held(along: f64) -> Stated {
+    enclosure((0.2, 0.3), along)
+}
+
 /// The residual of `t` against the root `root`, widened by `spread`
 /// on each side: the gap a family of carriers reads at one parameter
 /// (`f64` holds no hull, so its rows pass no spread).
 fn residual_about<T: crate::SpanLocate>(root: f64, spread: f64) -> impl FnOnce(T) -> Checked<T, T> {
-    reaching(root, spread, 0.0)
-}
-
-/// [`residual_about`], its check stating `reach` along.
-fn reaching<T: crate::SpanLocate>(
-    root: f64,
-    spread: f64,
-    reach: f64,
-) -> impl FnOnce(T) -> Checked<T, T> {
     move |t: T| {
         let off = t - T::from_f64(root);
         let widened = if spread == 0.0 {
@@ -32,7 +31,6 @@ fn reaching<T: crate::SpanLocate>(
         };
         Checked {
             residual: Margin::of(widened),
-            reach,
             witness: off,
         }
     }
@@ -40,9 +38,14 @@ fn reaching<T: crate::SpanLocate>(
 
 #[test]
 fn a_candidate_on_its_root_is_admitted_with_what_its_residual_read() {
-    let (admitted, witness) =
-        decide_admit::<f64, f64, f64, _>("solved_row", 0.25, band(), reaching(0.25, 0.0, 3e-7))
-            .expect("a candidate on its root");
+    let (admitted, witness) = decide_admit::<f64, f64>(
+        "solved_row",
+        0.25,
+        &held(3e-7),
+        band(),
+        residual_about(0.25, 0.0),
+    )
+    .expect("a candidate on its root");
     let (value, bound) = admitted.into_parts();
     assert_eq!(
         (value, witness),
@@ -52,22 +55,25 @@ fn a_candidate_on_its_root_is_admitted_with_what_its_residual_read() {
     assert_eq!(
         (bound.across(), bound.along()),
         (band().zero(), 3e-7),
-        "the bound is the band's zero across and the check's reach along"
+        "the bound is the band's zero across and the enclosure's length along"
     );
 }
 
-/// A check that bounds no reach admits nothing, whatever its residual
-/// read: a value with no bound has no reader that decides for every
-/// candidate.
+/// An enclosure that bounds nothing admits nothing, whatever the
+/// residual reads: a value with no bound has no reader that decides for
+/// every candidate.
 #[test]
-fn a_candidate_whose_check_bounds_no_reach_is_refused_unbounded() {
-    for reach in [f64::NAN, f64::INFINITY, -1.0] {
-        let refused = decide_admit::<f64, f64, f64, _>(
-            "solved_row",
-            0.25,
-            band(),
-            reaching(0.25, 0.0, reach),
-        );
+fn an_enclosure_that_bounds_nothing_admits_nothing() {
+    let unbounded = [
+        enclosure((0.2, 0.3), f64::NAN),
+        enclosure((0.2, 0.3), f64::INFINITY),
+        enclosure((0.2, 0.3), -1.0),
+        enclosure((f64::NAN, 0.3), 0.1),
+        enclosure((0.3, 0.2), 0.1),
+    ];
+    for held in unbounded {
+        let refused =
+            decide_admit::<f64, f64>("solved_row", 0.25, &held, band(), residual_about(0.25, 0.0));
         assert!(
             matches!(
                 refused,
@@ -76,7 +82,40 @@ fn a_candidate_whose_check_bounds_no_reach_is_refused_unbounded() {
                     ..
                 })
             ),
-            "reach {reach}: {refused:?}"
+            "{held:?}: {refused:?}"
+        );
+    }
+}
+
+/// **No candidate outside the enclosure is admitted, however its
+/// residual reads**, and one at either end of it is. The residual here
+/// reads zero everywhere, so only the enclosure refuses.
+///
+/// Mutants: the door widening the enclosure by the band's zero, or
+/// skipping its containment test, admit the parameters beside it.
+#[test]
+fn a_candidate_outside_the_enclosure_is_refused_and_its_ends_are_admitted() {
+    let (lo, hi) = (0.25, 0.25 + 1e-12);
+    let held = enclosure((lo, hi), 1e-12);
+    let anywhere = |t: f64| Checked {
+        residual: Margin::of(0.0 * t),
+        witness: (),
+    };
+    for t in [lo, hi] {
+        let got = decide_admit::<f64, ()>("solved_row", t, &held, band(), anywhere);
+        assert!(got.is_ok(), "{t}, an end of the enclosure: {got:?}");
+    }
+    let zero = band().zero();
+    for t in [lo.next_down(), hi.next_up(), lo - zero, hi + zero] {
+        let got = decide_admit::<f64, ()>("solved_row", t, &held, band(), anywhere);
+        assert_eq!(
+            got,
+            Err(Unadmitted::Outside {
+                row: "solved_row",
+                candidate: t,
+                over: (lo, hi),
+            }),
+            "{t}, outside [{lo}, {hi}], is no candidate"
         );
     }
 }
@@ -104,17 +143,119 @@ fn a_distance_is_decided_for_every_candidate_within_the_reach() {
     );
 }
 
+/// **A signed length is decided where both bounds agree**: a sign at
+/// both, `Zero` at both, and a straddle for a `Zero` against a sign or
+/// for opposite signs, at `f64` and at `Interval`; with no reach it is
+/// read once, as a plain decision.
+#[test]
+fn a_signed_length_is_decided_where_both_bounds_agree() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let at = |value: f64, reach: Option<f64>| {
+        let f = decide_reaching_signed("solved_row", value, reach, band());
+        let i = decide_reaching_signed(
+            "solved_row",
+            Interval::from_bounds(value, value),
+            reach.map(|r| Interval::from_bounds(r, r)),
+            band(),
+        );
+        (f, i)
+    };
+    let both = |label: &str, value: f64, reach: Option<f64>, want: Result<Sign, bool>| {
+        let (f, i) = at(value, reach);
+        for (lane, got) in [("f64", f), ("Interval", i)] {
+            let read = match got {
+                Ok(sign) => Ok(sign),
+                Err(Unreached::Straddle(d)) => {
+                    assert_eq!(d.predicate, Some("solved_row"), "{label}, {lane}");
+                    Err(true)
+                }
+                Err(Unreached::InBand(_)) => Err(false),
+            };
+            assert_eq!(read, want, "{label}, {lane}: {got:?}");
+        }
+    };
+    both(
+        "clear ahead",
+        3.0 * escalate,
+        Some(escalate),
+        Ok(Sign::Positive),
+    );
+    both(
+        "clear behind",
+        -3.0 * escalate,
+        Some(escalate),
+        Ok(Sign::Negative),
+    );
+    both(
+        "zero at both",
+        0.25 * zero,
+        Some(0.5 * zero),
+        Ok(Sign::Zero),
+    );
+    both(
+        "zero against a sign",
+        2.0 * escalate + 0.5 * zero,
+        Some(2.0 * escalate),
+        Err(true),
+    );
+    both(
+        "opposite signs",
+        0.5 * escalate,
+        Some(5.0 * escalate),
+        Err(true),
+    );
+    both(
+        "a bound in band",
+        1.5 * escalate,
+        Some(escalate),
+        Err(false),
+    );
+    both(
+        "no reach, read once",
+        -3.0 * escalate,
+        None,
+        Ok(Sign::Negative),
+    );
+}
+
+/// **A bound in band beside a sign across zero is the straddle**, at
+/// two bands: a value `2e-5 − 5e-9` with a reach of `2e-5` reads its
+/// lower bound `−5e-9`, in the gap of `(1e-9, 1e-8)` and decided at
+/// `(1e-12, 1e-11)`, and its upper `4e-5`; no tighter tolerance decides
+/// the two alike, so both bands answer the straddle, its margin the
+/// hull. A bound in band beside one on its own side of zero stays in
+/// band. Mutant: the class chosen from the first bound in band alone.
+#[test]
+fn a_bound_in_band_across_zero_from_the_other_is_the_straddle() {
+    let wide = Band::new(1e-9, 1e-8).expect("a band");
+    for band in [wide, Band::new(1e-12, 1e-11).expect("a band")] {
+        let got = decide_reaching_signed("solved_row", 2e-5 - 5e-9, Some(2e-5), band);
+        assert!(
+            matches!(got, Err(Unreached::Straddle(d)) if d.predicate == Some("solved_row")),
+            "band {band:?}: {got:?}"
+        );
+    }
+    let near = decide_reaching_signed("solved_row", 1e-8, Some(4e-9), wide);
+    assert!(matches!(near, Err(Unreached::InBand(_))), "{near:?}");
+}
+
 /// The bands a band-taking reader is handed: the escalation moved out by
 /// the reach, and the zero moved in by it where the reach is inside it.
 #[test]
 fn the_reach_moves_the_bands_thresholds_apart() {
     let (zero, escalate) = (band().zero(), band().escalate());
     let reach = |along: f64| {
-        decide_admit::<f64, f64, f64, _>("solved_row", 0.25, band(), reaching(0.25, 0.0, along))
-            .expect("a candidate on its root")
-            .0
-            .into_parts()
-            .1
+        decide_admit::<f64, f64>(
+            "solved_row",
+            0.25,
+            &held(along),
+            band(),
+            residual_about(0.25, 0.0),
+        )
+        .expect("a candidate on its root")
+        .0
+        .into_parts()
+        .1
     };
     let (clear, on) = reach(0.25 * zero).bands(band()).expect("finite");
     assert_eq!(
@@ -133,8 +274,13 @@ fn the_reach_moves_the_bands_thresholds_apart() {
 
 #[test]
 fn a_candidate_off_its_root_is_refused_off_by_its_row() {
-    let refused =
-        decide_admit::<f64, f64, f64, _>("solved_row", 0.25, band(), residual_about(0.5, 0.0));
+    let refused = decide_admit::<f64, f64>(
+        "solved_row",
+        0.25,
+        &held(0.0),
+        band(),
+        residual_about(0.5, 0.0),
+    );
     assert_eq!(
         refused,
         Err(Unadmitted::Off {
@@ -148,9 +294,10 @@ fn a_candidate_off_its_root_is_refused_off_by_its_row() {
 #[test]
 fn at_interval_one_point_is_admitted_only_where_every_member_reads_on() {
     let zero = band().zero();
-    let narrow = decide_admit::<Interval, Interval, f64, _>(
+    let narrow = decide_admit::<Interval, Interval>(
         "solved_row",
         0.25,
+        &held(0.0),
         band(),
         residual_about(0.25, 0.25 * zero),
     );
@@ -158,9 +305,10 @@ fn at_interval_one_point_is_admitted_only_where_every_member_reads_on() {
         matches!(narrow.map(|(a, _)| a.into_parts().0), Ok(t) if t.lo() == 0.25 && t.hi() == 0.25),
         "a family whose members all read on at the candidate admits the candidate as one point: {narrow:?}"
     );
-    let wide = decide_admit::<Interval, Interval, f64, _>(
+    let wide = decide_admit::<Interval, Interval>(
         "solved_row",
         0.25,
+        &held(0.0),
         band(),
         residual_about(0.25, 1.0),
     );
@@ -181,9 +329,10 @@ fn at_interval_a_family_spread_past_the_bands_zero_refuses_by_its_row() {
         3.0 * zero < band().escalate(),
         "the spread sits inside the escalation"
     );
-    let spread = decide_admit::<Interval, Interval, f64, _>(
+    let spread = decide_admit::<Interval, Interval>(
         "solved_row",
         0.25,
+        &held(0.0),
         band(),
         residual_about(0.25, 3.0 * zero),
     );
@@ -191,19 +340,4 @@ fn at_interval_a_family_spread_past_the_bands_zero_refuses_by_its_row() {
         matches!(spread, Err(Unadmitted::Undecided(d)) if d.predicate == Some("solved_row")),
         "a family spread 3·zero about the candidate refuses at the door, named: {spread:?}"
     );
-}
-
-/// A check that states no reach admits its value beside
-/// [`super::Unstated`]: no [`super::Reach`] of zero stands in for it, so
-/// a reader holds no reach to move a band by.
-#[test]
-fn a_check_that_states_no_reach_admits_beside_unstated_and_no_reach_of_zero() {
-    let (admitted, ()) = decide_admit("solved_row", 0.25, band(), |t: f64| Checked {
-        residual: Margin::of(t - 0.25),
-        reach: super::Unstated,
-        witness: (),
-    })
-    .expect("the candidate reads on");
-    let (t, bound): (f64, super::Unstated) = admitted.into_parts();
-    assert_eq!((t.to_bits(), bound), (0.25_f64.to_bits(), super::Unstated));
 }

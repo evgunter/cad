@@ -528,6 +528,46 @@ macro_rules! nurbs_curve {
                 Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
             }
 
+            /// **The same curve on its parameter times `k`**: every
+            /// breakpoint multiplied by `k`, the control net and the
+            /// weights carried over verbatim, so the result at `k·t` is
+            /// this curve at `t`, to the rounding of each product. A
+            /// knot `0` stays `0`, and two curves whose ends agree bit
+            /// for bit agree after the scale.
+            ///
+            /// [`Self::on_domain`] re-expresses the knots too, onto a
+            /// domain named by its ends, through an affine map formed
+            /// from them. It is kept separate because the product is
+            /// what keeps this door's ends bit-equal to a span scaled by
+            /// the same `k` elsewhere (a stretched line's edge), which
+            /// the affine map's rounding does not promise.
+            ///
+            /// # Errors
+            ///
+            /// [`Knots::new`]'s on the scaled runs (a `k` that is not
+            /// positive leaves them unordered, or rounding put two on
+            /// one value), and a scaled breakpoint wider than a point
+            /// ([`SplineError::CarrierKnotNotAPoint`]).
+            pub fn knots_scaled(&self, k: T) -> Result<Self, SplineError> {
+                let runs = self
+                    .knots
+                    .runs()
+                    .map(|(v, m)| {
+                        let Some(m) = core::num::NonZeroUsize::new(m) else {
+                            unreachable!("a knot structure holds no run of multiplicity zero")
+                        };
+                        (v * k, m)
+                    })
+                    .collect();
+                let knots = Knots::new(runs, self.knots.degree())?;
+                net::carrier_knots(&knots)?;
+                Ok(Self::from_validated_parts(
+                    knots,
+                    self.control.clone(),
+                    self.weights.clone(),
+                ))
+            }
+
             /// The same curve on another parameter domain: the knots
             /// re-expressed on `[lo, hi]` in `T` by [`Knots::on_domain`]
             /// (ends exact, interior affine over the held values), the
@@ -539,7 +579,8 @@ macro_rules! nurbs_curve {
             /// at `lo + (hi − lo)·s` is this curve at `a + (b − a)·s`,
             /// to the rounding of the knot map. The domain's own
             /// validity is the knot door's question, and its `Result`
-            /// is that door's and nothing else.
+            /// is that door's and nothing else. A parameter scaled by a
+            /// factor, ends included, is [`Self::knots_scaled`]'s.
             ///
             /// # Errors
             ///
@@ -616,11 +657,11 @@ macro_rules! nurbs_curve {
                 self.knots.degree()
             }
 
-            /// **Whether `other` is this curve by content**: one knot
+            /// **Whether `other` is this curve by value**: one knot
             /// structure (degree and runs), and every knot value, control
             /// coordinate and weight one value by `same`. Every field that
             /// states the curve is read; the memos are not part of it.
-            pub fn same_content(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+            pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
                 let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
                 let Self {
                     knots: other_knots,
@@ -875,6 +916,9 @@ macro_rules! nurbs_curve {
             /// A value a knot operation brings in at the caller's `f64`
             /// parameter, entered as the constant it is.
             fn inserted(v: f64) -> T {
+                // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a
+                //   knot at a caller's f64 parameter: a value a knot operation brings in at the
+                //   caller's f64 parameter (inserted)
                 T::from_f64(v)
             }
 
@@ -1291,34 +1335,61 @@ macro_rules! nurbs_curve {
             /// statement refuses, as [`Self::speed_upper_bound`].
             pub fn length_upper_bound(&self, a: T, b: T) -> T {
                 let poison = T::from_f64(f64::NAN);
-                let Some(pieces) = self.speed_pieces(self.is_rational()) else {
+                let Some(by_span) = self.speed_pieces_by_span(self.is_rational()) else {
                     return poison;
                 };
-                let kv = self.knots.structure();
-                let spans: Vec<usize> = (kv.first_span()..=kv.last_span())
-                    .filter(|&i| self.knots.span(i).is_some())
-                    .collect();
-                if spans.is_empty() || pieces.len() % spans.len() != 0 {
+                if by_span.is_empty() {
                     return poison;
                 }
-                let per = pieces.len() / spans.len();
                 let held = self.knots.values();
                 let (lo, hi) = (a.min(b), a.max(b));
-                let at = |start: T, width: T, j: usize| {
-                    start + width * T::count_ratio(j, per)
-                };
-                spans
+                by_span
                     .iter()
-                    .zip(pieces.chunks(per))
-                    .flat_map(|(&i, chunk)| {
-                        let (start, width) = (held[i], held[i + 1] - held[i]);
-                        chunk.iter().enumerate().map(move |(j, piece)| {
-                            let covered = hi.min(at(start, width, j + 1))
-                                - lo.max(at(start, width, j));
+                    .flat_map(|(i, pieces)| {
+                        let (start, end, per) = (held[*i], held[*i + 1], pieces.len());
+                        let at = move |j: usize| T::station(start, end, j, per);
+                        pieces.iter().enumerate().map(move |(j, piece)| {
+                            let covered = hi.min(at(j + 1)) - lo.max(at(j));
                             piece.sup_norm() * covered.max(T::zero())
                         })
                     })
                     .fold(T::zero(), |acc, x| acc + x)
+            }
+
+            /// A certified **upper** bound on `‖C′(t)‖` over each
+            /// nonempty knot span, in m/param: `(ends, bound)` in
+            /// ascending span order, one entry per nonempty span, `ends`
+            /// the span's two held knots (so consecutive entries share an
+            /// end and the entries tile the domain) and `bound` the max
+            /// over that span's own pieces
+            /// ([`geom_core::spline::speed_pieces_by_span`]) of
+            /// [`geom_core::spline::QuotientPiece::sup_norm`]. A span's
+            /// bound is at most the whole domain's
+            /// ([`Self::speed_upper_bound`], the max of these), so a
+            /// reader of one stretch is not charged a fast stretch
+            /// elsewhere. Certified at `Interval`, the same expression in
+            /// round-to-nearest at `f64`.
+            ///
+            /// `None` where the statement refuses for the net (a rational
+            /// degree above 28, as [`Self::speed_upper_bound`] reads
+            /// poison). A span whose pieces hold poison reads a poison
+            /// bound in its own entry, and the other spans read theirs.
+            #[allow(clippy::type_complexity)]
+            pub fn span_speed_upper_bounds(&self) -> Option<Vec<((T, T), T)>> {
+                let held = self.knots.values();
+                Some(
+                    self.speed_pieces_by_span(self.is_rational())?
+                        .iter()
+                        .map(|(i, pieces)| {
+                            let bound = pieces
+                                .iter()
+                                .map(spline::QuotientPiece::sup_norm)
+                                .reduce(Real::max)
+                                .unwrap_or_else(|| T::from_f64(f64::NAN));
+                            ((held[*i], held[*i + 1]), bound)
+                        })
+                        .collect(),
+                )
             }
 
             /// A certified **upper** bound on `‖C″(t)‖` over the whole
@@ -1377,6 +1448,11 @@ macro_rules! nurbs_curve {
             /// ([`geom_core::SpanLocate::structure_bracket`]), so at `Interval` a run
             /// whose end may lie on either side of a knot counts that
             /// knot's spans, and a poisoned bracket clears nothing.
+            /// `geom-brep`'s `pcurve_cache::speed::net_stretches` reads
+            /// which spans a span meets by another comparison (the held
+            /// knots' ends at `f64`), because it cuts each overlap into
+            /// parts and so needs its ends, where this keeps a largest
+            /// bound alone.
             pub fn accel_upper_bound_over(&self, (t0, t1): (T, T)) -> T {
                 let table = self.accel_spans();
                 let clear = |x: T, y: T| match (x.structure_bracket(), y.structure_bracket()) {
@@ -1576,8 +1652,25 @@ macro_rules! nurbs_curve {
             /// ([`geom_core::spline::QUOTIENT_MAX_DEGREE`], `2p ≤ 56`
             /// on the rational reading), an index past the net.
             fn speed_pieces(&self, rational: bool) -> Option<Vec<spline::QuotientPiece<T, $dim>>> {
+                Some(
+                    self.speed_pieces_by_span(rational)?
+                        .into_iter()
+                        .flat_map(|(_, pieces)| pieces)
+                        .collect(),
+                )
+            }
+
+            /// [`Self::speed_pieces`] held by the span each piece is cut
+            /// from ([`geom_core::spline::speed_pieces_by_span`]): the
+            /// one pairing of pieces to spans every per-span reader
+            /// takes.
+            #[allow(clippy::type_complexity)]
+            fn speed_pieces_by_span(
+                &self,
+                rational: bool,
+            ) -> Option<Vec<(usize, Vec<spline::QuotientPiece<T, $dim>>)>> {
                 let points: Vec<[T; $dim]> = self.control.iter().map(|p| [$(p.$c),+]).collect();
-                spline::speed_pieces(
+                spline::speed_pieces_by_span(
                     &self.knots,
                     &points,
                     rational.then_some(self.weights.values()),
@@ -1915,6 +2008,9 @@ macro_rules! nurbs_curve {
             /// polynomial extension it returns as [`Self::ders1`]
             /// does); only a NaN `at` poisons.
             pub fn derivative_at(&self, at: f64) -> $Vector<T> {
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: derivative_at's parameter, a point its caller states at f64 (a station's
+                //   sample site, as `span_at`'s)
                 let t = T::from_f64(at);
                 let p = self.knots.degree();
                 let Some(window) = self.span_at(at) else {
@@ -2037,6 +2133,8 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
                 - if binom == 1.0 {
                     term
                 } else {
+                    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held
+                    //   as f64: a binomial coefficient
                     term * T::from_f64(binom)
                 };
         }

@@ -709,7 +709,7 @@ mod review_probes {
             // per-cell grid drops 96 cells — 5_576 -> 5_374 and
             // 5_164 -> 4_962. The sampled |S − Π| stays under 8.5e-5
             // against the face's 1e-3. RE-BASELINED (#5531, the
-            // trimmed lane's CDT in the lattice metric): leaf b's blade
+            // chart lane's CDT in the lattice metric): leaf b's blade
             // face no longer snaps its bands to the patch column count
             // (71 snapped bands -> 0: their aspects are malign in raw
             // UV and benign over the face's metric), so each band keeps
@@ -726,8 +726,15 @@ mod review_probes {
         let got: Vec<(&str, f64, usize)> = table
             .iter()
             .map(|&(name, delta, _)| {
-                let m = pncad::mesh::tessellate(body(&ps, name), delta, Tol::witness())
-                    .expect("tessellate");
+                let m = pncad::mesh::tessellate(
+                    &demo_tour::booleans::at_rest(
+                        body(&ps, name),
+                        pncad::geom_core::Tol::witness(),
+                    ),
+                    delta,
+                    Tol::witness(),
+                )
+                .expect("tessellate");
                 (name, delta, triangle_count(&m))
             })
             .collect();
@@ -758,8 +765,15 @@ mod review_probes {
         let rels: Vec<(f64, f64)> = [5e-3, 2e-3]
             .into_iter()
             .map(|delta| {
-                let m = pncad::mesh::tessellate(body(&ps, "lily_lantern"), delta, Tol::witness())
-                    .expect("tessellate");
+                let m = pncad::mesh::tessellate(
+                    &demo_tour::booleans::at_rest(
+                        body(&ps, "lily_lantern"),
+                        pncad::geom_core::Tol::witness(),
+                    ),
+                    delta,
+                    Tol::witness(),
+                )
+                .expect("tessellate");
                 (delta, ((signed_volume(&m) - exact) / exact).abs())
             })
             .collect();
@@ -851,7 +865,12 @@ mod review_probes {
                 "{name}: the skin's own V = {skin_v} (± {skin_err:e}) outside the certified \
                  [{lo}, {hi}]"
             );
-            let m = pncad::mesh::tessellate(b, 2e-3, Tol::witness()).expect("tessellate");
+            let m = pncad::mesh::tessellate(
+                &demo_tour::booleans::at_rest(b, pncad::geom_core::Tol::witness()),
+                2e-3,
+                Tol::witness(),
+            )
+            .expect("tessellate");
             let short = (skin_v - signed_volume(&m)) / skin_v;
             assert!(
                 short > 3e-3 && short < 6e-3,
@@ -1674,7 +1693,7 @@ mod verbs_gate_r1_probes {
             );
         }
         // One seam draws: its section crosses the zone's seam meridians,
-        // and the trimmed lane's sphere arm meshes the faces it bounds.
+        // and the chart lane's sphere arm meshes the faces it bounds.
         let draw = pncad::mesh::tessellate(&carved, 2e-3, tol)
             .unwrap_or_else(|e| panic!("the carve draws, got {e:?}"));
         pncad::mesh::validate::check_mesh(&draw)
@@ -1692,7 +1711,7 @@ mod verbs_gate_r1_probes {
             .unwrap_or_else(|e| panic!("the carve's mesh encloses the carve, got {e:?}"));
         // All three draw: the seam a third of a turn round lies inside
         // the zone's one face, off its seam meridian, a ring of that
-        // face, which the trimmed lane meshes as the face's outer loop
+        // face, which the chart lane meshes as the face's outer loop
         // less the ring.
         let seamed = demo_tour::lily::seamed_lantern(lant.clone().into_body(), tol)
             .unwrap_or_else(|e| panic!("the three seams carve, got {e:?}"));

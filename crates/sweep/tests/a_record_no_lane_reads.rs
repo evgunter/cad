@@ -1,5 +1,6 @@
-//! What a gate does with a record of a kind no census lane reads
-//! (`topo::ContactReach::NoLane`): PR 7124's second fix pass.
+//! What a gate does with a record the census reads past the tangent
+//! locus's line: a lane's verdict where one reads the pair, a pair
+//! decided apart where none does, and never a false record held.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
@@ -113,6 +114,30 @@ fn stale(r: &Result<AtRestBody<f64>, NotFinished>) -> bool {
     ))
 }
 
+/// Whether `f` is a plane across the z axis, the axis of every rod here.
+fn crosses_the_axis(body: &Body<f64>, f: FaceKey) -> bool {
+    kind(body, f) == geom::SurfaceKind::Plane
+        && body
+            .face_surface(f)
+            .is_ok_and(|s| s.normal(0.0, 0.0).z.abs() > 0.5)
+}
+
+/// What the gate answers on one record.
+type Answer = Result<AtRestBody<f64>, NotFinished>;
+
+/// The gate's answer to each of `pairs`, asserting none is held: each
+/// refuses.
+fn none_held(body: &Body<f64>, pairs: &[(Cell, Cell)]) -> Vec<((Cell, Cell), Answer)> {
+    pairs
+        .iter()
+        .map(|&(x, y)| {
+            let got = handed(body, x, y);
+            assert!(got.is_err(), "{x:?} and {y:?}: {}", names(&got));
+            ((x, y), got)
+        })
+        .collect()
+}
+
 fn contradicted(r: &Result<AtRestBody<f64>, NotFinished>) -> bool {
     matches!(r, Err(e) if matches!(
         e.as_slice(),
@@ -122,34 +147,24 @@ fn contradicted(r: &Result<AtRestBody<f64>, NotFinished>) -> bool {
 
 /// A rod's wall and each face of a wedge standing 0.56 off it, their
 /// world boxes overlapping, recorded as touching. The two caps cross
-/// the rod's axis, a pair the tangent certifier has no locus for: it
-/// answers "not mine" having read no distance, and the gate reads the
-/// two faces apart along the wedge's slanted normal and refuses the
-/// record stale. The three sides are parallel to the axis, where the
-/// certifier reads the carriers' gap itself and contradicts the
-/// record. Red on a gate that holds what a lane declines: the caps'
-/// records were held at tier 3.
+/// the rod's axis: a cylinder's normals are all square to its axis and
+/// a cap's is not, so the two are tangent nowhere and the record is
+/// contradicted. The three sides are parallel to the axis, where the
+/// certifier reads the carriers' gap and contradicts the record too.
 #[test]
 fn a_wall_and_a_plane_that_do_not_touch_refuse_whatever_the_planes_tilt() {
     let (body, [(rod_faces, _), (wedge_faces, _)]) =
         joined(&rod(0.0, 0.0, 0.5, 0.0, 1.0), &wedge(0.0));
     let wall = wall(&body, &rod_faces);
-    let (mut caps, mut sides) = (0, 0);
     for &f in &wedge_faces {
         let got = handed(&body, Cell::Face(wall), Cell::Face(f));
-        if stale(&got) {
-            caps += 1;
-        } else if contradicted(&got) {
-            sides += 1;
-        } else {
-            panic!("the wall and wedge face {f:?}: {}", names(&got));
-        }
+        assert!(
+            contradicted(&got),
+            "the wall and wedge face {f:?} ({:?}): {}",
+            kind(&body, f),
+            names(&got)
+        );
     }
-    assert_eq!(
-        (caps, sides),
-        (2, 3),
-        "two caps read apart, three sides contradicted"
-    );
 }
 
 /// Two parallel rods 0.27 apart, their world boxes overlapping, the
@@ -255,82 +270,81 @@ fn ell() -> AtRestBody<f64> {
     finished("ell", body, tol())
 }
 
-/// **The residual, demonstrated: a false record that is still held.**
-/// A rod stands in the notch of an L-shaped prism, its foot circle on
-/// the carrier plane of the prism's top and 0.25 clear of the top
-/// itself. The foot's edge and the top, recorded as touching: no lane
-/// reads an edge along a face's carrier, and no separating direction
-/// the gate reads parts a circle from the L around it, so the record
-/// is held on its citation at tier 3. The record is false.
-///
-/// This row asserts the hold. It goes red when the census gains the
-/// lane, which is what
-/// `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`
-/// owes; the assertion then turns to a refusal.
+/// **An edge on a face's carrier, in the face's notch.** A rod stands in
+/// the notch of an L-shaped prism, its foot circle on the carrier plane
+/// of the prism's top and 0.25 clear of the top itself. No direction
+/// parts a circle from the L around it, so the separation reading
+/// decides nothing; the curve × face reading finds the circle lying on
+/// the top's plane, and reads it in the plane: apart from every edge of
+/// the top's boundary, and a point of it outside the top, so the whole
+/// circle is outside. The record of the foot circle touching the top is
+/// stale, and no record of a rod's edge on a face of the L is held.
 #[test]
-fn a_false_record_no_lane_reads_and_no_axis_parts_is_still_held() {
+fn a_false_record_of_an_edge_in_the_notch_of_its_carrier_is_stale() {
     let (body, [(_, rod_edges), (ell_faces, _)]) = joined(&rod(1.5, 1.5, 0.25, 0.0, 1.0), &ell());
-    let held: Vec<topo::Bar> = rod_edges
+    let pairs: Vec<(Cell, Cell)> = rod_edges
         .iter()
-        .flat_map(|&e| ell_faces.iter().map(move |&f| (e, f)))
-        .filter_map(|(e, f)| handed(&body, Cell::Edge(e), Cell::Face(f)).ok())
-        .map(|done| done.bar())
+        .flat_map(|&e| {
+            ell_faces
+                .iter()
+                .map(move |&f| (Cell::Edge(e), Cell::Face(f)))
+        })
         .collect();
-    assert!(!held.is_empty(), "a false record is held");
-    assert!(
-        held.iter().all(|&bar| bar == topo::Bar::Tier3),
-        "and never at tier 3': {held:?}"
-    );
+    let read_stale = none_held(&body, &pairs)
+        .iter()
+        .filter(|(_, got)| stale(got))
+        .count();
+    assert!(read_stale > 0, "the foot circle on the top reads stale");
 }
 
-/// **The residual's second shape, also still held.** A rod against a
-/// block's side touches it along a ruling. The rod's wall and either
-/// cap of the block meet only at that ruling's end, a point on both
-/// boundaries, so a record of the wall touching a cap is false. The
-/// cap crosses the rod's axis, a pair the tangent locus has no line
-/// for, and no direction parts two cells that share a boundary point:
-/// held on its citation at tier 3.
-///
-/// As the row above, this asserts the hold and goes red when
-/// `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`
-/// is done.
+/// **A wall against the cap of a block it touches along a ruling.** A
+/// rod against a block's side touches it along a ruling. The rod's wall
+/// and either cap of the block meet only at that ruling's end, a point
+/// on both boundaries, so a record of the wall touching a cap is false.
+/// The cap crosses the rod's axis, so the two carriers are tangent
+/// nowhere: the record is contradicted, and no record of the wall on a
+/// face of the block but the side it rests on finishes.
 #[test]
-fn a_wall_against_the_cap_of_a_block_it_touches_along_a_ruling_is_still_held() {
+fn a_wall_against_the_cap_of_a_block_it_touches_along_a_ruling_is_contradicted() {
     let block = finished(
         "block",
         sweep::test_support::brick::<f64>((-1.0, 1.0), (0.5, 1.5), (0.0, 1.0), tol()),
         tol(),
     );
     let (body, [(rod_faces, _), (block_faces, _)]) = joined(&rod(0.0, 0.0, 0.5, 0.0, 1.0), &block);
-    let held: Vec<topo::Bar> = rod_faces
+    let mut caps = 0;
+    for &x in rod_faces
         .iter()
         .filter(|&&f| kind(&body, f) == geom::SurfaceKind::Cylinder)
-        .flat_map(|&x| block_faces.iter().map(move |&y| (x, y)))
-        .filter_map(|(x, y)| handed(&body, Cell::Face(x), Cell::Face(y)).ok())
-        .map(|done| done.bar())
-        .filter(|&bar| bar == topo::Bar::Tier3)
-        .collect();
-    assert!(
-        !held.is_empty(),
-        "a false record of a wall on a cap is held"
-    );
+    {
+        for &y in &block_faces {
+            let got = handed(&body, Cell::Face(x), Cell::Face(y));
+            assert!(
+                !matches!(&got, Ok(done) if done.bar() == topo::Bar::Tier3),
+                "no record is held: {}",
+                names(&got)
+            );
+            let across = crosses_the_axis(&body, y);
+            if across {
+                assert!(contradicted(&got), "a cap: {}", names(&got));
+                caps += 1;
+            }
+        }
+    }
+    assert_eq!(caps, 4, "each half wall against each of the two caps");
 }
 
-/// **The residual is wider than a notch: nesting defeats every axis.**
-/// A tube, and a block wholly inside its bore, 0.3 clear all round. A
-/// cap of the block is a plane across the tube's axis, a pair the
-/// tangent locus has no line for, and it lies inside the footprint of
-/// each of the tube's walls, so no axis the gate reads parts them (the
-/// one that would is the cylinder's radial direction, which is not
-/// among them). A record of a wall touching a cap is false and held at
-/// tier 3: each of the tube's walls against each of the block's two
-/// caps. A pin in a bore is the commonest assembly there is.
-///
-/// Asserts the hold; red when
-/// `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`
-/// lands a lane or an axis.
+/// **A cap nested in a bore.** A tube, and a block wholly inside its
+/// bore, 0.3 clear all round: no separating direction parts a cap of the
+/// block from the tube's walls round it, but each cap is a plane across
+/// the walls' axis, tangent to them nowhere, so a record of a wall
+/// touching a cap is contradicted. The same holds of a thin rod in the
+/// bore, along the tube's axis: its caps against the tube's walls are
+/// contradicted, and its own walls are parallel to the tube's, whose gap
+/// the certifier reads. No record of a tube's wall on a face of either
+/// is held.
 #[test]
-fn a_cap_nested_in_a_bore_is_still_held_against_every_wall() {
+fn a_cap_nested_in_a_bore_is_contradicted_against_every_wall() {
     let topo::BooleanResult::Body(tube) = topo::subtract(
         &rod(0.0, 0.0, 1.0, 0.0, 1.0),
         &rod(0.0, 0.0, 0.5, -0.5, 2.0),
@@ -339,53 +353,109 @@ fn a_cap_nested_in_a_bore_is_still_held_against_every_wall() {
     .unwrap() else {
         panic!("a rod less its core is a tube")
     };
-    let inner = finished(
+    let block = finished(
         "inner",
         sweep::test_support::brick::<f64>((-0.2, 0.2), (-0.2, 0.2), (0.4, 0.6), tol()),
         tol(),
     );
-    let (body, [(tube_faces, _), (inner_faces, _)]) = joined(&tube.body, &inner);
-    let walls: Vec<FaceKey> = tube_faces
+    for (what, inner, expected) in [
+        ("a block", block, 8),
+        ("a thin rod", rod(0.0, 0.0, 0.2, 0.4, 0.2), 8),
+    ] {
+        let (body, [(tube_faces, _), (inner_faces, _)]) = joined(&tube.body, &inner);
+        let walls: Vec<FaceKey> = tube_faces
+            .iter()
+            .copied()
+            .filter(|&f| kind(&body, f) == geom::SurfaceKind::Cylinder)
+            .collect();
+        assert_eq!(
+            walls.len(),
+            4,
+            "{what}: the tube's two walls, two halves each"
+        );
+        let pairs: Vec<(Cell, Cell)> = walls
+            .iter()
+            .flat_map(|&w| {
+                inner_faces
+                    .iter()
+                    .map(move |&f| (Cell::Face(w), Cell::Face(f)))
+            })
+            .collect();
+        let caps = none_held(&body, &pairs)
+            .iter()
+            .filter(|((_, y), _)| matches!(*y, Cell::Face(f) if crosses_the_axis(&body, f)))
+            .filter(|(_, got)| contradicted(got))
+            .count();
+        assert_eq!(caps, expected, "{what}: each wall against each of two caps");
+    }
+}
+
+/// **A wall in a notch.** The rod standing in the notch of the L-shaped
+/// prism again, its foot on the carrier plane of the prism's top: the
+/// rod's wall and that top, a plane across the wall's axis that the L
+/// wraps round the rod, tangent to it nowhere. A record of the wall
+/// touching any face of the L is refused, the top's contradicted.
+#[test]
+fn a_wall_in_the_notch_of_a_plane_across_its_axis_is_contradicted() {
+    let (body, [(rod_faces, _), (ell_faces, _)]) = joined(&rod(1.5, 1.5, 0.25, 0.0, 1.0), &ell());
+    let pairs: Vec<(Cell, Cell)> = rod_faces
         .iter()
-        .copied()
-        .filter(|&f| kind(&body, f) == geom::SurfaceKind::Cylinder)
-        .collect();
-    let held = walls
-        .iter()
-        .flat_map(|&w| inner_faces.iter().map(move |&f| (w, f)))
-        .filter(|&(w, f)| {
-            handed(&body, Cell::Face(w), Cell::Face(f))
-                .is_ok_and(|done| done.bar() == topo::Bar::Tier3)
+        .filter(|&&f| kind(&body, f) == geom::SurfaceKind::Cylinder)
+        .flat_map(|&w| {
+            ell_faces
+                .iter()
+                .map(move |&f| (Cell::Face(w), Cell::Face(f)))
         })
-        .count();
-    assert!(!walls.is_empty(), "the tube has walls");
-    assert_eq!(
-        held,
-        walls.len() * 2,
-        "each wall against each of the block's two caps"
+        .collect();
+    let across: Vec<bool> = none_held(&body, &pairs)
+        .iter()
+        .filter(|((_, y), _)| matches!(*y, Cell::Face(f) if crosses_the_axis(&body, f)))
+        .map(|(_, got)| contradicted(got))
+        .collect();
+    assert!(
+        !across.is_empty() && across.iter().all(|&c| c),
+        "a wall on a face across its axis is contradicted: {across:?}"
     );
 }
 
-/// **The residual's wall in a notch.** The rod standing in the notch of
-/// the L-shaped prism again, its foot on the carrier plane of the
-/// prism's top: the rod's wall and that top, a plane across the wall's
-/// axis that the L wraps round the rod. A record of the wall touching
-/// the top is false and held at tier 3.
+/// **The residual, demonstrated: a false record that is still held.** A
+/// ball of radius 0.2 inside a tube's bore of radius 0.5, its centre 0.1
+/// off the tube's axis, so 0.2 clear of the bore's wall. A sphere and a
+/// cylinder off its axis have no tangent locus, no coaxial circle and no
+/// point lane, and no separating direction parts a ball from the wall
+/// round it: a record of the bore's wall touching the ball is held on
+/// its citation at tier 3, and it is false.
 ///
-/// Asserts the hold; red with the row above.
+/// This row asserts the hold. It goes red when the census reads the
+/// pair, which
+/// `work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`
+/// owes; the assertion then turns to a refusal.
 #[test]
-fn a_wall_in_the_notch_of_a_plane_across_its_axis_is_still_held() {
-    let (body, [(rod_faces, _), (ell_faces, _)]) = joined(&rod(1.5, 1.5, 0.25, 0.0, 1.0), &ell());
-    let held = rod_faces
+fn a_ball_off_the_axis_of_a_bore_is_still_held_against_its_wall() {
+    let topo::BooleanResult::Body(tube) = topo::subtract(
+        &rod(0.0, 0.0, 1.0, 0.0, 1.0),
+        &rod(0.0, 0.0, 0.5, -0.5, 2.0),
+        tol(),
+    )
+    .unwrap() else {
+        panic!("a rod less its core is a tube")
+    };
+    let ball = finished(
+        "ball",
+        sweep::test_support::ball_poled_z(0.2, geom_core::Vec3::new(0.1, 0.0, 0.5), tol()),
+        tol(),
+    );
+    let (body, [(tube_faces, _), (ball_faces, _)]) = joined(&tube.body, &ball);
+    let held = tube_faces
         .iter()
         .filter(|&&f| kind(&body, f) == geom::SurfaceKind::Cylinder)
-        .flat_map(|&w| ell_faces.iter().map(move |&f| (w, f)))
+        .flat_map(|&w| ball_faces.iter().map(move |&f| (w, f)))
         .filter(|&(w, f)| {
             handed(&body, Cell::Face(w), Cell::Face(f))
                 .is_ok_and(|done| done.bar() == topo::Bar::Tier3)
         })
         .count();
-    assert!(held > 0, "a false record of the wall on the top is held");
+    assert!(held > 0, "a false record of the wall on the ball is held");
 }
 
 /// A cone of half-angle 30°, its apex at `(0, 1, 0)`.

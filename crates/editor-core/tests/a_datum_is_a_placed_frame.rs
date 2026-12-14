@@ -123,7 +123,7 @@ fn a_datum_flush_on_a_face_follows_the_face() {
     let mate = editor_core::Mate {
         on: RoleRead::through(Operand::Var(own), PoseRole::Xy),
         to: fixture::plane(cap).into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let (doc, _) = fixture::mated(doc, datum, mate, &[]);
     let (origin, z) = frame(&doc, datum);
@@ -160,11 +160,10 @@ fn a_copy_rests_on_a_datums_xy_plane() {
         Operand::output(block, 0),
         vec![fixture::fname(block, RoleSeg::Cap(CapEnd::Start))],
     );
-    let mate = editor_core::Mate {
-        on: fixture::flip(fixture::plane(start)).into(),
-        to: RoleRead::through(Operand::Var(own), PoseRole::Xy),
-        orient: editor_core::Orientation::IDENTITY,
-    };
+    let mate = fixture::opposed(
+        fixture::plane(start),
+        RoleRead::through(Operand::Var(own), PoseRole::Xy),
+    );
     let (doc, _) = fixture::mated(doc, copy, mate, &[]);
     let lowest = corners(&doc, copy)
         .into_iter()
@@ -231,7 +230,7 @@ fn a_datums_mate_reads_its_own_xy_z_or_origin() {
         let mate = editor_core::Mate {
             on,
             to: fixture::plane(cap.clone()).into(),
-            orient: editor_core::Orientation::IDENTITY,
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
         };
         let placed =
             editor_core::Placed::of(&doc, vec![mate], Vec::<(Coord<Operand>, Formula)>::new());

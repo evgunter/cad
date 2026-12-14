@@ -1,11 +1,12 @@
 Profile 9:c5f31c81b0b69399
+Path 5:b411343d04b43b1b
 Extrude 2:e661218070413247
 Revolve 5:38505e234725a7bb
 Tube 3:79341be9053f8022
 Tube 5:f838f026d47950ae
 HollowTube 6:bd3e05f7869f2b5c
 Loft 3:ba42bc9696626c88
-Sweep 3:64cdb47bc83fd648
+Sweep 2:adde787cfcbc7d7e
 Fillet 3:0e2ded6ce073357a
 Chamfer 3:5acb8221e82f6652
 Shell 3:f5f9ee44d7ae3357
@@ -22,6 +23,6 @@ World 1:e7e7ed757f3906a3
 Space 1:f90d851ed7087a2f
 Place 2:1dd9158c8a0a41cf
 InstantiatePart 2:5047f88fd6a54b72
-Place 7:cdf92a6fa597f544
+Place 7:c4e6cd29fa6538fc
 Measure 3:c56a63f809c915d7
 Assertion 3:5e435f9e700dd9cf

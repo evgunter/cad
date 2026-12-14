@@ -129,7 +129,7 @@ use geom_core::{
 };
 
 use crate::ladder::{Answering, Climb, Rung, climb};
-use crate::piece::{Taylor, sign_change};
+use crate::piece::{Side, Taylor, sign_change};
 
 /// The cells the first cut makes of the turn.
 const GAP_START: usize = 32;
@@ -137,6 +137,8 @@ const GAP_START: usize = 32;
 const GAP_CELLS: usize = 1 << 14;
 /// The window sizes a turn is tried at, each half the last.
 const GAP_WINDOWS: u32 = 32;
+/// `D′`'s sign at a halving towards a turn, proved.
+const GAP_TURN_SLOPE: &str = "pair_gap_turn_slope";
 
 /// **A torus's core circle**, swept by its angle, on the torus's own
 /// frame, whose basis is unit and square.
@@ -608,7 +610,15 @@ impl<T: Decide> Sweep<'_, T> {
         let big = self.core.circle.radius();
         let two = T::from_f64(2.0);
         let slope = |phi: T| read(self.core, self.spine, far, phi).g1.value;
-        let (a, b) = sign_change(&slope, lo, hi);
+        let side = |phi: T| geom_core::k_stats::prove(GAP_TURN_SLOPE, Margin::sign_of(slope(phi)));
+        let (a, b) = match side(lo) {
+            Ok(start @ (Sign::Positive | Sign::Negative)) => {
+                sign_change(&|phi| Side::of(side(phi), start), (lo, hi))
+            }
+            // The turn is located inside `[lo, hi]` and bounds nothing:
+            // an end whose slope is not proved leaves the whole of it.
+            _ => (lo, hi),
+        };
         let mid = (a + b) / two;
         let r = read(self.core, self.spine, far, mid);
         let mut h = w;
@@ -701,7 +711,7 @@ pub(crate) fn critical_gap<T: Decide>(
     let two = T::from_f64(2.0);
     let piece = T::tau() / T::from_f64(GAP_START as f64);
     let cells = (0..GAP_START).map(|k| {
-        let lo = piece * T::count(k);
+        let lo = piece * T::integer(k);
         (lo, lo + piece)
     });
     let mut spent = 0;

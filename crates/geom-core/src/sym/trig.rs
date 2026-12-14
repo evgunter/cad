@@ -121,8 +121,8 @@ use super::{INDET_PI, Session, SymOp};
 /// The largest `|k|` in `q = k / 2ᵐ` this rule folds.
 pub(super) const MAX_MULTIPLE: i128 = 32;
 
-/// **Rule E leans on the halving being at LEAST one.** `quotient`'s
-/// soundness argument covers the denominators this module manufactures
+/// **Lowest terms leans on the halving being at LEAST one.** The normal
+/// form's soundness argument ([`Form`]'s "why the zero test stays a theorem") covers the denominators this module manufactures
 /// by `c₂ = cos(φ/2ʲ) > cos(π/4)`, which holds because every halving
 /// this loop performs has `j ≥ 1`; a zeroth halving would put `c₂` at
 /// `cos φ`, which `atan`'s range keeps positive but not away from
@@ -142,12 +142,9 @@ pub(super) const MAX_MULTIPLE: i128 = 32;
 ///
 /// **What the minted atoms are keyed on.** `sqrt(1 + X²)` is keyed on
 /// the form `1 + X·X` exactly as built here — the un-reduced square —
-/// and each half-angle `c₂` on the quotient `(D + C)/(2D)` as rule E
-/// leaves it: under the shipped set that is `(½D + ½C)/D`, because
-/// [`sqrt_atom`] normalises what it keys the way the walk normalises a
-/// form it memoizes (rule E, `SymRules::common_factor`), and the two
-/// have to agree or the two spellings of one arc mint two atoms. With
-/// the rule off it is the un-cancelled `(D + C)/(2D)`. A hand-spelled
+/// and each half-angle `c₂` on the quotient `(D + C)/(2D)` in lowest
+/// terms, `(½D + ½C)/D` — the form the walk itself holds, so the two
+/// spellings of one arc mint one atom. A hand-spelled
 /// `sqrt(1 + x·x)` over the same `x` shares the atom either way; one
 /// spelled with a `sqrt` or a denominator inside `X` mints a different
 /// atom and the residual stays NUMERIC (never false: two atoms that
@@ -282,30 +279,11 @@ fn fold_at_half_pi(op: SymOp, arg: &Form) -> Option<Form> {
 /// scalar mints carries, so an expression that spells `sqrt(1 + X²)`
 /// itself shares the atom.
 ///
-/// **The argument is normalised the way a walked one is, and this is
-/// LOAD-BEARING.** An atom is keyed by its argument's FORM, and with
-/// rule E on ([`SymRules::common_factor`](super::SymRules::common_factor))
-/// every form the walk memoizes has had its common factor divided out
-/// and its scale canonicalised — so a form this module builds by hand
-/// must have the same done to it, or the two spellings of one arc mint
-/// two atoms and the residual between them stays numeric. (`c₂`'s
-/// `(D + C)/(2·D)` against the walk's `(½D + ½C)/D` is exactly such a
-/// pair; remove this call and
-/// `geom-core/tests/m10_10_r2_probes::over_boxes::r2_rule_d_decides_over_negative_straddling_and_wide_boxes`
-/// goes red — both of SYM-5's reviewers re-took that.)
-///
-/// **The dial is the only gate, and that rests on a caller fact.**
-/// `fold` is called from `combine`'s `Sin`/`Cos` arm under
-/// `early && rules.trig_of_atan`, so every caller is already the EARLY
-/// walk and "rule E is early-only" survives; this site has no walk
-/// flag of its own to check. A plain-walk caller of `fold` would break
-/// that, and there is none.
+/// The argument is a form built by the arithmetic, so it is in lowest
+/// terms with its scale canonical, as a walked one is: the two
+/// spellings of one arc (`c₂`'s `(D + C)/(2·D)` against the walk's
+/// `(½D + ½C)/D`) key one atom.
 fn sqrt_atom(arg: Form, sess: &mut Session) -> Form {
-    let arg = if sess.rules.common_factor {
-        super::quotient::cancel(&arg)
-    } else {
-        arg
-    };
     // Through rule G's door, like every other `sqrt` in the tier: a
     // root this rule builds by hand and one the walk mints over the
     // same argument have to be one atom, and the door is what makes
@@ -354,7 +332,8 @@ pub(super) fn fold(op: SymOp, arg: &Form, sess: &mut Session) -> Option<Form> {
             _ => closed.cos.clone(),
         },
         closed.den.clone(),
-    );
+        sess.cx(true),
+    )?;
     // Each quotient is held to the budget on its own, exactly as the
     // two separate folds were.
     within(sess.budget, &out).then_some(out)
@@ -378,6 +357,10 @@ pub(super) struct Held {
     rules: super::SymRules,
     bits: u64,
     forms: Option<Rc<Closed>>,
+    /// Whether the budget cost the build something without refusing it
+    /// ([`form::fell_short`](super::form::fell_short)), reported again
+    /// on a hit.
+    short: bool,
 }
 
 fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
@@ -390,13 +373,22 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
         .get(&key)
         .and_then(|held| held.iter().find(|h| h.rules == rules && h.bits == bits))
     {
+        if held.short {
+            super::form::fell_short();
+        }
         return held.forms.clone();
     }
+    let before = super::form::take_fell_short();
     let built = build_closed_forms(arg, sess).map(Rc::new);
+    let short = super::form::take_fell_short();
+    if before || short {
+        super::form::fell_short();
+    }
     sess.trig_closed.entry(key).or_default().push(Held {
         rules,
         bits,
         forms: built.clone(),
+        short,
     });
     built
 }
@@ -407,7 +399,7 @@ fn build_closed_forms(arg: &Form, sess: &mut Session) -> Option<Closed> {
     let one = Form::poly(Poly::one());
     // φ = atan X, X = N / Dx: cos φ = Dx / (Dx·S), sin φ = N / (Dx·S)
     // with S = sqrt(1 + X²).
-    let s = sqrt_atom(one.add(&x.mul(&x, budget)?, budget)?, sess);
+    let s = sqrt_atom(one.add(&x.mul(&x, sess.cx(true))?, sess.cx(true))?, sess);
     // The shared denominator stays ONE polynomial even when the root
     // is a quotient: `C/(D·S)` with `S = Sn/Sd` is `C·Sd/(D·Sn)`, so a
     // root with a denominator multiplies the numerators instead of
@@ -421,7 +413,10 @@ fn build_closed_forms(arg: &Form, sess: &mut Session) -> Option<Closed> {
     // cos(θ/2) = (D + C) / (2·c₂·D), sin(θ/2) = S / (2·c₂·D).
     for _ in 0..m {
         let lifted = den.add(&cn)?;
-        let c2 = sqrt_atom(Form::quotient(lifted.clone(), scaled(&den, 2)?), sess);
+        let c2 = sqrt_atom(
+            Form::quotient(lifted.clone(), scaled(&den, 2)?, sess.cx(true))?,
+            sess,
+        );
         cn = lifted.mul(&c2.den, budget)?;
         sn = sn.mul(&c2.den, budget)?;
         den = scaled(&den.mul(&c2.num, budget)?, 2)?;
@@ -450,6 +445,7 @@ fn build_closed_forms(arg: &Form, sess: &mut Session) -> Option<Closed> {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use crate::sym::form::Cx;
     use crate::sym::{AtomInfo, SymBudget, SymRules, indet_atom};
 
     fn budget() -> SymBudget {
@@ -531,8 +527,10 @@ mod tests {
         // denominator is the same argument.
         let over_two = scaled(atan, q(1, 1))
             .mul(
-                &Form::poly(Poly::constant(q(2, 1))).recip().unwrap(),
-                budget(),
+                &Form::poly(Poly::constant(q(2, 1)))
+                    .recip(Cx::plain(budget()))
+                    .unwrap(),
+                Cx::plain(budget()),
             )
             .unwrap();
         assert_eq!(read(&over_two), Some((1, 1)), "atan(X) / 2");
@@ -545,14 +543,14 @@ mod tests {
             "an atan2 atom is not an atan atom"
         );
         let plus_c = scaled(atan, q(1, 2))
-            .add(&Form::poly(Poly::one()), budget())
+            .add(&Form::poly(Poly::one()), Cx::plain(budget()))
             .unwrap();
         assert!(
             read(&plus_c).is_none(),
             "½·atan(X) + 1 has two terms and never folds"
         );
         let squared = scaled(atan, q(1, 1))
-            .mul(&scaled(atan, q(1, 1)), budget())
+            .mul(&scaled(atan, q(1, 1)), Cx::plain(budget()))
             .unwrap();
         assert!(
             read(&squared).is_none(),

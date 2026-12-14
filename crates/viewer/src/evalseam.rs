@@ -132,7 +132,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::select::PickMemo;
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
 use crate::generation::Generation;
 use crate::pickindex::{PickIndex, PickIndexError, PictureKey};
@@ -151,7 +151,7 @@ pub struct EvalRequest {
     /// The document seam this run resolves `InstantiatePart` nodes
     /// through — the session's workspace over the opened file's own
     /// directory, or [`crate::docio::NoFile`] for a document with no
-    /// backing file, whose refusal renders as the tree's badges. `None`
+    /// backing file, whose refusal renders as its nodes' status badges. `None`
     /// refuses every instantiate node with the kernel's no-resolver
     /// semantics. Shared by `Arc` so the worker holds a handle, not a
     /// copy of the store.
@@ -578,7 +578,7 @@ pub enum FitSubject {
     /// The landing's own body, shared rather than copied: the gather
     /// that produced it was paid once, where the result became the
     /// session's (`crate::session::DocSession::land`).
-    Landed(Arc<Body<f64>>),
+    Landed(Arc<AtRestBody<f64>>),
     /// A pair whose product nobody holds. There is no body to share,
     /// so the fit gathers one — **here, on the worker**: a gather is
     /// unbounded per-document work, and the frame is no place for it.

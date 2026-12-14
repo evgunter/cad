@@ -88,10 +88,28 @@
 //! cell's part), until its along-line coefficients' spread is not decided
 //! past the band (`spline_face_line_narrow`) or no part can be shown to
 //! hold it. A part of a one-to-one region is one-to-one, so its cone is
-//! not read again. Its spread is then decided past the band inside the
+//! not read again.
+//!
+//! The narrowed region is then **closed on**: cut the same ways, each
+//! part's sides read by proved signs
+//! (`spline_face_line_narrow_clear`, `spline_face_line_narrow_winding`),
+//! keeping the part shown to hold the crossing while every other is
+//! shown clear of it. Where a residual vanishes is no question the band
+//! governs: a part whose every coefficient of one residual is proved one
+//! side holds no point of the line, and a part whose boundary winds
+//! round the origin by proved signs holds the crossing. It stops where
+//! the scalar no longer tells the region's ends apart along the line
+//! (`spline_face_line_narrow_spread`) or no cut reads so: at `f64` about
+//! the resolution of the chart's points, at an enclosure scalar where
+//! the members' crossings spread. A crossing on a cut reads in neither
+//! part, and that cut is not taken; the band's reading above is what
+//! found the crossing, and this one only locates it.
+//!
+//! Its spread ([`Advance`]) is then decided past the band inside the
 //! span, or it is a stretch: a crossing within the band of the span's
 //! ends is never reported. The line's parameter at its middle is within
-//! half the spread of the crossing's, which the reader charges.
+//! half the spread of the crossing's, and the spread is the reach the
+//! storing door states for it ([`super::Proposal::along`]).
 //!
 //! Nothing in a stretch is counted. A decision in the gap of a residual
 //! is the stretch's diagnostics; a cell whose weights are not shown
@@ -134,16 +152,29 @@ const CONE: &str = "spline_face_line_cone";
 const WINDING: &str = "spline_face_line_winding";
 /// A found crossing's along-line coefficients' spread against the band.
 const NARROW: &str = "spline_face_line_narrow";
+/// A residual's coefficient's sign, proved: whether a part of a found
+/// crossing's region stands off one plane through the line.
+const NARROW_CLEAR: &str = "spline_face_line_narrow_clear";
+/// A boundary row's coefficient's sign against the parity ray, proved,
+/// on a part of a found crossing's region.
+const NARROW_WINDING: &str = "spline_face_line_narrow_winding";
+/// A found crossing's along-line coefficients' spread, proved positive:
+/// whether the scalar still tells its region's ends apart along the line.
+const NARROW_SPREAD: &str = "spline_face_line_narrow_spread";
 
 /// How many times a cell is halved at most. The chart's cell walks'
 /// knobs differ by what each walk asks: this one halves until a crossing
 /// reads or a region is within the band, and narrows a found one to the
 /// band's escalation, about forty halvings below a metre-sized cell at
-/// ε 1e-9; `spline_incidence`'s (96, with 4096 visits) halves toward one
+/// ε 1e-9, before it closes on it ([`CLOSE_DEPTH`]); `spline_incidence`'s (96, with 4096 visits) halves toward one
 /// sample's foot, past the band's zero with headroom; `topo`'s spline
 /// face placement's (48 quarterings, 8192 visits) quarters, each level
 /// two halvings.
 pub const CELL_DEPTH: usize = 64;
+/// How many times a found crossing's cell is halved at most, on proved
+/// signs (the walk's `closed`): past an `f64`'s resolution of a cell each
+/// way, so the scalar's own resolution stops it first.
+const CLOSE_DEPTH: usize = 2 * CELL_DEPTH;
 /// The cells one reading may visit: a refusal's cost on a grazing line,
 /// which visits the cells along its touch. Measured on the spout's walls
 /// at tilts of 1e-3 rad, a reading that answers visits up to ~12 000.
@@ -164,17 +195,62 @@ const ROW_DEPTH: usize = 48;
 /// **One crossing of the line with the chart** ([`read`]).
 #[derive(Clone, Copy, Debug)]
 pub struct PatchCrossing<T> {
-    /// The line's parameters the crossing's region spans along it: its
-    /// along-line coefficients' least and greatest, decided past the band
-    /// inside the span. Narrowed to the band's escalation where a part
-    /// can be shown to hold the crossing; wider where none can.
-    pub advance: (T, T),
-    /// The chart rectangle `[u0, u1, v0, v1]` of the region that holds it,
-    /// and no other crossing.
+    /// The line's parameters the crossing's region spans along it,
+    /// decided past the band inside the span.
+    pub advance: Advance<T>,
+    /// The chart rectangle `[u0, u1, v0, v1]` of the region the walk read
+    /// it in, which holds it and no other crossing.
     pub rect: [f64; 4],
     /// The sign of `d·(S_u × S_v)` over the region: which way the line
     /// passes the chart's orientation.
     pub incidence: Sign,
+}
+
+/// **The line's parameters a found crossing's region spans along it**
+/// ([`PatchCrossing::advance`]): the least and greatest of the region's
+/// along-line coefficients, which hold the crossing's parameter (the
+/// convex-hull property, on a region shown one-to-one whose boundary
+/// winds round the line). Narrowed as far as the scalar reads a part's
+/// sides (module docs): at `f64` to about the resolution of the chart's
+/// points, at an enclosure scalar to where the members' crossings spread.
+/// Wider where no part can be shown to hold the crossing.
+///
+/// Only the walk makes one: that the region holds the crossing, and no
+/// other, is the walk's own proof (its cone and its winding), which a
+/// reader cannot make again from two parameters, so it is never a pair
+/// of numbers a caller states.
+#[derive(Clone, Copy, Debug)]
+pub struct Advance<T> {
+    lo: T,
+    hi: T,
+}
+
+/// **A dual's region on its value channel**, as
+/// [`crate::half_angle::Bisected`]'s.
+impl<B: Real, D> Advance<geom_core::Dual<B, D>>
+where
+    geom_core::Dual<B, D>: Real<Value = B>,
+{
+    pub(crate) fn on_value_channel(&self) -> Advance<B> {
+        let Self { lo, hi } = self;
+        Advance {
+            lo: lo.without_tangent(),
+            hi: hi.without_tangent(),
+        }
+    }
+}
+
+impl<T: Real> Advance<T> {
+    /// The least and greatest, ascending.
+    pub const fn ends(&self) -> (T, T) {
+        (self.lo, self.hi)
+    }
+
+    /// The span a row states, as the walk would have narrowed it.
+    #[cfg(test)]
+    pub(crate) const fn stated(lo: T, hi: T) -> Self {
+        Self { lo, hi }
+    }
 }
 
 /// **A stretch of the line the arm did not read** ([`read`]): the line's
@@ -244,17 +320,48 @@ fn points<T: Real>(net: &[Control<T>]) -> impl Iterator<Item = Vec3<T>> + '_ {
         .map(|h| Vec3::new(h[0] / h[3], h[1] / h[3], h[2] / h[3]))
 }
 
-/// Every value decided past the band on one side under `name`: that
-/// side, or `None`, with the first decision in the gap.
-fn past_band<T: Decide>(
+/// **How a coefficient's side is read.** The walk finds a crossing by
+/// coefficients decided past the band, so a region within the band of
+/// the line is never read clear of it. A found crossing's region is then
+/// closed on by proved signs: where a residual vanishes is no question a
+/// tolerance governs, and a part whose every coefficient of one residual
+/// is proved one side holds no point of the line.
+#[derive(Clone, Copy)]
+enum Read {
+    /// Decided past the band.
+    Past(Band),
+    /// Proved, on the sign alone.
+    Proved,
+}
+
+impl Read {
+    /// `x`'s side: under `name` past the band, under `proved` on its sign.
+    fn side_as<T: Decide>(
+        self,
+        name: &'static str,
+        proved: &'static str,
+        x: T,
+    ) -> Result<Sign, Indeterminate> {
+        match self {
+            Self::Past(band) => decide(name, Margin::of(x), band),
+            Self::Proved => prove(proved, Margin::sign_of(x)),
+        }
+    }
+}
+
+/// Every value read on one side ([`Read::side_as`], under `name` past
+/// the band or under `proved` on the sign): that side, or `None`, with
+/// the first decision in the gap.
+fn one_side_as<T: Decide>(
     name: &'static str,
+    proved: &'static str,
     values: impl Iterator<Item = T>,
-    band: Band,
+    read: Read,
     pending: &mut Option<Indeterminate>,
 ) -> Option<Sign> {
     let mut side = None;
     for x in values {
-        match decide(name, Margin::of(x), band) {
+        match read.side_as(name, proved, x) {
             Ok(s @ (Sign::Positive | Sign::Negative)) if side.is_none_or(|k| k == s) => {
                 side = Some(s);
             }
@@ -304,7 +411,7 @@ impl<T: Real> Form<T> {
             (self.du, self.dv - 1)
         };
         let degree = if along_u { self.du } else { self.dv };
-        let n = T::count(degree);
+        let n = T::integer(degree);
         let mut c = Vec::with_capacity((du + 1) * (dv + 1));
         for i in 0..=du {
             for j in 0..=dv {
@@ -333,6 +440,9 @@ impl<T: Real> Form<T> {
                             * binomial(self.dv, j)
                             * binomial(other.dv, l);
                         let at = (i + k) * (dv + 1) + (j + l);
+                        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a
+                        //   constant (a count held as f64): a product of four binomial
+                        //   coefficients, an exact small integer
                         c[at] = c[at] + T::from_f64(w) * self.at(i, j) * other.at(k, l);
                     }
                 }
@@ -342,6 +452,9 @@ impl<T: Real> Form<T> {
             for j in 0..=dv {
                 let at = i * (dv + 1) + j;
                 let over = binomial(du, i) * binomial(dv, j);
+                // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a
+                //   count held as f64): a product of two binomial coefficients, an exact small
+                //   integer
                 c[at] = c[at] / T::from_f64(over);
             }
         }
@@ -454,6 +567,18 @@ impl<T: Decide> Walk<T> {
         known: Option<Sign>,
         pending: &mut Option<Indeterminate>,
     ) -> Verdict {
+        self.verdict_as(Read::Past(self.band), region, reach, known, pending)
+    }
+
+    /// [`Self::verdict`], each side read as `read` says.
+    fn verdict_as(
+        &self,
+        read: Read,
+        region: &Region<T>,
+        reach: bool,
+        known: Option<Sign>,
+        pending: &mut Option<Indeterminate>,
+    ) -> Verdict {
         if !region
             .parts
             .iter()
@@ -463,12 +588,12 @@ impl<T: Decide> Walk<T> {
             return Verdict::Unhulled;
         }
         let Frame { d, n1, n2 } = self.frame;
-        let band = self.band;
         for n in [n1, n2] {
-            if past_band(
+            if one_side_as(
                 PAST_THE_BAND,
+                NARROW_CLEAR,
                 self.points(region).map(|x| x.dot(n)),
-                band,
+                read,
                 pending,
             )
             .is_some()
@@ -479,13 +604,17 @@ impl<T: Decide> Walk<T> {
         if reach {
             let (t0, t1) = self.span;
             let (lo, hi) = (t0.min(t1), t0.max(t1));
-            let behind = past_band(
+            // The span's ends are read past the band alone.
+            let band = Read::Past(self.band);
+            let behind = one_side_as(
+                PAST_THE_END,
                 PAST_THE_END,
                 self.points(region).map(|x| x.dot(d) - lo),
                 band,
                 pending,
             );
-            let past = past_band(
+            let past = one_side_as(
+                PAST_THE_END,
                 PAST_THE_END,
                 self.points(region).map(|x| x.dot(d) - hi),
                 band,
@@ -498,7 +627,7 @@ impl<T: Decide> Walk<T> {
         let Some(incidence) = known.or_else(|| self.one_to_one(region)) else {
             return Verdict::Open;
         };
-        match boundary_parity(self, region) {
+        match boundary_parity(self, region, read) {
             Some(true) => Verdict::One(incidence),
             Some(false) => Verdict::Clear,
             None => Verdict::Near,
@@ -575,6 +704,8 @@ impl<T: Decide> Walk<T> {
         };
         let w = form(&|h| h[3]);
         let [u0, u1, v0, v1] = cell.rect;
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Walk::gradient_boxes:
+        //   a part's width scales its numerator boxes into chart parameters, a place lifted into T
         let scale = [
             T::from_computed(1.0 / (u1 - u0)),
             T::from_computed(1.0 / (v1 - v0)),
@@ -676,6 +807,7 @@ impl<T: Decide> Walk<T> {
         incidence: Sign,
         pending: &mut Option<Indeterminate>,
     ) -> Result<Region<T>, Region<T>> {
+        let read = Read::Past(self.band);
         loop {
             let (lo, hi) = self.advance(&region);
             if decide(NARROW, Margin::of(hi - lo), self.band) != Ok(Sign::Positive)
@@ -683,51 +815,12 @@ impl<T: Decide> Walk<T> {
             {
                 return Ok(region);
             }
-            // A part decided clear of the line (its span's ends not asked:
-            // the crossing may lie past them), or shown to hold none,
-            // leaves the crossing in the others.
-            let held = |part: &Region<T>, pending: &mut Option<Indeterminate>| match self.verdict(
-                part,
-                false,
-                Some(incidence),
-                pending,
-            ) {
-                Verdict::One(_) => Some(true),
-                Verdict::Clear => Some(false),
-                _ => None,
-            };
-            let ways: Vec<Vec<Region<T>>> = match region.parts.as_slice() {
-                // One cell: halved, the other way, then off the halving's
-                // grid, a crossing within the band of a cut leaving both
-                // halves undecided.
-                [cell] => CUTS
-                    .iter()
-                    .map(|&(fraction, across)| {
-                        let (a, b) = self.halves(cell, fraction, across);
-                        vec![Region::of(a), Region::of(b)]
-                    })
-                    .collect(),
-                // A grown region across knot lines: its rectangle cut the
-                // same ways, each side the region over it, then its
-                // cells' parts.
-                parts => {
-                    let longer = parts
-                        .first()
-                        .is_none_or(|p| p.longer_along_u(self.pu, self.pv));
-                    let mut ways: Vec<Vec<Region<T>>> = CUTS
-                        .iter()
-                        .map(|&(fraction, across)| {
-                            let (a, b) = cut(region.rect, fraction, longer != across);
-                            vec![self.region(a), self.region(b)]
-                        })
-                        .collect();
-                    ways.push(parts.iter().cloned().map(Region::of).collect());
-                    ways
-                }
-            };
             let mut next = None;
-            for parts in ways {
-                let reads: Vec<Option<bool>> = parts.iter().map(|p| held(p, pending)).collect();
+            for parts in self.ways(&region) {
+                // A part decided clear of the line (its span's ends not
+                // asked: the crossing may lie past them), or shown to hold
+                // none, leaves the crossing in the others.
+                let reads = self.held(read, &parts, incidence, pending);
                 let holding = reads.iter().filter(|r| **r == Some(true)).count();
                 let clear = reads.iter().filter(|r| **r == Some(false)).count();
                 if holding > 1 || clear == parts.len() {
@@ -751,6 +844,108 @@ impl<T: Decide> Walk<T> {
             }
         }
     }
+
+    /// **A narrowed crossing closed on** (module docs): its region cut
+    /// on, each part's sides read by proved signs, keeping the part
+    /// shown to hold the crossing while every other is shown clear of
+    /// it, until the scalar no longer tells the region's ends apart along
+    /// the line (`spline_face_line_narrow_spread`) or no cut reads so.
+    /// The region it is handed holds the crossing, and each part kept
+    /// does, so what is returned does: a cut that reads otherwise (two
+    /// parts holding, or none) is one the scalar does not resolve, and
+    /// is not taken. Why the closing stopped is handed back beside the
+    /// region ([`Closing`]).
+    fn closed(&self, mut region: Region<T>, incidence: Sign) -> (Region<T>, Closing) {
+        loop {
+            let (lo, hi) = self.advance(&region);
+            if prove(NARROW_SPREAD, Margin::sign_of(hi - lo)) != Ok(Sign::Positive) {
+                return (region, Closing::Spread);
+            }
+            if region.depth() >= CLOSE_DEPTH {
+                return (region, Closing::Depth);
+            }
+            // The first decision in the gap among the cuts tried.
+            let mut pending = None;
+            let next = self.ways(&region).into_iter().find_map(|parts| {
+                // A part with no area is one the chart's parameters do
+                // not resolve.
+                if parts
+                    .iter()
+                    .any(|p| !(p.rect[0] < p.rect[1] && p.rect[2] < p.rect[3]))
+                {
+                    return None;
+                }
+                let reads = self.held(Read::Proved, &parts, incidence, &mut pending);
+                let holding = reads.iter().position(|r| *r == Some(true))?;
+                let others_clear = reads
+                    .iter()
+                    .enumerate()
+                    .all(|(k, r)| k == holding || *r == Some(false));
+                others_clear
+                    .then(|| parts.into_iter().nth(holding))
+                    .flatten()
+            });
+            match next {
+                Some(part) => region = part,
+                None => return (region, Closing::Unread(pending)),
+            }
+        }
+    }
+
+    /// Each of `parts` read as holding the one crossing of incidence
+    /// `incidence` (`Some(true)`), as holding none (`Some(false)`), or
+    /// not read.
+    fn held(
+        &self,
+        read: Read,
+        parts: &[Region<T>],
+        incidence: Sign,
+        pending: &mut Option<Indeterminate>,
+    ) -> Vec<Option<bool>> {
+        parts
+            .iter()
+            .map(
+                |part| match self.verdict_as(read, part, false, Some(incidence), pending) {
+                    Verdict::One(_) => Some(true),
+                    Verdict::Clear => Some(false),
+                    _ => None,
+                },
+            )
+            .collect()
+    }
+
+    /// The ways a found crossing's region is cut, in the order tried.
+    fn ways(&self, region: &Region<T>) -> Vec<Vec<Region<T>>> {
+        match region.parts.as_slice() {
+            // One cell: halved, the other way, then off the halving's
+            // grid, a crossing within the band of a cut leaving both
+            // halves undecided.
+            [cell] => CUTS
+                .iter()
+                .map(|&(fraction, across)| {
+                    let (a, b) = self.halves(cell, fraction, across);
+                    vec![Region::of(a), Region::of(b)]
+                })
+                .collect(),
+            // A grown region across knot lines: its rectangle cut the
+            // same ways, each side the region over it, then its
+            // cells' parts.
+            parts => {
+                let longer = parts
+                    .first()
+                    .is_none_or(|p| p.longer_along_u(self.pu, self.pv));
+                let mut ways: Vec<Vec<Region<T>>> = CUTS
+                    .iter()
+                    .map(|&(fraction, across)| {
+                        let (a, b) = cut(region.rect, fraction, longer != across);
+                        vec![self.region(a), self.region(b)]
+                    })
+                    .collect();
+                ways.push(parts.iter().cloned().map(Region::of).collect());
+                ways
+            }
+        }
+    }
 }
 
 /// **The parity of the boundary's image about the origin** (module
@@ -758,8 +953,7 @@ impl<T: Decide> Walk<T> {
 /// of the ray or crossing it as its ends say, along one of the four axis
 /// rays of the residuals' plane; `None` where none reads so. A part's
 /// row lies on the boundary where its side is the region's.
-fn boundary_parity<T: Decide>(walk: &Walk<T>, region: &Region<T>) -> Option<bool> {
-    let band = walk.band;
+fn boundary_parity<T: Decide>(walk: &Walk<T>, region: &Region<T>, read: Read) -> Option<bool> {
     let (pu, pv) = (walk.pu, walk.pv);
     let Frame { n1, n2, .. } = walk.frame;
     let mut rows: Vec<Vec<[T; 3]>> = Vec::new();
@@ -801,7 +995,7 @@ fn boundary_parity<T: Decide>(walk: &Walk<T>, region: &Region<T>) -> Option<bool
         let mut parity = false;
         for row in &rows {
             let row: Vec<[T; 3]> = row.iter().map(|&h| turn(h)).collect();
-            match row_parity(&row, band, 0) {
+            match row_parity(&row, read, 0) {
                 Some(odd) => parity ^= odd,
                 None => continue 'frame,
             }
@@ -813,17 +1007,19 @@ fn boundary_parity<T: Decide>(walk: &Walk<T>, region: &Region<T>) -> Option<bool
 
 /// How often a rational row `(x, y, w)` crosses the ray `y = 0, x > 0`,
 /// mod 2; `None` where it is not read.
-fn row_parity<T: Decide>(row: &[[T; 3]], band: Band, depth: usize) -> Option<bool> {
+fn row_parity<T: Decide>(row: &[[T; 3]], read: Read, depth: usize) -> Option<bool> {
     let x = || row.iter().map(|h| h[0] / h[2]);
     let y = || row.iter().map(|h| h[1] / h[2]);
     // A decision in the gap is the cut's, not the line's: it reads
     // nothing, and is not reported.
-    let side = |values: &mut dyn Iterator<Item = T>| past_band(WINDING, values, band, &mut None);
+    let side = |values: &mut dyn Iterator<Item = T>| {
+        one_side_as(WINDING, NARROW_WINDING, values, read, &mut None)
+    };
     if side(&mut y()).is_some() || side(&mut x()) == Some(Sign::Negative) {
         return Some(false);
     }
     if side(&mut x()) == Some(Sign::Positive) {
-        let end = |h: &[T; 3]| decide(WINDING, Margin::of(h[1] / h[2]), band);
+        let end = |h: &[T; 3]| read.side_as(WINDING, NARROW_WINDING, h[1] / h[2]);
         if let (Some(first), Some(last)) = (row.first(), row.last()) {
             match (end(first), end(last)) {
                 (
@@ -852,8 +1048,8 @@ fn row_parity<T: Decide>(row: &[[T; 3]], band: Band, depth: usize) -> Option<boo
         }
     }
     right.reverse();
-    let a = row_parity(&left, band, depth + 1)?;
-    let b = row_parity(&right, band, depth + 1)?;
+    let a = row_parity(&left, read, depth + 1)?;
+    let b = row_parity(&right, read, depth + 1)?;
     Some(a ^ b)
 }
 
@@ -873,13 +1069,36 @@ pub fn read<T: Decide>(
     read_measured(line, span, chart, band, &mut Measure::default())
 }
 
+/// **Why a found crossing's closing stopped** (the walk's `closed`).
+#[derive(Clone, Copy, Debug)]
+pub enum Closing {
+    /// The scalar no longer tells the region's two ends apart along the
+    /// line: the bracket is as short as the scalar states one.
+    Spread,
+    /// The depth cap, with the ends still apart.
+    Depth,
+    /// No cut of the region read one part holding the crossing and
+    /// every other clear, with the first decision in the gap among them
+    /// where one fell there: the bracket keeps the region's length.
+    Unread(Option<Indeterminate>),
+}
+
 /// **What one reading cost** ([`read_measured`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Measure {
     /// Cells visited.
     pub visits: usize,
-    /// The deepest cell visited or narrowed to.
+    /// The deepest cell visited, narrowed to, or closed on: a found
+    /// crossing's closing (the walk's `closed`) goes on from the depth its
+    /// narrowing stopped at, so a reading that finds a crossing reads
+    /// the closing's depth here.
     pub depth: usize,
+    /// Why the last found crossing's closing stopped, and how many
+    /// closings stopped short of the scalar's spread
+    /// ([`Closing::Depth`], [`Closing::Unread`]).
+    pub closing: Option<Closing>,
+    /// Closings that stopped short of the scalar's spread.
+    pub unclosed: usize,
     /// Near cells grown.
     pub grown: usize,
     /// Overlaps with a claim read before a crossing was counted.
@@ -992,17 +1211,29 @@ pub fn read_measured<T: Decide>(
                 continue;
             }
         };
+        // The chart rectangle a reader places against the face's trim is
+        // the cell the walk read one crossing in; the closing narrows what
+        // bounds the crossing along the line.
+        let cell = narrow.rect;
+        let (narrow, closing) = walk.closed(narrow, incidence);
         measure.depth = measure.depth.max(narrow.depth());
+        measure.closing = Some(closing);
+        measure.unclosed += usize::from(!matches!(closing, Closing::Spread));
         let advance = walk.advance(&narrow);
         // Inside the span past the band, or wholly outside it; else in
-        // band of an end, a stretch.
+        // band of an end, a stretch. Read on the closed advance: what
+        // stands within the band of an end is the crossing, not the cell
+        // the walk found it in.
         let (t0, t1) = span;
         let (s0, s1) = (t0.min(t1), t0.max(t1));
         let reach = |x: T| decide(PAST_THE_END, Margin::of(x), band);
         match (reach(advance.0 - s0), reach(advance.1 - s1)) {
             (Ok(Sign::Positive), Ok(Sign::Negative)) => found.push(PatchCrossing {
-                advance,
-                rect: narrow.rect,
+                advance: Advance {
+                    lo: advance.0,
+                    hi: advance.1,
+                },
+                rect: cell,
                 incidence,
             }),
             _ if matches!(reach(advance.1 - s0), Ok(Sign::Negative))
@@ -1136,8 +1367,13 @@ mod rows {
     }
 
     fn knots(p: usize) -> Knots<f64> {
+        knots_on(p, 0.0)
+    }
+
+    /// Clamped knots of degree `p` on `[base, base + 1]`.
+    fn knots_on(p: usize, base: f64) -> Knots<f64> {
         let m = NonZeroUsize::new(p + 1).unwrap();
-        Knots::new(vec![(0.0, m), (1.0, m)], p).unwrap()
+        Knots::new(vec![(base, m), (base + 1.0, m)], p).unwrap()
     }
 
     /// The loft prism's flared wall, one cell: degree one across, two up.
@@ -1235,7 +1471,7 @@ mod rows {
         let l = line([0.0, 0.5, 0.4], [1.0, 0.0, 0.0]);
         let found = read(&l, (0.0, 3.0), &quarter(), band()).expect("a transverse crossing");
         assert_eq!(found.len(), 1, "{found:?}");
-        let (lo, hi) = found[0].advance;
+        let (lo, hi) = found[0].advance.ends();
         let x = 0.75f64.sqrt();
         assert!(lo - 1e-6 <= x && x <= hi + 1e-6, "{found:?} against {x}");
         // `S_u × S_v` points out of the cylinder: the line leaves it.
@@ -1303,7 +1539,7 @@ mod rows {
         let found = read(&l, (0.0, 5.852349955359813), &twisted(), band()).expect("two crossings");
         let mut at: Vec<f64> = found
             .iter()
-            .map(|c| (c.advance.0 + c.advance.1) / 2.0)
+            .map(|c| (c.advance.ends().0 + c.advance.ends().1) / 2.0)
             .collect();
         at.sort_by(f64::total_cmp);
         // A scan of the wall's `x` against the line's at its `(y, z)`.
@@ -1373,7 +1609,7 @@ mod rows {
                     "{:?}",
                     found[0].rect
                 );
-                let t = found[0].advance;
+                let t = found[0].advance.ends();
                 assert!(
                     (0.5 - t.0).abs() < 1e-5 && (t.1 - 0.5).abs() < 1e-5,
                     "{t:?}"
@@ -1393,6 +1629,71 @@ mod rows {
             match read_measured(&l, (0.0, 1.0), &s, band(), &mut m) {
                 Ok(found) => assert_eq!(found.len(), 1, "{tilt:?}: {found:?} after {m:?}"),
                 Err(e) => panic!("{tilt:?}: {e:?} after {m:?}"),
+            }
+        }
+    }
+
+    /// The saddle `z = 0.6·x·y` over the unit square, its knots on
+    /// `[base, base + 1]` both ways.
+    fn saddle(base: f64) -> NurbsSurface<f64> {
+        let k = || knots_on(1, base);
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(1.0, 1.0, 0.6),
+        ];
+        NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap()
+    }
+
+    /// **A crossing the chart's parameters do not resolve keeps the
+    /// region its closing stopped at.** The saddle on knots at `10¹⁰`:
+    /// one step of a parameter there is about `2·10⁻⁶`, so the found
+    /// crossing's region is cut past where a part of it has a rectangle
+    /// with area, and the closing reads no cut (`Closing::Unread`). Its
+    /// advance is the region the narrowing left, wider than the band's
+    /// zero, and still holds the crossing (`t = 1 + 0.6·x·y` on the
+    /// vertical line through `(x, y)`). How wide follows the chart's
+    /// parameter resolution over the line's tilt, not the band, so the
+    /// row bounds it rather than pins it. On knots at zero the same
+    /// crossing closes to the scalar's spread.
+    #[test]
+    fn a_crossing_the_charts_parameters_do_not_resolve_keeps_its_region() {
+        let (x, y) = (0.43, 0.58);
+        let l = line([x, y, -1.0], [0.0, 0.0, 1.0]);
+        let at = 1.0 + 0.6 * x * y;
+        for (base, closes) in [(0.0, true), (1e10, false)] {
+            let mut m = Measure::default();
+            let found = read_measured(&l, (0.0, 2.5), &saddle(base), band(), &mut m)
+                .unwrap_or_else(|e| panic!("{base:e}: {e:?} after {m:?}"));
+            let [c] = found[..] else {
+                panic!("{base:e}: one crossing: {found:?}");
+            };
+            let (lo, hi) = c.advance.ends();
+            // The oracle `at` is rounded, so it may fall outside the
+            // bracket on either side, by at most a few scalars.
+            let near = |a: f64, b: f64| a.to_bits().abs_diff(b.to_bits()) <= 4;
+            assert!(
+                (lo <= at || near(at, lo)) && (at <= hi || near(at, hi)),
+                "{base:e}: [{lo}, {hi}] holds {at}"
+            );
+            if closes {
+                assert!(
+                    matches!(m.closing, Some(Closing::Spread)) && m.unclosed == 0,
+                    "{base:e}: closed to the spread: {m:?}"
+                );
+                assert!(near(lo, hi), "{base:e}: [{lo}, {hi}]");
+            } else {
+                assert!(
+                    matches!(m.closing, Some(Closing::Unread(_))) && m.unclosed == 1,
+                    "{base:e}: the closing reads no cut: {m:?}"
+                );
+                // The cell's reach along the line is the saddle's 0.6.
+                assert!(
+                    band().zero() < hi - lo && hi - lo < 1e-4,
+                    "{base:e}: the narrowed region's reach, past the zero and far \
+                     inside the cell's: [{lo}, {hi}]"
+                );
             }
         }
     }
@@ -1444,9 +1745,9 @@ mod rows {
                 let mut me = Measure::default();
                 match read_measured(&l, (0.0, 6.0), &s, band(), &mut me) {
                     Ok(found)
-                        if !found
-                            .iter()
-                            .any(|c| c.advance.0 <= 3.0 + 1e-5 && 3.0 - 1e-5 <= c.advance.1) =>
+                        if !found.iter().any(|c| {
+                            c.advance.ends().0 <= 3.0 + 1e-5 && 3.0 - 1e-5 <= c.advance.ends().1
+                        }) =>
                     {
                         missed.push((u, v, tilt, found));
                     }

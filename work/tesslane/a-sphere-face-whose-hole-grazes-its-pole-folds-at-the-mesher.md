@@ -2,8 +2,9 @@
 id: a-sphere-face-whose-hole-grazes-its-pole-folds-at-the-mesher
 kind: issue
 title: a sphere face whose hole passes a micrometre from its pole, reached by a 1 µm wrap edge, folds at the mesher (FoldedTriangle) though tier 3 passes
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-07
 ---
 
 
@@ -48,3 +49,14 @@ The row that goes red the day this closes is
 The curved lane meshes a sphere face whose wrap tip sits a micrometre
 from its boundary, with two wrap edges on one meridian, without a folded
 triangle. Then the pinned row passes and loses its pin.
+
+2026-12-07 (TESSLANE unit 6, PR 8613): the face meshes, closed and wound, at δ 1e-3 at the default ε, 1e-6 and 1e-12 on the unit's head, and on main at `cc1f0b1d00` too (its pinned-red row reads "pinned to stop on FoldedTriangle at ε = 1e-9, and it passed" there). On the unit's head it meshes with the corner read (`9cc85e7b82`) reverted and with `trimmed::on_their_rows` switched off, so neither is what moved it; main moved it (the fold read, PR 8617, is the likely change, not measured). The row `wrap_tip_review_witnesses::a_sphere_face_whose_hole_grazes_its_pole_meshes` now asserts the mesh.
+
+## Closed
+
+2026-12-07. The face meshes on main, closed and wound, and the row that
+pinned the fold asserts the mesh. Which merge moved it was not
+measured. Unit 6's lane read the pin failing as "pinned to stop on
+FoldedTriangle, and it passed" on main at `cc1f0b1d00`; the EMBEDGATE
+orchestrator reports the same on `6ea68761e8`, and the pin still
+holding in the nightly on `059359cd12` (run 47756289266).

@@ -13,10 +13,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture;
+use crate::fixture::{self, is_empty};
 use editor_core::{
-    Bodies, BooleanValue, CancelToken, EntityKind, EvalOptions, Evaluation, Node, Operand,
-    ProfileDoc, RecipeNodeId, RoleSeg, StableName, ValuePayload, VarId, evaluate,
+    Bodies, CancelToken, EntityKind, EvalOptions, Evaluation, Node, Operand, ProfileDoc,
+    RecipeNodeId, RoleSeg, StableName, VarId, evaluate,
 };
 use fixture::{insert, len, on_frame, table};
 use geom_core::Tol;
@@ -74,13 +74,6 @@ fn volume(ev: &Evaluation<f64>, id: RecipeNodeId) -> f64 {
         Tol::witness(),
     )
     .volume
-}
-
-fn is_empty(ev: &Evaluation<f64>, id: RecipeNodeId) -> bool {
-    matches!(
-        ev.value(id).map(|v| &v.payload),
-        Some(ValuePayload::Boolean(BooleanValue::Empty))
-    )
 }
 
 fn spelled(reads: &[RecipeNodeId]) -> Bodies<editor_core::BodyRead<editor_core::Formula>> {

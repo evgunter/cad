@@ -79,7 +79,9 @@ fn edge_on_wall<T: AtRestPolicy>(
 /// seam takes the general lane. At the sub-arc joint, the arc's apex at
 /// `x = 3`, the normal is `x`: the move slides the seam along the wall,
 /// the column its foot names holds, and the seam takes that `IsoLine`.
-fn a_seam_in_the_band_takes_its_general_image<T: AtRestPolicy + Bounds>() {
+fn a_seam_in_the_band_takes_its_general_image<
+    T: AtRestPolicy + Bounds + geom_core::PlaneUnitTarget,
+>() {
     let body = semicircle_prism::<T>();
     let (wall, _, seams) = wall_rows(&body);
     let lifted = moved(&body, wall, Vec3::new(0.0, in_band(), 0.0));
@@ -102,7 +104,7 @@ fn a_seam_in_the_band_takes_its_general_image<T: AtRestPolicy + Bounds>() {
         );
         let at_joint = carrier.eval(t0).x.lo() > 2.5;
         let got = derived(&lifted, h);
-        let general = matches!(got, Ok(Pcurve::General(_)));
+        let general = topo::test_support::refused_in_band(&got);
         let foot = matches!(got, Ok(Pcurve::IsoLine { .. }));
         assert!(
             if at_joint { foot } else { general },
@@ -134,7 +136,9 @@ fn a_seam_in_the_band_takes_its_general_image_at_interval() {
 /// row holds it, take the general image, as the seams do. Moved a
 /// millimetre instead, the bottom rim's read is decided off and it ends
 /// `CarrierOffChart`; the top rim still takes its general image.
-fn a_rim_in_the_band_takes_its_general_image<T: AtRestPolicy + Bounds>() {
+fn a_rim_in_the_band_takes_its_general_image<
+    T: AtRestPolicy + Bounds + geom_core::PlaneUnitTarget,
+>() {
     let body = semicircle_prism::<T>();
     let (wall, rims, _) = wall_rows(&body);
     let near = moved(&body, wall, Vec3::new(0.0, 0.0, in_band()));
@@ -154,10 +158,18 @@ fn a_rim_in_the_band_takes_its_general_image<T: AtRestPolicy + Bounds>() {
             "{h:?}: the pick reads in band, at {}",
             T::NAME
         );
+        // The bottom rim, in band of the moved wall, takes the general
+        // lane and is refused in band where it is derived; the top rim,
+        // inside the moved wall, takes its admitted General image.
         let got = derived(&near, h);
+        let lane = if height(h) > bottom {
+            matches!(got, Ok(Pcurve::General(_)))
+        } else {
+            topo::test_support::refused_in_band(&got)
+        };
         assert!(
-            matches!(got, Ok(Pcurve::General(_))),
-            "{h:?}: a rim in the band takes its General image, at {}: {got:?}",
+            lane,
+            "{h:?}: a rim in the band takes the general lane, at {}: {got:?}",
             T::NAME
         );
         let got = derived(&off, h);

@@ -2,16 +2,16 @@
 //! `[repetition]`, D3): a per-`k` subtract's members are its results,
 //! and a seat that reads the family whole, or one member by index,
 //! reads them as it reads any family of bodies. A member that is the
-//! empty result is the empty value where it is read, and no seat
-//! absorbs it.
+//! empty result is the empty value where it is read, and each seat
+//! reads it by its algebra (`docs/DESIGN.md` `[topology.conventions]`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::{block, block_on};
-use crate::fixture::{self, insert};
+use crate::fixture::{self, insert, is_empty};
 use editor_core::{
     Bodies, BodyRead, BooleanValue, EntityKey, Entry, Evaluation, Formula, InterrogateError,
-    MemberAt, Node, NodeErrorKind, NodeResult, Operand, PinRefusal, ProfileDoc, RecipeNodeId,
-    RoleSeg, StableName, TargetAxis, ValuePayload,
+    MemberAt, Node, NodeResult, Operand, PinRefusal, ProfileDoc, RecipeNodeId, RoleSeg, StableName,
+    TargetAxis, ValuePayload,
 };
 use geom_core::Tol;
 
@@ -38,28 +38,23 @@ fn span(body: &topo::Body<f64>) -> (f64, f64) {
     )
 }
 
-/// Whether `id` refuses `EmptyOperand` naming `input`.
-fn refuses_empty(ev: &Evaluation<f64>, id: RecipeNodeId, input: RecipeNodeId) -> bool {
-    matches!(
-        ev.result(id),
-        Some(NodeResult::Failed(e)) if matches!(e.kind, NodeErrorKind::EmptyOperand { input: at } if at == input)
-    )
-}
-
-/// Whether `id` refuses `EmptyMember` naming `input` and the member at
-/// `at`.
-fn refuses_empty_member(
-    ev: &Evaluation<f64>,
-    id: RecipeNodeId,
-    input: RecipeNodeId,
-    at: &[(editor_core::VarId, i64)],
-) -> bool {
-    matches!(
-        ev.result(id),
-        Some(NodeResult::Failed(e)) if matches!(
-            &e.kind,
-            NodeErrorKind::EmptyMember { input: of, at: member } if *of == input && member == at
-        )
+/// `id`'s extent along x in the frame of `at`'s body: a member read
+/// alone keeps the frame its place computed in.
+fn span_in(ev: &Evaluation<f64>, id: RecipeNodeId, at: RecipeNodeId) -> (f64, f64) {
+    let framed = |id| match ev.value(id).map(|v| v.payload.one_body()) {
+        Some(Some(Some(b))) => b,
+        _ => panic!("{id:?} is no body: {:?}", ev.result(id)),
+    };
+    let (held, reference) = (framed(id), framed(at));
+    let motion = reference.relative(held).expect("one space");
+    let xs: Vec<f64> = held
+        .body()
+        .vertex_points()
+        .map(|(_, p)| motion.map_or(p, |m| m.transform_point(p)).x)
+        .collect();
+    (
+        xs.iter().copied().fold(f64::INFINITY, f64::min),
+        xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
     )
 }
 
@@ -163,18 +158,20 @@ fn a_family_of_boolean_results_reads_whole_and_by_index() {
 }
 
 /// **A member that is the empty result** (`F[k] − F[1]`: member 1 is
-/// itself less itself): every seat reading the family whole refuses
-/// `EmptyMember` naming the family and member 1, as a seat reading one
-/// empty result refuses; a body member read by index is that member,
-/// under the family's names for it, at a placement and at a subtract;
-/// the empty member read by index is the empty value, which a
-/// placement keeps and a subtract refuses at either seat. The family
-/// names its two bodies, each at its member's place. Red if the empty
-/// member makes the family refuse as no family of bodies
-/// (`WrongOperand`), reaches a sibling read by index, or shifts a later
-/// member's place.
+/// itself less itself) is read by ∅'s algebra at every seat
+/// (`docs/DESIGN.md` `[topology.conventions]`). Read whole, a union, a
+/// splice and an assemble are members 0 and 2 (∅ is the identity of `∪`
+/// and `⊔`), and an intersect is ∅ (∅ absorbs `∩`). Read by index, a
+/// body member is that member, under the family's names for it, at a
+/// placement and at a subtract; the empty member is the empty value,
+/// which a placement keeps, `a − ∅ = a` at the tool and `∅ − t = ∅`
+/// at `from`. The family names its two bodies, each at its member's
+/// place. Red if any seat refuses the empty member, if the empty
+/// member makes the family
+/// refuse as no family of bodies (`WrongOperand`), reaches a sibling
+/// read by index, or shifts a later member's place.
 #[test]
-fn a_family_with_an_empty_member_refuses_whole_and_reads_its_bodies_by_index() {
+fn a_family_with_an_empty_member_reads_by_its_algebra_whole_and_by_index() {
     let (doc, _, cut) =
         cut_row(|doc, _, row| (doc, BodyRead::indexed(row, vec![Formula::count(1)])));
     let (doc, whole) = whole_seats(doc, cut);
@@ -209,14 +206,25 @@ fn a_family_with_an_empty_member_refuses_whole_and_reads_its_bodies_by_index() {
         ev.result(cut)
     );
     let k = doc.var_named("k").unwrap();
-    for id in whole {
-        assert!(
-            refuses_empty_member(&ev, id, cut, &[(k, 1)]),
-            "{:?}: a whole read of the family meets its empty member: {:?}",
-            doc.node(id),
-            ev.result(id)
+    let [union, spelled, intersect, assemble] = whole;
+    for (what, id) in [
+        ("union", union),
+        ("splice", spelled),
+        ("assemble", assemble),
+    ] {
+        let joined = body(&ev, id);
+        assert_eq!(
+            joined.solids().count(),
+            2,
+            "the {what} is members 0 and 2, apart"
         );
+        assert_eq!(span(joined), (0.0, 2.5), "the {what} spans members 0 and 2");
     }
+    assert!(
+        is_empty(&ev, intersect),
+        "an intersect with an empty member is empty: {:?}",
+        ev.result(intersect)
+    );
     // Each name with the place of the body it names: member 2's body
     // stands at place 2, past the empty member's, not at 1.
     let mut named: Vec<(MemberAt, u32)> = fixture::table(&ev, cut)
@@ -259,10 +267,64 @@ fn a_family_with_an_empty_member_refuses_whole_and_reads_its_bodies_by_index() {
         "member 1 placed is the empty value: {:?}",
         ev.result(empty)
     );
-    for (seat, id) in [("tool", less_empty), ("from", empty_less)] {
+    assert_eq!(
+        span_in(&ev, less_empty, union),
+        (1.75, 2.5),
+        "member 2 less the empty member is member 2"
+    );
+    assert!(
+        is_empty(&ev, empty_less),
+        "the empty member less member 0 is empty: {:?}",
+        ev.result(empty_less)
+    );
+}
+
+/// **∅ absorbs an intersect over a family read whole, its other
+/// members overlapping** (`F[k] − F[0]`): member 0 is ∅, and members 1
+/// and 2 overlap, so their intersect alone is a body. An intersect of
+/// the family as its argument, and one splicing it, `∩[…cut]`, are ∅.
+/// Red if the ∅ a family read whole meets is dropped rather than
+/// absorbing, which leaves members 1 and 2's overlap.
+#[test]
+fn an_intersect_over_a_family_with_an_empty_member_is_empty_though_the_rest_overlap() {
+    let (doc, _, cut) =
+        cut_row(|doc, _, row| (doc, BodyRead::indexed(row, vec![Formula::count(0)])));
+    let (doc, whole) = insert(
+        doc,
+        Node::Intersect {
+            members: Bodies::Family(BodyRead::plain(Operand::Node(cut))),
+        },
+    );
+    let (doc, spliced) = insert(
+        doc,
+        Node::Intersect {
+            members: Bodies::Spelled(vec![editor_core::Spell::All(BodyRead::plain(
+                Operand::Node(cut),
+            ))]),
+        },
+    );
+    let indexed = |i| BodyRead::indexed(cut, vec![Formula::count(i)]);
+    let (doc, rest) = insert(
+        doc,
+        Node::Intersect {
+            members: Bodies::spelled(vec![indexed(1), indexed(2)]),
+        },
+    );
+    let ev = run(&doc);
+    assert!(
+        matches!(fixture::gathered(&ev, cut)[..], [None, Some(_), Some(_)]),
+        "member 0 is ∅, members 1 and 2 bodies: {:?}",
+        ev.result(cut)
+    );
+    assert_eq!(
+        body(&ev, rest).solids().count(),
+        1,
+        "members 1 and 2 alone overlap in one solid"
+    );
+    for (what, id) in [("whole", whole), ("spliced", spliced)] {
         assert!(
-            refuses_empty(&ev, id, cut),
-            "a subtract reading the empty member at its {seat} refuses it: {:?}",
+            is_empty(&ev, id),
+            "the intersect of the family {what} is ∅: {:?}",
             ev.result(id)
         );
     }

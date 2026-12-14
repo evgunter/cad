@@ -53,17 +53,27 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod common;
 
+#[path = "boolean_discards.rs"]
+mod boolean_discards;
+#[path = "crosslap_rest.rs"]
+mod crosslap_rest;
 #[path = "export.rs"]
 mod export;
 #[path = "issue111_az_export.rs"]
 mod issue111_az_export;
 #[path = "m3_pr6_exports.rs"]
 mod m3_pr6_exports;
+#[path = "m5_s1_rest_zip.rs"]
+mod m5_s1_rest_zip;
 #[path = "review_m2_pr7.rs"]
 mod review_m2_pr7;
 #[path = "review_m3_pr55_e2e.rs"]
 mod review_m3_pr55_e2e;
 #[path = "review_m3_pr6_e2e.rs"]
 mod review_m3_pr6_e2e;
+#[path = "review_s1_controls.rs"]
+mod review_s1_controls;
+#[path = "review_s1_probes.rs"]
+mod review_s1_probes;
 
 test_utils::every_suite_file_is_aggregated!();

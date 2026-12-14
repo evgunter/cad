@@ -38,10 +38,10 @@ use sweep::ExtrudeSide;
 use geom_core::{Affine3, Vec3};
 use sweep::Revolution;
 use sweep::blend::naming::BlendNaming;
-use topo::{Body, BooleanInputs, BooleanOp, SweepStrategy};
+use topo::{Body, BooleanOp, SweepStrategy};
 use verbs::{
-    Blend, Boolean, EdgeScalar, FlowSource, PairOut, RoleFamily, ScalarParam, Shell, Split, Sweep,
-    VerbKind, VerbRecord,
+    Blend, Boolean, EdgeScalar, Extrude, FlowSource, PairOut, Revolve, RoleFamily, ScalarParam,
+    Shell, Split, VerbKind,
 };
 
 use crate::fixture::{disc, offset_disc, tol, x_axis, z_plane};
@@ -144,13 +144,9 @@ fn minted(rec: &BlendNaming) -> BTreeSet<RoleFamily> {
 }
 
 fn record(verb: &Blend<f64>, operand: &Body<f64>) -> BlendNaming {
-    let out = verb
-        .run(&sweep::test_support::at_rest(operand, tol()), tol())
-        .expect("the fixture is inside the door");
-    let VerbRecord::Blend(naming) = out.record else {
-        panic!("a blend run produced another family's record");
-    };
-    naming.expect("the surgery always keeps records")
+    verb.run(&sweep::test_support::at_rest(operand, tol()), tol())
+        .expect("the fixture is inside the door")
+        .record
 }
 
 /// **The fillet's flow names only families it mints**, measured over
@@ -249,7 +245,6 @@ fn the_booleans_flow_is_empty_beside_a_real_record() {
     let b = topo::finish(topo::Built::of(b), tol()).expect("the shifted cube is a finished body");
     let out = Boolean {
         op: BooleanOp::Union,
-        inputs: Box::new(BooleanInputs::default()),
     }
     .run_pair(&a, &b, SweepStrategy::Realized, tol())
     .expect("the crossing union is inside the door")
@@ -257,9 +252,7 @@ fn the_booleans_flow_is_empty_beside_a_real_record() {
     let PairOut::Out(out) = out else {
         panic!("the crossing union is a body");
     };
-    let VerbRecord::Boolean { naming, .. } = out.record else {
-        panic!("a boolean run produced another family's record");
-    };
+    let naming = out.record.naming;
     assert!(
         !naming.seam_edges.is_empty(),
         "the crossing union minted no seam; the fixture no longer exercises the record"
@@ -294,9 +287,7 @@ fn the_splits_flow_is_empty_beside_a_real_record() {
     }
     .run_split(&cube, tol())
     .expect("the mid-plane cut is inside the door");
-    let VerbRecord::Split(naming) = out.record else {
-        panic!("a split run produced another family's record");
-    };
+    let naming = out.record;
     assert_eq!(
         naming.sections.len(),
         2,
@@ -333,9 +324,7 @@ fn the_shells_flow_is_empty_beside_a_real_record() {
         <f64 as topo::AtRestPolicy>::shell_door().expect("f64 certifies"),
     )
     .expect("the sealed cube is inside the door");
-    let VerbRecord::Shell(naming) = out.record else {
-        panic!("a shell run produced another family's record");
-    };
+    let naming = out.record;
     assert_eq!(
         naming.inner.len(),
         6,
@@ -371,7 +360,8 @@ fn the_shells_flow_is_empty_beside_a_real_record() {
 /// document would key differently for a row that reaches no field
 /// anywhere. So the census is the guard: the source kind names the
 /// operand, and the operand is the verb's door.
-/// Whether `kind`'s door takes a profile (`Sweep::run_profile`), by an
+/// Whether `kind`'s door takes a profile (`Extrude::run_profile`,
+/// `Revolve::run_profile`), by an
 /// exhaustive match, so a verb the vocabulary gains is placed here.
 fn sweeps_a_profile(kind: VerbKind) -> bool {
     match kind {
@@ -406,29 +396,23 @@ fn only_profile_operand_verbs_declare_a_profile_edge_source() {
 /// the only thing a per-edge source can be attached through.
 #[test]
 fn the_sweeps_flow_names_the_wall_family_their_records_mint() {
-    let extruded = Sweep::Extrude {
+    let built = Extrude {
         distance: 1.0,
         side: ExtrudeSide::Along,
     }
     .run_profile(&disc(0.5), tol())
     .expect("the disc extrudes");
-    let VerbRecord::Extrude(built) = extruded else {
-        panic!("an extrude run produced another family's record");
-    };
     assert!(
         built.side_faces().iter().any(|loop_| !loop_.is_empty()),
         "the extruded disc minted no side walls"
     );
 
-    let revolved = Sweep::Revolve {
+    let built = Revolve {
         axis: x_axis(),
         revolution: Revolution::Full,
     }
     .run_profile(&offset_disc(0.25, 1.0), tol())
     .expect("the offset disc revolves");
-    let VerbRecord::Revolve(built) = revolved else {
-        panic!("a revolve run produced another family's record");
-    };
     assert!(
         built.walls().iter().flatten().any(Option::is_some),
         "the revolved disc minted no walls"

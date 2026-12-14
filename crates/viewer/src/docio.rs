@@ -62,7 +62,7 @@ use crate::history::{History, HistoryNotice};
 /// through it. When a resolution IS attempted and the scan refuses
 /// (unreadable header, duplicate id), that refusal arrives typed at
 /// the instantiate node, carrying the store's sentence naming the
-/// offending files — the tree badge GUI-3 built is where it renders.
+/// offending files — the status badge GUI-3 built is where it renders.
 #[derive(Debug)]
 pub struct DirResolver {
     dir: PathBuf,
@@ -147,18 +147,24 @@ pub enum DocIoError {
     },
     /// The document layer refused the bytes. Boxed so the refusal
     /// stays a small `Err`.
-    Persist(Box<PersistError>),
+    Persist {
+        /// The refusal.
+        error: Box<PersistError>,
+        /// Its sentence under its own stage word, said by the document
+        /// the file spells ([`pncad::document::load_refusal_said`]).
+        said: pncad::document::Sentence,
+    },
     /// The folder's store refused the document's history.
     History(Box<WorkspaceError>),
 }
 
 impl core::fmt::Display for DocIoError {
-    /// The payload arm delegates to `PersistError`'s own `Display`,
-    /// which is the same rule the feature tree's badges follow.
+    /// The refusal arms say the document layer's sentence as the viewer
+    /// writes it, no id in plain view (G4).
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read { message } => write!(f, "cannot read the file: {message}"),
-            Self::Persist(error) => write!(f, "{error}"),
+            Self::Persist { said, .. } => f.write_str(&crate::tree::said(said)),
             Self::History(error) => write!(f, "{error}"),
         }
     }
@@ -180,7 +186,10 @@ pub fn open(path: &Path, tol: Tol) -> Result<(History, Option<HistoryNotice>), D
     let text = std::fs::read_to_string(path).map_err(|e| DocIoError::Read {
         message: e.to_string(),
     })?;
-    let doc = load(&text, tol).map_err(|e| DocIoError::Persist(Box::new(e)))?;
+    let doc = load(&text, tol).map_err(|error| DocIoError::Persist {
+        said: pncad::document::load_refusal_said(&text, &error, pncad::document::Labels::Kept),
+        error: Box::new(error),
+    })?;
     History::open(HistoryArea::open(file_dir(path)), doc, tol)
         .map_err(|e| DocIoError::History(Box::new(e)))
 }

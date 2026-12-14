@@ -296,6 +296,9 @@ doc.place(solid, doc.world, (0 * m, 0 * m, 1 * m))  # ty: error
 # pose goes names nothing.
 Mate("a-name", PoseDef.plane(solid, "a-name"))  # ty: error
 
+# A mate's sense is a `MateSense`, never its word.
+Mate(PoseDef.plane(solid, "a-name"), PoseDef.plane(solid, "a-name"), sense="opposed")  # ty: error
+
 # Which freedom a value sets is a `Coord`, never its word.
 MateValue("slide_x", 1 * m)  # ty: error
 

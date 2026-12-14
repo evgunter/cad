@@ -174,3 +174,4 @@ each its own row; (E) stays tabled on
 `consider-emitting-the-rim-only-cap-instead-of-normalizing-it`.
 
 - 2026-11-14 — moved from TESS to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+- 2026-12-05 — the ruling's "kept out of DESIGN.md" no longer holds: (N) is in `docs/DESIGN.md` `[topology]` since the `[ev]` commit `bfe06c69205` ("a chart singularity (a sphere's pole, a cone's apex) … is a vertex of every face whose closure holds it").

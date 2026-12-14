@@ -2,9 +2,11 @@
 //! build, and mesh.** A closed fitted section loop is a periodic cubic,
 //! seated by its span; an edge on it is the loop's carrier and a span,
 //! read as the clamped view over that span, whose interior knots are
-//! simple (`crates/geom-brep/README.md` C11). The four pairs below each
-//! built and refused in the chord pass while a seated loop carried its
-//! own old start, a full-multiplicity knot, inside an edge.
+//! simple (`crates/geom-brep/README.md` C11). On a sphere or a torus
+//! face the section edge's image is the projection of that spline, and
+//! the chord pass sizes its chords from the image's speed bound, read on
+//! the net restricted to each part of the edge
+//! (`geom_brep::Pcurve::speed_bound`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -14,18 +16,19 @@ use geom::CurveKind;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
-use sweep::test_support::{finished, lens, revolved_about_y};
+use sweep::test_support::{finished, lens};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude, revolve};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult};
 
 use crate::common::{axis_y, validated};
+use crate::reach_probes::{SECTION_DELTAS, ball};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
 /// A disc of radius `r` about `(0, 0, z0)` extruded `depth` along `z`.
-fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
+fn rod(r: f64, z0: f64, depth: f64) -> topo::AtRestBody<f64> {
     let lp = profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
     let profile = Profile::new(plane, vec![lp.into()])
@@ -35,20 +38,10 @@ fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
     extrude(&profile, Extrusion::Distance { depth, side }, tol())
         .unwrap()
         .body
-        .into_body()
-}
-
-/// The ball of radius `r` about the origin, poled along `y`.
-fn ball(r: f64) -> Body<f64> {
-    revolved_about_y(
-        vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-        Revolution::Full,
-        tol(),
-    )
 }
 
 /// The donut of major radius `big` and tube radius `r` about `y`.
-fn donut(big: f64, r: f64) -> Body<f64> {
+fn donut(big: f64, r: f64) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(big, -r), 1.0),
         (Point2::new(big, r), 1.0),
@@ -56,10 +49,9 @@ fn donut(big: f64, r: f64) -> Body<f64> {
     revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol())
         .unwrap()
         .body
-        .into_body()
 }
 
-fn posed(what: &str, raw: Body<f64>, pose: Affine3<f64>) -> AtRestBody<f64> {
+fn posed(what: &str, raw: topo::AtRestBody<f64>, pose: Affine3<f64>) -> AtRestBody<f64> {
     finished(
         what,
         topo::transform_rigid(&raw, &geom_core::test_support::rigid(&pose, tol())).unwrap(),
@@ -104,7 +96,7 @@ struct Section {
     whole_loops: usize,
 }
 
-fn section_of(body: &Body<f64>) -> Section {
+fn section_of(body: &topo::AtRestBody<f64>) -> Section {
     let mut s = Section {
         edges: 0,
         on_loops: 0,
@@ -140,7 +132,7 @@ fn section_of(body: &Body<f64>) -> Section {
                 geom_core::period::Within::Short
             };
             assert_eq!(
-                c.turn().map(geom_brep::CertifiedTurn::turn),
+                c.turn().map(geom_brep::SpanTurn::turn),
                 Some(want),
                 "a loop edge over ({t0}, {t1}) records its turn"
             );
@@ -153,14 +145,10 @@ fn section_of(body: &Body<f64>) -> Section {
 /// One `tessellate` answer.
 #[derive(Debug, PartialEq, Eq, Clone)]
 enum Got {
-    /// `Ok`, and `check_mesh` passes.
+    /// `Ok`, `check_mesh` passes, every triangle is wound outward and
+    /// resolved, and each lies within δ of its surface by sampled
+    /// distance (`reach_probes::geometry_but_the_volume`).
     Meshed,
-    /// `UnsupportedCurve` from `chords::chart_image`: a sphere or a
-    /// torus face bounded by a spline's projected image, which the
-    /// trimmed lane has no speed bound for
-    /// (`work/tesslane/cone-and-sphere-faces-with-conic-or-spline-trims-have-no-trimmed-arm.md`,
-    /// `work/tesslane/a-torus-face-bounded-by-a-projected-spline-image-has-no-chord-bound.md`).
-    ProjectedSpline,
     /// `UnsupportedCurve` from `chords::nurbs_chord_count`: a carrier
     /// with an interior knot of multiplicity its degree.
     Kink,
@@ -168,19 +156,17 @@ enum Got {
     Other(String),
 }
 
-fn got(body: &Body<f64>, delta: f64) -> Got {
+fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
     match mesh::tessellate(body, delta, tol()) {
         Ok(m) => match mesh::validate::check_mesh(&m) {
-            Ok(()) => Got::Meshed,
+            Ok(()) => match crate::reach_probes::geometry_but_the_volume(body, &m, delta) {
+                Ok(()) => Got::Meshed,
+                Err(e) => Got::Other(format!("meshed, and {e}")),
+            },
             Err(e) => Got::Other(format!("meshed, and check_mesh refuses: {e:?}")),
         },
         Err(E::UnsupportedCurve { note, .. }) if note.contains("C⁰ kink") => Got::Kink,
-        Err(E::UnsupportedCurve { note, .. })
-            if note.contains("the projected image of a spline or line carrier") =>
-        {
-            Got::ProjectedSpline
-        }
         Err(e) => Got::Other(format!("{e:?}")),
     }
 }
@@ -248,13 +234,14 @@ fn two_rods_crossing_build_and_mesh() {
     assert_ops("the rods", six(&wide, &thin), &DELTAS, &Got::Meshed);
 }
 
-/// **A ball across a cylinder's wall builds on one periodic loop, and
-/// its arcs rejoin.** The first pose of `sweep`'s
+/// **A ball across a cylinder's wall builds on one periodic loop, its
+/// arcs rejoin, and it meshes.** The first pose of `sweep`'s
 /// `cylinder_sphere_frame`, the ball centred on the wall. Every op
 /// builds; no section edge reads an interior knot past multiplicity
-/// one, so the chord pass takes every carrier; and the mesh stops later,
-/// at the sphere face's projected spline image, which the trimmed lane
-/// does not bound.
+/// one, so the chord pass takes every carrier; and every op meshes at
+/// four δ. The loop winds round the ball's pole axis, 0.09 from it at
+/// its nearest: its image's speed bound is read part by part, where the
+/// whole net's control box reaches the axis.
 ///
 /// **The rejoin**: the intersection is a lens of one cylinder face and
 /// one sphere face. Its loop was cut in four at the operands' seams,
@@ -267,8 +254,8 @@ fn a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin() {
     let sections = assert_ops(
         "the cylinder and the ball",
         six(&cylinder, &ball),
-        &DELTAS,
-        &Got::ProjectedSpline,
+        &SECTION_DELTAS,
+        &Got::Meshed,
     );
     let one_loop = Section {
         edges: 1,
@@ -308,8 +295,11 @@ fn a_loops_edges_read_simple_knots_at_every_scale() {
         // loop moved, the reading its view, and tier 3 takes it.
         let motion = Affine3::translation(Vec3::new(0.3, -0.2, 0.7) * s)
             * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.6, 0.8), 0.9);
-        let moved =
-            topo::transform_rigid(body, &geom_core::test_support::rigid(&motion, tol())).unwrap();
+        let moved = topo::test_support::finished(
+            "the moved lens",
+            topo::transform_rigid(body, &geom_core::test_support::rigid(&motion, tol())).unwrap(),
+            tol(),
+        );
         assert_eq!(section_of(&moved), section_of(body), "s = {s}: moved");
         let (was, now) = (spline_edges(body), spline_edges(&moved));
         let ((_, c0), (_, c1)) = (&was[0], &now[0]);
@@ -342,8 +332,8 @@ fn a_loops_edges_read_simple_knots_at_every_scale() {
 /// closed forms with the lens's, and the lens answers its integral over
 /// slices across the donut's axis (`sweep::test_support::lens`). The union, the
 /// intersection and the difference of the donut and the rod build too.
-/// The mesh of each union and intersection stops at the sphere's and the
-/// torus's faces' projected spline images.
+/// Every one meshes at four δ, its sphere and torus faces bounded by the
+/// section's projected image.
 #[test]
 fn a_ball_and_a_rod_against_a_donut_build_on_periodic_loops() {
     let x = Vec3::new(1.0, 0.0, 0.0);
@@ -361,8 +351,8 @@ fn a_ball_and_a_rod_against_a_donut_build_on_periodic_loops() {
     assert_ops(
         "the ball and the donut",
         runs,
-        &[5e-3],
-        &Got::ProjectedSpline,
+        &SECTION_DELTAS,
+        &Got::Meshed,
     );
     let donut = finished("the donut", donut(0.6, 0.2), tol());
     let rod = posed(
@@ -377,8 +367,8 @@ fn a_ball_and_a_rod_against_a_donut_build_on_periodic_loops() {
             ("A ∩ B", topo::intersect(&donut, &rod, tol())),
             ("A ∖ B", topo::subtract(&donut, &rod, tol())),
         ],
-        &[5e-3],
-        &Got::ProjectedSpline,
+        &SECTION_DELTAS,
+        &Got::Meshed,
     );
 }
 
@@ -500,7 +490,7 @@ fn donut_lens(by: Vec3<f64>, turn: f64) -> (f64, f64) {
 /// run's label names its op as [`six`] does.
 fn cut_in_volumes(
     what: &str,
-    (runs, operands): (&[Run], [&Body<f64>; 2]),
+    (runs, operands): (&[Run], [&topo::AtRestBody<f64>; 2]),
     (va, vb): (f64, f64),
     (want, error): (f64, f64),
 ) {
@@ -511,7 +501,7 @@ fn cut_in_volumes(
         sweep::test_support::cut_trace::assert_no_cut_trace(
             &format!("{what}, {op}"),
             built,
-            operands,
+            operands.map(|b| &**b),
         );
         let body = &built.body().expect("a body").body;
         let m = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))

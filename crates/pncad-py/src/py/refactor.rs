@@ -56,18 +56,7 @@ use pncad::tolerance::Tol;
 
 use super::doc::{Doc, DocEdit, NodeId, name_text};
 use super::step::{SectionId, StepId};
-use super::store::ContentPin;
-
-/// Parse the canonical 32-hex-digit identity spelling — the store
-/// module's door, shared so an id is one alphabet everywhere.
-fn document_id(text: &str) -> PyResult<d::DocumentId> {
-    d::DocumentId::parse_hex(text).ok_or_else(|| {
-        pyo3::exceptions::PyValueError::new_err(format!(
-            "not a document id: {text:?} — an id is exactly 32 lowercase \
-             hex digits, the spelling `Doc.id` answers"
-        ))
-    })
-}
+use super::store::{ContentPin, document_id};
 
 // ---- The split seam's record ----
 

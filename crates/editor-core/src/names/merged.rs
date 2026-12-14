@@ -210,7 +210,7 @@ pub(crate) fn run_constituents(name: &StableName) -> Option<Vec<StableName>> {
                 let foot = StableName {
                     kind: at.kind,
                     node: at.node,
-                    path: vec![role.seg(PieceRun::one(*p))],
+                    path: vec![role.seg(PieceRun::one(p.clone()))],
                 };
                 rewrap(at.kind, &wrappers, foot)
             })
@@ -515,6 +515,7 @@ mod tests {
                         .map(|&s| ProfileEdgeRef::Piece {
                             step: crate::node::StepId::new(0, s),
                             role: crate::names::PieceRole::Leg,
+                            member: Vec::new(),
                         })
                         .collect(),
                 )
@@ -569,6 +570,7 @@ mod tests {
                     .map(|&s| ProfileEdgeRef::Piece {
                         step: crate::node::StepId::new(0, s),
                         role: crate::names::PieceRole::Leg,
+                        member: Vec::new(),
                     })
                     .collect(),
             )
@@ -627,6 +629,7 @@ mod tests {
                     .map(|&k| ProfileEdgeRef::Piece {
                         step: crate::node::StepId::new(0, k),
                         role: crate::names::PieceRole::Leg,
+                        member: Vec::new(),
                     })
                     .collect(),
             )
@@ -666,6 +669,7 @@ mod tests {
                     ProfileEdgeRef::Piece {
                         step: crate::node::StepId::new(0, 1),
                         role: crate::names::PieceRole::Leg,
+                        member: Vec::new(),
                     },
                 ),
                 (
@@ -673,6 +677,7 @@ mod tests {
                     ProfileEdgeRef::Piece {
                         step: crate::node::StepId::new(0, 2),
                         role: crate::names::PieceRole::Leg,
+                        member: Vec::new(),
                     },
                 ),
             ])],

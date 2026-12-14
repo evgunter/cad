@@ -413,6 +413,7 @@ fn bool_sectors(cone: &[Sector]) -> Vec<BoolSector<f64>> {
         .map(|(k, s)| {
             let v = |a: [f64; 3]| Vec3::new(a[0], a[1], a[2]);
             BoolSector {
+                carried: None,
                 he: HalfEdgeKey::from(key(k as u64 + 1)),
                 start: v(s.start_far).normalize(),
                 end: v(s.end_far).normalize(),
@@ -659,6 +660,7 @@ fn probe_sector(far: [f64; 3]) -> BoolSector<f64> {
     let o = Point3::new(0.0, 0.0, 0.0);
     let d = Vec3::new(far[0], far[1], far[2]);
     BoolSector {
+        carried: None,
         he: HalfEdgeKey::from(slotmap::KeyData::from_ffi((1 << 32) | 5000)),
         start: Vec3::new(0.0, 0.0, 1.0),
         end: d.normalize(),
@@ -1525,6 +1527,7 @@ fn drawn(corners: &[Corner], bounds: Bounds) -> (Vec<BoolSector<f64>>, Vec<Vec<S
             let (end, end_reach) = reach_of(s.end_far, (k == last).then_some(bounds));
             let normal = Vec3::new(s.normal[0], s.normal[1], s.normal[2]);
             sectors.push(BoolSector {
+                carried: None,
                 he: HalfEdgeKey::from(key(c as u64 + 1)),
                 start,
                 end,

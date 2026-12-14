@@ -94,7 +94,6 @@ fn pipped_die() -> (Body<f64>, Vec<EdgeKey>, Vec<EdgeKey>) {
         BooleanOp::Subtract,
         &cube0,
         &pip,
-        &topo::BooleanInputs::default(),
         SweepStrategy::Realized,
         Tol::witness(),
     )
@@ -175,7 +174,7 @@ fn the_records_have_the_shape_the_surgery_built() {
         Tol::witness(),
     )
     .expect("the surgery");
-    let rec = out.naming.as_ref().expect("records");
+    let rec = &out.naming;
     assert_eq!(rec.blends.len(), 12);
     assert_eq!(rec.corners.len(), 8);
     assert_eq!(rec.trims.len(), 24, "two trimlines per box edge");
@@ -216,7 +215,7 @@ fn the_every_edge_request_records_every_entity_it_mints() {
         Tol::witness(),
     )
     .expect("the surgery");
-    let rec = out.naming.as_ref().expect("the surgery keeps its records");
+    let rec = &out.naming;
 
     assert_eq!(rec.blends.len(), 12, "one blend per source edge");
     assert_eq!(rec.corners.len(), 8, "one octant per source vertex");
@@ -306,7 +305,7 @@ fn every_every_edge_record_names_a_source_entity() {
         Tol::witness(),
     )
     .expect("the surgery");
-    let rec = out.naming.as_ref().expect("records");
+    let rec = &out.naming;
     for (_, src) in &rec.blends {
         assert!(cube0.get_edge(*src).is_some(), "a blend names no source");
     }

@@ -52,7 +52,7 @@ fn ring(
     let h = turn / m as f64;
     let mut ku = vec![0.0; 3];
     for k in 1..m {
-        ku.extend([sub_arc_joint(k, m); 2]);
+        ku.extend([sub_arc_joint(k, m).get(); 2]);
     }
     ku.extend([1.0; 3]);
     let (mut control, mut weights) = (Vec::new(), Vec::new());

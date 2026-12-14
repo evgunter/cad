@@ -143,6 +143,9 @@ seg_tags! {
     LoftSectionVertex,
     SubArc,
     SubArcJoint,
+    // Path sweep
+    Leg,
+    LegJoint,
     // Revolve
     Band,
     BandRim,
@@ -239,6 +242,8 @@ impl SegTag {
             RoleSeg::LoftSectionVertex(..) => Self::LoftSectionVertex,
             RoleSeg::SubArc(..) => Self::SubArc,
             RoleSeg::SubArcJoint(..) => Self::SubArcJoint,
+            RoleSeg::Leg(..) => Self::Leg,
+            RoleSeg::LegJoint(..) => Self::LegJoint,
             RoleSeg::Band(..) => Self::Band,
             RoleSeg::BandRim(..) => Self::BandRim,
             RoleSeg::Meridian(..) => Self::Meridian,
@@ -295,7 +300,9 @@ impl SegTag {
             | Self::LoftSectionEdge
             | Self::LoftSectionVertex
             | Self::SubArc
-            | Self::SubArcJoint => OpGroup::Extrude,
+            | Self::SubArcJoint
+            | Self::Leg
+            | Self::LegJoint => OpGroup::Extrude,
             Self::Band
             | Self::BandRim
             | Self::Meridian
@@ -361,6 +368,8 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::LoftSectionVertex(..)
         | RoleSeg::SubArc(_)
         | RoleSeg::SubArcJoint(_)
+        | RoleSeg::Leg(_)
+        | RoleSeg::LegJoint(_)
         | RoleSeg::Band(_)
         | RoleSeg::BandRim(_)
         | RoleSeg::Pole(_)

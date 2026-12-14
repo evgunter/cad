@@ -343,8 +343,8 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
             tool: big.into(),
         },
     );
-    // A downstream consumer of the empty value: typed EmptyOperand
-    // failure, not a poison and not a panic.
+    // A downstream consumer of the empty value reads it by its algebra:
+    // ∅ is the identity of a union, so `∅ ∪ big` is `big`.
     let (doc, consumer) = fixture::insert(
         doc,
         Node::Union {
@@ -356,13 +356,12 @@ fn disjoint_subtract_to_empty_is_a_typed_success() {
         ValuePayload::Boolean(BooleanValue::Empty) => {}
         other => panic!("expected typed empty, got {}", other.kind_name()),
     }
-    match ev.nodes.get(&consumer) {
-        Some(NodeResult::Failed(e)) => match &e.kind {
-            editor_core::NodeErrorKind::EmptyOperand { input } => assert_eq!(*input, sub),
-            other => panic!("expected EmptyOperand, got {other:?}"),
-        },
-        other => panic!("expected Failed, got {other:?}"),
-    }
+    let joined = match ev.value(consumer).map(|v| v.payload.one_body()) {
+        Some(Some(Some(body))) => body.body(),
+        _ => panic!("∅ ∪ big is a body: {:?}", ev.nodes.get(&consumer)),
+    };
+    assert_eq!(joined.solids().count(), 1, "∅ ∪ big is big's one solid");
+    assert_eq!(joined.faces().count(), 6, "∅ ∪ big is big's six faces");
 }
 
 #[test]

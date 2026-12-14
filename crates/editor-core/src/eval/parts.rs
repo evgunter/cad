@@ -216,7 +216,7 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
         };
         super::Carry {
             findings: Arc::new(findings),
-            ..self.carry.clone()
+            ..self.carry.through_part(through)
         }
     }
 }
@@ -630,6 +630,7 @@ pub(crate) struct PartStore<'a, T: topo::AtRestPolicy + Decide> {
     /// The second computing frame ([`super::EvalOptions::computing_twist`]),
     /// inherited so a part's constructions turn too (each by its own
     /// node's [`super::ComputingTwist::for_node`]).
+    #[cfg(any(test, feature = "test-support"))]
     twist: Option<super::ComputingTwist>,
     rows: Rows<T>,
     /// **The build of record's parts, where the run is a dual's**
@@ -664,6 +665,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
             eps_bits: tol.eps().to_bits(),
             boolean_sweep,
             symbols: false,
+            #[cfg(any(test, feature = "test-support"))]
             twist: None,
             rows: BTreeMap::new(),
             record: None,
@@ -696,6 +698,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> PartStore<'a, T> {
 
     /// The store, its parts evaluated in the run's second computing
     /// frame ([`super::EvalOptions::computing_twist`]).
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn with_twist(self, twist: Option<super::ComputingTwist>) -> Self {
         Self { twist, ..self }
     }
@@ -1081,7 +1084,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             // with respect to them (AQ4 — v1 instantiation takes no
             // arguments), which the unseeded nested run states exactly:
             // every tangent it carries is zero.
-            seed: None,
+            seeding: crate::analysis::Seeding::default(),
             // Inherited, unlike the box and the seed: a symbolic run
             // binds EVERY variable a symbol (D10), a part's too, each
             // keyed by its own document as well as its id
@@ -1094,6 +1097,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             // their own too, each its node's variation of the twist
             // (`ComputingTwist::for_node`), so its product is gathered
             // over operands turned apart.
+            #[cfg(any(test, feature = "test-support"))]
             computing_twist: self.twist,
             // Exactly what the instancing run's admission charged for
             // this build ([`Self::charge`]), which proved it fits.

@@ -125,7 +125,7 @@ fn tabbed<T: geom_core::Decide + Bounds + topo::AtRestPolicy<Finished = topo::At
     tol: Tol,
 ) -> Body<T> {
     use sweep::test_support::{finished, prism_at};
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let outline = outline
         .iter()
         .map(|&(x, y)| {
@@ -148,7 +148,6 @@ fn tabbed<T: geom_core::Decide + Bounds + topo::AtRestPolicy<Finished = topo::At
             prism_at(outline, T::from_f64(z0), T::from_f64(2.0), tol),
             tol,
         ),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol,
     )
@@ -252,7 +251,7 @@ fn sheared<T: Decide + Bounds + topo::AtRestPolicy<Finished = topo::AtRestBody<T
     tol: Tol,
 ) -> (topo::AtRestBody<T>, EdgeKey) {
     use sweep::test_support::{brick, finished};
-    use topo::boolean::{BooleanInputs, BooleanOp, SweepStrategy, boolean_op_with};
+    use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
     let leaning = crate::common::operands::parallelepiped_at::<T>(s);
     let body = if convex {
         leaning
@@ -265,7 +264,6 @@ fn sheared<T: Decide + Bounds + topo::AtRestPolicy<Finished = topo::AtRestBody<T
                 tol,
             ),
             &finished("the sheared box", leaning, tol),
-            &BooleanInputs::default(),
             SweepStrategy::Realized,
             tol,
         )

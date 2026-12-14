@@ -272,7 +272,7 @@ fn sub(a: [Interval; 3], b: [Interval; 3]) -> [Interval; 3] {
 /// and their `f64` closed forms are read as exact; every sum is outward.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md); and libm's trig, since a certification file may not name Real (certification-doors)"
 )]
 fn arc_on_circle(
     printed: &geom::Circle<f64>,
@@ -298,7 +298,7 @@ fn arc_on_circle(
     let big_a = geom_core::interval::norm_sq(&off) + r.sqr();
     let (big_b, big_c) = (iv(2.0) * r * dot(&off, &u), iv(2.0) * r * dot(&off, &v));
     let at = |theta: f64| {
-        let (sn, cs) = theta.sin_cos();
+        let (sn, cs) = (libm::sin(theta), libm::cos(theta));
         (iv(cs), iv(sn))
     };
     let period = geom::conic_period::<f64>().length();
@@ -380,8 +380,10 @@ struct Conic {
 }
 
 impl Conic {
-    /// The circle's or ellipse's form on its own parameter; `None` for
-    /// any other curve.
+    /// The circle's or ellipse's centre form in its principal anomaly,
+    /// along its principal directions: its own parameter on a circle and
+    /// on an ellipse held at its centre, `θ₀` on from it on one held on
+    /// its arc. `None` for any other curve.
     #[expect(
         clippy::disallowed_methods,
         reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -399,7 +401,7 @@ impl Conic {
                 })
             }
             Curve3::Ellipse(e) => {
-                let (u, n) = (e.u_ref(), e.axis());
+                let (u, n) = (e.plane_basis().0, e.axis());
                 Some(Self {
                     center: e.frame().origin(),
                     a: u * e.semi_u(),

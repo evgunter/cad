@@ -25,7 +25,9 @@ use crate::germ_plane_torus_chord::{
     Solid, about_the_tube, boxed, contains, half, kept, meet_is_the_monte_carlo, ring,
     tori_of_one_face_pair, volume_and_points, volume_tol,
 };
-use crate::germ_plane_torus_frame::{SIX, corner_bar, one_face_torus, seamed_torus, six, torus};
+use crate::germ_plane_torus_frame::{
+    SIX, corner_bar, one_face_torus, run, seamed_torus, six, torus,
+};
 use core::f64::consts::PI;
 use geom_core::{Point3, Vec3};
 use topo::{AtRestBody, BooleanError, BooleanOp};
@@ -641,6 +643,76 @@ fn the_fat_corner_bars_lens_is_the_true_body() {
                 }
             }
             assert!(read > 0, "{what}: point_in_solid reads no lens point");
+        }
+    }
+}
+
+/// The default whole-query budget the document door runs at.
+const BUDGET: usize = 65_536;
+
+/// **The embedding door's verdict on each solid of `body`**, at the
+/// document door's budgets.
+pub(crate) fn solid_verdicts(body: &AtRestBody<f64>) -> Vec<topo::clearance::Embedding> {
+    let tol = geom_core::Tol::witness();
+    let body = body.clone().into_body();
+    let of = topo::geometric(&body, tol).expect("tier 3 passes the body");
+    body.solids()
+        .map(|(solid, _)| {
+            topo::clearance::embedded(
+                &of,
+                body.faces_of_solid(solid).unwrap_or_default(),
+                geom_core::Band::linear(tol).expect("the band"),
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: BUDGET,
+                },
+            )
+            .verdict
+        })
+        .collect()
+}
+
+/// **The fat torus less its wide corner bar is embedded**: B5′ (half-width
+/// `0.3`), `T ∖ P`, on the fat torus and on its one-face spellings with
+/// the vertex at `0` and at `1` (the census door asks each body twice,
+/// as the op builds it and as the row reads it: the fat bar's six asks
+/// square to both moves). Each holds a torus run that turns about square
+/// at its vertex, signed by the graph over a direction square to both
+/// faces' leaving directions (`injective`'s `square_to_both`). Red if the
+/// graph takes the shared edge's tangent there: then each refuses
+/// `Departure`, a plane against the torus, at the depth floor
+/// (`graph_run`'s advance). The other poses are
+/// `a_torus_wall_corner_against_its_cutting_plane`'s.
+#[test]
+fn the_fat_torus_less_its_wide_corner_bar_is_embedded() {
+    let (big_r, r, w) = (1.0, 0.6, 0.3);
+    let (bar, _) = corner(big_r, r, w);
+    let spellings = [
+        "the fat torus",
+        "the fat one-face torus, vertex at 0",
+        "the fat one-face torus, vertex at 1",
+    ];
+    for (name, body) in fat_tori()
+        .into_iter()
+        .filter(|(n, _)| spellings.contains(&n.as_str()))
+    {
+        let t = ring(body, (big_r, r));
+        for &(label, op, swap) in SIX.iter().filter(|&&(label, ..)| label == "T ∖ P") {
+            let what = format!("{name}, B5′, {label}");
+            let (x, y) = if swap {
+                (&bar.body, &t.body)
+            } else {
+                (&t.body, &bar.body)
+            };
+            let Ok(topo::BooleanResult::Body(b)) = run(op, x, y) else {
+                panic!("{what}: the op builds");
+            };
+            for v in solid_verdicts(&b.body) {
+                assert!(
+                    matches!(v, topo::clearance::Embedding::Embedded),
+                    "{what}: {v:?}"
+                );
+            }
         }
     }
 }

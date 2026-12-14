@@ -73,9 +73,10 @@ use crate::m10_9_pins_interval::measured_studies;
 /// the link 785 → 805 and the pad 1455 → 1471, their frozen ceilings
 /// 1501 → 656 and 127 → 59. **The bracket went the other way**, 1329 →
 /// 1310 with 53 → 374 frozen: theorems gone numeric and forms newly
-/// frozen, which is what these columns exist to red on. It is pinned
-/// where it is measured and owed an account
-/// (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
+/// frozen, which is what these columns exist to red on. It was pinned
+/// where it was measured and owed an account
+/// (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`,
+/// whose dated note gives the reading below).
 ///
 /// The link's frozen column rose first with the tangent certificate's
 /// witness read through C2's limb 2 and its touch read as one signed
@@ -91,12 +92,37 @@ use crate::m10_9_pins_interval::measured_studies;
 /// theorems gone numeric, since their symbolic columns rose with them
 /// (the link 805 → 829 symbolic, its frozen ceiling 670, covering 669;
 /// the bracket 1310 → 1342, 374 → 376).
+///
+/// With a reading levered at a wedge's reach decided at both bounds of
+/// the reach (`geom_brep::decide_at_reach`), a Zero at the bound from
+/// below is asked again at the bound from above. On these documents that
+/// bound is the fold's curvature arm, which sets the reach
+/// (`geom_brep::REACH_FOLD_BINDS`, one numeric reading each), so no cover
+/// is read and no form newly freezes. The floors rise by the Zeros asked
+/// again, the link 28, the bracket 14, the pad 56, each a `dihedral_wedge`
+/// Zero (805 → 833, 1310 → 1324, 1471 → 1527); the ceilings are main's.
+/// The documents read 857, 1356 and 1563, frozen 670, 376 and 59, at ε
+/// 1e-6, 1e-9 and 1e-12.
+///
+/// A station's share is the integers' quotient at `T`, and its form is
+/// the rational (`geom_core::sym::form`, the constant denominator
+/// folded): the link reads 857 symbolic, 670 frozen at ε 1e-9
+/// (2026-12-06). A range's end station is the node `SubRange::at` of one
+/// builds; spelled `n/n` it is another node of the same form, which the
+/// registered-identity door does not reach, and four of the link's
+/// scaffold decisions go numeric (853). Without the fold the link
+/// freezes 721.
+///
+/// A line×line fillet builds its tangent points and records its radials
+/// from its legs' held unit directors, with no root and no sign atom:
+/// the bracket proves 1399 and freezes 4, and the pad proves 1572 and
+/// freezes 22, the same at ε 1e-6, 1e-9 and 1e-12.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),
-    ("r2_link", None, 805, 670),
-    ("r2_filleted_bracket", None, 1310, 376),
-    ("r2_rounded_pad", None, 1471, 59),
+    ("r2_link", None, 833, 670),
+    ("r2_filleted_bracket", None, 1399, 4),
+    ("r2_rounded_pad", None, 1572, 22),
 ];
 
 /// The scale, in multiples of ε, a document with no measured refusal

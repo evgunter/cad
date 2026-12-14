@@ -75,6 +75,7 @@ test_utils::f6_variants! {
     /// reds until the corpus samples one.
     const NODE_KIND: ProfileNode = [
         Profile,
+        Path,
         Extrude,
         Revolve,
         Tube,
@@ -100,12 +101,12 @@ test_utils::f6_variants! {
     ];
 }
 
-/// **The node kinds whose value carries no names**: a profile, the
-/// world, a measurement and an assertion verdict are not bodies, so
+/// **The node kinds whose value carries no names**: a profile, a path,
+/// the world, a measurement and an assertion verdict are not bodies, so
 /// their tables are empty and the equivalence holds of them vacuously.
 /// Listed so that vacuity is asserted — every sample publishes zero rows — rather than counted as
 /// coverage.
-const ROW_FREE: [&str; 4] = ["Profile", "Datum", "Measure", "Assertion"];
+const ROW_FREE: [&str; 5] = ["Profile", "Path", "Datum", "Measure", "Assertion"];
 
 /// The unit cube `[0,1]³` as a whole part document, and its body.
 fn block(label: &str) -> (ProfileDoc, RecipeNodeId) {
@@ -165,7 +166,7 @@ fn stacked_blocks() -> (ProfileDoc, EvalOptions) {
 
 /// The documents the guard evaluates: the Band 4 registry, the two
 /// hollowing documents that sit beside it (the registry's `Shell`
-/// frontier), and [`stacked_blocks`].
+/// frontier), [`stacked_blocks`], [`datum_mirror`] and a lone path.
 fn samples() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
     let mut out: Vec<(&'static str, ProfileDoc, EvalOptions)> = corpus::documents()
         .into_iter()
@@ -175,6 +176,12 @@ fn samples() -> Vec<(&'static str, ProfileDoc, EvalOptions)> {
     let (doc, opts) = stacked_blocks();
     out.push(("stacked_blocks", doc, opts));
     out.push(("datum_mirror", datum_mirror(), EvalOptions::default()));
+    // A path: no corpus document holds one, and its value names nothing.
+    let (path_doc, _) = insert(
+        ProfileDoc::empty_derived("vedge-path", Tol::witness()),
+        editor_core::test_support::straight_path(1.0),
+    );
+    out.push(("a_path", path_doc, EvalOptions::default()));
     out
 }
 

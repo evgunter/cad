@@ -180,7 +180,7 @@ fn assert_consumed(body: &Body<f64>, a: f64, what: &str) {
     validate_pseudomanifold(&out.body, &ContactRecords::default(), tol())
         .unwrap_or_else(|e| panic!("{what}: tier 3′, {e:?}"));
     sweep::test_support::assert_naming_totality(&body, &out, &creases, what);
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     for w in &walls {
         assert!(
             out.body.get_face(*w).is_none() && rec.dead.faces.contains(w),
@@ -235,7 +235,7 @@ fn a_bore_inside_the_d_rods_removed_sliver_goes_with_it_at_interval() {
     validate_geometric(&out.body, tol).unwrap_or_else(|e| panic!("Interval: tier 3, {e:?}"));
     validate_pseudomanifold(&out.body, &ContactRecords::default(), tol)
         .unwrap_or_else(|e| panic!("Interval: tier 3′, {e:?}"));
-    let rec = out.naming.as_ref().expect("the surgery records its births");
+    let rec = &out.naming;
     let walls: Vec<topo::FaceKey> = body
         .faces()
         .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))

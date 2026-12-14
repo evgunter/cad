@@ -44,22 +44,40 @@
 //! nominal through [`clearances_at_nominal`].
 
 // `ParamBoxError` and `SeedError` are what `document::NodeErrorKind`'s
-// `ParamBox` and `Seed` arms hold: a payload type a consumer can match
+// `ParamBox` and `Seed` arms hold (and `SpanRefusal` what
+// `ParamBoxError::AxisUnbound` holds): a payload type a consumer can match
 // and cannot name is the refusal `crate::document` rules out for
 // `NodeRefusal`.
 use editor_core::Speaker;
 pub use editor_core::{
     AnalysisPolicy, AnalysisPolicyError, AnalyzedBox, AnalyzedParam, DEFAULT_QUANTILE_MASS,
-    MeasureUnavailable, OffsetInterval, ParamBoxError, SeedError, analyzed_box, box_mass,
-    sample_offset, tail_mass,
+    MeasureUnavailable, OffsetInterval, ParamBoxError, SeedError, SpanRefusal, analyzed_box,
+    box_mass, sample_offset, tail_mass,
 };
 
 /// The E6 driver and the box it drives over.
 pub use editor_core::{
     BoxAxis, BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig,
-    DriveRefusal, LeafResults, MeasureAccounting, ParamBox, ParamBoxVerdict, ReasonClass, Receipt,
-    RefusalReason, RefusedLeaf, Unsettled, drive,
+    DriveRefusal, LeafResults, MeasureAccounting, MemoDial, NodeStoreSize, ParamBox,
+    ParamBoxVerdict, ReasonClass, Receipt, RefusalReason, RefusedLeaf, Unsettled, drive,
 };
+
+/// Where a [`RefusalReason::Parted`] leaf's records part: the walk, the
+/// choices or the checks, and how along it.
+pub use editor_core::resolve::{PartedAt, Parting};
+
+/// The driver's symbolic tier ([`DriveConfig::symbolic`]) and its
+/// shipped dials: a cell that replays one leaf at `Sym<Interval>` hands
+/// the session these, or it measures a tier the driver does not run.
+pub use editor_core::drive::{
+    DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS, DEFAULT_SYM_RETRY, SymbolicDials,
+};
+
+/// A drive's witness as each lane records it at the nominal: the test
+/// door E6's lane-parity rule is held by.
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use editor_core::test_support::lanes_at_the_nominal;
 
 /// The E4/E5 sensitivity and stackup report — the answer to "does this
 /// measurement hold over its tolerances", with its field types, because

@@ -4,6 +4,8 @@ kind: issue
 title: topo: join matching, strut order, germ-line self-checks and the ray lane still end in the coincidence menu, which no face-pair declaration settles
 status: open
 opened: 2026-09-30
+priority: P3
+cost: M
 ---
 
 

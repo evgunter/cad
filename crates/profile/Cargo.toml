@@ -29,7 +29,11 @@ workspace = true
 # door, so it is on for tests and off for every normal build — which is
 # why none of these names is part of the surface pncad's facade
 # completeness guard watches.
-test-support = []
+#
+# FORWARDS `geom-core/test-support`: the fixture lifts behind it enter
+# their numbers through `geom_core::test_support::fixture`, the test's
+# door.
+test-support = ["geom-core/test-support"]
 # Forwards geom-core's K-telemetry recording scalar so the
 # workspace-wide `--features probe` lane builds uniformly. See geom-core's manifest
 # for why Probe is opt-in (it is a `Real` instantiation, so it

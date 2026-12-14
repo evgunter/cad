@@ -603,7 +603,7 @@ fn a_parameterless_expression_is_driven_and_offers_no_navigation_target() {
     ));
 }
 
-// --- tree badges ----------------------------------------------------
+// --- status badges ----------------------------------------------------
 
 /// **Badges are the typed payload's own rendering, byte for byte**, on
 /// a document whose failure is reached a different way from the unit's
@@ -639,14 +639,18 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
         }
         other => panic!("expected a failure, got {other:?}"),
     };
+    let viewer::tree::RowStatus::Failed {
+        failure,
+        carried,
+        site,
+    } = &failed.status
+    else {
+        panic!("expected a failure, got {:?}", failed.status);
+    };
     assert_eq!(
-        failed.status,
-        viewer::tree::RowStatus::Failed {
-            message: expected.clone(),
-            carried: Vec::new(),
-            site: Vec::new(),
-        },
-        "the badge is NodeError's own Display, not a sentence the panel wrote"
+        (&failure.line, carried.is_empty(), site.is_empty()),
+        (&expected, true, true),
+        "the row's line is NodeError's own sentence, not one the panel wrote"
     );
 
     let poisoned = common::row_of(&rows, downstream);
@@ -655,13 +659,7 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
             assert_eq!(*through, bad, "the poison names the failed ancestor");
             assert_eq!(
                 message.as_deref(),
-                Some(
-                    format!(
-                        "upstream failure at Extrude {} — that row carries the cause",
-                        test_utils::refusal::tag(bad.0.digest())
-                    )
-                    .as_str()
-                ),
+                Some("upstream failure at Extrude — its status says why"),
                 "a poisoned row points at the ancestor's row and recites nothing"
             );
         }
@@ -671,20 +669,26 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
     // own rendering, on the row that owns it, and every other line in
     // the tree is the one pointer this crate writes.
     for row in &rows {
-        if let Some(message) = row.status.message() {
-            let allowed = match &row.status {
-                viewer::tree::RowStatus::Poisoned { through, .. } => format!(
-                    "upstream failure at {} — that row carries the cause",
+        let (message, allowed) = match &row.status {
+            viewer::tree::RowStatus::Poisoned {
+                through,
+                message: Some(message),
+            } => (
+                message.clone(),
+                format!(
+                    "upstream failure at {} — its status says why",
                     viewer::tree::spelled(&session.doc().spoken(*through))
                 ),
-                _ => expected.to_string(),
-            };
-            assert_eq!(
-                message.to_string(),
-                allowed,
-                "an unexpected message appeared in the tree: {message}"
-            );
-        }
+            ),
+            viewer::tree::RowStatus::Failed { failure, .. } => {
+                (failure.line.to_string(), expected.to_string())
+            }
+            _ => continue,
+        };
+        assert_eq!(
+            message, allowed,
+            "an unexpected message appeared in the tree: {message}"
+        );
     }
 }
 

@@ -98,13 +98,14 @@ fn the_gallery_ring_at_the_starting_delta_is_inside_the_budget() {
 /// The other side of the same rule: a document the budget does not
 /// bind is drawn at exactly the δ it was asked for, and says nothing.
 ///
-/// The startup plate is the application's own first picture, so if the
-/// budget ever started moving δ here, every session would open on a
-/// coarsened picture with a status line explaining itself.
+/// The plate fixture is a small part of the kind a session opens on,
+/// so if the budget ever started moving δ here, every such session
+/// would open on a coarsened picture with a status line explaining
+/// itself.
 #[test]
 fn a_document_inside_the_budget_is_drawn_as_asked() {
     let tol = Tol::witness();
-    let (doc, _) = viewer::scene::plate_with_hole(tol).expect("the startup document");
+    let (doc, _) = viewer::scene::plate_with_hole(tol).expect("the plate fixture");
     let mut session = crate::common::inline_without_door(doc, tol);
     session.pump();
     let body = session.landed_body().expect("the plate gathers");
@@ -597,7 +598,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 152,
-        probe_triangles: 320,
+        probe_triangles: 312,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -606,7 +607,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 544,
-        probe_triangles: 712,
+        probe_triangles: 704,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -632,8 +633,8 @@ const ANSWERS: &[Answer] = &[
         requested: 0.0001,
         delta: 0.0001,
         requested_cost: None,
-        largest_probe: 656,
-        probe_triangles: 712,
+        largest_probe: 456,
+        probe_triangles: 512,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -641,8 +642,8 @@ const ANSWERS: &[Answer] = &[
         requested: 5e-6,
         delta: 5e-6,
         requested_cost: None,
-        largest_probe: 2912,
-        probe_triangles: 3624,
+        largest_probe: 2056,
+        probe_triangles: 2584,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -831,7 +832,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 1790,
-        probe_triangles: 2622,
+        probe_triangles: 2618,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -840,7 +841,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 27980,
-        probe_triangles: 28812,
+        probe_triangles: 28808,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -976,7 +977,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 100,
-        probe_triangles: 236,
+        probe_triangles: 136,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1012,7 +1013,7 @@ const ANSWERS: &[Answer] = &[
         delta: 0.0001,
         requested_cost: None,
         largest_probe: 1162,
-        probe_triangles: 1802,
+        probe_triangles: 1798,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1021,7 +1022,7 @@ const ANSWERS: &[Answer] = &[
         delta: 5e-6,
         requested_cost: None,
         largest_probe: 5162,
-        probe_triangles: 5802,
+        probe_triangles: 5798,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1058,6 +1059,24 @@ const ANSWERS: &[Answer] = &[
         requested_cost: None,
         largest_probe: 2550,
         probe_triangles: 3054,
+        stop: ProbeStop::AtTheRequest,
+    },
+    Answer {
+        document: "path_sweeps",
+        requested: 0.0001,
+        delta: 0.0001,
+        requested_cost: None,
+        largest_probe: 868,
+        probe_triangles: 1260,
+        stop: ProbeStop::AtTheRequest,
+    },
+    Answer {
+        document: "path_sweeps",
+        requested: 5e-6,
+        delta: 5e-6,
+        requested_cost: None,
+        largest_probe: 3688,
+        probe_triangles: 4080,
         stop: ProbeStop::AtTheRequest,
     },
     Answer {
@@ -1270,7 +1289,7 @@ fn gallery_documents(tol: Tol) -> Vec<(&'static str, ProfileDoc)> {
 }
 
 /// What a body tessellates to at one δ, in triangles.
-fn triangles_at(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> usize {
+fn triangles_at(body: &pncad::topo::AtRestBody<f64>, delta: f64, tol: Tol) -> usize {
     let mesh = pncad::mesh::tessellate(body, delta, tol)
         .unwrap_or_else(|error| panic!("a body tessellates at δ = {delta}: {error:?}"));
     mesh.patches.iter().map(|patch| patch.triangles.len()).sum()
@@ -1278,7 +1297,7 @@ fn triangles_at(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> usize {
 
 /// The mesh's own extent — the diagonal of its points' bounding box,
 /// the way `scene::fit_delta` reads it off the scale probe.
-fn extent_of(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> f64 {
+fn extent_of(body: &pncad::topo::AtRestBody<f64>, delta: f64, tol: Tol) -> f64 {
     let mesh = pncad::mesh::tessellate(body, delta, tol).expect("a body tessellates");
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in &mesh.positions {

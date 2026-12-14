@@ -210,7 +210,7 @@ fn ball<T: geom_core::Decide>(verts: [[f64; 3]; 3], n: [[f64; 3]; 3], r: f64) ->
     match corner_ball(
         [p(verts[0]), p(verts[1]), p(verts[2])],
         normals,
-        T::from_f64(r),
+        geom_core::Size::fixture(T::from_f64(r)),
         Convexity::Convex,
         band,
     ) {

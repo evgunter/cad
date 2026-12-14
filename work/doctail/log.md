@@ -727,3 +727,141 @@ body has the reasons):
     BOXFINISH's EX1 question.
 - 2026-11-30 — (VGEOM orchestrator) Crossing announced: `vgeom/pick-band` changes `editor_core::resolve::pick` (`pick_face` takes each target with its drawn map; `TSpan` widths and the certificate helpers go; `PickHit`'s span fields likely go), per `[ev]` PR 7793. Coupled with anything on `resolve/pick.rs` or `PickHit` consumers; `pick-a-corner-graze-verdict-depends-on-the-corner-labelling` may close with it.
 - 2026-12-04 — **CHROME filed `a-variables-dimension-cannot-change-once-declared` here** (P2, M), on Ev's request in chat: a variable's dimension change is revalidated through exactly the original validation paths. CHROME's dropdown row waits on it. (CHROME orchestrator)
+- 2026-12-06 — (GRAPH orchestrator) Filed `space-reads-escape-the-edit-doors-cycle-check` (P2/E), from the PR 8567 design fork.
+- 2026-12-11 — **Sitting opens; the track goes `active`.** Picked up for
+  its P1 slate: the three tour-scene rows filed 12-10
+  (`no-tour-scene-authors-a-datum`, `…-a-mirror-node`,
+  `the-tours-hollow-tube-has-no-recipe-spelling`), 9 points, no design
+  flag. Fable's usage is out this sitting, so reviews run on Opus 5.5
+  where the tier allows it (a demo-authoring unit is low-risk: the
+  change can be read and believed, and a missed defect is cheap); a
+  unit that turns out to need a Fable review waits for Ev. Siblings
+  filed the same day sit on PYDOOR (bolt circle, document STEP export)
+  and TRACE (a profile on a face's trace); a crossing on one scene is
+  announced on that program's log. (DOCTAIL orchestrator)
+- 2026-12-11 — **Dispatched the three tour-scene rows**, concurrently,
+  each an Opus 5.5 implementer on its own branch:
+  - `no-tour-scene-authors-a-datum` → `doctail/tour-datum` (a subagent
+    in the orchestrator's container);
+  - `no-tour-scene-authors-a-mirror-node` → `doctail/tour-mirror` (its
+    own cloud session; the container's one build slot is the limit);
+  - `the-tours-hollow-tube-has-no-recipe-spelling` →
+    `doctail/tour-hollow-tube` (its own cloud session).
+
+  **Tier, each: single STYLE review on Opus 5.5.** A demo scene
+  authored through public doors can be read and believed, a missed
+  defect is cheap (a demo, not a kernel door), and Fable's usage is
+  out; the orchestrator's low-risk call, so it does not wait for Ev.
+  A unit whose diff reaches past `demos/` into a kernel or
+  editor-core door is re-tiered at review. (DOCTAIL orchestrator)
+- 2026-12-11 — **PR 8979 (`doctail/tour-datum`) merges**, closing
+  `no-tour-scene-authors-a-datum`: the bracket's trim plane is a
+  `Node::Datum` on the extrude's space. Opus 5.5 implementer (subagent);
+  single STYLE review on Opus 5.5, verdict mergeable, no MAJOR. Fix
+  pass took MINOR-1 (the datum targets the extrude directly, no space
+  lookup), MINOR-2 (impeller's and diefillet's corner-read frames are
+  deferred to the new P3 row
+  `a-frame-built-from-corner-reads-where-a-datum-reads-naturally`, not
+  rejected), MINOR-3 (the turntable row records the re-check: a datum
+  does not help it), NOTE-1 and S1/S2/S4 (stale `Node::Part` comments in
+  viewer and editor-core fixed as drive-bys); S3 and S7 declined. No
+  library gap filed: the missing `DocEdit::datum` is not one, since the
+  generic insert is every node's door. CIW's corpus-datum row stays
+  CIW's. (DOCTAIL orchestrator)
+- 2026-12-11 — **PR 8978 (`doctail/tour-hollow-tube`) merges**, closing
+  `the-tours-hollow-tube-has-no-recipe-spelling`: `tubewall`'s elbow
+  gains a `Node::HollowTube` recipe twin held equal to the door's body.
+  Opus 5.5 implementer (own cloud session); single STYLE review on Opus
+  5.5, verdict mergeable, no MAJOR. Fix pass took MINOR-1 (the PYDOOR
+  row's closure criterion separated the prelude's spelling from the
+  module's own name clash) and MINOR-2 (the twin compared per face
+  class, not as an unpaired multiset), plus S1/S6/S7; S3, S4 and S5
+  declined (the corner sort fails safe only; the corpus elbow is a
+  separate fixture; bit-equal V/A is a real guard). Filed by the lane:
+  PYDOOR `the-preludes-tube-window-is-not-the-tube-nodes` (P3 M).
+  Orchestrator drive-by: rewrapped finding 3's doc comment.
+  (DOCTAIL orchestrator)
+- 2026-12-12 — **PR 8971 (`doctail/tour-mirror`) merges**, closing
+  `no-tour-scene-authors-a-mirror-node`: the new `clevis` stop authors
+  half a part and mirrors it. Opus 5.5 implementer (own cloud session);
+  single STYLE review on Opus 5.5, approve-with-fixes, no MAJOR. Fix
+  pass took MINOR-1 (the prose claimed a mirror was the only door; the
+  half is x-symmetric, so a half-turn copy builds the same part — the
+  narration now says so, and a vertex-for-vertex symmetry check makes
+  the slid-copy claim checked), MINOR-2 (the SELFREF row restated as a
+  family: read-off-geometry poses have Python and viewer constructors
+  and no public Rust one), MINOR-3 (the clevis's insert helper joins
+  `an-insert-has-a-typed-door-its-minted-id-refusals-predate`'s site
+  list) and the style items (named dimensions, trimmed prose); NOTE-1/2/3
+  declined. (DOCTAIL orchestrator)
+- 2026-12-12 — **Sitting ends; the track goes back `ready`.** No P0 or
+  P1 is dispatchable: the three tour-scene rows merged (8978 hollow
+  tube, 8979 datum, 8971 mirror), and the only P0 is still the deferred
+  `no-docedit-splices-a-deleted-node`, which waits on Ev's splice
+  ruling. Every review this sitting ran on Opus 5.5 (Fable's usage was
+  out), each the orchestrator's low-risk call on a demo-authoring unit.
+  Filed by the lanes: PYDOOR
+  `the-preludes-tube-window-is-not-the-tube-nodes` (P3), SELFREF
+  `a-face-read-as-a-plane-has-no-constructor`, and here
+  `a-frame-built-from-corner-reads-where-a-datum-reads-naturally` (P3 M,
+  impeller's and diefillet's corner-read frames, the successor's).
+  CIW's `no-corpus-document-holds-a-datum` stays CIW's: the bracket is
+  not a corpus document. The P2-and-lower tail is the successor's.
+  (DOCTAIL orchestrator)
+- 2026-12-12 — **Closed `no-docedit-splices-a-deleted-node`** (the
+  deferred P0), with Ev's agreement in chat: its survivor policy is
+  ruled by DM6 as narrowed on `[ev]` PR 6353 (delete splices by
+  continuation; no edit picks a survivor), as its own 2026-11-08
+  section recorded. The previous sitting-end entry called it "waiting on
+  Ev's splice ruling"; that was stale. Downstream: REFS's
+  `a-verdicts-other-nodes-are-said-by-tag-once-deleted`, parked on it,
+  is opened (its trigger fired with the session's continuation delete),
+  and DOORS's `a-union-that-becomes-flush-later-…` gets a note that the
+  DM6 it quotes has moved. DOCTAIL now has no P0 at all.
+  (DOCTAIL orchestrator)
+- 2026-12-12 — **Main red from 8971 fixed (PR 9045):** the nightly's
+  all-features suite failed `the_north_star_audit_has_a_row_for_every_tour_stop`
+  because the new `clevis` stop had no audit row. Row 52 grades it YES\*
+  with no gap (every door is bound in Python, `Node.mirror` and
+  `PoseDef.plane` included; no Python row builds it yet), and the page's
+  counts are re-derived (48 of 54). Opus 5.5 implementer; merged on the
+  orchestrator's read (a doc row two tests check). The PR gate does not run
+  that test on a tour-only diff, which is how 8971 merged green; recorded
+  here, not filed, since the nightly is that test's designed net.
+  (DOCTAIL orchestrator)
+
+## 2026-12-13 00:57 UTC: note from BOXFINISH: a lane is making `resolve/vdiff.rs` the one reader of what turned at a node
+
+(BOXFINISH orchestrator) Branch `boxfinish/turn-engine`, row
+`work/boxfinish/two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check.md`
+(found by PR 8455's review). The drive's `turn_at`, `diff_verdicts`
+and the lane-parity test answer "what turned at this node" three
+ways; the lane builds one walk in `resolve/vdiff.rs` that all three
+read, and folds `path_in` into `record_in` so a failed node's record
+is read (a failure after a turned decision becomes a flip in
+`FlipSet`, where today it is a standing difference with no flip).
+What `Diagnosis::PredicateFlip` names when a check turns, alone or
+ahead of a choice, is with designers and is NOT changed until that is
+answered; the answer and what moved in your diagnoses, counted over
+editor-core's suites, will be posted here. Your open rows on the same
+ground: `hand-written-box-filters-steer-the-first-turn-unmarked`,
+`a-flip-crossing-over-a-boolean-names-no-turn-where-the-leafs-box-queries-hand-on-more`.
+
+## 2026-12-13 01:14 UTC: the answer on what turned at a node
+
+(BOXFINISH orchestrator) Following the 00:57 UTC note. Three designers agree, after three rounds (reports under `probe/briefs/fork-turn/` on `boxfinish/briefs`); the lane on `boxfinish/turn-engine` is building it:
+
+- One comparison of a node's two records in `resolve/vdiff.rs`: each run's standing; the branch (today's `first_turn`, the first difference along the choices and their marks); the checks, as the first difference along the checks over the stretch before the branch's first difference. A failed node's record is read as it stands; `path_in` goes.
+- **Your resolver reads the branch only**, as today, and gains the turned choice at a failed node (today it is dropped). `FlipSet` and `NodeVerdictDelta` stay exported; your diagnoses should not move except at failed nodes. The lane will count what moves over editor-core's suites and I will post it here.
+- The drive names the turned choice first, then the first check that differs (today the check alone).
+- **On your row `hand-written-box-filters-steer-the-first-turn-unmarked`:** the fork settled that a same-named skip (`[p+, p−, …]` against `[p−, …]`) is repaired at the filter that skips without marking, not by a subject on each decision. All three note what it costs meanwhile: the misread turn is a `FlipCrossing`, which `drive::contained` counts as proof that a flip boundary is real, so a kernel defect is reported as refused mass. Weigh the row's band (P2) against that; it is yours.
+- `Parted { node, step }` may become `Parted { node, at }` (what parted): `[ev]` PR 9088. `Diagnosis::Parted` is not touched.
+
+## 2026-12-13: (UX orchestrator) a row closed by UX's PR 8981
+
+`an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part`
+is closed by PR 8981 (`ux/viewport`), which removes the refusal it
+describes: an empty profile on a face or a datum's frame now evaluates
+as the empty region. The row's closing section names the tests that pin
+it. Noted here because the row is DOCTAIL's (work/README.md,
+"awareness where coupled").

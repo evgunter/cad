@@ -7,7 +7,7 @@
 //! as well (`full::build_turn_lamina`).
 
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource};
-use geom_core::{Decide, Point3, Sign, Tol};
+use geom_core::{ArcSweep, Decide, Point3, Tol};
 use topo::construction::FaceSurface;
 use topo::{Body, LoopKey};
 
@@ -44,7 +44,7 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
     r#loop: LoopKey,
     ends: &TurnEnds<T>,
     theta: T,
-    axis_c: Sign,
+    axis_c: ArcSweep,
     near_cap: FaceSurface<T>,
     tol: Tol,
 ) -> Result<(FullTurn, LoopSwept), RevolveError> {
@@ -81,7 +81,7 @@ pub(super) fn sweep_turn<T: Decide + topo::AtRestPolicy>(
         }),
         // `u_ref` points at the far end: the seam direction `u₃` (the
         // vertex lies at `r > 0`), turned with it.
-        carrier: frame.latitude(center, radius, axis_c.flip(), ends.place_far),
+        carrier: frame.latitude(center, radius, axis_c.reversed(), ends.place_far),
         param_start: T::zero(),
         param_end: theta.abs(),
     };

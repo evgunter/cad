@@ -85,7 +85,7 @@ use crate::node::RecipeNodeId;
 /// the ident adds it to the roster, and the set difference then reds
 /// until it has a rendered case. No step of that chain is green —
 /// measured too.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum NamingError {
     /// A would-be duplicate name outside the tie path (the
     /// no-silent-aliasing guarantee N1 rests on).
@@ -1375,16 +1375,21 @@ pub(crate) fn name_copy<T: geom_core::Real>(
     Ok(Arc::new(t))
 }
 
+/// **One member of a `⊔`, as [`name_assemble`] names it**: its read,
+/// its table, and the graft bridge of each of its bodies, `None` at a
+/// place that is ∅.
+pub(crate) type AssembledMember = (crate::VarId, Arc<NameTable>, Vec<Option<topo::GraftKeys>>);
+
 /// **A `⊔`'s one body, named** (D10 `[operations.operators]`): every
 /// name of each member, keyed by the member's read
 /// ([`super::role::RoleSeg::From`], as a union keys its members),
 /// re-keyed onto the grafted body through that member's graft bridges
-/// (`members[m].2[i]` is the bridge of the member's body `i`). The
-/// body row is the node's own; a member's body rows have nothing left
-/// to point at.
+/// (`members[m].2[i]` is the bridge of the member's body `i`, `None`
+/// where that place is ∅ and its table names nothing). The body row is
+/// the node's own; a member's body rows have nothing left to point at.
 pub(crate) fn name_assemble<T: geom_core::Real>(
     node: RecipeNodeId,
-    members: &[(crate::VarId, Arc<NameTable>, Vec<topo::GraftKeys>)],
+    members: &[AssembledMember],
     fused: &Body<T>,
 ) -> Result<Arc<NameTable>, NamingError> {
     let mut t = NameTable::new();
@@ -1404,10 +1409,14 @@ pub(crate) fn name_assemble<T: geom_core::Real>(
                 super::table::Entry::Tied(es) => es,
             };
             let moved = rows.iter().map(|e| {
-                let Some(keys) = usize::try_from(e.body).ok().and_then(|b| bridges.get(b)) else {
+                let Some(keys) = usize::try_from(e.body)
+                    .ok()
+                    .and_then(|b| bridges.get(b))
+                    .and_then(Option::as_ref)
+                else {
                     unreachable!(
-                        "assemble {node:?}: read {read:?} names body {}, past its {} (or past a \
-                         usize); {OWN_BODIES}",
+                        "assemble {node:?}: read {read:?} names body {}, past its {} or at an \
+                         empty place (or past a usize); {OWN_BODIES}",
                         e.body,
                         bridges.len()
                     )
@@ -2113,6 +2122,7 @@ mod display_tests {
                 super::super::role::ProfileVertexRef::Piece {
                     step: crate::node::StepId::new(0, test_utils::refusal::tagged(0)),
                     role: crate::names::PieceRole::Leg,
+                    member: Vec::new(),
                 },
             )],
         };
@@ -2310,6 +2320,7 @@ mod display_tests {
                             super::super::role::ProfileVertexRef::Piece {
                                 step: crate::node::StepId::new(0, test_utils::refusal::tagged(2)),
                                 role: crate::names::PieceRole::Leg,
+                                member: Vec::new(),
                             },
                         )],
                     }),
@@ -3003,6 +3014,7 @@ mod conventional_vertex_tests {
         ProfileVertexRef::Piece {
             step: StepId::new(0, step),
             role: PieceRole::RunOut,
+            member: Vec::new(),
         }
     }
 
@@ -3019,6 +3031,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();
@@ -3152,6 +3165,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();
@@ -3273,6 +3287,7 @@ mod conventional_vertex_tests {
             let piece = ProfileEdgeRef::Piece {
                 step: StepId::new(0, i),
                 role: PieceRole::RunOut,
+                member: Vec::new(),
             };
             t.insert(band(NODE, piece), ent(0, EntityKey::Face(f)))
                 .unwrap();

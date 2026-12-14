@@ -52,10 +52,6 @@ pub(super) enum Got {
     Kink(CurveKind),
     /// `UnsupportedCurve` from `trimmed::trim_polygon`'s crease check.
     Crease,
-    /// `UnsupportedCurve` from `chords::chart_image`: a trimmed analytic
-    /// face's edge of this carrier stores a projected image, which the
-    /// chord pass bounds for a conic's image only.
-    ConicImageOnly(CurveKind),
     /// `DomainUnread` on a face of this chart, from
     /// `trimmed::tessellate_trimmed`'s read of `topo::Body::face_lift`,
     /// with the door's cause by its name (`RingPlacementError::name`).
@@ -70,9 +66,12 @@ pub(super) enum Got {
     /// `CertificateExceeded` on a face of this chart, from the trimmed
     /// lane's verdict (`trimmed::TrimmedFace::attempt`).
     CertificateExceeded(SurfaceKind),
-    /// `FoldedTriangle` on a face of this chart, from the trimmed lane's
+    /// `FoldedTriangle` on a face of this chart, from the chart lane's
     /// winding census.
     Folded(SurfaceKind),
+    /// `OuterLoopEnclosesNoArea` on a face of this chart, from the
+    /// planar lane's frame.
+    NoArea(SurfaceKind),
     /// Anything else, spelled out.
     Other(String),
 }
@@ -83,7 +82,7 @@ pub(super) fn kind_of(body: &Body<f64>, fk: topo::FaceKey) -> SurfaceKind {
 
 /// The carrier kinds and stored image forms of a loop, edge by edge.
 pub(super) fn loop_forms(
-    body: &Body<f64>,
+    body: &topo::AtRestBody<f64>,
     lk: topo::LoopKey,
 ) -> Vec<(CurveKind, Option<&'static str>)> {
     let topo::LoopBoundary::Cycle { first } = body.get_loop(lk).expect("a live loop").boundary
@@ -116,7 +115,7 @@ pub(super) fn loop_forms(
         .collect()
 }
 
-fn carrier_of(body: &Body<f64>, ek: topo::EdgeKey) -> CurveKind {
+fn carrier_of(body: &topo::AtRestBody<f64>, ek: topo::EdgeKey) -> CurveKind {
     body.get_curve_geom(body.get_edge(ek).expect("an edge").curve)
         .and_then(|g| g.certified())
         .expect("a certified edge")
@@ -124,7 +123,7 @@ fn carrier_of(body: &Body<f64>, ek: topo::EdgeKey) -> CurveKind {
         .kind()
 }
 
-pub(super) fn got(body: &Body<f64>, delta: f64) -> Got {
+pub(super) fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
     got_enclosing(body, body, delta)
 }
 
@@ -134,7 +133,11 @@ pub(super) fn got(body: &Body<f64>, delta: f64) -> Got {
 /// properties are not read).
 pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
-    match mesh::tessellate(body, delta, tol()) {
+    match mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), tol()),
+        delta,
+        tol(),
+    ) {
         Ok(m) => match mesh::validate::check_mesh(&m) {
             Ok(()) => match geometry_enclosing(body, solid, &m, delta) {
                 Ok(()) => Got::Meshed,
@@ -146,23 +149,22 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
             Err(e) => Got::Other(format!("meshed, and check_mesh refuses: {e:?}")),
         },
         Err(E::UnsupportedCurve { edge, note }) if note.contains("C⁰ kink") => {
-            Got::Kink(carrier_of(body, edge))
+            Got::Kink(carrier_of(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                edge,
+            ))
         }
         Err(E::UnsupportedCurve { note, .. })
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>
         {
             Got::Crease
         }
-        Err(E::UnsupportedCurve { edge, note })
-            if note.contains("bounds the UV speed of a conic's image only") =>
-        {
-            Got::ConicImageOnly(carrier_of(body, edge))
-        }
         Err(E::DomainUnread { face, cause }) => Got::Unread(kind_of(body, face), cause.name()),
         Err(E::Triangulation { face }) => Got::Triangulation(kind_of(body, face)),
         Err(E::CertificateExceeded { face, .. }) => Got::CertificateExceeded(kind_of(body, face)),
         Err(E::FoldedTriangle { face }) => Got::Folded(kind_of(body, face)),
         Err(E::UnresolvedWinding { face, .. }) => Got::Unresolved(kind_of(body, face)),
+        Err(E::OuterLoopEnclosesNoArea { face, .. }) => Got::NoArea(kind_of(body, face)),
         Err(e) => Got::Other(format!("{e:?}")),
     }
 }
@@ -181,12 +183,12 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
 ///   rows meshing such bodies here are about their creases;
 /// - on every analytic curved face, each triangle:
 ///   - **winds outward**: its normal, as the mesh winds it, has a
-///     positive dot with the face's outward normal at the foot of its
-///     centroid, read here from the surface's own closed form
-///     ([`outward`]), not from the kernel's normal the lane's winding
+///     positive dot with the face's outward normal at each of its corners
+///     where the surface has one, read here from the surface's own closed
+///     form ([`outward`]), not from the kernel's normal the lane's winding
 ///     census reads. A face meshed as its complement, or wound inward,
 ///     misses the volume by a face's worth; a triangle folded over a
-///     chord beside it points into the surface;
+///     chord beside it faces away from the surface at a corner;
 ///   - **lies within δ of the surface**: its true distance, sampled on a
 ///     barycentric grid ([`distance`]), is at most `δ`. That reds a mesh
 ///     that is truly past δ, not a certificate that under-reports: a
@@ -261,14 +263,20 @@ fn geometry_reading(
                     x * a.z + y * b.z + z * c.z,
                 )
             };
-            let centroid = at(1.0 / 3.0, 1.0 / 3.0);
             let kind = surface.kind();
-            let outward = outward(surface, sense, centroid).expect("an analytic face");
-            // A zero dot, or NaN where the foot is not one point, is not
-            // outward.
-            if normal.dot(outward).partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+            // At each corner with a normal (a cone's apex and a spindle
+            // sheet's have none: the closed form is not finite there), a
+            // zero dot is not outward.
+            let dots: Vec<f64> = [a, b, c]
+                .into_iter()
+                .map(|p| outward(surface, sense, p).expect("an analytic face"))
+                .filter(|n| n.x.is_finite() && n.y.is_finite() && n.z.is_finite())
+                .map(|n| normal.dot(n))
+                .collect();
+            if dots.is_empty() || dots.iter().any(|&d| d <= 0.0) {
                 return Err(format!(
-                    "a {kind:?} face's triangle {t:?} winds against the face"
+                    "a {kind:?} face's triangle {t:?} winds against the face at a corner, \
+                     dots {dots:?}"
                 ));
             }
             const N: usize = 6;
@@ -381,7 +389,7 @@ fn distance(surface: &geom::Surface<f64>, p: Point3<f64>) -> Option<f64> {
 }
 
 /// `body` answers `want` at every δ.
-fn assert_at_every(what: &str, body: &Body<f64>, deltas: &[f64], want: &Got) {
+fn assert_at_every(what: &str, body: &topo::AtRestBody<f64>, deltas: &[f64], want: &Got) {
     for &delta in deltas {
         assert_eq!(&got(body, delta), want, "{what}, δ = {delta:e}");
     }
@@ -420,7 +428,7 @@ fn assert_six(
     }
 }
 
-pub(super) fn posed(what: &str, raw: Body<f64>, pose: Affine3<f64>) -> AtRestBody<f64> {
+pub(super) fn posed(what: &str, raw: topo::AtRestBody<f64>, pose: Affine3<f64>) -> AtRestBody<f64> {
     finished(
         what,
         topo::transform_rigid(&raw, &geom_core::test_support::rigid(&pose, tol())).unwrap(),
@@ -428,8 +436,24 @@ pub(super) fn posed(what: &str, raw: Body<f64>, pose: Affine3<f64>) -> AtRestBod
     )
 }
 
+/// The ball of radius `r` about the origin, poled along `y`.
+pub(super) fn ball(r: f64) -> topo::AtRestBody<f64> {
+    topo::test_support::finished(
+        "the body",
+        revolved_about_y(
+            vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
+            Revolution::Full,
+            tol(),
+        ),
+        geom_core::Tol::witness(),
+    )
+}
+
+/// The δ of a row whose bodies a spline section's projected image bounds.
+pub(super) const SECTION_DELTAS: [f64; 4] = [2e-2, 5e-3, 1e-3, 2e-4];
+
 /// A disc of radius `r` about `(0, 0, z0)` extruded `depth` along `z`.
-pub(super) fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
+pub(super) fn rod(r: f64, z0: f64, depth: f64) -> topo::AtRestBody<f64> {
     let lp = profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
     let profile = Profile::new(plane, vec![lp.into()])
@@ -439,23 +463,22 @@ pub(super) fn rod(r: f64, z0: f64, depth: f64) -> Body<f64> {
     extrude(&profile, Extrusion::Distance { depth, side }, tol())
         .unwrap()
         .body
-        .into_body()
 }
 
-pub(super) fn revolved(pts: &[(f64, f64)]) -> Body<f64> {
+pub(super) fn revolved(pts: &[(f64, f64)]) -> topo::AtRestBody<f64> {
     try_revolved(pts).unwrap()
 }
 
 /// [`revolved`], with the revolve's refusal as text.
-fn try_revolved(pts: &[(f64, f64)]) -> Result<Body<f64>, String> {
+fn try_revolved(pts: &[(f64, f64)]) -> Result<topo::AtRestBody<f64>, String> {
     let lp = ProfileLoop::polygon(pts.iter().map(|&(x, y)| Point2::new(x, y)));
     revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol())
-        .map(|r| r.body.into_body())
+        .map(|r| r.body)
         .map_err(|e| format!("{e:?}"))
 }
 
 /// The frustum of radius `0.5 → 1` over `y ∈ [0, 1]`.
-pub(super) fn widening() -> Body<f64> {
+pub(super) fn widening() -> topo::AtRestBody<f64> {
     revolved(&[(0.0, 0.0), (0.5, 0.0), (1.0, 1.0), (0.0, 1.0)])
 }
 
@@ -463,7 +486,7 @@ pub(super) fn widening() -> Body<f64> {
 
 /// The tour's torus-walled vessel meridian revolved a quarter turn
 /// (`sweep`'s `spiric_rim` rows build the same body).
-pub(super) fn vessel_quarter() -> Body<f64> {
+pub(super) fn vessel_quarter() -> topo::AtRestBody<f64> {
     let tol = tol();
     let (r_foot, r_band, r_neck) = (5.0 / 64.0, 9.0 / 64.0, 7.0 / 64.0);
     let (y_foot, y_shoulder, y_mouth) = (4.0 / 64.0, 12.0 / 64.0, 24.0 / 64.0);
@@ -504,11 +527,10 @@ pub(super) fn vessel_quarter() -> Body<f64> {
     revolve(&profile, axis, Revolution::Partial(FRAC_PI_2), tol)
         .unwrap()
         .body
-        .into_body()
 }
 
 /// The disc of radius `r` revolved a quarter turn about `x = 1.2`.
-pub(super) fn klein_elbow(r: f64) -> Body<f64> {
+pub(super) fn klein_elbow(r: f64) -> topo::AtRestBody<f64> {
     let disc = bulge_loop(vec![
         (Point2::new(-r, 0.0), 1.0),
         (Point2::new(r, 0.0), 1.0),
@@ -523,13 +545,12 @@ pub(super) fn klein_elbow(r: f64) -> Body<f64> {
     revolve(&profile, axis, Revolution::Partial(-FRAC_PI_2), tol())
         .unwrap()
         .body
-        .into_body()
 }
 
 /// **A hollowed partial revolve meshes, its cavity's torus wall on the
 /// torus row.** `topo::shell` builds both hollows; each has plane caps
 /// and a torus wall bounded by spirics, whose half-edges store
-/// `Pcurve::Spiric`. The trimmed lane meshes the wall from its chart row
+/// `Pcurve::Spiric`. The chart lane meshes the wall from its chart row
 /// at every δ, and the mesh is the body's ([`geometry`]). Every plane cap
 /// a spiric bounds is the planar lane's (`tessellate::route_of` sends every
 /// plane there).
@@ -581,7 +602,7 @@ fn a_spiric_bounded_torus_wall_meshes_on_the_torus_row() {
 /// frusta of `sweep`'s `reach_cone_split` rows, split through
 /// `(0, 0.5, 0)` by the plane of normal `(sin 0.3, cos 0.3, 0)`: each
 /// half's cone faces carry the section `Ellipse` with its exact
-/// `Pcurve::FocalSection` image stored, and the trimmed lane meshes them
+/// `Pcurve::FocalSection` image stored, and the chart lane meshes them
 /// from the face's chart row; the mesh is the body's ([`geometry`]).
 /// The widening frustum under C1's tilted brick (`sweep`'s
 /// `cone_join_lane`) meshes the same way in all six ops.
@@ -630,7 +651,11 @@ fn a_cone_face_bounded_by_a_section_ellipse_meshes_on_the_cone_row() {
     );
     let c1_brick = posed(
         "C1's brick",
-        brick((-3.0, 3.0), (-6.0, 0.0), (-3.0, 3.0), tol()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((-3.0, 3.0), (-6.0, 0.0), (-3.0, 3.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::translation(Point3::new(0.0, 0.5, 0.0) - Point3::origin()) * turn,
     );
     assert_six(
@@ -708,7 +733,7 @@ fn a_cone_face_through_its_apex_meshes_on_the_cone_row() {
 /// **The nappe each cone face lies on**: the sign of `(p − apex)·axis`
 /// at its loop's vertices off the apex, `+1` where the chart's `v > 0`.
 /// A face with vertices on both is reported `0`.
-fn nappes(body: &Body<f64>) -> Vec<f64> {
+fn nappes(body: &topo::AtRestBody<f64>) -> Vec<f64> {
     let points: std::collections::HashMap<_, _> = body.vertex_points().collect();
     body.faces()
         .filter_map(|(fk, face)| {
@@ -739,7 +764,7 @@ fn nappes(body: &Body<f64>) -> Vec<f64> {
 }
 
 /// **A cone face through its apex meshes at every scale and pose, and
-/// on either nappe.** The trimmed lane triangulates a cone face in its
+/// on either nappe.** The chart lane triangulates a cone face in its
 /// development (`mesh::trimmed`, "The development"), where the apex is
 /// one point and a ruling a ray from it, so no triangle lies along a
 /// ruling ([`geometry`]'s shape bound reds one), and the lattice, the
@@ -941,30 +966,21 @@ fn the_unit_funnel_cut_near_its_apex_meshes_at_every_delta() {
     }
 }
 
-/// **A ball across a cylinder's wall refuses in the chord pass.** The
-/// first pose of `sweep`'s `cylinder_sphere_frame` rows: the section is
-/// one closed fitted loop, a periodic cubic, on a cylinder face and a
-/// sphere face that store its edges' `Pcurve::Projected` images (the
-/// union's one-band ball face holds it as a ring). The
-/// sphere face is the trimmed lane's sphere row's, and the first section
-/// edge the chord pass reaches refuses there: the chord pass bounds a
-/// projected image's speed for a conic's image only
-/// (`chords::chart_image`). No section edge reads an interior knot past
-/// multiplicity one, so `chords::nurbs_chord_count` takes every carrier
-/// (`quadric_pair_sections` holds the pairs that then mesh). The bound
-/// the conic-only rule keeps unread is eleven orders loose on this image
-/// (`work/tesslane/a-projected-spline-images-speed-bound-on-a-sphere-is-eleven-orders-loose.md`).
+/// **A ball across a cylinder's wall meshes.** The first pose of
+/// `sweep`'s `cylinder_sphere_frame` rows: the section is one closed
+/// fitted loop, a periodic cubic, on a cylinder face and a sphere face
+/// that store its edges' `Pcurve::Projected` images (the union's one-band
+/// ball face holds it as a ring). The sphere face is the chart lane's
+/// sphere row's, and the chord pass sizes the section edge from its
+/// image's speed bound (`chords::chart_image` admits a spline's projected
+/// image). No section edge reads an interior knot past multiplicity one,
+/// so `chords::nurbs_chord_count` takes every carrier.
 #[test]
-fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
+fn a_sphere_face_bounded_by_a_spline_section_meshes() {
     let cylinder = finished("the cylinder", rod(0.5, -1.0, 2.0), tol());
-    let r = 0.3;
     let ball = posed(
         "the ball",
-        revolved_about_y(
-            vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-            Revolution::Full,
-            tol(),
-        ),
+        ball(0.3),
         Affine3::translation(Vec3::new(0.5, 0.0, 0.0)),
     );
     for (op, run) in [
@@ -1006,13 +1022,68 @@ fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
                 );
             }
         }
-        assert_at_every(
-            op,
-            body,
-            &[2e-2, 5e-3, 1e-3],
-            &Got::ConicImageOnly(CurveKind::Nurbs),
-        );
+        let bounded = section_images_are_bounded_near_their_speed(op, body);
+        assert!(bounded > 0, "{op}: a sphere face's section image was read");
+        assert_at_every(op, body, &SECTION_DELTAS, &Got::Meshed);
     }
+}
+
+/// How far above its sampled speed a section image's bound may read on
+/// a sphere face, per axis. The ball's loop winds round its pole axis
+/// 0.09 from it; part by part the azimuth bound reads 1.00004 of the
+/// sampled speed and the latitude's 1.003, where the whole net's control
+/// box reaches the axis and read `2.5·10¹³` or nothing.
+const SECTION_SPEED_SLACK: f64 = 1.1;
+
+/// Every spline section half-edge on a sphere face of `body` has a speed
+/// bound at or above its image's sampled speed and within
+/// [`SECTION_SPEED_SLACK`] of it on both axes. Answers how many it read.
+///
+/// *Breaks if* the bound reads the whole net's control box (it refuses,
+/// or reads orders above the image), or one span's for the whole edge.
+fn section_images_are_bounded_near_their_speed(what: &str, body: &topo::AtRestBody<f64>) -> usize {
+    let mut read = 0;
+    for (fk, _) in body.faces() {
+        if kind_of(body, fk) != SurfaceKind::Sphere {
+            continue;
+        }
+        for (lk, _, _) in body.face(fk).expect("a live face").loops() {
+            let topo::LoopBoundary::Cycle { first } = body.get_loop(lk).expect("a loop").boundary
+            else {
+                continue;
+            };
+            for hek in body.loop_cycle(first).expect("a loop cycle") {
+                let he = body.get_half_edge(hek).expect("a half-edge");
+                let curve = body
+                    .get_curve_geom(body.get_edge(he.edge).expect("an edge").curve)
+                    .and_then(|g| g.certified())
+                    .expect("a certified edge");
+                if curve.carrier().kind() != CurveKind::Nurbs {
+                    continue;
+                }
+                let image = body.pcurve(hek).expect("a stored image").pcurve();
+                let (t0, t1) = curve.params();
+                let bound = image
+                    .speed_bound(t0, t1)
+                    .unwrap_or_else(|e| panic!("{what}: a section image's bound, got {e:?}"));
+                let at = |t: f64| {
+                    let p = image.eval(t);
+                    (p.x, p.y)
+                };
+                // A sphere's azimuth is an angle; its latitude is not.
+                let turn = Some(core::f64::consts::TAU);
+                let moved = test_utils::rates::sampled(at, (t0, t1), 20_000, (turn, None));
+                for (axis, m, b) in [("u", moved.0, bound.0), ("v", moved.1, bound.1)] {
+                    assert!(
+                        m <= b * (1.0 + 1e-9) && b <= SECTION_SPEED_SLACK * m,
+                        "{what}: along {axis} the image moves at {m} and its bound reads {b}"
+                    );
+                }
+                read += 1;
+            }
+        }
+    }
+    read
 }
 
 // ---------------------------------------------------------------- rings
@@ -1021,7 +1092,7 @@ fn a_sphere_face_bounded_by_a_spline_section_refuses_in_the_chord_pass() {
 /// donut `(2, 0.5)` about `y` and the bar through its tube (`sweep`'s
 /// `germ_plane_torus_spiric`, pose B2): the unions and the donut less the
 /// bar keep the ovals as rings of torus faces, which the route sends to
-/// the trimmed lane, and the lane triangulates each face's outer loop
+/// the chart lane, and the lane triangulates each face's outer loop
 /// less its ring. The other three ops put the spirics on an outer loop.
 /// The bar's face `y = 0.25` is the tube's latitude `π/6`, so at
 /// `δ = 10⁻³` the extreme chord point of the ring's spiric is within
@@ -1082,7 +1153,11 @@ fn a_z_poled_ball_of_radius_root_two() {
     for r in [SQRT_2, 0.1, 1.0, 0.3] {
         assert_at_every(
             &format!("the z-poled ball, r = {r}"),
-            &ball_poled_z(r, Vec3::zero(), tol()),
+            &topo::test_support::finished(
+                "the body",
+                ball_poled_z(r, Vec3::zero(), tol()),
+                geom_core::Tol::witness(),
+            ),
             &deltas,
             &Got::Meshed,
         );
@@ -1090,7 +1165,7 @@ fn a_z_poled_ball_of_radius_root_two() {
 }
 
 /// `body` meshes at `delta`, passes `check_mesh`, and its signed volume.
-fn meshed_volume(what: &str, body: &Body<f64>, delta: f64) -> f64 {
+fn meshed_volume(what: &str, body: &topo::AtRestBody<f64>, delta: f64) -> f64 {
     let m = mesh::tessellate(body, delta, tol())
         .unwrap_or_else(|e| panic!("{what}: meshes at δ = {delta:e}, got {e:?}"));
     mesh::validate::check_mesh(&m).unwrap_or_else(|e| panic!("{what}: check_mesh: {e:?}"));
@@ -1115,35 +1190,111 @@ fn a_turned_ball_meshes_its_whole_volume_at_every_radius() {
         let r = 0.07 * (40.0f64 / 0.07).powf(k as f64 / (n - 1) as f64);
         let delta = r / 50.0;
         let z = ball_poled_z(r, Vec3::zero(), tol());
-        let poses: [(&str, Body<f64>); 8] = [
-            ("poled z", z.clone()),
+        let poses: [(&str, topo::AtRestBody<f64>); 8] = [
+            (
+                "poled z",
+                topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness()),
+            ),
             (
                 "poled x",
-                sweep::test_support::ball_poled(r, Vec3::zero(), Vec3::unit_x(), tol()),
+                topo::test_support::finished(
+                    "the body",
+                    sweep::test_support::ball_poled(r, Vec3::zero(), Vec3::unit_x(), tol()),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then ¼ turn about y",
-                (*posed("y", z.clone(), rot(Vec3::unit_y(), FRAC_PI_2))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "y",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(Vec3::unit_y(), FRAC_PI_2),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then ¼ turn about x",
-                (*posed("x", z.clone(), rot(Vec3::unit_x(), FRAC_PI_2))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "x",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(Vec3::unit_x(), FRAC_PI_2),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then π/3 about z",
-                (*posed("π/3", z.clone(), rot(Vec3::unit_z(), FRAC_PI_3))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "π/3",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(Vec3::unit_z(), FRAC_PI_3),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then 3π/2 about z",
-                (*posed("3π/2", z.clone(), rot(Vec3::unit_z(), 1.5 * PI))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "3π/2",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(Vec3::unit_z(), 1.5 * PI),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then ¼ turn about (1,1,0)/√2",
-                (*posed("diag", z.clone(), rot(diagonal, FRAC_PI_2))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "diag",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(diagonal, FRAC_PI_2),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "off the origin",
-                ball_poled_z(r, Vec3::new(0.3, -1.7, 2.9), tol()),
+                topo::test_support::finished(
+                    "the body",
+                    ball_poled_z(r, Vec3::new(0.3, -1.7, 2.9), tol()),
+                    geom_core::Tol::witness(),
+                ),
             ),
         ];
         let ball = 4.0 / 3.0 * PI * r.powi(3);
@@ -1196,10 +1347,9 @@ fn a_slab_cut_by_an_ulp_tilted_ball_meshes_its_volume() {
 /// **A bar through a pipe's wall meshes in every op**, the three bars of
 /// `work/tesslane/a-notched-or-ringed-cylinder-wall-does-not-tessellate.md`
 /// and the brick turned 0.3 rad about `x` (`sweep`'s `verbs_germarms`).
-/// The notched walls, an iso domain that is no rectangle, are decided so
-/// at the curved lane's shape door (`props_rim_level`) and routed to the
-/// trimmed lane's cylinder arm; the holed walls, rings of rulings and
-/// arcs or of ellipse arcs alike, go there for their rings. ∩ and
+/// The notched walls, an iso domain that is no rectangle, and the holed
+/// walls, rings of rulings and arcs or of ellipse arcs alike, take the
+/// chart lane's cylinder lattice. ∩ and
 /// bar ∖ pipe mesh, the turned bar's through the same arm.
 #[test]
 fn a_notched_or_holed_pipe_wall_meshes() {
@@ -1227,7 +1377,11 @@ fn a_notched_or_holed_pipe_wall_meshes() {
     }
     let turned = posed(
         "the turned bar",
-        brick((-1.1, 1.1), (0.2, 0.7), (-0.15, 0.15), tol()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((-1.1, 1.1), (0.2, 0.7), (-0.15, 0.15), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::rotation_about_axis(Point3::new(0.0, 0.45, 0.0), Vec3::new(1.0, 0.0, 0.0), 0.3),
     );
     assert_six(
@@ -1244,10 +1398,10 @@ fn a_notched_or_holed_pipe_wall_meshes() {
 /// whose two side planes hold the axis — once from below the south pole
 /// to a parallel, across the chart's seam and beside it, and once from a
 /// parallel past the north pole: the ball's face keeps a re-entrant
-/// corner at the parallel, bounded by rims and meridians alone. The
-/// shape door decides that face is no rectangle (`props_rim_level`), so
-/// it goes to the trimmed lane's sphere arm, and every op meshes at
-/// every δ and is the body's ([`geometry`]). The cone and the torus have
+/// corner at the parallel, bounded by rims and meridians alone. Like
+/// every curved face it meshes on the chart lane's sphere arm, over the
+/// domain the lift reads from its loop, and every op meshes at every δ
+/// and is the body's ([`geometry`]). The cone and the torus have
 /// no such row: the boolean refuses a box through either wall
 /// (`CurvedPierceUnsupported`), so no door builds their notch.
 #[test]
@@ -1265,7 +1419,11 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
     ] {
         let wedge = posed(
             "the wedge",
-            brick((0.0, 3.0), (0.0, 3.0), z, tol()),
+            topo::test_support::finished(
+                "the body",
+                brick::<f64>((0.0, 3.0), (0.0, 3.0), z, tol()),
+                geom_core::Tol::witness(),
+            ),
             Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), turn),
         );
         let cut = op_of(&ball, &wedge, "A ∖ B");
@@ -1304,7 +1462,7 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
 /// face a whole turn round whose small end is `h` from the apex. Both
 /// halves mesh at δ `10⁻³`, `2·10⁻⁴` and `3·10⁻⁵`, each mesh is the
 /// body's ([`geometry`]), and the two halves' volumes sum to the cone's
-/// within the mesh's chord loss. It holds because the trimmed lane
+/// within the mesh's chord loss. It holds because the chart lane
 /// grades every gap of a cone face more than a quarter turn round to its
 /// lower radius (`trimmed::reach_graded`): with no row inside the radius
 /// where every chord certifies, the triangulation joined the small end
@@ -1369,10 +1527,26 @@ fn a_needle_funnel_cut_at_its_apex_meshes_at_every_delta() {
 /// [`a_needle_funnel_cut_at_its_apex_meshes_at_every_delta`] revolved a
 /// quarter turn and cut at `h = 10⁻³` by the same plane: its cone faces
 /// span a quarter turn, where no triangle reaches past one, so the
-/// trimmed lane grades none of their gaps (`trimmed::reach_graded`), and
-/// each half meshes to the triangle count it had before the grading
-/// existed. The count is held at the default ε; off it each half meshes,
-/// and a split that refuses is printed and skipped.
+/// chart lane grades none of their gaps (`trimmed::reach_graded`), and
+/// each half meshes to the triangle count its ungraded lattice gives:
+/// 554 triangles above, the lattice's 544 and 10 more from the fold
+/// rebuild of its triangles beside the apex that face away from the cone
+/// at a corner, and 362 below. The half below is the cone within
+/// `h = 10⁻³` of the apex, whose radius is far inside δ, so its azimuth
+/// step is vacuous: it is counted at the angular cap, two columns over
+/// its quarter turn however that window was read (here 1.3e-14 long),
+/// which `repeat_columns` lifts to three, and its rows are laid at
+/// `ρ_max` times the cap. `ρ_max` is the cut section's slant box's
+/// largest, times `sin α`: the image's slant is the section's height
+/// held as the section is, whose box over the edge reads the rim's own
+/// slant, `1.0002e-3` (`h/cos α`), where the slant restated as a free
+/// harmonic read `1.0021e-3`; a radius a fifth of a percent smaller
+/// lays four more triangles (358 on the free slant). The half above has a finite step under the
+/// cap, and the cap moves neither. What the row is for is that the grading
+/// leaves a quarter-turn face alone: with the quarter-turn exemption taken
+/// out of `reach_graded` the half above holds 578. The count is held at
+/// the default ε; off
+/// it each half meshes, and a split that refuses is printed and skipped.
 #[test]
 fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     let n = Vec3::new(0.3f64.sin(), 0.3f64.cos(), 0.0);
@@ -1416,13 +1590,13 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
     if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
         assert_eq!(
             counts,
-            vec![1226, 420],
+            vec![554, 362],
             "the halves' triangles, above and below"
         );
     }
 }
 
-/// **A cone face keeps no side its plane neighbour can make too.** The
+/// **A cone sliver between two plane faces meshes manifold.** The
 /// cone of [`a_cone_wall_holding_a_ring_meshes_on_the_cone_row`]
 /// met by the same box, its edge scaled toward the apex by `s` (and
 /// shifted `xf·s` across the axis): the intersection is a sliver of
@@ -1430,13 +1604,13 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
 /// plane faces those arcs bound. Each plane face's triangulation has no
 /// interior point, so it joins the points of its arc to one another; the
 /// cone face is one or two lattice cells across, so its triangulation
-/// joins boundary points too. A side both make is an edge of four
-/// triangles, which `tessellate` returns and only `check_mesh` sees: the
-/// trimmed lane's shared-side cure (`mesh::trimmed`, `attempt`) keeps the
-/// cone face off every such side. Each cell meshes, passes `check_mesh`
-/// and is the body's ([`geometry`]).
+/// joins boundary points too. A side both make would be an edge of four
+/// triangles, which only `check_mesh` sees; the
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`). Each cell meshes, passes
+/// `check_mesh` and is the body's ([`geometry`]).
 ///
-/// With the cone arm reading the ear alone, `xf = 0`, `s = 10⁻³` is
+/// Before any of that, with the cone arm reading the ear alone, `xf = 0`,
+/// `s = 10⁻³` was
 /// non-manifold at every δ here in both orders, on the edge between mesh
 /// points five chord steps apart on one arc, under rows uniform in `v`
 /// and under the arm's graded rows alike; `xf = 0`, `s = 0.03`, `A ∩ B` at
@@ -1451,7 +1625,7 @@ fn a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice() {
 /// pierce), each printed and skipped, and the built ones mesh: the row
 /// prints how many.
 #[test]
-fn a_cone_face_keeps_no_side_its_plane_neighbour_can_make() {
+fn a_cone_sliver_between_two_plane_faces_meshes_manifold() {
     use core::f64::consts::FRAC_PI_6;
     let height = 1.2 / FRAC_PI_6.tan();
     let cone = posed(
@@ -1476,7 +1650,11 @@ fn a_cone_face_keeps_no_side_its_plane_neighbour_can_make() {
         let edge = Point3::new(xf * s, height - 1.5 * s, 0.0);
         let wedge = posed(
             "the box",
-            brick((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+            topo::test_support::finished(
+                "the body",
+                brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+                geom_core::Tol::witness(),
+            ),
             Affine3::translation(edge - Point3::origin()) * turn,
         );
         // Off the default ε the boolean may not build a sliver.
@@ -1515,7 +1693,7 @@ fn a_cone_face_keeps_no_side_its_plane_neighbour_can_make() {
 
 /// **A cone wall holding a ring of ellipse arcs meshes on the cone row**
 /// (`sweep`'s `cone_join_lane`, pose T1): the unions and cone ∖ box keep
-/// the ring, and the trimmed lane meshes the face in the cone's
+/// the ring, and the chart lane meshes the face in the cone's
 /// development, the ring with the outer loop; the other three ops trim
 /// the cone face's outer loop by an ellipse.
 #[test]
@@ -1534,7 +1712,11 @@ fn a_cone_wall_holding_a_ring_meshes_on_the_cone_row() {
     );
     let wedge = posed(
         "the box",
-        brick((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::translation(edge - Point3::origin()) * turn,
     );
     assert_six(
@@ -1590,7 +1772,18 @@ fn a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta() {
             .body
             .into_body();
         for (delta, want) in deltas.into_iter().zip(want) {
-            assert_eq!(&got(&lofted, delta), want, "{bulges:?}, δ = {delta:e}");
+            assert_eq!(
+                &got(
+                    &topo::test_support::finished(
+                        "the body",
+                        lofted.clone(),
+                        geom_core::Tol::witness()
+                    ),
+                    delta
+                ),
+                want,
+                "{bulges:?}, δ = {delta:e}"
+            );
         }
     }
 }
@@ -1614,7 +1807,7 @@ pub(super) fn blade(scale: f64, turn: f64) -> Section {
 }
 
 /// A loft of [`blade`] sections at `zs`, each turned `rate·z`.
-pub(super) fn lofted_blade(zs: &[f64], rate: f64, degree: usize) -> Body<f64> {
+pub(super) fn lofted_blade(zs: &[f64], rate: f64, degree: usize) -> topo::AtRestBody<f64> {
     let sections: Vec<Section> = zs.iter().map(|&z| blade(1.0, rate * z)).collect();
     loft_body::<f64>(&sections, &stacked_at(zs), degree, tol())
         .unwrap_or_else(|e| {
@@ -1624,13 +1817,12 @@ pub(super) fn lofted_blade(zs: &[f64], rate: f64, degree: usize) -> Body<f64> {
             )
         })
         .body
-        .into_body()
 }
 
 /// Per spline face of a meshed blade: `(the width of its bottom rim,
 /// its triangle count, how many of its triangle corners are points no
 /// edge's polyline holds)`, narrow faces first.
-fn blade_walls(body: &Body<f64>, delta: f64) -> Vec<(f64, usize, usize)> {
+fn blade_walls(body: &topo::AtRestBody<f64>, delta: f64) -> Vec<(f64, usize, usize)> {
     let mesh = mesh::tessellate(body, delta, tol())
         .unwrap_or_else(|e| panic!("the blade meshes at δ = {delta:e}, got {e:?}"));
     mesh::validate::check_mesh(&mesh)
@@ -1779,20 +1971,28 @@ fn t1_toward_the_apex(s: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
     );
     let wedge = posed(
         "the box",
-        brick((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::translation(edge - Point3::origin()) * turn,
     );
     (cone, wedge)
 }
 
 /// The op `op` of `six(a, b)`'s, built.
-pub(super) fn op_of(a: &AtRestBody<f64>, b: &AtRestBody<f64>, op: &str) -> Body<f64> {
+pub(super) fn op_of(a: &AtRestBody<f64>, b: &AtRestBody<f64>, op: &str) -> topo::AtRestBody<f64> {
     let (_, run) = six(a, b)
         .into_iter()
         .find(|(name, _)| *name == op)
         .expect("one of the six ops");
     let built = run.unwrap_or_else(|e| panic!("{op}: the op builds, got {e:?}"));
-    Body::clone(&built.body().unwrap_or_else(|| panic!("{op}: a body")).body)
+    topo::test_support::finished(
+        "the body",
+        Body::clone(&built.body().unwrap_or_else(|| panic!("{op}: a body")).body),
+        geom_core::Tol::witness(),
+    )
 }
 
 /// Each `(op, δ, want)`: op `op` of `a` and `b` answers `want` at `δ`;
@@ -1854,7 +2054,7 @@ fn refused_at(refuses: &[(f64, &'static str)]) -> Option<&'static str> {
 
 /// The deck translation the door moves each ring of each curved face of
 /// `body` by.
-fn ring_moves(body: &Body<f64>) -> Vec<(SurfaceKind, (i32, i32))> {
+fn ring_moves(body: &topo::AtRestBody<f64>) -> Vec<(SurfaceKind, (i32, i32))> {
     let band = geom_core::Band::linear(tol()).expect("the probes' band");
     body.faces()
         .filter(|(fk, f)| !f.rings.is_empty() && kind_of(body, *fk) != SurfaceKind::Plane)
@@ -1893,7 +2093,11 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
             donut(),
             turned(
                 "B2",
-                brick((-0.05, 0.05), (0.25, 0.35), (1.0, 3.0), tol()),
+                topo::test_support::finished(
+                    "the body",
+                    brick::<f64>((-0.05, 0.05), (0.25, 0.35), (1.0, 3.0), tol()),
+                    geom_core::Tol::witness(),
+                ),
                 Vec3::new(0.0, 1.0, 0.0),
                 0.7,
             ),
@@ -1904,7 +2108,11 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
             pipe,
             turned(
                 "the bar",
-                brick((0.5, 1.1), (0.15, 0.7), (-0.4, 0.1), tol()),
+                topo::test_support::finished(
+                    "the body",
+                    brick::<f64>((0.5, 1.1), (0.15, 0.7), (-0.4, 0.1), tol()),
+                    geom_core::Tol::witness(),
+                ),
                 Vec3::new(0.0, 0.0, 1.0),
                 5.0,
             ),
@@ -1955,9 +2163,10 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
 /// - **A sphere ring passing near a pole**
 ///   (`work/tesslane/a-tilted-circle-near-a-sphere-pole-refuses-at-the-sphere-arm.md`):
 ///   a tube of radius 0.3 tilted 0.22 about `x` and turned 3 about `z`
-///   rings the ball's face about 0.006 rad from its pole, and at
-///   `δ = 2·10⁻²` a triangle folds over the ring's chord there; finer δ
-///   mesh.
+///   rings the ball's face about 0.006 rad from its pole: at
+///   `δ = 2·10⁻²` a triangle folds over the ring's chord there and the
+///   lane splits it (`mesh::trimmed`'s winding census), and every δ
+///   meshes.
 ///
 /// **At each ε.** Where the boolean builds, every answer is the same at
 /// ε `10⁻⁶` and `10⁻¹²` as at the default. Some poses are past what the
@@ -2010,7 +2219,11 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
     );
     let stub = posed(
         "the stub",
-        brick((-0.02, 0.02), (-0.1, 0.1), (2.3, 3.0), tol()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((-0.02, 0.02), (-0.1, 0.1), (2.3, 3.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.33),
     );
     assert_ops(
@@ -2027,7 +2240,7 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
             * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), 0.22),
     );
     let ball = finished("the ball", ball_poled_z(SQRT_2, Vec3::zero(), tol()), tol());
-    let sphere = [Got::Folded(SurfaceKind::Sphere), Got::Meshed, Got::Meshed];
+    let sphere = [Got::Meshed, Got::Meshed, Got::Meshed];
     let want: Vec<_> = ["A ∪ B", "B ∪ A", "B ∖ A"]
         .into_iter()
         .flat_map(|op| {
@@ -2054,9 +2267,9 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
 /// `check_mesh` and is the body's. With the cone arm reading the ear
 /// alone, the cone face and the plane face across one section arc both
 /// made the chord between two points of that arc four steps apart, an
-/// edge of four triangles in a mesh `tessellate` returned; the arm's
-/// shared-side cure keeps the cone face off it
-/// ([`a_cone_face_keeps_no_side_its_plane_neighbour_can_make`] holds the
+/// edge of four triangles in a mesh `tessellate` returned; the join splits
+/// that side in each (`mesh::join`;
+/// [`a_cone_sliver_between_two_plane_faces_meshes_manifold`] holds the
 /// family). The same at ε `10⁻⁶` and `10⁻¹²`.
 #[test]
 fn a_ringless_cone_face_near_its_apex_meshes_sound() {
@@ -2076,13 +2289,13 @@ fn a_ringless_cone_face_near_its_apex_meshes_sound() {
 /// the edge crosses the cone's axis: in the ops that keep the cone's
 /// wall about that edge (both unions, cone ∖ box) the cone face is half
 /// the cone, apex to rim, each side ruling split where the box meets it.
-/// A straight side holding a point sends the face to the trimmed lane
-/// (`walk::splits_a_straight_side`), which walks it (`tessellate::Lane::Walked`):
-/// its triangles join its rim to the apex in order of angle, and no
-/// triangle takes three points of one ruling. The rectangle lane triangulated its chart, where
-/// the apex is a row and a ruling a column, and fanned the apex down the
-/// column beside the split side into triangles of no area, which the
-/// join refuses (`crates/mesh/README.md` `[mesh.winding]`).
+/// Its lift is two rows, the rim and the apex, so the chart lane walks it
+/// (`ruled_walk`): its triangles join its rim to the apex in order of
+/// angle, and no triangle takes three points of one ruling. A
+/// triangulation of its chart, where the apex is a row and a ruling a
+/// column, fans the apex down the column beside the split side into
+/// triangles of no area, which the join refuses (`crates/mesh/README.md`
+/// `[mesh.winding]`).
 ///
 /// **By ε.** Every cell meshes at the default, `10⁻⁶` and `10⁻¹²`.
 #[test]
@@ -2102,7 +2315,11 @@ fn a_cone_face_met_on_its_axis_meshes_at_every_delta() {
         let edge = Point3::new(0.0, height - 1.5 * s, 0.0);
         let wedge = posed(
             "the box",
-            brick((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+            topo::test_support::finished(
+                "the body",
+                brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+                geom_core::Tol::witness(),
+            ),
             Affine3::translation(edge - Point3::origin()) * turn,
         );
         for op in ["A ∪ B", "B ∪ A", "A ∖ B"] {
@@ -2118,7 +2335,7 @@ fn a_cone_face_met_on_its_axis_meshes_at_every_delta() {
     }
 }
 
-/// **A rod's sliver keeps no side its plane neighbours can make.** The
+/// **A rod's sliver between two plane faces meshes manifold.** The
 /// rod `rod(r, 0, 2)` met by `brick((0, 6), (−3, 3), (−0.4, 0.4))` turned
 /// `0.05` about `y` and moved to `(r·(1 − s), 0, 1)`: the intersection's
 /// cylinder face is a strip a lattice cell or two across between two
@@ -2127,10 +2344,10 @@ fn a_cone_face_met_on_its_axis_meshes_at_every_delta() {
 /// reading the ear alone, each cell here meshed with an edge of four
 /// triangles (`check_mesh`'s `NonManifoldEdge { count: 4 }`), one plane
 /// face and the cylinder face each using one chord of an arc as an
-/// interior edge; the trimmed lane's shared-side cure (`mesh::trimmed`,
-/// `attempt`) keeps the cylinder face off every such side.
+/// interior edge; now the
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`).
 #[test]
-fn a_rod_sliver_keeps_no_side_its_plane_neighbour_can_make() {
+fn a_rod_sliver_between_two_plane_faces_meshes_manifold() {
     let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.05);
     for (r, s, deltas) in [
         (1.0, 1e-2, &[2e-2, 5e-3][..]),
@@ -2140,7 +2357,11 @@ fn a_rod_sliver_keeps_no_side_its_plane_neighbour_can_make() {
         let rod = posed("the rod", rod(r, 0.0, 2.0), Affine3::identity());
         let slab = posed(
             "the slab",
-            brick((0.0, 6.0), (-3.0, 3.0), (-0.4, 0.4), tol()),
+            topo::test_support::finished(
+                "the body",
+                brick::<f64>((0.0, 6.0), (-3.0, 3.0), (-0.4, 0.4), tol()),
+                geom_core::Tol::witness(),
+            ),
             Affine3::translation(Vec3::new(r * (1.0 - s), 0.0, 1.0)) * turn,
         );
         let what = format!("the rod of radius {r} met {s:e} inside its wall");
@@ -2162,23 +2383,31 @@ fn a_rod_sliver_keeps_no_side_its_plane_neighbour_can_make() {
     }
 }
 
-/// **A ball less a half-space a hair under its pole keeps no side its
-/// plane face can make.** The unit ball less `brick((−3, 3), (−3, 3),
+/// **A ball less a half-space a hair under its pole meshes manifold.** The unit ball less `brick((−3, 3), (−3, 3),
 /// (−6, 0))` moved to `z = 1 − 3·10⁻³` and then turned `0.8` about `y`:
 /// the cap's sphere face is a cell or two across under one circle, whose
 /// plane face joins the circle's points freely. With the sphere arm
 /// reading the ear alone it meshed at δ `2·10⁻²` with an edge of four
-/// triangles.
+/// triangles; now the
+/// join splits, in each face that has it inside, every side two patches both make, and every side of a triangle all of whose corners are points two faces share where both lay such a triangle (`mesh::join`).
 #[test]
-fn a_ball_less_a_half_space_under_its_pole_keeps_no_shared_side() {
+fn a_ball_less_a_half_space_under_its_pole_meshes_manifold() {
     let ball = posed(
         "the ball",
-        ball_poled_z(1.0, Vec3::zero(), tol()),
+        topo::test_support::finished(
+            "the body",
+            ball_poled_z(1.0, Vec3::zero(), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::identity(),
     );
     let half = posed(
         "the half-space",
-        brick((-3.0, 3.0), (-3.0, 3.0), (-6.0, 0.0), tol()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-6.0, 0.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.8)
             * Affine3::translation(Vec3::new(0.0, 0.0, 1.0 - 3e-3)),
     );
@@ -2199,34 +2428,32 @@ fn a_ball_less_a_half_space_under_its_pole_keeps_no_shared_side() {
     }
 }
 
-/// **Two crossing rods keep no side a neighbour can make.** A rod
+/// **Two crossing rods mesh manifold.** A rod
 /// `rod(r, −2, 4)` met by a second `rod(r′, −2, 4)` turned `θ` about `y`:
 /// each cylinder face of the result is bounded by arcs of the two rods'
 /// intersection curve, and the face across each arc joins its points
 /// freely at a coarse δ. With the cylinder arm reading the ear alone each
-/// cell here meshed with an edge of four triangles; the shared-side cure
-/// (`mesh::trimmed`, `attempt`) keeps every face off such a side.
+/// cell here meshed with an edge of four triangles; now the join splits,
+/// in each face that has it inside, every side two patches both make, and
+/// every side of a triangle all of whose corners are points two faces
+/// share where both lay such a triangle (`mesh::join`).
 ///
 /// **What this row holds, and what it does not.** Each cylinder face is
 /// held to `n − 2 + 2h + 2p` triangles (`common::rowless::Count`), `p`
 /// read off the patch. The equality is true of any triangulation of the
 /// face's points, whatever inserted them — rows laid again pass it too —
 /// so it holds that the patch is a triangulation of its points, and
-/// neither that the face lays no row nor what the cure costs. "No rows"
-/// is held by the rowless rows (`rowless_cylinders`): `p = 0` on the
-/// walls, `p = 4` on the two-hole cells.
+/// neither that the face lays no row nor what the join's split costs.
+/// "No rows" is held by the rowless rows (`rowless_cylinders`): `p = 0`
+/// on the walls, `p = 4` on the two-hole cells.
 ///
-/// **What the cure costs here: measured, pinned by nothing.** On these
-/// faces nearly every triangle of the first triangulation holds a side
-/// the face across can make, and the cure puts a point inside each.
-/// Measured on the first pair: `n = 28` at δ 0.5, 26 sides cured then 4,
-/// 86 triangles; `n = 60` at δ 0.1, 58 then 4, 182; `n = 130` at δ 0.02,
-/// 128 then 10 then 2, 408; up to 2.2 times what the face took when it
-/// laid rows, whose nodes kept most of its triangles off the arcs. The
-/// cure itself retires with PR 7573's unit; the rule that decides such a
-/// side is `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`.
+/// **Before the join split them**, the chart lane's shared-side cure put
+/// a point inside nearly every triangle of the first triangulation here
+/// (measured on the first pair: 86 triangles at δ 0.5, 182 at 0.1, 408 at
+/// 0.02, up to 2.2 times what the face took when it laid rows); that cure
+/// retired with `work/tesslane/the-mesh-cures-a-side-two-faces-can-both-make-three-ways.md`.
 #[test]
-fn crossing_rods_keep_no_side_a_neighbour_can_make() {
+fn crossing_rods_mesh_manifold() {
     for (r, r2, theta, op, deltas) in [
         (1.0, 0.999, FRAC_PI_2, "A ∖ B", &[0.5, 0.1, 2e-2][..]),
         (1.0, 0.999, 1.2, "A ∖ B", &[0.5, 0.1, 2e-2][..]),
@@ -2278,6 +2505,43 @@ fn crossing_rods_keep_no_side_a_neighbour_can_make() {
                 );
                 eprintln!("{what}: not built at ε {:e}: {other}", tol().eps());
             }
+        }
+    }
+}
+
+/// **A pipe notched by a box cornered on the cylinder's seam meshes at
+/// every δ.** The unit pipe `z ∈ [−2, 2]` less `brick((0, 3), (0, 3), z)`
+/// for `z ∈ (0.5, 3)` and `z ∈ (−0.5, 0.5)`: the box's corner edge lies on
+/// the seam's half-plane, so the wall beside the notch has a side on the
+/// seam (`u = 0` and `u = 2π` of the chart). The retired lane refused that
+/// neighbour `CertificateExceeded` at a bound of about 0.4 at every δ here
+/// (`work/tesslane/a-seam-cornered-cylinder-notchs-rectangle-neighbour-exceeds-its-certificate.md`).
+/// On the chart lane every face meshes and the mesh passes `check_mesh`:
+/// a return of that refusal, or any other, is red.
+#[test]
+fn a_pipe_notched_on_its_seam_meshes_at_every_delta() {
+    let pipe = finished("the pipe", rod(1.0, -2.0, 4.0), tol());
+    for (what, z) in [("z (0.5, 3)", (0.5, 3.0)), ("z (-0.5, 0.5)", (-0.5, 0.5))] {
+        let notch = finished(
+            "the box",
+            brick::<f64>((0.0, 3.0), (0.0, 3.0), z, tol()),
+            tol(),
+        );
+        let cut = topo::subtract(&pipe, &notch, tol())
+            .unwrap_or_else(|e| panic!("{what}: the cut builds: {e:?}"));
+        let body = Body::clone(&cut.body().expect("a body").body);
+        for delta in [5e-3, 1e-3, 2e-4] {
+            let mesh = mesh::tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                delta,
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{what} at δ {delta}: meshes: {e:?}"));
+            assert_eq!(
+                mesh::validate::check_mesh(&mesh).map(|_| ()),
+                Ok(()),
+                "{what} at δ {delta}: check_mesh"
+            );
         }
     }
 }

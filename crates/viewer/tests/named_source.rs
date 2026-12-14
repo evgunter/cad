@@ -720,11 +720,11 @@ fn a_feature_on_an_unpressed_fillet_offers_bracket() {
         [viewer::frame::PlacementOffer {
             said: format!(
                 "bracket (2 copies) copies {}, which this body is built on",
-                pncad::document::sentence!(by.read(b))
+                viewer::tree::said(&pncad::document::sentence!(by.read(b)))
             ),
             label: format!(
                 "Re-point bracket onto {}",
-                pncad::document::sentence!(by.node(g))
+                viewer::tree::said(&pncad::document::sentence!(by.node(g)))
             ),
             op: SessionOp::RepointPlacements {
                 source: bracket,
@@ -820,8 +820,8 @@ fn a_cut_offers_the_source_of_its_tool_as_well() {
         tool_row.said,
         format!(
             "the copy {} copies {}, which this body is built on",
-            pncad::document::sentence!(by.node(tool_copy)),
-            pncad::document::sentence!(by.read(t))
+            viewer::tree::said(&pncad::document::sentence!(by.node(tool_copy))),
+            viewer::tree::said(&pncad::document::sentence!(by.read(t)))
         ),
         "the tool's row names its copy and the body it copies"
     );
@@ -1268,7 +1268,7 @@ fn a_mirror_whose_plane_is_on_a_copy_is_not_on_that_copy() {
 
 /// **A placement's source row links the body behind it through the named
 /// source, and the body's read-by rows are its placements** — the two
-/// copies the fixture made, which is also what the tree badge counts.
+/// copies the fixture made, which is also what the status badge counts.
 ///
 /// *Breaks if* the source seat drops the variable's link or its body's,
 /// a reader at the source seat goes missing from the body's Properties,

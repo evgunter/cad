@@ -1,13 +1,13 @@
 ---
 id: a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan
 kind: issue
-title: A tube inside a ball whose rim lies on the sphere: ball minus tube refuses at the parting (EdgeInFace Curved, then CurvedFace), where it is two or three solids touching along the rims
+title: A tube inside a ball whose rim lies on the sphere: ball minus tube refuses at the parting (EndOnBoundary upright, an exhausted region ray tilted), where it is two or three solids touching along the rims
 status: parked
 priority: P1
 cost: M
 opened: 2026-10-09
 refs: [4399, 7602, 7481]
-blocked_on: [the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover, a-curved-slit-fails-tier-3-prime-on-its-two-coincident-arcs]
+blocked_on: [a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims]
 ---
 
 Found by JOIN's tube-on-a-ball lane (branch `join/tube-ending-on-a-ball`),
@@ -84,10 +84,63 @@ ground: PR 7481 (`heldrecords/split-on`) lifts `Curved`; then the
 `CurvedFace` gate must narrow to the arms that leave a zero-area ring or
 a slit, and gain a division arm for a closed edge inside one face
 (`work/heldrecords/the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover.md`,
-filed today). This row is then a witness: re-pin the six inside poses
-SOUND with their solid counts and records. The probe family pins
-nothing beyond "sound or typed" today.
+filed today). This row is then a witness: pin the six inside poses
+with their solid counts and records where they build, and their typed
+refusal where they do not (pinned 2026-12-06, below: `ball ∖ tube`
+still refuses).
 
 Filed off-question on HELDRECORDS's slate:
 `a-fallback-subtract-labels-its-result-voided-before-the-parting-opens-the-cavity`,
 `the-fallback-hands-insert-hollow-voids-strict-containment-evidence-for-a-touching-shell`.
+
+## 2026-12-06 — the witness pinned on PR 7481 (HELDRECORDS `stack-land`)
+
+On PR 7481, which carries main (PR 7602 included), the six inside poses
+of `a_tube_ending_on_a_ball`'s probe family were measured. `∪` and `∩`
+build sound at their closed forms in one solid in both member orders,
+and `tube ∖ ball` is empty. `ball ∖ tube` still refuses at the parting:
+- upright poses: `EdgeInFace { gap: EndOnBoundary }`, the rim's vertex
+  on the sphere's seam meridian, the class of
+  `work/heldrecords/a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.md`;
+- tilted poses: `EdgeInFace { gap: Unread(Curved(RegionRayExhausted)) }`,
+  `work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`.
+
+Pinned by
+`a_tube_ending_on_a_ball::a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`.
+That pin goes red once `ball ∖ tube` builds; its solids and records are
+then this row's to pin.
+
+## 2026-12-07 — the wrap-edge blocker is built; the region walk still holds it (HELDRECORDS `rim-wrap`)
+
+On `heldrecords/rim-wrap` the parting divides a face at a rim whose
+vertex lies on its wrap edge
+(`work/heldrecords/a-rim-whose-vertex-lies-on-a-wrap-edge-refuses-shared.md`,
+2026-12-07). The upright `ball ∖ tube` poses no longer refuse
+`EndOnBoundary`. The rim's end now rests on the seam meridian and joins
+at its pass, and the two rims of the both-rims pose rest on one seam
+edge. They then refuse as the tilted poses do: an arc's reading in the
+sphere face finds a curved region whose ray walk exhausts
+(`Unread(Curved(RegionRayExhausted))`). All six inside poses of
+`ball ∖ tube` refuse that way, pinned in
+`a_tube_touching_the_ball_from_inside_builds_every_op_but_the_ball_less_the_tube`.
+So this row now waits on
+`work/inside/region-ray-exhausted-folds-an-arcs-unsettled-reading.md`
+alone.
+
+## 2026-12-10 — the region walk reads through the slit; the parting holds it (INSIDE `inside/region-arc-unsettled`)
+
+Measured: the exhausted region reading on every one of the six poses
+was the sphere door's own walk (`sphere_region`'s `ray_walk::walk`),
+never an arc's `ConicHit::Unsettled`. The face it read was one the
+parting had just slit: its only boundary edges were one rim arc's two
+coincident copies, run opposite ways, and the point (a later arc's
+piece) lay on their circle off the slit's span. Every great circle
+through it met the two at one point, a tie, or met nothing, so no ray
+settled. `region::mark_slits` now reads a slit's two edges in the
+boundary pre-pass alone, never as crossings.
+
+Every pose now gets past that reading. Five refuse
+`EdgeInFace { gap: PartsTouch }` and the thinner tube tilted refuses
+`EdgeInFace { gap: Pocket }`, pinned pose by pose. Re-parked on
+`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`,
+the unblocking part split off at this row's band.

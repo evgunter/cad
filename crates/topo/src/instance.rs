@@ -98,7 +98,7 @@ use crate::entity::SolidKey;
 /// # Panics
 ///
 /// As [`graft_disjoint_all`].
-pub fn graft_disjoint<T: geom_core::Decide>(
+pub fn graft_disjoint<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
 ) -> Result<SolidKey, BooleanError> {
@@ -160,7 +160,7 @@ pub fn graft_disjoint<T: geom_core::Decide>(
 /// The transplant runs into a fresh staging body and is committed into
 /// `dst` only once it has succeeded in full, so a caller keeps the
 /// destination it had and no refusal leaves a body tier-1-invalid.
-pub fn graft_disjoint_all<T: geom_core::Decide>(
+pub fn graft_disjoint_all<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
 ) -> Result<Vec<SolidKey>, BooleanError> {
@@ -255,7 +255,7 @@ impl GraftKeys {
 ///
 /// Exactly [`graft_disjoint_all`]'s, with `dst` deep-unchanged on
 /// every one. The returned keys name entities of `dst` as committed.
-pub fn graft_disjoint_all_keyed<T: geom_core::Decide>(
+pub fn graft_disjoint_all_keyed<T: geom_brep::ScalarLanes>(
     dst: &mut Body<T>,
     src: &Body<T>,
 ) -> Result<GraftKeys, BooleanError> {

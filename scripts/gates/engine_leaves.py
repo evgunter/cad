@@ -8,14 +8,25 @@ under it, BY NAME, however the name reached scope (a hub's re-export,
 `use super::X`, a glob, the root's own `pub use`) — the crate-wide
 qualifiers declared inside an engine, and the constructs it refuses.
 
-    engine_leaves.py BASELINE CARGO_TOML [--base BASE_BASELINE] [--lines FILE]
+    engine_leaves.py CARGO_TOML [--counts-only] [--lines FILE]
 
-Prints `ROSE kind file: was -> now (the file's counted sites: L…)`,
-`RAISED kind file: base -> pin` and `RAISED ambiguous NAME` against
-`--base` (`raised`), or `CITED …` for a rise its line's row admits,
-`FELL kind file: was -> now`, `AMBIGUOUS-NEW name: …`, `AMBIGUOUS-GONE
-name`, `MALFORMED …`, then `TOTAL n`; `REFUSED …` on stderr when it
-cannot read its subject. The gate decides from them.
+Prints `COUNT kind n path` per kind and file (path repo-relative), and
+`COUNT ambiguous 1 NAME` per ambiguous name; `census_ratchet.py` holds
+each to the merge base's, the same counter run on the base's tree
+(`--counts-only` prints the COUNT lines alone). It also prints the rises
+a cited `work/` row admits (`ALLOW`, from the markers below), `LINES
+kind file: L…` for `--lines FILE`, then `TOTAL n`; `REFUSED …` on stderr
+when it cannot read its subject. The gate decides from them.
+
+THE ONE RISE ADMITTED, A READER'S, IS MARKED AT THE SITE. A `names-*`
+site whose line, or the `//` comment block directly above it, says
+`engine-leaves: row work/<program>/<id>` (the row whose move retires
+it) is admitted above the base; `pin-cites-an-open-row.sh` holds the
+row open. A name that becomes ambiguous is admitted only where a comment
+anywhere under crates/topo/src says `engine-leaves: ambiguous NAME
+work/<program>/<id>` (the row that retires the namesake): listing a
+name takes every bare use of it out of the count, so a new one is a
+rise. Every other kind admits none.
 
 BY NAME IS SOUND ONLY IF EVERY ITEM IS SPELLED BY ITS OWN NAME, so a
 second name is REFUSED (`refused_bindings`, kind `refused-binding`):
@@ -41,8 +52,9 @@ or an import through the engine spells it, where it resolves (per inline
 module, through `use super::*`) to such an import, or as `crate::NAME`
 for a NAME lib.rs re-exports from the engine — `crate::Name::…` too, at
 any length, for a type. `$crate`, `topo` (this crate's own name) and a
-`super` chain that climbs to the root read as `crate`. The baseline lists every
-such name, so the exclusion is read rather than silent.
+`super` chain that climbs to the root read as `crate`. Every such name
+is printed and held to the base's, so the exclusion is read rather than
+silent.
 
 WHAT AN OCCURRENCE IS. A token of the name, not after `.` (a method or
 field), not qualified by an external crate, not an associated type's
@@ -60,8 +72,8 @@ a third is a change to this file.
 COUNTS ARE PER FILE TOTALS, so they move for reasons that are not a
 move: a spelling deleted as redundant, `Self` or inference in place of
 a name lowers a count, and the slack that leaves lets a new reference
-ride in until the line is lowered. A FELL forces the lowering in the
-same change, which is what keeps the slack from standing.
+ride in within the same change. The base is the change's own merge
+base, so no slack outlives the change that made it.
 
 WHAT IT CANNOT SEE. A method an engine declares on a type outside it
 (`impl Body` under `boolean/`) is not a name it declares. A lowercase
@@ -83,7 +95,7 @@ from collections import defaultdict
 
 ENGINES = ('boolean', 'splitting')
 SRC = 'crates/topo/src/'
-# THE KINDS, stated once (the counts file's header points here):
+# THE KINDS, stated once (engine-leaves.sh's header points here):
 #   names-boolean, names-splitting  a file outside both engines naming one
 #   boolean-names-splitting         a boolean/ file naming splitting
 #   splitting-names-boolean         a splitting/ file naming boolean
@@ -592,71 +604,45 @@ def names_engine(f, e, eng):
     return out
 
 
-def baseline(path):
-    allowed, ambiguous, bad, notes = {}, set(), [], {}
-    with open(path, encoding='utf-8') as fh:
-        for n, line in enumerate(fh, 1):
-            data, _, note = line.partition('#')
-            cols = data.split()
-            if not cols:
+def markers(rels):
+    """`(cited, ambiguous)`: per file, the lines a `row` marker covers
+    (`{rel: {line: row}}`), and `{NAME: row}` for each `ambiguous`
+    marker. Read from the raw files: the records have no comments."""
+    cite = os.environ['GATE_ROW_CITATION_ERE']
+    row = re.compile(r'//.*\bengine-leaves:\s*row\s+(' + cite + ')')
+    amb = re.compile(r'//.*\bengine-leaves:\s*ambiguous\s+(\w+)\s+(' + cite + ')')
+    comment = re.compile(r'^\s*//')
+    cited, ambiguous = {}, {}
+    for rel in rels:
+        with open(SRC + rel, encoding='utf-8', errors='replace') as fh:
+            text = fh.read().split('\n')
+        covered = {}
+        for i, line in enumerate(text, 1):
+            m = amb.search(line)
+            if m:
+                ambiguous[m.group(1)] = m.group(2)
+            m = row.search(line)
+            if not m:
                 continue
-            if cols[0] == 'ambiguous' and len(cols) == 2:
-                ambiguous.add(cols[1])
-                notes[('ambiguous', cols[1])] = note
-                continue
-            ok = len(cols) == 3 and cols[0] in KINDS and cols[1].isdigit() and int(cols[1]) > 0
-            if not ok or (cols[0], cols[2]) in allowed:
-                bad.append(f'MALFORMED {path}:{n}: {line.strip()!r} — a line is `KIND COUNT FILE` '
-                           f'(count ≥ 1, one line per kind and file) or `ambiguous NAME`; '
-                           f'kinds: {" ".join(KINDS)}')
-                continue
-            allowed[(cols[0], cols[2])] = int(cols[1])
-            notes[(cols[0], cols[2])] = note
-    return allowed, ambiguous, bad, notes
-
-
-def raised(allowed, ambiguous, notes, base_path):
-    """`RAISED …` for each pin above the base's pin of its kind and file
-    (absent there: 0), or `CITED …` for the one rise admitted: a reader's
-    pin (`names-*`) on a line whose note cites the `work/` row that retires
-    the site (`GATE_ROW_CITATION_ERE`, lib.sh);
-    `pin-cites-an-open-row.sh` holds that row open. Every other kind
-    admits no new site.
-
-    An `ambiguous NAME` line absent from the base is a rise too: every
-    bare use of NAME leaves the count once it is listed, so it is
-    `RAISED ambiguous NAME` unless its note cites the row that retires
-    the namesake (`CITED ambiguous NAME`)."""
-    citation = re.compile(os.environ['GATE_ROW_CITATION_ERE'])
-    base, base_ambiguous, base_bad, _ = baseline(base_path)
-    out = [f'MALFORMED (base) {line[len("MALFORMED "):]}' for line in base_bad]
-    for name in sorted(ambiguous - base_ambiguous):
-        cited = citation.search(notes[('ambiguous', name)])
-        out.append(f'CITED ambiguous {name} ({cited.group()})' if cited else f'RAISED ambiguous {name}')
-    for key, pin in sorted(allowed.items()):
-        was = base.get(key, 0)
-        if pin <= was:
-            continue
-        cited = citation.search(notes[key])
-        if key[0] in READER_KINDS and cited:
-            out.append(f'CITED {key[0]} {key[1]}: {was} -> {pin} ({cited.group()})')
-        else:
-            out.append(f'RAISED {key[0]} {key[1]}: {was} -> {pin}')
-    return out
+            covered[i] = m.group(1)
+            if comment.match(line):
+                j = i + 1
+                while j <= len(text) and comment.match(text[j - 1]):
+                    j += 1
+                covered.setdefault(j, m.group(1))
+        if covered:
+            cited[rel] = covered
+    return cited, ambiguous
 
 
 def main():
     args = sys.argv[1:]
-    lines_for = base_for = None
+    lines_for = None
     if '--lines' in args:
         k = args.index('--lines')
         lines_for = args[k + 1]
         del args[k:k + 2]
-    if '--base' in args:
-        k = args.index('--base')
-        base_for = args[k + 1]
-        del args[k:k + 2]
-    base_path, cargo = args[0], args[1]
+    cargo = next(a for a in args if not a.startswith('--'))
     ext = externs(cargo)
     recs = defaultdict(list)
     for rec in sys.stdin:
@@ -667,32 +653,22 @@ def main():
         raise SystemExit(f'REFUSED no {SRC}lib.rs or no engine file among the records: the census read nothing')
     files = {r: File(r, tokenize(lines)) for r, lines in recs.items()}
     sites, ambiguous = census(files, ext)
-    allowed, listed, bad, notes = baseline(base_path)
-    for line in bad:
-        print(line)
-    if base_for is not None:
-        for line in raised(allowed, listed, notes, base_for):
-            print(line)
-    for key in sorted(set(sites) | set(allowed)):
-        now, was = len(sites.get(key, [])), allowed.get(key, 0)
-        if now > was:
-            print(f'ROSE {key[0]} {key[1]}: {was} -> {now} (run engine-leaves.sh --lines {key[1]} '
-                  'to list its counted sites)')
-        elif now < was:
-            print(f'FELL {key[0]} {key[1]}: {was} -> {now}')
-    for name in sorted(set(ambiguous) - listed):
-        print(f'AMBIGUOUS-NEW {name}: declared under an engine and in {", ".join(ambiguous[name])}')
-    for name in sorted(listed - set(ambiguous)):
-        print(f'AMBIGUOUS-GONE {name}')
-    for (kind, rel), lines in sorted(sites.items()):
-        if rel == lines_for:
-            print(f'LINES {kind} {rel}: L{" ".join(map(str, sorted(set(lines))))}')
-    if os.environ.get('ENGINE_LEAVES_TABLE'):
+    counts_only = '--counts-only' in args
+    out = [f'COUNT {kind} {len(lines)} {SRC}{rel}' for (kind, rel), lines in sorted(sites.items())]
+    out += [f'COUNT ambiguous 1 {name}' for name in sorted(ambiguous)]
+    if not counts_only:
+        cited, amb_rows = markers(sorted(files))
         for (kind, rel), lines in sorted(sites.items()):
-            print(f'TABLE {kind:<24} {len(lines):>4}  {rel}')
-        for name in sorted(ambiguous):
-            print(f'TABLE ambiguous {name}  # {", ".join(ambiguous[name])}')
-    print(f'TOTAL {sum(len(v) for v in sites.values())}')
+            rows = cited.get(rel, {})
+            hit = [rows[ln] for ln in lines if ln in rows]
+            if kind in READER_KINDS and hit:
+                out.append(f'ALLOW {kind} {len(hit)} {SRC}{rel} {" ".join(sorted(set(hit)))}')
+        out += [f'ALLOW ambiguous 1 {name} {amb_rows[name]}' for name in sorted(ambiguous) if name in amb_rows]
+        for (kind, rel), lines in sorted(sites.items()):
+            if rel == lines_for:
+                out.append(f'LINES {kind} {rel}: L{" ".join(map(str, sorted(set(lines))))}')
+    out.append(f'TOTAL {sum(len(v) for v in sites.values())}')
+    print('\n'.join(out))
 
 
 if __name__ == '__main__':

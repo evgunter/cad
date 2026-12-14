@@ -360,7 +360,7 @@ fn the_door_certifies_the_true_carrier_and_records_the_lane_sup() {
         ends.0,
         ends.1,
         arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -393,7 +393,7 @@ fn the_door_refuses_a_displaced_carrier_with_limb_1s_measured_miss() {
         ends.0,
         ends.1,
         arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     ) {
@@ -445,7 +445,7 @@ fn the_door_refuses_a_tangential_plane_in_the_certify_vocabulary() {
         ends.0,
         ends.1,
         arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     ) {
@@ -474,7 +474,7 @@ fn the_at_rest_re_derivation_of_this_class_runs_through_the_lane() {
         ends.0,
         ends.1,
         &arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -483,7 +483,7 @@ fn the_at_rest_re_derivation_of_this_class_runs_through_the_lane() {
         ends.0,
         ends.1,
         &arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     );
@@ -506,7 +506,7 @@ fn a_non_lane_defect_on_this_class_is_reported() {
         ends.0,
         ends.1,
         &arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -516,7 +516,7 @@ fn a_non_lane_defect_on_this_class_is_reported() {
         drifted,
         ends.1,
         &arena,
-        fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     );
@@ -587,8 +587,9 @@ fn a_carrier_domain_the_door_refuses_refuses_as_the_domain_door() {
             geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
         );
         let mint_refuses = |name: &str, carrier: &Curve3<f64>| {
+            let chart = geom::Surface::Nurbs(std::sync::Arc::new(wall.clone()));
             let mint =
-                FittedLane::<f64>::certified().general_image(carrier, (lo, hi), &wall, band());
+                FittedLane::<f64>::certified().general_image(carrier, (lo, hi), &chart, band());
             let Err(PcurveCertifyError::CarrierDomain(r)) = mint else {
                 panic!(
                     "[{lo:e}, {hi:e}] {name}: the mint must refuse as the domain door: {mint:?}"

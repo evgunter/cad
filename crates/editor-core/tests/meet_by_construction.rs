@@ -41,7 +41,7 @@ fn placed_on_a_meet(held_z: f64, angle: f64) -> [f64; 3] {
     let target = fixture::space(&r.doc, block);
     let placed = editor_core::Placed::of(
         &r.doc,
-        vec![fixture::mate(edge.read.clone(), meet)],
+        vec![fixture::same(edge.read.clone(), meet)],
         Vec::new(),
     );
     let copy = r.insert(Node::place(

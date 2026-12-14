@@ -50,11 +50,13 @@ fn bowed() -> NurbsSurface<f64> {
     NurbsSurface::new(kv2(), kv2(), control, vec![1.0; 9]).unwrap()
 }
 
-fn approx_of(s: &Surface<f64>) -> &geom::ApproxSurface<f64> {
-    match s {
-        Surface::Approx(a) => a,
-        other => panic!("the door must mint Surface::Approx, got {other:?}"),
-    }
+fn approx_of(s: &geom_brep::CertifiedOffset) -> &geom_brep::CertifiedOffset {
+    s
+}
+
+/// The door's surface as the `Surface` variant a consumer stores.
+fn surface_of(s: &geom_brep::CertifiedOffset) -> Surface<f64> {
+    Surface::Approx(Arc::clone(s.surface()))
 }
 
 // ---------------------------------------------------------------------
@@ -91,10 +93,9 @@ fn the_door_stores_what_it_was_asked_for() {
             a.certificate().hull_sup <= 1e-6,
             "d = {d}: the stored certificate is the one that certified"
         );
-        // `rounds` is the FIT's provenance and travels with it — never
-        // flattened to the re-derivation's zero.
+        // `rounds` is the FIT's provenance and travels with it.
         assert_eq!(
-            a.certificate().rounds,
+            a.rounds(),
             geom_brep::offset_fit::fit_offset_at(&base, d, 1e-6, band())
                 .unwrap()
                 .1
@@ -213,8 +214,9 @@ fn a_rational_fit_is_certified_as_the_surface_it_is() {
 /// bit for bit — the variant's stated invariant, at the enum's doors.
 #[test]
 fn the_evaluators_delegate_to_the_fit_bitwise() {
-    let s = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
-    let fit = approx_of(&s).fit().clone();
+    let c = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let s = surface_of(&c);
+    let fit = approx_of(&c).fit().clone();
     for i in 0..=4 {
         for j in 0..=4 {
             let (u, v) = (f64::from(i) * 0.25, f64::from(j) * 0.25);
@@ -239,8 +241,9 @@ fn the_evaluators_delegate_to_the_fit_bitwise() {
 fn the_fit_is_within_the_certified_bound_of_the_description() {
     for d in [0.05_f64, -0.05] {
         let base = Arc::new(bowed());
-        let s = approx_offset_surface_at(Arc::clone(&base), d, 1e-6, band()).unwrap();
-        let bound = approx_of(&s).certificate().hull_sup;
+        let c = approx_offset_surface_at(Arc::clone(&base), d, 1e-6, band()).unwrap();
+        let s = surface_of(&c);
+        let bound = approx_of(&c).certificate().hull_sup;
         let mut worst = 0.0_f64;
         for i in 0..=11 {
             for j in 0..=11 {
@@ -261,11 +264,12 @@ fn the_fit_is_within_the_certified_bound_of_the_description() {
 /// the delegation is stated once for all of them.
 #[test]
 fn the_spline_chart_accessor_answers_the_fit() {
-    let s = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let c = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let s = surface_of(&c);
     let chart = s
         .spline_chart()
         .expect("an approximating surface has a spline chart");
-    assert!(std::ptr::eq(chart, approx_of(&s).fit()));
+    assert!(std::ptr::eq(chart, approx_of(&c).fit()));
     // The analytic kinds have none, and the placeholder is still a
     // chart (its own refusals live downstream).
     assert!(
@@ -278,14 +282,12 @@ fn the_spline_chart_accessor_answers_the_fit() {
 }
 
 // ---------------------------------------------------------------------
-// The never-trust posture, red direction
+// A moved support, red direction
 // ---------------------------------------------------------------------
 
-/// A **planted degraded fit**: an `ApproxSurface` minted through the
-/// injection door with a certifier that hands back a clean certificate
-/// for a coarsened net. Its stored certificate says the surface is
-/// fine; the re-derivation door measures and refuses. That is exactly
-/// the direction O5's never-trust posture exists for.
+/// A **planted degraded fit**: the honest surface's spec with a
+/// coarsened net. The derivation door measures and refuses: what a
+/// finish runs wherever a door moved a certificate's support (O5).
 #[test]
 fn a_planted_degraded_fit_goes_red_at_re_derivation() {
     let base = Arc::new(bowed());
@@ -308,25 +310,14 @@ fn a_planted_degraded_fit_goes_red_at_re_derivation() {
     )
     .unwrap();
 
-    let planted = geom::ApproxSurface::certify(
-        geom::SurfaceSpec {
-            description: geom::SurfaceDescription::Offset {
-                base: Arc::clone(&base),
-                d: 0.05,
-            },
-            fit: coarsened,
-            window: good.window(),
+    let planted = geom::ApproxSurface::new(geom::SurfaceSpec {
+        description: geom::SurfaceDescription::Offset {
+            base: Arc::clone(&base),
+            d: 0.05,
         },
-        // A certifier that does not measure — the planted claim.
-        |_, _, _| Ok::<_, OffsetFitError>(*good.certificate()),
-    )
-    .expect("the injection door stores what the certifier returned");
-
-    assert_eq!(
-        planted.certificate().hull_sup,
-        good.certificate().hull_sup,
-        "the stored certificate still claims the honest bound"
-    );
+        fit: coarsened,
+        window: good.window(),
+    });
     let e = recertify_approx_at(&planted, target, band())
         .expect_err("the re-derivation must refuse the coarsened fit");
     assert!(
@@ -373,24 +364,12 @@ fn a_window_the_certifier_cannot_honour_refuses_typed() {
         u: (0.25, 0.75),
         v: (0.25, 0.75),
     };
-    let e = geom::ApproxSurface::certify(
-        geom::SurfaceSpec {
-            description: geom::SurfaceDescription::Offset {
-                base: Arc::clone(&base),
-                d: 0.05,
-            },
-            fit,
-            window: narrow,
-        },
-        |description, fit, window| {
-            let geom::SurfaceDescription::Offset { base, d } = description;
-            if window != geom::ApproxWindow::of(base) {
-                return Err(OffsetFitError::WindowUnsupported { window });
-            }
-            certify_offset_at(base, fit, *d, target, band())
-        },
-    )
-    .expect_err("a sub-window is not a bound this certificate proved");
+    let description = geom::SurfaceDescription::Offset {
+        base: Arc::clone(&base),
+        d: 0.05,
+    };
+    let e = geom_brep::certify_offset_over_at(&description, &fit, narrow, target, band())
+        .expect_err("a sub-window is not a bound this certificate proved");
     assert!(
         matches!(e, OffsetFitError::WindowUnsupported { .. }),
         "got {e_at}",
@@ -501,7 +480,8 @@ fn a_rigid_map_of_an_offset_is_the_offset_of_the_rigid_map() {
 fn approx_is_its_own_kind_and_routes_as_its_fit() {
     use geom::SurfaceKind;
     use geom_brep::intersect::route;
-    let s = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let c = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let s = surface_of(&c);
     assert_eq!(s.kind(), SurfaceKind::Approx);
     assert_ne!(s.kind(), SurfaceKind::Nurbs);
     for other in [
@@ -564,8 +544,9 @@ fn a_plane_section_of_a_curved_fit_certifies_as_the_fits() {
         control.push(Point3::new(x, y, 0.8));
     }
     let base = NurbsSurface::new(ku, kv, control, vec![1.0; 8]).unwrap();
-    let s = approx_offset_surface_at(Arc::new(base), 0.01, 1e-6, band()).unwrap();
-    let fit = approx_of(&s).fit().clone();
+    let c = approx_offset_surface_at(Arc::new(base), 0.01, 1e-6, band()).unwrap();
+    let s = surface_of(&c);
+    let fit = approx_of(&c).fit().clone();
     let plane = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 0.4),
@@ -608,7 +589,7 @@ fn a_plane_section_of_a_curved_fit_certifies_as_the_fits() {
             a,
             b,
             move |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             band(),
             geom_brep::NurbsLane::certified(),
         )
@@ -626,7 +607,8 @@ fn a_plane_section_of_a_curved_fit_certifies_as_the_fits() {
 /// inside another — refused typed, not silently fitted again.
 #[test]
 fn offsetting_an_approximating_surface_refuses_typed() {
-    let s = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let c = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let s = surface_of(&c);
     let e = geom_brep::offset_surface(&s, 0.05, band()).expect_err("nesting refuses");
     assert!(
         matches!(e, geom_brep::OffsetError::ApproxNesting),
@@ -646,7 +628,8 @@ fn offsetting_an_approximating_surface_refuses_typed() {
 /// none to lend.
 #[test]
 fn the_implicit_layer_is_poison_for_an_approximating_surface() {
-    let s = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let c = approx_offset_surface_at(Arc::new(bowed()), 0.05, 1e-6, band()).unwrap();
+    let s = surface_of(&c);
     let p = Point3::new(0.5, 0.5, 0.2);
     assert!(geom_brep::implicit_residual(&s, p).is_nan());
     assert!(geom_brep::implicit_gradient(&s, p).x.is_nan());

@@ -280,6 +280,8 @@ fn apart_along<T: Decide>(
     ) else {
         return false;
     };
+    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a band, or a knob's
+    //   override, held as f64: the band's sweep pad, a tolerance
     let gap = (yl - xh).max(xl - yh) - T::from_f64(2.0 * pad);
     matches!(decide(PAIR_GAP, Margin::of(gap), band), Ok(Sign::Positive))
 }
@@ -374,7 +376,7 @@ pub(crate) fn mean<T: Real>(points: impl IntoIterator<Item = Point3<T>>) -> Opti
         n += 1;
     }
     (n > 0).then(|| {
-        let k = T::one() / T::count(n);
+        let k = T::one() / T::integer(n);
         Point3::new(sum.x * k, sum.y * k, sum.z * k)
     })
 }

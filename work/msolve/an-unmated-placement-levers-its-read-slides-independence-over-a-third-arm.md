@@ -2,8 +2,9 @@
 id: an-unmated-placement-levers-its-read-slides-independence-over-a-third-arm
 kind: issue
 title: An unmated placement levers its read slides' independence over the copy's reach plus the read lines' feet, a third arm beside the fold's and the chart's
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-04
 priority: P3
 cost: M
 ---
@@ -32,3 +33,9 @@ That is a third arm for the same verdict:
 Open `[ev]` PR 8008 proposes deciding the slide verdicts at every
 placement over one lever. Whichever reading lands, this site should
 read it too, rather than its own arm.
+
+**Closed (formwords/slide-verdicts-at-the-placement).** `unmated_motion`
+now decides its read slides' independence over the session box
+(`mate::value::slide_lever`), as a mated placement's settle does, so the
+third arm is gone. `fold_with` passes the band alone.
+Row: `datum_carriage::an_unmated_placements_read_slides_are_independent_over_the_box`.

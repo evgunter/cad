@@ -81,14 +81,17 @@ pub fn domed_cavity(tol: Tol) -> RevolvedBody<f64> {
     // The ceiling arc from the bore's edge down to the rim subtends
     // `acos(bore / R)` at the centre and bulges AWAY from the centre —
     // to the left of its downward-outward chord.
-    let theta = (bore / big_r).acos();
+    let theta = geom_core::Real::acos(bore / big_r);
     revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
             (Point2::new(1.0, 0.0), 0.0),
             (Point2::new(1.0, 1.0), 0.0),
             (Point2::new(bore, 1.0), 0.0),
-            (Point2::new(bore, y_bore), -(theta / 4.0).tan()),
+            (
+                Point2::new(bore, y_bore),
+                -geom_core::Real::tan(theta / 4.0),
+            ),
             (Point2::new(big_r, floor), 0.0),
             (Point2::new(0.0, floor), 0.0),
         ],
@@ -158,9 +161,9 @@ pub fn sphere_zone(bore: f64, rev: crate::Revolution<f64>, tol: Tol) -> Revolved
     let (y_lo, y_hi) = (-0.5f64, 1.0f64);
     let x_lo = (big_r.powi(2) - y_lo.powi(2)).sqrt();
     let x_hi = (big_r.powi(2) - y_hi.powi(2)).sqrt();
-    let th_lo = (y_lo / big_r).asin();
-    let th_hi = (y_hi / big_r).asin();
-    let bulge = ((th_hi - th_lo) / 4.0).tan();
+    let th_lo = geom_core::Real::asin(y_lo / big_r);
+    let th_hi = geom_core::Real::asin(y_hi / big_r);
+    let bulge = geom_core::Real::tan((th_hi - th_lo) / 4.0);
     revolved_about_y(
         vec![
             (Point2::new(bore, y_lo), 0.0),
@@ -176,7 +179,7 @@ pub fn sphere_zone(bore: f64, rev: crate::Revolution<f64>, tol: Tol) -> Revolved
 /// [`lantern`](super::lantern) with its rims: each is [`lantern_rims`]' vertex of
 /// loop 0.
 pub fn lantern(tol: Tol) -> RevolvedBody<f64> {
-    let bulge = (0.6f64.asin() / 4.0).tan();
+    let bulge = geom_core::Real::tan(geom_core::Real::asin(0.6f64) / 4.0);
     revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
@@ -196,7 +199,7 @@ pub fn lentil(tol: Tol) -> RevolvedBody<f64> {
     // A profile arc's bulge is the tangent of a quarter of its sweep,
     // here the angle between the exact unit vectors `(0.6, −0.8)` and
     // `(0.8, −0.6)`, whose cosine is exactly `0.96`.
-    let bulge = (0.96f64.acos() / 4.0).tan();
+    let bulge = geom_core::Real::tan(geom_core::Real::acos(0.96f64) / 4.0);
     revolved_about_y(
         vec![
             (Point2::new(0.6, -0.2), bulge),
@@ -234,7 +237,9 @@ pub fn hemisphere_on_flat_base_at<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> RevolvedBody<T> {
     // A quarter turn: `tan(theta/4)` at `theta = pi/2`.
-    let bulge = T::from_f64((core::f64::consts::FRAC_PI_2 / 4.0).tan());
+    let bulge = geom_core::test_support::fixture::<T>(geom_core::Real::tan(
+        core::f64::consts::FRAC_PI_2 / 4.0,
+    ));
     revolved_about_y_at(
         vec![
             (Point2::new(T::zero(), T::zero()), T::zero()),
@@ -249,7 +254,7 @@ pub fn hemisphere_on_flat_base_at<T: Decide + topo::AtRestPolicy>(
 /// [`boss`](super::boss) with its rims: each is [`boss_rims`]' vertex of loop 0.
 pub fn boss(up: bool, tol: Tol) -> RevolvedBody<f64> {
     // A quarter turn: `tan(theta/4)` at `theta = pi/2`.
-    let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
+    let q = geom_core::Real::tan(core::f64::consts::FRAC_PI_2 / 4.0);
     revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
@@ -266,7 +271,7 @@ pub fn boss(up: bool, tol: Tol) -> RevolvedBody<f64> {
 /// [`narrowed_boss`](super::narrowed_boss) with its rims: each is [`boss_rims`]' vertex of
 /// loop 0.
 pub fn narrowed_boss(rr: f64, tol: Tol) -> RevolvedBody<f64> {
-    let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
+    let q = geom_core::Real::tan(core::f64::consts::FRAC_PI_2 / 4.0);
     revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
@@ -283,7 +288,7 @@ pub fn narrowed_boss(rr: f64, tol: Tol) -> RevolvedBody<f64> {
 /// [`domed_boss`](super::domed_boss) with its rims: each is [`boss_rims`]' vertex of loop
 /// 0.
 pub fn domed_boss(a: f64, tol: Tol) -> RevolvedBody<f64> {
-    let q = (core::f64::consts::FRAC_PI_2 / 4.0).tan();
+    let q = geom_core::Real::tan(core::f64::consts::FRAC_PI_2 / 4.0);
     revolved_about_y(
         vec![
             (Point2::new(0.0, 0.0), 0.0),
@@ -302,8 +307,16 @@ pub fn domed_boss(a: f64, tol: Tol) -> RevolvedBody<f64> {
 pub fn bored_cylinder(a: f64, d: f64, outer_phi: f64, tol: Tol) -> ExtrudedBody<f64> {
     let v = |x: f64, y: f64, b: f64| (Point2::new(x, y), b);
     let outer = bulge_loop(vec![
-        v(outer_phi.cos(), outer_phi.sin(), 1.0),
-        v(-outer_phi.cos(), -outer_phi.sin(), 1.0),
+        v(
+            geom_core::Real::cos(outer_phi),
+            geom_core::Real::sin(outer_phi),
+            1.0,
+        ),
+        v(
+            -geom_core::Real::cos(outer_phi),
+            -geom_core::Real::sin(outer_phi),
+            1.0,
+        ),
     ]);
     let inner = bulge_loop(vec![v(d + a, 0.0, -1.0), v(d - a, 0.0, -1.0)]);
     extruded(SketchPlane::xy(), vec![outer, inner], 1.0, tol)
@@ -388,7 +401,6 @@ pub fn realized(op: BooleanOp, a: &Body<f64>, b: &Body<f64>, tol: Tol) -> Realiz
         op,
         &finished("the fixture's operand A", a.clone(), tol),
         &finished("the fixture's operand B", b.clone(), tol),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol,
     )

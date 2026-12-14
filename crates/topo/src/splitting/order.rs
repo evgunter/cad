@@ -155,6 +155,8 @@ pub(super) fn in_plane_frame<T: Decide>(
     };
     let mut nearest: Option<MarginDiag> = None;
     match climb(Answering::First, members, |r| {
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table held
+        //   as f64): a fixed ray direction of the schedule
         let r = r.map(T::from_f64);
         let d = r - n * n.dot(r);
         let fraction = Margin::levered(d.norm() / r.norm(), arm);

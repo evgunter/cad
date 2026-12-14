@@ -134,9 +134,11 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             certifies_at: 3.029e2,
             refuses_at: Some(4.395e2),
             refused_by: None,
-            // Door shut the link certifies whole: the four decisions the
-            // registry discharges are numeric, inside the band.
-            door: Door::Buys(4),
+            // Door shut the link certifies whole. The four decisions the
+            // registry discharged are theorems of the tier's own algebra
+            // with the normal form in lowest terms (the mitre item,
+            // `sym/lowterms`), so shut it reads the shipped receipt.
+            door: Door::Buys(0),
             at: Box::new(move |s: f64| crate::m10_9_r2_probes_interval::link(s, tol).0),
         },
         Study {
@@ -145,14 +147,13 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // Bounded by `arc_span`, in the profile's validation.
             refuses_at: Some(7.624e2),
             refused_by: None,
-            // The fillet's tangency is the registration
-            // `centre ≡ t1 + σ·r·n̂₁`, not an identity of the offset
-            // centre's algebra, so its `dihedral_wedge` decisions, and the
-            // tangent certificate's gap rows on the fillet's contact
-            // edges, are registered rather than proved. Fifty on this
-            // tree: fewer of the bracket's decisions reach the door at
-            // all (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
-            door: Door::Buys(50),
+            // With the door shut, the bracket's replay reads the shipped
+            // receipt. Its line×line fillets build their tangent points and
+            // radials from the legs' held directors and spell the setback
+            // with the corner's decided turn as a literal sign, so every
+            // decision the registry could discharge is a theorem of the
+            // tier's own algebra in lowest terms (`sym/lowterms`).
+            door: Door::Idle,
             at: Box::new(move |s: f64| crate::m10_7_r2_probes_interval::bracket(s, tol).0),
         },
         Study {
@@ -457,20 +458,6 @@ fn m10_9_no_registrant_lies_on_any_measured_document() {
 /// whole-box replays of each of the five.
 #[test]
 fn m10_9_what_the_registry_buys() {
-    // Pinned red at main's count at every ε row, while `work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`
-    // stays open: the filleted bracket's door discharges one decision more
-    // than its pin, 51 against 50, at every row.
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "what the registry buys",
-        &["r2_filleted_bracket: the door discharges Some(51) decisions, measured 50"],
-        what_the_registry_buys,
-    );
-}
-
-/// The row [`m10_9_what_the_registry_buys`] runs.
-fn what_the_registry_buys() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let mut moved: Vec<String> = Vec::new();

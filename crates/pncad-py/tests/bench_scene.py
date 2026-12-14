@@ -68,6 +68,7 @@ from pncad import (
     SegPat,
     SegTag,
     Selector,
+    MateSense,
     VarDecl,
     VarName,
     content_pin,
@@ -237,8 +238,7 @@ def face_facing(store, doc, node, normal):
 
 def rest(doc, placement, on, to, at):
     """`placement`'s copy seated by its face `on` resting on the face
-    `to`: a plane mate, the target flipped so the two faces face each
-    other, and the two slides and the spin that set where on `to` the
+    `to`: a plane mate, opposed so the two faces face each other, and the two slides and the spin that set where on `to` the
     copy rests. `on` and `to` are `(node, face name)` pairs; `at` is
     `(slide x, slide y)` in metres, the spin zero — the two bodies'
     own axes agree. The bundle is written whole, in place of the one the
@@ -249,7 +249,7 @@ def rest(doc, placement, on, to, at):
     mate, *values = doc.set_constraints(
         placement,
         [
-            Mate(PoseDef.plane(*on), PoseDef.flip(PoseDef.plane(*to))),
+            Mate(PoseDef.plane(*on), PoseDef.plane(*to), sense=MateSense.Opposed),
             MateValue(Coord.slide("x"), at[0] * m),
             MateValue(Coord.slide("y"), at[1] * m),
             MateValue(Coord.spin(), 0),

@@ -40,7 +40,7 @@ arm's Part 2 (`germ-rounds` P/Q) rewrites `first_harmonic_roots`' decide and cou
 **A singular point is not a meeting.** It is the pose's datum, and consumers match the pose first: the
 sweep places it on the apex vertex, the trace answers `Apex`, and the census refuses typed.
 **`PoseRefusal`** is `InBand { rung: PoseRung, diag } | Enclosed` (a spline arm, no closed pose) `|
-Unbuilt(Route) | Torus(TorusRefusal) | Fault(&'static str)`. `PoseRung` is `PlaneParallel | BellyGraze | AxisParallel | Coaxial | Extreme | Kappa | Apex | ConeLead |
+Unbuilt(Route) | Fault(&'static str)` (a torus holds its ring, `geom::RingTorus`, so no pose refuses one). `PoseRung` is `PlaneParallel | BellyGraze | AxisParallel | Coaxial | Extreme | Kappa | Apex | ConeLead |
 Meridian | NotLies`, plus the torus contour rung if it moves (§a.2). A consumer maps a pose rung to its
 coincidence lever (today `BooleanDecision::of_conic_root`'s `Coincide::EdgeOnPlane`), and a method fault
 to its crossing decision.

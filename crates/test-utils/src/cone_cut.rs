@@ -137,7 +137,7 @@ fn slants(lo: f64, hi: f64, n: u32) -> Vec<f64> {
     for i in 0..=n {
         let s = f64::from(i) / f64::from(n);
         ts.push(lo + span * s);
-        let step = span * 1e-16_f64.powf(1.0 - s);
+        let step = span * libm::pow(1e-16, 1.0 - s);
         for t in [near + step, near - step] {
             if (lo..=hi).contains(&t) {
                 ts.push(t);

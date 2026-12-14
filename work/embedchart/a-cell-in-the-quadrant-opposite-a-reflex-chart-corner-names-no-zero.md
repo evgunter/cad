@@ -2,10 +2,13 @@
 id: a-cell-in-the-quadrant-opposite-a-reflex-chart-corner-names-no-zero
 kind: issue
 title: A curved face's cell in the quadrant opposite a reflex corner of its chart holds the vertex at its rectangle's corner on no clip, names no zero, and is split to the depth floor
-status: open
+status: closed
 opened: 2026-12-02
-priority: P2
+priority: P1
 cost: M
+branch: embedchart/opposite-quadrant
+closed: 2026-12-05
+pr: 8336
 ---
 
 
@@ -72,3 +75,36 @@ presentation; this one is presented and unsigned.
   `present_chart_in`'s `sides_are_the_faces` now, and none is this
   cell. The gap stands for a pair the vertex-alone path does not
   certify; a unit row can reach it directly.
+
+## Raised to P1 (EMBEDCHART, 2026-12-05)
+
+The grid-on-line design pair found this the one shape a grid that lands
+on stored lines can still produce: a halving that lands exactly on V's
+other line puts V at a cell corner. Cutting at every stored line turned
+the π/4 coaxial seam from 0/10 to 10/10 refused here. It is load-bearing
+for the corner-cut unit's robustness.
+
+## Closed by `embedchart/opposite-quadrant` (PR 8336, 2026-12-05)
+
+`present_chart_in` names the corner: a shared vertex that is a chart
+corner (`chart_corners`, `corner_cut`'s reading lifted out), whose two
+lines touch the rectangle's sides one-sidedly (`rect_corners`, at
+the side or outside it by no more than `few_ulps`), and that no clip
+holds, is `zero_of`'s point, where no two clips make one. The
+rectangle's two sides move to the lines' outward bounds. Where a line
+has width (at `Interval`, or a periodic line moved by turns) the corner
+may lie up to an enclosure past the vertex, the vertex inside the
+rectangle; the cell's side is at or short of the line's near bound, so
+the cell lies on the rectangle's side of the vertex and the rectangle's
+points past it are outside the cell (both reviews of PR 8336).
+
+- The chart's notch here is the quadrant diagonal to the cell the
+  walk reaches (the edges at `14v1` run along `u = π/2` and `v = 0`
+  away from it); main's K brings the walk to it again, and the census
+  door's two refused asks of four are certified by the plane through
+  the vertex.
+- The π/4 coaxial seam with every stored line cut goes 10/10 → 0/10.
+- New body row: the notched half donut in five poses at both scalars,
+  embedded at `f64` in four; the mirrored pose is filed as
+  `a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner`,
+  and `Interval` refuses at the clip-end row's shape.

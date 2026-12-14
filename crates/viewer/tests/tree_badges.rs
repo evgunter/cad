@@ -9,7 +9,7 @@
 //! must say where the failure is and must NOT recite what it was —
 //! the defect that reading gives is four instance rows carrying the
 //! same paragraph of refusal prose — and the row it points at must be
-//! one this same tree badges FAILED, or "upstream failure at Mate 000000000005"
+//! one this same status badges FAILED, or "upstream failure at Mate"
 //! sends the user somewhere there is nothing to read.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -35,19 +35,22 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
     assert!(tree::has_faults(&rows));
 
     let failed = common::row_of(&rows, extrude);
-    let RowStatus::Failed { message, .. } = &failed.status else {
+    let RowStatus::Failed { failure, .. } = &failed.status else {
         panic!("expected Failed, got {:?}", failed.status);
     };
     assert_eq!(failed.status.badge(), "FAILED");
-    assert!(!message.is_empty());
+    assert!(!failure.line.is_empty());
 
-    // The message is the payload's, not this crate's: it must be
+    // The failure.line is the payload's, not this crate's: it must be
     // byte-identical to the shipped error's own rendering.
     let evaluation = session.evaluation().expect("a result landed");
     let Some(NodeResult::Failed(error)) = evaluation.result(extrude) else {
         panic!("the evaluation should report the extrude as failed");
     };
-    assert_eq!(message, &error.spoken(session.committed_doc(), evaluation));
+    assert_eq!(
+        &failure.line,
+        &error.spoken(session.committed_doc(), evaluation)
+    );
 
     let poisoned = common::row_of(&rows, moved);
     match &poisoned.status {
@@ -55,15 +58,9 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
             assert_eq!(*through, extrude, "poison names the failure it came from");
             assert_eq!(
                 message.as_deref(),
-                Some(
-                    format!(
-                        "upstream failure at Extrude {} — that row carries the cause",
-                        test_utils::refusal::tag(extrude.0.digest())
-                    )
-                    .as_str()
-                ),
-                "a poisoned row POINTS at the cause's row, spoken by its kind and tag; it \
-                 does not recite it"
+                Some("upstream failure at Extrude — its status says why"),
+                "a poisoned row POINTS at the cause's row, spoken by its kind; it does not \
+                 recite it"
             );
         }
         other => panic!("expected Poisoned, got {other:?}"),
@@ -73,7 +70,7 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
 
 /// **Only the row that refused is actionable**, over rows a real
 /// evaluation produced rather than hand-built statuses: the colour
-/// rule the Features pane draws is `TreeRow::tone()`'s answer — the
+/// rule a graph box and a node's status draw is `TreeRow::tone()`'s answer — the
 /// status's, on a document with no assertion — so a wrong tone is a
 /// wrong colour and this is where it goes red.
 #[test]
@@ -224,17 +221,19 @@ fn a_refused_bundle_names_its_placement_and_reads_every_chained_row_downstream()
 
     // The shelf, whose bundle refused, is the cause, and the only row
     // that is.
-    let RowStatus::Failed { message, .. } = status_of(bench.shelf_i) else {
+    let RowStatus::Failed { failure, .. } = status_of(bench.shelf_i) else {
         panic!(
             "the refused placement carries the cause: {:?}",
             status_of(bench.shelf_i)
         );
     };
     assert!(
-        message
+        failure
+            .line
             .to_string()
             .contains("did not evaluate, so the bundle is not folded"),
-        "the kernel's own words on the placement's row: {message}"
+        "the kernel's own words on the placement's row: {}",
+        failure.line
     );
     let causes: Vec<_> = rows
         .iter()
@@ -255,7 +254,7 @@ fn a_refused_bundle_names_its_placement_and_reads_every_chained_row_downstream()
             assert_eq!(through, bench.shelf_i, "post_b points at the shelf");
             assert_eq!(
                 message,
-                Some(downstream_at(bench.shelf_i)),
+                Some(DOWNSTREAM_AT_INSTANCE.to_owned()),
                 "post_b points at the cause's row"
             );
             assert!(
@@ -447,7 +446,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
                 through, bench.shelf_i,
                 "the union points at the placement that refused"
             );
-            assert_eq!(message, Some(downstream_at(bench.shelf_i)));
+            assert_eq!(message, Some(DOWNSTREAM_AT_INSTANCE.to_owned()));
         }
         other => panic!("the union reads as downstream, got {other:?}"),
     }
@@ -480,7 +479,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
 /// placement editor's dropped pick and the blend loader each carry a standing,
 /// and each must
 /// carry the TREE's. The product's gather refusal is drawn by none of
-/// them: the tree badges the refused copy at its row, and the at-rest
+/// them: the status badges the refused copy at its row, and the at-rest
 /// badge takes no verdict on a product that did not gather.
 #[test]
 fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
@@ -635,9 +634,13 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
         "the at-rest badge takes no verdict on a gather refusal; the tree's row carries it"
     );
 
-    // **The failure is loud in two places, and only two**: its own row,
-    // and the toolbar badge naming it as a link to that row. Every other
-    // surface the failure reached is quiet and points at that row.
+    // **The failure is loud at its own node and nowhere else**: its
+    // box's status indicator, the toolbar badge naming it as a link to
+    // the node, and, while the node is selected, the badge at the head
+    // of its status (`pane::status::verdict`). Its words are that status's
+    // alone (`a_failures_words_have_one_drawer`). Every other surface
+    // the failure reached is quiet and points at that node. What this
+    // test reaches headless is the tone of each row and of the badge.
     let failed: Vec<_> = rows
         .iter()
         .filter(|row| matches!(row.status, RowStatus::Failed { .. }))
@@ -678,10 +681,10 @@ fn every_surface_names_the_row_the_tree_names_for_a_chained_node() {
     assert_eq!(
         viewer::frame::product_badge(session.product_fault(), doc),
         None,
-        "the product badge stays silent: the failed badge and the row carry it"
+        "the product badge stays silent: the failed badge and the node's status carry it"
     );
     // The held face waits on the refused shelf, said as the tree names
-    // it and linked to its row; the standing has no tone of its own, so
+    // it and linked to its node; the standing has no tone of its own, so
     // the Properties pane draws it quiet (`pane::properties`'
     // `verdict_tests`).
     let by = viewer::frame::landed_speaker(Some((doc, ev)));
@@ -753,6 +756,12 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "asks only `is_err()` and draws nothing; the node's row carries it",
         ),
         (
+            "drafts.rs",
+            "face_carrier_kind(",
+            "asks only whether a picked face is flat, to latch it; one that does not read is \
+             latched, and the form's own read of it says why",
+        ),
+        (
             "shelltool.rs",
             ".built(",
             "asks only `is_err()` and draws nothing, the blend tool's survival step over faces; the node's row carries it",
@@ -763,6 +772,19 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "`step_clear_of` reads the standing through `built` above, re-read as drawn; this \
              second read only tells a family (no one body to step clear of, `NotOneBody`) \
              from one value",
+        ),
+        (
+            "create.rs",
+            "face_carrier_kind(",
+            "`datum_reads` asks only whether a selected face is one a new datum's first mate \
+             row reads, to feed it; a face that does not read is not fed, and the editor opens \
+             empty, as it did before",
+        ),
+        (
+            "app.rs",
+            "face_carrier_kind(",
+            "a unit test's fixture (`draw_on_rows::faces_of`): names each face's carrier for \
+             its assertions, and draws nothing",
         ),
         (
             "placement.rs",
@@ -792,7 +814,7 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
              and draws nothing; the node's row draws its own standing",
         ),
         (
-            "features.rs",
+            "status.rs",
             ".usable(",
             "a unit test's premise: reads the measure's payload to name the reason it expects, \
              and draws nothing",
@@ -851,7 +873,7 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "session.rs",
             "product_recorded(",
             "the landing keeps the typed refusal (`product_fault`), and `frame::badge_site` \
-             sends a placement's refusal to the feature tree, so no surface draws its \
+             sends a placement's refusal to its node's row, so no surface draws its \
              standing",
         ),
         (
@@ -870,6 +892,12 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "`holds_a_clearance` asks only whether a clearance answered at `f64`, to decide \
              whether the landing owes a certified answer; one that refused is its own row's \
              failure, which the tree draws",
+        ),
+        (
+            "profile.rs",
+            ".built(",
+            "`landed_builds` asks whether the landed run built the edited profile, to cap the \
+             move check before a row shown as written; it draws nothing",
         ),
     ];
 
@@ -988,7 +1016,6 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
         readout: None,
         offers: Vec::new(),
         standing: None,
-        constraints: Vec::new(),
     };
     let rows = [
         row(1, RowStatus::Ok),
@@ -1020,8 +1047,7 @@ fn a_downstream_failure_alone_is_a_fault_the_reader_cannot_act_on() {
 #[test]
 fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     use pncad::document::{
-        BooleanValue, Doc, Node, NodeErrorKind, ProfileProgram, RecipeNodeId, SplitSide,
-        TargetAxis, ValuePayload,
+        BooleanValue, Doc, Node, NodeErrorKind, ProfileProgram, SplitSide, TargetAxis, ValuePayload,
     };
     use pncad::select::SplitHalf;
     use viewer::tree::{Emptiness, Readout};
@@ -1087,7 +1113,8 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
         "a body's `Ok` says everything its value does"
     );
 
-    // A consumer of the empty value: `EmptyOperand`.
+    // A shell of the empty value reads its faces, which ∅ has none of:
+    // `EmptyOperand`.
     let shell_of = |doc: &Doc<ProfileProgram>, input: pncad::document::Operand| {
         common::inserted(doc, Node::shell(input, common::len(0.001), Vec::new()), tol)
     };
@@ -1095,7 +1122,7 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
 
     // A tool plane above the block, read off its own geometry: the
     // split's above side is empty, and a shell reading it refuses
-    // `EmptyHalf`.
+    // `EmptyOperand`, naming the split.
     let tool =
         editor_core::test_support::plane_on(&doc, near, [0.0, 0.0, 0.05], [0.0, 0.0, 1.0], tol);
     let (doc, split) = common::inserted(
@@ -1161,22 +1188,6 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
         Emptiness::Half(SplitHalf::Below).to_string(),
         "below half empty"
     );
-    // The readout's half word is the kernel's, as `EmptyHalf` says it.
-    for half in SplitHalf::ALL {
-        let phrase = Emptiness::Half(half).to_string();
-        let word = phrase
-            .strip_suffix(" half empty")
-            .expect("the readout ends in its suffix");
-        let kernel = NodeErrorKind::EmptyHalf {
-            input: RecipeNodeId::new(0, 0),
-            half,
-        }
-        .to_string();
-        assert!(
-            kernel.contains(&format!("the split's {word} half")),
-            "{half:?}: the readout says {phrase:?}, the kernel {kernel:?}"
-        );
-    }
     assert_eq!(
         common::row_of(&rows, apart).readout,
         Some(Readout::Empty(Emptiness::Whole)),
@@ -1219,20 +1230,19 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
 
     // The arm each row raised, among the three under test.
     let raised = |id| match ev.node_error(id).map(|error| &error.kind) {
-        Some(NodeErrorKind::EmptyOperand { .. }) => Some("EmptyOperand"),
-        Some(NodeErrorKind::EmptyHalf { .. }) => Some("EmptyHalf"),
-        Some(NodeErrorKind::MemberOutOfRange { .. }) => Some("MemberOutOfRange"),
+        Some(NodeErrorKind::EmptyOperand { input }) => Some(("EmptyOperand", *input)),
+        Some(NodeErrorKind::MemberOutOfRange { input, .. }) => Some(("MemberOutOfRange", *input)),
         _ => None,
     };
     let arms = [
-        (moved, "EmptyOperand"),
-        (above, "EmptyHalf"),
-        (past, "MemberOutOfRange"),
+        (moved, ("EmptyOperand", apart)),
+        (above, ("EmptyOperand", split)),
+        (past, ("MemberOutOfRange", pattern)),
     ];
-    for (id, arm) in arms {
+    for (id, (arm, input)) in arms {
         assert_eq!(
             raised(id),
-            Some(arm),
+            Some((arm, input)),
             "the fixture raises {arm}: {:?}",
             ev.result(id)
         );
@@ -1248,13 +1258,14 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
     }
 }
 
-/// **A placement's row carries its constraints**, in bundle order, each
-/// by its address — a mate and the values on the freedoms it leaves;
-/// the world, which every document holds and nothing deletes, has no
-/// row; and removing the mate through its op writes the bundle whole without it, each freedom it fixed written
-/// `0`, so the copy stays pinned and the row carries values alone.
+/// **A placement's constraint rows are its bundle**, in bundle order,
+/// each by its address — a mate and the values on the freedoms it
+/// leaves; the world, which every document holds and nothing deletes,
+/// has no row; and removing the mate through its op writes the bundle
+/// whole without it, each freedom it fixed written `0`, so the copy
+/// stays pinned and its constraint rows are values alone.
 #[test]
-fn a_placement_row_carries_its_constraints() {
+fn a_placements_constraint_rows_are_its_bundle() {
     use viewer::tree::ConstraintRow;
 
     let tol = Tol::witness();
@@ -1278,7 +1289,7 @@ fn a_placement_row_carries_its_constraints() {
         .collect();
     assert_eq!(ids.first(), Some(&seat), "the seat leads post_b's bundle");
     assert_eq!(
-        common::row_of(&rows, bench.post_b).constraints,
+        common::constraints_of(&session, bench.post_b),
         ids.into_iter()
             .zip([
                 "constraint 1: mate",
@@ -1292,7 +1303,7 @@ fn a_placement_row_carries_its_constraints() {
                 is_mate: said.ends_with(": mate"),
             })
             .collect::<Vec<_>>(),
-        "post_b's row carries the seat that places it, and its values"
+        "post_b's constraints are the seat that places it, and its values"
     );
     let shelf: Vec<_> = crate::fixture::bundle(session.committed_doc(), bench.shelf_i)
         .iter()
@@ -1309,9 +1320,9 @@ fn a_placement_row_carries_its_constraints() {
         .collect();
     assert_eq!(shelf.len(), 6, "the shelf's pin sets every freedom");
     assert_eq!(
-        common::row_of(&rows, bench.shelf_i).constraints,
+        common::constraints_of(&session, bench.shelf_i),
         shelf,
-        "the shelf's row carries the values it stands on"
+        "the shelf's constraints are the values it stands on"
     );
 
     let outcome = session.perform(SessionOp::RemoveConstraint { mate: seat });
@@ -1324,22 +1335,17 @@ fn a_placement_row_carries_its_constraints() {
     );
     let rows = session.tree_rows();
     assert_eq!(
-        common::row_of(&rows, bench.post_b).constraints.len(),
+        common::constraints_of(&session, bench.post_b).len(),
         bundle.len(),
-        "the row carries the bundle the door wrote"
+        "the rows are the bundle the door wrote"
     );
     assert_eq!(common::status_of(&rows, bench.post_b), RowStatus::Ok);
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
-/// What a row downstream of a refused placement says, spelled from the
-/// instance's id alone: the instance as the document speaks it.
-fn downstream_at(instance: pncad::document::RecipeNodeId) -> String {
-    format!(
-        "upstream failure at InstantiatePart {} — that row carries the cause",
-        test_utils::refusal::tag(instance.0.digest())
-    )
-}
+/// What a row downstream of a refused placement says: the unlabelled
+/// instance by its kind.
+const DOWNSTREAM_AT_INSTANCE: &str = "upstream failure at InstantiatePart — its status says why";
 
 /// One relation as an edge: the reader, the seat, the node it reads.
 type Edge = (
@@ -1533,13 +1539,160 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
     );
 }
 
+/// **A node's failure is put into words by one drawer**: the status
+/// section at the top of the Properties pane draws it whole, and the
+/// viewport draws its headline and offers at its site (GUI-DESIGN G4,
+/// G6), both from the one failure value.
+///
+/// A source census over the production code under `crates/viewer/src`
+/// of every way to reach a node's failure: destructuring a
+/// `RowStatus::Failed` (its words, carried refusals and site), and the
+/// kernel's error itself (`NodeResult::Failed`, `node_error`,
+/// `own_error`). Each file's count is admitted with what it does with
+/// what it reads, and only `pane/status.rs` and the viewport's callout
+/// draw it; a third drawer is a new site here. What it cannot see: a failure reached through a
+/// helper in another crate, and an error's words carried in a value
+/// that names none of these (a `Sentence` handed on already spoken).
+/// `pane::status`' `a_failure_is_said_once_in_its_status` draws a failed
+/// row's status, and `pane::graph`'s `every_box_is_named_and_no_failure_is_said`
+/// its box.
+///
+/// **And the drawer is called from one place.** A second call into it
+/// says the words twice without reading anything new, so the census's
+/// other half counts the production calls (definitions aside) of
+/// `pane::status::status_ui` and of the method that hands it the
+/// selected node, `node_status_ui`: one each, the first from that
+/// method and the second from `properties_ui`. What this half cannot
+/// see: a single call site run more than once per frame (inside a loop,
+/// or a pane drawn twice), and a call through a function value or a
+/// macro; `app::properties_pane_tests`'
+/// `a_failure_is_said_once_in_the_whole_frame_and_the_failed_badge_leads_to_it`
+/// counts the words over a whole drawn frame.
+#[test]
+fn a_failures_words_have_one_drawer() {
+    /// `(file, count, what the file does with what it reads)`.
+    const ADMITTED: &[(&str, usize, &str)] = &[
+        (
+            "marks.rs",
+            2,
+            "`site` reads which failed node's site to light, and `say_unlit` writes why an \
+             entry lights nothing into the row the status draws; neither says the words",
+        ),
+        (
+            "pane/graph.rs",
+            1,
+            "`status_glyph` reads which glyph a box's indicator is; it says no word",
+        ),
+        (
+            "pane/profile.rs",
+            1,
+            "`landed_builds` reads which step the landed run refused the edited profile at, \
+             to cap the move check before a row shown as written; it says no word",
+        ),
+        (
+            "pane/status.rs",
+            2,
+            "the one drawer: the failure's words, carried refusals and site, and its badge",
+        ),
+        (
+            "pane/viewport.rs",
+            1,
+            "`failure_callouts` draws the failure value's title and headline and the row's \
+             offers at the site (GUI-DESIGN G6), never words of its own; what this count \
+             cannot see there is the title's and the caption's words (`stand_in_captions` \
+             reads the pick index, not a failure)",
+        ),
+        (
+            "props.rs",
+            3,
+            "`MemberFault::node_error` is a slot fault's own method of the same name, speaking \
+             the refusal a family over unlistable indices gets; its slot row saying the node's \
+             words a second time is `work/chrome/a-family-slots-member-fault-repeats-the-nodes-\
+             failure-words-in-properties.md`",
+        ),
+        (
+            "session.rs",
+            4,
+            "`Current::node` and the rows' offers read the row's failure value and the \
+             error's kind for its levers and recourse, which the status draws; \
+             `contradicts_the_read` asks whether a part's refusal is the store's",
+        ),
+        (
+            "tree.rs",
+            7,
+            "the reading itself: builds the row's status from the run and asks which node a \
+             failure is",
+        ),
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sites = test_utils::source::production_sites(
+        &src,
+        &[
+            "RowStatus::Failed",
+            "NodeResult::Failed",
+            "node_error",
+            "own_error",
+        ],
+    );
+    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for site in &sites {
+        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
+        *found.entry(file.to_owned()).or_default() += 1;
+    }
+    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
+        .iter()
+        .map(|(file, count, _)| ((*file).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, admitted,
+        "every production read of a node's failure is admitted by file, and only the \
+         status section and the viewport's callout draw it. Sites: {sites:#?}"
+    );
+
+    let calls = |word: &str| -> Vec<String> {
+        test_utils::source::production_sites(&src, &[word])
+            .into_iter()
+            .filter(|site| {
+                let (file, line) = site.rsplit_once(':').expect("a site is file:line");
+                let line: usize = line.parse().expect("a line number");
+                let text = std::fs::read_to_string(src.join(file)).expect("a source file");
+                let spelled = text.lines().nth(line - 1).expect("the site's line");
+                !spelled.contains(&format!("fn {word}"))
+            })
+            .map(|site| {
+                site.rsplit_once(':')
+                    .expect("a site is file:line")
+                    .0
+                    .to_owned()
+            })
+            .collect()
+    };
+    assert_eq!(
+        calls("status_ui"),
+        ["pane/status.rs"],
+        "the drawer is called once, by the method that hands it the selected node"
+    );
+    assert_eq!(
+        calls("node_status_ui"),
+        ["pane/properties.rs"],
+        "and that method once, under the node's heading in Properties"
+    );
+    assert_eq!(
+        calls("status.badge"),
+        ["pane/status.rs"],
+        "a status's badge word is drawn by the status line's verdict alone, which the \
+         tree and the status section call; the graph's indicator is a glyph"
+    );
+}
+
 /// **Only a pick feeds an open tool, and every other door that moves
 /// the selection follows a link** — a census of every production
 /// `SessionOp::Select` under `crates/viewer/src`, per file, each
 /// admitted with why it is a pick (or reads the op rather than making
 /// one). A link door — the status line, a toolbar badge, the Checks
-/// window's findings, a Properties link, the original-body offer, the
-/// tree's pointer lines — that went back to `Select` would seat its
+/// window's findings, a Properties link, the original-body offer, a
+/// node status's pointer lines, a graph box's status indicator — that
+/// went back to `Select` would seat its
 /// node in an open tool (`Tools::feed` reads only `Select`), and it
 /// would add one here.
 ///
@@ -1555,11 +1708,17 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
             1,
             "a creation selects what it made, performed at once; never fed to a tool",
         ),
+        (
+            "drafts.rs",
+            1,
+            "`Drafts::selection_landed` reads a picked face, or datum, into the open \
+             profile-on-a-face form, as `Tools::feed` reads picks",
+        ),
         ("frame.rs", 1, "`acts` reads the op: a select is an act"),
         (
-            "pane/features.rs",
+            "pane/graph.rs",
             1,
-            "a feature-tree row's own label clicked: the tree-row pick",
+            "a recipe graph's box clicked: the pick of its node",
         ),
         (
             "pane/properties.rs",
@@ -1569,8 +1728,9 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
         ),
         (
             "pane/viewport.rs",
-            1,
-            "reads the viewport's own deselect, to say a miss",
+            2,
+            "reads the viewport's own deselect, to say a miss; and reads a \
+             pick of a profile, to open the step clicked",
         ),
         ("pickindex.rs", 1, "the viewport pick itself"),
         ("session.rs", 1, "`perform`'s arm, shared with `Follow`"),
@@ -1600,8 +1760,9 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
     for door in [
         "app.rs",
         "frame.rs",
-        "pane/features.rs",
+        "pane/graph.rs",
         "pane/properties.rs",
+        "pane/status.rs",
         "pane/view.rs",
     ] {
         assert!(
@@ -1675,5 +1836,116 @@ fn a_held_pick_on_a_feature_an_undo_took_away_reads_as_gone() {
     assert!(
         !said.contains("never minted") && !said.contains("Recourse"),
         "no false history and no recourse: {said}"
+    );
+}
+
+/// **Every production sentence the viewer speaks is said by its
+/// document** (G4, the class door beside the painted-run check): a
+/// speaker with no document (`Speaker::TAG`, or `Labelled`, which is
+/// one) says a node the document holds as `a … not in this document` and
+/// a named variable as `an unnamed variable`. A source census, so it
+/// sees what no test paints: each production site is admitted by file,
+/// with why no document is the right one there, and a new site fails
+/// here until it says its reason.
+#[test]
+fn every_sentence_the_viewer_speaks_is_said_by_its_document() {
+    /// `(file, count, why)`: each file's production no-document speakers.
+    const ADMITTED: &[(&str, usize, &str)] = &[
+        (
+            "blend.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "combine.rs",
+            2,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "display.rs",
+            5,
+            "a display fault's `Display` saying the spaces it carries, each already spoken by the document that raised it (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the document its mentions link in",
+        ),
+        (
+            "frame.rs",
+            7,
+            "`refusal_message_untargeted` and `frame_status_untargeted` for a refusal no document on screen raised; two maintenance notices whose mentions were spoken by the document that raised them; `landed_speaker` with nothing landed, for a value built from no run; and a value spelled in another document than the landed one, whose nodes this document does not hold",
+        ),
+        (
+            "idpass.rs",
+            3,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "pickindex.rs",
+            9,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "placement.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "props.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "seats.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "session.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "session/refuse.rs",
+            6,
+            "`Refusal`'s `Display` and `render`, its spelling with no document (a pane says it through `Refusal::said` by its document); `undeclared_wording`, whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence, which has no sentence of its own yet (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)",
+        ),
+        (
+            "shelltool.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "sketch.rs",
+            1,
+            "a preview's resolve refusal: its numbers are variables of a scratch document of the resolver's own, which names none, so no document says them",
+        ),
+        (
+            "tools.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "tree.rs",
+            2,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "world.rs",
+            1,
+            "`InSpaces`' `Display`, its spaces already spoken by the document that raised it",
+        ),
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sites = test_utils::source::production_sites(&src, &["Speaker::TAG", "Labelled"]);
+    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for site in &sites {
+        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
+        *found.entry(file.to_owned()).or_default() += 1;
+    }
+    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
+        .iter()
+        .map(|(file, count, _)| ((*file).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, admitted,
+        "a production sentence with no document to say it by, admitted by file with its \
+         reason; a sentence about a document speaks by it (`Speaker::of`). Sites: {sites:#?}"
     );
 }

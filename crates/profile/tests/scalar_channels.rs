@@ -13,7 +13,7 @@ use crate::common;
 use common::{
     annulus, arc_kisses_line, bowtie, lift, near_tangent_hole, profile, tangent_hole, tol,
 };
-use geom_core::{Dual, Dual64, Sign};
+use geom_core::{ArcSweep, Dual, Dual64};
 use profile::{LoopRole, SegmentKind, ValidatedProfile};
 
 /// The decision skeleton of a canonical form: roles, per-segment kind
@@ -74,11 +74,10 @@ fn skeleton_dual(vp: &ValidatedProfile<Dual64>) -> Skeleton {
         .collect()
 }
 
-fn turn_code(turn: Sign) -> i8 {
+fn turn_code(turn: ArcSweep) -> i8 {
     match turn {
-        Sign::Positive => 1,
-        Sign::Negative => -1,
-        Sign::Zero => 0,
+        ArcSweep::Ccw => 1,
+        ArcSweep::Cw => -1,
     }
 }
 

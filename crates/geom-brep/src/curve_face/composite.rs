@@ -32,8 +32,9 @@
 //!
 //! The walk is `geom_core::bisect::bisect_within`, with its piece budget
 //! past the knot spans it starts from. Each crossing is a proposal
-//! ([`super::Proposal`]): a body stores it through the storing door
-//! ([`super::StoresCrossing`]).
+//! ([`super::Proposal`]) with the bracket its walk closed on about the
+//! metred residual's sign change ([`Bracket`]): a body stores it through
+//! the storing door ([`super::StoresCrossing`]), inside that bracket.
 
 use geom::Surface;
 use geom_core::spline::compose::CanonicalSurface;
@@ -62,8 +63,8 @@ pub enum CompositeRefusal {
     /// chart frame does not read (a reference direction along its axis, a
     /// zero or non-finite direction), or the form's distance divisor is
     /// not shown positive over the net's hull. A surface tier 3 refuses
-    /// ([`geom::Surface::representability_margins`]), read here because
-    /// the arm does not re-validate its inputs.
+    /// (a poisoned datum), read here because the arm does not re-validate
+    /// its inputs.
     FaceDegenerate(&'static str),
     /// The composite could not be formed: the face has no canonical form
     /// (a spline face), a weight of the carrier is not shown positive, or
@@ -169,6 +170,7 @@ pub(crate) use chart::{Chart, chart};
 
 mod walk;
 pub(in crate::curve_face) use walk::method;
+pub(crate) use walk::{Bracket, Closing};
 
 #[cfg(test)]
 mod rows;
@@ -181,3 +183,20 @@ mod fuzz_rows;
 
 #[cfg(test)]
 mod window_rows;
+
+#[cfg(test)]
+mod enclosure_rows;
+
+#[cfg(test)]
+mod review_r2_rows;
+
+#[cfg(test)]
+mod end_window_rows;
+
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames raw (clippy.toml, the frame mints)"
+)]
+pub mod test_support_end_window;

@@ -288,3 +288,84 @@ fn six_decades_of_weight_are_covered() {
     );
     check("six decades of weight", &c);
 }
+
+/// **Each span's bound is its own** (`NurbsCurve3::span_speed_upper_bounds`).
+/// A rational quadratic of five nonempty spans (one knot doubled) whose
+/// speeds differ by an order between spans, at `Interval`: one entry per
+/// nonempty span, in ascending order, its ends the span's own knots so
+/// the entries tile the domain; each bound is at or above the speed
+/// sampled inside its span, within [`SPAN_SLACK`] of it, and at most the
+/// whole domain's, which is the largest of them; and a span's length
+/// bound is at most its own bound times its width.
+///
+/// The net is `geom-brep`'s `pcurve_cache::speed_net_rows::uneven_net`,
+/// written again here: two crates' test trees share no item.
+///
+/// *Breaks if* the pieces are paired to another span (a slow span reads a
+/// fast one's bound, past the slack, or a fast one a slow one's, under
+/// its sample), a span is dropped or repeated, or the ends are another
+/// span's.
+#[test]
+fn each_spans_bound_is_its_own() {
+    /// A span's bound over the largest speed sampled inside it: the
+    /// pieces are a thirty-second of a span, so the bound stands close,
+    /// where a neighbour's is several times off (the spans move at
+    /// speeds an order apart).
+    const SPAN_SLACK: f64 = 1.5;
+    let breaks = [0.0, 1.0, 1.5, 1.6, 4.0, 5.0];
+    let c = NurbsCurve3::new(
+        KnotVector::clamped(
+            vec![0.0, 0.0, 0.0, 1.0, 1.5, 1.6, 1.6, 4.0, 5.0, 5.0, 5.0],
+            2,
+        )
+        .unwrap(),
+        vec![
+            Point3::new(3.0, -0.5, 0.0),
+            Point3::new(3.0, 0.0, 0.1),
+            Point3::new(2.9, 0.4, 0.2),
+            Point3::new(0.2, 0.6, 0.9),
+            Point3::new(-0.3, 0.2, -0.8),
+            Point3::new(-1.0, 0.25, 0.0),
+            Point3::new(-2.5, 1.0, 0.3),
+            Point3::new(-2.6, 1.4, 2.5),
+        ],
+        vec![1.0, 2.0, 1.0, 3.0, 1.0 / 3.0, 1.0, 0.5, 1.0],
+    )
+    .unwrap();
+    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let spans = ci.span_speed_upper_bounds().expect("the statement holds");
+    assert_eq!(spans.len(), breaks.len() - 1, "one entry per nonempty span");
+    let whole = ci.speed_upper_bound().get().hi();
+    let mut largest = 0.0f64;
+    for (k, ((a, b), bound)) in spans.iter().enumerate() {
+        assert_eq!(
+            (a.lo(), a.hi(), b.lo(), b.hi()),
+            (breaks[k], breaks[k], breaks[k + 1], breaks[k + 1]),
+            "span {k}'s ends are its own knots"
+        );
+        let (a, b, bound) = (a.lo(), b.lo(), bound.hi());
+        let inside = (1..200)
+            .map(|i| c.deriv(a + (b - a) * f64::from(i) / 200.0).norm())
+            .fold(0.0, f64::max);
+        assert!(
+            inside <= bound && bound <= SPAN_SLACK * inside,
+            "span {k} over [{a}, {b}] moves at {inside} and its bound reads {bound}"
+        );
+        assert!(
+            bound <= whole,
+            "span {k}: {bound} above the whole's {whole}"
+        );
+        let length = ci
+            .length_upper_bound(Interval::from_f64(a), Interval::from_f64(b))
+            .hi();
+        assert!(
+            length <= bound * (b - a) * (1.0 + 1e-12),
+            "span {k}: its length bound {length} past its speed bound times its width"
+        );
+        largest = largest.max(bound);
+    }
+    assert_eq!(
+        largest, whole,
+        "the whole domain's bound is the largest span's"
+    );
+}

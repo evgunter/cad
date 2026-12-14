@@ -18,8 +18,7 @@ faces are apart, by presenting each face in the cell. EMBED keeps:
    beside a shared cell
    (`the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`,
    in flight on `embed/near-run`),
-   `five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep`,
-   `the-departure-is-levered-at-the-reach-alone-where-check-4-folds-the-faces-curvature-arms`
+   `five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep`
    and
    `the-verifier-reads-a-separation-inside-the-band-as-a-coincidence-where-the-tiers-clause-says-ambiguous`.
 2. **The facts the question reads from tier 3's verdict**

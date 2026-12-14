@@ -517,7 +517,7 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
             let remainder = body.get_half_edge(after).unwrap().parent_loop;
             let mut joiner = ChordJoiner::new(band());
             asked += 1;
-            match joiner.rehome_rings(&mut body, face, made.face, remainder) {
+            match joiner.rehome_rings(&mut body, face, made.face, remainder, tol()) {
                 Err(e) => failures.push(format!("r {r:e} corner {c}: {e:?}")),
                 Ok(_) => {
                     let face_of = |ring| body.get_loop(ring).unwrap().face;
@@ -693,7 +693,7 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
             .unwrap();
         let remainder = body.get_half_edge(after).unwrap().parent_loop;
         let Err(JoinError::Escalated { diag: got, .. }) =
-            ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder)
+            ChordJoiner::new(band()).rehome_rings(&mut body, face, made.face, remainder, tol())
         else {
             continue;
         };
@@ -785,4 +785,94 @@ fn a_sphere_closed_on_a_slit_has_no_trim() {
             );
         }
     }
+}
+
+/// **A rowless ring the chord join re-homes onto a minted face is
+/// minted there**: a sheet of the sphere, its rows minted, holds a
+/// strut ring whose halves store no row (as a ring a section left
+/// uncertified does) inside an island between two parallels and two
+/// meridians. After the island's closing `mef`, the keys-only
+/// `ring_move` refuses `KeysOnly` on the island's face, which owes a
+/// re-mint, and [`ChordJoiner::rehome_rings`] moves the ring there and
+/// mints its halves in the island's chart.
+#[test]
+fn a_rowless_ring_re_homed_onto_a_minted_island_is_minted_there() {
+    let s = Sph {
+        f: frames()[0],
+        r: 1.0,
+    };
+    let (mut body, face, key) = sheet(s, true);
+    let p = |az: f64, z: f64| s.at(az, z);
+    let ring = empty_ring(&mut body, face, p(-0.1, 0.3));
+    let e = spec(
+        &mut body,
+        key,
+        &arc3(s, p(-0.1, 0.3), p(0.0, 0.3), p(0.1, 0.3)),
+    );
+    let strut = body
+        .mev(MevSite::Lone { r#loop: ring }, p(0.1, 0.3), e, tol())
+        .unwrap();
+    let island = Island {
+        corners: vec![p(-0.5, 0.2), p(0.5, 0.2), p(0.5, 0.5), p(-0.5, 0.5)],
+        vias: vec![p(0.0, 0.2), p(0.5, 0.35), p(0.0, 0.5), p(-0.5, 0.35)],
+    };
+    let rring = empty_ring(&mut body, face, island.corners[0]);
+    let mut halves: Vec<crate::construction::MevCreated> = Vec::new();
+    for k in 0..3 {
+        let e = spec(&mut body, key, &island.edge(s, k));
+        let site = match halves.last() {
+            None => MevSite::Lone { r#loop: rring },
+            Some(h) => MevSite::Fan {
+                he1: h.he_minus,
+                he2: h.he_minus,
+            },
+        };
+        halves.push(body.mev(site, island.corners[k + 1], e, tol()).unwrap());
+    }
+    let after = body.get_half_edge(halves[2].he_plus).unwrap().next;
+    // The closing chord runs from corner 0 back to corner 3: the
+    // reversed island's edge from its corner 0.
+    let cs = spec(&mut body, key, &island.reversed().edge(s, 0));
+    let made = body
+        .mef(
+            MefSite::Chords {
+                he1: halves[0].he_plus,
+                he2: after,
+            },
+            cs,
+            FaceSurface::Shared { key, sense: true },
+            tol(),
+        )
+        .unwrap();
+    let remainder = body.get_half_edge(after).unwrap().parent_loop;
+    crate::pcurves::mint_pcurves(&mut body, tol()).unwrap();
+    let ring_halves = [strut.he_plus, strut.he_minus];
+    body.drop_rows(ring_halves);
+    assert!(
+        matches!(
+            body.clone().ring_move(ring, made.face),
+            Err(EulerOpError::PcurveMint {
+                refusal: crate::pcurves::SiteRowRefusal::KeysOnly,
+                ..
+            })
+        ),
+        "the keys-only door refuses the move: the island's face owes a re-mint"
+    );
+    ChordJoiner::new(band())
+        .rehome_rings(&mut body, face, made.face, remainder, tol())
+        .unwrap();
+    assert_eq!(
+        body.get_loop(ring).unwrap().face,
+        made.face,
+        "the ring is re-homed into the island"
+    );
+    assert!(
+        ring_halves.iter().all(|&he| body.pcurve(he).is_some()),
+        "the ring's halves are minted on the island's face"
+    );
+    assert_eq!(
+        crate::pcurves::validate_pcurves(&body, band()),
+        Vec::new(),
+        "every stored row validates at tier 3 after the re-home"
+    );
 }

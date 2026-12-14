@@ -105,6 +105,32 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> BoundSupport<T> {
+    /// This bound on the value channel
+    /// ([`geom_core::Real::without_tangent`] of every number it holds),
+    /// for a side decided against a face read there.
+    pub(crate) fn without_tangent(self) -> BoundSupport<T::Value> {
+        let v = geom_core::Real::without_tangent;
+        match self {
+            Self::Chord { base, far } => BoundSupport::Chord {
+                base: base.map(v),
+                far: far.map(v),
+            },
+            #[cfg(test)]
+            Self::Extent(l) => BoundSupport::Extent(l.without_tangent()),
+            #[cfg(not(test))]
+            Self::Extent(_) => unreachable!("a probe bound is built by test rows alone"),
+            Self::Conic { extent, bend, arc } => BoundSupport::Conic {
+                extent: extent.without_tangent(),
+                bend: bend.without_tangent(),
+                arc: arc.map(ConicArc::without_tangent),
+            },
+            Self::Bisector { arm, bend } => BoundSupport::Bisector {
+                arm: arm.without_tangent(),
+                bend: bend.map(|b| b.map(v)),
+            },
+        }
+    }
+
     /// The circle of the edge behind the bound, where the bound is a
     /// circular arc's departure; `None` for any other bound.
     pub(crate) fn circle(self) -> Option<geom::Circle<T>> {
@@ -158,7 +184,9 @@ impl<T: Decide> BoundSupport<T> {
 
     /// A bisector of a sector on `face` (outward unit normal `n`) along
     /// the unit `dir`, levered at `arm`: it bends as the face's normal
-    /// section along it.
+    /// section along it. A row's bisector: the star's are its dividers
+    /// ([`crate::star::Bound::support`]).
+    #[cfg(test)]
     pub(crate) fn bisector(
         arm: geom_core::Lever<T>,
         dir: Vec3<T>,
@@ -172,7 +200,8 @@ impl<T: Decide> BoundSupport<T> {
     }
 
     /// A bisector of a straight section, levered at `arm`: a sector on a
-    /// plane, or a ruling.
+    /// plane, or a ruling. A row's bisector, as [`Self::bisector`].
+    #[cfg(test)]
     pub(crate) fn straight_bisector(arm: geom_core::Lever<T>) -> Self {
         Self::Bisector {
             arm,
@@ -247,6 +276,33 @@ pub(crate) enum FaceBend<T: geom_core::Real> {
     },
     /// A spline face: no implicit form, so no certified bend.
     Fitted,
+}
+
+impl<T: geom_core::Real> FaceBend<T> {
+    /// This bend on the value channel
+    /// ([`geom_core::Real::without_tangent`] of every number it holds).
+    pub(crate) fn without_tangent(self) -> FaceBend<T::Value> {
+        let v = geom_core::Real::without_tangent;
+        match self {
+            Self::Plane => FaceBend::Plane,
+            Self::Implicit {
+                gradient,
+                hessian,
+                radius,
+                round,
+            } => FaceBend::Implicit {
+                gradient: gradient.map(v),
+                hessian: Mat3 {
+                    c0: hessian.c0.map(v),
+                    c1: hessian.c1.map(v),
+                    c2: hessian.c2.map(v),
+                },
+                radius: v(radius),
+                round: round.map(crate::link::Round::without_tangent),
+            },
+            Self::Fitted => FaceBend::Fitted,
+        }
+    }
 }
 
 impl<T: Decide> FaceBend<T> {
@@ -363,6 +419,20 @@ enum ArcConic<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> ConicArc<T> {
+    /// This arc on the value channel.
+    fn without_tangent(self) -> ConicArc<T::Value> {
+        let lift = geom_core::lift::ValueChannel;
+        let frame = |f: &geom::Frame<T>| f.map_scalar(geom_core::Real::without_tangent);
+        ConicArc {
+            conic: match self.conic {
+                ArcConic::Circle(c) => ArcConic::Circle(c.map_scalar(frame, &lift)),
+                ArcConic::Ellipse(e) => ArcConic::Ellipse(e.map_scalar(frame, &lift)),
+            },
+            from: self.from.without_tangent(),
+            to: self.to.without_tangent(),
+        }
+    }
+
     /// The circle the arc walks; `None` for an ellipse's.
     pub(crate) fn circle(&self) -> Option<geom::Circle<T>> {
         match self.conic {
@@ -436,6 +506,15 @@ impl<T: geom_core::Real> FaceDatum<T> {
             reference: ReferenceNormal::of_face_outward(normal),
             bend,
             lever: Some(lever),
+        }
+    }
+
+    /// This datum on the value channel.
+    pub(crate) fn without_tangent(self) -> FaceDatum<T::Value> {
+        FaceDatum {
+            reference: self.reference.without_tangent(),
+            bend: self.bend.without_tangent(),
+            lever: self.lever.map(geom_core::Real::without_tangent),
         }
     }
 
@@ -811,12 +890,15 @@ fn first_order_as<T: Decide>(
 ///
 /// # Why a definite first-order verdict is charged on a curved face
 ///
-/// The verdict is the bound's side NEAR THE VERTEX: a bound whose
-/// first-order departure `s = |d̂·n̂|` from the face's tangent plane
-/// is nonzero lies on that side of the face for every small enough
-/// distance, whatever the face's curvature and whatever the bound's
-/// own. What the charge asks is whether that side is RESOLVED at the
-/// band.
+/// A first-order verdict is the side of the bound's tangent ray. A side
+/// is the side of a stretch the band tells from the face: by the end
+/// rule a stretch that stays within the band of the face from the
+/// vertex is the vertex's meeting, so a side that holds only that near
+/// the vertex is no side. A bound with a curve behind it is read where
+/// it goes past the vertex, by its departure
+/// (`boolean::sectors::side_read`); for a bound read here the charge
+/// asks whether the tangent ray's side clears the band before the
+/// face's bend could bring it back.
 ///
 /// It reads the bound's tangent ray, not points of the bound. At
 /// distance `l` along the ray, the face departs its tangent plane by
@@ -1295,6 +1377,136 @@ fn in_one_gap(diag: Indeterminate) -> bool {
         geom_core::MarginKind::Enclosure => diag.terminal_sliver,
         geom_core::MarginKind::Invalid => false,
     }
+}
+
+/// **A sector's bounds' curves and its face's carrier**
+/// (`boolean::sectors::BoolSector::carried`).
+#[derive(Clone, Debug)]
+pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
+    /// The start bound's curve out of the base vertex: its edge, or a
+    /// divider's section of its face; `None` where it has neither.
+    pub start: Option<BoundCurve<T>>,
+    /// The end bound's curve.
+    pub end: Option<BoundCurve<T>>,
+    /// The face's carrier, where the face has a tangent plane at the
+    /// vertex.
+    pub face: Option<geom::Surface<T>>,
+    /// A spline carrier's certified arm, which a bound's side of it is
+    /// charged at; `None` for any other carrier. `W` names the face to a
+    /// refusal.
+    pub arm: Option<ChartLever<T, W>>,
+    /// The base vertex's point.
+    pub at: Point3<T>,
+}
+
+/// **A spline face's charge lever at a vertex, read when a charge first
+/// asks**: its chart's certified arm at the vertex over the farthest
+/// reach of the vertex's own bounds, on the value channel
+/// ([`geom_brep::ScalarLanes::chart_arm`], as a pierce of a spline face
+/// reads it), or why none is read. A
+/// spline's least radius of curvature is poison, so this is the only
+/// lever it has. `who` names the face to a refusal.
+///
+/// The arm bounds the chart's bend within its own radius of the vertex,
+/// not along every bound a charge reads: a bound of the partner star may
+/// reach further. A charge stays within it by its own shape, not by this
+/// lever: the sagitta charge reads no further than `slope·lever/2`, half
+/// the arm (`sagitta_charge`), and a cut ray's `L/arm` past the arm is at
+/// least one, past any sine (`boolean::sectors::cut_ray`).
+#[derive(Clone, Debug)]
+pub(crate) struct ChartLever<T: geom_core::Real, W> {
+    /// Whose face it is, for the reader's refusal.
+    pub who: W,
+    chart: SplineChart<T>,
+    at: Point3<T>,
+    reach: Option<T>,
+    /// The scalar's reader of the arm ([`geom_brep::ScalarLanes::chart_arm`]).
+    arm_of: ChartArm<T>,
+    read: std::sync::OnceLock<Result<T::Value, geom_brep::ChartArmRefusal>>,
+}
+
+/// [`geom_brep::ScalarLanes::chart_arm`] at `T`.
+type ChartArm<T> = fn(
+    &geom::NurbsSurface<<T as geom_core::Real>::Value>,
+    Point3<<T as geom_core::Real>::Value>,
+    <T as geom_core::Real>::Value,
+) -> Result<<T as geom_core::Real>::Value, geom_brep::ChartArmRefusal>;
+
+/// A spline carrier's chart ([`geom::Surface::spline_chart`]), held.
+#[derive(Clone, Debug)]
+enum SplineChart<T: geom_core::Real> {
+    Nurbs(std::sync::Arc<geom::NurbsSurface<T>>),
+    Approx(std::sync::Arc<geom::ApproxSurface<T>>),
+}
+
+impl<T: geom_core::Real> SplineChart<T> {
+    fn of(surface: &geom::Surface<T>) -> Option<Self> {
+        match surface {
+            geom::Surface::Nurbs(n) => Some(Self::Nurbs(n.clone())),
+            geom::Surface::Approx(a) => Some(Self::Approx(a.clone())),
+            _ => None,
+        }
+    }
+
+    fn chart(&self) -> &geom::NurbsSurface<T> {
+        match self {
+            Self::Nurbs(n) => n,
+            Self::Approx(a) => a.fit(),
+        }
+    }
+}
+
+impl<T: geom_brep::ScalarLanes, W> ChartLever<T, W> {
+    /// The lever of `surface`, the face `who`'s carrier, at its vertex
+    /// `at`, whose bounds reach no further than `reach` (`None`: over no
+    /// length); `None` where the carrier is no spline.
+    pub(crate) fn new(
+        who: W,
+        surface: &geom::Surface<T>,
+        at: Point3<T>,
+        reach: Option<T>,
+    ) -> Option<Self> {
+        Some(Self {
+            who,
+            chart: SplineChart::of(surface)?,
+            at,
+            reach,
+            arm_of: T::chart_arm,
+            read: std::sync::OnceLock::new(),
+        })
+    }
+}
+
+impl<T: geom_core::Real, W> ChartLever<T, W> {
+    /// The chart's certified arm at the vertex, a bound read on the
+    /// chart's value view and held at the value scalar.
+    ///
+    /// # Errors
+    ///
+    /// Why no arm is read: the chart's own refusal there.
+    pub(crate) fn arm(&self) -> Result<T::Value, geom_brep::ChartArmRefusal> {
+        *self.read.get_or_init(|| {
+            let v = geom_core::Real::without_tangent;
+            (self.arm_of)(
+                &self.chart.chart().value_view(),
+                self.at.map(v),
+                self.reach.map_or_else(geom_core::Real::zero, v),
+            )
+        })
+    }
+}
+
+/// **A curve out of a vertex, as its departure is read**: its carrier,
+/// its parameters, and the end at the vertex.
+#[derive(Clone, Debug)]
+pub(crate) struct BoundCurve<T: geom_core::Real> {
+    /// The carrier.
+    pub carrier: geom::Curve3<T>,
+    /// Its parameters.
+    pub params: (T, T),
+    /// The end at the vertex: `Start` where the bound's half-edge walks
+    /// `t₀ → t₁`.
+    pub from: geom_brep::curve_pair::SpanEnd,
 }
 
 #[cfg(test)]

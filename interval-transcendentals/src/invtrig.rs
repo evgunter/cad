@@ -7,6 +7,11 @@
 //! domain miss CLAMPS the input and poisons the decoration to `Trv`; a
 //! full miss is Empty (`Trv`); the clamp never decides anything.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the interval scalar pads `libm`'s own trig: this module is that home (clippy.toml, the system libm)"
+)]
+
 use core::ops::ControlFlow;
 
 use crate::interval::{DInterval, Decoration};

@@ -41,7 +41,6 @@ use crate::contact::GlueClass;
 
 use crate::face_normal::NormalDecision;
 use geom_brep::PlaneRung;
-pub use geom_brep::TorusConvention;
 pub use geom_brep::curve_face::line_quadric::WallRung;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_brep::sector_shape::SectorRung;
@@ -130,6 +129,11 @@ pub enum BooleanDecision {
     },
     /// Where a crossing lands along its edge.
     Crossing(CrossingDecision),
+    /// A reading the result's gate took of a pair the operation recorded
+    /// (`[topology.tiers]`'s confirmation, [`crate::CensusEscalation`]):
+    /// the census's own decision. Asked of the result, after every
+    /// declaration was spent, so none is read.
+    Census(crate::CensusDecision),
     /// Whether two vertices coincide: a vertex of one solid with one of
     /// the other, asked of an edge end on a curved face, or two pierces
     /// of one face, asked of a kept face's pinch. A coincidence both
@@ -276,6 +280,27 @@ pub enum BooleanDecision {
     /// ([`crate::EdgeInFaceGap::AtACrossing`]), so the lever names the
     /// move that builds, the points clearly apart.
     PartingOrder,
+    /// Which side of a closed edge of the result, a conic lying inside a
+    /// face it divides, the disc it parts off the face lies on
+    /// (`slit::disc_loop`): the face's left of the edge against the way
+    /// to the conic's centre on a plane, and on a curved face against the
+    /// side of the conic's plane its outline lies on, each a signed
+    /// length. The conic and the face are the operands', so moving the
+    /// geometry reaches it; a Zero reading refuses
+    /// ([`crate::EdgeInFaceGap::DiscSide`]), so the lever names the move
+    /// that builds: the edge clearly larger than the tolerance and the
+    /// outline clearly off its plane.
+    ClosedDisc,
+    /// Which pass of a face's loops through a vertex they pass more than
+    /// once an edge lying in the face leaves into, asked by the parting
+    /// (`slit::pass_into`): the sine of the way the edge leaves the vertex
+    /// against each pass's way out and way back, levered by the edge's
+    /// reach. The edge and the face are the operands', so moving the
+    /// geometry reaches it; a Zero reading refuses
+    /// ([`crate::EdgeInFaceGap::Shared`]), so the lever names the move
+    /// that builds: the edge leaving the vertex clearly across the face's
+    /// edges there.
+    RiderPass,
     /// Whether the material the result's edges along one line bound
     /// overlaps there, asked at the result gate of every op of each pair
     /// of the result's edges on one line (`census::line_wedges`): each
@@ -805,6 +830,20 @@ const PARTING_ORDER_LEVER: &str = geom_core::move_lever!(
                                    apart"
 );
 
+/// [`BooleanDecision::RiderPass`]'s lever.
+const RIDER_PASS_LEVER: &str = geom_core::move_lever!(
+    "so each edge lying in a face leaves a vertex \
+                                 the face's loops pass more than once clearly across the face's \
+                                 edges there"
+);
+
+/// [`BooleanDecision::ClosedDisc`]'s lever.
+const CLOSED_DISC_LEVER: &str = geom_core::move_lever!(
+    "so each closed edge lying in a face is clearly \
+                                 larger than the tolerance and the face's outline lies clearly off \
+                                 its plane"
+);
+
 /// [`BooleanDecision::LineSpanPrecision`]' lever: the precision limit's
 /// recourse, never a move apart.
 const LINE_SPAN_PRECISION_LEVER: &str = crate::census::SPAN_PRECISION_RECOURSE;
@@ -1201,6 +1240,9 @@ enum Ending {
     /// margin the refusal carries binds the operation, and no tolerance is
     /// offered: the walk's one table still gives the lever.
     Placement(ContainDecision, Escalation),
+    /// A census reading of the result: the census's own recourse for
+    /// its finding ([`crate::CensusEscalation::recourse`]).
+    Census(crate::CensusDecision),
 }
 
 impl Ending {
@@ -1213,6 +1255,12 @@ impl Ending {
             Self::Lever(lever) => LeverOnly { lever }.recourse(arm, Reading::Build),
             Self::Unsized(decision) => decision.recourse(arm, Reading::Build),
             Self::Placement(decision, escalation) => decision.lever_ending(escalation, diag),
+            Self::Census(decision) => crate::CensusEscalation {
+                decision,
+                cause: *diag,
+            }
+            .recourse()
+            .into_owned(),
         }
     }
 }
@@ -1251,8 +1299,8 @@ impl BooleanDecision {
     /// The decision a plane-identity rung escalated on, between
     /// neighbours of one operand (F7, the plane ladder's one door that
     /// refuses on it): both rungs ask the maximal-faces question. A norm
-    /// read definitely negative is poisoned input, which no move of the
-    /// parts reads.
+    /// read definitely negative is a negative lever arm, the kernel's
+    /// own defect, which no move of the parts reads.
     #[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
     pub(crate) const fn of_plane_rung(rung: PlaneRung) -> Self {
         match rung {
@@ -1362,6 +1410,12 @@ impl BooleanDecision {
             Self::PartingOrder => {
                 "the order of the points an edge running past a face is divided at"
             }
+            Self::ClosedDisc => {
+                "which side of a closed edge lying in a face the disc it bounds lies on"
+            }
+            Self::RiderPass => {
+                "which pass of a face's loops through a vertex an edge lying in the face leaves into"
+            }
             Self::LineWedges => {
                 "whether the material that the result's edges along one line bound overlaps there"
             }
@@ -1370,6 +1424,7 @@ impl BooleanDecision {
             }
             Self::Sphere(question) => question.subject(),
             Self::SelfCheck(check) => check.subject(),
+            Self::Census(decision) => decision.subject(),
         }
     }
 
@@ -1408,7 +1463,7 @@ impl BooleanDecision {
             // the gate refuses, so no sign of this margin passes and no
             // tolerance decides it passing.
             Self::Neighbours(PlaneRung::Orientation) => Ending::Lever(NEIGHBOUR_LEVER),
-            // A poisoned norm, which `of_plane_rung` routes to the
+            // A norm read negative, which `of_plane_rung` routes to the
             // kernel's own check at every door.
             Self::Neighbours(PlaneRung::Norm) => Ending::Unsized(Unsized::Defect),
             // The arm passes on a positive length.
@@ -1564,9 +1619,22 @@ impl BooleanDecision {
             Self::LineEdges => Ending::Lever(LINE_EDGES_LEVER),
             Self::LineSpanPrecision => Ending::Lever(LINE_SPAN_PRECISION_LEVER),
             Self::PartingOrder => Ending::Lever(PARTING_ORDER_LEVER),
+            Self::ClosedDisc => Ending::Lever(CLOSED_DISC_LEVER),
+            Self::RiderPass => Ending::Lever(RIDER_PASS_LEVER),
             Self::LineWedges => Ending::Lever(LINE_WEDGES_LEVER),
             Self::EdgeOnFaces => Ending::Lever(crate::merge_faces::EDGE_ON_FACES_LEVER),
             Self::Sphere(question) => question.ending(),
+            // The walk's decision ends as the Boolean's own containment
+            // escalation does, offering no tolerance (`Ending::Placement`).
+            Self::Census(crate::CensusDecision::Containment {
+                decision,
+                escalation,
+            }) => Self::Containment {
+                decision,
+                escalation,
+            }
+            .ending(diag),
+            Self::Census(decision) => Ending::Census(decision),
             // A broken invariant, as the check's definite refusal says.
             Self::SelfCheck(_) => Ending::Unsized(Unsized::Defect),
         }
@@ -1608,7 +1676,7 @@ mod offer_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(in crate::boolean) mod tests {
     use super::*;
-    use crate::boolean::{BooleanError, Operand};
+    use crate::boolean::{BooleanError, Operand, PoisonedDatum};
     use crate::entity::{EdgeKey, VertexKey};
     use crate::euler::EulerOpError;
     use crate::splitting::SplitReduceError;
@@ -1854,6 +1922,23 @@ pub(in crate::boolean) mod tests {
                     vec![BooleanDecision::SplitPointOnCircle]
                 }
                 BooleanDecisionKind::CutRingWinding => vec![BooleanDecision::CutRingWinding],
+                BooleanDecisionKind::Census => [
+                    crate::CensusDecision::Touch,
+                    crate::CensusDecision::SpanOverlap,
+                    crate::CensusDecision::FacesTouch,
+                    crate::CensusDecision::RegionsOverlap,
+                ]
+                .into_iter()
+                .chain(
+                    crate::boolean::CONTAINMENT_RAISED.map(|(decision, escalation)| {
+                        crate::CensusDecision::Containment {
+                            decision,
+                            escalation,
+                        }
+                    }),
+                )
+                .map(BooleanDecision::Census)
+                .collect(),
                 BooleanDecisionKind::LeverArm => {
                     LeverArm::iter().map(BooleanDecision::LeverArm).collect()
                 }
@@ -1882,6 +1967,8 @@ pub(in crate::boolean) mod tests {
                 BooleanDecisionKind::LineEdges => vec![BooleanDecision::LineEdges],
                 BooleanDecisionKind::LineSpanPrecision => vec![BooleanDecision::LineSpanPrecision],
                 BooleanDecisionKind::PartingOrder => vec![BooleanDecision::PartingOrder],
+                BooleanDecisionKind::ClosedDisc => vec![BooleanDecision::ClosedDisc],
+                BooleanDecisionKind::RiderPass => vec![BooleanDecision::RiderPass],
                 BooleanDecisionKind::LineWedges => vec![BooleanDecision::LineWedges],
                 BooleanDecisionKind::EdgeOnFaces => vec![BooleanDecision::EdgeOnFaces],
                 BooleanDecisionKind::Sphere => SphereQuestion::iter()
@@ -1933,6 +2020,9 @@ pub(in crate::boolean) mod tests {
         /// The containment walk's decision's own lever, which its rows in
         /// `contain` pin independently, and no tolerance.
         Placement(ContainDecision, Escalation),
+        /// The census's own subject and recourse for its finding, which
+        /// `finish`'s and `validate`'s rows pin independently.
+        Census(crate::CensusDecision),
     }
 
     /// Each coincidence's subject, as a literal.
@@ -2286,6 +2376,20 @@ pub(in crate::boolean) mod tests {
                      boundary, and the vertices resting on it, lie clearly apart",
                 ),
             ),
+            BooleanDecision::ClosedDisc => (
+                "which side of a closed edge lying in a face the disc it bounds lies on",
+                Ending::Lever(
+                    "Recourse: move the geometry so each closed edge lying in a face is clearly \
+                     larger than the tolerance and the face's outline lies clearly off its plane",
+                ),
+            ),
+            BooleanDecision::RiderPass => (
+                "which pass of a face's loops through a vertex an edge lying in the face leaves into",
+                Ending::Lever(
+                    "Recourse: move the geometry so each edge lying in a face leaves a vertex the \
+                     face's loops pass more than once clearly across the face's edges there",
+                ),
+            ),
             BooleanDecision::LineWedges => (
                 "whether the material that the result's edges along one line bound overlaps there",
                 Ending::Lever(
@@ -2413,6 +2517,21 @@ pub(in crate::boolean) mod tests {
                 "whether a split point lies on the circle it was placed on",
                 Ending::Defect,
             ),
+            BooleanDecision::Census(crate::CensusDecision::Containment {
+                decision,
+                escalation,
+            }) => (
+                crate::contain::placement_subject(decision),
+                want(
+                    BooleanDecision::Containment {
+                        decision,
+                        escalation,
+                    },
+                    readable,
+                )
+                .1,
+            ),
+            BooleanDecision::Census(decision) => (decision.subject(), Ending::Census(decision)),
             BooleanDecision::CutRingWinding => (
                 "which way a ring that the cut of a coincident face closes winds",
                 Ending::Lever(
@@ -2576,6 +2695,18 @@ pub(in crate::boolean) mod tests {
                             "{label}: {text}"
                         );
                         assert!(!text.contains("tighten"), "{label}: {text}");
+                    }
+                    Ending::Census(d) => {
+                        assert!(
+                            matches!(decision.ending(&diag), super::Ending::Census(c) if c == d),
+                            "{label}: the census's decision, carried"
+                        );
+                        let recourse = crate::CensusEscalation {
+                            decision: d,
+                            cause: diag,
+                        }
+                        .recourse();
+                        assert_eq!(tail, Some(recourse.as_ref()), "{label}: {text}");
                     }
                 }
             }
@@ -2902,14 +3033,43 @@ pub(in crate::boolean) mod tests {
         (plane(1.0), plane(sign))
     }
 
-    /// **The maximal-faces gate ends a near-flat pair of neighbours in
-    /// its own lever, on a real raise** (F7): a brick's top face split
-    /// along its diagonal, one half re-described on a plane bent about
-    /// that diagonal by an angle whose sine over the diagonal lands in
-    /// the ambiguity band. The gate's parallelism rung escalates, and
-    /// the refusal names the gate's decision and lever with the
-    /// tolerance its margin gives, not the declare menu, which no
-    /// declaration between two faces of one operand could settle.
+    /// The maximal-faces gate's refusal of a split brick top whose
+    /// re-described half is poisoned: it is the operand's datum, read
+    /// by `predicate`, both faces the first operand's, and its text
+    /// names the datum and ends in the kernel's or the file's defect.
+    fn assert_the_gate_refuses_poison(
+        body: &crate::body::Body<f64>,
+        want: PoisonedDatum,
+        predicate: &str,
+        clause: &str,
+    ) {
+        let err = super::super::reduce::gate_maximal_faces(
+            body,
+            Operand::A,
+            band(),
+            geom_core::Tol::witness(),
+        )
+        .expect_err("a poisoned datum is no plane apart from its neighbour");
+        let text = err.render(geom_brep::recourse::Reading::Build);
+        let BooleanError::PoisonedCarrierDatum { pair, datum, diag } = err else {
+            panic!("{predicate}: the gate refuses the poisoned datum: {err:?}");
+        };
+        assert_eq!(datum, want, "{predicate}: the datum read");
+        assert_eq!(diag.predicate, Some(predicate), "{diag:?}");
+        assert!(
+            pair.iter().all(|&(operand, _)| operand == Operand::A),
+            "{predicate}: both neighbours are the operand's: {pair:?}"
+        );
+        assert_eq!(
+            text,
+            format!(
+                "{clause}, so the faces describe no shape to compare. {}",
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+            ),
+            "{predicate}: poison, ended as the kernel's or the file's"
+        );
+    }
+
     /// **A neighbour whose offset datum is not finite is the operand's
     /// defect at the maximal-faces gate** (F7): the brick's split top,
     /// one half re-charted parallel through `z = +∞`. The offset decides
@@ -2924,23 +3084,45 @@ pub(in crate::boolean) mod tests {
                 along,
             ),
         });
-        let err = super::super::reduce::gate_maximal_faces(
+        assert_the_gate_refuses_poison(
             &body,
-            Operand::A,
-            band(),
-            geom_core::Tol::witness(),
-        )
-        .expect_err("an infinite offset is no plane apart from its neighbour");
-        let BooleanError::PoisonedCarrierDatum { pair, diag } = err else {
-            panic!("the gate refuses the poisoned datum: {err:?}");
-        };
-        assert_eq!(diag.predicate, Some("plane_eq_offset"), "{diag:?}");
-        assert!(
-            pair.iter().all(|&(operand, _)| operand == Operand::A),
-            "both neighbours are the operand's: {pair:?}"
+            PoisonedDatum::Coincidence,
+            "plane_eq_offset",
+            "the coincidence of two faces of the first operand is measured on a datum that is \
+             not finite",
         );
     }
 
+    /// **A neighbour whose normal is not finite is the operand's
+    /// defect at the maximal-faces gate** (F7): the brick's split top,
+    /// one half re-charted on a NaN normal, the one poison a stored
+    /// plane normal carries (every frame mint normalises its axis, so
+    /// an infinite one is stored NaN too). The parallelism rung reads
+    /// no margin, so the refusal names the poisoned normal and ends in
+    /// the kernel's or the file's defect, not in an undecided question
+    /// and the gate's lever, which a merge reading the same normal
+    /// could not take.
+    #[test]
+    fn the_maximal_faces_gate_refuses_a_poisoned_neighbour_normal_as_poison() {
+        let body = top_split_redescribed(|p0, along, _| crate::Surface::Plane {
+            frame: geom::Frame::new(p0, Vec3::new(f64::NAN, 0.0, 1.0), along),
+        });
+        assert_the_gate_refuses_poison(
+            &body,
+            PoisonedDatum::Normal,
+            "plane_eq_parallel",
+            "two faces of the first operand are compared on a plane normal that is not finite",
+        );
+    }
+
+    /// **The maximal-faces gate ends a near-flat pair of neighbours in
+    /// its own lever, on a real raise** (F7): a brick's top face split
+    /// along its diagonal, one half re-described on a plane bent about
+    /// that diagonal by an angle whose sine over the diagonal lands in
+    /// the ambiguity band. The gate's parallelism rung escalates, and
+    /// the refusal names the gate's decision and lever with the
+    /// tolerance its margin gives, not the declare menu, which no
+    /// declaration between two faces of one operand could settle.
     #[test]
     fn the_maximal_faces_gate_ends_near_flat_neighbours_in_its_own_lever() {
         let b = band();
@@ -3026,6 +3208,79 @@ pub(in crate::boolean) mod tests {
                 );
             }
         }
+    }
+
+    /// **Two neighbours one plane by each datum and not by their sum are
+    /// undecided** (`[coincidence.door]`): the brick's split top, one
+    /// half lifted `0.6ε` and tilted about the diagonal by `0.6ε` over
+    /// the ball enclosing both halves, whose radius is the half-diagonal.
+    /// The plane ladder reads each datum Zero and so one plane. The
+    /// tilt lowers the re-described plane over its own half, whose
+    /// points it holds within `0.6ε`, and raises it over the other,
+    /// whose far corner stands `1.2ε` off it: over both faces the pair
+    /// is not shown one carrier. The merge and the maximal-faces gate
+    /// read the pair through the face-pair door, so both refuse it as an
+    /// undecided coincidence and neither glues it.
+    #[test]
+    fn neighbours_one_plane_by_each_datum_and_in_band_by_their_sum_are_undecided() {
+        let (b, tol) = (band(), Tol::witness());
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let split = |lift: f64, tilt: f64| {
+            top_split_redescribed_face(move |p0, along, _| crate::Surface::Plane {
+                frame: geom::Frame::new(
+                    p0 + up * lift,
+                    up * tilt.cos() + along.cross(up) * tilt.sin(),
+                    along,
+                ),
+            })
+        };
+        let pair_of = |body: &crate::body::Body<f64>, half| {
+            let other = body
+                .faces()
+                .filter(|&(f, _)| f != half)
+                .find_map(|(f, _)| {
+                    let normal = crate::face_normal::face_plane(body, f)?.normal;
+                    (normal.z > 0.5).then_some(f)
+                })
+                .expect("the top's other half");
+            [half, other]
+        };
+        let (flat, half) = split(0.0, 0.0);
+        let [f1, f2] = pair_of(&flat, half);
+        let reach = crate::boolean::carrier_pair::pair_extent(&flat, f1, &flat, f2, b)
+            .expect("the split top's extent reads")
+            .reach
+            .radius();
+        let share = 0.6 * b.zero();
+        let (body, half) = split(share, share / reach);
+        let [f1, f2] = pair_of(&body, half);
+        let extent = crate::boolean::carrier_pair::pair_extent(&body, f1, &body, f2, b)
+            .expect("the split top's extent reads");
+        let plane = |f| crate::face_normal::face_plane(&body, f).expect("a planar half");
+        assert_eq!(
+            geom_brep::oriented_plane_eq(&plane(f1), &plane(f2), &extent.consumed(), b),
+            Ok(geom_brep::CarrierRelation::SameOriented),
+            "the plane ladder reads each datum Zero"
+        );
+        let refusal = body
+            .clone()
+            .merge_coplanar_faces(tol)
+            .expect_err("the merge does not glue the pair");
+        assert!(
+            matches!(
+                refusal,
+                crate::merge_faces::MergeCoplanarError::Escalated {
+                    decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
+                    ..
+                }
+            ),
+            "the merge's refusal: {refusal:?}"
+        );
+        let gate = super::super::reduce::gate_maximal_faces(&body, Operand::A, b, tol);
+        assert!(
+            matches!(gate, Err(BooleanError::CoplanarNeighbours { .. })),
+            "the gate's refusal: {gate:?}"
+        );
     }
 
     /// **The maximal-faces gate levers a bend at a ball holding both
@@ -3531,6 +3786,7 @@ pub(in crate::boolean) mod tests {
         for name in [
             "conic_stored_root_on",
             "spline_face_stored_root_on",
+            "conic_stored_root_bracket",
             "curve_face_lift_slope",
             super::super::face_reading::RUN_BOX_APART,
         ] {

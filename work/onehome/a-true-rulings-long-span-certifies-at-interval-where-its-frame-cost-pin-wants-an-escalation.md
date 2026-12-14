@@ -2,10 +2,12 @@
 id: a-true-rulings-long-span-certifies-at-interval-where-its-frame-cost-pin-wants-an-escalation
 kind: issue
 title: Since PR 7631 a true ruling's long span certifies at Interval at ε 1e-12, where ruling_reading_rows' frame-cost pin wants pcurve_envelope to escalate
-status: open
+status: closed
 opened: 2026-12-02
 priority: P2
 cost: E
+closed: 2026-12-04
+pr: 8259
 ---
 
 Moved here from GREEN's main-red row
@@ -51,3 +53,12 @@ not all have moved: only the first combination was read), update the
 cause in its doc, and lift the whole-row pin.
 
 P2: red only at 1e-12, and the move is toward correct.
+
+## Closed (ONEHOME, 2026-12-04)
+
+The pin and the 1e-12 `pinned_red` hold are gone. On main `b7db460e6c`,
+every σ ∈ {1, −1}, φ ∈ {1, −2.5} and span ∈ {(0.5, 2), (0.5, 40)}
+certifies at both scalars at ε 1e-12, 1e-9 and 1e-6. It certifies at
+1e-12 too with `Real::square_frame` answering `None`, so the narrowing
+is PR 7631's alone, as GREEN bisected; PR 7609's centered form is not
+needed. `certifies` loses its pin parameter, which nothing else passed.

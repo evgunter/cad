@@ -2,9 +2,9 @@
 
 `sweep` turns a `profile::ValidatedProfile` into a closed B-rep solid
 (faces on stored surfaces, edges on stored curves, glued by half-edges)
-and blends the edges of one. The sweep verbs are extrude, revolve, loft
-and path sweep, all driving `topo`'s certified Euler operators over one
-shared lowering. The blend family is the constant-radius rolling-ball
+and blends the edges of one. The sweep verbs are extrude, revolve, loft,
+station sweep and path sweep, all driving `topo`'s certified Euler
+operators over one shared lowering. The blend family is the constant-radius rolling-ball
 fillet and the equal-setback chamfer: one validity battery run over the
 inputs before any surface is minted, one table of analytic arms, one
 in-place composition surgery that splits the supports along stored
@@ -23,10 +23,11 @@ other curved supports) is registered in `docs/KERNEL-VERBS.md`; the canal blend 
 | Concern | Module |
 |---|---|
 | Extrude: translational sweep along the sketch normal; caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
-| Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `chain.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
-| Loft and path sweep bodies: extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
+| Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
+| The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
+| Loft and station sweep bodies (`sweep_body`): extrude's topology over NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/skin.rs` (`body_walls`) |
 | Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
-| The lowering every profile sweep shares: traversal order, carriers, cosurface decisions | `crates/sweep/src/swept.rs` |
+| The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
 | Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
@@ -316,10 +317,39 @@ outside the carrier ladder's inventory), so a translated polygon's slab
 walls stay distinct though coplanar. At v-degree 2 or more one wall
 spans every section, its sections interior knots of a smooth net.
 
-## The path sweep's frame `[sweep.frame]`
+## The exact path sweep
 
-A path sweep places the same section at `n` stations sampled at
-uniform shares of the path's parameter, and the frame each station
+`path_sweep` carries a profile rigidly along a planar chain of legs
+written in the section's own coordinates: a line leg is an extrude
+along the station's normal, and a turn a partial revolve about an axis
+in the station's plane (an arc leg's axis through its centre; a
+corner's through the path, an arc of radius zero). The body is one
+Euler construction: one start lamina, then per slab an extrude's or a
+partial revolve's struts and walls swept from the ring the previous
+slab left, and one end cap. No joint face is minted and nothing is
+glued. Consecutive line legs are one slab, and so are consecutive turns
+about one axis, so no two walls of consecutive slabs share a curved
+surface.
+
+Walls collapse into runs along the path as they do around the section.
+A line segment sweeps a plane on a line leg and, perpendicular to a
+turn's axis, a plane annulus on the turn; two such walls of consecutive
+slabs both hold the segment and the station's normal, so they are one
+plane, and the sweep never splits the first off: the next slab's wall
+closes the stretch it left in the seed face. Every other joint between
+slabs is G1, the two walls sharing the station's normal as a tangent.
+On a turn the joint is a meridian of its wall, off the axis of a torus
+or a cone, where the tangent jet certificate's drift has no argument;
+the joint is the near row of the later wall's chart and the far row of
+the earlier one's by construction, and is stated as that shared row,
+whose certificate reads the contact class over the whole row. The
+module docs (`crates/sweep/src/path_sweep.rs`) give the construction
+step by step and what it refuses.
+
+## The station sweep's frame `[sweep.frame]`
+
+A station sweep (`sweep_body`) places the same section at `n` stations
+sampled at uniform shares of the path's parameter, and the frame each station
 takes is the author's start frame carried along the path by parallel
 transport: the rotation-minimizing frame, which turns about no tangent.
 The author owns the start placement and nothing else; the carry is the
@@ -542,6 +572,68 @@ and a cylinder meeting a plane in a circle, a knife's supports are
 never either on a valid body, and a knife meets
 `ChamferArmUnsupported` as any other curved pair does.
 
+**A blend site is an edge or a recorded line contact.** A request names
+where two faces meet by one key, `blend::Meet`: an edge, or a contact
+record of the operand (`topo::Contact`) whose two cells, on two pieces
+of material or on one piece and itself, touch along a line. The
+battery lowers a contact to one `Link` per void crescent at the line
+(`blend::contact`), each keyed by the contact and which crescent
+(`blend::Crescent`), the two held as a pair and joined to no other
+link. Its supports are the faces that
+bound the crescent on either side: the side's face, or of an edge on
+the line the face of its seam that leaves the line toward the crescent.
+Its ends are the contact's two end records, the touches of its sides'
+boundary cells where the line leaves them, each running into one plane
+cap per side, square to the line. The two caps of an end are one plane
+by geometry, not by surface key: predicate 6 decides, in one reading
+per end, the two caps' distances from the touch and their tilts off
+square levered at the farther cap's reach from it, summed where the
+caps lie on two stored planes and the larger where they lie on one
+(`fillet3_contact_caps_one_plane`), so every point of either cap lies
+within the band of the other's plane, and of the one plane square to
+the line through the touch. A union
+that left them on two coplanar stored planes builds as one that left
+them on one, and caps that are not one plane over their extent refuse.
+A side's sheet is smooth (a face, or
+a seam of one surface), so the touch is tangent and each crescent is a
+slit's, read by the knife's arm and room (`fillet3_knife_room`); the
+chamfer meets `ChamferArmUnsupported` there as at every knife.
+Predicates 1 and 3 read the link along its line, and predicate 6 decides
+each cap square to it (`fillet3_cap_transverse`). Predicate 2's reach
+reads a contact's link as a straight link's (`reach::straight_reach`),
+its window between the line's two end points and capped by the plane its
+caps share; the two crescents read as one chain, so neither meters the
+other's band, and a feature wholly inside a contact's band refuses, since
+it has no crease to consume one along. A contact's link is typed by its
+site (`Link<T, B, ContactSite<T>>`), so no edge-only stage takes it. The
+carve (`open::contact`) folds the two solids into one, cuts each
+support's strip along its trimlines, joins the two caps across the line
+(a cross-shell `kfmrh` that keeps the cap whose touch lies on one of
+its rings, carries every ring of the cap that goes, and restates that
+cap's rims on the plane of the cap that stays, then each end arc
+an `mekr` or `mef`), merges the
+strips and end slivers into one annulus and splits it into the two
+bands; the piece sort at finish counts the solids. A foot is sought on
+the rim of every face on its support's surface facing the same way, so
+a seam between the line and a foot does not decide the build (a seam
+at a foot, and a seam whose merge would carry another contact's record
+the census cannot read, refuse typed). The rim also splits at
+the touch, so each side of each cut is told structurally: a trimline's
+new face is the run that leaves its foot along the cap's cycle toward
+the touch before the other crescent's foot, an end arc's the run that
+holds a touch vertex. Making a support one face again across an edge
+another contact's record holds carries that record onto the merged
+face, as the coplanar merge does. A self-touching cap's two faces
+are told apart by `fillet3_contact_cap_ring`, each loop's turn about the
+cap's plane read as a length (twice its area over its length). The contact's cells and its
+end records' cells are read as removed in the source, so the carry
+consumes those records. A transverse touch, an oblique or curved cap, a
+touch that is not straight, a contact without two recorded ends, a
+contact sharing a piece with another meet in the same request, a foot
+on a seam of its rim, and a carried record the census cannot read on
+the merged face refuse `BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
+still a seam of its own solid, and its blend is the identity.
+
 **A rim's ball is decided to exist before any arm reads it.** At a
 rim the ball's centre is the crossing of the supports' `r`-offsets that
 returns the rim as `r → 0`, and past some radius the offsets do not
@@ -715,9 +807,10 @@ edge lies in its foot is where that face's two trimlines cross, and on
 `E` running between the two, so `E` takes two struts and that arc and
 the fusion four struts. The patch meets each band along that band's
 section, a row of both charts. It builds where every link is
-plane–plane and `E` is square to the odd edge (`cap_transverse`'s
-circle). An oblique `E` refuses `ObliqueMixedCorner { vertex, odd }`
-for either verb (the fillet's link would be a canal surface, the
+plane–plane and `E` is square to the odd edge (`fillet3_cap_transverse`
+decides it, as for `cap_transverse`'s circle). An oblique `E` refuses
+`ObliqueMixedCorner { vertex, odd, margin }`, carrying the lean that
+decision read, for either verb (the fillet's link would be a canal surface, the
 chamfer's is not built:
 `work/band/an-all-three-mixed-corner-chamfer-at-an-oblique-shared-face-refuses.md`),
 outside `UnbuiltEnd`, since the pair's chain through the corner is a

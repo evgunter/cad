@@ -95,6 +95,8 @@ mod d8_knot_queries_adversarial;
 mod decide_4_root_quotient_rows;
 #[path = "decoration_seam.rs"]
 mod decoration_seam;
+#[path = "enclosure_mints.rs"]
+mod enclosure_mints;
 #[path = "eps_provenance.rs"]
 mod eps_provenance;
 #[path = "flagged_census.rs"]
@@ -171,6 +173,8 @@ mod sym11_witness_kind_interval_rows;
 mod sym11_witness_kind_rows;
 #[path = "sym_9_retry_rows.rs"]
 mod sym_9_retry_rows;
+#[path = "sym_constant_denominator_rows.rs"]
+mod sym_constant_denominator_rows;
 #[path = "sym_contradiction_instrument_rows.rs"]
 mod sym_contradiction_instrument_rows;
 #[path = "sym_deferred_rows.rs"]

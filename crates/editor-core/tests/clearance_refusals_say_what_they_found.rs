@@ -168,7 +168,8 @@ fn a_budget_a_sliver_and_a_declined_witness_name_their_two_faces() {
     assert_eq!(
         budget(CellBudget::Depth { max_cell_depth: 40 }).to_string(),
         "a cell pair of face FaceKey(null) of the first side and face FaceKey(null) of the \
-         second side was split 40 times, the depth budget, and is still undecided"
+         second side is still undecided with a cell at 2^-40 of its window's area, the depth \
+         budget"
     );
     assert_eq!(
         budget(CellBudget::Pairs { max_cell_pairs: 7 }).to_string(),
@@ -248,7 +249,7 @@ fn a_one_face_refusal_names_its_side() {
     };
     assert_eq!(
         collapsed.to_string(),
-        "the chart of face FaceKey(null) of the second side collapses an edge to its vertex \
+        "the chart of face FaceKey(null) of the second side collapses a chart side to its vertex \
          VertexKey(null) near a touching pair, and the monotone certificate reads no collapsed \
          chart",
         "the collapsed chart names its side"

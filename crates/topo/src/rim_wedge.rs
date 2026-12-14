@@ -57,82 +57,53 @@ use geom_core::ladder::{
     Answering, Differing, IdentityLadder, Rung, climb, climb_differing, read_identity,
 };
 
-/// A rim circle, in the data the curve carries: centre, unit axis,
-/// radius and the seam reference the sampling phase starts from.
+/// A rim circle: the circle itself, as the curve carries it
+/// ([`Rim::of_circle`]), so its every reading is the circle's own.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rim<T: Real> {
-    /// The circle's centre.
-    pub center: Point3<T>,
-    /// The unit axis.
-    pub axis: UnitVec3<T>,
-    /// The radius.
-    pub radius: T,
-    /// The unit reference direction where the parameter is zero.
-    pub u_ref: Vec3<T>,
-    /// The frame the fields above are read from, held as the circle
-    /// stores it ([`Rim::on_frame`]).
-    frame: geom::Frame<T>,
-    /// The radius, the size the circle holds.
-    size: geom_core::Size<T>,
+    circle: geom::Circle<T>,
 }
 
 impl<T: Real> Rim<T> {
-    /// **The rim its data name**: centre, unit axis, radius and a seam
-    /// square to the axis by the caller's reading (a circle's own), its
-    /// frame the axis held and the seam squared about it, stated inputs
-    /// read as the frame door reads them
-    /// ([`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
-    pub(crate) fn about(
-        center: Point3<T>,
-        axis: UnitVec3<T>,
-        radius: geom_core::Size<T>,
-        u_ref: Vec3<T>,
-    ) -> Self {
-        Self::on_frame(
-            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                center, axis, u_ref,
-            )),
-            radius,
-        )
-    }
-
-    /// **The rim a circle is**, read through the circle's readings, not
-    /// its centre frame: the rim's circle ([`Locus::curve`]) is another
-    /// circle, the same up to the rounding of its centre
-    /// (`work/conic/a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame.md`).
+    /// **The rim a circle is**: the circle itself, its placement kept.
     pub(crate) fn of_circle(circle: &geom::Circle<T>) -> Self {
-        let (axis, u_ref, radius) = (circle.axis_unit(), circle.u_ref(), circle.radius_size());
-        let center = geom::Conic::point_at(circle, T::zero()) - u_ref * radius.get();
-        Self::about(center, axis, radius, u_ref)
+        Self { circle: *circle }
     }
 
-    /// **The rim a circle's frame and radius name**: its centre, axis and
-    /// seam read off the frame, which is held, so the rim's frame is the
-    /// circle's own and nothing re-mints it.
-    pub(crate) fn on_frame(frame: geom::Frame<T>, radius: geom_core::Size<T>) -> Self {
-        Self {
-            center: frame.origin(),
-            axis: frame.axis_unit(),
-            radius: radius.get(),
-            u_ref: frame.u_ref(),
-            frame,
-            size: radius,
-        }
+    /// The circle's stored centre, which the rim's readers decide on.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    )]
+    pub(crate) fn center(&self) -> Point3<T> {
+        self.circle.frame().origin()
+    }
+
+    /// The unit axis.
+    pub(crate) fn axis(&self) -> UnitVec3<T> {
+        self.circle.axis_unit()
+    }
+
+    /// The radius.
+    pub(crate) fn radius(&self) -> T {
+        self.circle.radius()
+    }
+
+    /// The unit reference direction where the parameter is zero.
+    pub(crate) fn u_ref(&self) -> Vec3<T> {
+        self.circle.u_ref()
+    }
+
+    /// The circle's point at its parameter `s`.
+    fn point_at(&self, s: T) -> Point3<T> {
+        geom::Conic::point_at(&self.circle, s)
     }
 }
 
 impl<T: Decide> Rim<T> {
-    /// The rim's frame, as its circle holds it.
-    fn frame(&self) -> geom::Frame<T> {
-        self.frame
-    }
-
-    /// **The rim's circle**, on the frame the rim holds: a circle's own
-    /// ([`Rim::on_frame`]), or the one frame [`Rim::about`] minted from
-    /// its stated centre, axis and seam. Nothing is squared again here,
-    /// so a rim's every reading of its circle is of one frame.
+    /// **The rim's circle**, the one the rim holds.
     pub(crate) fn circle(&self) -> geom::Curve3<T> {
-        geom::Curve3::Circle(geom::Circle::new(self.frame(), self.size))
+        geom::Curve3::Circle(self.circle)
     }
 
     /// **The farthest the whole circle stands from `pivot`**: its cover's
@@ -209,8 +180,8 @@ pub(crate) enum RimRouting {
 /// property of the rim, and the caller has no rim until this function
 /// returns one. (The wedge screen and the material arm after it read a
 /// different quantity, the faces' wedge, which the caller levers at the
-/// faces' reach, `crate::wedge_reach`, as every reader of it does.) `ra.radius +
-/// rb.radius` is that diameter for any pair whose radii agree, and a
+/// faces' reach, `crate::wedge_reach`, as every reader of it does.) `ra.radius() +
+/// rb.radius()` is that diameter for any pair whose radii agree, and a
 /// pair whose radii disagree is about to be rejected on the radius
 /// margin regardless.
 ///
@@ -292,15 +263,15 @@ fn same_circle<T: Decide>(
 ) -> Result<Option<geom_core::MarginDiag>, Indeterminate> {
     match read_identity(
         [
-            (RIM_CIRCLE_RADIUS, Margin::of(ra.radius - rb.radius)),
-            (RIM_CIRCLE_CENTER, Margin::norm3(ra.center - rb.center)),
+            (RIM_CIRCLE_RADIUS, Margin::of(ra.radius() - rb.radius())),
+            (RIM_CIRCLE_CENTER, Margin::norm3(ra.center() - rb.center())),
             (
                 RIM_CIRCLE_AXIS_PARALLEL,
                 // The tilt pinned at `ra`'s centre, levered at both
                 // circles' far distance from there: their union's.
                 Margin::levered(
-                    ra.axis.get().cross(rb.axis.get()).norm(),
-                    ra.reach_from(ra.center).max(rb.reach_from(ra.center)),
+                    ra.axis().get().cross(rb.axis().get()).norm(),
+                    ra.reach_from(ra.center()).max(rb.reach_from(ra.center())),
                 ),
             ),
         ],
@@ -506,7 +477,7 @@ pub(crate) fn touch<T: geom_brep::ScalarLanes>(
         cuts.push(T::zero());
     }
     let scale = match locus {
-        Locus::Rim(rim) => rim.radius,
+        Locus::Rim(rim) => rim.radius(),
         Locus::Line(_) => T::one(),
     };
     // Ascending, by decided differences: the scalars carry no order.
@@ -665,7 +636,7 @@ impl<T: Decide> Touch<T> {
         let tau = geom::conic_period::<T>().length();
         let at = locus_param(Locus::Rim(rim), p);
         let meter = |m: T| {
-            crate::validate::decide("junction_end_in_extent", Margin::of(m * rim.radius), band)
+            crate::validate::decide("junction_end_in_extent", Margin::of(m * rim.radius()), band)
         };
         let (mut inside, mut starts, mut stops) = (Vec::new(), Vec::new(), Vec::new());
         let mut point = false;
@@ -806,7 +777,7 @@ impl<T: Decide> FaceOnLocus<T> {
         // then not cover the point. The ride is kept instead, so it can
         // refuse where its end alone would have passed it.
         let ride = |&(lo, hi, sign): &(T, T, geom_core::Sign), k: i32| {
-            let s = s + tau * T::count(k);
+            let s = s + tau * T::integer(k);
             let covers = inside(s - lo).and_then(|lo_in| Ok(lo_in && inside(hi - s)?));
             Rung::of_reading(covers.map(|covers| covers.then_some(sign)))
         };
@@ -834,7 +805,7 @@ impl<T: Decide> FaceOnLocus<T> {
 fn locus_point<T: Decide>(locus: Locus<T>, s: T) -> Point3<T> {
     match locus {
         Locus::Line(line) => line.at(s),
-        Locus::Rim(rim) => rim.center + rim.frame().radial(s) * rim.radius,
+        Locus::Rim(rim) => rim.point_at(s),
     }
 }
 
@@ -850,10 +821,10 @@ fn locus_param<T: Decide>(locus: Locus<T>, p: Point3<T>) -> T {
     match locus {
         Locus::Line(line) => line.param(p),
         Locus::Rim(rim) => {
-            let d = p - rim.center;
+            let d = p - rim.center();
             let th = d
-                .dot(rim.axis.get().cross(rim.u_ref))
-                .atan2(d.dot(rim.u_ref));
+                .dot(rim.axis().get().cross(rim.u_ref()))
+                .atan2(d.dot(rim.u_ref()));
             let tau = geom::conic_period::<T>().length();
             th - tau * (th / tau).floor()
         }
@@ -947,7 +918,7 @@ fn reach_as<T: Decide>(
             let p = curve.carrier().eval(mid);
             let along = curve.carrier().deriv(mid) * if he { T::one() } else { -T::one() };
             let tangent = match locus {
-                Locus::Rim(rim) => rim.axis.get().cross(p - rim.center),
+                Locus::Rim(rim) => rim.axis().get().cross(p - rim.center()),
                 Locus::Line(line) => line.dir.get(),
             };
             let cos = along.dot(tangent) / (along.norm() * tangent.norm());
@@ -1009,7 +980,7 @@ fn curve_sense<T: Decide>(
             let axis = frame.axis();
             crate::validate::decide(
                 "seam_rim_axis_sense",
-                Margin::of(axis.dot(rim.axis.get())),
+                Margin::of(axis.dot(rim.axis().get())),
                 band,
             )
         }
@@ -1057,11 +1028,11 @@ fn on_locus<T: Decide>(locus: Locus<T>, p: Point3<T>, band: Band) -> Result<bool
         Locus::Line(line) => line.distance(p),
         Locus::Rim(rim) => {
             let (h, rho) = geom::Line {
-                origin: rim.center,
-                dir: rim.axis,
+                origin: rim.center(),
+                dir: rim.axis(),
             }
             .height_and_distance(p);
-            let radial = rho - rim.radius;
+            let radial = rho - rim.radius();
             (h.powi(2) + radial.powi(2)).sqrt()
         }
     };
@@ -1126,18 +1097,18 @@ fn crossings<T: Decide>(
                     }
                 }
                 Locus::Rim(rim) => {
-                    let nw = rim.axis.get().dot(w);
-                    let h0 = rim.axis.get().dot(p0 - rim.center);
+                    let nw = rim.axis().get().dot(w);
+                    let h0 = rim.axis().get().dot(p0 - rim.center());
                     if maybe_nonzero(nw) {
                         candidates.push(p0 + w * (-h0 / nw));
                     }
                     if maybe_zero(nw) && maybe_zero(h0) {
                         // In the rim's plane: |p0 + λw − c|² = r².
-                        let d = p0 - rim.center;
+                        let d = p0 - rim.center();
                         let (qa, qb, qc) = (
                             w.dot(w),
                             d.dot(w) * T::from_f64(2.0),
-                            d.dot(d) - rim.radius.powi(2),
+                            d.dot(d) - rim.radius().powi(2),
                         );
                         let disc = qb.powi(2) - qa * qc * T::from_f64(4.0);
                         if maybe_not_positive(-disc) {
@@ -1145,7 +1116,8 @@ fn crossings<T: Decide>(
                             for sgn in [-1_i32, 1] {
                                 candidates.push(
                                     p0 + w
-                                        * ((-qb + root * T::count(sgn)) / (qa * T::from_f64(2.0))),
+                                        * ((-qb + root * T::integer(sgn))
+                                            / (qa * T::from_f64(2.0))),
                                 );
                             }
                         }
@@ -1196,11 +1168,11 @@ fn crossings<T: Decide>(
                 }
                 Locus::Rim(rim) => {
                     // n·(p(φ) − c) = A cos φ + B sin φ + C.
-                    let n = rim.axis;
+                    let n = rim.axis();
                     let (qa, qb, qc) = (
                         n.get().dot(e1) * re,
                         n.get().dot(e2) * re,
-                        n.get().dot(ce - rim.center),
+                        n.get().dot(ce - rim.center()),
                     );
                     let rr = (qa.powi(2) + qb.powi(2)).sqrt();
                     if maybe_nonzero(rr) {
@@ -1214,12 +1186,11 @@ fn crossings<T: Decide>(
                     }
                     if maybe_zero(rr) && maybe_zero(qc) {
                         // Coplanar circles: the two intersection points.
-                        let d = rim.center - ce;
+                        let d = rim.center() - ce;
                         let (ux, dist) = d.direction_and_length();
                         if maybe_nonzero(dist) {
-                            let x = (dist.powi(2) + re.powi(2) - rim.radius.powi(2))
-                                / (dist * T::from_f64(2.0));
-                            let y2 = re.powi(2) - x.powi(2);
+                            let pair = geom_core::Circles::new(dist, re, rim.radius());
+                            let (x, y2) = (pair.radical(), pair.half_chord_squared());
                             if maybe_not_positive(-y2) {
                                 let uy = ae.cross(ux);
                                 let y = y2.max(T::zero()).sqrt();
@@ -1252,22 +1223,15 @@ fn crossings<T: Decide>(
 
 /// Whether a boundary curve rides `locus`: a circle decided the rim's
 /// own, or a line segment whose two ends lie on the locus line.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(crate) fn rides<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     locus: Locus<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
     match (locus, curve.carrier()) {
-        (Locus::Rim(rim), geom::Curve3::Circle(circle)) => same_circle(
-            Rim::on_frame(circle.frame(), circle.radius_size()),
-            rim,
-            band,
-        )
-        .map(|one| one.is_some()),
+        (Locus::Rim(rim), geom::Curve3::Circle(circle)) => {
+            same_circle(Rim::of_circle(circle), rim, band).map(|one| one.is_some())
+        }
         // Both ends on the line, an identity: either end decided off it
         // answers "not riding", whatever the other read
         // ([`read_identity`]).
@@ -1324,22 +1288,10 @@ fn face_boundary_circles<T: geom_core::SpanLocate>(body: &Body<T>, face: FaceKey
         .collect()
 }
 
-/// A circle carrier as a [`Rim`]; none for any other carrier. The
-/// centre is read through the circle's own readings: its point at the
-/// parameter's zero lies `radius` along `u_ref` from it.
-fn rim_of<T: geom_core::SpanLocate>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
-    match *carrier {
-        geom::Curve3::Circle(circle) => {
-            let (radius, u_ref) = (circle.radius_size(), circle.u_ref());
-            Some(Rim::about(
-                carrier.eval(T::zero()) - u_ref * radius.get(),
-                circle.axis_unit(),
-                radius,
-                u_ref,
-            ))
-        }
-        _ => None,
-    }
+/// A circle carrier as a [`Rim`], the circle itself; none for any
+/// other carrier.
+fn rim_of<T: Real>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
+    carrier.as_circle().map(Rim::of_circle)
 }
 
 /// **Whether every edge `face` has on `rim` is a convex crease of
@@ -1356,7 +1308,7 @@ fn rim_of<T: geom_core::SpanLocate>(carrier: &geom::Curve3<T>) -> Option<Rim<T>>
 /// convex crease all along it: a concave or smooth edge, a mixed one, one
 /// in band. It answers only "certified convex"; every other reading is
 /// the door's to read as it would without the junction.
-pub(crate) fn rim_edges_convex<T: Decide>(
+pub(crate) fn rim_edges_convex<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     rim: Rim<T>,
@@ -1459,7 +1411,7 @@ pub(crate) fn classify_shared_rim<T: Decide>(
     s_minus: &geom::Surface<T>,
     sense_minus: bool,
     rim: Rim<T>,
-    reach: geom_core::Lever<T>,
+    reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<RimRouting, Indeterminate> {
     if s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some() {
@@ -1489,12 +1441,12 @@ pub(crate) fn classify_shared_rim<T: Decide>(
 #[cfg(test)]
 fn rim_diameter(rim: Rim<f64>) -> geom_core::Lever<f64> {
     let circle = geom::Curve3::circle(
-        rim.center,
-        rim.axis.get(),
-        geom_core::Size::fixture(rim.radius),
-        rim.u_ref,
+        rim.center(),
+        rim.axis().get(),
+        geom_core::Size::fixture(rim.radius()),
+        rim.u_ref(),
     );
-    geom_brep::ExtentBall::of_covered(circle.cover().as_ref().ok()).twice_lever_from(rim.center)
+    geom_brep::ExtentBall::of_covered(circle.cover().as_ref().ok()).twice_lever_from(rim.center())
 }
 
 #[cfg(test)]
@@ -1506,7 +1458,7 @@ mod cover_rows {
     /// **A rim's circle is on the frame the rim holds**, bit for bit: an
     /// oblique frame, whose re-squaring from its own centre, axis and seam
     /// moves its bits (asserted, so the row keeps its reach), held by a
-    /// rim ([`Rim::on_frame`]), comes back from [`Rim::circle`] unmoved.
+    /// rim ([`Rim::of_circle`]), comes back from [`Rim::circle`] unmoved.
     #[test]
     fn a_rims_circle_keeps_the_frame_the_rim_holds() {
         let held = geom::Frame::of_motion(&geom_core::RigidMotion::squared(
@@ -1532,7 +1484,7 @@ mod cover_rows {
             "the fixture re-squares to its own bits"
         );
         let geom::Curve3::Circle(circle) =
-            Rim::on_frame(held, geom_core::Size::fixture(1.3)).circle()
+            Rim::of_circle(&geom::Circle::new(held, geom_core::Size::fixture(1.3))).circle()
         else {
             panic!("a rim's circle is a circle");
         };
@@ -1616,14 +1568,14 @@ mod redfirst {
     }
 
     fn circle(center: [f64; 3], axis: [f64; 3], radius: f64) -> Rim<f64> {
-        Rim::on_frame(
+        Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::from_array(center),
                 geom_core::UnitVec3::squared(Vec3::from_array(axis)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(radius),
-        )
+        ))
     }
 
     /// The rim-identity comparison ([`same_circle`]), driven directly
@@ -1754,21 +1706,21 @@ mod redfirst {
             ),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let equator = Rim::on_frame(
+        let equator = Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::origin(),
                 geom_core::UnitVec3::exact_z(),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(1.0),
-        );
+        ));
         let same = classify_shared_rim(
             &sphere,
             true,
             &cylinder,
             true,
             equator,
-            rim_diameter(equator),
+            geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
         .expect("the equator tangency routes");
@@ -1778,7 +1730,7 @@ mod redfirst {
             &cylinder,
             false,
             equator,
-            rim_diameter(equator),
+            geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
         .expect("and so does its reversed reading");
@@ -1818,22 +1770,37 @@ mod redfirst {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let rim = Rim::on_frame(
+        let rim = Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::new(0.0, 0.0, 0.6),
                 geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(0.8),
+        ));
+        let got = classify_shared_rim(
+            &sphere,
+            true,
+            &plane,
+            true,
+            rim,
+            geom_brep::ReachBounds::exact(rim_diameter(rim)),
+            band(),
         );
-        let got = classify_shared_rim(&sphere, true, &plane, true, rim, rim_diameter(rim), band());
         println!("transverse rim answers {got:?}");
         assert!(
             !matches!(got, Ok(RimRouting::Seam)),
             "a definite 53-degree crossing is not a smooth seam: {got:?}"
         );
-        let flipped =
-            classify_shared_rim(&sphere, true, &plane, false, rim, rim_diameter(rim), band());
+        let flipped = classify_shared_rim(
+            &sphere,
+            true,
+            &plane,
+            false,
+            rim,
+            geom_brep::ReachBounds::exact(rim_diameter(rim)),
+            band(),
+        );
         println!("transverse rim, reversed sense, answers {flipped:?}");
         assert!(
             !matches!(flipped, Ok(RimRouting::Cusp(_))),
@@ -1877,14 +1844,14 @@ mod r2_probes {
     }
 
     fn cut_rim() -> Rim<f64> {
-        Rim::on_frame(
+        Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::new(0.0, 0.0, 0.6),
                 geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(0.8),
-        )
+        ))
     }
 
     /// **The tangency screen, at R2's own fixture.** `validate`'s
@@ -1911,7 +1878,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         println!("[r2] transverse sphere/plane rim routes to {got:?}");
@@ -1941,7 +1908,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         let down = classify_shared_rim(
@@ -1950,7 +1917,7 @@ mod r2_probes {
             &cut_plane(-1.0),
             true,
             cut_rim(),
-            rim_diameter(cut_rim()),
+            geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
         println!("[r2] normal up routes to {up:?}; normal down routes to {down:?}");
@@ -2051,6 +2018,68 @@ mod arc_end_rows {
             matches!(got, Err(RimUnread::InBand(ref d)) if is_straddle(d)),
             "the touch piece at the arc's end escalates: {got:?}"
         );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod coplanar_circle_rows {
+    use super::*;
+    use geom_core::{Size, Tol, Vec3};
+
+    /// **A short arc of a large circle keeps both crossings with a small
+    /// coplanar rim**: an arc of radius 100 about `z` against a rim of
+    /// radius `1.37e-4` centred on the large circle, both crossings
+    /// strictly inside the arc. The textbook foot and half-chord
+    /// (`x = (d² + R² − r²)/2d`, `y² = R² − x²`) place each candidate off
+    /// the rim by up to about `u·R²/r`: here a few ε, inside the band, so
+    /// `on_locus` escalates where the crossings are clear. On
+    /// `geom_core::Circles` they sit a few ulps of `R` off both circles.
+    #[test]
+    fn a_large_arc_keeps_both_crossings_with_a_small_coplanar_rim() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (big, small) = (100.0_f64, 1.37e-4_f64);
+        let theta = 0.93_f64;
+        let carrier = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            Size::fixture(big),
+            Vec3::unit_x(),
+        );
+        let (t0, t1) = (theta - 0.02, theta + 0.03);
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier.clone(), t0, t1).unwrap();
+        let edge = geom_brep::EdgeCurve::certify(
+            spec,
+            carrier.eval(t0),
+            carrier.eval(t1),
+            |_| Err(crate::SurfaceMiss::Stale),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(big)),
+            band,
+            geom_brep::NurbsLane::certified(),
+        )
+        .unwrap_or_else(|e| panic!("the arc certifies: {e:?}"));
+        let centre = carrier.eval(theta);
+        let rim = Rim::of_circle(&geom::Circle::new(
+            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                centre,
+                UnitVec3::exact_z(),
+                Vec3::unit_x(),
+            )),
+            Size::fixture(small),
+        ));
+        let got = crossings(&edge, Locus::Rim(rim), band)
+            .expect("the crossings decide")
+            .expect("a circle edge's crossings are solved");
+        assert_eq!(got.len(), 2, "both crossings are kept: {got:?}");
+        for q in got {
+            let on_rim = ((q - centre).norm() - small).abs();
+            let on_arc = ((q - Point3::origin()).norm() - big).abs();
+            assert!(
+                on_rim <= band.zero() && on_arc <= band.zero(),
+                "{q:?} lies on both circles: off the rim {on_rim:e}, off the arc {on_arc:e}"
+            );
+        }
     }
 }
 
@@ -2273,14 +2302,14 @@ mod boundary_midpoint_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let zero = band.zero();
-        let rim = Rim::on_frame(
+        let rim = Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::origin(),
                 geom_core::UnitVec3::exact_z(),
                 Vec3::unit_x(),
             )),
             geom_core::Size::fixture(1.0),
-        );
+        ));
         for alpha in [0.3, 2.0, 4.0] {
             let e = Vec3::new(alpha.cos(), alpha.sin(), 0.0);
             let small = geom::Curve3::circle(
@@ -2293,10 +2322,10 @@ mod boundary_midpoint_rows {
             let got = GAPS.map(|gap| {
                 let beta = (2.0 * gap * zero).sqrt();
                 let unit = geom::Curve3::circle(
-                    rim.center,
-                    rim.axis.get(),
-                    geom_core::Size::fixture(rim.radius),
-                    rim.u_ref,
+                    rim.center(),
+                    rim.axis().get(),
+                    geom_core::Size::fixture(rim.radius()),
+                    rim.u_ref(),
                 );
                 let (b, fb) = arc_cap(
                     unit,

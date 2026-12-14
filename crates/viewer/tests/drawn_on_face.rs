@@ -118,6 +118,47 @@ fn a_boss_drawn_extruded_and_combined_writes_no_placement() {
     );
 }
 
+/// **A profile drawn on a face with no loop yet evaluates**, as an empty
+/// profile on its own `xy` does: the chart's turn carries nothing of it,
+/// so there is no extent to refuse a lever over — on the box's top, off
+/// the space's origin, and on its bottom, whose plane runs through the
+/// origin, where the chart's arm is zero and decides nothing
+/// (`work/doctail/an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part.md`).
+/// It is what the form's commit inserts before any loop is added.
+#[test]
+fn an_empty_profile_on_a_face_evaluates() {
+    let tol = Tol::witness();
+    for end in [CapEnd::End, CapEnd::Start] {
+        let (doc, cube) = boxed(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let face = FaceSelection {
+            name: StableName {
+                kind: EntityKind::Face,
+                node: cube,
+                path: vec![RoleSeg::Cap(end)],
+            },
+            node: cube,
+            body: 0,
+        };
+        let outcome = session.perform(SessionOp::DrawOnFace {
+            face,
+            traced: Vec::new(),
+            chains: Vec::new(),
+        });
+        assert!(outcome.refusal.is_none(), "{end:?}: {:?}", outcome.refusal);
+        let profile = outcome.made.expect("the op makes the profile");
+        session.pump();
+        let (_, eval) = session.landed_pair().expect("landed");
+        assert_eq!(
+            eval.built(profile),
+            Ok(()),
+            "the empty profile on the box's {end:?} cap stands, quietly: {:?}",
+            eval.node_error(profile).map(|e| e.kind.to_string())
+        );
+    }
+}
+
 /// **The face is read through the body the ray met, not through the
 /// feature that minted it.** A flat swept by the extrude and shrunk by
 /// the chamfer is picked on the CHAMFER's body; the pick's `feature()`
@@ -208,7 +249,7 @@ fn a_face_on_no_body_is_refused_at_the_door() {
     assert!(
         matches!(
             &out.refusal,
-            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body }) if node.id() == profile
+            Some(Refusal::WrongNodeKind { node, wanted: NodeKindWanted::Body, each: None }) if node.id() == profile
         ),
         "{:?}",
         out.refusal
@@ -391,4 +432,297 @@ fn a_boss_drawn_on_each_of_the_six_faces_lands() {
 fn a_boss_drawn_on_a_side_lands() {
     let bad = bosses_land(&[("+x side", [1.0, 0.005, 0.005], [-1.0, 0.0, 0.0])]);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **A drawn profile's face re-picks, and what is built on it moves**:
+/// the boss drawn on the box's top, its profile's frame then re-picked
+/// onto the box's bottom through the re-pick tool. The commit is one
+/// `SetParam` writing the chart the profile form lays on a face, at its
+/// nearest orientation, so the boss stands off the bottom from then on,
+/// wholly below it; and the document saves and reloads bit for bit.
+///
+/// *Breaks if* the frame is written as anything but the picked face's
+/// chart: the face's plane alone, another face's, or the old one kept.
+#[test]
+fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
+    let tol = Tol::witness();
+    let (doc, cube) = boxed(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let (profile, boss) = boss_on(&mut session, top_of(cube));
+    let z = |points: &[[f64; 3]]| {
+        points
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p[2]), hi.max(p[2]))
+            })
+    };
+    let (low, _) = z(&common::drawn::corners(&mut session, boss));
+    assert!(low >= HEIGHT - 1e-12, "on the top: {low}");
+
+    let mut tools = viewer::tools::Tools::new();
+    tools.open_repick(
+        viewer::combine::RepickTool::aimed(
+            session.committed_doc(),
+            profile,
+            pncad::document::OperandSlot::Frame,
+            session.tol(),
+        )
+        .expect("a drawn profile's face re-picks"),
+    );
+    common::stand_as_the_tool_does(&mut session, &tools);
+    let bottom = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: cube,
+            path: vec![RoleSeg::Cap(CapEnd::Start)],
+        },
+        node: cube,
+        body: 0,
+    };
+    let declined = tools.feed(
+        session.committed_doc(),
+        Err(viewer::pickcache::NotIndexed::Absent),
+        &[SessionOp::Select(viewer::session::Selection::Face(bottom))],
+    );
+    assert!(declined.is_empty(), "{declined:?}");
+    let op = tools
+        .repick()
+        .expect("the re-pick tool is open")
+        .op()
+        .expect("a face is held");
+    let outcome = session.perform(op);
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    assert!(
+        matches!(
+            &outcome.committed[..],
+            [pncad::document::DocEdit::SetParam {
+                node,
+                slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Frame),
+                ..
+            }] if *node == profile
+        ),
+        "one write of the profile's frame: {:?}",
+        outcome.committed
+    );
+    let (low, high) = z(&common::drawn::corners(&mut session, boss));
+    assert!(
+        high <= 1e-12 && (low + BOSS[2]).abs() < 1e-12,
+        "off the bottom, wholly below it: {low}..{high}"
+    );
+    tools.close();
+    common::stand_as_the_tool_does(&mut session, &tools);
+    common::saves_and_reloads_bit_for_bit(&mut session, "repick-frame");
+}
+
+/// **A profile drawn on a side face is drawn on that face, and a
+/// revolve of it draws its axis there**: the loops stand on the frame
+/// the profile is drawn on, not on its space's `xy`, and the revolve's
+/// axis — answered in the space, through that frame — lies in the same
+/// plane, across the drawn loop.
+#[test]
+fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
+    let tol = Tol::witness();
+    let (doc, cube) = boxed(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let side = {
+        let ev = session.evaluation().expect("the box evaluated");
+        all_faces(ev, cube)
+            .into_iter()
+            .find(|name| matches!(name.path.as_slice(), [RoleSeg::Lateral(_)]))
+            .expect("a side of the box")
+    };
+    let profile = common::session_insert(
+        &mut session,
+        footprint_on(FaceSelection {
+            name: side,
+            node: cube,
+            body: 0,
+        }),
+    );
+    let revolve = common::session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            angle: common::ang(-std::f64::consts::FRAC_PI_2),
+        },
+    );
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let drawn = viewer::sketch::committed(doc, ev, 1e-4, None)
+        .drawn
+        .into_iter()
+        .find(|drawing| drawing.node == profile)
+        .expect("the profile is drawn");
+    let normal = drawn.plane.normal().get();
+    assert!(
+        normal.z.abs() < 1e-9,
+        "a side face's plane is upright, not the space's xy: {normal:?}"
+    );
+    let points: Vec<_> = drawn.loops[0].drawn_on(&drawn.plane);
+    for p in &points {
+        assert!(
+            (-1e-9..=HEIGHT + 1e-9).contains(&p.z),
+            "the loop stands on the box's side, within its height: {p:?}"
+        );
+    }
+    let display = session.display_view();
+    let [axis] = &viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol)[..] else {
+        panic!("one axis while the revolve is selected");
+    };
+    assert!(!axis.right_handed, "a negative angle turns left-handed");
+    for end in axis.ends {
+        assert!(
+            (end - drawn.plane.origin()).dot(normal).abs() < 1e-9,
+            "the axis lies in the drawn plane: {end:?}"
+        );
+    }
+    assert!(
+        axis.normal.cross(normal).norm() < 1e-9,
+        "the axis is drawn square to the drawn plane: {:?}",
+        axis.normal
+    );
+}
+
+/// A 20 mm box on its own `xy`, unplaced: its bottom cap's plane runs
+/// through its space's origin.
+fn unplaced_box(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    let doc = Doc::empty_derived("drawn-on-an-unplaced-box", tol);
+    let (doc, profile) = inserted(&doc, common::square(SIDE), tol);
+    inserted(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(HEIGHT),
+        },
+        tol,
+    )
+}
+
+/// The cap at `end` of the extrude `node`, by its role.
+fn cap_of(node: RecipeNodeId, end: CapEnd) -> StableName {
+    StableName {
+        kind: EntityKind::Face,
+        node,
+        path: vec![RoleSeg::Cap(end)],
+    }
+}
+
+/// A profile of `loops` drawn by the library's door on `body`'s `end`
+/// cap under `on`: the document and the profile.
+fn drawn_on_cap(
+    doc: &Doc<ProfileProgram>,
+    body: RecipeNodeId,
+    end: CapEnd,
+    loops: Vec<pncad::document::LoopProgram<pncad::document::Formula>>,
+    on: editor_core::OnFace,
+    tol: Tol,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    let out = editor_core::draw_on_face(
+        doc,
+        editor_core::BodyRead::plain(editor_core::Operand::from(body)),
+        cap_of(body, end),
+        loops,
+        on,
+        &editor_core::EvalOptions::default(),
+        &editor_core::CancelToken::new(),
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("the door draws: {e}"));
+    (out.doc, out.profile)
+}
+
+/// The frame `profile` stands on, or the refusal it carries.
+fn chart_of(
+    doc: &Doc<ProfileProgram>,
+    profile: RecipeNodeId,
+    tol: Tol,
+) -> Result<pncad::geom_core::RigidMotion<f64>, Box<editor_core::NodeErrorKind>> {
+    let ev = editor_core::evaluate::<f64>(
+        doc,
+        None,
+        &editor_core::CancelToken::new(),
+        &editor_core::EvalOptions::default(),
+        tol,
+    );
+    if let Some(value) = ev.value(profile) {
+        let pncad::document::ValuePayload::Profile(drawn) = &value.payload else {
+            panic!("a profile");
+        };
+        return Ok(*drawn.drawn_frame().expect("drawn on a frame"));
+    }
+    Err(ev
+        .node_error(profile)
+        .map(|e| Box::new(e.kind.clone()))
+        .expect("a value or an error"))
+}
+
+/// Every bit of a frame: its axes, then its origin.
+fn bits(f: &pncad::geom_core::RigidMotion<f64>) -> Vec<u64> {
+    let o = f.origin();
+    let xyz = |v: pncad::geom_core::Vec3<f64>| [v.x, v.y, v.z];
+    [
+        xyz(f.u().get()),
+        xyz(f.v().get()),
+        xyz(f.w().get()),
+        [o.x, o.y, o.z],
+    ]
+    .concat()
+    .into_iter()
+    .map(f64::to_bits)
+    .collect()
+}
+
+/// **An empty profile on a face stands bit for bit where one with a
+/// loop does**, on the bottom cap through the origin and on the top cap:
+/// the chart with no loop to decide it is selected as the one with a
+/// loop is decided.
+#[test]
+fn an_empty_profile_stands_where_a_drawn_one_does() {
+    let tol = Tol::witness();
+    let (doc, body) = unplaced_box(tol);
+    let nearest = editor_core::OnFace::nearest;
+    for end in [CapEnd::Start, CapEnd::End] {
+        let (d0, empty) = drawn_on_cap(&doc, body, end, Vec::new(), nearest(), tol);
+        let disc = vec![common::circle_at([0.0, 0.0], 0.003)];
+        let (d1, full) = drawn_on_cap(&doc, body, end, disc, nearest(), tol);
+        let e = chart_of(&d0, empty, tol).unwrap_or_else(|e| panic!("{end:?}: empty charts: {e}"));
+        let f = chart_of(&d1, full, tol).unwrap_or_else(|e| panic!("{end:?}: disc charts: {e}"));
+        assert_eq!(bits(&e), bits(&f), "{end:?}: one frame, every bit");
+    }
+}
+
+/// **An empty profile written backwards on a face still refuses**: on
+/// the bottom cap through the origin under the identity (the frame's `z`
+/// on `+z`, opposite the cap's outward normal), and on the top cap under
+/// `z: -z`.
+#[test]
+fn an_empty_profile_written_backwards_still_refuses() {
+    use editor_core::{Orientation, SignedAxis};
+    let tol = Tol::witness();
+    let (doc, body) = unplaced_box(tol);
+    let down = Orientation::new(SignedAxis::PlusX, SignedAxis::MinusZ).expect("two axes");
+    for (end, orient) in [(CapEnd::Start, Orientation::IDENTITY), (CapEnd::End, down)] {
+        let on = editor_core::OnFace {
+            orient: Some(orient),
+            ..editor_core::OnFace::nearest()
+        };
+        let (d, empty) = drawn_on_cap(&doc, body, end, Vec::new(), on, tol);
+        let refused = chart_of(&d, empty, tol);
+        assert!(
+            matches!(
+                refused.as_ref().map_err(|e| &**e),
+                Err(editor_core::NodeErrorKind::PoseDegenerate {
+                    construction: editor_core::pose::PoseConstruction::FaceChartBackwards {
+                        orient: o,
+                        ..
+                    }
+                }) if *o == orient
+            ),
+            "{end:?}: {refused:?}"
+        );
+    }
 }

@@ -114,6 +114,48 @@ fn a_mirror_is_its_sources_reflection_under_its_sources_names() {
     );
 }
 
+/// **A mirror whose reflection stands its image past the session box
+/// refuses at the mirror, naming the reflection** (D4 ¶4): the source
+/// stands inside the box, and the plane `x = 600` carries the plate's
+/// `x ∈ [0, 2]` to `[1198, 1200]`, past the box's `+x` face by `200`.
+/// *Breaks if* the mirror's refusal names no reflection (then the viewer
+/// has no value to say), or the image builds past the box.
+#[test]
+fn a_mirror_standing_its_image_past_the_box_refuses_naming_the_reflection() {
+    let (doc, plate) = plate();
+    let plane = fixture::plane_on(&doc, plate, [600.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+    let (doc, mirror) = fixture::insert(
+        doc,
+        Node::Mirror {
+            body: Operand::output(plate, 0).into(),
+            plane,
+        },
+    );
+    let ev = eval(&doc);
+    assert!(
+        ev.value(plate).is_some(),
+        "the source stands inside the box"
+    );
+    let refused = ev.node_error(mirror).expect("the mirror refuses");
+    let NodeErrorKind::PastSessionBox {
+        stood: editor_core::StoodBy::Reflection,
+        found: topo::BoxFinding::Outside(walls),
+    } = &refused.kind
+    else {
+        panic!("the mirror refuses at its reflection: {refused:?}")
+    };
+    let read: Vec<_> = walls
+        .iter()
+        .map(|p| (p.wall, p.margin.readable_below_zero().to_string()))
+        .collect();
+    assert!(
+        refused.node == mirror
+            && matches!(&read[..], [(wall, by)] if *wall == topo::BoxWall::ALL[0]
+                && by.parse::<f64>().is_ok_and(|m| (m - 200.0).abs() < 1e-6)),
+        "at the mirror, past the +x face by 200 m: {read:?}"
+    );
+}
+
 /// **A symmetric part** is the union of a body and its mirror across
 /// one of its own faces: one solid of twice the volume, the face read
 /// twice gone into the interior.

@@ -8,8 +8,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 
-/// The Euler-door witnesses the iso-rectangle shape door is measured
-/// on, shared with `curved`'s in-crate rows (its own header says how).
+/// The Euler-door witnesses: iso-bounded bodies no public construction
+/// mints (its own header says what each is).
 pub mod witness_bodies;
 
 /// Pipe walls the chart lane meshes with no lattice node, and the count
@@ -24,7 +24,7 @@ use mesh::{Mesh, tessellate};
 use profile::RawLoop;
 use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile, test_support::bulge_loop};
 use sweep::{Revolution, RevolveAxis, revolve};
-use topo::Body;
+use topo::{AtRestBody, Body};
 
 /// The run's ε as a bare `f64` — **the suites' door, and the reason
 /// `crates/mesh`'s test half still spells ε that way at all.**
@@ -79,8 +79,8 @@ pub fn axis_y() -> RevolveAxis<f64> {
 // ---- bodies -----------------------------------------------------------
 
 /// L-prism: L-shaped hexagon (area 3) extruded to height 1.
-pub fn l_prism() -> Body<f64> {
-    sweep::test_support::prism(
+pub fn l_prism() -> AtRestBody<f64> {
+    let prism = sweep::test_support::prism(
         sweep::test_support::corners(&[
             (0.0, 0.0),
             (2.0, 0.0),
@@ -91,11 +91,12 @@ pub fn l_prism() -> Body<f64> {
         ]),
         1.0,
         Tol::witness(),
-    )
+    );
+    topo::test_support::finished("the L prism", prism, Tol::witness())
 }
 
 /// Holed prism: 3×3 square with a centered 1×1 square hole, height 1.
-pub fn holed_prism() -> Body<f64> {
+pub fn holed_prism() -> AtRestBody<f64> {
     let outer = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(3.0, 0.0),
@@ -108,12 +109,14 @@ pub fn holed_prism() -> Body<f64> {
         Point2::new(2.0, 2.0),
         Point2::new(1.0, 2.0),
     ]);
-    sweep::test_support::extruded(SketchPlane::xy(), vec![outer, hole], 1.0, Tol::witness())
+    let prism =
+        sweep::test_support::extruded(SketchPlane::xy(), vec![outer, hole], 1.0, Tol::witness());
+    topo::test_support::finished("the holed prism", prism, Tol::witness())
 }
 
 /// Rounded-square prism: 2×2 square, corners rounded at radius
 /// 0.5 (quarter-circle bulges tan(π/8)), height 1.
-pub fn rounded_prism() -> Body<f64> {
+pub fn rounded_prism() -> AtRestBody<f64> {
     let b = (core::f64::consts::FRAC_PI_8).tan();
     let r = 0.5;
     let v = |pos: Point2<f64>, bulge: f64| (pos, bulge);
@@ -127,11 +130,12 @@ pub fn rounded_prism() -> Body<f64> {
         v(Point2::new(0.0, 2.0 - r), 0.0),
         v(Point2::new(0.0, r), b),
     ]);
-    sweep::test_support::extruded(SketchPlane::xy(), vec![lp], 1.0, Tol::witness())
+    let prism = sweep::test_support::extruded(SketchPlane::xy(), vec![lp], 1.0, Tol::witness());
+    topo::test_support::finished("the rounded prism", prism, Tol::witness())
 }
 
 /// The ball: unit half-disc revolved fully (one-face sphere, poles).
-pub fn ball() -> Body<f64> {
+pub fn ball() -> AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),
         (Point2::new(0.0, 1.0), 0.0),
@@ -144,12 +148,11 @@ pub fn ball() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The cone: right triangle (base radius 1, height 1) revolved fully
 /// (apex fan + base disc).
-pub fn cone() -> Body<f64> {
+pub fn cone() -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(1.0, 0.0),
@@ -163,7 +166,6 @@ pub fn cone() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// A PARTIAL revolve of the cone profile — base radius `s`, height 1,
@@ -171,7 +173,7 @@ pub fn cone() -> Body<f64> {
 /// singularity AND has a bounded azimuth span. Issue #678's shape:
 /// both variables that reach `nu == 2` (a tiny `s`, which saturates
 /// the sagitta cap at every δ, and a narrow `theta`) live here.
-pub fn cone_wedge(s: f64, theta: f64) -> Body<f64> {
+pub fn cone_wedge(s: f64, theta: f64) -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(s, 0.0),
@@ -185,15 +187,14 @@ pub fn cone_wedge(s: f64, theta: f64) -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// A PARTIAL revolve of the unit half-disc — the ball's profile swept
 /// `theta` — so the sphere face carries BOTH poles as chart
 /// singularities and has a bounded azimuth span. The sphere twin of
-/// [`cone_wedge`], and the shape that reaches `curved::pole_columns`'s
-/// sphere arm.
-pub fn sphere_wedge(theta: f64) -> Body<f64> {
+/// [`cone_wedge`], and the shape that reaches the chart lane's pole guard
+/// (`trimmed::repeat_columns`) on a sphere.
+pub fn sphere_wedge(theta: f64) -> AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),
         (Point2::new(0.0, 1.0), 0.0),
@@ -206,12 +207,11 @@ pub fn sphere_wedge(theta: f64) -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The washer: rectangle [1,2]×[0,1] revolved fully (genus 1, slit
 /// annuli + full-2π cylinder walls).
-pub fn washer() -> Body<f64> {
+pub fn washer() -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
         Point2::new(2.0, 0.0),
@@ -226,13 +226,12 @@ pub fn washer() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The donut: circle of radius 0.5 centered at (2, 0) (two arc
 /// segments) revolved fully — a single torus surface, both meridians
 /// `Seam`.
-pub fn donut() -> Body<f64> {
+pub fn donut() -> AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(2.0, -0.5), 1.0),
         (Point2::new(2.0, 0.5), 1.0),
@@ -245,11 +244,10 @@ pub fn donut() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// Partial wedge: rectangle [1,2]×[0,1] revolved by +π/2.
-pub fn wedge() -> Body<f64> {
+pub fn wedge() -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(1.0, 0.0),
         Point2::new(2.0, 0.0),
@@ -264,13 +262,12 @@ pub fn wedge() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// Axis-touching partial wedge: unit square [0,1]×[0,1] revolved by
 /// +π/2 (the axis edge is an ordinary boundary edge shared by the two
 /// wedge caps).
-pub fn axis_wedge() -> Body<f64> {
+pub fn axis_wedge() -> AtRestBody<f64> {
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(1.0, 0.0),
@@ -285,7 +282,6 @@ pub fn axis_wedge() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 // ---- oracles ----------------------------------------------------------
@@ -388,7 +384,11 @@ pub fn dump(mesh: &Mesh) -> String {
 /// the certified band of `exact` = (volume, area) when given), the
 /// chordal bound by dense sampling, back-reference integrity, boundary
 /// conformity, and D9 byte-identical rebuild.
-pub fn check_mesh_acceptance(body: &Body<f64>, delta: f64, exact: Option<(f64, f64)>) -> Mesh {
+pub fn check_mesh_acceptance(
+    body: &AtRestBody<f64>,
+    delta: f64,
+    exact: Option<(f64, f64)>,
+) -> Mesh {
     let mesh = tessellate(body, delta, Tol::witness()).unwrap();
 
     // (i) watertight, manifold, consistently wound, and every winding
@@ -545,7 +545,7 @@ pub fn construction_state(body: &Body<f64>, stations: &[Point3<f64>]) {
 /// The plate `[−1, 1]² × [0, 1]` with a hole of radius `hole` drawn as
 /// `arcs` equal arcs, its bottom rim filleted at `r` through
 /// `sweep::blend::fillet_edges`: the band is one face with one slit.
-pub fn filleted_plate(hole: f64, r: f64, arcs: usize) -> Body<f64> {
+pub fn filleted_plate(hole: f64, r: f64, arcs: usize) -> AtRestBody<f64> {
     let square = bulge_loop(vec![
         (Point2::new(-1.0, -1.0), 0.0),
         (Point2::new(1.0, -1.0), 0.0),
@@ -594,5 +594,4 @@ pub fn filleted_plate(hole: f64, r: f64, arcs: usize) -> Body<f64> {
     sweep::blend::fillet_edges(&at_rest, &bottom_rim, r, Tol::witness())
         .expect("the rim fillets")
         .body
-        .into_body()
 }

@@ -44,6 +44,50 @@ row.
 
 Signed: (BOXFINISH one-plane lane)
 
+## On main `82e3e4aff6`, and what PR 7262 moves
+
+**Main.** Measured on main `82e3e4aff6` at the default ε by the
+turn-lever lane (`oneround/turn-lever`, PR 7262). The link now reads its
+pin. The red is the bracket:
+
+> r2_filleted_bracket: the door discharges Some(49) decisions, measured
+> 50: SymCounts { symbolic: 1304, numeric: 1565, frozen: 373 } vs
+> SymCounts { symbolic: 1255, numeric: 1614, frozen: 373 }
+
+Main `f8553c3ebf` reads the same: 49 against 50, the replays' counts as
+quoted.
+
+**PR 7262.** With the PR applied (its fix head, 2026-12-01) the bracket reads
+**56**, the same at ε 1e-6, 1e-9 and 1e-12, and 56 again at the default ε
+with main `f8553c3ebf` merged in:
+
+> SymCounts { symbolic: 1318, numeric: 1579, frozen: 373 } vs
+> SymCounts { symbolic: 1262, numeric: 1635, frozen: 373 }
+
+A reading levered at a wedge's reach is decided at both bounds of the reach
+(`geom_brep::decide_at_reach`). A Zero at the bound from below is asked again
+at the bound from above. On the bracket that bound is the fold's curvature
+arm, which sets the reach (`geom_brep::REACH_FOLD_BINDS`, one numeric reading
+each), so no cover is read and no form newly freezes.
+
+The PR adds 28 decisions to each replay: the bracket's 14 `dihedral_wedge`
+Zeros, each asked again, and their 14 `reach_fold_binds` readings. Both
+replays still certify, and decide the same number of decisions as each other.
+
+| replay | symbolic | numeric |
+|---|---|---|
+| shipped, door open | 14 | 14 |
+| door shut | 7 | 21 |
+
+So the door discharges 7 of the 14 Zeros asked again, as it discharged 7 of
+the same 14 once before. Its count of the bracket's other decisions is the 49
+it was. Reviewer r1 traced the earlier head's 14 Zeros decision by decision
+(`oneround/turn-lever-review-r1`, C12). On this head the split is read from
+the columns.
+
+**When the PR lands, 49 becomes 56.** Re-cut the pin at 56, with the
+1-decision fall from 50 to 49 that main carries before it still owed here.
+
 ## Closed (GREEN, lane `green-p1-batch-a`, PR 8086)
 
 Held. The link's 68 against 60 is gone at the default ε. What the row
@@ -56,3 +100,11 @@ every ε row to that text: 1e-12 reads the same 51 (probe run 47094980035).
 
 Filed on SYM, P1:
 `work/sym/the-filleted-brackets-registry-count-drifts-one-decision-either-side-of-its-pin`.
+
+## 2026-12-04: PR 7262 with main `24b343e9ce` merged in
+
+Main pins this row red at 51 against 50 at every ε row. With PR 7262
+merged in, the bracket's door discharges **58** at ε 1e-6, 1e-9 and
+1e-12: main's 51 and the 7 of the bracket's 14 `dihedral_wedge` Zeros,
+asked again at the bound from above, that the door discharges (as traced
+above). The PR re-pins the stop text at 58 and moves nothing else.

@@ -164,6 +164,7 @@ version = "0.0.0"
 dependencies = [
  "geom",
  "geom-core",
+ "libm",
  "slotmap",
  "strum",
 ]
@@ -179,6 +180,7 @@ dependencies = [
  "num-traits",
  "quantity",
  "rayon",
+ "scalar-map-derive",
  "strum",
 ]
 
@@ -249,6 +251,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "rayon",
  "spade",
  "topo",
@@ -320,6 +323,9 @@ dependencies = [
 [[package]]
 name = "quantity"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "quote"
@@ -361,6 +367,15 @@ name = "robust"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
+
+[[package]]
+name = "scalar-map-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "serde"
@@ -460,6 +475,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "quantity",
  "topo",
 ]
@@ -537,6 +553,9 @@ dependencies = [
 [[package]]
 name = "test-utils"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "topo"
@@ -546,6 +565,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "quantity",
  "slotmap",
  "strum",

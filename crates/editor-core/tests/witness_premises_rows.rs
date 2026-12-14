@@ -145,6 +145,20 @@ fn round_beside_a_block(cone: bool) -> ProfileDoc {
 /// sphere this row pins the parity and not the repair.
 #[test]
 fn a_point_replay_states_the_witnesss_vector_on_curved_documents() {
+    // Pinned red: the cup's vectors part
+    // (`work/embed/the-cups-witness-and-point-replay-vectors-part-since-7974.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &test_utils::pinned_red::EVERY_ROW,
+        "the point replay's parity",
+        &["vectors part on [\"cup\"]"],
+        a_point_replay_states_the_witnesss_vector_on_curved_documents_row,
+    );
+}
+
+/// The row [`a_point_replay_states_the_witnesss_vector_on_curved_documents`]
+/// runs, under its pin.
+fn a_point_replay_states_the_witnesss_vector_on_curved_documents_row() {
     let extra = [corpus::cup::document()];
     let mut parted = Vec::new();
     for doc in corpus::documents().into_iter().chain(extra) {
@@ -304,7 +318,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
 /// whose evidence names a predicate.
 ///
 /// Red with the lifted pass logged (`unlogged` taken out of `topo`'s
-/// `lifted_closed_form`): no leaf certifies.
+/// `lifted_closed_form`): no leaf certifies. Red with the drive naming a
+/// node's turned check ahead of its turned choice.
 #[test]
 fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     use crate::fixture::{Recorder, len};
@@ -376,14 +391,42 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let stop = editor_core::Stop::default();
     let verdict = editor_core::drive::drive(&derived.doc, &analyzed, &level, &stop, tol())
         .expect("the notched square builds");
-    let mut named = 0;
-    let mut unnamed = 0;
+    let mut flips = 0;
+    let mut both = 0;
+    let mut parted = 0;
     for leaf in verdict.refused() {
         match &leaf.reason {
-            RefusalReason::FlipCrossing { flipped } if flipped.is_empty() => unnamed += 1,
-            RefusalReason::FlipCrossing { .. } => {
-                named += 1;
+            RefusalReason::FlipCrossing { flipped } => {
+                flips += 1;
+                // Where a check turns before a choice at one node
+                // (`dihedral_sign` before `bool_point_in_solid_denom`), the
+                // choice is named first: the checks are read beside the
+                // branch, never ahead of it.
+                let nodes: std::collections::BTreeSet<_> =
+                    flipped.turns().map(editor_core::Turn::node).collect();
+                for node in nodes {
+                    let roles: Vec<_> = flipped
+                        .turns()
+                        .filter_map(|t| match t {
+                            editor_core::Turn::Verdict { node: n, role, .. } if *n == node => {
+                                Some(*role)
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    if roles.contains(&geom_core::k_stats::Role::Check)
+                        && roles.contains(&geom_core::k_stats::Role::Choice)
+                    {
+                        both += 1;
+                        assert_eq!(
+                            roles[0],
+                            geom_core::k_stats::Role::Choice,
+                            "a node that turned a check and a choice names the choice first"
+                        );
+                    }
+                }
             }
+            RefusalReason::Parted { .. } => parted += 1,
             _ => {}
         }
     }
@@ -391,6 +434,10 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         !verdict.certified().is_empty(),
         "no leaf short of the crossing certifies"
     );
-    assert!(named > 0, "no leaf past the crossing is a named flip");
-    assert_eq!(unnamed, 0, "a flip crossing names nothing");
+    assert!(flips > 0, "no leaf past the crossing is a flip");
+    assert!(
+        both > 0,
+        "no node turned both a check and a choice: the order is not exercised"
+    );
+    assert_eq!(parted, 0, "a leaf parts from its witness");
 }

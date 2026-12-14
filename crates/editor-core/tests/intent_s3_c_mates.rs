@@ -301,11 +301,11 @@ fn floor_facing_down(doc: ProfileDoc) -> (ProfileDoc, Operand) {
     (doc, top)
 }
 
-/// The world's `xy`, facing down: a floor's top, flipped, which a box's
-/// bottom face rests on.
-fn floor_flipped(doc: ProfileDoc) -> (ProfileDoc, Operand) {
+/// The world's `xy`, facing up: a floor's top, which a box's bottom
+/// face rests on, opposed.
+fn floor_top(doc: ProfileDoc) -> (ProfileDoc, Operand) {
     let (doc, top, _) = fixture::floor(doc, Vec::new());
-    (doc, fixture::flip(top))
+    (doc, top)
 }
 
 /// **`mate` written onto `placement` whole, its `values` in the order
@@ -370,7 +370,7 @@ fn box_on_the_floor(values: [f64; 3], order: [usize; 3]) -> (ProfileDoc, RecipeN
 
 /// A box resting by its bottom face on the top of a floor placed by
 /// `moves` (the world's `xy` moved by them, [`fixture::floor`]),
-/// flipped, with values `(slide x, slide y, spin)` written in `order`.
+/// opposed, with values `(slide x, slide y, spin)` written in `order`.
 fn box_resting_on(
     moves: Vec<(Coord<editor_core::Operand>, Formula)>,
     values: [f64; 3],
@@ -382,8 +382,8 @@ fn box_resting_on(
     let (doc, top, _) = fixture::floor(doc, moves);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
-        to: fixture::flip(top).into(),
-        orient: editor_core::Orientation::IDENTITY,
+        to: top.into(),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let coords = [
         Coord::slide(TargetAxis::X),
@@ -400,13 +400,13 @@ fn box_resting_on(
 }
 
 /// **Row 9 — a plane mate leaves two slides and a spin.** A box rests
-/// on the world floor by its bottom face (a rest carries a flip on the
-/// target, so the mated direction is the floor's flipped normal `−z`,
+/// on the world floor by its bottom face (a rest is an opposed plane
+/// mate, so the mated direction is the floor's normal reversed, `−z`,
 /// where the identity orientation puts the box's bottom: the least turn
 /// is the identity). At zero values the box's own coordinates agree with
 /// the world's; at `(3, 4, 30°)` its origin stands at `(3, 4, 0)` turned
-/// 30° about `z`, the floor's own normal, whichever side the flip is
-/// on. Every order of the three values places it alike.
+/// 30° about `z`, the floor's own normal. Every order of the three
+/// values places it alike.
 ///
 /// *Breaks if* a slide is charted along the other slide's moved axis
 /// (order-dependent), the spin is measured about another axis than the
@@ -457,7 +457,7 @@ fn a_plane_mate_leaves_two_slides_and_a_spin_in_any_order() {
 
 /// **Every listing order places the copy to the bit, on a tilted
 /// target too.** A floor spun 0.3 about `x` and 0.7 about `z`, its
-/// top flipped: values `(3.3, 4.7, 0.9)` in all six orders give one
+/// top rested on: values `(3.3, 4.7, 0.9)` in all six orders give one
 /// map, bit for bit — the values are taken in one order whatever order
 /// they are listed in.
 ///
@@ -503,11 +503,11 @@ fn a_slide_set_twice_refuses_though_a_turn_is_free() {
     let (doc, body) = a_box("s3c_twice", 1.0);
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
     let (doc, placement) = placed(doc, body);
-    let (doc, floor) = floor_flipped(doc);
+    let (doc, floor) = floor_top(doc);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let twice = editor_core::Placed {
         mates: vec![written],
@@ -564,7 +564,7 @@ fn box_on_the_wall(draft: f64, roll: f64) -> Affine3<f64> {
     let written = Mate {
         on: face.into(),
         to: wall.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = doc;
     let doc = seat(
@@ -678,7 +678,7 @@ fn a_cap_at_the_antipode_places_without_a_turn() {
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: down.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = seat(
         doc,
@@ -715,7 +715,7 @@ fn a_cap_at_the_antipode_places_without_a_turn() {
     let written = Mate {
         on: tilted.into(),
         to: down.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Same)),
     };
     let doc = seat(
         doc,
@@ -1005,11 +1005,11 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
     );
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
     let (doc, placement) = placed(doc, body);
-    let (doc, floor) = floor_flipped(doc);
+    let (doc, floor) = floor_top(doc);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let slide = Formula::named(
         editor_core::VarName::new("s").expect("a name"),
@@ -1029,7 +1029,9 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
         ],
     );
     let seeded = EvalOptions {
-        seed: doc.var_named("s"),
+        seeding: doc
+            .var_named("s")
+            .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
         ..EvalOptions::default()
     };
     (doc, placement, seeded)
@@ -1050,7 +1052,9 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
 fn only_the_identity_bundle_is_placed_by_no_map_in_every_lane() {
     let lanes = |doc: &ProfileDoc, placement| {
         let seeded = EvalOptions {
-            seed: doc.var_named("unread"),
+            seeding: doc
+                .var_named("unread")
+                .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
             ..EvalOptions::default()
         };
         let plain = EvalOptions::default();
@@ -1177,11 +1181,11 @@ fn a_seeded_copy_at_rest_has_the_value_lanes_bits_and_its_tangent() {
     );
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
     let (doc, placement) = placed(doc, body);
-    let (doc, floor) = floor_flipped(doc);
+    let (doc, floor) = floor_top(doc);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let turn = Formula::named(
         editor_core::VarName::new("t").expect("a name"),
@@ -1207,7 +1211,9 @@ fn a_seeded_copy_at_rest_has_the_value_lanes_bits_and_its_tangent() {
         .expect("a bundle reading a variable runs its map at the nominal")
         .to_affine();
     let seeded = EvalOptions {
-        seed: doc.var_named("t"),
+        seeding: doc
+            .var_named("t")
+            .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
         ..EvalOptions::default()
     };
     let map = motion_of(&evaluated::<geom_core::Dual64>(&doc, &seeded), placement)
@@ -1263,11 +1269,11 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
     );
     let bottom = face_toward(&doc, body, [0.0, 0.0, -1.0]);
     let (doc, placement) = placed(doc, body);
-    let (doc, floor) = floor_flipped(doc);
+    let (doc, floor) = floor_top(doc);
     let written = Mate {
         on: plane_of(on_body(body, bottom)).into(),
         to: floor.into(),
-        orient: editor_core::Orientation::IDENTITY,
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let turn = Formula::named(
         editor_core::VarName::new("t").expect("a name"),
@@ -1323,7 +1329,8 @@ fn a_box_spanning_the_band_encloses_the_value_lane_at_its_corners() {
         )),
         ..EvalOptions::default()
     };
-    let run = evaluated::<geom_core::Interval>(&doc, &boxed);
+    let run =
+        fixture::in_session(|| evaluated::<geom_core::Sym<geom_core::Interval>>(&doc, &boxed));
     let map = match run.result(placement) {
         Some(NodeResult::Ok(value)) => value.motion.expect("the box keeps a map").to_affine(),
         Some(NodeResult::Failed(error)) => {
@@ -1393,7 +1400,7 @@ fn a_box_of_height_standing(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
 /// **A copy stands where its body stands, at every value.** A box whose
 /// height is a variable, its copy standing by the identity bundle, which
 /// reads nothing of the copy: the copy is in the world and placed by no
-/// map at the nominal, at another value, and under an interval box over
+/// map at the nominal, at another value, and under a box over
 /// the height (a tenth of ε wide, so the body itself certifies), where a
 /// pin read off a face the height reaches would carry the height's width
 /// into the copy.
@@ -1427,7 +1434,7 @@ fn a_copy_stands_where_its_body_stands_at_every_value() {
         )),
         ..EvalOptions::default()
     };
-    let ev = evaluated::<geom_core::Interval>(&doc, &boxed);
+    let ev = fixture::in_session(|| evaluated::<geom_core::Sym<geom_core::Interval>>(&doc, &boxed));
     assert!(
         motion_of(&ev, placement).is_none(),
         "no width under the box"
@@ -1818,8 +1825,8 @@ fn a_round_pins_spin_is_named(cx: f64, tilt: f64) -> bool {
     });
     let written = Mate {
         on: on.into(),
-        to: fixture::flip(top).into(),
-        orient: editor_core::Orientation::IDENTITY,
+        to: top.into(),
+        sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
     };
     let coords = [
         Coord::slide(TargetAxis::X),

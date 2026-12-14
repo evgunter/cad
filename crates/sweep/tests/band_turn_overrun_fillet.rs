@@ -492,7 +492,7 @@ fn overrun_arc(source: &Body<f64>, edges: [EdgeKey; 2], out: &Blended<f64>, what
     overrun_cells(out, p_k, q, what);
     let body = &out.body;
     let vertex = turn_vertex(source, edges);
-    let rec = out.naming.as_ref().expect("births");
+    let rec = &out.naming;
     let at = |x: V| {
         body.vertices()
             .map(|(v, _)| v)
@@ -1174,7 +1174,7 @@ fn a_later_fillet_of_l_refuses_where_it_runs_on_into_the_overrun_arc() {
         let what = format!("lean {s}");
         let (body, edges) = leaning_turn(s);
         let out = fillet(&body, &edges, &what);
-        let foot = out.naming.as_ref().expect("births").turn_feet[0].0;
+        let foot = out.naming.turn_feet[0].0;
         let b = &out.body;
         let l = b
             .edges_of_vertex(foot)

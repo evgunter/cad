@@ -252,7 +252,7 @@ class TestRefusals(unittest.TestCase):
         node = doc.insert(Node.shell(box, Formula.length_in(-0.125, m), [top_of(doc, box)]))
         refusal = self.refusal(doc, node)
         self.assertEqual(refusal.kind, "shell")
-        self.assertIn("not certifiably positive", str(refusal))
+        self.assertIn("is negative. Recourse: supply a positive thickness", str(refusal))
 
     def test_a_name_is_carried_not_composed(self):
         doc = Doc()

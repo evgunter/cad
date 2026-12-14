@@ -430,7 +430,6 @@ fn a_ring_pinched_to_a_rim_vertex_refuses_its_overlapping_wedges() {
             BooleanOp::Subtract,
             &finished("a", a.clone(), tol()),
             &finished("b", b.clone(), tol()),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             tol(),
         );
@@ -487,7 +486,6 @@ mod interval_lane {
             BooleanOp::Subtract,
             &finished("the cube", cube::<geom_core::Interval>(1.0, t()), t()),
             &finished("the diamond", diamond, t()),
-            &topo::BooleanInputs::default(),
             SweepStrategy::Realized,
             t(),
         )

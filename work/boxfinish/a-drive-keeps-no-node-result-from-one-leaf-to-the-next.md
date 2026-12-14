@@ -2,13 +2,14 @@
 id: a-drive-keeps-no-node-result-from-one-leaf-to-the-next
 kind: unit
 title: A drive keeps no node result from one leaf to the next: one store per drive under the evaluator's memo rule, and receipts that count what a result rests on
-status: review
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: a-drive-finishes-a-body-again-in-every-leaf-whose-box-does-not-move-it
 branch: boxfinish/node-store
 pr: 7850
+closed: 2026-12-05
 ---
 
 
@@ -186,3 +187,40 @@ node skips its asks, so a later decision in that leaf can meet the cap
 at another point than in a fresh leaf: "the same with the store on or
 off" has to hold across the guard, or the guard's count has to belong
 to the node. (BOXFINISH orchestrator)
+
+## Closed (2026-12-05, PR 7850)
+
+A drive holds one `eval::store::NodeStore` and serves a node result an
+earlier leaf holds, value or refusal, with its record; a leaf's receipt
+counts what its result rests on and the drive's total counts each
+distinct result once. The store is a dial: verdicts, leaves, receipts,
+the total, `serialize()` and `content_key` are the same with it on or
+off, on one thread or many, under the natural schedule, with every held
+entry forced a duplicate and with a third of them forced.
+
+- **Measured** on the tour's 512-leaf study: of 11,253 node runs the
+  store builds 2,496; the drive takes 8.0 s against 48.9 s with the
+  store off. Repeats found only at a cousin were 43 % of node-op time,
+  which is why the store was built and not a parent-only prior.
+- **Changed from the weighed design:** a leaf that finds a key claimed
+  computes the node itself and publishes nothing (no waiter: a waiting
+  leaf could be stolen onto the claim holder's stack). Duplicates are
+  2 % of built runs on the tour; the schedule that avoids them is
+  `cousins-in-one-frontier-level-reach-one-store-key-at-the-same-moment-and-each-computes-it`.
+- **The key** carries the leaf's brackets on the node's read set: equal
+  content keys over different brackets hold equal logs and payloads but
+  records built over different records.
+- **Reviewed** by a concurrent pair and a delta round (dispatched under
+  the model comparison that has since concluded; it records no
+  experiment row). Both first-round blockers fixed and demonstrated
+  fixed; the last list is in the PR body per item.
+- **Red at merge, inherited:** the unit's on/off row
+  (`a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many`)
+  is red on its precondition, "the ladder closed a decision in the
+  retrying drive", for main's reason
+  (`a-retrying-drives-ladder-closes-no-decision-on-main`): with the
+  retired registration put back it reads `retried 42` and passes. It
+  is re-cut with main's two rows onto a fixture that retries.
+- **Left open, each its own row:** the store holds every result to the
+  drive's end (memory); an op's reads and its keys walk separately; the
+  clearance's rebuild key.

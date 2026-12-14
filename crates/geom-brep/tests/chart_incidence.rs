@@ -828,7 +828,7 @@ fn sphere_chart_edge(
         carrier.eval(t0),
         carrier.eval(t1),
         &lookup,
-        geom_core::test_support::fixture_lever(1.0),
+        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
         geom_brep::NurbsLane::certified(),
     )
@@ -1001,7 +1001,7 @@ fn a_carrier_ends_its_incidence_at_the_edge_certificate_by_the_door() {
                 carrier.eval(t0),
                 carrier.eval(t1),
                 &lookup,
-                geom_core::test_support::fixture_lever(1.0),
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                 band(),
                 geom_brep::NurbsLane::certified(),
             )
@@ -1645,7 +1645,7 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
             carrier.eval(t0),
             carrier.eval(t1),
             &lookup,
-            geom_core::test_support::fixture_lever(1.0),
+            geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
             b,
             geom_brep::NurbsLane::certified(),
         )
@@ -1666,7 +1666,7 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
                         carrier.eval(t0),
                         carrier.eval(t1),
                         |_| Ok(chart.clone()),
-                        geom_core::test_support::fixture_lever(1.0),
+                        geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
                         b,
                         geom_brep::NurbsLane::certified(),
                         stated,
