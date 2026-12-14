@@ -10094,7 +10094,7 @@ pub(crate) fn line_through_both_faces<T: geom_brep::ScalarLanes, E>(
 ///
 /// As [`crate::face_boundary::face_boundary`]'s, where a record past
 /// `face` does not resolve.
-fn boundary_cuts<T: Decide>(
+fn boundary_cuts<T: geom::StoresFoot>(
     body: &Body<T>,
     face: FaceKey,
     locus: &geom::Curve3<T>,

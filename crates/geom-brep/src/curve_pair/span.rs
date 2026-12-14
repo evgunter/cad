@@ -685,9 +685,12 @@ impl<'a, T: Decide> Span<'a, T> {
     /// The band's escalation when a decision the answer rests on falls in
     /// its gap (the chord to an end, the side of an end, or a `Past` the
     /// span walk does not certify), or the walk's own refusal.
-    pub fn place(&self, q: Point3<T>, near: T, band: Band) -> Result<Place, CarrierRefusal> {
+    pub fn place(&self, q: Point3<T>, near: T, band: Band) -> Result<Place, CarrierRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         let mut walk = Walk::new();
-        let place = self.place_at(&self.foot(q, near), near, band, &mut walk);
+        let place = self.place_at(&self.foot(q, near, band), near, band, &mut walk);
         walk.done();
         place
     }
@@ -696,11 +699,14 @@ impl<'a, T: Decide> Span<'a, T> {
     /// ([`Curve3::foot_within`]): the one foot every point-on-span reading
     /// reads. An endless span has no ends to hold it to, so its foot is
     /// the whole carrier's ([`Curve3::foot`]).
-    pub fn foot(&self, q: Point3<T>, near: T) -> Foot<'a, T> {
+    pub fn foot(&self, q: Point3<T>, near: T, band: Band) -> Foot<'a, T>
+    where
+        T: geom::StoresFoot,
+    {
         if self.ended {
-            self.carrier.foot_within(q, (self.t0, self.t1), near)
+            self.carrier.foot_within(q, (self.t0, self.t1), near, band)
         } else {
-            self.carrier.foot(q, near)
+            self.carrier.foot(q, near, band)
         }
     }
 
@@ -721,7 +727,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// met the span's early clearance first, and one it reads on at a far
     /// foot is rare. It matters through [`Self::place`], where no
     /// clearance comes first, and so for [`Self::past_by`]'s windows.
-    fn far_inside(&self, foot: &Foot<'_, T>, near: T, band: Band, walk: &mut Walk) -> bool {
+    fn far_inside(&self, foot: &Foot<'_, T>, near: T, band: Band, walk: &mut Walk) -> bool
+    where
+        T: geom::StoresFoot,
+    {
         if !self.ended || foot.nearest().is_some() {
             return false;
         }
@@ -993,7 +1002,10 @@ impl<'a, T: Decide> Span<'a, T> {
         near: T,
         band: Band,
         walk: &mut Walk,
-    ) -> Result<Place, CarrierRefusal> {
+    ) -> Result<Place, CarrierRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         let (q, t) = (foot.point(), self.branch(foot.seed()));
         let held = foot
             .nearest()
@@ -1105,7 +1117,10 @@ impl<'a, T: Decide> Span<'a, T> {
         near: T,
         (reach, run): (T, Option<(&Curve3<T>, T)>),
         band: Band,
-    ) -> PastBy {
+    ) -> PastBy
+    where
+        T: geom::StoresFoot,
+    {
         if !self.ended || self.place(q, near, band) != Ok(Place::Past) {
             return PastBy::Not;
         }
@@ -1170,15 +1185,18 @@ impl<'a, T: Decide> Span<'a, T> {
     ///
     /// Whichever reading the answer rests on refused (module docs), with
     /// which ([`SpanRefusal`]).
-    pub fn read(&self, q: Point3<T>, near: T, band: Band) -> Result<Reading<T>, SpanRefusal> {
-        let foot = self.foot(q, near);
+    pub fn read(&self, q: Point3<T>, near: T, band: Band) -> Result<Reading<T>, SpanRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        let foot = self.foot(q, near, band);
         let (on, carrier) = k_stats::detached(|| foot.on_carrier(band));
         let on = match on {
             Ok(OnCarrier::Off) => {
                 k_stats::splice(carrier);
                 return Ok(Reading::Off(OffBy::Carrier));
             }
-            Ok(OnCarrier::On { t, margin }) => Ok((t, margin)),
+            Ok(OnCarrier::On { t, margin, .. }) => Ok((t, margin)),
             Err(refused) => Err(refused),
         };
         // Neither on nor off the carrier: the point may be on it past the
@@ -1232,12 +1250,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// # Errors
     ///
     /// [`Self::read`]'s.
-    pub fn contact(
-        &self,
-        q: Point3<T>,
-        near: T,
-        band: Band,
-    ) -> Result<Option<Hit<T>>, SpanRefusal> {
+    pub fn contact(&self, q: Point3<T>, near: T, band: Band) -> Result<Option<Hit<T>>, SpanRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         self.read(q, near, band).map(Reading::hit)
     }
 }

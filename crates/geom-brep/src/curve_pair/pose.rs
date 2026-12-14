@@ -869,7 +869,7 @@ const COPLANAR_TOUCH: TouchRows = crate::rows::COPLANAR_TOUCH;
 /// # Errors
 ///
 /// [`PoseRefusal`], as its variants say.
-pub fn pose<T: Decide>(
+pub fn pose<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
@@ -882,7 +882,7 @@ pub fn pose<T: Decide>(
 }
 
 /// [`pose`] for a closed-form arm.
-pub(super) fn closed<T: Decide>(
+pub(super) fn closed<T: geom::StoresFoot>(
     arm: Arm,
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -993,28 +993,32 @@ fn clearance<T: Decide>(c: &Curve3<T>, q: Point3<T>) -> T {
 /// `q`'s foot on `s`'s carrier ([`Curve3::foot`]) seeded at the span's
 /// middle, as a seed ([`geom::Foot::seed`]): a candidate the pose reads
 /// on, not a certified parameter.
-fn foot<T: Decide>(s: &Span<'_, T>, q: Point3<T>) -> T {
+fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
     let (t0, t1) = s.params();
-    s.carrier().foot(q, geom::mid_param(t0, t1)).seed()
+    s.carrier().foot(q, geom::mid_param(t0, t1), band).seed()
 }
 
 /// **Each span's ends, read against the other** (module docs, "The
 /// spans' ends"): each end's point on its own carrier, with its foot on
 /// the other's.
-pub(super) fn end_candidates<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> Vec<Candidate<T>> {
+pub(super) fn end_candidates<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Vec<Candidate<T>> {
     let mut out = Vec::with_capacity(4);
     for (ta, point) in a.ends() {
         out.push(Candidate {
             point,
             ta,
-            tb: foot(b, point),
+            tb: foot(b, point, band),
             bound: None,
         });
     }
     for (tb, point) in b.ends() {
         out.push(Candidate {
             point,
-            ta: foot(a, point),
+            ta: foot(a, point, band),
             tb,
             bound: None,
         });
@@ -1580,7 +1584,7 @@ fn line_line<T: Decide>(
 }
 
 /// A line `a` and a conic `b` (module docs).
-fn line_conic<T: Decide>(
+fn line_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     known: &[Candidate<T>],
@@ -1628,7 +1632,7 @@ fn line_conic<T: Decide>(
                 span_b: b,
                 a: Side::Line(line),
                 b: Side::Conic(&k),
-                start: (line.param(point), foot(b, point)),
+                start: (line.param(point), foot(b, point, band)),
                 reach: (e + height) / den.abs(),
                 clear: clearance(b.carrier(), point),
                 lever: arm,
@@ -1903,7 +1907,7 @@ impl<T: Decide> Over<T> {
 }
 
 /// Two conics, `a` the one parametrized in one plane (module docs).
-fn conic_conic<T: Decide>(
+fn conic_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     coplanar: Coplanar,
@@ -1974,7 +1978,7 @@ fn conic_conic<T: Decide>(
     };
     let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
     if one_curve(&ka, &kb, band)? {
-        let (foot_a, foot_b) = (|q| foot(a, q), |q| foot(b, q));
+        let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
         return Ok(Pose::Coincident {
             sense: sense(
                 oriented(&ka).normalize().dot(oriented(&kb).normalize()),
@@ -1989,7 +1993,7 @@ fn conic_conic<T: Decide>(
         Candidate {
             point,
             ta: theta,
-            tb: foot(b, point),
+            tb: foot(b, point, band),
             bound: None,
         }
     };
@@ -2043,7 +2047,7 @@ pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T 
 /// closest pair. `ka` is the conic the caller's across choice reads: the
 /// one that crosses the other's plane the less obliquely where that
 /// choice decides, and the first of the pair at a tie.
-fn transverse<T: Decide>(
+fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
     lever: Lever<T>,
@@ -2076,7 +2080,7 @@ fn transverse<T: Decide>(
             span_b: b,
             a: Side::Conic(ka),
             b: Side::Conic(kb),
-            start: (theta, foot(b, q)),
+            start: (theta, foot(b, q, band)),
             reach: ka.speed_hi() * arc,
             clear: clearance(b.carrier(), q),
             lever,
@@ -2312,8 +2316,6 @@ fn coplanar_ellipses<T: Decide>(
         t0,
         t1,
         speed_hi: ka.speed_hi(),
-        // No harmonics are read.
-        noise: T::zero(),
         // A point's distance from the second is at most `L·|F|`,
         // `L` its larger semi-axis (`pose::window`'s module docs, (ii)),
         // and the bound below it reads no more: the floor `1/L`.

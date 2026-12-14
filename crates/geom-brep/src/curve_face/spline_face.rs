@@ -284,28 +284,16 @@ fn exact(x: f64) -> Interval {
 }
 
 /// The span's carrier crossed into certification arithmetic:
-/// `C(t) = o + d·t`, `C(θ) = c + e₁·cos θ + e₂·sin θ`, or a NURBS
+/// `C(t) = o + d·t`, a conic lifted to its certified enclosure and read
+/// through its own evaluator (about the point it stores), or a NURBS
 /// carrier read off its ruled sheet ([`sheet`]).
 enum Path<'a, T: CertifiedBounds> {
-    Line {
-        o: [Interval; 3],
-        d: [Interval; 3],
-    },
-    Conic {
-        c: [Interval; 3],
-        e1: [Interval; 3],
-        e2: [Interval; 3],
-    },
-    Spline {
-        boxes: Box<NurbsBoxes<'a, T>>,
-    },
+    Line { o: [Interval; 3], d: [Interval; 3] },
+    Conic { curve: Box<Curve3<Interval>> },
+    Spline { boxes: Box<NurbsBoxes<'a, T>> },
 }
 
 impl<'a, T: CertifiedBounds> Path<'a, T> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn of(carrier: &'a SpanCarrier<'a, T>) -> Option<Self> {
         let (sheet, carrier) = (carrier.sheet.as_ref(), carrier.curve);
         let p = |p: Point3<T>| [p.x, p.y, p.z].map(Interval::from_certified);
@@ -315,18 +303,9 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
                 o: p(origin),
                 d: v(dir.get()),
             },
-            Curve3::Circle(_) | Curve3::Ellipse(_) => {
-                let lifted = carrier.map_scalar(geom_core::lift::Certified);
-                let conic = lifted.conic()?;
-                let (e1, e2) = conic.semi_axis_vectors();
-                let at = |v: Vec3<Interval>| [v.x, v.y, v.z];
-                let c = conic.frame().origin();
-                Self::Conic {
-                    c: [c.x, c.y, c.z],
-                    e1: at(e1),
-                    e2: at(e2),
-                }
-            }
+            Curve3::Circle(_) | Curve3::Ellipse(_) => Self::Conic {
+                curve: Box::new(carrier.map_scalar(geom_core::lift::Certified)),
+            },
             Curve3::Nurbs(_) => {
                 return sheet.map(|s| Self::Spline {
                     boxes: Box::new(NurbsBoxes::new(s)),
@@ -338,7 +317,15 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
         };
         let all = match &path {
             Self::Line { o, d } => o.iter().chain(d).all(|c| c.is_certified()),
-            Self::Conic { c, e1, e2 } => c.iter().chain(e1).chain(e2).all(|c| c.is_certified()),
+            // A datum that does not certify leaves every reading of the
+            // lifted conic uncertified.
+            Self::Conic { .. } => {
+                let zero = Interval::zero();
+                path.at(zero)
+                    .iter()
+                    .chain(&path.tangent(zero))
+                    .all(|c| c.is_certified())
+            }
             Self::Spline { .. } => true,
         };
         all.then_some(path)
@@ -347,10 +334,10 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
     fn at(&self, t: Interval) -> [Interval; 3] {
         match self {
             Self::Line { o, d } => core::array::from_fn(|k| o[k] + d[k] * t),
-            Self::Conic { c, e1, e2 } => {
-                let (s, co) = Real::sin_cos(t);
-                core::array::from_fn(|k| c[k] + e1[k] * co + e2[k] * s)
-            }
+            Self::Conic { curve } => curve.conic().map_or_else(poison, |c| {
+                let p = c.point_at(t);
+                [p.x, p.y, p.z]
+            }),
             Self::Spline { boxes, .. } => match certified_window(t) {
                 Some(w) => {
                     let b = boxes.rect_box(w);
@@ -364,10 +351,10 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
     fn tangent(&self, t: Interval) -> [Interval; 3] {
         match self {
             Self::Line { d, .. } => *d,
-            Self::Conic { e1, e2, .. } => {
-                let (s, co) = Real::sin_cos(t);
-                core::array::from_fn(|k| e2[k] * co - e1[k] * s)
-            }
+            Self::Conic { curve } => curve.conic().map_or_else(poison, |c| {
+                let d = c.derivative_at(t);
+                [d.x, d.y, d.z]
+            }),
             Self::Spline { boxes, .. } => match certified_window(t) {
                 Some(w) => {
                     let b = boxes.deriv_box(w, true);
@@ -387,7 +374,10 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
     fn speeds(&self, domain: (f64, f64)) -> (f64, f64) {
         let (a, b) = match self {
             Self::Line { d, .. } => (norm(*d), norm(*d)),
-            Self::Conic { e1, e2, .. } => (norm(*e1), norm(*e2)),
+            Self::Conic { curve } => curve.conic().map_or(
+                (Interval::from_bounds(f64::NAN, f64::NAN), Interval::zero()),
+                |c| (c.speed_hi(), c.speed_lo()),
+            ),
             Self::Spline { boxes } => {
                 let fast =
                     window(domain, (0.0, 0.0)).map_or(f64::NAN, |w| boxes.speed_sup(w, true));

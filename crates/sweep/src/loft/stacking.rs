@@ -164,7 +164,7 @@ const LOFT_RIM_PINNED: &str = "loft_rim_pinned";
 /// [`LoftError::SectionStructure`] for a `places`/`canonical`/`strips`
 /// disagreement or a section count below two, which `build`'s callers
 /// refuse before.
-pub(super) fn stacking_door<T: Decide>(
+pub(super) fn stacking_door<T: geom::StoresFoot>(
     places: &[SketchPlane<T>],
     canonical: &[ValidatedProfile<T>],
     strips: &Strips<T>,
@@ -462,7 +462,7 @@ fn pieces<T: Decide>(
 /// [`LoftError::ClearanceUndecided`] for a line pair the band cannot
 /// call; [`LoftError::ClearanceFault`] where the reader's readings
 /// contradict each other.
-fn clearance<T: Decide>(
+fn clearance<T: geom::StoresFoot>(
     strips: &Strips<T>,
     canonical: &[ValidatedProfile<T>],
     places: &[SketchPlane<T>],
@@ -539,7 +539,7 @@ fn clearance<T: Decide>(
 ///
 /// The readings, where the reader's own readings contradicted each other
 /// or it misread a carrier's kind: a kernel fault.
-fn arc_pair_meets<T: Decide>(
+fn arc_pair_meets<T: geom::StoresFoot>(
     x: &Piece<T>,
     y: &Piece<T>,
     shared: &[(usize, usize)],

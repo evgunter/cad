@@ -131,7 +131,7 @@ impl RegionRefusal {
 /// span walk past its budget, under a foot the carrier reads `p` on and
 /// the span's ends read past, where the end rule reads an end first. A
 /// circle's foot is its nearest point, so its span walk never runs.
-pub(crate) fn circle_edge_hit<T: Decide>(
+pub(crate) fn circle_edge_hit<T: geom::StoresFoot>(
     circle: &geom::Curve3<T>,
     turn: Option<&geom_brep::SpanTurn<T>>,
     rows: ConicRows,

@@ -584,6 +584,7 @@ pub(super) fn within<T: ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Option<MarginDiag>, PoseRefusal> {
+    within_reach(span, surface)?;
     let (t0, t1) = span.params();
     match T::within_band(
         crate::within_band::Reader::Pose,
@@ -599,6 +600,52 @@ pub(super) fn within<T: ScalarLanes>(
             diag,
         }),
         Err(BandRefusal::Limit(limit)) => Err(PoseRefusal::KernelLimit(limit)),
+    }
+}
+
+/// **The reach within which a surface's stored frame is read**: past it,
+/// the frame's own rounding (its rotation's at the lever) can move the
+/// surface by more than the band, so a reading on or off it reads that
+/// rounding. The session box (`geom_core::tolerance::SESSION_BOX_EXTENT`),
+/// which every admitted run's rounding reach covers; the one place it is
+/// compared. The swap to the run's own reach, handed down from a `Tol`, is
+/// ONEROUND's
+/// (`work/oneround/a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol.md`),
+/// and `conic/far-touch`'s door beside its lever table converts with it.
+pub(crate) const STORED_FRAME_REACH: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
+
+/// **Whether the within-band reader may read `span` against `surface`'s
+/// stored frame**: the span's lever from the point the surface stores, the
+/// largest coordinate's distance from it over the span (the span's middle
+/// point's, plus half the span's arc length), decided within
+/// [`STORED_FRAME_REACH`] (`curve_face_stored_frame_reach`). A surface
+/// that stores no frame reads nothing here.
+///
+/// # Errors
+///
+/// [`PoseRefusal::KernelLimit`] ([`crate::AnalyticRung3Refusal::PastReach`])
+/// where the reach less the lever is not decided positive or zero.
+pub(crate) fn within_reach<T: ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+) -> Result<(), PoseRefusal> {
+    let Some(frame) = surface.frame() else {
+        return Ok(());
+    };
+    let carrier = span.carrier();
+    let (t0, t1) = span.params();
+    let p = carrier.eval(geom::mid_param(t0, t1)) - frame.origin();
+    let arc = crate::extent::edge_arc_sup(carrier, t0, t1).length();
+    let lever = p.x.abs().max(p.y.abs()).max(p.z.abs()) + arc * T::from_f64(0.5);
+    let reach = T::from_f64(STORED_FRAME_REACH);
+    match geom_core::k_stats::prove("curve_face_stored_frame_reach", Margin::of(reach - lever)) {
+        Ok(Sign::Positive | Sign::Zero) => Ok(()),
+        Ok(Sign::Negative) | Err(_) => Err(PoseRefusal::KernelLimit(
+            crate::AnalyticRung3Refusal::PastReach {
+                operand: surface.kind(),
+                reach: STORED_FRAME_REACH,
+            },
+        )),
     }
 }
 

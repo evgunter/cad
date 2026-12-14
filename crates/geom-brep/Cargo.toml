@@ -23,7 +23,7 @@ test-support = ["dep:strum", "dep:num-bigint", "geom/test-support", "geom-core/t
 # for why Probe is opt-in (it is a `Real` instantiation, so it
 # monomorphizes every generic-over-`Real` body, and only the K
 # experiment consumes it).
-probe = ["geom-core/probe"]
+probe = ["geom-core/probe", "geom/probe"]
 # Turns on the agreement pin of every certificate read by its support
 # (`locus_certificate::read_or_derive`): a read is derived again and must
 # agree. On in every workspace crate's tests through its dev-dependency
