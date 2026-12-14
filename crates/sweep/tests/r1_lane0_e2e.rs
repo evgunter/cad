@@ -87,15 +87,16 @@ fn the_f64_seam_answers_every_public_door() {
     let Ok(Surface::Approx(m)) = moved.face_surface(face) else {
         panic!("the mapped cap is still approximating");
     };
-    let Ok(Surface::Approx(source)) = body.face_surface(face) else {
-        unreachable!("the cap wore the approximating surface above")
-    };
     let spec = m.spec();
     geom_brep::certify_offset_over(&spec.description, &spec.fit, spec.window, Tol::witness())
         .expect("`geom-brep`'s certifier certifies the mapped pair, as the carried claim says");
+    let held = |b: &topo::Body<f64>| {
+        let record = b.get_face(face).unwrap().surface;
+        format!("{:?}", b.surface_slot(record).unwrap().certificate())
+    };
     assert_eq!(
-        format!("{:?}", m.certificate()),
-        format!("{:?}", source.certificate()),
+        held(&moved),
+        held(&body),
         "the public door carries the source's certificate"
     );
 
@@ -160,7 +161,7 @@ fn the_f64_seam_answers_every_public_door() {
 /// DERIVATION's; the map derives nothing and carries the certificate.
 #[test]
 fn the_interval_seam_refuses_at_every_public_door() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Bounds, Interval};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     let approx_f64 = geom_brep::approx_offset_surface_at(
@@ -170,10 +171,8 @@ fn the_interval_seam_refuses_at_every_public_door() {
         band(),
     )
     .expect("a planar patch's offset fits");
-    let Surface::Approx(a) = &approx_f64 else {
-        panic!("the door mints the variant")
-    };
-    let lifted = a.map_scalar(Interval::from_f64);
+    let slot =
+        topo::test_support::stale_approx_slot::<Interval>(&approx_f64, geom_core::Tol::witness());
 
     use crate::common::interval::{iv, p2, v3};
 
@@ -205,14 +204,8 @@ fn the_interval_seam_refuses_at_every_public_door() {
         .map(|(k, _)| k)
         .expect("the extruded box has a top cap");
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
-    body.set_face_surface_unvouched_for_tests(
-        face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(lifted)),
-            sense: true,
-        },
-    )
-    .expect("the attach-layer door accepts a live face");
+    body.set_face_surface_unvouched_for_tests(face, FaceSurface::Slot { slot, sense: true })
+        .expect("the attach-layer door accepts a live face");
 
     let contacts = topo::boolean::ContactRecords::default();
     for (door, r) in [
@@ -324,10 +317,8 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
         band(),
     )
     .expect("a planar patch's offset fits");
-    let Surface::Approx(a) = &approx_f64 else {
-        panic!("the door mints the variant")
-    };
-    let lifted = a.map_scalar(Probe::from_f64);
+    let slot =
+        topo::test_support::stale_approx_slot::<Probe>(&approx_f64, geom_core::Tol::witness());
 
     let mut body = topo::Body::<Probe>::new();
     let c = body
@@ -336,14 +327,8 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
             true,
         )
         .unwrap();
-    body.set_face_surface(
-        c.face,
-        FaceSurface::New {
-            surface: Surface::Approx(Arc::new(lifted)),
-            sense: true,
-        },
-    )
-    .unwrap();
+    body.set_face_surface(c.face, FaceSurface::Slot { slot, sense: true })
+        .unwrap();
 
     topo::transform_rigid(
         &body,
