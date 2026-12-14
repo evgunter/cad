@@ -743,6 +743,30 @@ impl<T: Real> NurbsSurface<T> {
         net::is_finite(&self.control)
     }
 
+    /// **Whether `other` is this surface by value**: one knot structure
+    /// per direction, and every knot value, control coordinate and
+    /// weight one value by `same`; the memos are not part of it. The
+    /// surface form of [`crate::NurbsCurve3::same_values`]'s compare,
+    /// one direction more. (`Surface::shares_content_by` answers a net by
+    /// its address instead.)
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let all =
+            |a: &[T], b: &[T]| a.len() == b.len() && a.iter().zip(b).all(|(&x, &y)| same(x, y));
+        let point =
+            |p: &Point3<T>, q: &Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
+        self.knots_u.structure() == other.knots_u.structure()
+            && self.knots_v.structure() == other.knots_v.structure()
+            && all(self.knots_u.values(), other.knots_u.values())
+            && all(self.knots_v.values(), other.knots_v.values())
+            && self.control.len() == other.control.len()
+            && self
+                .control
+                .iter()
+                .zip(&other.control)
+                .all(|(p, q)| point(p, q))
+            && all(self.weights.values(), other.weights.values())
+    }
+
     /// The weights held in `T`, same layout as
     /// [`NurbsSurface::control`].
     pub fn weights(&self) -> &[T] {

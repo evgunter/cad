@@ -35,3 +35,20 @@ reader would then move onto it. The other option is to move the readers
 onto `source-scope` where they already need a parse. Then pin the
 spelling once, for example with a row in
 `crates/test-utils/tests/reader_census.rs`.
+
+## Evidence: a ninth reader, and a second copy of the feature rule (PR 9146)
+
+PR 9146 replaced `test_utils::source::cfg_test_extents` with
+`test_utils::source::test_only_extents` over `test_utils::source::test_only_cfg`.
+That is a third, richer reading of "test-only", beside the eight text
+readers above and `source_scope::is_cfg_test`
+(`crates/source-scope/src/lib.rs`). Under it a cfg is test-only when it
+holds in no build without `test` or a test-only feature, so
+`any(test, feature = "app")` is production code and
+`any(test, feature = "test-support")` is not. It reads `all(…)`,
+`any(…)` and `not(…)`.
+
+Its feature-name rule (`test-support`, or a name ending `-testing`) is
+also a second copy of the one `scripts/gates/test-features-dev-only.sh`
+keeps off shipped dependency edges. The count went up by one reader and
+one copied rule. Whoever unifies the rule should take both.
