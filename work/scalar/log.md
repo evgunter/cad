@@ -1554,3 +1554,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - One home, not two spellings, so 9241 merges 9249's head and takes the run as the end meeting's reach.
   - Both lanes and the reviewer are told. 9241 now merges after 9249.
   - The alternative was for 9241 to build its own stretch in the same arm. Both PRs would edit `near_end`, and the second to land would undo or duplicate the first.
+- **07:26Z, a refinement.** 9249's author reports that the run is one-sided: it holds a crossing inside the span, not one past the end. Three `End` arms can stand past the end: `past_the_end`'s zero reach, `near_end`'s steep gap arm, and the interval straddle.
+  - Ruled for 9241's item 1: an end meeting's reach is 9249's inward run joined with the band's reach past the end. That outward reach is the stated chord bound where there is one, otherwise Kε ÷ speed. The join is made at one site, the one that turns a meeting into its reach.
+  - 9249 keeps the run as its refusal window, and adds a sentence to its body at the fix pass.
+  - 9249's CI on `e84f3d669` is green in every job.
