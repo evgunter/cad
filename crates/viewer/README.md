@@ -74,7 +74,10 @@ in the unit it was written in.
 A value typed at a slot — a number, or a written quantity like
 `5 mm` — gives the slot a new variable of its own, whatever it read
 before. When other variables of the same kind hold the same value, the
-slot's row says `same value as` and names each one. Clicking a named
+slot's doors line says `same value as` beside a menu naming each one,
+so the offer moves no row. A lone `0` is the constant zero, not a
+variable: typing it draws no offer, and a default `0` is never the one
+offered (GUI-DESIGN G4). Clicking a named
 one makes the slot read it, as one undoable edit. Clicking an unnamed
 one opens an empty name field instead, because a variable two slots
 share has a name. Typing a name and pressing **Name** or Enter names the
@@ -83,8 +86,11 @@ separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
 slot whose variable has no name has **name…** behind its `⋯`, which
-opens an empty field; nothing is stored until you type a name and press
-**Name** or Enter.
+opens an empty field, which takes the keyboard as it opens; nothing is
+stored until you type a name and press **Name** or Enter. Text a slot's
+field refuses stays in the field, with why said under it — an unknown
+unit names the units the value takes — until the next entry lands or
+Escape puts back the value the document holds.
 
 In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
@@ -527,6 +533,7 @@ above as well, and neither is a header edit alone.
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
+| `pane::hold` | the property pane's hold: what arrives or leaves in it moves no row under the pointer |
 | `pane::profile` | the profile editor, opened on a profile from the Properties pane |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
@@ -1340,7 +1347,28 @@ carry, its site (with `marks::say_unlit`'s word on each entry the
 picture lights nothing of), the link to the node to repair, the
 pointer at the node a poisoned one is downstream of, why an assertion
 has no verdict, an instance's standing, and the acts the failure
-offers. The node's recipe graph box keeps its status as a glyph at
+offers. A status arriving or leaving there moves no row under the
+pointer, on any frame, and nor does anything else the pane keys as a
+block arriving, leaving or changing height above the pointer: each
+part of what is said about the selection (its header, each piece of
+its status keyed by what it is and each of its offers on a line of its
+own, the display heading and toggle apart, why there is no free-move
+probe and the probe or its recourse apart, the product's sentence and
+its button apart, each placement offer's sentence and its button apart,
+the sweep forms), a profile row's fields, the
+refused sentence under a profile row or a slot row (the doors under it
+in no block), a `Close loop` offer, and the profile editor's verdict
+(`pane::hold`). Nothing a person can point at sits under a changing
+part of its own block, and a control others can arrive ahead of has a
+line of its own; where a block holds several pointables they change
+together, as one thing (a profile row's fields, a status's pointers,
+the selection's header). While the pointer is on the pane's
+rows, room a block above it gives up is left reserved, and room it
+takes comes from that reserve and then from a scroll, drawn again
+before the frame is shown. The reserve and the scroll are given back
+when the pointer leaves the pane, when it rests past the end or beside
+the widest of what the pane draws, and when the selection changes. The
+tool forms at the pane's top are not held. The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
 draws none of the words. The toolbar's `frame::failed_badge`
 names every node whose row is `Failed` (`tree::failed_rows`, the
@@ -2369,7 +2397,11 @@ is its preview.
   empty profile (`empty_profile`: an extrusion's or revolution's
   `EmptyProfile`, a loft's or path sweep's `ProfileRefusal::Empty`). The editor's add-loop choices (circle, rectangle, path) are
   the templates (`drafts::template_steps`): a circle and a rectangle
-  are one complete-loop step, and a path is one **row with no verb
+  are one complete-loop step, put where it is valid — inside the
+  outline, clear of the other loops, at the spot farthest from them,
+  its numbers round in the unit the author writes the profile in — a
+  circle at the last circle's radius where that fits there, reading
+  its named variable if it reads one; and a path is one **row with no verb
   yet** (`drafts::Row::Blank`), not a shape to delete. Such a row is
   the editor's alone, never a step the document stores: it draws
   nothing, has no step number, and is left out of the program the
@@ -2698,12 +2730,25 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`), for a viewport pick on that drawn member. A
-graph pick of a family names the node: a list seat (a member, a
-subtract's tool) reads the family whole until the panel's member row
-chooses one, and a one-body seat (a subtract's kept body) offers "each
-member", which writes a binder the graph shows. A member read keeps its
-output, so a pick of a drawn half reads one half of one member. A family
+indices (`pattern[1]`). A graph pick of a family names the node, and
+reads the family whole at every seat. A click on one drawn member reads
+the family whole at a union's member and a subtract's tool, the seats
+that take a family as every member (`[repetition]`), so a click on one
+pin of a row cuts the row, never one hole of it silently. At an
+intersect's member and at a one-body seat the click reads the member
+clicked: a row intersected whole is empty wherever its members stand
+apart. Either read holds until the panel's member row chooses one
+member, or, where the seat takes every member, every member again. A
+change of operation decides a click again for its new seat and keeps
+the row's choice. The seat decides all of this in one place
+(`seats::Members::picked`, which a pick and a re-seat both ask). A
+combine homes on its first operand's space (`session::in_one_space`):
+a family whole in another space is moved only by its pattern, so the
+combine is refused `SpaceMismatch` at the edit door, while a lone body
+in another space is placed into the first's. A graph pick of a family at a one-body seat
+(a subtract's kept body) offers "each member", which writes a binder
+the graph shows. A member read keeps its output, so a pick of a drawn
+half reads one half of one member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other

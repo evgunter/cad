@@ -139,7 +139,7 @@ impl Dimension {
     /// and the value supplies both halves. This is the crate's one
     /// idiom for a rendered kind's article; `EntityKind::article` is
     /// its twin, and covers a whole `StableName` phrase as well.
-    pub(crate) fn article(self) -> &'static str {
+    pub const fn article(self) -> &'static str {
         match self {
             Self::Length | Self::Count | Self::Scalar => "a",
             Self::Angle => "an",
