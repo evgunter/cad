@@ -2,12 +2,14 @@
 id: a-straight-angle-corner-of-one-face-is-read-one-order-up
 kind: unit
 title: a corner of one face whose edges meet at a straight angle is read one order up: the bend's sign over the piece at the vertex, and the dip within ε
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 branch: embed/corner-order-up
 refs: [8624]
+closed: 2026-12-14
+pr: 9110
 ---
 
 
@@ -122,3 +124,7 @@ main merged), default ε:
 `a-periodic-charts-g1-corner-of-two-curves-gets-no-reading-before-the-order-two-reading-is-tried`
 (EMBEDCHART, P3: `reading_in`'s lean guard; bodies reach it, the reading
 presents none of them).
+
+## Closed
+
+Built and merged by PR 9110 (`embed/corner-order-up`), dual review letter H through a first and a delta round, no MAJOR in either; the second-reviewer row is `docs/second-reviewer-log/rows/PR-9110.md`. The must-refuse body on the reading's live path is its own filed row (`a-straight-angle-corner-read-at-order-two-has-no-must-refuse-body`).

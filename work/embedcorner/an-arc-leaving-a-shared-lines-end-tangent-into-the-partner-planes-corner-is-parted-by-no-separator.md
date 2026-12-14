@@ -2,13 +2,12 @@
 id: an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator
 kind: issue
 title: Where a plane face's shared line runs on tangent into an arc, the arc leaves the vertex into the partner plane's corner along its carrier, both faces are presented, and no first-order separator parts the pair, so it splits Departure to the depth floor
-status: parked
+status: open
 opened: 2026-12-10
 priority: P1
 cost: H
 design: true
-refs: [a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair, a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it]
-blocked_on: [a-straight-angle-corner-of-one-face-is-read-one-order-up]
+refs: [a-straight-angle-corner-of-one-face-is-read-one-order-up, a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair, a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it]
 ---
 
 ## Finding
@@ -111,3 +110,7 @@ Three designers weighed this row together with its two siblings (`analysis/desig
 Forms 2 and 3 meet a question for Ev once presented: an edge leaving a vertex tangent into another face's corner, and whether tier 3 keeps that as a fact. It goes to Ev after `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10.
 
 **Row 1** (`…-read-whole-on-the-distance-path`): stale on main. Neither box witness refuses on a budget now. `join2_r1_probes` is re-measured in `a-plane-corner-is-read-whatever-the-pair-shares`'s lane.
+
+## Its trigger fired (2026-12-14, EMBED orchestrator)
+
+`embed/corner-order-up` merged as PR 9110, so this row is no longer parked. The outcome above expects its 44 asks to read `Embedded` on main now; re-measuring them there and closing the row is EMBEDCORNER's.
