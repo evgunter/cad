@@ -122,14 +122,15 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
     let both = |label: &str, value: f64, reach: Option<f64>, want: Result<Sign, bool>| {
         let (f, i) = at(value, reach);
         for (lane, got) in [("f64", f), ("Interval", i)] {
-            match (want, got) {
-                (Ok(sign), Ok(got)) => assert_eq!(got, sign, "{label}, {lane}"),
-                (Err(true), Err(Unreached::Straddle(d))) => {
+            let read = match got {
+                Ok(sign) => Ok(sign),
+                Err(Unreached::Straddle(d)) => {
                     assert_eq!(d.predicate, Some("solved_row"), "{label}, {lane}");
+                    Err(true)
                 }
-                (Err(false), Err(Unreached::InBand(_))) => {}
-                _ => panic!("{label}, {lane}: {got:?}, wanted {want:?}"),
-            }
+                Err(Unreached::InBand(_)) => Err(false),
+            };
+            assert_eq!(read, want, "{label}, {lane}: {got:?}");
         }
     };
     both(

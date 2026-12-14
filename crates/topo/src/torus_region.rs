@@ -1296,7 +1296,7 @@ mod tests {
             row: <TorusFaceRegion<f64> as Legs<f64>>::AT,
             open: false,
         });
-        let got = region::landings(&region, &side, &leg, b).expect("the crossing lands");
+        let got = region::landings(&region, &side, &leg, b).unwrap();
         let [(at, _, _)] = &got[..] else {
             panic!("one landing: {got:?}")
         };
