@@ -28,7 +28,7 @@ Addendum 1 (the implementer's answers on what "no change" compared and the r 0.0
 
 Agreement on the recommended final state: **no**. Both correct the same premise.
 
-## Round 1 (dispatched 2026-12-14T20:33Z)
+## Round 1 (dispatched 2026-12-14T20:30Z)
 
 Each handed the other's first report whole (A also B's; B also A's addendum), via `analysis/tesslane/fork12-problem/round1-for-{A,B}.md` at `bfa3d07e44`, with the list of measurements the implementer's probe is running (count predicate; columns at the rim's chord points hacked; the wide removal exactly; the columns hack over the suites; third corners; two rims chorded differently).
 
@@ -39,7 +39,7 @@ Each handed the other's first report whole (A also B's; B also A's addendum), vi
 
 Both now hold aligned columns. They differ on the removal: B widens it now, A keeps it as signed pending the measurement. Positions moved and did not meet.
 
-## Round 2 (dispatched 2026-12-14T20:35Z)
+## Round 2 (dispatched 2026-12-14T20:32Z)
 
 Each handed the other's round 1 answer whole (`round2-for-{A,B}.md` at `dd512d3184`), asked for one final state written as a conditional on the measurements, each branch written out.
 
@@ -50,7 +50,7 @@ Each handed the other's round 1 answer whole (`round2-for-{A,B}.md` at `dd512d31
 
 Both moved. One clause open: strike when no face takes a removal round (B), or when no face needs removal for its outcome (A).
 
-## Round 3 (dispatched 2026-12-14T20:37Z)
+## Round 3 (dispatched 2026-12-14T20:33Z)
 
 Each handed the other's round 2 answer whole (`round3-for-{A,B}.md` at `b5e936edb0`) with the orchestrator's reading of what is agreed, asked to confirm or correct it, settle or state the one clause, and write the final `For Ev` with the measurements as named blanks.
 
@@ -59,6 +59,8 @@ Each handed the other's round 2 answer whole (`round3-for-{A,B}.md` at `b5e936ed
 - **A (20:33Z):** confirms the reading; signs B's second and third branches word for word; holds "strike when no face needs removal for its outcome"; would move on a face where removal off costs correction rounds or nears the fold budget. Wrote the split as a two-line choice in case neither moved.
 - **B (20:33Z):** confirms the reading; **signs A's strike test**; two small amendments (the branch condition read at every δ run, not δ 1e9 and 1 only; "can be wound" for "is wound" in the rim sentence's last clause, on A's round 2 wording).
 
-## Round 4 (20:38Z, A only, inline)
+## Round 4 (20:34Z, A only, inline)
 
 A asked to sign or refuse B's two amendments. If it signs, the designers agree and the recommendation waits only on the implementer's measurements.
+
+Times above are the session messages' queue times where a designer's answer is quoted, and `date -u` at dispatch for the rounds (the round headings were first written a few minutes ahead of the clock and are corrected here).
