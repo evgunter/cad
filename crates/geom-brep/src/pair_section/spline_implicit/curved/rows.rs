@@ -15,7 +15,10 @@ use geom_core::{Band, Point3, Tol, Vec3};
 
 use crate::intersect::SectionError;
 use crate::pair_section::{ChartReach, Components, SectionRead, SsiLane, pair_section};
-use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+use crate::ssi::residual::ImplicitForm;
+use crate::ssi::{ChartAxis, ChartEnd, ChartSide, ImplicitSection};
+
+use super::sweep::{Kind, Sweep};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's tolerance forms a band")
@@ -927,4 +930,50 @@ fn a_small_partner_resting_on_a_saddle_touches_it() {
             "the {what} on the saddle reads {got:?}"
         );
     }
+}
+
+/// **A nearly osculating node is listed.** The unit sphere about
+/// `(0, 0, 1)` resting on the biquadratic wall `z = 0.505x² + 0.495y²`
+/// over `[−0.1, 0.1]²` (its chart `x = −0.1 + 0.2u`, `y = −0.1 + 0.2v`):
+/// the wall stands `0.005(x² − y²)` off the sphere to second order, so
+/// the origin is a node whose Hessian is about a hundredth of either
+/// surface's curvature. A cell's slope read at first order is as wide as
+/// that curvature times the cell, a hundred times the slope itself, so
+/// the cells about the node read neither regular nor excluded at every
+/// depth; read at second order about the cell's middle, a cell reads
+/// regular a few of its own widths from the node. The sweep lists the one
+/// node at the chart's middle. Red against the slope read at first order
+/// alone (the sweep declines at the cell budget).
+#[test]
+fn a_nearly_osculating_node_is_listed() {
+    // `a·s²` over `s ∈ [−0.1, 0.1]` in Bernstein form.
+    let bern = |a: f64| [a * 0.01, -a * 0.01, a * 0.01];
+    let (zx, zy) = (bern(0.505), bern(0.495));
+    #[allow(clippy::cast_precision_loss)]
+    let wall = patch(2, 2, &|i, j| {
+        (
+            pt(-0.1 + 0.1 * i as f64, -0.1 + 0.1 * j as f64, zx[i] + zy[j]),
+            1.0,
+        )
+    });
+    let ball = sphere(pt(0.0, 0.0, 1.0), 1.0);
+    let pose = super::SplineImplicitPose::of(&ball, &wall).expect("a sphere and a spline");
+    let form = ImplicitForm::of(pose.partner()).expect("a sphere's form");
+    let reading = ImplicitSection::of(pose.partner(), pose.net(), pose.domain(), band())
+        .expect("the pair is read");
+    let got = super::sweep::sweep(
+        reading.boxes(),
+        &form,
+        reading.account_floor(),
+        band(),
+        pose.ball().certified_diameter(),
+    );
+    let Sweep::LoopFree(decided) = &got else {
+        panic!("the nearly osculating pair sweeps to {got:?}");
+    };
+    assert!(
+        matches!(decided.as_slice(), [c] if c.kind == Kind::Node
+            && (c.at.0 - 0.5).abs() <= 1e-6 && (c.at.1 - 0.5).abs() <= 1e-6),
+        "one node at the chart's middle: {decided:?}"
+    );
 }
