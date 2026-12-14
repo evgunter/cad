@@ -2,11 +2,12 @@
 id: the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal
 kind: unit
 title: The pcurve door is two functions (derive, certify); a dual derives determined images, holds no certificate and no proposal, and never reaches the incidence read
-status: dispatched
+status: parked
 opened: 2026-11-25
 priority: P1
 cost: H
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+blocked_on: [a-sensitivity-request-is-one-gated-build-and-the-record-goes]
 ---
 
 
@@ -122,3 +123,27 @@ Measured before it, on the dual corpus (35 documents, 311 node bodies at `Dual64
 Landed there: `Real::Carries` takes `Clone` records; `PcurveCache` holds `T::Carries<RowCertificate<T>>` (certificate and support), so a dual row holds no record. Each row door (`certify`, `certify_fitted`, `certify_general`, `certify_projected`, `certify_stated_image`, `restated`) goes through `PcurveCache::through_the_door`: where the scalar certifies, its checks run in one certify half (`RowAtRest`, generalised; its run clause is the one PR 8100 ratified) and the record is held; at a dual the half runs nothing and the door runs the same checks itself on the value channel, refusing where its base does, and drops the record (the review of PR 9108 ruled this from DL3: no finish repeats a row door's checks). So the certification a dual ran at a row door is still run there, by ruling; what is gone is the certificate it held. `certificate()` is read at `CertifiedEnclosure`; `cover`'s allowance is handed its envelope reader by `window_of`.
 
 Left of item 1: `PcurveCache::recertify` is still a public `T: Decide` reader that derives a certificate in the caller's arithmetic. It no longer reads the row's own record, and it has no production caller: the at-rest half calls the private `recertify_held`, which reads the record. Whether a dual should stop running a row door's checks waits on a finish that repeats them (DL3).
+
+## 2026-12-13: what PR 9108 leaves of item 1
+
+BOXFINISH's PR 9108 (`boxfinish/bare-fields`, landed 2026-12-13, above) makes `PcurveCache` hold `T::Carries<RowCertificate<T>>`, turns the six row doors into halves through the bridge, and changes `Real::Carries` to take `Clone` records. That is item 1's storage, so SCALAR's lane on it was stopped. Its work is kept as a record, not proposed: `scalar/pcurve-door-carries` at `d3114fb7c7`. The lane compared the two:
+
+- **The doors' bound.** 9108 keeps `certify` and `certify_stated_image` at `T: Decide` with the bridge inside, so generic callers still name the door at a bare bound and branch on its `Result` (`row_certifies`' `.is_ok()`, the mint's arc-rim match). Item 1 wants each door declared over `Certifies`, a function at no dual, with generic callers spelling `T::certified(..)?`. The lane built that way, with compile-fail pins at `Dual64` and `f64` controls. Both shapes branch one level above the `?`, where the propagation gate does not look.
+- **`recertify`.** 9108 keeps it a public `Decide` reader that always derives and no longer reads the held record. The lane declared it over `Certifies + CertifiedBounds`, reading the record.
+- **Dual rows.** Where its doors are no functions at a dual, the lane deleted `spline_door_rows`' `at_a_dual_an_off_carrier_ends_off_the_chart_not_at_the_fitted_door`, and deleted the dual instance of `a_defective_general_row_refuses_as_its_defect_at_a_dual`. It also took `stated_general_image_mint`'s dual row off `certify_general`. And `topo`'s `a_spline_faces_stated_image_ends_by_its_carriers_incidence::at_a_dual_an_off_carrier_is_a_finding` goes red: the fitted door's refusal comes before any incidence read, so the dual makes no finding. That is DL5.3's outcome, and the row is to be rewritten to "the base finds, the dual does not".
+- **Construction-time readers of a certificate.** The lane re-measured and found none outside certification. `clearance`'s `measured_allowance` and `edge_nurbs`' `.limbs()` reads sit at certifying bounds.
+
+So after 9108 lands, item 1's remainder is the doors' bound: each door declared over `Certifies`, generic callers through `T::certified(..)?`, and `recertify` read on a certifying bound. The lane's record branch is the reference for that slice. Items 2–4 stand as written. Item 2 waits on PR 9136 (the iso reading). Item 3 goes with `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t`.
+
+## Parked, 2026-12-13: every item now waits on a finish that repeats a door's checks
+
+The ruling in PR 9108's review (DUAL-DESIGN DL3) is that a finding the base makes at a door, and that no finish repeats, is also made at that door in a dual build, on the door's value channel. No finish repeats one today: `copy_out::copied_out` has no production caller. Each item here takes a dual off a door's checks:
+
+- **Item 1's remainder:** each row door is declared over `Certifies`, so it is no function at a dual.
+- **Item 2:** no dual path reaches the incidence read.
+- **Item 3:** a proposal image holds no row at a dual.
+- **Item 4:** the run-time route goes.
+
+So each item waits until a finish repeats those checks. That finish is BOXFINISH's `a-sensitivity-request-is-one-gated-build-and-the-record-goes`; its edge-door sibling is `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`. Item 2 also waits on PR 9136 (the iso reading). The record branch `scalar/pcurve-door-carries` (`d3114fb7c7`) stays the reference for item 1's remainder. `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t` no longer waits on this row: PR 9108 made its doors halves, and it was dispatched on 2026-12-13.
+
+**Note, 2026-12-13 (PR 9170):** `row_certifies`, `pair_row_certifies` and `side_row_certifies` (cited above) are gone. The shared row's pick is `pair_rows` / `is_side_row` and certifies nothing; `IntersectionDraft::shared_row` and `analytic_shared_row` are checked by the shared row's description certificate where the edge is written; the boolean's known rows are checked by `certify_side_row`, the one certify call left at that site.

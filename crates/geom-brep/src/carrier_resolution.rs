@@ -190,16 +190,21 @@ mod tests {
         worst
     }
 
-    /// Each carrier at parameters about its nearest principal vertex,
-    /// as the join seams a chord's, and across a wide arc.
+    /// Each carrier seamed as the join seams a chord's
+    /// ([`Curve3::seamed_across`]), at parameters about an arc's middle
+    /// `theta`, which lies up to a quarter turn from the seam, and across
+    /// a wide arc.
     fn sweep(carrier: &Curve3<f64>, surfaces: [&Surface<f64>; 2]) -> f64 {
         let mut worst = 0.0_f64;
-        for theta in [0.0, 0.4, 1.3, 2.2, 3.0, -1.0] {
+        for theta in [0.0, 0.4, 0.8, 1.3, 2.2, 3.0, -1.0, -1.5] {
             let seamed = carrier
-                .seamed_near(theta)
+                .seamed_across(theta)
                 .unwrap_or_else(|| carrier.clone());
+            let middle = seamed
+                .param_near(carrier.eval(theta), 0.0)
+                .expect("a conic reads its parameter");
             for dt in [-0.5, -0.05, -1e-4, 0.0, 1e-4, 0.05, 0.5] {
-                worst = worst.max(held(&seamed, dt, surfaces));
+                worst = worst.max(held(&seamed, middle + dt, surfaces));
             }
         }
         worst

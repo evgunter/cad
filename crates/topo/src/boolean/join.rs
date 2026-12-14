@@ -603,7 +603,7 @@ impl SolidJoin {
         &mut self,
         body: &mut Body<T>,
         plan: &JoinPlan,
-        (seated, partner): (&SeatedCarried<T>, geom::Surface<T>),
+        (seated, partner): (&SeatedCarried<T>, crate::SurfaceSlot<T>),
         datum: AuxDatum,
         leave: Leave<T>,
     ) -> Result<SegmentCurve<T>, BooleanError> {
@@ -1302,10 +1302,6 @@ pub(super) struct Connected {
 /// The lockstep joining sweep (module docs). Mutates both annotated
 /// clones in `red` in place; returns the completed polygon pairs in
 /// completion order, with [`NullFacePair::Boolean`] records set.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
     a_pristine: &Body<T>,
@@ -1475,17 +1471,19 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 Operand::A => &gb,
                 Operand::B => &ga,
             };
-            let Some(frame) = along.carrier.conic().map(geom::Conic::frame) else {
+            let Some(conic) = along.carrier.conic() else {
                 return Err(no_arm());
             };
-            let (center, axis) = (frame.origin(), frame.axis());
             if matches!(holder, Sf::Plane { .. }) {
                 return Err(no_arm());
             }
+            // The edge's plane at the point its conic stores, which lies
+            // in it exactly.
+            let (origin, normal) = crate::ring_path::conic_plane(conic);
             Ok(GermLane::EdgePlane {
                 on: along.on,
                 root: along.root,
-                plane: (center, germ_normal(germ_reach(&red.a)?, center, axis)?),
+                plane: (origin, germ_normal(germ_reach(&red.a)?, origin, normal)?),
             })
         };
         let lane = if let Some(k) = carried {
@@ -1611,18 +1609,24 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                     .ok_or(desync("a carried segment's component has no seat"))?;
                 let seated = carried_component(red, &germ, k, at)?;
                 let component = &seated;
+                let slot = |body: &Body<T>, key| {
+                    body.surface_slot(key)
+                        .cloned()
+                        .ok_or(desync("a germ face's surface does not resolve"))
+                };
+                let (slot_a, slot_b) = (slot(&red.a, ka)?, slot(&red.b, kb)?);
                 (
                     sa.carried_curve(
                         &mut red.a,
                         &plan_a,
-                        (component, gb.clone()),
+                        (component, slot_b),
                         AuxDatum::Partner(germ.b_face),
                         leave_a,
                     )?,
                     sb.carried_curve(
                         &mut red.b,
                         &plan_b,
-                        (component, ga.clone()),
+                        (component, slot_a),
                         AuxDatum::Partner(germ.a_face),
                         leave_b,
                     )?,
@@ -1745,14 +1749,14 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             .or_else(|e| glued_slit_roles(e, red, Operand::B, (eb, rb), &b_loose))?;
         let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, tol)?;
         // B's chords are copies of A's first on the same section: the
-        // edge door reads its locus certificate where the support is a
+        // edge door reads its certificate's locus where the support is a
         // chord's of B's (`Body::certify_edge_spec`).
         let mut curve_b = curve_b;
         curve_b.keep(minted.first().and_then(|&chord| {
             red.a
                 .proven_edge(chord)
                 .certified()
-                .and_then(|curve| curve.locus_certificate().cloned())
+                .map(|curve| curve.certificate().clone())
         }));
         sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, tol)?;
         for (r, slot) in seg.ends {

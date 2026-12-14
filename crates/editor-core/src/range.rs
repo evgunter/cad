@@ -1898,7 +1898,7 @@ mod tests {
     fn a_parted_interval_is_undecided_for_good_and_never_a_difference() {
         let parted = RefusalReason::Parted {
             node: node(7),
-            step: 3,
+            at: crate::resolve::PartedAt::Choices(crate::resolve::Parting::Step { step: 3 }),
         };
         let side = row(vec![cell(0.0, 0.5, Ground::Floor(parted.clone()))]).answer(4);
         assert!(

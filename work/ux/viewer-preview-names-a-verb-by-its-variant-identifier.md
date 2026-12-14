@@ -131,3 +131,15 @@ same rule handed to every lane dispatched this morning.
 ## Reference note (FIX's sweep, 2026-09-21)
 
 `verb-and-dimension-render-through-debug` was dropped from this row's `refs` because the row closed with **FIX**, which left the tracker at sweep 18 — `work/fix/` is deleted and `docs/DOC-LEDGER.md` is its done-state of record. The finding is unchanged and still readable: `git show 6f0e04ce1534:work/fix/verb-and-dimension-render-through-debug.md`.
+
+## Adopted by UX (2026-12-13, `ux/profile-rows`)
+
+Moved here under Ev's 2026-12-10 ruling (VNEWS rows go with the UX unit
+that touches their ground). The preview's refusal now names the verb by
+the viewer's phrase (`viewer::sketch::verb_phrase`, one exhaustive match
+on `Verb`): `PreviewError`'s `Display` reads
+`loop 0 step 1: continue smoothly is not well-typed here — …`, the same
+words the row's verb menu offers and greys the choice with
+(`sketch::not_well_typed`). `Verb`'s own `Display` is the method
+spelling again (`to`, `to(Start)` for the two verbs whose words were
+display text), for API readers.

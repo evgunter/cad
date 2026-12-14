@@ -166,9 +166,9 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ArcFillet(ArcForm<K>),
     /// `arc_fillet_arc`, its incoming spec and its arrival spec.
     ArcFilletArc(ArcForm<K>, ArcForm<K>),
-    /// `to (far end)`.
+    /// `to(anchor)`, the far-end anchor.
     FarEndTo,
-    /// `to Start (close)`.
+    /// `to(Start)`, the seam-fillet close.
     CloseTo,
     /// `circle`.
     Circle,

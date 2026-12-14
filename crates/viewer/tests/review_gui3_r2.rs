@@ -655,13 +655,7 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
             assert_eq!(*through, bad, "the poison names the failed ancestor");
             assert_eq!(
                 message.as_deref(),
-                Some(
-                    format!(
-                        "upstream failure at Extrude {} — its status says why",
-                        test_utils::refusal::tag(bad.0.digest())
-                    )
-                    .as_str()
-                ),
+                Some("upstream failure at Extrude — its status says why"),
                 "a poisoned row points at the ancestor's row and recites nothing"
             );
         }

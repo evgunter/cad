@@ -6,7 +6,7 @@ status: open
 opened: 2026-10-28
 priority: P2
 cost: H
-design: true
+refs: [9191, 8634, 8533, 8624, tier-3-reads-a-spline-faces-wedge-from-its-jet]
 ---
 
 
@@ -211,3 +211,31 @@ place. The sibling row
 holds the same fork for a G1 seam. The witnesses here rule out that
 row's options 1 (the graph's value) and 3 (one net across a knot) for a
 wedge-0.
+
+## Weighed by two designers; put to Ev in `[ev]` PR 9191 (2026-12-13)
+
+Agreed, decided by existing rulings: the arm is built on PR 8634. Its
+separator for a pair with no implicit carrier is `Psi::Quadric`, the
+mean of the two faces' osculating paraboloids at the shared edge, with
+a carrier tried first. It is entered where the order-one enclosure
+holds zero. Witness 2 is read by the depth. `cusp`, `Outcome::Cusp`
+and `CUSP_DEPTH` retire after a census.
+
+Ev's call, open on PR 9191: tier 3 reads every face's wedge and κ_rel
+from its parametric jet, so the by-kind exemption of spline-beside
+edges retires (check 4, `rim_wedge`), with a census. Also the order:
+that change first, or the arm first under an interim band guard on an
+unclassed edge. And a minor confirmation on a crease closing to wedge
+0 at a tied vertex.
+
+## Decided (Ev, PR 9191, 2026-12-14)
+
+Ev approved: tier 3 reads a spline face's wedge from its jet
+(`tier-3-reads-a-spline-faces-wedge-from-its-jet`, P1), and the tied
+vertex is legal where jet-determinate. No preference on order; the
+orchestrator orders that row first, so this arm needs no interim guard.
+This row then builds the arm as agreed: on PR 8634's sign-and-depth
+readings, `Psi::Quadric` (the mean of the two faces' osculating
+paraboloids) where no carrier reads, entered where the order-one
+enclosure holds zero, witness 2 read by the depth, and `cusp` /
+`CUSP_DEPTH` retired after a census. It waits on that row and on 8634.

@@ -117,7 +117,9 @@ use crate::eval::{
 };
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
-use crate::resolve::{NodeComparison, RunStatus, VerdictFlip, compare_at};
+use crate::resolve::{
+    Comparison, NodeComparison, PartedAt, Parting, RunStatus, VerdictFlip, compare_at,
+};
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
 use geom_core::k_stats::Role;
@@ -557,10 +559,14 @@ pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
     ev: &Evaluation<T>,
 ) -> VerdictVector {
     let mut vector = VerdictVector::of(ev);
+    vector.rows.retain(|row| certifies(doc, row.node));
     vector
-        .rows
-        .retain(|row| !matches!(doc.node(row.node), Some(Node::Assertion(_))));
-    vector
+}
+
+/// Whether [`certifying_vector`] keeps `node`'s row: every node but a
+/// [`Node::Assertion`].
+fn certifies<P>(doc: &Doc<P>, node: RecipeNodeId) -> bool {
+    !matches!(doc.node(node), Some(Node::Assertion(_)))
 }
 
 /// **The flip evidence a [`RefusalReason::FlipCrossing`] carries**: the
@@ -568,7 +574,7 @@ pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
 /// one by type.
 ///
 /// **What it names**, per node whose record differs from the witness's
-/// ([`turn_at`]), from the one comparison of the two records
+/// (`turns_at`), from the one comparison of the two records
 /// ([`resolve::compare_at`](crate::resolve::compare_at)): the branch's
 /// turn, the first choice the two take differently, then the checks'
 /// turn, a check answered otherwise before the branch parts where
@@ -686,18 +692,12 @@ pub enum RefusalReason {
     Parted {
         /// The first node, in evaluation order, whose record differs.
         node: RecipeNodeId,
-        /// Where its records first differ, counted along the whole record,
-        /// every decision and every candidate handed on
-        /// ([`crate::resolve::FirstDifference`]), not along the branch the
-        /// resolver's `Diagnosis::Parted` counts its step on. `difference`
-        /// is the one construction site. Its two other arms, the record's
-        /// length where the records are equal and the standings are not,
-        /// and 0 where one run holds no record, are reached by no leaf
-        /// today: a leaf that gets here holds no failed or poisoned node
-        /// (`classify_replay`'s failure arm returns or names a turn first)
-        /// and the witness holds no unusable one, so both standings are
-        /// `Ok` and both records exist.
-        step: usize,
+        /// Where its two records part: the walk, the choices or the
+        /// checks, and how and at which step along that walk
+        /// ([`crate::resolve::Comparison::parted`]). Both runs built the
+        /// node and their records differ, at every leaf that gets here
+        /// (`difference` stops loud otherwise).
+        at: PartedAt,
     },
     /// **Unreachable in v1**, and pinned so at the type: no machinery
     /// in this module constructs it. The variant exists because E6's
@@ -2247,8 +2247,11 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             // at a node the certifying vector holds: a report node's
             // failure is never the reason a leaf refuses, so settling it
             // would let the leaf certify past it.
-            _ if !matches!(doc.node(node), Some(Node::Assertion(_)))
-                && matches!(turn_at(witness, leaf, node), Reading::Turned(_)) => {}
+            _ if certifies(doc, node)
+                && compare_at(witness, leaf, node)
+                    .records
+                    .as_ref()
+                    .is_some_and(Comparison::turned) => {}
             _ => {
                 return LeafVerdict::Bisect {
                     deciding: node,
@@ -2315,11 +2318,10 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
         if a != b {
             standings.insert(node, (a, b));
         }
-        match reading(node, &compared) {
-            Reading::Turned(turned) => turns.extend(turned),
-            Reading::Parted { step } => {
-                parted.get_or_insert((node, step));
-            }
+        if compared.records.as_ref().is_some_and(Comparison::turned) {
+            turns.extend(turns_at(node, &compared));
+        } else {
+            parted.get_or_insert((node, compared));
         }
     }
     turns.extend(structure.into_iter().map(Turn::Structure));
@@ -2330,43 +2332,34 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
             flipped: Box::new(FlipEvidence::new(first, turns.collect(), standings)),
         };
     }
-    let Some((node, step)) = parted else {
+    let Some((node, compared)) = parted else {
         unreachable!(
             "a leaf whose record equals the witness's and that turned no structure decision \
              certifies before it is read as a difference"
         )
     };
-    RefusalReason::Parted { node, step }
-}
-
-/// How one node's record in a leaf stands against the witness's, where
-/// the two differ.
-enum Reading {
-    /// Decisions answered with the other definite sign: the branch's
-    /// turned choice, then the checks' turn ([`crate::resolve::compare`]
-    /// says when the checks' difference is one), whichever turned.
-    Turned(Vec<Turn>),
-    /// The records differ with no decision turned, at `step` ([`RefusalReason::Parted`]).
-    Parted { step: usize },
-}
-
-/// **The decisions that turned at `node`**, if any did ([`FlipEvidence`]
-/// says what is read): the one comparison's branch, then its checks
-/// ([`crate::resolve::compare_at`]).
-fn turn_at<T: topo::AtRestPolicy + geom_core::Decide>(
-    witness: &Evaluation<f64>,
-    leaf: &Evaluation<T>,
-    node: RecipeNodeId,
-) -> Reading {
-    reading(node, &compare_at(witness, leaf, node))
-}
-
-/// What `node`'s comparison names ([`turn_at`]).
-fn reading(node: RecipeNodeId, compared: &NodeComparison) -> Reading {
-    let Some(records) = compared.records else {
-        return Reading::Parted { step: 0 };
+    // Both runs built a node that gets here (`classify_replay`'s failure
+    // arm and `does_not_build`), and records that differ part in one walk
+    // or hold a moved check (`compare`): anything else is a kernel defect.
+    let Some(at) = compared.records.as_ref().and_then(Comparison::parted) else {
+        unreachable!(
+            "a parted node is built by both runs and its records part: {node:?} \
+             stands {:?} with records {:?}",
+            compared.standings, compared.records
+        )
     };
-    let turns: Vec<Turn> = [
+    RefusalReason::Parted { node, at }
+}
+
+/// **The decisions that turned at `node`** ([`FlipEvidence`] says what
+/// is read), from its comparison ([`crate::resolve::compare_at`]): the branch's
+/// turned choice, then the checks' turn ([`crate::resolve::compare`] says
+/// when the checks' difference is one), whichever turned.
+fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
+    let Some(records) = compared.records else {
+        return Vec::new();
+    };
+    [
         (Role::Choice, records.branch.flip()),
         (Role::Check, records.checks.flip()),
     ]
@@ -2378,15 +2371,7 @@ fn reading(node: RecipeNodeId, compared: &NodeComparison) -> Reading {
             flip: flip?,
         })
     })
-    .collect();
-    if !turns.is_empty() {
-        return Reading::Turned(turns);
-    }
-    Reading::Parted {
-        // The same record and another standing: the leaf ended where the
-        // witness went on.
-        step: records.first.map_or(records.length, |first| first.step),
-    }
+    .collect()
 }
 
 /// What one escalation makes of the node that holds it.
@@ -2686,7 +2671,19 @@ fn render_reason(r: &RefusalReason) -> String {
             }
             s
         }
-        RefusalReason::Parted { node, step } => format!("parted {} step={step}", node.full()),
+        RefusalReason::Parted { node, at } => {
+            let how = |p: &Parting| match p {
+                Parting::Mark { site, .. } => format!("mark:{}", site.name),
+                Parting::Step { .. } => "step".to_owned(),
+                Parting::Ended { .. } => "ended".to_owned(),
+            };
+            let (walk, how) = match at {
+                PartedAt::Choices(p) => ("choices", how(p)),
+                PartedAt::Checks(p) => ("checks", how(p)),
+                PartedAt::Moved { .. } => ("checks", "moved".to_owned()),
+            };
+            format!("parted {} {walk} {how} step={}", node.full(), at.step())
+        }
         RefusalReason::Bifurcation(_) => "bifurcation".to_owned(),
         RefusalReason::Infeasible => "infeasible".to_owned(),
         RefusalReason::Budget(k) => match k {
@@ -3108,19 +3105,23 @@ mod tests {
         }
     }
 
-    /// **A parted record is `Parted`, at its node and step, and never a
-    /// flip**: a leaf whose block holds one more check than the
-    /// witness's (the shape of a pass one lane logs and the other does
-    /// not), and a leaf whose block decides another predicate at one
-    /// step, each with no decision answered otherwise. On main both
-    /// printed `flip_crossing unnamed`.
+    /// **A parted record is `Parted`, at its node and where it parted,
+    /// and never a flip**: a leaf whose block holds one more check than
+    /// the witness's (the shape of a pass one lane logs and the other does
+    /// not), and a leaf whose block decides another predicate at its first
+    /// decision, each with no decision answered otherwise. The refusal
+    /// names the walk that parted, how, and the step along that walk.
     #[test]
     fn a_parted_record_is_parted_at_its_node_and_step_and_never_a_flip() {
         use geom_core::k_stats::Verdict;
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
         let block = block_record(&mut leaf, slab.block);
-        let len = block.verdicts.len();
-        assert!(len > 0, "the block decides something");
+        let checks = block
+            .verdicts
+            .iter()
+            .filter(|v| v.role == Role::Check)
+            .count()
+            + block.marks.iter().filter(|m| m.role == Role::Check).count();
         let mut more = block.verdicts.to_vec();
         more.push(Verdict {
             predicate: "planted_premise",
@@ -3128,12 +3129,11 @@ mod tests {
             role: Role::Check,
         });
         block.verdicts = Arc::new(more);
-        let marks = block.marks.len();
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert_eq!(
             printed(&verdict),
-            format!("parted {} step={}", slab.block.full(), len + marks),
-            "one check the witness lacks"
+            format!("parted {} checks ended step={checks}", slab.block.full()),
+            "one check the witness lacks: the checks end, counted along the checks"
         );
         assert!(matches!(
             verdict,
@@ -3143,16 +3143,23 @@ mod tests {
         let (_, _, _, mut leaf) = slab_and_a_leaf();
         let block = block_record(&mut leaf, slab.block);
         let mut other = block.verdicts.to_vec();
+        let role = other[0].role;
         other[0].predicate = "planted_other_question";
         block.verdicts = Arc::new(other);
-        let first = leaf.nodes[&slab.block]
-            .marks()
-            .map_or(0, |m| m.iter().filter(|m| m.before == 0).count());
+        let first = block
+            .marks
+            .iter()
+            .filter(|m| m.before == 0 && m.role == role)
+            .count();
+        let walk = match role {
+            Role::Choice => "choices",
+            Role::Check => "checks",
+        };
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert_eq!(
             printed(&verdict),
-            format!("parted {} step={first}", slab.block.full()),
-            "another question at one step"
+            format!("parted {} {walk} step step={first}", slab.block.full()),
+            "another question at one step, along its own walk"
         );
     }
 
@@ -3523,15 +3530,17 @@ mod tests {
         );
     }
 
-    /// **`Parted`'s step counts along the whole record**: the leaf's block
-    /// decides another predicate at its first choice that has a check or a
-    /// candidate before it, so the step along every decision and candidate
-    /// and the step along the choices alone are two numbers. The drive's is
-    /// the first.
+    /// **`Parted`'s step counts along the walk that parted**: the leaf's
+    /// block decides another predicate at its first choice that has a
+    /// check or a candidate before it, so the step along every decision and
+    /// candidate and the step along the choices alone are two numbers. The
+    /// drive names the choices, at the second. (That the resolver reads
+    /// the same number is `a_parted_mark_names_its_query`'s: the resolver
+    /// reports a parting only at a mark.)
     ///
-    /// Red with the drive's step read off the branch's parting.
+    /// Red with the drive's step counted along the whole record.
     #[test]
-    fn a_parted_step_counts_along_the_whole_record() {
+    fn a_parted_step_counts_along_its_walk() {
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
         let block = block_record(&mut leaf, slab.block);
         let mut ours = block.verdicts.to_vec();
@@ -3558,10 +3567,12 @@ mod tests {
         assert!(
             matches!(
                 verdict,
-                LeafVerdict::Refused(RefusalReason::Parted { node, step })
-                    if node == slab.block && step == p
+                LeafVerdict::Refused(RefusalReason::Parted {
+                    node,
+                    at: PartedAt::Choices(Parting::Step { step }),
+                }) if node == slab.block && step == q
             ),
-            "the step along the whole record, {p}, not the choices' {q}: {}",
+            "the step along the choices, {q}, not the whole record's {p}: {}",
             printed(&verdict)
         );
     }
@@ -3625,6 +3636,96 @@ mod tests {
             matches!(verdict, LeafVerdict::Bisect { deciding, .. } if deciding == slab.block),
             "an unsettled failure bisects at the block: {}",
             printed(&verdict)
+        );
+    }
+
+    /// **A parted node both runs built, or none: the loud stop**: a node
+    /// whose record equals the witness's while its standing does not (the
+    /// block failing after deciding all the witness decided) reaches no
+    /// `Parted` through the leaf protocol, whose failure arm bisects it
+    /// first. Handed to `difference` directly it stops, naming the
+    /// invariant, rather than reporting a parting no walk holds.
+    #[test]
+    #[should_panic(expected = "a parted node is built by both runs and its records part")]
+    fn a_parting_with_no_walk_to_name_stops_loud() {
+        let (slab, _, witness, mut leaf) = slab_and_a_leaf();
+        let theirs = block_record(&mut leaf, slab.block).clone();
+        leaf.nodes.insert(
+            slab.block,
+            NodeResult::Failed(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                keys: None,
+                verdicts: Arc::clone(&theirs.verdicts),
+                marks: Arc::clone(&theirs.marks),
+                sym: Arc::default(),
+            }),
+        );
+        let (theirs, ours) = (
+            certifying_vector(&slab.doc, &witness),
+            certifying_vector(&slab.doc, &leaf),
+        );
+        let _ = difference(&leaf, &witness, &ours, &theirs, Vec::new());
+    }
+
+    /// **A parting at a mark names its query, and the resolver reads the
+    /// same step**: witness and leaf each hand on one candidate of a
+    /// planted query to the block's choices before its first decision,
+    /// another in each, and the leaf decides another predicate at its last
+    /// decision, so the certifying vectors differ. The choices part first,
+    /// at the mark: the drive renders the query, and the resolver's parting
+    /// rung (`Comparison::branch`'s `mark()`) reads the same site and step.
+    ///
+    /// Red with a mark's query left out of the rendering, or the choices'
+    /// mark read as another kind of parting. (The whole record and the
+    /// choices count this mark alike, at 0; `a_parted_step_counts_along_its_walk`
+    /// holds the two walks apart.)
+    #[test]
+    fn a_parted_mark_names_its_query() {
+        use geom_core::k_stats::{Mark, MarkItem, QuerySite};
+        const QUERY: QuerySite = QuerySite::new("planted_query", "the planted candidates");
+        let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+        let plant = |record: &mut NodeValue<f64>, item| {
+            let mut marks = record.marks.to_vec();
+            marks.insert(
+                0,
+                Mark {
+                    before: 0,
+                    site: QUERY.site(),
+                    item,
+                    role: Role::Choice,
+                },
+            );
+            record.marks = Arc::new(marks);
+        };
+        plant(
+            block_record(&mut witness, slab.block),
+            MarkItem::Candidate(0),
+        );
+        let block = block_record(&mut leaf, slab.block);
+        plant(block, MarkItem::End);
+        let mut ours = block.verdicts.to_vec();
+        let last = ours.len() - 1;
+        ours[last].predicate = "planted_other_question";
+        block.verdicts = Arc::new(ours);
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert_eq!(
+            printed(&verdict),
+            format!(
+                "parted {} choices mark:planted_query step=0",
+                slab.block.full()
+            ),
+            "the choices part at the planted query"
+        );
+        assert_eq!(
+            compare_at(&witness, &leaf, slab.block)
+                .records
+                .and_then(|r| r.branch.mark()),
+            Some((QUERY.site(), 0)),
+            "the resolver's parting rung reads the same query and step"
         );
     }
 

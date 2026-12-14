@@ -37,6 +37,27 @@ use viewer::pickindex::{
 use viewer::placement::PlacementError;
 use viewer::scene::{SceneDocError, SceneError};
 
+/// **Whether `value`'s sentence names `node`**: as a mention, or as a
+/// node no document said, in words with its tag on hover (GUI-DESIGN
+/// G4) — the plain text names it in words only.
+fn names_node<T: pncad::document::Say + ?Sized>(value: &T, node: RecipeNodeId) -> bool {
+    use pncad::document::{ByTag, Run};
+    Said(value, Speaker::TAG)
+        .sentence()
+        .runs()
+        .iter()
+        .any(|run| match run {
+            Run::ByTag(ByTag::Absent(_, id)) => *id == node,
+            Run::Mention(mention) => mention.node().is_some_and(|said| said.id() == node),
+            Run::Words(_) | Run::ByTag(_) => false,
+        })
+}
+
+/// `value`'s sentence as the viewer writes it as plain text.
+fn plain<T: pncad::document::Say + ?Sized>(value: &T) -> String {
+    viewer::tree::said(&Said(value, Speaker::TAG).sentence())
+}
+
 /// Whether a rendering looks like a derived `Debug` rather than prose:
 /// a struct-variant brace, or a variant identifier left standing.
 fn debug_shaped(message: &str, variant: &str) -> bool {
@@ -302,15 +323,19 @@ fn scene_doc_error_renders_its_postcondition_arm() {
 
 #[test]
 fn id_map_error_names_the_patch_and_the_count() {
-    let duplicate = IdMapError::Duplicate {
+    let error = IdMapError::Duplicate {
         key: PatchId {
             node: RecipeNodeId::new(0, tagged(7)),
             body: 1,
             patch: 2,
         },
-    }
-    .to_string();
-    for value in ["7", "1", "2"] {
+    };
+    let duplicate = error.to_string();
+    assert!(
+        names_node(&error, RecipeNodeId::new(0, tagged(7))),
+        "{duplicate}"
+    );
+    for value in ["1", "2"] {
         assert!(duplicate.contains(value), "{duplicate} lacks {value}");
     }
     prose(&duplicate, "Duplicate");
@@ -333,12 +358,15 @@ fn pick_index_error_forwards_its_id_arm() {
 /// reader can act on.
 #[test]
 fn pick_index_error_names_the_body_drawn_twice() {
-    let drawn_twice = PickIndexError::DrawnTwice {
+    let error = PickIndexError::DrawnTwice {
         node: RecipeNodeId::new(0, tagged(7)),
         body: 2,
-    }
-    .to_string();
-    assert!(drawn_twice.contains('7'), "{drawn_twice}");
+    };
+    let drawn_twice = error.to_string();
+    assert!(
+        names_node(&error, RecipeNodeId::new(0, tagged(7))),
+        "{drawn_twice}"
+    );
     assert!(drawn_twice.contains('2'), "{drawn_twice}");
     prose(&drawn_twice, "DrawnTwice");
 }
@@ -358,25 +386,25 @@ fn pick_error_forwards_its_projection_arm() {
         value: f64::INFINITY,
     };
     let node = RecipeNodeId::new(0, tagged(9));
-    let outer = PickError::Projection {
+    let error = PickError::Projection {
         node,
         body: Some(3),
         error: inner,
-    }
-    .to_string();
+    };
+    let outer = error.to_string();
     assert!(outer.contains(&inner.to_string()), "{outer}");
     assert!(
-        outer.contains('9') && outer.contains("body 3"),
+        names_node(&error, node) && outer.contains("body 3"),
         "the refusal names whose point it is: {outer}"
     );
-    let outline = PickError::Projection {
+    let outline_error = PickError::Projection {
         node,
         body: None,
         error: inner,
-    }
-    .to_string();
+    };
+    let outline = outline_error.to_string();
     assert!(
-        outline.contains("outline") && outline.contains('9'),
+        outline.contains("outline") && names_node(&outline_error, node),
         "an outline's point is said as the outline's: {outline}"
     );
     assert!(
@@ -394,7 +422,7 @@ fn pick_error_forwards_its_hit_test_arm() {
         node: RecipeNodeId::new(0, tagged(4)),
     });
     let outer = PickError::HitTest(inner.clone()).to_string();
-    assert!(outer.contains(&inner.to_string()), "{outer}");
+    assert!(outer.contains(&plain(&inner)), "{outer}");
     prose(&outer, "NodeFailed");
 }
 
@@ -412,11 +440,11 @@ fn edge_name_fault_forwards_its_unnamed_arm() {
         },
     };
     let outer = EdgeNameFault::Unnamed(inner).to_string();
-    assert!(outer.contains(&inner.to_string()), "{outer}");
+    assert!(outer.contains(&plain(&inner)), "{outer}");
     assert!(!outer.contains("hit test"), "{outer}");
     prose(&outer, "Unnamed");
     let picked = PickError::EdgeName(EdgeNameFault::Unnamed(inner)).to_string();
-    assert!(picked.contains(&inner.to_string()), "{picked}");
+    assert!(picked.contains(&plain(&inner)), "{picked}");
     assert!(!picked.contains("hit test"), "{picked}");
 }
 
@@ -434,16 +462,17 @@ fn edge_names_refused_forwards_its_first_refusal() {
         refused: 1,
     }
     .to_string();
-    let fault = Said(
-        &EdgeNameFault::Unnamed(first),
-        Speaker::TAG.about(RecipeNodeId::new(0, tagged(4))),
-    )
-    .sentence()
-    .to_string();
+    let fault = viewer::tree::said(
+        &Said(
+            &EdgeNameFault::Unnamed(first),
+            Speaker::TAG.about(RecipeNodeId::new(0, tagged(4))),
+        )
+        .sentence(),
+    );
     assert_eq!(
         said,
         format!(
-            "the index names 11 of the 12 edges it draws on body 1 of node 000000000004; the first it cannot: {fault}"
+            "the index names 11 of the 12 edges it draws on body 1 of a node not in this document; the first it cannot: {fault}"
         )
     );
     prose(&said, "EdgeNamesRefused");
@@ -542,5 +571,30 @@ fn startup_error_forwards_every_payload_arm() {
     prose(
         &StartupError::NoWgpuRenderState.to_string(),
         "NoWgpuRenderState",
+    );
+}
+
+/// **A read said with no document reads as English**: `Speaker::read`
+/// with no document is a `ByTag::Read` run, which `tree::by_tag_text`
+/// words as an unnamed variable (the carry's `ByTag::Carry` keeps `a
+/// read`) — here a mate fault, as a refusal's `Display` (by
+/// `Speaker::TAG`) says it.
+#[test]
+fn a_read_said_with_no_document_reads_as_english() {
+    use pncad::document::{ConstraintId, MateFault, MateRef, MateSense, MateSide, VarId};
+    let fault = MateFault::Reversed {
+        mate: MateRef::new(
+            RecipeNodeId::new(0, tagged(2)),
+            ConstraintId::placeholder(0),
+        ),
+        side: MateSide::On,
+        var: VarId::new(0, tagged(3)),
+        both: false,
+        write: MateSense::Opposed,
+    };
+    let said = plain(&fault);
+    assert!(
+        !said.contains("reads a read"),
+        "a read is a thing a side reads, not its own object: {said}"
     );
 }

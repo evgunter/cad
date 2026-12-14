@@ -19,7 +19,7 @@
 //! takes the count argument below rather than re-validating;
 //! [`PeriodicNurbs3::map_scalar`], [`Circle::map_scalar`] and
 //! [`Ellipse::map_scalar`] in `curves/`;
-//! [`SurfaceDescription::map_scalar`] and [`ApproxSurface::map_scalar`]
+//! [`SurfaceDescription::map_scalar`] and [`ApproxSurface::spec_at`]
 //! in `surfaces/approx.rs`, which delegate to the NURBS rung. The leaf
 //! maps are `geom_core`'s `Point2/3::map`, `Vec2/3::map`, `Mat3::map`
 //! and `Affine3::map`. One name, `map_scalar`
@@ -130,7 +130,7 @@
 //! A [`Curve3::Nurbs`] lifts to a [`Curve3::Nurbs`] whose control net
 //! went through `f` ([`NurbsCurve3::map_scalar`]); a [`Surface::Nurbs`]
 //! and a [`Surface::Approx`] likewise ([`NurbsSurface::map_scalar`],
-//! [`ApproxSurface::map_scalar`]), the same geometry at another scalar.
+//! [`ApproxSurface::spec_at`]), the same geometry at another scalar.
 //! The map is structural and every scalar embedding keeps a value that
 //! is not a finite number non-finite (`from_f64` sends NaN and `±∞` to
 //! the interval's poison), so a net that is not finite lifts to one
@@ -142,12 +142,12 @@ use geom_core::UnitVec3;
 use geom_core::lift::Lift;
 
 use crate::curves::Curve3;
-use crate::surfaces::Surface;
+use crate::surfaces::{ApproxSurface, Surface};
 
 #[cfg(doc)]
 use crate::curves::{Circle, Ellipse, NurbsCurve3, PeriodicNurbs3};
 #[cfg(doc)]
-use crate::surfaces::{ApproxSurface, NurbsSurface, SurfaceDescription};
+use crate::surfaces::{NurbsSurface, SurfaceDescription};
 #[cfg(doc)]
 use geom_core::KnotVector;
 
@@ -190,8 +190,8 @@ impl<T: Real> Surface<T> {
     /// **The same surface at another scalar** (module docs): a frame
     /// re-minted there ([`crate::Frame::map_scalar`]), every other analytic
     /// field through `f`, the NURBS payload through
-    /// [`NurbsSurface::map_scalar`], the approximating payload through
-    /// [`ApproxSurface::map_scalar`]. Poison travels.
+    /// [`NurbsSurface::map_scalar`], the approximating payload's spec
+    /// through [`ApproxSurface::spec_at`]. Poison travels.
     ///
     /// The lift is sealed ([`Lift`]): a cylinder's and a sphere's radius
     /// and a torus's ring cross with their decision
@@ -249,7 +249,9 @@ impl<T: Real> Surface<T> {
                 sheet: sheet.lifted(lift),
             },
             Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.map_scalar(f))),
-            Surface::Approx(a) => Surface::Approx(std::sync::Arc::new(a.map_scalar(f))),
+            Surface::Approx(a) => {
+                Surface::Approx(std::sync::Arc::new(ApproxSurface::new(a.spec_at(f))))
+            }
         }
     }
 }
@@ -263,33 +265,12 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     }
 }
 
-/// **A surface in a record map** ([`geom_core::scalar_map`]): what it
-/// is at the target, before the target earns what it certifies.
-#[derive(Clone, Debug)]
-pub enum SurfaceImage<T: Real> {
-    /// Every surface but an approximating one: the surface itself.
-    Surface(Surface<T>),
-    /// An approximating surface's spec: its certificate is the
-    /// certifier's at the target ([`ApproxSurface::certify`]), never the
-    /// source's.
-    Approx(Box<crate::surfaces::SurfaceSpec<T>>),
-}
-
-/// Its own door ([`Surface::map_scalar`]), but for an approximating
-/// surface: its spec at the target ([`ApproxSurface::spec_at`]), its
-/// certificate dropped ([`SurfaceImage::Approx`]).
+/// **A surface in a record map** ([`geom_core::scalar_map`]): its own
+/// door ([`Surface::map_scalar`]). An approximating surface crosses as
+/// geometry; no certificate crosses, since none is stored in a surface.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
-    type At<U: Real> = SurfaceImage<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> SurfaceImage<U> {
-        match self {
-            Surface::Approx(a) => SurfaceImage::Approx(Box::new(a.spec_at(|x| lift.of(x)))),
-            Surface::Nurbs(_)
-            | Surface::Plane { .. }
-            | Surface::Cylinder { .. }
-            | Surface::Cone { .. }
-            | Surface::Sphere { .. }
-            | Surface::Torus { .. }
-            | Surface::Spindle { .. } => SurfaceImage::Surface(Surface::map_scalar(self, lift)),
-        }
+    type At<U: Real> = Surface<U>;
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Surface<U> {
+        Surface::map_scalar(self, lift)
     }
 }

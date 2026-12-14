@@ -121,6 +121,7 @@ fn one_window(
     window: (f64, f64),
 ) -> Result<geom_brep::curve_face::Crossings<f64>, CrossRefusal<f64>> {
     Err(CrossRefusal {
+        beside_ends: Vec::new(),
         found: Vec::new(),
         windows: vec![Undecided {
             window,
@@ -315,6 +316,7 @@ fn a_touch_whose_arc_reaches_the_boundary_is_held() {
         chart: None,
     };
     let answer = Err(CrossRefusal {
+        beside_ends: Vec::new(),
         found: vec![touch],
         windows: Vec::new(),
     });
@@ -342,6 +344,7 @@ fn a_fault_window_fails_loud() {
     let line = line_along_y(-1.5, 0.5);
     let span = Span::new(&line, (-0.5, 0.5));
     let answer = Err(CrossRefusal {
+        beside_ends: Vec::new(),
         found: Vec::new(),
         windows: vec![Undecided {
             window: (-0.01, 0.01),
@@ -891,6 +894,7 @@ fn a_crossing_past_the_first_the_face_holds_is_never_stored() {
         chart: None,
     };
     let answer = Err(CrossRefusal {
+        beside_ends: Vec::new(),
         found: vec![crossing(0.5), crossing(2.5)],
         windows: Vec::new(),
     });
@@ -1327,9 +1331,10 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     assert!(
         matches!(
             candidates,
-            Candidates::Within(reach) if reach.along().to_bits() == (hi - lo).to_bits()
+            Candidates::Within(reach) if hi - lo <= reach.along()
+                && reach.along() <= (hi - lo).next_up()
         ),
-        "stored with its bracket's length for its reach, {}: {candidates:?}",
+        "stored with its bracket's length, rounded outward, for its reach, {}: {candidates:?}",
         hi - lo
     );
     let got = face_crossings(
