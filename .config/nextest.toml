@@ -1247,9 +1247,12 @@ failure-output = "immediate-final"
 # A square at the largest finite scale walked round 2^20 times, against
 # the exact orientation's overflow (this box, dev, alone):
 #    2.4 s  geom-brep polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign
+# The census words row's scan of topo's sources (local dev, near the bar):
+#    0.22 s  topo::all census_words::every_census_name_spelled_has_words
 default-filter = """
 not (
   (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
+  (binary_id(topo::all) & test(=census_words::every_census_name_spelled_has_words)) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |
   (binary_id(editor-core::all) & test(=union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last)) |
