@@ -259,8 +259,9 @@ pub enum PathSweepError {
         /// The loop.
         loop_index: usize,
     },
-    /// A joint between two slabs does not certify as a row of both its
-    /// walls' charts at this tolerance.
+    /// A joint between two slabs is not read as a row of both its walls'
+    /// charts at this tolerance (the pick). A row that is read and whose
+    /// certificate refuses is the restating door's refusal instead.
     JointUnstated {
         /// The first authored leg after the joint.
         leg: usize,
@@ -425,7 +426,7 @@ impl PathSweepError {
             } => write!(
                 f,
                 "the joint before {} along loop {loop_index} segment {segment_index} \
-                 does not certify as a row of both walls it joins. {}",
+                 is not read as a row of both walls it joins. {}",
                 label(*leg),
                 geom_core::MOVE_RECOURSE
             ),

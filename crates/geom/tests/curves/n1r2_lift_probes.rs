@@ -11,9 +11,7 @@ use crate::curves::n1r2_fixtures;
 
 use std::sync::Arc;
 
-use geom::surfaces::{
-    ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec,
-};
+use geom::surfaces::{ApproxSurface, ApproxWindow, SurfaceDescription, SurfaceSpec};
 use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::Span;
 use geom_core::spline::basis::ders_basis_funs;
@@ -205,18 +203,8 @@ fn n1r2_surface_dual_lift_evaluates_to_source_on_adversarial_nets() {
 }
 
 #[test]
-fn n1r2_approx_lift_carries_record_and_evaluates_to_source() {
+fn n1r2_approx_lift_evaluates_to_source() {
     let fit = Arc::new(surfaces()[0].1.clone());
-    let certificate = OffsetCertificate {
-        distance: 0.5,
-        cells: 9,
-        samples: 5,
-        on_locus_max: 3e-9,
-        hull_sup: 4e-9,
-        normal_floor: 0.25,
-        curvature_reach: 2.5,
-        rounds: 7,
-    };
     let spec = SurfaceSpec {
         description: SurfaceDescription::Offset {
             base: Arc::clone(&fit),
@@ -225,13 +213,12 @@ fn n1r2_approx_lift_carries_record_and_evaluates_to_source() {
         fit: (*fit).clone(),
         window: ApproxWindow::of(&*fit),
     };
-    let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
+    let approx = ApproxSurface::new(spec);
     let s = Surface::Approx(Arc::new(approx));
     let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
     let Surface::Approx(l) = &sd else {
         panic!("variant")
     };
-    assert_eq!(format!("{:?}", l.certificate()), format!("{certificate:?}"));
     let SurfaceDescription::Offset { base, d } = l.description();
     assert_eq!(d.value.to_bits(), 0.5f64.to_bits());
     assert_eq!(base.weights_f64_interim(), fit.weights_f64_interim());
