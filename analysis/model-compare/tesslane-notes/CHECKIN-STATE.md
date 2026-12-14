@@ -1007,3 +1007,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - MY RULING 21:2xZ (priority now): yes, build with (4); principle unchanged, the means re-worded in the unit's PR; measure alongside 3a (which firing tests are in the ci fast set → README measurement sentence false?), 3b (fold read once at the foot's normal, no (4)), 3c (margin ratios). Sagitta by 31 samples errs strict; say so. d9 goldens red = work/chord/main-red-the-plane-chart-frame-moves-three-slow-digest-pins.md (title only read).
 - PR 9312 OPENED (base tesslane/ev-rim-chord-fold), subscribed. Body states what moved since Ev approved PR 8761. TO DO at the end: say the same in PR 8761's rewritten body; log entry records the ruling (a means changed after approval, principle intact; not asked of Ev, told in chat 21:2xZ).
 - Subscribed PRs: 8752, 8761, 9299, 9304, 9308, 9312.
+
+## 21:30Z
+- Count part 1 in (ev12/lane-count-156-2129Z.md): cut acts on cyl 79/787, cone 40/66, torus 2/127 face meshings; sphere + pole map not reached; closure ≤3 passes; (6) 396 rounding-near pairs with no shared vertex, probe needed two tolerances. Addendum 9 @ 87467f8c4c + ROUND 8 to both designers (identity without tolerance? else tolerance / one division for a coaxial run / no cut; guards; strike). Lane: (2)–(4) next, then a trace of how those rims are chorded (a–d).
