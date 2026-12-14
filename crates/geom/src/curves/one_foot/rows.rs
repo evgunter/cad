@@ -243,3 +243,53 @@ fn a_dual_foot_is_its_bases_bit_for_bit() {
         ti.deriv
     );
 }
+
+/// **The search's route is off the verdict log** (ledger row F55): at
+/// `f64` and at `Interval`, over every case, the search records no
+/// verdict of its own on the enclosing log and still finds its foot,
+/// where its route run outside the scope records some (`proved` at
+/// `Interval`, `curve_foot_bracket`). Red where the search's route runs
+/// on the log.
+#[test]
+fn the_searchs_route_is_off_the_verdict_log() {
+    fn route(log: &geom_core::k_stats::Recorded) -> Vec<&'static str> {
+        let names = log.verdicts.iter().map(|v| v.predicate);
+        names.filter(|p| p.starts_with("curve_foot_")).collect()
+    }
+    fn at<V: StoresFoot + geom_core::Decide<Value = V>>(case: &Case, scalar: &str) -> usize
+    where
+        Curve3<V>: Clone,
+    {
+        let ((found, _), log) = geom_core::k_stats::detached(|| searched::<V>(case));
+        assert!(
+            matches!(found, FootSearch::Root(_)),
+            "{} at {scalar}: no enclosure: {found:?}",
+            case.what
+        );
+        assert_eq!(
+            route(log.recorded()),
+            Vec::<&str>::new(),
+            "{} at {scalar}",
+            case.what
+        );
+        let carrier: Curve3<V> = case.carrier.map_scalar(geom_core::lift::Embed);
+        let q = case
+            .q
+            .map(|x| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x));
+        let FootSearch::Root(found) = found else {
+            unreachable!()
+        };
+        let (_, bare) = geom_core::k_stats::detached(|| {
+            super::with_reads(&carrier, |reads| {
+                super::proved(reads, q, found.candidate(), None)
+            })
+        });
+        route(bare.recorded()).len()
+    }
+    let mut proved = 0;
+    for case in cases() {
+        at::<f64>(&case, "f64");
+        proved += at::<Interval>(&case, "Interval");
+    }
+    assert!(proved > 0, "the route outside the scope records nothing");
+}

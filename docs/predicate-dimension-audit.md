@@ -2430,6 +2430,55 @@ Flagged, NOT fixed here (dispositions):
   `geom-core` `k_stats::tests::a_route_scope_forwards_a_refusals_escalations_and_drops_its_verdicts`;
   `editor-core` `witness_premises_rows`.
 
+- **F55** (added by HELDRECORDS' one-foot-parity unit, on SCALAR's
+  ground) every verdict the one foot's search takes:
+  `geom/src/curves/one_foot.rs` `search`, its bracket read under
+  `k_stats::unlogged_but_escalations`. At a scalar whose comparisons
+  are proofs the bracket is proved (`proved`: `curve_foot_bracket`,
+  `curve_foot_held_end`); at `f64` it is posed (`posed`:
+  `curve_foot_held_end`, `curve_foot_band_end`). Its one caller is
+  `Curve3::settle_foot`, the one assembly every stored foot on a
+  carrier takes.
+
+  **What keeps the verdicts off the log**: the bracket is the scalar's
+  route. The search proposes and the admission decides (the module's
+  contract): the admission (`StoresFoot::store_foot`,
+  `curve_foot_on`) is the one decision both lanes take, and it stays on
+  the log. Logged, the route parts the two lanes' vectors at every foot
+  an `Interval` replay settles: on `cut_cylinder` the replay recorded
+  `curve_foot_bracket` 123 times and the witness never, and
+  `curve_foot_held_end` 6 against 2
+  (`work/heldrecords/the-one-foot-bracket-is-proved-at-the-replay-alone-so-cut-cylinders-vectors-part.md`,
+  since #9203).
+
+  **The escalations.** The scope is given "the search shows no foot"
+  (`FootSearch::Unproved`, `FootSearch::Farthest`): there the caller's
+  refusal (`FootUnsettled`) rests on whatever the route left undecided,
+  and every such escalation reaches the enclosing frame. Where it shows
+  a foot or an end (`Root`, `End`), every record the route keeps is a
+  decided `Ok` (a proved bracket, a proved or band-decided held end, a
+  band-decided end), and the one proof taken outside a detached frame
+  (`proved`'s `falls`) can raise nothing a result rests on: at the
+  first bracket it follows a proved negative product, whose ends are
+  decided; at the re-bracket a `falls` read false abandons that
+  bracket for the first one. Today no escalation reaches the scope's
+  boundary on any path (each failed attempt's record is superseded
+  inside it, `k_stats::splice_superseded`), so the refusal clause is a
+  guard: a route that comes to leave one live on a refusal keeps the
+  driver's cue (PR 8751's review, F54).
+
+  **Why no reader loses by it.** The verdict-diff engine compares the
+  admission's verdicts, which both lanes record. The subdivision
+  driver's cue is unchanged: no escalation left the route before, and
+  none is dropped now that a refusal rests on.
+
+  The margins and their dimensions are the route's own rows.
+  **Carried as `k_stats::unlogged_but_escalations("F55", .., ..)`**.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+  Rows: `geom` `curves::one_foot::rows::the_searchs_route_is_off_the_verdict_log`;
+  `editor-core` `witness_premises_rows` (held red on `cut_cylinder` by
+  `work/heldrecords/a-curve-face-cross-on-cut-cylinder-reads-its-ends-mirrored-between-the-lanes.md`).
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
