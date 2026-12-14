@@ -2,7 +2,8 @@
 id: a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran
 kind: issue
 title: A union's fold re-runs every pair boolean its contact judgement already ran, so the joined teapot costs twice its joins
-status: open
+status: parked
+blocked_on: [PLACEHOLDER]
 opened: 2026-12-06
 priority: P1
 cost: M
@@ -94,3 +95,16 @@ made once") now holds both decisions of PR 8684:
    rows, one-carrier glue, the handed-only rim guard) become one.
 
 2 is separable from 1 and can land first; 1 reads simplest on top of it.
+
+## 2026-12-14: decision 1 fails Ev's condition
+
+Lane H stopped before building. `run_members` (`crates/topo/src/boolean/nary.rs`)
+runs `one_description_per_class` after every judgement and before step 1
+(nary.rs:827-833). It re-finishes ("wears") each member whose faces a
+one-carrier class moves onto the kept description, and step 1 runs on those
+worn bodies, while judgement (0, 1) ran on the unworn members. So wherever
+members 0 and 1 rest on each other, the judgement is not step 1's
+computation. Reusing it needs "only where neither member 0 nor 1 is worn",
+a special case beyond "ran in list order". The alternative, judging worn
+members, reads the classes before the judgements their verdicts come from.
+Per Ev's condition, this goes back to Ev; decision 2 proceeds on its own.
