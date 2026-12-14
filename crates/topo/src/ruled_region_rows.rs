@@ -1321,3 +1321,38 @@ fn a_straddles_refusal_reads_as_a_point_too_close_to_the_boundary() {
     );
     assert_eq!(standing, Ok(geom_core::ladder::Refusal::InBand));
 }
+
+/// **A window's section side is read with the window's reach, as its
+/// place along the leg is.** A spline edge crosses the ruling's plane at
+/// a sine of `10⁻³`, `5e-7` on the mirror half of the axis, its reach
+/// about `2e-5`; with the edge's span ending anywhere else that reach
+/// straddles the axis and the path is set aside in band
+/// (`a_spline_crossings_reach_across_a_rulings_bound_is_in_band`). Where
+/// the span ends in the band's gap of the crossing's reach, the crossing
+/// reaches `landings` as a window (a root in band of the edge's end),
+/// whose middle alone reads the mirror half: read at the middle alone the
+/// window is skipped and the edge lands nowhere, a decision the same
+/// crossing is refused everywhere else. The span's end is scanned across
+/// the slot, `9e-9` m wide.
+#[test]
+fn a_windows_section_side_is_read_with_its_reach() {
+    let mut skipped = Vec::new();
+    for i in 0..400 {
+        let t1 = 0.35 + 1.0e-5 + f64::from(i) * 0.5e-9;
+        let mut spline = straight_spline(7, 0.0, -5e-7, 1e-3);
+        spline.t1 = t1;
+        spline.turn = crate::region::fixture_turn(0.0, t1);
+        let region = cylinder(vec![spline.clone()]);
+        let leg = region
+            .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+            .expect("the leg builds");
+        if matches!(crate::region::landings(&region, &spline, &leg, b()), Ok(l) if l.is_empty()) {
+            skipped.push(t1);
+        }
+    }
+    assert!(
+        skipped.is_empty(),
+        "a crossing whose reach straddles the axis read as no meeting at its window's middle \
+         alone, at span ends {skipped:?}"
+    );
+}
