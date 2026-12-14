@@ -413,6 +413,10 @@ mod general_lane_rows;
 mod fitted_arm_rows;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod r2_probes;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod odd_cone_circle;
 
