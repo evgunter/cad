@@ -994,3 +994,10 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 21:12Z
 - Lane's plan for the merged count received (ev12/lane-count-plan-2112Z.md), accepted. WARNING from lane (unchecked): an unguarded M-h (columns = rim points on every analytic arm) turned 42 of 424 ci rows red, removal on and off alike — mostly ball/pole and digest rows (pole fans, one-face ball, placed balls, cone through apex, funnel, byte/digest pins). NOT yet relayed to designers: relay with the guarded result (or sooner if the list arrives). ETA lane says: ~1 h build + 30 min runs → about 22:45Z; (1),(5),(6) earlier.
+
+## 21:21Z check-in
+- main 081fa3b438; incoming = my own 3 commits (8777). No new Ev comment on 8752/8761/9304/9299/9308.
+- R1 (9299) progress 21:17Z: oracle written (i128 ray-cast winding), 27,000 soups × 7 variants: 0 false pass / 0 false refusal / 0 panic; no MAJOR yet; one report-only defect (refusal names a wrong winding at subnormal scale: HPoint::estimate out of Iv::enclosing's range).
+- chord-lens-cut lane alive (in a long foreground poll; counter runs: sweep ci set 3,051 tests no firings; mesh slow set 224 firings in two rows, far points; rerunning with a sagitta bound). No push yet; my two "next" messages land when its poll ends.
+- probe branch now 8759ffbd6ac4.
+- Next check-in armed ~21:50Z.
