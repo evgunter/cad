@@ -623,3 +623,18 @@ Usage, per `get_session` at each phase's end:
 - **Usage**, as the harness reports it:
   - implementer and fix passes, Opus 5.5: 196,987 output tokens, $29.47;
   - review, Fable 5.2: 76,605 output tokens, $13.16.
+
+### 2026-12-14 08:26Z — 9200 state-synced
+
+- **9200 (`scalar/the-door-takes-the-enclosure`) carries the door half of `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`, plus `corner_of_root`.**
+  - `decide_admit` now takes the search's `Encloses`, refuses a candidate outside it, and hands on the enclosure's length as the reach.
+  - A corner's root is a crossing from the curve × face table, stored through the door.
+  - The row stays open: the three feet on a carrier are 9203's (`scalar/one-foot-on-a-carrier`), and 9203 closes it. The row gets a dated "Landed" note in this commit.
+- **Hosted run on head `487cdb51296`** (the merge of 9147's final head and main): every job succeeds, including `gate ok`, `closure` and the merge ref. The review was complete before this head: the re-read was APPROVE-WITH-FIXES, and I ruled its items. The delta since then is 9147's merge and main.
+- **Filed in this commit:**
+  - `a-level-rows-plane-root-along-a-spline-column-is-stored-with-no-door` (P2). This is the unit's owed level-row sibling: `offset_derive::level_row` stores an `f64` bisect root with no door. It had no row.
+  - On GREEN, `main-red-the-bounds-census-misses-sweeps-not-regulated-in-the-blend-battery` (P2). The lane's earlier runs met it red. CONIC's PR 9165 carries the roster line.
+- **`mint::computed_foot`'s marker gets a new owner.** It is owed to the row this unit leaves open, and 9203 closes that row. The closed fitted-chart-image row calls `computed_foot` "the same class" as the admitted fit's own arm. So 9203 moves the marker to `an-admitted-fit-is-a-pcurve-arm-of-its-own` (PR 9245), and 9245's lane is told. If the arm unit does not discharge it, it moves on to the parent `from-computed-claims-a-zero-tangent-at-a-dual` at 9245's state-sync, with a line saying why.
+- **Usage**, as the harness reports it:
+  - implementer and fix passes, Opus 5.5: 407,888 output tokens, $78.57;
+  - review, Fable 5.2: 106,581 output tokens, $27.89.
