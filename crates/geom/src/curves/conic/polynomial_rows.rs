@@ -1414,11 +1414,17 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
 
     let mut moved = false;
     for phase in PHASES {
-        for (pv, qv) in [
-            (0.731_234_5, -0.311_987_6),
-            (-1.234_567_8e3, 2.345_678_9e2),
-            (3.3e-3, 7.7e-4),
-        ] {
+        // A fixed walk of generic pairs (a fixture, not a search): enough
+        // that the crest's chain rounds past one rounding of its result.
+        let mut x = 0x9e37_79b9_u64;
+        let mut next = move || {
+            x = x
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (x >> 11) as f64 / (1_u64 << 53) as f64 - 0.5
+        };
+        let pairs: Vec<(f64, f64)> = (0..200).map(|_| (next(), next())).collect();
+        for (pv, qv) in pairs {
             let f = stated_exactly(Held::Arc { phase }, &[((1, 0), pv), ((0, 1), qv)]);
             let e = QPoly::values_of(&f);
             let (lo, hi) = f.extremes_rounded();
