@@ -71,7 +71,12 @@ Line numbers are as of `b173f9a63a`.
   cover over the rectangle (`Surface::cover_over`,
   `crates/geom/src/cover/readings.rs`), per world axis, through
   `surfaces/nurbs.rs` `meet_vec`. No verdict moved, and one reader's row
-  runs about 50× slower, so it is not taken.
+  runs 57× slower at 1e-6 and 113× at 1e-12, so it is not taken.
+  - The build is commit `eae0f61e3f` in PR 9288's history, with its row
+    `an_analytic_rect_enclosure_is_about_its_range`, so it can be re-run.
+  - Site 10's second clause, `injective`'s quadrant-cell reads, reads
+    through this `rect_enclosure`: it went with site 9, measured in the
+    731 rows below and not taken.
   - Width: over 0.05 × 0.05 rectangles of every analytic fixture,
     tilted, up to 11× the sampled range on main (the torus; 4–9× the
     others), within 1.05× met.
@@ -91,7 +96,7 @@ Line numbers are as of `b173f9a63a`.
     killed for memory).
   - A cover cached once per surface would likely remove the cost; that
     is the route to take if a verdict ever needs the tighter bound.
-- **Site 10 is fixed, both halves.** A conic's point and tangent over a
+- **Site 10's `Path::at`/`tangent` is fixed, both halves.** A conic's point and tangent over a
   parameter window are each met, per axis, with that axis's first
   harmonic read over the window whole (`ConicPoly::extent` for the
   point, `ArcWindow::extent` of the height's slope for the tangent),
@@ -104,7 +109,7 @@ Line numbers are as of `b173f9a63a`.
     arc, near the origin and 1.2 km out, over windows inside a quarter
     turn, past `π` and past `2π`.
   - Cost: over the 426 `curve_face` lib rows, 59 of which walk, the
-    cells walked are 136 127, 71 558 and 149 853 at the default ε, 1e-6
+    cells walked (counted by a probe not committed) are 136 127, 71 558 and 149 853 at the default ε, 1e-6
     and 1e-12 on main and here alike. No row's count moved and no
     verdict moved; the time is within the box's noise.
 
@@ -155,7 +160,8 @@ touch them. The regularity sweep's two items
 ## Site 3: measured, not taken
 
 `sweep_pair`'s 4-D exclusion met with `four::mean_value_excludes`, as
-built on PR 9281's met box: about 10 % fewer cells, 1.5–2× the time,
+built on PR 9281's met box (the build is on
+`sectarms/enclosure-site3-measured`, at `a4fb680946`): about 10 % fewer cells, 1.5–2× the time,
 no verdict moved. **Not taken.**
 
 - Rows: the 30 NURBS × NURBS pair rows (`ssi::exhaust`, `ssi::pair`,
