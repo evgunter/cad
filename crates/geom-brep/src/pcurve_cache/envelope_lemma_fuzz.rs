@@ -2880,3 +2880,213 @@ mod focal_section_term_rows {
         );
     }
 }
+
+/// One near-parabolic section's focal image judged against the rigorous
+/// floor under its true miss ([`cone_truth_floor`]): the lemma's
+/// envelope stands at or above it, and the lane certifies nothing whose
+/// floor stands past the band.
+fn judge_near_parabola(
+    what: &str,
+    cone: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    image: FocalImage<f64>,
+    span: (f64, f64),
+) {
+    let floor = cone_truth_floor(&image, carrier, cone, span);
+    let stored = Pcurve::FocalSection(image);
+    let v_sup = stored.chart_box(span.0, span.1).v_reach();
+    let envelope = focal_section_envelope(&image, carrier, cone, v_sup, span);
+    assert!(
+        envelope >= floor,
+        "{what}: the envelope {envelope:e} reads under the true miss's floor {floor:e} — {}",
+        fuzz::replay()
+    );
+    if let Ok(cache) = PcurveCache::certify(stored, span.0, span.1, carrier, cone, band()) {
+        assert!(
+            floor <= band().zero(),
+            "{what}: certified with a true miss of at least {floor:e} past ε {:e} (envelope \
+             {:e}) — {}",
+            band().zero(),
+            cache.certificate().envelope,
+            fuzz::replay()
+        );
+    }
+}
+
+/// The review's near-parabolic section: the cone of half-angle `alpha`
+/// about `z` from `apex`, cut by the plane through the generator point
+/// `slant` along azimuth `phi`, tilted `delta` past the generator.
+fn review_section(
+    apex: Point3<f64>,
+    alpha: f64,
+    delta: f64,
+    phi: f64,
+    slant: f64,
+) -> Option<(Surface<f64>, Curve3<f64>, Point3<f64>)> {
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
+    let rho = Vec3::new(phi.cos(), phi.sin(), 0.0);
+    let tan = Vec3::new(-phi.sin(), phi.cos(), 0.0);
+    let q = apex + (rho * alpha.sin() + Vec3::unit_z() * alpha.cos()) * slant;
+    let n = rho * (alpha + delta).cos() + Vec3::unit_z() * (alpha + delta).sin();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(q, n, tan),
+    };
+    let reach = crate::Reach::fixture(q, 4.0);
+    match crate::intersect::plane_cone_section(&plane, &cone, &reach, band()) {
+        Ok(crate::intersect::PlaneConeSection::TiltedEllipse(e)) => Some((cone, e, q)),
+        _ => None,
+    }
+}
+
+/// **Near a parabola, the focal image's envelope holds its own true
+/// miss, and nothing past the band certifies** (review of PR 9238, M1).
+/// The `q` of the cancelling form `(1 − β²)/(1 + β²)` carries
+/// `u/(1 − β²)` of itself, and near a parabola that read envelopes under
+/// the truth by up to 1,100 `u` of the arc's scale and certified images
+/// a band and a half off; the lemma's own rounding, uncharged, read
+/// under it by a few `u` more.
+///
+/// - The review's named trials (seed `0x9238`, 300,000 sections),
+///   rebuilt from the bits it dumped: each certified, at ε 1e-12, an
+///   image whose true miss stands past the band (N104579: true
+///   1.576e-12, certified 4.41e-13).
+/// - The review's near-parabolic draw: the tilt `1e-10` to `1e-5` past
+///   the generator, the apex at the origin or `1`, `30`, `1e3` off,
+///   spans of `0.05` to `5` over the smaller semi-axis.
+///
+/// Each judged by [`cone_truth_floor`] (`Interval` on the stored
+/// doubles, so its doubles are read exactly): the envelope at or above
+/// it, no certificate past ε.
+#[test]
+fn a_near_parabolas_focal_image_reads_its_own_miss() {
+    let bits = |h: &str| f64::from_bits(u64::from_str_radix(h, 16).unwrap());
+    let v3 = |s: &str| {
+        let p: Vec<f64> = s.split(',').map(bits).collect();
+        Vec3::new(p[0], p[1], p[2])
+    };
+    // (id, apex, alpha, S, U, V, (a, b), beta, span)
+    let named = [
+        (
+            "N104579",
+            "bfd4da80a6c20158,bfdb147c6d553184,3fa52d87d3419ee0",
+            "3fe0000000000000",
+            "bf9586d7f8e3ff28,bfdb147c6d553184,3fe32da4589fe4a8",
+            "3fdeaee875139acb,0000000000000000,bfec15280624b34f",
+            "8000000000000000,3ff0000000000001,0000000000000000",
+            ("41b32cdac287c7c7", "40c2f0575edcaaf2"),
+            "3fefff7c281b3aa7",
+            ("bf3c4ed80669e48e", "3f4097258e328058"),
+        ),
+        (
+            "N23359",
+            "bfe5d3217ba1ed9c,3fe5ce4a813f28de,3ff3b3575fc21b60",
+            "3fe0000000000000",
+            "bfe13561da1e6073,3fe5ce4a813f28de,3ff7ecedee5544ee",
+            "3fdeaee8747cd34e,0000000000000000,bfec1528064de2ce",
+            "8000000000000000,3ff0000000000000,0000000000000000",
+            ("41c246587b0ab467", "40c1fcd64a1901c6"),
+            "3fefffbe4da0e66e",
+            ("bf292530e19e15d0", "3f292530e19e15d0"),
+        ),
+        (
+            "N288600",
+            "8000000000000000,0000000000000000,3ff0000000000000",
+            "3fdf59b7ab082ff6",
+            "3fd31a087165405f,0000000000000000,3ff8f4ca5d5ff170",
+            "3fde1c9451effc4e,0000000000000000,bfec3ca53c09f80c",
+            "8000000000000000,3ff0000000000001,0000000000000000",
+            ("4192d645d8126265", "40b266935f154cb2"),
+            "3feffef6439b2639",
+            ("bf4f890ea49d4236", "3f4f890ea49d4236"),
+        ),
+        (
+            "N158952",
+            "0000000000000000,0000000000000000,3ff0000000000000",
+            "3fe0000000000000",
+            "3fcebbe09a15fd65,0000000000000000,3ff70841b14097c4",
+            "3fdeaee8754711c1,0000000000000000,bfec15280616a48e",
+            "8000000000000000,3ff0000000000001,0000000000000000",
+            ("41a80a827e35d3cc", "40ba9dfbe06735f8"),
+            "3fefff6c353a9bd7",
+            ("bf3f07c288835545", "3f3f07c288835545"),
+        ),
+    ];
+    for (id, apex, alpha, anchor, u, v, (a, b), beta, (t0, t1)) in named {
+        let apex = Point3::origin() + v3(apex);
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(apex, Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(bits(alpha)),
+        };
+        let (u, v) = (v3(u), v3(v));
+        let carrier = Curve3::Ellipse(geom::Ellipse::anchored(
+            Point3::origin() + v3(anchor),
+            u.cross(v),
+            u,
+            geom_core::Size::fixture(bits(a)),
+            geom_core::Size::fixture(bits(b)),
+        ));
+        let Ok(Pcurve::FocalSection(image)) = chart_pcurve(&carrier, &cone, band()) else {
+            panic!("{id}: the rebuilt section mints its focal image")
+        };
+        assert_eq!(
+            image.beta.to_bits(),
+            bits(beta).to_bits(),
+            "{id}: the rebuilt section is the review's, its β bit for bit"
+        );
+        judge_near_parabola(id, &cone, &carrier, image, (bits(t0), bits(t1)));
+    }
+    let mut s = fuzz::start("pcurve_cache::envelope_lemma::near_parabola");
+    let mut made = 0;
+    for trial in 0..fuzz::scaled(2000) {
+        if made >= fuzz::scaled(150) {
+            break;
+        }
+        let alpha = if s.below(2) == 0 {
+            0.5
+        } else {
+            s.range(0.1, 1.4)
+        };
+        let far = [0.0, 1.0, 30.0, 1e3][s.below(4)];
+        let dir = Vec3::new(s.range(-1.0, 1.0), s.range(-1.0, 1.0), s.range(-1.0, 1.0));
+        let apex = Point3::new(dir.x * far, dir.y * far, 1.0 + dir.z * far);
+        let delta = s.log_uniform(1e-10, 1e-5);
+        let phi = if s.below(2) == 0 {
+            0.0
+        } else {
+            s.range(-PI, PI)
+        };
+        let slant = s.log_uniform(0.3, 3.0);
+        let Some((cone, carrier, q)) = review_section(apex, alpha, delta, phi, slant) else {
+            continue;
+        };
+        let Curve3::Ellipse(e) = &carrier else {
+            unreachable!("a tilted section is an ellipse")
+        };
+        let (a, b) = e.semi_axes();
+        let t = geom::Conic::param_in(e, q, (-3.0, 3.0));
+        let Ok(Pcurve::FocalSection(image)) = chart_pcurve(&carrier, &cone, band()) else {
+            continue;
+        };
+        made += 1;
+        let r = s.log_uniform(0.05, 5.0) / b.min(a);
+        let span = if s.below(2) == 0 {
+            (t - r, t + r)
+        } else {
+            (t - r * s.unit(), t + r)
+        };
+        judge_near_parabola(
+            &format!("trial {trial} (a = {a:e})"),
+            &cone,
+            &carrier,
+            image,
+            span,
+        );
+    }
+    assert!(
+        made >= fuzz::scaled(150) / 2,
+        "the draw mints {made} sections"
+    );
+}
