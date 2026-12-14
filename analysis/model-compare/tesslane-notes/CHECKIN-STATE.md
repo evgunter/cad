@@ -1096,3 +1096,10 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - STATE: ONE SENTENCE (composite, both yes); lens cut agreed (division first, cut after; chord-cut lane's count still wanted: feet on division rims, feet within ε of a division point); end rule → expect both on ε (round 13 closes); (d) expect A's wording.
 - ROUND 13 dispatched (problem branch @ 23e3fae9bd): close the two crossings + each For Ev IN FULL with brackets.
 - NEXT after round 13: draft the [ev] PR (README edits on a branch stacked on tesslane/ev-rim-chord-fold) while the arm runs; open it only when the arm's results fill the brackets.
+
+## 21:54Z (clock) — CHECK-IN (trigger fired 21:52Z)
+- main b88f36e7e5 (21:42Z); no tracker commit on work/tesslane beyond my 401fe516a2; no change to memories/, docs/prompts/, CLAUDE.md, the two protocols or work/README since 21:20Z. No new comment from Ev on 8752, 8761, 9304, 9299, 9308, 9312.
+- R2 reviewer session_01BJC3B4UpRU1MNS9ugNR4mL RUNNING (last_served_model claude-fable-5-2; "mutant table running; 16k-tri edge book OOMs read, checking").
+- Lane R4 in anyway (ev12/lane-R4-2152Z.md): (i) node on a built column INSIDE a v 90° rim chord's span (guard = cause); (ii) fold NOT on the v 180° rim, no imported end vertex → both designers' prediction holds. Addendum 14 @ d15cbfb6fc to both. A on R3 (ev12/A-round12b-2151Z.md): strike, to be re-read on the arm; memo statement owed.
+- Lane now building the one-division arm.
+- Next check-in armed 22:13Z (trig_01P36WDtXePmQP5DDr8dNLX6).
