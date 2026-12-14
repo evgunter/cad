@@ -53,3 +53,13 @@ The row also failed on 4 of 6 hosted probes of PR 8930's head and its mutants, e
 mismatch. It was drawn by a hosted probe of the branch, and it replays
 red at the default ε on the branch and on its merge base, main
 `8782f8fe8f`, alike. The branch does not touch the section certificate.
+
+## 2026-12-08 — another seed (`heldrecords/census-log`, PR 8751's gate)
+
+On this PR's gate (the PR edits `crates/topo/src/boolean/mod.rs`;
+nothing in `section_cert`), at `CAD_FUZZ_EFFORT=1`: seeds
+`0xd941cd11ef9eae20` (one mismatch), `0xc4952a5d04486d58`,
+`0x44c53677ecc6ce62`, `0x62e1f6aa9ba5c8de`, `0xcdb1c05b14d42ffc` and `0x8a3d5dfe0ac0bee1`. Red as well on that
+PR's merge base `68635fc5a` in a hosted `probe.yml` run (topo, default
+ε, slow set on), and the review replayed `0xd941cd11ef9eae20` red on
+that base.

@@ -39,3 +39,12 @@ coordinate's rounding has to be shown to cover it.
 
 Not blocked; P3 because no row is known that this would turn from a
 refusal into an answer.
+
+## After PR 9181 (2026-12-14)
+
+The designers agreed in round 4 that the residual should be formed locally. 9181's first diff put that into "Float rounding" as a sentence. The ruled text drops it, for three reasons:
+- Under "no" it carries no weight in the decision.
+- "A formula that loses digits where its result is decided … is re-posed" already covers it.
+- Main does not do it yet: `walk.rs` forms `implicit_residual(surface, net.eval(t))` in world coordinates, and `lever_length` charges the world coordinate and the chart origin.
+
+So this stays a conditioning row. It now matters chiefly to `slope_lever`'s monotone verdict and to how far past the reach a stored root can miss.

@@ -25,10 +25,17 @@
 //! ends are where the touch leaves the two pieces' faces, and the body
 //! records each as a touch of their boundary cells: the two records
 //! whose cells bound one side's cell each. Each end runs into one plane
-//! face per side, its cap, and the two caps lie on one stored plane (one
-//! surface key; coplanar caps on two keys refuse), each decided square to
-//! the line: the band is cut off there, as a ruled band is at its caps, and the
-//! surgery merges the two caps across the line.
+//! face per side, its cap. The two caps are one plane by geometry, not
+//! by surface key: the battery decides the two caps' planes through the
+//! touch and square to the line over both caps' extents, so every point
+//! of either cap lies within the band of the other's plane
+//! (`battery::contact_caps_square`, `fillet3_contact_caps_one_plane`),
+//! so a union that left them on two coplanar stored planes builds as one
+//! that left them on one, and two caps that are not one plane refuse
+//! [`ContactUnbuilt::Caps`]. The band is cut off there, as a ruled band
+//! is at its caps, and the surgery fuses the two caps across the line,
+//! restating the rims of the one that goes on the plane of the one that
+//! stays.
 
 use geom::{Curve3, Surface};
 use geom_core::{Decide, Point3, Real, UnitVec3, Vec3};
@@ -244,17 +251,6 @@ fn contact_ends<T: Decide>(
             cap(body, placed[k], &sides[k].faces).ok_or_else(|| unbuilt(ContactUnbuilt::Caps))
         };
         let caps = [cap_of(0)?, cap_of(1)?];
-        // The two caps on one stored plane, one surface key: the carve
-        // fuses them into one face, and every rim edge's description names
-        // that one surface. Two coplanar caps a union left on two keys
-        // refuse, the fusion not re-describing the dying cap's rims
-        // (`work/band/a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses.md`).
-        let one_plane = matches!(body.face_surface(caps[0]), Ok(Surface::Plane { .. }))
-            && body.get_face(caps[0]).map(|f| f.surface)
-                == body.get_face(caps[1]).map(|f| f.surface);
-        if !one_plane {
-            return Err(unbuilt(ContactUnbuilt::Caps));
-        }
         ends.push(ContactEnd {
             record: row.record,
             point,
@@ -268,11 +264,15 @@ fn contact_ends<T: Decide>(
 /// Where the line `(origin, dir)` (`dir` a unit) leaves `cell`: a
 /// vertex's point, or the foot on the line of an edge's start point.
 ///
-/// The foot is the crossing exactly when the edge lies in a plane square
-/// to the line, and an end that is built runs into such a plane: its
-/// caps are decided square ([`ContactUnbuilt::Caps`]) before the band is
-/// minted. So no crossing is solved, and nothing divides by a cosine
-/// that could vanish.
+/// The start point may stand far from the touch (a plate's rim runs the
+/// plate's width), so the foot is the crossing only where the whole cap
+/// the edge bounds lies in one plane square to the line through it. An
+/// end that is built does: before the band is minted, the battery
+/// decides one reading per end (`fillet3_contact_caps_one_plane`) that
+/// bounds every point of both caps, the far start point included, within
+/// the band's zero width of the plane square to the line through this
+/// point. It refuses [`ContactUnbuilt::Caps`] otherwise. So no crossing
+/// is solved, and nothing divides by a cosine that could vanish.
 fn end_point<T: Decide>(
     body: &Body<T>,
     cell: Cell,
