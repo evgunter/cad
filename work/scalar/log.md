@@ -1165,3 +1165,16 @@ Usage, per `get_session` at each phase's end:
   - This is protocol `01b2fbcb3f4`. Two designers, dispatched concurrently as read-only subagents of this session. They read a detached tree at PR 9209's head `a17dc88fd3` and get the same problem statement, with no candidate answers.
   - The draw is on `analysis/design-fork/scalar-an-admitted-fits-map`.
   - The unit stays parked on 9209. The designers run beside 9209's fix pass, so the unit's design is ready when 9209 lands.
+
+### 2026-12-14 01:10Z — 9200's delta re-review adjudicated; a second fix pass
+
+- **The delta re-review** (`session_013mPGJ3uKq5g5yQrPQfoLuq`, on `ca937706df`, confirmed through `7cb7610`): APPROVE-WITH-FIXES, and both MAJORs are fixed. Finding A, the non-finite margin with a reach, is settled at `7cb7610`.
+- **The fix list** is `briefs/fix-the-door-takes-the-enclosure-delta.md` (`f503eb4eeed`), with the review verbatim. It went to the lane with `priority: next`.
+- **B, a refusal move the body did not list.** A band reading at a tangent corner now escalates before `corner_of_root` reads `derived`.
+  - Ruled for `replace_face`: on a derived section an escalated root reading contributes no root, by the function's own `read_ends` reason.
+  - **step-import is a stop.** A spline edge tangent to a third plane face at a vertex may fail to import where main builds it. Importing a valid file is a normal verb, so the lane measures and reports, and I rule.
+  - Class: a refusal move, again unlisted in a PR body. That class is already logged (the 23:58Z friction entry and earlier). The reviewer's measurement is its instrument.
+- **C.** The carried root is kept by the window's values, not by what happened to the window. Taken: track the widening and merging.
+- **D and E.** New verdict arms with no row (`Fault` on a derived section, `Rooted::Fault`, `Unread`/`Unstored` not decided), and `Along::metres`' outward step unpinned. Taken: rows. This class ("a fix pass adds a verdict arm and no row reaches it") recurs at most adjudications this sitting; the delta reviewers are what catch it.
+- **F.** `BesideEnd::value()` reads the proposal outside the door: remove it, make it test-only, or name its reader. An exhaustive roster for `Held`. The in-plane message says what was read.
+- **Next.** The same reviewer reads items 2 and 3 after the fix pass. 9200 still merges after 9147, whose commits it carries.
