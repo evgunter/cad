@@ -1510,3 +1510,13 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - "yes" is the reversible one.
 - **Lesson for `[ev]` bodies:** when a body is rewritten around a narrower question, quote the decisions it replaces. Ev reads the PR across revisions, and text that vanishes loses the thread.
 - 9241's fix list went to its lane (`3f659f854cd`, 17 items), and both reviewers hold for a delta re-read. Its blind coding is running (byte 99).
+
+### 2026-12-14 06:46Z — 9147's tour render read; its lane is archived
+
+- Render 49211118967 on `900679ed4` drew every scene in every lane, in about 2 h 20 min. It went red only at the commit step, because the branch moved while it ran: delta-2, then the merge. The 13 Dec render failed the same way.
+- Drift from the committed cells, as the lane reads it (comment 7690137704):
+  - uv: the teapot's closure-gap labels moved at the 1e-17 m level, the float step the unit intends;
+  - klein: main's;
+  - gui: editor scenes the unit does not touch.
+- The lane could not diff the pixels, since the artifact store is outside its network. The clean attribution of the delta passes is main's next render.
+- The lane is archived. Usage, implementer and every pass, Opus 5.5: 615,646 output tokens, $101.24.
