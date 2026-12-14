@@ -1312,3 +1312,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Re-counts unchanged: 63 of 1,993 rim-calls (10 of 368 distinct, lower bound), 21 laid once, 103 end_served.
 - Drafts for the [ev] PR: ev12/pr/log-entry.md, ev12/pr/body.md (need updating for whatever addendum 41 yields; add the clearance pointer to "Other ratified text edited"; A's figure: two-hundredth).
 - Lanes: send at priority NOW to a running lane ("next" arrives only at turn end).
+
+## 2026-12-14 23:54Z
+- Ev commented on PR 9304 (23:52:16Z, comment 7717940280): wants a file of [ev] PR writing conventions referenced directly from CLAUDE.md; lead with the principle, why right, why over alternatives, appeal to design principles (add one rarely), define terms, cover the diagram note; look at recent PR threads for the failures. Survey subagent running (read-only). Then I write the file on tesslane/ev-diagram-guidance and update the PR body.
+- Fork 12: A answered 41 (ev12/A-add41-2353Z.md): principle right, means wrong; a division point within BOUNDARY_CLEARANCE of the division's step of a rim's end is not laid, the end serves; run that instead of the two readings; cut's point is a line (A) with B's honesty in For Ev. Waiting for B before redirecting the lane.
+
+## 2026-12-14 23:56Z
+- Fork 12: 41 answered. Cut's point AGREED (principle "chord point"; cut point is a line; honesty sentence; row + order question). Regression diagnosis agreed; means differ (A: 1/16 step, end serves, division point dropped run-wide; B: fraction 2^-20/2^-30 one line, new constant). Addendum 42 sent (problem @ bde00efd39); record @ 8a6132c870. Lane running M1 (thinness), M2 (A, B@2^-20, B@2^-30), M3 (panic text, pole-map source).
+- Pending text edits for v9: A's figure (two-hundredth); principle word; means sentence for the cut; For Ev chord-cut paragraph; laid-once clause per whichever means; "Other ratified text edited" gains the clearance pointer.
