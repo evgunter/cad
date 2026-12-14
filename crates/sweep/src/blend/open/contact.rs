@@ -1625,8 +1625,10 @@ impl ContactCarve {
         // ---- (6) Each side's rest is one face wherever two of its faces
         // lie on one stored surface facing one way across an edge: a
         // support the trimlines left in two pieces across its own seam,
-        // or a surface's two halves whose other seam was the line. The
-        // later face dies, a minted one before a source one.
+        // or a surface's two halves whose other seam was the line, merged
+        // only across exactly one shared edge. The face without a ring
+        // dies first, then a minted one before a source one, then the
+        // greater key.
         for trim in self.trims.iter().flatten().flatten() {
             for f in faces_of(body, *trim)? {
                 if !bands.contains(&f) && !self.rest.contains(&f) {
