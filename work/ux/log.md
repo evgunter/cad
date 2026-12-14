@@ -1791,3 +1791,23 @@ Stacking, computed with rev-list at 02:14:
 - 9168 is independent of 9151.
 
 9146 merged at 02:00 (91c1f0c200).
+
+## 2026-12-14 — 9161 round 4 green; narrow delta 4 dispatched
+
+PR 9161's round 4 plus its merge of 9033's final head is at
+ed2199be44, gate green. What the round did:
+- **Written rows:** a move before one is judged as an open path
+  (`sketch::open_prefix`), and the README states the unjudged zone. A
+  written row now offers its slot's doors.
+- **One replay:** a single replay per loop for the drawing
+  (`replay_drawn_recording`), and one ladder, `sketch::Rung`.
+- **The row editor:** `step_rows_ui` holds one `Option<RowEdit>`.
+- **A pre-existing finding filed:**
+  `an-unclosed-chain-of-filleted-sides-draws-nothing`.
+
+**Tier:** I planned the orchestrator's read, but changed it to a narrow
+delta 4 on Opus (cloud, session_013mPGJ5nC1WkX5tSMW2CAND). The round
+adds a kernel replay entry and reshapes the row editor, so believing it
+takes more than reading it. The delta costs no latency: 9161 carries
+ux/inspector commits and waits for 9151 anyway. Its tests go to
+`ux/profile-rows-reviewer-tests-5`.
