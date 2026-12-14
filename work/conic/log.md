@@ -900,7 +900,7 @@
   - Structural fix asked: one three-way door in geom (a nearest parameter, every point equally near, or no closed-form nearest point). It replaces sweep's private `Foot` and an `unreachable!` held across crates.
   - 9152's four test fixes are on `conic/chart-image` at bb7407d5ba, with the fast set green at all three ε (orchestrator's read). 9152 now waits only for 9150.
   - Class: a row that asserts two lanes read alike, built only on coordinate frames, holds the one family where the reading cannot part.
-- 2026-12-14, 06:40Z — (CONIC orchestrator) **polynomial (PR 9150) merges: the first reviewer's last delta read is APPROVE.**
+- 2026-12-14, 06:12Z — (CONIC orchestrator) **polynomial (PR 9150) merges: the first reviewer's last delta read is APPROVE.**
   - **The read**, on the frozen head 41056c7275:
     - E1 is resolved. The row is green, its reference (the exact sine and cosine of the stored α) is right, and the bound holds against the reviewer's own oracle.
     - The door sweep is byte-identical to the previous head's: 189 refusals became answers and 0 answers were flagged wrong.
