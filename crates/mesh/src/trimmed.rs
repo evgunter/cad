@@ -777,8 +777,51 @@ pub(crate) fn tessellate_trimmed(
                 }
                 None => rows,
             };
+            let onediv = std::env::var_os("LANE_ONEDIV").is_some()
+                && matches!(surface, Surface::Torus { .. });
+            let mut cols: Vec<f64> = polygon
+                .points
+                .iter()
+                .filter(|p| (p.1 == v0 || p.1 == v1) && p.0 > u0 && p.0 < u1)
+                .map(|p| p.0)
+                .collect();
+            cols.sort_by(f64::total_cmp);
+            cols.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+            let top = polygon.points.iter().filter(|p| p.1 == v1).count();
+            let bot = polygon.points.iter().filter(|p| p.1 == v0).count();
+            crate::lane_probe::with(|f| {
+                f.nu = nu; f.win = (u0.to_degrees(), u1.to_degrees(), v0.to_degrees(), v1.to_degrees()); f.rimpts = (polygon.points.iter().filter(|p| p.1 == v0).map(|p| p.0.to_degrees()).collect(), polygon.points.iter().filter(|p| p.1 == v1).map(|p| p.0.to_degrees()).collect());
+                f.rims = (bot, top);
+            });
+            let nu = if onediv { cols.len() + 1 } else { nu };
             (
-                lattice_candidates((u0, u1), (v0, v1), nu, &rows),
+                if onediv {
+                    let mut c = Vec::new();
+                    let gaps: Vec<f64> = std::iter::once(u0)
+                        .chain(cols.iter().copied())
+                        .chain(std::iter::once(u1))
+                        .collect::<Vec<_>>()
+                        .windows(2)
+                        .map(|w| w[1] - w[0])
+                        .collect();
+                    let hu = gaps.iter().copied().fold(f64::MAX, f64::min);
+                    for (k, &vv) in rows.iter().enumerate() {
+                        let below = if k == 0 { v0 } else { rows[k - 1] };
+                        let above = rows.get(k + 1).copied().unwrap_or(v1);
+                        for &uu in &cols {
+                            c.push(Node {
+                                u: uu,
+                                v: vv,
+                                step: (hu, (vv - below).abs().min((above - vv).abs())),
+                                on_crease: false,
+                            });
+                        }
+                    }
+                    sort_nodes(&mut c);
+                    c
+                } else {
+                    lattice_candidates((u0, u1), (v0, v1), nu, &rows)
+                },
                 None,
                 // The cone's CDT runs in its development and reads no
                 // metric; every other arm's rows are uniform, one fewer
@@ -892,6 +935,24 @@ pub(crate) fn tessellate_trimmed(
     crate::correction::note_rounds(rounds.corrections);
     #[cfg(test)]
     tests::REMOVED.with(|r| r.set(r.get().max(rounds.removals)));
+    crate::lane_probe::flush(&format!(
+        "{fk:?}\tsurf={}\tfolds={}\tremovals={}\tcorr={}\t{}",
+        match surface {
+            Surface::Sphere { .. } => "sphere",
+            Surface::Cone { .. } => "cone",
+            Surface::Torus { .. } => "torus",
+            Surface::Cylinder { .. } => "cyl",
+            _ => "other",
+        },
+        rounds.folds,
+        rounds.removals,
+        rounds.corrections,
+        match &outcome {
+            Some(Ok(p)) => format!("ok tris={}", p.triangles.len()),
+            Some(Err(e)) => format!("{e:?}").chars().take(60).collect(),
+            None => "none".into(),
+        }
+    ));
 
     // BUDGET METER (dead in normal runs): this face's measurements,
     // handed over ONCE, however the face ENDED — everything derivable
@@ -1224,6 +1285,9 @@ impl TrimmedFace<'_> {
         falsification: &mut Falsification,
     ) -> Result<Next, TessellateError> {
         let fk = self.fk;
+        if std::env::var_os("LANE_RIMCHECK").is_some() && rounds.removals == 1 && rounds.folds == 0 && !CHECKED.with(|c| c.replace(true)) {
+            self.rim_check();
+        }
         let mut at = self.insert_points(&candidates.points)?;
         let sides = self.constrain_boundary(&mut at)?;
         crate::region::require_a_region(fk, &sides)?;
@@ -1259,6 +1323,7 @@ impl TrimmedFace<'_> {
             }
             rounds.removals += 1;
             rounds.curing_a_fold = true;
+            crate::lane_probe::with(|f| f.nodes_out += out.len());
             candidates.take_out(out);
             return Ok(Next::Rebuild);
         }
@@ -1328,6 +1393,45 @@ impl TrimmedFace<'_> {
             }
         }
         Ok(Next::Accept(patch))
+    }
+
+    fn rim_check(&self) {
+        let pts = &self.polygon.points;
+        let (v0, v1) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
+        let (u0, u1) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.0), b.max(p.0)));
+        let inside = |u: f64, v: f64| {
+            let mut c = false;
+            for i in 0..pts.len() {
+                let j = self.polygon.next(i);
+                let (a, b) = (pts[i], pts[j]);
+                if (a.1 > v) != (b.1 > v) && u < a.0 + (v - a.1) / (b.1 - a.1) * (b.0 - a.0) { c = !c; }
+            }
+            c
+        };
+        let flip = self.orientation == Some(PolygonOrientation::Clockwise);
+        for i in 0..pts.len() {
+            let j = self.polygon.next(i);
+            let (a, b) = (pts[i], pts[j]);
+            if a.1 != b.1 || (a.1 != v0 && a.1 != v1) || a.0 == b.0 { continue; }
+            let (mut ok, mut tried) = (0usize, 0usize);
+            let mut best: Option<(f64, f64)> = None;
+            for iu in 0..=400 {
+                let u = u0 + (u1 - u0) * f64::from(iu) / 400.0;
+                for iv in 1..200 {
+                    let v = v0 + (v1 - v0) * f64::from(iv) / 200.0;
+                    if !inside(u, v) { continue; }
+                    tried += 1;
+                    let uvs = [[a.0, a.1], [b.0, b.1], [u, v]];
+                    let cross = (uvs[1][0] - uvs[0][0]) * (uvs[2][1] - uvs[0][1]) - (uvs[1][1] - uvs[0][1]) * (uvs[2][0] - uvs[0][0]);
+                    let p3 = [self.shared[a.2 as usize], self.shared[b.2 as usize], self.surface.eval(u, v)];
+                    let tri = if cross > 0.0 { p3 } else { [p3[0], p3[2], p3[1]] };
+                    let wound = if flip { [tri[0], tri[2], tri[1]] } else { tri };
+                    let Ok(n) = crate::validate::resolved_normal(wound) else { continue };
+                    if !self.folded(n, tri, [false; 3]) { ok += 1; if best.is_none() { best = Some((u.to_degrees(), v.to_degrees())); } }
+                }
+            }
+            eprintln!("RIMCHECK {:?} chord u {:.3}..{:.3} rim v {:.0}: {ok} of {tried} interior samples unfolded, e.g. {:?}", self.fk, a.0.to_degrees(), b.0.to_degrees(), a.1.to_degrees(), best);
+        }
     }
 
     /// The trim polygon's points, then the kept grid candidates, into a
@@ -1734,6 +1838,21 @@ impl TrimmedFace<'_> {
                 if self.folded(normal, tri, singular) {
                     a_fold = true;
                 }
+                if std::env::var_os("LANE_RIMTRI").is_some() {
+                    let (pv0, pv1) = self.polygon.points.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
+                    let onrim = |k: usize| matches!(ids[k], PatchVertex::Shared(_)) && (uv[k][1] == pv0 || uv[k][1] == pv1);
+                    for k in 0..3 {
+                        let (i, j) = ((k + 1) % 3, (k + 2) % 3);
+                        if onrim(i) && onrim(j) && uv[i][1] == uv[j][1] && !(onrim(k) && uv[k][1] == uv[i][1]) {
+                            let mid = 0.5 * (uv[i][0] + uv[j][0]);
+                            let p = tri[k];
+                            eprintln!("RIMTRI {:?} chord u {:.3}..{:.3} (w {:.3}) rim v {:.1}: third {} az_off {:.3}° v {:.3}° rho {:.5} metric {} folded {}",
+                                self.fk, uv[i][0].to_degrees(), uv[j][0].to_degrees(), (uv[i][0]-uv[j][0]).abs().to_degrees(), uv[i][1].to_degrees(),
+                                match ids[k] { PatchVertex::Shared(_) => "boundary", _ => "interior" },
+                                (uv[k][0] - mid).to_degrees(), uv[k][1].to_degrees(), (p.x * p.x + p.z * p.z).sqrt(), self.metric, self.folded(normal, tri, singular));
+                        }
+                    }
+                }
                 let (bound, scale) = self.row.cert(tri, uv, singular);
                 // The attempt's verdict takes the triangle in, its worst bound
                 // a NaN kept once met (`cert::FaceVerdict`): what a refusal
@@ -1821,9 +1940,55 @@ impl TrimmedFace<'_> {
                 );
             }
             if a_fold {
-                match node_a_fold_gives_up(vs.map(|vtx| meta[vtx.fix().index()].2), candidates) {
-                    Some(k) => out.push(k),
-                    None => folds.push(inside_point()),
+                let slots = vs.map(|vtx| meta[vtx.fix().index()].2);
+                let nb = slots.iter().filter(|s| matches!(s, Slot::Grid(_))).count();
+                crate::lane_probe::with(|f| f.kinds[nb] += 1);
+                if std::env::var_os("LANE_DUMP").is_some() {
+                    let d: Vec<String> = vs
+                        .iter()
+                        .map(|vtx| {
+                            let (u, v, sl) = meta[vtx.fix().index()];
+                            let tag = match sl {
+                                Slot::Boundary(id) => format!("B{id}"),
+                                Slot::Grid(k) if candidates.is_node(k) => format!("N{k}"),
+                                Slot::Grid(k) => format!("A{k}"),
+                            };
+                            format!("{tag}({:.3}°,{:.3}°)", u.to_degrees(), v.to_degrees())
+                        })
+                        .collect();
+                    eprintln!("FOLD {:?} {}", self.fk, d.join(" "));
+                }
+                let nodes: Vec<usize> = slots
+                    .iter()
+                    .filter_map(|s| match *s {
+                        Slot::Grid(k) if candidates.is_node(k) => Some(k),
+                        _ => None,
+                    })
+                    .collect();
+                let nbound = slots
+                    .iter()
+                    .filter(|s| matches!(s, Slot::Boundary(_)))
+                    .count();
+                let wide_take = match std::env::var("LANE_WIDE").ok().as_deref() {
+                    Some("1") => !nodes.is_empty() && nbound >= 1,
+                    Some("2") => !nodes.is_empty(),
+                    _ => false,
+                };
+                if crate::lane_probe::off() {
+                    folds.push(inside_point());
+                } else if wide_take {
+                    out.extend(nodes);
+                } else {
+                    match node_a_fold_gives_up(slots, candidates) {
+                        Some(k) => out.push(k),
+                        None => {
+                            let at = inside_point();
+                            if candidates.barred(at) {
+                                crate::lane_probe::with(|f| f.barred_fold_centre += 1);
+                            }
+                            folds.push(at);
+                        }
+                    }
                 }
             }
         }
@@ -7852,5 +8017,72 @@ pub(super) mod tests {
             let both = [(0.2, 1.0, 2), (0.5, 0.0, 1), (0.2, -1.0, 3), (0.1, 0.0, 4)];
             assert_eq!(cause(&both), Some(SphereTrimCause::BothNappes));
         }
+    }
+}
+
+thread_local! { static CHECKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod lane_scratch {
+    use geom_core::{Point2, Tol};
+    fn torus_less(r: f64, c: f64, ylo: f64) -> Option<topo::AtRestBody<f64>> {
+        let tol = Tol::witness();
+        std::panic::catch_unwind(|| {
+            let body = sweep::test_support::revolved_about_y(
+                vec![(Point2::new(1.0, -r), 1.0), (Point2::new(1.0, r), 1.0)],
+                sweep::Revolution::Full,
+                tol,
+            );
+            let t = sweep::test_support::finished("torus", body, tol);
+            let x = sweep::test_support::finished(
+                "box",
+                sweep::test_support::brick::<f64>((c, 2.0), (ylo, 2.0), (-2.0, 2.0), tol),
+                tol,
+            );
+            let out = topo::boolean::subtract(&t, &x, tol).unwrap();
+            out.body().expect("a body").body.clone()
+        })
+        .ok()
+    }
+    #[test]
+    #[ignore]
+    fn lane_torus_cells() {
+        let ylo: f64 = std::env::var("LANE_YLO")
+            .map(|s| s.parse().unwrap())
+            .unwrap_or(-2.0);
+        let cells: Vec<(f64, f64)> = std::env::var("LANE_CELLS")
+            .unwrap()
+            .split(';')
+            .map(|p| {
+                let mut it = p.split(',').map(|x| x.parse::<f64>().unwrap());
+                (it.next().unwrap(), it.next().unwrap())
+            })
+            .collect();
+        let ds: Vec<f64> = std::env::var("LANE_DELTAS")
+            .map(|d| d.split(',').map(|x| x.parse().unwrap()).collect())
+            .unwrap_or_else(|_| vec![1e9, 1.0]);
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            for &(r, c) in &cells {
+                let Some(body) = torus_less(r, c, ylo) else {
+                    println!("CELL r {r} c {c}: boolean panics");
+                    continue;
+                };
+                for &delta in &ds {
+                    crate::lane_probe::set_label(&format!("r{r}_c{c}_d{delta:e}"));
+                    let res = match crate::tessellate(&body, delta, Tol::witness()) {
+                        Ok(m) => match crate::validate::check_mesh(&m) {
+                            Ok(()) => format!("meshes, check_mesh ok, tris {}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>()),
+                            Err(e) => format!("check_mesh {e:?}"),
+                        },
+                        Err(e) => format!("{e:?}"),
+                    };
+                    println!("CELL r {r} c {c} δ {delta:e}: {res}");
+                }
+            }
+        });
     }
 }

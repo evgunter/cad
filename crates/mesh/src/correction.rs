@@ -204,6 +204,9 @@ pub(crate) fn point(
         let at = inside();
         return (!barred(at)).then_some(at);
     }
+    if let Some(&(k, _)) = order.first() {
+        crate::lane_probe::note_correction(barred(middle(k)));
+    }
     order
         .iter()
         .map(|&(k, _)| middle(k))

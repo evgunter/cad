@@ -901,3 +901,40 @@ fn a_band_between_two_circles_builds_under_every_boolean() {
         [Draws; 6],
     );
 }
+
+// LANE SCRATCH — not to be committed.
+#[test]
+#[ignore]
+fn lane_pole_map() {
+    let tol = Tol::witness();
+    let deltas = [2e-1, 1e-1, 7e-2, 5e-2, 2e-2, 5e-3, 1e-3, 2e-4];
+    let r = 0.01f64;
+    let theta = (1.0 - r * r / 2.0).acos();
+    for off in [1e-3, 1e-7] {
+        let a = theta + off;
+        let small = toward(r, 1.0, Vec3::new(0.0, a.cos(), a.sin()), 0.0);
+        for (op, out) in [
+            ("a ∪ b", topo::union(&unit(), &small, tol)),
+            ("b ∪ a", topo::union(&small, &unit(), tol)),
+            ("a ∖ b", topo::subtract(&unit(), &small, tol)),
+        ] {
+            let built = body(out);
+            for delta in deltas {
+                let label = format!("{off:e} from the pole, {op}, δ {delta:e}");
+                let drawn = mesh::tessellate(&built, delta, tol);
+                let res = match drawn {
+                    Ok(m) => {
+                        let n: usize = m.patches.iter().map(|p| p.triangles.len()).sum();
+                        let g = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            mesh::validate::check_mesh(&m).unwrap();
+                            crate::common::differential::assert_meshed_geometry(&label, &built, &m, delta);
+                        }));
+                        if g.is_ok() { format!("meshes+geometry tris {n}") } else { "meshes, GEOMETRY FAILS".to_string() }
+                    }
+                    Err(e) => format!("{e:?}"),
+                };
+                println!("MAPCELL {label}: {res}");
+            }
+        }
+    }
+}
