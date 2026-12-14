@@ -166,13 +166,30 @@ impl<'a, T: CertifiedBounds> PairBoxes<'a, T> {
 
     /// An enclosure of `F = S₁ − S₂` over `x`, per component.
     pub(crate) fn residual(&self, x: Box4) -> [Interval; 3] {
-        let a = x
-            .window_a()
-            .map_or_else(refused_box, |w| self.a.rect_box(w));
-        let b = x
-            .window_b()
-            .map_or_else(refused_box, |w| self.b.rect_box(w));
-        [a.x - b.x, a.y - b.y, a.z - b.z]
+        self.residual_unless(x, |_| false)
+    }
+
+    /// [`PairBoxes::residual`] for a reader that decides on it: read on
+    /// the walls' first-order boxes where `decides` takes that reading
+    /// ([`NurbsBoxes::rect_box_unless`]).
+    pub(crate) fn residual_unless(
+        &self,
+        x: Box4,
+        decides: impl Fn(&[Interval; 3]) -> bool,
+    ) -> [Interval; 3] {
+        let (wa, wb) = (x.window_a(), x.window_b());
+        let read = |n: &NurbsBoxes<'_, T>, w: Option<UvWindow>| {
+            w.map_or_else(refused_box, |w| n.first_order_box(w))
+        };
+        let gap = |a: Box3, b: Box3| [a.x - b.x, a.y - b.y, a.z - b.z];
+        let (a, b) = (read(&self.a, wa), read(&self.b, wb));
+        let first = gap(a, b);
+        if decides(&first) {
+            return first;
+        }
+        let narrowed =
+            |n: &NurbsBoxes<'_, T>, w: Option<UvWindow>, b: Box3| w.map_or(b, |w| n.narrowed(w, b));
+        gap(narrowed(&self.a, wa, a), narrowed(&self.b, wb, b))
     }
 
     /// An enclosure of `F`'s Jacobian over `x`: column `j` is `∂F/∂xⱼ`,
