@@ -154,6 +154,22 @@ pub(crate) fn cut(
                             let (va, ve) = crate::chords::edge_ends(body, a.ek)?;
                             let (vb, vf) = crate::chords::edge_ends(body, b.ek)?;
                             let shared = [va, ve].iter().filter(|z| [vb, vf].contains(z)).count();
+                            if std::env::var_os("LANE_NEAR_DETAIL").is_some() {
+                                let surface = body.face_surface(*fk).ok();
+                                let frame = match &surface { Some(Surface::Cylinder { frame, .. } | Surface::Torus { frame, .. } | Surface::Cone { frame, .. } | Surface::Sphere { frame, .. }) => Some(*frame), _ => None };
+                                let describe = |r: &Rim, u: f64| -> String {
+                                    let ts = &chords.params[&r.ek];
+                                    let ids = &chords.ids[&r.ek];
+                                    let k = ts.iter().position(|&t| ((u_at(&r.pcurve, t) - u + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0).abs() < 1e-9).unwrap_or(usize::MAX);
+                                    let n = ts.len() - 1;
+                                    let (t0, t1) = (ts[0], ts[n]);
+                                    let (t, p) = if k < ts.len() { (ts[k], positions[ids[k] as usize]) } else { (f64::NAN, Point3::new(f64::NAN, f64::NAN, f64::NAN)) };
+                                    let az = frame.map(|f| { let (x, y, _) = f.local(p); y.atan2(x) }).unwrap_or(f64::NAN);
+                                    let pc = format!("{:?}", r.pcurve); let pc: String = pc.chars().take(260).collect();
+                                    format!("{:?} chords {n} pts {} t0 {:e} t1 {:e} u0 {:e} u1 {:e} | k {k} t {:e} (t-t0)/(t1-t0) {:e} k/n {:e} u {:e} az3d {:e} | {pc}", r.ek, n + 1, t0, t1, u_at(&r.pcurve, t0), u_at(&r.pcurve, t1), t, (t - t0) / (t1 - t0), k as f64 / n as f64, u_at(&r.pcurve, t), az)
+                                };
+                                log(&format!("DETAIL\t{fk:?}\t{k}\tA {}\tB {}", describe(a, x), describe(b, ub)));
+                            }
                             log(&format!("NEAR\t{fk:?}\t{k}\t{:?}~{:?}\tua={x:e}\tub={ub:e}\tdiff={:e}\tshared_ends={shared}\tcounts={}/{}\tskipped", a.ek, b.ek, x - ub, ts_a.len() - 1, chords.params[&b.ek].len() - 1));
                             continue;
                         }
