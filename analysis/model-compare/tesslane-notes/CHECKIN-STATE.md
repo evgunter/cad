@@ -1013,3 +1013,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 21:32Z
 - Count part 2 in (ev12/lane-count-234-2131Z.md): ci no outcome worse, no rounds rise, +1.8% triangles other-than-torus, largest face ×2.00 (cylinder); BLIND SPOTS: seam guard kept built columns on 127 torus + 267 sphere meshings; walked faces unlogged; slow set not run. CONTROL REGRESSED: two-rim body r 0.05 c 0.8 refuses under general cut (4 coaxial rims; 8→18, 6→14). Addendum 10 @ e26cf470b9 → both designers (q 6–8 added to round 8). Lane: trace a–d, then the regressed control, then why digest rows pass; then wait for designers' asks.
+
+## 21:32Z
+- B round 8 (on addendum 9 only; ev12/B-round8-2132Z.md): CHANGES MEANS — withdraws the cut as probed (needs a tolerance); recommends "one division at the source": the axis divided once from the chart's origin at the largest count its rims ask; rims and columns take that division's points (integers compared, no cut/closure/dedup). Leaves: an end vertex within a rounding of a division point → reads the body's ε (a new reader of ε; tell Ev). Unsure: schedule.rs dyadic pieces on an anchored division; DESIGN's rules for a new ε reader. Order: one division > fallback (one-rim sentence, removal kept, wording reweighed) > cut with tolerance. Strike stands iff one-division meshes two-rim body with removal off.
+- Lane: item 4 = B's one-division probe arm (after trace a–f, regressed control, digest rows); to say first whether schedule.rs allows it.
+- Waiting: A's round 8; both on addendum 10.
