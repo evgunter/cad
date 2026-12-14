@@ -1038,3 +1038,42 @@ Version 8 of the joint `For Ev` (`…-for-ev-v8.md`) fills every bracket
 but two counts (short pieces; points laid once), which the lane is
 re-taking on the final probe. Sent to both as addendum 40 (problem
 branch @ 6d58be1cdf) for one last yes.
+
+## Addendum 40 answered with two different changes; a regression found; addendum 41 sent (2026-12-14 23:52Z)
+
+Replies and the lane's three reports are beside this file
+(`…-add40-A.md`, `…-add40-B.md`, `…-regression-lane.md`,
+`…-recounts-slivers-lane.md`, `…-x100-main-lane.md`; the lane's
+unchecked by me). Version 8 is not sent to Ev.
+
+- **A: yes with two changes.** A figure (the thinnest tube run is a
+  two-hundredth of the ring). And the lens cut's point on a divided
+  rim is a chord point with no line through it, the shape that folded
+  the split-equator face: the principle says "no chord point of a rim"
+  in place of "no end of a rim", and today's means makes a cut's point
+  a line as a rim's ends are.
+- **B: yes with one paragraph changed.** The README sentence stays;
+  the `For Ev` paragraph on the chord cut says the two rules have not
+  been run together and leaves whether a cut's point is a line to the
+  unit that first builds both, with a tracker row. B says its own
+  round-12 argument (a chord point with no line is harmless) was
+  refuted by the split-equator cell.
+- **The regression (lane):** one-rim cell, tube 0.1, the rim's end
+  2.66e-15 m inside a division point (1.5 times the laid-once
+  allowance). Main meshes at three δ; the arm refuses `Triangulation`
+  on one face at δ 1e9 and 1, with or without end lines and the
+  clearance change. The folding triangle is the division point, the
+  end and a section chord point. Gaps of 4e-15 m and up mesh, the
+  worst corner at 1.39 times the fold read's bound at 4e-15 m.
+- **The re-counts (lane):** unchanged, 63 of 1,993 rim-calls and 21
+  laid once; 10 of 368 distinct rims as a lower bound.
+- **To the lane (23:52Z; my message to it says 23:53Z, written
+  without reading the clock):** characterise the window first (the
+  fold read's numbers on the failing triangle; whether the window is a
+  multiple of the allowance or moves with the third corner; the
+  lattice sliver's worst case), then two readings of "laid once" as
+  data for the designers.
+
+Addendum 41 (problem branch @ 78078286af) puts the regression to both
+with four questions, and shows each the other's answer on the cut's
+point.
