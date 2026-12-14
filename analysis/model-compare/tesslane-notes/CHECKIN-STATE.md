@@ -1220,3 +1220,10 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-14 22:56Z — addendum 27 answered; "or inside another rim's chord span" IN (README draft v5, For Ev v5 ev12/JOINT-ForEv-v5-2256Z.md); addendum 28 sent (760f4a53f7) for a one-line yes on the Why paragraph. Next addendum = 29.
 - Lane owes (run-wide ci report): outcomes, triangles, rounds, 60 split, route_disagree, laid-once sites, imported short pieces, end lines per run, faces with no line / ends outside outermost lines, 1v11 fold trace, floors run-wide.
+
+## 2026-12-14 22:58Z — both yes on addendum 28; lane's DIV2 ci report relayed as addendum 29 (33e2848f92). Next addendum = 30.
+- Lane DIV2 ci (a238e62f37): no outcome change plain/(c)/(b); pole map 39/9; no rounds rise under end lines; spindle = case (a) (400->480 tris via floor lines); 58 of 60 step-short cured, 2 floor-short; route_disagree 0; triangles plain-division -> run-wide +0.63% (my sum 298,210 -> 300,094; walked cone +9.5%, lattice cone +4.8%). vs MAIN NOT IN YET.
+- Asked designers (29): send-back? bracket fills; walked cone; enough to OPEN THE PR with the rest "still being measured"?
+- Lane asked (in order): triangles vs main + largest face; 1v11 fold trace; floors run-wide; no-line faces / ends outside outermost lines; end lines per run + imported pieces; then slivers etc.
+- Fork-log row first half DRAFTED: ev12/fork-log-row-draft.md (@@PR@@, @@TO-EV@@ placeholders; labels only). README draft v5 in wt-ev-one-division (uncommitted, no placeholder left). For Ev v5.
+- PR open steps: commit README + row on tesslane/ev-one-division; push; body = decision head + the one For Ev (labelled as both designers' agreed text) + where first versions are kept + still-being-measured list; POST pulls (base tesslane/ev-rim-chord-fold); subscribe; put PR number in row; tracker: row design:true/refs.
