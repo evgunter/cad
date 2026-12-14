@@ -3523,7 +3523,7 @@ prefix `encl/`; tag `(ENCL orchestrator)`; ab_band `5800-5899`.
 
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
-| P1 | `patch-bound-offset-fit-recentring-origins` | issue | M +design | open | patch_bound and offset_fit recentre the same homogeneous nets against different origins — unifying the two centres needs a measurement |  |  |
+| P1 | `patch-bound-offset-fit-recentring-origins` | issue | M | open | patch_bound and offset_fit recentre the same homogeneous nets against different origins — unifying the two centres needs a measurement |  |  |
 | P2 | `an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point` | issue | — | open | An Interval pierce of a spline face refuses its lever as Poisoned: the arm is read over a reach that is no point |  |  |
 | P2 | `certificate-and-meter-readings-still-fold-per-coordinate-boxes-into-norms` | issue | H | open | Certificate and meter readings outside the offset fit still fold per-coordinate boxes into norms, which [tolerance.residuals] forbids |  |  |
 | P2 | `certified-hull-padding-is-the-leaf-width-not-the-lane` | issue | H | open | a stackup's certified worst-case hull pads by the LEAF width: a tier that certifies a study in fewer leaves reports a wider hull at the same leaf budget |  |  |
