@@ -995,29 +995,37 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     // alone), a DIAGONAL locus (an off-iso straight edge among them) has
     // none, and a circle no row holds, an ellipse or any other curved
     // carrier has none on a spline chart. Its image is the one
-    // `FittedLane::general_image` derives: the degree-1 image the edge
-    // certificate reads, climbed where its measured miss asks. It is a lane
-    // choice (D3), reached only behind the chart's incidence read: a
-    // carrier shown off the wall ends as that read. A read not shown off,
-    // in band included, goes on to the general image, whose certificate
-    // reads the carrier against its wall itself (the subsumption
-    // principle); a refusal there is the image's gap
-    // (`geom_brep::minted_refusal`).
+    // `FittedLane::general_image` fits and admits in one call: the degree-1
+    // image the edge certificate reads, climbed where its measured miss
+    // asks, entered at `T` by its door with its certificate. The fit is a
+    // proposal, so it is admitted where it is derived and the walk reads
+    // only the admitted row. It is a lane choice (D3), reached only behind
+    // the chart's incidence read: a carrier shown off the wall ends as that
+    // read. A read not shown off, in band included, goes on to the general
+    // image, whose certificate reads the carrier against its wall itself
+    // (the subsumption principle); a refusal there is the image's gap
+    // (`geom_brep::minted_refusal`), reported where the walk derives it.
     let general = || -> Result<ChartImage<T>, PcurveMintError> {
-        let Some(wall) = surface.spline_chart() else {
+        if surface.spline_chart().is_none() {
             unreachable!(
                 "nurbs_iso_derive: every caller routes only a chart with a spline payload \
                  here"
             )
-        };
+        }
         if let Err(error) = geom_brep::read_edge_incidence(&carrier, t0, t1, surface, band)
             && geom_brep::IncidenceRead::of(&error)
                 .is_some_and(geom_brep::IncidenceRead::is_definite)
         {
             return Err(PcurveMintError::Certify { half_edge, error });
         }
-        derive_general_image(&carrier, (t0, t1), wall, band)
-            .map(|general| image(Pcurve::General(std::sync::Arc::new(general))))
+        admit_general_image(&carrier, (t0, t1), surface, band)
+            .map(|admitted| {
+                #[cfg(test)]
+                if mutants::fit_walked_unadmitted() {
+                    return image(admitted.pcurve().clone());
+                }
+                ChartImage::Certified(admitted)
+            })
             .map_err(|error| PcurveMintError::Certify { half_edge, error })
     };
     // The ARC-RIM class: a circle on one of the chart's boundary rows,
@@ -1048,7 +1056,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     // columns), judged by the same probe.
     let iso_schedule = |what: &'static str,
                         stated: Vec<Pcurve<T>>|
-     -> Result<Pcurve<T>, PcurveMintError> {
+     -> Result<ChartImage<T>, PcurveMintError> {
         let Some(wall) = surface.spline_chart() else {
             unreachable!(
                 "nurbs_iso_derive: every caller routes only a chart with a spline payload \
@@ -1103,7 +1111,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             band,
             stated.into_iter().chain(columns).chain(rows),
         ) {
-            return Ok(cand);
+            return Ok(image(cand));
         }
         // ---- The fixed schedule found nothing: MEASURE the map. ----
         // The candidates above assume the carrier traverses the chart's
@@ -1160,11 +1168,11 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                 band,
                 rows.chain(columns),
             ) {
-                return Ok(cand);
+                return Ok(image(cand));
             }
         }
-        // ---- Nothing exact holds: the general image. ----
-        general().map(ChartImage::into_pcurve)
+        // ---- Nothing exact holds: the general image, admitted. ----
+        general()
     };
     let own = half_edge_surface_key(body, half_edge);
     match half_edge_description(body, half_edge)? {
@@ -1236,7 +1244,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             } else {
                 Vec::new()
             };
-            iso_schedule("pcurve_iso_wall_seam", stated).map(image)
+            iso_schedule("pcurve_iso_wall_seam", stated)
         }
         // **The boundary-iso arms: an INTERSECTION seam, and any other
         // carrier but a circle in every form but a tangency — a LINE rim,
@@ -1284,7 +1292,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
             if !carrier.is_curved() =>
         {
-            iso_schedule("pcurve_iso_line_rim", Vec::new()).map(image)
+            iso_schedule("pcurve_iso_line_rim", Vec::new())
         }
         // Every other curved carrier, an ellipse among them, is the same
         // question about the carrier in every form: an `OnPair` names the
@@ -1294,7 +1302,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
         | geom_brep::EdgeDescription::Chart(_)
         | geom_brep::EdgeDescription::Scaffold(_) => {
-            iso_schedule("pcurve_iso_seam_column", Vec::new()).map(image)
+            iso_schedule("pcurve_iso_seam_column", Vec::new())
         }
         // A tangency has no lane written, a capability gap reached only
         // behind the chart's incidence read: a carrier shown off the wall,
@@ -1308,36 +1316,53 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     }
 }
 
-/// The **general curve-in-UV image** of a carrier on this face's own
-/// spline chart over the edge's interval `params` — U2's `General`
-/// arm, at the honest Fitted grade.
+/// The **general curve-in-UV row** of a carrier on this face's own
+/// spline chart over the edge's interval `params`: U2's `General` arm, at
+/// the honest Fitted grade, fitted and admitted in one call.
 ///
-/// The producer is [`geom_brep::FittedLane::general_image`]: the degree-1
+/// The lane is [`geom_brep::FittedLane::general_image`]: the degree-1
 /// image the plane × NURBS edge certificate reads at adopt time, climbed
-/// to a finer one where its measured miss asks. Nothing is certified here: this returns EVIDENCE,
-/// and the mint's next move is `PcurveCache::certify_general`, which
-/// bounds `sup_t |S(P(t)) − C(t)|` over the whole span against the
-/// chart.
+/// to a finer one where its measured miss asks, handed as the `f64` fit
+/// it is to its door ([`PcurveCache::certify_general`]), which enters it
+/// at `T` and bounds `sup_t |S(P(t)) − C(t)|` over the span against the
+/// chart. What comes back is the admitted row with its certificate, so
+/// no reader of the derivation sees the fit before its check.
 ///
 /// # Errors
 ///
 /// [`PcurveCertifyError::FittedLaneUnsupported`] at a scalar with no
-/// certified lane (a dual body may not certify — D1), or the
-/// derivation's own typed refusal.
-pub(super) fn derive_general_image<T: AtRestPolicy>(
+/// certified lane (a dual body may not certify — D1); the derivation's own
+/// typed refusal; or the door's, as the lane's gap
+/// ([`geom_brep::minted_refusal`]).
+pub(super) fn admit_general_image<T: AtRestPolicy>(
     carrier: &geom::Curve3<T>,
     params: (T, T),
-    wall: &geom::NurbsSurface<T>,
+    surface: &Surface<T>,
     band: Band,
-) -> Result<geom::NurbsCurve2<T>, PcurveCertifyError> {
+) -> Result<PcurveCache<T>, PcurveCertifyError> {
     let Some(lane) = T::fitted_lane() else {
         return Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME });
     };
-    lane.general_image(carrier, params, wall, band)
+    lane.general_image(carrier, params, surface, band)
+}
+
+/// The general lane handed its fit to the walk before its door, the
+/// mint's old order, at the site `PCERT_RADIAL_PAIR_MUTANT` names at
+/// compile time (`option_env!`, as `chord_join`'s mutants). Its rows are
+/// `general_lane_rows`.
+#[cfg(test)]
+mod mutants {
+    pub(super) const SITES: [&str; 1] = ["fit-walked-unadmitted"];
+
+    pub(super) fn fit_walked_unadmitted() -> bool {
+        let site = "fit-walked-unadmitted";
+        debug_assert!(SITES.contains(&site), "an unlisted mutant site: {site}");
+        option_env!("PCERT_RADIAL_PAIR_MUTANT") == Some(site)
+    }
 }
 
 /// The **certified chart foot** of one model-space point on this face's
-/// own spline chart — [`derive_general_image`]'s single-sample sibling,
+/// own spline chart — [`admit_general_image`]'s single-sample sibling,
 /// same producer ([`geom_brep::FittedLane::chart_foot`]).
 ///
 /// `None` at a scalar with no certified lane, which lets a caller keep
@@ -1360,9 +1385,9 @@ pub(super) fn derive_chart_foot<T: AtRestPolicy>(
 /// A chart foot [`derive_chart_foot`] measured, in `T`: Newton's
 /// `f64`, so each coordinate enters as a computed value.
 pub(super) fn computed_foot<T: Real>(foot: geom_core::Point2<f64>) -> Point2<T> {
-    // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — computed_foot:
+    // from_computed: owed(an-admitted-fit-is-a-pcurve-arm-of-its-own) — computed_foot:
     //   a measured chart foot a candidate iso line is built on, checked as the whole candidate at
-    //   the probe
+    //   the probe: the same class as the admitted fit's own arm
     foot.map(T::from_computed)
 }
 

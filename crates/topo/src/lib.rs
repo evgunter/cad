@@ -183,6 +183,7 @@ pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
 pub(crate) mod injective;
+pub(crate) mod order_two;
 #[cfg(test)]
 mod polyhedron_by_euler_ops;
 pub(crate) mod region;
@@ -1813,6 +1814,23 @@ pub mod test_support {
             });
         };
         crate::solid_contain::point_in_face(body, face, normal, p, band)
+    }
+
+    /// **The general lane's refusal of a carrier in band of its wall**,
+    /// as the mint's derivation answers it: the image's door refused, and
+    /// the refusal ends as the wall's incidence read, undecided in the
+    /// band (never definite). A fitted image is admitted where it is
+    /// derived, so a carrier the band cannot place on its wall reads this,
+    /// never an image handed back unadmitted. The one home of the
+    /// predicate the in-band derivation rows of `topo` and `sweep` pin.
+    pub fn refused_in_band<T: Real>(
+        got: &Result<geom_brep::Pcurve<T>, crate::PcurveMintError>,
+    ) -> bool {
+        matches!(
+            got,
+            Err(crate::PcurveMintError::Certify { error, .. })
+                if geom_brep::IncidenceRead::of(error).is_some_and(|read| !read.is_definite())
+        )
     }
 }
 mod edge_wedge;

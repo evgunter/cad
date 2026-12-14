@@ -351,12 +351,15 @@ verbatim per E8); no leaf is certified at `Interval` alone.
   answered by a reading definite over the leaf. A reader that tries
   sufficient readings in turn owns its attempts: an attempt, abandoned
   or answering, leaves no step and no escalation on the node, and the
-  reader records its answer once. That is sound on two conditions,
-  each held by the reader's door: an attempt answers only from signs
-  definite over the leaf, so it is by itself a proof of the answer at
-  every member; and the recorded answer is all the reader hands its
-  caller, so what the build does next depends on nothing an attempt
-  read. An escalation on a node's log means
+  reader records its answer once. That is sound on two conditions: an
+  attempt answers only from readings definite over the leaf, each
+  asked as the question it is (DESIGN [verdicts]), so it is by itself
+  a proof of the answer at every member; and the recorded answer is
+  all the reader hands its caller, so what the build does next depends
+  on nothing an attempt read. The readings hold the first, and the
+  door checks it: an answering attempt's frame holds no escalation,
+  and one there is a kernel defect. The door's signature holds the
+  second. An escalation on a node's log means
   a question ended unanswered, and the leaf bisects; an assertion's
   undecided bound is the assertion's report (E10).
 - **No-flips v1 (adopted round 3; Ev's proposal)**: a leaf
@@ -451,8 +454,8 @@ not clear is read by a certificate of (1), which puts their images
 apart off the cells the faces share. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
-- second order where two faces, or a face's two edges, leave a shared
-  edge or vertex along one tangent ray.
+- second order where two cells, faces or edges, leave a shared edge or
+  vertex along a common tangent direction (the body's tangency).
 
 A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair is a violation, with a witness, in two
@@ -460,7 +463,7 @@ ways: a non-touching pair at distance 0 whose faces share no edge (a
 *coincidence*: two points decided within ε), or a pair shown to cross
 by a change of side (a *passage*: a path in one cell from one side of
 the other face's carrier to the other, each side decided past the
-band, the cell inside its face and every point where the path can meet
+band, the path inside its face and every point where it can meet
 that carrier inside the other face; `[topology.tiers]`). A pair that is
 neither certified, separated nor shown to cross is split, and refuses
 typed at the walk's budgets. The clearance question between two scopes is metric only:

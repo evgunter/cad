@@ -493,7 +493,7 @@ impl crate::Say for DivergedAt {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Replayed(node) => say!(f, by.mention(node)),
-            Self::Recorded(id) => write!(f, "the drive record's node {id}"),
+            Self::Recorded(id) => say!(f, "the drive record's ", by.node(*id)),
         }
     }
 }
