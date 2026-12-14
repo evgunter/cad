@@ -9,7 +9,7 @@ cost: H
 refs: [point-containments-ray-test-has-no-spline-arm, a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane]
 closed: 2026-12-14
 branch: sectarms/join-retire-plane-wall
-pr: PRNUM
+pr: 9283
 ---
 
 
