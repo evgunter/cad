@@ -4674,23 +4674,26 @@ fn within_eps_along<T: Decide>(
     tol: Tol,
     band: Band,
 ) -> Result<bool, Indeterminate> {
+    let source = |kept| {
+        let (Kept::InBand(source) | Kept::Blocked(source)) = kept;
+        source
+    };
+    let margin = gap_within_eps_margin(gap, tol);
+    // With no reach, or a margin that is no finite number, the one reading
+    // is the ladder's funnel's, which keeps a margin it cannot read rather
+    // than decide it maximally past.
+    if along == 0.0 || !geom_core::is_finite_length(margin.value()) {
+        return decided(GAP_WITHIN_EPS, margin, band)
+            .map(|d| !past_eps(&d))
+            .map_err(source);
+    }
     let read = |less: f64| {
-        geom_core::k_stats::decide_reported(
-            GAP_WITHIN_EPS,
-            gap_within_eps_margin(gap, tol).less(less),
-            band,
-        )
-        .map_err(|cause| {
-            let (Kept::InBand(source) | Kept::Blocked(source)) = Kept::of(cause);
-            source
-        })
+        geom_core::k_stats::decide_reported(GAP_WITHIN_EPS, margin.less(less), band)
+            .map_err(|cause| source(Kept::of(cause)))
     };
     let far = read(along)?;
     if !past_eps(&far) {
         return Ok(true);
-    }
-    if along == 0.0 {
-        return Ok(false);
     }
     let near = read(-along)?;
     if past_eps(&near) {
@@ -4718,14 +4721,6 @@ fn gap_within_eps_along<T: Decide>(
     tol: Tol,
     band: Band,
 ) -> Result<bool, ReplaceFaceError<T>> {
-    if along == 0.0 {
-        return decided(GAP_WITHIN_EPS, gap_within_eps_margin(gap, tol), band)
-            .map(|d| !past_eps(&d))
-            .map_err(|kept| {
-                let (Kept::InBand(source) | Kept::Blocked(source)) = kept;
-                ReplaceFaceError::Escalated { source }
-            });
-    }
     within_eps_along(gap, along, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })
 }
 
@@ -7800,6 +7795,33 @@ mod corner_rows {
             (Point3::new(0.0, 1.0, 0.0), 0.0),
         ];
         assert_eq!(corner_apart(&points, tol, band).ok(), Some(Some(1.0)));
+    }
+
+    /// **A gap that is no finite number is kept, not decided, with a
+    /// reach as without one**: an infinite gap, or one past the range,
+    /// read for every candidate within a reach of ε.
+    ///
+    /// Mutant: the reach's readings taken past the ladder's funnel (an
+    /// infinite gap reads definitely past ε).
+    #[test]
+    fn a_gap_that_is_no_number_is_kept_with_a_reach_as_without() {
+        use super::{gap_within_eps_along, within_eps_along};
+        let (tol, band) = (Tol::witness(), Band::linear(Tol::witness()).unwrap());
+        for gap in [f64::INFINITY, f64::MAX * 2.0, f64::NAN] {
+            for along in [0.0, band.zero()] {
+                assert!(
+                    within_eps_along(gap, along, tol, band).is_err(),
+                    "gap {gap:e}, reach {along:e}: kept"
+                );
+                assert!(
+                    matches!(
+                        gap_within_eps_along(gap, along, tol, band),
+                        Err(super::ReplaceFaceError::Escalated { .. })
+                    ),
+                    "gap {gap:e}, reach {along:e}: escalated, never past"
+                );
+            }
+        }
     }
 
     /// **A corner decides for every candidate within its crossing's
