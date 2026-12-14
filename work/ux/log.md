@@ -2333,3 +2333,43 @@ The rule: such a row must hold "still running" by construction, with
 a seam that does not finish on its own, never by counting frames. It
 is the only such row today; the grep was for `"stop"` in the viewer
 tests. The fix rides 9164 as a test-only commit after its gate.
+
+## 2026-12-14 — 9168 delta 3 → round 4
+
+Narrow delta 3 ran on Fable at 4abc526cdd. Its tests are on
+`ux/failure-at-site-reviewer-tests-4` at c6ae5acb91. Verdict:
+- broken: claims 1, 3 and 5;
+- held: claims 2, 4 and 6;
+- claim 7: leaders held; offers held by reading only.
+
+Rulings for round 4:
+- **Every refusal states the point the door built, on every body.**
+  "Under X" goes, along with `rings_free` and `every_size_under`.
+- A try's symbolic record is framed out of `NodeError.sym`, along
+  with its verdicts, escalations and marks.
+- No search where the refusal cannot state a number (`cross_chain`).
+- The cost guard counts tries; no wall-clock assertion anywhere.
+- The screen's candidate and the door's shown size become separate
+  types.
+- The callout's offers are held by a test or a `hold::block`.
+
+Class findings:
+- **No size bound is "every size under" by construction.** A ring-free
+  body still refuses mid sizes under a bound that built. On the saw
+  (two teeth cut in a wall), a far vertex is met only at mid sizes.
+  A refusal states only sizes the door built.
+- **A frame that detaches a try must detach every per-node record.**
+  `k_stats::detached` framed verdicts, escalations and marks, but not
+  the symbolic session, so the tries' decisions reached the node's E12
+  receipt. A record added later must not be missable by a try.
+- **A search ahead of a refusal multiplies its cost unevenly.** It costs
+  up to 53× a build on holed plates (243 ms against 4.6 ms), and a
+  refusal that states nothing still paid for a search. The lane files
+  `a-blend-refusals-search-can-cost-fifty-builds` if the tail stays
+  over about 10 builds once the no-number searches are cut.
+- A row that matches only one arm of a told size goes green when
+  the arm stops being produced (`a_bound_holds_on_a_holed_plate`).
+  Removing `Under` dissolves this instance.
+
+Next: my read of round 4. The reviewer's red rows are the falsifiers
+for both MAJORs, so no fresh delta unless round 4 reaches beyond them.
