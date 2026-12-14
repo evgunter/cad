@@ -254,3 +254,4 @@
 - 2026-12-14 (orchestrator): six tests are red only on the gate; they arrived with main, and all pass on main adb627477f.
   - EMBED's revolved_notch thirtieth-band rows (×2) are a true crossing, which the gate now catches at the finish (BoundaryMeetsItself P/stepR). The gate lane re-pins them.
   - Four are SecondOrder at a planar edge across a tie: union_flush_onto_edge_contact ×3 and a_keel_on_the_floor fate-corner. They go to the cusp-across-a-tie unit as census targets; no row is filed unless they outlast it.
+- 2026-12-14 (orchestrator): the gate lane re-pinned the notch thirtieth-band rows ×2; the gate head is now cbcc4a4b83. The same shift also turns revolved_notch every_pose red (slow set, ×2). The gate lane rewrites it on the gate: it pins each band's finish refusal as measured and asks the question over the unfinished body.
