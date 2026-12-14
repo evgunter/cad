@@ -662,7 +662,7 @@ pub fn instance_rows(session: &DocSession) -> Vec<viewer::tree::TreeRow> {
     session
         .tree_rows()
         .into_iter()
-        .filter(|row| row.spoken.kind() == Some("InstantiatePart"))
+        .filter(|row| row.spoken.kind() == Some("Instance"))
         .collect()
 }
 

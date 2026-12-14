@@ -568,7 +568,10 @@ class TestAPartWithAnEmptyWorld(unittest.TestCase):
         )
         refusal = failures(evaluate(assembly, resolver=store))[instance]
         self.assertEqual(refusal.kind, "part_product")
-        self.assertIn("the product slot reads nothing", str(refusal))
+        self.assertIn(
+            "the part has no product. Recourse: open the part and add a body to its product",
+            str(refusal),
+        )
 
 
 class TestAPartWhosePieceIsPoisoned(unittest.TestCase):

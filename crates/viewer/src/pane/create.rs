@@ -4,9 +4,7 @@
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
-use pncad::document::{
-    DimensionError, DocumentId, Formula, Said, Speaker, TracePassage, TraceSense,
-};
+use pncad::document::{DimensionError, Formula, Said, Speaker, TracePassage, TraceSense};
 use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;
 use pncad::topo::BooleanOp;
@@ -17,11 +15,13 @@ use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
 use crate::drafts::{CommitFault, Drafts};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
-use crate::parts::{PartChooser, PartEntry};
+use crate::parts::{PartChooser, PartEntry, Unpickable};
 use crate::placement::{MATE_KINDS, PlacementEditor};
 use crate::props::{Notation, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
-use crate::session::{Creation, NodeKindWanted, PlaceTarget, Selection, SessionOp, admits};
+use crate::session::{
+    Creation, NodeKindWanted, PlaceTarget, Refusal, Selection, SessionOp, admits,
+};
 use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, ToolNotice};
 use crate::tree;
@@ -535,43 +535,62 @@ fn part_window(opener: &egui::Ui) -> egui::Window<'static> {
         .max_width(width)
 }
 
+/// **What a click in the chooser asks for.**
+#[derive(Clone, Debug)]
+enum PartPick {
+    /// An instance of the entry's part.
+    Add(PartEntry),
+    /// The entry's own document opened, where the act that makes it a
+    /// part is.
+    Open(std::path::PathBuf),
+}
+
 /// **One part the chooser offers**: its pick button and file name on
-/// one line, and the document's id on a line of its own under it.
-/// Answers whether the button was clicked.
+/// one line, the document's id on the name's hover. Answers what was
+/// clicked.
 ///
-/// The file name and the id are NAMES, not sentences, so neither
-/// wraps: each is drawn whole or, in a window narrower than it, elided
-/// with the whole text on hover — egui's own truncation. The file name
-/// is the user's and nothing here bounds it, which is why it is not
-/// the button's label: a button lays its text out on one line at any
-/// width, and the window would take that width. The file name is what
-/// a reader picks by (`crate::parts::catalogue` sorts on it); the id
-/// tells two same-named files apart.
+/// The file name is a NAME, not a sentence, so it does not wrap: it is
+/// drawn whole or, in a window narrower than it, elided — egui's own
+/// truncation. It is the user's and nothing here bounds it, which is
+/// why it is not the button's label: a button lays its text out on one
+/// line at any width, and the window would take that width. The file
+/// name is what a reader picks by (`crate::parts::catalogue` sorts on
+/// it); the id, on hover, tells two same-named files apart.
 ///
-/// An entry that cannot be picked stays VISIBLE and disabled, carrying
-/// the op's own refusal — read off the entry, not minted here.
-fn part_entry(ui: &mut egui::Ui, theme: &Theme, entry: &PartEntry) -> bool {
+/// An entry that cannot be picked stays VISIBLE and disabled, its
+/// reason in plain view under it — the op's own refusal, read off the
+/// entry, not minted here — and, where the act is in that document
+/// ([`Unpickable::NoProduct`]), **Open** beside the reason.
+fn part_entry(ui: &mut egui::Ui, theme: &Theme, entry: &PartEntry) -> Option<PartPick> {
     let refusal = entry.refusal();
-    let picked = ui
-        .horizontal(|ui| {
-            let picked = crate::app::refusable_button(ui, PICK_PART, refusal.as_ref());
-            ui.add(egui::Label::new(entry.file_name()).truncate());
-            picked
-        })
-        .inner;
-    ui.add(
-        egui::Label::new(crate::app::toned(
-            entry.id.to_string(),
-            theme,
-            Tone::Advisory,
-        ))
-        .truncate(),
-    );
-    picked
+    let mut pick = None;
+    ui.horizontal(|ui| {
+        if crate::app::refusable_button(ui, PICK_PART, refusal.as_ref()) {
+            pick = Some(PartPick::Add(entry.clone()));
+        }
+        ui.add(egui::Label::new(entry.file_name()).truncate())
+            .on_hover_text(entry.id.to_string());
+    });
+    if let Some(refusal) = &refusal {
+        crate::widgets::message_toned(ui, crate::shown(refusal), theme, Tone::Advisory);
+        if matches!(entry.unpickable, Some(Unpickable::NoProduct))
+            && ui
+                .button(format!("{OPEN_PART} {}", entry.file_name()))
+                .on_hover_text("open that document in this window, in place of this one")
+                .clicked()
+        {
+            pick = Some(PartPick::Open(entry.path.clone()));
+        }
+    }
+    pick
 }
 
 /// What [`part_entry`]'s pick button says.
 const PICK_PART: &str = "add";
+
+/// What the button that opens an entry's document says, before its file
+/// name.
+pub(crate) const OPEN_PART: &str = "Open";
 
 /// What the button that opens the part chooser says.
 pub(crate) const ADD_PART: &str = "Add part…";
@@ -753,9 +772,12 @@ const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
 const DATUM_NOUN: &str = "Datum";
 const TUBE_NOUN: &str = "Tube";
-const HOLLOW_TUBE_NOUN: &str = "HollowTube";
+const HOLLOW_TUBE_NOUN: &str = "Hollow tube";
 
-pub(crate) const INSTANCE_NOUN: &str = "InstantiatePart";
+/// The kind noun of the node a part chooser's pick mints, which its
+/// label is not counted by ([`tree::proposed_instance_label`]).
+#[cfg(test)]
+pub(crate) const INSTANCE_NOUN: &str = "Instance";
 
 /// The heading of the section that makes a body out of nothing.
 pub(crate) const ADD_FEATURE: &str = "Add feature";
@@ -791,7 +813,7 @@ pub(crate) const REQUIREMENTS: &str = "Requirements";
 ///
 /// A free function over the `Ui` so a headless drive can reach it
 /// (`crate::pane::headless`).
-fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Option<DocumentId> {
+fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Option<PartPick> {
     if let Some(dir) = chooser.dir() {
         crate::widgets::message_toned(
             ui,
@@ -802,22 +824,26 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
     }
     let mut chosen = None;
     match chooser.offered() {
-        // An EMPTY listing is not "no parts here": `PartChooser::tone`
-        // says why, and why it is loud. The sentence says it to the
+        // `PartChooser::tone` says why a folder that lost the open
+        // document's own file is loud. The sentence says it to the
         // reader.
         Ok(entries) if entries.is_empty() => {
             crate::widgets::message_toned(
                 ui,
-                "this directory holds no documents at all — not even the open document's own \
-                 file, which has gone from it",
+                if chooser.own_file_gone() {
+                    "this directory holds no documents at all — not even the open document's \
+                     own file, which has gone from it"
+                } else {
+                    "this directory holds no other document to add as a part"
+                },
                 theme,
                 chooser.tone(),
             );
         }
         Ok(entries) => {
             for entry in &entries {
-                if part_entry(ui, theme, entry) {
-                    chosen = Some(entry.id);
+                if let Some(pick) = part_entry(ui, theme, entry) {
+                    chosen = Some(pick);
                 }
             }
         }
@@ -1604,9 +1630,9 @@ impl ViewerBehavior<'_> {
     }
 
     /// The `Add part…` door: the open document's own directory,
-    /// listed as parts, one click inserting an instance of one. The
-    /// label field stands above the listing because a pick commits at
-    /// once, so the label is typed first.
+    /// listed as parts, one click inserting an instance of one,
+    /// labelled after its part ([`tree::proposed_instance_label`]): the
+    /// label is named by the pick, so no field proposes one before it.
     ///
     /// **The listing is the session's read of its folder**
     /// ([`crate::parts::StoreRead`]), never a scan of the chooser's own:
@@ -1616,17 +1642,26 @@ impl ViewerBehavior<'_> {
     /// Rescan each ask the session for a re-read ([`SessionOp::ReadFolder`]).
     ///
     /// **A door that cannot open says so.** With no backing file there
-    /// is no directory to list, and with a directory that will not scan
-    /// (duplicate id, unreadable sibling) there is no honest list — so
-    /// the chooser opens either way and shows the typed refusal where
-    /// the list would be. That is also where a scan refusal belongs
-    /// rather than on a status badge: no node exists yet to badge.
+    /// is no directory to list, so the door is greyed with the refusal
+    /// a pick would answer ([`Refusal::NoDocumentDirectory`]). With a
+    /// directory that will not scan (duplicate id, unreadable sibling)
+    /// there is no honest list, so the chooser opens and shows the
+    /// typed refusal where the list would be. That is also where a scan
+    /// refusal belongs rather than on a status badge: no node exists
+    /// yet to badge.
     pub(crate) fn add_part_ui(&mut self, ui: &mut egui::Ui) {
         if self.part_chooser.is_none() {
-            if door(ui, ADD_PART)
-                .on_hover_text("insert an instance of another document in this one's directory")
-                .clicked()
-            {
+            let unsaved = self
+                .session
+                .path()
+                .is_none()
+                .then_some(Refusal::NoDocumentDirectory);
+            if crate::widgets::gated_button(
+                ui,
+                egui::Button::new(ADD_PART),
+                unsaved.as_ref().map(crate::shown).as_deref(),
+                Some("insert an instance of another document in this one's directory"),
+            ) {
                 // NOT part of the one-modal-tool-at-a-time rule the
                 // seated tools keep, deliberately: that rule exists
                 // because they consume the same SELECTION stream, so a pick would fill two seats. A
@@ -1645,15 +1680,14 @@ impl ViewerBehavior<'_> {
         if let Some(chooser) = self.part_chooser.as_mut() {
             chooser.follow(self.session.store_read(), self.session.committed_doc().id());
         }
-        let mut chosen: Option<DocumentId> = None;
+        let mut chosen: Option<PartPick> = None;
         let mut reread = false;
         let mut close = false;
-        // Taken out only so the label row can borrow `self` while the
-        // window draws: the chooser stays open, and no early return may
-        // sit between this take and the put-back below.
+        // Taken out only so the window can borrow `self` while it
+        // draws: the chooser stays open, and no early return may sit
+        // between this take and the put-back below.
         if let Some(chooser) = self.part_chooser.take() {
             part_window(ui).show(ui.ctx(), |ui| {
-                self.creation_label_row(ui, INSTANCE_NOUN);
                 chosen = part_listing(ui, &self.theme, &chooser);
                 ui.horizontal(|ui| {
                     if ui
@@ -1674,11 +1708,29 @@ impl ViewerBehavior<'_> {
             // The put-back the take above owes.
             *self.part_chooser = Some(chooser);
         }
-        if let Some(id) = chosen {
-            // Exactly one committed edit (and its label), and the
-            // chooser closes with it — the placement editor's shape.
-            self.push_labelled(INSTANCE_NOUN, SessionOp::AddInstance { id });
-            close = true;
+        match chosen {
+            Some(PartPick::Add(entry)) => {
+                // Exactly one committed edit (and its label), and the
+                // chooser closes with it — the placement editor's shape.
+                let op = SessionOp::AddInstance { id: entry.id };
+                let stem = entry.path.file_stem().map_or_else(
+                    || entry.file_name(),
+                    |stem| stem.to_string_lossy().into_owned(),
+                );
+                let label =
+                    tree::proposed_instance_label(self.session.committed_doc(), entry.id, &stem);
+                self.ops.push(match (label, Creation::of(op)) {
+                    (Some(label), Ok(creation)) => SessionOp::CreateLabelled { creation, label },
+                    (_, Ok(creation)) => creation.into_op(),
+                    (_, Err(op)) => *op,
+                });
+                close = true;
+            }
+            Some(PartPick::Open(path)) => {
+                self.ops.push(SessionOp::Open(path));
+                close = true;
+            }
+            None => {}
         }
         if reread {
             self.ops.push(SessionOp::ReadFolder);
@@ -2939,53 +2991,66 @@ mod layout_tests {
 
     use super::{part_entry, part_window};
     use crate::pane::headless::{
-        SLACK, assert_inside, assert_own_lines, assert_under, drawn_in, find, landed_after,
-        painted_while_hovering,
+        SLACK, assert_inside, assert_under, drawn_in, find, landed_after, painted_while_hovering,
     };
-    use crate::parts::PartEntry;
+    use crate::parts::{PartEntry, Unpickable};
     use crate::theme::Theme;
 
     /// A narrow pane, and wider than `crate::widgets::message_floor`,
     /// so these rows read the region and not the floor.
     const REGION: f32 = 260.0;
 
+    /// **A part's id is on its file name's hover only**: the row paints
+    /// the file name and no id, and a pointer resting on the name shows
+    /// the id, which tells two same-named files apart.
     #[test]
-    fn a_parts_id_is_said_under_its_file_name_inside_the_pane() {
+    fn a_parts_id_is_shown_on_its_file_names_hover_only() {
         let entry = PartEntry {
             id: DocumentId(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
-            path: PathBuf::from("outer-enclosure-lid.pncad"),
-            open_document: false,
+            path: PathBuf::from("lid.pncad"),
+            unpickable: None,
+        };
+        let (_, painted) = drawn_in(REGION, |ui| {
+            part_entry(ui, &Theme::DEFAULT, &entry);
+        });
+        assert!(
+            painted
+                .iter()
+                .all(|line| !line.text.contains(&entry.id.to_string())),
+            "no id is painted: {:?}",
+            painted.iter().map(|line| &line.text).collect::<Vec<_>>()
+        );
+        let hovered = painted_while_hovering(&entry.file_name(), 0, |ui| {
+            ui.allocate_ui(egui::vec2(REGION, 800.0), |ui| {
+                part_entry(ui, &Theme::DEFAULT, &entry);
+            });
+        });
+        assert!(
+            hovered.contains(&entry.id.to_string()),
+            "the id is on the name's hover: {hovered}"
+        );
+    }
+
+    /// **A document with no product is listed greyed, its reason in
+    /// plain view, and Open beside it**: the reason is the refusal the
+    /// pick answers, and Open names the file.
+    #[test]
+    fn a_part_with_no_product_says_why_in_plain_view_beside_open() {
+        let entry = PartEntry {
+            id: DocumentId(7),
+            path: PathBuf::from("/parts/pin.pncad"),
+            unpickable: Some(Unpickable::NoProduct),
         };
         let (region, painted) = drawn_in(REGION, |ui| {
             part_entry(ui, &Theme::DEFAULT, &entry);
         });
-        let id = find(&painted, &entry.id.to_string());
-        assert_own_lines(region, id);
-        assert_under(find(&painted, &entry.file_name()), id);
-    }
-
-    /// **A part's id is never broken inside itself**: in a pane
-    /// narrower than its 32 digits it is elided on one line, where a
-    /// sentence's wrap would split it into two tokens.
-    #[test]
-    fn a_parts_id_is_drawn_on_one_line_in_a_pane_narrower_than_it() {
-        const NARROW: f32 = 200.0;
-        let entry = PartEntry {
-            id: DocumentId(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
-            path: PathBuf::from("lid.pncad"),
-            open_document: false,
-        };
-        let (region, painted) = drawn_in(NARROW, |ui| {
-            part_entry(ui, &Theme::DEFAULT, &entry);
-        });
-        let id = find(&painted, &entry.id.to_string());
-        assert_eq!(
-            id.rows.len(),
-            1,
-            "the id is one line, not two ({:?})",
-            id.rows
+        let reason = find(
+            &painted,
+            "pin.pncad has no product: open it and add a body to its product",
         );
-        assert_inside(region, id);
+        assert_inside(region, reason);
+        assert_under(find(&painted, "pin.pncad"), reason);
+        assert_under(reason, find(&painted, "Open pin.pncad"));
     }
 
     /// **A part's file name is bounded by the pane, and whole on
@@ -2998,7 +3063,7 @@ mod layout_tests {
             path: PathBuf::from(
                 "outer-enclosure-lid-with-the-long-hinge-and-the-second-gasket-groove.pncad",
             ),
-            open_document: false,
+            unpickable: None,
         };
         let (region, painted) = drawn_in(REGION, |ui| {
             part_entry(ui, &Theme::DEFAULT, &entry);
@@ -3112,7 +3177,7 @@ mod tone_tests {
     fn a_chooser_with_no_directory_says_so_once_and_loud() {
         let (painted, voices) = listed(None, None);
         assert_eq!(
-            find_opening(&painted, "save the document first").ink,
+            find_opening(&painted, "parts are added from the folder").ink,
             Some(voices.actionable)
         );
         assert_eq!(
@@ -3136,7 +3201,7 @@ mod tone_tests {
         assert_eq!(find(&painted, "parts in /parts").ink, Some(voices.weak));
     }
 
-    /// **A listing is a report**, and its entries' ids are quiet.
+    /// **A listing is a report**, and its header is quiet.
     #[test]
     fn a_listing_is_drawn_quiet() {
         let id = DocumentId(7);
@@ -3148,7 +3213,36 @@ mod tone_tests {
             )])),
         );
         assert_eq!(find(&painted, "parts in /parts").ink, Some(voices.weak));
-        assert_eq!(find(&painted, &id.to_string()).ink, Some(voices.weak));
+        assert!(
+            painted.iter().any(|line| line.text == "bracket.pncad"),
+            "the part is listed by its file name"
+        );
+    }
+
+    /// **A folder holding only the open document is a report, quiet**:
+    /// the open document is not listed, so the listing is empty, and
+    /// nothing has gone wrong.
+    #[test]
+    fn a_folder_with_only_the_open_document_is_said_quietly() {
+        let (painted, voices) = listed(
+            Some("/parts"),
+            Some(BTreeMap::from([(
+                DocumentId(1),
+                PathBuf::from("/parts/plate.pncad"),
+            )])),
+        );
+        assert_eq!(
+            find(
+                &painted,
+                "this directory holds no other document to add as a part"
+            )
+            .ink,
+            Some(voices.weak)
+        );
+        assert!(
+            painted.iter().all(|line| line.text != "plate.pncad"),
+            "the open document is not listed"
+        );
     }
 }
 

@@ -767,7 +767,7 @@ pub fn node_label(doc: &Doc<ProfileProgram>, id: RecipeNodeId, files: &PartFiles
 pub use pncad::document::{node_text as spelled, var_text as spelled_var};
 
 /// A spoken node and which one of its kind it is, as [`node_label`]
-/// draws them: `InstantiatePart 000000000002 — bracket.pncad`, or
+/// draws them: `Instance 000000000002 — bracket.pncad`, or
 /// `"left" (000000000002) — bracket.pncad` when the node is labelled.
 pub fn named(spoken: &SpokenNode, which: Option<&str>) -> String {
     let spoken = spelled(spoken);
@@ -1111,6 +1111,38 @@ pub fn proposed_label(doc: &Doc<ProfileProgram>, noun: &str) -> Option<Label> {
         .collect();
     let text = (of_kind().count() + 1..)
         .map(|n| format!("{noun} {n}"))
+        .find(|text| !taken.contains(&text.as_str()))?;
+    Label::new(text).ok()
+}
+
+/// **The label an instance of the part `part` is given at its pick**:
+/// `stem N`, `stem` the part's file name without its extension, counted
+/// as [`proposed_label`] counts a kind, the part being the instances'
+/// kind — `pin 1`, `pin 2` — and stepping past any `stem N` an instance
+/// of that part already carries. `None` for a stem no label can hold.
+#[must_use]
+pub fn proposed_instance_label(
+    doc: &Doc<ProfileProgram>,
+    part: pncad::document::DocumentId,
+    stem: &str,
+) -> Option<Label> {
+    let of_part: Vec<RecipeNodeId> = doc
+        .ids()
+        .into_iter()
+        .filter(|&id| {
+            matches!(
+                doc.node(id),
+                Some(Node::InstantiatePart { doc_ref, .. }) if doc_ref.id == part
+            )
+        })
+        .collect();
+    let taken: Vec<&str> = of_part
+        .iter()
+        .filter_map(|&id| doc.label(id))
+        .map(Label::as_str)
+        .collect();
+    let text = (of_part.len() + 1..)
+        .map(|n| format!("{stem} {n}"))
         .find(|text| !taken.contains(&text.as_str()))?;
     Label::new(text).ok()
 }

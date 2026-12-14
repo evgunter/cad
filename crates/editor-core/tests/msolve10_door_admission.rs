@@ -224,7 +224,7 @@ fn a1_a_mate_of_two_kinds_refuses_at_insert_naming_the_placement() {
     let own = "constraint 1 of this node equates an `on` pose of kind plane with a `to` pose of kind point";
     assert!(
         sentence.contains(&format!(
-            "InstantiatePart {t} is refused by the solve on its own datum: {own}"
+            "Instance {t} is refused by the solve on its own datum: {own}"
         )) && fault.to_string().starts_with(&format!(
             "constraint {} of node {t} equates an `on` pose of kind plane with a `to` pose of kind \
              point",

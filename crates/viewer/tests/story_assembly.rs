@@ -290,14 +290,9 @@ fn the_windmill_story_row() {
         );
     }
     let own = session.committed_doc().id();
-    assert_eq!(
-        entries
-            .iter()
-            .filter(|entry| entry.open_document)
-            .map(|entry| entry.id)
-            .collect::<Vec<_>>(),
-        vec![own],
-        "the open document's own entry is marked, once"
+    assert!(
+        entries.iter().all(|entry| entry.id != own),
+        "the open document is not listed"
     );
 
     // ── 3. THE BASE'S INSTANCES, with a slip and the tree-shaped

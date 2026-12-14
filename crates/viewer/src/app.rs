@@ -8615,8 +8615,9 @@ mod properties_pane_tests {
     /// sweep buttons are drawn while a profile is selected and not while
     /// anything else is (their door's own kind test) — with every
     /// creation section still collapsed, so a profile selected finds
-    /// them without opening a header — and the `Add part…` button, under
-    /// its section, opens the part chooser.
+    /// them without opening a header — and the `Add part…` button is
+    /// under its section, greyed while the document has never been
+    /// saved, so its click opens nothing.
     #[test]
     fn the_sweep_buttons_and_the_part_chooser_are_reachable() {
         use crate::pane::create::{ADD_PART, ASSEMBLE_PARTS, EXTRUDE, NEW_PROFILE, REVOLVE};
@@ -8647,11 +8648,12 @@ mod properties_pane_tests {
             );
         }
         assert!(driven.app.part_chooser.is_none(), "the startup app");
+        assert!(driven.app.session.path().is_none(), "the premise: unsaved");
         driven.click(ASSEMBLE_PARTS);
         driven.click(ADD_PART);
         assert!(
-            driven.app.part_chooser.is_some(),
-            "{ADD_PART:?} opens the chooser"
+            driven.app.part_chooser.is_none(),
+            "{ADD_PART:?} is greyed before the first save"
         );
     }
 
@@ -10365,12 +10367,11 @@ mod properties_pane_tests {
         assert_eq!(product_of(&driven).len(), before.len() + 1);
     }
 
-    /// **An instance from the part chooser takes the label its field
-    /// holds**: the chooser proposes `InstantiatePart N` above its
-    /// listing, a text typed over the proposal is kept in the field, and
-    /// a pick inserts the instance with that label, spending the draft.
+    /// **An instance from the part chooser is labelled after its part**,
+    /// counted as a kind is: the chooser proposes no label before a
+    /// pick, and two picks insert `<stem> 1` and `<stem> 2`.
     #[test]
-    fn the_part_chooser_labels_the_instance_it_inserts() {
+    fn the_part_chooser_labels_each_instance_after_its_part() {
         use crate::pane::create::{ADD_PART, INSTANCE_NOUN};
         let tol = pncad::tolerance::witness();
         let (dir, _, part_file) = part_workspace("part chooser label", tol);
@@ -10379,67 +10380,43 @@ mod properties_pane_tests {
             .expect("a stored part has a file name")
             .to_string_lossy()
             .into_owned();
+        let stem = part_file
+            .file_stem()
+            .expect("a stored part has a stem")
+            .to_string_lossy()
+            .into_owned();
         let mut driven = Driven::with(vec![SessionOp::Save(dir.join("assembly.pncad"))]);
         driven.settle();
         driven.click(crate::pane::create::ASSEMBLE_PARTS);
-        driven.click(ADD_PART);
-
-        let painted = driven.frame(Vec::new());
-        let proposal = Driven::only(&painted, &format!("{INSTANCE_NOUN} 1"));
-        let label_at = Driven::only(&painted, "label");
-        let part_at = Driven::only(&painted, &part_name);
-        assert!(
-            label_at.y < part_at.y,
-            "the label row stands above the listing: {painted:?}"
-        );
-
-        // Typed over the proposal: focus the field, select it all,
-        // type.
-        let press = |pressed| egui::Event::PointerButton {
-            pos: proposal,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::default(),
-        };
-        driven.frame(vec![egui::Event::PointerMoved(proposal)]);
-        driven.frame(vec![press(true), press(false)]);
-        driven.frame(vec![egui::Event::Key {
-            key: egui::Key::A,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::COMMAND,
-        }]);
-        driven.frame(vec![egui::Event::Text("left post".to_owned())]);
-        assert_eq!(
-            driven
-                .app
-                .drafts
-                .creation_labels
-                .get(INSTANCE_NOUN)
-                .map(String::as_str),
-            Some("left post"),
-            "the field keeps what was typed"
-        );
-
-        // The part's own `add`, on the row its file name is on.
-        let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
-        let part_at = Driven::only(&painted, &part_name);
-        let add = painted
-            .iter()
-            .filter(|(run, rect)| run == "add" && (rect.center().y - part_at.y).abs() < 1.0)
-            .map(|(_, rect)| rect.center())
-            .next()
-            .unwrap_or_else(|| panic!("the part's row has an add button: {painted:?}"));
-        let press = |pressed| egui::Event::PointerButton {
-            pos: add,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::default(),
-        };
-        driven.frame(vec![egui::Event::PointerMoved(add)]);
-        driven.frame(vec![press(true), press(false)]);
-        driven.quiet();
+        for _ in 0..2 {
+            driven.click(ADD_PART);
+            let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+            assert!(
+                !painted.iter().any(|(run, _)| run == "label"),
+                "no label field proposes a name before the pick: {painted:?}"
+            );
+            // The part's own `add`, on the row its file name is on.
+            let part_at = Driven::only(&painted, &part_name);
+            let add = painted
+                .iter()
+                .filter(|(run, rect)| run == "add" && (rect.center().y - part_at.y).abs() < 1.0)
+                .map(|(_, rect)| rect.center())
+                .next()
+                .unwrap_or_else(|| panic!("the part's row has an add button: {painted:?}"));
+            let press = |pressed| egui::Event::PointerButton {
+                pos: add,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            driven.frame(vec![egui::Event::PointerMoved(add)]);
+            driven.frame(vec![press(true), press(false)]);
+            driven.quiet();
+            assert!(
+                driven.app.part_chooser.is_none(),
+                "the pick closes the chooser"
+            );
+        }
 
         let doc = driven.app.session.doc();
         let instances: Vec<_> = doc
@@ -10453,17 +10430,8 @@ mod properties_pane_tests {
             .collect();
         assert_eq!(
             instances,
-            [Some("left post".to_owned())],
-            "one instance, labelled as typed"
-        );
-        assert!(
-            driven.app.part_chooser.is_none(),
-            "the pick closes the chooser"
-        );
-        assert_eq!(
-            driven.app.drafts.creation_labels.get(INSTANCE_NOUN),
-            None,
-            "the landed instance spends the draft"
+            [Some(format!("{stem} 1")), Some(format!("{stem} 2"))],
+            "two instances, labelled after their part and counted"
         );
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
@@ -10472,8 +10440,8 @@ mod properties_pane_tests {
     /// drawn over**, across a swap with the chooser open: an assembly
     /// beside a part, then File > New, then Open of the part. Red if after
     /// New any entry stays live (its door answers `NoDocumentDirectory`),
-    /// if after Open the opened part's own entry is live (its door answers
-    /// `SelfInstance`), or if the listing is not the part's folder.
+    /// if after Open the opened part is listed as a part of itself, or if
+    /// the listing is not the part's folder.
     #[test]
     fn the_part_chooser_follows_the_document_across_new_and_open() {
         use crate::pane::create::{ADD_PART, ASSEMBLE_PARTS};
@@ -10525,15 +10493,13 @@ mod properties_pane_tests {
             .as_ref()
             .expect("the chooser stays open");
         assert_eq!(chooser.dir(), Some(dir.as_path()), "the part's folder");
-        let own = chooser
-            .offered()
-            .expect("the folder reads")
-            .into_iter()
-            .find(|entry| entry.id == part.id())
-            .expect("the opened part is listed");
         assert!(
-            matches!(own.refusal(), Some(Refusal::SelfInstance { id }) if id == part.id()),
-            "the opened part's own entry refuses: {own:?}"
+            chooser
+                .offered()
+                .expect("the folder reads")
+                .iter()
+                .all(|entry| entry.id != part.id()),
+            "the opened part is not listed as a part of itself"
         );
         assert_eq!(live(&driven), [assembly], "the assembly is on offer to it");
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");

@@ -479,16 +479,32 @@ impl PartFault {
                 ))
             ),
             Self::PartProduct { refusal, .. } => {
-                say!(
-                    f,
-                    "the part has no product: ",
-                    crate::Said(&refusal.error().bare_said(by), by)
-                )?;
-                match product_recourse(refusal.kind()) {
-                    ProductRecourse::KernelDefect => {
-                        write!(f, ". {}", geom_core::KERNEL_DEFECT_ENDING)
+                let error = refusal.error();
+                let kind = refusal.kind();
+                match product_recourse(kind) {
+                    // The part's own sentence would only restate the
+                    // header.
+                    ProductRecourse::InThePart(act) if kind.means_no_body() => {
+                        say!(f, "the part has no product. ", InThePart(act))
                     }
-                    ProductRecourse::Carried => Ok(()),
+                    ProductRecourse::InThePart(act) => say!(
+                        f,
+                        "the part has no product: ",
+                        crate::Said(&error.problem_said(by), by),
+                        ". ",
+                        InThePart(act)
+                    ),
+                    ProductRecourse::Carried => say!(
+                        f,
+                        "the part has no product: ",
+                        crate::Said(&error.bare_said(by), by)
+                    ),
+                    ProductRecourse::KernelDefect => say!(
+                        f,
+                        "the part has no product: ",
+                        crate::Said(&error.bare_said(by), by),
+                        format_args!(". {}", geom_core::KERNEL_DEFECT_ENDING)
+                    ),
                 }
             }
             Self::ReferenceCycle { cycle } => {
@@ -571,8 +587,11 @@ impl<A: crate::Put> crate::Put for InThePart<A> {
 
 /// What a part with no product states after the gather's own sentence.
 enum ProductRecourse {
-    /// The gather's sentence already states the one recourse: its own,
-    /// or the kernel refusal it forwards.
+    /// The act that repairs the product, which is made in the part: the
+    /// gather's own recourse would read, in the host, as the host's.
+    InThePart(&'static str),
+    /// The gather's sentence forwards a refusal whose own recourse
+    /// stands.
     Carried,
     /// A class a nested evaluation cannot reach.
     KernelDefect,
@@ -585,11 +604,15 @@ enum ProductRecourse {
 fn product_recourse(kind: crate::product::ProductErrorKind) -> ProductRecourse {
     use crate::product::ProductErrorKind as K;
     match kind {
-        K::EmptyProduct
-        | K::StrandedProduct
-        | K::ProductOutsideWorld
+        K::EmptyProduct => ProductRecourse::InThePart("add a body to its product"),
+        K::StrandedProduct => ProductRecourse::InThePart("set its product to a live body"),
+        K::ProductOutsideWorld => {
+            ProductRecourse::InThePart("set its product to a body in the world")
+        }
+        // Each finding of the gate ends in its own recourse, the
+        // kernel's or the file's, so a second one would compete with it.
+        K::ProductInvalid
         | K::Graft
-        | K::ProductInvalid
         // The part's product reads a yielded half one of whose members'
         // halves is empty, or a family that is no one value: the part
         // document's own to repair.
@@ -1593,6 +1616,57 @@ mod tests {
             id: DocumentId::derive(seed),
             pin: ContentPin([1; 32]),
         }
+    }
+
+    /// **A fault in the part's product is said in the host as the
+    /// part's**: every class whose act is the part author's ends in
+    /// "open the part and …", and none carries the part's own recourse,
+    /// which in the host's window reads as the host's. Goes red if an
+    /// arm forwards the gather's own recourse again, or drops the part.
+    #[test]
+    fn a_product_fault_points_at_the_part_for_every_class_whose_act_is_the_parts() {
+        use crate::product::{ProductError, ProductRefusal};
+        let said = |error: ProductError| {
+            PartFault::PartProduct {
+                refusal: ProductRefusal::from(error),
+                held: Arc::default(),
+            }
+            .to_string()
+        };
+        assert_eq!(
+            said(ProductError::EmptyProduct),
+            "the part has no product. Recourse: open the part and add a body to its product",
+            "the empty slot"
+        );
+        assert_eq!(
+            said(ProductError::StrandedProduct {
+                read: crate::VarId::WORLD
+            }),
+            "the part has no product: the product reads a body that is gone. Recourse: open \
+             the part and set its product to a live body",
+            "the stranded read"
+        );
+        assert_eq!(
+            said(ProductError::ProductOutsideWorld {
+                read: crate::VarId::WORLD
+            }),
+            "the part has no product: the product reads a body outside the world. Recourse: \
+             open the part and set its product to a body in the world",
+            "the read outside the world"
+        );
+        // The gate's findings each end in their own recourse, so the
+        // part adds none of its own.
+        let finding = topo::ValidationError::ScaffoldAtRest {
+            edge: topo::EdgeKey::default(),
+        };
+        let invalid = said(ProductError::ProductInvalid {
+            findings: topo::NotFinished::for_tests(vec![finding]),
+        });
+        assert!(
+            invalid.starts_with("the part has no product: the product does not finish:\n  ")
+                && !invalid.contains("open the part"),
+            "the findings, each with its own recourse, and no second one: {invalid}"
+        );
     }
 
     /// **A table never descends, and the store asks once per key.** An

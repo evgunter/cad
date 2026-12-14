@@ -338,7 +338,7 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     // The shelf's underside is the start cap of the part's own extrude,
     // a node the assembly does not hold, picked on the shelf's instance.
     let said = format!(
-        "the start cap of node {}, on InstantiatePart {}",
+        "the start cap of node {}, on Instance {}",
         tag(shelf_bottom.name.node),
         tag(bench.shelf_i),
     );
@@ -1235,7 +1235,7 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
         .expect("an incomplete row holds nothing back");
     assert!(proposal.mates.is_empty(), "the bundle leaves it out");
     let spoken = format!(
-        "InstantiatePart {}",
+        "Instance {}",
         test_utils::refusal::tag(bench.post_b.0.digest())
     );
     let panel = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));

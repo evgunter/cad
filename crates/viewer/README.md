@@ -2234,8 +2234,9 @@ performs each door's operation with no gesture open and compares both
 the rendering and the variant. **The controls that stand at rest keep
 the other posture** — disabled rather than absent, saying their
 refusal: Undo and Redo (`Refusal::nothing_to_step`), Open…, Save and
-Save As… with no chooser backend, and a part-chooser entry that cannot
-be picked (the open document's own file). **And reachable at every window width**:
+Save As… with no chooser backend, **Add part…** before the document's
+first save, and a part-chooser entry that cannot be picked (a document
+whose product is empty, or whose file does not load). **And reachable at every window width**:
 the cancel doors never fold into the toolbar's menu, and a window
 narrower than the floor scrolls the toolbar into reach rather than
 clipping it — a clipped control is not small, it is gone, and for these

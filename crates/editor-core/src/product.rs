@@ -229,7 +229,7 @@ impl core::fmt::Display for ProductError {
 impl Say for ProductError {
     fn say(&self, f: &mut crate::Sentence, by: Speaker<'_>) -> core::fmt::Result {
         Labelled::<Self>::open(f, Labels::Kept)?;
-        self.fmt_said(f, Labels::Kept, by)
+        self.fmt_said(f, Labels::Kept, by, Ending::OwnRecourse)
     }
 }
 
@@ -246,25 +246,42 @@ impl Staged for ProductError {
         labels: Labels,
         by: Speaker<'_>,
     ) -> core::fmt::Result {
-        self.fmt_said(f, labels, by)
+        self.fmt_said(f, labels, by, Ending::OwnRecourse)
     }
 }
 
 /// [`ProductError`]'s sentence without its labels, each node said by a
-/// speaker: what a carrier that names the stage draws.
-pub(crate) struct BareSentence<'a>(&'a ProductError, Speaker<'a>);
+/// speaker: what a carrier that names the stage draws, with the
+/// document's own recourse or without it.
+pub(crate) struct BareSentence<'a>(&'a ProductError, Speaker<'a>, Ending);
+
+/// Whether a sentence ends with the recourse its own document acts on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    /// The recourse, as the document that holds the product says it.
+    OwnRecourse,
+    /// The problem alone, for a carrier that says its own recourse.
+    Problem,
+}
 
 /// Said by its own speaker: the one it was made with.
 impl Say for BareSentence<'_> {
     fn say(&self, f: &mut crate::Sentence, _: Speaker<'_>) -> core::fmt::Result {
-        self.0.fmt_said(f, Labels::Stripped, self.1)
+        self.0.fmt_said(f, Labels::Stripped, self.1, self.2)
     }
 }
 
 impl ProductError {
     /// The sentence without its labels, each node said by `by`.
     pub(crate) fn bare_said<'a>(&'a self, by: Speaker<'a>) -> BareSentence<'a> {
-        BareSentence(self, by)
+        BareSentence(self, by, Ending::OwnRecourse)
+    }
+
+    /// The sentence without its labels and without the recourse the
+    /// product's own document acts on: what a document that holds the
+    /// product only as a copy says before a recourse of its own.
+    pub(crate) fn problem_said<'a>(&'a self, by: Speaker<'a>) -> BareSentence<'a> {
+        BareSentence(self, by, Ending::Problem)
     }
 
     /// **The refusal as the frame holding the gathered document says
@@ -281,7 +298,12 @@ impl ProductError {
         f: &mut crate::Sentence,
         _labels: Labels,
         by: Speaker<'_>,
+        ending: Ending,
     ) -> core::fmt::Result {
+        let recourse = |f: &mut crate::Sentence, act: &str| match ending {
+            Ending::OwnRecourse => write!(f, ". {}", crate::sentence::Recourse(act)),
+            Ending::Problem => Ok(()),
+        };
         // The findings are the at-rest gate's.
         let list = |f: &mut crate::Sentence, errors: &[ValidationError]| {
             crate::finding::render_lines(
@@ -302,23 +324,20 @@ impl ProductError {
             Self::ReadRefused { kind, .. } => {
                 say!(f, sentence!("the body the slot reads: ", Said(&kind, by)))
             }
-            Self::EmptyProduct => write!(
-                f,
-                "the product slot reads nothing, so the document has no product. {}",
-                crate::sentence::Recourse("set the product to a body in the world")
-            ),
+            Self::EmptyProduct => {
+                f.write_str("the product slot reads nothing, so the document has no product")?;
+                recourse(f, "set the product to a body in the world")
+            }
             // The read is of an output whose operation is gone, so it
             // has nothing to be spoken by.
-            Self::StrandedProduct { .. } => write!(
-                f,
-                "the product reads a body that is gone. {}",
-                crate::sentence::Recourse("set the product to a live body")
-            ),
-            Self::ProductOutsideWorld { .. } => write!(
-                f,
-                "the product reads a body outside the world. {}",
-                crate::sentence::Recourse("set the product to a body in the world")
-            ),
+            Self::StrandedProduct { .. } => {
+                f.write_str("the product reads a body that is gone")?;
+                recourse(f, "set the product to a live body")
+            }
+            Self::ProductOutsideWorld { .. } => {
+                f.write_str("the product reads a body outside the world")?;
+                recourse(f, "set the product to a body in the world")
+            }
             Self::Frame { node, kind } => say!(
                 f,
                 piece(*node),

@@ -1250,7 +1250,7 @@ mod tests {
             id: RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
             spoken: spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(4)),
-                Some("InstantiatePart"),
+                Some("Instance"),
             ),
             which: Some(crate::test_support::PART_FILE.to_owned()),
             placements: Vec::new(),

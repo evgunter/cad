@@ -171,6 +171,8 @@ mod offers;
 mod panel_display;
 #[path = "panel_edits.rs"]
 mod panel_edits;
+#[path = "part_product.rs"]
+mod part_product;
 #[path = "part_product_carried.rs"]
 mod part_product_carried;
 #[path = "path_authoring.rs"]

@@ -272,16 +272,16 @@ fn a_session_with_no_backing_file_refuses_and_names_the_recourse() {
         Err(refusal @ Refusal::NoDocumentDirectory) => {
             let said = refusal.to_string();
             assert!(
-                said.contains("save the document first")
-                    && said.contains("references resolve against the file's directory"),
+                said.contains("save it first")
+                    && said.contains("parts are added from the folder this document is saved in"),
                 "the refusal names the recourse the directory rule gives: {said}"
             );
         }
         other => panic!("an unsaved session has no catalogue, got {other:?}"),
     }
 
-    // The chooser opens anyway and shows that refusal where the list
-    // would be — a door that cannot open says so.
+    // The chooser, opened past its greyed door, shows that refusal
+    // where the list would be.
     let chooser = PartChooser::opened(session.part_census());
     assert!(chooser.dir().is_none());
     match chooser.offered() {
@@ -298,7 +298,7 @@ fn a_session_with_no_backing_file_refuses_and_names_the_recourse() {
     assert!(outcome.committed.is_empty(), "nothing was committed");
     match outcome.refusal {
         Some(refusal @ Refusal::NoDocumentDirectory) => {
-            assert!(refusal.to_string().contains("save the document first"));
+            assert!(refusal.to_string().contains("save it first"));
         }
         other => panic!("expected the no-directory refusal, got {other:?}"),
     }
@@ -306,7 +306,7 @@ fn a_session_with_no_backing_file_refuses_and_names_the_recourse() {
 }
 
 #[test]
-fn the_catalogue_lists_the_directory_and_marks_the_open_document() {
+fn the_catalogue_lists_the_directory_without_the_open_document() {
     let tol = Tol::witness();
     let bench = asm::bench("gauth3-catalogue", tol);
     let (session, _) = authored_session(&bench, "gauth3-listing", tol);
@@ -320,20 +320,15 @@ fn the_catalogue_lists_the_directory_and_marks_the_open_document() {
         "both parts are on offer: {ids:?}"
     );
     let open = session.doc().id();
-    let self_entry = entries
-        .iter()
-        .find(|entry| entry.id == open)
-        .expect("the open document is listed too");
     assert!(
-        self_entry.open_document,
-        "the open document's own entry is marked, not filtered away"
+        !ids.contains(&open),
+        "the open document is not listed, since nothing makes it its own part: {ids:?}"
     );
-    assert!(entries.iter().filter(|entry| entry.open_document).count() == 1);
     let post = entries
         .iter()
         .find(|entry| entry.id == bench.post.id)
         .expect("the post is listed");
-    assert!(!post.open_document);
+    assert!(post.refusal().is_none(), "the post has a product: {post:?}");
     assert!(
         post.file_name().ends_with(".pncad"),
         "the chooser labels an entry by its file: {}",
@@ -1295,8 +1290,9 @@ fn an_outside_save_under_deleted_instances_is_offered_when_their_undo_lands() {
 }
 
 /// **A part the read never looked at is read when its instances come
-/// back**: both posts deleted, the folder read again (for an assembly
-/// that places no post), both deletes undone. Red if the restored posts
+/// back**: both posts deleted, the folder read again while the post's
+/// file is out of it (a read looks at every document its folder holds),
+/// the file put back, both deletes undone. Red if the restored posts
 /// read no standing, which is what the read taken without them says.
 #[test]
 fn instances_restored_after_a_read_without_them_are_read_again() {
@@ -1309,12 +1305,16 @@ fn instances_restored_after_a_read_without_them_are_read_again() {
         assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
         session.pump();
     }
+    let file = post_file(&bench);
+    let aside = bench.dir.with_extension("post-aside");
+    std::fs::rename(&file, &aside).expect("the post's file moves out");
     let reread = session.perform(SessionOp::ReadFolder);
     assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
     assert!(
         !session.store_read().looked_at(bench.post.id),
         "the premise: the read holds nothing of the post"
     );
+    std::fs::rename(&aside, &file).expect("the post's file moves back");
     for _ in 0..2 {
         let undone = session.perform(SessionOp::Undo);
         assert!(undone.refusal.is_none(), "{:?}", undone.refusal);
@@ -1523,12 +1523,13 @@ fn a_save_into_a_folder_holding_another_version_reads_that_folder() {
 
 /// **What one read of a folder holds** (`StoreRead::taken`): the head
 /// of each part the open document references and, through a nested
-/// assembly, each part that one references; no head for a document no
-/// reference names; and never the open document's own, even where a
-/// part refers back to it. Red if any of those is otherwise, or if a
+/// assembly, each part that one references; the head of a document no
+/// reference names, which the chooser lists, refused as a part where
+/// its product is empty; and never the open document's own, even where
+/// a part refers back to it. Red if any of those is otherwise, or if a
 /// part that refers back loops the read.
 #[test]
-fn a_read_holds_the_heads_of_the_referenced_parts_through_nesting_and_no_others() {
+fn a_read_holds_the_heads_of_the_folder_through_nesting_and_not_its_own() {
     let tol = Tol::witness();
     let bench = asm::bench("versions-read-heads", tol);
     let assembly = asm::open_bench(&bench, tol).committed_doc().clone();
@@ -1552,9 +1553,18 @@ fn a_read_holds_the_heads_of_the_referenced_parts_through_nesting_and_no_others(
         "the shelf's head"
     );
     assert!(
-        !read.looked_at(loose.id()),
-        "no head for a document no reference names"
+        read.head(loose.id()).is_some(),
+        "a head for a document no reference names"
     );
+    match read.pin_of(loose.id()) {
+        Err(refusal @ Refusal::PartHasNoProduct { .. }) => assert!(
+            refusal
+                .to_string()
+                .ends_with(".pncad has no product: open it and add a body to its product"),
+            "{refusal}"
+        ),
+        other => panic!("an empty product is no part: {other:?}"),
+    }
 
     // An outer assembly placing the bench's: the posts and the shelf are
     // read through it.

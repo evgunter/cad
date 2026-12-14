@@ -4253,7 +4253,7 @@ mod tests {
             cause: AdmissionFault::InTheWorld {
                 node: crate::test_support::spoken(
                     RecipeNodeId::new(0, test_utils::refusal::tagged(instance)),
-                    Some("InstantiatePart"),
+                    Some("Instance"),
                 ),
             },
         }
@@ -4268,7 +4268,7 @@ mod tests {
         // line instead of to the notices is erased by its own cause.
         let notice = superseded_text(&[pinned(7)]).expect("a supersession is news");
         assert!(
-            notice.contains("InstantiatePart 000000000007"),
+            notice.contains("Instance 000000000007"),
             "the notice names which of the user's placements went, as the \
              document speaks it — the absent-node arm says `node N` and is \
              right to: {notice}"
@@ -4309,7 +4309,7 @@ mod tests {
         let cause = AdmissionFault::InTheWorld {
             node: crate::test_support::spoken(
                 RecipeNodeId::new(0, test_utils::refusal::tagged(3)),
-                Some("InstantiatePart"),
+                Some("Instance"),
             ),
         };
         let notice = superseded_text(&[pinned(3)]).expect("news");
@@ -4419,7 +4419,7 @@ mod tests {
         assert_eq!(
             one,
             "free move: a committed placement was discarded — \
-             InstantiatePart 000000000003 is in the world, the product's space, so the \
+             Instance 000000000003 is in the world, the product's space, so the \
              free-move probe refuses. Free-move moves another shown space"
         );
 
