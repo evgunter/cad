@@ -71,12 +71,22 @@ of PR 9222 (`conic/review-9222`, `analysis/conic/review-9222/`):
 
 - tilted-axis cases that part: 57 of 480 (24 on `main`);
 - z-axis cases that part: 0 of 480 (10 on `main`);
-- `place_on_boundary`: 108 of 900 tilted cases record differently.
+- `place_on_boundary`: 108 of 900 cases record differently, all on the
+  tilted frame (450 of the 900 were tilted).
 
-This is C6 as ratified (`crates/geom-brep/README.md` C6). A structure
-decision is read off the value at a point scalar and certified for
-every member at an enclosure, so the lanes part at the rounding shell
-of a direction by design. Whether parity should hold there is filed as
+These figures hold at `4f33771`, where the direction test reads each
+component, not the squared length. An intermediate head that read the
+length at an enclosure parted 15 more z-axis and 6 more tilted cases at
+`ρ = 1e-300`; that is repaired, and the review's differential re-run
+here reads the earlier figures again, with 0 of 8,400 answer kinds
+moved against `main`.
+
+This is C6's principle applied to a direction's zero test, not C6's
+letter (`crates/geom-brep/README.md` C6 is about a carrier's
+combinatorial structure). The zero test is a decision read off the
+values at a point scalar and certified for every member at an
+enclosure, so by design the lanes part at the rounding shell of a
+direction. Whether parity should hold there is filed as
 a question on this slate:
 `work/ovoid/a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame.md`.
 
