@@ -5742,8 +5742,9 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
         U::Degenerate => "it runs along a ruling of the face",
         U::Reach => {
             "where the crossing lies along the edge is known only to a stretch that reaches a \
-             boundary of the face, or another crossing, or has no bound: move the edge off \
-             that boundary"
+             boundary of the face, or another crossing, or has no bound (a crossing at so \
+             shallow an angle that the stretch is long): move the edge off that boundary, or \
+             steepen the crossing"
         }
         U::KernelLimit => {
             "the kernel cannot read whether it lies on the face to within the tolerance"

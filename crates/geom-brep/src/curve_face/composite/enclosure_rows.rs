@@ -1117,3 +1117,101 @@ fn a_knot_arm_that_refuses_windows_both_pieces() {
         "the window holds both pieces and the root {lo}: {answer:?}"
     );
 }
+
+/// **The composite's refusals that remain, each typed, each holding
+/// what it refuses.**
+///
+/// - The curved rational cubic against a kilometre's cylinder at a sine
+///   of `10⁻⁵`, at a zero of `10⁻⁹`, crosses it twice `3·10⁻⁵` apart
+///   near `t = 0.41` (the cylinder bends back over the carrier): within
+///   the band's reach of each other, the form cannot part them, and the
+///   walk windows the two as a touch (`spline_composite_past_the_band`).
+///   The window holds both crossings, which a zero of `10⁻¹²` places.
+/// - A ring of 100 m by 0.1 m crossed at a sine of `10⁻⁵`: the slope's
+///   verdict is past its own lever (`walk::slope_lever`), and the span
+///   is the pose's meter (`spline_composite_posed`) at both zeros.
+///
+/// Numbers past the box are [`numbers_past_the_box_read_no_pose`]'s, and
+/// a long band bracket's reach [`long_band_bracket_refuses_reach`]'s.
+#[test]
+fn the_composites_remaining_refusals_hold_what_they_refuse() {
+    use crate::curve_face::CrossWhy;
+    use crate::curve_pair::MeetFault;
+    let control: Vec<Point3<f64>> = [
+        (0.0, 0.0, 0.0),
+        (1.0, 2.0, 0.5),
+        (3.0, -1.0, 1.5),
+        (4.0, 1.0, 0.2),
+    ]
+    .iter()
+    .map(|&(x, y, z)| Point3::new(x, y, z))
+    .collect();
+    let curve = net(
+        3,
+        vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        control,
+        vec![1.0, 0.7, 1.3, 1.0],
+    );
+    let fx = crossing_at(
+        "curved rational cylinder sin=1e-5",
+        "cylinder",
+        (1000.0, 0.0),
+        1e-5,
+        curve,
+        0.41,
+    );
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone()));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let fine = crate::curve_face::cross(&span, &fx.surface, Band::new(1e-12, 1e-11).unwrap())
+        .unwrap_or_else(|e| panic!("at 1e-12 the crossings are read: {e:?}"));
+    let twins: Vec<f64> = fine
+        .meetings
+        .iter()
+        .map(|m| m.place.value())
+        .filter(|t| (t - 0.41).abs() < 1e-3)
+        .collect();
+    assert_eq!(twins.len(), 2, "two crossings by 0.41: {twins:?}");
+    let coarse = crate::curve_face::cross(&span, &fx.surface, Band::new(1e-9, 1e-8).unwrap());
+    assert!(
+        matches!(&coarse, Err(refusal) if refusal.windows.iter().any(|w| matches!(
+            w.why,
+            CrossWhy::Method { fault: MeetFault::Touch(_), .. }
+        ) && twins.iter().all(|&t| w.window.0 <= t && t <= w.window.1))),
+        "at 1e-9 a touch window holds both crossings {twins:?}: {coarse:?}"
+    );
+    let ring = |major: f64, minor: f64, sin: f64| {
+        let n = unit(Vec3::new(0.3, 0.5, 0.81));
+        let e1 = unit(n.cross(Vec3::unit_z()));
+        let e2 = n.cross(e1);
+        let q = Point3::new(0.1, 0.2, 0.3);
+        let surface = Surface::Torus {
+            frame: geom::Frame::new(q - e1 * (major + minor), n, e1),
+            ring: geom::RingTorus::fixture(major, minor, Tol::witness()),
+        };
+        let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
+        let len = 0.5 * (major + minor) * sin;
+        (
+            surface,
+            segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
+        )
+    };
+    for zero in [1e-9, 1e-12] {
+        let (surface, net) = ring(100.0, 0.1, 1e-5);
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+        let span = Span::new(&carrier, (0.0, 1.0));
+        let answer =
+            crate::curve_face::cross(&span, &surface, Band::new(zero, 10.0 * zero).unwrap());
+        assert!(
+            matches!(&answer, Err(refusal) if refusal.windows.iter().all(|w| matches!(
+                w.why,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                        row: "spline_composite_posed"
+                    }),
+                    ..
+                }
+            ))),
+            "zero {zero:e}: the slope's pose refuses: {answer:?}"
+        );
+    }
+}
