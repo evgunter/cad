@@ -5804,3 +5804,131 @@ mod tests {
         }
     }
 }
+
+/// **A callout's leader passes under no other callout** (PR 9168, delta
+/// review 3): `place_callouts` over seeded anchors and sizes, at the
+/// three window sizes the claim names and up to eight failures.
+#[cfg(test)]
+mod callout_leader_tests {
+    #![allow(clippy::expect_used)]
+
+    use eframe::egui;
+
+    use super::{CALLOUT_WIDTH, CalloutWanted, place_callouts};
+
+    /// Whether the segment `a`–`b` meets `rect`, exactly (Liang–Barsky).
+    fn meets(a: egui::Pos2, b: egui::Pos2, rect: egui::Rect) -> bool {
+        let d = b - a;
+        let (mut t0, mut t1) = (0.0_f32, 1.0_f32);
+        for (p, q) in [
+            (-d.x, a.x - rect.left()),
+            (d.x, rect.right() - a.x),
+            (-d.y, a.y - rect.top()),
+            (d.y, rect.bottom() - a.y),
+        ] {
+            if p == 0.0 {
+                if q < 0.0 {
+                    return false;
+                }
+            } else {
+                let r = q / p;
+                if p < 0.0 {
+                    t0 = t0.max(r);
+                } else {
+                    t1 = t1.min(r);
+                }
+            }
+        }
+        t0 <= t1
+    }
+
+    /// A seeded stream in `[0, 1)`.
+    struct Seeded(u64);
+
+    impl Seeded {
+        fn next(&mut self) -> f32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            #[allow(clippy::cast_precision_loss)]
+            let unit = ((self.0 >> 40) as f32) / ((1_u64 << 24) as f32);
+            unit
+        }
+    }
+
+    /// How many leaders pass under another callout, shrunk by two points
+    /// so a graze at a corner is not counted, with the first few named.
+    fn crossings(window: egui::Vec2, failures: u32, trials: u64) -> (usize, usize, Vec<String>) {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+        let mut seeded =
+            Seeded(0x9168 ^ (u64::from(failures) << 32) ^ u64::from(window.x.to_bits()));
+        let (mut placed_count, mut crossed) = (0, 0);
+        let mut named = Vec::new();
+        for trial in 0..trials {
+            let wanted: Vec<CalloutWanted> = (0..failures)
+                .map(|_| CalloutWanted {
+                    size: egui::vec2(
+                        CALLOUT_WIDTH.min(window.x - 40.0),
+                        80.0 + 90.0 * seeded.next(),
+                    ),
+                    anchor: (seeded.next() > 0.15).then(|| {
+                        egui::pos2(
+                            20.0 + (window.x - 40.0) * seeded.next(),
+                            20.0 + (window.y - 40.0) * seeded.next(),
+                        )
+                    }),
+                })
+                .collect();
+            let places = place_callouts(rect, &wanted, &[]);
+            for (i, (place, want)) in places.iter().zip(&wanted).enumerate() {
+                let (Some(place), Some(at)) = (place, want.anchor) else {
+                    continue;
+                };
+                placed_count += 1;
+                for (j, other) in places.iter().enumerate() {
+                    let Some(other) = other else { continue };
+                    if i == j {
+                        continue;
+                    }
+                    if meets(at, place.clamp(at), other.shrink(2.0)) {
+                        crossed += 1;
+                        if named.len() < 3 {
+                            named.push(format!(
+                                "{window:?} n={failures} trial {trial}: the leader of callout \
+                                 {i} ({at:?} to {:?}) passes under callout {j} at {other:?}",
+                                place.clamp(at)
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        (placed_count, crossed, named)
+    }
+
+    #[test]
+    fn no_leader_passes_under_another_callout_at_three_window_sizes() {
+        let mut broken = Vec::new();
+        let mut total = (0, 0);
+        for window in [
+            egui::vec2(1600.0, 1200.0),
+            egui::vec2(1000.0, 600.0),
+            egui::vec2(800.0, 500.0),
+        ] {
+            for failures in 2..=8 {
+                let (placed, crossed, named) = crossings(window, failures, 300);
+                total = (total.0 + placed, total.1 + crossed);
+                if crossed > 0 {
+                    broken.push(format!(
+                        "{window:?} n={failures}: {crossed} crossings over {placed} leaders\n  {}",
+                        named.join("\n  ")
+                    ));
+                }
+            }
+        }
+        println!("leaders placed={} crossed={}", total.0, total.1);
+        assert!(total.0 > 0, "the premise: some anchored callout is placed");
+        assert!(broken.is_empty(), "{}", broken.join("\n"));
+    }
+}
