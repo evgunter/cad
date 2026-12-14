@@ -1615,6 +1615,22 @@ fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, wan
         .and_then(BooleanResult::body)
         .unwrap_or_else(|| panic!("{row}: {:?}", r.as_ref().map(|_| "empty")));
     assert_eq!(census(&b.body)[0], 1, "{row}: shells");
+    {
+        // REVIEW PROBE: the records-free re-read of the built union.
+        let band = geom_core::Band::linear(tol()).unwrap();
+        let faces: Vec<_> = b.body.faces().map(|(k, _)| k).collect();
+        let got = topo::clearance::embedded(
+            &b.body.geometric(),
+            faces,
+            band,
+            topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        )
+        .verdict;
+        eprintln!("REVIEW crescent {row}: {:.160}", format!("{got:?}"));
+    }
     let v = topo::test_support::pinned_volume(row, &b.body, tol()).volume;
     assert!((v - want).abs() < 1e-7, "{row}: volume {v} against {want}");
     let m = mesh::tessellate(&b.body, 5e-3, tol()).unwrap_or_else(|e| panic!("{row}: {e:?}"));
