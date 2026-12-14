@@ -78,7 +78,7 @@ fn signed_forms(
 ) -> Option<Vec<(Interval, geom_core::Vec3<Interval>)>> {
     carrier_distance::distance(surface, *p)
         .map(|(d, _, n)| vec![(d, n)])
-        .or_else(|| geom::cover::cone_lines(surface, p).map(Vec::from))
+        .or_else(|| geom::cover::cone_lines(surface, p).map(|l| if crate::injective::near_run::mutant("one_nappe") { vec![l[0]] } else { Vec::from(l) }))
 }
 
 /// The carrier's reach, from below (`carrier_distance::reach`): a
@@ -88,6 +88,7 @@ fn carrier_reach(surface: &geom::Surface<Interval>) -> Option<f64> {
         MedialDistance::Unbounded => f64::INFINITY,
         MedialDistance::Bounded(r) => lo_signed(r),
     };
+    let r = if crate::injective::near_run::mutant("reach_inf") { f64::INFINITY } else { r };
     (r > 0.0).then_some(r)
 }
 
@@ -153,7 +154,8 @@ fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64
             .fold(f64::INFINITY, f64::min)
     });
     let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
-    forms.max(level)
+    let f = forms.max(level);
+    if crate::injective::near_run::mutant("floor_x2") { 2.0 * f } else { f }
 }
 
 /// What one reading of a distance to a face came to.
@@ -211,6 +213,11 @@ fn lo_signed(x: Interval) -> f64 {
 
 /// Whether `d` is decided more than the band, at the gap's site.
 fn past_the_band(d: f64, band: Band) -> bool {
+    use crate::injective::near_run::mutant;
+    if mutant("band_at_eps") {
+        return d > band.zero();
+    }
+    let d = if mutant("band_top_x2") { 0.5 * d } else if mutant("band_top_half") { 2.0 * d } else { d };
     matches!(
         crate::validate::decide(
             SELF_INTERSECTION_GAP,
@@ -342,7 +349,7 @@ fn by_placement(
     let reach = carrier_reach(surface)?;
     // The caller asks only where `trim_low` is past the band
     // ([`distance_to_face`]); what is left to check is the reach's share.
-    if !past_the_band(0.25 * reach, band) {
+    if !past_the_band(0.25 * reach, band) && !crate::injective::near_run::mutant("l_band_dropped") {
         return None;
     }
     let l = trim_low.min(0.25 * reach);
@@ -353,6 +360,7 @@ fn by_placement(
     // The run the last piece read belongs to: its end parameter and
     // where its station was placed.
     let mut run: Option<(Option<f64>, FaceContainment)> = None;
+    let mut first: Option<FaceContainment> = None;
     let mut read = 0u32;
     while let Some(t) = pieces.pop() {
         read += 1;
@@ -407,6 +415,7 @@ fn by_placement(
         }
         let placed = match run {
             Some((_, placed)) if adjacent => placed,
+            _ if crate::injective::near_run::mutant("one_station") && first.is_some() => first.unwrap_or(FaceContainment::Out),
             _ => {
                 let foot = surface.chart_point(mid, band).ok()?;
                 if foot.singular {
@@ -421,10 +430,13 @@ fn by_placement(
                 {
                     return None;
                 }
-                match region.station(w, uv)? {
+                let p = match region.station(w, uv)? {
                     p @ (FaceContainment::In | FaceContainment::Out) => p,
                     _ => return None,
-                }
+                };
+                let p = if crate::injective::near_run::mutant("runs_off") { FaceContainment::Out } else if crate::injective::near_run::mutant("trim_dropped") { FaceContainment::In } else { p };
+                first.get_or_insert(p);
+                p
             }
         };
         run = Some((t.map(|(_, t1)| t1), placed));
@@ -486,8 +498,9 @@ fn off_carrier_along(
     let least = at_mid
         .iter()
         .zip(&over_box)
-        .map(|((g, _), (_, grad))| {
-            let range = *g + grad.dot(d1) * step;
+        .map(|((g, gm), (_, grad))| {
+            let grad = if crate::injective::near_run::mutant("grad_at_mid") { gm } else { grad };
+            let range = if crate::injective::near_run::mutant("no_deriv") { *g } else { *g + grad.dot(d1) * step };
             if !(range.is_certified() && lo_signed(range).is_finite() && hi(range).is_finite()) {
                 0.0
             } else if lo_signed(range) > 0.0 {
@@ -601,6 +614,9 @@ pub(super) fn distance_to_face(
             }
         }
         high = run.high().map(|(h, _)| h);
+        if crate::injective::near_run::mutant("boundary_high_dropped") {
+            high = None;
+        }
         if let Some(h) = high
             && !past_the_band(hi(h), band)
         {
@@ -636,7 +652,14 @@ pub(super) fn distance_to_face(
                  region: &mut Regions<'_>,
                  high: &mut Option<Interval>,
                  live: &mut Vec<Pair>| {
-        let undecided = match region.ask(w, cell) {
+        let asked = region.ask(w, cell);
+        let asked = match asked {
+            CellRegion::Outside if crate::injective::near_run::mutant("outside_kept") || crate::injective::near_run::mutant("trim_dropped") => CellRegion::Undecided,
+            CellRegion::Undecided if crate::injective::near_run::mutant("undecided_station") => CellRegion::Inside,
+            CellRegion::Undecided if crate::injective::near_run::mutant("undecided_dropped") => CellRegion::Outside,
+            r => r,
+        };
+        let undecided = match asked {
             CellRegion::Outside => return,
             CellRegion::Inside => {
                 let (cu, cv) = centre(cell.u, cell.v);
@@ -658,7 +681,7 @@ pub(super) fn distance_to_face(
         // gap to it is a distance to the face's points in the cell from
         // below, and a part with no piece holds none of them.
         if undecided && !past_the_band(low, band) {
-            match region.part(w, cell, piece.enc, band) {
+            match if crate::injective::near_run::mutant("part_unread") { PartGap::Unread } else { region.part(w, cell, piece.enc, band) } {
                 PartGap::Vacant => return,
                 PartGap::Low(gap) => low = low.max(gap),
                 PartGap::Unread => {}
@@ -841,7 +864,12 @@ fn a_point_clear_of(
         }
         read += 1;
         let (_, cell) = live.swap_remove(k);
-        let wide = past_the_band(width(&cell.enc), band);
+        let wide = if crate::injective::near_run::mutant("old_count") {
+            let (ru, rv) = (mine_w.root.u, mine_w.root.v);
+            cell.u.1 - cell.u.0 > (ru.1 - ru.0) / 128.0 || cell.v.1 - cell.v.0 > (rv.1 - rv.0) / 128.0
+        } else {
+            past_the_band(width(&cell.enc), band)
+        };
         let halve = match region.ask(mine_w, cell) {
             CellRegion::Outside => false,
             CellRegion::Undecided => wide,
@@ -902,17 +930,25 @@ pub(super) fn ask(
         (&kx, x, y, &ky, Which::First),
         (&ky, y, x, &kx, Which::Second),
     ];
-    for (mine, w, face, theirs, of) in sides {
+    for (n, (mine, w, face, theirs, of)) in sides.into_iter().enumerate() {
+        if n == 1 && crate::injective::near_run::mutant("one_side") {
+            break;
+        }
         let own = (mine, w);
         let parts = mine.parts_beside(theirs);
         if parts.is_empty() {
+            if crate::injective::near_run::mutant("wholeness_skipped") {
+                continue;
+            }
             let at: Vec<Point3<Interval>> = mine
                 .vertices
                 .iter()
                 .filter(|(v, _)| theirs.vertices.contains_key(v))
                 .map(|(_, &p)| p)
                 .collect();
-            if !a_point_clear_of(own, &at, face, theirs, region, band) {
+            let found = a_point_clear_of(own, &at, face, theirs, region, band);
+            let found = found != crate::injective::near_run::mutant("wholeness_inverted");
+            if !found && !crate::injective::near_run::mutant("budget_none") {
                 return Some(budget);
             }
             continue;
@@ -934,6 +970,9 @@ pub(super) fn ask(
                     });
                 }
                 Read::Undecided => {
+                    if crate::injective::near_run::mutant("budget_none") {
+                        continue;
+                    }
                     return Some(budget);
                 }
             }
@@ -1169,6 +1208,67 @@ mod rows {
                 let floor = carrier_floor(&lifted, &p);
                 if floor > 1e-12 {
                     wrong.push(format!("({u}, {v}): floor {floor:e}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
+
+    /// Review probe (claim 2): every floor at or under the densely sampled
+    /// distance to the carrier, at points and boxes on its singular sets,
+    /// and on spindle sheets (apple and lemon).
+    #[test]
+    fn review_probe_floors_at_singular_sets_and_spindles() {
+        let tol = Tol::witness();
+        let fr = geom::Frame::new(Point3::new(0.3, -0.2, 0.1), Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0));
+        let (o, a, u) = (fr.origin(), fr.axis_unit().get(), fr.u_ref());
+        let v = a.cross(u);
+        let mut cases: Vec<(&str, Surface<f64>, (f64, f64), (f64, f64))> = vec![
+            ("cylinder", Surface::Cylinder { frame: fr, radius: geom::Radius::fixture(0.7, tol) }, (0.0, std::f64::consts::TAU), (-3.0, 3.0)),
+            ("torus", Surface::Torus { frame: fr, ring: geom::RingTorus::fixture(1.0, 0.3, tol) }, (0.0, std::f64::consts::TAU), (0.0, std::f64::consts::TAU)),
+            ("sphere", Surface::Sphere { frame: fr, radius: geom::Radius::fixture(0.7, tol) }, (0.0, std::f64::consts::TAU), (-1.5707963, 1.5707963)),
+        ];
+        for (name, big, small) in [("apple", 0.4, 1.0), ("lemon", -0.4, 1.0)] {
+            let s = Surface::Spindle { frame: fr, sheet: geom::SpindleSheet::fixture(big, small, tol) };
+            let apex = geom::sheet_apex(geom_core::Interval::from_bounds(big, big), geom_core::Interval::from_bounds(small, small)).v; let apex = super::hi(apex);
+            cases.push((name, s, (0.0, std::f64::consts::TAU), (-apex, apex)));
+        }
+        let mut wrong = Vec::new();
+        for (name, s, (u0, u1), (v0, v1)) in cases {
+            let n = 600;
+            let lifted0 = s.map_scalar(geom_core::lift::Certified);
+            let mut pts: Vec<Point3<f64>> = Vec::with_capacity(n * n);
+            for i in 0..n {
+                for j in 0..=n {
+                    let (uu, vv) = (u0 + (u1 - u0) * i as f64 / n as f64, v0 + (v1 - v0) * j as f64 / n as f64);
+                    pts.push(lifted0.point_jet(uu, vv).point.map(|c| 0.5 * (lo_signed(c) + super::hi(c))));
+                }
+            }
+            let truth = |p: Point3<f64>| pts.iter().map(|q| (p - *q).norm()).fold(f64::INFINITY, f64::min);
+            let lifted = s.map_scalar(geom_core::lift::Certified);
+            // points on the axis, the centre, the spine (R = 1 for the torus), and boxes straddling them
+            let mut probes: Vec<(Point3<f64>, f64)> = Vec::new();
+            for h in [-0.5, -0.2, 0.0, 0.1, 0.35] {
+                probes.push((o + a * h, 0.0));
+                probes.push((o + a * h, 0.05));
+                probes.push((o + a * h + u * 0.4, 0.05));
+            }
+            for k in 0..8 {
+                let t = std::f64::consts::TAU * k as f64 / 8.0;
+                let spine = o + (u * t.cos() + v * t.sin()) * 1.0;
+                probes.push((spine, 0.0));
+                probes.push((spine, 0.02));
+                probes.push((o + (u * t.cos() + v * t.sin()) * 0.4, 0.0));
+            }
+            for (c, r) in probes {
+                let b = Point3::new(geom_core::Interval::from_bounds(c.x - r, c.x + r), geom_core::Interval::from_bounds(c.y - r, c.y + r), geom_core::Interval::from_bounds(c.z - r, c.z + r));
+                let floor = carrier_floor(&lifted, &b);
+                // the box's least true distance is at least the centre's less the box's half-diagonal
+                let least = (truth(c) - r * 3f64.sqrt()).max(0.0);
+                let slack = 2.0 * 0.7 * std::f64::consts::TAU / n as f64 + 1e-9;
+                if floor.is_nan() || floor > truth(c) + slack {
+                    wrong.push(format!("{name}: box at {c:?} ±{r}: floor {floor:e}, centre's distance {:e} (box's least ≥ {least:e})", truth(c)));
                 }
             }
         }

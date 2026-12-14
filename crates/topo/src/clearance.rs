@@ -2331,7 +2331,11 @@ impl Sweep {
                         // the named refusal is held and the pair is walked; the
                         // verdict is the walk's crossing where it proves one,
                         // else the held refusal.
-                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
+                        Some(EngineRefusal::Sliver { near: Some(_), .. })
+                            if crate::injective::near_run::mutant("held_dropped") => {}
+                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. })
+                            if !crate::injective::near_run::mutant("inband_at_once") =>
+                        {
                             held.get_or_insert(r);
                         }
                         Some(r) => {

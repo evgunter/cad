@@ -20,6 +20,11 @@ use crate::entity::{EdgeKey, VertexKey};
 /// ([`crate::clearance::CellBudget::RunCuts`]), never a silent stop.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
+/// Review probe: whether mutant `n` is on (`NRR_MUT`).
+pub(crate) fn mutant(n: &str) -> bool {
+    std::env::var("NRR_MUT").is_ok_and(|v| v.split(',').any(|x| x == n))
+}
+
 /// One edge of a face's boundary, by key: its end vertices and its
 /// geometry (`None` for an edge with none: null scaffolding, whose locus
 /// is its vertex).
@@ -86,6 +91,10 @@ impl<T: SpanLocate> Keyed<T> {
             .filter(|v| other.vertices.contains_key(v))
             .copied()
             .collect();
+        let met: BTreeSet<VertexKey> = match self.edges.iter().find(|(k, _)| other.edges.contains_key(k)) {
+            Some((_, e)) if mutant("own_ends") => e.ends.iter().copied().collect(),
+            _ => met,
+        };
         let mut parts = Vec::new();
         for (&key, part) in &self.edges {
             if other.edges.contains_key(&key) || part.ends.iter().any(|e| met.contains(e)) {
