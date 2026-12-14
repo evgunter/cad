@@ -885,3 +885,27 @@ The lane was asked at 23:21Z to trace which step the arm takes and to
 run the cell, the controls and the test set with the u box at the
 division's step. Addendum 34 (problem branch @ 64040780ba) shows each
 designer the other's reply with the same three questions.
+
+## Addendum 34 answered: one account, conditional on the lane's run (2026-12-14 23:23Z)
+
+Both replies beside this file (`…-add34-A.md`, `…-add34-B.md`).
+
+- **A moved** to B's account pending the run: B's corner order is
+  right (N0 lies between B7 and N1), and under a box of the division's
+  step the vertex is inside N0's box on both axes. A withdraws its
+  round-7 ask for "each gap its own clearance box" as wrong for the
+  box.
+- **B** takes A's point that the vertex is off the row into the
+  other-axis tracker row, and holds that the node is laid because of
+  the box.
+- **If the run takes no round** with the u box at the division's step:
+  both yes to the four words in the clearance bullet ("on a divided
+  axis, the division's") and to "…and where several rims end close
+  together their lines do too" under *Some very short chords*; the
+  unit says the cell bound on a narrow gap holds a fortiori and which
+  step each reads.
+- **If it still takes the round:** a "cured by today's centre cure"
+  bracket (A's shorter form, B's longer), the reason in the PR body,
+  the "close together" half-line still added.
+
+Nothing more is asked of the designers until the lane's run is in.
