@@ -46,12 +46,14 @@
 //! end's width, still an upper bound on the distance.
 //!
 //! **Nearest.** On a line and a circle the foot is the point's nearest
-//! point of the whole carrier ([`Foot::nearest`]), except a point on a
-//! circle's axis: every point of the circle is nearest, the parameter is
-//! chosen (an enclosure's middle, the seed at a point scalar), the gap is
-//! read there, and `Foot::nearest` is `None`, as [`Curve3::nearest`] is
-//! ([`Curve3::equidistant`]: a reader asking which point is nearest
-//! reads the one distance every point is at). On an ellipse, a
+//! point of the whole carrier ([`Foot::nearest`], [`Curve3::nearest`]),
+//! except where the point's computed direction about a circle's centre
+//! has no angle to read ([`crate::Azimuth::is_undirected`]: a point on
+//! the axis as its offset is computed). There every point of the circle
+//! is nearest: a foot's parameter is chosen (an enclosure's middle, the
+//! seed at a point scalar) and its gap read there, `Foot::nearest` is
+//! `None`, and [`Curve3::nearest`] answers [`Nearest::Every`] with the
+//! point's one distance, naming no parameter. On an ellipse, a
 //! spiric oval and a spline it is a polished stationary point, which may
 //! be a far branch's (a spline's hairpin, or a seed on the wrong side): a
 //! reading that rests on the foot being nearest — that the point lies off
@@ -273,6 +275,29 @@ impl<T: Decide> Foot<'_, T> {
         geom_core::k_stats::splice_superseded(record);
         None
     }
+}
+
+/// **A point's nearest point of a whole carrier, in closed form**
+/// ([`Curve3::nearest`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Nearest<T> {
+    /// The parameter of the nearest point: a line's projection, a
+    /// circle's angle.
+    At(T),
+    /// Every point of the circle is equally near the point: its computed
+    /// direction about the centre has no angle to read
+    /// ([`crate::Azimuth::is_undirected`]). `clearance` is the point's
+    /// distance from the circle ([`Curve3::clearance`]): every point's
+    /// distance at a point scalar, and at an enclosure reaching the axis
+    /// a lower bound on each member's distance from each point of the
+    /// circle, which may exceed it by the box's width.
+    Every {
+        /// The point's distance from the whole circle.
+        clearance: T,
+    },
+    /// A kind whose nearest point is not read in closed form: an
+    /// ellipse, a spiric oval, a spline ([`Curve3::clear_of`] reads them).
+    Unread,
 }
 
 /// What [`Curve3::clear_of`] finds of a point against an interval of the
@@ -511,34 +536,40 @@ impl<T: Decide> Curve3<T> {
         }
     }
 
-    /// **The parameter of `q`'s nearest point of the whole carrier**,
-    /// where the kind makes the foot that point: [`Self::param_near`] on
-    /// the kinds it is nearest on (a line, a circle), `None` on every
-    /// other kind, and `None` where every point of the carrier is equally
-    /// near `q` ([`Self::equidistant`]), as [`Foot::nearest`] is: no
-    /// parameter is nearer than another, so none is named, at any scalar.
-    pub fn nearest(&self, q: Point3<T>, near: T) -> Option<T> {
-        if !self.foot_is_nearest() || self.equidistant(q) {
-            return None;
+    /// **`q`'s nearest point of the whole carrier, in closed form**
+    /// ([`Nearest`]), the azimuth read once:
+    /// - a line: its projection;
+    /// - a circle: the angle of `q` about the centre read near `near`
+    ///   ([`crate::Azimuth::near`]), or [`Nearest::Every`] where that
+    ///   direction has no angle to read ([`crate::Azimuth::is_undirected`],
+    ///   the one rule `near` reads: the computed in-plane offset has both
+    ///   components exactly zero at a point scalar, or a length not held
+    ///   apart from zero at an enclosure). No parameter is named there,
+    ///   at any scalar, as [`Foot::nearest`] names none;
+    /// - every other kind: [`Nearest::Unread`].
+    pub fn nearest(&self, q: Point3<T>, near: T) -> Nearest<T> {
+        match self.closed_form() {
+            None => Nearest::Unread,
+            Some(ClosedForm::Line(line)) => Nearest::At(line.param(q)),
+            Some(ClosedForm::Circle(c)) => {
+                let azimuth = crate::Conic::azimuth(c, q);
+                if azimuth.is_undirected() {
+                    Nearest::Every {
+                        clearance: circle_clearance(c, q),
+                    }
+                } else {
+                    Nearest::At(azimuth.near(near))
+                }
+            }
         }
-        self.param_near(q, near)
     }
 
-    /// **Whether every point of the carrier is equally near `q`**: `q`
-    /// lies on a circle's axis, its direction about the centre holding no
-    /// length apart from zero (exactly zero at a point scalar; at an
-    /// enclosure, a box that reaches the axis, whose points' distances
-    /// from the circle's points differ by at most the box's width). There
-    /// the angle is undefined and no point is nearer than another, and
-    /// one distance is every point's: [`Self::clearance`], which
-    /// [`Self::distance_within`] reads for any arc. `false` on every
-    /// other kind: a line's foot is always its projection, and an
-    /// ellipse's, a spiric's and a spline's are not nearest.
-    pub fn equidistant(&self, q: Point3<T>) -> bool {
-        self.foot_is_nearest()
-            && self
-                .azimuth(q)
-                .is_some_and(|a| !geom_core::structure_nonzero(a.length()))
+    /// Whether `q`'s direction about a circle's centre has no angle to
+    /// read ([`Self::nearest`]'s [`Nearest::Every`]); `false` on every
+    /// other kind.
+    fn undirected(&self, q: Point3<T>) -> bool {
+        matches!(self, Self::Circle(_))
+            && self.azimuth(q).is_some_and(crate::Azimuth::is_undirected)
     }
 
     /// **`q`'s foot on the whole carrier** (module docs): [`Self::foot_within`]
@@ -602,7 +633,7 @@ impl<T: Decide> Curve3<T> {
             // parameter, so where the point's angle is undefined a
             // parameter is chosen and the gap read there, at every
             // scalar. What is lost is the claim: `Foot::nearest` is `None`.
-            if self.equidistant(q) {
+            if self.undirected(q) {
                 return Foot {
                     chosen: true,
                     ..self.foot_at(q, at_a_point(seed))
@@ -693,17 +724,10 @@ impl<T: Decide> Curve3<T> {
     /// nowhere here: at rest `topo`'s tier-3 check 1 refuses a zero
     /// direction, and a section's line is minted along a stored axis or a
     /// cone's ruling, neither of them zero.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/oneround/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-    )]
     pub fn clearance(&self, q: Point3<T>) -> Option<T> {
         Some(match *self {
             Self::Line(line) => line.distance(q),
-            Self::Circle(c) => {
-                let (h, rho) = c.frame().axis_line().height_and_distance(q);
-                (h.powi(2) + (rho - c.radius()).powi(2)).sqrt()
-            }
+            Self::Circle(c) => circle_clearance(&c, q),
             Self::Ellipse(e) => {
                 let (a, b) = e.semi_axes();
                 let lower = level_clearance(crate::Conic::level_at(&e, q), a.min(b)).abs();
@@ -976,6 +1000,17 @@ pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
     } else {
         x
     }
+}
+
+/// A circle's [`Curve3::clearance`]: `√(h² + (ρ − r)²)` from `q`'s
+/// height `h` over its plane and distance `ρ` from its axis.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a circle's centre frame, which a circle stores: a circle's datum (work/oneround/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
+    let (h, rho) = c.frame().axis_line().height_and_distance(q);
+    (h.powi(2) + (rho - c.radius()).powi(2)).sqrt()
 }
 
 /// **`t` at a point**: its bracket's middle where the scalar holds a

@@ -34,7 +34,10 @@
 //! distance the
 //! band cannot call is undecided and carries its margin
 //! ([`Unread::Boundary`]). Lines and circles are read in closed form
-//! ([`foot`]); any other carrier by samples refined against its
+//! ([`foot`]): a circle every point of which is equally near the point
+//! (the point on its axis as its offset is computed) on that one
+//! distance, naming no parameter ([`geom::Nearest::Every`]); any other
+//! carrier by samples refined against its
 //! certified speed bound, whose every span is cleared of the point past
 //! the band or read to the sample nearest it ([`Unread::Carrier`] where
 //! neither settles within the refinement's budget, or no speed bound is
@@ -65,7 +68,7 @@
 //! loop's chart image, its spurs taken out by the caller from the
 //! face's structure (`topo::surface_boundary`): this home sees no keys.
 
-use geom::{ChartArm, ChartInverse, Curve3, Surface};
+use geom::{ChartArm, ChartInverse, Curve3, Nearest, Surface};
 use geom_core::NonzeroSign;
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::{decide, decide_nonzero};
@@ -362,6 +365,20 @@ pub enum Unread<T> {
         /// The edge.
         edge: usize,
     },
+    /// Every point of `loops[r#loop][edge]`, a circle about whose axis
+    /// the point lies (its one distance, [`geom::Nearest::Every`]), is
+    /// within the band's zero of it. Its vertices would then be too, and
+    /// a vertex on its carrier is read at the point first, so this is
+    /// reached only where a vertex stands off its edge's carrier by more
+    /// than the band. No parameter is named: every point is the place.
+    /// UNSETTLED ([`Refusal::Unsettled`]): a finer band can clear the
+    /// circle, and there is no margin to rank by.
+    EveryPoint {
+        /// The loop.
+        r#loop: usize,
+        /// The edge.
+        edge: usize,
+    },
     /// `loops[r#loop]`'s chart image does not state a winding about the
     /// surface axis: a sample reads no chart point away from every
     /// singular point, a step of its walk cannot be certified to turn
@@ -398,7 +415,7 @@ impl<T> Unread<T> {
             }
             | Self::Loop { .. }
             | Self::SplineSide => Refusal::Limit,
-            Self::Carrier { .. } => Refusal::Unsettled,
+            Self::Carrier { .. } | Self::EveryPoint { .. } => Refusal::Unsettled,
         }
     }
 
@@ -433,7 +450,7 @@ impl Undecided {
             Unread::Boundary { cause, .. } => Some(Self::Boundary(*cause)),
             Unread::Side { why, .. } => Some(Self::Side(*why)),
             Unread::SplineSide => Some(Self::SplineSide),
-            Unread::Carrier { .. } | Unread::Loop { .. } => None,
+            Unread::Carrier { .. } | Unread::Loop { .. } | Unread::EveryPoint { .. } => None,
         }
     }
 
@@ -650,6 +667,7 @@ pub fn place_on_boundary<T: Decide>(
             }),
             Near::InBand { cause, distance } => Unread::Boundary { cause, distance }.rung(),
             Near::Unsettled => Unread::Carrier { r#loop: l, edge: k }.rung(),
+            Near::EveryPoint => Unread::EveryPoint { r#loop: l, edge: k }.rung(),
         }
     })
     .into_reading()
@@ -665,39 +683,53 @@ enum Near<T> {
     InBand { cause: Indeterminate, distance: T },
     /// A sampled carrier whose refinement settles neither.
     Unsettled,
+    /// Every point of a circle edge is within the band's zero of the
+    /// point, its vertices among them ([`nearest_on_edge`]).
+    EveryPoint,
 }
 
-/// **The carrier parameter of the point of `carrier` nearest `x`**: its
-/// [`Curve3::nearest`] seeded at `from`, `None` where the carrier
-/// has none. A periodic carrier's ([`Curve3::period`]) is brought
-/// into `[from, from + τ)`, the turn at or past `from`
-/// ([`geom_core::period::Period::at_or_above`]): a point a hair behind
-/// `from` whose lift rounds onto `from + τ` reads `from`. A
-/// point on a circle's axis, where every point of the circle is nearest
-/// ([`Curve3::equidistant`]), reads `None`.
-pub fn foot<T: Decide>(carrier: &Curve3<T>, x: Point3<T>, from: T) -> Option<T> {
-    let t = carrier.nearest(x, from)?;
-    Some(carrier.period().map_or(t, |p| p.at_or_above(t, from)))
+/// **The point of `carrier` nearest `x`** ([`Curve3::nearest`] seeded
+/// at `from`): a periodic carrier's parameter ([`Curve3::period`]) is
+/// brought into `[from, from + τ)`, the turn at or past `from`
+/// ([`geom_core::period::Period::at_or_above`]), so a point a hair behind
+/// `from` whose lift rounds onto `from + τ` reads `from`. A point every
+/// point of a circle is equally near names no parameter
+/// ([`Nearest::Every`]), and a carrier with no closed-form nearest point
+/// reads [`Nearest::Unread`].
+pub fn foot<T: Decide>(carrier: &Curve3<T>, x: Point3<T>, from: T) -> Nearest<T> {
+    match carrier.nearest(x, from) {
+        Nearest::At(t) => Nearest::At(carrier.period().map_or(t, |p| p.at_or_above(t, from))),
+        other => other,
+    }
 }
 
 /// **The point of `e` nearest `x`**, decided once at `band`
 /// ([`on_boundary`]): the closed-form [`foot`] where there is one, kept
 /// where it lies strictly inside the edge's interval (its ends are
-/// vertices, which [`locate`] reads first); a carrier every point of
-/// which is equally near `x` (a circle about whose axis `x` lies,
-/// [`Curve3::equidistant`]) on that one distance, its interior's middle
-/// named where it is on, since every interior point is; any other
-/// carrier by [`sampled_near`].
+/// vertices, which [`locate`] reads first); a circle every point of
+/// which is equally near `x` on that one distance, naming no parameter;
+/// any other carrier by [`sampled_near`].
+///
+/// That distance decided zero would put every point of the edge, its
+/// vertices among them, within the band of `x`, and a vertex on its
+/// carrier is then read at `x` first ([`place_on_boundary`]). So it
+/// refuses [`Near::EveryPoint`], naming that premise, rather than name
+/// one point of the edge as the place.
 fn nearest_on_edge<T: Decide>(e: &LoopEdge<T>, x: Point3<T>, band: Band) -> Near<T> {
     let (t0, t1) = (e.t0, e.t1);
-    if e.carrier.equidistant(x) {
-        let Some(distance) = e.carrier.distance_within(x, (t0, t1)) else {
-            unreachable!("an equidistant carrier is a circle, read in closed form")
-        };
-        return decide_near(geom::mid_param(t0, t1), distance, band);
-    }
-    let Some(t) = foot(&e.carrier, x, t0) else {
-        return sampled_near(e, x, band);
+    let t = match foot(&e.carrier, x, t0) {
+        Nearest::At(t) => t,
+        Nearest::Every { clearance } => {
+            return match on_boundary(clearance, band) {
+                Ok(false) => Near::Off,
+                Ok(true) => Near::EveryPoint,
+                Err(cause) => Near::InBand {
+                    cause,
+                    distance: clearance,
+                },
+            };
+        }
+        Nearest::Unread => return sampled_near(e, x, band),
     };
     let span = Span::new(&e.carrier, (t0, t1));
     let inside = |end| strictly_inside(span.end_gap(t, end, GapMeter::Clear));
@@ -1807,22 +1839,29 @@ mod axis_rows {
     use geom_core::predicate::Band;
     use geom_core::{Decide, Point3, Real, Sign, Size, Vec3};
 
-    use super::{Near, nearest_on_edge};
+    use super::{FaceLoop, Near, Unread, nearest_on_edge, place_on_boundary};
     use crate::props::LoopEdge;
 
-    /// An arc of the circle about `centre` (axis `z`) of `radius`, over
-    /// `(t0, t1)`, at `f64` and at `Interval`.
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    fn thin(p: Point3<f64>) -> Point3<Interval> {
+        Point3::new(
+            Interval::from_f64(p.x),
+            Interval::from_f64(p.y),
+            Interval::from_f64(p.z),
+        )
+    }
+
+    /// An arc over `(t0, t1)` of the circle about `centre` with `axis`,
+    /// `u_ref` and `radius`, at `f64` and at `Interval`.
     fn arcs(
-        centre: Point3<f64>,
+        (centre, axis, u_ref): (Point3<f64>, Vec3<f64>, Vec3<f64>),
         radius: f64,
         (t0, t1): (f64, f64),
     ) -> (LoopEdge<f64>, LoopEdge<Interval>) {
-        let c = Curve3::circle(
-            centre,
-            Vec3::unit_z(),
-            Size::fixture(radius),
-            Vec3::unit_x(),
-        );
+        let c = Curve3::circle(centre, axis, Size::fixture(radius), u_ref);
         let ci = c.map_scalar(Embed);
         (
             LoopEdge::hand_built(c, t0, t1, true, 0, 1),
@@ -1837,18 +1876,15 @@ mod axis_rows {
         )
     }
 
-    /// The reading and its record, the parameter named where it is on.
-    fn read<T: Decide>(
-        e: &LoopEdge<T>,
-        x: Point3<T>,
-        band: Band,
-    ) -> (String, Vec<(&'static str, Sign)>) {
-        let (near, rec) = geom_core::k_stats::detached(|| nearest_on_edge(e, x, band));
+    /// The reading's name and its record.
+    fn read<T: Decide>(e: &LoopEdge<T>, x: Point3<T>) -> (&'static str, Vec<(&'static str, Sign)>) {
+        let (near, rec) = geom_core::k_stats::detached(|| nearest_on_edge(e, x, band()));
         let name = match near {
-            Near::Off => "off".to_owned(),
-            Near::On { t } => format!("on {:?}", t.structure_bracket()),
-            Near::InBand { .. } => "in band".to_owned(),
-            Near::Unsettled => "unsettled".to_owned(),
+            Near::Off => "off",
+            Near::On { .. } => "on",
+            Near::InBand { .. } => "in band",
+            Near::Unsettled => "unsettled",
+            Near::EveryPoint => "every point",
         };
         let logged = rec
             .recorded()
@@ -1870,50 +1906,93 @@ mod axis_rows {
     /// the sampled walk's `chart_singularity_sampled_clear`, is logged).
     #[test]
     fn a_point_on_an_edge_circles_axis_is_read_on_its_one_distance_alike() {
-        let band = Band::new(1e-9, 1e-8).unwrap();
         let tau = core::f64::consts::TAU;
         for o in [0.0, 1e3, 1e6, 1e9] {
             let centre = Point3::new(o, -o, o);
             let x = Point3::new(o, -o, o + 4.0);
-            let xi = Point3::new(
-                Interval::from_f64(x.x),
-                Interval::from_f64(x.y),
-                Interval::from_f64(x.z),
-            );
             for arc in [(0.5, 2.0), (tau - 0.5, tau + 1.0)] {
-                let (e, ei) = arcs(centre, 3.0, arc);
-                let at_f64 = read(&e, x, band);
-                let at_box = read(&ei, xi, band);
+                let (e, ei) = arcs((centre, Vec3::unit_z(), Vec3::unit_x()), 3.0, arc);
+                let at_f64 = read(&e, x);
                 assert_eq!(
                     at_f64,
                     (
-                        "off".to_owned(),
+                        "off",
                         vec![("chart_singularity_on_boundary", Sign::Positive)]
                     ),
                     "{o:e} {arc:?}: off on the one distance at f64"
                 );
-                assert_eq!(at_f64, at_box, "{o:e} {arc:?}: the lanes read alike");
+                assert_eq!(
+                    at_f64,
+                    read(&ei, thin(x)),
+                    "{o:e} {arc:?}: the lanes read alike"
+                );
             }
         }
     }
 
-    /// **A circle within the band of a point on its axis is on at its
-    /// interior's middle**: every interior point is on, so the middle is
-    /// named, at both lanes. `r = 1e-10` about the point itself, a
-    /// distance of `1e-10`, inside the band's zero `1e-9`.
+    /// **On a circle whose frame is not a coordinate frame, the answer at
+    /// a point on its axis is alike at both lanes; the record need not
+    /// be.** The axis is `(1, 2, 3)/√14`, centres out to `1e6`, and the
+    /// point is `centre + 4·axis` as doubles compute it, which stands
+    /// about `1e-16` off the axis. At `f64` that offset has an angle, so
+    /// the reading takes a foot and reads its end gaps; on the zero-width
+    /// box it reaches the axis and is read on its one distance. Both are
+    /// off (a structure decision read off the value at a point scalar and
+    /// certified at an enclosure, so the two lanes' records part at the
+    /// rounding shell of a direction).
     #[test]
-    fn a_circle_within_the_band_of_its_axis_point_is_on_at_its_middle() {
-        let band = Band::new(1e-9, 1e-8).unwrap();
+    fn a_point_on_a_tilted_circles_axis_answers_alike_at_both_lanes() {
+        let axis = Vec3::new(1.0, 2.0, 3.0) / 14f64.sqrt();
+        let u_ref = Vec3::new(2.0, -1.0, 0.0) / 5f64.sqrt();
+        for o in [0.0, 1e3, 1e6] {
+            let centre = Point3::new(o, -o, o);
+            let x = centre + axis * 4.0;
+            for arc in [(0.5, 2.0), (-1.0, 4.0)] {
+                let (e, ei) = arcs((centre, axis, u_ref), 3.0, arc);
+                assert_eq!(read(&e, x).0, "off", "{o:e} {arc:?}: off at f64");
+                assert_eq!(
+                    read(&ei, thin(x)).0,
+                    "off",
+                    "{o:e} {arc:?}: off at the box lane"
+                );
+            }
+        }
+    }
+
+    /// **A circle within the band of a point on its axis, whose vertex
+    /// stands off it, refuses naming no place**: every point of the edge
+    /// is on, so its vertex would be too were it on its carrier. Here the
+    /// vertex is `1` away, read off, and the edge refuses
+    /// [`Unread::EveryPoint`] at both lanes rather than name one point.
+    #[test]
+    fn every_point_of_an_edge_within_the_band_refuses_naming_no_place() {
         let x = Point3::new(1.0, 2.0, 3.0);
-        let (e, ei) = arcs(x, 1e-10, (0.5, 2.0));
-        let xi = Point3::new(
-            Interval::from_f64(1.0),
-            Interval::from_f64(2.0),
-            Interval::from_f64(3.0),
+        let tau = core::f64::consts::TAU;
+        let (e, ei) = arcs((x, Vec3::unit_z(), Vec3::unit_x()), 1e-10, (0.0, tau));
+        let corner = Point3::new(2.0, 2.0, 3.0);
+        let read = place_on_boundary(
+            &[FaceLoop {
+                edges: &[e],
+                corners: &[corner],
+            }],
+            x,
+            band(),
         );
-        let at_f64 = read(&e, x, band);
-        let at_box = read(&ei, xi, band);
-        assert_eq!(at_f64.0, "on Some((1.25, 1.25))", "on at the middle at f64");
-        assert_eq!(at_f64, at_box, "the lanes read alike");
+        assert!(
+            matches!(read, Err(Unread::EveryPoint { r#loop: 0, edge: 0 })),
+            "f64: {read:?}"
+        );
+        let read = place_on_boundary(
+            &[FaceLoop {
+                edges: &[ei],
+                corners: &[thin(corner)],
+            }],
+            thin(x),
+            band(),
+        );
+        assert!(
+            matches!(read, Err(Unread::EveryPoint { r#loop: 0, edge: 0 })),
+            "Interval: {read:?}"
+        );
     }
 }

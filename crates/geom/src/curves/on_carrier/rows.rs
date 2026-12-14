@@ -977,17 +977,32 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
 }
 
 /// **A point on a circle's axis names no nearest parameter, at every
-/// scalar**: every point of the circle is `√(r² + h²)` from it, which
-/// [`Curve3::distance_within`] reads for any arc, so [`Curve3::nearest`]
-/// is `None` there, as [`super::Foot::nearest`] is, at `f64`, on a thin
-/// box and on a box that reaches the axis. Off the axis by a hair it
-/// names one. Centres from the origin out to `1e9` (a reading
-/// proportional to a world coordinate). `r = 3`, `h = 4`: the distance
-/// is `5`, exact. An ellipse's centre is not equidistant: its points
-/// are not all equally near it.
+/// scalar**: [`Curve3::nearest`] answers [`super::Nearest::Every`] with
+/// the point's one distance, `√(r² + h²)`, as [`super::Foot::nearest`]
+/// names none. `r = 3`, `h = 4`: the distance is `5`, exact. At `f64`,
+/// on a thin box and on a ±1e-3 box reaching the axis, centres from the
+/// origin out to `1e9`.
+/// - The wide box's distance is a lower bound on its members' distances
+///   (its low end at most the nearest member's, a corner of the box) and
+///   no wider than the box makes it. Red where the distance is read at a
+///   point of the circle (`|q − C(near)|`).
+/// - A point a few ulps of the centre's own magnitude beside the axis is
+///   directed, at `f64` and on its thin box, and reads its angle, `0`.
+///   Red where every enclosure reads undirected.
+/// - A line reads its projection, an ellipse nothing (its centre is not
+///   equidistant).
 #[test]
+#[allow(clippy::panic)]
 fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
+    use super::Nearest;
     use geom_core::{Bounds, Interval, Real, lift::Embed};
+    let thin = |p: Point3<f64>| {
+        Point3::new(
+            Interval::from_f64(p.x),
+            Interval::from_f64(p.y),
+            Interval::from_f64(p.z),
+        )
+    };
     for o in [0.0, 1e3, 1e6, 1e9] {
         let centre = Point3::new(o, -o, o);
         let c = Curve3::circle(
@@ -998,46 +1013,78 @@ fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
         );
         let ci: Curve3<Interval> = c.map_scalar(Embed);
         let q = Point3::new(o, -o, o + 4.0);
-        assert!(c.equidistant(q), "{o:e}: equidistant at f64");
-        assert_eq!(c.nearest(q, 0.3), None, "{o:e}: no nearest at f64");
-        let arc = (0.25, 2.0);
         assert_eq!(
-            c.distance_within(q, arc),
-            Some(5.0),
-            "{o:e}: every point is √(r² + h²) = 5 from it"
+            c.nearest(q, 0.3),
+            Nearest::Every { clearance: 5.0 },
+            "{o:e}: every point, 5 from it, at f64"
         );
-        for r in [0.0, 1e-3] {
-            let qi = boxed(q, r);
-            assert!(ci.equidistant(qi), "{o:e} ±{r:e}: equidistant at Interval");
-            assert!(
-                ci.nearest(qi, Interval::from_f64(0.3)).is_none(),
-                "{o:e} ±{r:e}: no nearest at Interval"
-            );
-            let d = ci
-                .distance_within(qi, (Interval::from_f64(arc.0), Interval::from_f64(arc.1)))
-                .unwrap();
-            assert!(d.lo() <= 5.0 && 5.0 <= d.hi(), "{o:e} ±{r:e}: {d:?}");
-        }
-        let beside = Point3::new(o + 1e-3 * o.max(1.0), -o, o + 4.0);
-        assert!(!c.equidistant(beside), "{o:e}: a hair off the axis");
-        let t = c.nearest(beside, 0.3).unwrap();
-        assert!(t.abs() < 1e-12, "{o:e}: the point's angle, 0: {t}");
+        let Nearest::Every { clearance: d } = ci.nearest(thin(q), Interval::from_f64(0.3)) else {
+            panic!("{o:e}: every point on the thin box")
+        };
+        assert!(
+            d.lo() <= 5.0 && 5.0 <= d.hi() && d.hi() - d.lo() <= 1e-12,
+            "{o:e}: {d:?}"
+        );
+        let r = 1e-3;
+        let Nearest::Every { clearance: d } = ci.nearest(boxed(q, r), Interval::from_f64(0.3))
+        else {
+            panic!("{o:e}: every point on the box reaching the axis")
+        };
+        // The box as it rounds, from its own bounds (each difference is
+        // exact): its corner nearest the circle.
+        let qb = boxed(q, r);
+        let reach = |x: Interval, at: f64| (x.hi() - at).max(at - x.lo());
+        let rho = reach(qb.x, o).hypot(reach(qb.y, -o));
+        let h = qb.z.lo() - o;
+        let nearest_member = (h.powi(2) + (3.0 - rho).powi(2)).sqrt() * (1.0 + 1e-15);
+        assert!(
+            d.lo() <= nearest_member && 5.0 <= d.hi() && d.hi() - d.lo() <= 6.0 * r,
+            "{o:e} ±{r:e}: a lower bound no wider than the box: {d:?}, nearest member {nearest_member}"
+        );
+        let ulp = f64::EPSILON * o.abs().max(1.0);
+        let beside = Point3::new(o + 4.0 * ulp, -o, o + 4.0);
+        assert_eq!(
+            c.nearest(beside, 0.3),
+            Nearest::At(0.0),
+            "{o:e}: 4 ulps beside the axis"
+        );
+        let Nearest::At(t) = ci.nearest(thin(beside), Interval::from_f64(0.3)) else {
+            panic!("{o:e}: 4 ulps beside the axis on the thin box")
+        };
+        assert!(
+            t.lo() <= 0.0 && 0.0 <= t.hi() && t.hi() - t.lo() < 1e-9,
+            "{o:e}: {t:?}"
+        );
     }
     let e = ellipse(2.0, 1.0);
-    let at_centre = Point3::new(0.2, -0.1, 0.4);
-    assert!(
-        !e.equidistant(at_centre),
-        "an ellipse's centre is not equidistant"
+    assert_eq!(
+        e.nearest(Point3::new(0.2, -0.1, 0.4), 0.0),
+        Nearest::Unread,
+        "an ellipse's nearest point is not read in closed form"
     );
     let line = Curve3::Line(crate::Line {
         origin: Point3::new(0.0, 0.0, 0.0),
         dir: crate::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
     });
-    let on_line = Point3::new(0.5, 0.0, 0.0);
-    assert!(!line.equidistant(on_line), "a line never is");
     assert_eq!(
-        line.nearest(on_line, 0.0),
-        Some(0.5),
-        "a line's foot is its projection"
+        line.nearest(Point3::new(0.5, 0.0, 3.0), 0.0),
+        Nearest::At(0.5),
+        "a line's projection"
     );
+}
+
+/// **A point direction is undirected only where both components are
+/// exactly zero**, the rule [`crate::Azimuth::near`] reads: one whose
+/// squares underflow (`1e-170`) still has an angle, and `near` reads it.
+/// Red where the test keys on the length.
+#[test]
+fn a_direction_whose_squares_underflow_still_has_an_angle() {
+    let tiny = crate::Azimuth::of(1e-170, 0.0);
+    assert!(
+        !tiny.is_undirected(),
+        "an underflowing direction has an angle"
+    );
+    let t = tiny.near(0.0);
+    assert!((t - core::f64::consts::FRAC_PI_2).abs() < 1e-15, "{t}");
+    assert!(crate::Azimuth::of(0.0, -0.0).is_undirected(), "exact zero");
 }

@@ -260,6 +260,7 @@ impl Read {
                 file: self.coincidence(),
             },
             Unread::Carrier { .. } => foreign_carrier(id),
+            Unread::EveryPoint { .. } => vertex_off_its_circle(id),
             Unread::Loop { .. } | Unread::SplineSide => unreadable(id),
         }
     }
@@ -271,6 +272,15 @@ fn unreadable(id: u64) -> StepImportError {
         what: "a sphere or cone face whose boundary's winding about the surface axis its \
                own geometry cannot state through the chart inverse, so whether the pole or \
                apex lies inside it is a guess, and D7 forbids guessing it",
+    }
+}
+
+fn vertex_off_its_circle(id: u64) -> StepImportError {
+    StepImportError::Topology {
+        id,
+        what: "a sphere or cone face whose pole or apex lies within the file's tolerance of \
+               every point of a circle edge about whose axis it stands, while that edge's \
+               vertices lie off it: the edge's vertices do not lie on its circle",
     }
 }
 
