@@ -207,8 +207,8 @@ fn a_create_form_proposes_kind_n_counted_among_that_kinds_nodes() {
     let doc = relabelled(&doc, profile, "Extrude 5", tol);
     assert_eq!(
         proposal(&doc).as_deref(),
-        Some("Extrude 5"),
-        "a profile's label is not an extrude's"
+        Some("Extrude 6"),
+        "a label any node carries is taken, whatever its kind"
     );
     assert_eq!(
         proposed_label(&doc, "Ex\ttrude"),

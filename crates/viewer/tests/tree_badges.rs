@@ -1323,7 +1323,7 @@ fn a_placements_constraint_rows_are_its_bundle() {
 /// instance's id alone: the instance as the document speaks it.
 fn downstream_at(instance: pncad::document::RecipeNodeId) -> String {
     format!(
-        "upstream failure at InstantiatePart {} — its status says why",
+        "upstream failure at Instance {} — its status says why",
         test_utils::refusal::tag(instance.0.digest())
     )
 }

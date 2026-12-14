@@ -1422,10 +1422,10 @@ fn the_readme_counts_its_two_populations_correctly() {
         + bare_badge
         + frame.matches("-> Vec<Badge>").count()
         + frame.matches("-> [Badge").count();
-    assert_eq!(badge_doors, 11, "the badge family");
+    assert_eq!(badge_doors, 12, "the badge family");
     assert!(
         readme.contains(
-            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven"
+            "`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — twelve"
         ),
         "the README states the badge population as a word and it must be the counted one"
     );
@@ -3767,7 +3767,7 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     };
     assert!(
         message.text().contains(&format!(
-            "InstantiatePart {}",
+            "Instance {}",
             test_utils::refusal::tag(bench.post_b.0.digest())
         )),
         "the line names which of the user's placements went: {message}"
@@ -3821,11 +3821,11 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         .expect("a `new_space()` defines the post's own space");
     let space_tag = test_utils::refusal::tag(space_node.0.digest());
     let in_the_world = format!(
-        "InstantiatePart {post} is in the world, the product's space, so the free-move \
+        "Instance {post} is in the world, the product's space, so the free-move \
          probe refuses. Free-move moves another shown space"
     );
     let not_shown = format!(
-        "InstantiatePart {post}'s free-move moves Space {space_tag}, which is not shown — \
+        "Instance {post}'s free-move moves Space {space_tag}, which is not shown — \
          every body in it is read by an operation and drawn there — so there is no picture \
          of it to move"
     );

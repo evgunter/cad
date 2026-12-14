@@ -59,9 +59,10 @@ use crate::history::{History, HistoryNotice};
 /// document must not fail because an unrelated sibling file is
 /// corrupt or two junk files collide on an id — a directory is not
 /// required to be a healthy store until something actually resolves
-/// through it. When a resolution IS attempted and the scan refuses
-/// (unreadable header, duplicate id), that refusal arrives typed at
-/// the instantiate node, carrying the store's sentence naming the
+/// through it. A resolution reads past a `.pncad` whose header does not
+/// read ([`DirResolver::listing`]); where the scan refuses the folder
+/// (two heads of one id), that refusal arrives typed at the
+/// instantiate node, carrying the store's sentence naming the
 /// offending files — the status badge GUI-3 built is where it renders.
 #[derive(Debug)]
 pub struct DirResolver {
@@ -95,6 +96,24 @@ impl DirResolver {
     pub fn workspace(&self) -> Result<Workspace, pncad::workspace::WorkspaceError> {
         Workspace::open(&self.dir)
     }
+
+    /// **The store, opened past its unreadable heads**
+    /// ([`Workspace::open_reporting`]): what a reader that lists or
+    /// resolves the folder's documents opens, so one `.pncad` whose
+    /// header does not read is answered as itself, beside the rest,
+    /// rather than refusing the folder. A write still opens
+    /// [`Self::workspace`].
+    ///
+    /// # Errors
+    ///
+    /// The scan's refusals of the folder as a whole: `Io` on the
+    /// directory, `StoreFormat`, `DuplicateId`.
+    pub fn listing(
+        &self,
+    ) -> Result<(Workspace, Vec<pncad::workspace::WorkspaceError>), pncad::workspace::WorkspaceError>
+    {
+        Workspace::open_reporting(&self.dir)
+    }
 }
 
 impl PartResolver for DirResolver {
@@ -103,7 +122,7 @@ impl PartResolver for DirResolver {
         // word as the store's own resolution carries it; the fault
         // classification is `Unresolved` because the reference itself
         // was never reached.
-        let workspace = self.workspace().map_err(|error| {
+        let (workspace, _) = self.listing().map_err(|error| {
             ResolveFailure::unresolved(pncad::document::sentence!(error.sentence()))
         })?;
         workspace

@@ -410,8 +410,10 @@ pub enum SessionOp {
     /// **Read the document's folder again** ([`crate::parts::StoreRead`]),
     /// evaluating nothing: the Add part listing and each reference's
     /// standing are read off the new read, so a part saved since the
-    /// last one is offered its accept. Opening the Add part chooser and
-    /// its Rescan push it.
+    /// last one is offered its accept. It reaches every document of the
+    /// folder ([`crate::parts::Reach::Folder`]), for the listing: opening
+    /// the Add part chooser and its Rescan push it, and the open chooser
+    /// pushes it again after a read that reached less.
     ReadFolder,
     /// Replace the session's document with a file's, and restore the
     /// display frames its saved layout holds ([`crate::layout`]); what

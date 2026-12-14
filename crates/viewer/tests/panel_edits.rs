@@ -758,6 +758,7 @@ test_utils::f6_variants! {
         Workspace,
         SaveNotHeld,
         SelfInstance,
+        PartHasNoProduct,
         ProfileEditStale,
         BundleStale,
         PlaceOnACopy,

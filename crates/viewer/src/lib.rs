@@ -194,7 +194,7 @@ pub use input::{
 };
 pub use marks::{EdgeOverlay, Highlight, edge_id_segments, edge_overlay, edge_segments, highlight};
 pub use narrowing::Narrow;
-pub use parts::{PartChooser, PartEntry};
+pub use parts::{PartChooser, PartEntry, Unpickable};
 pub use pickcache::{NotIndexed, unindexed};
 pub use pickindex::{
     EDGE_PICK_RADIUS_PX, EdgeId, EdgeNameFault, EdgeNames, EdgeNamesRefused, EdgePick, IdMap,

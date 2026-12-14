@@ -122,7 +122,7 @@ fn main() {
         let rows = session.tree_rows();
         let instances: Vec<_> = rows
             .iter()
-            .filter(|r| r.spoken.kind() == Some("InstantiatePart"))
+            .filter(|r| r.spoken.kind() == Some("Instance"))
             .collect();
         let failed: Vec<_> = rows
             .iter()

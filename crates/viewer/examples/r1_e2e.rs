@@ -351,7 +351,7 @@ fn main() {
             .into_owned();
         let mut this_doc_failed = false;
         for row in &rows {
-            if row.spoken.kind() == Some("InstantiatePart") {
+            if row.spoken.kind() == Some("Instance") {
                 match &row.status {
                     RowStatus::Failed { message, .. } => {
                         instantiate_failures += 1;

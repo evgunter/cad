@@ -1702,7 +1702,8 @@ pub(crate) fn assert_taken_of<P>(what: &str, taken_of: crate::DocumentId, doc: &
 }
 
 /// **The kind noun of a recipe node** — the word a sentence, a feature
-/// tree row, a delete confirmation and a kind census all say.
+/// tree row, a delete confirmation and a kind census all say: a word a
+/// person reads, never the variant's Rust spelling.
 pub fn node_kind_noun<P, S: crate::Slot>(node: &Node<P, S>) -> &'static str {
     match node {
         Node::Profile(_) => "Profile",
@@ -1723,10 +1724,10 @@ pub fn node_kind_noun<P, S: crate::Slot>(node: &Node<P, S>) -> &'static str {
         Node::Chamfer { .. } => "Chamfer",
         Node::Shell { .. } => "Shell",
         Node::Tube { .. } => "Tube",
-        Node::HollowTube { .. } => "HollowTube",
+        Node::HollowTube { .. } => "Hollow tube",
         Node::Loft { .. } => "Loft",
         Node::Sweep { .. } => "Sweep",
-        Node::InstantiatePart { .. } => "InstantiatePart",
+        Node::InstantiatePart { .. } => "Instance",
         Node::Measure { .. } => "Measure",
         Node::Assertion(_) => "Assertion",
     }
