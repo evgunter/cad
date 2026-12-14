@@ -8,6 +8,7 @@ priority: P0
 cost: M
 refs: [a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc, the-join-reads-a-spline-implicit-section]
 branch: sectarms/flush-regate
+pr: 9319
 ---
 
 Filed by the `sectarms/flush-rim-carried` lane (2026-12-14).
