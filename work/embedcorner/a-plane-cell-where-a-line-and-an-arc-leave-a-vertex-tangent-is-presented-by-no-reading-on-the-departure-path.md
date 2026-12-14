@@ -2,13 +2,12 @@
 id: a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path
 kind: issue
 title: A plane face's cell where a line and an arc leave a vertex tangent is presented by no reading on the departure path (a horn across its shared line or at its tip alone, or a straight corner at a vertex shared alone), so the pair splits Departure to the depth floor
-status: parked
+status: open
 opened: 2026-12-10
 priority: P1
 cost: M
 design: true
 refs: [a-horn-on-a-curved-faces-chart-is-read-by-no-corner, a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it, the-inflection-ruling-box-refuses-budget-on-26-asks-untraced]
-blocked_on: [a-plane-corner-is-read-whatever-the-pair-shares]
 ---
 
 ## Finding
@@ -113,3 +112,12 @@ Three designers weighed this row together with its two siblings (`analysis/desig
 Forms 2 and 3 meet a question for Ev once presented: an edge leaving a vertex tangent into another face's corner, and whether tier 3 keeps that as a fact. It goes to Ev after `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10.
 
 **Row 1** (`…-read-whole-on-the-distance-path`): stale on main. Neither box witness refuses on a budget now. `join2_r1_probes` is re-measured in `a-plane-corner-is-read-whatever-the-pair-shares`'s lane.
+
+## Its units landed (2026-12-14, EMBEDCORNER orchestrator)
+
+Both units the design fork split this row into are on main: the horn
+at one tied end (PR 9069) and the corner read whatever is shared (PR
+9076). What is left is to re-measure this row's witnesses on main and
+close it, or file what remains. The edge leaving a vertex tangent into
+another face's corner is decided (Ev, PR 9070) and tracked in
+`a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`.
