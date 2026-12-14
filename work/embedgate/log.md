@@ -214,3 +214,7 @@
   - Census, named groups: EdgeFace 8 → 0. 2 build, 3 move to EdgeFaceOnTiedEdge (P2) and 4 to Uncertified/Departure at a shared vertex (P1). None goes built → refused. EdgeFaceEndUnrecorded = AcrossRim = 0.
   - Deviations: several cells of one record refuse EdgeFace; a slit running on past a rim vertex refuses Departure (filed).
   - Dual Opus review: A session_01BJC3B1UfQnoz2et13j7xSm, B session_01BJC3B2At7eBjVpZxMF1AVb.
+- 2026-12-14 (orchestrator): the lane and both PR 8781 reviewers stopped on 8 Dec 07:2x on the weekly usage limit (reset 13 Dec). All three have now been resumed: the 8781 reviews, and the flush-piece diagnosis on the `the-question-refuses-faces-meeting-at-a-cut-or-span-piece-of-a-flush-line` row.
+  - Ev ruled on the rows that block the gate landing but belong to other programs: leave them with their programs unless this orchestrator holds relevant context or a program has only one or two items.
+  - EMBEDWALK has about 40 open rows and EMBED about 40 (5 dispatched), so both stay with their programs. EMBEDCHART's departure rows stay with EMBEDCHART.
+  - The landing waits on them, and the plan's "Next" says so.
