@@ -386,15 +386,6 @@ fn no_orphaned_ends(body: &AtRestBody<f64>) -> bool {
         })
 }
 
-/// **Two kissing rods on a plate keep each other's records**, their
-/// seams on the kiss (`seam = 0`) or under the rods (`seam = −π/2`). Each
-/// of the three contacts is filleted on the body as the union left it:
-/// a build consumes exactly its own three records and one line contact,
-/// and orphans no end record. With the seams on the kiss, a rod–plate
-/// fillet merges the rod's faces across the kiss's edge; the kiss's
-/// record carried onto the merged face is one the census cannot read
-/// (a cylinder's edge along another cylinder's face), and the request
-
 fn try_union(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
     match topo::union(a, b, tol()) {
         Ok(BooleanResult::Body(r)) => Some(r.body),
@@ -730,9 +721,9 @@ fn two_rods_in_one_bore_build_their_bore_contacts_in_either_order() {
             "sr={sr} sb={sb}: the kiss refuses at the housing: {:?}",
             refused.error
         );
-        for first in 0..2 {
+        for (first, &bore) in bores.iter().enumerate() {
             let what = format!("two rods sr={sr:.3} sb={sb:.3} bore {first} first");
-            let (o, bad) = fillet(&what, &body, &[Meet::Contact(bores[first])], r);
+            let (o, bad) = fillet(&what, &body, &[Meet::Contact(bore)], r);
             let Outcome::Built(one, dv) = o else {
                 fails.push(format!("{what}: refused"));
                 continue;
