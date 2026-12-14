@@ -1483,7 +1483,7 @@ not (
   (binary_id(geom-brep::all) & test(=recourse_roster::every_decided_name_is_read)) |
   (binary_id(geom-core::all) & (test(=recourse_roster::every_decided_name_is_read_and_every_site_is_listed) | test(=m5_pr7b_tensor_compose::a_bicubic_bicubic_composition_completes_within_the_budget))) |
   (binary_id(editor-core::all) & test(=recourse_roster::every_decided_name_is_read_and_every_site_is_listed)) |
-  (binary_id(sweep::all) & (test(=recourse_roster::the_census_reads_the_decision_tables_as_the_types_do) | test(=recourse_roster::nothing_in_src_is_invisible_to_the_reader))) |
+  (binary_id(sweep::all) & (test(=recourse_roster::the_census_reads_the_decision_tables_as_the_types_do) | test(=recourse_roster::nothing_in_src_is_invisible_to_the_reader) | test(=recourse_roster::the_decided_names_are_the_blend_decisions_and_the_listed_doors))) |
   (binary_id(profile::all) & test(=recourse_roster::the_census_reads_the_gate_table_as_the_type_does)) |
   (binary_id(profile::all) & (test(=recorded_directions::each_arc_verbs_stored_arc_is_exact_over_a_box) | test(=recorded_directions::a_line_line_fillets_radials_are_its_legs_directors_turned) | test(=a_recorded_radial_points_at_its_own_vertex::a_recorded_radial_points_at_its_own_vertex_at_the_symbolic_scalar) | test(=recorded_directions::a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds))) |
   (binary_id(test-utils::all) & test(=predicate_name_coverage::every_deciding_crate_runs_a_roster_and_every_referenced_name_is_decided)) |
