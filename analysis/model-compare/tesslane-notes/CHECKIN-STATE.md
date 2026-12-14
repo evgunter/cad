@@ -1212,3 +1212,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Lane's new arm lane_div2.rs (LANE_DIV2=1). Plain folds 8/8; own-face folds 8/8 across the shared rim; run-wide meshes 8/8. Pipe green all three.
 - README draft v3 (ev12/README-draft-v3.diff; wt-ev-one-division UNCOMMITTED) has the run-wide clause; clause 2 rewording proposed in addendum 26 point 3 (not yet applied). For Ev v4 + cell bracket text pending designers' yes.
 - Lane next: ci set + pole map under run-wide with cost figures -> then spindle, odd-n, one-rim ends, neighbour cells, pole-guard cell, near-threshold slivers.
+
+## 2026-12-14 22:55Z — addendum 26 answered (run-wide closed by both); addendum 27 sent (35ab577853): A's four words in the PRINCIPLE ("or inside a rim chord's span") to B. Next addendum = 28.
+- README draft v4 (ev12/README-draft-v4.diff): run-wide clause + schedule clause reworded. NOT yet with the four words.
+- For Ev v4 + pending edits: cell bracket text with "(one fold round, cured)"; "Why" third line if B says yes.
+- Lane owes: floors run-wide; 1v11 fold trace; ci set + pole map under run-wide with cost figures; then the rest.
