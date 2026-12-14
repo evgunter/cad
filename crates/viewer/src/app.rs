@@ -13461,6 +13461,132 @@ mod properties_pane_tests {
         );
     }
 
+    /// **Delta-4: a reader stranded by a delete is said without its
+    /// read's id**: the plate's profile deleted by the document's door
+    /// (the viewer's delete cascades) and the file opened leaves the extrude
+    /// reading a variable no live operation defines, refused
+    /// `NodeErrorKind::UnresolvedRead`, whose words format the read's
+    /// `VarId` through `Display` (`#<ordinal>:<16 hex>`). The extrude
+    /// selected, every frame is read by the harness's tag check; the
+    /// status line and the node's error as the viewer speaks it are read
+    /// here too.
+    #[test]
+    fn a_reader_stranded_by_a_delete_paints_no_id() {
+        // The viewer's own delete cascades to the reader, so the strand
+        // is made by the document's door and opened as a file keeps it
+        // (DM7).
+        let tol = pncad::tolerance::witness();
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let stranded = pncad::document::apply(
+            driven.app.session.committed_doc(),
+            &pncad::document::DocEdit::DeleteNode {
+                id: startup_node(0),
+            },
+            tol,
+        )
+        .expect("a delete with a reader is accepted")
+        .doc;
+        let dir = std::env::temp_dir().join(format!("stranded read {}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).expect("clear the fixture directory");
+        }
+        std::fs::create_dir_all(&dir).expect("create the fixture directory");
+        let file = pncad::workspace::Workspace::open(&dir)
+            .expect("the empty workspace opens")
+            .create(&stranded, &[], pncad::workspace::Missing::Refuse, tol)
+            .expect("the stranded document stores");
+        driven.app.perform_batch(vec![SessionOp::Open(file)]);
+        driven.quiet();
+        driven.select(Selection::Node(extrude()));
+        let painted = driven.quiet();
+        assert!(
+            painted
+                .iter()
+                .any(|(run, _)| run.contains("no live operation defines")),
+            "premise: the stranded extrude's refusal is said in plain view: {painted:?}"
+        );
+        let id = |text: &str| {
+            text.match_indices('#').any(|(at, _)| {
+                let rest = &text[at + 1..];
+                let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+                digits > 0 && rest[digits..].starts_with(':')
+            })
+        };
+        let spelled: Vec<String> = painted
+            .iter()
+            .map(|(run, _)| run.clone())
+            .chain(status(&driven))
+            .filter(|text| id(text))
+            .collect();
+        assert!(
+            spelled.is_empty(),
+            "a stranded read's id said as words: {spelled:#?}"
+        );
+    }
+
+    /// **Delta-4: the Place form's `copy of:` line growing moves no row
+    /// under the pointer**: `create::copy_of_row` draws the copied
+    /// body's label in a `horizontal_wrapped`, in no hold block, so a
+    /// rename that wraps it pushes every control under it (`add a
+    /// mate`, the value rows, Cancel) down. The placement editor open on
+    /// the fixture's placement; every node takes a long label while the
+    /// pointer rests on `add a mate`. With the pointer off the pane, the
+    /// same rename moves the button down (the premise: the form grew).
+    #[test]
+    fn the_place_forms_copy_of_line_growing_moves_no_row_under_the_pointer() {
+        const LONG: &str = "a label long enough that the place form's copy-of line wraps \
+                            onto more lines than one in the inspector pane, and then some more";
+        let rename = || {
+            [startup_node(0), extrude(), placement()]
+                .into_iter()
+                .map(|node| SessionOp::SetLabel {
+                    node,
+                    label: label(LONG),
+                })
+                .collect::<Vec<_>>()
+        };
+        let opened = || {
+            let mut pane = Driven::with(Vec::new());
+            pane.settle();
+            let tool = crate::placement::PlacementEditor::edit(
+                pane.app.session.committed_doc(),
+                placement(),
+            )
+            .expect("the fixture's placement");
+            pane.app.tools.open_placement(tool);
+            pane
+        };
+        let add = |painted: &[(String, egui::Rect)]| Driven::only(painted, "add a mate");
+        let mut away = opened();
+        let painted_away = away.quiet();
+        assert!(
+            painted_away.iter().any(|(run, _)| run == "copy of:"),
+            "premise: the form says what it copies: {painted_away:?}"
+        );
+        let was = add(&painted_away);
+        away.app.perform_batch(rename());
+        let moved = add(&away.quiet());
+        assert!(
+            moved.y > was.y + 5.0,
+            "premise: with the pointer away, the form's growth pushes the button down: \
+             {was:?} then {moved:?}"
+        );
+        let mut pane = opened();
+        let painted = pane.quiet();
+        let before = add(&painted);
+        pane.hovered(before);
+        pane.app.perform_batch(rename());
+        pane.settled(quiescent, Some(before));
+        let painted = pane.hovered(before);
+        let after = add(&painted);
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the button under the pointer stays put while the place form grows above it: \
+             {before:?} then {after:?}"
+        );
+    }
+
     /// **The open tool growing above the selection's name moves no row
     /// under the pointer**: its lines that change are hold blocks
     /// (`pane::hold`), under the room the hold reserves. The boolean tool holds the
@@ -13513,6 +13639,104 @@ mod properties_pane_tests {
             "the row under the pointer stays put while the tool above the name grows: \
              {before:?} then {after:?}"
         );
+    }
+
+    /// **A status arriving with a run, under an open tool, moves no row
+    /// under the pointer** (the hold's own case: a block that arrives
+    /// with a run, not with an edit the pointer made, here under the
+    /// room the hold reserves above the open tool). The boolean tool
+    /// holds the extrude while the pointer rests on the depth row's
+    /// doors; the depth is set to zero, and when the run lands the
+    /// extrude has failed and the inspector's status says so between the
+    /// tool and the row. With the pointer off the pane, the same landing
+    /// moves the row down (the premise: the status arrived above it).
+    #[test]
+    fn a_status_arriving_with_a_run_under_an_open_tool_moves_no_row_under_the_pointer() {
+        let fail = || SessionOp::SetSlot {
+            node: extrude(),
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(0.0),
+        };
+        let opened = || {
+            let mut pane = Driven::with(Vec::new());
+            pane.settle();
+            pane.app.tools.open(crate::tools::ToolKind::Boolean);
+            pane.select(Selection::Node(extrude()));
+            pane
+        };
+        let mut away = opened();
+        let was = depth_doors(&away.quiet());
+        away.app.perform_batch(vec![fail()]);
+        let landed = away.quiet();
+        let moved = depth_doors(&landed);
+        let status = landed
+            .iter()
+            .find(|(run, _)| run.starts_with("Extrude failed: "))
+            .map(|(_, rect)| rect.center());
+        assert!(
+            moved.y > was.y + 5.0 && status.is_some_and(|status| status.y < moved.y),
+            "premise: with the pointer away, the status arriving with the run pushes the row \
+             down: {was:?} then {moved:?}, the status at {status:?}"
+        );
+        let mut pane = opened();
+        let before = depth_doors(&pane.quiet());
+        pane.hovered(before);
+        pane.app.perform_batch(vec![fail()]);
+        pane.settled(quiescent, Some(before));
+        let after = depth_doors(&pane.hovered(before));
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the row under the pointer stays put while the run's landing adds the status above \
+             it: {before:?} then {after:?}"
+        );
+    }
+
+    /// **Delta-4: the seated tools other than the boolean, growing above
+    /// the name, move no row under the pointer**: Mirror and Pattern
+    /// hold the extrude, which takes a label long enough that each
+    /// tool's held-picks line wraps, while the pointer rests on the
+    /// depth row's doors. Off the pane, the same rename moves the row
+    /// down (the premise: the tool grew).
+    #[test]
+    fn the_mirror_and_pattern_forms_growing_above_the_name_move_no_row_under_the_pointer() {
+        const LONG: &str = "a label long enough that the open tool's held-picks line wraps \
+                            onto more lines than one in the inspector pane, and then some";
+        let rename = || SessionOp::SetLabel {
+            node: extrude(),
+            label: label(LONG),
+        };
+        for kind in [
+            crate::tools::ToolKind::Mirror,
+            crate::tools::ToolKind::Pattern,
+        ] {
+            let opened = || {
+                let mut pane = Driven::with(Vec::new());
+                pane.settle();
+                pane.app.tools.open(kind);
+                pane.select(Selection::Node(extrude()));
+                pane
+            };
+            let mut away = opened();
+            let was = depth_doors(&away.quiet());
+            away.app.perform_batch(vec![rename()]);
+            let moved = depth_doors(&away.quiet());
+            assert!(
+                moved.y > was.y + 5.0,
+                "{kind:?} premise: with the pointer away, the tool's growth pushes the row \
+                 down: {was:?} then {moved:?}"
+            );
+            let mut pane = opened();
+            let before = depth_doors(&pane.quiet());
+            pane.hovered(before);
+            pane.app.perform_batch(vec![rename()]);
+            pane.settled(quiescent, Some(before));
+            let after = depth_doors(&pane.hovered(before));
+            assert!(
+                (after.y - before.y).abs() < 1.0,
+                "{kind:?}: the row under the pointer stays put while the tool above the name \
+                 grows: {before:?} then {after:?}"
+            );
+        }
     }
 
     /// **Where the scene draws `node`**: the box of its corners.

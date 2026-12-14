@@ -38,3 +38,11 @@ Units added on that ruling:
 - `SplineWall` finds its feet on an `f64` copy of its chart, which goes round `project`'s `CertifiedBounds` fence.
 - `ExtentBall::of_overlap` has no callers.
 - Two brackets decide outside `decide` (the census unit `census-rows-whose-bracket-read-re-enters-the-scalar-are-filed-as-payload-or-selection` re-sorts them).
+
+## Ev, PR 9223 (2026-12-14): no fake zeros
+
+On `[ev]` PR 9223, Ev on the zero tangent a dual reads through `from_computed`: "either that parameter is some quantized thing where the derivative really is 0, in which case presumably it'd be fine to map it, or it should not have fake zeros in the first place".
+- The quantized case is a selection (DL5.3), which a dual takes on its value.
+- Every other case is this row's end state: `from_computed` called only by the solved-value door, which cannot run at a dual, and by the place step, at scalars with no tangent.
+- On main at the time, 85 calls were still owed, across 15 rows, and `scripts/gates/from-computed-sites.sh` marks each one.
+- **Owed by this row once the last owed call goes:** the dual's `from_computed` has no caller. Take it off the dual by type, or failing that make it refuse loudly, so no new caller can bring a zero tangent back.

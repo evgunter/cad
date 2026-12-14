@@ -1881,7 +1881,7 @@ pub fn said_target(doc: &Doc<ProfileProgram>, target: &PlaceTarget) -> String {
     match target {
         PlaceTarget::NewSpace => "a new space".to_owned(),
         PlaceTarget::Space(space) => crate::tree::said(
-            &pncad::document::Said(&doc.spoken_space(*space), pncad::document::Speaker::TAG)
+            &pncad::document::Said(&doc.spoken_space(*space), pncad::document::Speaker::of(doc))
                 .sentence(),
         ),
     }

@@ -2621,6 +2621,10 @@ NOT_BOUND = {
     "say": SHAPE,
     "sentence": SHAPE,
     "display_said": SHAPE,
+    # A load refusal said by the document the file spells: Python's
+    # `load` raises `PersistError`, whose message and payload carry the
+    # refusal, its nodes riding the payload as `NodeId`s.
+    "load_refusal_said": SHAPE,
     "node_text": SHAPE,
     "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",

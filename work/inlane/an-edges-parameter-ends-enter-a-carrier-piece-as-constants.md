@@ -27,9 +27,9 @@ enclosure, and enter them into the piece's knots with `T::from_f64`:
 At `Sym` the edge's parameter is a value in `T`, so this is a computed
 value entered as a constant. The gate lists both as
 `launders(an-edges-parameter-ends-enter-a-carrier-piece-as-constants)`.
-A related, sound case: `edge_nurbs.rs`' `on_carrier_domain` re-expresses
-the chart image on the carrier's `f64` domain and enters its knots
-through `from_computed`, so the image's end knots are unknowns rather
+A related, sound case: `edge_nurbs.rs`' `chart_image` re-expresses
+the chart image on the carrier's `f64` domain, and `entered` enters its
+knots through the net entry's lift (`geom_core::solved::admit_net`), so the image's end knots are unknowns rather
 than the carrier's held ends, and an identity between them cannot
 discharge.
 

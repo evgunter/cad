@@ -1410,12 +1410,7 @@ impl Refusal {
             ),
             Self::WrongGesture => say!(out, "that is not the drag in progress"),
             Self::Io(error) => match &**error {
-                DocIoError::Persist(error) => {
-                    say!(
-                        out,
-                        pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
-                    )
-                }
+                DocIoError::Persist { said, .. } => say!(out, said),
                 DocIoError::Read { .. } => {
                     let text = error.to_string();
                     say!(out, text)

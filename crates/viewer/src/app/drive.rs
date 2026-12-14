@@ -274,10 +274,10 @@ fn painted(
     };
     // What eframe's own loop does before each pass.
     eframe::App::raw_input_hook(app, ctx, &mut input);
-    let mut hovers = Hovers::default();
+    let mut plain = PlainView::default();
     let output = ctx.run_ui(input, |ui| {
         eframe::App::ui(app, ui, frame);
-        hovers = Hovers::of(ui.ctx());
+        plain = PlainView::of(ui.ctx());
     });
     let viewport = output
         .shapes
@@ -288,7 +288,7 @@ fn painted(
         });
     let landed = landed_in(&output.shapes);
     let mut textures = output.textures_delta;
-    let spelled = tags_in_plain_view(&landed, &hovers);
+    let spelled = tags_in_plain_view(&plain);
     if !spelled.is_empty() {
         // Emptied first: a delta dropped unapplied panics again.
         textures.clear();
@@ -302,22 +302,23 @@ fn painted(
     }
 }
 
-/// **The galleys a frame painted in a tooltip** — a hover, where a tag
-/// belongs (GUI-DESIGN G4) — read off the frame's paint lists by
-/// layer while the frame is still open, so a hover is told by the
-/// layer it is painted on, never by where it lies.
+/// **The runs a frame painted outside a hover** — a tooltip's layer is
+/// where a tag belongs (GUI-DESIGN G4) — read off the frame's paint
+/// lists layer by layer while the frame is still open, so a run is told
+/// a hover by the layer it is painted on, never by where it lies nor by
+/// its galley (egui's layout cache hands one galley to every identical
+/// job, a tooltip's and a plain row's alike).
 #[derive(Default)]
-pub(crate) struct Hovers(std::collections::HashSet<*const egui::Galley>);
+pub(crate) struct PlainView(Vec<String>);
 
-impl Hovers {
-    /// The tooltip layers' galleys `ctx` holds for the pass being drawn:
-    /// read at the end of a pass, inside `run_ui`.
+impl PlainView {
+    /// The text of every run `ctx` holds for the pass being drawn on a
+    /// layer other than a tooltip's: read at the end of a pass, inside
+    /// `run_ui`.
     pub(crate) fn of(ctx: &egui::Context) -> Self {
-        fn walk(shape: &egui::Shape, out: &mut std::collections::HashSet<*const egui::Galley>) {
+        fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
             match shape {
-                egui::Shape::Text(text) => {
-                    out.insert(std::sync::Arc::as_ptr(&text.galley));
-                }
+                egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
                 egui::Shape::Vec(inner) => inner.iter().for_each(|shape| walk(shape, out)),
                 _ => {}
             }
@@ -325,24 +326,20 @@ impl Hovers {
         let layers: Vec<egui::LayerId> = ctx.memory(|memory| {
             memory
                 .layer_ids()
-                .filter(|layer| layer.order == egui::Order::Tooltip)
+                .filter(|layer| layer.order != egui::Order::Tooltip)
                 .collect()
         });
-        let mut galleys = std::collections::HashSet::new();
+        let mut runs = Vec::new();
         ctx.graphics(|graphics| {
             for layer in &layers {
                 if let Some(list) = graphics.get(*layer) {
                     for clipped in list.all_entries() {
-                        walk(&clipped.shape, &mut galleys);
+                        walk(&clipped.shape, &mut runs);
                     }
                 }
             }
         });
-        Self(galleys)
-    }
-
-    fn holds(&self, run: &Landed) -> bool {
-        self.0.contains(&std::sync::Arc::as_ptr(&run.galley))
+        Self(runs)
     }
 }
 
@@ -351,18 +348,18 @@ impl Hovers {
 /// variable's, space's or node's id (`#<ordinal>:<hex>`, or whole
 /// without its `#`), or an id's `Debug` spelling. Every run the frame
 /// laid out is read, scrolled out of view or not; a run painted on a
-/// tooltip's layer ([`Hovers`]) is a hover. Checked on every frame the
+/// tooltip's layer is a hover ([`PlainView`]). Checked on every frame the
 /// harness paints, and on every headless pane frame
 /// (`pane::headless`), so every driven test is a probe of it; a site
 /// this check cannot yet hold is in [`KNOWN_TAG_SITES`], by the row
 /// that owns it, matched by its whole text.
-pub(crate) fn tags_in_plain_view(landed: &[Landed], hovers: &Hovers) -> Vec<String> {
-    landed
+pub(crate) fn tags_in_plain_view(plain: &PlainView) -> Vec<String> {
+    plain
+        .0
         .iter()
-        .filter(|run| !hovers.holds(run))
-        .filter(|run| spells_a_tag(&run.text))
-        .filter(|run| !KNOWN_TAG_SITES.iter().any(|(_, site)| run.text == *site))
-        .map(|run| run.text.clone())
+        .filter(|run| spells_a_tag(run))
+        .filter(|run| !KNOWN_TAG_SITES.iter().any(|(_, site)| *run == site))
+        .cloned()
         .collect()
 }
 

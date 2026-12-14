@@ -3152,11 +3152,14 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
-            Self::UnresolvedRead { slot, var } => write!(
+            Self::UnresolvedRead { slot, var } => say!(
                 f,
-                "its {slot} reads {var}, which no live operation defines: the operation it \
-                 read was deleted. {}",
-                crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+                format_args!("its {slot} reads "),
+                by.said_var(*var),
+                format_args!(
+                    ", which no live operation defines: the operation it read was deleted. {}",
+                    crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+                )
             ),
             Self::SelectResolve {
                 slot,
@@ -3293,27 +3296,28 @@ impl crate::spoken::Say for NodeErrorKind {
                     findings.render(geom_brep::recourse::Reading::AtRest)
                 )
             }
-            Self::NoSuchPiece { pick, at } => write!(
+            Self::NoSuchPiece { pick, at } => say!(
                 f,
-                "the pick {pick} names no piece at step {} of its path: its copy's source holds \
-                 none there. {}",
-                at + 1,
-                crate::sentence::Recourse("pick a piece the source holds")
+                by.var_as("pick", *pick),
+                format_args!(
+                    " names no piece at step {} of its path: its copy's source holds none \
+                     there. {}",
+                    at + 1,
+                    crate::sentence::Recourse("pick a piece the source holds")
+                )
             ),
             Self::PieceShape { pick, family } => {
-                if *family {
-                    write!(
-                        f,
-                        "the piece {pick} picks is a family. {}",
-                        crate::sentence::Recourse("read one member of it by index")
-                    )
+                let (is, recourse) = if *family {
+                    ("a family", "read one member of it by index")
                 } else {
-                    write!(
-                        f,
-                        "the piece {pick} picks is one body. {}",
-                        crate::sentence::Recourse("read it without an index")
-                    )
-                }
+                    ("one body", "read it without an index")
+                };
+                say!(
+                    f,
+                    "the piece that ",
+                    by.var_as("pick", *pick),
+                    format_args!(" picks is {is}. {}", crate::sentence::Recourse(recourse))
+                )
             }
             Self::MemberOutOfRange { input, at } => {
                 let at: Vec<String> = at.iter().map(i64::to_string).collect();

@@ -216,6 +216,9 @@ pub enum ByTag {
     /// A profile step the speaker's document does not place, by its tag
     /// (`the profile step <tag>`).
     Step(crate::node::StepId),
+    /// A loft section the speaker's document does not place, by its tag
+    /// (`the loft section <tag>`).
+    Section(crate::node::SectionId),
     /// A variable's id as an aside, ` (<id>)`, where the sentence has
     /// already said which variable by another word (the name it
     /// holds): a reader that keeps ids out of plain view says nothing
@@ -232,6 +235,7 @@ impl ByTag {
             Self::Read(var) | Self::Carry(var) => write!(f, "{}", super::ReadTag(var)),
             Self::Aside(var) => write!(f, " ({var})"),
             Self::Step(step) => write!(f, "the profile step {step}"),
+            Self::Section(section) => write!(f, "the loft section {section}"),
             Self::Var(noun, var) => write!(f, "{noun} {var}"),
         }
     }
@@ -673,7 +677,8 @@ impl crate::expr::Unparsed for Readers<'_, '_> {
 
 /// **What [`say!`](crate::say) writes into a sentence**: words (`&str`,
 /// `String`, `format_args!`) or a mention ([`SaidNode`], [`SaidVar`],
-/// [`SaidName`]), a [`Sentence`], or a value [`Said`].
+/// [`SaidName`]), a run said by its tag ([`ByTag`]), a [`Sentence`], or a
+/// value [`Said`].
 pub trait Put {
     /// Writes itself into `out`.
     fn put(self, out: &mut Sentence);
@@ -706,6 +711,12 @@ impl Put for SaidNode {
 impl Put for SaidVar {
     fn put(self, out: &mut Sentence) {
         let _ = out.var(self);
+    }
+}
+
+impl Put for ByTag {
+    fn put(self, out: &mut Sentence) {
+        out.by_tag(self);
     }
 }
 

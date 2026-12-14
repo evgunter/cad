@@ -1713,3 +1713,556 @@ and `reader_census`'s source and scope ledgers. They are filed on
 GREEN's slate as
 `main-red-three-test-utils-censuses-unheld-at-e9e7d098f`. Their sites
 are editor-core, topo and geom-core, none of them ux's.
+
+## 2026-12-14 — 9164 round 2 back; narrow delta dispatched
+
+PR 9164's round 2 is at 861b68a4b5. The lane fixed:
+- the datum latch on delete (`Drafts::survive`);
+- the reader-cycle invariant in the apply funnel and at the load door
+  (`Doc::reader_cycle`, `EditError::ReadsItsReader`), with the two
+  named-door checks removed;
+- `Doc::readers` as one walk, which `moved_with` shares;
+- the README;
+- the tool-named NodeGone;
+- the face decline at the pick;
+- the replace notice;
+- S2, S3 and S5.
+
+One python red at de9ec6d779 was the funnel check shadowing
+`construction_reads_observed`. 861b68a puts the specific refusals
+first. The head conflicts with main again since 9033, so the lane is
+merging main.
+
+**Tier:** a NARROW delta on Opus (cloud, session_013mPGJ2EhM87i5EMcMLP8uU),
+scoped to items 1, 2 and 5. The apply-funnel change touches every edit,
+so believing it takes more than reading it. Its tests go to
+`ux/draw-on-datum-reviewer-tests-3`. The rest of the round got the
+orchestrator's read.
+
+## 2026-12-14 — 9151 round 3 back; delta 3 dispatched
+
+PR 9151's round 3 plus its merge of main is at b95bf57720, gate green.
+The round brought:
+- the painted-run check, with `KNOWN_TAG_SITES` empty and two
+  mutations checked;
+- every delta-2 MAJOR-1 site fixed;
+- the open tool in the hold;
+- the range state held;
+- holder-outlives-node: `PlaceDraft::said`, and a delete driven
+  under four holders.
+
+The main merge kept the ratified inspector order on 9033's hold and
+dropped main's "display heading" block, since the fold heads it. Main's
+pattern drive was adapted test-only to the inspector's labels.
+
+**Tier:** delta review 3 on Opus (cloud, session_013mPGJ4u5DRp1yjBM6A4Uyq).
+Its tests go to `ux/inspector-reviewer-tests-4`. This is the class door
+for G4, so it is reviewed, not read.
+
+## 2026-12-14 — 9168 round 2 back; delta 2 dispatched on Fable
+
+PR 9168's round 2 plus its merges of main is at c13f112f45.
+- **The stated bound.** It is checked, not derived. The door re-runs
+  the request at 0.99999 × the bound. Any refusal there steps the bound
+  down (0.999, 0.996, 0.984, 0.936); if none holds, the refusal states
+  no number.
+- **Supporting changes:**
+  - rounding has one home in `told.rs`;
+  - the callouts are measured, with an overflow line;
+  - the gather carries the failure it read.
+- **Changed reviewer tests:** the lane counted `Escalated{FaceClearance}`
+  as clearance, and changed two literals ("49.9 mm"; a spike bound in
+  [4.5, 5) mm). Delta 2 is asked to judge both.
+
+`gate ok` is red only on inherited rows:
+- the three sweep rows at 1e-12, held by GREEN's
+  `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`;
+- demos/tour wall 1 "NO LONGER REFUSES", held by TALLY's
+  `a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`.
+
+**Tier:** delta review 2 on Fable (cloud, session_013mPGJ5YU1Wzro1CRM1C4Gy).
+This keeps the cross-model exception for 9168's bound logic. Its tests
+go to `ux/failure-at-site-reviewer-tests-3`.
+
+Stacking, computed with rev-list at 02:14:
+- 9161, 9164 and 9155 carry unmerged ux/inspector commits, so they
+  merge after 9151;
+- 9163 carries ux/failure-at-site's, so it merges after 9168;
+- 9168 is independent of 9151.
+
+9146 merged at 02:00 (91c1f0c200).
+
+## 2026-12-14 — 9161 round 4 green; narrow delta 4 dispatched
+
+PR 9161's round 4 plus its merge of 9033's final head is at
+ed2199be44, gate green. What the round did:
+- **Written rows:** a move before one is judged as an open path
+  (`sketch::open_prefix`), and the README states the unjudged zone. A
+  written row now offers its slot's doors.
+- **One replay:** a single replay per loop for the drawing
+  (`replay_drawn_recording`), and one ladder, `sketch::Rung`.
+- **The row editor:** `step_rows_ui` holds one `Option<RowEdit>`.
+- **A pre-existing finding filed:**
+  `an-unclosed-chain-of-filleted-sides-draws-nothing`.
+
+**Tier:** I planned the orchestrator's read, but changed it to a narrow
+delta 4 on Opus (cloud, session_013mPGJ5nC1WkX5tSMW2CAND). The round
+adds a kernel replay entry and reshapes the row editor, so believing it
+takes more than reading it. The delta costs no latency: 9161 carries
+ux/inspector commits and waits for 9151 anyway. Its tests go to
+`ux/profile-rows-reviewer-tests-5`.
+
+## 2026-12-14 — 9151 delta 3 adjudicated; round 4
+
+Delta review 3 of PR 9151 (Opus, cloud) at b95bf57720 found two MAJORs:
+- **A: a tag in plain view through a NESTED `EvalError`.**
+  `DefinitionRefused` and its siblings write `{source}` through Display.
+  `SlotFault` is spoken by `Speaker::TAG` with no document, so a named
+  variable reads "an unnamed variable".
+- **B: the profile-on-a-face form is outside the hold.** Its latch line
+  and trace line are in no block, and other tool forms likely have the
+  same gap.
+
+Should-fix C, the painted-run check's blind spots:
+- it reads only visible runs;
+- it runs only in app frames;
+- it excludes hovers by rect;
+- its pattern misses the FullId and Debug forms.
+
+Held:
+- holder-outlives-node under every holder, with undo and redo;
+- the range state;
+- the main merge;
+- the check as a real net (a revert turned it red).
+
+The review's tests are on `ux/inspector-reviewer-tests-4` (e283bf6249,
+four red).
+
+Round 4 was sent. It also asks the lane to merge main again, which now
+has 9146's rewrite of the pattern drive.
+
+Class findings:
+- **A sentence that nests another value's Display flattens it.** A
+  nested source is composed as a sentence, never formatted. The fix
+  for one error kind (EvalError as a Say value) left its nested
+  sources as Display, a half-fix.
+- **Every form's changing line is a block.** The hold binds every open
+  tool form, not only the inspector's own rows.
+- **A class door reads only what its harness paints.** Run it wherever
+  text is painted (headless pane tests too), and over clipped runs.
+
+## 2026-12-14 — 9161 delta 4 adjudicated; round 5
+
+Narrow delta review 4 of PR 9161 (Opus, cloud) at ed2199be44 found a
+MAJOR. Claims 3–7 held: one replay per loop for the drawing, one
+ladder, `RowEdit`, the row block's key, and the merge.
+
+**MAJOR: a written row's `range…` and `name…` doors open nothing.**
+`pane/profile.rs` `under()` draws an opened door only for rows in
+`self.drawn`, and a written row draws no field, so it never enters
+that list. The lane's test checked only that the door's label is
+painted.
+
+Should-fixes:
+- **Before a written row, moves are greyed that keep the whole path's
+  prefix.** `open_prefix` cannot see a refusal the whole path already
+  has before the written row. Over 1907 lists, 19 such moves are
+  greyed, one of them a repair (3 built to 4), against the README's
+  "a move that repairs an order is offered". The let-through direction
+  holds: four cases, all in disclosed classes.
+- **The offers line under a held row is in no hold block.** Not
+  driven: no profile field drew an offer.
+
+Nit: the `hold.rs` doc names the wrong key for the refused sentence.
+
+Style notes:
+- the zone test only counts let-throughs;
+- the replay counter misses `open_prefix`;
+- `written_doors` defaults to false;
+- `open_prefix` spells `rung`'s unfinished test a second time;
+- `row_drop_ui` replays twice on a release.
+
+The review's tests are on `ux/profile-rows-reviewer-tests-5`
+(bfec825e94, three red). Round 5 was sent, with every item accepted
+and both directions of the move rule required of the README.
+
+**Tier next:** decided on round 5's diff, between my own read and a
+narrow delta. 9161 still merges after 9151.
+
+Class findings:
+- **A door served by a different path from the one that offers it can
+  be dead.** The menu offers doors from the slot. `under()` serves only
+  rows that drew a field. A test that checks the label is painted
+  cannot see this; a door test opens the door and asserts what
+  appears.
+- **A check made on a cut of the list cannot see a state the whole
+  list already had before the cut**, so it over-greys. Judge on the
+  whole list wherever it can tell.
+- **A property asserted over the lane's own sample holds only there.**
+  The reviewer's wider corpus found what the lane's 407 lists did not.
+  Run a property test over the widest corpus at hand.
+
+## 2026-12-14 — 9168 delta 2 adjudicated; round 3
+
+Delta review 2 of PR 9168 (Fable, cloud) at c13f112f45 broke claim 1
+with one counterexample. Claims 2, 3, 4, 6, 7 and 8 held; claim 5
+held except for the round-number snap.
+
+**MAJOR: a size under a stated bound is refused.** On a holed plate, a
+chamfer next to the hole says "under 49.9 mm". 49.9 mm builds, because
+the chamfer swallows the hole whole, but 24.95 mm crosses the hole and
+is refused. The door verifies one point, just under the bound, and
+infers the range from a margin that falls as the size grows. That
+holds for each pair a screen meters. It does not hold for a ring a
+larger size swallows and a smaller one crosses.
+
+Should-fixes:
+1. The retry's whole-blend decisions land in the refused node's N5
+   record: 3191 verdicts, about 2300 of them from a blend that built.
+2. `told.rs`'s `NOISE` snap is 1e-12 relative, against its doc's "a
+   few ulps". It rounds a 12 m room's bound up to the room at eps
+   1e-12.
+3. "No number" is the common case on holed plates, against a PR body
+   that says otherwise.
+4. A refusal that states no number costs about 25 × a build (debug).
+
+Rulings sent as round 3:
+- Every number a refusal states is one the door has shown true: a
+  range only where the decision is monotone by construction, otherwise
+  the verified point.
+- A node's record is what its own size took.
+- A told bound never crosses its side by more than the float's
+  spacing.
+- The lane weighs a clearance-only dry run in place of whole-blend
+  retries. It would fix the record by construction and make a deeper
+  search affordable. Without it, the lane measures a no-number refusal
+  in release and cuts the cost above about 5 × a build.
+- Each callout offer gets its own line, under 9033's rule.
+
+The review's tests are on `ux/failure-at-site-reviewer-tests-3`
+(4d63d94ea, four red).
+
+**Tier next:** a narrow delta, kept on Fable as the review series has
+been: the round reshapes the retry.
+
+Class findings:
+- **A range inferred from one sample needs monotonicity the code can
+  name.** A doc that says "clears here, so clears under" must cite what
+  makes the margin fall with size, and say where that fails (a
+  swallowed ring).
+- **A probe run inside a recorded frame writes into the record.** A
+  dry run or retry belongs outside the frame whose record the node
+  keeps.
+- **A noise constant must be the size its doc says.** A relative
+  1e-12 is thousands of ulps, and it is a real length at eps 1e-12.
+
+## 2026-12-14 — 9161 round 5: the move check reads the whole path
+
+The lane showed that delta 4's two move tests cannot both pass under
+any rule. Both read only the rows before the written row and the move,
+yet one `before` and one move need opposite answers depending on the
+written row. With "head at 90°" the whole path goes from 8 built to 2;
+with "head at 0°" it builds 2 either way.
+
+Unilateral call, approved: the check's `now` becomes min(the open
+prefix, the evaluation's refused step). The tests pass
+`replayable_prefix(whole)` as the evaluation's stand-in. That makes
+direction (a), no move that keeps the prefix greyed, provable for
+every input:
+- The open replay counts a step pending on later rows as built, so
+  open(moved) ≥ whole(moved).
+- Hence greyed ⇒ whole(moved) ≤ open(moved) < now ≤ whole(now).
+
+Direction (b) stays the disclosed let-through zone.
+
+Conditions sent to the lane:
+- the evaluation is the frame's draft, or `now` stays conservative;
+- the counterexample pair is pinned as a test;
+- the bound argument goes in the README;
+- no new replay.
+
+Class finding: **a test whose inputs underdetermine the answer cannot
+be satisfied by any rule.** When two tests trade reds under every
+candidate rule, check what the check can see before searching for a
+better rule.
+
+## 2026-12-14 — 9164 narrow delta adjudicated; round 3
+
+The narrow delta review of PR 9164 (Opus, cloud) at 861b68a4b5 found
+no MAJOR. Claims 1, 3, 4, 5 and 6 held. Claim 2 held because the
+state is unreachable, though its compare is global. Claim 7 is partly
+broken.
+
+Should-fixes:
+1. `ReadsItsReader`'s `at` is whatever `cycle_over` meets first, so a
+   re-drawn profile is told it "would be placed into the space".
+2. The face decline at the pick re-spells the commit's refusal as
+   `WouldCycle` where the commit says `ReadsItsReader`.
+3. Two docs in the PR contradict each other on whether the graph draws
+   a space read's arrow.
+
+Nits:
+- the before-compare is global and guards a state no public path
+  reaches;
+- the funnel's cycle gate defers to the arms, so the backstop is a
+  comment;
+- `Drafts::survive` checks only that the node is present.
+
+Style notes:
+- the edge set is spelled twice;
+- `latches()` claims to be the one list, and is one of three;
+- `Doc::readers` runs every frame at about 3 ms (debug);
+- `cycle_over` rebuilds its map for every DFS.
+
+The review's tests are on `ux/draw-on-datum-reviewer-tests-3`
+(2de32ab909, two red). Round 3 was sent with every item accepted:
+- `at` is taken from the edit;
+- the pick asks the commit's own classification;
+- the before-compare is deleted;
+- the funnel refuses any cycle;
+- readers are computed once per document revision.
+
+The review also saw two `revalue_corpus` slow-set pins fail at the
+head, unattributed. I probed both on the branch and on main on hosted
+runners: runs 49203632774 and 49203635278.
+
+**Tier next:** my own read. There is no MAJOR, and the two reds plus
+reading settle it. 9164 merges after 9151.
+
+Class findings:
+- **A refusal that names "the one placed" must take it from the edit,
+  not from walk order.** A DFS's first meet is an artefact of id
+  order.
+- **A preview that re-spells a door's refusal drifts from it.** Ask
+  the door's own classification.
+
+## 2026-12-14 — the revalue pins red on main, filed on GREEN
+
+The two `revalue_corpus` apart-to-parting pins seen red in 9164's
+narrow delta are main's, not 9164's. Hosted probes found both red with
+the same values on main at 240d446397 (run 49203635278) and on
+`ux/draw-on-datum` (run 49203632774). No open row held them.
+
+They are filed on GREEN's slate as
+`main-red-two-revalue-apart-to-parting-pins-moved-on-240d446397`
+(P1, E), via tracker PR 9232. Both rows are in the slow set, so no
+per-PR gate draws them. That is how they went red without a holding
+row.
+
+The lane then found that open(moved) ≥ whole(moved) fails at the open
+replay's last step. A geometric refusal raised there, such as a cusp
+doubling over its leg, can be settled by the written row next. The
+pinned repair: 4 built to 6, which the plain open count greyed.
+
+Ruling, approved: `open_prefix` counts a geometric refusal raised at
+its last step as taken. Lattice refusals stay decided. The bound holds
+again. Its price is one more disclosed let-through class in (b): 2 of
+the reviewer's 55,309 moves, both a `line to` doubling back as the
+last row before the written row. The reviewer's classifier gains
+exactly that class, with a static witness pinned for it.
+
+## 2026-12-14 — 9151 round 4 green; narrow delta 4 dispatched
+
+PR 9151's round 4 is at d1b7b7ae65, with the gate green. What the
+round did:
+- **A:** a nested refusal composes through `Said`, and every fault is
+  spoken by its document. Nine kernel and viewer types were converted.
+  Nine id-carrying Display types are left, filed as
+  `a-nested-refusal-without-a-sentence-spells-its-ids`.
+- **B:** every changing line in the tool forms is a hold block.
+- **C:** the painted-run check reads every laid-out run, excludes
+  hovers by tooltip layer, runs in headless pane frames and matches
+  whole and Debug ids. It caught real tags in the held profile step
+  line and in status fixtures.
+- **D:** exact known sites, and the list is empty.
+- The merge of main brought in 9146.
+
+**Tier:** a narrow delta 4 on Opus (cloud,
+session_013mPGJ2xCw8pHqFo9uFfy4e), on A, B, C and the merge only. A
+reaches kernel error types and C is the class door, so believing them
+takes more than reading. Every review of 9151 so far found a MAJOR.
+The delta costs little latency: 9161 and 9164 are mid-round anyway,
+and only 9155 waits. Its tests go to `ux/inspector-reviewer-tests-5`.
+
+## 2026-12-14 — 9151 delta 4 adjudicated; round 5
+
+Narrow delta review 4 of PR 9151 (Opus, cloud) at d1b7b7ae65 found two
+MAJORs:
+1. **A tag in plain view through non-nested NodeErrorKind arms:**
+   `UnresolvedRead`, `NoSuchPiece` and `PieceShape`. It is reachable by
+   opening a saved file with a stranded reader. Round 4 swept the shape
+   "nested refusal", which could not see these arms.
+2. **The Place form's "copy of:" line is outside the hold.**
+
+Should-fixes:
+- the Place form's strike button arrives outside a block and speaks by
+  `Speaker::TAG`;
+- two "converted" viewer types still speak by `Speaker::TAG`;
+- `SketchTraceError`, which round 4 filed as residue, paints on the
+  on-face form that this PR cleans.
+
+Nits: a Blend fallback spoken by TAG; a timing note that disagrees with
+itself.
+
+Claim 3 held. The painted-run check went red when the reviewer reverted
+a fix, and it caught MAJOR 1 as soon as a test opened a stranded file.
+The gap is test reach, not the check's patterns.
+
+The review's tests are on `ux/inspector-reviewer-tests-5` (7ff12c90ea,
+two red). Round 5 was sent with every item accepted:
+- the sweep's shape becomes any refusal arm whose Display formats an id,
+  nested or not;
+- a source census of `Speaker::TAG` in the viewer, with an allow-set of
+  entries and reasons, as the class's second door;
+- a hold test of a block arriving on a landing;
+- the hover exclusion by paint layer, not galley identity;
+- the Python text change disclosed honestly.
+
+**Tier next:** decided on the diff. With both class doors in place, it
+is likely my own read.
+
+Class findings:
+- **A sweep shaped "nested X" misses the un-nested X.** Shape the sweep
+  at the defect (an id formatted by Display), not at the instance that
+  found it.
+- **A test-painted check sees only what tests paint.** Pair it with a
+  source census for the spelling that causes the defect.
+- **Excusing by object identity rests on a cache's semantics.** Excuse
+  by where a thing is painted instead.
+
+## 2026-12-14 — 9161 round 5 green; narrow delta 5 dispatched
+
+PR 9161's round 5 is at b6cc8740d7, gate green. What the round did:
+- **Written rows:** a written row serves its doors, reading one list
+  (`HeldArgs::slot_rows`).
+- **The move check:** `now` = min(the open count, the landed run's
+  refused step), read free from `ProfileReplay`. The cap is 0 while the
+  draft is ahead of its evaluation. On the reviewer's 1907 lists,
+  0 moves that keep the prefix are greyed, against 19 before, and 0
+  let-throughs fall outside the disclosed classes.
+- **The offers line:** it is a hold block. It is not driven, because
+  no profile field produces an offer.
+- **Style:** every item done.
+- **Merges:** ux/inspector at d1b7b7ae65 is merged in, by ruling.
+
+**Tier:** narrow delta 5 on Opus (cloud,
+session_013mPGJ5RS5tJvuj19fKif2w). The round rests the move check on
+two claims that reading cannot settle: the evaluation read is of the
+list being judged, and kernel steps lower 1:1 to rows. If either
+fails, moves that keep the prefix are greyed again. The delta costs no
+latency: 9161 waits for 9151's round 5. Its tests go to
+`ux/profile-rows-reviewer-tests-6`.
+
+## 2026-12-14 — 9164 round 3: my own read
+
+PR 9164's round 3 is at 0954770c32, gate green (run 49212565386). It
+was read against delta 2's findings:
+- `Doc::read_loop` names the loop's node from the edit or the placed
+  node, never the walk order;
+- `loop_refusal` is the one mint, shared by `check_acyclic`, the
+  door's backstop and the load door;
+- the backstop refuses any loop the arms did not;
+- `inputs_of` is the one edge set;
+- `DocSession::moved_with` is memoized per generation;
+- `Drafts::survive` lets go of a node that is no longer a datum.
+
+Both reviewer reds are green. The lane re-checked the other edge-set
+consumers: continuation, refactor and graph each read a different set,
+so they are left as they are.
+
+One question went to the lane. The pick used to test both `face.node`
+and `face.name.node`, and now asks `reading_refusal` of `face.node`
+only. It must ask of whichever node the committed frame operand reads.
+The approval waits on the answer. Then 9164 merges after 9151.
+
+The lane answered: the commit's frame always reads `face.node`, by
+`world::seat_read` (a pick on a copy seats the copy). `name.node` is
+that body's node or one it reads, so it closes no loop that `face.node`
+does not. The pick now asks `reading_refusal` of the same `seat_read`,
+at e3749f494. The existing pin has name.node ≠ node on both of its
+faces. **Approved**; 9164 merges after 9151.
+
+## 2026-12-14 — 9161 delta 5 adjudicated; round 6
+
+Narrow delta review 5 of PR 9161 (Opus, cloud) at b6cc8740d7 found no
+MAJOR, and all 6 claims held:
+- The evaluation read is never of another list while the cap is
+  nonzero: undo, redo, other edits, variable changes, cancelled runs,
+  the scratch doc and two profiles were all traced.
+- Kernel steps lower 1:1 to rows.
+- The written-row doors read one list.
+- The merge keeps round 5.
+
+One should-fix: the lane's premise that no profile field produces an
+offer is false. A `SetSlot` through the session opens one under a held
+row. The block was right; the PR body's claim was not.
+
+Nits and style:
+- the README states a corpus count as design text;
+- `landed_builds` carries sentinel integers;
+- the lane's door test passes without the stop showing.
+
+The review's tests are on `ux/profile-rows-reviewer-tests-6`
+(9413f679e5, both green). Round 6 was sent: every item accepted, all
+small.
+
+**Tier next:** my own read, then merge after 9151.
+
+Class finding: **"no driven test is possible" is a claim to falsify.**
+The lane looked for an offer through the editor's fields. The offer
+comes from the session, a door the lane did not try.
+
+## 2026-12-14 — 9168 round 3; narrow delta 3 on Fable
+
+PR 9168's round 3 is at 4abc526cdd. Its gate is red only on the
+inherited rows: the three sweep 1e-12 rows and the tour's walls.rs:90.
+What the round did:
+- **"Under X":** stated only on a ring-free body (`build::rings_free`),
+  and only once the door has built X. A ringed body states the size
+  built as a point ("49.9 mm builds"). The search goes down to 0.25 of
+  the candidate, then halves three times.
+- **The record:** each try runs in `k_stats::detached`, and its record
+  is dropped.
+- **`NOISE`:** now `f64::EPSILON` relative.
+- **Cost (release):** a range-stating refusal costs 4.5 × a build, a
+  point-stating one 5–10 ×, and a no-number one at most a build. A
+  clearance-only dry run is infeasible, because the meters run inside
+  the surgery.
+- **Filed:** the no-candidate rate, as
+  `a-clearance-refusal-with-an-unscaled-pair-states-no-size`.
+- **Tests:** the reviewer's rows were adapted to the ruling, with
+  reasons in the PR body.
+- **Callouts:** each offer is on its own line.
+
+**Tier:** narrow delta 3 on Fable (cloud,
+session_013mPGJ2EHXxmQKGMdwombQA), as planned. The ring-free rule is a
+monotonicity claim that a hunt must try to break, and the adapted tests
+must keep their teeth. Its tests go to
+`ux/failure-at-site-reviewer-tests-4`.
+
+## 2026-12-14 — 9151 merged
+
+PR 9151 (`ux/inspector`) merged at dcd0506a95. Its review record:
+- a FULL review on Opus;
+- deltas 1–4 on Opus, in the cloud;
+- round 5 given my own read.
+
+Round 5 put in the class's two doors:
+- the painted-run check;
+- `every_sentence_the_viewer_speaks_is_said_by_its_document`, a source
+  census of every no-document speaker in the viewer, admitted per file
+  with a reason.
+
+The id-in-Display sweep removed the id types' Display impls in a
+scratch build and read all 96 compile errors.
+
+It closes three rows:
+- `the-properties-pane-buries-the-selection`
+- `the-properties-pane-offers-what-does-nothing`
+- `node-names-carry-their-digest`
+
+`clicking-a-variable-drops-the-node-being-edited` (P3) is partly done
+and stays open: the inspector names the variable, but the profile
+editor still closes. What is left of the id class is on
+`a-nested-refusal-without-a-sentence-spells-its-ids`. 9155, 9161 and
+9164 stack on this PR and now merge main.

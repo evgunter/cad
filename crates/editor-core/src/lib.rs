@@ -219,7 +219,8 @@ pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{NonFiniteSite, OutputFault, SectionIdBreak, SelectionBodyFault, SnapshotError};
 pub use persist::{
-    PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load, save,
+    PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load,
+    load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
 #[cfg(debug_assertions)]
