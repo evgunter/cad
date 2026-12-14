@@ -112,17 +112,13 @@ impl Harmonic {
             Self::Conic(coords) => {
                 // from_f64: concrete — the span's node, f64 data the expansion is taken about, held exactly
                 let m = Interval::from_f64(geom::mid_param(a, b));
-                // Each value widened by its bound: at `Interval` a value
-                // alone need not enclose the exact jet of the stored
-                // numbers (a centre-held ellipse of `a = 1e6` misses it by
-                // ~4.5e-12 m, `stored_curve_rows`), and the bound beside it
-                // carries what it owes.
+                // At `Interval` each value encloses the jet of the curve
+                // the frame means, the polar factor of its stored axes
+                // (`Frame::rounding`); the first-order `error` beside it
+                // carries the stored axes' skew from it, which a frame
+                // does not mean, so it is read nowhere here.
                 let jets = coords.map(|c| c.jet_at(m));
-                let held = |r: &geom_core::Rounded<Interval>| {
-                    r.value + Interval::from_bounds(-r.error.hi(), r.error.hi())
-                };
-                let at =
-                    |k: usize| Vec3::new(held(&jets[0][k]), held(&jets[1][k]), held(&jets[2][k]));
+                let at = |k: usize| Vec3::new(jets[0][k].value, jets[1][k].value, jets[2][k].value);
                 Placed {
                     p0: at(0),
                     u: at(1),
@@ -1723,10 +1719,20 @@ mod stored_curve_rows {
                                 (geom::Curve3::Ellipse(e), e.frame())
                             }
                         };
-                        // `v_ref` is `axis × u_ref`, which the net, lifted to
-                        // `Interval`, reads exactly: the stored numbers' `V`.
+                        // The stored axes, `v_ref = axis × u_ref` formed
+                        // exactly. The frame means their polar factor `R`
+                        // (`Frame::rounding`), which stands within
+                        // `(axis, seam)` of them: the curve it means is
+                        // within `a·|κ|·seam + b·|σ|·(axis + seam)` of this one.
                         let u = d3(frame.u_ref());
                         let v = cross(&d3(frame.axis()), &u);
+                        let (axis_off, seam_off) = frame.rounding();
+                        let skew = |t: f64| {
+                            let (sn, cs) = t.sin_cos();
+                            let ph = if held == "arc" { 1.0 } else { 0.0 };
+                            2.0 * (a * (cs - ph).abs() * seam_off
+                                + b * sn.abs() * (axis_off + seam_off))
+                        };
                         let phase = if held == "arc" { 1.0 } else { 0.0 };
                         let stored = d3(at - Point3::origin());
                         let truth = |t: f64| -> [Dy; 3] {
@@ -1792,9 +1798,10 @@ mod stored_curve_rows {
                                                         .powi(i32::try_from(p - i).unwrap())
                                             },
                                         );
+                                        let slack = skew(t);
                                         let held_in = value.is_certified()
-                                            && Dy::of(value.lo()).le(&want)
-                                            && want.le(&Dy::of(value.hi()));
+                                            && Dy::of(value.lo()).sub(&Dy::of(slack)).le(&want)
+                                            && want.le(&Dy::of(value.hi()).add(&Dy::of(slack)));
                                         if !held_in {
                                             misses.push(format!(
                                                 "{held} a {a:e} w {w:e} framed {framed} span {k} t {t} channel {d}: [{:e}, {:e}] against {:e}",

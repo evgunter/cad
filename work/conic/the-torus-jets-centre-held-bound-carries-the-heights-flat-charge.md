@@ -32,10 +32,4 @@ Each now refuses `Unsettled::Tangency`, except the last at ε 1e-12, which is `E
 
 The rest refuse `Unsettled::Tangency`.
 
-**The carrier net reads it too.** `carrier_net`'s `Harmonic::over` expands a conic about each span's node from `Position::height`'s jets, and widens each jet by its bound: at `Interval` a jet's value alone does not enclose the stored numbers' curve, because the height's pair is the squared frame's and its skew from the stated frame is carried only in the bound (`carrier_net::stored_curve_rows` missed by ~4.5e-12 m on a centre-held ellipse of `a = 1e6` without it). So the flat charge widens every conic's net. `within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses` measures it (`crates/geom-brep/src/within_band/rows.rs`):
-- the enclosure alone refuses more circles at most placements, and the closed forms keep them;
-- **one answer is lost**: the 1000 m ring's meridian five kilometres out, read by neither stage at `f64` or `Interval`, which the enclosure read alone on its own when the net was read about the circle's centre.
-
-Tightening the height's charge is expected to give these back; the row's pins then move.
-
 **The fix**: form `Position::height`'s pair (and its constant's dot) in running arithmetic, as `conic/polynomial` did for `Position::squared_distance`. Only bounds move, never a value's bits. Every first-degree reader gains; the torus jet's bound then falls to the operations' own rounding.
