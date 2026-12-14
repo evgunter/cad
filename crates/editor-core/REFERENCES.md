@@ -348,13 +348,15 @@ meets was judged here and the fold mints no carrier-pair verdict of its
 own. The vertex and edge identities a step decides among the cells it
 minted are that step's rows (above).
 
-**A handed verdict builds what deciding it builds.** A fold step handed a
-pair's verdicts builds the body and rows that deciding them would: the
-verdict carries its deciding reading, the kept carrier included, so a
-decision has one form whether a step made it or was handed it. The fold's
-first step, where its two members were judged with member 0 as operand A,
-is that judgement, taken once rather than run again; where the judgement
-ran the other way round, the step runs on the handed verdicts.
+**A decision has one form, and is made once.** A fold step handed a
+pair's verdicts builds the body and rows that deciding them would, so a
+decision reads the same whether a step made it or was handed it; today the
+verdict carries its deciding reading, the kept carrier included. A pair
+boolean the judgement already ran is not run again: the fold's first step is
+the one step whose two operands are both members, and where their judgement
+ran in list order (today, with member 0 as operand A) that judgement is the
+step. Where it ran the other way round, the step runs on the handed
+verdicts.
 
 **A row names member cells.** A coincidence is judged between two members,
 so its row sites both of its sides at member cells, and a row a fold step
