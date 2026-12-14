@@ -80,7 +80,7 @@ use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
     CarrierEscalation, CarrierRefusal, Clearance, Foot, OnCarrier, PieceRead, PieceStep,
-    PieceWalkRefusal, ellipse_level_clearance, level_clearance,
+    PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -328,6 +328,17 @@ impl<T: Real> Curve3<T> {
     pub fn seamed_near(&self, theta: T) -> Option<Self> {
         self.as_ellipse()
             .map(|e| Self::Ellipse(e.seamed_near(theta)))
+    }
+
+    /// An [`Curve3::Ellipse`] [seamed across](Ellipse::seamed_across)
+    /// `theta`; `None` for every other kind.
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Option<Self>
+    where
+        T: geom_core::Decide,
+    {
+        self.as_ellipse()
+            .map(|e| Self::Ellipse(e.seamed_across(theta)))
     }
 
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other
