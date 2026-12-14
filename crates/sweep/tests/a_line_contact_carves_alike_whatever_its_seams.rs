@@ -447,10 +447,12 @@ fn a_seam_at_a_foot_refuses_typed_and_a_hair_off_it_builds() {
     assert!(fails.is_empty());
 }
 
-/// three mutual touches (two kissing rods, both on one plate).
-/// Each contact filleted first, then the others one after another: each
-/// fillet consumes exactly its own three records. Asserts that no built
-/// step consumes another's records and no refusal is defect-class.
+/// **Three mutual touches** (two kissing rods, both on one plate). Each
+/// contact filleted first, then the others one after another: each
+/// fillet consumes exactly its own three records. A contact that refuses
+/// `ContactUnbuilt::Held` (another contact's record on an edge it would
+/// merge across) is passed over for the next; every contact builds in
+/// the end, and no other refusal is met.
 #[test]
 fn three_mutual_touches_each_consume_their_own_records() {
     let mut fails = Vec::new();
@@ -477,13 +479,19 @@ fn three_mutual_touches_each_consume_their_own_records() {
             let mut cur = body.clone();
             let mut step = 0;
             let mut pick = first;
+            let mut held = 0;
             loop {
                 let lcs = line_contacts(&cur);
                 if lcs.is_empty() {
                     break;
                 }
+                if held == lcs.len() {
+                    fails.push(format!(
+                        "seam={seam:.3} first={first}: every contact left refuses Held"
+                    ));
+                    break;
+                }
                 let c = lcs[pick % lcs.len()];
-                pick = 0;
                 let what = format!("seam={seam:.3} first={first} step={step} {:?}", c.kind());
                 let (o, bad) = fillet(&what, &cur, &[Meet::Contact(c)], r);
                 for b in bad {
@@ -501,11 +509,15 @@ fn three_mutual_touches_each_consume_their_own_records() {
                             ));
                         }
                         cur = *b;
+                        pick = 0;
+                        held = 0;
+                    }
+                    Outcome::Refused(v) if v == "ContactUnbuilt::Held" => {
+                        pick += 1;
+                        held += 1;
                     }
                     Outcome::Refused(v) => {
-                        if is_defect(&v) {
-                            fails.push(format!("{what}: defect-class refusal {v}"));
-                        }
+                        fails.push(format!("{what}: refused {v}"));
                         break;
                     }
                 }
@@ -1168,12 +1180,12 @@ fn a_rod_in_a_bore_builds_alike_over_a_grid_of_seams() {
     );
 }
 
-/// a rod in a corner, resting on the floor
-/// and against the wall of one L-shaped piece. The floor contact is
-/// filleted; the wall's line contact must stay recorded, wherever the
-/// rod's seam is. With the seam on the wall's line (the quadrant seam)
-/// step 6 merges the rod's halves across that seam and the wall's record
-/// goes with the seam edge.
+/// **A rod in a corner keeps its wall contact**: resting on the floor and
+/// against the wall of one L-shaped piece, wherever the rod's seam is.
+/// The floor contact is filleted, and the wall's line contact stays,
+/// then builds too. With the seam on the wall's line (the quadrant seam),
+/// step 6 merges the rod's halves across that seam, and the wall's record
+/// is carried from the seam onto the merged face.
 #[test]
 fn a_rod_in_a_corner_keeps_its_wall_contact() {
     let mut fails = Vec::new();
@@ -1226,6 +1238,27 @@ fn a_rod_in_a_corner_keeps_its_wall_contact() {
                         body.records().len(),
                         b.records().len()
                     ));
+                    continue;
+                }
+                let wall = line_contacts(&b)[0];
+                let (o, bad) = fillet(
+                    &format!("corner seam={seam}, then the wall"),
+                    &b,
+                    &[wall.into()],
+                    0.1,
+                );
+                match o {
+                    Outcome::Built(w, dv) => {
+                        if !close(dv, 2.0 * rod_horn(0.1))
+                            || w.records().len() + 3 != b.records().len()
+                            || !bad.is_empty()
+                        {
+                            fails.push(format!("seam={seam}, then the wall: dV {dv}, {bad:?}"));
+                        }
+                    }
+                    Outcome::Refused(v) => {
+                        fails.push(format!("seam={seam}, then the wall: refused {v}"))
+                    }
                 }
             }
             Outcome::Refused(v) => fails.push(format!("seam={seam}: refused {v}")),

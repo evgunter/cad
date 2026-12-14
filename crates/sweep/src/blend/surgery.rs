@@ -1057,7 +1057,23 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut body = blended;
     for (plan, carve) in contact_plans.iter().zip(&contact_carves) {
         rec.contact_fates.extend(carve.fates(&body, plan.ends()));
-        rec.contact_substitutions.extend(carve.substitutions());
+        // One merged edge, one face: checked here, so the naming's
+        // lineage states each substitution once.
+        for (dead, by) in carve.substitutions() {
+            if rec
+                .contact_substitutions
+                .iter()
+                .any(|&(d, b)| d == dead && b != by)
+            {
+                return Err(disagrees(
+                    super::chain::cell_entity(dead),
+                    "two contacts' carves merge one edge into two faces",
+                ));
+            }
+            if !rec.contact_substitutions.contains(&(dead, by)) {
+                rec.contact_substitutions.push((dead, by));
+            }
+        }
     }
     let mut shells = shells;
     for &(fk, _) in &contact_faces {

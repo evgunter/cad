@@ -455,7 +455,11 @@ impl BlendNaming {
         for &(dead, by) in &self.contact_substitutions {
             lineage = lineage
                 .with(dead, Fate::Substituted(by))
-                .unwrap_or_else(|e| unreachable!("a merged edge is stated once: {e:?}"));
+                .unwrap_or_else(|e| {
+                    unreachable!(
+                        "a merged edge is stated once, into one face (`blend_surgery` checks): {e:?}"
+                    )
+                });
         }
         lineage.from_source(self.source.clone())
     }

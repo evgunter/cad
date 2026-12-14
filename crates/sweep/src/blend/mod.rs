@@ -1020,14 +1020,16 @@ pub enum ContactUnbuilt {
     /// same request; the contact's carve is planned on the body as it
     /// stands, and is not built on a body another carve has changed.
     Shared,
-    /// A band's foot does not land strictly inside one rim of its
-    /// support at a cap: it falls on a vertex of the rim (a seam within
-    /// the tolerance of the foot), or off the support.
+    /// A band's foot, or the touch where the line ends, falls on a
+    /// vertex of a support's rim at a cap (a seam within the tolerance of
+    /// it), where the rim is not split.
     Foot,
     /// Making a support one face again merges it across an edge another
     /// contact's record holds a touch on, and that record cannot be read
     /// on the merged face (a touch along a line of a cylinder's face by
-    /// another cylinder's edge is not recorded).
+    /// another cylinder's edge is not recorded). Where two contacts each
+    /// hold the other's edge (pieces in a row, every seam on a touch),
+    /// each refuses so, and neither builds first.
     Held,
 }
 
@@ -1051,11 +1053,12 @@ impl ContactUnbuilt {
             }
             Self::Held => {
                 "would merge a support across an edge another contact's record holds, and that \
-                 record cannot be read on the merged face; blend that contact first"
+                 record cannot be read on the merged face; blend that contact first, or, where it \
+                 refuses the same way, draw a piece with its seam off the touch"
             }
             Self::Foot => {
-                "has a band foot on a vertex of a support's rim (a seam within the tolerance of the \
-                 foot) or off the support, where no rim is split; move the seam or change the size"
+                "has a band foot, or its touch's end, on a vertex of a support's rim (a seam within \
+                 the tolerance of it), where no rim is split; move the seam off it, or change the size"
             }
             Self::Shared => {
                 "shares a piece with another contact or edge in the same request; \

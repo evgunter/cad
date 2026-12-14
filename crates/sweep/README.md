@@ -598,18 +598,21 @@ it has no crease to consume one along. A contact's link is typed by its
 site (`Link<T, B, ContactSite<T>>`), so no edge-only stage takes it. The
 carve (`open::contact`) folds the two solids into one, cuts each
 support's strip along its trimlines, joins the two caps across the line
-(a cross-shell `kfmrh`, then each end arc an `mekr` or `mef`), merges the
+(a cross-shell `kfmrh` that keeps the cap whose touch lies on one of
+its rings and carries every ring of the cap that goes, then each end arc
+an `mekr` or `mef`), merges the
 strips and end slivers into one annulus and splits it into the two
 bands; the piece sort at finish counts the solids. A foot is sought on
 the rim of every face on its support's surface facing the same way, so
-where a circle's chart is split changes nothing. The rim also splits at
+a seam between the line and a foot does not decide the build (a seam
+at a foot, and a seam whose merge would carry another contact's record
+the census cannot read, refuse typed). The rim also splits at
 the touch, so each side of each cut is told structurally: a trimline's
 new face is the run that leaves its foot along the cap's cycle toward
 the touch before the other crescent's foot, an end arc's the run that
 holds a touch vertex. Making a support one face again across an edge
 another contact's record holds carries that record onto the merged
-face, as the coplanar merge does. What reaches the line
-is read off the carve's own record, and a self-touching cap's two faces
+face, as the coplanar merge does. A self-touching cap's two faces
 are told apart by `fillet3_contact_cap_ring`, each loop's turn about the
 cap's plane read as a length (twice its area over its length). The contact's cells and its
 end records' cells are read as removed in the source, so the carry
