@@ -97,3 +97,11 @@
   - **Splits from A:**
     - B keeps the along-the-curve standard and the stretch; A drops it and re-poses the reader as curve against edge.
     - Both agree on the surface-frame residual, on no `Interval`, and on withdrawing "final".
+- **C**, round 4, delivered about 05:56Z (`round-4/C.md`).
+  - **A test is forced (sure), and `Interval` is not (sure).**
+  - Past R the crossing refuses, as the least turn does; the precedent is `past_rounding_reach` in `editor-core` mate. The band stretch is the defensible alternative, and it stays as 9147's interim.
+  - The residual is formed locally. There is no new sentence for roots: the least-turn sentence is rewritten as the principle.
+  - **After round 4:**
+    - All three agree on the local (surface-frame) residual, on no `Interval` inside `f64`, on withdrawing "final", on sentences as principles, and on the remaining cases being unnatural at the true R.
+    - They split on what happens past R: A runs no test and re-poses the reader as curve against edge; B holds the band stretch; C refuses.
+    - Under that lies the standard itself: a stored root within the headroom of the stored model's exact root, which B and C keep and A questions.
