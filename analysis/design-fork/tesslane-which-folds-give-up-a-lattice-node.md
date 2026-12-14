@@ -709,3 +709,21 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
 - **To the lane:** floors run-wide; the 1v11 trace; the cost figures
   both lists ask.
 - Copies: `…-add26-A.md`, `…-add26-B.md`.
+
+## Addendum 27 answered; the principle gains four words; addendum 28 sent (recorded 22:56Z, 2026-12-14)
+
+- **A:** holds the words, as "or inside another rim's chord span";
+  takes B's stricter bounds and the 1v11 trace.
+- **B:** the two clauses already imply the third shape on a face that
+  has lines, so would rather say it in "Why" as a consequence; signs
+  the words with "another" if A holds; would want them in if a divided
+  face has no lattice line across the axis.
+- **Taken by the orchestrator without a round** (both sign the same
+  words): the principle reads "…no end of a rim stands strictly
+  between two neighbouring lines or inside another rim's chord span…".
+  Reason given to both: clause 2 says nothing of an end outside the
+  face's outermost lines, so the implication is not general. The lane
+  is asked for both counts.
+- **Addendum 28** (problem branch 760f4a53f7): that, and the `For
+  Ev`'s "Why" re-worded to three shapes, for a one-line yes.
+- Copies: `…-add27-A.md`, `…-add27-B.md`.
