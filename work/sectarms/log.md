@@ -1224,3 +1224,16 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - closed: `charttail/cell-region…` (already fixed by `ef6d640f04`);
   - updated: the consumers of `nurbs-interval-ders…`;
   - updated: the arc item's note on the measured `Pinched`.
+
+## 2026-12-14 — Stage 1 hand-back: PR 9266; review dispatched
+
+- **The lane opened PR 9266** (head `23d4d67423`), and hosted CI is green.
+- **What it does:**
+  - decides a critical point from any unread, unclaimed cell, widening it by ½ and capping its region at 1/32 of the piece;
+  - retires the clusters, the cap, `settle` and `grown`;
+  - splits `krawczyk_split` into `Empty` and `Meet`;
+  - halves on, rather than reads, a box still narrowing at the round limit and a decision on an unsettled box.
+- **Cells:** about 5× fewer at all three ε, with no row refining more. One time regression: `review_loops_are_never_proved_away` goes 9 s → 20 s of sweep.
+- **Weak-node item:** closed here (all nine walls decided).
+- **Open question:** a mutant that drops "region holds the contracted box" survives every row.
+- **Fable full review dispatched** (`review-9266.md`); subscribed to the PR.
