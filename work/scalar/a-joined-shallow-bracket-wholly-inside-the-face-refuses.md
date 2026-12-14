@@ -27,3 +27,9 @@ Filed by PR 9147's second delta pass (SCALAR, the ring composite states its encl
 - The other reads the refusal as right, since a joined bracket runs from the span end and never stands inside the span.
 
 Until it is answered, the refusal is honest and typed. It over-refuses beside the vertex's own reading.
+
+**The same bracket at a leg's section side** (PR 9176, 2026-12-14, measured on 9147's final head):
+- `topo`'s region reader reads a joined meeting's section side at the end's point alone, as that unit's brief kept it.
+- A probe over the `ci` profile of `geom-brep`, `topo` and `sweep` found six joined proposed readings there (the torus and sphere spline-end rows). All six were steep adjacent brackets, and every reading agreed with the end's.
+- No shallow joined bracket reaches the reader on a built fixture. Where one does, it is read at the end alone.
+- Whatever the answer here decides a joined band bracket is, that reader takes the same answer.
