@@ -74,7 +74,9 @@ converged. The product stays an explicit slot, and the fact that a
 document is a part is said in both windows before the act. The rule is
 the viewer README's paragraph "Whether a document is a part is said
 before it matters". In short:
-- a standing, quiet product line in the part's window;
+- a standing, quiet `product:` entry in the part's toolbar, beside
+  `checks:`, which the red fault badge replaces only when the product
+  is broken;
 - the chooser lists other documents by file name, greys a
   no-product one with its reason in plain view and **Open**, and the
   pick and the accept refuse with the same refusal;

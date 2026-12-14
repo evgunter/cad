@@ -3154,13 +3154,15 @@ document can be added as a part exactly when its product slot reads a
 body: nothing stands in for an empty slot (D10 `[operations]`,
 "nothing is derived from which bodies go unread"), and nothing joins
 it unasked. The fact is said in both windows. In the part's own, the
-toolbar carries a standing, quiet product line beside the document's
-name: "product: Extrude 1", a link to that node, or "product: none —
-this document exports nothing and cannot be added as a part". It is
-never a finding and never red, and its hover says what the product is
-(what **Add part…** puts into another document, and what export
-writes) and, while it reads none, where the act is: select a body and
-press **Add to the product**. In the other document, the **Add part**
+toolbar always carries the product as one entry of text, as it always
+carries `checks:`: "product: Extrude 1", a link to that node, or
+"product: none — this document exports nothing and cannot be added as
+a part". It is never a finding and never red; where the product is
+broken (it reads a body that is gone, say), the toolbar's red
+`product:` fault badge stands in its place, as it does today. Its
+hover says what the product is (what **Add part…** puts into another
+document, and what export writes) and, while it reads none, where the
+act is: select a body and press **Add to the product**. In the other document, the **Add part**
 chooser lists the other documents in its folder by file name (the
 open document is not listed, and a document's id shows on hover
 only). A document whose product is empty stays listed, greyed, with
