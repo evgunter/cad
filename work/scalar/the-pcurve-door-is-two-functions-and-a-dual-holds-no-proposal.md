@@ -145,3 +145,5 @@ The ruling in PR 9108's review (DUAL-DESIGN DL3) is that a finding the base make
 - **Item 4:** the run-time route goes.
 
 So each item waits until a finish repeats those checks. That finish is BOXFINISH's `a-sensitivity-request-is-one-gated-build-and-the-record-goes`; its edge-door sibling is `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`. Item 2 also waits on PR 9136 (the iso reading). The record branch `scalar/pcurve-door-carries` (`d3114fb7c7`) stays the reference for item 1's remainder. `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t` no longer waits on this row: PR 9108 made its doors halves, and it was dispatched on 2026-12-13.
+
+**Note, 2026-12-13 (PR 9170):** `row_certifies`, `pair_row_certifies` and `side_row_certifies` (cited above) are gone. The shared row's pick is `pair_rows` / `is_side_row` and certifies nothing; `IntersectionDraft::shared_row` and `analytic_shared_row` are checked by the shared row's description certificate where the edge is written; the boolean's known rows are checked by `certify_side_row`, the one certify call left at that site.
