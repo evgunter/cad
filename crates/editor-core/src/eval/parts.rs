@@ -1669,6 +1669,40 @@ mod tests {
         );
     }
 
+    /// **A gate finding whose recourse is an authoring act is the
+    /// part's act in the host** (reviewer row, PR 9272): a part whose
+    /// product reaches past the session box is refused by the gate with
+    /// "place the geometry nearer the origin, or model it at a smaller
+    /// size", which is the part author's to do. Said in the host
+    /// without "open the part", it reads as the host's, and moving the
+    /// instance does not repair a box the part's own frame measures.
+    #[test]
+    fn a_product_past_the_session_box_points_at_the_part() {
+        use crate::product::{ProductError, ProductRefusal};
+        let walls = topo::PastWalls::new(vec![topo::PastWall {
+            wall: topo::BoxWall::ALL[0],
+            margin: geom_core::MarginDiag::value(-1.0),
+        }])
+        .expect("one wall");
+        let said = PartFault::PartProduct {
+            refusal: ProductRefusal::from(ProductError::ProductInvalid {
+                findings: topo::NotFinished::for_tests(vec![
+                    topo::ValidationError::OutsideSessionBox { walls },
+                ]),
+            }),
+            held: Arc::default(),
+        }
+        .to_string();
+        assert!(
+            said.contains("place the geometry nearer the origin"),
+            "the premise: the finding's own recourse is an authoring act: {said}"
+        );
+        assert!(
+            said.contains("open the part"),
+            "the act is said to be in the part: {said}"
+        );
+    }
+
     /// **A table never descends, and the store asks once per key.** An
     /// ask the census did not enter refuses `NotEntered`; the store's
     /// row resolves on its first ask and keeps even a faulted answer,

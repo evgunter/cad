@@ -175,6 +175,8 @@ mod panel_edits;
 mod part_product;
 #[path = "part_product_carried.rs"]
 mod part_product_carried;
+#[path = "part_product_review.rs"]
+mod part_product_review;
 #[path = "path_authoring.rs"]
 mod path_authoring;
 #[path = "pick3_acceptance.rs"]
