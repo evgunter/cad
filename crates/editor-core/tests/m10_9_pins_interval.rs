@@ -134,9 +134,11 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             certifies_at: 3.029e2,
             refuses_at: Some(4.395e2),
             refused_by: None,
-            // Door shut the link certifies whole: the four decisions the
-            // registry discharges are numeric, inside the band.
-            door: Door::Buys(4),
+            // Door shut the link certifies whole. The four decisions the
+            // registry discharged are theorems of the tier's own algebra
+            // with the normal form in lowest terms (the mitre item,
+            // `sym/lowterms`), so shut it reads the shipped receipt.
+            door: Door::Buys(0),
             at: Box::new(move |s: f64| crate::m10_9_r2_probes_interval::link(s, tol).0),
         },
         Study {
@@ -145,17 +147,13 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // Bounded by `arc_span`, in the profile's validation.
             refuses_at: Some(7.624e2),
             refused_by: None,
-            // The fillet's tangency is the registration
-            // `centre ≡ t1 + σ·r·n̂₁`, not an identity of the offset
-            // centre's algebra, so its `dihedral_wedge` decisions, and the
-            // tangent certificate's gap rows on the fillet's contact
-            // edges, are registered rather than proved. Fewer of the
-            // bracket's decisions reach the door at all
-            // (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
-            // Fifty-eight on this tree: a wedge's reading decided at both
-            // bounds of its reach (`geom_brep::decide_at_reach`) asks its
-            // 14 Zeros again, and the door discharges 7 of them.
-            door: Door::Buys(58),
+            // With the door shut, the bracket's replay reads the shipped
+            // receipt. Its line×line fillets build their tangent points and
+            // radials from the legs' held directors and spell the setback
+            // with the corner's decided turn as a literal sign, so every
+            // decision the registry could discharge is a theorem of the
+            // tier's own algebra in lowest terms (`sym/lowterms`).
+            door: Door::Idle,
             at: Box::new(move |s: f64| crate::m10_7_r2_probes_interval::bracket(s, tol).0),
         },
         Study {

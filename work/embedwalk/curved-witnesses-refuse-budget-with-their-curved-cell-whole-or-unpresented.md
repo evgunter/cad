@@ -187,3 +187,20 @@ share one edge and vertex `4v3`, at the departure arm (32,925 splits),
 with the carriers 179.9° apart beside their shared circle. That is
 `a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`'s
 shape, and it is not traced further here.
+
+## The drum's trimmed corner (2026-12-11, PR 8948)
+
+`reach_wall_chord_rows::a_vertex_on_a_curved_face_is_confirmed_by_its_trim`'s
+pair, Cylinder `3v1` / Plane `6v1` at `δ = 20ε`, is now parted by the
+plane part's greatest distance from the drum's axis (`clearance`'s
+`parted_about_loci`). It is pinned `Embedded` at the gate's budgets by
+`reach_wall_chord_rows::a_cube_corner_twenty_eps_inside_the_drum_wall_is_embedded_at_the_gate`.
+The other five rows above were not re-measured. `review_curved`'s plane
+lies outside the wall. PR 8948 at first raised a point set's least
+radius to a reading along the direction to its nearest point
+(`least_off`). Its review fix pass measured the gate's ask with and
+without that raise over `sweep`, `topo`, `mesh` and `editor-core`
+(instrument `embedwalk/budget-remeasure-instrument`; runs 48829974801 /
+48830026274 and 48829268549 / 48829280377): no test's set of verdicts
+moved. So the raise was removed, and `review_curved`'s floor pair is
+left to the support search (PR 8945), which parts it.

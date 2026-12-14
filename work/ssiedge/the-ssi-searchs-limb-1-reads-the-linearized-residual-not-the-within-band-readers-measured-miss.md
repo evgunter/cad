@@ -2,8 +2,10 @@
 id: the-ssi-searchs-limb-1-reads-the-linearized-residual-not-the-within-band-readers-measured-miss
 kind: issue
 title: certify_branch's limb 1 (ssi_on_locus) decides the linearized implicit residual at the schedule, a second instrument beside the within-band reader's measured miss, which C2 names limb 1
-status: open
+status: closed
 opened: 2026-11-30
+closed: 2026-12-11
+pr: 8940
 priority: P1
 cost: M
 ---

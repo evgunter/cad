@@ -1,33 +1,40 @@
 //! The verdict-vector diff engine (M4 PR 4 spec D2) — built **once**.
 //!
-//! One call signature: [`diff_verdicts`]`(old-run, new-run)` → the
-//! [`FlipSet`], localizable to derivation paths. The engine is
-//! deliberately cause-agnostic: the same diff runs whether the two
-//! runs differ by a parameter edit, an ε change, or a recipe edit. Its
-//! consumers are `Diagnosis::PredicateFlip` attribution for `Vanished`
-//! names, and the subdivision driver's and the range reading's
-//! `FlipCrossing` evidence.
+//! "What turned at this node, between two runs" has one answer, computed
+//! here: [`compare`] over the two runs' records of the node ([`record_in`],
+//! a failed node's included), [`compare_at`] beside the node's two
+//! standings. Every reader projects that one value and none walks a
+//! record itself: [`diff_verdicts`]' [`FlipSet`] (the resolver's
+//! `Diagnosis::PredicateFlip` attribution for `Vanished` names) reads the
+//! branch's turn ([`NodeComparison::flip`]); the resolver's parting rung
+//! reads the branch's parting; the subdivision driver's `FlipEvidence`
+//! reads the branch's turn and then the checks' ([`Comparison`]). The
+//! engine is cause-agnostic: the same comparison runs whether the two
+//! runs differ by a parameter edit, an ε change, or a recipe edit.
 //!
 //! Why the diff is well-defined (N5): both evaluations carry their
 //! verdict logs ([`crate::eval::NodeValue::verdicts`] — k_stats names,
 //! definite signs and roles), and D9 replay determinism makes each
 //! node's decision sequence a pure function of its inputs.
 //!
-//! # The first turn
+//! # The branch
 //!
 //! Every verdict says, from where it was taken, whether it is a
 //! **choice** (another sign can change what the node builds or names)
 //! or a **check** (it can only make the node refuse):
-//! [`geom_core::k_stats::Role`]. Checks are not read. A node's two runs
-//! are read along their choices in decision order, and the flip is the
-//! FIRST choice they take differently: after an identical stretch of
+//! [`geom_core::k_stats::Role`]. The branch reads no check. A node's two
+//! runs are read along their choices in decision order, and the flip is
+//! the FIRST choice they take differently: after an identical stretch of
 //! choices, the same predicate decided with the other sign
-//! ([`first_turn`]). Up to that choice the two runs took one path, so
-//! the turn is where they parted, and everything after it — however it
-//! is permuted, whatever it counts — is downstream of it and is not
-//! read. Two runs whose choices part any other way (another predicate
-//! at the first difference, or one log ending before the other) name
-//! no flip: their paths parted at something the log does not state.
+//! ([`Comparison::branch`]). Up to that choice the two
+//! runs took one path, so the turn is where they parted, and everything
+//! after it — however it is permuted, whatever it counts — is downstream
+//! of it and is not read. Two runs whose choices part any other way
+//! (another predicate at the first difference, or one log ending before
+//! the other) name no flip: their paths parted at something the log does
+//! not state. The checks are read apart, over the stretch before the
+//! branch's first difference, and name a turn only on the condition
+//! [`compare`] states ([`Comparison::checks`]).
 //!
 //! **One recorded path, and what could fake one.** The stretch before
 //! the turn is identical choice for choice, so both runs reached the
@@ -63,7 +70,8 @@
 //! # The two derived forms, in one module
 //!
 //! A node's verdict log is the substrate, and this module holds BOTH
-//! shapes derived from it: the first-turn reading above ([`FlipSet`])
+//! shapes derived from it: the comparison above ([`Comparison`], read
+//! by [`FlipSet`])
 //! and the ordered STRICT form at the foot of this file
 //! ([`VerdictVector`], keyed by [`VerdictVectorKey`]). They answer
 //! different questions and neither subsumes the other —
@@ -108,7 +116,8 @@ use super::derivation_nodes;
 /// [`VerdictVector::key`], not derived from this enum's shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RunStatus {
-    /// Evaluated (has a verdict log): to a value, or once per member.
+    /// Evaluated: to a value, or once per member. (A failed node has a
+    /// record too, read by `record_in`; this tag is its standing.)
     Ok,
     /// Failed typed.
     Failed,
@@ -119,9 +128,11 @@ pub enum RunStatus {
     Absent,
 }
 
-/// **A node's flip**: the first choice its two runs take differently,
-/// where they part on one predicate's sign ([`first_turn`]). The
-/// pillar's recorded change site, N5's `PredicateFlip` payload.
+/// **One decision two runs answered with the other sign**: the
+/// predicate and the two signs, where one part of a [`Comparison`] turned
+/// ([`FirstTurn::Turned`]). The branch's is a node's flip, the pillar's
+/// recorded change site and N5's `PredicateFlip` payload; the checks'
+/// names a check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VerdictFlip {
     /// The predicate that turned (k_stats static name).
@@ -132,7 +143,7 @@ pub struct VerdictFlip {
     pub to: Sign,
 }
 
-/// **One run's log as the first-turn reading walks it**: a node's
+/// **One run's log as the comparison walks it** ([`compare`]): a node's
 /// verdicts and the candidate marks placed among them
 /// ([`crate::eval::NodeValue::verdicts`], [`crate::eval::NodeValue::marks`]).
 #[derive(Debug, Clone, Copy)]
@@ -143,55 +154,76 @@ pub struct Path<'a> {
     pub marks: &'a [Mark],
 }
 
-/// One step along a [`Path`]'s choices: a choice, or a candidate a
-/// choice-feeding query handed on.
+/// **One step along a [`Path`]**: a decision, or a candidate a query
+/// handed on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Step {
-    Choice(&'static str, Sign),
-    Candidate(Site, MarkItem),
+pub enum RecordStep {
+    /// A definite decision, its role among its fields.
+    Decision(Verdict),
+    /// A candidate a query handed on, or a marked test's answer.
+    Candidate {
+        /// The query or test.
+        site: Site,
+        /// What it handed on.
+        item: MarkItem,
+        /// The role of the decisions it feeds.
+        role: Role,
+    },
+}
+
+impl RecordStep {
+    /// The role of the decisions the step is, or feeds.
+    #[must_use]
+    pub fn role(self) -> Role {
+        match self {
+            Self::Decision(v) => v.role,
+            Self::Candidate { role, .. } => role,
+        }
+    }
 }
 
 impl Path<'_> {
-    /// The choices and the choices' candidates, in the order the run met
-    /// them. Checks, and the candidates checks examined, are not read.
-    fn steps(self) -> Vec<Step> {
-        let mut marks = self
-            .marks
-            .iter()
-            .filter(|m| m.role == Role::Choice)
-            .peekable();
-        let mut out = Vec::new();
+    /// Every step in the order the run met them.
+    fn walk(self) -> Vec<RecordStep> {
+        let mut marks = self.marks.iter().peekable();
+        let mut out = Vec::with_capacity(self.verdicts.len() + self.marks.len());
+        let candidate = |m: &Mark| RecordStep::Candidate {
+            site: m.site,
+            item: m.item,
+            role: m.role,
+        };
         for (k, v) in self.verdicts.iter().enumerate() {
             while let Some(m) = marks.next_if(|m| m.before <= k) {
-                out.push(Step::Candidate(m.site, m.item));
+                out.push(candidate(m));
             }
-            if v.role == Role::Choice {
-                out.push(Step::Choice(v.predicate, v.sign));
-            }
+            out.push(RecordStep::Decision(*v));
         }
-        out.extend(marks.map(|m| Step::Candidate(m.site, m.item)));
+        out.extend(marks.map(candidate));
         out
     }
 }
 
-/// **How two runs' paths compare** ([`first_turn`]).
+/// **How two runs compare along one part's steps** (the branch or the
+/// checks of a [`Comparison`]): read to the first difference and no
+/// further, and named for the turn it looks for first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirstTurn {
-    /// The choices and their candidates agree throughout.
+    /// The steps agree throughout.
     Agree,
-    /// The first difference is one choice decided with the other sign:
-    /// the flip.
+    /// The first difference is one decision answered with the other
+    /// sign.
     Turned(VerdictFlip),
-    /// The paths part at something that is no turn of a sign
+    /// The steps part at something that is no turn of a sign
     /// ([`Parting`]). No flip is named.
     Parted(Parting),
 }
 
-/// **Where two runs' paths part without a turn**, each at its `step`:
-/// the index, from zero, of the first difference along the steps both
-/// runs walked alike (their choices and their choices' candidates, in
-/// the order each met them), which is the same index in both runs
-/// because every step before it is equal.
+/// **Where two runs part without a turn**, along one part of a
+/// [`Comparison`], each at its `step`: the index, from zero, of the first
+/// difference along that part's steps (the branch: the choices and their
+/// candidates; the checks: the checks and their candidates before the
+/// branch's first difference), in the order each run met them, which is
+/// the same index in both runs because every step before it is equal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Parting {
     /// One pruning query handed on different candidates, or one marked
@@ -204,22 +236,95 @@ pub enum Parting {
         /// The step it parted at.
         step: usize,
     },
-    /// The two steps differ otherwise: two predicates, a choice against
-    /// a mark, or marks of two different sites. Something the log does
-    /// not state steered the runs apart.
+    /// The two steps differ otherwise: two predicates, a decision
+    /// against a mark, marks of two different sites, or a check's turn
+    /// behind an earlier difference of the whole records ([`compare`]).
+    /// Something the log does not state steered the runs apart.
     Step {
         /// The step they parted at.
         step: usize,
     },
-    /// One path ends at `step` and the other walks on.
+    /// One run's steps of this walk run out at `step` and the other's go
+    /// on (the record itself may go on with the other walk's steps).
     Ended {
-        /// The shorter path's length.
+        /// The shorter walk's length.
         step: usize,
     },
 }
 
+impl Parting {
+    /// The step the paths parted at.
+    #[must_use]
+    pub fn step(self) -> usize {
+        match self {
+            Self::Mark { step, .. } | Self::Step { step } | Self::Ended { step } => step,
+        }
+    }
+}
+
+/// **Where two runs' records part, by walk** ([`Comparison::parted`]):
+/// the comparison's own [`Parting`], tagged with the walk it was read
+/// along, its step counted along that walk; or a check that moved, which
+/// no walk reads as a parting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartedAt {
+    /// The choices and their candidates parted.
+    Choices(Parting),
+    /// The checks and their candidates parted, before the choices did.
+    Checks(Parting),
+    /// Both walks agree and the records do not: the checks are the same,
+    /// in the same order, and one of them stands elsewhere against the
+    /// choices (answered before a choice in one run and after it in the
+    /// other).
+    Moved {
+        /// The checks the two records share before they differ
+        /// ([`FirstDifference::checks`]): the step along the checks.
+        step: usize,
+    },
+}
+
+impl PartedAt {
+    /// The step along the walk it is read on (the checks, for a moved
+    /// check).
+    #[must_use]
+    pub fn step(self) -> usize {
+        match self {
+            Self::Choices(p) | Self::Checks(p) => p.step(),
+            Self::Moved { step } => step,
+        }
+    }
+}
+
+impl Comparison {
+    /// **Whether a decision turned**, in either part: the one test of it
+    /// the readers share.
+    #[must_use]
+    pub fn turned(&self) -> bool {
+        self.branch.flip().is_some() || self.checks.flip().is_some()
+    }
+
+    /// **Where the records part, where nothing turned**
+    /// ([`Self::turned`]): the branch's parting, else the checks', else a
+    /// moved check; `None` where a decision turned or the two records are
+    /// equal.
+    #[must_use]
+    pub fn parted(&self) -> Option<PartedAt> {
+        match (self.branch, self.checks) {
+            (FirstTurn::Turned(_), _) | (_, FirstTurn::Turned(_)) => None,
+            (FirstTurn::Parted(p), FirstTurn::Agree | FirstTurn::Parted(_)) => {
+                Some(PartedAt::Choices(p))
+            }
+            (FirstTurn::Agree, FirstTurn::Parted(p)) => Some(PartedAt::Checks(p)),
+            (FirstTurn::Agree, FirstTurn::Agree) => {
+                self.first.map(|f| PartedAt::Moved { step: f.checks })
+            }
+        }
+    }
+}
+
 impl FirstTurn {
-    /// The flip, where the paths turned.
+    /// The decision that turned, where this part turned: a choice in the
+    /// branch, a check in the checks.
     #[must_use]
     pub fn flip(self) -> Option<VerdictFlip> {
         match self {
@@ -241,32 +346,185 @@ impl FirstTurn {
     }
 }
 
-/// **The first turn between two runs' logs** (module docs): the first
-/// step the two take differently, read along their choices and their
-/// choices' candidates in the order each run met them. It is a flip
-/// where it is the same predicate decided with the other sign, and a
-/// parting otherwise ([`FirstTurn`], [`Parting`]). Checks are not read.
+/// **What two runs' records of one node say about each other**, the one
+/// comparison every reader of "what turned at this node" projects
+/// ([`compare`]). Two parts, each read to its first difference and no
+/// further:
+///
+/// - the **branch**, along the choices and the candidates handed to
+///   choices: where the two runs' builds part. Only a choice can change
+///   what a node builds, so this is the part a name's vanishing reads.
+/// - the **checks**, along the checks and the candidates handed to
+///   checks, over the stretch of each record before the branch's first
+///   difference (the whole record where the branch agrees). Past its
+///   first difference nothing is read: a check cannot change what is
+///   built, but it can change which checks follow (a reader that casts
+///   one ray after another logs the same names for each), so a later
+///   same-named entry can be another question. That first difference is
+///   a turn only on the condition [`compare`] states; where it is not,
+///   the checks part ([`Parting::Step`], its step counted along the
+///   checks), and where the records actually parted is
+///   [`Comparison::first`].
+///
+/// Beside them, where the whole records first differ, and the entries
+/// there. Where nothing turned, [`Comparison::parted`] names the walk that
+/// parted: what the drive's [`crate::drive::RefusalReason::Parted`] says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Comparison {
+    /// Along the choices and their candidates.
+    pub branch: FirstTurn,
+    /// Along the checks and their candidates, before the branch's first
+    /// difference.
+    pub checks: FirstTurn,
+    /// Where the whole records first differ, every step read; `None`
+    /// where they are equal.
+    pub first: Option<FirstDifference>,
+}
+
+/// **Where two whole records first differ**: the step, from zero, and
+/// each run's entry there (`None` where its record ended).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FirstDifference {
+    /// The step along the whole record.
+    pub step: usize,
+    /// The checks and checks' candidates the two records share before
+    /// it: the step along the checks.
+    pub checks: usize,
+    /// The old run's entry.
+    pub old: Option<RecordStep>,
+    /// The new run's entry.
+    pub new: Option<RecordStep>,
+}
+
+/// **The comparison of two runs' records** ([`Comparison`]): one walk of
+/// each record, split by role.
+///
+/// The checks' first difference is a turn only where it is also where
+/// the whole records first differ: a check behind an earlier difference
+/// (one that changed sides of a choice, say) follows a stretch the two
+/// runs did not take alike, so it may answer another question, and the
+/// checks part there instead. Where both walks agree and the records do
+/// not, a check stands elsewhere against the choices: no walk parts, and
+/// [`Comparison::parted`] names it [`PartedAt::Moved`]. So records that
+/// differ turn, part in one walk, or hold a moved check.
 #[must_use]
-pub fn first_turn(old: Path<'_>, new: Path<'_>) -> FirstTurn {
-    let (old, new) = (old.steps(), new.steps());
-    match old.iter().zip(&new).position(|(a, b)| a != b) {
-        Some(step) => match (old[step], new[step]) {
-            (Step::Choice(predicate, from), Step::Choice(other, to)) if predicate == other => {
-                FirstTurn::Turned(VerdictFlip {
-                    predicate,
-                    from,
-                    to,
-                })
-            }
-            (Step::Candidate(site, _), Step::Candidate(other, _)) if site == other => {
-                FirstTurn::Parted(Parting::Mark { site, step })
-            }
-            _ => FirstTurn::Parted(Parting::Step { step }),
-        },
-        None if old.len() == new.len() => FirstTurn::Agree,
-        None => FirstTurn::Parted(Parting::Ended {
-            step: old.len().min(new.len()),
-        }),
+pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
+    let (old, new) = (old.walk(), new.walk());
+    let first = first_index(&old, &new).map(|step| FirstDifference {
+        step,
+        checks: old[..step]
+            .iter()
+            .filter(|e| e.role() == Role::Check)
+            .count(),
+        old: old.get(step).copied(),
+        new: new.get(step).copied(),
+    });
+    let choices = |walk: &[RecordStep]| -> Vec<RecordStep> {
+        walk.iter()
+            .copied()
+            .filter(|e| e.role() == Role::Choice)
+            .collect()
+    };
+    let (branch, at) = first_of(&choices(&old), &choices(&new));
+    // A run's checks, each beside its index along the whole record, before
+    // its `at`-th choice step; every check where the branch agrees.
+    let stretch = |walk: &[RecordStep]| -> (Vec<usize>, Vec<RecordStep>) {
+        let mut seen = 0;
+        walk.iter()
+            .copied()
+            .enumerate()
+            .take_while(|&(_, e)| {
+                let before = at.is_none_or(|at| seen < at || e.role() != Role::Choice);
+                seen += usize::from(e.role() == Role::Choice);
+                before
+            })
+            .filter(|&(_, e)| e.role() == Role::Check)
+            .unzip()
+    };
+    let ((old_at, old_checks), (new_at, new_checks)) = (stretch(&old), stretch(&new));
+    let checks = match first_of(&old_checks, &new_checks) {
+        (FirstTurn::Turned(_), Some(k))
+            if !first.is_some_and(|f| old_at[k] == f.step && new_at[k] == f.step) =>
+        {
+            FirstTurn::Parted(Parting::Step { step: k })
+        }
+        (read, _) => read,
+    };
+    Comparison {
+        branch,
+        checks,
+        first,
+    }
+}
+
+/// The first index at which two sequences differ: where an entry
+/// differs, or the shorter's end; `None` where they are equal.
+fn first_index<E: PartialEq>(old: &[E], new: &[E]) -> Option<usize> {
+    match old.iter().zip(new).position(|(a, b)| a != b) {
+        Some(k) => Some(k),
+        None if old.len() == new.len() => None,
+        None => Some(old.len().min(new.len())),
+    }
+}
+
+/// The first difference of two runs' steps of one role, and its index
+/// along them.
+fn first_of(old: &[RecordStep], new: &[RecordStep]) -> (FirstTurn, Option<usize>) {
+    let Some(step) = first_index(old, new) else {
+        return (FirstTurn::Agree, None);
+    };
+    let read = match (old.get(step), new.get(step)) {
+        (Some(RecordStep::Decision(a)), Some(RecordStep::Decision(b)))
+            if a.predicate == b.predicate =>
+        {
+            FirstTurn::Turned(VerdictFlip {
+                predicate: a.predicate,
+                from: a.sign,
+                to: b.sign,
+            })
+        }
+        (
+            Some(&RecordStep::Candidate { site, .. }),
+            Some(&RecordStep::Candidate { site: other, .. }),
+        ) if site == other => FirstTurn::Parted(Parting::Mark { site, step }),
+        (Some(_), Some(_)) => FirstTurn::Parted(Parting::Step { step }),
+        _ => FirstTurn::Parted(Parting::Ended { step }),
+    };
+    (read, Some(step))
+}
+
+/// **One node's comparison between two runs**: each run's standing, and
+/// the [`Comparison`] of its records where both runs hold one
+/// ([`record_in`]; a poisoned node or one a run lacks holds none).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NodeComparison {
+    /// The node's standing in the old run and in the new.
+    pub standings: (RunStatus, RunStatus),
+    /// Its records' comparison.
+    pub records: Option<Comparison>,
+}
+
+impl NodeComparison {
+    /// The flip the branch names, if the branch turned: the resolver's
+    /// view.
+    #[must_use]
+    pub fn flip(&self) -> Option<VerdictFlip> {
+        self.records.and_then(|r| r.branch.flip())
+    }
+}
+
+/// **`id` compared between two runs** ([`NodeComparison`]).
+#[must_use]
+pub fn compare_at<T: topo::AtRestPolicy + Decide, U: topo::AtRestPolicy + Decide>(
+    old: &Evaluation<T>,
+    new: &Evaluation<U>,
+    id: RecipeNodeId,
+) -> NodeComparison {
+    NodeComparison {
+        standings: (status(old, id), status(new, id)),
+        records: record_in(old, id)
+            .zip(record_in(new, id))
+            .map(|(a, b)| compare(a, b)),
     }
 }
 
@@ -277,8 +535,8 @@ pub struct NodeVerdictDelta {
     pub old_status: RunStatus,
     /// The node's standing in the new run.
     pub new_status: RunStatus,
-    /// The node's flip, where both runs hold its log and their choices
-    /// part on a sign ([`first_turn`]).
+    /// The node's flip, where both runs hold its record and the branch
+    /// turned ([`NodeComparison::flip`]).
     pub flip: Option<VerdictFlip>,
 }
 
@@ -331,17 +589,24 @@ impl FlipSet {
     }
 }
 
-/// **A node's [`Path`] in `run`**, if it evaluated: its value's, or a
-/// family's that is no one value, its members' logs in member order.
-pub(super) fn path_in<T: topo::AtRestPolicy + Decide>(
+/// **A node's record in `run`**: what it decided and handed on, whether
+/// it evaluated (its value's log, or a family's members' logs in member
+/// order) or failed ([`crate::eval::NodeError::verdicts`]). A poisoned
+/// node, or one the run does not hold, has none.
+pub(crate) fn record_in<T: topo::AtRestPolicy + Decide>(
     run: &Evaluation<T>,
     id: RecipeNodeId,
 ) -> Option<Path<'_>> {
-    let result = run.result(id)?;
-    Some(Path {
-        verdicts: result.verdicts()?,
-        marks: result.marks()?,
-    })
+    match run.result(id)? {
+        crate::eval::NodeResult::Failed(e) => Some(Path {
+            verdicts: &e.verdicts,
+            marks: &e.marks,
+        }),
+        result => Some(Path {
+            verdicts: result.verdicts()?,
+            marks: result.marks()?,
+        }),
+    }
 }
 
 fn status<T: topo::AtRestPolicy + Decide>(run: &Evaluation<T>, id: RecipeNodeId) -> RunStatus {
@@ -375,25 +640,26 @@ fn sign_ix(s: Sign) -> usize {
 }
 
 /// Diffs two evaluations' verdict logs (spec D2 — THE engine, built
-/// once): each node's standing in the two runs and, where both hold its
-/// log, its [`first_turn`]. Scalar-generic on BOTH sides independently,
-/// and the caller chooses what the two runs differ by (parameter edit, ε
-/// change, recipe edit). The verdicts are float-free and a node logs
-/// the same passes at every scalar (a profile's `f64` lane logs the
-/// second pass it skips, [`crate::ProfileLane`]), but the candidate
-/// marks a path carries are NOT scalar-independent: an Interval run's
-/// boxes cover its whole parameter box, so its pruning queries can hand
-/// on candidates an f64 run at one point of that box prunes. An f64 run
-/// diffed against an Interval one can therefore part on a mark where
-/// their choices alone would agree, and names no flip there
-/// ([`FirstTurn::Parted`]); a mixed diff that finds a flip found one on
-/// one path.
+/// once): each node's [`compare_at`], kept where the standings differ or
+/// the branch turned. Scalar-generic on BOTH sides independently, and
+/// the caller chooses what the two runs differ by (parameter edit, ε
+/// change, recipe edit). Two runs at two scalars need not log the same
+/// decisions: a lane can run a pass, or take a route, the other does not
+/// (`work/boxfinish/the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same.md`
+/// measures them), and the candidate marks are not scalar-independent
+/// either (an Interval run's boxes cover its whole parameter box, so its
+/// pruning queries can hand on candidates an f64 run at one point of
+/// that box prunes). Such runs mostly part rather than turn
+/// ([`FirstTurn::Parted`]), but not always: where one run skips a
+/// same-named decision the other makes, the two can meet that predicate
+/// at one step with two signs and read as a turn though no question was
+/// answered otherwise (the same row; a marked filter is the repair).
 ///
-/// **It keeps only the turns.** A node whose paths part
-/// ([`FirstTurn::Parted`]) records no flip here, the same as one whose
-/// paths agree: the resolver's lanes and the drive's evidence read
-/// flips. A reader that needs the parting calls [`first_turn`], as the
-/// resolver's parting rung does (N5, `Diagnosis::Parted`).
+/// **It keeps only the branch's turns** ([`NodeComparison::flip`]): a
+/// check is never why a name vanished. A node whose branch parts records
+/// no flip here, the same as one whose branch agrees. A reader that needs
+/// the parting reads [`compare_at`], as the resolver's parting rung does
+/// (N5, `Diagnosis::Parted`).
 pub fn diff_verdicts<T: topo::AtRestPolicy + Decide, U: topo::AtRestPolicy + Decide>(
     old: &Evaluation<T>,
     new: &Evaluation<U>,
@@ -401,11 +667,8 @@ pub fn diff_verdicts<T: topo::AtRestPolicy + Decide, U: topo::AtRestPolicy + Dec
     let ids: BTreeSet<RecipeNodeId> = old.nodes.keys().chain(new.nodes.keys()).copied().collect();
     let mut out = BTreeMap::new();
     for id in ids {
-        let (old_status, new_status) = (status(old, id), status(new, id));
-        let flip = match (path_in(old, id), path_in(new, id)) {
-            (Some(a), Some(b)) => first_turn(a, b).flip(),
-            _ => None,
-        };
+        let compared = compare_at(old, new, id);
+        let ((old_status, new_status), flip) = (compared.standings, compared.flip());
         if old_status != new_status || flip.is_some() {
             out.insert(
                 id,
@@ -695,13 +958,14 @@ pub struct VerdictRow {
 ///   gates on.
 /// - **"What differs, and what should the report call it?"** wants the
 ///   first decision that steered the two runs apart — this module's
-///   first turn ([`first_turn`]), which `drive::FlipEvidence` carries
-///   verbatim.
+///   comparison of the two records ([`compare`]: the branch along the
+///   choices, the checks before it), which `drive::FlipEvidence`
+///   names its turns by.
 ///
-/// The first-turn reading is deliberately WEAKER (it reads no check, and
-/// nothing past the first difference), so it can name but must not
-/// gate; this form cannot explain a difference it detects, so it gates
-/// but does not name. Neither subsumes the other, and neither is a
+/// That comparison is deliberately WEAKER (each part reads nothing past
+/// its first difference), so it can
+/// name but must not gate; this form cannot explain a difference it
+/// detects, so it gates but does not name. Neither subsumes the other, and neither is a
 /// rounding of the other: `crates/editor-core/tests/props_verdict_shapes.rs`
 /// is the asymmetry as rows — logs the engine names no flip in whose
 /// keys here differ.
@@ -715,7 +979,7 @@ pub struct VerdictRow {
 /// candidates the f64 witness prunes, then decide nothing about them),
 /// and hashing marks would refuse leaves that decided exactly what the
 /// witness decided. The marks are the naming reading's: they keep the
-/// first turn from naming a flip between two different candidates, which
+/// comparison from naming a turn between two different candidates, which
 /// a gate that compares whole logs never does.
 ///
 /// **Not the persisted shape.** [`VerdictSummary`] is: it is the one
@@ -753,6 +1017,27 @@ impl VerdictVector {
             })
             .collect();
         Self { rows }
+    }
+
+    /// **Where `self` and `other` differ, by node**, in row order: for
+    /// each index both hold whose rows differ, `self`'s row's node (where
+    /// the two rows name different nodes, `other`'s is not listed), then
+    /// the nodes of the rows the longer vector holds past the shorter's
+    /// end. Empty exactly where the vectors are equal.
+    #[must_use]
+    pub fn differing(&self, other: &Self) -> Vec<RecipeNodeId> {
+        let (long, short) = if self.rows.len() >= other.rows.len() {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        self.rows
+            .iter()
+            .zip(&other.rows)
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| a.node)
+            .chain(long.rows[short.rows.len()..].iter().map(|r| r.node))
+            .collect()
     }
 
     /// The vector's content key — the `verdict_vector_key` a certified

@@ -131,53 +131,22 @@ impl<T: Decide> PcurveCache<T> {
         band: Band,
         fitted: Option<impl crate::FittedLaneOf<T>>,
     ) -> Result<Self, PcurveCertifyError> {
-        let door = image.certifying_door();
-        if door == CertifyingDoor::ClosedForm {
+        if image.certifying_door() == CertifyingDoor::ClosedForm {
             return PcurveCache::certify(image.clone(), t0, t1, carrier, surface, band);
         }
-        match image {
-            Pcurve::Fitted(image) => match fitted {
-                Some(lane) => {
-                    lane.certify_fitted(Arc::clone(image), (t0, t1), carrier, surface, band)
-                }
-                None => super::incidence_ended_unwitnessed(
-                    carrier,
-                    (t0, t1),
-                    (t0, t1),
-                    surface,
-                    band,
-                    |read| read,
-                    || Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME }),
-                ),
-            },
-            Pcurve::General(image) => PcurveCache::certify_general(
-                Arc::clone(image),
-                t0,
-                t1,
-                carrier,
-                surface,
-                band,
-                fitted,
-            ),
-            Pcurve::Projected(image) => PcurveCache::certify_projected(
-                (**image).clone(),
-                t0,
-                t1,
-                carrier,
-                surface,
-                band,
-                fitted,
-            ),
-            Pcurve::Harmonic { .. }
-            | Pcurve::FocalSection(_)
-            | Pcurve::Spiric { .. }
-            | Pcurve::IsoLine { .. }
-            | Pcurve::IsoArc { .. } => {
-                unreachable!(
-                    "certify_stated_image: a closed-form image took its door above: {door:?}"
-                )
-            }
-        }
+        let read = super::Read {
+            span: (t0, t1),
+            carrier,
+            surface,
+            band,
+        };
+        let certified = Self::through_the_door(super::RowDoor::Stated(image, fitted, read))?;
+        Ok(Self {
+            pcurve: image.clone(),
+            param_start: t0,
+            param_end: t1,
+            certified,
+        })
     }
 
     /// **A stated image's certificate through the door its class names**
@@ -221,15 +190,8 @@ impl<T: Decide> PcurveCache<T> {
         }
         let (image, class, form) = match door {
             StatedDoor::Pcurve(image) => {
-                return Self::certify_stated_image(
-                    image,
-                    span.params,
-                    carrier,
-                    surface,
-                    band,
-                    Some(lane),
-                )
-                .map(|cache| cache.certificate);
+                return Self::stated_record(image, span.params, carrier, surface, band, Some(lane))
+                    .map(|record| record.certificate);
             }
             StatedDoor::Closed(image, form) => {
                 return super::closed_bound::certify((image, form), span, carrier, surface, band);
@@ -325,6 +287,9 @@ fn iso_net<T: SpanLocate>(
     pl: geom_core::Vec2<T>,
     (lo, hi): (f64, f64),
 ) -> Result<Arc<NurbsCurve2<T>>, PcurveCertifyError> {
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   iso_net: an iso line's curve in UV read at an end of its domain, f64 structure (the span's
+    //   outer ends, or a spline carrier's knot domain)
     let lift = |t: f64| T::from_f64(t);
     let at = |t: f64| p0 + pl * lift(t);
     let two = std::num::NonZeroUsize::MIN.saturating_add(1);

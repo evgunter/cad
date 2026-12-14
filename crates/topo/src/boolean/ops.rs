@@ -6793,7 +6793,7 @@ fn met_at_the_door(
     let k = match pending.iter().position(same) {
         Some(k) => {
             let row = &mut pending[k];
-            row.margin = Some(row.margin.map_or(margin, |m| m.worst(margin)));
+            row.margin = geom_core::MarginDiag::worst_of(row.margin, Some(margin));
             k
         }
         None => {
@@ -8834,7 +8834,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             )?,
             cut.radius,
         ));
-        let plane = body.add_surface(geom::Surface::Plane {
+        let plane = body.add_plane(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k_dir, h),
         });
         let created = body.mef(

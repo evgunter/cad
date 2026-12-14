@@ -45,3 +45,15 @@ Found on 2026-12-04 by a read-only scoping of PR 7926's approved text (branch `o
 **Answered in part, 2026-12-04.**
 - **PR 8220, taken** (Ev: "i think this makes sense; it sounds simpler, at least"): the Boolean acts at its door. The four sentences are merged into PR 7926's branch (`oneround/ev-one-record-per-set`, `2708b46209`). `one-record-per-set-of-faces-is-built` no longer waits on this row.
 - **PR 8221, its first decision taken** (Ev: "sure, this makes sense"): import keeps by the rule in the file's order. **Its open case is still with Ev**, who asked whether PR 8220 settles it; answered on the PR that it does not (the pair is in no set, so no rule keeps or moves anything). This row stays open, and carries its design flag, for that case alone.
+
+**Read against main, 2026-12-11** (`origin/main` at `4b4f980aee`, after PR 8544; `one-record-per-set-of-faces-is-built` is retired as overtaken by main's `[topo.one-record]`, and PR 8220's door-act is not what main built). What each site is on main:
+
+1. A later member's record: main decides every class before the fold (`nary::one_description_per_class`), so no step meets a set's kept record it does not hold. Answered by main.
+2. The half revolve: `Body::one_record_across` mints through the class reading (`one_record::mint_across`) over the moved closure; its refusal reaches the user untyped (`work/lathe/a-revolves-class-no-record-holds-refuses-untyped.md`). Answered by main.
+3. Import: unchanged on main (`step_import::one_record` refuses in band). Still with Ev on PR 8221 (open); the build is IMPORTGATE's row.
+4. The tool-material fold: not re-read on main.
+5. The pair door's other readers: unchanged; main's glue door keeps the ball over both faces and only proposes, and the class reading acts. The two readings side by side are `work/honeone/two-readings-of-one-carrier-stand-side-by-side-at-the-glue-and-the-class.md`.
+6. The step's vertex-on-face read: moot on main (no act at the door).
+7. An unheld run at the merge: typed (`MergeCoplanarError::ClassUnheld`) and classed as an inventory refusal (`merge_faces.rs`, the `E::ClassUnheld` arm beside `DescriptionUncertified`), so it refuses the call under `GroupRegime::RefusesTheCall` and records a skip under `RecordsASkip`, where the settlement on 2026-12-04 said both regimes refuse; the kept clause names the run's arena-first member's record. Answered by main, the other way on the regime.
+
+What is left of this row is PR 8221's open case alone.

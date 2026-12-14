@@ -44,3 +44,7 @@ question, and so whose ground the fix is.
 Pinned, so a move is seen, by
 `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`
 (the 100° sector at `1e-6`, a hundred units out).
+
+## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only; the status is EMBEDWALK's. With the walk's depth floor read per cell on area (`clearance::at_floor`), `a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`'s 100° rod of radius `1e-6` a hundred units out no longer refuses its cap against its wall on `Departure`. It spends the pair budget on that cap and wall, at both scalars: 65,527 splits at the default ε (hosted probes 48719401928 and 48724574109) and at `1e-12` (48719039110). PR 8930 re-pins the leg so.

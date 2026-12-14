@@ -523,6 +523,8 @@ impl BandWidth {
     /// The width at the scalar `T`.
     #[must_use]
     pub fn at<T: crate::Real>(self) -> T {
+        // from_f64: door — the band door's one step: a BandWidth, built only from a Band or the
+        //   run's Tol
         T::from_f64(self.0)
     }
 }
@@ -1137,6 +1139,8 @@ impl Allowance {
     /// decision ([`MarginTerms`]) and [`Margin::at_f64`], which reads the
     /// concrete `f64`; the `T` is decided and dropped.
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
+        // from_computed: owed(bounds-re-enter-t-through-from-computed-with-no-row) — Allowance::apply:
+        //   an allowance's f64 bound formed in T for the Sym reading
         let lift = T::from_computed;
         match self.0 {
             Term::Less(b) => reading - lift(b),
@@ -2488,6 +2492,17 @@ impl MarginDiag {
             (Some(a), Some(b)) if b > a => other.jointly(self),
             (Some(_), Some(_)) => self.jointly(other),
             _ => Self::INVALID,
+        }
+    }
+
+    /// **[`Self::worst`] over readings either of which may be absent**:
+    /// the one present, or the worst of both; `None` where neither is.
+    /// The fold a decision that notes its Zeros one by one keeps.
+    #[must_use]
+    pub fn worst_of(held: Option<Self>, other: Option<Self>) -> Option<Self> {
+        match (held, other) {
+            (Some(held), Some(other)) => Some(held.worst(other)),
+            (held, other) => held.or(other),
         }
     }
 

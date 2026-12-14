@@ -47,11 +47,11 @@
 //!   A quarter turn of the top-parallel keel, an open arc from the wrap
 //!   edge, leaves a slit in the torus face, which is not measured
 //!   (`CurvedFace`).
-//! - **A closed rim in a face with a hole refuses at its ring's ties.**
-//!   The parting would leave the rim's two circles bounding one face, a
-//!   zero-area ring of two coincident circles tied at their vertex and
-//!   curving alike, which tier 3 refuses (`TiedVertexUnread {
-//!   CurveAlike }`).
+//! - **A closed rim in a face with a hole keeps its ring, recorded.**
+//!   The parting leaves the rim's two circles bounding one face, a
+//!   zero-area ring of two coincident circles leaving their vertex along
+//!   one circle: a coincidence, which tier 3 hands to the gate, and the
+//!   parting's edge–edge record of the two circles backs it there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
@@ -86,27 +86,6 @@ fn refuses(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, gap: &EdgeInFac
             other.map(drop)
         ),
     }
-}
-
-/// `r` refuses `ResultInvalid` with ties of edges that curve alike, and
-/// nothing else (`TiedVertexUnread { CurveAlike }`).
-fn refuses_at_its_ties(what: &str, r: Result<BooleanResult<f64>, BooleanError>) {
-    let got = r.map(drop);
-    assert!(
-        matches!(
-            &got,
-            Err(BooleanError::ResultInvalid { findings })
-                if !findings.as_slice().is_empty()
-                    && findings.as_slice().iter().all(|e| matches!(
-                        e,
-                        topo::ValidationError::TiedVertexUnread {
-                            cause: topo::TieRefused::CurveAlike,
-                            ..
-                        }
-                    ))
-        ),
-        "{what}: {got:?}, not the ring's ties alone"
-    );
 }
 
 /// `a ∖ b` builds one body at `volume` that passes tiers 1, 3 and 3′ on
@@ -447,16 +426,18 @@ fn a_small_closed_rim_on_a_sphere_divides_its_face() {
     }
 }
 
-/// **A closed rim in a face with a hole refuses at its ring's ties**: the
-/// block bored by a pin of radius 0.2 through its top face, outside the
-/// rim's disc or at its centre, less the ring. The divided disc would
-/// take the face's rings inside it, which the parting does not move
+/// **A closed rim in a face with a hole keeps its zero-area ring,
+/// recorded**: the block bored by a pin of radius 0.2 through its top
+/// face, outside the rim's disc or at its centre, less the ring. The
+/// parting does not divide a face with rings
 /// (`work/heldrecords/a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring.md`),
-/// so the rim's two circles would bound the one face, a zero-area ring
-/// of it, tied at their vertex: tier 3 refuses the tie
-/// ([`refuses_at_its_ties`]).
+/// so the rim's two circles bound the one face, a zero-area ring of it,
+/// a coincidence at their vertex. The difference builds, passes tier 3
+/// and holds one edge–edge record, the circles'; it holds the bored
+/// block's volume less the ring's, which the pin does not meet. *Breaks
+/// if* tier 3 refuses the coincidence, or the gate passes it unrecorded.
 #[test]
-fn a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties() {
+fn a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded() {
     let block = finished(
         "the block",
         brick::<f64>((-2.0, 2.0), (0.0, 1.0), (-2.0, 2.0), tol()),
@@ -482,9 +463,34 @@ fn a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties() {
             Ok(BooleanResult::Body(b)) => finished("the bored block", b.body, tol()),
             other => panic!("the block bored {what}: {:?}", other.map(drop)),
         };
-        refuses_at_its_ties(
-            &format!("the block bored {what}, less the ring"),
-            subtract(&holed, &ring, tol()),
+        let what = format!("the block bored {what}, less the ring");
+        let Ok(BooleanResult::Body(cut)) = subtract(&holed, &ring, tol()) else {
+            panic!("{what}: builds");
+        };
+        assert_eq!(
+            topo::validate_geometric(&cut.body, tol()),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        let pairs = cut
+            .contacts()
+            .kinds()
+            .filter(|k| matches!(k, topo::ContactKind::EdgeEdge(..)))
+            .count();
+        assert_eq!(
+            pairs,
+            1,
+            "{what}: the circles' one record, {:?}",
+            cut.contacts()
+        );
+        let vol = |b: &AtRestBody<f64>| {
+            topo::test_support::pinned_volume("the measured body", b, tol()).volume
+        };
+        let want = vol(&holed) - vol(&ring);
+        let got = vol(&cut.body);
+        assert!(
+            (got - want).abs() < 1e-9 * want,
+            "{what}: volume {got}, the bored block less the ring {want}"
         );
     }
 }

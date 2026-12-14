@@ -181,7 +181,7 @@ pub enum PcurveMintError {
     },
     /// The run's linear band could not be built.
     Band(BandError),
-    /// The face is pending ([`crate::SurfaceSlot::Pending`]): it has no
+    /// The face is pending ([`crate::SurfaceSlot::pending`]): it has no
     /// surface yet, so a row on it has no chart to be derived or carried
     /// on. Never produced at rest: the minting pass and the validator
     /// skip a pending face.
@@ -1319,6 +1319,9 @@ pub(super) fn derive_chart_foot<T: AtRestPolicy>(
 /// A chart foot [`derive_chart_foot`] measured, in `T`: Newton's
 /// `f64`, so each coordinate enters as a computed value.
 pub(super) fn computed_foot<T: Real>(foot: geom_core::Point2<f64>) -> Point2<T> {
+    // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — computed_foot:
+    //   a measured chart foot a candidate iso line is built on, checked as the whole candidate at
+    //   the probe
     foot.map(T::from_computed)
 }
 

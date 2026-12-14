@@ -519,6 +519,8 @@ impl<T: SolveScalar> Chart<T> {
         // slides plus the poses' distances from their origins, an `f64` sum no extent
         // read spells. The least turn levers its pole and its conditioning at an arm
         // in `T`.
+        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — read_as: an f64
+        //   arm entering Lever<T>
         let lever = geom_core::Lever::unsourced(T::from_computed(arm.get()));
         Self::charted(d, copy_d, seat, against, orient, lever, band, tol)
             .map(Some)
@@ -1773,12 +1775,17 @@ impl<T: SolveScalar> FaceChart<T> {
     /// slides and the face's distance from the origin) and its chart
     /// ([`Chart::read`]), whose least turn's pole verdict and conditioning
     /// are every decision the chart's arm enters.
+    ///
+    /// `None` where the arm decides nothing over `band`: what the chart
+    /// carries reaches nowhere past its origin (an empty profile on a face
+    /// through the space's origin), so no turn of it moves anything and
+    /// there is no verdict to lever, as [`DatumChart::decided`] has none.
     fn decided(
         &self,
         reach: Result<f64, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
-    ) -> Result<Chart<T>, NodeErrorKind> {
+    ) -> Result<Option<Chart<T>>, NodeErrorKind> {
         use crate::pose::PoseConstruction;
         let refuse = |construction| NodeErrorKind::PoseDegenerate { construction };
         let unleverable = |refusal| {
@@ -1793,8 +1800,11 @@ impl<T: SolveScalar> FaceChart<T> {
             &self.values(),
         )
         .map_err(unleverable)?;
+        if arm.decides_over(band).is_err() {
+            return Ok(None);
+        }
         match Chart::read(&on, &self.to, false, self.orient, arm, band, tol) {
-            Ok(Some(chart)) => Ok(chart),
+            Ok(Some(chart)) => Ok(Some(chart)),
             Ok(None) => unreachable!("a plane mate fixes a direction"),
             Err(ChartFault::Backwards { write }) => {
                 Err(refuse(PoseConstruction::FaceChartBackwards {
@@ -1879,18 +1889,22 @@ impl<T: SolveScalar> FaceChart<T> {
     ///
     /// [`crate::pose::PoseConstruction::FaceChartBackwards`] within the
     /// band about the least turn's pole, naming the orientation to write;
-    /// [`crate::pose::PoseConstruction::FaceChartUnleverable`] for a
-    /// carried body with no reach, an arm past the format's reach, or a
-    /// lever past the run's rounding reach under every orientation; a
-    /// direction the band cannot mint; a motion's overflow.
+    /// [`crate::pose::PoseConstruction::FaceChartUnleverable`] for what
+    /// it carries reaching no finite bound, an arm past the format's
+    /// reach, or a lever past the run's rounding reach under every
+    /// orientation; a direction the band cannot mint; a motion's
+    /// overflow.
     pub(crate) fn mint(
         self,
         reach: Result<f64, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<MintedChart<T>, NodeErrorKind> {
-        let chart = self.decided(reach, band, tol)?;
-        self.settled(chart)
+        match self.decided(reach, band, tol)? {
+            Some(chart) => self.settled(chart),
+            // Nothing carried to decide over: the turn is the selection's.
+            None => self.select(band),
+        }
     }
 }
 

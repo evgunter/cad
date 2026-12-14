@@ -454,6 +454,8 @@ impl<T: Real> Cell<T> {
     /// coordinate enters as one computed value ([`Real::from_computed`]).
     fn new(lo: [f64; 3], hi: [f64; 3]) -> Self {
         let p = |v: [f64; 3]| {
+            // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — new:
+            //   a cell corner read at T
             let [x, y, z] = v.map(T::from_computed);
             Point3::new(x, y, z)
         };
@@ -1807,7 +1809,7 @@ fn corner_reach<T: Decide + Bounds>(
             // it lies behind (an oblique corner), the band runs past the
             // vertex and the plane bounds nothing here.
             for l in &links {
-                let far = if l.start == v { l.end } else { l.start };
+                let far = l.far_end(v);
                 let tau = point_of(body, far)? - pv;
                 // A sign read alone: `tau` is the edge's chord, not unit,
                 // so the offset is not metres, and only its sign (which
@@ -2719,6 +2721,8 @@ fn prism_inside<T: Decide>(
         return Ok(Some(least - slack));
     };
     let corner = |v: [f64; 3]| {
+        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — prism_inside:
+        //   a cell corner read at T
         let [x, y, z] = v.map(T::from_computed);
         Point3::new(x, y, z)
     };
@@ -3243,6 +3247,8 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                         .collect();
                     let in_beside = |c: &Curve3<T>, span| depth_in(&strip.bounds, c, span);
                     let corner = |v: [f64; 3]| {
+                        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — band_reach:
+                        //   a cell corner read at T
                         let [x, y, z] = v.map(T::from_computed);
                         Point3::new(x, y, z)
                     };
@@ -3468,13 +3474,9 @@ pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
     }
     let (chains, _) =
         super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
-    let mut regular = Vec::new();
-    for link in chains.iter().flat_map(super::chain::Chain::links) {
-        regular.extend(super::battery::link_spine(link, |s, r, e| {
-            super::battery::spine_regularity(s, r, (e, band))
-        })?);
-    }
-    let chains = super::battery::minted(chains, regular, band)?;
+    let chains = super::battery::regulated(chains, super::BlendKind::Fillet, band)
+        .map_err(super::battery::NotRegulated::refusal)?;
+    let chains = super::battery::minted(chains)?;
     band_reach(
         req.body,
         (&chains, &[], &[]),

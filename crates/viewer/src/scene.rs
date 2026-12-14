@@ -38,7 +38,7 @@ use pncad::document::{
 use pncad::geom_core::{Affine3, Point3, Tol, Vec3};
 use pncad::mesh::{Mesh, TessellateError, tessellate};
 use pncad::quantity::LengthUnit;
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
 use crate::narrowing::Narrow;
 
@@ -939,7 +939,7 @@ fn no_product(error: ProductError, doc: &Doc<ProfileProgram>) -> SceneError {
 /// # Errors
 ///
 /// [`SceneError::NoProduct`] for every way the placements fail to gather.
-pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<Body<f64>, SceneError> {
+pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<AtRestBody<f64>, SceneError> {
     let cancel = CancelToken::new();
     let evaluation = evaluate::<f64>(doc, None, &cancel, &EvalOptions::default(), tol);
     let product = pncad::document::product_recorded(doc, &evaluation, tol)
@@ -960,13 +960,13 @@ pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<Body<f64>, Sc
 pub fn product_in_world(
     product: pncad::document::Product<f64>,
     tol: Tol,
-) -> Result<Body<f64>, ProductError> {
+) -> Result<AtRestBody<f64>, ProductError> {
     let composed = match pncad::export::product_body_in_space(&product, tol) {
-        Ok(std::borrow::Cow::Owned(body)) => Some(body.into_body()),
+        Ok(std::borrow::Cow::Owned(body)) => Some(body),
         Ok(std::borrow::Cow::Borrowed(_)) => None,
         Err(error) => return Err(error),
     };
-    Ok(composed.unwrap_or_else(|| product.body.into_body()))
+    Ok(composed.unwrap_or(product.body))
 }
 
 /// **Gather the product of a pair the landing did not keep one for.**
@@ -985,10 +985,8 @@ pub fn product_of_evaluation(
     doc: &Doc<ProfileProgram>,
     evaluation: &pncad::document::Evaluation<f64>,
     tol: Tol,
-) -> Result<Body<f64>, SceneError> {
-    product(doc, evaluation, tol)
-        .map(|body| body.into_body())
-        .map_err(|error| no_product(error, doc))
+) -> Result<AtRestBody<f64>, SceneError> {
+    product(doc, evaluation, tol).map_err(|error| no_product(error, doc))
 }
 
 /// The scene of a product SOMEONE ELSE gathered.
@@ -1009,7 +1007,7 @@ pub fn product_of_evaluation(
 ///
 /// Every arm of [`SceneError`] except the δ and gather ones.
 pub fn scene_of_body(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     delta: DisplayTolerance,
     tol: Tol,
 ) -> Result<SceneMesh, SceneError> {
@@ -1059,7 +1057,7 @@ pub fn scene_of_body(
 ///
 /// δ is a chord tolerance in metres, and nothing about an absolute
 /// length knows how big a model is or how curved: the same 0.1 mm the
-/// application starts at is a small picture of the startup plate and
+/// application starts at is a small picture of the plate fixture and
 /// a 1.6·10⁵-triangle picture of the tour's `hollowring`
 /// (a torus of R = 0.30 m), and a body a few times larger or a δ a
 /// decade finer asks for millions. What that costs is latency and
@@ -1393,7 +1391,7 @@ pub enum ProbeStop {
 /// [`SceneError::InvalidDisplayTolerance`] if the solved δ is not a
 /// usable one.
 pub fn fit_delta(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     requested: DisplayTolerance,
     tol: Tol,
 ) -> Result<FittedDelta, SceneError> {

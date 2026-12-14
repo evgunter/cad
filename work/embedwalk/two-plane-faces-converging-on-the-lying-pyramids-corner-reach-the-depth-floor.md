@@ -181,3 +181,42 @@ that `top` and `V7` part only in cells under about `1.4e-6`.
 ## Re-banded (2026-12-10, orchestrator)
 
 P1 → P2. The witness row asserts "builds sound or refuses typed", and `Budget(Depth)` is a typed refusal, so nothing here is wrong: the pair is truly within the band near the apex (gap `5.06e-8 · s`, in Kε for `s < 0.198`), and no depth parts it. What is owed is cost and naming: a distance pair whose cells' gap is certified inside the band could refuse typed at once instead of halving to the floor, the distance path's analogue of typing a stuck part early (`a-sphere-sides-row-beside-a-stuck-part-is-not-typed-stuck-so-cylinder-sphere-refusals-still-reach-the-floor`, closed, on the departure path). EMBEDCONE's cell-area floor (`embedcone/cell-floor`) turns this class's refusals from `Depth` to `Pairs` and later; its follow-up rows on early typing should be read beside this one.
+
+## 2026-12-10 — re-measured under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only; the status is EMBEDWALK's. The witness test, with the
+gate-log harness, main `e64620a035` (run 48661181440) against PR 8930's
+head (run 48663055686); it passes on both.
+
+- **Main:** 585 asks, 10 refused. Five are `Budget(Depth)` on `1v1`/`5v5`
+  (plane/plane, about 28,000 splits each). Five are
+  `Uncertified { Departure }` at an edge on `9v1`/`13v3` (about 510 splits).
+- **Under the cell floor:** the same 10 asks refuse. The five on
+  `1v1`/`5v5` are now `Budget(Pairs)` (65,521 splits each): the pair
+  does not converge as each cell narrows further. The five departures
+  split on past forty halvings of the pair, and a different pair,
+  `9v1`/`15v1`, reaches the per-cell floor (`Budget(Depth)`, about 975
+  splits).
+
+So the floor does not decide this row's pair. It turns the depth stop
+into a pair-budget stop and moves the departure stop to a neighbouring
+pair.
+
+## Another instance: the tool on a block's corner (EMBEDCORNER, 2026-12-12)
+
+From `embedcorner/strip-middle`, through the gate's ask logged and passed
+(`embedcorner/strip-middle-measure`, MEASUREMENT ONLY). With a strip's
+middle presented, `topo` `a_corner_reads_only_its_own_sectors::generic_corner_six_runs`
+(and `offer_rows::tool_on_a_block_corner_tilted_at_its_arm`, the same
+bodies) at `ε = 8.9991e-12` moved two asks from `Budget(Pairs)` to
+`Budget(Depth { max_cell_depth: 40 })`: the union's 12-face solids,
+`1v1`/`7v7` and `2v1`/`9v5`. The floor's cell pair, logged at the split
+that refused (depth 76 over the pair):
+- `1v1`, the block's top: chart `u ∈ [−9.999123, −9.999104]`,
+  `v ∈ [−9.999924, −9.999905]`, at `z = 0`;
+- `7v7`, the tool's top: its points at `x ≈ 9.0e-4`, `y ≈ 9.6e-5`,
+  `z ∈ [8.95e-11, 9.07e-11]`.
+
+The two faces converge on the corner at the tool's `1e-7` tilt, and the
+cells overlap in `x` and `y`. Few of the walk's exits are planar
+presentation refusals (about 1,400 at four or more line edges in a cell).

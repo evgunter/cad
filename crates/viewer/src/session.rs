@@ -57,9 +57,9 @@ use std::sync::Arc;
 
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
-    CheckId, ChecksConfig, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
-    DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue, FreeVar,
-    HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
+    CheckId, ChecksConfig, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc,
+    DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation, Formula, Frame, FreeValue,
+    FreeVar, HeldNodes, HeldVersion, Label, LoopProgram, Maintenance, Node, Operand, OperandSlot,
     PartResolver, ProductError, ProfileProgram, RecipeNodeId, Recorded, Recording, SlotId, StepId,
     Subject, VarId, VarName, apply, parse_formula, product_recorded, run_checks_at_rest_on,
 };
@@ -67,7 +67,7 @@ use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 
 use crate::blend::BlendKindChoice;
@@ -105,8 +105,9 @@ pub use op::{
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
-    AnywayChoice, BundleRefusal, GestureFrameFault, HeadChoice, NodeKindWanted, ParseRefusal,
-    Refusal, SaveChoice, Step, admits, admits_read,
+    AnywayChoice, BundleRefusal, FILE_NAME_BYTES, FileName, FileNameFault, GestureFrameFault,
+    HeadChoice, NodeKindWanted, ParseRefusal, RESERVED_FILE_NAMES, Refusal, SaveChoice, Step,
+    admits, admits_read,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -523,7 +524,8 @@ pub struct DocSession {
     /// it — one value, so that replacing that document is one
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
-    path: Option<PathBuf>,
+    /// What the document is called and where it lives.
+    backing: Backing,
     /// Layer-3 display state — hide and free-move — with its one home
     /// here (the seam-friction inventory rule). Never persisted; reset
     /// by `Open`; pruned against every new document value.
@@ -997,6 +999,11 @@ struct LandedRun {
     /// because one refusal still has a report: the one
     /// `ProductErrorKind::means_no_body` reads as an absence.
     checks: Option<ChecksReport>,
+    /// **The registry's own refusal**, where it was run and refused
+    /// ([`DocSession::checks_refusal`]): `None` beside a report, and
+    /// where the registry did not run because the product has no
+    /// subject to give it.
+    checks_refused: Option<ChecksError>,
     /// **Whether this pair instantiates a part**, so names one: its
     /// instances and their carried lines are named from the session's
     /// current read ([`DocSession::part_files`]). A document that
@@ -1047,7 +1054,7 @@ struct Gathered {
     /// path that must not pay one, so a change that made
     /// [`DocSession::landed_body`] gather, or that stopped `land`
     /// keeping the body, reds there.
-    body: Arc<Body<f64>>,
+    body: Arc<AtRestBody<f64>>,
 }
 
 /// Exhaustive by destructuring, through [`Gathered`] too; the shared
@@ -1071,6 +1078,7 @@ impl core::fmt::Debug for LandedRun {
             generation,
             gather,
             checks,
+            checks_refused,
             names_parts,
             clearances,
         } = self;
@@ -1095,6 +1103,7 @@ impl core::fmt::Debug for LandedRun {
             ),
             None => out.field("checks", &Option::<()>::None),
         };
+        out.field("checks_refused", checks_refused);
         out.finish_non_exhaustive()
     }
 }
@@ -1286,7 +1295,7 @@ impl DocSession {
             generation: Generation::FIRST,
             exhausted: None,
             derived: Derived::none(),
-            path: None,
+            backing: Backing::Untitled,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
             held_layout: None,
@@ -1418,7 +1427,7 @@ impl DocSession {
     pub fn cancel_doors(&self) -> [CancelDoor; 2] {
         [
             CancelDoor::of(
-                "Cancel drag",
+                refuse::CANCEL_DRAG,
                 SessionOp::CancelGesture,
                 self.gesture.held().is_some(),
                 Refusal::NoGesture,
@@ -1837,7 +1846,7 @@ impl DocSession {
     /// `None` has two causes and they are not the same question:
     /// nothing has landed, or the gather REFUSED, so no product exists
     /// ([`DocSession::product_fault`] says so).
-    pub fn landed_body(&self) -> Option<&Body<f64>> {
+    pub fn landed_body(&self) -> Option<&AtRestBody<f64>> {
         Some(&self.derived.landed.as_ref()?.gather.as_ref().ok()?.body)
     }
 
@@ -1852,9 +1861,26 @@ impl DocSession {
         self.derived.landed.as_ref()?.checks.as_ref()
     }
 
+    /// **The advisory registry's own refusal for the landed pair**:
+    /// `Some` where it was run and refused — a placement with no value,
+    /// a tolerance that forms no band — so [`Self::checks`] is `None`
+    /// because the checks could not run, not because nothing has landed
+    /// or the product has no subject to give them.
+    pub fn checks_refusal(&self) -> Option<&ChecksError> {
+        self.derived.landed.as_ref()?.checks_refused.as_ref()
+    }
+
     /// The file this session is backed by, if any.
     pub fn path(&self) -> Option<&Path> {
-        self.path.as_deref()
+        match &self.backing {
+            Backing::File(path) => Some(path),
+            Backing::Untitled | Backing::Named(_) => None,
+        }
+    }
+
+    /// What the document is called and where it lives.
+    pub fn backing(&self) -> &Backing {
+        &self.backing
     }
 
     /// The layer-3 display state (hide, free-move).
@@ -2335,9 +2361,11 @@ impl DocSession {
                     Subject::Product(&product),
                     &cfg,
                     self.tol,
-                )
-                .ok();
-                let at_rest = checks.as_ref().map(|(report, _)| AtRestBadge::of(report));
+                );
+                let at_rest = checks
+                    .as_ref()
+                    .ok()
+                    .map(|(report, _)| AtRestBadge::of(report));
                 // Kept as the picture draws it: in the world, composed
                 // by the scene's door, never in the gather's computing
                 // frame.
@@ -2346,7 +2374,7 @@ impl DocSession {
                         at_rest,
                         body: Arc::new(body),
                     });
-                (gather, checks)
+                (gather, Some(checks))
             }
             Err(fault) => {
                 // **The product's own verdict.** The gather is the only
@@ -2360,20 +2388,15 @@ impl DocSession {
                 // runs over, on the subject that says so. Every other
                 // refusal leaves the report absent, which is "not
                 // checked".
-                let checks = fault
-                    .kind()
-                    .means_no_body()
-                    .then(|| {
-                        run_checks_at_rest_on(
-                            doc,
-                            &done.evaluation,
-                            Subject::EmptyProduct,
-                            &cfg,
-                            self.tol,
-                        )
-                        .ok()
-                    })
-                    .flatten();
+                let checks = fault.kind().means_no_body().then(|| {
+                    run_checks_at_rest_on(
+                        doc,
+                        &done.evaluation,
+                        Subject::EmptyProduct,
+                        &cfg,
+                        self.tol,
+                    )
+                });
                 (Err(fault), checks)
             }
         };
@@ -2381,6 +2404,15 @@ impl DocSession {
         let names_parts = instantiates_a_part(doc);
         // **The door runs at rest**: the report reads it pending until
         // the job lands ([`DocSession::settle`]).
+        // A refusal of the registry itself leaves no report rather than
+        // a clean one — "not checked" is not "checked and fine" — and is
+        // kept, so the chrome can say the checks refused rather than
+        // that they did not run.
+        let (checks, checks_refused) = match checks {
+            Some(Ok(ran)) => (Some(ran), None),
+            Some(Err(refusal)) => (None, Some(refusal)),
+            None => (None, None),
+        };
         let (checks, door) = checks.map_or((None, None), |(report, door)| (Some(report), door));
         if let Some(job) = door {
             self.door.submit(DoorRequest {
@@ -2413,6 +2445,7 @@ impl DocSession {
             generation: done.generation,
             gather,
             checks,
+            checks_refused,
             names_parts,
             clearances,
         });
@@ -2520,9 +2553,9 @@ impl DocSession {
     ///
     /// The order is the value gesture first. Both drags can be open at
     /// once, and when both refuse the same operation the value
-    /// gesture's refusal is the one shown — *"finish the drag first"*
-    /// names the drag whose preview the operation would have landed
-    /// against, which is the nearer of the two answers.
+    /// gesture's refusal is the one shown: it names the drag whose
+    /// preview the operation would have landed against, which is the
+    /// nearer of the two answers.
     ///
     /// **Rule 1 is the one answer neither table spells**, for either
     /// drag. A begin that arrives under an open gesture is refused by
@@ -3587,7 +3620,7 @@ impl DocSession {
     /// `target` is the caller's check — a driven slot, a variable the
     /// document does not declare — and runs inside the slot's closure
     /// rather than ahead of it, so a begin arriving under an open drag
-    /// is answered *finish the drag first* rather than told about a
+    /// is answered that a drag is still open rather than told about a
     /// field it was never going to open.
     fn start(
         &mut self,
@@ -3787,7 +3820,7 @@ impl DocSession {
                 // resolution (DirResolver's docs carry the posture).
                 self.resolver = Some(Arc::new(DirResolver::new(docio::file_dir(path))));
                 self.history = history;
-                self.path = Some(path.to_path_buf());
+                self.backing = Backing::File(path.to_path_buf());
                 self.read_head = Some(self.committed_pin());
                 self.clear_for_new_document();
                 self.reread_store(None);
@@ -3860,12 +3893,7 @@ impl DocSession {
     /// where the session read none.
     fn replaces_at(&self, path: &Path) -> Replaces {
         match self.read_head {
-            Some(pin)
-                if self
-                    .path
-                    .as_deref()
-                    .is_some_and(|own| docio::same_file(own, path)) =>
-            {
+            Some(pin) if self.path().is_some_and(|own| docio::same_file(own, path)) => {
                 Replaces::Head(pin)
             }
             _ => Replaces::Overwrite,
@@ -4004,10 +4032,10 @@ impl DocSession {
     /// **The session is now backed by `path`.** The directory rule
     /// follows the file: a save into another folder rebinds the
     /// resolver to it and re-evaluates, since a reference that failed
-    /// may resolve there (the memo serves the rest). Answers whether it
-    /// did.
+    /// may resolve there (the memo serves the rest), and the name typed
+    /// at New… gives way to the file's. Answers whether it rebound.
     fn bind_file(&mut self, path: &Path) -> bool {
-        self.path = Some(path.to_path_buf());
+        self.backing = Backing::File(path.to_path_buf());
         let dir = docio::file_dir(path);
         let rebinds = self.resolver.as_deref().map(DirResolver::dir) != Some(dir.as_path());
         if rebinds {
@@ -4019,17 +4047,20 @@ impl DocSession {
 
     /// Replace the session with a fresh empty document under a fresh
     /// random id — the [`SessionOp::NewDocument`] semantics (that arm's
-    /// docs say what is cleared). Both refusals, a blank name and
-    /// unavailable randomness, come before anything is replaced.
+    /// docs say what is cleared). Every refusal — a blank name, a name
+    /// that is not one file name, unavailable randomness — comes before
+    /// anything is replaced.
     ///
     /// The same two doors as [`DocSession::open`] — a new history and
     /// [`DocSession::clear_for_new_document`] — with the file-shaped
     /// fields going the other way: no path and no resolver, because
-    /// nothing backs this document until it is saved.
+    /// nothing backs this document until it is saved — only the name it
+    /// was given ([`Backing::Named`]) until then.
     fn new_document(&mut self, name: &str) -> OpOutcome {
-        if let Err(refusal) = Refusal::new_document_name(name) {
-            return OpOutcome::refused(refusal);
-        }
+        let name = match Refusal::new_document_name(name) {
+            Ok(name) => name,
+            Err(refusal) => return OpOutcome::refused(refusal),
+        };
         // The `Err` arm is UNTESTED, and labelled as such: `getrandom`
         // has no injection seam.
         let id = match pncad::workspace::random_document_id() {
@@ -4038,7 +4069,7 @@ impl DocSession {
         };
         self.history = History::new(Doc::empty(id, self.tol), self.tol)
             .unwrap_or_else(|error| unreachable!("an empty document saves: {error}"));
-        self.path = None;
+        self.backing = Backing::Named(name);
         self.resolver = None;
         self.store = Arc::new(parts::StoreRead::unbacked());
         self.read_head = None;
@@ -4177,7 +4208,8 @@ impl DocSession {
     /// door the commit draws through ([`pncad::document::chart_on_face`],
     /// [`the_forms_chart`]), read as that
     /// profile would read it, and sampled across a square the traced
-    /// body spans. Nothing is written.
+    /// body spans; and the plane that profile stands on
+    /// ([`SketchTrace::plane`]). Nothing is written.
     ///
     /// # Errors
     ///
@@ -4186,7 +4218,7 @@ impl DocSession {
         &self,
         on: &FaceSelection,
         face: &FaceSelection,
-    ) -> Result<pncad::trace::TraceMarks, SketchTraceFault> {
+    ) -> Result<SketchTrace, SketchTraceFault> {
         let (doc, ev) = self.name_run().ok_or(SketchTraceFault::Unevaluated)?;
         let picked = |face: &FaceSelection| {
             SketchTraceFault::Picked(Arc::new(Refusal::PickedMember {
@@ -4204,16 +4236,43 @@ impl DocSession {
             self.tol,
         );
         let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node, face.body).unwrap_or(1.0);
-        pncad::trace::sketch_trace(
+        let marks = pncad::trace::sketch_trace(
             doc,
             ev,
-            frame,
-            traced,
+            frame.clone(),
+            traced.clone(),
             (pncad::geom_core::Point2::origin(), half),
             SKETCH_TRACE_RAYS,
             self.tol,
         )
-        .map_err(|fault| SketchTraceFault::Trace(Arc::new(fault)))
+        .map_err(|fault| SketchTraceFault::Trace(Arc::new(fault)))?;
+        // The plane the points stand on is the form's profile's, so it is
+        // read off that profile: inserted as the commit inserts it, with
+        // no loop yet, and evaluated with `ev` as its memo.
+        let mut probe = Recording::start(doc, self.tol);
+        let plane = probe
+            .insert(Node::Profile(ProfileProgram {
+                loops: Vec::new(),
+                ids: Vec::new(),
+                on: Some(pncad::document::DrawnOn {
+                    frame,
+                    faces: vec![traced],
+                }),
+            }))
+            .ok()
+            .and_then(|node| {
+                let scratch = probe.doc();
+                let ev = pncad::document::evaluate(
+                    scratch,
+                    Some(ev),
+                    &pncad::document::CancelToken::new(),
+                    &self.eval_options(),
+                    self.tol,
+                );
+                let plane = sketch::drawn_plane(scratch, Some(&ev), node)?;
+                Some((plane, sketch::edited_frame(scratch, node)))
+            });
+        Ok(SketchTrace { marks, plane })
     }
 
     /// Write the path editor's program over a committed profile's
@@ -5462,6 +5521,11 @@ impl DocSession {
     /// committed document, as one action.
     fn add_to_product(&mut self, node: RecipeNodeId, body: Option<u32>) -> OpOutcome {
         let doc = self.committed_doc();
+        if self.run_standing().lacks(node) {
+            return OpOutcome::refused(Refusal::NoValue {
+                node: doc.spoken(node),
+            });
+        }
         let door = match ProductDoor::of(doc, node, body) {
             Ok(door) => door,
             Err(refusal) => return OpOutcome::refused(refusal),
@@ -7377,6 +7441,20 @@ const SKETCH_TRACE_RAYS: u32 = 24;
 /// more, so the body's own outline is inside the window.
 const TRACE_WINDOW_MARGIN: f64 = 1.25;
 
+/// **A face's trace as the profile-on-a-face form shows it**
+/// ([`DocSession::sketch_trace`]).
+#[derive(Debug, Clone)]
+pub struct SketchTrace {
+    /// The points, in the coordinates of the plane the form's profile is
+    /// drawn on.
+    pub marks: pncad::trace::TraceMarks,
+    /// That plane in its space ([`sketch::drawn_plane`]), and the
+    /// picture it is drawn in ([`sketch::edited_frame`]): where the
+    /// form's profile stands once it is inserted. `None` where that
+    /// profile has no value, and the points are drawn nowhere.
+    pub plane: Option<(pncad::profile::SketchPlane<f64>, crate::display::FrameKey)>,
+}
+
 /// **Why a face's trace could not be shown** ([`DocSession::sketch_trace`]).
 #[derive(Debug, Clone)]
 pub enum SketchTraceFault {
@@ -7509,6 +7587,26 @@ fn body_reach(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f6
         .filter(|&r| r > 0.0)
 }
 
+/// **The shortest edge of `node`'s body at output `index`**, metres,
+/// read as the distance between each edge's two vertices: a closed
+/// edge (one vertex) measures nothing and is passed over. Read through
+/// the body door as [`body_reach`] is.
+#[cfg(feature = "app")]
+pub(crate) fn shortest_edge(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f64> {
+    let (var, at) = ev.body_read_of(node, index)?;
+    let framed = ev.read_body(var, at).ok()?.ok()?;
+    let body = framed.body();
+    let point = |v| pncad::topo::readback::vertex_point(body, v).ok();
+    body.edges()
+        .filter_map(|(edge, _)| {
+            let (a, b) = body.edge_vertices(edge)?;
+            let (a, b) = (point(a)?, point(b)?);
+            Some(((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt())
+        })
+        .filter(|length| length.is_finite() && *length > 0.0)
+        .reduce(f64::min)
+}
+
 /// [`DocSession::space_evaluation`], over the two session fields it
 /// reads: the shown document is the scratch while a value gesture
 /// previews, the committed one otherwise ([`DocSession::doc`]).
@@ -7621,6 +7719,19 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
     }
 }
 
+/// **What a session's document is called and where it lives** — one
+/// value, so the toolbar's name and the file Save As… offers read the
+/// same answer and no reader decides which of two fields wins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Backing {
+    /// No file and no name: the document the viewer starts on.
+    Untitled,
+    /// No file yet, and the name **New…** was given.
+    Named(FileName),
+    /// The file it was opened from or last saved to.
+    File(PathBuf),
+}
+
 /// Exhaustive by destructuring; the shared rule is
 /// `crates/viewer/README.md`'s. [`Derived`] renders as ONE field, so
 /// its members travel with their declaration rather than being listed
@@ -7656,7 +7767,7 @@ impl core::fmt::Debug for DocSession {
             requested_doc: _,
             requested_resolver: _,
             derived,
-            path,
+            backing,
             display: _,
             landed_withdrawals: _,
             held_layout: _,
@@ -7682,7 +7793,7 @@ impl core::fmt::Debug for DocSession {
                 "gesture",
                 &gesture.held().map(|_| format_args!("<Gesture>")),
             )
-            .field("path", path)
+            .field("backing", backing)
             .field(
                 "resolver",
                 &resolver.as_ref().map(|_| format_args!("<DirResolver>")),
@@ -7781,6 +7892,31 @@ mod tests {
             );
         }
         assert!(body_reach(ev, pattern, 2).is_none(), "no third member");
+    }
+
+    /// **A body's shortest edge is read off its body**
+    /// (`shortest_edge`, what a blend's default size is a quarter of):
+    /// a square block extruded lower than it is wide reads its height,
+    /// and a node with no body reads nothing.
+    #[cfg(feature = "app")]
+    #[test]
+    fn a_blocks_shortest_edge_is_its_shorter_side() {
+        use crate::test_support::{CLEARANCE_HEIGHT, CLEARANCE_SIDE};
+        let tol = Tol::witness();
+        let (doc, [block, _], _) = crate::test_support::two_blocks_apart(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let ev = session.evaluation().expect("the blocks landed");
+        let shortest = super::shortest_edge(ev, block, 0).expect("the block has edges");
+        let want = CLEARANCE_SIDE.min(CLEARANCE_HEIGHT);
+        assert!(
+            (shortest - want).abs() < 1e-12,
+            "the block's shortest edge is {want}, read {shortest}"
+        );
+        assert!(
+            super::shortest_edge(ev, block, 1).is_none(),
+            "no second output"
+        );
     }
 
     /// **The hide admission is asked of the document the op reads, not

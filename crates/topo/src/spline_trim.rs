@@ -295,6 +295,8 @@ impl<T: Decide<Value = T>> Patch<T> {
         let mut right = self.clone();
         // The split point is a place: the step to the scalar is this
         // evaluator's own.
+        // from_computed: place-step — Patch::split's cut point, a place stepped inside the module's
+        //   own evaluator
         let st = Tracked::placed(T::from_computed(s.value), s);
         for k in 0..=m {
             let mut row: Vec<Control<T, 4>> = (0..=n)
@@ -371,6 +373,8 @@ impl<T: Decide<Value = T>> Patch<T> {
     fn surface(&self) -> Option<Surface<T>> {
         let knots = |(a, b): (f64, f64), p: usize| {
             let ends = NonZeroUsize::new(p + 1)?;
+            // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Patch::surface:
+            //   a cell's knot, f64 structure (its row closed without it)
             Knots::new(
                 vec![(T::from_computed(a), ends), (T::from_computed(b), ends)],
                 p,
@@ -441,6 +445,8 @@ fn refined<T: Decide<Value = T>, const N: usize>(
     let unread = |row: Vec<Control<T, N>>| {
         (row.iter().all(|h| !h[N - 1].value().is_poison())).then_some(row)
     };
+    // from_computed: place-step — refined's inserted cut point where no knot holds it, a place
+    //   stepped inside the module's own evaluator
     let computed = |v: f64| T::from_computed(v);
     if let Some(row) =
         geom_core::spline::plan_inputs::refine_in_place(knots, &row, add, &computed, inserted)
@@ -515,6 +521,8 @@ pub(crate) fn bezier_cells<T: Decide<Value = T>>(chart: &NurbsSurface<T>) -> Opt
             hi[k] = hi[k].max(middle(x));
         }
     }
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — bezier_cells: the
+    //   cell walk's translation origin, data (its row closed without it)
     let centre = Vec3::new(
         T::from_computed(geom::bracket_mid((lo[0], hi[0]))),
         T::from_computed(geom::bracket_mid((lo[1], hi[1]))),

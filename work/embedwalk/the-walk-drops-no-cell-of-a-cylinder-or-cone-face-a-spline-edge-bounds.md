@@ -52,3 +52,12 @@ Once a cone cavity's cap and cone read across their hyperbola (a spline edge), e
 - `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows`: 2 / 3.
 
 Pinned by `crates/sweep/tests/a_cone_cavitys_cap_holds_across_its_hyperbola.rs::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone`. Records on `embedchart/fold-back-measure` (`measure/embedchart-fold-back/`).
+
+## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only; the status is EMBEDWALK's. With the walk's depth floor
+read per cell on area (`clearance::below_floor`), both hollows' outer
+plane `2v1` against the cavity's cone `9v1` now spends the pair budget
+(`Budget(Pairs)`) instead of reaching the depth floor (hosted probe
+48693466918). The pin is renamed
+`the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone`.

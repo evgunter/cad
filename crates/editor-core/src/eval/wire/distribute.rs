@@ -62,7 +62,7 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
 impl<T: Decide + topo::AtRestPolicy> Operand<T> {
     /// The body `node` defines, read through `read`.
     pub(super) fn read(
-        results: &super::Results<'_, T>,
+        results: &super::View<'_, T>,
         node: RecipeNodeId,
         read: crate::VarId,
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
@@ -359,7 +359,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         id,
         Arc::clone(&pieces),
         Some(crate::product::Decided::new(
-            crate::eval::Held::Finished(Arc::clone(&fused)),
+            Arc::clone(&fused),
             (census_rows, reads),
             findings,
         )),

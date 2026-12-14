@@ -2243,6 +2243,8 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     ray_walk::walk(
         &SCHEDULE,
         |r| {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
+            //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::squared(r.map(T::from_f64));
             match cast_ray(body, &geos, ball, d, band)? {
                 Some(side) => Ok(side),
@@ -3552,6 +3554,9 @@ pub(crate) fn along_half<T: Decide>(
     let plus = view.record().claim(half)?.plus;
     let curve = view.certified()?;
     let (t0, t1) = curve.params();
+    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a caller's
+    //   fraction held as f64): a fixed fraction of a circle arc's span, as the half-edge walks it:
+    //   a sample point of the arc whose turn is read
     let t = t0 + (t1 - t0) * T::from_f64(if plus { f } else { 1.0 - f });
     let d = curve.carrier().deriv(t);
     Some((curve.carrier().eval(t), if plus { d } else { -d }))
@@ -5527,7 +5532,7 @@ mod per_solid_entry_tests {
             geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap(),
         ));
         let key = body.get_face(top).unwrap().surface;
-        *body.surfaces.get_mut(key).unwrap() = patch.into();
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(patch).unwrap();
         crate::mint_pcurves_of(&mut body, &[top], tol).unwrap();
         let sel = SolidFaces::select(&body, body.faces().map(|(k, _)| k).collect()).unwrap();
         let geos: Vec<_> = sel
@@ -6075,7 +6080,14 @@ mod kind_arm_tests {
             let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
             let face = faces[0];
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = surface.into();
+            // An approximating face goes on with the certificate its fit derived.
+            *body.surfaces.get_mut(key).unwrap() = match surface {
+                Surface::Approx(_) => crate::test_support::stale_approx_slot::<f64>(
+                    &crate::fixtures::bowed_offset_fitted(),
+                    geom_core::Tol::witness(),
+                ),
+                plain => crate::SurfaceSlot::plain(plain).unwrap(),
+            };
             let sel = SolidFaces::select(&body, faces).unwrap();
             let read = face_geo_arms(&body, face, &sel.charts, Band::linear(tol).unwrap());
             let refused = matches!(read, Err(PointInSolidError::KindUnsupported { .. }));
