@@ -64,3 +64,23 @@ fn a_cut_sphere_wedge_meshes_at_the_least_column_count() {
         );
     }
 }
+
+// LANE SCRATCH — not to be committed.
+#[test]
+#[ignore]
+fn lane_wedge_with_latitude_rim() {
+    for theta in [1.0f64, 0.6, 1.5] {
+        let wedge = topo::test_support::finished("the wedge", sphere_wedge(theta), Tol::witness());
+        let brick = topo::test_support::finished("b", sweep::test_support::brick::<f64>((-2.0, 0.8), (-2.0, 0.5), (-2.0, 2.0), Tol::witness()), Tol::witness());
+        let body = boolean_op_with(BooleanOp::Intersect, &wedge, &brick, topo::SweepStrategy::Realized, Tol::witness()).unwrap().body().unwrap().body.clone();
+        for delta in [0.2, 0.05] {
+            mesh::lane_probe::set_label(&format!("wedge_t{theta}_d{delta}"));
+            let r = mesh::tessellate(&body, delta, Tol::witness());
+            let res = match r {
+                Ok(m) => match mesh::validate::check_mesh(&m) { Ok(()) => format!("meshes, tris {}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>()), Err(e) => format!("check_mesh {e:?}") },
+                Err(e) => format!("{e:?}"),
+            };
+            println!("CELL wedge θ {theta} δ {delta}: {res}");
+        }
+    }
+}

@@ -1353,7 +1353,7 @@ impl TrimmedFace<'_> {
         let fk = self.fk;
         if std::env::var_os("LANE_DUMP_POLY").is_some() && rounds.folds == 0 && rounds.removals == 0 && rounds.corrections == 0 {
             for (i, p) in self.polygon.points.iter().enumerate() {
-                eprintln!("POLY {fk:?} i {i} id B{} u {:.4} v {:.4} side_edge {:?}", p.2, p.0.to_degrees(), p.1.to_degrees(), self.polygon.edges[i]);
+                eprintln!("POLY {fk:?} i {i} id B{} u {:.4} v {:.4} side_edge {:?} urad {:e}", p.2, p.0.to_degrees(), p.1.to_degrees(), self.polygon.edges[i], p.0);
             }
             let mut us: Vec<f64> = candidates.points.iter().map(|c| c.0.to_degrees()).collect();
             us.sort_by(f64::total_cmp); us.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
@@ -8109,6 +8109,20 @@ mod lane_scratch {
             let prof = if std::env::var_os("LANE_QUARTER").is_some() {
                 vec![(Point2::new(1.0, -r), b4), (Point2::new(1.0 - r, 0.0), b4), (Point2::new(1.0, r), b4), (Point2::new(1.0 + r, 0.0), b4)]
             } else { vec![(Point2::new(1.0, -r), 1.0), (Point2::new(1.0, r), 1.0)] };
+            if std::env::var_os("LANE_HALVES").is_some() {
+                use geom_core::{Affine3, Point3 as P3, Vec3};
+                let half = |turn: f64| {
+                    let b = sweep::test_support::revolved_about_y(prof.clone(), sweep::Revolution::Partial(std::f64::consts::PI), tol);
+                    let b = sweep::test_support::finished("half", b, tol);
+                    let rot = Affine3::rotation_about_axis(P3::origin(), Vec3::new(0.0, 1.0, 0.0), turn);
+                    let b = topo::transform_rigid(&b, &geom_core::test_support::rigid(&rot, tol)).unwrap();
+                    sweep::test_support::finished("half", b, tol)
+                };
+                let t = topo::boolean::union(&half(0.0), &half(std::f64::consts::PI), tol).unwrap().body().expect("a body").body.clone();
+                let x = sweep::test_support::finished("box", sweep::test_support::brick::<f64>((c, 2.0), (ylo, 2.0), (-2.0, 2.0), tol), tol);
+                let out = topo::boolean::subtract(&t, &x, tol).unwrap();
+                return out.body().expect("a body").body.clone();
+            }
             let body = sweep::test_support::revolved_about_y(
                 prof,
                 sweep::Revolution::Full,
@@ -8125,6 +8139,30 @@ mod lane_scratch {
         })
         .ok()
     }
+    #[test]
+    #[ignore]
+    fn lane_cone_cyl() {
+        let tol = Tol::witness();
+        use profile::RawLoop as _;
+        let lp = profile::ProfileLoop::polygon([Point2::new(1.0, 0.0), Point2::new(2.0, 0.0), Point2::new(1.0, 1.0)]);
+        let vp = profile::Profile::new(profile::SketchPlane::xy(), vec![lp]).validate(tol).unwrap();
+        let axis = sweep::RevolveAxis { origin: Point2::new(0.0, 0.0), dir: geom_core::Vec2::new(0.0, 1.0) };
+        let rev = if std::env::var_os("LANE_PARTIAL").is_some() { sweep::Revolution::Partial(std::f64::consts::FRAC_PI_6) } else { sweep::Revolution::Full };
+        let body = sweep::test_support::finished("cc", sweep::revolve(&vp, axis, rev, tol).unwrap().body.into_body(), tol);
+        let ds: Vec<f64> = std::env::var("LANE_DELTAS").map(|d| d.split(',').map(|x| x.parse().unwrap()).collect()).unwrap();
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
+        pool.install(|| {
+            for delta in ds {
+                crate::lane_probe::set_label(&format!("cc_d{delta:e}"));
+                let res = match crate::tessellate(&body, delta, Tol::witness()) {
+                    Ok(m) => match crate::validate::check_mesh(&m) { Ok(()) => format!("meshes, tris {}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>()), Err(e) => format!("check_mesh {e:?}") },
+                    Err(e) => format!("{e:?}"),
+                };
+                println!("CELL cone+cyl δ {delta:e}: {res}");
+            }
+        });
+    }
+
     #[test]
     #[ignore]
     fn lane_sphere_cell() {

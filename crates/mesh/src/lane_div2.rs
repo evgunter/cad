@@ -321,6 +321,9 @@ pub(crate) fn divide(
         chords.params.insert(r.ek, out_ts);
         chords.ids.insert(r.ek, out_ids);
     }
+    let mut offs: Vec<String> = faces.iter().map(|f| format!("{f:?}:{:e}", off[f])).collect();
+    offs.sort();
+    log(&format!("DIV2OFF\t{}", offs.join(" ")));
     log(&format!("DIV2BODY\truns={}\trims={}\tfaces={}\troute_disagree={disagree}\tnonaffine={nonaffine}\tend_served={end_served}\tlaid_once={once}\tcols_merged={merged_cols}", faces.iter().filter(|f| run_of[f] == **f).count(), rims.len(), faces.len()));
     *FACE_COLS.lock().unwrap() = Some(cols);
     Ok(())
