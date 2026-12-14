@@ -4805,7 +4805,7 @@ mod limb2_memo {
                 format!("{:?}|{:?}", net.map_scalar(lo), net.map_scalar(hi))
             }
             geom::SurfaceData::Approx(fit) => {
-                format!("{:?}|{:?}", fit.map_scalar(lo), fit.map_scalar(hi))
+                format!("{:?}|{:?}", fit.spec_at(lo), fit.spec_at(hi))
             }
         };
         format!("{:?}|{carrier}|{surface}", T::WITNESS)
@@ -5715,7 +5715,7 @@ impl<T: Decide> RowImage<T> {
 /// image and span this is the whole input of the checks
 /// ([`PcurveCache::certify`]'s four), so a certificate whose support
 /// compares the same, by the comparison [`crate::LocusCertificate`]
-/// reads ([`Curve3::same_content_by`], [`Surface::same_content_by`] with
+/// reads ([`Curve3::same_content_by`], [`Surface::shares_content_by`] with
 /// [`Real::same_value`]), is the one deriving it again would return. A
 /// harmonic row records none: its check 4 reads the incidence read's
 /// witness, taken over the span its door was asked about.
@@ -5773,7 +5773,7 @@ impl<T: Decide> RowSupport<T> {
         self.band == band
             && self.fitted == Self::fitted_read(pcurve, fitted)
             && self.carrier.same_content_by(carrier, T::same_value)
-            && self.surface.same_content_by(surface, T::same_value)
+            && self.surface.shares_content_by(surface, T::same_value)
     }
 }
 

@@ -17,7 +17,7 @@
 //!
 //! "The same" is decided here, never on a door's word: the carrier and
 //! each surface by content ([`Curve3::same_content_by`],
-//! [`Surface::same_content_by`]), and the interval, each value through
+//! [`Surface::shares_content_by`]), and the interval, each value through
 //! [`Real::same_value`]; the band exactly. That one method is the knob:
 //! a scalar whose values are never the same (a dual, `Sym`, `Probe`)
 //! reads no certificate and derives each where it is asked.
@@ -135,7 +135,7 @@ impl<T: Real> LocusCertificate<T> {
             band: held_band,
             recorded: _,
         } = &*self.0;
-        let surface = |a: &Surface<T>, b: &Surface<T>| a.same_content_by(b, T::same_value);
+        let surface = |a: &Surface<T>, b: &Surface<T>| a.shares_content_by(b, T::same_value);
         *held_band == band
             && p0.same_value(params.0)
             && p1.same_value(params.1)
