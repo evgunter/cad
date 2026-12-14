@@ -1274,3 +1274,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - To check at row time: the finding -> F1..F8 mapping is the subagent's reading; @@COUNTED@@ (worker_epoch 2 on both reviewers: confirm no restart before counting the pair); StlError's seventeen fields argued down with no reason written (give one); no unblinded correspondence of mine exists (row leans on the blind coding); R2's "two disputes" = its own float oracle's 34 disagreements settled in the read's favour, R2 alone asked; R1's oracle is exact i128; tier line is in the log's dispatch entry only (c2156ac3679); protocol 11-char f8f4ecb1245.
 - Both reviewers' reports sit on the brief branch (4aa9d58120) -> if a delta read is wanted, the same two would see each other's report: note it.
 - Placeholders left: FIX-PASS-RESULT, LAST-COMMIT-HASHES, FIX-PASS-TIME, FIX-PASS-TOKENS, HOSTED-CI-FINAL-HEAD, DISPATCH-TO-MERGE, DELTA-READ, COUNTED.
+
+## 2026-12-14 23:28Z — lane held item 4 IN (ev12/lane-held4-tolerances-2327Z.md): five tolerances; run-wide 50/50, 20/20, 30/30; noends 50/50, 12/20, 3/30; main 17/50, 8/20, 3/30. 6 cell-A runs take 1 fold round (item-2 fold). Small bodies: two-rim +57% (134->210), max x1.54 (188->290), none doubles.
+- Addendum 35 (e60bd4bf61) to both: floor clause stays + constructed row; Measured bullet; small-bodies sentence / bound; "all three shapes". Next addendum = 36.
+- Lane re-ordered 23:27Z: (1) clearance trace + run + the 100 runs and ci under it; (2) x100 on-point line; (3) count of angle-holding edges; (4) near-threshold slivers.
+- ALL FOUR originally held items are in. PR to Ev now waits on: the clearance run (decides one bracket + four words in the clearance bullet), the designers' yes on 35, the count of angle-holding edges (the one result that could reopen scope, per B).
+- PR 9299: head a5b5a3c569 (23:23Z; run in progress); lane still in the fix pass; five late additions sent 23:25Z.
