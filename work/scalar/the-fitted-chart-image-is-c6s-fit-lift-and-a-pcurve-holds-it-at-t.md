@@ -1,12 +1,15 @@
 ---
 id: the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t
 kind: unit
-title: "edge_nurbs::on_carrier_domain lifts a fitted chart image into T: C6 says a fit enters once through from_computed, and Pcurve<T> and the certificate's composite hull hold it at T"
-status: open
+title: edge_nurbs::on_carrier_domain lifts a fitted chart image into T: C6 says a fit enters once through from_computed, and Pcurve<T> and the certificate's composite hull hold it at T
+status: closed
 opened: 2026-11-21
 priority: P1
 cost: M
 refs: [f64-built-data-is-built-at-t, from-computed-claims-a-zero-tangent-at-a-dual]
+closed: 2026-12-14
+pr: 9209
+branch: scalar/the-fitted-chart-image-enters-at-its-door
 ---
 
 
@@ -68,3 +71,15 @@ DL5.2's text reads closest to (a) for the mint. It says nothing about a pass tha
 The fit is admitted where it is derived: `FittedLane::general_image` fits at `f64` and hands the net to `PcurveCache::certify_general` (the `f64` door, taking the lane itself), and the mint's general lane returns `ChartImage::Certified`. The walk and every other reader of the derivation read only the admitted row. The winding read (`tier3::read_loop`) certifies every walked row through the minting pass's second pass with the fitted door. Built in PR 9209. Measured movement: the in-band carriers' derivation now answers the general lane's in-band refusal where it answered the unadmitted image (seven rows in `topo` and `sweep`); W2 on a cylinder face with a fitted carrier reads its winding (`charttail`'s row closed); the editor-core corpus's node errors and check findings are unchanged.
 
 Not this unit: an admitted fit as a variant of its own (`Fitted` holding `T::Admits`, `General` for stated nets only), which DL5.3 asks for and which changes PCURVE-UNIFY U2, goes to Ev. `mint::computed_foot` (PR 9200 moves its marker here) is the same class and is left while 9200 is open.
+
+## Closed (2026-12-14, PR 9209)
+
+A fitted chart image is a proposal, `f64` by type until the door of the check that admits it. `on_carrier_domain` is gone.
+- **The net entry** `geom_core::solved::admit_net` is the one place a fitted net enters the scalar.
+  - Its check's result must be a sealed `NetCertificate`.
+  - Its builder takes a `NetLift` token that only the entry constructs.
+  - `from-computed-sites.sh`'s `ENTRY` rule censuses its callers and certificates. The census's blind spots are named in its header and on `work/ciw/token-censuses-in-scripts-gates-are-blind-to-a-use-as-rename.md`.
+- **The edge certificates** admit their fit through the entry: the residual, incidence and pair lanes.
+- **The pcurve mint** fits and admits in one lane call (`FittedLane::general_image` → `PcurveCache::certify_general`). The walk sees `ChartImage::Certified`, and the winding read certifies every walked row through `certify_walked`.
+- **No fit is lifted outside a door**, and this row's owed `from_computed` marker is gone.
+- `Pcurve::Fitted` and `certify_fitted` were left as they were. Holding an admitted fit in `T::Admits` as an arm of its own is `an-admitted-fit-is-a-pcurve-arm-of-its-own`, on Ev's rulings on PRs 9208 and 9223.
