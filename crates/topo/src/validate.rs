@@ -4716,6 +4716,13 @@ pub(crate) fn classify_point_in_solid(
             NOT_YET_ENDING.into(),
             Ok(Refusal::Limit),
         ),
+        S::SplineCrossingUnread { .. } => (
+            "a test ray from a point the check read crossed a spline edge of a curved face \
+             where the kernel could not tell which side of the edge it passes"
+                .into(),
+            NOT_YET_ENDING.into(),
+            Ok(Refusal::Limit),
+        ),
         S::PartialSphereFace { .. }
         | S::PartialConeFace { .. }
         | S::PartialTorusFace { .. }
