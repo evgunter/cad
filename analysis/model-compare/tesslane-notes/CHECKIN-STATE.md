@@ -907,3 +907,17 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - 19:15Z: boundary lane's first buildable head 5314d971e5 (msg saved boundary/impl-msg-1-1914Z.md). OPENED PR 9299 for it (subscribed); PR 8233 CLOSED unmerged with a pointer comment (7710894094). Lane told. Next for 9299: its full report on a frozen green head -> dual review (see 18:35Z block). At state-sync set the row's pr=9299.
 - 19:32Z: PR 8777 lane PUSHED e2cb8fa6a6e (report saved ringrule/impl2-push-report-1930Z.md). PR is CONFLICTING again (nextest.toml; main moved) -> lane told at priority now to merge main again, push, confirm a gate run started; told to keep of_signed_area removed and change code only for a red CI row or on my word. CONFIRM REVIEW dispatched 19:31Z: session_01BJC3B2NzdA7ZbzDcU8fug7 (Fable 5.2, fresh; single FULL tier), frozen at e2cb8fa6a6e, 8 claims. Old reviewer session_01BJC3B3BnTe6wC4y92B5wzw (6.13 USD) is NOT resumed -> archive it at state-sync. Lane's off-unit items for me: demos/tour/Cargo.lock drift on main; demos/tour/src/uvdump.rs signed_area (float shoelace sign).
 - PR 9299 first head: lint red (3 gates in bounds/arith.rs, solid.rs) relayed to lane 19:20Z with a steer to build on geom_core's Interval/exact rather than a second interval arithmetic; python suite red on that head too (callers not yet done; not relayed).
+- 19:33Z: PR 9302 opened (lock lines for demos/tour and tools/tess-meter; drift from 5b975e6b76 on main); merge on green gate. uvdump.rs signed_area (demos/tour, a diagnostic's float shoelace winding check): NOT yet filed -> file P4 row at 8777's state-sync (territory says no program owns demos/tour/src/uvdump.rs; put it on the best-fitting live program). Note: geom-brep already had num-bigint as optional+dev on main, so 8777 changes no Cargo.toml. Check-in re-armed (20 min).
+
+## 2026-12-14 19:40Z
+- Ev answered PR 8761 at 19:30Z: "this plan sounds good" + asks a diagram note in the info about writing PRs, in a SEPARATE PR.
+- ev branch `tesslane/ev-rim-chord-fold` head 671265c43b0f (fork-log row filled, both fold rows dispatched, log entry). PR 8761 title/body NOT yet rewritten (still [ev] decision doc); comment 7711559422 says what happens next.
+- Two implementers (Opus 5.5), briefs in ev11/brief-*.md:
+  - chord lens cut (rule 2, frustum row P1): session_01BJC3B58fVaSgjzUZ14pg3a, branch tesslane/chord-lens-cut
+  - lattice node out (rule 1, torus row P2): session_01BJC3B3z6XL9USUwNU8JUGJ, branch tesslane/lattice-node-out
+  - each reports counters first, then a frozen green head; then single FULL review each on Fable 5.2; I open a PR per lane at first push (or combine into 8761).
+- [ev] PR 9304 (branch tesslane/ev-diagram-guidance @ 39414aae8dc): memories/ev-profile.md paragraph "A sketch where a sketch is quicker". Subscribed. Waits on Ev.
+- PR 9302 (lockfiles) @ 49f843de8e: lint+tools green, demos running at 19:39Z; merge on gate ok.
+- PR 8777 still CONFLICTING at e2cb8fa6a6e at 19:39Z (lane re-merging main); confirm reviewer session_01BJC3B2NzdA7ZbzDcU8fug7 on that frozen head.
+- PR 9299 head moved to 27d703fa334.
+- Subscribed: 8752, 8761, 8777, 9299, 9304.
