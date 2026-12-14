@@ -19719,22 +19719,31 @@ fn stated_parallel(r: &Rim, s: &Rim) -> bool {
     }
 }
 
-/// **Whether two line edges are on one stored line as one value**: a
-/// point-scalar body's stated lines one origin and one direction or its
-/// negation as numbers, or, held as enclosures, both lifts' origins and
-/// directions one value ([`one_value`]). A separator built through one
-/// then vanishes on the other for every member.
+/// **Whether two line edges are on one stored line**: their stored
+/// directions one or opposed as values, and the run from one stored
+/// origin to the other along that direction, its cross product with it
+/// enclosing the point zero alone. A point-scalar body reads its stated
+/// lines, each number lifted as itself; a body held as enclosures reads
+/// its lifts, which hold one value only where every member does. Either
+/// way the two carriers are one line, so a separator built through one
+/// vanishes on the other for every member.
 fn one_stored_line(r: &Rim, s: &Rim) -> bool {
+    let zero = |v: Vec3<Interval>| {
+        [v.x, v.y, v.z]
+            .iter()
+            .all(|c| c.is_certified() && c.lo() == 0.0 && c.hi() == 0.0)
+    };
     match (r.stated.as_ref(), s.stated.as_ref()) {
         (Some(Curve3::Line(a)), Some(Curve3::Line(b))) => {
-            let bits = |p: Point3<f64>| [p.x, p.y, p.z].map(f64::to_bits);
-            bits(a.origin) == bits(b.origin)
-                && (a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir))
+            let lift = |p: Point3<f64>| Point3::new(at(p.x), at(p.y), at(p.z));
+            let d = a.dir.get();
+            (a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir))
+                && zero((lift(b.origin) - lift(a.origin)).cross(Vec3::new(at(d.x), at(d.y), at(d.z))))
         }
         _ => match (r.arc.as_ref(), s.arc.as_ref()) {
             (Some((Curve3::Line(a), _)), Some((Curve3::Line(b), _))) => {
-                let point = |p: Point3<Interval>| Vec3::new(p.x, p.y, p.z);
-                one_vector(point(a.origin), point(b.origin)) && one_line(a.dir.get(), b.dir.get())
+                let d = a.dir.get();
+                one_line(d, b.dir.get()) && zero((b.origin - a.origin).cross(d))
             }
             _ => false,
         },
