@@ -7486,7 +7486,7 @@ impl pncad::document::Say for SketchTraceFault {
 /// Its sentence, each node by its tag.
 impl core::fmt::Display for SketchTraceFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, pncad::document::Speaker::TAG, f)
+        crate::tree::display_said(self, pncad::document::Speaker::TAG, f)
     }
 }
 

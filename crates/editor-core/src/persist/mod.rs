@@ -752,7 +752,7 @@ pub fn load_refusal_said(
         .map(|body| body.snapshot.into_unchecked());
     let by = spelled
         .as_ref()
-        .map_or(crate::Speaker::TAG, |doc| crate::Speaker::of(doc));
+        .map_or(crate::Speaker::TAG, crate::Speaker::of);
     crate::sentence!(crate::sentence::LabelledBy(error, labels, by))
 }
 

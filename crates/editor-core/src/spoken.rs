@@ -1349,7 +1349,6 @@ impl<'a> Speaker<'a> {
     /// it** ([`Self::held_var`]): its name, else its id (`#<ordinal>:<hex>`,
     /// the text its `Display` writes), which a reader that keeps ids out of
     /// plain view says in words of its own.
-    #[must_use]
     pub fn said_var(self, var: crate::var::VarId) -> SaidVar {
         self.var(&self.held_var(var))
     }

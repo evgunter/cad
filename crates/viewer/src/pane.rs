@@ -446,7 +446,6 @@ pub(crate) mod headless {
                 ops.extend(draw(ui));
                 plain = crate::app::drive::PlainView::of(ui.ctx());
             });
-            let landed = landed_in(&output.shapes);
             output.textures_delta.clear();
             let spelled = crate::app::drive::tags_in_plain_view(&plain);
             assert!(

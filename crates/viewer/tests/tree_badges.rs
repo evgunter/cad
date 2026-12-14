@@ -1836,7 +1836,7 @@ fn every_sentence_the_viewer_speaks_is_said_by_its_document() {
         ),
         (
             "pickindex.rs",
-            6,
+            9,
             "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
         ),
         (
