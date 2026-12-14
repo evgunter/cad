@@ -65,17 +65,21 @@ one-run arm it is read against the curve up to `V` or against the next
 edge past it, by which way it advances along the columns (`beside_leave`,
 `Onward::slope`). `beside_wall` takes a corner of two with two walls
 beside as it takes one with one, and `unread_corners` no longer types
-such a vertex (`beside_read`).
+such a vertex (`beside_read`). Both read only a plane's lines ending at
+`V` (`ends_at`): a wall straight in a curved chart stays with
+`graph_beside`. The lens and notch arms refuse a wall ending at `V`.
 
 With 8747 the witness holds at `Interval` in all 10 poses (wall + cap
 re-pinned to hold at both scalars). The owed checks, taken on the land
 branch (dev profile, opt-level 1):
-- topo's injective suite, 636 / 636 after the merge with main;
+- topo's injective suite, 639 / 639 after the merge with main and review A's fixes;
 - the mutants, each red on its own assertion of
   `a_run_reads_the_straight_walls_ending_at_its_vertex_by_how_they_leave_it`:
   dropping the leave test admits a line leaving out of the disc, and
   dropping the column-advance side check admits a line past the vertex
-  across the ellipse;
+  across the ellipse; and review A's: dropping the arm with no run's
+  leave check, the run arm's refusal of walls its reach brings in, or the
+  plane gate, each reds its own row;
 - `a_flap_through_a_pinched_cap_at_its_vertex_never_holds`, `Violated` at
   both scalars `0.003` from `V`, its cells there reaching `beside_leave`
   on both arms (stamped);

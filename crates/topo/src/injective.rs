@@ -8508,11 +8508,13 @@ fn lens_or_on<'a>(
 /// vertex, read by a curve of the two alone ([`present_curved`]), the
 /// shared one first, which admits the other only where it decides it on
 /// the face's side of the curve in every column ([`graph_beside`]); or
-/// a cell holding three, read at a corner of two of them
-/// ([`present_corner`]), whose readings admit the third the same way
+/// a cell holding three or four, read at a corner of two of them
+/// ([`present_corner`]), whose readings admit the rest the same way
 /// ([`graph_beside`], [`walls_read`]) where no end of it in reach is a
-/// vertex the reading refuses ([`present_corner`], step 1). `Local` where
-/// none reads it.
+/// vertex the reading refuses ([`present_corner`], step 1); on a plane,
+/// a line ending at the corner's vertex is admitted instead by how it
+/// leaves it ([`ending_at`], [`beside_leave`]). `Local` where none reads
+/// it.
 fn beside_wall<'a>(
     piece: &Piece<'a>,
     walls: &[usize],
@@ -8702,14 +8704,17 @@ struct Chart<'c> {
 /// vertex, or an end of a shared edge), where two or more of the walls
 /// `walls` meet, one of them curved on `piece`'s own chart, and where no
 /// chart reads the corner. A chart reads it where the walls at it are
-/// all its coordinate lines, or where [`corner_read`], asked as the pair
-/// near the vertex alone asks it, finds a corner reading; a pose reads
+/// all its coordinate lines, where [`corner_read`], asked as the pair
+/// near the vertex alone asks it, finds a corner reading, or where
+/// [`beside_read`] finds one with plane lines ending at the vertex beside
+/// it; a pose reads
 /// nothing where two of those walls are its meridians, which meet at its
 /// pole alone ([`at_its_pole`]). On `piece`'s own chart the walls at a
 /// candidate are never all coordinate lines: one is curved there, which
 /// on a chart is a use no coordinate line holds, and on a plane a carrier
 /// that is no line, where no use holds one (a plane stores no row,
-/// `geom_brep`'s C4). Its reading comes through [`corner_read`] alone.
+/// `geom_brep`'s C4). Its reading comes through [`corner_read`] and
+/// [`beside_read`] alone.
 /// So the answer is a fact of the face, the vertex and the shared cells
 /// at it, and of the set of poses: what the cell contributes is only
 /// which vertices it holds.
@@ -8784,7 +8789,10 @@ fn unread_corners(
 /// **It denies the corner reading as well as the lines**
 /// ([`unread_corners`]), and no row tells the two apart, for want of a
 /// cell that could. At three walls or more [`corner_read`] reads nothing,
-/// each of its readings being of a corner of two walls. At two, both
+/// each of its readings being of a corner of two walls, and
+/// [`beside_read`], which reads three or four, reads none on a pose: the
+/// walls beside it must be a plane's lines ([`ends_at`]), and a pose is a
+/// sphere's. At two, both
 /// meridians: with neither shared, no arm of it reads two lines of a
 /// sphere at a vertex shared alone ([`alone_run`] reads curves, the
 /// quadrant readings a plane or a cylinder, [`alone_pair`]); with one
@@ -33870,6 +33878,46 @@ mod presentation_rows {
         assert!(asked > 0, "some cell reads both faces as runs");
     }
 
+    /// The curve zero a presentation reads the cell by: the edges it
+    /// runs along, the edge it runs on along past the vertex, and the
+    /// vertex it reads past; `None` for any other answer.
+    type CurveZero = (Vec<EdgeKey>, Option<EdgeKey>, Option<VertexKey>);
+    fn curve_zero(p: &Result<Presentation<'_>, Unpresented>) -> Option<CurveZero> {
+        match p {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(_, c) => Some((c.along.edges.clone(), c.run.map(|r| r.edge), c.past)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// [`present_plane`] on [`floor`] of `b` in the cell `u × v`, the
+    /// edge 0 shared ([`on_floor`]), as its [`curve_zero`].
+    fn floor_zero(
+        b: &Boundary,
+        edges: Vec<usize>,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<CurveZero> {
+        let s = floor();
+        let local = Local {
+            edges,
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: b,
+            u,
+            v,
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        curve_zero(&present_plane(&piece, &[0], &[], band()))
+    }
+
     /// **A run through a pinched vertex reads each straight wall ending
     /// there by how it leaves the vertex** ([`beside_leave`]): about
     /// `(1, 0)` the disc on the circle's two halves, both shared, is
@@ -33916,16 +33964,30 @@ mod presentation_rows {
                 band(),
             ))
         };
+        let zero_of = |b: &Boundary| {
+            curve_zero(&present_plane(
+                &piece_on(&s, b, &local, 1),
+                &[0, 1],
+                &[],
+                band(),
+            ))
+        };
         let into = [(0.6, 0.4), (0.6, -0.4)];
         let pi = core::f64::consts::PI;
-        for (what, lower) in [
-            ("the circle", None),
-            ("the circle and the ellipse", Some((flat.clone(), pi))),
+        // The upper arc through the vertex, on the shared cell: on its own
+        // circle, nothing run on; on along the ellipse otherwise.
+        for (what, lower, run) in [
+            ("the circle", None, None),
+            (
+                "the circle and the ellipse",
+                Some((flat.clone(), pi)),
+                Some(edge(11)),
+            ),
         ] {
-            let got = read_of(&pinched(lower, into));
-            assert!(
-                matches!(got, Read::Of(..)),
-                "{what}, two lines into the disc: {got:?}"
+            assert_eq!(
+                zero_of(&pinched(lower, into)),
+                Some((vec![edge(10)], run, None)),
+                "{what}, two lines into the disc"
             );
         }
         let out = pinched(None, [(1.4, 0.4), (0.6, -0.4)]);
@@ -33996,10 +34058,14 @@ mod presentation_rows {
                 (-0.02, 0.02),
             )
         };
-        assert!(
-            matches!(with((0.9, 0.3)), Read::Of(..)),
-            "a line into the quarter: {:?}",
-            with((0.9, 0.3))
+        let b = quarter(
+            segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+            vec![segment(21, [1, 4], (1.0, 0.0), (0.9, 0.3))],
+        );
+        assert_eq!(
+            floor_zero(&b, vec![0, 1, 2], (0.98, 1.02), (-0.02, 0.02)),
+            Some((vec![edge(10)], None, None)),
+            "a line into the quarter: the arc alone"
         );
         assert!(
             !matches!(with((1.3, 0.3)), Read::Of(..)),
@@ -34027,6 +34093,11 @@ mod presentation_rows {
         assert!(
             matches!(got, Read::Of(x, _) if x.1 > 1.01),
             "the run alone, its R past the wall: {got:?}"
+        );
+        assert_eq!(
+            floor_zero(&alone, vec![0, 1], cell.0, cell.1),
+            Some((vec![edge(10)], Some(edge(20)), None)),
+            "the arc run on along the line"
         );
         let crossed = quarter(other(end), vec![across]);
         let got = on_floor(&crossed, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
