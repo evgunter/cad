@@ -1,0 +1,32 @@
+applied M3 crates/geom-brep/src/chart_singularity.rs
+M3 exit=100      Summary [   0.024s] 5 tests run: 3 passed, 2 failed, 2140 skipped
+        FAIL [   0.010s] (1/5) geom-brep chart_singularity::axis_rows::a_circle_within_the_band_of_its_axis_point_is_on_at_its_middle
+        FAIL [   0.011s] (3/5) geom-brep chart_singularity::axis_rows::a_point_on_an_edge_circles_axis_is_read_on_its_one_distance_alike
+error: test run failed
+applied M4 crates/geom-brep/src/chart_singularity.rs
+M4 exit=100      Summary [   0.026s] 5 tests run: 4 passed, 1 failed, 2140 skipped
+        FAIL [   0.012s] (2/5) geom-brep chart_singularity::axis_rows::a_circle_within_the_band_of_its_axis_point_is_on_at_its_middle
+error: test run failed
+applied X1 crates/geom-brep/src/chart_singularity.rs
+X1 exit=0      Summary [   0.023s] 5 tests run: 5 passed, 2140 skipped
+applied X5 crates/geom-brep/src/chart_singularity.rs
+X5 exit=100      Summary [   0.022s] 5 tests run: 4 passed, 1 failed, 2140 skipped
+        FAIL [   0.016s] (4/5) geom-brep chart_singularity::axis_rows::a_circle_within_the_band_of_its_axis_point_is_on_at_its_middle
+error: test run failed
+applied X7 crates/geom-brep/src/chart_singularity.rs
+X7 exit=0      Summary [   0.025s] 5 tests run: 5 passed, 2140 skipped
+applied X8 crates/geom/src/curves/on_carrier.rs
+X8 exit=100      Summary [   2.880s] 20 tests run: 19 passed, 1 failed, 291 skipped
+        FAIL [   0.015s] (12/20) geom curves::on_carrier::rows::a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
+error: test run failed
+applied M5 crates/sweep/src/blend/reach.rs
+M5 exit=100      Summary [  19.309s] 14 tests run: 13 passed, 1 failed, 102 skipped
+        FAIL [   0.016s] ( 3/14) sweep blend::reach::foot_rows::a_station_point_on_a_trimline_circles_axis_is_refused_as_every_points_foot
+error: test run failed
+applied X3 crates/sweep/src/blend/reach.rs
+X3 exit=0      Summary [  19.673s] 14 tests run: 14 passed, 102 skipped
+applied X4 crates/sweep/src/blend/reach.rs
+X4 exit=0      Summary [  19.743s] 14 tests run: 14 passed, 102 skipped
+applied X6 crates/sweep/src/blend/reach.rs
+X6 exit=0      Summary [  19.380s] 14 tests run: 14 passed, 102 skipped
+ALLDONE

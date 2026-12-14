@@ -1,0 +1,651 @@
+   Compiling geom-brep v0.0.0 (/home/user/cad/crates/geom-brep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.68s
+────────────
+ Nextest run ID 00a865f5-8986-41c1-bb85-90f7a6fb3550 with nextest profile: default
+    Starting 2 tests across 1 binary
+       START [         ] (1/2) geom-brep::review_9222_probe probe_lanes_near_an_edge_circles_axis
+
+running 1 test
+z o=0e0 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=0e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=0e0 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=0e0 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=0e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=0e0 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=0e0 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=0e0 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=0e0 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e0 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e3 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e6 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+z o=1e9 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-15 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=0e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-15 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive)])
+tilt o=0e0 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-15 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(0.5, 2.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(0.5, 2.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(0.5, 2.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(0.5, 2.0) rho=1e-17 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-17 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=1e-17 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive)])
+tilt o=0e0 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=0e0 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(0.5, 2.0) rho=1e-15 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=1e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-15 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive)])
+tilt o=1e0 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=4 arc=(-1.0, 1.0) rho=1e-15 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive)])
+tilt o=1e0 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=1e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-300 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=1e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-160 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=1e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-30 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=1e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-17 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=1e0 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=1e-16 eq=(false, false) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive)])
+tilt o=1e0 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e0 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(0.5, 2.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(0.5, 2.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(0.5, 2.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(0.5, 2.0) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(0.5, 2.0) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(0.5, 2.0) rho=1e-15 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-15 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(-1.0, 1.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(-1.0, 1.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(-1.0, 1.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(-1.0, 1.0) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(-1.0, 1.0) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=4 arc=(-1.0, 1.0) rho=1e-15 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e3 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e3 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=1e-15 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(0.5, 2.0) rho=1e-13 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-15 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=1e-13 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=1e-300 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=1e-160 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=1e-30 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=1e-17 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=1e-16 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=1e-15 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=4 arc=(-1.0, 1.0) rho=1e-13 eq=(false, true) LANES-PART
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e6 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e6 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e6 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e6 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e9 r=3 h=4 arc=(0.5, 2.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e9 r=3 h=4 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e9 r=3 h=4 arc=(-1.0, 1.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e9 r=0.05 h=0.05 arc=(0.5, 2.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e9 r=0.05 h=0.05 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e9 r=0.05 h=0.05 arc=(-1.0, 1.0) rho=0e0 eq=(false, false) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_in_span", Positive), ("chart_singularity_in_span", Negative)])
+tilt o=1e9 r=3 h=0 arc=(0.5, 2.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e9 r=3 h=0 arc=(5.783185307179586, 7.283185307179586) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+tilt o=1e9 r=3 h=0 arc=(-1.0, 1.0) rho=0e0 eq=(true, true) alike
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+PARTS=108 of 900
+test probe_lanes_near_an_edge_circles_axis ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.06s
+
+        PASS [   0.060s] (1/2) geom-brep::review_9222_probe probe_lanes_near_an_edge_circles_axis
+       START [         ] (2/2) geom-brep::review_9222_probe probe_tiny_circle_in_band
+
+running 1 test
+r=1e-10 h=0e0
+   f64: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+   box: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+r=1e-10 h=5e-10
+   f64: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+   box: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+r=1e-10 h=3e-9
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=5e-10 h=0e0
+   f64: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+   box: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+r=5e-10 h=5e-10
+   f64: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+   box: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+r=5e-10 h=3e-9
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=9.9e-10 h=0e0
+   f64: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+   box: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+r=9.9e-10 h=5e-10
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=9.9e-10 h=3e-9
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=1e-9 h=0e0
+   f64: ("at-vertex", [("chart_singularity_at_vertex", Zero)])
+   box: ("in-band", [])
+r=1e-9 h=5e-10
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=1e-9 h=3e-9
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=2e-9 h=0e0
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=2e-9 h=5e-10
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=2e-9 h=3e-9
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=5e-9 h=0e0
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=5e-9 h=5e-10
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=5e-9 h=3e-9
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=9e-9 h=0e0
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=9e-9 h=5e-10
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=9e-9 h=3e-9
+   f64: ("in-band", [])
+   box: ("in-band", [])
+r=1.1e-8 h=0e0
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+r=1.1e-8 h=5e-10
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+r=1.1e-8 h=3e-9
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+r=1e-7 h=0e0
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+r=1e-7 h=5e-10
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+r=1e-7 h=3e-9
+   f64: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+   box: ("off", [("chart_singularity_at_vertex", Positive), ("chart_singularity_on_boundary", Positive)])
+test probe_tiny_circle_in_band ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+        PASS [   0.006s] (2/2) geom-brep::review_9222_probe probe_tiny_circle_in_band
+────────────
+     Summary [   0.066s] 2 tests run: 2 passed, 0 skipped

@@ -1,0 +1,13 @@
+        PASS [  74.936s] (1/1) editor-core::all the_lanes_record_alike_at_the_nominal_interval::die_composed
+     Summary [  74.940s] 1 test run: 1 passed (1 slow), 4192 skipped
+TIMED tree=/root/.local/share/cad-work/review-9222/main row=die_composed wall=75.541435226
+        PASS [  62.057s] (1/1) editor-core::all the_lanes_record_alike_at_the_nominal_interval::die_fillet
+     Summary [  62.062s] 1 test run: 1 passed (1 slow), 4192 skipped
+TIMED tree=/root/.local/share/cad-work/review-9222/main row=die_fillet wall=62.583870612
+        PASS [  73.273s] (1/1) editor-core::all the_lanes_record_alike_at_the_nominal_interval::die_composed
+     Summary [  73.277s] 1 test run: 1 passed (1 slow), 4192 skipped
+TIMED tree=/home/user/cad row=die_composed wall=73.772715507
+        PASS [  62.939s] (1/1) editor-core::all the_lanes_record_alike_at_the_nominal_interval::die_fillet
+     Summary [  62.944s] 1 test run: 1 passed (1 slow), 4192 skipped
+TIMED tree=/home/user/cad row=die_fillet wall=63.454332039
+DONE
