@@ -746,8 +746,8 @@ impl<T: Real> NurbsSurface<T> {
     /// **Whether `other` is this surface by value**: one knot structure
     /// per direction, and every knot value, control coordinate and
     /// weight one value by `same`; the memos are not part of it. The
-    /// surface form of [`crate::NurbsCurve3::same_content`]'s compare,
-    /// one direction more. (`Surface::same_content_by` answers a net by
+    /// surface form of [`crate::NurbsCurve3::same_values`]'s compare,
+    /// one direction more. (`Surface::shares_content_by` answers a net by
     /// its address instead.)
     pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let all =
