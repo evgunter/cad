@@ -1417,3 +1417,8 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - 8–10 and 6+7 go from main; site 6 comes back to me as a design question.
   - 2+4 and 3+5 are stacked on 9281's branch.
 - **Sites 2+4 measured 2–4× slower** on the node and carry rows, with no verdict moved. They land only if one of their bound items flips from a refusal to an answer. Otherwise they are recorded as "measured, not taken".
+- **PR 9288** (enclosure sites 8–10, head `38a46af592`):
+  - site 10's `Path::at` is met with the cover's `range_along` (8.6× → ≤1.05×);
+  - closed: 10's `tangent`, 8 (kept per README:1397) and 9 (no `cover_over`; filed P3);
+  - "sites 2 and 4: measured, not taken" is recorded.
+- Fable review dispatched (`review-9288.md`); subscribed.
