@@ -24,7 +24,7 @@ crates/geom-brep/src/chart_singularity.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	test	4	oracle
 crates/geom-brep/src/curve_face/circle_torus.rs	prod	3	re-pose
-crates/geom-brep/src/curve_face/composite/enclosure_rows.rs	test	1	oracle
+crates/geom-brep/src/curve_face/composite/enclosure_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_face/conic_quadric.rs	prod	5	re-pose
 crates/geom-brep/src/curve_face/conic_quadric/circle_sphere_rows.rs	test	3	oracle
 crates/geom-brep/src/curve_face/conic_quadric/circle_wall_rows.rs	test	1	oracle

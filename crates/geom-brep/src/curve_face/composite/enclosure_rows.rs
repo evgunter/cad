@@ -168,7 +168,7 @@ fn exact(v: Vec3<f64>) -> [Q; 3] {
 /// **The sign of the surface's residual at the carrier's point at `t`**,
 /// exactly, as `crate::implicit_residual` writes it on the model's data:
 /// its frame's origin and axis as stored, its radii as stored.
-fn exact_side(net: &NurbsCurve3<f64>, surface: &Surface<f64>, t: f64) -> i8 {
+pub(super) fn exact_side(net: &NurbsCurve3<f64>, surface: &Surface<f64>, t: f64) -> i8 {
     let p = point(net, t);
     let local = |origin: Point3<f64>| {
         let o = exact(origin - Point3::origin());
@@ -419,12 +419,16 @@ fn outer<T: geom_core::Real>(
 ///   door admits the walk's proposal: it reads each end's side where the
 ///   walk proved it.
 /// - At `f64`, whose arithmetic is real numbers by DESIGN
-///   `[simple.conditioned]`, the bracket is two adjacent scalars about
-///   the residual's `f64` sign change (or one where it reads zero), near
-///   parameter zero too, and [`Place::decide_each`] reads it at one or
-///   two scalars. An exact root lies within the residual's own `f64`
-///   rounding of it: a thousand ulps of the fixture's scale, along the
-///   carrier. The door admits the proposal inside the bracket, with the
+///   `[simple.conditioned]`, a crossing the walk posed steep has a
+///   bracket of two adjacent scalars about the residual's `f64` sign
+///   change (or one where it reads zero), near parameter zero too, and
+///   [`Place::decide_each`] reads it at one or two scalars. Its value is
+///   read as a real number, its rounding the band's headroom's, so an
+///   exact root lies within a short chain's rounding of the far reach
+///   over the sine, `SHORT_CHAIN_ULPS · UNIT_ROUNDOFF · L ÷ s`, along the
+///   carrier: the test's oracle. A crossing posed shallow has a bracket
+///   on the residual's signs decided past the band, which holds an exact
+///   root. The door admits the proposal inside the bracket, with the
 ///   bracket's length as its reach.
 #[test]
 fn a_crossings_bracket_encloses_the_models_root() {
@@ -472,21 +476,47 @@ fn a_crossings_bracket_encloses_the_models_root() {
             };
         for place in &places {
             let (lo, hi) = outer(place, |lo, hi| (lo, hi));
-            assert!(
-                hi == lo || hi == lo.next_up(),
-                "{label}: at f64 the bracket is adjacent, or a zero: ({lo:e}, {hi:e})"
+            let Place::Proposed(found) = place else {
+                unreachable!("outer reads a proposal")
+            };
+            let shallow = matches!(
+                found.held(),
+                Held::Composite(super::Bracket::Crossing(_, super::Closing::Band))
             );
-            assert!(
-                matches!(place.decide_each(|_| true), Each::Every(v) if (1..=2).contains(&v.len())),
-                "{label}: at f64 decide_each reads one or two scalars"
-            );
-            // The residual's own `f64` rounding, along the carrier.
-            let slack = 1e3 * f64::EPSILON * scale / speed_at(lo);
-            assert!(
-                side(lo - slack) * side(hi + slack) <= 0,
-                "{label}: at f64 an exact root lies within the residual's rounding of \
-                 ({lo:e}, {hi:e})"
-            );
+            if shallow {
+                // The shallow bracket's claim is exact containment.
+                assert!(
+                    side(lo) * side(hi) <= 0,
+                    "{label}: at f64 the shallow bracket ({lo:e}, {hi:e}) holds an exact root"
+                );
+            } else {
+                assert!(
+                    hi == lo || hi == lo.next_up(),
+                    "{label}: at f64 the steep bracket is adjacent, or a zero: ({lo:e}, {hi:e})"
+                );
+                assert!(
+                    matches!(place.decide_each(|_| true), Each::Every(v) if (1..=2).contains(&v.len())),
+                    "{label}: at f64 decide_each reads one or two scalars"
+                );
+                // A steep value is read as a real number, its rounding
+                // the band's headroom's: the exact root stands within a
+                // short chain's rounding of the far reach over the sine,
+                // `SHORT_CHAIN_ULPS · UNIT_ROUNDOFF · L ÷ s`, along the
+                // carrier.
+                let h = 1e-6 * (fx.span.1 - fx.span.0);
+                let residual = |t: f64| crate::implicit_residual(&fx.surface, fx.net.eval(t));
+                let sine = ((residual(lo + h) - residual(lo - h)) / (2.0 * h)).abs() / speed_at(lo);
+                let slack = geom_core::running::SHORT_CHAIN_ULPS
+                    * geom_core::running::UNIT_ROUNDOFF
+                    * scale
+                    / sine
+                    / speed_at(lo);
+                assert!(
+                    side(lo - slack) * side(hi + slack) <= 0,
+                    "{label}: at f64 an exact root lies within a short chain's rounding of \
+                     ({lo:e}, {hi:e}), {slack:e} along"
+                );
+            }
             let (t, _, candidates) = place
                 .stored(&span, &surface, band())
                 .unwrap_or_else(|e| panic!("{label}: the door admits the proposal: {e:?}"))
@@ -755,8 +785,9 @@ fn offset_circle(radius: f64, d: f64, (from, to): (f64, f64)) -> (Surface<f64>, 
 /// bracket holding the exact root. Where the lever is past the box, the
 /// monotone verdict is not read: the span is a window, its fault the
 /// pose's meter ([`crate::roots::Unsettled::Meter`]), and the same holds
-/// of the circle carried round to cross twice. `Interval` answers each
-/// as `f64` does, or refuses.
+/// of the circle carried round to cross twice. `Interval` reads its
+/// proved signs with no pose (an enclosure holds its own rounding):
+/// where it answers, its bracket holds the exact root.
 #[test]
 fn a_slope_verdict_past_its_lever_is_a_window() {
     use std::f64::consts::PI;
@@ -786,12 +817,9 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
             let (lo, hi) = outer(&meeting.place, |lo, hi| (lo, hi));
             holds(label, lo, hi);
         });
-        // `Interval` answers as `f64` did, or refuses.
+        // `Interval` reads its proved signs with no pose: where it
+        // answers, its bracket holds the root.
         if let Ok(found) = &at_interval {
-            assert!(
-                placed.is_some(),
-                "{label}: Interval answers where f64 refused"
-            );
             let [meeting] = &found.meetings[..] else {
                 panic!("{label}: one meeting at Interval: {:?}", found.meetings);
             };

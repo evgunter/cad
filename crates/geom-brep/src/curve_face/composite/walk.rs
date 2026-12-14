@@ -191,7 +191,7 @@ enum Meeting<T> {
 /// whole reading (a composite that does not form, the budget, a fault)
 /// is one window over the span. Each fault is
 /// [`CompositeRefusal::fault`].
-pub(in crate::curve_face) fn method<T: Decide>(
+pub(in crate::curve_face) fn method<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &Surface<T>,
     band: Band,
@@ -205,7 +205,7 @@ pub(in crate::curve_face) fn method<T: Decide>(
 }
 
 /// The walk over `[t0, t1]` (the module docs).
-fn read<T: Decide>(
+fn read<T: crate::ScalarLanes>(
     net: &NurbsCurve3<T>,
     (t0, t1): (T, T),
     surface: &Surface<T>,
@@ -814,7 +814,12 @@ pub(crate) enum Closing {
 /// reaches the walk. The one comparison the walk's poses read: a
 /// crossing's place ([`root_lever`]) and its slope's verdict
 /// ([`slope_lever`]).
-fn posed<T: Decide>(lever: T) -> bool {
+fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
+    // An enclosure's proved sign holds its own rounding: the pose
+    // governs only rounded signs.
+    if !T::ROUNDED {
+        return true;
+    }
     let room = T::lit(geom_core::lit!(geom_core::tolerance::SESSION_BOX_EXTENT)) - lever;
     matches!(
         prove(POSED, Margin::sign_of(room)),
