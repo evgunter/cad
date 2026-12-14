@@ -2468,3 +2468,13 @@ The gate's remaining reds are inherited:
 Tier for `ux/hold-on-scroll` (lane session_013mPGJ3HJPPpYrqmodjduZ2):
 a single FULL review on Opus. The hold's arithmetic is subtle but
 local, and the row it adds is the falsifier.
+
+## 2026-12-14 — friction: 9164's re-gate
+
+After the state-sync merged main (#9225), the head re-gated in about
+25 min. The viewer app-feature job alone took 08:12–08:37, of which
+12 min was its step "slow-set tests (the ones this diff adds or
+edits)". That is over the 15-min bar, and not queue time. The likely
+cause is that a merge of main widens "this diff". Not chased: the
+step's selection lives in CI, outside this track. If it recurs it
+needs a row.
