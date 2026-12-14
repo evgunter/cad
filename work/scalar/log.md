@@ -1178,3 +1178,18 @@ Usage, per `get_session` at each phase's end:
 - **D and E.** New verdict arms with no row (`Fault` on a derived section, `Rooted::Fault`, `Unread`/`Unstored` not decided), and `Along::metres`' outward step unpinned. Taken: rows. This class ("a fix pass adds a verdict arm and no row reaches it") recurs at most adjudications this sitting; the delta reviewers are what catch it.
 - **F.** `BesideEnd::value()` reads the proposal outside the door: remove it, make it test-only, or name its reader. An exhaustive roster for `Held`. The in-plane message says what was read.
 - **Next.** The same reviewer reads items 2 and 3 after the fix pass. 9200 still merges after 9147, whose commits it carries.
+
+### 2026-12-14 01:13Z — 9147's F1 pushed (`5c13b2c31`); a 1e-6 row ruled
+
+- The previous entry's heading reads 01:10Z; it was written at 01:08Z.
+- **F1 is applied at `5c13b2c31`.**
+  - Rows 1–4 are re-read as ruled.
+  - **Row 5's cause:** the pose ran at every scalar. A sealed `ScalarLanes::ROUNDED` (f64 and the probe, and Sym/Dual over them) now limits it to rounded scalars, and Interval's proved bracket is back to 1e-8 m.
+  - Steep f64 rows assert the oracle 16·u·L÷s, registered at two sites.
+  - **Row 2's trace:** `own_place` can never read End on a `Joined` meeting.
+  - **Local runs:** geom-brep, topo, geom-core and sweep, 12,416 of 12,416 at the default ε and at 1e-12.
+- **The 1e-6 row, ruled.** `enclosure_rows::a_crossings_bracket_encloses_the_models_root` (torus 100×0.1, sine 1e-3, f64) now refuses `Unsettled(Reach)`. The band bracket is (0.159, 0.561). `clear_of_ends` reads every candidate by the chord from the proposed point ± the bracket's arc, and the arc exceeds the chord to the start. The six cyl 1e-5 refusals at the default ε have the same cause.
+  - Ruled: the row accepts the typed refusal, which is conservative and honest. The PR lists it.
+  - The PR files a P2 row stating the question, not an answer. Reading the bracket's ends against the span by parameter is a different claim from distance to the end point, since a carrier can come back near its own end.
+  - It is not 9200's lane, which is mid fix pass.
+- **Next:** the body, the tour attribution, the report. Then forward the head to 9176, 9200 and 9203.
