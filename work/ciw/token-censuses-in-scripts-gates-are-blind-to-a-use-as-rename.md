@@ -19,3 +19,9 @@ Found by SCALAR's review of PR 9209 (the net entry's census, `from-computed-site
 ## What would settle it
 
 For each gate that censuses a name, either refuse any other spelling of that name (a `use` of it, an alias module, a `type` alias), as `engine-leaves.sh` does, or say in its header that a rename passes. A shared reader in `lib.sh` that lists a name's mentions other than its listed shapes would serve every census at once.
+
+## A second shape, 2026-12-14 (SCALAR, PR 9209's review probe): a listed name in a nested module
+
+A census that keys its roster on `file:fn` or `file:Type` reads an item of the listed name declared in a nested module of the listed file as the listed one. The probe: inside `crates/geom-brep/src/pcurve_cache.rs`, `mod zz { struct RowAdmitted; impl geom_core::solved::net_certificate_roster::Listed for RowAdmitted {} fn certify_general(…) { geom_core::solved::admit_net(…) } }` compiles, and all 74 gates stay green: `from-computed-sites.sh`'s net entry census reads the call as `pcurve_cache.rs:certify_general` and the impl as `pcurve_cache.rs:RowAdmitted`, both listed. The statement view knows the last `fn` a file declared and the type an impl names, not the module path either stands in.
+
+The fix looks cheap: the shared reader already walks a file's braces, so it could carry the enclosing `mod` path into a record (`pcurve_cache.rs::zz::certify_general`), and a roster keyed on that path would refuse the nested item. Short of that, a census could refuse any `mod` block declared in a file that holds a listed site.

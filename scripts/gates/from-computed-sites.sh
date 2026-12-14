@@ -84,6 +84,13 @@
 # where review reads it.
 #
 # WHAT THE NET CENSUS CANNOT SEE:
+#   - An item of a listed name in a nested module of a listed file:
+#     `mod zz { fn certify_general(…) { admit_net(…) } }` or
+#     `mod zz { struct RowAdmitted; impl …Listed for RowAdmitted {} }`
+#     inside `pcurve_cache.rs` reads as the listed caller or certificate.
+#     The rosters key on `file:fn` and `file:Type`; the view knows the
+#     last `fn` a file declared and the type an impl names, not the module
+#     path either stands in, so a token scan cannot tell the two apart.
 #   - A name built by a macro (`paste!`, `concat_idents!`): the view reads
 #     source, not expansions.
 #   - A glob that brings a name in unspelled: after

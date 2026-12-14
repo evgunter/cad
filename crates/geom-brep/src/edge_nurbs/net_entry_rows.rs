@@ -286,7 +286,9 @@ rows!(
 /// images passes: the pair lane's last check, at its own level with
 /// hand-built readings (no carrier reaches it: an exact image is a
 /// boundary row, and the tube refuses along it). Red where the refusal is
-/// dropped.
+/// dropped. The row pins the helper, not its call: `nurbs_pair_limbs`'
+/// wiring of `tube_about_admitted` is unpinned, since no carrier reaches
+/// the arm, so no row can drive the lane to it.
 #[test]
 fn a_tube_about_an_exact_charts_polyline_is_refused_by_name() {
     let exact = || Some(ExactRim::Certified(()));
