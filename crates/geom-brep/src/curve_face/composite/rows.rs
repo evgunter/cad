@@ -679,6 +679,8 @@ fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
 ///   bracket keeps the end ([`super::Closing::Joined`]), its candidate a
 ///   point the residual reads ON, and the table joins the meeting to the
 ///   end by its run ([`OnSpan::Joined`]), never answering the end alone.
+///   The storing door reads the end within the band and the other end
+///   past it, as the walk did, and admits the candidate.
 /// - At `t* = 1 − 10⁻²`, a hundred brackets from the end, both sides are
 ///   decided past the band ([`super::Closing::Band`]): the bracket holds
 ///   `t*`, and with it as its reach the crossing reads inside. Two
@@ -710,6 +712,13 @@ fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
         matches!(&found.meetings[..], [m] if matches!(m.on_span, OnSpan::Joined { .. })),
         "the meeting is joined to the end by its run: {:?}",
         found.meetings
+    );
+    // The door reads the joined bracket as the walk did: the span end
+    // decided within the band, the other end past it.
+    let stored = found.meetings[0].place.stored(&span, &ground(), band());
+    assert!(
+        stored.is_ok(),
+        "the door admits the joined bracket: {stored:?}"
     );
     // Past the band from the end: a band bracket inside.
     let root = 1.0 - 1e-2;

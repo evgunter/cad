@@ -629,6 +629,13 @@ fn a_crossings_bracket_encloses_the_models_root() {
                 "{label}: the reach is the bracket's length at a bound on the carrier's speed: {:e}",
                 reach.along()
             );
+            // From below: the reach covers the bracket, at half the
+            // carrier's least speed at its ends (a zero reach is red).
+            assert!(
+                reach.along() >= 0.5 * (hi - lo) * speed_at(lo).min(speed_at(hi)),
+                "{label}: the reach covers the bracket: {:e} for ({lo:e}, {hi:e})",
+                reach.along()
+            );
         }
     }
 }
@@ -734,8 +741,12 @@ fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
 /// review's in-box fixtures (a 1 km sphere at `10⁻³`, a 1 km cylinder at
 /// `10⁻⁴` and `10⁻⁵`, at the default ε). Each the door answers, it
 /// answers with a bracket holding the exact root (the exact residual's
-/// signs at its two ends are opposite) and the stored value inside it;
-/// the others it refuses.
+/// signs at its two ends are opposite) and the stored value inside it.
+/// The two cylinders whose chart origin stands a kilometre off read
+/// numbers past the box per coordinate (`walk::lever_length`, its origin
+/// term), and refuse the pose's meter; the cylinder at `10⁻⁵` refuses its
+/// long bracket's reach ([`long_band_bracket_refuses_reach`]). Red where
+/// `L` drops the chart origin's term: the two then place.
 #[test]
 fn the_shallow_fixtures_hold_the_models_root() {
     let fine = Band::new(1e-12, 1e-11).unwrap();
@@ -790,24 +801,80 @@ fn the_shallow_fixtures_hold_the_models_root() {
             segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
         )
     };
+    // What each answers: placed, or the refusal it is owed.
+    let (placed, posed, reach) = (None, Some("posed"), Some("reach"));
     let fixtures = [
-        ("cylinder 1 km, sine 1e-3, ε 1e-12", fine, cylinder(1e-3)),
-        ("cylinder 1 km, sine 1e-2, ε 1e-12", fine, cylinder(1e-2)),
-        ("torus 100 × 0.1, sine 1e-3, ε 1e-12", fine, ring(1e-3)),
-        ("sphere 1 km, sine 1e-3", default, inbox("sphere", 1e-3)),
-        ("cylinder 1 km, sine 1e-4", default, inbox("cylinder", 1e-4)),
-        ("cylinder 1 km, sine 1e-5", default, inbox("cylinder", 1e-5)),
+        (
+            "cylinder 1 km, sine 1e-3, ε 1e-12",
+            fine,
+            cylinder(1e-3),
+            posed,
+        ),
+        (
+            "cylinder 1 km, sine 1e-2, ε 1e-12",
+            fine,
+            cylinder(1e-2),
+            posed,
+        ),
+        (
+            "torus 100 × 0.1, sine 1e-3, ε 1e-12",
+            fine,
+            ring(1e-3),
+            placed,
+        ),
+        (
+            "sphere 1 km, sine 1e-3",
+            default,
+            inbox("sphere", 1e-3),
+            placed,
+        ),
+        (
+            "cylinder 1 km, sine 1e-4",
+            default,
+            inbox("cylinder", 1e-4),
+            placed,
+        ),
+        (
+            "cylinder 1 km, sine 1e-5",
+            default,
+            inbox("cylinder", 1e-5),
+            reach,
+        ),
     ];
-    for (label, band, (surface, net)) in fixtures {
+    for (label, band, (surface, net), owed) in fixtures {
         let side = |t: f64| exact_side(&net, &surface, t);
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
         let span = Span::new(&carrier, (0.0, 1.0));
-        let found = match crate::curve_face::cross(&span, &surface, band) {
-            Ok(found) => found,
-            Err(refusal) => {
-                eprintln!("SIX {label}: refused: {refusal:?}");
-                continue;
-            }
+        let answer = crate::curve_face::cross(&span, &surface, band);
+        let refused = answer.as_ref().err().map(|refusal| {
+            let fault = |w: &crate::curve_face::Undecided<f64, crate::curve_face::CrossWhy>| match w
+                .why
+            {
+                crate::curve_face::CrossWhy::Method {
+                    fault:
+                        crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                            row: "spline_composite_posed",
+                        }),
+                    ..
+                } => "posed",
+                crate::curve_face::CrossWhy::Method {
+                    fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
+                    ..
+                } => "reach",
+                _ => "other",
+            };
+            refusal.windows.iter().map(fault).collect::<Vec<_>>()
+        });
+        assert!(
+            match (&refused, owed) {
+                (None, None) => true,
+                (Some(kinds), Some(owed)) => kinds.iter().all(|k| *k == owed),
+                _ => false,
+            },
+            "{label}: owed {owed:?}, answered {answer:?}"
+        );
+        let Ok(found) = answer else {
+            continue;
         };
         let [meeting] = &found.meetings[..] else {
             panic!("{label}: one meeting: {:?}", found.meetings);
@@ -827,10 +894,6 @@ fn the_shallow_fixtures_hold_the_models_root() {
              exact signs ({}, {})",
             side(lo),
             side(hi)
-        );
-        eprintln!(
-            "SIX {label}: bracket {:e} floats wide, ({lo:e}, {hi:e}), stored {t:e}",
-            hi.to_bits() - lo.to_bits()
         );
     }
 }
@@ -940,5 +1003,117 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
         read("twice, past", offset_circle(800.0, 1e-11, twice)),
         (false, true),
         "a double crossing past its lever is the same window"
+    );
+}
+
+/// **Numbers past the box read no pose** (`walk::lever_length`): a
+/// cylinder and a sphere a thousand kilometres across, a straight cubic
+/// crossing each at a sine of `10⁻⁴` about a point near the world's
+/// origin, at ε `10⁻¹²` and `2·10⁻¹³`. The form's radius alone passes
+/// the session box, so a sign decided past the band is read on numbers
+/// that round past the headroom: one review found band brackets there
+/// whose two ends read the same exact side, the root up to `6·10⁵` bands
+/// outside. At `f64` each refuses the pose's meter
+/// (`spline_composite_posed`) over the span; at `Interval` the proved
+/// signs decide or refuse, and where they answer, the bracket holds the
+/// exact root.
+#[test]
+fn numbers_past_the_box_read_no_pose() {
+    let q = Point3::new(0.13, -0.27, 0.41);
+    let d = unit(Vec3::new(0.61, 0.33, -0.2));
+    let side_dir = unit(d.cross(Vec3::new(0.1, 0.9, 0.3)));
+    let sin = 1e-4;
+    let n = d * sin + side_dir * (1.0f64 - sin * sin).sqrt();
+    for kind in ["cylinder", "sphere"] {
+        for zero in [1e-12, 2e-13] {
+            let band = Band::new(zero, 10.0 * zero).unwrap();
+            let surface = through(kind, q, n, (1.0e6, 0.0));
+            let len = 10.0;
+            let net = segment(3, q - d * (0.37 * len), q + d * (0.63 * len));
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+            let span = Span::new(&carrier, (0.0, 1.0));
+            let answer = crate::curve_face::cross(&span, &surface, band);
+            assert!(
+                matches!(&answer, Err(refusal) if refusal.found.is_empty() && refusal.windows.iter().all(|w| matches!(
+                    w.why,
+                    crate::curve_face::CrossWhy::Method {
+                        fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                            row: "spline_composite_posed"
+                        }),
+                        ..
+                    }
+                ))),
+                "{kind}, ε {zero:e}: no pose reads past the box: {answer:?}"
+            );
+            let lift = |v: f64| Interval::from_bounds(v, v);
+            let wide = carrier.map_scalar(geom_core::lift::Stated(&lift));
+            let wide_surface = surface.map_scalar(geom_core::lift::Stated(&lift));
+            let wide_span = Span::new(&wide, (lift(0.0), lift(1.0)));
+            if let Ok(found) = crate::curve_face::cross(&wide_span, &wide_surface, band) {
+                for meeting in &found.meetings {
+                    let (lo, hi) = outer(&meeting.place, |lo: Interval, hi: Interval| {
+                        (lo.lo(), hi.hi())
+                    });
+                    assert!(
+                        exact_side(&net, &surface, lo) * exact_side(&net, &surface, hi) <= 0,
+                        "{kind}, ε {zero:e}: at Interval the bracket holds the exact root"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A two-piece arm that refuses windows both pieces.** A cubic B-spline
+/// along a straight line at a sine of `10⁻³` to a plane, its knot at
+/// `½`, the piece before the knot a tenth of the line, crosses the plane
+/// a fifth of a zero band before the knot's point, so the walk reads the
+/// crossing at the knot's arm over both pieces. The line stands two
+/// kilometres off the world's origin, past the box, so the arm's pose
+/// refuses (`spline_composite_posed`, forced): its window holds the run
+/// it read, both pieces, and the root with it. Red where the window is
+/// the piece after the knot alone.
+#[test]
+fn a_knot_arm_that_refuses_windows_both_pieces() {
+    let sin = 1e-3;
+    let zero = 1e-9;
+    let band = Band::new(zero, 10.0 * zero).unwrap();
+    let d = Vec3::new((1.0f64 - sin * sin).sqrt(), 0.0, sin);
+    let o = Point3::new(2000.0, 0.0, 0.0);
+    let control: Vec<Point3<f64>> = [0.0, 0.05, 0.1, 0.6, 1.0]
+        .iter()
+        .map(|&s| o + d * s)
+        .collect();
+    let knotted = net(
+        3,
+        vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0],
+        control,
+        vec![1.0; 5],
+    );
+    let knot = knotted.eval(0.5);
+    let height = knot.z - 0.2 * zero;
+    let ground = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(knot.x, knot.y, height),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
+    };
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for _ in 0..200 {
+        let c = 0.5 * (lo + hi);
+        if knotted.eval(c).z < height {
+            lo = c;
+        } else {
+            hi = c;
+        }
+    }
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(knotted));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let answer = crate::curve_face::cross(&span, &ground, band);
+    assert!(
+        matches!(&answer, Err(refusal) if refusal.found.is_empty()
+            && refusal.windows.iter().any(|w| w.window.0 <= lo && lo <= w.window.1 && w.window.0 < 0.5)),
+        "the window holds both pieces and the root {lo}: {answer:?}"
     );
 }
