@@ -15,7 +15,7 @@
 //! a pcurve is a peer **cache** — never a peer of the description. A
 //! [`PcurveCache`] is therefore constructible only through its
 //! certifying doors ([`PcurveCache::certify`],
-//! [`PcurveCache::certify_fitted`], [`PcurveCache::certify_general`],
+//! [`PcurveCache::certify_general`],
 //! [`PcurveCache::certify_projected`])
 //! or from a cache one of them built (its fields are private), exactly as
 //! [`crate::EdgeCurve`] is: an uncertified pcurve is unrepresentable.
@@ -525,6 +525,10 @@ pub enum ChartMapRefusal {
     /// A reflection met an angle channel whose count has no negation in
     /// `i32`.
     WindingUnnegatable,
+    /// The map met a fitted image ([`Pcurve::Fitted`]): an admitted
+    /// value, which nothing maps (`geom-core` README, DL5.3). Its body
+    /// keeps it as admitted or fits it again through its door.
+    Admitted,
 }
 
 /// A pcurve: the 2-D chart image of an edge's carrier, parameterized by
@@ -542,20 +546,55 @@ pub enum ChartMapRefusal {
 /// `span{1, cos t, sin t, t}`, with an envelope that is a *closed-form
 /// sup bound* over the whole span and nothing sampled.
 ///
-/// [`Pcurve::Fitted`] is the general rung, and the one rung no kernel
-/// constructor mints — see [`PcurveCache::certify_fitted`], its sole
-/// door, for what that frontier is waiting on. It is the 2-D NURBS
-/// chart image an SSI trace produces **on the carrier's own parameter**, by
-/// construction rather than by coincidence (the ℝ⁴ trace yields the
-/// 3-D curve and both pcurves as projections of one parameterized
-/// object, and `geom::NurbsCurve2::interpolate_with_params` fits
-/// them on the carrier's chord parameters — the OQ4 identity). It has
-/// no closed form on either side of the comparison, so its
-/// between-samples obligation is discharged by the **C2.2 control-hull
-/// machinery** in `geom_brep::ssi::certify` instead: see
-/// [`PcurveCertificate::statement`] for exactly which sup-norm each
-/// lane bounds, and [`crate::FittedLane`] for which scalars can derive
-/// it at all.
+/// [`Pcurve::Fitted`] and [`Pcurve::General`] are the net rungs: a 2-D
+/// NURBS chart image on the carrier's own parameter, on a spline chart,
+/// certified by the fitted lane's four checks, whose between-samples
+/// obligation is discharged by the **C2.2 control-hull machinery** in
+/// `geom_brep::ssi::certify` (see [`PcurveCertificate::statement`] for
+/// the sup-norm each lane bounds, and [`crate::FittedLane`] for which
+/// scalars hold the lane). They are `Surface::Approx` beside
+/// `Surface::Nurbs`, one dimension down, and they differ by what the net
+/// is. A `Fitted` net is a **fit**: a proposal, one of many nets that
+/// would serve, held as its door admitted it ([`Real::Admits`]), with no
+/// values at a dual; only [`PcurveCache::certify_general`] makes one, and
+/// nothing maps one (`geom-core` README, DL5.3). A `General` net is
+/// **stated**: a curve in UV a description, a construction or a stored
+/// row states, which is data at every scalar.
+///
+/// A dual holds no fit: its `Fitted` arm holds a type with no values.
+///
+/// ```compile_fail,E0308
+/// use std::sync::Arc;
+/// fn held(net: Arc<geom::NurbsCurve2<geom_core::Dual64>>) {
+///     let _ = geom_brep::Pcurve::<geom_core::Dual64>::Fitted(net);
+/// }
+/// ```
+///
+/// No public path maps a fit. The map of its net cannot be held as one,
+/// since the arm takes only what the fitted lane's door admitted
+/// (`Pcurve::Fitted(Arc::new(net.map_points(..)))` does not compile), and
+/// each chart map and scalar crossing refuses it ([`Pcurve::translate`],
+/// [`Pcurve::map_affine`], [`Pcurve::map_scalar`]):
+///
+/// ```compile_fail,E0308
+/// use std::sync::Arc;
+/// fn moved(p: &geom_brep::Pcurve<f64>) -> Option<geom_brep::Pcurve<f64>> {
+///     let net = p.net()?;
+///     Some(geom_brep::Pcurve::Fitted(Arc::new(
+///         net.map_points(|q| geom_core::Point2::new(q.x + 1.0, q.y)),
+///     )))
+/// }
+/// ```
+///
+/// A reader is written for every scalar, a dual's arm unreachable:
+///
+/// ```
+/// fn reads<T: geom_core::Real>(p: &geom_brep::Pcurve<T>) -> bool {
+///     matches!(p, geom_brep::Pcurve::Fitted(_))
+/// }
+/// let _ = reads::<geom_core::Dual64>;
+/// let _ = reads::<f64>;
+/// ```
 ///
 /// [`Pcurve::IsoLine`] (M6-3) and [`Pcurve::IsoArc`] (M8-3) are the two
 /// NURBS-chart iso rungs: both images are exactly straight in UV,
@@ -601,35 +640,25 @@ pub enum Pcurve<T: Real> {
         /// The second chart coordinate.
         v: Channel<T>,
     },
-    /// The **fitted** chart image: a 2-D NURBS curve whose parameter is
-    /// the carrier's own (type docs; the OQ4 identity is the entry
-    /// requirement, not a hope): an SSI trace's chart projection over a
-    /// rung-3 carrier on a SPLINE chart, certified by the C2
-    /// certificate's control hulls. An analytic chart holds no fitted
-    /// image: its image of a carrier with no closed form is the
-    /// projected one ([`Pcurve::Projected`]).
-    Fitted(Arc<NurbsCurve2<T>>),
-    /// The **general curve-in-UV** (U2's `General` arm): a 2-D NURBS
-    /// chart image on the carrier's own parameter that does NOT carry
-    /// [`Pcurve::Fitted`]'s construction provenance.
-    ///
-    /// `Fitted` is the SSI trace's projection, and its entry
-    /// requirement is the OQ4 identity — the 3-D curve and both
-    /// pcurves are projections of one parameterized ℝ⁴ object, so the
-    /// shared parameter is a construction fact. `General` is the same
-    /// SHAPE with that fact absent: a curve in UV whose agreement with
-    /// the carrier is a certified measurement rather than a
-    /// construction identity (#498's interior/diagonal
-    /// `Intersection` loci, and any chart image a future lane fits
-    /// directly).
-    ///
-    /// It certifies at exactly the Fitted GRADE — the same four checks,
-    /// check 4 the hull bound against its chart, through
-    /// [`PcurveCache::certify_general`] — because the grade is a
-    /// statement about what was MEASURED, and the two arms measure
-    /// the same thing. What differs is what may be assumed without
-    /// measuring, which is why the variants are distinct and no arm
-    /// is ever a catch-all for the other.
+    /// The **fitted** chart image: a fit on a spline chart, the net the
+    /// fitted lane proposed and its door admitted
+    /// ([`PcurveCache::certify_general`]), held as that door holds it. It
+    /// has no values at a dual. A reader reads it as admitted
+    /// ([`Pcurve::net`]), and one that decides about the model from it
+    /// carries the row's envelope or refuses as the lane's frontier
+    /// (DL5.2). Nothing maps it: a body keeps it, clones it, or fits it
+    /// again; on another sheet it is read beside its deck element, and at
+    /// another scalar read where that scalar certifies.
+    Fitted(T::Admits<Arc<NurbsCurve2<T>>>),
+    /// The **stated** curve in UV (U2's `General` arm): a 2-D NURBS chart
+    /// image on the carrier's own parameter that a description, a
+    /// construction or a stored row states, data at every scalar. It
+    /// certifies at the fitted grade, through the fitted lane's four
+    /// checks ([`PcurveCache::certify_stated_image`]), because the grade
+    /// is a statement about what was measured; what differs from
+    /// [`Pcurve::Fitted`] is what the net is, a statement rather than a
+    /// proposal, which is why a refusal of a stated net is its own term
+    /// and a fit's is the lane's gap ([`minted_refusal`]).
     General(Arc<NurbsCurve2<T>>),
     /// The **exact iso line in UV**: a row or a column of a NURBS chart
     /// (M6-3), stated as the chart line it lies on and one map along it,
@@ -1324,6 +1353,24 @@ pub struct HeldLine<T> {
 }
 
 impl<T: Real> Pcurve<T> {
+    /// **The 2-D net a fitted or a general image draws**: a fit read as
+    /// its door admitted it ([`Real::admitted`]), a stated net as stated.
+    /// `None` for every closed form. A reading: what is built from it is
+    /// no fit, and no door admits it.
+    #[must_use]
+    pub fn net(&self) -> Option<&Arc<NurbsCurve2<T>>> {
+        match self {
+            Pcurve::Fitted(held) => Some(held_net::<T>(held)),
+            Pcurve::General(net) => Some(net),
+            Pcurve::Harmonic { .. }
+            | Pcurve::IsoLine { .. }
+            | Pcurve::IsoArc { .. }
+            | Pcurve::Spiric { .. }
+            | Pcurve::FocalSection(_)
+            | Pcurve::Projected(_) => None,
+        }
+    }
+
     /// **The chart line an iso image stores** ([`HeldLine`]): what an
     /// [`Pcurve::IsoLine`] or an [`Pcurve::IsoArc`] stores as its
     /// [`ChartLine`], with the rate it moves along it. `None` for every
@@ -1618,30 +1665,30 @@ impl<T: Real> Pcurve<T> {
                     Ok(())
                 }
             },
+            || ChartMapRefusal::Admitted,
         )
     }
 
     /// The same image translated by `(du, dv)` in the chart: a whole-
     /// period branch shift of either channel ([`Pcurve::shift_branch`])
     /// or a re-parameterising offset. [`Pcurve::map_affine`] with no
-    /// reflection, and total: a translation's linear part is the
-    /// identity, so every variant, a spiric wall's included, takes it
-    /// exactly and no winding moves.
+    /// reflection: a translation's linear part is the identity, so every
+    /// variant that takes a map, a spiric wall's included, takes it
+    /// exactly and no winding moves. `None` for a fitted image, which
+    /// nothing maps (DL5.3): a lift reads it beside its deck element.
     #[must_use]
-    pub fn translate(&self, du: T, dv: T) -> Self {
+    pub fn translate(&self, du: T, dv: T) -> Option<Self> {
         let map = ChartMap {
             u: AxisMap::shift(du),
             v: AxisMap::shift(dv),
         };
-        let shifted = self.map_chart(
+        self.map_chart(
             map,
-            |c, axis| Ok::<_, core::convert::Infallible>(c.shifted(axis.point(T::zero()))),
+            |c, axis| Ok::<_, ()>(c.shifted(axis.point(T::zero()))),
             || Ok(()),
-        );
-        match shifted {
-            Ok(image) => image,
-            Err(never) => match never {},
-        }
+            || (),
+        )
+        .ok()
     }
 
     /// The one body of [`Pcurve::map_affine`] and
@@ -1652,6 +1699,7 @@ impl<T: Real> Pcurve<T> {
         map: ChartMap<T>,
         channel: impl Fn(Channel<T>, AxisMap<T>) -> Result<Channel<T>, E>,
         wall: impl Fn() -> Result<(), E>,
+        admitted: impl Fn() -> E,
     ) -> Result<Self, E> {
         let point = |p: Point2<T>| map.point(p);
         let vector = |d: Vec2<T>| map.vector(d);
@@ -1660,7 +1708,7 @@ impl<T: Real> Pcurve<T> {
                 u: channel(*u, map.u)?,
                 v: channel(*v, map.v)?,
             },
-            Pcurve::Fitted(image) => Pcurve::Fitted(Arc::new(image.map_points(point))),
+            Pcurve::Fitted(_) => return Err(admitted()),
             Pcurve::General(image) => Pcurve::General(Arc::new(image.map_points(point))),
             Pcurve::IsoLine { line, at0, rate } => {
                 let along = line.along_map(map);
@@ -1832,8 +1880,9 @@ impl<T: Real> Pcurve<T> {
     ///
     /// `None` for a [`SpiricImage::Wall`] image, per the paragraph
     /// above, and for a harmonic image whose angle channel stores a
-    /// count with no negation in `i32` ([`Pcurve::map_affine`]'s two
-    /// refusals). Every other image answers `Some`, exactly.
+    /// count with no negation in `i32`, and for a fitted image, which
+    /// nothing maps ([`Pcurve::map_affine`]'s three refusals). Every other
+    /// image answers `Some`, exactly.
     #[must_use]
     pub fn mirror_v(&self) -> Option<Self> {
         self.map_affine(ChartMap {
@@ -1842,6 +1891,33 @@ impl<T: Real> Pcurve<T> {
         })
         .ok()
     }
+}
+
+/// The net a fitted row holds, read as its door admitted it
+/// ([`Real::admitted`]).
+pub(crate) fn held_net<T: Real>(held: &T::Admits<Arc<NurbsCurve2<T>>>) -> &Arc<NurbsCurve2<T>> {
+    T::admitted(held)
+}
+
+/// A net image's chart box over `[t0, t1]` ([`Pcurve::chart_box`]'s net
+/// arm).
+pub(crate) fn net_box<T: SpanLocate>(image: &NurbsCurve2<T>, t0: T, t1: T) -> ChartWindow<T> {
+    if let Some(w) = net_span_box(image, t0, t1) {
+        return w;
+    }
+    // An empty net is unrepresentable through `NurbsCurve2::new`; a
+    // degenerate window here would be a claim, so answer with the
+    // inverted box, which contains nothing and escapes every window
+    // loudly.
+    point_hull(image.control().iter().copied()).unwrap_or_else(|| {
+        let (lo, hi) = (T::one(), -T::one());
+        ChartWindow {
+            u_min: lo,
+            u_max: hi,
+            v_min: lo,
+            v_max: hi,
+        }
+    })
 }
 
 impl<T: SpanLocate> Pcurve<T> {
@@ -1950,7 +2026,8 @@ impl<T: SpanLocate> Pcurve<T> {
     pub fn eval(&self, t: T) -> Point2<T> {
         match self {
             Pcurve::Harmonic { u, v } => Point2::new(u.at(t), v.at(t)),
-            Pcurve::Fitted(image) | Pcurve::General(image) => image.eval(t),
+            Pcurve::Fitted(held) => held_net::<T>(held).eval(t),
+            Pcurve::General(image) => image.eval(t),
             Pcurve::IsoLine { line, at0, rate } => line.point(*at0 + *rate * t),
             Pcurve::IsoArc {
                 line,
@@ -2024,24 +2101,8 @@ impl<T: SpanLocate> Pcurve<T> {
             // Bézier stretch per knot span it crosses ([`net_span_box`]),
             // so the box shrinks with the span; the whole net's where
             // the span has no such restriction.
-            Pcurve::Fitted(image) | Pcurve::General(image) => {
-                if let Some(w) = net_span_box(image, t0, t1) {
-                    return w;
-                }
-                // An empty net is unrepresentable through
-                // `NurbsCurve2::new`; a degenerate window here would be a
-                // claim, so answer with the inverted box, which contains
-                // nothing and escapes every window loudly.
-                point_hull(image.control().iter().copied()).unwrap_or_else(|| {
-                    let (lo, hi) = (T::one(), -T::one());
-                    ChartWindow {
-                        u_min: lo,
-                        u_max: hi,
-                        v_min: lo,
-                        v_max: hi,
-                    }
-                })
-            }
+            Pcurve::Fitted(held) => net_box(held_net::<T>(held), t0, t1),
+            Pcurve::General(image) => net_box(image, t0, t1),
             // A straight line is a harmonic image with no
             // trigonometric part, and its box is its endpoint hull.
             Pcurve::IsoLine { line, at0, rate } => {
@@ -2180,15 +2241,18 @@ impl<T: SpanLocate> Pcurve<T> {
     /// ([`Period::moved`]): a seam column held at one end of a closed
     /// spline chart's domain, lifted one period, is held at the other end
     /// itself, where a translation would hold it at `lo + (hi − lo)`.
+    ///
+    /// `None` for a fitted image, which nothing maps (DL5.3): a lift
+    /// reads it beside its deck element.
     #[must_use]
-    pub fn shift_branch(&self, k: i32, period: Period<T>) -> Self {
+    pub fn shift_branch(&self, k: i32, period: Period<T>) -> Option<Self> {
         self.shift_along(crate::ssi::ChartAxis::U, k, period)
     }
 
     /// [`Pcurve::shift_branch`] on the SECOND channel, for the charts
     /// closed in `v` (sphere, torus, a net closed in `v`).
     #[must_use]
-    pub fn shift_branch_v(&self, k: i32, period: Period<T>) -> Self {
+    pub fn shift_branch_v(&self, k: i32, period: Period<T>) -> Option<Self> {
         self.shift_along(crate::ssi::ChartAxis::V, k, period)
     }
 
@@ -2196,17 +2260,17 @@ impl<T: SpanLocate> Pcurve<T> {
     /// image holding that channel has its held value moved
     /// ([`Period::moved`]); every other image is translated by
     /// `k·period`.
-    fn shift_along(&self, axis: crate::ssi::ChartAxis, k: i32, period: Period<T>) -> Self {
+    fn shift_along(&self, axis: crate::ssi::ChartAxis, k: i32, period: Period<T>) -> Option<Self> {
         let held = |line: ChartLine<T>| ChartLine {
             axis,
             value: period.moved(line.value, k),
         };
         match self {
-            Pcurve::IsoLine { line, at0, rate } if line.axis == axis => Pcurve::IsoLine {
+            Pcurve::IsoLine { line, at0, rate } if line.axis == axis => Some(Pcurve::IsoLine {
                 line: held(*line),
                 at0: *at0,
                 rate: *rate,
-            },
+            }),
             Pcurve::IsoArc {
                 line,
                 g0,
@@ -2215,7 +2279,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 angle,
                 breaks,
                 ends,
-            } if line.axis == axis => Pcurve::IsoArc {
+            } if line.axis == axis => Some(Pcurve::IsoArc {
                 line: held(*line),
                 g0: *g0,
                 gd: *gd,
@@ -2223,7 +2287,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 angle: *angle,
                 breaks: breaks.clone(),
                 ends: ends.clone(),
-            },
+            }),
             _ => match axis {
                 crate::ssi::ChartAxis::U => self.translate(period.times(k), T::zero()),
                 crate::ssi::ChartAxis::V => self.translate(T::zero(), period.times(k)),
@@ -2241,8 +2305,8 @@ impl Pcurve<f64> {
     ///
     /// # Errors
     ///
-    /// [`NoSpeedBound`]: a fitted image (none is wired), a rational or
-    /// out-of-domain general image, a net whose derivative bound does not
+    /// [`NoSpeedBound`]: a rational or out-of-domain net image (fitted
+    /// or general: the bound reads the held net), a net whose derivative bound does not
     /// certify, an arc rim with no sub-arc, a closed form outside its
     /// regime, a projected image through its chart's singular set.
     pub fn speed_bound(&self, t0: f64, t1: f64) -> Result<(f64, f64), NoSpeedBound> {
@@ -2267,7 +2331,7 @@ impl Pcurve<f64> {
                 ..
             } => speed::iso_arc_speeds(line.vector(*gd), *angle, breaks, ends),
             Pcurve::General(image) => speed::general_speeds(image, (t0, t1)),
-            Pcurve::Fitted(_) => Err(NoSpeedBound::Fitted),
+            Pcurve::Fitted(held) => speed::general_speeds(held_net::<f64>(held), (t0, t1)),
             Pcurve::Spiric {
                 major,
                 minor,
@@ -5668,8 +5732,7 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
 /// interval it is certified over, and the [`RowCertificate`] of the run,
 /// held as the scalar holds a record ([`Real::Carries`]): at a dual
 /// nothing, by type. Constructible only through its certifying doors
-/// ([`PcurveCache::certify`], [`PcurveCache::certify_fitted`],
-/// [`PcurveCache::certify_general`]) or from a cache one of them built —
+/// ([`PcurveCache::certify`], [`PcurveCache::certify_general`]) or from a cache one of them built —
 /// the fields are private, so an uncertified pcurve is unrepresentable
 /// (D4 ¶2 made structural, exactly as for [`crate::EdgeCurve`]).
 ///
@@ -5778,9 +5841,13 @@ pub struct RowCertificate<T: Real> {
 /// crosses::<geom_brep::PcurveCache<f64>>();
 /// crosses::<geom::Surface<f64>>();
 /// ```
+///
+/// A fit crosses as no image: what the source admitted is no value at
+/// the target, which fits its own through its lane (DL5.3).
 #[derive(Clone, Debug)]
 pub struct RowImage<T: Real> {
-    pcurve: Pcurve<T>,
+    /// The crossed image; `None` for a fit, which the target fits again.
+    pcurve: Option<Pcurve<T>>,
     params: (T, T),
 }
 
@@ -5794,7 +5861,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
             certified: _,
         } = self;
         RowImage {
-            pcurve: geom_core::scalar_map::MapScalar::crossed_to(pcurve, lift),
+            pcurve: pcurve.map_scalar(lift),
             params: (lift.of(*param_start), lift.of(*param_end)),
         }
     }
@@ -5863,10 +5930,10 @@ impl<T: CertifiedEnclosure> PcurveCache<T> {
 }
 
 impl<T: Decide> RowImage<T> {
-    /// The image.
+    /// The crossed image; `None` for a fit, which crosses as no image.
     #[must_use]
-    pub fn pcurve(&self) -> &Pcurve<T> {
-        &self.pcurve
+    pub fn pcurve(&self) -> Option<&Pcurve<T>> {
+        self.pcurve.as_ref()
     }
 
     /// The span.
@@ -5876,11 +5943,15 @@ impl<T: Decide> RowImage<T> {
     }
 
     /// **The row certified at this scalar** for `carrier` on `surface`
-    /// at `band` ([`PcurveCache::certify_stated_image`]).
+    /// at `band`: a crossed image through the door its kind names
+    /// ([`PcurveCache::certify_stated_image`]), and a fit fitted again
+    /// here by this scalar's lane ([`crate::FittedLaneOf::general_image`]).
     ///
     /// # Errors
     ///
-    /// As [`PcurveCache::certify_stated_image`].
+    /// As [`PcurveCache::certify_stated_image`] for a crossed image; for a
+    /// fit, the lane's own, and [`PcurveCertifyError::FittedLaneUnsupported`]
+    /// where this scalar holds no lane.
     pub fn earned(
         &self,
         carrier: &Curve3<T>,
@@ -5888,7 +5959,18 @@ impl<T: Decide> RowImage<T> {
         band: Band,
         fitted: Option<impl crate::FittedLaneOf<T>>,
     ) -> Result<PcurveCache<T>, PcurveCertifyError> {
-        PcurveCache::certify_stated_image(&self.pcurve, self.params, carrier, surface, band, fitted)
+        match (&self.pcurve, fitted) {
+            (Some(image), fitted) => PcurveCache::certify_stated_image(
+                image,
+                self.params,
+                carrier,
+                surface,
+                band,
+                fitted,
+            ),
+            (None, Some(lane)) => lane.general_image(carrier, self.params, surface, band),
+            (None, None) => Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME }),
+        }
     }
 }
 
@@ -6108,41 +6190,29 @@ impl<T: Decide> PcurveCache<T> {
 
     /// **The refusal of a fitted or general image where the pass holds
     /// no fitted door**: check 4's,
-    /// [`PcurveCertifyError::FittedLaneUnsupported`], after checks 1–3 for
-    /// a general image (`fitted_refusal_without_lane`), ended by the
-    /// carrier's incidence read as every door's refusal is. No row is
-    /// built.
+    /// [`PcurveCertifyError::FittedLaneUnsupported`], after checks 1–3
+    /// (`fitted_refusal_without_lane`), ended by the carrier's incidence
+    /// read as every door's refusal is. No row is built.
     fn refused_without_the_fitted_door(
-        image: FittedOnly<'_, T>,
+        image: &Pcurve<T>,
         span: (T, T),
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
     ) -> PcurveCertifyError {
-        let refused = match image {
-            FittedOnly::General(image) => incidence_ended(
-                carrier,
-                span,
-                span,
-                surface,
-                band,
-                |e| e,
-                |_| {
-                    Err::<(), _>(fitted_refusal_without_lane(
-                        image, span, carrier, surface, band,
-                    ))
-                },
-            ),
-            FittedOnly::Fitted => incidence_ended_unwitnessed(
-                carrier,
-                span,
-                span,
-                surface,
-                band,
-                |read| read,
-                || Err::<(), _>(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME }),
-            ),
-        };
+        let refused = incidence_ended(
+            carrier,
+            span,
+            span,
+            surface,
+            band,
+            |e| e,
+            |_| {
+                Err::<(), _>(fitted_refusal_without_lane(
+                    image, span, carrier, surface, band,
+                ))
+            },
+        );
         match refused {
             Err(refusal) => refusal,
             Ok(()) => unreachable!("a refusal certifies nothing"),
@@ -6156,16 +6226,6 @@ impl<T: Decide> PcurveCache<T> {
 struct RowAdmitted<T: Real>(T::Carries<RowCertificate<T>>);
 
 impl<T: Real> geom_core::solved::net_certificate_roster::Listed for RowAdmitted<T> {}
-
-/// **An image only the fitted lane certifies**, as its refusal without
-/// the lane reads it: a fitted image's refusal reads no image, a general
-/// image's runs checks 1–3 on it.
-enum FittedOnly<'a, T: Real> {
-    /// [`Pcurve::Fitted`].
-    Fitted,
-    /// [`Pcurve::General`].
-    General(&'a Arc<NurbsCurve2<T>>),
-}
 
 /// What a row's checks read besides its image: the span, the edge's
 /// carrier, the chart's surface and the band.
@@ -6264,8 +6324,8 @@ fn closed_form_record<T: Decide>(
 }
 
 /// The fitted lane's record of a fitted or general `pcurve` over
-/// `span`, through `lane` ([`PcurveCache::certify_fitted`]); with no
-/// lane, its refusal.
+/// `span`, through `lane` (`run_fitted_checks`); with no lane, its
+/// refusal.
 fn fitted_record<T: Decide>(
     pcurve: &Pcurve<T>,
     span: (T, T),
@@ -6274,9 +6334,8 @@ fn fitted_record<T: Decide>(
     band: Band,
     lane: Option<impl crate::FittedLaneOf<T>>,
 ) -> Result<RowCertificate<T>, PcurveCertifyError> {
-    let (image, kind) = match pcurve {
-        Pcurve::Fitted(image) => (image, FittedOnly::Fitted),
-        Pcurve::General(image) => (image, FittedOnly::General(image)),
+    match pcurve {
+        Pcurve::Fitted(_) | Pcurve::General(_) => {}
         Pcurve::Harmonic { .. }
         | Pcurve::FocalSection(_)
         | Pcurve::Spiric { .. }
@@ -6285,10 +6344,10 @@ fn fitted_record<T: Decide>(
         | Pcurve::Projected(_) => {
             unreachable!("the fitted lane is handed a fitted or general image (stated_record)")
         }
-    };
+    }
     let Some(lane) = lane else {
         return Err(PcurveCache::refused_without_the_fitted_door(
-            kind, span, carrier, surface, band,
+            pcurve, span, carrier, surface, band,
         ));
     };
     // The door's record travels with its certificate, so a row holds the
@@ -6302,7 +6361,7 @@ fn fitted_record<T: Decide>(
         |e| e,
         |_| {
             let (out, record) =
-                run_replayable(|| lane.fitted_checks(image, span, carrier, surface, band));
+                run_replayable(|| lane.fitted_checks(pcurve, span, carrier, surface, band));
             out.map(|certificate| (certificate, record))
         },
     )?;
@@ -6547,24 +6606,23 @@ impl<T: SpanLocate> PcurveCache<T> {
     /// **This row on a carrier whose parameter a map stretched by `k`**,
     /// and the one statement of what such a row may carry.
     ///
-    /// - A row whose image is closed-form is restated
-    ///   ([`Pcurve::stretched`]): its image read on the new parameter, its
-    ///   span scaled by `k` so the row and its edge share one span. Its
-    ///   certificate states distances, which the map keeps, and is
-    ///   carried; its support, read at the old parameter, is dropped, so a
-    ///   door asking its checks derives them.
-    /// - **A row whose image is a net ([`Pcurve::General`],
-    ///   [`Pcurve::Fitted`]) is not carried**: it is a fit or a derivation
-    ///   on its carrier, and nothing maps one. The holder drops it, and
-    ///   the door that takes the moved body derives it again on the moved
-    ///   carrier.
+    /// - A row whose image is stated, a closed form or a stated net
+    ///   ([`Pcurve::General`]), is restated ([`Pcurve::stretched`]): its
+    ///   image read on the new parameter, its span scaled by `k` so the row
+    ///   and its edge share one span. Its certificate states distances,
+    ///   which the map keeps, and is carried; its support, read at the old
+    ///   parameter, is dropped, so a door asking its checks derives them.
+    /// - **A fit ([`Pcurve::Fitted`]) is not carried**: it is a proposal
+    ///   its lane admitted on its carrier, and nothing maps one (DL5.3).
+    ///   The holder drops it, and the door that takes the moved body fits
+    ///   it again on the moved carrier.
     ///
     /// # Errors
     ///
-    /// [`Unstretched`] for a closed-form image that cannot be restated:
-    /// one no line carries.
+    /// [`Unstretched`] for a stated image that cannot be restated: one no
+    /// line carries, or a stated net whose scaled knots collapse.
     pub fn stretched(&self, k: T) -> Result<RowStretch<T>, Unstretched> {
-        if matches!(self.pcurve, Pcurve::General(_) | Pcurve::Fitted(_)) {
+        if matches!(self.pcurve, Pcurve::Fitted(_)) {
             return Ok(RowStretch::NotCarried);
         }
         Ok(RowStretch::Carried(Self {
@@ -6582,7 +6640,7 @@ impl<T: SpanLocate> PcurveCache<T> {
 pub enum RowStretch<T: Real> {
     /// The row restated on the new parameter, its certificate carried.
     Carried(PcurveCache<T>),
-    /// A net row, which nothing maps: drop it and derive it again.
+    /// A fit, which nothing maps: drop it and fit it again.
     NotCarried,
 }
 
@@ -6661,7 +6719,7 @@ impl<T: Decide> PcurveCache<T> {
     /// (DUAL-DESIGN DL3).
     ///
     /// A [`Pcurve::Fitted`] image refuses here at every scalar, naming
-    /// [`PcurveCache::certify_fitted`]: the fitted lane's certificate
+    /// [`PcurveCache::certify_stated_image`]: the fitted lane's certificate
     /// is a hull bound, which needs a CERTIFYING scalar
     /// (`Decide + Bounds + CertifiedEnclosure`), and hiding that
     /// behind this signature
@@ -6770,90 +6828,27 @@ impl<T: Decide> PcurveCache<T> {
 }
 
 impl<T: Decide> PcurveCache<T> {
-    /// Certifies a **fitted** chart image: an SSI trace's chart
-    /// projection over a rung-3 carrier on a SPLINE chart. No mint site
-    /// derives one today; a caller that holds one (an attach path, the
-    /// cut-loft unit's future producer) certifies it here, and the tier-3
-    /// validator reads it per half-edge through [`PcurveCache::recertify`],
-    /// which derives it again wherever its support has moved.
+    /// **The door a fit enters `T` by** ([`Pcurve::Fitted`], U2's admitted
+    /// arm): the `f64` net a fit proposed, entered at `T` through the net
+    /// entry ([`geom_core::solved::admit_net`]), held as that entry holds
+    /// an admitted value ([`geom_core::Real::Admits`]), and admitted by
+    /// the fitted lane's four checks against this chart. The row comes
+    /// back with its certificate, whose envelope is what the checks
+    /// bounded; no reader sees the fit before its certificate, and nothing
+    /// else makes a `Fitted` row (DL5.3). A net a construction or a
+    /// description states is no proposal: it is a [`Pcurve::General`]
+    /// row, and certifies through [`PcurveCache::certify_stated_image`].
     ///
-    /// `lane` is the door itself, not an `Option`: only a scalar that
-    /// may certify can hold one ([`crate::FittedLane`]), so this door
-    /// cannot be called at a scalar that may not.
-    ///
-    /// The `General` curve-in-UV arm of the ratified pcurve unification
-    /// (`docs/PCURVE-UNIFY-DESIGN.md` U2) certifies through
-    /// [`PcurveCache::certify_general`] beside this door.
-    ///
-    /// A refusal is ended by the carrier's incidence read
-    /// (`incidence_ended`), so a carrier off its wall ends as that
-    /// read and never as the image's own bound. The same four checks in
-    /// the same fixed order as
-    /// [`PcurveCache::certify`], with two differences that are the
+    /// The four checks, in the fixed order of [`PcurveCache::certify`],
+    /// differ from the closed-form lane's in two places that are the
     /// whole content of the lane: check 1 admits any carrier on a spline
     /// chart, and check 4 is the hull bound on `|S(P(t)) − C(t)|` over
     /// the whole span against this chart alone
     /// ([`EnvelopeStatement::MapResidualComposite`]). The row reads no
     /// mate surface: an intersection carrier's uniqueness tube is the
-    /// edge's certificate (C2).
-    ///
-    /// # Errors
-    ///
-    /// The first failing check, as a typed [`PcurveCertifyError`].
-    ///
-    /// It takes the lane itself, so it is declared over the certifying
-    /// bound and is no function at a dual:
-    ///
-    /// ```compile_fail,E0277
-    /// let _ = geom_brep::PcurveCache::<geom_core::Dual64>::certify_fitted;
-    /// ```
-    ///
-    /// ```
-    /// let _ = geom_brep::PcurveCache::<f64>::certify_fitted;
-    /// ```
-    #[allow(clippy::too_many_arguments)] // one parameter per named quantity
-    pub fn certify_fitted(
-        image: Arc<NurbsCurve2<T>>,
-        t0: T,
-        t1: T,
-        carrier: &Curve3<T>,
-        surface: &Surface<T>,
-        band: Band,
-        lane: crate::FittedLane<T>,
-    ) -> Result<Self, PcurveCertifyError>
-    where
-        T: geom_core::Certifies,
-    {
-        let pcurve = Pcurve::Fitted(image);
-        let read = Read {
-            span: (t0, t1),
-            carrier,
-            surface,
-            band,
-        };
-        let certified = Self::through_the_door(RowDoor::Stated(&pcurve, Some(lane), read))?;
-        Ok(Self {
-            pcurve,
-            param_start: t0,
-            param_end: t1,
-            certified,
-        })
-    }
-
-    /// **The door a fitted general image enters `T` by** ([`Pcurve::General`],
-    /// U2's arm, at the FITTED GRADE): the `f64` net a fit proposed, entered
-    /// at `T` through the net entry ([`geom_core::solved::admit_net`]) and
-    /// admitted by the identical four checks in the identical order as
-    /// [`PcurveCache::certify_fitted`], against the identical chart. The
-    /// row comes back with its certificate, whose envelope is what the
-    /// checks bounded; the image is never held at `T` without it. A
-    /// `General` image a construction or a description states is already
-    /// at `T` and not a proposal: it certifies through
-    /// [`PcurveCache::certify_stated_image`].
-    ///
-    /// A refusal is ended by the carrier's incidence read, as at
-    /// [`PcurveCache::certify_fitted`]. The outcomes are the fitted lane's
-    /// verbatim:
+    /// edge's certificate (C2). A refusal is ended by the carrier's
+    /// incidence read (`incidence_ended`), so a carrier off its wall ends
+    /// as that read and never as the image's own bound.
     ///
     /// - **certify**: every sampled map residual is coincident with
     ///   zero and the envelope, the hull sup bound, is within ε;
@@ -6894,27 +6889,57 @@ impl<T: Decide> PcurveCache<T> {
         T: geom_core::Certifies,
     {
         let enter = |image: &NurbsCurve2<f64>, lift: &geom_core::solved::NetLift<'_, T>| {
-            Ok(Pcurve::General(Arc::new(crate::edge_nurbs::entered(
-                image, lift,
-            ))))
+            Ok(Arc::new(crate::edge_nurbs::entered(image, lift)))
         };
-        let check = |pcurve: &Pcurve<T>| {
-            let read = Read {
-                span: (t0, t1),
+        let check = |held: &T::Admits<Arc<NurbsCurve2<T>>>| {
+            Self::admitted_row(
+                &Pcurve::Fitted(held.clone()),
+                (t0, t1),
                 carrier,
                 surface,
                 band,
-            };
-            Self::through_the_door(RowDoor::Stated(pcurve, Some(lane), read)).map(RowAdmitted::<T>)
+                lane,
+            )
         };
-        let (pcurve, RowAdmitted(certified)) =
+        let (held, RowAdmitted(certified)) =
             geom_core::solved::admit_net(&image, enter, check)?.into_parts();
+        #[cfg(test)]
+        if mutants::fit_held_as_stated() {
+            return Ok(Self {
+                pcurve: Pcurve::General(Arc::clone(T::admitted(&held))),
+                param_start: t0,
+                param_end: t1,
+                certified,
+            });
+        }
         Ok(Self {
-            pcurve,
+            pcurve: Pcurve::Fitted(held),
             param_start: t0,
             param_end: t1,
             certified,
         })
+    }
+
+    /// The fitted lane's record of `pcurve` over `span`, held as the
+    /// net entry's certificate ([`RowAdmitted`]).
+    fn admitted_row(
+        pcurve: &Pcurve<T>,
+        span: (T, T),
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+        lane: crate::FittedLane<T>,
+    ) -> Result<RowAdmitted<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
+        let read = Read {
+            span,
+            carrier,
+            surface,
+            band,
+        };
+        Self::through_the_door(RowDoor::Stated(pcurve, Some(lane), read)).map(RowAdmitted::<T>)
     }
 
     /// Certifies a **projected** image ([`Pcurve::Projected`]) with the
@@ -6985,7 +7010,7 @@ impl<T: Decide> PcurveCache<T> {
     ///
     /// # Errors
     ///
-    /// As [`PcurveCache::certify`] / [`PcurveCache::certify_fitted`],
+    /// As [`PcurveCache::certify`] / [`PcurveCache::certify_general`],
     /// and [`PcurveCertifyError::FittedLaneUnsupported`] for a fitted
     /// cache with no door.
     pub fn recertify(
@@ -7039,10 +7064,14 @@ impl<T: Decide> PcurveCache<T> {
     ) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
         let span = (self.param_start, self.param_end);
         let derive = move || match &self.pcurve {
-            Pcurve::Fitted(image) | Pcurve::General(image) => match lane {
-                Some(lane) => lane.fitted_checks(image, span, carrier, surface, band),
+            Pcurve::Fitted(_) | Pcurve::General(_) => match lane {
+                Some(lane) => lane.fitted_checks(&self.pcurve, span, carrier, surface, band),
                 None => Err(fitted_refusal_without_lane(
-                    image, span, carrier, surface, band,
+                    &self.pcurve,
+                    span,
+                    carrier,
+                    surface,
+                    band,
                 )),
             },
             iso @ Pcurve::IsoLine { .. } => run_iso_checks(
@@ -10566,15 +10595,25 @@ fn escape<T: Real>(gap: T) -> T {
 /// Checks 1–3 are [`fitted_defects`], which reads no door, so a
 /// defective image draws the same refusal at every scalar; a pass that
 /// holds no lane runs them through [`fitted_refusal_without_lane`].
+/// The net a fitted-lane row draws ([`Pcurve::net`]); the lane's
+/// checks are handed only the two net arms.
+fn fitted_net<T: Real>(pcurve: &Pcurve<T>) -> &Arc<NurbsCurve2<T>> {
+    let Some(net) = pcurve.net() else {
+        unreachable!("the fitted lane's checks are handed a fitted or a general image")
+    };
+    net
+}
+
 pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
-    image: &Arc<NurbsCurve2<T>>,
+    pcurve: &Pcurve<T>,
     span: (T, T),
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
     lane: crate::FittedLane<T>,
 ) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
-    let max_residual = fitted_defects(image, span, carrier, surface, band)?;
+    let max_residual = fitted_defects(pcurve, span, carrier, surface, band)?;
+    let image = fitted_net(pcurve);
     // ---- Check 4: the envelope, RE-DERIVED. ----
     let hull_sup =
         lane.fitted_certificate(carrier, image, FittedChart::Spline(surface), span, band)?;
@@ -10600,14 +10639,14 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
 /// log (ledger row F47): no certificate is stated here, so no verdict
 /// of one is recorded.
 pub(crate) fn fitted_refusal_without_lane<T: Decide>(
-    image: &Arc<NurbsCurve2<T>>,
+    pcurve: &Pcurve<T>,
     span: (T, T),
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
 ) -> PcurveCertifyError {
     let defects = geom_core::k_stats::unlogged("F47", || {
-        fitted_defects(image, span, carrier, surface, band)
+        fitted_defects(pcurve, span, carrier, surface, band)
     });
     match defects {
         Err(defect) => defect,
@@ -10621,7 +10660,7 @@ pub(crate) fn fitted_refusal_without_lane<T: Decide>(
 /// schedule's stations. Each evaluates and decides at `T`; none reads a
 /// bracket and none builds a certificate.
 fn fitted_defects<T: Decide>(
-    image: &Arc<NurbsCurve2<T>>,
+    pcurve: &Pcurve<T>,
     (t0, t1): (T, T),
     carrier: &Curve3<T>,
     surface: &Surface<T>,
@@ -10630,13 +10669,11 @@ fn fitted_defects<T: Decide>(
     // ---- Check 1: the lane. ----
     if crate::edge_nurbs::is_analytic(surface) {
         return Err(PcurveCertifyError::ImageMismatch {
-            image: PcurveKind::Fitted,
+            image: PcurveKind::of(pcurve),
             why: "an analytic chart holds no fitted-grade image: its image of a carrier \
                   with no closed form is the projected one",
         });
     }
-    let pcurve = Pcurve::Fitted(Arc::clone(image));
-
     // ---- Check 2: the parameter interval, metered into metres. ----
     let span = t1 - t0;
     // The span crosses to model space through the carrier kind's own
@@ -10659,7 +10696,7 @@ fn fitted_defects<T: Decide>(
     let mut max_residual = T::zero();
     schedule_residuals(
         Record::Verdict,
-        &pcurve,
+        pcurve,
         Stations::Computed(t0, t1),
         carrier,
         surface,
@@ -12226,10 +12263,11 @@ fn chart_image<T: Decide>(
 ///
 /// - a conic's or a line's projected image ([`chart_pcurve_over`]), on
 ///   its sector, its metre conversion's lever or its envelope;
-/// - a `General` image on a spline chart (`topo`'s mint, at
-///   `general_image_lane`'s rung: the degree-1 image, or the
-///   finer one its measured miss climbed to), on any bound of its miss
-///   ([`LaneImage::General`]).
+/// - a fit on a spline chart ([`Pcurve::Fitted`]: `topo`'s mint, at
+///   `general_image_lane`'s rung: the degree-1 image, or the finer one
+///   its measured miss climbed to), on any bound of its miss
+///   ([`LaneImage::Fitted`]). A stated net ([`Pcurve::General`]) is no
+///   lane's choice: its refusal is its own term.
 ///
 /// Read by the doors that certify an image they just derived (the
 /// mint's walk, `topo::pcurves`), never by one that re-certifies a
@@ -12253,11 +12291,11 @@ pub fn minted_refusal<T: Real>(
         {
             LaneImage::Projected
         }
-        Pcurve::General(_) => LaneImage::General,
+        Pcurve::Fitted(_) => LaneImage::Fitted,
         _ => return refused,
     };
     #[cfg(test)]
-    if lane == LaneImage::General && mutants::general_image_class_gate(carrier) == Some(false) {
+    if lane == LaneImage::Fitted && mutants::general_image_class_gate(carrier) == Some(false) {
         return refused;
     }
     #[cfg(test)]
@@ -12283,7 +12321,7 @@ pub(crate) fn minted_general_refusal<T: Real>(
     if mutants::lane_envelope_bound() {
         return refused;
     }
-    general_lane_refusal(refused, LaneImage::General, carrier, surface)
+    general_lane_refusal(refused, LaneImage::Fitted, carrier, surface)
 }
 
 /// Which general image a refusal [`general_lane_refusal`] relabels was
@@ -12294,12 +12332,12 @@ enum LaneImage {
     /// reading of the carrier's point, so the sampled residual is the
     /// carrier's distance and stays the carrier's.
     Projected,
-    /// A `General` image on a spline chart: its point at a sample is a
+    /// A fit on a spline chart ([`Pcurve::Fitted`]): its point at a sample is a
     /// foot its producer measured, so the sampled residual, like the
     /// hull's, bounds the carrier's distance from above, and only the
     /// chart's incidence read, taken before the image, shows a carrier
     /// off.
-    General,
+    Fitted,
 }
 
 /// The lever of a [`LaneGap::Pose`]: the one sentence both
@@ -12370,7 +12408,7 @@ pub(crate) const IMAGE_LEVER: &str = "the general image of a carrier on a spline
 ///   [`PcurveCheck::bounds_a_miss`]), which only the certificate reads: in
 ///   band as the same escalation, decided as [`LaneGap::Envelope`].
 ///
-/// A spline chart's `General` image ([`LaneImage::General`]) is the
+/// A spline chart's fit ([`LaneImage::Fitted`]) is the
 /// lane's own fit, so every bound its certificate reads on the image's
 /// miss ends as that lane's gap: its sampled residual, the hull's two
 /// limbs at their value and their sup, and its envelope, in band as the
@@ -12394,7 +12432,7 @@ fn general_lane_refusal<T: Real>(
         carrier: carrier.kind(),
         gap,
     };
-    let general = lane == LaneImage::General;
+    let general = lane == LaneImage::Fitted;
     let hull = |limb| matches!(limb, SsiLimb::HullValueChart | SsiLimb::HullSupChart);
     match refused {
         PcurveCertifyError::Escalated {
@@ -15842,6 +15880,7 @@ mod iso_arc_weight_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod iso_arc_weight_search;
+mod lifted;
 mod line_incidence;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
@@ -15876,9 +15915,15 @@ mod speed_net_rows;
     clippy::panic
 )]
 mod speed_net_search;
+pub use lifted::LiftedImage;
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod speed_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod fitted_arm_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod spline_door_rows;
@@ -16040,7 +16085,7 @@ mod tests {
         let at = |du: f64| {
             let row = chart_pcurve_over(&parallel, span.0, span.1, &sphere, band()).unwrap();
             let a = PcurveCache::certify(
-                row.translate(du, 0.0),
+                row.translate(du, 0.0).expect("a closed form takes the map"),
                 span.0,
                 span.1,
                 &parallel,
@@ -16054,7 +16099,8 @@ mod tests {
             );
             let row = chart_pcurve_over(&ci, f(span.0), f(span.1), &si, band()).unwrap();
             let b = PcurveCache::certify(
-                row.translate(f(du), f(0.0)),
+                row.translate(f(du), f(0.0))
+                    .expect("a closed form takes the map"),
                 f(span.0),
                 f(span.1),
                 &ci,
@@ -16439,7 +16485,9 @@ mod tests {
         let cyl = cylinder(r);
         let carrier = Curve3::line(Point3::new(r, 0.0, 0.0), geom_core::UnitVec3::exact_z());
         let base = chart_pcurve(&carrier, &cyl, band()).unwrap();
-        let wrapped = base.shift_branch(1, Period::new(TAU));
+        let wrapped = base
+            .shift_branch(1, Period::new(TAU))
+            .expect("a closed form takes the map");
         let wrapped_for_shift = wrapped.clone();
         let Some((a, _, _, _)) = base.harmonic_form() else {
             panic!("the closed-form lane stores harmonic images")
@@ -19839,11 +19887,25 @@ mod row_support_rows {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let net = NurbsCurve2::new(
             kv,
-            vec![Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)],
+            vec![Point2::new(0.0, 0.0), Point2::new(0.0, 1.0)],
             vec![1.0, 1.0],
         )
         .unwrap();
-        let fitted = Pcurve::Fitted(Arc::new(net));
+        // The fit through the fitted lane's door: the wall's `u = 0`
+        // column as a net, admitted on the ruling.
+        let fitted = PcurveCache::certify_general(
+            net,
+            0.0,
+            1.0,
+            &line(0.0),
+            &surface,
+            band(),
+            crate::FittedLane::<f64>::certified(),
+        )
+        .expect("the column's net is admitted on the ruling")
+        .pcurve()
+        .clone();
+        assert!(matches!(fitted, Pcurve::Fitted(_)), "a fit: {fitted:?}");
         let support = RowSupport::of(
             &fitted,
             &line(0.0),
@@ -20021,13 +20083,12 @@ mod stretched_rows {
     /// bit for bit, its control net and weights kept bit for bit, and its
     /// domain's ends `(lo·k, hi·k)`, so a row whose span was the old
     /// domain still spans the new one exactly once both are scaled. It
-    /// reads at `k·t` the point it read at `t`, to rounding. The same net
-    /// as a `Fitted` image answers `Unstretched::Fit`: nothing maps a fit.
-    /// A net whose knots collapse under `k` answers
+    /// reads at `k·t` the point it read at `t`, to rounding (a fit answers
+    /// `Unstretched::Fit`: `fitted_arm_rows`). A net whose knots collapse under `k` answers
     /// `Unstretched::KnotsCollapse`. Red under
     /// the stretch skipping the knot scale (the image then reads
     /// `p(k·t)`, off by about `(k − 1)·t·|p'|`, far past rounding at this
-    /// `k`), and under it mapping a fit.
+    /// `k`).
     #[test]
     fn a_stated_net_is_restated_and_a_fit_is_not() {
         use geom::NurbsCurve2;
@@ -20085,11 +20146,6 @@ mod stretched_rows {
                 let off = (p.x - q.x).abs().max((p.y - q.y).abs());
                 assert!(off <= 1e3 * f64::EPSILON, "k = {k}, t = {t}: {off:e}");
             }
-            assert!(
-                Pcurve::Fitted(Arc::new(net.clone())).stretched(k).err()
-                    == Some(super::Unstretched::Fit),
-                "k = {k}: a fit is not mapped"
-            );
         }
         // `2 − 2ε` and `2 − ε` are neighbours, and both times `1 + ε`
         // round to `2`: the stated net cannot be restated.

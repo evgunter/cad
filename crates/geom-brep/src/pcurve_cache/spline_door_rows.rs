@@ -7,7 +7,7 @@
 //!
 //! - [`PcurveCache::certify`] on a stated closed-form image (an iso
 //!   column);
-//! - [`PcurveCache::certify_general`] and [`PcurveCache::certify_fitted`]
+//! - [`PcurveCache::certify_general`] and [`PcurveCache::certify_stated_image`]
 //!   on a stated curve-in-UV;
 //! - [`PcurveCache::recertify`], a row certified on the wall restated at
 //!   rest against a carrier moved off it;
@@ -179,9 +179,16 @@ fn doors<T: geom_core::Certifies>(
             .map(|_| ()),
         ),
         (
-            "certify_fitted",
-            PcurveCache::certify_fitted(column_curve(), t0, t1, &carrier, &wall, b, lane)
-                .map(|_| ()),
+            "certify_stated_image",
+            PcurveCache::certify_stated_image(
+                &Pcurve::General(column_curve()),
+                (t0, t1),
+                &carrier,
+                &wall,
+                b,
+                Some(lane),
+            )
+            .map(|_| ()),
         ),
         (
             "recertify",

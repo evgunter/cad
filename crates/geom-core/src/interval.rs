@@ -1299,6 +1299,7 @@ impl crate::real::CertifiedEnclosure for Interval {
 
     fn admit<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         value: C,
+        _: crate::real::door::AdmitDoor,
     ) -> crate::real::Admission<C> {
         crate::real::Admission::of(value)
     }

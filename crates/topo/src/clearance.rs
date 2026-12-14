@@ -188,6 +188,7 @@ use crate::injective::{
 };
 use crate::live::{BoundaryMember, FaceView, proven};
 use crate::validate::definitely_positive;
+use geom_brep::LiftedImage;
 use lift::{Lift, certified_lift};
 
 /// The funnel site name of the clearance comparison — the separation
@@ -4583,7 +4584,10 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
     let mut path: Vec<[(Interval, Interval); 2]> = Vec::with_capacity(rows.rows().len());
     let point = |p: Point2<T>| (Interval::from_certified(p.x), Interval::from_certified(p.y));
     for (i, row) in rows.iter().enumerate() {
-        if !matches!(&row.pcurve, Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) {
+        if !matches!(
+            row.image.placed(),
+            Some(Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. })
+        ) {
             return false;
         }
         // The lift's joints, in chain order: a row/column corner is the
@@ -4787,7 +4791,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         &rows,
                         lift,
                         |he| starts.get(&he).copied(),
-                        |p, t| {
+                        |p: &LiftedImage<T>, t| {
                             let q = p.eval(t);
                             [lift.of(q.x), lift.of(q.y)]
                         },
@@ -4817,8 +4821,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         row.half_edge,
                         (
                             image,
-                            iso_of(&row.pcurve, lift),
-                            row_at_interval(&row.pcurve, (lift.of(t0), lift.of(t1)), lift),
+                            row.image.placed().and_then(|p| iso_of(p, lift)),
+                            row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift),
                         ),
                     );
                 }
@@ -4942,7 +4946,7 @@ pub(crate) fn chart_use(
         Use {
             plus,
             image: Some([end(t0), end(t1)]),
-            curve: row_at_interval(pcurve, (t0, t1), lift)
+            curve: row_at_interval(&LiftedImage::Placed(pcurve.clone()), (t0, t1), lift)
                 .and_then(|(row, span)| injective::ChartCurve::of(row, span, closed)),
             iso: iso_of(pcurve, lift).map(|(held, at, angle)| Iso {
                 held,
@@ -4987,17 +4991,29 @@ struct Row {
 /// so the box holds the row for every member of its numbers and of `t0`,
 /// `t1`. `None` where that box does not certify.
 fn row_of<T: CertifiedBounds>(
-    pcurve: &Pcurve<T>,
+    image: &LiftedImage<T>,
     (t0, t1): (Interval, Interval),
     ends: [[Interval; 2]; 2],
     lift: Lift<'_, T>,
     (joint, meets): (Option<Point3<Interval>>, bool),
 ) -> Option<Row> {
-    let monotone = monotone_axes(pcurve);
+    let monotone = monotone_axes(image.form());
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
-        let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+        let w = match image {
+            LiftedImage::Placed(pcurve) => pcurve.chart_box_read(lift.sealed(), t0, t1),
+            LiftedImage::Beside { stored, by } => {
+                let w = stored.chart_box_read(lift.sealed(), t0, t1);
+                let (du, dv) = (lift.of(by.x), lift.of(by.y));
+                geom_brep::ChartWindow {
+                    u_min: w.u_min + du,
+                    u_max: w.u_max + du,
+                    v_min: w.v_min + dv,
+                    v_max: w.v_max + dv,
+                }
+            }
+        };
         let boxed = [
             injective::bounds(w.u_min, w.u_max)?,
             injective::bounds(w.v_min, w.v_max)?,
@@ -5013,7 +5029,10 @@ fn row_of<T: CertifiedBounds>(
     Some(Row {
         ends,
         axes,
-        held: iso_of(pcurve, lift).map(|(held, ..)| held),
+        held: image
+            .placed()
+            .and_then(|p| iso_of(p, lift))
+            .map(|(held, ..)| held),
         joint,
         meets,
     })
@@ -5028,16 +5047,16 @@ fn lifted_rows<T: CertifiedBounds>(
     rows: &crate::pcurves::Lift<T>,
     lift: Lift<'_, T>,
     start: impl Fn(HalfEdgeKey) -> Option<Point3<Interval>>,
-    point: impl Fn(&Pcurve<T>, T) -> [Interval; 2],
+    point: impl Fn(&LiftedImage<T>, T) -> [Interval; 2],
 ) -> Vec<Option<Row>> {
     rows.iter()
         .enumerate()
         .map(|(i, row)| {
             let (t0, t1) = row.params();
             let (entry, exit) = row.entry_exit();
-            let end = |t: T| point(&row.pcurve, t);
+            let end = |t: T| point(&row.image, t);
             row_of(
-                &row.pcurve,
+                &row.image,
                 (lift.of(t0), lift.of(t1)),
                 [end(entry), end(exit)],
                 lift,
@@ -5226,14 +5245,33 @@ type Image = (
 /// it lies on a coordinate line: what reads it as a line takes
 /// [`iso_of`], and what reads its closed form (a closed edge's curve read
 /// through its vertex, `injective::present_curved`'s join) takes this.
+///
+/// A fit is read, not crossed (DL5.3): its held net crossed as a bare net,
+/// moved by the translation of the deck element it is read beside, and
+/// held as a net image in the certificate's chart curve alone, never in a
+/// body. The certificate reads every net row by its enclosures, and the
+/// sweep charges the face's widest row envelope beside it
+/// ([`measured_allowance`]).
 fn row_at_interval<T: CertifiedBounds>(
-    p: &Pcurve<T>,
+    image: &LiftedImage<T>,
     (t0, t1): (Interval, Interval),
     lift: Lift<'_, T>,
 ) -> Option<(Pcurve<Interval>, (f64, f64))> {
-    match p {
-        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
-        _ => Some((p.map_scalar(lift.sealed()), (t0.lo(), t1.hi()))),
+    let span = (t0.lo(), t1.hi());
+    let read = |net: &std::sync::Arc<geom::NurbsCurve2<T>>, (du, dv): (T, T)| {
+        let (du, dv) = (lift.of(du), lift.of(dv));
+        let net = net
+            .map_scalar(|x| lift.of(x))
+            .map_points(|p| Point2::new(p.x + du, p.y + dv));
+        Pcurve::General(std::sync::Arc::new(net))
+    };
+    match image {
+        LiftedImage::Placed(Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) => None,
+        LiftedImage::Placed(fit @ Pcurve::Fitted(_)) => {
+            Some((read(fit.net()?, (T::zero(), T::zero())), span))
+        }
+        LiftedImage::Placed(p) => Some((p.map_scalar(lift.sealed())?, span)),
+        LiftedImage::Beside { stored, by } => Some((read(stored.net()?, (by.x, by.y)), span)),
     }
 }
 
@@ -5250,7 +5288,7 @@ fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoIma
     ) {
         return None;
     }
-    let p = p.map_scalar(lift.sealed());
+    let p = p.map_scalar(lift.sealed())?;
     let held = p.coordinate_line()?.line;
     let angle = match p {
         Pcurve::Harmonic { u, v } => matches!(
@@ -7005,8 +7043,8 @@ mod image_end_rows {
         let ruling = &chain.rows()[0];
         [
             chain.joint_point(1),
-            ruling.pcurve.eval(ruling.params().1),
-            chain.rows()[1].pcurve.eval(span_end),
+            ruling.image.eval(ruling.params().1),
+            chain.rows()[1].image.eval(span_end),
         ]
     }
 
@@ -7031,9 +7069,11 @@ mod image_end_rows {
     fn an_images_end_at_a_corner_is_the_joints_one_enclosure() {
         let (chain, floor, span) = collar(Interval::tau());
         let ends = ends(&chain);
-        let line = super::certified_lift(|lift| super::iso_of(&chain.rows()[0].pcurve, lift))
-            .unwrap()
-            .expect("the ruling is a column");
+        let line = super::certified_lift(|lift| {
+            super::iso_of(chain.rows()[0].image.placed().unwrap(), lift)
+        })
+        .unwrap()
+        .expect("the ruling is a column");
         let bits = |x: Interval| (x.lo().to_bits(), x.hi().to_bits());
         let [start, corner] = ends[1];
         let mapped = floor.eval(span.1);
@@ -7381,7 +7421,7 @@ mod extent_rows {
             ..
         }) = super::certified_lift(|lift| {
             row_of(
-                &arch(),
+                &geom_brep::LiftedImage::Placed(arch()),
                 (Interval::from_f64(0.0), Interval::from_f64(PI)),
                 flat(PI),
                 lift,
@@ -7400,7 +7440,7 @@ mod extent_rows {
             CYLINDER,
             [super::certified_lift(|lift| {
                 row_of(
-                    &arch(),
+                    &geom_brep::LiftedImage::Placed(arch()),
                     (Interval::from_f64(0.0), Interval::from_f64(PI)),
                     flat(PI),
                     lift,
@@ -7452,7 +7492,7 @@ mod extent_rows {
             let row = || {
                 super::certified_lift(|lift| {
                     row_of(
-                        &p,
+                        &geom_brep::LiftedImage::Placed(p.clone()),
                         (Interval::from_f64(t0), Interval::from_f64(t1)),
                         [end(t0), end(t1)],
                         lift,
@@ -7512,7 +7552,7 @@ mod extent_rows {
             hull(
                 CYLINDER,
                 [super::certified_lift(|lift| row_of(
-                    &arch(),
+                    &geom_brep::LiftedImage::Placed(arch()),
                     (Interval::from_f64(0.0), Interval::from_f64(TAU)),
                     flat(TAU),
                     lift,
@@ -7526,7 +7566,7 @@ mod extent_rows {
         );
         let wide = [super::certified_lift(|lift| {
             row_of(
-                &arch(),
+                &geom_brep::LiftedImage::Placed(arch()),
                 (Interval::from_f64(0.0), Interval::from_f64(TAU)),
                 flat(TAU),
                 lift,
@@ -7588,7 +7628,7 @@ mod extent_rows {
         };
         let row = super::certified_lift(|lift| {
             row_of(
-                &p,
+                &geom_brep::LiftedImage::Placed(p.clone()),
                 (Interval::from_f64(t0), Interval::from_f64(t1)),
                 [end(t0), end(t1)],
                 lift,
@@ -7623,14 +7663,14 @@ mod extent_rows {
         );
     }
 
-    /// **A fitted row gives its face an extent that holds it.** A fitted
+    /// **A net row gives its face an extent that holds it.** A stated
     /// net whose height bulges well past both its ends is read by its
-    /// chart box over its span (the fitted net's hull), so the face has
-    /// an extent, and the extent holds the net at 201 parameters, the
-    /// bulge included. Red if a fitted row reads `None` (no extent) or is
-    /// read by its ends.
+    /// chart box over its span (the net's hull), so the face has an
+    /// extent, and the extent holds the net at 201 parameters, the bulge
+    /// included. Red if a net row reads `None` (no extent) or is read by
+    /// its ends.
     #[test]
-    fn a_fitted_rows_extent_holds_its_net() {
+    fn a_stated_net_rows_extent_holds_its_net() {
         let net = geom::NurbsCurve2::new(
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0], 2)
                 .expect("a clamped quadratic"),
@@ -7643,14 +7683,15 @@ mod extent_rows {
             vec![1.0; 4],
         )
         .expect("a net");
-        let p = Pcurve::Fitted(std::sync::Arc::new(net));
+        // A stated net: a fit is made only by the fitted lane's door.
+        let p = Pcurve::General(std::sync::Arc::new(net));
         let end = |t: f64| {
             let q = p.eval(t);
             [q.x, q.y].map(|x| Interval::from_bounds(x, x))
         };
         let row = super::certified_lift(|lift| {
             row_of(
-                &p,
+                &geom_brep::LiftedImage::Placed(p.clone()),
                 (Interval::from_f64(0.0), Interval::from_f64(1.0)),
                 [end(0.0), end(1.0)],
                 lift,
@@ -7712,7 +7753,11 @@ mod extent_rows {
         use geom_brep::WallTorus::{Mirror, Own};
         let curve = |p: &Pcurve<f64>| {
             super::certified_lift(|lift| {
-                super::row_at_interval(p, (Interval::from_f64(-2.0), Interval::from_f64(3.0)), lift)
+                super::row_at_interval(
+                    &geom_brep::LiftedImage::Placed(p.clone()),
+                    (Interval::from_f64(-2.0), Interval::from_f64(3.0)),
+                    lift,
+                )
             })
             .flatten()
             .and_then(|(row, span)| crate::injective::ChartCurve::of(row, span, false))
@@ -7749,7 +7794,7 @@ mod extent_rows {
             ..
         }) = super::certified_lift(|lift| {
             row_of(
-                &p,
+                &geom_brep::LiftedImage::Placed(p.clone()),
                 (Interval::from_f64(-1.0), Interval::from_f64(1.0)),
                 [end(-1.0), end(1.0)],
                 lift,
@@ -7861,7 +7906,7 @@ mod extent_rows {
         let at = |t: f64| [Interval::from_f64(t), Interval::from_f64(t)];
         let row = super::certified_lift(|lift| {
             row_of(
-                &helix,
+                &geom_brep::LiftedImage::Placed(helix.clone()),
                 (Interval::from_f64(0.0), Interval::from_f64(TAU)),
                 [at(0.0), at(TAU)],
                 lift,
@@ -8075,7 +8120,7 @@ mod winding_rate {
             };
             let h = super::certified_lift(|lift| {
                 row_at_interval(
-                    &image,
+                    &geom_brep::LiftedImage::Placed(image.clone()),
                     (Interval::from_f64(0.0), Interval::from_f64(1.0)),
                     lift,
                 )

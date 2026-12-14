@@ -8,6 +8,7 @@ priority: P1
 cost: H
 refs: [9208, 9223, 9209, a-trim-side-is-read-clear-of-the-fitted-image-not-of-the-boundary-it-stands-for]
 branch: scalar/an-admitted-fit-is-a-pcurve-arm-of-its-own
+pr: 9245
 ---
 
 Asked on `[ev]` PR 9208, which edits PCURVE-UNIFY U2 and the lanes sentence of `crates/geom-brep/README.md`. The two designers of the mint's-fit fork agreed on it at "likely" (`work/scalar/log.md`, 2026-12-13 22:05Z).
@@ -61,3 +62,79 @@ What this means for each operation that derives a row from a row:
 The two designers disagreed on how a lifted fit is represented: as a moved image held as a reading, or as the stored row beside its deck element, behind accessors. Both call that this unit's build, and reversible.
 
 The design question is closed. Dispatched 2026-12-14, stacked on PR 9209's head. Tier: in `work/scalar/log.md`.
+
+## Census (the unit's PR, first commit; `origin/main` at 539921cee)
+
+Every maker and reader of `Pcurve::Fitted` and `Pcurve::General` in `crates/*/src` and `demos/*/src`, by what it does with the net. "Held" is the fit as its door admitted it (`T::Admits`); "read" is a reading at its own scalar.
+
+**Today every production `General` row is a fit**: `certify_general` is the one production maker of a net row, and it enters a fit. No production code states a `General` row; a description can, through `EdgeDescriptionSpec::chart_image`. So the re-sort below moves every fit to `Fitted`, and a reader that refuses `Fitted` today would refuse every fitted face after it.
+
+### Makers (5)
+
+- `pcurve_cache.rs` `PcurveCache::certify_general`: enters a fit as `General`. **Moves to `Fitted`**, held from `admit_net`'s held form. The lane's one maker (`FittedLane::general_image`).
+- `pcurve_cache.rs` `PcurveCache::certify_fitted`, and `FittedLaneOf::certify_fitted` (`fitted_lane.rs`, three impls): an at-`T` door. **Goes.**
+- `pcurve_cache.rs` `fitted_defects`: builds `Pcurve::Fitted(clone)` as the checks' own scratch. **Reads the held net**; builds no row.
+- `pcurve_cache.rs` `Pcurve::map_chart` (behind `map_affine`, `translate`, `mirror_v`): maps both arms. **`Fitted`: no map** (per operation, below). `General`: stated data, mapped.
+- `rate.rs` `Pcurve::map_scalar` and `MapScalar for Pcurve`: crosses both arms. **`Fitted`: no map** (per operation, below). `General`: crossed.
+
+Stated `General` makers: none in production; `EdgeDescriptionSpec::chart_image` (public) states one.
+
+### Operations deriving a row from a row (12)
+
+| Site | Today | `Fitted` | `General` (stated) |
+|---|---|---|---|
+| `topo::transform` `map_isometry`, `OrientationClass::Net`/`Plane` | clone | clone, as admitted (rigid motion) | clone |
+| `topo::transform` `map_isometry`, `Analytic` (`map_affine`) | maps | unreachable (no fit on an analytic chart) | maps |
+| `topo::transform` stretched line (`PcurveCache::stretched`, PR 9225) | 9225 drops both | dropped, fitted again at the door | **restated** (`knots_scaled`), as the description's `General` image is (rule on the row type) |
+| `topo::revert` `mirrored_v`, `EdgeCurve::with_chart_v_mirrored` | maps | no map: plane charts only, no fit there; refuses if reached | maps |
+| `topo::replace_face` `shift_chart_v` | `None` for both | fitted again (the wall moved) | `None` (no net on an analytic chart) |
+| `topo::pcurves::site` split (`certify_stated_image` per child) | re-certifies a clone | clone as admitted, **checked over each child's sub-span** | same |
+| `topo::pcurves::mint` `carry_rows` (`restated`) | re-certifies | clone as admitted, checked | same |
+| `topo::pcurves::mint` `fitted_door` / `decision::certify_walked` on a stored row (`ChartImage::Stated`) | re-certifies | the held row re-checked; refusal relabelled as the lane's gap (`minted_refusal` keys on `Fitted`) | keeps its own term |
+| `topo::joint` `JointElement::apply` (shift, sphere twin): the loop lift | maps | **a reading** beside its deck element (C4); see representation | maps |
+| `topo::pcurves::decision` spline joint lift (`shift_branch`, `shift_v_branch`) | maps | a reading | maps |
+| `topo::copy_out` (`MapScalar::crossed_to`, `RowImage::earned`; `stated_pair_image` crossed) | crosses, re-certifies | target **fits its own** through its lane | crossed, re-certified |
+| `topo::clearance` `row_of` (`map_scalar(lift).chart_box`) | crosses to `Interval` | **a reading** at `Interval`, held in no `Admits`, band as allowance plus rounding | crossed |
+
+At a dual every `Fitted` arm is unreachable (`Unadmitted`).
+
+### Readers that tell the arms apart (re-sorted, 9)
+
+| Site | Today | After |
+|---|---|---|
+| `Pcurve::speed_bound` (`NoSpeedBound::Fitted`) | `General` bounded, `Fitted` refused | both read `general_speeds` on the net; `NoSpeedBound::Fitted` retires. The held net's speed is a fact about the stored value, not a decision about the model |
+| `fitted_record` / `refused_without_the_fitted_door` (`FittedOnly`) | `General` runs checks 1–3 then refuses check 4; `Fitted` refuses unwitnessed | `General` unchanged; `Fitted` has no values where the lane is absent, so its arm reads the held value at a certifying scalar or is unreachable |
+| `minted_refusal` (`LaneImage::General`) | relabels `General` | relabels `Fitted`; a stated `General` keeps its own term |
+| `mesh` `chords.rs` `reads_the_span` | `General` only | `Fitted` too (reads its speed bound) |
+| `mesh` `chords.rs` `chart_image`, NURBS-face arm | both | unchanged |
+| `mesh` `trimmed.rs` boundary arm | `General` on a spline chart walks with `δ + ε`; `Fitted` refused | `Fitted` takes the `General` arm (the corner's `δ + ε` already charges the envelope) |
+| `topo::props::quad_lane` `rectangle_patch`, trimmed piece | `General` integrated with `Σ L·e`; `Fitted` refused | `Fitted` integrated the same way, envelope charged. README's sentence on volume and area names both arms |
+| `topo::spline_trim` `image_pieces` → `Trim::place` | both | the trim side; carries the envelope (below) |
+| `topo::chart_region` straight-segment read; `topo::replace_face` | refuse both | unchanged |
+
+### Readers that read the net and do not tell the arms apart (16)
+
+Read the held value at its own scalar; no decision about the model is reached at the site, or the decision charges the row's envelope:
+`Pcurve::is_non_iso_form`, `certifying_door`, `needs_fitted_door`, `is_placed`, `eval`, `chart_box`, `PcurveKind::of`, `door_checks`, `closed_form_record`'s refusal (`FittedGradeAtClosedFormDoor`), `closed_bound` `ClosedForm::of`, `patch` `PatchImage::Net`, `rate` `rate_from` and `extends_past_span`, `speed` `finite_input`, `mesh` `memo` key, `topo::injective` `is_enclosed_only` (charges `pcurve_envelope`), `demos/tour` `uvdump` `Form`.
+
+### Readers of an admitted fit (3)
+
+- `topo::pcurves::decision` `spline_gap_closes` answering `Discontinuity`: the gap between two fits read as a definite defect. Carries the two rows' envelopes through the chart's sup stretch, or refuses as the lane's frontier.
+- `topo::spline_trim` / `spline_region` `Trim::place`: the side read clear by the band. Carries the envelope. This unit closes `a-trim-side-is-read-clear-of-the-fitted-image-not-of-the-boundary-it-stands-for` if it charges it there.
+- `geom-brep` `dihedral::classify_seam`, `SeamFace::Spline { uv }` read off the row: carries the envelope into the normal read, or refuses.
+
+### Test fixtures (~40 sites, in `*_rows.rs`, `rows.rs` and `#[cfg(test)]` modules)
+
+A fixture that builds `Pcurve::Fitted` from a hand net no longer compiles: only the lane makes one. One that stands for a stated net becomes `General`; one that stands for a fit gets it from `FittedLane::general_image`. No test-only maker.
+
+### Not this census (same names, other enums)
+
+`ClassCarrier::Fitted` / `General` (`pair_section`, `offset_derive`), `Decision::Fitted` (`recourse`, `edge_nurbs`), `KefSplice::General` (`euler_kill`), `CertCheck`'s `Self::Fitted` (`certify.rs`), `PcurveKind::Fitted`/`General`.
+
+### The sweep and its blind spot
+
+Pattern: `Pcurve::(Fitted|General)`, `Self::(Fitted|General)` in `pcurve_cache`, `\bFitted\(|\bGeneral\(` in `crates/*/src`, `demos/*/src`; then the callers of `map_affine`, `translate`, `mirror_v`, `mirrored_v`, `shift_branch(_v)`, `stretched`, `map_scalar`/`crossed_to`, `restated`, `certify_stated_image`, `earned`, `stated_pair_image`. It cannot match a reader that reaches a net through a wildcard arm (`_ =>`) or through an accessor that does not name the variant. The second pass is the build: the payload's type changes (`T::Admits<…>`), so every site that binds it fails to compile until it is sorted. A wildcard arm that binds nothing gives one verdict to both arms, and the "tell apart" rows are written per reader to catch one that should not.
+
+### The lift's representation (the designers left it to this unit)
+
+The stored `Fitted` row beside its deck element, behind accessors (`eval`, `chart_box`), at the lift's rows; closed forms and stated `General` images are moved as data, as today. Nothing produces a moved `Fitted`, so "nothing maps an admitted value" holds by type rather than by a reading type every reader has to learn.

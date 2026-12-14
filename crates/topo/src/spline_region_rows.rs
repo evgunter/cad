@@ -294,6 +294,34 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     assert!(matches!(past, Side::Out), "past the band outside: {past:?}");
 }
 
+/// **A trim a fit bounds is read clear of the boundary the fit stands
+/// for** (DL5.2): a chart point just past the band inside reads `In` where
+/// the trim's pieces are the boundary itself, and near where a fit's are,
+/// since the boundary the fit stands for may lie its envelope further,
+/// which its check decided within the band's zero threshold. Built with
+/// `SPLINE_TRIM_MUTANT=spline-trim-fit-unpadded`, the fitted read is `In`.
+#[test]
+fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
+    let c = 0.6;
+    let chart = twisted(c);
+    let (body, face) = sheet(&chart, &rect((0.25, 0.75), (0.25, 0.75)));
+    let b = band();
+    let cells = bezier_cells(&chart).unwrap();
+    let trim = Trim::of(&body, face, &chart, &cells, Caps::READ.pieces, b).unwrap();
+    // Past the band's escalation less the read's own charges, within it
+    // once padded by its zero.
+    let u = 0.75 - (b.escalate() + 1.8 * b.zero());
+    let exact = trim.place(&cells, super::Rect::point(u, 0.5), b);
+    assert!(matches!(exact, Side::In), "past the band inside: {exact:?}");
+    let fitted = trim
+        .fitted_for_tests()
+        .place(&cells, super::Rect::point(u, 0.5), b);
+    assert!(
+        matches!(fitted, Side::Near(_)),
+        "within the allowance of a fit's boundary: {fitted:?}"
+    );
+}
+
 /// **Across a crease**: a roof chart, its two planar halves meeting at a
 /// C⁰ knot run, a face spanning the crease. A point on the crease, either
 /// side of it, and past the trim beside it are placed with no derivative
@@ -681,7 +709,7 @@ fn the_ring_door_moves_a_spline_faces_rings_into_its_outer_loops_region() {
             .iter()
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), row| {
                 let (a, b) = row.entry_exit();
-                let (p, q) = (row.pcurve.eval(a), row.pcurve.eval(b));
+                let (p, q) = (row.image.eval(a), row.image.eval(b));
                 (lo.min(p.x).min(q.x), hi.max(p.x).max(q.x))
             })
     };
@@ -930,7 +958,7 @@ fn a_spline_trim_reads_past_a_placeholder_and_no_other_rowless_half() {
         Lift::read_past_placeholders(body, outer(body, face))
             .unwrap()
             .into_iter()
-            .map(|r| (r.half_edge, r.lift, r.pcurve.eval(r.params().0)))
+            .map(|r| (r.half_edge, r.lift, r.image.eval(r.params().0)))
             .collect()
     };
     let (skipped, bare) = (lifted(&nulled, face), lifted(&plain, plain_face));
@@ -1216,7 +1244,7 @@ fn a_placeholder_at_each_joint_across_a_closed_charts_seam_reads_as_the_bare_fac
             crate::pcurves::Lift::read_past_placeholders(b, lk)
                 .unwrap()
                 .into_iter()
-                .map(|r| (r.half_edge, r.lift, r.pcurve.eval(r.params().0)))
+                .map(|r| (r.half_edge, r.lift, r.image.eval(r.params().0)))
                 .collect()
         };
         for &lk in &loops {

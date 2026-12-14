@@ -56983,11 +56983,54 @@ mod chart_curve_rows {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }
         .map_scalar(geom_core::lift::Embed);
-        let (row, _) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)]);
-        let geom_brep::Pcurve::General(net) = row.clone() else {
-            unreachable!("a general row")
-        };
-        let fitted = geom_brep::Pcurve::Fitted(net);
+        let (row, net) = general(&[(0.0, 0.0), (1.0, 0.5), (3.0, -0.5), (4.0, 0.0)]);
+        // The fit, made as every fit is, by the fitted lane's door: the
+        // same net admitted on the flat bilinear patch `S(u, v) = (u, v,
+        // 0)` over `[0, 4] × [−1, 1]`, its carrier the net lifted to
+        // `z = 0`.
+        let flat = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                KnotVector::clamped(vec![0.0, 0.0, 4.0, 4.0], 1).expect("knots"),
+                KnotVector::clamped(vec![-1.0, -1.0, 1.0, 1.0], 1).expect("knots"),
+                vec![
+                    Point3::new(0.0, -1.0, 0.0),
+                    Point3::new(0.0, 1.0, 0.0),
+                    Point3::new(4.0, -1.0, 0.0),
+                    Point3::new(4.0, 1.0, 0.0),
+                ],
+                vec![1.0; 4],
+            )
+            .expect("a flat patch"),
+        ))
+        .map_scalar(geom_core::lift::Embed);
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                net.knot_values().clone(),
+                net.control()
+                    .iter()
+                    .map(|q| Point3::new(q.x, q.y, 0.0))
+                    .collect(),
+                net.weights().to_vec(),
+            )
+            .expect("the lifted net"),
+        ))
+        .map_scalar(geom_core::lift::Embed);
+        let fitted = geom_brep::PcurveCache::certify_general(
+            net,
+            <Interval as geom_core::Real>::from_f64(0.0),
+            <Interval as geom_core::Real>::from_f64(1.0),
+            &carrier,
+            &flat,
+            geom_core::Band::new(1e-9, 1e-8).expect("a band"),
+            geom_brep::FittedLane::<Interval>::certified(),
+        )
+        .expect("the net is admitted on the flat patch it lies on")
+        .pcurve()
+        .clone();
+        assert!(
+            matches!(fitted, geom_brep::Pcurve::Fitted(_)),
+            "a fit: {fitted:?}"
+        );
         for (what, row) in [("general", row), ("fitted", fitted)] {
             let c = ChartCurve::of(row, (0.0, 1.0), false).expect("a chart curve");
             for surface in [&cylinder, &plane] {

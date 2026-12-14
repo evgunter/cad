@@ -411,14 +411,18 @@ impl Chain {
                     .map(|k| {
                         #[allow(clippy::cast_precision_loss)]
                         let s = k as f64 / samples as f64;
-                        let uv = row.pcurve.eval(enter + (exit - enter) * s);
+                        let uv = row.image.eval(enter + (exit - enter) * s);
                         (uv.x, uv.y)
                     })
                     .collect()
             })
             .collect();
         Self {
-            forms: lift.rows().iter().map(|row| form(&row.pcurve)).collect(),
+            forms: lift
+                .rows()
+                .iter()
+                .map(|row| form(row.image.form()))
+                .collect(),
             decks: lift.rows().iter().map(|row| row.lift).collect(),
             winding: lift.winding().expect("a whole loop has a winding").deck,
             closes: lift.closes_in_chart(),

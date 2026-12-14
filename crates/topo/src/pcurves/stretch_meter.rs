@@ -311,6 +311,7 @@ fn a_narrow_cone_loop_joint_clear_of_the_apex_takes_a_lift_of_its_point() {
         Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
         Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
         Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
+        Err(super::PinMiss::FitGap) => "FitGap".into(),
     };
     let lift = |u| {
         format!(
@@ -481,6 +482,7 @@ fn a_half_turn_gap_answers_by_the_band_at_every_turn_count() {
             Err(super::PinMiss::Escalated(_)) => "Escalated".into(),
             Err(super::PinMiss::NetStretchUndecided(_)) => "NetStretchUndecided".into(),
             Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
+            Err(super::PinMiss::FitGap) => "FitGap".into(),
         }
     };
     // `π·lever` as a fraction of the escalate edge, in band: the

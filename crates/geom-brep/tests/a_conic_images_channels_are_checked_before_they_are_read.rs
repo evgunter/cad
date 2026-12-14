@@ -87,7 +87,7 @@ fn a_conics_heights_offered_for_a_line_are_refused() {
     );
     let iv = <Interval as geom_core::Real>::from_f64;
     let (image, line, plane): (Pcurve<Interval>, Curve3<Interval>, Surface<Interval>) = (
-        image.map_scalar(Embed),
+        image.map_scalar(Embed).expect("a closed form crosses"),
         line.map_scalar(Embed),
         plane.map_scalar(Embed),
     );
@@ -135,7 +135,7 @@ fn a_height_of_degree_two_is_refused() {
         );
         let iv = <Interval as geom_core::Real>::from_f64;
         let (bad, carrier, plane): (Pcurve<Interval>, Curve3<Interval>, Surface<Interval>) = (
-            bad.map_scalar(Embed),
+            bad.map_scalar(Embed).expect("a closed form crosses"),
             carrier.map_scalar(Embed),
             plane.map_scalar(Embed),
         );

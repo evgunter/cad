@@ -388,10 +388,12 @@ impl<T> NetLift<'_, T> {
 /// `f64` `candidate`, every computed number of it (a fit's knots and
 /// poles) through the [`NetLift`] it is handed, which only this entry
 /// constructs; `check` runs the certificate that admits the net on what
-/// was built, and its `Ok` is what that certificate bounded
-/// ([`NetCertificate`]: for a chart image, the envelope of the wall
-/// composed with it about its carrier). The built net leaves only beside
-/// that bound ([`Admitted`]), and never without the check having run.
+/// was built, held as an admitted value is held ([`crate::Real::Admits`]),
+/// and its `Ok` is what that certificate bounded ([`NetCertificate`]: for
+/// a chart image, the envelope of the wall composed with it about its
+/// carrier). The held net leaves only beside that bound ([`Admitted`]),
+/// and never without the check having run. It is the only maker of a
+/// held value (DL5.3), so a variant that holds one holds this entry's.
 ///
 /// The entry takes no enclosure, unlike [`decide_admit`]: a net is one of
 /// many that would serve, admitted by its certificate, not a number
@@ -428,14 +430,17 @@ impl<T> NetLift<'_, T> {
 pub fn admit_net<T: Certifies, C: ?Sized, N, B: NetCertificate, E>(
     candidate: &C,
     enter: impl FnOnce(&C, &NetLift<'_, T>) -> Result<N, E>,
-    check: impl FnOnce(&N) -> Result<B, E>,
-) -> Result<Admitted<N, B>, E> {
+    check: impl FnOnce(&T::Admits<N>) -> Result<B, E>,
+) -> Result<Admitted<T::Admits<N>, B>, E>
+where
+    N: Clone + core::fmt::Debug + Send + Sync + 'static,
+{
     let lift = NetLift {
         // from_computed: door — geom_core::solved::admit_net: a fitted net is built at T inside
         //   it, and its certificate runs there
         enter: &|x: f64| T::from_computed(x),
     };
-    let value = enter(candidate, &lift)?;
+    let value = T::admit_entered(enter(candidate, &lift)?, crate::real::door::NET_ENTRY);
     let bound = check(&value)?;
     Ok(Admitted { value, bound })
 }

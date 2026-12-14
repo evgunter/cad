@@ -363,7 +363,8 @@ fn a_stored_image_moved_in_both_channels_reads_one_displacement() {
     let d = 0.6 * zero();
     let stored = chart_pcurve(&carrier, &cyl, band())
         .unwrap()
-        .translate(d / r, d);
+        .translate(d / r, d)
+        .unwrap();
     certifies(
         "fidelity, both channels",
         &stored,
@@ -392,7 +393,8 @@ fn the_cones_fidelity_channels_add() {
     );
     let stored = chart_pcurve(&carrier, &surface, band())
         .unwrap()
-        .translate(1.0, v);
+        .translate(1.0, v)
+        .unwrap();
     let (t0, t1) = (0.0, TAU);
     let sup =
         super::harmonic_sup_rows::sampled_residual(&stored, (t0, t1), &carrier, &surface, 4096);

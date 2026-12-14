@@ -409,6 +409,10 @@ mod derive_without_a_door;
 mod general_lane_rows;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod fitted_arm_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod odd_cone_circle;
 

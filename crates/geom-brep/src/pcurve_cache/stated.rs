@@ -118,6 +118,11 @@ impl<T: Decide> PcurveCache<T> {
     /// ends a refusal by the carrier's incidence read, so a carrier off
     /// its face ends as that read.
     ///
+    /// A fit ([`Pcurve::Fitted`]) is the stored row's held value: a
+    /// split, a carried row and a stored row re-read hand it here, and it
+    /// enters as held, a clone as admitted, checked again over `[t0, t1]`
+    /// (DL5.3: the door's entry returns the value already held).
+    ///
     /// # Errors
     ///
     /// The door's refusal; [`PcurveCertifyError::FittedLaneUnsupported`]
@@ -134,6 +139,14 @@ impl<T: Decide> PcurveCache<T> {
         if image.certifying_door() == CertifyingDoor::ClosedForm {
             return PcurveCache::certify(image.clone(), t0, t1, carrier, surface, band);
         }
+        #[cfg(test)]
+        let (t0, t1) = match image {
+            // The fit read over its own net's domain, not the span asked.
+            Pcurve::Fitted(held) if super::mutants::split_child_unchecked() => {
+                super::held_net::<T>(held).knot_values().domain()
+            }
+            _ => (t0, t1),
+        };
         let read = super::Read {
             span: (t0, t1),
             carrier,

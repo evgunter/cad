@@ -235,7 +235,8 @@ impl<T: SpanLocate> Pcurve<T> {
                 ends,
                 ..
             } => iso_arc_rate_box(*line, *gd, *start, *angle, breaks, ends, (t0, t1)),
-            Pcurve::General(image) | Pcurve::Fitted(image) => net2_rate_box(image, t0, t1, side),
+            Pcurve::General(image) => net2_rate_box(image, t0, t1, side),
+            Pcurve::Fitted(held) => net2_rate_box(super::held_net::<T>(held), t0, t1, side),
             Pcurve::Spiric {
                 major,
                 minor,
@@ -564,8 +565,14 @@ impl<T: Real> Pcurve<T> {
     /// ([`geom::Curve3::map_scalar`]). The lift is sealed, so a reader
     /// crossing a row through it is told of every value that does not
     /// certify. Poison travels.
+    ///
+    /// `None` for a fitted image: an admitted value is read at another
+    /// scalar only where that scalar certifies, and what is read is held
+    /// in no `Admits` (DL5.3), so no `Fitted` row is made here. A reader
+    /// reads it through [`Pcurve::chart_box_read`], or its body fits its
+    /// own at the other scalar.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Pcurve<U> {
+    pub fn map_scalar<U: Real>(&self, lift: impl geom_core::lift::Lift<T, U>) -> Option<Pcurve<U>> {
         let f = |x: T| lift.of(x);
         let p2 = |p: Point2<T>| Point2::new(f(p.x), f(p.y));
         let v2 = |v: Vec2<T>| Vec2::new(f(v.x), f(v.y));
@@ -586,12 +593,12 @@ impl<T: Real> Pcurve<T> {
             axis: l.axis,
             value: f(l.value),
         };
-        match self {
+        Some(match self {
             Pcurve::Harmonic { u, v } => Pcurve::Harmonic {
                 u: channel(*u),
                 v: channel(*v),
             },
-            Pcurve::Fitted(n) => Pcurve::Fitted(std::sync::Arc::new(n.map_scalar(f))),
+            Pcurve::Fitted(_) => return None,
             Pcurve::General(n) => Pcurve::General(std::sync::Arc::new(n.map_scalar(f))),
             Pcurve::IsoLine { line: l, at0, rate } => Pcurve::IsoLine {
                 line: line(*l),
@@ -654,15 +661,50 @@ impl<T: Real> Pcurve<T> {
                 sense: f(i.sense),
             }),
             Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.map_scalar(&f))),
+        })
+    }
+
+    /// **This image's chart box over `[t0, t1]`, read at another
+    /// scalar**: [`Pcurve::chart_box`] of the image crossed by `lift`. A
+    /// fitted image is read, not crossed: its held net is crossed as a
+    /// bare net, boxed, and dropped, so the reading is held in no `Admits`
+    /// and stored nowhere (DL5.3). Its reader takes the row's band as its
+    /// allowance; the crossing's rounding is the box's own.
+    #[must_use]
+    pub fn chart_box_read<U: SpanLocate>(
+        &self,
+        lift: impl geom_core::lift::Lift<T, U>,
+        t0: U,
+        t1: U,
+    ) -> super::ChartWindow<U> {
+        match self {
+            Pcurve::Fitted(held) => super::net_box(
+                &super::held_net::<T>(held).map_scalar(|x| lift.of(x)),
+                t0,
+                t1,
+            ),
+            _ => match self.map_scalar(lift) {
+                Some(image) => image.chart_box(t0, t1),
+                None => unreachable!("map_scalar refuses a fitted image alone"),
+            },
         }
     }
 }
 
-/// **A row in a record map** ([`geom_core::scalar_map`]): its own door
-/// ([`Pcurve::map_scalar`]).
+/// **A described image in a record map** ([`geom_core::scalar_map`]): its
+/// own door ([`Pcurve::map_scalar`]). The images a record map crosses are
+/// a description's (a chart curve's, a shared row's, a caller's stated
+/// image), and a description states no fit: a fit is a stored row's, and
+/// a row crosses as [`crate::RowImage`] does.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
     type At<U: Real> = Pcurve<U>;
     fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> Pcurve<U> {
-        Pcurve::map_scalar(self, lift)
+        match Pcurve::map_scalar(self, lift) {
+            Some(image) => image,
+            None => unreachable!(
+                "a described image is no fit: the description doors refuse one \
+                 (`EdgeDescriptionSpec::chart_image`)"
+            ),
+        }
     }
 }

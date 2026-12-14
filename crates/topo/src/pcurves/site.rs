@@ -227,7 +227,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
                 chart,
                 image,
                 leaving.entry,
-                onto,
+                (onto, false),
                 leaving.carrier.eval(leaving.entry),
                 periods,
                 band,
@@ -238,7 +238,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
             half_edge,
             refusal: SplitRefusal::Joint(match miss {
                 PinMiss::Escalated(cause) | PinMiss::NetStretchUndecided(cause) => Some(cause),
-                PinMiss::Discontinuity | PinMiss::Singular(_) => None,
+                PinMiss::Discontinuity | PinMiss::FitGap | PinMiss::Singular(_) => None,
             }),
         };
         // The two children as the half's loop traverses them, each
@@ -1234,7 +1234,7 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
         chart,
         image,
         exit_t,
-        image.eval(entry_t),
+        (image.eval(entry_t), false),
         entry_vertex(body, half_edge),
         ChartPeriods::of(&surface, band),
         band,
@@ -1246,6 +1246,6 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
     ) {
         Ok(element) => Ok(Some(element)),
         Err(PinMiss::Escalated(cause) | PinMiss::NetStretchUndecided(cause)) => Err(Some(cause)),
-        Err(PinMiss::Discontinuity | PinMiss::Singular(_)) => Err(None),
+        Err(PinMiss::Discontinuity | PinMiss::FitGap | PinMiss::Singular(_)) => Err(None),
     }
 }

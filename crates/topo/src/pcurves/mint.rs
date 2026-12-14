@@ -61,6 +61,15 @@ pub enum PcurveMintError {
         /// predecessor's exit point.
         half_edge: HalfEdgeKey,
     },
+    /// The chart image of a half-edge does not meet its predecessor's on
+    /// a spline chart, and one of the two is a fit: another fit its check
+    /// admits could close the gap, so it is the drawn fit's and not shown
+    /// the model's (DL5.2). The lane's frontier, never the body's defect.
+    FitGap {
+        /// The half-edge whose entry point did not meet its
+        /// predecessor's exit point.
+        half_edge: HalfEdgeKey,
+    },
     /// A loop's chart walk did not close: after one full traversal the
     /// azimuth advance is neither zero nor exactly one period, or the
     /// height does not return.
@@ -211,6 +220,7 @@ impl PcurveMintError {
                 geom_brep::recourse::not_yet(geom_brep::recourse::RefusedArm::Undecided(cause), at),
             ),
             Self::JointWithoutRoom { .. } => Some(JOINT_WITHOUT_ROOM_RECOURSE.to_owned()),
+            Self::FitGap { .. } => Some(geom_core::NOT_YET_ENDING.to_owned()),
             Self::SingularTurn { .. } => Some(SINGULAR_TURN_RECOURSE.to_owned()),
             Self::Band(_) => Some(crate::validate::TOLERANCE.to_owned()),
             Self::PlaceholderChart { .. } => Some(PLACEHOLDER_RECOURSE.to_owned()),
@@ -255,6 +265,12 @@ impl PcurveMintError {
                  Recourse: drop the face's rows if it was edited after they were stored, \
                  for the finish to derive them again; if that derivation refuses too, repair \
                  the face's boundary"
+            ),
+            Self::FitGap { half_edge } => write!(
+                f,
+                "the pcurve of half-edge {half_edge:?} does not meet its predecessor's in its \
+                 face's spline chart, and a fit stands on that joint: another fit its \
+                 certificate admits could meet it, so the gap is not read as the face's"
             ),
             Self::LoopNotClosed { face } => write!(
                 f,
@@ -575,6 +591,7 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     Some(SeamSide(geom_brep::SeamFace::Spline {
         chart,
         uv: (uv.x, uv.y),
+        fitted: matches!(image, Pcurve::Fitted(_)),
     }))
 }
 
@@ -1351,13 +1368,23 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// compile time (`option_env!`, as `chord_join`'s mutants). Its rows are
 /// `general_lane_rows`.
 #[cfg(test)]
-mod mutants {
-    pub(super) const SITES: [&str; 1] = ["fit-walked-unadmitted"];
+pub(super) mod mutants {
+    pub(super) const SITES: [&str; 2] = ["fit-walked-unadmitted", "fit-gap-as-defect"];
 
-    pub(super) fn fit_walked_unadmitted() -> bool {
-        let site = "fit-walked-unadmitted";
+    fn on(site: &str) -> bool {
         debug_assert!(SITES.contains(&site), "an unlisted mutant site: {site}");
         option_env!("PCERT_RADIAL_PAIR_MUTANT") == Some(site)
+    }
+
+    pub(super) fn fit_walked_unadmitted() -> bool {
+        on("fit-walked-unadmitted")
+    }
+
+    /// A spline joint's definite gap at a fit reported as the body's
+    /// defect (`PinMiss::Discontinuity`) rather than the lane's frontier
+    /// (`decision::decide_joint_by`; its rows are `fitted_arm_rows`).
+    pub(in crate::pcurves) fn fit_gap_as_defect() -> bool {
+        on("fit-gap-as-defect")
     }
 }
 
@@ -1786,11 +1813,13 @@ pub(super) fn v_meter<T: Real>(chart: DescribedChart<'_, T>) -> SupSpeed<T> {
 /// (sphere, torus, a net closed in `v`: [`chart_v_period`]): `image`
 /// moved `k` periods along the second channel
 /// ([`Pcurve::shift_branch_v`]); the walk and the lift read the one map.
+///
+/// `None` for a fit, which nothing maps (DL5.3).
 pub(crate) fn shift_v_branch<T: Decide>(
     pcurve: &Pcurve<T>,
     k: i32,
     period: Period<T>,
-) -> Pcurve<T> {
+) -> Option<Pcurve<T>> {
     pcurve.shift_branch_v(k, period)
 }
 

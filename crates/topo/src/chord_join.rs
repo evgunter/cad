@@ -4009,13 +4009,16 @@ struct RunImage<'a, T: geom_core::Real> {
 impl<'a, T: Decide> RunImage<'a, T> {
     fn of(row: &'a crate::pcurves::LiftedRow<T>) -> Self {
         let t = row.entry_exit();
-        let (from, to) = (row.pcurve.eval(t.0), row.pcurve.eval(t.1));
+        let (from, to) = (row.image.eval(t.0), row.image.eval(t.1));
         Self {
             entry: from.x,
             exit: to.x,
             v: (from.y, to.y),
             t,
-            harmonic: matches!(row.pcurve, Pcurve::Harmonic { .. }).then_some(&row.pcurve),
+            harmonic: row
+                .image
+                .placed()
+                .filter(|p| matches!(p, Pcurve::Harmonic { .. })),
         }
     }
 }
@@ -4044,6 +4047,10 @@ fn run_lift_refusal<T: Decide>(
                    the two images name no common branch",
         },
         LiftRefusal::Joint(PinMiss::Singular(miss)) => JoinError::SingularTurn { face, miss },
+        // A run's images are closed forms on an analytic chart: no fit.
+        LiftRefusal::Joint(PinMiss::FitGap) => {
+            unreachable!("a run edge's image is a closed form, and a fit gap is a spline chart's")
+        }
         LiftRefusal::NotClosed => {
             unreachable!("an open run checks no closure")
         }

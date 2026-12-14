@@ -189,13 +189,13 @@ fn an_analytic_chart_refuses_a_fitted_grade_image() {
 }
 
 /// **The two fitted-grade doors run one check sequence**: the same
-/// inputs through the general and the fitted door produce the same
-/// certificate. `General` is the fitted GRADE, and the two doors differ
-/// only in what their callers may assume, never in what the kernel
-/// measured.
+/// inputs through the fitted lane's door (a fit) and the stated-image
+/// door (a stated net) produce the same certificate. The two doors
+/// differ only in what their callers may assume, never in what the
+/// kernel measured.
 #[test]
 fn the_general_and_fitted_doors_certify_alike() {
-    let general = PcurveCache::certify_general(
+    let fitted = PcurveCache::certify_general(
         std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
@@ -204,21 +204,24 @@ fn the_general_and_fitted_doors_certify_alike() {
         band(),
         FittedLane::certified(),
     )
-    .expect("the ruling certifies through the general door");
+    .expect("the ruling certifies through the fitted lane's door");
     assert!(
-        matches!(general.pcurve(), Pcurve::General(_)),
-        "the door stores the arm it was entered through"
+        matches!(fitted.pcurve(), Pcurve::Fitted(_)),
+        "the fitted lane's door stores a fit"
     );
-    let fitted = PcurveCache::certify_fitted(
-        image(0.0),
-        0.0,
-        1.0,
+    let general = PcurveCache::certify_stated_image(
+        &Pcurve::General(image(0.0)),
+        (0.0, 1.0),
         &ruling(),
         &quarter_cylinder_wall(),
         band(),
-        FittedLane::certified(),
+        Some(FittedLane::certified()),
     )
-    .expect("the same inputs certify through the fitted door");
+    .expect("the same inputs certify through the stated door");
+    assert!(
+        matches!(general.pcurve(), Pcurve::General(_)),
+        "the stated door stores the net as stated"
+    );
     assert_eq!(
         format!("{:?}", general.certificate()),
         format!("{:?}", fitted.certificate()),
@@ -282,8 +285,8 @@ fn chorded_image(carrier: &Curve3<f64>, (t0, t1): (f64, f64), feet: u32) -> Arc<
     Arc::new(fit.on_domain(t0, t1).expect("on the carrier's interval"))
 }
 
-/// **A bending carrier's minted `General` image its certificate refuses
-/// ends as the lane's gap, at every ε** ([`geom_brep::minted_refusal`]):
+/// **A bending carrier's fit its certificate refuses ends as the lane's
+/// gap, and a stated net's as its own term, at every ε** ([`geom_brep::minted_refusal`]):
 /// a circle's and an ellipse's image on the quarter cylinder, exact at
 /// nine feet and straight between them, misses its path by millimetres,
 /// which every band decides; the mint's door reads that refusal as
@@ -309,7 +312,35 @@ fn a_refused_bending_image_ends_as_the_lanes_gap<
         )
         .map(|_| ())
         .expect_err("an image millimetres off its path refuses");
-        let got = geom_brep::minted_refusal(refused, &Pcurve::General(image), &carrier, &wall);
+        // A stated net's refusal is its own term; the same refusal of a fit
+        // is the lane's gap. The fit is the one the lane admits for this
+        // carrier: only its door makes one.
+        let stated =
+            geom_brep::minted_refusal(refused.clone(), &Pcurve::General(image), &carrier, &wall);
+        assert!(
+            matches!(stated, PcurveCertifyError::FittedLimb { .. }),
+            "{name}: a stated net's refusal keeps its term at {}: {stated:?}",
+            T::NAME
+        );
+        let fit = match FittedLane::<T>::certified().general_image(
+            &carrier,
+            (t0, t1),
+            &wall,
+            band(),
+        ) {
+            Ok(fit) => fit,
+            // The lane's own fit reads in band where the band is narrow:
+            // there is no fit to relabel a refusal of.
+            Err(PcurveCertifyError::Escalated { .. }) => {
+                test_utils::vacuity::stood_down(
+                    &format!("{name} at {}", T::NAME),
+                    "a fit's refusal relabelled as the lane's gap: the lane's own fit escalates",
+                );
+                continue;
+            }
+            Err(e) => panic!("{name}: the lane admits its own fit of the carrier: {e:?}"),
+        };
+        let got = geom_brep::minted_refusal(refused, fit.pcurve(), &carrier, &wall);
         let ending = got.ending(Reading::Build);
         assert!(
             matches!(
@@ -697,9 +728,9 @@ fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>
     let got = lane.general_image(&carrier, (t0, t1), &Surface::Nurbs(Arc::new(wall)), band());
     match got {
         Ok(row) => assert!(
-            matches!(row.pcurve(), Pcurve::General(_))
+            matches!(row.pcurve(), Pcurve::Fitted(_))
                 && row.certificate().envelope.hi() <= band().zero(),
-            "{name}: a General row within ε at {}: {:?}",
+            "{name}: a fitted row within ε at {}: {:?}",
             T::NAME,
             row.certificate()
         ),

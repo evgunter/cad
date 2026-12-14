@@ -482,7 +482,8 @@ fn walkable(surface: &Surface<f64>, lift: &FaceLift<f64>, singular: &HashSet<u32
 /// where its image holds the chart's `u` (a ruling), `Some(false)` where
 /// it holds `v` (a rim), `None` where it lies on no coordinate line.
 fn straight_row(row: &topo::pcurves::LiftedRow<f64>) -> Option<bool> {
-    row.pcurve
+    row.image
+        .placed()?
         .coordinate_line()
         .map(|held| held.line.axis == geom_brep::ChartAxis::U)
 }
@@ -3101,7 +3102,7 @@ fn loop_polygon(
     let mut travs: Vec<Vec<(f64, f64, u32)>> = Vec::with_capacity(lift.rows().len());
     let mut trav_edges: Vec<EdgeKey> = Vec::with_capacity(lift.rows().len());
     for row in lift.rows() {
-        let (hek, image) = (row.half_edge, &row.pcurve);
+        let (hek, image) = (row.half_edge, &row.image);
         let he = body
             .get_half_edge(hek)
             .ok_or(TessellateError::MissingEntity { what: "half-edge" })?;
@@ -3111,15 +3112,13 @@ fn loop_polygon(
         let forward = edge.he_plus == hek;
         // Trim-loop tessellation walks the forms whose UV steps the
         // chord pass can size (module docs): `Harmonic` on every
-        // chart; `IsoLine`, `IsoArc` and `General` on a spline chart
-        // (NURBS or approximating — see the flag's doc). Each is one
-        // mint's form: an `IsoLine` on a cylinder chart is not minted
+        // chart; `IsoLine`, `IsoArc`, `General` and `Fitted` on a spline
+        // chart (NURBS or approximating — see the flag's doc). Each is
+        // one mint's form: an `IsoLine` on a cylinder chart is not minted
         // at rest, the harmonic form with zero trigonometric channels
-        // owns that image. A fitted (rung-3) image refuses typed on
-        // every chart rather than silently approximating a spline
-        // boundary the chord pass could not have sized
-        // (`crate::chords`' boundary-tightening contract).
-        match image {
+        // owns that image. A fit read beside its deck element is read at
+        // its stored point plus the element's translation.
+        match image.form() {
             Pcurve::Harmonic { .. } => {}
             // The spiric's two images are closed forms of the
             // carrier's own parameter on every chart it lives on,
@@ -3157,18 +3156,8 @@ fn loop_polygon(
                            at-rest mint pass produces",
                 });
             }
-            Pcurve::Fitted(_) => {
-                return Err(TessellateError::UnsupportedCurve {
-                    edge: he.edge,
-                    note: "trimmed face half-edge carries a FITTED pcurve — \
-                           the trim walk and the chord pass's boundary tightening \
-                           read closed-form chart images; the fitted image's first \
-                           tessellation consumer is the edge×NURBS-face boolean \
-                           layer (the cut-loft unit)",
-                });
-            }
-            // The general curve-in-UV arm (U2) on a spline chart: the
-            // image is a spline rather than a closed form, and the
+            // The two net arms (U2) on a spline chart, a stated net and a
+            // fit alike: the image is a spline rather than a closed form, and the
             // walk needs neither — it reads `eval` at the SHARED chord
             // parameters, which `Pcurve::eval` answers for this
             // variant, and the chord pass sizes those parameters from
@@ -3183,19 +3172,21 @@ fn loop_polygon(
             // in the same order. The corner's certificate is the
             // crate's documented `δ + ε`: the triangle corner sits at
             // `C(t_i)`, within the image's certified `envelope ≤ ε` of
-            // `S(P(t_i))`.
-            Pcurve::General(_) if nurbs_chart => {}
+            // `S(P(t_i))`: the envelope of a fit bounds how far another
+            // admissible fit could lie, so the corner reads for every one
+            // (DL5.2).
+            Pcurve::General(_) | Pcurve::Fitted(_) if nurbs_chart => {}
             // Off a spline chart the class has no meaning: no mint
             // produces a spline chart image for an analytic carrier.
             // `EdgeDescriptionSpec::chart_image` is public and will
             // ACCEPT one, so this arm is what meets a hand-declared
             // cache rather than a shape the at-rest mint pass yields.
-            Pcurve::General(_) => {
+            Pcurve::General(_) | Pcurve::Fitted(_) => {
                 return Err(TessellateError::UnsupportedCurve {
                     edge: he.edge,
-                    note: "trimmed face half-edge carries a GENERAL curve-in-UV pcurve \
-                           on an analytic chart — the class is a spline chart's image \
-                           and no mint produces it elsewhere",
+                    note: "trimmed face half-edge carries a GENERAL or FITTED curve-in-UV \
+                           pcurve on an analytic chart — the class is a spline chart's \
+                           image and no mint produces it elsewhere",
                 });
             }
         }

@@ -37,9 +37,11 @@
 //! - **Arc rim**: `|pd|` per axis times the chart parameter's rate
 //!   (`rate::iso_arc_g_rate`, the rate box's own), attained at a sub-arc
 //!   end.
-//! - **General** spline image: the hull of its differenced control net
-//!   ([`general_speeds`]), a convexity fact.
-//! - **Fitted**: no bound is wired; it refuses ([`NoSpeedBound::Fitted`]).
+//! - **General** and **fitted** spline images: the hull of the
+//!   differenced control net ([`general_speeds`]), a convexity fact. A
+//!   fit's is read off the net its door admitted: a fact about the stored
+//!   value, which decides nothing about the model; a reader that decides
+//!   (the mesher's chord pass) charges the row's envelope there.
 //! - **Spiric** ([`spiric_speeds`]), **focal section**
 //!   ([`focal_section_speeds`]) and **projected** ([`projected_speeds`])
 //!   images: closed forms derived where they are defined.
@@ -61,8 +63,6 @@ use super::{Channel, FocalImage, SpiricImage, harmonic_rates_of, iso_arc_spans};
 /// ([`Pcurve::speed_bound`](super::Pcurve::speed_bound)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoSpeedBound {
-    /// A fitted image: no certified speed bound is wired for it.
-    Fitted,
     /// A general image whose weights are not one constant: its
     /// derivative is a quotient, not the differenced net.
     RationalGeneral,
@@ -1006,7 +1006,8 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
             ends,
             ..
         } => all(&[line.value, *g0, *gd, *t0, *angle]) && all(ends),
-        Pcurve::General(c) | Pcurve::Fitted(c) => net2(c),
+        Pcurve::General(c) => net2(c),
+        Pcurve::Fitted(held) => net2(super::held_net::<f64>(held)),
         Pcurve::Spiric {
             major,
             minor,

@@ -276,7 +276,7 @@ fn each_term_of_the_plane_envelope_holds_its_own_miss() {
             let iv = <geom_core::Interval as geom_core::Real>::from_f64;
             let embed = geom_core::lift::Embed;
             let got = geom_brep::PcurveCache::certify(
-                image.map_scalar(embed),
+                image.map_scalar(embed).expect("a closed form crosses"),
                 iv(m - w),
                 iv(m + w),
                 &carrier.map_scalar(embed),
@@ -305,7 +305,7 @@ fn envelope_at_interval(
     let iv = <geom_core::Interval as geom_core::Real>::from_f64;
     let embed = geom_core::lift::Embed;
     geom_brep::PcurveCache::certify(
-        image.map_scalar(embed),
+        image.map_scalar(embed).expect("a closed form crosses"),
         iv(m - w),
         iv(m + w),
         &carrier.map_scalar(embed),

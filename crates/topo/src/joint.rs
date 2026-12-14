@@ -168,12 +168,50 @@ impl Deck {
             image.clone()
         };
         if self.v != 0 {
-            out = crate::pcurves::shift_v_branch(&out, self.v, periods.v()?);
+            out = crate::pcurves::shift_v_branch(&out, self.v, periods.v()?)?;
         }
         if self.u != 0 {
-            out = out.shift_branch(self.u, periods.u()?);
+            out = out.shift_branch(self.u, periods.u()?)?;
         }
         Some(out)
+    }
+
+    /// `image` on the sheet this element names, as a lift holds it
+    /// ([`geom_brep::LiftedImage`]): an image that takes a map moved
+    /// by [`Deck::apply`], and a fit, which nothing maps (DL5.3), kept as
+    /// stored beside the chart translation the element names. A fit on the
+    /// sheet it is stored on is placed there as it is. `None` where the
+    /// element does not apply ([`Deck::apply`]'s), and for a twin met by
+    /// a fit (a sphere chart holds none).
+    #[must_use]
+    pub(crate) fn lifted<T: Decide>(
+        self,
+        image: &Pcurve<T>,
+        surface: &Surface<T>,
+        periods: crate::pcurves::ChartPeriods<T>,
+    ) -> Option<geom_brep::LiftedImage<T>> {
+        use geom_brep::LiftedImage;
+        if !matches!(image, Pcurve::Fitted(_)) {
+            return self.apply(image, surface, periods).map(LiftedImage::Placed);
+        }
+        if self == Self::IDENTITY {
+            return Some(LiftedImage::Placed(image.clone()));
+        }
+        if self.twin {
+            return None;
+        }
+        let along = |k: i32, period: Option<geom_brep::Period<T>>| {
+            if k == 0 {
+                Some(T::zero())
+            } else {
+                period.map(|p| p.times(k))
+            }
+        };
+        let by = geom_core::Vec2::new(along(self.u, periods.u())?, along(self.v, periods.v())?);
+        Some(LiftedImage::Beside {
+            stored: image.clone(),
+            by,
+        })
     }
 }
 

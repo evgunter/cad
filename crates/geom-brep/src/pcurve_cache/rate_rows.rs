@@ -532,9 +532,9 @@ fn a_64th_of_a_hyperbolas_span_decides_its_azimuth_on_a_cone() {
 }
 
 /// **A general image's rate box holds its chords**, polynomial and
-/// rational, and a fitted image on the same net reads the same box.
+/// rational, and a stated net read again reads the same box.
 #[test]
-fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
+fn a_general_images_rate_box_holds_its_chords_and_a_stated_one_reads_it_again() {
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.4, 1.0, 1.0, 1.0], 2).unwrap();
     let pts = vec![
         Point2::new(0.0, 0.0),
@@ -566,9 +566,10 @@ fn a_general_images_rate_box_holds_its_chords_and_a_fitted_one_reads_it_too() {
                     .map(|w| [w.u_min, w.u_max, w.v_min, w.v_max])
             };
             assert_eq!(
-                read(&Pcurve::Fitted(Arc::clone(&net))),
+                // A stated net: a fit is made only by the fitted lane's door.
+                read(&Pcurve::General(Arc::clone(&net))),
                 read(&image),
-                "{what}: a fitted image's rate box over ({lo}, {hi}) is its net's"
+                "{what}: a stated net's rate box over ({lo}, {hi}) is its net's"
             );
         }
     }
@@ -1198,8 +1199,9 @@ fn a_second_rate_box_is_read_for_the_closed_forms_alone() {
             "projected",
             projected(ProjectedChart::Plane, FramedCarrier::Net(net), d0, d1),
         ),
-        ("general", Pcurve::General(Arc::clone(&flat))),
-        ("fitted", Pcurve::Fitted(flat)),
+        // A fit reads the same arm; it is made only by its lane's door
+        // (`fitted_arm_rows`).
+        ("general", Pcurve::General(flat)),
     ] {
         assert_eq!(
             image.second_rate_box(0.2, 0.4).unwrap_err(),

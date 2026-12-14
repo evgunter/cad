@@ -1786,8 +1786,12 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
                 .is_some_and(crate::pcurves::Lift::closes_in_chart);
             let mut lifted: slotmap::SecondaryMap<HalfEdgeKey, geom_brep::Pcurve<T>> =
                 slotmap::SecondaryMap::new();
+            // A fit read beside its deck element has no image placed on
+            // the sheet: its step is `None`, which abandons the window.
             for row in lift.into_iter().flatten() {
-                lifted.insert(row.half_edge, row.pcurve);
+                if let geom_brep::LiftedImage::Placed(image) = row.image {
+                    lifted.insert(row.half_edge, image);
+                }
             }
             let steps = cycle
                 .into_iter()

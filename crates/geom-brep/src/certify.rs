@@ -497,6 +497,11 @@ pub enum CertifyError {
         /// What the door saw of the miss, where it kept a number.
         margin: Option<MarginDiag>,
     },
+    /// **A description stated a fit** ([`crate::Pcurve::Fitted`]): a fit
+    /// is a proposal its lane admitted for a stored row, not a statement
+    /// of the edge, so no description holds one (DL5.3). The caller's
+    /// error: a stated net is a [`crate::Pcurve::General`] image.
+    FitStated,
     /// **A stated chart image whose bound over the span exceeds the
     /// band, with no miss located** ([`CertCheck::StatedImage`]): the
     /// door's envelope is an upper bound on `|C(t) − S(P(t))|` that may
@@ -1015,6 +1020,11 @@ impl core::fmt::Display for CertifyError {
                 "a two-surface description names surface {key:?} twice (a locus \
                  on one surface is an image in its chart)"
             ),
+            Self::FitStated => write!(
+                f,
+                "a description states a fitted chart image: a fit is a stored row's, admitted \
+                 by its lane, and a stated net is a general image"
+            ),
             Self::WrapOnNonPeriodic => write!(
                 f,
                 "wrap edge described on a non-periodic surface (a plane's \
@@ -1245,6 +1255,7 @@ impl CertifyError {
             | Self::Unimplemented
             | Self::IntersectionSameSurface { .. }
             | Self::WrapOnNonPeriodic
+            | Self::FitStated
             | Self::TangentCertificateUnsupported
             | Self::TangentDriftUnargued { .. }
             | Self::TangentOrientationFlips { .. }
@@ -5321,6 +5332,7 @@ fn canonical_of<T: Decide>(
                 // object.
                 // Whether the carrier lies on the chart is read by the
                 // door that holds this (`StatedChart`).
+                Some(crate::Pcurve::Fitted(_)) => return Err(CertifyError::FitStated),
                 Some(p) => p.clone(),
                 // D4, the minted half: an analytic chart's image is
                 // derived from the carrier through the one door that

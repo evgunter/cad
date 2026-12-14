@@ -41,7 +41,7 @@ fn only_the_fitted_caps_quadrature(refusals: &[topo::ValidationError]) -> bool {
                 ..
             },
             ..
-        }] if what.starts_with("a General trim image whose carrier interval is not its own knot domain")
+        }] if what.starts_with("a net trim image whose carrier interval is not its own knot domain")
     )
 }
 
