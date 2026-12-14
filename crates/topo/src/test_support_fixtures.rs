@@ -2081,7 +2081,7 @@ pub fn restate_geometry<T: Real>(body: &mut Body<T>, map: impl Fn(Stored, T) -> 
         }
     }
     for (_, slot) in &mut body.surfaces {
-        if let crate::SurfaceSlot::Described(surface) = slot {
+        if let Some(surface) = slot.plain_mut_for_tests() {
             *surface = surface.map_scalar(geom_core::lift::Stated(|x| map(Stored::Surface, x)));
         }
     }

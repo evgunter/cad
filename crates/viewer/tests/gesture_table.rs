@@ -731,8 +731,8 @@ fn every_op_behaves_as_the_table_says() {
 /// target, at both value-gesture doors.
 ///
 /// `g1::Slot::begin` validates only once the slot is known free, so a
-/// begin arriving under an open drag is answered *finish the drag
-/// first* rather than told about a field it was never going to open.
+/// begin arriving under an open drag is answered that a drag is still
+/// open rather than told about a field it was never going to open.
 /// That ordering is the whole of what moving the answer down had to
 /// preserve: with the mid-gesture table's rows gone, the two doors'
 /// own checks — a driven slot, a variable the document does not
@@ -2343,8 +2343,8 @@ fn the_open_probes_own_instance_driven_again_lands_its_frame() {
 ///
 /// `strand_the_distance_drag` leaves a drag open with no pointer
 /// behind it and its own field undrawn. Every document move then
-/// refuses *"finish the drag first"* — a remedy the toolbar's cancel
-/// door delivers and the panel does not — so the reader's other move
+/// refuses with *a drag is still open*, naming the toolbar's cancel
+/// door, which the panel does not offer — so the reader's other move
 /// is to drag something else. That drag's begin is refused and its
 /// preview and its release are refused with it, which is the whole of
 /// what this row adds to the two above: the state they assert the rule

@@ -108,6 +108,23 @@ failure-output = "immediate-final"
 # A placement's constraint rows read off an opened assembly bench (PR
 # 8538's hosted run: 0.275 s alone, 0.352 s in the parallel pass):
 #    0.275 s  viewer::all tree_badges::a_placements_constraint_rows_are_its_bundle
+# The plate driven to a picked face with the Checks window open, then
+# an Escape another reader takes; and the scan of the viewer's sources
+# for an Escape read that does not consume it (PR 9146, local debug run
+# alone):
+#    0.72 s  viewer::all drive::document_name_and_checks_window::escape_putting_back_refused_text_leaves_checks_open
+#    0.67 s  viewer::all drive::document_name_and_checks_window::escape_abandoning_a_value_drag_leaves_checks_open
+#    0.52 s  viewer::all drive::document_name_and_checks_window::escape_during_an_orbit_leaves_checks_open
+#    0.53 s  viewer::all drive::document_name_and_checks_window::every_escape_read_is_the_escape_modules
+# The pcurve-posture census over topo's mutation doors, timed when this
+# lane's doc edit to its file made it "edited in this diff" (PR 9146's
+# hosted run: 0.318 s alone on a runner at 1.225x the median one):
+#    0.318 s  topo pcurves::staleness_posture::every_mutation_door_declares_its_pcurve_posture
+# and the two source scans' sibling, and the profile editor's Escape
+# rows over a held field (PR 9146 round 3, local debug run alone):
+#    1.34 s  viewer::all drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door
+#    1.05 s  viewer app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile
+#    0.90 s  viewer app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -1267,6 +1284,10 @@ not (
   (binary_id(viewer::all) & test(=recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus)) |
   (binary_id(viewer::all) & test(=tree_badges::a_failures_words_have_one_drawer)) |
   (binary_id(viewer::all) & test(=tree_badges::a_placements_constraint_rows_are_its_bundle)) |
+  (binary_id(viewer::all) & (test(=drive::document_name_and_checks_window::escape_putting_back_refused_text_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_abandoning_a_value_drag_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_during_an_orbit_leaves_checks_open) | test(=drive::document_name_and_checks_window::every_escape_read_is_the_escape_modules))) |
+  (binary_id(viewer::all) & test(=drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door)) |
+  (binary_id(topo) & test(=pcurves::staleness_posture::every_mutation_door_declares_its_pcurve_posture)) |
+  (binary_id(viewer) & (test(=app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile) | test(=app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back))) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
   (binary_id(editor-core::all) & (test(=a_node_failure_carries_its_site::a_fold_steps_accumulated_shell_reads_back_to_its_members_faces) | test(=a_node_failure_carries_its_site::a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said))) |
   (binary_id(editor-core::all) & (test(=member_read_shapes::keys_are_the_same_on_both_schedules) | test(=member_read_shapes::readers_across_ranks) | test(=member_read_shapes::a_familys_count_moves_under_its_readers) | test(=member_read_shapes::a_mirror_across_another_members_face) | test(=docm4_evaluation_identity::a_prior_under_the_other_symbols_setting_is_refused))) |

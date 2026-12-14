@@ -3,15 +3,16 @@
 //!
 //! [`crate::offset_fit`] derives an offset surface's fit and its
 //! two-limb certificate at `f64`. Everything that consumes such a
-//! surface is scalar-generic: [`geom::ApproxSurface::certify`] takes
-//! its certifier as an argument, so an `ApproxSurface<T>` is
-//! representable at every scalar and a body carrying one reaches the
+//! surface is scalar-generic: a slot's certifying door (`topo`'s
+//! `SurfaceSlot::certify`) takes its certifier as an argument, so an
+//! `ApproxSurface<T>` is representable at every scalar and a body
+//! carrying one reaches the
 //! validator, the offset mint and the transform door at whatever
 //! scalar its owner holds. So the absence here is **not** a
 //! certification right and cannot be spelled as a bound: it is the
 //! absence of a DERIVATION, and the passes carry it as an [`Option`].
 //!
-//! [`OffsetFitLane`] is that door: the three operations in one value,
+//! [`OffsetFitLane`] is that door: its operations in one value,
 //! with one constructor ([`OffsetFitLane::fit`]) which exists at `f64`
 //! alone. Holding one IS the statement that the fit is derivable at
 //! the scalar it is parameterised by, and a pass holding `None`
@@ -53,7 +54,7 @@ use geom_core::{Real, Tol};
 
 use crate::OffsetFitError;
 
-/// **The offset-fit door**: the three offset-fit operations the
+/// **The offset-fit door**: the offset-fit operations the
 /// certification passes reach, in one value — over two bodies, because
 /// [`OffsetFitLane::recertify`] and [`OffsetFitLane::remap`] are one
 /// certifier reached from a surface and from an unpacked triple.
@@ -65,12 +66,16 @@ use crate::OffsetFitError;
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity)]
 pub struct OffsetFitLane<T: geom_core::Certifies> {
-    /// [`OffsetFitLane::mint`]'s body.
-    mint: fn(
-        std::sync::Arc<NurbsSurface<T>>,
-        T,
+    /// [`OffsetFitLane::fit_spec`]'s body.
+    fitting:
+        fn(std::sync::Arc<NurbsSurface<T>>, T, Tol) -> Result<geom::SurfaceSpec<T>, OffsetFitError>,
+    /// [`OffsetFitLane::minted`]'s body: the certifier on a fresh fit.
+    minted: fn(
+        &geom::SurfaceDescription<T>,
+        &NurbsSurface<T>,
+        geom::ApproxWindow,
         Tol,
-    ) -> Result<std::sync::Arc<geom::ApproxSurface<T>>, OffsetFitError>,
+    ) -> Result<geom::OffsetCertificate, OffsetFitError>,
     /// The certifier over a `(description, fit, window)` triple:
     /// [`OffsetFitLane::remap`]'s body, and [`OffsetFitLane::recertify`]'s
     /// on a surface's own triple.
@@ -117,7 +122,8 @@ impl OffsetFitLane<f64> {
     #[must_use]
     pub const fn fit() -> Self {
         Self {
-            mint: crate::offset_fit::approx_offset_surface,
+            fitting: crate::offset_fit::fit_offset_spec,
+            minted: crate::offset_fit::certify_minted,
             certify: crate::offset_fit::certify_offset_over,
         }
     }
@@ -125,9 +131,9 @@ impl OffsetFitLane<f64> {
 
 impl<T: geom_core::Certifies> OffsetFitLane<T> {
     /// Re-derives an approximating surface's certificate against its
-    /// own stored description and fit, classified against `tol` — the
-    /// tier-3 never-trust posture (O5), one dimension up from
-    /// `EdgeCurve::recertify`.
+    /// own stored description and fit, classified against `tol` — what
+    /// tier 3 runs where the certificate's support moved (O5), one
+    /// dimension up from `EdgeCurve::recertify`.
     ///
     /// **The tolerance is the RUN's.** The edge machinery re-certifies
     /// every carrier against the run's band and never against a stored
@@ -150,44 +156,98 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
         (self.certify)(approx.description(), approx.fit(), approx.window(), tol)
     }
 
-    /// Mints the certified approximating surface for a NURBS operand's
-    /// offset — the fit door, reached through the hook so the doors
-    /// above it stay scalar-generic.
+    /// Fits the offset of a NURBS operand — the fit door, reached
+    /// through the hook so the doors above it stay scalar-generic —
+    /// and hands back its spec, which a slot's certifying door
+    /// certifies with [`OffsetFitLane::minted`].
     ///
     /// The fit target is the run's ε and arrives as the witness, for
     /// [`OffsetFitLane::recertify`]'s reason: the mint and the
-    /// re-derivation that must later re-establish its claim classify
-    /// against the same number by construction, not because two callers
-    /// passed the same one.
+    /// derivation that must later re-establish its claim classify
+    /// against the same number by construction.
     ///
     /// # Errors
     ///
     /// The fit door's typed refusal (the meters, a rational operand,
-    /// the refinement budget, a certificate limb).
-    pub fn mint(
+    /// the refinement budget).
+    pub fn fit_spec(
         self,
         base: std::sync::Arc<NurbsSurface<T>>,
         d: T,
         tol: Tol,
-    ) -> Result<std::sync::Arc<geom::ApproxSurface<T>>, OffsetFitError> {
-        (self.mint)(base, d, tol)
+    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
+        (self.fitting)(base, d, tol)
+    }
+}
+
+/// **A certificate the lane derived, held as the scalar holds a
+/// record** ([`Real::Carries`]), beside the classification it was
+/// decided at, which is plain data a reader compares with its own run's.
+pub type HeldOffsetCertificate<T> = (
+    <T as Real>::Carries<geom::OffsetCertificate>,
+    geom::OffsetClassification,
+);
+
+/// A derivation that already ran, handed to the scalar to hold
+/// ([`Real::certified`]): its `run` returns it and calls no certifying
+/// routine.
+struct Derived(Result<geom::OffsetCertificate, OffsetFitError>);
+
+impl<T: Real> geom_core::CertifyHalf<T> for Derived {
+    type Record = geom::OffsetCertificate;
+    type Finding = OffsetFitError;
+
+    fn run(self) -> Result<geom::OffsetCertificate, OffsetFitError> {
+        self.0
+    }
+}
+
+/// `derived`, a derivation at `tol`, held as `T` holds a record, with
+/// the classification a derivation at `tol` decides at.
+fn held<T: Real>(
+    derived: Result<geom::OffsetCertificate, OffsetFitError>,
+    tol: Tol,
+) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
+    let classified = crate::offset_fit::run_classification(tol)?;
+    Ok((T::certified(Derived(derived))?, classified))
+}
+
+impl<T: geom_core::Certifies> OffsetFitLane<T> {
+    /// **Whether a finish at `tol` may read a certificate classified
+    /// at `classified`** (O5): it was decided at the run's target and
+    /// band ([`crate::offset_fit::classified_at_run`]). The caller has
+    /// already found its surface support the slot's own.
+    pub fn reads(self, classified: geom::OffsetClassification, tol: Tol) -> bool {
+        crate::offset_fit::classified_at_run(classified, tol)
     }
 
-    /// **The certificate of an offset description's fit, re-derived on
-    /// the given `(description, fit)` pair.**
+    /// **The mint's certifier**, held as the scalar holds a record:
+    /// the certificate of a triple [`OffsetFitLane::fit_spec`] just
+    /// fitted, a limb's refusal named as the mint's
+    /// ([`OffsetFitError::MintLimb`]).
     ///
-    /// The pair is handed in rather than read off a
-    /// [`geom::ApproxSurface`] because the caller that needs this does
-    /// not have one yet: it is building the surface, and
-    /// [`geom::ApproxSurface::certify`] is the only door into the type.
-    /// So this is the certifier that door takes.
-    /// ([`OffsetFitLane::recertify`] is the same derivation reached the
-    /// other way round — from a surface that already exists, for the
-    /// validator that re-derives its claim.)
+    /// # Errors
+    ///
+    /// The fit door's typed refusal on the fresh fit.
+    pub fn minted(
+        self,
+        description: &geom::SurfaceDescription<T>,
+        fit: &NurbsSurface<T>,
+        window: geom::ApproxWindow,
+        tol: Tol,
+    ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
+        held::<T>((self.minted)(description, fit, window, tol), tol)
+    }
+
+    /// **The certificate of an offset description's fit, derived on
+    /// the given triple**, held as the scalar holds a record: the
+    /// certifier a slot's certifying door takes where a surface
+    /// arrives from elsewhere (a copy-out's earning).
+    /// ([`OffsetFitLane::recertify`] is the same derivation reached
+    /// from a surface that already exists, for the validator.)
     ///
     /// The classification tolerance is the run's ε and arrives as the
-    /// witness, for [`OffsetFitLane::recertify`]'s reason: the map and
-    /// the validator classify a given surface against the same number.
+    /// witness, for [`OffsetFitLane::recertify`]'s reason.
     ///
     /// # Errors
     ///
@@ -200,8 +260,8 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
         fit: &NurbsSurface<T>,
         window: geom::ApproxWindow,
         tol: Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError> {
-        (self.certify)(description, fit, window, tol)
+    ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
+        held::<T>((self.certify)(description, fit, window, tol), tol)
     }
 }
 
@@ -213,7 +273,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///
 /// ```compile_fail,E0277
 /// use std::sync::Arc;
-/// use geom::{ApproxSurface, ApproxWindow, NurbsSurface, OffsetCertificate, SurfaceDescription};
+/// use geom::{ApproxSurface, ApproxWindow, NurbsSurface, OffsetCertificate, SurfaceDescription, SurfaceSpec};
 /// use geom_brep::OffsetFitError;
 /// use geom_core::Tol;
 /// #[derive(Clone, Copy)]
@@ -222,12 +282,19 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///     fn recertify(self, _a: &ApproxSurface<f64>, _t: Tol) -> Result<OffsetCertificate, OffsetFitError> {
 ///         unimplemented!()
 ///     }
-///     fn mint(
+///     fn reads(self, _c: geom::OffsetClassification, _t: Tol) -> bool {
+///         unimplemented!()
+///     }
+///     fn fit_spec(self, _b: Arc<NurbsSurface<f64>>, _d: f64, _t: Tol) -> Result<SurfaceSpec<f64>, OffsetFitError> {
+///         unimplemented!()
+///     }
+///     fn minted(
 ///         self,
-///         _base: Arc<NurbsSurface<f64>>,
-///         _d: f64,
+///         _d: &SurfaceDescription<f64>,
+///         _f: &NurbsSurface<f64>,
+///         _w: ApproxWindow,
 ///         _t: Tol,
-///     ) -> Result<Arc<ApproxSurface<f64>>, OffsetFitError> {
+///     ) -> Result<(OffsetCertificate, geom::OffsetClassification), OffsetFitError> {
 ///         unimplemented!()
 ///     }
 ///     fn remap(
@@ -236,7 +303,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///         _f: &NurbsSurface<f64>,
 ///         _w: ApproxWindow,
 ///         _t: Tol,
-///     ) -> Result<OffsetCertificate, OffsetFitError> {
+///     ) -> Result<(OffsetCertificate, geom::OffsetClassification), OffsetFitError> {
 ///         unimplemented!()
 ///     }
 /// }
@@ -252,16 +319,31 @@ pub trait OffsetFitLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Syn
         tol: Tol,
     ) -> Result<geom::OffsetCertificate, OffsetFitError>;
 
-    /// [`OffsetFitLane::mint`].
+    /// [`OffsetFitLane::reads`].
+    fn reads(self, classified: geom::OffsetClassification, tol: Tol) -> bool;
+
+    /// [`OffsetFitLane::fit_spec`].
     ///
     /// # Errors
     /// The lane's own.
-    fn mint(
+    fn fit_spec(
         self,
         base: std::sync::Arc<NurbsSurface<T>>,
         d: T,
         tol: Tol,
-    ) -> Result<std::sync::Arc<geom::ApproxSurface<T>>, OffsetFitError>;
+    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError>;
+
+    /// [`OffsetFitLane::minted`].
+    ///
+    /// # Errors
+    /// The lane's own.
+    fn minted(
+        self,
+        description: &geom::SurfaceDescription<T>,
+        fit: &NurbsSurface<T>,
+        window: geom::ApproxWindow,
+        tol: Tol,
+    ) -> Result<HeldOffsetCertificate<T>, OffsetFitError>;
 
     /// [`OffsetFitLane::remap`].
     ///
@@ -273,7 +355,7 @@ pub trait OffsetFitLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Syn
         fit: &NurbsSurface<T>,
         window: geom::ApproxWindow,
         tol: Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError>;
+    ) -> Result<HeldOffsetCertificate<T>, OffsetFitError>;
 }
 
 impl<T: geom_core::Certifies> OffsetFitLaneOf<T> for OffsetFitLane<T> {
@@ -282,16 +364,30 @@ impl<T: geom_core::Certifies> OffsetFitLaneOf<T> for OffsetFitLane<T> {
         approx: &geom::ApproxSurface<T>,
         tol: Tol,
     ) -> Result<geom::OffsetCertificate, OffsetFitError> {
-        (self.certify)(approx.description(), approx.fit(), approx.window(), tol)
+        OffsetFitLane::recertify(self, approx, tol)
     }
 
-    fn mint(
+    fn reads(self, classified: geom::OffsetClassification, tol: Tol) -> bool {
+        OffsetFitLane::reads(self, classified, tol)
+    }
+
+    fn fit_spec(
         self,
         base: std::sync::Arc<NurbsSurface<T>>,
         d: T,
         tol: Tol,
-    ) -> Result<std::sync::Arc<geom::ApproxSurface<T>>, OffsetFitError> {
-        (self.mint)(base, d, tol)
+    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
+        OffsetFitLane::fit_spec(self, base, d, tol)
+    }
+
+    fn minted(
+        self,
+        description: &geom::SurfaceDescription<T>,
+        fit: &NurbsSurface<T>,
+        window: geom::ApproxWindow,
+        tol: Tol,
+    ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
+        OffsetFitLane::minted(self, description, fit, window, tol)
     }
 
     fn remap(
@@ -300,8 +396,8 @@ impl<T: geom_core::Certifies> OffsetFitLaneOf<T> for OffsetFitLane<T> {
         fit: &NurbsSurface<T>,
         window: geom::ApproxWindow,
         tol: Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError> {
-        (self.certify)(description, fit, window, tol)
+    ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
+        OffsetFitLane::remap(self, description, fit, window, tol)
     }
 }
 
@@ -314,12 +410,26 @@ impl<T: Real> OffsetFitLaneOf<T> for geom_core::NoLane {
         match self {}
     }
 
-    fn mint(
+    fn reads(self, _classified: geom::OffsetClassification, _tol: Tol) -> bool {
+        match self {}
+    }
+
+    fn fit_spec(
         self,
         _base: std::sync::Arc<NurbsSurface<T>>,
         _d: T,
         _tol: Tol,
-    ) -> Result<std::sync::Arc<geom::ApproxSurface<T>>, OffsetFitError> {
+    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
+        match self {}
+    }
+
+    fn minted(
+        self,
+        _description: &geom::SurfaceDescription<T>,
+        _fit: &NurbsSurface<T>,
+        _window: geom::ApproxWindow,
+        _tol: Tol,
+    ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
         match self {}
     }
 
@@ -329,7 +439,7 @@ impl<T: Real> OffsetFitLaneOf<T> for geom_core::NoLane {
         _fit: &NurbsSurface<T>,
         _window: geom::ApproxWindow,
         _tol: Tol,
-    ) -> Result<geom::OffsetCertificate, OffsetFitError> {
+    ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
         match self {}
     }
 }
@@ -354,10 +464,16 @@ mod wiring_rows {
     fn holds_the_offset_fit() -> Result<(), &'static str> {
         let lane = OffsetFitLane::fit();
         if !std::ptr::fn_addr_eq(
-            lane.mint,
-            crate::offset_fit::approx_offset_surface as fn(_, _, _) -> _,
+            lane.fitting,
+            crate::offset_fit::fit_offset_spec as fn(_, _, _) -> _,
         ) {
-            return Err("mint is not `offset_fit::approx_offset_surface`");
+            return Err("fitting is not `offset_fit::fit_offset_spec`");
+        }
+        if !std::ptr::fn_addr_eq(
+            lane.minted,
+            crate::offset_fit::certify_minted as fn(_, _, _, _) -> _,
+        ) {
+            return Err("minted is not `offset_fit::certify_minted`");
         }
         if !std::ptr::fn_addr_eq(
             lane.certify,
@@ -373,7 +489,7 @@ mod wiring_rows {
         assert_eq!(
             holds_the_offset_fit(),
             Ok(()),
-            "`OffsetFitLane::<f64>::fit()` holds something other than its two routines"
+            "`OffsetFitLane::<f64>::fit()` holds something other than its three routines"
         );
     }
 }
