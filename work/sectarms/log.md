@@ -1366,3 +1366,17 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - **`NODE_BOX_SPLITS` = 1** now passes every row. The constant is kept, and a new item is filed (P3).
 - **Fable full review dispatched** (`review-9282.md`, `rev9282/`); subscribed to the PR.
 - **P0 lane dispatched** for `a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc` (`lane-wallregion.md`, `sectarms/flush-rim-carried`).
+
+## 2026-12-14 — PR 7537 fourth fix pass back: blocked on census cost; tracing dispatched
+
+- **Head `260bb27021`.** The kernel, app, lint and closure jobs are green; the slow set was still pending.
+  - Every ruling item is done, including the rod's NaN area, which was the chord clamp.
+  - Main was merged twice.
+  - The earlier reds were self-inflicted (a duplicated slow-set line) and are fixed.
+- **Blocker: the census goes over the 30-minute cap.**
+  - The subtract census times out (more than 2400 s) at the default ε and at 1e-12, against main's 745 s at 1e-12.
+  - The spiric census times out at 1e-12.
+  - The time goes on measuring the unions and the cut of the trimmed lofted wall.
+  - An editor-core row went from 0.27 s to 40 s on this branch, untraced (filed as a new item).
+- **Ruling:** don't change what the census measures. The lane is to profile the editor-core regression as the cheap reproduction, fix its cause in the image path within the PR's design, and re-time the censuses against main.
+  - If the cause is inherent to the design, the lane hands back the trade-off, which goes to Ev as a question.
