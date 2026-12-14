@@ -1581,3 +1581,14 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **The arm unit (9245)** stacks on this ground. Its choice 2 restates a stated `General` by `knots_scaled` and refits a `Fitted` row. It splits `RowStretch::NotCarried` by arm when it merges main.
 - **Filed on GREEN, 07:55Z:** `main-red-a-prism-moved-off-the-line-builds-no-vertex-at-meet-at-1e-6` (P3). On main `3db76965f` at ε 1e-6 the union holds no vertex at `MEET` (`three_solids_on_one_line.rs:502`, member order `[3, 1, 2, 0]`); it passes at 1e-9 and 1e-12. It is cross-referenced to HELDRECORDS' P2 fold row.
 - **The lane is archived.** Usage for the measurement, the fix, the review fixes and the 1e-6 capture, on Opus 5.5: 184,178 output tokens, $29.41. The review, on Fable 5.2: 69,284 output tokens, $9.81.
+
+### 2026-12-14 08:19Z — 9241 and 9249: the end meeting carries two facts; the stacking is withdrawn
+
+- **What 9241 built.** Its fix pass built item 1 before the 07:12Z stacking note took effect. It made `Meeting::End(T, Option<T>)` carry the arc each arm bounds (the run times the piece's speed, the reach to the end times speed, and so on). `reach_of` gives a joined end its run's cover ball.
+- **Ruling (sequencing, mine).**
+  - 9241 keeps its arc as the reach, and does not stack on 9249, which is still unreviewed.
+  - When 9249 lands, 9241 merges main and `Meeting::End` carries both facts, set at one site in each arm from the same run:
+    - 9249's run, the parameter window its refusals read;
+    - 9241's arc, the reach.
+  - Rejected alternative: holding 9241's delta re-read until 9249 merges. That would keep a built, mutant-pinned fix pass idle for an hour or more, and the resolution is a merge commit I can read.
+- **The outward side, from 9249's author:** three `End` arms can stand past the end. 9241's arcs must also cover the band's reach past the end: Kε ÷ speed, or the stated chord bound. Each arm is checked, a row with the crossing just past the end is added at sines 1e-3, 1e-4 and 1e-5, and an arm with no outward bound refuses typed.
