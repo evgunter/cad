@@ -2712,3 +2712,40 @@ Class findings:
   one that fails in its body is its own row. A person cannot see where
   a file failed. Any "file that does not load" path should be judged by
   what the person sees, not by which parser stage refused.
+
+## 2026-12-14 — 9163 merged main after 9168; state-sync; merged
+
+After 9168 landed, 9163's lane merged main (ae60b95838). It fixed its
+own reds, and hosted CI on 4c7bf36c8d is fully green, kernel included.
+- **The lane's own reds:** python's binding census missed the
+  `WrittenLoop*` names; pncad's export census missed `ErrorPlaces`;
+  and after the merge, `failure_site::driven_a_selected_failed_profile_shows_its_site_beside_the_pick`
+  clicked another profile's painting, since main now spells every
+  profile's node "Profile". The row now clicks its own row's place
+  among the rows spelled alike.
+- **Inherited:** a doc link on main, and the three sweep 1e-12 rows. Both
+  are gone or green on this run.
+
+The merge's substance: main's `ux/` PRs had grown a viewer-side copy of
+the prefix code in `sketch.rs` (`replay_provisionally_closed`,
+`Closed`, `Prefix`, `loop_start`, `prefix_loop`, `closed_on_start`,
+`drew_only_its_leg`). The lane kept the one home in
+`profile::path::prefix`:
+- `Prefix` gains `structure`;
+- `replay_provisionally_closed_by` takes the replay it runs through, so
+  the viewer's counting wrapper still feeds `PREFIX_REPLAYS`;
+- the viewer copies are deleted.
+
+I read the combined diff, and approve on my read: it is a dedupe within
+our own track, and main's own tests of the copies pass against the
+shared home.
+
+The lane's two local reds are main's, not artefacts: they are on the
+nightly's 1e-12 list
+(`raw_door_census::no_production_source_writes_a_vertex_table`,
+`fix_loop_polygon_expr::the_polygon_close_is_written_once_in_shipped_src`).
+
+State-sync:
+- `a-profile-edit-that-fails-lands-anyway` (P1) is closed with PR 9163.
+- `a-profile-failure-cites-no-site` (P2) is narrowed to the site entry
+  and its where-line, and cites 9163 for the callout half.

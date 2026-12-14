@@ -694,12 +694,12 @@ fn a_generic_node_is_listed() {
 /// **A unit-scale node is listed.** Against `z = 0`: the cross saddle
 /// `(x − ½)(y − ½)` and the oblique saddle `(x − ½)² − 2(y − ½)²` over
 /// `[0, 1]²`, and the saddle `(x − ½)² − (y − ½)²` over `[0, 1] × [0.1,
-/// 0.9]`, each of whose nodes holds more floor cells within the band than
-/// the sweep's cap. Each lists one node at `(½, ½, 0)` and its four arcs,
-/// every ray claimed once, each end naming the ray toward its own arc.
-/// Red against the cap read per floor cell (the sweep declines, the
-/// section is read whole with no node handed in, and the march refuses
-/// at the node).
+/// 0.9]`, each of whose nodes holds many floor cells within the band.
+/// Each lists one node at `(½, ½, 0)` and its four arcs, every ray
+/// claimed once, each end naming the ray toward its own arc. Red at
+/// ε 1e-6 against a point decided over a box the operator was still
+/// narrowing at its round limit (the node's frame reads wider than the
+/// band places, `spline_node_box`).
 #[test]
 fn a_unit_scale_node_is_listed() {
     for (what, wall) in [

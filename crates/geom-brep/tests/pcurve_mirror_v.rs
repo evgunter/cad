@@ -162,10 +162,12 @@ fn kinds() -> Vec<(&'static str, Pcurve<f64>, f64, f64)> {
             Pcurve::FocalSection(FocalImage {
                 u0: 0.7,
                 t0: 0.375,
-                v0: 2.5,
-                va: -0.75,
-                vb: 0.125,
-                vl: -1.0,
+                second: geom_brep::Channel::Free {
+                    c: 2.5,
+                    a: -0.75,
+                    b: 0.125,
+                    l: -1.0,
+                },
                 beta: 0.3,
                 sense: -1.0,
             }),

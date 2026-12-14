@@ -184,20 +184,21 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
         assert_eq!(edges.len(), 12, "a box has twelve edges");
         let req = BlendRequest {
             body: &body,
-            edges: edges.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(0.1 * l),
         };
         let verdict = run_battery(&req, band())
             .unwrap_or_else(|e| panic!("a box passes the battery, got {e:?}; {}", fuzz::replay()));
         for chain in &verdict.chains {
             for link in chain.links() {
-                let chord = endpoint_chord(&body, link.edge);
+                let chord = endpoint_chord(&body, link.edge());
                 assert_eq!(
                     link.arm_len.length().to_bits(),
                     chord.to_bits(),
                     "straight edge {:?} at l = {l}: arm {} != endpoint chord {} at the bit \
                      level; {}",
-                    link.edge,
+                    link.edge(),
                     link.arm_len.length(),
                     chord,
                     fuzz::replay()
@@ -231,7 +232,8 @@ fn closed_rims_meter_their_diameter_and_never_exceed_arc_length() {
             let rim = body.one_edge_rim(0, rim_v);
             let req = BlendRequest {
                 body: &body,
-                edges: vec![rim],
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(vec![rim]),
                 size: geom_core::Size::fixture(0.05 * r),
             };
             let verdict = run_battery(&req, band()).unwrap_or_else(|e| {
@@ -365,7 +367,8 @@ fn a_closed_one_edge_chain_has_no_junctions_to_fold_the_arm_at() {
     let rim = body.one_edge_rim(0, EQUATOR);
     let req = BlendRequest {
         body: &body,
-        edges: vec![rim],
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(vec![rim]),
         size: geom_core::Size::fixture(0.05),
     };
     let verdict = run_battery(&req, band()).expect("the dome rim resolves");

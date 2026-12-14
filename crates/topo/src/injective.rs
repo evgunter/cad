@@ -9392,7 +9392,8 @@ impl ChartCurve {
         let unit = |x: Interval| exactly(x, 1.0) || exactly(x, -1.0);
         match &row {
             geom_brep::Pcurve::FocalSection(f) => {
-                let certified = [f.u0, f.t0, f.v0, f.va, f.vb, f.vl, f.beta]
+                let [va, vb, vl] = f.second.rates();
+                let certified = [f.u0, f.t0, f.second.at(f.t0), va, vb, vl, f.beta]
                     .iter()
                     .all(|x| x.is_certified());
                 if !(unit(f.sense) && certified && -1.0 < f.beta.lo() && f.beta.hi() < 1.0) {
@@ -55316,10 +55317,12 @@ mod focal_rows {
         FocalImage {
             u0,
             t0: 0.0,
-            v0,
-            va: -e * v0,
-            vb: 0.0,
-            vl: 0.0,
+            second: geom_brep::Channel::Free {
+                c: v0,
+                a: -e * v0,
+                b: 0.0,
+                l: 0.0,
+            },
             beta: e / (1.0 + (1.0 - e * e).sqrt()),
             sense: if with { 1.0 } else { -1.0 },
         }
@@ -55343,10 +55346,12 @@ mod focal_rows {
         FocalImage {
             u0: x(image.u0),
             t0: iv0(image.t0),
-            v0: x(image.v0),
-            va: x(image.va),
-            vb: x(image.vb),
-            vl: iv0(image.vl),
+            second: geom_brep::Channel::Free {
+                c: x(image.second.coefficients()[0]),
+                a: x(image.second.coefficients()[1]),
+                b: x(image.second.coefficients()[2]),
+                l: iv0(image.second.coefficients()[3]),
+            },
             beta: x(image.beta),
             sense: iv0(image.sense),
         }
@@ -55391,8 +55396,15 @@ mod focal_rows {
                     [-1.0, 1.0].into_iter().map(move |su| FocalImage {
                         beta: image.beta + sb * w,
                         u0: image.u0 + su * w,
-                        v0: image.v0 + su * w,
-                        va: image.va - sb * w,
+                        second: {
+                            let [v0, va, vb, vl] = image.second.coefficients();
+                            geom_brep::Channel::Free {
+                                c: v0 + su * w,
+                                a: va - sb * w,
+                                b: vb,
+                                l: vl,
+                            }
+                        },
                         ..image
                     })
                 })
@@ -55476,10 +55488,12 @@ mod focal_rows {
             let centre = FocalImage {
                 u0: rng.range(-20.0, 20.0),
                 t0: rng.range(-10.0, 10.0),
-                v0: rng.range(0.5, 3.0),
-                va: rng.range(-1.0, 1.0),
-                vb: rng.range(-1.0, 1.0),
-                vl: 0.0,
+                second: geom_brep::Channel::Free {
+                    c: rng.range(0.5, 3.0),
+                    a: rng.range(-1.0, 1.0),
+                    b: rng.range(-1.0, 1.0),
+                    l: 0.0,
+                },
                 beta,
                 sense: if rng.unit() < 0.5 { 1.0 } else { -1.0 },
             };
@@ -55487,7 +55501,15 @@ mod focal_rows {
             let bracket = FocalImage {
                 u0: x(centre.u0, wu),
                 t0: x(centre.t0, wt),
-                v0: x(centre.v0, wu * 0.1),
+                second: {
+                    let [_, va, vb, vl] = point(&centre).second.coefficients();
+                    geom_brep::Channel::Free {
+                        c: x(centre.second.coefficients()[0], wu * 0.1),
+                        a: va,
+                        b: vb,
+                        l: vl,
+                    }
+                },
                 beta: x(centre.beta, wb),
                 ..point(&centre)
             };
@@ -55519,7 +55541,15 @@ mod focal_rows {
                     beta: centre.beta + sb * wb,
                     u0: centre.u0 + su * wu,
                     t0: centre.t0 + st * wt,
-                    v0: centre.v0 + su * wu * 0.1,
+                    second: {
+                        let [v0, va, vb, vl] = centre.second.coefficients();
+                        geom_brep::Channel::Free {
+                            c: v0 + su * wu * 0.1,
+                            a: va,
+                            b: vb,
+                            l: vl,
+                        }
+                    },
                     ..centre
                 };
                 for k in 0..=16 {
@@ -55565,10 +55595,12 @@ mod focal_rows {
             let image = FocalImage {
                 u0: rng.range(-7.0, 7.0),
                 t0: rng.range(-4.0, 4.0),
-                v0: rng.range(0.5, 3.0),
-                va: rng.range(-1.0, 1.0),
-                vb: rng.range(-1.0, 1.0),
-                vl: 0.0,
+                second: geom_brep::Channel::Free {
+                    c: rng.range(0.5, 3.0),
+                    a: rng.range(-1.0, 1.0),
+                    b: rng.range(-1.0, 1.0),
+                    l: 0.0,
+                },
                 beta: rng.range(-0.95, 0.95),
                 sense: if case % 2 == 0 { 1.0 } else { -1.0 },
             };
@@ -55968,7 +56000,13 @@ mod focal_rows {
                 (vertex(2), on_cone(end.0, end.1)),
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
-            extent: Some([(-1.3, corner.0), (image.v0 + image.va, far.1)]),
+            extent: Some([
+                (-1.3, corner.0),
+                (
+                    image.second.coefficients()[0] + image.second.coefficients()[1],
+                    far.1,
+                ),
+            ]),
             outer: None,
             facts: None,
         };
@@ -56042,7 +56080,13 @@ mod focal_rows {
                 (vertex(2), on_cone(end.0, end.1)),
                 (vertex(3), on_cone(far.0, far.1)),
             ]),
-            extent: Some([(0.3, 1.5), (image.v0 + image.va, far.1)]),
+            extent: Some([
+                (0.3, 1.5),
+                (
+                    image.second.coefficients()[0] + image.second.coefficients()[1],
+                    far.1,
+                ),
+            ]),
             outer: None,
             facts: None,
         }
@@ -56429,10 +56473,16 @@ mod focal_rows {
             ),
             ring: geom::RingTorus::fixture(iv0(2.0), iv0(0.5), geom_core::Tol::witness()),
         };
+        let base = section(0.0, true);
+        let [v0, _, vb, _] = base.second.coefficients();
         let image = FocalImage {
-            va: 0.0,
-            vl: 1.0,
-            ..section(0.0, true)
+            second: geom_brep::Channel::Free {
+                c: v0,
+                a: 0.0,
+                b: vb,
+                l: 1.0,
+            },
+            ..base
         };
         let curve = focal(&image);
         assert!(
@@ -56501,8 +56551,15 @@ mod focal_rows {
         };
         let second = FocalImage {
             t0: -FRAC_PI_2,
-            va: 0.0,
-            vb: -image.va,
+            second: {
+                let [v0, va, _, vl] = image.second.coefficients();
+                geom_brep::Channel::Free {
+                    c: v0,
+                    a: 0.0,
+                    b: -va,
+                    l: vl,
+                }
+            },
             ..image
         };
         let (nu, nv) = stored(&image, 0.0);

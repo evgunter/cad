@@ -1666,3 +1666,13 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - It passes on 9203's head, so it is neither 9203's nor 9249's.
   - The suspects are 9167 (`carrier_net.rs`) and 9253 (`ssi/enclose.rs`, spline derivative). Each passed on its own head, and neither head held the other.
 - **9241's End resolution is under way.** The lane was told at 10:37Z to merge main and make `Meeting::End` carry the run and the arc at one site per arm.
+
+## 2026-12-14 10:59Z — 9241's delta re-reads adjudicated
+
+- **Both delta re-reads of `2b60f270` say APPROVE-WITH-FIXES with no MAJOR.** Each held both first-round MAJORs under its own exact-oracle scan. The second fix list is `scalar/briefs` `fdeff0ebf52`. It rides with the End resolution (the run and the arc at one site per arm), and I read the delta with no third review.
+- **Classes, logged at adjudication:**
+  - A row placed where the two branches of a select agree to within the band cannot tell them apart. R1 Q3: `a_candidate_across_the_antipode_is_read_on_the_half_turn`.
+  - A lower-bound assertion (`reach >= tail`) cannot go red when the wrong one of two candidate reaches also exceeds the bound. R2 style, `ruled_region_rows.rs:1393-1422`, mutant `n14`.
+  - "Unpinned: …" in a PR body is disclosure, not a schedule. Both reviewers raise it under Q6, so the fix list files a row for each residue.
+- **Logged, not taken:** R1 D6. `region.rs:432` `in_plane` reads an in-plane edge's section at its middle alone, so an edge that passes the section's bound (a great-circle arc through a sphere's pole, in the meridian's plane) is read on one half. This is base behaviour, unsure, and not built. It is not this unit's subject.
+- **Reviewer usage** (Fable 5.2, both rounds cumulative): R1 136,248 output tokens, $24.03; R2 120,592, $23.10. Both archived.

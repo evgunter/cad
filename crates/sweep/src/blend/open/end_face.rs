@@ -121,10 +121,6 @@ impl<T: Decide + Bounds> EndCut<T> {
     /// [`BlendError::BodyNotIntact`] when the end is not the incidence
     /// the verdict classified or the end face is not a plane.
     #[allow(clippy::too_many_arguments)] // the band's own reads, one per argument.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     pub(in crate::blend) fn plan(
         body: &Body<T>,
         vertex: VertexKey,
@@ -167,15 +163,9 @@ impl<T: Decide + Bounds> EndCut<T> {
             let unbuilt = || unbuilt_geometry(EntityId::Vertex(vertex), "a cut-off's section");
             let placed = placed.ok_or_else(unbuilt)?;
             let turn = (foot_a - center).cross(foot_b - center);
-            let backward = match placed {
-                ref conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)) => {
-                    let axis = conic
-                        .frame()
-                        .unwrap_or_else(|| unreachable!("a circle and an ellipse have a frame"))
-                        .axis();
-                    turn.dot(axis).hi() < 0.0
-                }
-                _ => return Err(unbuilt()),
+            let backward = match placed.conic() {
+                Some(conic) => turn.dot(conic.axis()).hi() < 0.0,
+                None => return Err(unbuilt()),
             };
             Ok(EndCurve::Round(if backward {
                 placed.reversed().ok_or_else(unbuilt)?
@@ -277,9 +267,10 @@ impl<T: Decide + Bounds> EndCut<T> {
 ///   lowest along `dₖ`, only where `E`'s outward normal is the
 ///   direction in which the function keeps growing (the reach) or
 ///   falling (a floor); `S` lies outside `E` there — and `center`,
-///   `E`'s own centre, inside it — so `S` runs on past that point. So `reach` and the floors are those extremes over the two
-///   rim pieces, each in closed form over its own window
-///   ([`piece_distance`], [`piece_along`]).
+///   `E`'s own centre, inside it — so `S` runs on past that point. So
+///   `reach` and the floors are those extremes over the two rim
+///   pieces, each read over its own window ([`piece_distance`],
+///   [`piece_along`]).
 ///
 /// The directions `dₖ` are free for soundness — every unit direction
 /// gives a sound floor. They are `toward`, the unit direction from
@@ -405,13 +396,22 @@ impl<T: Bounds> SectionFrame<T> {
         self.conic().speed_lo()
     }
 
-    /// `d` in the section's unit coordinates.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// **The section's unit coordinates as two rows**: `d`'s are
+    /// `(d·r₀, d·r₁)`. The section conic's own offset door
+    /// ([`geom::Conic::unit_of`]) read on the three basis vectors, so a
+    /// point ([`Self::unit`]) and a conic ([`Self::scaled_over`]) are
+    /// read through the one linear map; the section is held at the
+    /// origin, so no centre enters it.
+    fn rows(self) -> [Vec3<T>; 2] {
+        let conic = self.conic();
+        let [x, y, z] = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|e| conic.unit_of(e));
+        [Vec3::new(x.0, y.0, z.0), Vec3::new(x.1, y.1, z.1)]
+    }
+
+    /// `d` in the section's unit coordinates ([`Self::rows`]).
     fn unit(self, d: Vec3<T>) -> (T, T) {
-        self.conic().unit_in_plane(Point3::origin() + d)
+        let [r0, r1] = self.rows();
+        (d.dot(r0), d.dot(r1))
     }
 
     /// The section's scaled radius at `d`: below one inside it.
@@ -420,25 +420,28 @@ impl<T: Bounds> SectionFrame<T> {
         (x.powi(2) + y.powi(2)).sqrt()
     }
 
+    /// **The least and the greatest scaled radius of the conic `k` over
+    /// `window`**, about `center`: the norm of `k`'s heights from
+    /// `center` along [`Self::rows`], read as a distance in the scaled
+    /// frame from the point `k` stores ([`geom::Position::norm_over`]).
+    fn scaled_over(self, k: &dyn geom::Conic<T>, window: (T, T), center: Point3<T>) -> (T, T) {
+        k.position().norm_over(center, self.rows(), window)
+    }
+
     /// **How far inside the section an edge stays**, in meters: positive
     /// when every point of `carrier` over `window` lies inside it. The
     /// scaled radius is convex in the point, so a segment's largest is
-    /// at an end; a circle or ellipse of semi-axis at most `a` about
-    /// `c` stays within `a/minor` of `c`'s, the scaling stretching no
-    /// length by more than `1/minor`. A scaled radius `ρ < 1` is at
-    /// least `minor·(1 − ρ)` from the section, which shrinks no length
-    /// by less than `minor`. `None` for a carrier with no closed form.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// at an end; a circle's or an ellipse's is the greatest
+    /// [`Self::scaled_over`] reads over the window. A scaled radius
+    /// `ρ < 1` is at least `minor·(1 − ρ)` from the section, which
+    /// shrinks no length by less than `minor`. `None` for a carrier with no closed form.
     fn depth(self, carrier: &Curve3<T>, (ta, tb): (T, T), center: Point3<T>) -> Option<T> {
         let rho = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => self
                 .scaled(origin + dir.get() * ta - center)
                 .max(self.scaled(origin + dir.get() * tb - center)),
             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
-                Some(k) => self.scaled(k.frame().origin() - center) + k.speed_hi() / self.minor(),
+                Some(k) => self.scaled_over(k, (ta, tb), center).1,
                 None => unreachable!("a circle or an ellipse is a conic"),
             },
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => return None,
@@ -449,15 +452,11 @@ impl<T: Bounds> SectionFrame<T> {
     /// **How far outside the section an edge stays**, in meters:
     /// positive when every point of `carrier` over `window` lies outside
     /// it. The least scaled radius of a segment is its distance from the
-    /// origin in the scaled frame, the scaling being linear; a circle or
-    /// an ellipse of semi-axis at most `a` about `c` stays at least
-    /// `a/minor` short of `c`'s. A scaled radius `ρ > 1` is at least
-    /// `minor·(ρ − 1)` from the section, as in [`Self::depth`]. `None`
-    /// for a carrier with no closed form.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// origin in the scaled frame, the scaling being linear; a circle's
+    /// or an ellipse's is the least [`Self::scaled_over`] reads over the
+    /// window. A scaled radius `ρ > 1` is at least `minor·(ρ − 1)` from
+    /// the section, as in [`Self::depth`]. `None` for a carrier with no
+    /// closed form.
     fn outside(self, carrier: &Curve3<T>, (ta, tb): (T, T), center: Point3<T>) -> Option<T> {
         let rho = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => {
@@ -470,7 +469,7 @@ impl<T: Bounds> SectionFrame<T> {
                 ((a.0 + ex * s).powi(2) + (a.1 + ey * s).powi(2)).sqrt()
             }
             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
-                Some(k) => self.scaled(k.frame().origin() - center) - k.speed_hi() / self.minor(),
+                Some(k) => self.scaled_over(k, (ta, tb), center).0,
                 None => unreachable!("a circle or an ellipse is a conic"),
             },
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => return None,
@@ -653,18 +652,53 @@ impl<T: Decide + Bounds> CapSliver<T> {
 /// plane** of unit normal `n`: positive certifies that they do not meet;
 /// `None` for a carrier with no closed form here.
 ///
-/// A circle is read whole: every point of the other piece is
+/// A segment and a circle or an ellipse are read on the conic
+/// ([`conic_off_segment`]); two conics by their discs
+/// ([`rounds_apart`]). Two segments are read by each one's line: two
+/// segments that do not meet always leave one of them wholly on one
+/// side of the other's line.
+fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Option<T> {
+    let side = |(x, _): Piece<'_, T>, (y, window): Piece<'_, T>| {
+        let geom::Line { origin, dir } = x.as_line()?;
+        let (low, high) = piece_along(y, window, origin, n.cross(dir.get()).normalize())?;
+        Some(low.max(T::zero() - high))
+    };
+    match (a.0.conic(), b.0.conic()) {
+        (Some(_), Some(_)) => rounds_apart(a, b),
+        (Some(k), None) => conic_off_segment(k, a.1, b),
+        (None, Some(k)) => conic_off_segment(k, b.1, a),
+        (None, None) => Some(side(a, b)?.max(side(b, a)?)),
+    }
+}
+
+/// **A lower bound on the distance between the conic `k` over `window`
+/// and a segment** (`None` when the piece is not a segment), read as a
+/// distance from the point the conic stores
+/// ([`geom::Position::segment_distance_over`]).
+fn conic_off_segment<T: Bounds>(
+    k: &dyn geom::Conic<T>,
+    window: (T, T),
+    (carrier, span): Piece<'_, T>,
+) -> Option<T> {
+    let geom::Line { origin, dir } = carrier.as_line()?;
+    Some(
+        k.position()
+            .segment_distance_over(origin, dir, span, window),
+    )
+}
+
+/// **A lower bound on the distance between two conic pieces in one
+/// plane**, each conic's whole carrier read against the other's piece:
+/// every point of the other piece is
 /// `‖x − o‖ ∈ [near, far]` from its centre ([`piece_distance`]), so at
 /// least `near − radius` from it outside and `radius − far` inside. An
 /// ellipse is read the same way through the disc of its major
 /// semi-axis, which holds it, and the disc of its minor, which it holds.
-/// Two segments are read by each one's line: two segments that do not
-/// meet always leave one of them wholly on one side of the other's line.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "two conics compared through one's centre: owed one's level along the other's position (work/conic/two-conics-are-compared-through-three-doors.md)"
 )]
-fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Option<T> {
+fn rounds_apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>) -> Option<T> {
     let round = |c: &Curve3<T>| {
         c.conic()
             .map(|k| (k.frame().origin(), k.speed_hi(), k.speed_lo()))
@@ -673,17 +707,7 @@ fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Op
         let (near, far) = piece_distance(carrier, window, o)?;
         Some((near - outer).max(inner - far))
     };
-    let side = |(x, _): Piece<'_, T>, (y, window): Piece<'_, T>| {
-        let geom::Line { origin, dir } = x.as_line()?;
-        let (low, high) = piece_along(y, window, origin, n.cross(dir.get()).normalize())?;
-        Some(low.max(T::zero() - high))
-    };
-    match (round(a.0), round(b.0)) {
-        (Some(ra), Some(rb)) => Some(about(ra, b)?.max(about(rb, a)?)),
-        (Some(ra), None) => about(ra, b),
-        (None, Some(rb)) => about(rb, a),
-        (None, None) => Some(side(a, b)?.max(side(b, a)?)),
-    }
+    Some(about(round(a.0)?, b)?.max(about(round(b.0)?, a)?))
 }
 
 impl<T: Decide + Bounds> CapSliver<T> {
@@ -962,7 +986,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
                 unbuilt_geometry(
                     EntityId::Edge(rims[i].0),
                     "an end face's rim is neither a line, a circle nor an ellipse, the only \
-                     rims the sliver's extent is closed-form over",
+                     rims the sliver's extent is read over",
                 )
             };
             let (_, far) = piece_distance(carrier, *window, center).ok_or_else(unsupported)?;
@@ -1118,7 +1142,7 @@ pub(in crate::blend) fn feet_in_order<T: Decide>(
     band: Band,
 ) -> Result<(), BlendError> {
     let decision = BlendDecision::CutOffFeet;
-    let decided = classify_reported(BlendSite::Link { edge }, decision, margin, band)?;
+    let decided = classify_reported(BlendSite::edge(edge), decision, margin, band)?;
     match decided.sign {
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(unbuilt_end(UnbuiltEnd::FeetCross {
@@ -1220,7 +1244,8 @@ fn split_rim<T: Decide + Bounds + topo::AtRestPolicy>(
 
 /// One new edge awaiting its description, as
 /// [`Described`](crate::blend::surgery::Described) holds it.
-pub(in crate::blend) type DescribedEdge<T> = (EdgeKey, ContactCarrier<T>, EdgeKey);
+pub(in crate::blend) type DescribedEdge<T> =
+    (EdgeKey, ContactCarrier<T>, crate::blend::chain::LinkAt);
 
 /// The two split rims of one cut-off end — `face_a`'s, then `face_b`'s —
 /// as [`cut_off`] leaves them for [`fold_sliver`].
@@ -1287,7 +1312,14 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
         )
         .map_err(|e| op("end cut-off mef", e))?;
     rec.arcs.push((created.edge, v, crease));
-    Ok((CutRims { a, b }, (created.edge, end.carrier(), crease)))
+    Ok((
+        CutRims { a, b },
+        (
+            created.edge,
+            end.carrier(),
+            crate::blend::chain::LinkAt::edge(crease),
+        ),
+    ))
 }
 
 /// **Carve step 3 at one end**: fold the sliver into `band` across the
@@ -1351,6 +1383,8 @@ const REACHES_OUT: TestSite = TestSite::new(
 
 #[cfg(test)]
 mod line_meter_fuzz;
+#[cfg(test)]
+mod poly_rows;
 
 #[cfg(test)]
 mod tests {

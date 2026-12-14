@@ -3471,7 +3471,8 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
     for decision in BlendDecision::ALL {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
-                edge: EdgeKey::default(),
+                meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+                crescent: sweep::blend::Crescent::First,
             },
             decision,
             source: Indeterminate {
@@ -4719,6 +4720,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chain_not_g1",
             "chamfer_arm_unsupported",
             "computed_size",
+            "contact_unbuilt",
             "convexity_sign_flip",
             "escalated",
             "face_clearance",
