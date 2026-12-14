@@ -1758,3 +1758,36 @@ pattern drive was adapted test-only to the inspector's labels.
 **Tier:** delta review 3 on Opus (cloud, session_013mPGJ4u5DRp1yjBM6A4Uyq).
 Its tests go to `ux/inspector-reviewer-tests-4`. This is the class door
 for G4, so it is reviewed, not read.
+
+## 2026-12-14 — 9168 round 2 back; delta 2 dispatched on Fable
+
+PR 9168's round 2 plus its merges of main is at c13f112f45.
+- **The stated bound.** It is checked, not derived. The door re-runs
+  the request at 0.99999 × the bound. Any refusal there steps the bound
+  down (0.999, 0.996, 0.984, 0.936); if none holds, the refusal states
+  no number.
+- **Supporting changes:**
+  - rounding has one home in `told.rs`;
+  - the callouts are measured, with an overflow line;
+  - the gather carries the failure it read.
+- **Changed reviewer tests:** the lane counted `Escalated{FaceClearance}`
+  as clearance, and changed two literals ("49.9 mm"; a spike bound in
+  [4.5, 5) mm). Delta 2 is asked to judge both.
+
+`gate ok` is red only on inherited rows:
+- the three sweep rows at 1e-12, held by GREEN's
+  `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`;
+- demos/tour wall 1 "NO LONGER REFUSES", held by TALLY's
+  `a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`.
+
+**Tier:** delta review 2 on Fable (cloud, session_013mPGJ5YU1Wzro1CRM1C4Gy).
+This keeps the cross-model exception for 9168's bound logic. Its tests
+go to `ux/failure-at-site-reviewer-tests-3`.
+
+Stacking, computed with rev-list at 02:14:
+- 9161, 9164 and 9155 carry unmerged ux/inspector commits, so they
+  merge after 9151;
+- 9163 carries ux/failure-at-site's, so it merges after 9168;
+- 9168 is independent of 9151.
+
+9146 merged at 02:00 (91c1f0c200).
