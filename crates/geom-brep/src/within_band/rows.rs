@@ -170,8 +170,11 @@ fn a_crossing_conic_is_ruled_out_at_the_measured_miss() {
     let (got, decided) = trail(|| read(&c, (0.0, TAU), &s, Limb2Locus::Carrier, band));
     let took = start.elapsed();
     assert!(matches!(got, Ok(BandReading::Off { .. })), "{got:?}");
+    let meter = super::MissMeter::of(&s).unwrap();
     assert!(
-        super::measured_miss(&c, (0.0, TAU), &s, band).is_some(),
+        meter
+            .first_miss([0.5, 0.0, 1.0, 0.25, 0.75].map(|k| c.eval(k * TAU)), band)
+            .is_some(),
         "the second stage reads the miss alone"
     );
     assert_eq!(
@@ -330,13 +333,17 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
     const OUT: &str = "torus × outer equator";
     const IN: &str = "torus × inner equator";
     const SPHERE: &str = "sphere × tilted great circle";
-    const EQ: &[&str] = &[OUT, IN];
+    const SMALL: &str = "sphere × small circle";
+    const PLANE: &str = "plane × circle";
+    const MERIDIAN: &str = "torus × meridian";
     // (placement, [kept at f64, at Interval], [neither at f64, at Interval])
     let rows: [Needed; 9] = [
         ((origin, 5.0, 0.012), [&[], &[]], [&[], &[]]),
+        // The outer equator's enclosure answers alone: the carrier net
+        // expands the circle about each node from the polynomial along it.
         (
             (origin, 200.0, 0.3),
-            [&[OUT, IN, SPHERE], &[OUT, IN, SPHERE]],
+            [&[IN, SPHERE], &[IN, SPHERE]],
             [&[], &[]],
         ),
         (
@@ -349,45 +356,41 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // stage reads it; at `Interval` neither reads its outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [
-                &[OUT, IN, "sphere × small circle", SPHERE],
-                &[IN, "sphere × small circle", SPHERE, "plane × circle"],
-            ],
-            [&["torus × meridian"], &[OUT, "torus × meridian"]],
+            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE, PLANE]],
+            [&[MERIDIAN], &[OUT, MERIDIAN]],
         ),
         (
             (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),
             [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
+        // At `Interval` the plane's circle stalls alone too: the carrier
+        // net's interval expansion about each node is wider there.
         (
             (origin, 450.0, 1e-4),
-            [
-                &[OUT, IN, "sphere × small circle", SPHERE],
-                &[OUT, IN, "sphere × small circle", SPHERE],
-            ],
+            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE, PLANE]],
             [&[], &[]],
         ),
         (
             (origin, 90.0, 0.9),
             [
-                &["torus × coaxial", "torus × meridian"],
-                &["torus × coaxial", "torus × meridian"],
+                &["torus × coaxial", MERIDIAN],
+                &["torus × coaxial", MERIDIAN],
             ],
             [&[], &[]],
         ),
         (
             (Vec3::new(5000.0, -5000.0, 5000.0), 1000.0, 1e-5),
-            [
-                &[OUT, IN, "sphere × small circle", SPHERE, "plane × circle"],
-                &["sphere × small circle", SPHERE],
-            ],
-            [&[], &[OUT, IN, "plane × circle"]],
+            [&[OUT, IN, SMALL, SPHERE, PLANE], &[SMALL, SPHERE]],
+            [&[], &[OUT, IN, PLANE]],
         ),
+        // Twenty kilometres out the equators' enclosures answer alone, at
+        // `Interval` too, where neither stage read them before the
+        // carrier net expanded a circle from the polynomial along it.
         (
             (Vec3::new(2e4, 2e4, 0.0), 300.0, 1e-5),
-            [&[OUT, IN, SPHERE], &[SPHERE, "plane × circle"]],
-            [&[], EQ],
+            [&[SPHERE], &[SPHERE, PLANE]],
+            [&[], &[]],
         ),
     ];
     let iv = <Interval as Real>::from_f64;

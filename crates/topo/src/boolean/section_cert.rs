@@ -476,7 +476,7 @@ pub(crate) struct Component<T: Real> {
     pub reaches: Option<Side>,
     /// **How far the witness may stand from the component**, in metres:
     /// a marched loop's reach ([`geom_brep::CarriedComponent::reach`]:
-    /// a box of its uniqueness tube holds both the witness and a piece of
+    /// a box of its narrow chain holds both the witness and a piece of
     /// the component), zero for a closed form. W3
     /// reads the witness `w` against the band padded by twice it
     /// (`certify_section_pair`): a face's placement margins are lengths read at a
@@ -1763,7 +1763,7 @@ fn bounding<'a, T: Decide>(
 /// **A section no closed form counts, read from its march** (W0 to W4
 /// on the march's components): no branch is W0, its receipt being the
 /// march's exhaustiveness; each loop winds as its turns about each
-/// surface's axis and core read over its uniqueness tube do (W2,
+/// surface's axis and core read over its narrow chain do (W2,
 /// `geom_brep::pair_section::winds`); its witness is its carrier's
 /// middle point, within its reach of the component, so W3 places it with
 /// that pad ([`Component::pad`]); and the march's count is certified, so

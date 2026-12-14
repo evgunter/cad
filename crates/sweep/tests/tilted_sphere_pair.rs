@@ -51,8 +51,12 @@ fn ball(r: f64, c: Vec3<f64>) -> AtRestBody<f64> {
 fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
     assert_solid(label, body, expected);
     for delta in [1e-2, 2e-2, 4e-2] {
-        let mesh = mesh::tessellate(body, delta, Tol::witness())
-            .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{label}, δ {delta}: tessellate, got {e:?}"));
         mesh::validate::check_mesh(&mesh)
             .unwrap_or_else(|e| panic!("{label}, δ {delta}: the mesh: {e:?}"));
         crate::common::differential::assert_meshed_geometry(
@@ -747,7 +751,7 @@ fn a_section_near_a_pole_meshes_at_every_delta() {
 /// and wound outward. At 4e-2 a triangle beside the pole stands on three
 /// boundary points, one of its sides joining two points of the circle
 /// that are not neighbours on it, and it folds over the chord beside it;
-/// the trimmed lane's winding census inserts a point inside it and meshes
+/// the chart lane's winding census inserts a point inside it and meshes
 /// the face again (`mesh::trimmed`, its fold rounds), which takes it off
 /// that chord.
 #[test]

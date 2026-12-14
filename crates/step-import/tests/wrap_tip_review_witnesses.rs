@@ -136,9 +136,9 @@ fn a_sphere_face_whose_hole_grazes_its_pole_imports_at_its_closed_form() {
     );
 }
 
-/// **That body meshes**, closed and wound, where it imports. At an ε whose
-/// band holds the graze there is no body to mesh: the import's typed
-/// refusal is the outcome ([`refuses_at_the_band`]).
+/// **That body meshes**, closed and wound, on the chart lane, where it
+/// imports. At an ε whose band holds the graze there is no body to mesh:
+/// the import's typed refusal is the outcome ([`refuses_at_the_band`]).
 #[test]
 fn a_sphere_face_whose_hole_grazes_its_pole_meshes() {
     let tol = Tol::witness();
@@ -147,8 +147,12 @@ fn a_sphere_face_whose_hole_grazes_its_pole_meshes() {
         return;
     }
     let (body, _) = imported("hole_grazing_the_pole.step", tol);
-    let mesh = mesh::tessellate(&body, 1e-3, tol)
-        .unwrap_or_else(|e| panic!("the pole-grazing hole meshes: {e:?}"));
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("the pole-grazing hole meshes: {e:?}"));
     mesh::validate::check_mesh(&mesh)
         .unwrap_or_else(|e| panic!("the pole-grazing hole's mesh is closed and wound: {e:?}"));
 }

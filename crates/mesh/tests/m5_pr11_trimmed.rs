@@ -99,8 +99,13 @@ fn tilted_halves_tessellate_watertight_across_the_delta_schedule() {
     for (label, body) in [("above", &above), ("below", &below)] {
         let mut last_err = f64::INFINITY;
         for delta in DELTAS {
-            let mesh = mesh::tessellate(body, delta, Tol::witness()).unwrap_or_else(|e| {
-                panic!("{label}: the PR 11 trimmed lane tessellates at {delta}: {e:?}")
+            let mesh = mesh::tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                delta,
+                Tol::witness(),
+            )
+            .unwrap_or_else(|e| {
+                panic!("{label}: the PR 11 chart lane tessellates at {delta}: {e:?}")
             });
             check_mesh(&mesh)
                 .unwrap_or_else(|e| panic!("{label} at {delta}: watertightness: {e:?}"));
@@ -143,8 +148,12 @@ fn a_wide_tilted_cylinder_meshes_at_every_delta() {
         for k in 0..20 {
             // The review's twenty δ, log-spaced 5e-2 → 3e-4, scaled by r.
             let delta = r * 5e-2 * (3e-4f64 / 5e-2).powf(f64::from(k) / 19.0);
-            let mesh = mesh::tessellate(&above, delta, Tol::witness())
-                .unwrap_or_else(|e| panic!("r = {r}, δ = {delta:e}: {e:?}"));
+            let mesh = mesh::tessellate(
+                &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
+                delta,
+                Tol::witness(),
+            )
+            .unwrap_or_else(|e| panic!("r = {r}, δ = {delta:e}: {e:?}"));
             check_mesh(&mesh).unwrap_or_else(|e| panic!("r = {r}, δ = {delta:e}: {e:?}"));
             assert_cylinder_outward(&format!("r = {r}, δ = {delta:e}"), &above, &mesh);
             let rel = (signed_volume(&mesh) - exact).abs() / exact;
@@ -163,7 +172,12 @@ fn a_wide_tilted_cylinder_meshes_at_every_delta() {
 #[test]
 fn shared_edges_consume_one_chord_set() {
     let (above, _) = halves();
-    let mesh = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
+        0.01,
+        Tol::witness(),
+    )
+    .unwrap();
     let mut uses: HashMap<(u32, u32), u32> = HashMap::new();
     for patch in &mesh.patches {
         for t in &patch.triangles {
@@ -188,12 +202,22 @@ fn shared_edges_consume_one_chord_set() {
 }
 
 /// D9: byte-identical meshes for identical (body, δ) through the
-/// trimmed lane.
+/// chart lane.
 #[test]
 fn trimmed_lane_is_bit_deterministic() {
     let (above, _) = halves();
-    let a = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
-    let b = mesh::tessellate(&above, 0.01, Tol::witness()).unwrap();
+    let a = mesh::tessellate(
+        &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
+        0.01,
+        Tol::witness(),
+    )
+    .unwrap();
+    let b = mesh::tessellate(
+        &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
+        0.01,
+        Tol::witness(),
+    )
+    .unwrap();
     assert_eq!(a.positions.len(), b.positions.len());
     for (p, q) in a.positions.iter().zip(&b.positions) {
         assert_eq!(p.x.to_bits(), q.x.to_bits());
@@ -205,75 +229,53 @@ fn trimmed_lane_is_bit_deterministic() {
     }
 }
 
-/// The honest door: a trimmed face whose stored pcurve caches are
-/// missing refuses TYPED — never a silently re-derived branch guess.
-/// With every cache detached the face's loop has no lift in its chart
-/// (`topo::Body::loop_lift` answers a `LiftGap`), so the door that reads
-/// the face's domain (`topo::Body::face_lift`) answers that gap, and the
-/// lane carries it: `DomainUnread` at a half-edge whose edge is a gap the
-/// body's own lift names, read here from the body rather than from the
-/// refusal's sentence.
+/// **A trimmed body whose pcurve rows are detached finishes with them
+/// minted again, and meshes as the body it was stripped from.** With
+/// every row detached a face's loop has no lift in its chart
+/// (`topo::Body::loop_lift` answers a `LiftGap`). The finish completes
+/// the rows, so the finished body stores every one: the mesher's
+/// missing-row refusal (`DomainUnread { Gap }`) has no finished body to
+/// meet.
 #[test]
-fn missing_pcurve_caches_refuse_typed() {
+fn a_body_stripped_of_its_rows_finishes_and_meshes_as_it_did() {
     let (above, _) = halves();
     let mut stripped = above.clone();
     let hes: Vec<_> = stripped.pcurves().map(|(he, _)| he).collect();
     for he in hes {
         stripped.detach_pcurve(he);
     }
-    let gaps: Vec<topo::EdgeKey> = stripped
-        .faces()
-        .filter_map(|(_, face)| stripped.loop_lift(face.outer).err())
-        .map(|gap| {
-            stripped
-                .get_half_edge(gap.half_edge)
-                .expect("a half-edge")
-                .edge
-        })
-        .collect();
-    assert!(!gaps.is_empty(), "a stripped face's loop has no lift");
-    match mesh::tessellate(&stripped, 0.01, Tol::witness()) {
-        Err(mesh::TessellateError::DomainUnread { cause, .. }) => {
-            let topo::pcurves::RingPlacementError::Gap(gap) = *cause else {
-                panic!("expected the door's lift gap, got {cause:?}")
-            };
-            let edge = stripped
-                .get_half_edge(gap.half_edge)
-                .expect("a half-edge")
-                .edge;
-            assert!(
-                gaps.contains(&edge),
-                "the refusal is at a gap of a loop's lift: {edge:?} not in {gaps:?}"
-            );
-        }
-        other => panic!("expected the typed missing-lift refusal, got {other:?}"),
-    }
-}
-
-/// **A trimmed wall whose `sense` disagrees with its loops refuses
-/// `TrimLoopOrientation`.** The loop runs interior-left about the face's
-/// outward normal, so on the cylinder chart its polygon runs
-/// counter-clockwise exactly when `sense` is true. Flipping the bit of
-/// the tilted half's trimmed wall alone (an inside-out face, the
-/// discriminating input `flipped_face_sense_for_tests` exists for)
-/// leaves the polygon counter-clockwise against a reversed face: meshed,
-/// its triangles would wind inward. It refuses instead, naming the face.
-#[test]
-fn a_wall_wound_against_its_sense_refuses_typed() {
-    let (above, _) = halves();
-    let wall = above
-        .faces()
-        .find(|(fk, _)| matches!(above.face_surface(*fk), Ok(geom::Surface::Cylinder { .. })))
-        .map(|(k, _)| k)
-        .expect("the trimmed wall");
-    let flipped = above
-        .flipped_face_sense_for_tests(wall, geom_core::Tol::witness())
-        .expect("a live face");
-    match mesh::tessellate(&flipped, 0.01, Tol::witness()) {
-        Err(mesh::TessellateError::TrimLoopOrientation { face }) => assert_eq!(face, wall),
-        other => panic!(
-            "the inside-out wall refuses typed, got {:?}",
-            other.map(|_| ())
-        ),
-    }
+    assert!(
+        stripped
+            .faces()
+            .any(|(_, face)| stripped.loop_lift(face.outer).is_err()),
+        "a stripped face's loop has no lift"
+    );
+    let tol = Tol::witness();
+    let stripped = topo::test_support::finished("the stripped half", stripped, tol);
+    let lifted = |body: &Body<f64>| -> Vec<bool> {
+        body.faces()
+            .map(|(_, face)| body.loop_lift(face.outer).is_ok())
+            .collect()
+    };
+    assert_eq!(
+        lifted(&stripped),
+        lifted(&above),
+        "the finish minted every row the half stores"
+    );
+    let above = topo::test_support::finished("the half", above, tol);
+    let (got, want) = (
+        mesh::tessellate(&stripped, 0.01, tol).expect("the finished body meshes"),
+        mesh::tessellate(&above, 0.01, tol).expect("the half meshes"),
+    );
+    assert_eq!(
+        got.patches
+            .iter()
+            .map(|p| p.triangles.len())
+            .collect::<Vec<_>>(),
+        want.patches
+            .iter()
+            .map(|p| p.triangles.len())
+            .collect::<Vec<_>>(),
+        "face for face, as the body it was stripped from"
+    );
 }

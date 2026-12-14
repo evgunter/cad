@@ -10,6 +10,7 @@ use geom_core::{Band, Indeterminate, MarginDiag};
 
 use super::{BooleanError, Coincide, DeclarationRead, EdgeInBand, LineUnread, Operand, SectorRead};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey, ShellKey, VertexKey};
+use crate::finish::standing_tests::{definite, in_band, narrow_zero};
 use crate::solid_contain::PointInSolidError;
 
 fn band() -> Band {
@@ -321,6 +322,31 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         .refusal(),
         contain.refusal(),
         "the face door's refusal"
+    );
+    // A gate refusal stands as its findings do
+    // ([`crate::NotFinished::refusal`]): in band typed by its margin,
+    // Zero-unbuilt unbuilt (row 2), a definite finding beside them a fault.
+    let gate = |findings| {
+        BooleanError::ResultInvalid {
+            findings: crate::NotFinished::new(findings),
+        }
+        .refusal()
+    };
+    assert!(matches!(in_band().refusal(), Ok(Refusal::Margin(_))));
+    assert_eq!(
+        gate(vec![in_band()]),
+        in_band().refusal(),
+        "a gate refusal in band, ranked by its finding's margin"
+    );
+    assert_eq!(
+        gate(vec![narrow_zero()]),
+        Ok(Refusal::Limit),
+        "a gate refusal within the zero, unbuilt"
+    );
+    assert_eq!(
+        gate(vec![in_band(), definite()]),
+        Err(Aborts),
+        "a definite finding beside one in band"
     );
 }
 

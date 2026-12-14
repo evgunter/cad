@@ -14,7 +14,6 @@ use geom::SurfaceKind;
 use geom_core::{Point3, Vec3};
 use mesh::TessellateError;
 use sweep::test_support::{ball_poled_y, brick, finished};
-use topo::Body;
 
 use crate::reach_probes::{Got, geometry, got, kind_of, revolved, rod, six, tol};
 
@@ -23,7 +22,7 @@ use crate::reach_probes::{Got, geometry, got, kind_of, revolved, rod, six, tol};
 /// (`work/tesslane/a-small-rim-inherits-its-cones-column-count.md`), so
 /// the cap inside that rim is cut into triangles on three chord points
 /// whose height is about `r·δ/2`.
-fn needle_frustum() -> Body<f64> {
+fn needle_frustum() -> topo::AtRestBody<f64> {
     let r = 20.0 * tol().eps();
     revolved(&[(0.0, 0.0), (1.0, 0.0), (r, 1.0), (0.0, 1.0)])
 }
@@ -57,7 +56,7 @@ fn least_height(mesh: &mesh::Mesh, t: [u32; 3]) -> f64 {
 /// three boundary chord points whose winding is inside the rounding of
 /// their coordinates (0.64 of an allowance at the least): `tessellate`
 /// refuses the cap, a plane face, where its patch joins the mesh, so the
-/// trimmed lane's own winding census is not what catches it. No lattice
+/// chart lane's own winding census is not what catches it. No lattice
 /// node is involved and no ε is read: the cap's corners are the chord
 /// pass's own points.
 ///
@@ -143,7 +142,7 @@ fn the_whole_frustum_refuses_in_its_window_and_meshes_outside_it() {
 /// ε (the least between `7·10⁻¹⁰` and `8·10⁻¹⁰` m, thousands of rounding
 /// allowances): the small rim's
 /// chords are `r·θ` long, so no clearance in lattice steps makes them
-/// taller, and the promise does not ask it to. The trimmed lane's rows
+/// taller, and the promise does not ask it to. The chart lane's rows
 /// graded beside that rim (`trimmed::reach_graded`) lay some of them.
 ///
 /// **By ε.** The count is the default row's. At ε `10⁻⁶` and `10⁻¹²`

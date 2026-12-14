@@ -126,7 +126,12 @@ fn check(label: &str, body: &Body<f64>) {
         Ok(()),
         "{label}: tier 3"
     );
-    let mesh = mesh::tessellate(body, 5e-3, tol()).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        5e-3,
+        tol(),
+    )
+    .expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
     println!(
         "[r2-10] {label}: solids={} shells={} volume={:.12} patches={} positions={} watertight",
@@ -354,10 +359,6 @@ fn r2_e2e_axial_door_names_one_solid_while_the_other_is_unmintable() {
         rows_of(&after, ves).len(),
         box_rows.len(),
         topo::validate_geometric(&after, tol()).map_err(|e| e.len())
-    );
-    println!(
-        "[r2-10] e2e3 tessellation of the pair: {:?}",
-        mesh::tessellate(&after, 5e-3, tol()).map(|m| m.patches.len())
     );
 }
 

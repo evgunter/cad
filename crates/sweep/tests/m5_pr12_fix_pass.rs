@@ -415,7 +415,7 @@ fn f4_an_oblique_trihedron_builds_and_passes_tier_3() {
 /// **The oblique corners mesh.** Each corner patch is a geodesic
 /// triangle whose chart poles on one foot: two of its sides are
 /// meridians meeting at that pole, and the third is a great circle
-/// tilted against the chart. The trimmed lane's sphere arm meshes it,
+/// tilted against the chart. The chart lane's sphere arm meshes it,
 /// the pole a vertex of its loop, and the whole body passes
 /// `check_mesh`: the `f4` clip at two radii, and the unit cube clipped
 /// by the cube turned 0.15 about `(1, 2, 3)`.

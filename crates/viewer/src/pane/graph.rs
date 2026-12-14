@@ -308,8 +308,18 @@ pub(crate) fn around(
 /// **The session's recipe graph and its selection's neighbourhood**,
 /// a variable's readers read off the document the graph is drawn from
 /// ([`DocSession::graph_doc`]), so the marks agree with the arrows.
+#[cfg(test)]
 pub(crate) fn graph_around(session: &DocSession) -> (RecipeGraph, Around) {
-    let graph = session.recipe_graph();
+    graph_around_sharing(session, &[])
+}
+
+/// [`graph_around`], the boxes of `built` wearing the rows the frame
+/// already built ([`DocSession::recipe_graph_sharing`]).
+pub(crate) fn graph_around_sharing(
+    session: &DocSession,
+    built: &[(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
+) -> (RecipeGraph, Around) {
+    let graph = session.recipe_graph_sharing(built);
     let around = around(&graph, session.selection(), |var| {
         session.graph_doc().var_readers(var)
     });
@@ -808,7 +818,7 @@ impl ViewerBehavior<'_> {
     /// and the ops its clicks name.
     /// Answers the height the graph wants ([`GraphClicks::wanted`]).
     pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) -> f32 {
-        let (graph, around) = graph_around(self.session);
+        let (graph, around) = graph_around_sharing(self.session, self.failed_rows);
         let clicks = draw_graph(
             ui,
             &graph,
@@ -866,18 +876,21 @@ mod tests {
     /// A failure's words, of the shape a refusal has.
     const FAILURE: &str = "the offset is 0.30000000000000004 mm, which the solver refused";
 
-    /// The startup plate's graph, unevaluated: a profile, the extrude
+    /// The plate fixture's graph, unevaluated: a profile, the extrude
     /// built from it, the placement copying that.
     fn plate() -> RecipeGraph {
-        let (doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
-            .expect("the startup document");
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate fixture");
         RecipeGraph::of(&doc, None, &crate::parts::PartFiles::Unscanned)
     }
 
     /// A failed status, its words [`FAILURE`].
     fn failed() -> RowStatus {
         RowStatus::Failed {
-            message: FAILURE.into(),
+            failure: Box::new(pncad::document::Failure::said(
+                pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                FAILURE.into(),
+            )),
             carried: Vec::new(),
             site: Vec::new(),
         }
@@ -909,7 +922,7 @@ mod tests {
     }
 
     /// **Every glyph the graph draws is in egui's bundled fonts**, the
-    /// rule beside `crate::app::GLYPH_REMOVE`: a glyph in none of them
+    /// rule beside `crate::app::GLYPH_HANDLE`: a glyph in none of them
     /// is drawn as the missing-glyph box, and nothing reports it.
     #[test]
     fn every_glyph_the_graph_draws_is_in_the_bundled_fonts() {
@@ -926,7 +939,11 @@ mod tests {
         let glyphs: Vec<&str> = KIND_GLYPHS
             .into_iter()
             .chain(statuses)
-            .chain([BEHIND_GLYPH, crate::app::GLYPH_WORLD])
+            .chain([
+                BEHIND_GLYPH,
+                crate::app::GLYPH_WORLD,
+                crate::app::GLYPH_HANDLE,
+            ])
             .collect();
         let mut missing = Vec::new();
         landed_after(1, |ui| {
@@ -995,7 +1012,10 @@ mod tests {
         let mut rows = graph.rows_mut();
         let failed = rows.next().expect("the profile");
         failed.status = RowStatus::Failed {
-            message: FAILURE.into(),
+            failure: Box::new(pncad::document::Failure::said(
+                pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                FAILURE.into(),
+            )),
             carried: Vec::new(),
             site: Vec::new(),
         };
@@ -1066,11 +1086,8 @@ mod tests {
             drop(rows);
             let drawn = painted(&graph, 1, &Selection::None);
             let said: Vec<&str> = drawn.iter().map(|l| l.text.as_str()).collect();
-            let named = format!(
-                "InstantiatePart {} — bracket.pncad",
-                test_utils::refusal::tag(graph.boxes()[1].id().0.digest())
-            );
-            assert!(said.contains(&named.as_str()), "{named:?} among {said:?}");
+            let named = "InstantiatePart — bracket.pncad";
+            assert!(said.contains(&named), "{named:?} among {said:?}");
             assert_eq!(
                 said.iter()
                     .filter(|text| text.contains(crate::app::GLYPH_WORLD))
@@ -1147,7 +1164,7 @@ mod tests {
     }
 
     /// **A space nothing reads is a box the pane reaches**: on the
-    /// startup plate beside a `new_space()`, the count says every node
+    /// plate fixture beside a `new_space()`, the count says every node
     /// but the world, the space's box wears no status indicator, a
     /// click on it picks it, and the find field answers it by name.
     ///
@@ -1157,7 +1174,7 @@ mod tests {
     #[test]
     fn an_orphan_space_is_a_box_picked_and_found() {
         let tol = pncad::tolerance::witness();
-        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let (doc, space) = crate::test_support::inserted(&doc, Node::Space, tol);
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         let held = graph.node_box(space).expect("the space is a box");
@@ -1222,7 +1239,7 @@ mod tests {
     fn a_spaces_membership_is_painted_both_ways() {
         use pncad::document::stand;
         let tol = pncad::tolerance::witness();
-        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let extrude = plate().boxes()[1].id();
         let (doc, room) = crate::test_support::inserted(&doc, Node::Space, tol);
         let room_space = doc.output(room, 0).expect("a new space defines its space");
@@ -1235,6 +1252,7 @@ mod tests {
             ),
             tol,
         );
+        let doc = distinctly_labelled(doc);
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         let ctx = egui::Context::default();
         for (selected, marked) in [(room, placed), (placed, room)] {
@@ -1653,7 +1671,7 @@ mod tests {
         [RecipeNodeId; 5],
     ) {
         let tol = pncad::tolerance::witness();
-        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let doc = crate::test_support::edited(
             &doc,
             DocEdit::DeclareVar {
@@ -1721,6 +1739,7 @@ mod tests {
             },
             tol,
         );
+        let doc = distinctly_labelled(doc);
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         (
             graph,
@@ -1728,6 +1747,43 @@ mod tests {
             depth,
             [profile, extrude, placed, tip, tip_placed, again, joined],
         )
+    }
+
+    /// **`doc` with every unlabelled node labelled apart**, by its kind
+    /// and a count (`Extrude 1`, `Extrude 2`, …), as a creation labels
+    /// it: a box is named by its label or its kind alone
+    /// (GUI-DESIGN G4), so two unlabelled boxes of one kind read alike,
+    /// and a row that finds a box by its painted name needs them apart.
+    fn distinctly_labelled(
+        doc: pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> pncad::document::Doc<pncad::document::ProfileProgram> {
+        let tol = pncad::tolerance::witness();
+        let unlabelled: Vec<RecipeNodeId> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.label(id).is_none())
+            .collect();
+        unlabelled
+            .into_iter()
+            .enumerate()
+            .fold(doc, |doc, (i, node)| {
+                crate::test_support::edited(
+                    &doc,
+                    pncad::document::DocEdit::SetLabel {
+                        node,
+                        label: Some(
+                            pncad::document::Label::new(format!(
+                                "{} {}",
+                                doc.spoken(node).kind().unwrap_or("node"),
+                                i + 1
+                            ))
+                            .expect("a label"),
+                        ),
+                    },
+                    tol,
+                )
+                .0
+            })
     }
 
     /// What one frame painted: its clicks, its text and its shapes,

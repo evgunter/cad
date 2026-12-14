@@ -538,6 +538,8 @@ pub(super) fn tube_corners<T: Real>(tube: &[([f64; 3], [f64; 3])]) -> Vec<[Point
     tube.iter()
         .map(|&(lo, hi)| {
             core::array::from_fn(|corner| {
+                // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — tube_corners:
+                //   a loop tube's corners, the march's f64 bounds lifted into T
                 let pick =
                     |i: usize| T::from_computed(if (corner >> i) & 1 == 0 { lo[i] } else { hi[i] });
                 Point3::new(pick(0), pick(1), pick(2))

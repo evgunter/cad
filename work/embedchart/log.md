@@ -818,3 +818,35 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
   - P3/H: lens-of-a-cone-or-sphere. No witness.
 - 2026-12-07 13:55Z: PR 8716 merged at 4bb0b4dd6f (P0 main red: the endpoint census re-pinned to 335/117, 6 reads made to ask). One Opus reviewer. Its one SHOULD, a wrong reason in the PR body for "unpinnable", was fixed in the body before merge. Row closed.
 - 2026-12-07 16:27Z: PR 8720 merged at 692c456989 (P1 pinned-corner loft). A collapsed side's placed vertex is self-identified, so a false Crosses becomes CollapsedChart. Dual Opus review, fixes applied. Row closed. Filed the EMBED certificate row (P1/H); the coupling is on EMBEDGATE's log. Dispatched the P1 rectangle row (a possible false certificate, 92 pairs never read) to embedchart/collapsed-patch-rectangle.
+- 2026-12-07 17:15Z: Not dispatched: `the-line-and-curve-quadrants-lean-is-decided-in-chart-units` (P2/E). Its fix is in `present_vertex_corner`, EMBEDCORNER's quadrant ground. It waits for coordination with that program, or a move to its slate; it is not ours to edit alone.
+- 2026-12-07 17:59Z: PR 8731 (collapsed-patch rectangle) is under one Opus review. No false certificate was found: 1,489 two-face pairs at V all Split, and whole ∧ placed collapse is unreachable. Dispatched the P1 plane-four-walls trace (embedchart/plane-four-walls), Step 1 only: can the notch's Pair machinery (PR 8681) read a curved zero with the face on both sides, or is it a design fork?
+- 2026-12-07 19:36Z: EMBEDGATE reported two mesh tests on embedgate/gate 360164c510 that refuse CollapsedChart at the pinned-corner loft. `a_collapsed_sides_vertex_is_decided_at_the_band` was already listed; `a_collapsed_side_walls_samples_stay_under_their_certificates` is added to EMBED's certificate row. Our row is closed (PR 8720, the false Crosses), and what turns them is EMBED's certificate.
+
+- 2026-12-07: PR 8736 merged (tracker only). The four-walls row is re-titled to the one-side pinch and parked at P2 behind the periodic-charts sibling. Its sound beside_leave reading turns nothing alone and costs 71→124 s on the witnesses, so it waits on branch embedchart/plane-four-walls @ fee65f4046 with its owed checks listed on the row. The rims evidence is on the two-rims row. PR 8731 is in review fixes (MINOR-1: adopt the M4 probe; MINOR-2: document the guard as defensive).
+
+- 2026-12-07: PR 8731 merged at 2e35ba9 and the collapsed-patch-rectangle row is closed (P3). The guard is defensive; whole ∧ placed collapse is unreachable. There was no false certificate. The style residue is logged on EMBED. The reviewer's NOTE-4 lists 5 dev-profile topo lib failures seen locally, with CI green: square_search, euler mev_null, face_normal no_source_file_folds, live production_reads, lift_agreement_rows. Not yet checked on main.
+
+- 2026-12-07: Dispatched two P1 trace-then-fix lanes:
+  - periodic-both-shared, the both-shared corner on a periodic chart. The parked four-walls reading is re-measured with it.
+  - speed-rate-one-spelling, geom_brep speed_bound as rate_box's magnitude. The lane stops if the mesh budget moves beyond noise.
+
+- 2026-12-07 22:25Z: periodic-both-shared Step 1.
+  - The cylinder both-shared corner fails only `runs_through`. The TMP_PBS_LIFT probe turns all 14 pencil refusals to Embedded, and wall+cap 10/10 at Interval once merged with the parked four-walls reading.
+  - The torus reads, but no separator is offered (EMBEDSMOOTH's ground). The cone has reads_curve false (EMBEDCONE's row).
+  - Ruled local: go for Step 2, cylinder only. It lands first, then four-walls.
+
+- 2026-12-08: PR 8748 merged at 3ab2839.
+  - ProjectedImage::rate_box refuses past a net's domain. The certificate is unexposed, by `reduced`.
+  - The iso-arc g′ bounds are spelled once, bit-identical (200k-arc probe).
+  - The speed/rate row is rewritten to its residue: P2, open, with TESSLANE's chord budget as the deciding owner.
+  - Filed P3: projected-and-general-chart-box-past-a-nets-domain-boxes-only-the-domain.
+  - main's NaN-skip in the old iso_arc speed fold gave a bound below the true rate, reachable only from a hand-stated IsoArc (no mint).
+
+- 2026-12-08: PR 8747 merged at 0c268ae, after dual review (A and B both APPROVE-WITH-FIXES, all fixes landed).
+  - A cylinder both-shared conic corner is read as one run; the pencil holds in every pose.
+  - The row is released to its torus residue.
+  - Filed P3: the sphere both-shared circle-arc corner, and the one-shared arm.
+  - Next: the four-walls landing lane (session dispatched 04:59Z) merges main and opens its PR.
+- 2026-12-09 (from EMBEDSMOOTH): `embedsmooth/lift-corners` collides with PR 8328 (design K) in `clearance.rs::boundary_of`. EMBEDSMOOTH resolves it to the ratified topo README lift row (Ev, PR 7991): an enclosure reader reads a joint as one enclosure of the meet and both images' values, so K's `few_ulps` guard in `corner_or_map` gives way to `Lift::joint_reading`, and K's `meets` argument in injective.rs is re-worded to that enclosure. K's unit rows are re-read, not dropped. Dual Opus review; the PR will name you.
+- 2026-12-10 — (EMBEDSMOOTH, lane `embedsmooth/iso-mint`, PR 8898) `crates/topo/src/injective.rs`: `corner_cut` cuts a cell at a reflex chart corner on its side (the line on the cut axis strictly inside, the other inside or on the side up to `few_ulps`), and `zero_of` names the rectangle's corner where the one clip is a spline row and the pair shares no edge in the cell. Moved on your rows: the notched half donut's mirrored pose at `f64` reads `Embedded` (pin dropped); noted on `a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner`, which is yours to close.
+- 2026-12-10 — (EMBEDSMOOTH, PR 8898, the side-cut fork) `corner_cut` cuts at a reflex corner (inside the cell or across a side) only where the cut line's enclosure is within the touch of the cut (`line_on_side` on the face-side half), else the cell is halved at its midpoint, which is designer 2's gate; the ungated side cut had refused `the_vertex_on_the_box_face_at_interval` (cut line ~1.6e-14 wide against a 6.7e-15 touch). Moved on your rows, both to `Embedded` at `f64`: the notched half donut mirrored and the bar's mirrored `T ∪ P` / `T − P` (pins dropped; notes on `the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64` and `a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner`, yours to close).

@@ -36,3 +36,12 @@ along the rim. So `boolean/slit.rs` `part_riders` refuses that division
 whether curved faces of two parts touch, `PartsTouch` retires, and so do
 the tube-on-a-ball witnesses that wait on it
 (`work/heldrecords/the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover.md`).
+
+## 2026-12-10 — a witness through the parting's `PartsTouch` (INSIDE `inside/region-arc-unsettled`)
+
+Five inside poses of `ball ∖ tube` (a tube whose rims lie on the ball,
+`crates/sweep/tests/a_tube_ending_on_a_ball.rs`) now reach the parting
+and refuse `EdgeInFace { gap: PartsTouch }`, which cites this row: the
+rims divide the sphere face between pieces that touch only along the
+rims, a curve contact rather than a seat. The P1 part is split off as
+`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`.

@@ -501,7 +501,7 @@ pub fn patch_cells(n: &NurbsSurface<f64>) -> Result<Vec<PatchCell>, PatchBoundEr
 /// **What the caller owns.** Every cell bounds its own span; no bound
 /// holds for a region that crosses a crease, so the max over cells on
 /// both sides does not certify a box straddling one. The mesher's
-/// `NurbsCellGrid::cert` refuses such a box, and its trimmed lane cuts
+/// `NurbsCellGrid::cert` refuses such a box, and its chart lane cuts
 /// every triangle at the crease.
 ///
 /// # Errors
@@ -638,20 +638,20 @@ fn span_extent(kv: &KnotVector, span: usize) -> (f64, f64) {
 /// over the surface's one pair of vectors — the integral arm's nets;
 /// [`rational_cells`] builds the homogeneous ones beside `w`.
 ///
-/// **The SHAPE is shared** with `offset_fit::channel`: both build
+/// It shares its storage shape with `offset_fit::channel`: both build
 /// [`TensorCoeffs`] against the surface's own knot vectors, which
 /// `PatchSpans::decompose` consumes and whose net [`window_hull`]
 /// reads.
 ///
-/// **The ARITHMETIC diverges, and that is what is left.** This module
-/// extracts `w·P`; `offset_fit::channel` extracts `w·(P − c)` against a
-/// WHOLE-PATCH recentring origin, because its net feeds polynomial
-/// products formed once over the merged break structure, where interval
-/// arithmetic's rounding scales with the coordinate. This module's
-/// rational cells read the quotient pieces
-/// ([`geom_core::spline::cell_second_quotients`]) in the frame of each
-/// cell's first active point. What the two still share is the ORDER
-/// (`weight · coordinate`), and a change to THAT is a change to both.
+/// **No frame.** These nets are the points themselves: the integral
+/// arm reads their differences (the derivative nets, and the area
+/// pieces of [`integral_area_floor`]), in which any frame cancels. A
+/// frame changes only rounding — every certified quantity is the same
+/// set in ℝ wherever it sits — so where one is read it is an exact
+/// point near the data, and where near the data is each site's free
+/// choice: [`rational_cells`] reads each span window in the frame of
+/// its first point, `offset_fit` its whole patch about the control
+/// net's bbox midpoint.
 fn comp_nets(n: &NurbsSurface<f64>) -> TensorChannels<'_, 3> {
     let nv = n.knots_v_f64_interim().control_count();
     TensorChannels::from_fn(n.knots_u_f64_interim(), n.knots_v_f64_interim(), |i, j| {
@@ -1035,18 +1035,15 @@ fn rational_cells(n: &NurbsSurface<f64>, splits: usize) -> Result<Vec<PatchCell>
     let mut cells: Vec<PatchCell> = Vec::new();
     for su in (kv_u.first_span()..=kv_u.last_span()).filter_map(|i| kv_u.span(i)) {
         for sv in (kv_v.first_span()..=kv_v.last_span()).filter_map(|i| kv_v.span(i)) {
-            let points = on_window(su, sv, |iu, iv| {
-                let pt = n.control()[iu * nv + iv];
-                [pt.x, pt.y, pt.z].map(Interval::point)
-            });
+            let coords = on_window(su, sv, |iu, iv| n.control()[iu * nv + iv].to_array());
+            let points: Vec<[Interval; 3]> =
+                coords.iter().map(|p| p.map(Interval::point)).collect();
+            // The span window's first point: an exact point on the data.
+            let frame = coords[0];
             let weights = on_window(su, sv, |iu, iv| Interval::point(n.weights()[iu * nv + iv]));
             let (counts, pieces) = cell_second_quotients(
                 (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                CellBlock::Points {
-                    origin: points[0],
-                    points: &points,
-                    weights: &weights,
-                },
+                CellBlock::points_about(&points, &weights, frame),
                 (splits, splits),
             )
             .unwrap_or_else(|| {

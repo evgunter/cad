@@ -1191,8 +1191,10 @@ fn a_lower_record_inside_what_the_fuse_joins_refuses() {
 /// the tool does not hold refuses `InvalidInput` at the door; one of two planar faces of one solid (the seat's face
 /// and another of its solid) is a solid touching itself over an area,
 /// `TouchesItself`; one of two planar faces of the two solids that are
-/// not the seat's refuses inside the fuse, its union's
-/// `OneRecordUncertified`. Red where a forged record builds.
+/// not the seat's refuses inside the fuse, its union's class reading
+/// finding the moved face's cells off the kept record (`ClassUnheld`),
+/// the input to blame: the refusal says the faces were declared one,
+/// not read one. Red where a forged record builds.
 #[test]
 fn a_forged_record_of_the_seat_refuses_loudly() {
     let seat = Seat::at(Pose::rest());
@@ -1255,13 +1257,25 @@ fn a_forged_record_of_the_seat_refuses_loudly() {
         forged(tool, x2, y2)
     });
     match apart {
-        Err(BooleanError::ToolFuseRefused { why }) => assert!(
-            matches!(
-                *why,
-                topo::ToolFuseRefusal::Step(BooleanError::OneRecordUncertified { .. })
-            ),
-            "a record of faces apart: {why:?}"
-        ),
+        Err(BooleanError::ToolFuseRefused { why }) => {
+            let topo::ToolFuseRefusal::Class {
+                kept,
+                member,
+                error: step @ BooleanError::ClassUnheld { .. },
+            } = &*why
+            else {
+                panic!("a record of faces apart: {why:?}");
+            };
+            assert_ne!(
+                kept, member,
+                "the class names two of the fused pieces: {why:?}"
+            );
+            let said = step.to_string();
+            assert!(
+                said.contains("a record declared it one") && !said.contains("every link reads"),
+                "the refusal does not say a forged link was read: {said}"
+            );
+        }
         other => panic!("a record of faces apart: {:?}", other.map(|_| ())),
     }
 }

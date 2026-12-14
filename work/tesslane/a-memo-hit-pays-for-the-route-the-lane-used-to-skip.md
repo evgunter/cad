@@ -44,3 +44,5 @@ rounded prism 128–157 → 288–346).
   and surface, which the memo key already folds; a key hit could carry
   the route it was taken under, so a hit skips the doors as the kind
   route skipped them with the lane.
+
+2026-12-07 — (TESSLANE unit 6, PR 8613) the split-side fact (`walk::splits_a_straight_side`) retired with the curved lane's route. A memo hit still pays for the route: every non-planar face's domain read (`trimmed::face_domain`, from `tessellate::route_of`) runs on a hit, since it keys the patch. The row's subject remains, its cited reader is gone.

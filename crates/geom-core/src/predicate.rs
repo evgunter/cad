@@ -523,6 +523,8 @@ impl BandWidth {
     /// The width at the scalar `T`.
     #[must_use]
     pub fn at<T: crate::Real>(self) -> T {
+        // from_f64: door — the band door's one step: a BandWidth, built only from a Band or the
+        //   run's Tol
         T::from_f64(self.0)
     }
 }
@@ -1137,6 +1139,8 @@ impl Allowance {
     /// decision ([`MarginTerms`]) and [`Margin::at_f64`], which reads the
     /// concrete `f64`; the `T` is decided and dropped.
     fn apply<T: crate::real::Real>(self, reading: T) -> T {
+        // from_computed: owed(bounds-re-enter-t-through-from-computed-with-no-row) — Allowance::apply:
+        //   an allowance's f64 bound formed in T for the Sym reading
         let lift = T::from_computed;
         match self.0 {
             Term::Less(b) => reading - lift(b),
@@ -1969,6 +1973,23 @@ pub const UNREADABLE_FILE_MARGIN_NOTE: &str = concat!(
     crate::to_the_files_writer!()
 );
 
+/// **A decision's story** (DESIGN `[tolerance.recourse]` (i)), written
+/// once per decision in the kernel that decides it: the *headline*, one
+/// line in the decision's lever comparing things the person made; the
+/// *account*, the mechanism, beside it; and the *levers*, the closed
+/// set of things the person can change, first the one the headline is
+/// in, as data each door spells for itself. Its numbers are told
+/// quantities, said in whatever notation the reader's door chooses.
+#[derive(Clone, Debug)]
+pub struct Story<L> {
+    /// The one line.
+    pub headline: crate::told::Sentence,
+    /// The mechanism.
+    pub account: crate::told::Sentence,
+    /// What can be changed, the headline's lever first.
+    pub levers: Vec<L>,
+}
+
 /// **The recourse, labelled**: `Recourse: {action}`, the one spelling
 /// of the label a refusal's way through opens with.
 #[derive(Clone, Copy, Debug)]
@@ -2091,6 +2112,16 @@ impl StoredCulprit {
 }
 
 impl SizedWords<'_> {
+    /// **The standing of a sign-certain refusal that keeps no reading**,
+    /// the class of [`Self::sign_certain_recourse`]'s ending.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ladder::Aborts`] where it ends in a defect.
+    pub fn sign_certain_standing(self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        Shows::Refused.standing(self.refused, None)
+    }
+
     /// **The ending of a sign-certain refusal that keeps no reading**
     /// (D4 ¶1 (iv)): a verdict decided on a sign the decision refuses is
     /// [`Shows::Refused`] by that class's definition, so it ends as a
@@ -2102,6 +2133,35 @@ impl SizedWords<'_> {
 }
 
 impl Shows {
+    /// **The standing of a reading of this class**, the class of the
+    /// ending [`Self::ending`] gives it, as [`crate::ladder::Refusal::recourse`]
+    /// renders each standing: an offer is ranked by its margin (`read`, the
+    /// reading it offers on); a lever alone, or with the note a margin
+    /// that could not be read carries, is in band; a size only a
+    /// tolerance below the floor decides is a limit no tolerance moves; a
+    /// reading on the refused side
+    /// of stored data is a defect.
+    fn standing(
+        &self,
+        refused: RefusedReading,
+        read: Option<Indeterminate>,
+    ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        use crate::ladder::{Aborts, Refusal};
+        match self {
+            Self::Offer(_) => Ok(read.map_or(Refusal::InBand, Refusal::Margin)),
+            Self::NoSize | Self::Refused => match refused {
+                RefusedReading::AsShown => Ok(Refusal::InBand),
+                RefusedReading::Defect(_) => Err(Aborts),
+            },
+            // An unreadable margin ends in the lever and a note that it
+            // may be a defect: the move it offers, in band. A ladder keeps
+            // it as a limit (`crate::ladder::Kept::of`), which is that
+            // climb's control, not the reading's ending.
+            Self::Unresolved | Self::Past | Self::Unreadable => Ok(Refusal::InBand),
+            Self::Floor => Ok(Refusal::Limit),
+        }
+    }
+
     /// The ending a reading of this class gives a sized decision
     /// ([`MarginDiag::sized_recourse`]).
     fn ending(self, words: SizedWords<'_>) -> String {
@@ -2452,6 +2512,17 @@ impl MarginDiag {
         }
     }
 
+    /// **[`Self::worst`] over readings either of which may be absent**:
+    /// the one present, or the worst of both; `None` where neither is.
+    /// The fold a decision that notes its Zeros one by one keeps.
+    #[must_use]
+    pub fn worst_of(held: Option<Self>, other: Option<Self>) -> Option<Self> {
+        match (held, other) {
+            (Some(held), Some(other)) => Some(held.worst(other)),
+            (held, other) => held.or(other),
+        }
+    }
+
     /// **The larger of two misses**, each a reading of a distance (a
     /// quantity never below zero), as one reading of the larger quantity:
     /// the larger of two values, each within its reading, lies at or above
@@ -2478,6 +2549,17 @@ impl MarginDiag {
                 }
             }
             _ => Self::INVALID,
+        }
+    }
+
+    /// **Whether the reading reaches zero**: a value at it, or an
+    /// enclosure from at or below it to at or above it. A question of the
+    /// reading's sign, never its number; `false` where it was poisoned.
+    pub(crate) fn holds_zero(self) -> bool {
+        match self.0 {
+            Reading::Value(m, ..) => m == 0.0,
+            Reading::Enclosure { lo, hi, .. } => lo <= 0.0 && 0.0 <= hi,
+            Reading::Invalid => false,
         }
     }
 
@@ -2643,6 +2725,28 @@ impl MarginDiag {
     #[must_use]
     pub fn sized_recourse(self, band: Band, words: SizedWords<'_>) -> String {
         self.shows(band, words.passes).ending(words)
+    }
+
+    /// **The standing of [`Self::sized_recourse`]'s ending**: the same
+    /// class of the same reading, ranked by this margin where the ending
+    /// offers a tolerance.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ladder::Aborts`] where it ends in a defect.
+    pub fn sized_standing(
+        self,
+        band: Band,
+        words: SizedWords<'_>,
+    ) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+        let read = Indeterminate {
+            margin: self,
+            band,
+            predicate: None,
+            terminal_sliver: false,
+        };
+        self.shows(band, words.passes)
+            .standing(words.refused, Some(read))
     }
 
     /// **Whether this reading is certainly on the refused side** of a

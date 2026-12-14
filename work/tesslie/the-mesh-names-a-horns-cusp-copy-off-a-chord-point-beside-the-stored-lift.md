@@ -2,11 +2,13 @@
 id: the-mesh-names-a-horns-cusp-copy-off-a-chord-point-beside-the-stored-lift
 kind: issue
 title: the mesh names a horn's cusp copy (v = ±π) off its own chord point and Chart::poles' one listing, beside the stored lift that holds it
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [a-horns-cusp-reads-as-its-upper-apex-so-a-face-below-it-turns-the-wrong-way, mesh-pole-junction-unwrap-picks-a-whole-turn-off-numbers]
+closed: 2026-12-12
+pr: 8837
 ---
 
 
@@ -67,3 +69,12 @@ the copy off the lift" therefore covers props too. The repair crosses
 `crates/geom-brep/src/props/`. A lane taking this row should read
 `python3 scripts/work.py territory` for that file and say so on that
 program's log.
+
+## Closed (2026-12-12, PR 8837)
+
+Each of the row's three derivations has an owner:
+- **The walk's `copysign` pick** went with `mesh::walk` in TESSLANE's PR 8613.
+- **`Chart::poles`' one listing** is closed by PR 8837. It lists a horn's cusp at both copies, `v = ±π`, as `geom_brep::chart_singularity::singular_points` does, and `Chart::is_horn` is gone. So `chart_table::AnalyticRow::new` gives a horn a row at each copy, `SingularPoint::passed_by` guards both ends of the chart's `v` domain, and `trimmed::on_their_rows` snaps a cusp vertex to the row its own (lifted) `v` is nearest, with its `Period::near` copy gone.
+- **Props' reading** (`sheet_apex_jumps`, `sheet_tip_closure`) moved to SPIRICARM as `work/spiricarm/props-names-a-horns-cusp-copy-off-the-arriving-meridian-beside-the-stored-lift.md` (P1).
+
+No wrong `Ok` was reachable before: every door through a horn's cusp refuses (revolve, booleans, STEP, validate), so the missing lower guard was latent. The review's in-process differential over mesh and about 2,300 sweep tests found the snapped `v` bit-identical to the base's, and no new `PastPole` refusal.

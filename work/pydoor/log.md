@@ -45,3 +45,21 @@
 - 2026-12-06 — **The sweep track is done (PR 8596).** Python authors a path and a sweep; klein and s_duct flip to YES (north star 47/53). Typed verb records (BIND, PR 8486) merged after Ev approved V3. A main red from 8566 meeting 8577 was fixed in PR 8599, which filed the unexplained `blocks_on_one_floor` name drift (P2).
 - 2026-12-06 — **Track handed back, ready.** Done this sitting: the sweep ruling and its five units (open chain 8464, chain sweep 8475, document Path 8548, document sweep 8577, Python sweep 8596), the seat step (8503), the mate sense field (8497 ratified, 8566). The open P1s left (`python-writes-each-k-…`, `python-writes-a-shared-point-…`) wait on REPEAT's and SELFREF's parked rows. Watch: `blocks-on-one-floors-names-moved-only-when-two-prs-met` (P2) and `the-tour-die-corpus-is-not-yet-regenerated-for-the-sensed-mate` (nightly may go red until it is regenerated).
 - 2026-12-07 — **From REPEAT:** added a hazard to `python-writes-each-k-around-a-loop-or-a-run`: `AuthoredStep::after` (used by `path.step()`) builds a step's address from the kernel recording, which counts copies once runs exist. A block-writing door must return written addresses.
+- 2026-12-07 — (TESSLANE orchestrator, unit 6, PR 8613) Six `mesh::TessellateError` variants retire with the curved lane: `UnsupportedCurvedDomain`, `UnsupportedCurvedShape`, `MeridianFreeCurvedFace`, `SingleColumnCurvedFace`, `WrapStripTurn`, `LiftedColumnOff`. Their tags come out of `crates/pncad-py/src/tags.rs`, `pncad.pyi`, `src/py/mesh.rs`, `src/tests.rs` and `tests/test_binding_census.py` in the same PR; a row here that names one of the six names a tag that no longer exists.
+- 2026-12-09 — **From VERDICT:** re-homed `mc-lanes-draws-are-not-reproducible-from-outside-the-crate` here (P2 E): the Rust half is done; what is left is binding `mc::sample_offsets` in Python (census `B-MC-DRAWS` GAP). (VERDICT orchestrator)
+- 2026-12-12 — **Sitting opens (DOCTAIL's orchestrator, on a few percent
+  of Opus usage left before the reset); the track goes `active`** for one
+  row: `the-impeller-spells-its-blade-ring-where-bolt-circle-names-it`
+  (P1 E), dispatched to an Opus 5.5 implementer on
+  `pydoor/impeller-bolt-circle`. **Tier: orchestrator's read** — a
+  one-call swap to the named preset, whose node and digest should not
+  move; neither correctness nor style is meaningfully at risk, and
+  Fable's usage is out. The neighbouring FORMWORDS row on the same
+  sites stays FORMWORDS's. The track goes back `ready` when this lands.
+  (PYDOOR orchestrator, sitting in)
+- 2026-12-12 — (TESSLIE, lane `tesslie/finished-body`) `Body.tessellate` meshes the finished body. `HostBody::Plain` (a `product`/`product_named` aggregate) now holds the gather's `Arc<AtRestBody<f64>>` and still declares no records. `HostBody::finished` is the mesher's read. `TessellateError` lost `unsupported_surface`, `null_scaffold_edge` and `empty_loop`: `tags.rs`, the projection in `py/mesh.rs`, `pncad.pyi` and the `SHARED_TAG_WORDS`/tag tables in `tests.rs` follow.
+- 2026-12-12 — **PR 9038 (`pydoor/impeller-bolt-circle`) merges**,
+  closing `the-impeller-spells-its-blade-ring-where-bolt-circle-names-it`:
+  a one-call swap to `bolt_circle`, same node. Opus 5.5 implementer;
+  merged on the orchestrator's read, as logged at dispatch.
+  **Track handed back `ready`.** (PYDOOR orchestrator, sitting in)

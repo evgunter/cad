@@ -2,7 +2,8 @@
 id: main-red-the-numeric-column-moved-on-three-sym-pins
 kind: issue
 title: Main red: the numeric column moved on the plate, the annulus and the pad past the ceiling, and the plate's Plain/Decision digest, on main at 025822bc
-status: open
+status: closed
+closed: 2026-12-10
 opened: 2026-11-23
 ---
 
@@ -33,3 +34,7 @@ The numeric deltas are two per placement on the plate and the bracket
 same moves at its own pins (pad `(1483, 1711, 1307)`, plate
 `Plain/Decision` forms 34792 → 34919), so the move is main's and the
 branch's pins wait on the re-pin this row owes.
+
+## Closed
+
+Nightly 47756289266 (2026-12-07): at the default ε (1e-9), two of the row's tests PASS in job 146462502693: `editor-core::all sym11_exact_channel_rows::sym11_the_exact_channel_never_contradicts_past_the_ceiling` and `m10_9_pins_interval::m10_9_the_pad_at_both_rule_f_dials`. The second also PASS at 1e-12 (job 146462502753) and 1e-6 (job 146462502802). Neither is pinned red. Their pins were re-cut on main in `aec776b246` (`boxfinish/decide-path-check`: "pins re-cut on current main ... past-the-ceiling floors ... two digests"). The third test, `m10_sym_profile_interval::the_forms_the_plates_walks_build_are_pinned`, no longer exists. `0b25597837` (`ciw`) replaced it with `the_plates_largest_form_is_under_the_growth_guard`, which PASS on the same nightly (jobs 146462502684, 146462502697, 146462502802).

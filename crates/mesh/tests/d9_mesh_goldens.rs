@@ -24,24 +24,18 @@
 //! - planar (`planar::tessellate_planar`): every body here has caps;
 //!   `holed_prism` carries a ring, `wedge`/`axis_wedge` the degenerate
 //!   corners.
-//! - curved (`curved::tessellate_curved`), one body per `ChartKind`:
-//!   `rounded_prism` + `washer` (Cylinder — the washer is two full
-//!   cylinder walls closed by planar annuli, not a torus), `ball` +
-//!   `sphere_wedge` (Sphere), `cone` + `cone_wedge` (Cone), `donut`
-//!   (Torus), and the filleted holes' bands (thin torus strips with one
-//!   slit whose chord points fall between the rows,
-//!   `the_one_slit_band.rs`) at the δ their rows read.
-//! - poles and apexes: `ball`'s two poles, `cone`'s apex,
-//!   `pole_crossing_half_cap` and `apex_crossing_bowtie` — the
-//!   witnesses whose meridian sides cross the singularity.
-//!
-//! **What the cylinder rows do NOT pin.** `grid_counts`' cylinder arm
-//! answers `(nu, 1)` — a cylinder is ruled in v, so no interior row
-//! exists — and the interior loop runs `1..nv`. A cylinder face
-//! therefore mints no interior points at all, and its digest says
-//! nothing about how interior ids are numbered. The bodies that do
-//! carry that are the sphere, cone, torus and NURBS rows.
-//! - trimmed (`trimmed::tessellate_trimmed`) on an ANALYTIC carrier:
+//! - the chart lane's walk (`ruled_walk`), on a cylinder or cone face
+//!   whose lift is two rows: `rounded_prism` + `washer` (the washer is two
+//!   full cylinder walls closed by planar annuli, not a torus) and `cone`
+//!   + `cone_wedge`, `cone`'s apex among them.
+//! - the chart lane's lattice on a face that is an iso rectangle of its
+//!   chart, one body per other `ChartKind`: `ball` + `sphere_wedge`
+//!   (Sphere, `ball`'s two poles), `donut` (Torus), and the filleted
+//!   holes' bands (thin torus strips with one slit whose chord points
+//!   fall between the rows, `the_one_slit_band.rs`) at the δ their rows
+//!   read.
+//! - the chart lane (`trimmed::tessellate_trimmed`) on an ANALYTIC
+//!   carrier and a trim no iso line takes:
 //!   `tilted_above` / `tilted_below`, the two halves of a cylinder cut
 //!   by an oblique plane — the cut rim is an ellipse, whose stored image
 //!   is no iso line of the chart, so the route sends the wall through
@@ -66,7 +60,7 @@
 //!   that triangulation's bytes, which no ε moves. `notched_wall` moved
 //!   by PR 7543 (`oneround/conic-pair-readers`: the plane door's roots
 //!   on a circle held at its centre are the crest ± the half-chord read
-//!   from the extreme that crossed the less, `Height::roots`, where they
+//!   from the extreme that crossed the less, `ConicPoly::roots`, where they
 //!   were `acos(−d₀/R)` about the crest; equal in ℝ), from
 //!   `0xd6d3_dbb7_1e3f_5f8f` and `0xe61d_4386_75ed_2af5`: the same 28 and
 //!   72 positions and the same triangles, 4 and 10 rim points moved by at
@@ -80,31 +74,6 @@
 //!   same lane, on its fit, so these rows cover its code path; what no
 //!   fixture in this crate carries is a body that reaches it through
 //!   the `Approx` half of the arm.
-//! - typed refusals: `keyway`, `slit`, `oblique_lens`,
-//!   `pole_crossing_half_cap` and `apex_crossing_bowtie` mesh to no
-//!   triangles at all. Hand-built, they store no chart image on their
-//!   curved faces; the route sends a face its doors decide no rectangle
-//!   to the chart lane, whose domain read finds no image, so each but
-//!   the slit refuses `DomainUnread` where the kind route gave the
-//!   doors' verdict (moved by PR 7041, `tesslane/route-by-domain`: the
-//!   keyway from `0x9d8e_44fd_e323_88de`, the lens from
-//!   `0xfdb2_0be5_e9aa_8077`, the half cap from `0xdd6f_a9f2_0af3_083a`,
-//!   the bow tie from `0x9cdd_b7a3_543d_b550`). The lens and the half cap
-//!   digest alike (`0x72fb_aee1_b444_dff6`): the digest reads a refusal
-//!   by its `Debug` alone, and both refuse `DomainUnread` on face `1v1`
-//!   at half-edge `3v1`, keys their hand-built Euler sequences assign
-//!   alike, so the two refusals are equal in every field it reads. Their
-//!   minted forms, which refuse differently, are what tells them apart
-//!   here. The same four with their
-//!   images minted (`witness_bodies::minted`), as a finished body
-//!   carries them, are bodies of their own (`*_minted`): the keyway's
-//!   complement wound against its face (the keyway face itself meshes),
-//!   the lens's outer loop open in the chart, the half cap's branch
-//!   premise and the bow tie's rim sides, the last two the kind route's
-//!   digests. Their digest is the refusal, so a change that turns one
-//!   into a mesh — or into a DIFFERENT refusal — moves it.
-//!   δ does not reach the doors that refuse them, which is why their
-//!   two slots agree.
 //!
 //! **Thread count.** `the_corpus_digests_the_same_bytes_at_one_and_four_threads`
 //! runs the same corpus under an explicit 1-thread and an explicit
@@ -131,7 +100,6 @@ use sweep::ExtrudeSide;
 use topo::Body;
 
 use crate::common;
-use common::witness_bodies;
 use common::*;
 
 fn fnv(h: &mut u64, x: u64) {
@@ -153,7 +121,7 @@ fn fnv_str(h: &mut u64, s: &str) {
 /// polyline ids, endpoint vertex ids, in boundary order). A refusal
 /// hashes its own typed `Debug`, so a body that stops meshing — or
 /// starts — moves the digest.
-fn digest(body: &Body<f64>, delta: f64) -> u64 {
+fn digest(body: &topo::AtRestBody<f64>, delta: f64) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     match mesh::tessellate(body, delta, Tol::witness()) {
         Ok(m) => {
@@ -202,7 +170,7 @@ fn digest(body: &Body<f64>, delta: f64) -> u64 {
 /// digest's δ is not to pass through `powf`.
 const WIDE_TILTED_CORRECTED_DELTA: f64 = 3.926_997_841_830_231e-2;
 
-fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
+fn corpus() -> Vec<(&'static str, topo::AtRestBody<f64>, [f64; 2])> {
     vec![
         ("l_prism", l_prism(), [0.05, 0.15]),
         ("holed_prism", holed_prism(), [0.05, 0.15]),
@@ -233,43 +201,6 @@ fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
             rowless_wall("a bar through, half-width 0.6"),
             [0.1, 0.01],
         ),
-        ("keyway", witness_bodies::keyway().0, [0.05, 0.15]),
-        ("slit", witness_bodies::slit().0, [0.05, 0.15]),
-        (
-            "oblique_lens",
-            witness_bodies::oblique_lens().0,
-            [0.05, 0.15],
-        ),
-        (
-            "pole_crossing_half_cap",
-            witness_bodies::pole_crossing_half_cap().0,
-            [0.05, 0.15],
-        ),
-        (
-            "apex_crossing_bowtie",
-            witness_bodies::apex_crossing_bowtie().0,
-            [0.05, 0.15],
-        ),
-        (
-            "keyway_minted",
-            witness_bodies::minted(witness_bodies::keyway().0),
-            [0.05, 0.15],
-        ),
-        (
-            "oblique_lens_minted",
-            witness_bodies::minted(witness_bodies::oblique_lens().0),
-            [0.05, 0.15],
-        ),
-        (
-            "pole_crossing_half_cap_minted",
-            witness_bodies::minted(witness_bodies::pole_crossing_half_cap().0),
-            [0.05, 0.15],
-        ),
-        (
-            "apex_crossing_bowtie_minted",
-            witness_bodies::minted(witness_bodies::apex_crossing_bowtie().0),
-            [0.05, 0.15],
-        ),
         ("loft_prism", nurbs_bodies::loft_prism(), [6e-3, 2e-2]),
         ("pinned_wedge", nurbs_bodies::pinned_wedge(), [1e-2, 3e-2]),
         (
@@ -279,7 +210,7 @@ fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
         ),
         (
             "swept_elbow",
-            sweep::test_support::swept_elbow(Tol::witness()),
+            sweep::test_support::swept_elbow_lofted(Tol::witness()).body,
             [3e-3, 1e-2],
         ),
         (
@@ -296,23 +227,27 @@ fn corpus() -> Vec<(&'static str, Body<f64>, [f64; 2])> {
 }
 
 /// One of `common::rowless::walls`, by name.
-fn rowless_wall(what: &str) -> Body<f64> {
-    rowless::walls()
-        .into_iter()
-        .find(|(w, _)| *w == what)
-        .unwrap()
-        .1
+fn rowless_wall(what: &str) -> topo::AtRestBody<f64> {
+    topo::test_support::finished(
+        "the body",
+        rowless::walls()
+            .into_iter()
+            .find(|(w, _)| *w == what)
+            .unwrap()
+            .1,
+        geom_core::Tol::witness(),
+    )
 }
 
 /// The oblique cut of a cylinder, whose two halves carry an elliptical
 /// trim rim on an analytic wall — `m5_pr11_trimmed`'s fixture, whose
 /// header carries its provenance.
-pub(crate) fn tilted_halves() -> (Body<f64>, Body<f64>) {
+pub(crate) fn tilted_halves() -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
     tilted_halves_of(1.0)
 }
 
 /// [`tilted_halves`] at cylinder radius `r` (same height, same cut).
-fn tilted_halves_of(r: f64) -> (Body<f64>, Body<f64>) {
+fn tilted_halves_of(r: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
     use geom_core::{Point2, Point3, Vec3};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
     use sweep::{Extrusion, extrude};
@@ -350,7 +285,10 @@ fn tilted_halves_of(r: f64) -> (Body<f64>, Body<f64>) {
     let (SplitPart::Body(above), SplitPart::Body(below)) = (&result.above, &result.below) else {
         panic!("both sides of the oblique cut carry material");
     };
-    (Body::clone(above), Body::clone(below))
+    (
+        topo::test_support::finished("the body", Body::clone(above), geom_core::Tol::witness()),
+        topo::test_support::finished("the body", Body::clone(below), geom_core::Tol::witness()),
+    )
 }
 
 /// The NURBS-walled corpus bodies. One name per body, kept because
@@ -359,15 +297,18 @@ fn tilted_halves_of(r: f64) -> (Body<f64>, Body<f64>) {
 /// and the derived volumes.
 pub(crate) mod nurbs_bodies {
     use geom_core::Tol;
-    use topo::Body;
 
-    pub(crate) fn loft_prism() -> Body<f64> {
-        sweep::test_support::loft_prism(Tol::witness())
+    pub(crate) fn loft_prism() -> topo::AtRestBody<f64> {
+        topo::test_support::finished(
+            "the body",
+            sweep::test_support::loft_prism(Tol::witness()),
+            geom_core::Tol::witness(),
+        )
     }
 
     /// A two-section loft of `sweep::test_support::pinned_square` placed
     /// by `ms`, at `v_degree`: `sweep`'s `pinned_corners_build` bodies.
-    fn pinned(ms: &[geom_core::Affine3<f64>], v_degree: usize) -> Body<f64> {
+    fn pinned(ms: &[geom_core::Affine3<f64>], v_degree: usize) -> topo::AtRestBody<f64> {
         use sweep::test_support::{pinned_square, rigid_places};
         let tol = Tol::witness();
         sweep::loft_body::<f64>(
@@ -378,19 +319,18 @@ pub(crate) mod nurbs_bodies {
         )
         .expect("the pinned loft builds")
         .body
-        .into_body()
     }
 
     /// The square turned half a radian about its edge x = −1: a hinge,
     /// its two triangle walls each with a collapsed side.
-    pub(crate) fn pinned_wedge() -> Body<f64> {
+    pub(crate) fn pinned_wedge() -> topo::AtRestBody<f64> {
         let hinge = sweep::test_support::turn_about([-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], 0.5);
         pinned(&[geom_core::Affine3::identity(), hinge], 1)
     }
 
     /// The square's corner (−1, −1) pinned through three sections at
     /// v-degree 2: one wall over the three, collapsed at the corner.
-    pub(crate) fn corner_pinned_through_three() -> Body<f64> {
+    pub(crate) fn corner_pinned_through_three() -> topo::AtRestBody<f64> {
         let corner = |a| sweep::test_support::turn_about([-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], a);
         pinned(
             &[geom_core::Affine3::identity(), corner(0.3), corner(0.6)],
@@ -408,21 +348,21 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "holed_prism",
         [0x7f08_3826_6bd7_5197, 0x7f08_3826_6bd7_5197],
     ),
-    ("wedge", [0xc3cc_46f2_c9a9_d6ce, 0xe4e2_5c53_3441_c482]),
-    ("axis_wedge", [0xe181_9a80_1d61_3a02, 0xc22a_36c7_a287_583e]),
+    ("wedge", [0x3d31_c39a_f88e_3bae, 0xbde9_6566_1f25_d0c2]),
+    ("axis_wedge", [0x0b4c_58cc_6443_8202, 0xa01f_7aad_28e5_55fe]),
     (
         "rounded_prism",
-        [0x0d7a_8827_002b_0ba9, 0x0d7a_8827_002b_0ba9],
+        [0xa239_2176_ce3b_d2a9, 0xa239_2176_ce3b_d2a9],
     ),
-    ("ball", [0x60cf_9cee_b0c8_d8c8, 0x5059_5c4f_3eaf_df7b]),
+    ("ball", [0xf617_d594_5ca8_df84, 0x6374_5245_805b_a27b]),
     (
         "sphere_wedge",
-        [0xc0e4_3c76_081e_10f3, 0xd0e1_7c1a_5ff9_9fee],
+        [0xa8ea_eeb4_4e71_1533, 0x9021_be3a_9b50_da59],
     ),
     ("cone", [0x02da_2b2a_7dcc_89d2, 0x1309_6cd8_f2fa_66cc]),
     ("cone_wedge", [0x71ec_6787_8f4c_ac2d, 0x71ec_6787_8f4c_ac2d]),
-    ("donut", [0xacba_ea8e_c424_d559, 0x0a73_f71a_a4fa_1618]),
-    ("washer", [0x965c_cafc_821b_7545, 0x569e_8f0f_f9a7_3ad5]),
+    ("donut", [0x646e_6ee7_efb7_df63, 0x7549_10a4_dc07_d306]),
+    ("washer", [0x4c2c_5629_bad0_2b45, 0x2965_b1fc_027c_1db5]),
     (
         "tilted_above",
         [0xe75f_4c20_8757_5320, 0x7287_50f8_fda6_89b9],
@@ -444,44 +384,15 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "wide_barred_wall",
         [0xc0b6_44b2_9ebf_9abc, 0x3b23_e132_16db_071e],
     ),
-    ("keyway", [0xe457_7191_dbec_3540, 0xe457_7191_dbec_3540]),
-    ("slit", [0xaed6_09ed_f923_833b, 0xaed6_09ed_f923_833b]),
-    (
-        "oblique_lens",
-        [0x72fb_aee1_b444_dff6, 0x72fb_aee1_b444_dff6],
-    ),
-    (
-        "pole_crossing_half_cap",
-        [0x72fb_aee1_b444_dff6, 0x72fb_aee1_b444_dff6],
-    ),
-    (
-        "apex_crossing_bowtie",
-        [0xbd72_11b8_010f_3772, 0xbd72_11b8_010f_3772],
-    ),
-    (
-        "keyway_minted",
-        [0xa110_eb9f_658b_9246, 0xa110_eb9f_658b_9246],
-    ),
-    (
-        "oblique_lens_minted",
-        [0x1d3b_f531_e34e_7286, 0x1d3b_f531_e34e_7286],
-    ),
-    (
-        "pole_crossing_half_cap_minted",
-        [0xdd6f_a9f2_0af3_083a, 0xdd6f_a9f2_0af3_083a],
-    ),
-    (
-        "apex_crossing_bowtie_minted",
-        [0x9cdd_b7a3_543d_b550, 0x9cdd_b7a3_543d_b550],
-    ),
     ("loft_prism", [0xd3ce_dece_149d_e356, 0x6d45_152a_ef26_f951]),
     (
         "pinned_wedge",
         [0x6698_efdf_f7af_cdc0, 0x8c4e_63f5_1bb8_b49a],
     ),
+    // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
     (
         "corner_pinned_through_three",
-        [0xb407_16fb_b8f7_6c75, 0xac62_5795_58e1_3fb5],
+        [0xaaf6_85ab_7476_fc55, 0xa859_2956_cecb_63f5],
     ),
     (
         "swept_elbow",
@@ -489,11 +400,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
     ),
     (
         "filleted_hole_three_arcs",
-        [0x4093_41dc_b499_5952, 0x72f0_8b60_2ed6_4ac5],
+        [0xeecb_df7f_62d4_b221, 0x1287_4fd4_e34d_d4eb],
     ),
     (
         "filleted_hole_five_arcs",
-        [0x3fa0_ec1e_8060_4c49, 0xf006_75e0_3bb3_dc82],
+        [0xc46e_ad2d_7d5e_c1ea, 0xc1d1_22d8_0607_e7ad],
     ),
 ];
 
@@ -533,7 +444,9 @@ fn every_corpus_body_meshes_to_its_committed_digest() {
 /// One derivation for both rows above and below: the committed-table
 /// row and the thread-count row must digest the same bodies at the same
 /// δ in the same order, or the second proves nothing about the first.
-fn corpus_digests(corpus: &[(&'static str, Body<f64>, [f64; 2])]) -> Vec<(String, u64)> {
+fn corpus_digests(
+    corpus: &[(&'static str, topo::AtRestBody<f64>, [f64; 2])],
+) -> Vec<(String, u64)> {
     corpus
         .iter()
         .flat_map(|(name, body, deltas)| {

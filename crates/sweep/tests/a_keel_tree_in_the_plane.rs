@@ -12,7 +12,7 @@
 //! reads the block's square whole, the tree's open end its fifth corner.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::bores::halves_at_rest;
+use crate::common::bores::finished_halves;
 use crate::common::keel_tree::{branching, deep, grooved};
 use geom_core::{Point3, Tol, Vec3};
 use sweep::test_support::finished;
@@ -37,17 +37,9 @@ fn splits_sound_with_one_square(what: &str, body: &Body<f64>) {
             Vec3::new(0.0, 0.0, up),
             tol(),
         );
-        let halves = halves_at_rest(&what, body, &plane);
-        let sum: f64 = halves
+        let sum: f64 = finished_halves(&what, body, &plane)
             .iter()
-            .map(|h| {
-                topo::test_support::pinned_volume(
-                    "the measured body",
-                    &finished("the measured body", h.clone(), tol()),
-                    tol(),
-                )
-                .volume
-            })
+            .map(|h| topo::test_support::pinned_volume("the measured body", h, tol()).volume)
             .sum();
         assert!(
             (sum - whole).abs() < 1e-9 * whole,

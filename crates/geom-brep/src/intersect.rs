@@ -1168,19 +1168,72 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
         )))
     } else {
         let u_major = tilted_section_major(n, sin_vec);
-        let e = Curve3::ellipse(
-            center,
+        let (anchor, phase) = tilted_section_anchor(&pc, reach, u_major);
+        let e = Curve3::ellipse_anchored_at(
+            anchor,
             n,
-            // `pc_axis_plane_parallel` decided `c` off zero and `|c| ≤ 1`,
-            // so `r/|c| ≥ r`: a size wherever it is bounded.
-            section_size(r_len / c.abs(), "tilted ellipse's major semi-axis")?,
-            // The minor semi-axis is the cylinder's radius witness.
-            r,
             u_major,
+            (
+                // `pc_axis_plane_parallel` decided `c` off zero and
+                // `|c| ≤ 1`, so `r/|c| ≥ r`: a size wherever it is bounded.
+                section_size(r_len / c.abs(), "tilted ellipse's major semi-axis")?,
+                // The minor semi-axis is the cylinder's radius witness.
+                r,
+            ),
+            phase,
         )?;
         PlaneCylinderSection::TiltedEllipse(e)
     };
     Ok((section, parallel, None))
+}
+
+/// **Where a cylinder's tilted section is held on its arc**: its point
+/// on the ruling level with the reach's pivot `f` on the axis
+/// ([`Reach::foot_on`]), held off its major vertices, and that point's
+/// eccentric anomaly from the major direction `u_major` as its
+/// `(cos θ₀, sin θ₀)`.
+///
+/// Level with `f`, the section's anomaly has `cos θ = ξ =
+/// −(f − q)·n / (r·(ŵ·n))` (`v̂ = n × û` the minor direction,
+/// `ŵ = sign(c)·v̂ × a`), read at the pivot's scale: `ξ` divides by
+/// `ŵ·n`, of order one, not by the tilt `c`. `cos θ₀` is `ξ` held to
+/// `±(1 − |c|/2)`, so `sin θ₀ ≥ √(|c|/2)` and no root of a difference
+/// with one widens its enclosure; of the two points, `sin θ₀ ≥ 0`.
+/// Where `ξ` is held the anchor steps along its ruling to the plane by
+/// `r·(ŵ·n)·(ξ − cos θ₀)/c`, which does divide by the tilt (at most
+/// `r/2`, exactly zero unheld; at `Interval` it carries `ξ`'s width
+/// `1/|c|` times along the axis,
+/// `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`).
+/// The anchor stands on the wall and the plane to the rounding of `f`,
+/// `r` and the pivot's height, and its pair is its anomaly on the frame
+/// minted from `u_major` by construction.
+fn tilted_section_anchor<T: Decide>(
+    pc: &PlaneCylinder<T>,
+    reach: &Reach<T>,
+    u_major: Vec3<T>,
+) -> (Point3<T>, (T, T)) {
+    let &PlaneCylinder { q, n, o, a, r } = pc;
+    let (a, r) = (a.get(), r.get());
+    let c = a.dot(n);
+    let f = reach.foot_on(geom::Line {
+        origin: o,
+        dir: pc.a,
+    });
+    let v = n.cross(u_major);
+    let w = v.cross(a) * c.unit_sign();
+    let wn = w.dot(n);
+    let one = T::one();
+    let xi = T::zero() - geom::plane_offset(q, n, f) / (r * wn);
+    let held = one - c.abs() * T::from_f64(0.5);
+    // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
+    // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
+    // exactly, where `ξ` is not held.
+    let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
+    let excess = xi - c0;
+    let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
+    let rho = w * c0 + v * s0;
+    let s = r * wn * excess / c;
+    (f + rho * r + a * s, (c0, s0))
 }
 
 /// The major direction of the ellipse a plane of unit normal `n` cuts
@@ -1481,12 +1534,13 @@ pub fn plane_plane_section<T: Decide>(
         return Ok(PlanePlaneSection::Parallel);
     }
     let dir = UnitVec3::squared(n1.cross(n2));
-    let o = Point3::origin();
+    // Solved for the offset `x` from `at`: the third plane, across the
+    // line through `at`, has a zero right-hand side.
     let d = dir.get();
-    let (d1, d2, d3) = (n1.dot(q1 - o), n2.dot(q2 - o), d.dot(at - o));
+    let (d1, d2) = (n1.dot(q1 - at), n2.dot(q2 - at));
     let det = n1.dot(n2.cross(d));
-    let x = (n2.cross(d) * d1 + d.cross(n1) * d2 + n1.cross(n2) * d3) / det;
-    Ok(PlanePlaneSection::Line(Curve3::line(o + x, dir)))
+    let x = (n2.cross(d) * d1 + d.cross(n1) * d2) / det;
+    Ok(PlanePlaneSection::Line(Curve3::line(at + x, dir)))
 }
 
 /// The classified plane×sphere section — every configuration's closed

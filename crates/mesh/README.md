@@ -88,6 +88,16 @@ more than the work of running it.
   the schedule is discrete (a repeated halving, say), it lands at that
   schedule's coarsest step. ε and rounding sit outside this choice,
   exactly as the promise says ("honestly δ + ε").
+- **A count is the ceiling of a window over a step, with nothing
+  added.** No slack is added for rounding, and no ε is read. A window
+  that is a whole number of steps is counted by its last bit, so two
+  builds of one geometry whose stored spans differ by a rounding may
+  differ there by one piece, and both keep the promise. A step solved from δ meets such a
+  window only by coincidence. A constant that a window is compared
+  with would meet one by construction if it were a round fraction of a
+  turn, because a quarter, a half and a whole turn are the windows
+  bodies have. So such a constant sits off the round fractions
+  (`MAX_ANGULAR_TURNS`, below).
 - **Derived numbers are written as derived.** A constant that follows
   from a lane's theorem is computed from it, never typed in by hand.
   For example, the NURBS lane's `MAX_RESIDUAL_SQ` is its sliver theorem
@@ -103,12 +113,9 @@ more than the work of running it.
   edge, each at its own count and never more chords in all than its
   roots at one count each: the whole edge, or each sub-arc between its
   crease joints, whose carrier share is `n/m` of the edge's `n`
-  (`schedule.rs`), so a boundary is chorded
-  finely only where its image is fast. The image is the one the
-  face's lane reads: on the curved lane an iso circle, which moves at
-  unit speed along its own axis; on the trimmed lane's cone, sphere,
-  torus and spindle arms and the NURBS lane the stored row, whose speed
-  is `geom_brep::Pcurve::speed_bound`.
+  (`schedule.rs`), so a boundary is chorded finely only where its
+  image is fast. The image is the face's stored row, whose speed is
+  `geom_brep::Pcurve::speed_bound`.
 - **The lattice keeps clear of the boundary.** The relation between a
   face's boundary and its lattice runs both ways. A boundary chord
   spans at most one lattice step (the rim-chord rule above). A lattice
@@ -121,11 +128,55 @@ more than the work of running it.
   node then reaches `1 + BOUNDARY_CLEARANCE` steps, and the bound for a
   boundary run is a function of that reach.
 
+## Where a body touches itself
+
+`[mesh.ties]`
+
+**Mesh ids follow the body's cells, and positions follow its
+geometry.** Every mesh vertex id belongs to exactly one cell of the
+body: a topology vertex, the interior of one edge's chord, or the
+interior of one face. A **tie** is where the body touches itself
+through distinct entities, as tier 3′ admits on a contact record. At
+a tie the mesh holds distinct ids at one position and never one shared
+id. So every mesh edge lies in one cell and is a side of exactly two
+triangles, wound oppositely, and `check_mesh` holds by construction.
+
+- **Two edges never share a chord segment.** Edges that share both end
+  vertices are chorded to distinct ids, whatever their carriers.
+- **The edges of one tie are chorded alike**, so a face that holds both
+  edges reads each triangle's side from incidence, never from where
+  two chains happen to fall. Which edges form a tie is read from the
+  body's edge–edge contact records, never from a shared carrier or
+  vertex pair: a circle cut at two vertices is two arcs on one carrier
+  between one vertex pair, and they are not a tie.
+- **`tessellate` takes the finished body** (`AtRestBody`), whose
+  records name the ties and whose gate has passed. The cross-face
+  census therefore asks what `check_mesh` asks, in every build, and a
+  failure is the mesher's defect.
+- **An exporter writes the mesh.** STL carries positions only, so a
+  reader that welds by position sees a tie as an edge of four
+  triangles. That is the body's own geometry, and no exporter refuses
+  it.
+
 ## The mesher's other constants
 
 These are not sizing, and each says which kind it is where it is
 defined:
-- **structural:** `MAX_ANGULAR_STEP` keeps angle unwrapping unambiguous;
+- **structural:** `MAX_ANGULAR_TURNS` is the widest piece of an
+  angular window, in turns: 9/64, derived from `PIECES_PER_TURN`
+  (N = 8) as (N + 1)/N². So a closed rim, however its edges divide
+  it, is a polygon of at least eight chords, and a vertex seen at both
+  ends of a period has lattice lines between its copies. Among the
+  widths that keep a whole turn at eight pieces, it is the one that
+  puts every whole eighth of a turn furthest from a count's edge, 1/9
+  of a piece. It is applied once, in `sizing::turn_step`, the lesser
+  of a theorem's step and that fraction of a turn. An edge's carrier
+  counts its chords over that width (`sizing::turn_count`). A face's
+  row answers it as the width on an angle's axis
+  (`AnalyticRow::width`): the lattice counts its columns and rows over
+  it (`AnalyticRow::axis_count`), a chord schedule's pieces take their
+  width from it, and a cone's rows are laid from it. A step function
+  returns its theorem's step and nothing else.
   `MAX_COUNT` caps allocation.
 - **quality:** `ASPECT_CAP` (A = 16, `docs/TESS-BUDGET.md`) is a
   heuristic that keeps the NURBS split from choosing a long thin strip.
