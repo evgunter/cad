@@ -1444,8 +1444,14 @@ type LaneStore = Option<crate::eval::store::NodeStore<Sym<Interval>>>;
 
 impl core::fmt::Debug for DriveMemos {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            table,
+            reads: _,
+            nodes: _,
+            unserved: _,
+        } = self;
         f.debug_struct("DriveMemos")
-            .field("table", &self.table)
+            .field("table", table)
             .field("nodes", &self.size())
             .finish_non_exhaustive()
     }
