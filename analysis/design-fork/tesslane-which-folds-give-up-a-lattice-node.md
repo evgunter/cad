@@ -727,3 +727,32 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
 - **Addendum 28** (problem branch 760f4a53f7): that, and the `For
   Ev`'s "Why" re-worded to three shapes, for a one-line yes.
 - Copies: `…-add27-A.md`, `…-add27-B.md`.
+
+## Addendum 28 closed; the rebuilt arm over the ci set; addendum 29 answered (recorded 22:59Z, 2026-12-14)
+
+- **Addendum 28:** both yes (the principle with "or inside another
+  rim's chord span"; "Why" in three shapes). B withdraws "not needed":
+  an end outside a face's outermost lines is where the words work.
+  Both replies were one line each and are quoted in the session's
+  record only.
+- **Lane, probe a238e62f37 (its words, unchecked), plain / own-face /
+  run-wide on the rebuilt arm:** no outcome better or worse; pole map
+  39 / 9; no fold or correction round rises under end lines; the
+  spindle face is case (a) (rounds 0 and 0; 400 → 480 triangles through
+  a neighbour's floor lines); of the 60 under-chorded rims 58 were
+  step-short and are cured, 2 are "floor-short" at 20; route_disagree
+  0; triangles plain division → run-wide +0.6% overall (the
+  orchestrator's sum of the lane's rows), walked cone +9.5%.
+- **Addendum 29** (problem branch 33e2848f92) put four questions.
+  **Both:** nothing sends it back; the brackets as proposed; the walked
+  cone wants a half-line in the `For Ev` (a face that lays no lattice
+  but shares a rim with a run takes that rim's points); **not yet
+  enough to open the PR.** In first, by both: triangles against main
+  (by kind, the largest face); the 1v11 fold's corners; floors built
+  run-wide and re-read. A adds the five tolerances on the controls
+  under the final arm (B would list them as still being measured);
+  B adds an explanation of the "floor of 20" on two full circles,
+  which neither floor in the README's parenthesis can give. The
+  stricter of each is held: all four, and the explanation. B: say in
+  the body that every figure is a probe's and the unit re-measures.
+- Copies: `…-add29-A.md`, `…-add29-B.md`, `…-ci-div2-lane.md`.
