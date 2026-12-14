@@ -784,3 +784,31 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
   first.
 - Copies: `…-BC-poleguard-lane.md`, `…-itemD-lane.md`,
   `…-oddn-memo-lane.md`.
+
+## Addendum 30 answered, differently; addendum 31 sent (2026-12-14 23:20Z)
+
+Both replies are beside this file, word for word (`…-add30-A.md`,
+`…-add30-B.md`). Neither changed its position in this round from an
+earlier one; this is the first round on the question.
+
+- **A:** keeps the principle on either axis; narrows the rim to an
+  edge "curved in space" (a straight edge is not one); today's means
+  states that the division is laid on the angle about the axis of
+  revolution and a meridian rim keeps its own chords; a tracker row
+  for the other arm; one count before Ev (lattice faces with a
+  meridian rim, and whether any folds today).
+- **B:** scopes the definition and the principle to the turn about the
+  face's axis of revolution, with a closing sentence that nothing is
+  divided along the other axis; every run is then coaxial, so the
+  undivided-run sentence and the `For Ev`'s "one case is not claimed"
+  go; nothing more to measure on the other axis; a `For Ev` paragraph
+  on what was not measured; a row for a meridian rim near the axis.
+  Computed (not run): the fold on a meridian is unlikely where the
+  ring is much wider than the tube, not provably absent near the axis.
+- Agreed by both: item D (one expression for an end, a bit-equality
+  row), the memo key, no arm on the other axis in this fork, the four
+  held items stand.
+
+Addendum 31 (problem branch @ 571074f1df) shows each the other's reply
+whole, with the same three questions and one constraint of the page's
+(present tense, no status). Sent to both at 23:20Z.
