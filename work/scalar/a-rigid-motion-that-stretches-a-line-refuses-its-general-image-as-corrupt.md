@@ -1,0 +1,24 @@
+---
+id: a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt
+kind: issue
+title: A rigid motion that stretches a line's parameter refuses the line's general-lane image on a spline wall as Corrupt
+status: open
+opened: 2026-12-14
+priority: P1
+cost: M
+refs: [an-admitted-fit-is-a-pcurve-arm-of-its-own, the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t]
+---
+Found by both designers of the admitted-fit map fork (2026-12-14, `analysis/design-fork/scalar-an-admitted-fits-map`), off their question. Read only; nothing was run.
+
+**The defect.**
+- `topo::transform` `map_isometry` stretches a line carrier's parameter where the motion squared its direction (`map_carrier_stretched`; `stretch.structure_bracket() != Some((1.0, 1.0))`).
+- It then reads each half-edge's pcurve row, and a `Chart` description's image, through `geom_brep::Pcurve::stretched`. That answers `None` for every image but an unperiodic `Harmonic` channel and an `IsoLine`.
+- The motion therefore refuses as `TransformError::Corrupt { found: "a line's chart image is not affine in its parameter" }` (`UNSTRETCHED`).
+- `stretched`'s doc and the comment at the site say no line carries any other image. But the mint's general lane (`topo/src/pcurves/mint.rs`, `nurbs_iso_derive`) fits a straight edge that lies on no iso line of a spline wall as a 2-D NURBS image (`Pcurve::General` today). So a body that holds one, moved by a rotation that squares the line's direction, refuses as corrupt. That is not a corrupt body.
+
+**Not established.** How often a rigid motion at `f64` squares a unit direction (`UnitVec3::kept_or_squared`). If an ordinary rotation does, this is a normal verb refusing on normal geometry, and the row is P0.
+
+**What the fix has to decide.**
+- A stated net can be reparametrised exactly: scale the knots by `k`.
+- An admitted fit is a proposal. The admitted-fit map fork leans toward one of two answers for it: the row is dropped and derived again, or the fit is fitted again on the moved carrier. It should not be mapped.
+- Measure first, then fix at the layer the fork rules.
