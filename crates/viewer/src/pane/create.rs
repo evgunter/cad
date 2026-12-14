@@ -130,6 +130,17 @@ pub(crate) fn half_rows(
     waiting: impl IntoIterator<Item = (usize, String)>,
     theme: &Theme,
 ) -> Option<(usize, SplitHalf)> {
+    // Arriving with a pick that waits on its half and leaving with the
+    // choice: a hold block of its own (`pane::hold`).
+    super::hold::block(ui, "tool halves", |ui| halves_drawn(ui, waiting, theme))
+}
+
+/// [`half_rows`]' rows, drawn.
+fn halves_drawn(
+    ui: &mut egui::Ui,
+    waiting: impl IntoIterator<Item = (usize, String)>,
+    theme: &Theme,
+) -> Option<(usize, SplitHalf)> {
     let mut chosen = None;
     let mut any = false;
     for (i, said) in waiting {
@@ -229,6 +240,15 @@ pub(crate) const MEMBER_BUTTONS: usize = 8;
 /// would slide the button just clicked from under the pointer. The
 /// answer is the pick and what a click chose, which it then reads.
 pub(crate) fn member_rows(
+    ui: &mut egui::Ui,
+    waiting: impl IntoIterator<Item = MemberRow>,
+) -> Option<MemberChoice> {
+    // Arriving with a pick that reads a family: a hold block of its own.
+    super::hold::block(ui, "tool members", |ui| members_drawn(ui, waiting))
+}
+
+/// [`member_rows`]' rows, drawn.
+fn members_drawn(
     ui: &mut egui::Ui,
     waiting: impl IntoIterator<Item = MemberRow>,
 ) -> Option<MemberChoice> {
@@ -979,9 +999,13 @@ fn withheld_commit_row(
     let closing = commit_row(ui, commit, withheld.as_deref(), |ui| {
         between(ui, withheld.as_deref());
     });
-    if let Some(why) = &withheld {
-        crate::widgets::message_toned(ui, why.as_str(), theme, Tone::Advisory);
-    }
+    // Under the row it is about, arriving and leaving as the picks do:
+    // a hold block of its own.
+    super::hold::block(ui, "tool withheld", |ui| {
+        if let Some(why) = &withheld {
+            crate::widgets::message_toned(ui, why.as_str(), theme, Tone::Advisory);
+        }
+    });
     closing
 }
 
@@ -1236,7 +1260,10 @@ impl ViewerBehavior<'_> {
                 "add an assertion: pick a face in the picture for each of its two seats"
             }
         };
-        crate::widgets::message(ui, ToolKind::Assertion.says(&prompt));
+        // What the measure asks for, which changes with it.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(ui, ToolKind::Assertion.says(&prompt))
+        });
         picks_line_ui(
             ui,
             ("line", 0),
@@ -1247,21 +1274,23 @@ impl ViewerBehavior<'_> {
         );
         assertion_claim_rows(ui, self.drafts);
         let measure = self.drafts.assertion_measure;
-        crate::widgets::message_toned(
-            ui,
-            format!(
-                "inserted {} {}; its bound shape and its bound are then rows of the requirement",
-                crate::combine::shape_label(tool.relation().into()),
-                match measure {
-                    AssertionMeasure::Solids => "1",
-                    AssertionMeasure::Clearance
-                    | AssertionMeasure::Gap
-                    | AssertionMeasure::Distance => "contact",
-                }
-            ),
-            &self.theme,
-            Tone::Advisory,
-        );
+        super::hold::block(ui, "assertion inserted", |ui| {
+            crate::widgets::message_toned(
+                ui,
+                format!(
+                    "inserted {} {}; its bound shape and its bound are then rows of the requirement",
+                    crate::combine::shape_label(tool.relation().into()),
+                    match measure {
+                        AssertionMeasure::Solids => "1",
+                        AssertionMeasure::Clearance
+                        | AssertionMeasure::Gap
+                        | AssertionMeasure::Distance => "contact",
+                    }
+                ),
+                &self.theme,
+                Tone::Advisory,
+            )
+        });
         let work = self
             .notation
             .length_literal(0.0)
@@ -1313,7 +1342,10 @@ impl ViewerBehavior<'_> {
             }
             return;
         }
-        self.place_ask_ui(ui, &tool, &mut edited);
+        // A question a pick raises arrives with it: a hold block.
+        super::hold::block(ui, "place ask", |ui| {
+            self.place_ask_ui(ui, &tool, &mut edited);
+        });
         if let Some(target) = tool.target() {
             let doc = self.session.committed_doc();
             let loaded = tool.loaded_target().cloned();
@@ -1396,25 +1428,31 @@ impl ViewerBehavior<'_> {
                 }
             }
             mate_picks_row(ui, &tool, at, by, &self.theme, self.session.doc(), self.ops);
-            if tool.incomplete(at) {
-                crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
-            }
-            if let Some(&(_, space)) = off_target
-                .iter()
-                .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
-            {
-                self.off_target_row(
-                    ui,
-                    &tool,
-                    &mut edited,
-                    &format!("mate {}'s to", at + 1),
-                    space,
-                );
-            }
+            // What the row's picks and the landed run say of it arrive
+            // and leave on their own: each a hold block, keyed by its row.
+            super::hold::block(ui, ("mate incomplete", at), |ui| {
+                if tool.incomplete(at) {
+                    crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
+                }
+            });
+            super::hold::block(ui, ("mate off target", at), |ui| {
+                if let Some(&(_, space)) = off_target
+                    .iter()
+                    .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
+                {
+                    self.off_target_row(
+                        ui,
+                        &tool,
+                        &mut edited,
+                        &format!("mate {}'s to", at + 1),
+                        space,
+                    );
+                }
+            });
         }
         // A loaded value along a direction or about an axis reads its
         // space too, and is marked the same way.
-        for (reading, space) in &off_target {
+        for (i, (reading, space)) in off_target.iter().enumerate() {
             if let crate::placement::Reading::Value(id) = reading {
                 let coord = tool
                     .door()
@@ -1424,7 +1462,9 @@ impl ViewerBehavior<'_> {
                         || "a value".to_owned(),
                         |v| format!("the {} value", v.coord.name()),
                     );
-                self.off_target_row(ui, &tool, &mut edited, &coord, *space);
+                super::hold::block(ui, ("value off target", i), |ui| {
+                    self.off_target_row(ui, &tool, &mut edited, &coord, *space);
+                });
             }
         }
         // A target change leaves the mates reading the space it leaves
@@ -1483,14 +1523,18 @@ impl ViewerBehavior<'_> {
                 // proposal was read from; typing replaces it, and the
                 // field's commit is a change.
                 let reading = landed.as_ref().map(|landed| (landed.doc, *self.notation));
+                // The rows arrive and leave as the proposal lands: each a
+                // hold block, keyed by its freedom.
                 for row in &proposal.values {
-                    let typed = placement_value_row(
-                        ui,
-                        &mut self.drafts.placement_value_edits,
-                        doc,
-                        reading,
-                        row,
-                    );
+                    let typed = super::hold::block(ui, ("place value", row.coord.name()), |ui| {
+                        placement_value_row(
+                            ui,
+                            &mut self.drafts.placement_value_edits,
+                            doc,
+                            reading,
+                            row,
+                        )
+                    });
                     if let Some(typed) = typed {
                         match crate::placement::typed_value(doc, row.coord.clone(), &typed) {
                             Ok(by) => edited.type_value(row.coord.clone(), by),
@@ -1500,30 +1544,36 @@ impl ViewerBehavior<'_> {
                         }
                     }
                 }
-                for row in &proposal.dropped {
-                    crate::widgets::message_toned(
-                        ui,
-                        ToolKind::Place.says(&format_args!(
-                            "drops the value {}: the mates leave no such freedom",
-                            dropped_equation(doc, reading, row)
-                        )),
-                        &self.theme,
-                        Tone::Advisory,
-                    );
+                for (i, row) in proposal.dropped.iter().enumerate() {
+                    super::hold::block(ui, ("place dropped", i), |ui| {
+                        crate::widgets::message_toned(
+                            ui,
+                            ToolKind::Place.says(&format_args!(
+                                "drops the value {}: the mates leave no such freedom",
+                                dropped_equation(doc, reading, row)
+                            )),
+                            &self.theme,
+                            Tone::Advisory,
+                        )
+                    });
                 }
-                if !proposal.retired.is_empty() {
-                    ui.weak(format!(
-                        "{} number(s) on freedoms the mates now fix go",
-                        proposal.retired.len()
-                    ));
-                }
+                super::hold::block(ui, "place retired", |ui| {
+                    if !proposal.retired.is_empty() {
+                        ui.weak(format!(
+                            "{} number(s) on freedoms the mates now fix go",
+                            proposal.retired.len()
+                        ));
+                    }
+                });
             }
             Some(Err(error)) => {
                 let error = landed.as_ref().map_or_else(
                     || error.clone(),
                     |landed| error.clone().respoken(landed.doc),
                 );
-                crate::widgets::message(ui, ToolKind::Place.refuses(&error).to_string());
+                super::hold::block(ui, "place error", |ui| {
+                    crate::widgets::message(ui, ToolKind::Place.refuses(&error).to_string())
+                });
             }
             None => {}
         }
@@ -2055,56 +2105,73 @@ impl ViewerBehavior<'_> {
         };
         let doc = self.session.doc();
         let speaker = frame::landed_speaker(self.session.landed_pair());
+        // Each line below that can arrive, leave or change height is a
+        // hold block of its own (`pane::hold`): a latch row whose face is
+        // renamed wraps, a note arrives with a pick, the trace's line
+        // with its run.
         for (label, plane) in [(ON_THE_FACE, true), (TRACE_FACE, false)] {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(label).on_hover_text(if plane {
-                    ON_THE_FACE_HOVER
-                } else {
-                    TRACE_FACE_HOVER
-                });
-                if ui
-                    .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
-                    .on_disabled_hover_text(PICK_A_FACE_FIRST)
-                    .clicked()
-                    && let Some(face) = &picked
-                {
-                    if plane {
-                        self.drafts.latch_on_face(
-                            face,
-                            doc,
-                            self.session
-                                .evaluation_arc()
-                                .map(|evaluation| &**evaluation),
-                        );
+            super::hold::block(ui, ("latch", plane), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(label).on_hover_text(if plane {
+                        ON_THE_FACE_HOVER
                     } else {
-                        self.drafts.latch_trace(face, doc);
+                        TRACE_FACE_HOVER
+                    });
+                    if ui
+                        .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
+                        .on_disabled_hover_text(PICK_A_FACE_FIRST)
+                        .clicked()
+                        && let Some(face) = &picked
+                    {
+                        if plane {
+                            self.drafts.latch_on_face(
+                                face,
+                                doc,
+                                self.session
+                                    .evaluation_arc()
+                                    .map(|evaluation| &**evaluation),
+                            );
+                        } else {
+                            self.drafts.latch_trace(face, doc);
+                        }
                     }
-                }
-                let held = if plane {
-                    &self.drafts.on_face
-                } else {
-                    &self.drafts.trace_face
-                };
-                // After the button, so a long name wraps rather than
-                // pushing the button out of the pane.
-                ui.label(crate::drafts::latch_said(held.as_ref(), speaker));
+                    let held = if plane {
+                        &self.drafts.on_face
+                    } else {
+                        &self.drafts.trace_face
+                    };
+                    // After the button, so a long name wraps rather than
+                    // pushing the button out of the pane.
+                    ui.label(crate::drafts::latch_said(held.as_ref(), speaker));
+                })
             });
         }
-        if picked.is_some() && picked == self.drafts.on_face_curved {
-            crate::widgets::message(ui, CURVED_FACE_PICKED);
-        } else if self.drafts.on_face.is_none()
-            && let Some(what) = not_a_face(self.session.selection())
-        {
-            crate::widgets::message(ui, format!("{what} is picked: pick a face"));
-        }
+        super::hold::block(ui, "latch note", |ui| {
+            if picked.is_some() && picked == self.drafts.on_face_curved {
+                crate::widgets::message(ui, CURVED_FACE_PICKED);
+            } else if self.drafts.on_face.is_none()
+                && let Some(what) = not_a_face(self.session.selection())
+            {
+                crate::widgets::message(ui, format!("{what} is picked: pick a face"));
+            }
+        });
         if self.drafts.trace_face.is_none() {
             return;
         }
         // On a row of its own: the latch's row is as wide as the face it says.
-        if ui.button(TRACE_NOTHING).clicked() {
+        let nothing =
+            super::hold::block(ui, "trace nothing", |ui| ui.button(TRACE_NOTHING).clicked());
+        if nothing {
             self.drafts.trace_face = None;
             return;
         }
+        super::hold::block(ui, "trace said", |ui| self.trace_said_ui(ui));
+        self.trace_gesture_ui(ui);
+    }
+
+    /// **What the trace read says, under its latch**: its points, or why
+    /// it read none.
+    fn trace_said_ui(&mut self, ui: &mut egui::Ui) {
         match self.drafts.trace_shown.as_ref().map(|shown| &shown.read) {
             Some(Ok(trace)) => {
                 let (read, refused) = (trace.marks.marks.len(), trace.marks.refused);
@@ -2166,6 +2233,11 @@ impl ViewerBehavior<'_> {
             }
             None => {}
         }
+    }
+
+    /// The trace's gesture: the crossing it goes to, and the sense it
+    /// follows the trace in.
+    fn trace_gesture_ui(&mut self, ui: &mut egui::Ui) {
         let gesture = &mut self.drafts.trace_gesture;
         ui.horizontal(|ui| {
             ui.label("to crossing");
@@ -2337,10 +2409,13 @@ impl ViewerBehavior<'_> {
         let Some(tool) = self.tools.boolean() else {
             return;
         };
-        crate::widgets::message(
-            ui,
-            ToolKind::Boolean.says(&boolean_prompt(tool.operation())),
-        );
+        // It says what the operation asks for, which changes with it.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(
+                ui,
+                ToolKind::Boolean.says(&boolean_prompt(tool.operation())),
+            )
+        });
         picks_line_ui(
             ui,
             ("line", 0),
@@ -2656,13 +2731,17 @@ impl ViewerBehavior<'_> {
             });
         crate::widgets::message(ui, ToolKind::Blend.says(&"pick the edges to blend"));
         crate::widgets::message_toned(ui, FREEZE_NOTE, &self.theme, Tone::Advisory);
-        ui.weak(match (target, self.session.landed_pair()) {
-            (Some(target), Some((landed, _))) => format!(
-                "{count} edges picked on {}",
-                crate::tree::said(&Said(&target, Speaker::of(landed)).sentence())
-            ),
-            (Some(target), None) => format!("{count} edges picked on {target}"),
-            (None, _) => open_pick(EdgeRole::Blended.name()),
+        // Respoken as the run lands and as its body is renamed: a hold
+        // block of its own.
+        super::hold::block(ui, "blend target", |ui| {
+            ui.weak(match (target, self.session.landed_pair()) {
+                (Some(target), Some((landed, _))) => format!(
+                    "{count} edges picked on {}",
+                    crate::tree::said(&Said(&target, Speaker::of(landed)).sentence())
+                ),
+                (Some(target), None) => format!("{count} edges picked on {target}"),
+                (None, _) => open_pick(EdgeRole::Blended.name()),
+            })
         });
         self.all_edges_row(ui, target);
         ui.horizontal(|ui| {
