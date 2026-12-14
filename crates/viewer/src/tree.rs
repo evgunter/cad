@@ -826,10 +826,14 @@ pub fn display_said<T: pncad::document::Say + ?Sized>(
 /// [`display_said`] or spells nothing of the kernel's. A kernel
 /// [`pncad::document::Sentence`] is not, and neither is a kernel value
 /// whose `Display` is the kernel's: a helper that writes what it is
-/// handed into plain text takes `impl Plain`, so a sentence reaches
-/// plain text only through [`said`]. `format_args!` is plain as the
-/// words it is written from; what it formats is `plain_text_tests`'
-/// to watch.
+/// handed into plain text takes `impl Plain`, so a sentence passed to
+/// one directly does not compile. It is a hint, not a guard:
+/// `fmt::Arguments` is `Plain` by fiat, so `format_args!` and
+/// `format!` take a sentence in, and so do `.to_string()` and
+/// `String::from`. What guards plain text is the painted-run check
+/// (`app::drive::tags_in_plain_view`), which fails any frame a test
+/// paints with a tag outside a hover, and the source scan
+/// (`plain_text_tests`) for the spellings it names.
 pub trait Plain: core::fmt::Display {}
 
 impl Plain for str {}

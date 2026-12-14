@@ -272,8 +272,10 @@ fn painted(
         events,
         ..Default::default()
     };
+    let mut hovers = Hovers::default();
     let output = ctx.run_ui(input, |ui| {
         eframe::App::ui(app, ui, frame);
+        hovers = Hovers::of(ui.ctx());
     });
     let viewport = output
         .shapes
@@ -284,7 +286,7 @@ fn painted(
         });
     let landed = landed_in(&output.shapes);
     let mut textures = output.textures_delta;
-    let spelled = tags_in_plain_view(ctx, &landed);
+    let spelled = tags_in_plain_view(&landed, &hovers);
     if !spelled.is_empty() {
         // Emptied first: a delta dropped unapplied panics again.
         textures.clear();
@@ -298,52 +300,110 @@ fn painted(
     }
 }
 
+/// **The galleys a frame painted in a tooltip** — a hover, where a tag
+/// belongs (GUI-DESIGN G4) — read off the frame's paint lists by
+/// layer while the frame is still open, so a hover is told by the
+/// layer it is painted on, never by where it lies.
+#[derive(Default)]
+pub(crate) struct Hovers(std::collections::HashSet<*const egui::Galley>);
+
+impl Hovers {
+    /// The tooltip layers' galleys `ctx` holds for the pass being drawn:
+    /// read at the end of a pass, inside `run_ui`.
+    pub(crate) fn of(ctx: &egui::Context) -> Self {
+        fn walk(shape: &egui::Shape, out: &mut std::collections::HashSet<*const egui::Galley>) {
+            match shape {
+                egui::Shape::Text(text) => {
+                    out.insert(std::sync::Arc::as_ptr(&text.galley));
+                }
+                egui::Shape::Vec(inner) => inner.iter().for_each(|shape| walk(shape, out)),
+                _ => {}
+            }
+        }
+        let layers: Vec<egui::LayerId> = ctx.memory(|memory| {
+            memory
+                .layer_ids()
+                .filter(|layer| layer.order == egui::Order::Tooltip)
+                .collect()
+        });
+        let mut galleys = std::collections::HashSet::new();
+        ctx.graphics(|graphics| {
+            for layer in &layers {
+                if let Some(list) = graphics.get(*layer) {
+                    for clipped in list.all_entries() {
+                        walk(&clipped.shape, &mut galleys);
+                    }
+                }
+            }
+        });
+        Self(galleys)
+    }
+
+    fn holds(&self, run: &Landed) -> bool {
+        self.0.contains(&std::sync::Arc::as_ptr(&run.galley))
+    }
+}
+
 /// **Every painted run that spells a tag outside a hover** (GUI-DESIGN
-/// G4): a node's tag (twelve hex digits, a word of their own) or a
-/// variable's or a space's id (`#<ordinal>:<hex>`). A run inside a
-/// tooltip's area is a hover, where the tag belongs. Checked on every
-/// frame the harness paints, so every driven test is a probe of it;
-/// a site this check cannot yet hold is in [`KNOWN_TAG_SITES`], by the
-/// row that owns it.
-pub(crate) fn tags_in_plain_view(ctx: &egui::Context, landed: &[Landed]) -> Vec<String> {
-    let hovers: Vec<egui::Rect> = ctx.memory(|memory| {
-        memory
-            .layer_ids()
-            .filter(|layer| layer.order == egui::Order::Tooltip)
-            .filter(|layer| memory.areas().is_visible(layer))
-            .filter_map(|layer| memory.area_rect(layer.id))
-            .collect()
-    });
+/// G4): a node's tag (twelve hex digits, a word of their own), a
+/// variable's, space's or node's id (`#<ordinal>:<hex>`, or whole
+/// without its `#`), or an id's `Debug` spelling. Every run the frame
+/// laid out is read, scrolled out of view or not; a run painted on a
+/// tooltip's layer ([`Hovers`]) is a hover. Checked on every frame the
+/// harness paints, and on every headless pane frame
+/// (`pane::headless`), so every driven test is a probe of it; a site
+/// this check cannot yet hold is in [`KNOWN_TAG_SITES`], by the row
+/// that owns it, matched by its whole text.
+pub(crate) fn tags_in_plain_view(landed: &[Landed], hovers: &Hovers) -> Vec<String> {
     landed
         .iter()
-        .filter(|run| run.visible().is_some())
-        .filter(|run| {
-            !hovers
-                .iter()
-                .any(|hover| hover.expand(1.0).contains_rect(run.allocated))
-        })
+        .filter(|run| !hovers.holds(run))
         .filter(|run| spells_a_tag(&run.text))
-        .filter(|run| {
-            !KNOWN_TAG_SITES
-                .iter()
-                .any(|(_, site)| run.text.contains(site))
-        })
+        .filter(|run| !KNOWN_TAG_SITES.iter().any(|(_, site)| run.text == *site))
         .map(|run| run.text.clone())
         .collect()
 }
 
-/// **The sites [`tags_in_plain_view`] does not yet hold**, each a
-/// fragment of the words around the tag and the row whose work it is:
-/// a known, counted exception rather than a silent one.
+/// **The sites [`tags_in_plain_view`] does not yet hold**, each the
+/// whole text of the run and the row whose work it is: a known, counted
+/// exception rather than a silent one, and one exception per entry.
 const KNOWN_TAG_SITES: [(&str, &str); 0] = [];
+
+/// An id's `Debug` spelling, which is the type's name and its fields.
+const DEBUG_IDS: [&str; 5] = [
+    "MintId {",
+    "RecipeNodeId(",
+    "VarId(",
+    "StepId(",
+    "SectionId(",
+];
 
 /// Whether `text` holds a node's tag or a variable's id as words.
 fn spells_a_tag(text: &str) -> bool {
+    if DEBUG_IDS.iter().any(|debug| text.contains(debug)) {
+        return true;
+    }
     let bytes = text.as_bytes();
     let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
     let mut at = 0;
     while at < bytes.len() {
+        // `<digits>:<16 hex>` standing as a word — an id shown whole
+        // (`FullId`, `MintId`'s `Display`), its `#` or not.
+        if bytes[at].is_ascii_digit() && (at == 0 || !word(bytes[at - 1]) || bytes[at - 1] == b'#')
+        {
+            let digits = bytes[at..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            let colon = at + digits;
+            let run = bytes
+                .get(colon + 1..)
+                .map_or(0, |rest| rest.iter().take_while(|&&b| hex(b)).count());
+            if bytes.get(colon) == Some(&b':') && run == 16 {
+                return true;
+            }
+        }
         // `#<digits>:<hex>` — a variable's or a space's id.
         if bytes[at] == b'#' {
             let digits = bytes[at + 1..]
@@ -384,6 +444,18 @@ mod tag_tests {
     #[test]
     fn an_id_shown_whole_without_its_hash_is_found() {
         assert!(spells_a_tag("node 3:3fa9c1d2a0b1c3d4"));
+    }
+
+    /// An id's `Debug` spelling is an id in words too.
+    #[test]
+    fn an_id_debug_formatted_is_found() {
+        for spelled in [
+            "RecipeNodeId(MintId { ordinal: 9, digest: 4484907511938753565 })",
+            "VarId(MintId { ordinal: 2, digest: 7 })",
+        ] {
+            assert!(spells_a_tag(spelled), "{spelled}");
+        }
+        assert!(!spells_a_tag("3:30 pm"), "a time is no id");
     }
 
     #[test]
