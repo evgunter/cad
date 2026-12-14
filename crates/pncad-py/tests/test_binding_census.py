@@ -3812,6 +3812,10 @@ NOT_BOUND = {
     "MemoDial": SHAPE,
     "NodeStoreSize": SHAPE,
     "ParamBox": SHAPE,
+    # Where a `Parted` refusal's records part, the payload of
+    # `RefusalReason`'s `Parted` arm; the Python word is `"parted"` alone.
+    "PartedAt": SHAPE,
+    "Parting": SHAPE,
     "ParamBoxVerdict": SHAPE,
     "PerParam": SHAPE,
     "ReasonClass": SHAPE,

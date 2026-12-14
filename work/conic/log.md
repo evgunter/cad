@@ -771,3 +771,22 @@
   - Merged at 3129f6df11, after the slow set went green on a477d48dcb (about 60 min wall time; friction logged at 22:20Z) and on the orchestrator's read of fix pass 2. The state-sync 5ea38712ef closes `a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart`, and opens EMBEDCONE's `two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic`: its trigger fired, and what remains is a measurement, noted on its row and its log.
   - A section's arcs are now one statement or a half turn apart. Exported STEP bytes move for every cone cut the old rule quarter-turned. The seam pick may differ between scalars on arcs whose middle lies exactly a quarter turn from the seam; F52 says so, and no consumer compares them.
   - Anchor (9159) re-pins the four seam pins when it merges main. Three-doors and polynomial merge main before reporting. The quarter-turn implementer is archived.
+- 2026-12-13, 23:36Z — (CONIC orchestrator) **Polynomial's union fix pass reported; r1's delta read dispatched on it.**
+  - **9150 at bef9fe6965** (the fresh lane).
+    - **Rows:** `polynomial_rows` now uses an exact oracle (dyadic BigInt, with sin/cos of the f64 angle to 2⁻¹⁵⁰) and gained 9 rows with lower sides. The vacuous rows are fixed.
+    - **Mutants:** 51 run, 45 killed. The lane argues the 6 survivors are equivalent; the delta read is to falsify that.
+    - **2a:** `extremes_rounded` and the anchor's `offset_crests` chain are in running arithmetic, and `split_second` folds exactly at any phase. The round-ellipse graze witness reads Certified at the truth's roots. r1's probe answer→refusal went 44 → 17.
+    - **2b:** a tighter charge rather than the re-posing, accepted. The re-posing reds topo's census row against a square-frame oracle, and which curve a skewed frame states is ONECOPY's open row. The bound's mean is 6.2 u·a (was 16.8–19), and poly-torus's red row reads Miss on a local merge.
+    - **3a:** does not reproduce. Parsed exactly, the jets miss 0 of 26,880.
+    - **4–8:** asserts on misuse; ONEROUND schedule lists `polynomial.rs`; three rows filed; the nappe-1 `Interval` pin now certifies and is removed; `section_end_poses` is red on the merge base, so it is main's.
+    - Suites 8655/8655 at three ε.
+  - **Still owed:** the window-local `extent_rounded` adopted from poly-sweep, and a merge of main (PR 9138). Both were sent mid-pass, and both are now asked on top of bef9fe6965. r1 (Fable, unarchived, unblinded to the union) reads bef9fe6965 now and gets a short second delta on the follow-up.
+  - **CLASS:** a reviewer's oracle that parses printed f64s as decimals (`mpf("1.6")`) judges a bound against a number the code never held. r2's `jets_oracle.py` read 20 misses where exact parsing reads 0. Before a miss is a finding, the oracle reads the double exactly (`mpf(float)`, or from the hex or the bits). Told to the anchor lane, whose item 3 rests on that script; it goes into the end-of-sitting `[ev]` PR for `docs/prompts/reviewer-style-lane.md`.
+- 2026-12-13, 23:40Z — (CONIC orchestrator) **Poly-torus fix pass 2: interim.**
+  - **9167 at 4eaf1798:**
+    - The meridian row is re-pinned: `On` inside the box, `PastReach` past it, either within 1 m of it, with in-box twins.
+    - `one_record.rs:523` is added to the P2 readers row.
+    - The sphere is not exempted: within-band stage 2 (`limb2_twin`, `pcurve_cache.rs:7559`) reads the stored axis of any framed surface. The P2 row's text is corrected instead.
+    - All four NOTE-3 reds are red on main 029b33dc and on polynomial 686f5108. Three were already filed; the 1e-12 node row is newly filed to GREEN.
+    - One row moved at the default ε (`within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses`), from the carrier net's expansion: gains at 200 m and 20 km, one loss of the enclosure alone at 450 m, which the closed form still answers. It is re-pinned.
+  - **Friction:** the whole slow set of geom-brep + topo (923 rows) takes 1.5–2 h per ε on a 4-core lane. The lane finishes the default ε whole. At 1e-12 and 1e-6 it runs a filtered set: the reach door reads no ε, and the run is capped at 45 min. The class rule logged at 22:17Z ("a lane that changes a door runs the crate's whole slow set") is therefore bounded: whole at the default ε, filtered by the modules the door reaches at the other two.
