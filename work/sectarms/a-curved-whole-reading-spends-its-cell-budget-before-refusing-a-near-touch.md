@@ -38,3 +38,22 @@ The whole reading not entered for a pose whose sweep declined at a
 critical point decided in band (the sweep already names the cluster),
 or an exclusion that reads the top's cluster on the sweep's Krawczyk box,
 so the refusal is reached without spending the budget.
+
+## The whole reading answers the empty (2026-12-14)
+
+Site 1 of `sectarms/enclosures-read-a-weaker-bound-where-a-stronger-one-exists`
+(PR 9281) meets the wall's first-order box with its restricted net
+hull. The accounting's zero test reads the form over that box, which
+now closes on the top fast enough to clear every cell about it, so
+both rows' whole readings answer the certified empty (`Ok`, no
+component) in about 0.1 s rather than spending the budget. The sweep
+still declines both poses; each row now asserts that, and the empty.
+
+This is the exact answer: the section is empty, and the exclusion is a
+zero test, not a band decision (`ssi/implicit_chart.rs` module docs),
+as the plane lane's
+`a_wall_turning_back_short_of_a_plane_in_band_answers_empty` answers a
+wall that turns back in band of its plane. What this row named as its
+close, the refusal reached without spending the budget, is not what
+happens: no refusal is reached. Whether an in-band top that the sweep
+declined should refuse rather than read empty is asked on PR 9281.

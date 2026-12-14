@@ -299,5 +299,24 @@ pub(super) fn door(
     })
 }
 
+/// The regularity sweep of the pair `a`, `b` at `band`, read as
+/// [`section`] reads it.
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+fn swept(a: &geom::Surface<f64>, b: &geom::Surface<f64>, band: Band) -> Sweep {
+    let pose = SplineImplicitPose::of(a, b).expect("a curved partner and a spline");
+    let form = ImplicitForm::of(pose.partner()).expect("the partner's form");
+    let partner = pose.partner().clone();
+    let reading =
+        ImplicitSection::of(&partner, pose.net(), pose.domain(), band).expect("the pair is read");
+    sweep::sweep(
+        reading.boxes(),
+        &form,
+        reading.account_floor(),
+        band,
+        pose.ball().certified_diameter(),
+    )
+}
+
 #[cfg(test)]
 mod rows;
