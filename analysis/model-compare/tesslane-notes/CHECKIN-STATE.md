@@ -1199,3 +1199,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 
 ## 2026-12-14 22:43Z — addendum 23 answered, 24 sent (problem branch 1e17a69906)
 - README draft v2 (ev12/README-draft-v2.diff; worktree wt-ev-one-division UNCOMMITTED) out to both for yes. For Ev now ev12/JOINT-ForEv-v3-2243Z.md. Next addendum = 25.
+
+## 2026-12-14 22:44Z — B yes on 24; lane item 6 (probe 6c92398101) relayed as addendum 25 (04ead35053). Next addendum = 26.
+- Waiting: A's yes on 24 (README draft v2) + both on 25; lane: count fix -> split-equator cell (report) -> full candidate (report). PR 9312 head 2eaba27a07 (lane pushing; runs cancelled by pushes). PR 9299 fix pass running.
+- Unit's row list gains: same bytes with faces met in another order.
