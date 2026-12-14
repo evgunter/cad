@@ -231,13 +231,30 @@ pub fn tangent_locus_relation<T: Decide + crate::props::AtRestPolicy>(
     t1: T,
     band: Band,
 ) -> TangentVerdict {
+    tangent_locus_relation_within(s1, sense1, s2, sense2, carrier, (t0, t1), None, band)
+}
+
+/// [`tangent_locus_relation`] with its lever arms capped from above at
+/// `reach`, the ball the verdict is used over, where the caller names one
+/// ([`table_extent`]).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPolicy>(
+    s1: &geom::Surface<T>,
+    sense1: bool,
+    s2: &geom::Surface<T>,
+    sense2: bool,
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    reach: Option<geom_brep::ExtentBall<T>>,
+    band: Band,
+) -> TangentVerdict {
     tangent_table(
         s1,
         sense1,
         s2,
         sense2,
         carrier,
-        (t0, t1, None),
+        (t0, t1, reach),
         Claim::Contact,
         band,
     )
@@ -285,10 +302,10 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
 /// extent over `[t0, t1]`, which its samples span, or the larger of it
 /// and `reach`'s diameter where the caller names the ball the verdict is
 /// used over. Only the second is from above over what the verdict is
-/// consumed on, and the glue door's line is the one caller that names
-/// it. The others lever at the locus alone: the door's circles, the
-/// overlaps that are no length, and the reading at rest
-/// (`work/heldrecords/the-at-rest-tangent-table-levers-at-the-overlap-alone.md`).
+/// consumed on, and a face pair's line names it, at the glue door and at
+/// rest alike. The others lever at the locus alone: a circle, whose
+/// readings are invariant under its turn, and the glue door's overlaps
+/// that are no length.
 fn table_extent<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),

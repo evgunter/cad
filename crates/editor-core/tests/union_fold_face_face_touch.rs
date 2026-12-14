@@ -26,7 +26,9 @@
 //! - one plate 300 long, no merge, the rod leaning up to ε/3.4: the
 //!   door reads the pair over the faces' meet and glues it;
 //! - a rod 300 long leaning ε/150 on a plate 4 wide or 300 long: the
-//!   door reads the touch where both faces are.
+//!   door reads the touch where both faces are;
+//! - a disc 3e-5 thick on the plate, joined directly or through a fold
+//!   step: the census confirms the touch over the faces' meet.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::blocks::{block, block_on, failure, run};
@@ -822,5 +824,47 @@ fn a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are() {
             1,
         );
         confirmed_at_tier_3_prime(doc, what, &[plate, rod]);
+    }
+}
+
+/// **A record is confirmed at rest over the faces' meet, whatever route
+/// it took there** (`crates/topo/README.md`, tier 3′): a disc of radius
+/// 0.5 and height 3e-5 on the plate's y = 2 face, touching it along a
+/// ruling 3e-5 long, its seams off the ruling. The plane and the wall
+/// part across the half-metre both share, so the census reads the
+/// touch's second order over that meet, as the glue door decided it.
+/// Joined directly, and handed to a fold step past a block apart from
+/// both, the union mints the record and confirms it. Red where the
+/// census levers at the ruling's own length: there the second order is
+/// in band and the union refuses `Census(Touch)`.
+#[test]
+fn a_disc_on_the_plate_is_confirmed_at_rest_over_the_faces_meet() {
+    let h = 3e-5;
+    let (doc, plate) = plate();
+    let (doc, disc) = upright_rod(doc, 0.0, h);
+    let (doc, disc) = against(
+        doc,
+        plate,
+        disc,
+        &axes_at([0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    );
+    let (doc, apart) = block_on(doc, plate, (10.0, 11.0), (10.0, 11.0), 0.0, 1.0);
+    for (what, members, solids, volume) in [
+        ("plate, disc", vec![plate, disc], 2, 16.0 + PI * 0.25 * h),
+        (
+            "plate, block, disc",
+            vec![plate, apart, disc],
+            3,
+            17.0 + PI * 0.25 * h,
+        ),
+        (
+            "disc, block, plate",
+            vec![disc, apart, plate],
+            3,
+            17.0 + PI * 0.25 * h,
+        ),
+    ] {
+        touches(&doc, what, &members, (plate, disc), solids, volume, 1);
+        confirmed_at_tier_3_prime(doc.clone(), what, &members);
     }
 }

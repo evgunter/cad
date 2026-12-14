@@ -9217,8 +9217,23 @@ pub(crate) fn tangent_table_at_rest<T: Decide + crate::props::AtRestPolicy>(
 ) -> crate::contact::TangentVerdict {
     let [fa, fb] = line.faces;
     let ((sa, sense_a), (sb, sense_b)) = (record_face(line.body, fa), record_face(line.body, fb));
-    let (t0, t1) = line.overlap;
-    contact_verify::tangent_locus_relation(sa, sense_a, sb, sense_b, &line.carrier, t0, t1, band)
+    // Along a line the arms reach as the glue door's do, over the two
+    // faces' meet, whatever route the record reached rest by; a face
+    // whose cover does not read leaves the overlap's extent alone.
+    let reach = line
+        .carrier
+        .as_line()
+        .and_then(|_| common_reach((line.body, fa), (line.body, fb), band).ok());
+    contact_verify::tangent_locus_relation_within(
+        sa,
+        sense_a,
+        sb,
+        sense_b,
+        &line.carrier,
+        line.overlap,
+        reach,
+        band,
+    )
 }
 
 /// A glued face's carrier and orientation bit, read off one lookup: a
