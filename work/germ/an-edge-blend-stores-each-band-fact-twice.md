@@ -40,3 +40,8 @@ spine and tube back off the token, so after the mint the torus's radii
 are again held twice: the ring (`Surface::Torus`) and the record. The
 unit did not widen to this row's fix; it is the same two-copy shape, one
 stage later.
+
+A cylinder band has the same shape since `boxfinish/spine-mint`: a
+regulated cylinder holds its radius as predicate 3 decided it
+(`geom::Radius`), and after the mint that radius is held by
+`Surface::Cylinder` and again by the record.

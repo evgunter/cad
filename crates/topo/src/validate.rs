@@ -212,8 +212,8 @@
 //! - **`_structural`** holds no certified lane (H5 ruling 3): check 7
 //!   through the closed form, and at tier 3′ no chart-region door in the
 //!   census. Check 2 is the scalar's at every door: each edge certified
-//!   again through [`crate::AtRestPolicy::reattach_edge`], every check at
-//!   a certifying scalar (its locus read by its support) and the mint at
+//!   again through [`geom_brep::EdgeCurve::reattach`], every check at
+//!   a certifying scalar (its locus read by its support) and nothing at
 //!   a dual. Every door without it
 //!   has a twin with it. At tier 3 the twin also GATES check 7
 //!   differently: it runs the battery in one call, so check 7 waits on
@@ -398,7 +398,6 @@ use std::borrow::Cow;
 
 use geom::Surface;
 
-use crate::SurfaceSlot;
 use geom_brep::recourse::{
     Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass, Standing,
 };
@@ -1141,7 +1140,7 @@ pub enum ValidationError {
         to: GeomRef,
     },
     /// Tier 3: a face's surface slot is pending
-    /// ([`crate::SurfaceSlot::Pending`]) at rest; a describing door
+    /// ([`crate::SurfaceSlot::pending`]) at rest; a describing door
     /// (`Body::set_face_surface`) must give it a surface before rest.
     UncertifiableSurface {
         /// The face whose surface is pending.
@@ -1157,12 +1156,11 @@ pub enum ValidationError {
     /// Tier 3: a face's **approximating** surface failed to
     /// re-certify against its own stored description at rest.
     ///
-    /// The stored certificate holds no record of the support it was
-    /// derived over, so it is not read (O5): the two-limb bound is
-    /// derived again per validation call from the description and the
-    /// fit, and classified against the
-    /// **run's** ε_precision (O3's ratified claim is what tier 3
-    /// verifies; the surface stores no tolerance). A fit that has
+    /// Raised where the slot's certificate is not read (O5: its support
+    /// is not the face's surface, or it was classified at another
+    /// target): the two-limb bound is derived again from the
+    /// description and the fit, and classified against the **run's**
+    /// ε_precision (O3's ratified claim is what tier 3 verifies). A fit that has
     /// drifted from what it claims to approximate — coarsened, edited,
     /// grafted onto another base — reports here, naming the limb that
     /// caught it, and so does one minted looser than the ε this run
@@ -7364,9 +7362,9 @@ construction_facts!(
 /// A face that needed the quadrature is refused typed
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
-/// certified again through [`crate::AtRestPolicy::reattach_edge`], every
-/// check at a certifying scalar (its locus read by its support) and its
-/// mint at a dual.
+/// certified again through [`geom_brep::EdgeCurve::reattach`], every
+/// check at a certifying scalar (its locus read by its support) and
+/// nothing at a dual.
 /// Check 10 (shell winding) reads each shell's role off the same sums,
 /// and refuses a several-shell solid one of whose shells needed the
 /// quadrature or reads no role ([`ValidationError::ShellRoleUndecided`]).
@@ -8436,9 +8434,9 @@ pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
 /// at all, which the vector then says.
 ///
 /// Check 2 certifies every edge again through the scalar's edge door
-/// ([`crate::AtRestPolicy::reattach_edge`]): every check at a certifying
-/// scalar (its locus read by its support), at every door alike, and the
-/// mint at a dual.
+/// ([`geom_brep::EdgeCurve::reattach`]): every check at a certifying
+/// scalar (its locus read by its support), at every door alike, and
+/// nothing at a dual.
 ///
 /// `offset_fit` is check 1's re-derivation door for an `Approx` face
 /// ([`geom_brep::OffsetFitLane`]), handed in for a THIRD reason: what
@@ -8512,71 +8510,81 @@ pub(crate) fn tier3_local_checks_marked<
     // reads only what no type holds, a datum that is no number.
     // ------------------------------------------------------------------
     for (face_key, face) in body.faces.iter() {
-        match body.surfaces.get(face.surface) {
-            Some(SurfaceSlot::Pending) => {
+        // Cascade discipline: a face whose surface key does not resolve
+        // is tier 1's `DanglingGeometry`, already reported, and the
+        // coarse gate means we never reach here in that case.
+        let Some(slot) = body.surfaces.get(face.surface) else {
+            continue;
+        };
+        match slot.described() {
+            Err(_) => {
                 errors.push(ValidationError::UncertifiableSurface { face: face_key });
             }
             // A net is real geometry only if every control point is a
             // finite number; one that is not describes no locus, exactly
             // as an infinite radius does not. Real geometry's checks are
             // elsewhere — its seams at check 2, its flux at check 7.
-            Some(SurfaceSlot::Described(Surface::Nurbs(payload))) => {
+            Ok(Surface::Nurbs(payload)) => {
                 if !payload.is_finite() {
                     errors.push(ValidationError::PoisonedSurfaceDescription { face: face_key });
                 }
                 errors.extend(surface_crease_errors(face_key, payload));
             }
-            // The approximating surface's re-derivation (O5): the
-            // two-limb certificate is recomputed from the stored
-            // description and fit on EVERY call, and the stored
-            // certificate is not read. A grid per face is a real cost
-            // where edges pay a line schedule; the alternative —
-            // trust-on-read for surfaces only — would make this the one
-            // unchecked claim in tier 3.
+            // The approximating surface's certificate, read by its
+            // support (O5): the slot's own where the face's surface is
+            // the surface it was derived on and its classification the
+            // run's, derived again on the stored description and fit
+            // wherever a door moved it (or no lane is here to read it).
             //
-            // **Classified against the RUN's ε, exactly as every edge
-            // carrier is**: the surface stores no tolerance, and O3's
-            // ratified claim is `≤ ε_precision`; see
+            // **A derivation classifies against the RUN's ε, exactly as
+            // every edge carrier is**: the surface stores no tolerance,
+            // and O3's ratified claim is `≤ ε_precision`; see
             // `geom_brep::OffsetFitLane::recertify` for the argument,
             // and for why ε-tightening turning a loosely-minted surface
             // red is D4's blessed behaviour rather than a regression.
             // The witness travels; the value is read once, inside the
-            // door, so this site cannot hand it a number of its own.
-            // Nor its band: the door meters at `Band::linear(tol)`,
-            // which it derives itself, NOT at this battery's `band`
-            // (the split the function's docs state).
-            Some(SurfaceSlot::Described(Surface::Approx(approx))) => match offset_fit {
-                Some(lane) => {
-                    if let Err(error) = lane.recertify(approx, tol) {
-                        errors.push(ValidationError::ApproxCertification {
-                            face: face_key,
-                            error,
-                        });
+            // door. Nor its band: the door meters at `Band::linear(tol)`,
+            // which it derives itself, NOT at this battery's `band`.
+            // A slot holding no certificate has none to read: it derives.
+            Ok(Surface::Approx(held_by)) => {
+                match slot.offset().unwrap_or(crate::ApproxRead::Derive(held_by)) {
+                    crate::ApproxRead::Read(classified, _)
+                        if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
+                    {
+                        offset_read_tally::read();
+                    }
+                    crate::ApproxRead::Read(_, approx) | crate::ApproxRead::Derive(approx) => {
+                        offset_read_tally::derived();
+                        match offset_fit {
+                            Some(lane) => {
+                                if let Err(error) = lane.recertify(approx, tol) {
+                                    errors.push(ValidationError::ApproxCertification {
+                                        face: face_key,
+                                        error,
+                                    });
+                                }
+                            }
+                            None => {
+                                errors.push(ValidationError::ApproxLaneUnsupported {
+                                    face: face_key,
+                                    scalar: T::NAME,
+                                });
+                            }
+                        }
                     }
                 }
-                None => {
-                    errors.push(ValidationError::ApproxLaneUnsupported {
-                        face: face_key,
-                        scalar: T::NAME,
-                    });
-                }
-            },
+            }
             // Every analytic kind: its datums that are no number. Every
             // scalar datum a kind stores is held inside its convention by
             // its type, decided where the surface was minted.
-            Some(SurfaceSlot::Described(
+            Ok(
                 surface @ (Surface::Plane { .. }
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
-            )) => errors.extend(surface_datum_errors(face_key, surface)),
-            // Cascade discipline: a face whose surface key does not
-            // resolve is tier 1's `DanglingGeometry`, already reported,
-            // and the coarse gate means we never reach here in that
-            // case.
-            None => {}
+            ) => errors.extend(surface_datum_errors(face_key, surface)),
         }
     }
 
@@ -8621,8 +8629,8 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         // Re-certification runs through the scalar's edge door
-        // (`AtRestPolicy::reattach_edge`): every check at a certifying
-        // scalar, at every door alike, and the mint at a dual, the wedge
+        // (`EdgeCurve::reattach`): every check at a certifying scalar, at
+        // every door alike, and nothing at a dual, the wedge
         // levered at the edge's two faces' reach. The edge's locus
         // certificate is read only where the door compares its support
         // with the edge as it stands, and derived again elsewhere. It meters the chart image the body stores where
@@ -8648,7 +8656,7 @@ pub(crate) fn tier3_local_checks_marked<
         for (face, run) in faces.into_iter().zip(runs) {
             facts.keep_edge_run(face, edge_key, run);
         }
-        if let Err(error) = crate::policy_lane::recertify_stated(
+        if let Err(error) = crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,
             curve,
             p_start,
@@ -10954,11 +10962,8 @@ enum MeetSegment<T: Real> {
     },
     /// An arc of a circle, over `[t0, t1]` of its carrier.
     Arc {
-        /// The circle's frame, as its carrier holds it: its centre, its
-        /// axis and its seam.
-        frame: geom::Frame<T>,
-        /// Its radius, the size the circle holds.
-        radius: geom_core::Size<T>,
+        /// The circle, as its carrier holds it.
+        circle: geom::Circle<T>,
         /// The window's start.
         t0: T,
         /// The window's end.
@@ -10969,10 +10974,6 @@ enum MeetSegment<T: Real> {
 /// The edge under `he` as a [`MeetSegment`], or `None` for a carrier
 /// arm 5 has no meeting point for (`Ellipse`, `Spiric`, `Nurbs`) or an
 /// edge it cannot resolve.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, MeetSegment<T>)> {
     let edge = body.half_edges.get(he)?.edge;
     let geom = certified_carrier(body, edge)?;
@@ -10982,14 +10983,8 @@ fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, Me
             MeetSegment::Line { a, b }
         }
         geom::Curve3::Circle(circle) => {
-            let radius = circle.radius_size();
             let (t0, t1) = geom.params();
-            MeetSegment::Arc {
-                frame: circle.frame(),
-                radius,
-                t0,
-                t1,
-            }
+            MeetSegment::Arc { circle, t0, t1 }
         }
         _ => return None,
     };
@@ -11017,6 +11012,16 @@ enum Window {
     Unsure(Indeterminate),
 }
 
+/// A meeting arc's stored centre, which arm 5 decides on: the line's
+/// and the other circle's meeting are posed about it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the circle's stored centre, read by arm 5's decisions (the line's foot and reach, `circles_of`'s pair): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn arc_centre<T: Real>(circle: &geom::Circle<T>) -> geom_core::Point3<T> {
+    circle.frame().origin()
+}
+
 /// Arm 5 for one pair of edges lying in the plane whose unit normal is
 /// `normal`. Two lines are decided by orientation, with no meeting
 /// point computed; a pair with an arc computes its candidate meeting
@@ -11031,9 +11036,9 @@ fn segments_meet<T: Decide>(
         (MeetSegment::Line { a: a0, b: a1 }, MeetSegment::Line { a: b0, b: b1 }) => {
             lines_meet(a0, a1, b0, b1, normal, band)
         }
-        (MeetSegment::Line { a, b }, arc @ MeetSegment::Arc { frame, radius, .. })
-        | (arc @ MeetSegment::Arc { frame, radius, .. }, MeetSegment::Line { a, b }) => {
-            let center = frame.origin();
+        (MeetSegment::Line { a, b }, arc @ MeetSegment::Arc { circle, .. })
+        | (arc @ MeetSegment::Arc { circle, .. }, MeetSegment::Line { a, b }) => {
+            let (center, radius) = (arc_centre(&circle), circle.radius_size());
             let e = UnitVec3::squared(b - a);
             // The foot of the centre on the line, and the half-chord
             // either side of it.
@@ -11079,19 +11084,11 @@ fn segments_meet<T: Decide>(
             )
         }
         (
-            first @ MeetSegment::Arc {
-                frame: f1,
-                radius: r1,
-                ..
-            },
-            second @ MeetSegment::Arc {
-                frame: f2,
-                radius: r2,
-                ..
-            },
+            first @ MeetSegment::Arc { circle: k1, .. },
+            second @ MeetSegment::Arc { circle: k2, .. },
         ) => {
-            let (c1, c2) = (f1.origin(), f2.origin());
-            let circles = circles_of(c1, r1.get(), c2, r2.get());
+            let (c1, c2) = (arc_centre(&k1), arc_centre(&k2));
+            let circles = circles_of(c1, k1.radius(), c2, k2.radius());
             let (existence, tangent) = match circle_pair(circles, band) {
                 Ok(CirclePair::Apart | CirclePair::Nested) => return EdgePair::Apart,
                 Ok(CirclePair::Crossing) => (None, false),
@@ -11344,13 +11341,8 @@ fn window<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Ban
                 None => Window::In,
             }
         }
-        MeetSegment::Arc {
-            frame,
-            radius,
-            t0,
-            t1,
-        } => {
-            let carrier = geom::Curve3::Circle(geom::Circle::new(frame, radius));
+        MeetSegment::Arc { circle, t0, t1 } => {
+            let carrier = geom::Curve3::Circle(circle);
             let span = geom_brep::curve_pair::Span::new(&carrier, (t0, t1));
             match span.place(p, geom::mid_param(t0, t1), band) {
                 Ok(geom_brep::curve_pair::Place::Inside | geom_brep::curve_pair::Place::End(_)) => {
@@ -11908,8 +11900,9 @@ impl Bar {
 /// where it builds it, with the finish's decisions held off that node's
 /// verdict log and kept here, and the one taker door ([`crate::take`])
 /// relogs them where it takes the body. The box scalars' leaf is tier 2
-/// alone and its taker runs tier 3 there, logged, so both lanes log the
-/// finish at the taker (`docs/predicate-dimension-audit.md` F34).
+/// alone and its taker finishes it there, logged (a `⊔`'s gate once per
+/// value, relogged at each take), so both lanes log the finish at the
+/// taker (`docs/predicate-dimension-audit.md` F34).
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: Body<T>,
@@ -12348,16 +12341,13 @@ pub const INSIDE_OUT_REFUSAL: &str = concat!(
 );
 
 #[cfg(any(test, feature = "test-support"))]
-impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+impl AtRestBody<f64> {
     /// **Where this finished body and `other` differ**: the body's every
     /// stored record ([`crate::copy_out::stored_differences`]), and the
     /// finish's own products, each by its `Debug` (an `f64` prints its
     /// bits), the facts `Debug` on this type leaves out included.
     #[must_use]
-    pub fn finished_differences<U: crate::props::AtRestPolicy>(
-        &self,
-        other: &AtRestBody<U>,
-    ) -> Vec<String> {
+    pub fn finished_differences(&self, other: &AtRestBody<f64>) -> Vec<String> {
         let Self {
             body,
             records,
@@ -18840,12 +18830,14 @@ mod tests {
     /// `to` degrees, counter-clockwise, as arm 5 reads it.
     fn arc_segment(center: Point3<f64>, radius: f64, from: f64, to: f64) -> MeetSegment<f64> {
         MeetSegment::Arc {
-            frame: geom::Frame::new(
-                center,
-                geom_core::Vec3::new(0.0, 0.0, 1.0),
-                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            circle: geom::Circle::new(
+                geom::Frame::new(
+                    center,
+                    geom_core::Vec3::new(0.0, 0.0, 1.0),
+                    geom_core::Vec3::new(1.0, 0.0, 0.0),
+                ),
+                geom_core::Size::fixture(radius),
             ),
-            radius: geom_core::Size::fixture(radius),
             t0: from.to_radians(),
             t1: to.to_radians(),
         }
@@ -19068,12 +19060,14 @@ mod tests {
         type Arc = (f64, f64, f64, f64, f64);
         fn seg<T: Real>((x, y, r, t0, t1): Arc) -> MeetSegment<T> {
             MeetSegment::Arc {
-                frame: geom::Frame::new(
-                    Point3::new(T::from_f64(x), T::from_f64(y), T::zero()),
-                    geom_core::Vec3::new(T::zero(), T::zero(), T::one()),
-                    geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                circle: geom::Circle::new(
+                    geom::Frame::new(
+                        Point3::new(T::from_f64(x), T::from_f64(y), T::zero()),
+                        geom_core::Vec3::new(T::zero(), T::zero(), T::one()),
+                        geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                    ),
+                    geom_core::Size::fixture(T::from_f64(r)),
                 ),
-                radius: geom_core::Size::fixture(T::from_f64(r)),
                 t0: T::from_f64(t0),
                 t1: T::from_f64(t1),
             }
@@ -19177,12 +19171,14 @@ mod tests {
             );
             let n = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
             let arc = |center, from: f64, to: f64| MeetSegment::Arc {
-                frame: geom::Frame::new(
-                    center,
-                    n,
-                    geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                circle: geom::Circle::new(
+                    geom::Frame::new(
+                        center,
+                        n,
+                        geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                    ),
+                    geom_core::Size::one(),
                 ),
-                radius: geom_core::Size::one(),
                 t0: T::from_f64(from.to_radians()),
                 t1: T::from_f64(to.to_radians()),
             };
@@ -21714,5 +21710,36 @@ mod lone_vertex_ring_ladder {
                 assert_eq!(words(&body, tol), want, "{name} at d = {d:e}");
             }
         }
+    }
+}
+
+/// **How often the finish read an approximating slot's certificate and
+/// how often it derived one** (O5): what a row reads to see the finish
+/// read by support. Counts in test builds only, on the thread the finish
+/// runs on (check 1 walks the faces on its caller's thread), so rows
+/// run as threads of one process do not share counts.
+pub(crate) mod offset_read_tally {
+    #[cfg(any(test, feature = "test-support"))]
+    thread_local! {
+        static TALLY: core::cell::Cell<(usize, usize)> = const { core::cell::Cell::new((0, 0)) };
+    }
+
+    /// One read of a slot's certificate.
+    pub(crate) fn read() {
+        #[cfg(any(test, feature = "test-support"))]
+        TALLY.with(|t| t.set((t.get().0 + 1, t.get().1)));
+    }
+
+    /// One derivation on a moved support.
+    pub(crate) fn derived() {
+        #[cfg(any(test, feature = "test-support"))]
+        TALLY.with(|t| t.set((t.get().0, t.get().1 + 1)));
+    }
+
+    /// `(reads, derivations)` on this thread since the last take, which
+    /// resets them.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn take() -> (usize, usize) {
+        TALLY.with(|t| t.replace((0, 0)))
     }
 }

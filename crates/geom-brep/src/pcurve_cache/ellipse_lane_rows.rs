@@ -209,10 +209,7 @@ fn takes_the_general_lane(
 /// `b − zero` of the escalation band. A minor semi-axis inside the band
 /// takes the lane too, and ends at the meter, as on every lane.
 ///
-/// It certifies at every ε, at `f64` and at `Interval`: the cone's form
-/// along the needle is read from the needle's stored point, each
-/// coefficient bounded by its own operations, so the `Interval`
-/// certificate's envelope stands inside the band at ε 1e-12 too.
+/// It certifies at every ε, at `f64` and at `Interval`, on both nappes.
 #[test]
 fn an_in_band_cone_section_certifies_through_the_projected_lane() {
     let cone = cone(0.5);

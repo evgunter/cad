@@ -785,10 +785,9 @@ const ROD_SCAN_STOPS: f64 = 1.0e14;
 /// (measured 1.172e-12). Cause: polar, the rod's stored frame read as
 /// its polar enclosure, levered by the scale; mutant A (PR 7131's body)
 /// finishes it, and turns this pin red; mutant F1X does not. It read
-/// 1.738e-12 until the wall's face anchor was read at a point
-/// ([`geom_brep::surface_anchored_at`]); the anchor read whole, or
-/// [`geom_core::Real::chosen_point`] keeping the enclosure, puts it back
-/// out of the window.
+/// 1.738e-12 until the wall's face anchor was read at a place of itself
+/// ([`geom_brep::surface_anchored_at`]); the anchor read whole puts it
+/// back out of the window.
 const ROD_FRAME_COST: [f64; 1] = [250.0];
 
 /// **A donut past the session box is refused by it**: at ×401 its outer

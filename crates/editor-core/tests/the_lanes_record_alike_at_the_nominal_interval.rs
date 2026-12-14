@@ -23,22 +23,27 @@
 
 use std::collections::BTreeSet;
 
-use editor_core::test_support::lanes_at_the_nominal;
+use editor_core::resolve::{RecordStep, RunStatus};
+use editor_core::test_support::{Lanes, lanes_at_the_nominal};
 use editor_core::{
-    AnalysisPolicy, Distribution, DocEdit, DriveConfig, FreeVar, ProfileDoc, VarRef, VerdictRow,
-    VerdictVector, analyzed_box, apply,
+    AnalysisPolicy, Distribution, DocEdit, DriveConfig, FreeVar, ProfileDoc, VarRef, analyzed_box,
+    apply,
 };
 use geom_core::Tol;
 
 use crate::corpus::{self, CorpusDoc};
 
-/// The open row the logging pairs at one point belong to, traced or
-/// not.
-const TWO_LANES: &str =
-    "work/boxfinish/the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same.md";
+/// The row that holds the shell's cavity gate, asked at the box lane
+/// alone.
+const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
 
-/// The row that holds the cup's point replay parting from its witness.
-const CUP: &str = "work/green/main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686.md";
+/// The row that holds a foot's place in an edge read at its end at
+/// `f64` and apart from it at the box lane.
+const IN_SPAN: &str = "work/ovoid/a-chart-singularitys-in-span-order-is-zero-at-f64-and-positive-at-the-box-lane-on-die-composed.md";
+
+/// The row that holds the narrow phase's axis set read by a key that
+/// rounding moves.
+const AXIS_KEY: &str = "work/boxes/the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets.md";
 
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
@@ -67,44 +72,53 @@ fn driven(doc: &ProfileDoc) -> ProfileDoc {
         .doc
 }
 
-/// One entry of a record: a decision with its sign and role, or the
+/// One run's entry where the two records first differ: a decision with
+/// its sign and role, a candidate by the query that handed it on, or the
 /// record's end and the node's standing.
-fn entry(row: Option<&VerdictRow>, step: usize) -> String {
-    match row {
-        None => "no row".to_owned(),
-        Some(row) => row.verdicts.get(step).map_or_else(
-            || format!("end:{:?}", row.outcome),
-            |v| format!("{}:{:?}:{:?}", v.predicate, v.sign, v.role),
-        ),
+fn entry(step: Option<RecordStep>, standing: RunStatus) -> String {
+    match step {
+        Some(RecordStep::Decision(v)) => format!("{}:{:?}:{:?}", v.predicate, v.sign, v.role),
+        Some(RecordStep::Candidate { site, .. }) => format!("candidate:{}", site.name),
+        None => format!("end:{standing:?}"),
     }
 }
 
-/// The first difference of two vectors, as `(f64's entry, the box
-/// lane's)`; `None` where they are equal.
-fn first_difference(theirs: &VerdictVector, ours: &VerdictVector) -> Option<(String, String)> {
-    let rows = theirs.rows.len().max(ours.rows.len());
-    let k = (0..rows).find(|&k| theirs.rows.get(k) != ours.rows.get(k))?;
-    let (a, b) = (theirs.rows.get(k), ours.rows.get(k));
-    let step = match (a, b) {
-        (Some(a), Some(b)) => a
-            .verdicts
-            .iter()
-            .zip(&b.verdicts)
-            .position(|(x, y)| x != y)
-            .unwrap_or(a.verdicts.len().min(b.verdicts.len())),
-        _ => 0,
-    };
-    Some((entry(a, step), entry(b, step)))
+/// What the comparison of the first differing node's records names, as
+/// `(f64's entry, the box lane's)`; `None` where the vectors are equal.
+///
+/// The gate is the certificate's, equal certifying vectors (E6), which
+/// leave the candidate marks out: a mark is not scalar-independent, so
+/// the box lane's queries can hand on candidates the `f64` witness
+/// prunes and decide nothing about them. The naming reads the whole
+/// record, marks included ([`editor_core::resolve::FirstDifference`]),
+/// since a difference the gate found may first show as a candidate.
+fn named(lanes: &Lanes) -> Option<(String, String)> {
+    let (_, compared) = lanes.first?;
+    let (a, b) = compared.standings;
+    Some(match compared.records {
+        None => ("no record".to_owned(), "no record".to_owned()),
+        Some(records) => match records.first {
+            Some(first) => (entry(first.old, a), entry(first.new, b)),
+            None => (entry(None, a), entry(None, b)),
+        },
+    })
 }
 
 /// Holds `d`'s witness to `listed`.
 fn holds(d: &CorpusDoc, listed: Listed) {
     let doc = driven(&d.doc);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let [theirs, ours] =
-        lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), Tol::witness())
-            .unwrap_or_else(|e| panic!("{}: the witness builds: {e:?}", d.name));
-    let found = first_difference(&theirs, &ours);
+    let lanes = lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), Tol::witness())
+        .unwrap_or_else(|e| panic!("{}: the witness builds: {e:?}", d.name));
+    let found = named(&lanes);
+    if let Some((_, _, row)) = listed {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        assert!(
+            root.join(row).is_file(),
+            "{}: the listed difference cites {row}, which is no row",
+            d.name
+        );
+    }
     let listed = listed.map(|(a, b, _)| (a.to_owned(), b.to_owned()));
     assert_eq!(
         found, listed,
@@ -143,32 +157,21 @@ witnesses! {
     kitchen_sink: corpus::sink::document() => None;
     cut_cylinder: corpus::cut_cylinder::document() => None;
     measured_web: corpus::measured_web::document() => None;
-    boss_union: corpus::boss::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
-    ));
-    die_fillet: corpus::die_fillet::document() => Some((
-        "chart_singularity_nearer:Zero:Check", "chart_singularity_at_vertex:Positive:Check",
-        TWO_LANES,
-    ));
+    boss_union: corpus::boss::document() => None;
+    die_fillet: corpus::die_fillet::document() => None;
     die_chamfer: corpus::die_chamfer::document() => None;
-    die_pips: corpus::die_pips::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
-    ));
+    die_pips: corpus::die_pips::document() => None;
     heat_sink_fins: corpus::heatsink_union::document() => None;
-    die_tool: corpus::die_tool::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
-    ));
+    die_tool: corpus::die_tool::document() => None;
     face_sketch: corpus::face_sketch::document() => None;
     part_select: corpus::part_select::document() => None;
     symmetric_plate: corpus::symmetric_plate::document() => None;
     loft_prism: corpus::loft_prism::document() => None;
     die_composed: corpus::die_composed::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
+        "chart_singularity_in_span:Zero:Check", "chart_singularity_in_span:Positive:Check",
+        IN_SPAN,
     ));
-    die_composed_tour: corpus::die_composed_tour::document() => Some((
-        "chart_singularity_nearer:Zero:Check", "chart_singularity_at_vertex:Positive:Check",
-        TWO_LANES,
-    ));
+    die_composed_tour: corpus::die_composed_tour::document() => None;
     plate_param: corpus::plate_param::document() => None;
     kiss_carry: corpus::kiss_carry::document() => None;
     tube_ring: corpus::tube_ring::document() => None;
@@ -178,23 +181,16 @@ witnesses! {
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
     axis_projection: corpus::axis_projection::document() => Some((
-        "census_backstop_depth_toward:Positive:Choice", "census_backstop_depth_across:Zero:Choice",
-        TWO_LANES,
+        "bool_pair_axis:Positive:Choice", "bool_pair_gap:Negative:Choice", AXIS_KEY,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
-    path_sweeps: corpus::path_sweeps::document() => Some((
-        "pcurve_loop_branch:Negative:Choice", "pcurve_cylinder_chart_axial:Zero:Choice",
-        TWO_LANES,
-    ));
-    revolves_on_one_axis: corpus::revolves_on_one_axis::document() => Some((
-        "curve_pair_walk_held_end:Zero:Choice", "curve_pair_pose_basin:Positive:Choice",
-        TWO_LANES,
-    ));
+    path_sweeps: corpus::path_sweeps::document() => None;
+    revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
     cup: corpus::cup::document() => Some((
-        "offset_chart_motion:Zero:Choice", "session_box_reach:Positive:Choice", CUP,
+        "offset_chart_motion:Zero:Choice", "session_box_reach:Positive:Choice", CAVITY,
     ));
     vessel: corpus::vessel::document() => Some((
-        "props_sphere_circle_on:Zero:Choice", "session_box_reach:Positive:Choice", TWO_LANES,
+        "props_sphere_circle_on:Zero:Choice", "session_box_reach:Positive:Choice", CAVITY,
     ));
 }
 

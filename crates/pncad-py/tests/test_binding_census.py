@@ -1652,6 +1652,9 @@ BOUND_AS = {
     # the LANE decides.
     "ParamBoxError": "EvaluationError.kind",
     "SeedError": "EvaluationError.kind",
+    # `ParamBoxError::AxisUnbound`'s reason, crossing inside that tag
+    # (`axis_unrepresentable` or `axis_needs_session`).
+    "SpanRefusal": "EvaluationError.kind",
     # --- the certified range's doors and the two enums its answer
     # reads as words. The search itself, its field, its seed and its
     # answer types cross name for name (`src/py/range.rs`).
@@ -3809,6 +3812,10 @@ NOT_BOUND = {
     "MemoDial": SHAPE,
     "NodeStoreSize": SHAPE,
     "ParamBox": SHAPE,
+    # Where a `Parted` refusal's records part, the payload of
+    # `RefusalReason`'s `Parted` arm; the Python word is `"parted"` alone.
+    "PartedAt": SHAPE,
+    "Parting": SHAPE,
     "ParamBoxVerdict": SHAPE,
     "PerParam": SHAPE,
     "ReasonClass": SHAPE,

@@ -36,19 +36,22 @@
 //! switch's rows land (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
 //!
 //! **What the wrapper adds, and what it does not** (ERROR-DESIGN E12).
-//! The numeric channel is `Interval`'s, verbatim and bit for bit —
-//! `Sym<T>` computes every operation at `T` and mints a DAG node beside
-//! it. One thing changes: a margin whose expression is identically zero
+//! The numeric channel is `Interval`'s — `Sym<T>` computes every
+//! operation at `T` and mints a DAG node beside it, except where a
+//! construction chose a closed spelling on the structural question's
+//! answer, or where a value was built from a bracket the door answered
+//! for a value that moves (E12, "The structural question"). One thing
+//! changes: a margin whose expression is identically zero
 //! in the document's parameters decides `Zero` before any enclosure is
 //! consulted, at any box width. That is what lets a MACROSCOPIC box
 //! certify at all; before it, the certification identities' enclosures
 //! widened as `[0, c·w]` and a leaf went definite only below a fraction
-//! of ε. `DriveConfig::symbolic` is the dial, and
-//! [`crate::drive::SymbolicDials::off`] replays at plain `Interval` —
-//! the pre-E12 driver, reproduced rather than approximated. (The path is
-//! spelled in full because these module docs are merged with the OUTER
-//! doc comment on `pub mod drive;` in `lib.rs`, so rustdoc resolves
-//! their links in the crate root's scope rather than this module's.)
+//! of ε. [`crate::drive::DriveConfig::symbolic`] is the dial; with
+//! every symbolic rule off every decision falls to the numeric channel.
+//! (The path is spelled in full because these module docs are merged
+//! with the OUTER doc comment on `pub mod drive;` in `lib.rs`, so
+//! rustdoc resolves their links in the crate root's scope rather than
+//! this module's.)
 //!
 //! **The f64 witness pass is untouched**, deliberately: a point residual
 //! is tight, so it still catches a constructor that does not build what
@@ -67,7 +70,7 @@
 //! failure of the analysis — it is the finding. Where a decision was
 //! answered with the other definite sign it refuses
 //! [`RefusalReason::FlipCrossing`], the decision NAMED by
-//! `resolve::vdiff`'s readings of the two records (no-flips v1: no
+//! `resolve::vdiff`'s comparison of the two records (no-flips v1: no
 //! branch enumeration, no analysis of the far side); [`FlipEvidence`]
 //! carries the argument. Where the records differ and no decision
 //! turned it refuses [`RefusalReason::Parted`], at once.
@@ -115,7 +118,7 @@ use crate::eval::{
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
 use crate::resolve::{
-    Difference, FirstTurn, RunStatus, VerdictFlip, first_difference, first_turn, record_in,
+    Comparison, NodeComparison, PartedAt, Parting, RunStatus, VerdictFlip, compare_at,
 };
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
@@ -231,9 +234,14 @@ impl MemoDial {
 ///
 /// # The defaults, and the argument for them
 ///
-/// `enabled` is ON, because a certifier that can only certify boxes
-/// narrower than its own ε is the state M10-3 pinned and E12 exists to
-/// leave; the tier off is the comparison lane, not the shipped one.
+/// Every leaf replays at `Sym<Interval>` (ERROR-DESIGN E1: over a
+/// parameter box a value is its expression); the dials say how much of
+/// the expression a decision may read. A ZERO budget
+/// ([`Self::rules_off`]) is the pair with every symbolic rule off: every
+/// decision falls to the numeric channel, which is the baseline "what
+/// does the expression buy" is measured against. The structural question
+/// (`geom_core::Expression::proves_zero`) is not a decision and no dial
+/// reaches it (ERROR-DESIGN E12).
 ///
 /// [`DEFAULT_SYM_MAX_TERMS`] = 4096 and [`DEFAULT_SYM_MAX_DEGREE`] = 128
 /// are the FREEZING budget, and both were MEASURED on this kernel's own
@@ -265,32 +273,30 @@ impl MemoDial {
 /// freezes for a different reason — `i128` coefficient overflow, not the
 /// dials — and the unit's D6 carries that measurement.
 ///
-/// `SymbolicDials::off()` reproduces the numeric-only replay bit for
-/// bit: no session is installed, no node is minted, and the verdict's
-/// serialization carries no symbolic line at all.
-///
 /// # What the tier COSTS, measured
 ///
-/// `enabled` is on by default, so every `DriveConfig::default()` drive
-/// pays this. The bill, release profile, one machine, from
+/// Every drive pays this. The bill against the pair at a zero budget
+/// ([`SymbolicDials::rules_off`]), taken 2026-12-12 by
 /// `editor-core/tests/m10_7_probe_interval.rs::m10_7_what_the_tier_costs`
-/// (run it rather than trusting the numbers — the ratios are what
-/// travels):
+/// at CI's profile (opt-level 1, line-tables-only debug), one take on a
+/// four-core machine. The times are re-taken by nothing, because the
+/// probe is ignored evidence and a wall time moves with the machine;
+/// what each run certifies is held by rows, named in the last column.
 ///
-/// | fixture | tier ON | tier OFF | |
+/// | fixture | shipped dials | zero budget | held by |
 /// | --- | --- | --- | --- |
-/// | slab, macroscopic box, 32 leaves | 17.1 ms, **certifies** | 5.4 ms, certifies nothing | 3.2x |
-/// | slab, macroscopic box, 256 leaves | 9.8 ms, **certifies** | 36.1 ms, certifies nothing | **0.27x** |
-/// | filleted bracket (CURVED), 32 leaves | 43.1 ms, certifies nothing | 2.5 ms, certifies nothing | **17x** |
+/// | slab, macroscopic box, 32 leaves | 17.9 ms, **certifies** | 25.1 ms, certifies nothing | `m10_3_driver_interval::a_macroscopic_box_certifies_at_the_shipped_depth_budget`; its rules-off row |
+/// | slab, macroscopic box, 256 leaves | 14.6 ms, **certifies** | 158.8 ms, certifies nothing | (the 32-leaf rows; the budget only lets the zero budget subdivide further) |
+/// | filleted bracket (CURVED), 32 leaves | 230.8 ms, **certifies** | 44.8 ms, certifies nothing | `m10_3_driver_interval::the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget` |
 ///
-/// Three different answers, and the middle one is not a typo. Where the
-/// tier CERTIFIES, it certifies in one leaf and the numeric lane
-/// subdivides to its budget and fails, so a larger leaf budget makes the
-/// tier the FASTER lane — the work it saves is the subdivision it makes
-/// unnecessary. Where it cannot certify, it is pure overhead, and the
-/// worst measured case is curved geometry: 17x for nothing, because the
-/// arc family it cannot discharge (M10-8) means the box
-/// refuses either way.
+/// Where the tier certifies in one leaf, the zero budget subdivides to
+/// its leaf budget and certifies nothing, so a larger leaf budget makes
+/// the tier the FASTER run: the work it saves is the subdivision it
+/// makes unnecessary. On the curved bracket the shipped dials cost about
+/// five times the zero budget's run, which is not a like-for-like ratio:
+/// one run certifies and the other gives up, so the difference is the
+/// price of the certification rather than an overhead on the same
+/// answer.
 ///
 /// Two things keep that bill down. A margin the numeric channel has
 /// already proved NON-ZERO asks the tier nothing (`geom_core::sym`'s
@@ -300,14 +306,8 @@ impl MemoDial {
 /// `Poly::mul` refuses on pre-bounds instead of building a product and
 /// discarding it, so an over-budget multiplication costs its two
 /// operands' sizes rather than their product.
-///
-/// The residual worry is the curved case, and the honest statement is
-/// that it is a real 17x paid for nothing on documents the tier cannot
-/// help — which is an argument for M10-8, not for a dial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SymbolicDials {
-    /// Whether the leaf replay runs at the symbolic tier.
-    pub enabled: bool,
     /// The most terms one normal form may hold before it freezes.
     pub max_terms: usize,
     /// The largest total degree one normal form may reach.
@@ -418,12 +418,25 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry::kept_atom();
 
 impl SymbolicDials {
-    /// The tier off — the numeric-only replay, bit for bit.
+    /// **The pair at a ZERO BUDGET**: no decision may read a normal
+    /// form, so every decision falls to the numeric channel — the
+    /// baseline every "what does the expression buy" differential is
+    /// taken against. The mode IS the zero budget: the atom-algebra rules
+    /// and the retry ladder are set off beside it, but at a zero budget
+    /// they decide nothing
+    /// (`editor-core/tests/a_zero_budget_is_the_rules_off_baseline.rs`,
+    /// `at_a_zero_budget_the_rules_and_the_ladder_decide_nothing`). The
+    /// structural question is not a decision and no dial reaches it
+    /// (ERROR-DESIGN E12, "The structural question"), so a closed spelling
+    /// chosen on its answer is the same at these dials as at the shipped
+    /// ones.
     #[must_use]
-    pub fn off() -> Self {
+    pub fn rules_off() -> Self {
         Self {
-            enabled: false,
-            ..Self::default()
+            max_terms: 0,
+            max_degree: 0,
+            rules: geom_core::SymRules::none(),
+            retry: geom_core::SymRetry::none(),
         }
     }
 
@@ -439,10 +452,10 @@ impl SymbolicDials {
     /// The replay lane these dials name — the currency every
     /// certified-leaf consumer takes ([`crate::eval::LeafLane`]).
     pub(crate) fn lane(self) -> crate::eval::LeafLane {
-        if self.enabled {
-            crate::eval::LeafLane::Symbolic(self.budget(), self.rules, self.retry)
-        } else {
-            crate::eval::LeafLane::Numeric
+        crate::eval::LeafLane {
+            budget: self.budget(),
+            rules: self.rules,
+            retry: self.retry,
         }
     }
 }
@@ -450,7 +463,6 @@ impl SymbolicDials {
 impl Default for SymbolicDials {
     fn default() -> Self {
         Self {
-            enabled: true,
             max_terms: DEFAULT_SYM_MAX_TERMS,
             max_degree: DEFAULT_SYM_MAX_DEGREE,
             // The shipped atom-algebra set ([`geom_core::SymRules::shipped`]).
@@ -526,8 +538,8 @@ impl Default for DriveConfig {
 /// nodes that only report left out.
 ///
 /// A free function and not a method on the strict form: the form is
-/// `resolve::vdiff`'s, beside the first-turn reading it is the
-/// counterpart of, and WHICH ROWS A GATE EXCLUDES is this driver's policy. One node
+/// `resolve::vdiff`'s, beside the comparison it is the counterpart
+/// of, and WHICH ROWS A GATE EXCLUDES is this driver's policy. One node
 /// kind qualifies and it is [`Node::Assertion`]: an assertion checks
 /// and never places (D10), so a leaf whose verdict differs from the
 /// witness's is not a different build. Its comparison's escalation is
@@ -547,10 +559,14 @@ pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
     ev: &Evaluation<T>,
 ) -> VerdictVector {
     let mut vector = VerdictVector::of(ev);
+    vector.rows.retain(|row| certifies(doc, row.node));
     vector
-        .rows
-        .retain(|row| !matches!(doc.node(row.node), Some(Node::Assertion(_))));
-    vector
+}
+
+/// Whether [`certifying_vector`] keeps `node`'s row: every node but a
+/// [`Node::Assertion`].
+fn certifies<P>(doc: &Doc<P>, node: RecipeNodeId) -> bool {
+    !matches!(doc.node(node), Some(Node::Assertion(_)))
 }
 
 /// **The flip evidence a [`RefusalReason::FlipCrossing`] carries**: the
@@ -558,14 +574,14 @@ pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
 /// one by type.
 ///
 /// **What it names**, per node whose record differs from the witness's
-/// ([`turn_at`]): the first difference along the whole record, checks
-/// and every candidate a query handed on included, where it is one
-/// decision answered with the other sign ([`resolve::first_difference`](crate::resolve::first_difference));
-/// failing that, the first choice the two take differently along the
-/// choices alone ([`resolve::first_turn`](crate::resolve::first_turn)),
-/// since a check steers nothing past it. A node that failed is read
-/// along what it decided before failing. A node whose record parts
-/// another way names nothing here, and a leaf where no node turned is
+/// (`turns_at`), from the one comparison of the two records
+/// ([`resolve::compare_at`](crate::resolve::compare_at)): the branch's
+/// turn, the first choice the two take differently, then the checks'
+/// turn, a check answered otherwise before the branch parts where
+/// [`resolve::compare`](crate::resolve::compare) reads it as one; each
+/// with its role, whichever turned. A node that failed is read
+/// along what it decided before failing. A node where neither turned
+/// names nothing here, and a leaf where no node turned is
 /// [`RefusalReason::Parted`] instead.
 ///
 /// **What it reads cannot weaken a certificate**, because certification
@@ -595,7 +611,9 @@ impl FlipEvidence {
         }
     }
 
-    /// The decisions that turned, in evaluation order: never none.
+    /// The decisions that turned: never none. Nodes in evaluation
+    /// order; within a node, its branch's turned choice first, then its
+    /// checks' turn, whatever their order in its record.
     pub fn turns(&self) -> impl Iterator<Item = &Turn> {
         core::iter::once(&self.first).chain(&self.more)
     }
@@ -674,11 +692,12 @@ pub enum RefusalReason {
     Parted {
         /// The first node, in evaluation order, whose record differs.
         node: RecipeNodeId,
-        /// Where its records first differ, along every decision and
-        /// every candidate handed on ([`crate::resolve::Parting`]); the
-        /// record's length where the records are equal and the node's
-        /// standing is not; 0 where one run holds no record of it.
-        step: usize,
+        /// Where its two records part: the walk, the choices or the
+        /// checks, and how and at which step along that walk
+        /// ([`crate::resolve::Comparison::parted`]). Both runs built the
+        /// node and their records differ, at every leaf that gets here
+        /// (`difference` stops loud otherwise).
+        at: PartedAt,
     },
     /// **Unreachable in v1**, and pinned so at the type: no machinery
     /// in this module constructs it. The variant exists because E6's
@@ -824,8 +843,8 @@ pub struct CertifiedLeaf {
     /// How this leaf's decisions were answered — the E12 receipt
     /// ([`SymbolicDials`]), `frozen` being this leaf's NEED of the
     /// drive's frozen set rather than the work it happened to do
-    /// (`geom_core::SymCounts::frozen`). All zero when the tier is off,
-    /// because no session exists to count in.
+    /// (`geom_core::SymCounts::frozen`). At a zero budget its
+    /// `symbolic` column is zero, because the tier proves nothing.
     pub decisions: SymCounts,
 }
 
@@ -944,10 +963,7 @@ impl ParamBoxVerdict {
     /// are sets over the same nodes and they overlap.
     /// `SymCounts::frozen` argues both receipts' column.
     ///
-    /// All zero when the symbolic tier is off ([`SymbolicDials::off`]),
-    /// which is not a claim that nothing decided: with no session
-    /// installed there is nothing counting, and the verdict says so by
-    /// omitting the line rather than by reporting zeros as data.
+    /// All zero when the drive opened no leaf.
     pub fn decisions(&self) -> SymCounts {
         self.decisions
     }
@@ -973,8 +989,8 @@ impl ParamBoxVerdict {
     /// Shipped on the verdict because every consumer that REPLAYS a
     /// certified leaf — a stackup's content tie, a measure hull, a
     /// histogram row, an assertion read-back — has to replay it the way
-    /// the driver certified it. A leaf certified with the symbolic tier
-    /// on can carry a node that a numeric-only replay refuses, and a
+    /// the driver certified it. A leaf certified with the symbolic rules
+    /// on can carry a node that a replay with them off refuses, and a
     /// consumer that replayed at the wrong tier would report the
     /// verdict as "not of this build" rather than reading it.
     pub fn symbolic(&self) -> SymbolicDials {
@@ -1022,11 +1038,8 @@ impl ParamBoxVerdict {
                 render_reason(&leaf.reason)
             );
         }
-        // The symbolic tier's receipt, and ONLY when there is one: a
-        // drive with the tier off installs no session, counts nothing,
-        // and serializes exactly the text it serialized before E12 —
-        // which is what makes the tier-off differential a byte
-        // comparison rather than a filtered one.
+        // The symbolic tier's receipt, where the drive decided
+        // anything: a drive that opened no leaf counts nothing.
         if self.decisions != SymCounts::default() {
             let _ = write!(
                 s,
@@ -1425,28 +1438,9 @@ pub(crate) struct DriveMemos {
     unserved: std::sync::atomic::AtomicUsize,
 }
 
-/// The node results of one drive, at its leaves' scalar.
-enum LaneStore {
-    None,
-    Sym(crate::eval::store::NodeStore<Sym<Interval>>),
-    Plain(crate::eval::store::NodeStore<Interval>),
-}
-
-impl LaneStore {
-    fn sym(&self) -> Option<&crate::eval::store::NodeStore<Sym<Interval>>> {
-        match self {
-            Self::Sym(store) => Some(store),
-            Self::None | Self::Plain(_) => None,
-        }
-    }
-
-    fn plain(&self) -> Option<&crate::eval::store::NodeStore<Interval>> {
-        match self {
-            Self::Plain(store) => Some(store),
-            Self::None | Self::Sym(_) => None,
-        }
-    }
-}
+/// The node results of one drive, at its leaves' scalar; `None` with
+/// the store off.
+type LaneStore = Option<crate::eval::store::NodeStore<Sym<Interval>>>;
 
 impl core::fmt::Debug for DriveMemos {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -1474,15 +1468,11 @@ impl DriveMemos {
         let reads = Arc::new(crate::eval::store::ReadSets::of(doc));
         // A store's results are read only by runs at its seat: the leaves'
         // options, and the table their sessions are on.
-        let nodes = match (dial, symbolic.enabled) {
-            (MemoDial::Off | MemoDial::Table, _) => LaneStore::None,
-            (MemoDial::Nodes, true) => LaneStore::Sym(crate::eval::store::NodeStore::new(
+        let nodes = match dial {
+            MemoDial::Off | MemoDial::Table => None,
+            MemoDial::Nodes => Some(crate::eval::store::NodeStore::new(
                 Arc::clone(&reads),
                 crate::eval::PriorSeat::of(doc, opts, Some(table.token())),
-            )),
-            (MemoDial::Nodes, false) => LaneStore::Plain(crate::eval::store::NodeStore::new(
-                Arc::clone(&reads),
-                crate::eval::PriorSeat::of(doc, opts, None),
             )),
         };
         Self {
@@ -1531,20 +1521,19 @@ impl DriveMemos {
     /// Held entries answered as duplicates (test support, [`Schedule`]).
     #[cfg(any(test, feature = "test-support"))]
     fn force_duplicates(&mut self, forcing: crate::eval::store::Forcing) {
-        match &mut self.nodes {
-            LaneStore::None => {}
-            LaneStore::Sym(store) => store.force_duplicates(forcing),
-            LaneStore::Plain(store) => store.force_duplicates(forcing),
+        if let Some(store) = &mut self.nodes {
+            store.force_duplicates(forcing);
         }
     }
 
     /// What the node results came to.
     pub(crate) fn size(&self) -> crate::eval::store::NodeStoreSize {
-        let mut size = match &self.nodes {
-            LaneStore::None => crate::eval::store::NodeStoreSize::default(),
-            LaneStore::Sym(store) => store.size(),
-            LaneStore::Plain(store) => store.size(),
-        };
+        let mut size = self
+            .nodes
+            .as_ref()
+            .map_or_else(crate::eval::store::NodeStoreSize::default, |store| {
+                store.size()
+            });
         size.unserved_leaves = self.unserved.load(std::sync::atomic::Ordering::Relaxed);
         size
     }
@@ -1625,14 +1614,9 @@ pub(crate) fn open(
     // after it, so it holds nothing of the next drive. One for the
     // drive and not one per worker: the `frozen` column it answers is
     // the distinct nodes frozen over the DRIVE, and a value one leaf
-    // built is read in another through it. With the dial off it serves
-    // nothing and only counts the freezes, so the column is the same
-    // column in both lanes.
-    //
-    // Built even with the tier OFF or at a zero-term budget, where no
-    // session is installed and nothing reaches it: the alternative is
-    // an `Option` every call site below would open for a case
-    // `symbolic.enabled` already answers.
+    // built is read in another through it. With the memo dial off it
+    // serves nothing and only counts the freezes, so the column is the
+    // same column at every dial.
     let memo = DriveMemos::new(doc, config.memo, config.symbolic, &leaf_options(None, stop));
     Ok(Opening {
         root,
@@ -1844,9 +1828,7 @@ pub(crate) fn drive_scheduled(
     // the DISTINCT nodes frozen over the drive (`SymCounts::frozen`
     // argues the column; `SymCounts::absorb` is why it is not a sum).
     let mut decisions = total.total();
-    if config.symbolic.enabled {
-        decisions.frozen = memo.table.frozen();
-    }
+    decisions.frozen = memo.table.frozen();
     let accounting = account(analyzed, &root, &certified, &refused);
     Ok(ParamBoxVerdict {
         certified,
@@ -1911,14 +1893,12 @@ pub(crate) enum LeafVerdict {
 /// classify, answering the verdict beside the leaf's own E12 receipt.
 ///
 /// **Which scalar, and why the choice is here rather than inside**
-/// (E12). With the symbolic tier on, the replay runs at
-/// `Sym<Interval>` inside a fresh [`geom_core::sym::with_session`]: the
-/// numeric channel is `Interval`'s, verbatim and bit for bit, and the
-/// tier adds one thing — a margin whose expression is identically zero
-/// in the document's parameters decides `Zero` without consulting its
-/// enclosure. With the tier off the replay is the plain `Interval` one,
-/// which is why `SymbolicDials::off()` is a byte-exact reproduction of
-/// the pre-E12 driver rather than an approximation of it.
+/// (E12). The replay runs at `Sym<Interval>` inside a fresh session at
+/// the drive's dials ([`geom_core::sym::with_session_memo_retry`]): the
+/// numeric channel is `Interval`'s arithmetic, and the tier adds one
+/// thing — a margin whose expression is identically zero in the
+/// document's parameters decides `Zero` without consulting its
+/// enclosure.
 ///
 /// The session is per-CALL and thread-local, and under the parallel
 /// schedule each leaf runs wholly on one rayon thread. What a leaf
@@ -1995,7 +1975,9 @@ pub(crate) fn classify(
     )
 }
 
-/// What reads a leaf's replay, at whichever scalar the lane ran it.
+/// What reads a leaf's replay. The drive replays at `Sym<Interval>`;
+/// a reader is generic in the scalar because nothing it reads depends
+/// on it ([`classify_replay`]).
 pub(crate) trait LeafRead {
     /// What the reading answers.
     type Out;
@@ -2009,8 +1991,8 @@ pub(crate) trait LeafRead {
     ) -> Self::Out;
 }
 
-/// **A leaf's replay of `box_` under `opts`, at the lane scalar
-/// `symbolic` picks** ([`classify`] says which and why), read by `read`,
+/// **A leaf's replay of `box_` under `opts`, at `Sym<Interval>` in a
+/// session at `symbolic`'s dials** ([`classify`] says why), read by `read`,
 /// with the symbolic tier's counts and what the leaf's receipt rests on.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn replay<R: LeafRead>(
@@ -2023,20 +2005,14 @@ pub(crate) fn replay<R: LeafRead>(
     tol: Tol,
     read: R,
 ) -> Result<(R::Out, SymCounts, Rests), crate::Stopped> {
-    if symbolic.enabled {
-        let (leaf, counts) = sym::with_session_memo_retry(
-            symbolic.budget(),
-            symbolic.rules,
-            symbolic.retry,
-            &memo.table,
-            || memo.replay(doc, memo.nodes.sym(), box_, opts, stop, tol),
-        );
-        let leaf = leaf?;
-        let rests = rests(&memo.reads, box_, &leaf, counts);
-        return Ok((read.read(box_, &leaf, counts), counts, rests));
-    }
-    let leaf = memo.replay(doc, memo.nodes.plain(), box_, opts, stop, tol)?;
-    let counts = SymCounts::default();
+    let (leaf, counts) = sym::with_session_memo_retry(
+        symbolic.budget(),
+        symbolic.rules,
+        symbolic.retry,
+        &memo.table,
+        || memo.replay(doc, memo.nodes.as_ref(), box_, opts, stop, tol),
+    );
+    let leaf = leaf?;
     let rests = rests(&memo.reads, box_, &leaf, counts);
     Ok((read.read(box_, &leaf, counts), counts, rests))
 }
@@ -2157,9 +2133,9 @@ impl Total {
 }
 
 /// The classification itself, over an already-replayed leaf — generic
-/// in the lane scalar (any scalar an evaluation is held at),
-/// because the two lanes above differ only in which scalar produced the
-/// evaluation and in nothing this function looks at.
+/// in the scalar the leaf was evaluated at, because nothing this
+/// function looks at depends on it: the drive classifies at
+/// `Sym<Interval>`, and a unit row classifies an `f64` build.
 fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     doc: &Doc<ProfileProgram>,
     box_: &ParamBox,
@@ -2271,8 +2247,11 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             // at a node the certifying vector holds: a report node's
             // failure is never the reason a leaf refuses, so settling it
             // would let the leaf certify past it.
-            _ if !matches!(doc.node(node), Some(Node::Assertion(_)))
-                && matches!(turn_at(witness, leaf, node), Reading::Turned(_)) => {}
+            _ if certifies(doc, node)
+                && compare_at(witness, leaf, node)
+                    .records
+                    .as_ref()
+                    .is_some_and(Comparison::turned) => {}
             _ => {
                 return LeafVerdict::Bisect {
                     deciding: node,
@@ -2333,42 +2312,16 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
     let mut turns = Vec::new();
     let mut standings = BTreeMap::new();
     let mut parted = None;
-    let rows = |v: &VerdictVector| -> BTreeMap<RecipeNodeId, RunStatus> {
-        v.rows.iter().map(|r| (r.node, r.outcome)).collect()
-    };
-    let (theirs, ours) = (rows(witness_vector), rows(vector));
-    let differing = witness_vector
-        .rows
-        .iter()
-        .zip(&vector.rows)
-        .filter(|(a, b)| a != b)
-        .map(|(a, _)| a.node)
-        .chain(
-            // Rows one vector holds past the other's end differ too.
-            witness_vector
-                .rows
-                .iter()
-                .skip(vector.rows.len())
-                .map(|r| r.node),
-        )
-        .chain(
-            vector
-                .rows
-                .iter()
-                .skip(witness_vector.rows.len())
-                .map(|r| r.node),
-        );
-    for node in differing {
-        if let (Some(&a), Some(&b)) = (theirs.get(&node), ours.get(&node))
-            && a != b
-        {
+    for node in witness_vector.differing(vector) {
+        let compared = compare_at(witness, leaf, node);
+        let (a, b) = compared.standings;
+        if a != b {
             standings.insert(node, (a, b));
         }
-        match turn_at(witness, leaf, node) {
-            Reading::Turned(turn) => turns.push(turn),
-            Reading::Parted { step } => {
-                parted.get_or_insert((node, step));
-            }
+        if compared.records.as_ref().is_some_and(Comparison::turned) {
+            turns.extend(turns_at(node, &compared));
+        } else {
+            parted.get_or_insert((node, compared));
         }
     }
     turns.extend(structure.into_iter().map(Turn::Structure));
@@ -2379,55 +2332,46 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
             flipped: Box::new(FlipEvidence::new(first, turns.collect(), standings)),
         };
     }
-    let Some((node, step)) = parted else {
+    let Some((node, compared)) = parted else {
         unreachable!(
             "a leaf whose record equals the witness's and that turned no structure decision \
              certifies before it is read as a difference"
         )
     };
-    RefusalReason::Parted { node, step }
-}
-
-/// How one node's record in a leaf stands against the witness's, where
-/// the two differ.
-enum Reading {
-    /// A decision answered with the other definite sign.
-    Turned(Turn),
-    /// The records part with no decision turned, at `step`: the step
-    /// along the whole record (every decision and every candidate
-    /// handed on) where they first differ; where the two records are
-    /// equal and the standings are not, the record's length (the leaf
-    /// stopped where the witness went on); and 0 where one run holds no
-    /// record of the node (poisoned through an upstream failure).
-    Parted { step: usize },
-}
-
-/// **The decision that turned at `node`**, if one did ([`FlipEvidence`]
-/// says what is read): first along the whole record, then along the
-/// choices. A node with no record in one run (poisoned) names nothing.
-fn turn_at<T: topo::AtRestPolicy + geom_core::Decide>(
-    witness: &Evaluation<f64>,
-    leaf: &Evaluation<T>,
-    node: RecipeNodeId,
-) -> Reading {
-    let (Some(theirs), Some(ours)) = (record_in(witness, node), record_in(leaf, node)) else {
-        return Reading::Parted { step: 0 };
+    // Both runs built a node that gets here (`classify_replay`'s failure
+    // arm and `does_not_build`), and records that differ part in one walk
+    // or hold a moved check (`compare`): anything else is a kernel defect.
+    let Some(at) = compared.records.as_ref().and_then(Comparison::parted) else {
+        unreachable!(
+            "a parted node is built by both runs and its records part: {node:?} \
+             stands {:?} with records {:?}",
+            compared.standings, compared.records
+        )
     };
-    let turned = |role, flip| Reading::Turned(Turn::Verdict { node, role, flip });
-    match first_difference(theirs, ours) {
-        Difference::Turned { flip, role } => turned(role, flip),
-        // The same record, and another standing: the leaf ended where the
-        // witness went on.
-        Difference::Agree => Reading::Parted {
-            step: theirs.verdicts.len() + theirs.marks.len(),
-        },
-        Difference::Parted(parting) => match first_turn(theirs, ours) {
-            FirstTurn::Turned(flip) => turned(Role::Choice, flip),
-            FirstTurn::Agree | FirstTurn::Parted(_) => Reading::Parted {
-                step: parting.step(),
-            },
-        },
-    }
+    RefusalReason::Parted { node, at }
+}
+
+/// **The decisions that turned at `node`** ([`FlipEvidence`] says what
+/// is read), from its comparison ([`crate::resolve::compare_at`]): the branch's
+/// turned choice, then the checks' turn ([`crate::resolve::compare`] says
+/// when the checks' difference is one), whichever turned.
+fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
+    let Some(records) = compared.records else {
+        return Vec::new();
+    };
+    [
+        (Role::Choice, records.branch.flip()),
+        (Role::Check, records.checks.flip()),
+    ]
+    .into_iter()
+    .filter_map(|(role, flip)| {
+        Some(Turn::Verdict {
+            node,
+            role,
+            flip: flip?,
+        })
+    })
+    .collect()
 }
 
 /// What one escalation makes of the node that holds it.
@@ -2656,26 +2600,22 @@ fn probe_midpoint(
         param_box: Some(Arc::new(ParamBox::from_axes_in(mid, box_.order()))),
         ..lane_opts(stop)
     };
-    // The replay runs at the SAME TIER the drive did (E12): with the
-    // tier on the recording scalar is `Sym<Probe>`, so a margin that is
-    // an identity lands in the funnel as `SampleOutcome::Symbolic`
-    // and the hosted K row reports the symbolic/numeric split of the
-    // driver's own population. Running it at bare `Probe` would report a
-    // population the driver did not produce.
-    if symbolic.enabled {
-        let _ = geom_core::sym::with_session_retry(
-            symbolic.budget(),
-            symbolic.rules,
-            symbolic.retry,
-            || {
-                let ev: Evaluation<Sym<geom_core::Probe>> =
-                    evaluate(doc, None, &stop.cancel, &opts, tol);
-                ev
-            },
-        );
-        return;
-    }
-    let _: Evaluation<geom_core::Probe> = evaluate(doc, None, &stop.cancel, &opts, tol);
+    // The replay runs at the SAME TIER the drive did (E12): the
+    // recording scalar is `Sym<Probe>`, so a margin that is an identity
+    // lands in the funnel as `SampleOutcome::Symbolic` and the hosted K
+    // row reports the symbolic/numeric split of the driver's own
+    // population. Running it at bare `Probe` would report a population
+    // the driver did not produce.
+    let _ = geom_core::sym::with_session_retry(
+        symbolic.budget(),
+        symbolic.rules,
+        symbolic.retry,
+        || {
+            let ev: Evaluation<Sym<geom_core::Probe>> =
+                evaluate(doc, None, &stop.cancel, &opts, tol);
+            ev
+        },
+    );
 }
 
 /// A box's goldening rendering: `id=[lo_bits,hi_bits]` per axis, in
@@ -2731,7 +2671,19 @@ fn render_reason(r: &RefusalReason) -> String {
             }
             s
         }
-        RefusalReason::Parted { node, step } => format!("parted {} step={step}", node.full()),
+        RefusalReason::Parted { node, at } => {
+            let how = |p: &Parting| match p {
+                Parting::Mark { site, .. } => format!("mark:{}", site.name),
+                Parting::Step { .. } => "step".to_owned(),
+                Parting::Ended { .. } => "ended".to_owned(),
+            };
+            let (walk, how) = match at {
+                PartedAt::Choices(p) => ("choices", how(p)),
+                PartedAt::Checks(p) => ("checks", how(p)),
+                PartedAt::Moved { .. } => ("checks", "moved".to_owned()),
+            };
+            format!("parted {} {walk} {how} step={}", node.full(), at.step())
+        }
         RefusalReason::Bifurcation(_) => "bifurcation".to_owned(),
         RefusalReason::Infeasible => "infeasible".to_owned(),
         RefusalReason::Budget(k) => match k {
@@ -2808,7 +2760,6 @@ pub fn assertion_at(
             ..lane_opts(stop)
         },
         symbolic.lane(),
-        &crate::eval::LeafPrior::None,
         &stop.cancel,
         crate::eval::LeafRequest {
             assertion: Some(assertion),
@@ -3100,6 +3051,32 @@ mod tests {
         }
     }
 
+    /// The premise the rows of a check that changed sides of a choice
+    /// stand on: between the block's first check `c` and the choice `d`
+    /// after it, every decision is a check of `c`'s predicate and sign,
+    /// and no candidate handed to a check stands among them. Then, with
+    /// `c` moved past `d` and turned, the checks' first difference is
+    /// that predicate answered with two signs, a turn but for the rule
+    /// that it must be where the whole records first differ. Were a check
+    /// of another predicate between them, the checks would part on two
+    /// predicates whatever the rule, and the rows would read nothing.
+    fn same_checks_between(record: &NodeValue<f64>, c: usize, d: usize) {
+        let (k, between) = (record.verdicts[c], &record.verdicts[c + 1..d]);
+        assert!(
+            between
+                .iter()
+                .all(|v| v.role == Role::Check && (v.predicate, v.sign) == (k.predicate, k.sign)),
+            "only {k:?} stands between the first check and the next choice: {between:?}"
+        );
+        assert!(
+            !record
+                .marks
+                .iter()
+                .any(|m| (c + 1..=d).contains(&m.before) && m.role == Role::Check),
+            "no candidate handed to a check stands between them"
+        );
+    }
+
     /// The leaf protocol's verdict on `leaf` against `witness`.
     fn verdict_on(
         slab: &crate::test_support::MeasuredSlab,
@@ -3128,19 +3105,23 @@ mod tests {
         }
     }
 
-    /// **A parted record is `Parted`, at its node and step, and never a
-    /// flip**: a leaf whose block holds one more check than the
-    /// witness's (the shape of a pass one lane logs and the other does
-    /// not), and a leaf whose block decides another predicate at one
-    /// step, each with no decision answered otherwise. On main both
-    /// printed `flip_crossing unnamed`.
+    /// **A parted record is `Parted`, at its node and where it parted,
+    /// and never a flip**: a leaf whose block holds one more check than
+    /// the witness's (the shape of a pass one lane logs and the other does
+    /// not), and a leaf whose block decides another predicate at its first
+    /// decision, each with no decision answered otherwise. The refusal
+    /// names the walk that parted, how, and the step along that walk.
     #[test]
     fn a_parted_record_is_parted_at_its_node_and_step_and_never_a_flip() {
         use geom_core::k_stats::Verdict;
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
         let block = block_record(&mut leaf, slab.block);
-        let len = block.verdicts.len();
-        assert!(len > 0, "the block decides something");
+        let checks = block
+            .verdicts
+            .iter()
+            .filter(|v| v.role == Role::Check)
+            .count()
+            + block.marks.iter().filter(|m| m.role == Role::Check).count();
         let mut more = block.verdicts.to_vec();
         more.push(Verdict {
             predicate: "planted_premise",
@@ -3148,12 +3129,11 @@ mod tests {
             role: Role::Check,
         });
         block.verdicts = Arc::new(more);
-        let marks = block.marks.len();
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert_eq!(
             printed(&verdict),
-            format!("parted {} step={}", slab.block.full(), len + marks),
-            "one check the witness lacks"
+            format!("parted {} checks ended step={checks}", slab.block.full()),
+            "one check the witness lacks: the checks end, counted along the checks"
         );
         assert!(matches!(
             verdict,
@@ -3163,16 +3143,23 @@ mod tests {
         let (_, _, _, mut leaf) = slab_and_a_leaf();
         let block = block_record(&mut leaf, slab.block);
         let mut other = block.verdicts.to_vec();
+        let role = other[0].role;
         other[0].predicate = "planted_other_question";
         block.verdicts = Arc::new(other);
-        let first = leaf.nodes[&slab.block]
-            .marks()
-            .map_or(0, |m| m.iter().filter(|m| m.before == 0).count());
+        let first = block
+            .marks
+            .iter()
+            .filter(|m| m.before == 0 && m.role == role)
+            .count();
+        let walk = match role {
+            Role::Choice => "choices",
+            Role::Check => "checks",
+        };
         let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
         assert_eq!(
             printed(&verdict),
-            format!("parted {} step={first}", slab.block.full()),
-            "another question at one step"
+            format!("parted {} {walk} step step={first}", slab.block.full()),
+            "another question at one step, along its own walk"
         );
     }
 
@@ -3355,6 +3342,393 @@ mod tests {
         );
     }
 
+    /// **The drive and the resolver read one comparison**: a block whose
+    /// choices agree and one check turned, one whose check turned before a
+    /// choice did, one whose check turned after a choice did (past the
+    /// branch's first difference, so not read), and one that failed after
+    /// a choice turned. The drive
+    /// names the branch's turn and then the checks', the resolver the
+    /// branch's alone, so where a choice turned both name that choice and
+    /// a turned check is the drive's alone.
+    #[test]
+    fn the_drive_and_the_resolver_name_a_turn_from_one_comparison() {
+        use geom_core::Sign;
+        use geom_core::k_stats::Verdict;
+        let other = |s: Sign| {
+            if s == Sign::Positive {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            }
+        };
+        let flip_of = |v: &Verdict| VerdictFlip {
+            predicate: v.predicate,
+            from: v.sign,
+            to: other(v.sign),
+        };
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let theirs = match witness.nodes.get(&slab.block) {
+            Some(NodeResult::Ok(v)) => v.clone(),
+            _ => panic!("the block builds"),
+        };
+        let first = |role: Role| -> usize {
+            theirs
+                .verdicts
+                .iter()
+                .position(|v| v.role == role)
+                .unwrap_or_else(|| panic!("the block decides a {role:?}"))
+        };
+        let (check, choice) = (first(Role::Check), first(Role::Choice));
+        let later_choice = theirs
+            .verdicts
+            .iter()
+            .enumerate()
+            .skip(check + 1)
+            .find(|(_, v)| v.role == Role::Choice)
+            .map(|(k, _)| k)
+            .expect("the block decides a choice after its first check");
+        let later_check = theirs
+            .verdicts
+            .iter()
+            .enumerate()
+            .skip(choice + 1)
+            .find(|(_, v)| v.role == Role::Check)
+            .map(|(k, _)| k)
+            .expect("the block decides a check after its first choice");
+        let turned = |at: &[usize]| {
+            let mut ours = theirs.verdicts.to_vec();
+            for &k in at {
+                ours[k].sign = other(ours[k].sign);
+            }
+            ours
+        };
+        let turn = |role: Role, k: usize| Turn::Verdict {
+            node: slab.block,
+            role,
+            flip: flip_of(&theirs.verdicts[k]),
+        };
+        let failed = |verdicts: Vec<Verdict>| {
+            NodeResult::Failed(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                keys: None,
+                verdicts: Arc::new(verdicts),
+                marks: Arc::clone(&theirs.marks),
+                sym: Arc::default(),
+            })
+        };
+        let built = |verdicts: Vec<Verdict>| {
+            let mut value = theirs.clone();
+            value.verdicts = Arc::new(verdicts);
+            NodeResult::Ok(value)
+        };
+        let cases = [
+            (
+                "a check turned, every choice alike",
+                built(turned(&[check])),
+                vec![turn(Role::Check, check)],
+                None,
+            ),
+            (
+                "a check turned before a choice",
+                built(turned(&[check, later_choice])),
+                vec![turn(Role::Choice, later_choice), turn(Role::Check, check)],
+                Some(flip_of(&theirs.verdicts[later_choice])),
+            ),
+            (
+                "a check turned after a choice: past the branch, nothing is read",
+                built(turned(&[choice, later_check])),
+                vec![turn(Role::Choice, choice)],
+                Some(flip_of(&theirs.verdicts[choice])),
+            ),
+            (
+                "a failure after a turned choice",
+                failed(turned(&[choice])[..=choice].to_vec()),
+                vec![turn(Role::Choice, choice)],
+                Some(flip_of(&theirs.verdicts[choice])),
+            ),
+        ];
+        for (what, result, drive, resolver) in cases {
+            leaf.nodes.insert(slab.block, result);
+            let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+            let LeafVerdict::Refused(RefusalReason::FlipCrossing { flipped }) = &verdict else {
+                panic!("{what}: {}", printed(&verdict));
+            };
+            assert_eq!(
+                flipped.turns().cloned().collect::<Vec<_>>(),
+                drive,
+                "{what}: the drive names the branch's turn, then the checks'"
+            );
+            assert_eq!(
+                crate::resolve::diff_verdicts(&witness, &leaf).flip_at(slab.block),
+                resolver,
+                "{what}: the resolver names the branch's turn alone"
+            );
+        }
+    }
+
+    /// **A check that changed sides of a choice is a parting, not a turn**:
+    /// the leaf's block holds its first check after the next choice, with
+    /// the other sign. Its choices agree and its checks answer one check
+    /// otherwise, but the records differ before that check with no turn to
+    /// explain it, so the check may answer another question: the drive
+    /// reads `Parted` and the resolver names no flip.
+    ///
+    /// Red with a check's turn named where the whole records first differ
+    /// elsewhere: the `Parted` assertion carries that. The resolver's
+    /// reads the branch, which the rule does not touch, so it stands
+    /// beside it as the other reader's answer and cannot red under it.
+    #[test]
+    fn a_check_that_changed_sides_of_a_choice_is_parted() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let block = block_record(&mut leaf, slab.block);
+        let mut ours = block.verdicts.to_vec();
+        let Some(c) = ours.iter().position(|v| v.role == Role::Check) else {
+            panic!("the block decides a check");
+        };
+        let Some(d) = (c + 1..ours.len()).find(|&k| ours[k].role == Role::Choice) else {
+            panic!("the block decides a choice after its first check");
+        };
+        same_checks_between(block, c, d);
+        let mut moved = ours.remove(c);
+        moved.sign = if moved.sign == geom_core::Sign::Positive {
+            geom_core::Sign::Negative
+        } else {
+            geom_core::Sign::Positive
+        };
+        ours.insert(d, moved);
+        block.verdicts = Arc::new(ours);
+        let marks: Vec<_> = block
+            .marks
+            .iter()
+            .map(|m| geom_core::k_stats::Mark {
+                before: if (c + 1..=d).contains(&m.before) {
+                    m.before - 1
+                } else {
+                    m.before
+                },
+                ..*m
+            })
+            .collect();
+        block.marks = Arc::new(marks);
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert!(
+            matches!(
+                verdict,
+                LeafVerdict::Refused(RefusalReason::Parted { node, .. }) if node == slab.block
+            ),
+            "the drive reads a parting: {}",
+            printed(&verdict)
+        );
+        assert_eq!(
+            crate::resolve::diff_verdicts(&witness, &leaf).flip_at(slab.block),
+            None,
+            "the resolver names no flip"
+        );
+    }
+
+    /// **`Parted`'s step counts along the walk that parted**: the leaf's
+    /// block decides another predicate at its first choice that has a
+    /// check or a candidate before it, so the step along every decision and
+    /// candidate and the step along the choices alone are two numbers. The
+    /// drive names the choices, at the second. (That the resolver reads
+    /// the same number is `a_parted_mark_names_its_query`'s: the resolver
+    /// reports a parting only at a mark.)
+    ///
+    /// Red with the drive's step counted along the whole record.
+    #[test]
+    fn a_parted_step_counts_along_its_walk() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let block = block_record(&mut leaf, slab.block);
+        let mut ours = block.verdicts.to_vec();
+        let before = |k: usize| block.marks.iter().filter(|m| m.before <= k).count();
+        let whole = |k: usize| k + before(k);
+        let choices = |k: usize| {
+            ours[..k].iter().filter(|v| v.role == Role::Choice).count()
+                + block
+                    .marks
+                    .iter()
+                    .filter(|m| m.before <= k && m.role == Role::Choice)
+                    .count()
+        };
+        let Some(k) =
+            (0..ours.len()).find(|&k| ours[k].role == Role::Choice && whole(k) != choices(k))
+        else {
+            panic!("the block decides a choice behind a check or a check's candidate");
+        };
+        let (p, q) = (whole(k), choices(k));
+        ours[k].predicate = "planted_other_question";
+        block.verdicts = Arc::new(ours);
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert_ne!(p, q, "the two walks count apart here");
+        assert!(
+            matches!(
+                verdict,
+                LeafVerdict::Refused(RefusalReason::Parted {
+                    node,
+                    at: PartedAt::Choices(Parting::Step { step }),
+                }) if node == slab.block && step == q
+            ),
+            "the step along the choices, {q}, not the whole record's {p}: {}",
+            printed(&verdict)
+        );
+    }
+
+    /// **A failed node is not settled by a check behind an earlier
+    /// difference**: the block fails holding the review's pair, its first
+    /// check moved past the next choice with the other sign. Its choices
+    /// agree, and the check is not where the records first differ, so
+    /// nothing turned: the failure stays unsettled and the leaf bisects
+    /// at the block, as it did before the checks were read.
+    ///
+    /// Red with a check's turn named wherever the checks first differ
+    /// (the failure settles and the leaf is refused a flip).
+    #[test]
+    fn a_failure_behind_a_check_that_changed_sides_bisects() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let theirs = block_record(&mut leaf, slab.block).clone();
+        let mut ours = theirs.verdicts.to_vec();
+        let Some(c) = ours.iter().position(|v| v.role == Role::Check) else {
+            panic!("the block decides a check");
+        };
+        let Some(d) = (c + 1..ours.len()).find(|&k| ours[k].role == Role::Choice) else {
+            panic!("the block decides a choice after its first check");
+        };
+        same_checks_between(&theirs, c, d);
+        let mut moved = ours.remove(c);
+        moved.sign = if moved.sign == geom_core::Sign::Positive {
+            geom_core::Sign::Negative
+        } else {
+            geom_core::Sign::Positive
+        };
+        ours.insert(d, moved);
+        let marks: Vec<_> = theirs
+            .marks
+            .iter()
+            .map(|m| geom_core::k_stats::Mark {
+                before: if (c + 1..=d).contains(&m.before) {
+                    m.before - 1
+                } else {
+                    m.before
+                },
+                ..*m
+            })
+            .collect();
+        leaf.nodes.insert(
+            slab.block,
+            NodeResult::Failed(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                keys: None,
+                verdicts: Arc::new(ours[..=d].to_vec()),
+                marks: Arc::new(marks),
+                sym: Arc::default(),
+            }),
+        );
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert!(
+            matches!(verdict, LeafVerdict::Bisect { deciding, .. } if deciding == slab.block),
+            "an unsettled failure bisects at the block: {}",
+            printed(&verdict)
+        );
+    }
+
+    /// **A parted node both runs built, or none: the loud stop**: a node
+    /// whose record equals the witness's while its standing does not (the
+    /// block failing after deciding all the witness decided) reaches no
+    /// `Parted` through the leaf protocol, whose failure arm bisects it
+    /// first. Handed to `difference` directly it stops, naming the
+    /// invariant, rather than reporting a parting no walk holds.
+    #[test]
+    #[should_panic(expected = "a parted node is built by both runs and its records part")]
+    fn a_parting_with_no_walk_to_name_stops_loud() {
+        let (slab, _, witness, mut leaf) = slab_and_a_leaf();
+        let theirs = block_record(&mut leaf, slab.block).clone();
+        leaf.nodes.insert(
+            slab.block,
+            NodeResult::Failed(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                keys: None,
+                verdicts: Arc::clone(&theirs.verdicts),
+                marks: Arc::clone(&theirs.marks),
+                sym: Arc::default(),
+            }),
+        );
+        let (theirs, ours) = (
+            certifying_vector(&slab.doc, &witness),
+            certifying_vector(&slab.doc, &leaf),
+        );
+        let _ = difference(&leaf, &witness, &ours, &theirs, Vec::new());
+    }
+
+    /// **A parting at a mark names its query, and the resolver reads the
+    /// same step**: witness and leaf each hand on one candidate of a
+    /// planted query to the block's choices before its first decision,
+    /// another in each, and the leaf decides another predicate at its last
+    /// decision, so the certifying vectors differ. The choices part first,
+    /// at the mark: the drive renders the query, and the resolver's parting
+    /// rung (`Comparison::branch`'s `mark()`) reads the same site and step.
+    ///
+    /// Red with a mark's query left out of the rendering, or the choices'
+    /// mark read as another kind of parting. (The whole record and the
+    /// choices count this mark alike, at 0; `a_parted_step_counts_along_its_walk`
+    /// holds the two walks apart.)
+    #[test]
+    fn a_parted_mark_names_its_query() {
+        use geom_core::k_stats::{Mark, MarkItem, QuerySite};
+        const QUERY: QuerySite = QuerySite::new("planted_query", "the planted candidates");
+        let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+        let plant = |record: &mut NodeValue<f64>, item| {
+            let mut marks = record.marks.to_vec();
+            marks.insert(
+                0,
+                Mark {
+                    before: 0,
+                    site: QUERY.site(),
+                    item,
+                    role: Role::Choice,
+                },
+            );
+            record.marks = Arc::new(marks);
+        };
+        plant(
+            block_record(&mut witness, slab.block),
+            MarkItem::Candidate(0),
+        );
+        let block = block_record(&mut leaf, slab.block);
+        plant(block, MarkItem::End);
+        let mut ours = block.verdicts.to_vec();
+        let last = ours.len() - 1;
+        ours[last].predicate = "planted_other_question";
+        block.verdicts = Arc::new(ours);
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert_eq!(
+            printed(&verdict),
+            format!(
+                "parted {} choices mark:planted_query step=0",
+                slab.block.full()
+            ),
+            "the choices part at the planted query"
+        );
+        assert_eq!(
+            compare_at(&witness, &leaf, slab.block)
+                .records
+                .and_then(|r| r.branch.mark()),
+            Some((QUERY.site(), 0)),
+            "the resolver's parting rung reads the same query and step"
+        );
+    }
+
     /// **A failed assertion is not settled by a turn**: the certifying
     /// vector holds no assertion row, so the slab's assertion failing
     /// after answering its bound otherwise leaves the leaf unsettled at
@@ -3473,10 +3847,10 @@ mod tests {
     }
 
     /// **The human form, word for word**: the slab driven over its
-    /// depth on a budget of four leaves, the symbolic tier off so no
-    /// decision count rides it. Four leaves certify none, so each
-    /// refuses on the budget and the mass budget follows, priced and
-    /// conservative. Pins the
+    /// depth on a budget of four leaves, at the pair with every symbolic
+    /// rule off so no identity certifies it. Four leaves certify none,
+    /// so each refuses on the budget and the mass budget follows, priced
+    /// and conservative. Pins the
     /// report's text ([`ParamBoxVerdict::render`] and the
     /// [`crate::report::MassBudget::render`] under it), so a break or a
     /// word moved is red here.
@@ -3486,7 +3860,7 @@ mod tests {
         let analyzed =
             crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
         let config = DriveConfig {
-            symbolic: SymbolicDials::off(),
+            symbolic: SymbolicDials::rules_off(),
             max_leaves: 4,
             ..DriveConfig::default()
         };
@@ -3507,7 +3881,8 @@ mod tests {
             lines.to_string(),
             format!(
                 "drive over 1 axis/axes: 0 certified, 4 refused (3 splits; receipt holds)\n  4 \
-                 leaf/leaves refused budget\n{budget_text}"
+                 leaf/leaves refused budget\n  0 of 447 decisions were proven zero by the \
+                 symbolic tier (0.0%); 0 form(s) frozen\n{budget_text}"
             ),
             "the drive's report"
         );

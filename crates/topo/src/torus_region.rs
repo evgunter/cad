@@ -329,8 +329,8 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// the tube side `p` lies on
     /// ([`Section::TubeSide`](geom_brep::curve_pair::on_surface::Section::TubeSide)).
     fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
-        let curve =
-            SurfaceCurve::parallel(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
+        let curve = SurfaceCurve::parallel(&self.charted, p.uv(), forward)
+            .and_then(|c| c.starting_at(p.at()));
         Ok(Leg::whole(Round::on(region::built(curve)?)))
     }
 
@@ -339,8 +339,8 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// ring torus and up to the apex it runs into on a sheet, an open end
     /// ([`End::open`]): past it the circle is on the spindle's other sheet.
     fn meridian(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
-        let curve =
-            SurfaceCurve::meridian(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
+        let curve = SurfaceCurve::meridian(&self.charted, p.uv(), forward)
+            .and_then(|c| c.starting_at(p.at()));
         let course = Round::on(region::built(curve)?);
         Ok(Leg {
             course,

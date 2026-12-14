@@ -395,7 +395,8 @@ impl<T: geom_core::Real> LadderForm<'_, T> {
                 match f.degree() {
                     0 => [a[0], T::zero(), T::from_f64(2.0) * a[0], T::zero(), a[0]],
                     1 => [a[0], a[1], a[0] + a[2], a[1], a[2]],
-                    _ => [a[0], a[1], a[2], a[3], a[4]],
+                    2 => [a[0], a[1], a[2], a[3], a[4]],
+                    d => unreachable!("a quartic ladder read off a polynomial of degree {d}"),
                 }
             }
             Self::Harmonics(h) => {

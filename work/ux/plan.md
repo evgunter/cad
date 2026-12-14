@@ -35,6 +35,14 @@ The `design: true` rows go to designers first
 slate within budget; bringing information
 into the viewport, which is the longer-term half of Ev's report).
 
+## Exploratory drives
+
+After batch 1 lands and again at the end of the slate, a subagent
+makes parts freely and reports what it trips over. Its findings are
+filed here at P1 when they are of similar severity to the rows already
+on the P1 slate (Ev, in chat, 2026-12-10), lower only when clearly
+milder, and are fixed in this sitting or sent to designers.
+
 ## Exit criteria
 
 - Every P1 row closed or re-homed, and a fresh drive of the same parts

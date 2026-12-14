@@ -23,7 +23,8 @@
 //! record naming the cells it replaces onto the edge it makes, through
 //! the op's one substitution door ([`super::ops::carry`]),
 //! and hand back the class Zero of each join made on an iso family
-//! ([`ClassZero`]), which the op records as a coincidence
+//! whose class gates decided one ([`ClassZero`]), which the op records
+//! as a coincidence
 //! (`[coincidence.door]`).
 //!
 //! Joinable is one predicate ([`joinable`]), shared by the join and by
@@ -142,9 +143,9 @@ struct Join<T> {
     closed: bool,
     planar: bool,
     /// Where the two edges are one on an iso family their carriers were
-    /// read on, the Zero that reading stands on: the most either carrier
-    /// misses the family by ([`geom_brep::IsoReading::zero`],
-    /// [`geom_core::MarginDiag::worst`]); where `gone` was read on
+    /// read on, the worst Zero either reading's class gates decided
+    /// ([`geom_brep::IsoReading::zero`], [`geom_core::MarginDiag::worst`]),
+    /// `None` where neither decided one; where `gone` was read on
     /// `kept`'s carrier, the most either edge misses the other's by
     /// ([`OneCarrier::On`]).
     class: Option<geom_core::MarginDiag>,
@@ -157,9 +158,9 @@ struct Join<T> {
 
 /// **The class Zero a join acted on**: `gone` and `kept` (keys as the
 /// join found them) were made one edge because each carrier was read on
-/// one iso family of one chart, and `margin` is the most either carrier
-/// misses that family by: the larger of both readings' Zeros
-/// ([`geom_brep::IsoReading::zero`]); or because `gone` was read on
+/// one iso family of one chart, and `margin` is the larger of the Zeros
+/// both readings' class gates decided ([`geom_brep::IsoReading::zero`]);
+/// or because `gone` was read on
 /// `kept`'s carrier, and `margin` is the most `gone` misses it by
 /// ([`OneCarrier::On`]). The boolean records it as a coincidence
 /// (`[coincidence.door]`).
@@ -775,7 +776,7 @@ fn joinable<T: geom_brep::ScalarLanes>(
             (None, geom_brep::EdgeDescription::Chart(chart)) if sf == sg && chart.surface == sf => {
                 geom_brep::chart_iso_family(c.carrier(), c.params(), surf_f, band)
                     .map_err(|e| undecided(JoinReading::ChartClass(e)))?
-                    .map(|read| (Locus::Iso(read.family), Some(read.zero)))
+                    .map(|read| (Locus::Iso(read.family), read.zero))
             }
             (None, _) => None,
         })
@@ -825,8 +826,11 @@ fn joinable<T: geom_brep::ScalarLanes>(
         };
     }
     if matches!(locus, Locus::Iso(_)) {
-        let zero = kept_zero.zip(gone_zero).map(|(k, g)| k.worst(g));
-        return join(false, zero, None);
+        return join(
+            false,
+            geom_core::MarginDiag::worst_of(kept_zero, gone_zero),
+            None,
+        );
     }
     // The pair's reading at `w`, levered at the two faces' extent as
     // every reader of their wedge is (`crate::wedge_reach`), read from
@@ -1011,7 +1015,7 @@ fn one_carrier<T: Decide>(
         for (foot, _) in feet {
             match foot.on_carrier(band) {
                 Ok(geom::OnCarrier::On { margin, .. }) => {
-                    zero = Some(zero.map_or(margin, |held| held.worst(margin)));
+                    zero = geom_core::MarginDiag::worst_of(zero, Some(margin));
                 }
                 Ok(geom::OnCarrier::Off) => return Ok(OneCarrier::Off),
                 Err(why) => {
@@ -2697,10 +2701,13 @@ mod class_zero_rows {
     //! parallel, written with another reference direction, so the two
     //! carriers are not one by content). Joined, the two arcs are one
     //! closed rim, and each was read on the chart's parallels: the join
-    //! hands back that reading's Zero; definite, the tilt keeps the two
+    //! hands back the Zero that reading's class gates decided, never the
+    //! incidence test's; definite, the tilt keeps the two
     //! arcs. A cylinder wall's ruling split and its upper piece restated
-    //! on its own line (`ruled`) joins back on the same reading, its Zero
-    //! covering how far the piece stands off the wall. A ruling bent in
+    //! on its own line (`ruled`) joins back on the same reading, its
+    //! ruling gate's Zero covering how far the piece stands off the wall. A rim arc split
+    //! (`rim_split`) joins back on its cross-section, handing back its
+    //! axial gate's Zero. A ruling bent in
     //! band (`bent`: its corner moved round the wall, so each piece
     //! leaves the ruling within the band over its span) refuses typed,
     //! ending on its lever.
@@ -2843,11 +2850,11 @@ mod class_zero_rows {
         scalar: &str,
     ) {
         // One arc off the sphere by half the band's zero, the upper, then
-        // the lower: its incidence reads it, its class gates read nothing,
-        // and the row carries it whichever arc the join keeps.
+        // the lower: only its incidence reads it, so the row carries the
+        // class gates' Zero alone, whichever arc the join keeps.
         let off = 0.5 * Tol::witness().eps();
         for grow in [(off, 0.0), (0.0, off)] {
-            let (joins, zeros, band) = joined::<T>(0.0, grow).unwrap();
+            let (joins, zeros, _) = joined::<T>(0.0, grow).unwrap();
             assert_eq!(
                 joins, 1,
                 "{scalar}, {grow:?}: the two arcs of one parallel are one rim"
@@ -2866,9 +2873,9 @@ mod class_zero_rows {
                 other => panic!("{scalar}, {grow:?}: the Zero reads a margin, got {other:?}"),
             };
             assert!(
-                reach <= band.zero() && reach >= 0.4 * off,
-                "{scalar}, {grow:?}: the margin is a Zero covering the arc's miss ({off:e}), \
-                 got {reading:?}"
+                reach < 0.1 * off,
+                "{scalar}, {grow:?}: the margin is the class gates' Zero, not the arc's \
+                 incidence miss ({off:e}), got {reading:?}"
             );
         }
     }
@@ -2881,6 +2888,45 @@ mod class_zero_rows {
     #[test]
     fn the_parallels_join_and_hand_back_their_zero_at_interval() {
         the_parallels_join_and_hand_back_their_zero::<geom_core::Interval>("interval");
+    }
+
+    /// The lower arc tilted inside the band's zero (`0.5 ε`): both arcs
+    /// still read the chart's parallels, and the tilted arc's axial gate
+    /// decides Zero by about `ρ · tilt`, which the row carries; its
+    /// incidence reads nothing (an exact section of the sphere), so only
+    /// the gates' own reading can make the margin.
+    fn a_parallel_tilted_inside_the_zero_carries_its_gates_zero<
+        T: Decide + crate::props::AtRestPolicy,
+    >(
+        scalar: &str,
+    ) {
+        let eps = Tol::witness().eps();
+        let tilt = 0.5 * eps;
+        let (joins, zeros, band) = joined::<T>(tilt, (0.0, 0.0)).unwrap();
+        assert_eq!(joins, 1, "{scalar}: a tilt inside the zero still joins");
+        let [zero] = zeros.as_slice() else {
+            panic!("{scalar}: one class Zero for the one join, got {zeros:?}");
+        };
+        let reach = match zero.margin.diagnostic_f64_for_error_text() {
+            geom_core::ErrorTextReading::Value(v) => v.abs(),
+            geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
+            other => panic!("{scalar}: the Zero reads a margin, got {other:?}"),
+        };
+        let rho_tilt = (1.0 - Z1 * Z1).sqrt() * tilt;
+        assert!(
+            reach >= 0.5 * rho_tilt && reach <= band.zero(),
+            "{scalar}: the row carries the axial gate's Zero (about {rho_tilt:e}), got {reach:e}"
+        );
+    }
+
+    #[test]
+    fn a_parallel_tilted_inside_the_zero_carries_its_gates_zero_at_f64() {
+        a_parallel_tilted_inside_the_zero_carries_its_gates_zero::<f64>("f64");
+    }
+
+    #[test]
+    fn a_parallel_tilted_inside_the_zero_carries_its_gates_zero_at_interval() {
+        a_parallel_tilted_inside_the_zero_carries_its_gates_zero::<geom_core::Interval>("interval");
     }
 
     /// Where the wall starts, off the chart's seam.
@@ -3043,7 +3089,8 @@ mod class_zero_rows {
         scalar: &str,
     ) {
         // The restated piece stands off the wall by half the band's
-        // zero, which its incidence reads and the row must carry.
+        // zero, which the ruling gate meters (its standoff term) and the
+        // row carries.
         let off = 0.5 * Tol::witness().eps();
         let (joins, zeros) = joined_ruled::<T>(off).unwrap();
         let [zero] = zeros.as_slice() else {
@@ -3060,8 +3107,8 @@ mod class_zero_rows {
         };
         assert!(
             reach >= 0.5 * off,
-            "{scalar}: the row carries the most a carrier misses its family by ({off:e} off the \
-             wall), got {reach:e}"
+            "{scalar}: the row carries the ruling gate's Zero, which meters the piece's standoff \
+             ({off:e} off the wall), got {reach:e}"
         );
     }
 
@@ -3073,6 +3120,128 @@ mod class_zero_rows {
     #[test]
     fn a_ruling_on_another_line_joins_and_hands_back_its_zero_at_interval() {
         a_ruling_on_another_line_joins_and_hands_back_its_zero::<geom_core::Interval>("interval");
+    }
+
+    /// The wall of [`ruled`] unbent, its lower rim arc split at its
+    /// middle and each piece restated on the chart alone: two arcs of
+    /// one cross-section, which the chart reads on its `v` family by the
+    /// axial gate's Zero.
+    fn rim_split<T: Decide + crate::props::AtRestPolicy>(tol: Tol) -> Body<T> {
+        let mut body = Body::<T>::new();
+        let face = crate::test_support::cyl_wall_sheet(
+            &mut body,
+            crate::test_support::CylFrame {
+                origin: geom_core::Point3::origin(),
+                axis: Vec3::unit_z(),
+                radius: 1.0,
+                u_ref: Vec3::unit_x(),
+            },
+            (U0, U0 + 1.0),
+            (0.0, 0.4),
+            tol,
+        );
+        let surface = body.get_face(face).unwrap().surface;
+        let rim = body
+            .edges()
+            .find(|(_, e)| {
+                let curve = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
+                matches!(curve.carrier(), geom::Curve3::Circle(circle)
+                    if circle.frame().origin().z.plain_constant().unwrap_or(f64::NAN).abs()
+                        < 1e-12)
+            })
+            .map(|(k, _)| k)
+            .expect("the sheet has a rim arc at v = 0");
+        let split = {
+            let curve = body.get_edge(rim).unwrap().curve;
+            let (t0, t1) = body
+                .get_curve_geom(curve)
+                .unwrap()
+                .certified()
+                .unwrap()
+                .params();
+            body.split_edge(rim, (t0 + t1) * T::from_f64(0.5), tol)
+                .unwrap()
+        };
+        // Each piece restated on the chart alone, so the join reads it on
+        // the chart's families rather than on the sheet's surface pair.
+        for edge in [rim, split.new_edge] {
+            let certified = body
+                .get_curve_geom(body.get_edge(edge).unwrap().curve)
+                .unwrap()
+                .certified()
+                .unwrap()
+                .clone();
+            let (param_start, param_end) = certified.params();
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(surface),
+                carrier: certified.carrier().clone(),
+                param_start,
+                param_end,
+            };
+            body.set_edge_curve(edge, spec, tol).unwrap();
+        }
+        crate::mint_pcurves(&mut body, tol).unwrap();
+        body
+    }
+
+    fn a_cross_section_joins_and_hands_back_its_zero<T: Decide + crate::props::AtRestPolicy>(
+        scalar: &str,
+    ) {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let mut body = rim_split::<T>(tol);
+        // The premise: both pieces are read on the chart's `v` family, so
+        // the join takes the iso arm, not a pair's or a carrier's.
+        let face = body.faces().next().map(|(f, _)| f).unwrap();
+        let surface = body.get_face(face).unwrap().surface;
+        let chart = body.get_surface(surface).unwrap().clone();
+        let mut pieces = 0;
+        for (_, e) in body.edges() {
+            let curve = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
+            if !matches!(curve.carrier(), geom::Curve3::Circle(..))
+                || !matches!(curve.description(), geom_brep::EdgeDescription::Chart(_))
+            {
+                continue;
+            }
+            pieces += 1;
+            let read = geom_brep::chart_iso_family(curve.carrier(), curve.params(), &chart, band);
+            assert!(
+                matches!(
+                    read,
+                    Ok(Some(geom_brep::IsoReading {
+                        family: geom_brep::IsoFamily::V,
+                        zero: Some(_)
+                    }))
+                ),
+                "{scalar}: a rim piece reads the chart's v family on a Zero, got {read:?}"
+            );
+        }
+        assert_eq!(pieces, 2, "{scalar}: both rim pieces are chart-described");
+        let (joins, _, zeros) =
+            join_all(&mut body, band, tol, &|_| true, &BTreeSet::new()).unwrap();
+        assert_eq!(joins.len(), 1, "{scalar}: the two rim arcs are one edge");
+        let [zero] = zeros.as_slice() else {
+            panic!("{scalar}: one class Zero for the one join, got {zeros:?}");
+        };
+        let reach = match zero.margin.diagnostic_f64_for_error_text() {
+            geom_core::ErrorTextReading::Value(v) => v.abs(),
+            geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
+            other => panic!("{scalar}: the Zero reads a margin, got {other:?}"),
+        };
+        assert!(
+            reach <= band.zero(),
+            "{scalar}: the row carries the axial gate's Zero, got {reach:e}"
+        );
+    }
+
+    #[test]
+    fn a_cross_section_joins_and_hands_back_its_zero_at_f64() {
+        a_cross_section_joins_and_hands_back_its_zero::<f64>("f64");
+    }
+
+    #[test]
+    fn a_cross_section_joins_and_hands_back_its_zero_at_interval() {
+        a_cross_section_joins_and_hands_back_its_zero::<geom_core::Interval>("interval");
     }
 
     fn a_tilt_in_band_refuses_on_its_lever<T: Decide + crate::props::AtRestPolicy>(scalar: &str) {

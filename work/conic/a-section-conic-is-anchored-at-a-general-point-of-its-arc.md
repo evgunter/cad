@@ -2,11 +2,12 @@
 id: a-section-conic-is-anchored-at-a-general-point-of-its-arc
 kind: issue
 title: A section conic can be anchored only at a principal vertex: a cylinder's shallow off-axis cut, whose in-box arc lies half a radian from any vertex, is still stored at its far centre
-status: open
+status: dispatched
 opened: 2026-11-20
 priority: P1
 cost: H
 refs: [the-section-table-admits-a-curve-on-its-resolution, a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex]
+branch: conic/anchor
 ---
 
 
@@ -149,9 +150,11 @@ What that costs, measured against exact rationals (ellipses of semi-axes
 So a re-seamed ellipse holds a point near its anchor to the semi-axis's
 rounding, a centre-form ellipse's resolution, because the parameter
 itself carries the quarter turn. The one production caller that re-seams
-is `SectionConic::seamed_near` (`crates/topo/src/chord_join.rs`), which
-`chord_arc` calls with the chord's middle; `Curve3::seamed_near` is the
-door under it.
+is `SectionConic::seamed_across` (`crates/topo/src/chord_join.rs`), which
+`chord_arc` calls with the chord's middle; `geom::Ellipse::seamed_across`
+is the door under it. It never quarter-turns an ellipse held on its
+arc, only a half turn, so a section's anchor is at its seam or a half
+turn from it (PR 9138).
 
 Closing it is this row's general form: parameter zero stays AT the
 anchor through a re-seam, a point is summed by the chord from it, and

@@ -266,12 +266,14 @@ fn painted(
     time: Option<f64>,
     events: Vec<egui::Event>,
 ) -> Painted {
-    let input = egui::RawInput {
+    let mut input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, window)),
         time,
         events,
         ..Default::default()
     };
+    // What eframe's own loop does before each pass.
+    eframe::App::raw_input_hook(app, ctx, &mut input);
     let output = ctx.run_ui(input, |ui| {
         eframe::App::ui(app, ui, frame);
     });

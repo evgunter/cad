@@ -51,7 +51,7 @@ pub trait Construct<T: geom_core::Real> {
     ///
     /// **Minting order** (D9, exact): point, surface, vertex, solid,
     /// shell, loop, face. The seed face's surface slot is pending
-    /// ([`crate::SurfaceSlot::Pending`]) — "no description yet" (module
+    /// ([`crate::SurfaceSlot::pending`]) — "no description yet" (module
     /// docs, geometry policy): a construction attaches the real surface via
     /// [`Body::set_face_surface`](crate::construction::Construct::set_face_surface) once it exists; a body reaching rest
     /// with it fails tier 3.
@@ -1882,7 +1882,7 @@ pub trait Construct<T: geom_core::Real> {
     /// resolve; [`EulerOpError::DescriptionNotAdjacent`] on a
     /// description whose surfaces are not the edge's faces' surfaces;
     /// [`EulerOpError::DescriptionUncertified`] on a failed gate, the scalar's
-    /// edge door ([`crate::AtRestPolicy::attach_edge`]);
+    /// edge door ([`geom_brep::EdgeCurve::attach`]);
     /// [`EulerOpError::PcurveMint`] where a face is
     /// re-minted and a half-edge of it does not resolve.
     /// The body is untouched on `Err`.
