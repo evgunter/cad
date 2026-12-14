@@ -288,20 +288,24 @@ pub fn decide_admit<T: Certifies, W>(
 /// let _ = admit_net(&0.5_f64, |c: &f64, lift: &NetLift<'_, f64>| Ok::<_, ()>(lift.enter(*c)), |_| Ok(()));
 /// ```
 ///
-/// Its implementors live in the crates that certify nets, so the seal
-/// is a hidden module rather than a private one: what holds the roster
-/// closed is `scripts/gates/from-computed-sites.sh`, which names every
-/// implementor and every caller of the entry by path.
-pub trait NetCertificate: net_certificate_seal::Sealed {}
+/// Its implementors live in the crates that certify nets, so it is no
+/// seal: any crate can implement [`net_certificate_roster::Listed`]. What
+/// closes the roster is the census in `scripts/gates/from-computed-sites.sh`,
+/// which names every implementor and every caller of the entry by path and
+/// refuses any other mention of either name.
+pub trait NetCertificate: net_certificate_roster::Listed {}
 
-impl<B: net_certificate_seal::Sealed> NetCertificate for B {}
+impl<B: net_certificate_roster::Listed> NetCertificate for B {}
 
-/// [`NetCertificate`]'s seal. Implemented only at the certificate types
-/// `scripts/gates/from-computed-sites.sh` rosters.
+/// **The roster of [`NetCertificate`]'s implementors**: not a seal, since
+/// any crate can implement [`Listed`](net_certificate_roster::Listed).
+/// The census in `scripts/gates/from-computed-sites.sh` closes it: an
+/// implementor it does not name by path, or any other mention of this
+/// module outside this file, fails the gate.
 #[doc(hidden)]
-pub mod net_certificate_seal {
-    /// The seal.
-    pub trait Sealed {}
+pub mod net_certificate_roster {
+    /// A certificate result the census names.
+    pub trait Listed {}
 }
 
 /// **The lift a fitted net is built at `T` with**, handed to the builder

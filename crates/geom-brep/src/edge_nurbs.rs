@@ -1218,9 +1218,9 @@ fn plane_partner<T: Real>(plane: &Surface<T>) -> Result<(), PlaneNurbsRefusal> {
     }
 }
 
-impl<T: Real> geom_core::solved::net_certificate_seal::Sealed for PlaneNurbsIncidence<T> {}
+impl<T: Real> geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence<T> {}
 
-impl<T: Real> geom_core::solved::net_certificate_seal::Sealed for PlaneNurbsLimbs<T> {}
+impl<T: Real> geom_core::solved::net_certificate_roster::Listed for PlaneNurbsLimbs<T> {}
 
 /// What [`plane_nurbs_incidence`] certified: limbs 1 and 2 over both
 /// operands, as [`PlaneNurbsLimbs`] reports them.
@@ -1965,18 +1965,10 @@ pub fn nurbs_pair_limbs<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
             &mut crate::ssi::certify::Refused::default(),
         )
         .map_err(refusal)?;
-        // A bound the lane returns is about the nets it admitted: a tube
-        // proved about an exact chart's polyline would bound another
-        // image, so it refuses by name (the module's row: no witness
-        // through an exact chart reaches here).
-        if [&exact_a, &exact_b]
-            .into_iter()
-            .any(|exact| matches!(exact, Some(ExactRim::Certified(_))))
-        {
-            return Err(PlaneNurbsRefusal::Unsupported {
-                what: EXACT_TUBE_PROVED,
-            });
-        }
+        // Unreached by any carrier today: an exact image is a chart's
+        // boundary row, and limb 3's tube about it refuses `AlongSide`
+        // above. Its row is at this function's level (`net_entry_rows`).
+        tube_about_admitted([&exact_a, &exact_b])?;
         Ok(PlaneNurbsLimbs {
             on_locus_max,
             hull_sup,
@@ -2149,6 +2141,26 @@ fn exact_chart_image<T: Decide>(
         }
     })?;
     Ok(Some(ExactRim::Certified((cache, polyline))))
+}
+
+/// **A pair's proved tube bounds the nets the lane admitted**: refused by
+/// name ([`EXACT_TUBE_PROVED`]) where either chart's exact image
+/// certified, since the tube was then built about that image's polyline
+/// and would bound it, not the fitted net.
+fn tube_about_admitted<C>(exact: [&Option<ExactRim<C>>; 2]) -> Result<(), PlaneNurbsRefusal> {
+    #[cfg(test)]
+    if crate::pcurve_cache::mutants::exact_tube_unrefused() {
+        return Ok(());
+    }
+    if exact
+        .into_iter()
+        .any(|exact| matches!(exact, Some(ExactRim::Certified(_))))
+    {
+        return Err(PlaneNurbsRefusal::Unsupported {
+            what: EXACT_TUBE_PROVED,
+        });
+    }
+    Ok(())
 }
 
 /// [`nurbs_pair_limbs`]'s refusal where limb 3's tube proved one arc
@@ -3897,10 +3909,12 @@ fn normal_angle_sine<T: Real>(plane_normal: Vec3<T>, wall_normal: Vec3<T>) -> T 
 ///
 /// # Panics
 ///
-/// Never on a net [`NurbsCurve2::new`] validated: the lift keeps every
-/// value a point (`from_computed` at a certifying scalar), the counts
-/// and the knot structure, and the unit weights are positive points, so
-/// the curve door's every refusal is a defect here and is raised as one.
+/// Never on a net [`NurbsCurve2::new`] validated. Only
+/// [`geom_core::solved::admit_net`] builds a [`NetLift`], and its lift is
+/// `from_computed` at a certifying scalar, which keeps every value a
+/// point; the counts and the knot structure are carried, and the unit
+/// weights are positive points. So the curve door's every refusal is a
+/// defect here, raised as one.
 pub(crate) fn entered<T: SpanLocate>(
     image: &NurbsCurve2<f64>,
     lift: &NetLift<'_, T>,

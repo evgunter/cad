@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 60] = [
+pub(super) const SITES: [&str; 61] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -85,6 +85,7 @@ pub(super) const SITES: [&str; 60] = [
     "ruling-azimuth-unscaled",
     "net-entry-unchecked",
     "pair-enters-one-image",
+    "exact-tube-unrefused",
 ];
 
 fn on(site: &str) -> bool {
@@ -531,4 +532,12 @@ pub(crate) fn net_entry_unchecked() -> bool {
 /// `net_entry_rows`).
 pub(crate) fn pair_enters_one_image() -> bool {
     on("pair-enters-one-image")
+}
+
+/// The NURBS pair lane returns a tube proved about an exact chart's
+/// polyline as its bound, the refusal dropped (`edge_nurbs`'s
+/// `tube_about_admitted`; its row is `net_entry_rows`'
+/// `a_tube_about_an_exact_charts_polyline_is_refused_by_name`).
+pub(crate) fn exact_tube_unrefused() -> bool {
+    on("exact-tube-unrefused")
 }

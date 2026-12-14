@@ -66,20 +66,50 @@
 # THE NET ENTRY'S CENSUS. The door `geom_core::solved::admit_net` is
 # generic: it builds a fitted net at `T` with a lift only it constructs
 # (`NetLift`) and hands back the net beside what the caller's check
-# returned, which must be a certificate's result (`NetCertificate`). Its
-# seal lives in a hidden module, since the certificates live in the
-# crates that certify nets, so the types alone do not close either
-# roster. This census does: every production call of `admit_net` stands
-# in a function NET_ENTRY_CALLERS names by path, and every implementor
-# of the seal (`net_certificate_seal::Sealed for <Type>`) is a type
-# NET_CERTIFICATES names by path. A new caller or certificate reds here
-# until it is added, in the change that writes it, where review reads it.
+# returned, which must be a certificate's result (`NetCertificate`, whose
+# implementors implement `net_certificate_roster::Listed`). The roster
+# module is no seal: the certificates live in the crates that certify
+# nets, so any crate can implement `Listed`, and the types alone close
+# neither roster. This census does, by NAME rather than by call shape:
+# outside `geom-core`'s `solved` module, every production mention of the
+# word `admit_net` is a call (`admit_net(` or `admit_net::<…>(`) in a
+# function NET_ENTRY_CALLERS names by path, and every mention of the
+# word `net_certificate_roster` is an `impl …net_certificate_roster::Listed
+# for <Type>` with the type NET_CERTIFICATES names by path. Any other
+# mention reds: a `use` of either name (a rename with `as`, a re-export,
+# an import of `Listed` by itself), a function pointer, an alias module.
+# So an aliased door (`use …::admit_net as door`) and an aliased roster
+# (`use …::net_certificate_roster as seal`) red at the `use`. A new caller
+# or certificate reds until it is added, in the change that writes it,
+# where review reads it.
+#
+# WHAT THE NET CENSUS CANNOT SEE:
+#   - A name built by a macro (`paste!`, `concat_idents!`): the view reads
+#     source, not expansions.
+#   - A glob that brings a name in unspelled: after
+#     `use geom_core::solved::*;`, a function pointer `let d = admit_net;`
+#     spells the word and reds, but a `Listed` reached through a glob of
+#     the roster's parent and named only as `Listed` is read only where
+#     the glob names the module (`use …::net_certificate_roster::*` reds
+#     at the glob).
+#   - A fit's net lifted WITHOUT the entry, by a spelling no census reads:
+#     `NurbsCurve2::map_scalar` with `geom_core::lift::Embed` (or any
+#     closure over `Lift::of`) enters each number through the one marked
+#     `from_f64` in `geom-core`'s `lift.rs`, and names no `from_` token at
+#     the caller. Whether a receiver is a fit's `f64` net is a type
+#     question a token scan cannot answer, and production holds 278
+#     `map_scalar` calls, almost all of them crossing stated or stored
+#     data, so the gate does not forbid the spelling. PR 9209's sweep
+#     gave each production hit lifting an `f64` value a disposition and
+#     found none lifting a fit; a new one is review's to catch.
 #
 # WHAT REDS, each with its own tag:
 #
-#   ENTRY     an `admit_net` call in a function NET_ENTRY_CALLERS does
-#             not name, a seal implementor NET_CERTIFICATES does not
-#             name, or an entry of either list that names nothing;
+#   ENTRY     outside `solved`, a mention of `admit_net` that is not a
+#             call in a function NET_ENTRY_CALLERS names, a mention of
+#             `net_certificate_roster` that is not an impl for a type
+#             NET_CERTIFICATES names, or an entry of either list that
+#             names nothing;
 #   UNMARKED  a site no marker covers;
 #   STALE     a marker no site's walk meets (its site moved behind a
 #             door: the marker goes in the same change);
@@ -216,11 +246,14 @@ if [ "${FROM_COMPUTED_NET_FIXTURE:-}" = 1 ]; then
   NET_CERTIFICATES=(crates/geom/src/net.rs:Limbs)
 fi
 
-# The net entry's census over the statement view on stdin: one
-# `CALL<TAB>file:fn` per production call of `admit_net` (its definition
-# aside), one `SEAL<TAB>file:Type` per implementor of its seal.
+# The net entry's census over the statement view on stdin, outside the
+# entry's home: one `CALL<TAB>file:fn` per call of `admit_net`, one
+# `SEAL<TAB>file:Type` per `impl …net_certificate_roster::Listed for
+# Type`, and one `NAME<TAB>file:line: text` per other mention of either
+# word.
+NET_ENTRY_HOME_RE='^crates/geom-core/src/solved([.]rs$|/)'
 net_entry_sites() {
-  gate_record_awk '
+  gate_record_awk -v HOME_RE="$NET_ENTRY_HOME_RE" '
     {
       if (!gate_record_split($0)) next
       t = GR_TEXT
@@ -228,11 +261,26 @@ net_entry_sites() {
       if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
         decl = substr(t, RSTART, RLENGTH); sub(/^.*fn[ \t]+/, "", decl); fn = decl
       }
-      if (t ~ /(^|[^A-Za-z0-9_])admit_net[ \t]*(::<[^(]*>)?[ \t]*\(/ && t !~ /fn[ \t]+admit_net/)
-        print "CALL\t" GR_FILE ":" fn
-      if (match(t, /net_certificate_seal::Sealed[ \t]+for[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
-        ty = substr(t, RSTART, RLENGTH); sub(/^.*for[ \t]+/, "", ty)
-        print "SEAL\t" GR_FILE ":" ty
+      if (GR_FILE ~ HOME_RE) next
+      # Each mention of either word, read one at a time: a call or an
+      # impl is placed; anything else is a NAME.
+      rest = t
+      while (match(rest, /(^|[^A-Za-z0-9_])(admit_net|net_certificate_roster)([^A-Za-z0-9_]|$)/)) {
+        word = substr(rest, RSTART, RLENGTH)
+        after = substr(rest, RSTART + RLENGTH - 1)
+        if (word ~ /[^A-Za-z0-9_]$/) { } else { after = "" }
+        rest = substr(rest, RSTART + RLENGTH)
+        if (word ~ /admit_net/) {
+          if (after ~ /^[ \t]*(::<[^(]*>)?[ \t]*\(/ && t !~ /(^|[^A-Za-z0-9_])use[ \t]/) {
+            print "CALL\t" GR_FILE ":" fn
+            continue
+          }
+        } else if (t ~ /(^|[^A-Za-z0-9_])impl([ \t<]|$)/ && match(after, /^::Listed[ \t]+for[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
+          ty = substr(after, RSTART, RLENGTH); sub(/^.*for[ \t]+/, "", ty)
+          print "SEAL\t" GR_FILE ":" ty
+          continue
+        }
+        print "NAME\t" GR_FILE ":" GR_LINE ": " t
       }
     }'
 }
@@ -240,7 +288,10 @@ net_entry_sites() {
 # ENTRY verdicts: each site against its list, and each list entry
 # against the sites.
 net_entry_verdicts() {
-  local sites=$1 kind list entry
+  local sites=$1 kind list entry k
+  while IFS=$'\t' read -r k entry; do
+    [ "$k" = NAME ] && printf 'ENTRY NAME %s: a mention of the net entry or its roster that is neither a listed call nor a listed impl\n' "$entry"
+  done <<< "$sites"
   for kind in CALL SEAL; do
     if [ "$kind" = CALL ]; then list=("${NET_ENTRY_CALLERS[@]}"); else list=("${NET_CERTIFICATES[@]}"); fi
     while IFS=$'\t' read -r k entry; do
@@ -374,7 +425,7 @@ gate_plant_clean() {
   } > "$1/$fixture_file"
   printf -- '---\nid: owed-row\nstatus: open\n---\n' > "$1/work/geom/owed-row.md"
   printf -- '---\nid: other-row\nstatus: open\n---\n' > "$1/work/geom/other-row.md"
-  printf 'pub struct Limbs;\nimpl net_certificate_seal::Sealed for Limbs {}\npub fn admitted<T: Certifies>(c: &N) -> Limbs {\n    let (_, b) = admit_net(c, enter, |n| check(n))?.into_parts();\n    b\n}\n' > "$1/$net_file"
+  printf 'pub struct Limbs;\nimpl net_certificate_roster::Listed for Limbs {}\npub fn admitted<T: Certifies>(c: &N) -> Limbs {\n    let (_, b) = admit_net(c, enter, |n| check(n))?.into_parts();\n    b\n}\n' > "$1/$net_file"
 }
 
 plant_unlisted() { printf 'pub fn h<T: Real>(r: R) -> T {\n    T::from_computed(r.root)\n}\n' >> "$1/$fixture_file"; }
@@ -412,9 +463,14 @@ plant_stale_in_test() { sed -i 's/^    fn t() {/    \/\/ from_computed: owed(owe
 plant_bad_class() { plant_relabel "$1" fine; }
 plant_unlisted_entry_caller() { printf 'pub fn vacuous<T: Certifies>(c: &N) -> T {\n    geom_core::solved::admit_net(c, enter, |_| Ok(Limbs)).map(|a| a.into_parts().0)\n}\n' >> "$1/$net_file"; }
 plant_unlisted_entry_turbofish() { printf 'pub fn vacuous<T: Certifies>(c: &N) -> T {\n    admit_net::<T, _, _, _, _>(c, enter, check)\n}\n' >> "$1/$net_file"; }
-plant_unlisted_certificate() { printf 'pub struct Nothing;\nimpl geom_core::solved::net_certificate_seal::Sealed for Nothing {}\n' >> "$1/$net_file"; }
+plant_unlisted_certificate() { printf 'pub struct Nothing;\nimpl geom_core::solved::net_certificate_roster::Listed for Nothing {}\n' >> "$1/$net_file"; }
 plant_entry_caller_gone() { sed -i 's/admit_net(c, enter/admit(c, enter/' "$1/$net_file"; }
-plant_certificate_gone() { sed -i '/Sealed for Limbs/d' "$1/$net_file"; }
+plant_certificate_gone() { sed -i '/Listed for Limbs/d' "$1/$net_file"; }
+plant_aliased_entry() { printf 'use geom_core::solved::admit_net as net_door;\npub fn vacuous<T: Certifies>(c: &N) -> T {\n    net_door(c, enter, check)\n}\n' >> "$1/$net_file"; }
+plant_aliased_roster() { printf 'use geom_core::solved::net_certificate_roster as seal;\npub struct Nothing;\nimpl seal::Listed for Nothing {}\n' >> "$1/$net_file"; }
+plant_imported_listed() { printf 'use geom_core::solved::net_certificate_roster::Listed;\npub struct Nothing;\nimpl Listed for Nothing {}\n' >> "$1/$net_file"; }
+plant_entry_pointer() { printf 'pub fn door() {\n    let d = geom_core::solved::admit_net::<f64, N, M, B, E>;\n}\n' >> "$1/$net_file"; }
+plant_entry_reexport() { printf 'pub use geom_core::solved::admit_net;\n' >> "$1/$net_file"; }
 plant_empty_reason() { sed -i 's/ — a foot, owed$/ —/' "$1/$fixture_file"; }
 plant_no_dash() { sed -i 's/ — a foot, owed$/ a foot, owed/' "$1/$fixture_file"; }
 plant_missing_row() { sed -i 's/owed(owed-row)/owed(no-such-row)/' "$1/$fixture_file"; }
@@ -446,6 +502,11 @@ gate_selftest() {
   from_computed_case ENTRY plant_unlisted_certificate
   from_computed_case ENTRY plant_entry_caller_gone
   from_computed_case ENTRY plant_certificate_gone
+  from_computed_case ENTRY plant_aliased_entry
+  from_computed_case ENTRY plant_aliased_roster
+  from_computed_case ENTRY plant_imported_listed
+  from_computed_case ENTRY plant_entry_pointer
+  from_computed_case ENTRY plant_entry_reexport
   from_computed_case UNMARKED plant_unlisted
   from_computed_case UNMARKED plant_unlisted_qualified
   from_computed_case UNMARKED plant_unlisted_literal
@@ -470,7 +531,7 @@ gate_selftest() {
   gate_selftest_passes "a parked work item still owns its site" plant_parked_row
   gate_selftest_passes "a comment, a doc comment, a marker quoted in prose, a string literal, a longer name and a definition in a marked file" \
     plant_near_misses
-  printf '%s selftest OK: passes a clean fixture (a door, a trailing-marked place step, a scalar impl, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door, place-step or scalar and on a public place step; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; ENTRY on a net entry caller or a certificate seal off the roster (a turbofish call included) and on a rostered caller or certificate that is gone; and stays RED when awk cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (a door, a trailing-marked place step, a scalar impl, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door, place-step or scalar and on a public place step; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; ENTRY on a net entry caller or a certificate off the roster (a turbofish call included), on a rostered caller or certificate that is gone, and on any other mention of either name (an aliased door, an aliased roster module, an imported Listed, a function pointer, a re-export); and stays RED when awk cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

@@ -747,4 +747,4 @@ impl TestCertificate {
     }
 }
 
-impl crate::solved::net_certificate_seal::Sealed for TestCertificate {}
+impl crate::solved::net_certificate_roster::Listed for TestCertificate {}

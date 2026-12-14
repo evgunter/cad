@@ -33,3 +33,13 @@ DL5.3 says a variant holding a proposal holds it in `Real::Admits`, with no valu
   - the no-lane refusal's `FittedOnly`;
   - `mesh/src/chords.rs`, `props/quad_lane.rs` (and the README's sentence on volume and area through it), `spline_trim`, `replace_face`, `chart_region`.
 - Readers of an admitted fit: the spline joint gap between two fits (`spline_gap_closes` answering `Discontinuity` reports "the one drawn did not" as a definite defect), the trim side (`a-trim-side-is-read-clear-of-the-fitted-image-not-of-the-boundary-it-stands-for`), and the seam's sheet pick (`classify_seam`).
+
+## Evidence, 2026-12-14 (SCALAR, PR 9209's delta review): a stored fit reads as `Stated`
+
+After PR 9209 a fit is admitted where it is derived (`ChartImage::Certified`), but a fit the body already stores comes back from `topo::pcurves::mint::derived_pcurve_of` as `ChartImage::Stated { pcurve: cache.pcurve().clone(), .. }`, its stored certificate dropped. `Pcurve::General` cannot tell a fit from a stated net, so the label is all a reader has. Its readers:
+
+- `decision.rs` `Walked::into_certified`: a `Stated` row is not `Certified`, so `certify_walked` certifies it again at the caller's band, through `mint::fitted_door` → `PcurveCache::certify_stated_image` (the stated door at `T`: the net is already at `T`, so nothing is lifted).
+- `decision.rs` `certify_walked`'s refusal relabel: a `Stated` refusal keeps its own term, where a derived fit's refusal is relabelled as the lane's gap (`geom_brep::minted_refusal`). So a stored fit's refusal can read as the image's own term, or as a bound, where a fresh fit's would read as the lane's gap ("never a tolerance offer", `FittedLane::general_image`).
+- `boolean/spline_known.rs` `images`: keeps only `IsoLine` and `IsoArc` images, so a `General` row, fitted or stated, is dropped before its label is read. A rowless half whose fit now refuses at derivation is dropped too (`.ok()?`), as its `General` image was before. Nothing there reads the label.
+
+Nothing certified rests on the label; the one consequence is a stored fit's refusal wording. A `Fitted` arm holding `T::Admits` would carry the distinction this label cannot.

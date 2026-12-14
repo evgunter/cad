@@ -29,7 +29,10 @@ use geom_core::test_support::fixture_lever;
 use geom_core::test_support::upper;
 use geom_core::{Band, Bounds, Certifies, Interval, Point3, Real, Tol, Vec3};
 
-use super::{PlaneNurbsRefusal, nurbs_pair_limbs, plane_nurbs_incidence, plane_nurbs_limbs};
+use super::{
+    EXACT_TUBE_PROVED, ExactRim, PlaneNurbsRefusal, nurbs_pair_limbs, plane_nurbs_incidence,
+    plane_nurbs_limbs, tube_about_admitted,
+};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's linear band")
@@ -277,3 +280,37 @@ rows!(
     in_band_the_pair_lanes_envelope_bounds_the_move_at_interval,
     off_the_wall_the_lane_refuses_at_interval
 );
+
+/// **A pair's tube proved about an exact chart's polyline is refused by
+/// name**, on either chart, and a pair whose charts both read their fitted
+/// images passes: the pair lane's last check, at its own level with
+/// hand-built readings (no carrier reaches it: an exact image is a
+/// boundary row, and the tube refuses along it). Red where the refusal is
+/// dropped.
+#[test]
+fn a_tube_about_an_exact_charts_polyline_is_refused_by_name() {
+    let exact = || Some(ExactRim::Certified(()));
+    let fitted = || Some(ExactRim::<()>::Refused(None, None));
+    for (what, pair) in [
+        ("chart A exact", [exact(), None]),
+        ("chart B exact", [fitted(), exact()]),
+        ("both exact", [exact(), exact()]),
+    ] {
+        assert!(
+            matches!(
+                tube_about_admitted([&pair[0], &pair[1]]),
+                Err(PlaneNurbsRefusal::Unsupported { what }) if what == EXACT_TUBE_PROVED
+            ),
+            "{what}: a tube about an exact image's polyline bounds no admitted net"
+        );
+    }
+    for (what, pair) in [
+        ("no circle", [None, None]),
+        ("both fitted", [fitted(), Some(ExactRim::InBand)]),
+    ] {
+        assert!(
+            tube_about_admitted([&pair[0], &pair[1]]).is_ok(),
+            "{what}: the tube is about the admitted nets"
+        );
+    }
+}

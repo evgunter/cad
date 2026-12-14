@@ -267,12 +267,19 @@ fn rim_image_on_the_ring<T: AtRestPolicy + geom_core::Bounds>() {
             T::NAME
         );
         // Bent in band, and on the lowered ring where no row holds the
-        // rim: the read does not show it off, and it takes the general
-        // lane, which admits its image or refuses it in band.
-        for ring in [(in_band_push, 0.0), (0.0, -0.5)] {
+        // rim: the read does not show either off, and both take the
+        // general lane. Bent in band, the image its door reads is refused
+        // in band, where the derivation reads it; on the lowered ring the
+        // image is admitted.
+        for (ring, admitted) in [((in_band_push, 0.0), false), ((0.0, -0.5), true)] {
             let got = derived::<T>(ring, form);
+            let lane = if admitted {
+                matches!(got, Ok(Pcurve::General(_)))
+            } else {
+                topo::test_support::refused_in_band(&got)
+            };
             assert!(
-                takes_the_general_lane(&got),
+                lane,
                 "{form:?}: a rim the read does not show off takes the general image, on \
                  {ring:?} at {}: {got:?}",
                 T::NAME
@@ -335,21 +342,4 @@ fn kinds_are(
     carrier: Option<geom::CurveKind>,
 ) -> bool {
     kinds.is_some_and(|(c, k)| chart.is_none_or(|x| x == c) && carrier.is_none_or(|x| x == k))
-}
-
-/// Whether `got` is the general lane's answer: its admitted `General` row,
-/// or, for a carrier in band of its wall, its door's refusal, which ends
-/// as the wall's incidence read in band (undecided, never definite). The
-/// lane admits its fit where it derives it, so an image its door refuses
-/// is never handed back unadmitted.
-fn takes_the_general_lane<T: geom_core::Real>(
-    got: &Result<geom_brep::Pcurve<T>, topo::PcurveMintError>,
-) -> bool {
-    match got {
-        Ok(geom_brep::Pcurve::General(_)) => true,
-        Err(topo::PcurveMintError::Certify { error, .. }) => {
-            geom_brep::IncidenceRead::of(error).is_some_and(|read| !read.is_definite())
-        }
-        _ => false,
-    }
 }

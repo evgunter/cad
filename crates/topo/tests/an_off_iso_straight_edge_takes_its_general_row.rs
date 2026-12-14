@@ -261,8 +261,8 @@ fn an_in_band_candidate_takes_the_general_image<T: AtRestPolicy + geom_core::Bou
     );
     let got = topo::pcurve_of(&body, row, band());
     assert!(
-        takes_the_general_lane(&got),
-        "a row in the band derives its General image, at {}: {got:?}",
+        topo::test_support::refused_in_band(&got),
+        "a row in the band takes the general lane, which refuses it in band, at {}: {got:?}",
         T::NAME
     );
 }
@@ -407,8 +407,9 @@ fn an_in_band_seam_takes_the_general_image<T: AtRestPolicy + geom_core::Bounds>(
         );
         let got = derived(&body, h);
         assert!(
-            takes_the_general_lane(&got),
-            "{h:?}: a rim in the band derives its General image, at {}: {got:?}",
+            topo::test_support::refused_in_band(&got),
+            "{h:?}: a rim in the band takes the general lane, which refuses it in band, at {}: \
+             {got:?}",
             T::NAME
         );
     }
@@ -481,21 +482,4 @@ fn an_in_band_seam_takes_the_general_image_at_f64() {
 #[test]
 fn an_in_band_seam_takes_the_general_image_at_interval() {
     an_in_band_seam_takes_the_general_image::<geom_core::Interval>();
-}
-
-/// Whether `got` is the general lane's answer: its admitted `General` row,
-/// or, for a carrier in band of its wall, its door's refusal, which ends
-/// as the wall's incidence read in band (undecided, never definite). The
-/// lane admits its fit where it derives it, so an image its door refuses
-/// is never handed back unadmitted.
-fn takes_the_general_lane<T: geom_core::Real>(
-    got: &Result<geom_brep::Pcurve<T>, topo::PcurveMintError>,
-) -> bool {
-    match got {
-        Ok(geom_brep::Pcurve::General(_)) => true,
-        Err(topo::PcurveMintError::Certify { error, .. }) => {
-            geom_brep::IncidenceRead::of(error).is_some_and(|read| !read.is_definite())
-        }
-        _ => false,
-    }
 }

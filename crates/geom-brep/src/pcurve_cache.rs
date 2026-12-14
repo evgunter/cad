@@ -5972,7 +5972,7 @@ impl<T: Decide> PcurveCache<T> {
 /// the four checks' certificate, held as the scalar holds one.
 struct RowAdmitted<T: Real>(T::Carries<RowCertificate<T>>);
 
-impl<T: Real> geom_core::solved::net_certificate_seal::Sealed for RowAdmitted<T> {}
+impl<T: Real> geom_core::solved::net_certificate_roster::Listed for RowAdmitted<T> {}
 
 /// **An image only the fitted lane certifies**, as its refusal without
 /// the lane reads it: a fitted image's refusal reads no image, a general
