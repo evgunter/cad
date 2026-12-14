@@ -771,12 +771,17 @@ pub(crate) struct ClearanceClaim {
 }
 
 impl ClearanceClaim {
-    /// **The size under which this pair clears**: the size scaled by the
-    /// room over the setback, where the setback scales with the size and
-    /// both are positive; `None` otherwise.
-    pub(crate) fn bound(self) -> Option<f64> {
+    /// **The size under which this pair clears `band`**: the size scaled
+    /// by the room the margin may take over the setback, where the
+    /// setback scales with the size. A margin decides positive only from
+    /// the band's escalation threshold up, so the room it may take is the
+    /// room less that threshold: a size just under the bound leaves the
+    /// margin past it, not inside the band. `None` where the setback does
+    /// not scale or no room is left.
+    pub(crate) fn bound(self, band: Band) -> Option<f64> {
         let size = self.size?;
-        (self.room > 0.0 && self.setback > 0.0).then(|| size * self.room / self.setback)
+        let room = self.room - band.escalate();
+        (room > 0.0 && self.setback > 0.0).then(|| size * room / self.setback)
     }
 
     /// The refusal's fit, its numbers at four significant figures: the
@@ -3483,7 +3488,7 @@ fn consumption_sweep<T: Decide + Bounds>(
                         cross_chain,
                         band,
                     ),
-                    claim.bound(),
+                    claim.bound(band),
                 )?;
             }
         }

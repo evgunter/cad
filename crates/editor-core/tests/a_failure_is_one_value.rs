@@ -117,10 +117,13 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
         );
     };
     assert_eq!(*node, fillet, "the lever edits the fillet's own slot");
+    // The margin decides positive only past the band's escalation
+    // threshold, so the size that clears is a hair under the 50 mm of
+    // room, and three figures rounded down say it.
     assert_eq!(
         geom_core::Tell::told_in(under, notation).to_string(),
-        "50 mm",
-        "a radius under 50 mm clears the 50 mm face"
+        "49.9 mm",
+        "a radius under the bound clears the 50 mm face, past the band"
     );
     let (under_doc, under_fillet) = plate(49.0);
     assert!(
@@ -697,9 +700,17 @@ fn the_strip_meters_own_bound_holds_on_a_spike() {
                 if line.contains("another edge") {
                     seen += 1;
                     println!("{line}");
+                    // The room is 5 mm; the bound is under it by at least
+                    // the band's escalation threshold, so it reads below
+                    // 5 mm, and the probes after it are what hold it.
+                    let bound: Option<f64> = line
+                        .split("under=Some(\"")
+                        .nth(1)
+                        .and_then(|rest| rest.split(" mm").next())
+                        .and_then(|b| b.parse().ok());
                     assert!(
                         line.contains("does not fit in the 5 mm to another edge of this face")
-                            && line.contains("under=Some(\"5 mm\")"),
+                            && bound.is_some_and(|b| b < 5.0 && b >= 4.5),
                         "{line}"
                     );
                     assert!(

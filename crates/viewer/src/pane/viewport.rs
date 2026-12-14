@@ -1862,7 +1862,13 @@ impl ViewerBehavior<'_> {
         };
         // Gather: each failure not put away, its words, its anchor on
         // the picture, and its size as last drawn.
-        let mut shown: Vec<(RecipeNodeId, &crate::tree::TreeRow, String, egui::Id)> = Vec::new();
+        let mut shown: Vec<(
+            RecipeNodeId,
+            &crate::tree::TreeRow,
+            &pncad::document::Failure,
+            String,
+            egui::Id,
+        )> = Vec::new();
         let mut wanted: Vec<CalloutWanted> = Vec::new();
         for (node, row) in self.failed_rows {
             let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
@@ -1908,7 +1914,7 @@ impl ViewerBehavior<'_> {
                 size: measured(id).unwrap_or(CALLOUT_UNMEASURED),
                 anchor,
             });
-            shown.push((*node, row, line, id));
+            shown.push((*node, row, failure, line, id));
         }
         if shown.is_empty() {
             return;
@@ -1937,14 +1943,11 @@ impl ViewerBehavior<'_> {
         let painter = ui.painter_at(rect);
         let mut remeasure = false;
         let mut overflowed: Vec<RecipeNodeId> = Vec::new();
-        for ((node, row, line, id), (place, want)) in
+        for ((node, row, failure, line, id), (place, want)) in
             shown.into_iter().zip(places.into_iter().zip(&wanted))
         {
             let Some(place) = place else {
                 overflowed.push(node);
-                continue;
-            };
-            let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
                 continue;
             };
             let drawn = egui::Area::new(id)

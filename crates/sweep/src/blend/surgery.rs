@@ -3334,7 +3334,8 @@ fn strip_clearance<T: Decide + Bounds>(
                 .max(low_d - hi_d);
             // The claim's room is the first term's, `lo_m`: the strip's
             // near side from the edge, against the setback `across`. Under
-            // `size · lo_m / across` that term is positive; the other three
+            // `size · (lo_m − escalate) / across` that term decides positive
+            // ([`super::battery::ClearanceClaim::bound`]); the other three
             // may still refuse there, so the bound is a candidate the blend
             // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
@@ -3345,7 +3346,7 @@ fn strip_clearance<T: Decide + Bounds>(
             };
             screen.meter(
                 face_clearance_margin(face, margin, margin + across, Some(claim), false, band),
-                claim.bound(),
+                claim.bound(band),
             )?;
         }
     }
