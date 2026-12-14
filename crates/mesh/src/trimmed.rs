@@ -823,9 +823,10 @@ pub(crate) fn tessellate_trimmed(
                 let div = if std::env::var_os("LANE_DIV").is_some() { crate::lane_div::face_n(fk) } else { None };
                 if let Some(n) = div {
                     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-                    let (k0, k1) = ((u0 / std::f64::consts::TAU * n as f64).floor() as i64 - 1, (u1 / std::f64::consts::TAU * n as f64).ceil() as i64 + 1);
+                    let off = crate::lane_div::face_off(fk);
+                    let (k0, k1) = (((u0 - off) / std::f64::consts::TAU * n as f64).floor() as i64 - 1, ((u1 - off) / std::f64::consts::TAU * n as f64).ceil() as i64 + 1);
                     #[allow(clippy::cast_precision_loss)]
-                    let mut d: Vec<f64> = (k0..=k1).map(|k| std::f64::consts::TAU * ((k as f64) / n as f64)).filter(|&u| u > u0 && u < u1).collect();
+                    let mut d: Vec<f64> = (k0..=k1).map(|k| std::f64::consts::TAU * ((k as f64) / n as f64) + off).filter(|&u| u > u0 && u < u1).collect();
                     for e in crate::lane_div::face_extra(fk) {
                         for m in -2..=2 {
                             let u = e + f64::from(m) * std::f64::consts::TAU;

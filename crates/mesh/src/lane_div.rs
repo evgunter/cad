@@ -28,6 +28,13 @@ pub(crate) fn face_extra(fk: FaceKey) -> Vec<f64> {
 pub(crate) fn face_n(fk: FaceKey) -> Option<usize> {
     FACE_N.lock().unwrap().as_ref().and_then(|m| m.get(&fk).copied())
 }
+/// Each run face's chart phase against its run's origin face: a division
+/// point at physical angle 2πk/n of the run reads u = 2πk/n + offset here.
+pub(crate) static FACE_OFF: Mutex<Option<HashMap<FaceKey, f64>>> = Mutex::new(None);
+pub(crate) fn face_off(fk: FaceKey) -> f64 {
+    if std::env::var_os("LANE_DIV_PHASE").is_none() { return 0.0; }
+    FACE_OFF.lock().unwrap().as_ref().and_then(|m| m.get(&fk).copied()).unwrap_or(0.0)
+}
 
 fn log(line: &str) {
     let Some(p) = std::env::var_os("LANE_CUT_LOG") else { return };
@@ -163,6 +170,29 @@ pub(crate) fn divide(
         let root = find(&mut parent, f);
         if let Some(&n) = run_n.get(&root) { face_n.insert(f, n); }
     }
+    // Phase offsets by BFS over shared rim edges from each run's root.
+    let mut off: HashMap<FaceKey, f64> = HashMap::new();
+    for &f in &faces {
+        let root = find(&mut parent, f);
+        if off.contains_key(&root) { continue; }
+        off.insert(root, 0.0);
+        let mut queue = vec![root];
+        while let Some(g) = queue.pop() {
+            for idx in by_edge.values() {
+                let Some(&ia) = idx.iter().find(|&&i| rims[i].fk == g) else { continue };
+                for &ib in idx {
+                    let h = rims[ib].fk;
+                    if off.contains_key(&h) { continue; }
+                    let t = chords.params[&rims[ia].ek][0];
+                    let d = rims[ib].pcurve.eval(t).x - rims[ia].pcurve.eval(t).x;
+                    off.insert(h, off[&g] + d);
+                    queue.push(h);
+                }
+            }
+        }
+    }
+    let phase_on = std::env::var_os("LANE_DIV_PHASE").is_some();
+    let offset = |f: FaceKey| if phase_on { off.get(&f).copied().unwrap_or(0.0) } else { 0.0 };
     // The ends-shared variants: a rim's ends as extra lines and chord points.
     let ends_mode = std::env::var("LANE_DIV_ENDS").unwrap_or_default();
     let mut extra: HashMap<FaceKey, Vec<f64>> = HashMap::new();
@@ -187,7 +217,14 @@ pub(crate) fn divide(
             let o = &rims[j];
             let t = chords.params[&r.ek][0];
             let d = (r.pcurve.eval(t).x - o.pcurve.eval(t).x).rem_euclid(TAU);
-            if d != 0.0 && (TAU - d) != 0.0 && d.min(TAU - d) > 0.0 { origin_mismatch += 1; }
+            let dd = ((r.pcurve.eval(t).x - offset(r.fk)) - (o.pcurve.eval(t).x - offset(o.fk))).rem_euclid(TAU);
+            if dd != 0.0 && (TAU - dd) != 0.0 && d.min(TAU - d) > 0.0 {
+                origin_mismatch += 1;
+                let t1 = chords.params[&r.ek][chords.params[&r.ek].len() - 1];
+                let d1 = (r.pcurve.eval(t1).x - o.pcurve.eval(t1).x).rem_euclid(TAU);
+                let pc = |p: &Pcurve<f64>| { let x = format!("{:?}", p); x.chars().take(160).collect::<String>() };
+                log(&format!("ORIGIN\t{:?}({})~{:?}({})\t{:?}\td_at_t0={d:e}\td_at_t1={d1:e}\tA {}\tB {}", r.fk, kinds[&r.fk], o.fk, kinds[&o.fk], r.ek, pc(&r.pcurve), pc(&o.pcurve)));
+            }
         }
         if !done.insert(r.ek) { continue; }
         let Some(&n) = face_n.get(&r.fk) else { continue };
@@ -202,11 +239,11 @@ pub(crate) fn divide(
         let (lo, hi) = (ua.min(ub), ua.max(ub));
         let step = TAU / n as f64;
         let mut interior: Vec<f64> = Vec::new();
-        let kmin = (lo / step).floor() as i64 - 1;
-        let kmax = (hi / step).ceil() as i64 + 1;
+        let kmin = ((lo - offset(r.fk)) / step).floor() as i64 - 1;
+        let kmax = ((hi - offset(r.fk)) / step).ceil() as i64 + 1;
         for k in kmin..=kmax {
             #[allow(clippy::cast_precision_loss)]
-            let u = TAU * ((k as f64) / n as f64);
+            let u = TAU * ((k as f64) / n as f64) + offset(r.fk);
             if !(u > lo && u < hi) { continue; }
             // A division point at an end vertex is that vertex.
             let mut drop = false;
@@ -244,12 +281,26 @@ pub(crate) fn divide(
             s.windows(2).map(|x| x[1] - x[0]).fold(f64::INFINITY, f64::min) / step
         };
         let curve = crate::boundary::edge_curve(body, r.ek)?;
+        let bits = |p: Point3<f64>| (p.x.to_bits(), p.y.to_bits(), p.z.to_bits());
+        let existing: HashMap<(u64, u64, u64), usize> = positions.iter().enumerate().map(|(i, p)| (bits(*p), i)).collect();
         let mut out_ts = vec![t0];
         let mut out_ids = vec![ids[0]];
+        let old_ids: HashMap<u64, u32> = ts.iter().zip(ids.iter()).map(|(t, &i)| (t.to_bits(), i)).collect();
+        let mut reused = 0usize;
         for t in new_ts {
+            if let Some(&id) = old_ids.get(&t.to_bits()) {
+                reused += 1;
+                out_ts.push(t);
+                out_ids.push(id);
+                continue;
+            }
             #[allow(clippy::cast_possible_truncation)]
             let id = positions.len() as u32;
-            positions.push(curve.carrier().eval(t));
+            let p = curve.carrier().eval(t);
+            if let Some(&j) = existing.get(&bits(p)) {
+                log(&format!("DUP\t{:?}\t{:?}\tnew id {id} at t={t:e} u={:e}\tsame bits as existing id {j}\tpos=({:e},{:e},{:e})\trim ends u {ua:e} {ub:e} ids {} {}", r.fk, r.ek, phase + w * t, p.x, p.y, p.z, ids[0], ids[ids.len() - 1]));
+            }
+            positions.push(p);
             out_ts.push(t);
             out_ids.push(id);
         }
@@ -257,12 +308,13 @@ pub(crate) fn divide(
         out_ids.push(ids[ids.len() - 1]);
         let rim_turn = { let span = (ub - ua).abs(); ((ts.len() - 1) as f64 * TAU / span).ceil() as usize };
         let root = find(&mut parent, r.fk);
-        log(&format!("DIVRIM\t{:?}\t{:?}\t{}\tn={n}\tbefore={}\tafter={}\tshortest_end_piece={:.4}\tjoined={:?}\tspan_deg={:.3}\trim_step_deg={:.3}\trim_turn_count={rim_turn}\tface_lattice_turn={:?}\tn_set_by={}\textra_laid={extra_laid}", r.fk, r.ek, kinds[&r.fk], ts.len() - 1, out_ts.len() - 1, shortest, joined, (ub - ua).abs().to_degrees(), ((ub - ua).abs() / (ts.len() - 1) as f64).to_degrees(), lattice_turn.get(&r.fk), run_src.get(&root).cloned().unwrap_or_default()));
+        log(&format!("DIVRIM\t{:?}\t{:?}\t{}\tn={n}\tbefore={}\tafter={}\tshortest_end_piece={:.4}\tjoined={:?}\tspan_deg={:.3}\trim_step_deg={:.3}\trim_turn_count={rim_turn}\tface_lattice_turn={:?}\tn_set_by={}\textra_laid={extra_laid}\tids_reused={reused}", r.fk, r.ek, kinds[&r.fk], ts.len() - 1, out_ts.len() - 1, shortest, joined, (ub - ua).abs().to_degrees(), ((ub - ua).abs() / (ts.len() - 1) as f64).to_degrees(), lattice_turn.get(&r.fk), run_src.get(&root).cloned().unwrap_or_default()));
         chords.params.insert(r.ek, out_ts);
         chords.ids.insert(r.ek, out_ids);
     }
     log(&format!("DIVBODY\truns={}\trims={}\teps_compared={eps_cmp}\teps_dropped={eps_dropped}\tnonaffine={nonaffine}\torigin_mismatch={origin_mismatch}\tjoined_near={joined_near}", run_n.len(), rims.len()));
     *FACE_N.lock().unwrap() = Some(face_n);
+    *FACE_OFF.lock().unwrap() = Some(off);
     *FACE_EXTRA.lock().unwrap() = Some(extra);
     Ok(())
 }
