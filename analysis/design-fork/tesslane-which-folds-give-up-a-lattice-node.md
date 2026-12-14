@@ -660,3 +660,28 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
   with corner dots), and the scaled and translated cells; sent to the
   lane.
 - Copies: `…-add24-A.md`, `…-add25-A.md`, `…-add25-B.md`.
+
+## The split-equator cell selects run-wide end lines; addendum 26 sent (recorded 22:53Z, 2026-12-14)
+
+- **Lane (its words, unchecked), new arm `lane_div2.rs`:** n over
+  every face's lattice count and every rim edge's carrier ask; floors
+  per rim; laid-once in space; walk from the least-key face. Notched
+  pipe green under plain, own-face and run-wide. Cell A (a torus from
+  four quarter-arcs, inner half split along the inner equator, less a
+  brick; tubes 0.05 and 0.02; two cuts; δ 1e9 and 1; n = 8): plain
+  folds all 8 on the cut inner quarter (boundary points only);
+  own-face end lines fold all 8 on the OUTER quarter across the shared
+  rim (imported chord points, no line on the neighbour); run-wide end
+  lines mesh all 8.
+- By the designers' rule the bracket is run-wide. B had predicted a
+  fold under own-face end lines on the lower inner face; the fold is
+  on the outer quarter, by the mechanism B named (an imported point on
+  a shared rim where the neighbour has no line).
+- **Addendum 26** (problem branch a3765e634a): the clause; floor
+  points under it; the schedule clause re-read; two `For Ev` lines;
+  what would send the run-wide ci figures back.
+- **To the lane:** run-wide is the candidate; ci set and pole map
+  under it first, with the cost figures; two questions on its build
+  (floor points run-wide or not; the face-scale clustering on faces
+  with rims of different radii).
+- Copy: `…-cellA-lane.md`.
