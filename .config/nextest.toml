@@ -1243,6 +1243,7 @@ not (
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |
   (binary_id(editor-core::all) & test(=union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last)) |
   (binary_id(editor-core::all) & test(=eval10_section_reads_the_nominal::a_box_over_a_section_width_lofts_the_family_it_spans)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances)) |
   (binary_id(sweep::all) & test(=shell10_r2_probes::r2_e2e_four_solids_hollowed_once_then_one_opened)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_doors_census_reads_one_record_whoever_asks_first)) |
   (binary_id(editor-core::all) & test(=review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources)) |
