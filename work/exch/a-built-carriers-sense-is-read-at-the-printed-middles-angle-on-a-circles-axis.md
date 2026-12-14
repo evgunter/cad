@@ -4,6 +4,8 @@ kind: issue
 title: step-import's running_with reads a built circle's sense at param_near of the printed middle, an arbitrary angle where that middle lies on the circle's axis
 status: open
 opened: 2026-12-14
+priority: P3
+cost: E
 ---
 
 

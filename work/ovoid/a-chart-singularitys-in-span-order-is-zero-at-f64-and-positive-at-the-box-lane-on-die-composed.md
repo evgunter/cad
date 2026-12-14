@@ -41,16 +41,43 @@ left as it was:
 wrong. The row closes when `die_composed` records alike, or it carries
 whatever difference stands next.
 
-## 2026-12-14: closes with `conic/axis-nearest` (CONIC lane)
+## 2026-12-14: narrows with `conic/axis-nearest` (CONIC lane)
 
-`Curve3::nearest` is `None` where every point of a circle is equally
-near the point (`Curve3::equidistant`, the test `Foot::nearest` uses),
-at every scalar. `chart_singularity::nearest_on_edge` reads such an
-edge on that one distance (`Curve3::distance_within`, `√(r² + h²)` at
-an axis point), deciding `chart_singularity_on_boundary` and reading no
-end gap, so no `chart_singularity_in_span` is logged for those 11
-points at either lane. The parity test reads `die_composed` alike at
-the nominal (its pin is struck), and `die_fillet` stays alike. Nothing
-in this row's reading was wrong: the end gap was read at a parameter
-one lane took exactly at the edge's end and the other as a whole turn,
-and that parameter is no longer named. The row closes.
+**The `die_composed` instance is gone.** The parity test now reads
+`die_composed` alike at the nominal, so its pin is struck, and
+`die_fillet` stays alike. The change:
+
+- `Curve3::nearest` is one three-way door. Where the point's computed
+  direction about a circle's centre has no angle to read
+  (`Azimuth::is_undirected`, the rule `Azimuth::near` reads), it
+  answers `Nearest::Every` with the point's one distance.
+- `chart_singularity::nearest_on_edge` decides such an edge on that
+  distance. It names no parameter and reads no end gap.
+
+On `die_composed`, each of the 11 points lies on its axis with an
+in-plane offset of exactly zero, so both lanes read `Every` and log
+`chart_singularity_on_boundary`.
+
+**What stays is the same reading on a circle whose frame is not a
+coordinate frame.** There, `centre + h·axis` formed in doubles stands
+about `1e-16` off the axis:
+
+- at `f64` the direction has an angle, so the reading takes a foot and
+  reads its end gaps;
+- the zero-width box reaches the axis and is read on its one distance.
+
+The records part, and the answers agree (Off). Measured by the review
+of PR 9222 (`conic/review-9222`, `analysis/conic/review-9222/`):
+
+- tilted-axis cases that part: 57 of 480 (24 on `main`);
+- z-axis cases that part: 0 of 480 (10 on `main`);
+- `place_on_boundary`: 108 of 900 tilted cases record differently.
+
+This is C6 as ratified (`crates/geom-brep/README.md` C6). A structure
+decision is read off the value at a point scalar and certified for
+every member at an enclosure, so the lanes part at the rounding shell
+of a direction by design. Whether parity should hold there is filed as
+a question on this slate:
+`work/ovoid/a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame.md`.
+
+The row stays open on that reading.
