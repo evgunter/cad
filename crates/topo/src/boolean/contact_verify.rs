@@ -164,7 +164,8 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
 /// Limb 2 and the drift are the edge certifier's own readings, so the
 /// discipline between samples is shared rather than mirrored.
 /// [`TangentVerdict::Touch`] carries the touch's margin
-/// ([`tangent_locus_relation`]).
+/// ([`tangent_locus_relation`]). Along a line its lever arms reach over
+/// the two faces' meet ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
 pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
     a: &Body<T>,
@@ -188,14 +189,19 @@ pub fn tangent_pair_relation<T: Decide + crate::props::AtRestPolicy>(
             reach: crate::contact::ContactReach::Unread,
         })?,
     );
-    Ok(tangent_locus_relation(
+    // Along a line the arms reach over the two faces' meet, as the glue
+    // door's and the census's do.
+    let reach = carrier
+        .as_line()
+        .and_then(|_| super::common_reach((a, fa), (b, fb), band).ok());
+    Ok(tangent_locus_relation_within(
         face_a.expect_described(),
         face_a.sense(),
         face_b.expect_described(),
         face_b.sense(),
         carrier,
-        t0,
-        t1,
+        (t0, t1),
+        reach,
         band,
     ))
 }
@@ -302,8 +308,8 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
 /// extent over `[t0, t1]`, which its samples span, or the larger of it
 /// and `reach`'s diameter where the caller names the ball the verdict is
 /// used over. Only the second is from above over what the verdict is
-/// consumed on, and a face pair's line names it, at the glue door and at
-/// rest alike. The others lever at the locus alone: a circle, whose
+/// consumed on, and a face pair's line names it: at the glue door, at
+/// rest, and at [`tangent_pair_relation`]. The others lever at the locus alone: a circle, whose
 /// readings are invariant under its turn, and the glue door's overlaps
 /// that are no length.
 fn table_extent<T: Decide>(
