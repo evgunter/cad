@@ -756,3 +756,31 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
   stricter of each is held: all four, and the explanation. B: say in
   the body that every figure is a probe's and the unit re-measures.
 - Copies: `…-add29-A.md`, `…-add29-B.md`, `…-ci-div2-lane.md`.
+
+## The arm divides u only; addendum 30 sent (recorded 23:10Z, 2026-12-14)
+
+- **Lane (its words, unchecked), probes 3a62476af0 and before:** the
+  thin two-rim cells (tubes 0.01, 0.005) fold on the plain arm and mesh
+  under own-face and run-wide end lines alike; the meridian-rim
+  neighbour meshes under all three but **the arm divides only u**, so
+  a rim that holds u (a meridian) is neither divided nor imported
+  onto, and the cell does not test what was asked; the pole-guard cell
+  (one column strictly between a pole side's two copies) meshes on the
+  plain arm and passes the manifold check; the one-rim cells' two ends
+  give one line each with no merge, the polygon's corners 1 to 3 ulps
+  off it (two expressions for one end); the odd-n turned-chart control
+  meshes under run-wide; the memo key holds chord parameters and not
+  columns.
+- **The orchestrator's reading, put to both as a question and not an
+  answer:** every measurement in the fork is of u; the signed sentence
+  says "one of its chart's axes"; by the rim definition as written a
+  straight ruling or the seam is a rim along v, chorded once, with no
+  lens, and today every lattice row falls inside its chord's span. What
+  does the text claim about the other axis, and what is measured before
+  Ev is asked?
+- **Addendum 30** on the problem branch @ e6e90fc677.
+- **To the lane:** no v-axis arm yet; a count from the code of lattice
+  faces with an edge holding u (straight, curved); the four held items
+  first.
+- Copies: `…-BC-poleguard-lane.md`, `…-itemD-lane.md`,
+  `…-oddn-memo-lane.md`.
