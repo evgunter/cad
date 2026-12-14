@@ -1429,3 +1429,13 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
     - site 10 re-spells `boxes.rs`'s conic arc extent through an unguarded `from_bounds`.
   - **Fix pass sent:** implement site 9 with `cover_over`; delete the false item; re-word the record (site 2's `cells.rs`/`sweep.rs` part stays open, and the build goes on a named branch); use `boxes.rs`'s extent; meet `tangent` via `ArcWindow::extent`; report site 10's cost; widen the row's fixtures.
 - **Lesson:** every "closed: no stronger reading exists" claim gets a grep by someone other than its author.
+- **Enclosure lane, 19:40:**
+  - **PR 9288 fix pass** is built locally, not yet pushed.
+    - Site 9 is implemented with `cover_over`: main read up to 11× wide, it now reads at most 1.05×. The false P3 item is deleted.
+    - Site 10 uses `ConicPoly::extent`, and the tangent is met as well.
+    - The sites 2+4 build is pushed to `sectarms/enclosure-mean-value-measured`.
+  - **Site 3:** measured (cells −5 to −15 %, time 1.5–2×, no verdict moved), so ruled not taken.
+  - **Site 6:** "not taken" unless a row binds on it.
+  - **9281 closure build:** local measurement is muddied, because the shared memory cgroup OOM-killed rustc four times, main's tree included.
+    - Peaks: topo ~4.9 GB, verbs ~5.8 GB.
+    - The lane is re-running at -j1.
