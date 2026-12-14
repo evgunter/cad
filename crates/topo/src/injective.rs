@@ -18271,7 +18271,8 @@ fn turn_read(psi: &Psi, sep: &Piece<'_>, side: Sign) -> Option<geom_brep::Convex
         geom::mid_param(sep.v.0, sep.v.1),
     );
     let jet = sep.surface.point_jet(u, v);
-    let outward = jet.du.cross(jet.dv) * at(if sep.boundary.sense { 1.0 } else { -1.0 });
+    let outward =
+        crate::face_normal::chart_outward_normal(jet.du.cross(jet.dv), sep.boundary.sense).vec();
     let along = enclosure_sign_as(
         psi.rate(jet.point, outward),
         SELF_INTERSECTION_DEPARTURE_SIDE,
