@@ -1704,3 +1704,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` loses its `blocked_on` (it is dispatched, 13:08Z);
   - `a-kept-crossings-reach-leaves-crossing-unread-blocked` (P2) and `the-walks-unclosed-and-stretch-end-arms-have-no-row` (P3) hold what is left.
 - **Implementer usage** (Opus 5.5, one session, as the harness reports at 13:09Z): 138,614 output tokens, $17.81. The session reads `worker_epoch` 2, and the figure did not move across its last two turns, so it may not cover the whole session. The second-reviewer row says so.
+
+## 2026-12-14 13:18Z — 9241's implementer usage corrected; a usage reading taken mid-run is stale
+
+- **Corrected:** the 13:10Z entry's implementer figure (138,614 output tokens, $17.81) was read while the session was running. Read again with the session idle (13:12Z), the total is 398,193 output tokens and $65.43. The second-reviewer row records both.
+- **Class, logged:** `get_session`'s usage can stand still while a session runs. Read a lane's usage for the record only once its turn has ended (`session_status` IDLE).
