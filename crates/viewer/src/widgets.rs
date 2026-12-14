@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are sixteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are nineteen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,9 +30,11 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory, and [`open_door`], which leaves word in it for a door field;
-//! and [`slot_field_key`], which names the id a slot's value field is
-//! drawn under.
+//! memory; [`open_door`], which leaves word in it for a door field;
+//! [`doors_context`], which hangs a menu on a field's `Response`;
+//! [`doors_width`], which measures the `…` a row leaves room for;
+//! `doors_hover`, which says what a `…` offers; and [`slot_field_key`],
+//! which names the id a slot's value field is drawn under.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -192,8 +194,8 @@ pub(crate) fn message(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> e
 ///
 /// It wears the one link look ([`as_link`]), the look a mention in a
 /// [`sentence`] wears, and the same hover ground behind it.
-pub(crate) fn message_link(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
-    let text = as_link(ui, egui::RichText::new(text));
+pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::tree::Plain) -> egui::Response {
+    let text = as_link(ui, egui::RichText::new(text.to_string()));
     let galley = wrapped_in_region(ui, text);
     let ground = ui.painter().add(egui::Shape::Noop);
     let response = ui.add(egui::Label::new(galley).sense(egui::Sense::click()));
@@ -225,7 +227,7 @@ fn as_link(ui: &mut egui::Ui, text: egui::RichText) -> egui::RichText {
 /// [`frame::Tone`]: crate::frame::Tone
 pub(crate) fn message_toned(
     ui: &mut egui::Ui,
-    text: impl Into<String>,
+    text: impl crate::tree::Plain,
     theme: &Theme,
     tone: crate::frame::Tone,
 ) -> egui::Response {
@@ -272,30 +274,69 @@ pub(crate) fn sentence_drawn(
     // A mention's text: the kernel's one spelling, which is what
     // `Sentence::from(mention)` spells too — the text
     // `frame::Message::new`'s mark rule reads.
+    // A node's mention is its name alone; its hover says which node
+    // (GUI-DESIGN G4).
+    let mut hovers: Vec<Option<String>> = Vec::new();
     let said_runs: Vec<(String, Option<crate::session::Selection>)> = said
         .runs()
         .iter()
         .map(|run| match run {
-            Run::Words(words) => (words.clone(), None),
-            Run::Mention(mention) => (
-                match mention.mentioned() {
-                    Mentioned::Node(node) => crate::tree::spelled(node),
-                    Mentioned::Var(var) => crate::tree::spelled_var(var),
-                },
-                crate::relations::link(on_screen, mention),
-            ),
+            Run::Words(words) => {
+                hovers.push(None);
+                (words.clone(), None)
+            }
+            // Its own hover, which tells it from another said in the
+            // same words (two copies "not in this document").
+            Run::ByTag(tagged) => {
+                hovers.push(Some(crate::tree::by_tag_hover(tagged)));
+                (crate::tree::by_tag_text(tagged), None)
+            }
+            Run::Mention(mention) => {
+                hovers.push(Some(match mention.mentioned() {
+                    Mentioned::Node(node) => crate::tree::node_hover(node),
+                    Mentioned::Var(var) => crate::tree::var_hover(var),
+                }));
+                // An unnamed variable the document holds reads as its
+                // reader (VR2).
+                let text = match mention.var() {
+                    Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
+                        crate::props::variable_label(on_screen, var.id())
+                    }
+                    _ => crate::tree::mention_text(mention),
+                };
+                (text, crate::relations::link(on_screen, mention))
+            }
         })
         .collect();
+    // A run said as nothing (an id given as an aside) has no character
+    // to hover: its hover rides on the run before it.
+    for at in 1..said_runs.len() {
+        if said_runs[at].0.is_empty()
+            && let Some(aside) = hovers[at].take()
+        {
+            hovers[at - 1] = Some(match hovers[at - 1].take() {
+                Some(before) => format!("{before}\n{aside}"),
+                None => aside,
+            });
+        }
+    }
     let linked = said_runs.iter().any(|(_, selects)| selects.is_some());
     let mut job = egui::text::LayoutJob::default();
     // Each run's first character, and its selection where it is a link.
     let mut runs: Vec<(usize, Option<crate::session::Selection>)> = Vec::new();
     let mut chars = 0;
-    for (text, selects) in said_runs {
+    // A node's name has a look of its own (G4): its link is strong.
+    let nodes: Vec<bool> = said
+        .runs()
+        .iter()
+        .map(|run| matches!(run, Run::Mention(mention) if mention.node().is_some()))
+        .collect();
+    for ((text, selects), node) in said_runs.into_iter().zip(&nodes) {
         runs.push((chars, selects.clone()));
         chars += text.chars().count();
         let rich = egui::RichText::new(text);
         let rich = match (selects.is_some(), tone) {
+            (true, _) if *node => as_link(ui, rich).strong(),
             (true, _) => as_link(ui, rich),
             (false, Some((theme, tone))) => crate::app::voiced(rich, theme, tone),
             // A linked sentence's label is interactive, and egui tints
@@ -311,16 +352,20 @@ pub(crate) fn sentence_drawn(
             ui.text_valign(),
         );
     }
-    if !linked {
-        return (ui.add(egui::Label::new(wrapped_in_region(ui, job))), None);
-    }
     let galley = wrapped_in_region(ui, job);
     let ground = ui.painter().add(egui::Shape::Noop);
-    let response =
-        ui.add(egui::Label::new(std::sync::Arc::clone(&galley)).sense(egui::Sense::click()));
+    // An unlinked sentence is a message's label as it is, its text
+    // selectable; a linked one is clicked.
+    let label = egui::Label::new(std::sync::Arc::clone(&galley));
+    let label = if linked {
+        label.sense(egui::Sense::click())
+    } else {
+        label
+    };
+    let mut response = ui.add(label);
     let origin = response.rect.min;
-    // The run whose character the pointer is on, if it is a link's.
-    let under = |at: egui::Pos2| -> Option<usize> {
+    // The run whose character the pointer is on.
+    let on_run = |at: egui::Pos2| -> Option<usize> {
         let local = at - origin;
         let near = galley.cursor_from_pos(local).index.0;
         let on = [near.checked_sub(1), Some(near)]
@@ -333,9 +378,17 @@ pub(crate) fn sentence_drawn(
                 (from.min.x..to.min.x).contains(&local.x)
                     && (from.min.y..=from.max.y).contains(&local.y)
             })?;
-        let run = runs.partition_point(|(first, _)| *first <= on) - 1;
-        runs[run].1.is_some().then_some(run)
+        Some(runs.partition_point(|(first, _)| *first <= on) - 1)
     };
+    // The run under the pointer, if it is a link's.
+    let under = |at: egui::Pos2| on_run(at).filter(|&run| runs[run].1.is_some());
+    // A run that is no link and says something on hover: its own.
+    if let Some(run) = response.hover_pos().and_then(&on_run)
+        && runs[run].1.is_none()
+        && let Some(Some(hover)) = hovers.get(run)
+    {
+        response = response.on_hover_text(hover);
+    }
     if let Some(run) = response.hover_pos().and_then(&under) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         let end = runs.get(run + 1).map_or(chars, |(first, _)| *first);
@@ -357,6 +410,9 @@ pub(crate) fn sentence_drawn(
             .map(|rect| egui::Shape::rect_filled(rect.translate(origin.to_vec2()), 2.0, fill))
             .collect();
         ui.painter().set(ground, egui::Shape::Vec(shapes));
+        if let Some(Some(hover)) = hovers.get(run) {
+            response = response.on_hover_text(hover);
+        }
     }
     let followed = if response.clicked() {
         response
@@ -1073,6 +1129,10 @@ pub(crate) struct FieldShowing {
     /// ([`crate::props::field_source`]). `None` is an edit seeded with
     /// what the field shows, which is egui's own seed.
     pub(crate) source: Option<String>,
+    /// **The unit said after the number**, where the field carries its
+    /// unit rather than a picker beside it: the symbol of `writing`'s
+    /// unit. Not said over a fixed `text`, which spells its own.
+    pub(crate) unit: Option<&'static str>,
 }
 
 /// **Let go of the focused field's keyboard edit, unwritten** — what a
@@ -1339,7 +1399,14 @@ pub(crate) fn value_field_ops<Op>(
         number,
         text: fixed,
         source,
+        unit,
     } = showing;
+    // The number as the field spells it: its formatter's text, and its
+    // unit after it where the field carries one.
+    let spelled = |text: String| match unit {
+        Some(unit) => format!("{text} {unit}"),
+        None => text,
+    };
     let (over, mut number) = match number {
         Ok(over) => (over, over.shown()),
         // No number for the field to hold, so no field is built. It
@@ -1396,7 +1463,7 @@ pub(crate) fn value_field_ops<Op>(
     };
     // What the field will draw in the value's place: its fixed text,
     // or its number as the formatter spells it.
-    let value = fixed.clone().unwrap_or_else(|| over.text(number));
+    let value = fixed.clone().unwrap_or_else(|| spelled(over.text(number)));
     let room = field_room(ui, &said, &value, kind);
     let FieldHead {
         head: (head, shortened),
@@ -1429,7 +1496,7 @@ pub(crate) fn value_field_ops<Op>(
                     // leaves this field on `egui`'s default parser, not on
                     // `number_field`'s.
                     .custom_formatter(|value, _| {
-                        let text = fixed.clone().unwrap_or_else(|| over.text(value));
+                        let text = fixed.clone().unwrap_or_else(|| spelled(over.text(value)));
                         rendered.replace(text.clone());
                         text
                     })
@@ -1673,15 +1740,15 @@ pub(crate) fn vec3_row_ops(
 /// the unit because the unit is half of what failed and the picker
 /// beside the form is the repair.
 ///
-/// Answers whether the person edited the value this frame — the
-/// widget's own word, so a caller that has to react to an edit asks
-/// the field rather than comparing values.
+/// Answers the field drawn — `None` where the marker stands in its
+/// place — whose `changed()` is whether the person edited the value
+/// this frame, the widget's own word.
 pub(crate) fn named_field(
     ui: &mut egui::Ui,
     name: &str,
     writing: FieldWriting,
     canonical: &mut f64,
-) -> bool {
+) -> Option<egui::Response> {
     // A draft that is itself not finite is the same non-number in every
     // notation, so it is shown as it is and stays a field to type over.
     let shown = if canonical.is_finite() {
@@ -1698,7 +1765,7 @@ pub(crate) fn named_field(
             } else {
                 format!("{name} {marker}")
             });
-            return false;
+            return None;
         }
     };
     let mut field = number_field(&mut written, writing.tick, over);
@@ -1712,7 +1779,7 @@ pub(crate) fn named_field(
     if response.changed() {
         *canonical = over.canonical_of(written);
     }
-    response.changed()
+    Some(response)
 }
 
 /// **A whole-number field** — an index, an instance, a subdivision
@@ -1732,14 +1799,29 @@ pub(crate) fn count_field<Num: egui::emath::Numeric>(value: &mut Num) -> NumberF
 /// number in the editor's notation ([`WrittenIn`]).
 pub(crate) trait ArgDoors {
     /// Argument `arg` of row `row`, named `name` in its field, its
-    /// number `value` held canonical.
-    fn field(&mut self, ui: &mut egui::Ui, row: usize, arg: StepArg, name: &str, value: &mut f64);
-    /// The written-unit picker for `args` of row `row` — one
-    /// quantity, a point's two coordinates or one number — drawn
-    /// after their fields.
-    fn unit(&mut self, ui: &mut egui::Ui, row: usize, args: &[StepArg]);
-    /// What row `row`'s arguments say and offer under the row, once
-    /// it is drawn.
+    /// number `value` held canonical. Answers the field's id, where a
+    /// field was drawn (a marker can stand in its place).
+    fn field(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        arg: StepArg,
+        name: &str,
+        value: &mut f64,
+    ) -> Option<egui::Id>;
+    /// The doors of row `row`'s arguments, in the menu its handle
+    /// opens: answers whether it drew any. The unit a field is written
+    /// in is one of them: the row itself has no unit picker.
+    fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
+        false
+    }
+    /// Whether row `row` holds a slot with doors where it drew no field
+    /// to say so: a step shown as written, its values a committed
+    /// step's slots. No default: an adapter that forgot it would hide
+    /// those doors without a word.
+    fn written_doors(&self, row: usize) -> bool;
+    /// What row `row`'s arguments say under the row once it is drawn:
+    /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
 }
 
@@ -1781,22 +1863,32 @@ const DOOR_OPENED: &str = "door_opened";
 pub(crate) struct WrittenIn(pub(crate) props::Notation);
 
 impl ArgDoors for WrittenIn {
-    fn field(&mut self, ui: &mut egui::Ui, _: usize, arg: StepArg, name: &str, value: &mut f64) {
+    fn field(
+        &mut self,
+        ui: &mut egui::Ui,
+        _: usize,
+        arg: StepArg,
+        name: &str,
+        value: &mut f64,
+    ) -> Option<egui::Id> {
         named_field(
             ui,
             name,
             FieldWriting::of(arg.dimension(), None, self.0),
             value,
-        );
+        )
+        .map(|field| field.id)
     }
 
-    fn unit(&mut self, _: &mut egui::Ui, _: usize, _: &[StepArg]) {}
+    /// Plain numbers are no slots: no row of them has doors.
+    fn written_doors(&self, _: usize) -> bool {
+        false
+    }
 
     fn under(&mut self, _: &mut egui::Ui, _: usize) {}
 }
 
-/// A point's two coordinates as arguments `x` and `y` of row `row`,
-/// then the one picker they are written in.
+/// A point's two coordinates as arguments `x` and `y` of row `row`.
 fn point_args(
     ui: &mut egui::Ui,
     args: &mut dyn ArgDoors,
@@ -1806,10 +1898,9 @@ fn point_args(
 ) {
     args.field(ui, row, x, "x", &mut point.x);
     args.field(ui, row, y, "y", &mut point.y);
-    args.unit(ui, row, &[x, y]);
 }
 
-/// One number as argument `arg` of row `row`, then its picker.
+/// One number as argument `arg` of row `row`.
 fn number_arg(
     ui: &mut egui::Ui,
     args: &mut dyn ArgDoors,
@@ -1819,7 +1910,6 @@ fn number_arg(
     value: &mut f64,
 ) {
     args.field(ui, row, arg, name, value);
-    args.unit(ui, row, &[arg]);
 }
 
 /// The incoming spec's role, or the arrival spec's twin of it — a
@@ -2045,6 +2135,63 @@ pub(crate) fn arc_fields(
             number_arg(ui, args, row, len_arg, "arc length", len);
         }
     }
+}
+
+/// **The first field a row draws, and whether it has values at all**,
+/// recorded as the fields pass through to the doors that draw them: a
+/// value with no reading in the notation draws a marker, no field, and
+/// is a value all the same.
+struct FirstField<'a> {
+    doors: &'a mut dyn ArgDoors,
+    first: Option<egui::Id>,
+    values: bool,
+}
+
+impl ArgDoors for FirstField<'_> {
+    fn field(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        arg: StepArg,
+        name: &str,
+        value: &mut f64,
+    ) -> Option<egui::Id> {
+        let id = self.doors.field(ui, row, arg, name, value);
+        self.first = self.first.or(id);
+        self.values = true;
+        id
+    }
+
+    fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
+        self.doors.doors(ui, row)
+    }
+
+    fn written_doors(&self, row: usize) -> bool {
+        self.doors.written_doors(row)
+    }
+
+    fn under(&mut self, ui: &mut egui::Ui, row: usize) {
+        self.doors.under(ui, row);
+    }
+}
+
+/// [`path_step_fields`], answering the id of the first field it drew
+/// (the one a step brought into view puts the keyboard in) and whether
+/// the step has any value at all (a field or a no-reading marker).
+pub(crate) fn path_step_fields_first(
+    ui: &mut egui::Ui,
+    salt: &str,
+    (args, row): (&mut dyn ArgDoors, usize),
+    state: Option<TipState>,
+    step: &mut Step<f64>,
+) -> (Option<egui::Id>, bool) {
+    let mut recording = FirstField {
+        doors: args,
+        first: None,
+        values: false,
+    };
+    path_step_fields(ui, salt, (&mut recording, row), state, step);
+    (recording.first, recording.values)
 }
 
 /// **One authoring verb's own fields.**
@@ -2275,6 +2422,230 @@ pub(crate) fn pick_unit(
     picked
 }
 
+/// What the button that opens a value's doors says: an ellipsis, the
+/// one the chrome's fonts draw (they hold no `⋯`).
+pub(crate) const DOORS: &str = "…";
+
+/// What a slot's naming door says.
+pub(crate) const NAME_DOOR: &str = "name…";
+
+/// What a slot's range door says, and while its run proves.
+pub(crate) const RANGE_DOOR: &str = "range…";
+/// What the range door says while its run is proving: a click starts it
+/// again.
+pub(crate) const RANGE_RESTART: &str = "restart range";
+
+/// What the unit door's submenu says.
+pub(crate) const UNIT_DOOR: &str = "unit";
+
+/// **The doors of one value row** — what its `…` menu offers
+/// ([`doors_menu`]): the unit its literal components are written in,
+/// and each component's naming and range doors.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ValueDoors {
+    /// The unit door, where the value's dimension has units to choose
+    /// between.
+    pub(crate) unit: Option<UnitDoor>,
+    /// Each component's doors, tagged (`x`, `y`, `z`, or a field's
+    /// name); one untagged entry for a scalar.
+    pub(crate) slots: Vec<(String, SlotDoors)>,
+}
+
+/// **The unit door**: the units on offer, the one the writable
+/// components agree on, why a pick writes nothing (every component
+/// refuses one), and what a pick skips.
+#[derive(Clone, Debug)]
+pub(crate) struct UnitDoor {
+    /// The units to choose between.
+    pub(crate) options: Vec<UnitDef>,
+    /// The unit shown, where the writable components agree on one.
+    pub(crate) shown: Option<UnitDef>,
+    /// Why no pick writes anything, where none does.
+    pub(crate) refused: Option<String>,
+    /// What a pick writes and skips, where it skips some.
+    pub(crate) skips: Option<String>,
+}
+
+/// **One component's doors**: naming its variable, where that has no
+/// name, and proving its range.
+#[derive(Clone, Debug)]
+pub(crate) struct SlotDoors {
+    /// Whether the variable it reads has no name, so naming is a door.
+    pub(crate) name: bool,
+    /// The range door: `Err` with why the run refuses, else whether a
+    /// run is proving (the door then restarts it).
+    pub(crate) range: Result<bool, String>,
+}
+
+/// What a click in a [`doors_menu`] picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DoorPicked {
+    /// Open the naming field for the `n`th component's variable.
+    Name(usize),
+    /// Start the `n`th component's range run.
+    Range(usize),
+    /// Write the value in this unit.
+    Unit(UnitDef),
+}
+
+/// **A value's doors, behind `…`**: the button beside its field opens
+/// the menu, and so does a right-click on the `field` itself; both draw
+/// the same [`ValueDoors`], and a click in either answers what it
+/// picked and closes it. `salt` tells two rows' menus apart.
+///
+/// A door that is not offered is not drawn; one that is refused is
+/// drawn disabled with why on its hover.
+pub(crate) fn doors_menu(
+    ui: &mut egui::Ui,
+    salt: impl core::hash::Hash + core::fmt::Debug,
+    field: Option<&egui::Response>,
+    doors: &ValueDoors,
+) -> Option<DoorPicked> {
+    let Some(hover) = doors_hover(doors) else {
+        // Nothing to open: the `…` keeps its place in the column,
+        // disabled, saying so.
+        let _ = ui
+            .push_id(salt, |ui| ui.add_enabled(false, egui::Button::new(DOORS)))
+            .inner
+            .on_disabled_hover_text(NO_DOORS);
+        return None;
+    };
+    let mut picked = None;
+    let button = ui.push_id(salt, |ui| ui.menu_button(DOORS, |ui| doors_list(ui, doors)));
+    let button = button.inner;
+    let _ = button.response.on_hover_text(hover);
+    if let Some(inner) = button.inner.flatten() {
+        picked = Some(inner);
+    }
+    if let Some(field) = field {
+        picked = picked.or(doors_context(field, doors));
+    }
+    picked
+}
+
+/// **`add`, laid right to left from the visible right edge of the
+/// region** — its clip, not the content width a scroll area may run
+/// past — so a row's doors stand in one column at the pane's edge, and
+/// none is cut off by it.
+///
+/// **Where the row has already run past that edge**, a pane narrower
+/// than the row's own label and field, they are laid left to right
+/// after what the row holds, past the edge for the pane's scroll to
+/// reach, never over it. Which it is, is decided by where the row
+/// stands before `add` draws anything — by the pane's width and the
+/// row's own controls — never by what `add` draws: a state arriving in
+/// it moves none of its doors.
+pub(crate) fn at_the_right_edge<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let right = ui.clip_rect().right() - ui.spacing().item_spacing.x;
+    let room = right - ui.cursor().min.x;
+    if room < doors_width(ui) {
+        return ui.horizontal(add).inner;
+    }
+    ui.allocate_ui_with_layout(
+        egui::vec2(room, ui.spacing().interact_size.y),
+        egui::Layout::right_to_left(egui::Align::Center),
+        add,
+    )
+    .inner
+}
+
+/// **A value's doors, opened by a right-click on its `field` alone** —
+/// the half of [`doors_menu`] a field with no `…` of its own has.
+pub(crate) fn doors_context(field: &egui::Response, doors: &ValueDoors) -> Option<DoorPicked> {
+    // A field with no door opens no empty menu.
+    doors_hover(doors)?;
+    let mut picked = None;
+    let _ = field.context_menu(|ui| picked = doors_list(ui, doors));
+    picked
+}
+
+/// **The width a [`doors_menu`]'s `…` takes on its row**, the spacing
+/// before it included.
+pub(crate) fn doors_width(ui: &egui::Ui) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text = ui.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(DOORS.to_owned(), font, egui::Color32::PLACEHOLDER)
+            .size()
+            .x
+    });
+    ui.spacing().item_spacing.x + text + 2.0 * ui.spacing().button_padding.x
+}
+
+/// What a `…` with no door to offer says on hover.
+const NO_DOORS: &str = "this value has no unit, name or range to set";
+
+/// **What the `…` says on hover**: the doors it offers, and that a
+/// right-click on the field opens them too; `None` where it offers
+/// none.
+fn doors_hover(doors: &ValueDoors) -> Option<String> {
+    let mut offered: Vec<&str> = Vec::new();
+    if doors.unit.is_some() {
+        offered.push(UNIT_DOOR);
+    }
+    if doors.slots.iter().any(|(_, slot)| slot.name) {
+        offered.push(NAME_DOOR);
+    }
+    if !doors.slots.is_empty() {
+        offered.push(RANGE_DOOR);
+    }
+    (!offered.is_empty()).then(|| format!("{} (or right-click the field)", offered.join(", ")))
+}
+
+/// **What a [`doors_menu`] lists**: the unit door, then each
+/// component's naming and range doors, under its tag where it has one.
+pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPicked> {
+    let mut picked = None;
+    if let Some(unit) = &doors.unit {
+        let menu = ui.add_enabled_ui(unit.refused.is_none(), |ui| {
+            ui.menu_button(UNIT_DOOR, |ui| {
+                let mut chosen = None;
+                for &option in &unit.options {
+                    let selected = unit.shown == Some(option);
+                    if ui.selectable_label(selected, option.symbol()).clicked() && !selected {
+                        chosen = Some(option);
+                    }
+                }
+                chosen
+            })
+        });
+        let response = menu.inner.response.clone();
+        match (&unit.refused, &unit.skips) {
+            (Some(why), _) => {
+                let _ = response.on_disabled_hover_text(why);
+            }
+            (None, Some(skips)) => {
+                let _ = response.on_hover_text(skips);
+            }
+            (None, None) => {}
+        }
+        if let Some(option) = menu.inner.inner.flatten() {
+            picked = Some(DoorPicked::Unit(option));
+        }
+    }
+    for (i, (tag, slot)) in doors.slots.iter().enumerate() {
+        if !tag.is_empty() {
+            ui.separator();
+            ui.weak(tag.as_str());
+        }
+        if slot.name && ui.button(NAME_DOOR).clicked() {
+            picked = Some(DoorPicked::Name(i));
+        }
+        let label = match slot.range {
+            Ok(true) => RANGE_RESTART,
+            _ => RANGE_DOOR,
+        };
+        let refused = slot.range.as_ref().err().map(String::as_str);
+        if gated_button(ui, egui::Button::new(label), refused, None) {
+            picked = Some(DoorPicked::Range(i));
+        }
+    }
+    if picked.is_some() {
+        ui.close();
+    }
+    picked
+}
+
 /// **A button gated on a reason**: disabled while `blocked` holds one,
 /// which it says on the hover a disabled button still shows; `live` is
 /// the hover it shows while enabled. Whether it was clicked.
@@ -2299,17 +2670,37 @@ pub(crate) fn gated_button(
 /// offer it where it refuses, and the sentences themselves are testable
 /// without a window. Drawn disabled where the op would refuse
 /// ([`gated_button`]).
-pub(crate) fn delete_button(ui: &mut egui::Ui, session: &DocSession, node: RecipeNodeId) -> bool {
+pub(crate) fn delete_button(
+    ui: &mut egui::Ui,
+    session: &DocSession,
+    node: RecipeNodeId,
+    drawn: DeleteDrawn,
+) -> bool {
     let affordance = session.delete_affordance(node);
+    let label = match drawn {
+        DeleteDrawn::UnderTheName => affordance.beside,
+        DeleteDrawn::Alone => affordance.label,
+    };
     let refusal = session
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
     gated_button(
         ui,
-        egui::Button::new(affordance.label),
+        egui::Button::new(label),
         refusal.as_deref(),
         affordance.hover.as_deref(),
     )
+}
+
+/// **Where a [`delete_button`] is drawn**, which decides whether it
+/// names its node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DeleteDrawn {
+    /// Under the node's own name and its status: `Delete` and its
+    /// cost.
+    UnderTheName,
+    /// Where nothing beside it names the node: `Delete <name>`.
+    Alone,
 }
 
 /// What an enabled re-point button says on hover.
@@ -2396,6 +2787,9 @@ mod roster_tests {
             "drag_ops",
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
+            "doors_context",
+            "doors_width",
+            "doors_hover",
             "open_door",
             "slot_field_key",
         ];
@@ -6011,7 +6405,7 @@ mod sentence_tests {
     fn a_sentence_wraps_where_its_text_does() {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
-        let text = said.to_string();
+        let text = crate::tree::said(&said);
         for width in [200.0, 260.0, 420.0] {
             let rows = |draw: &dyn Fn(&mut egui::Ui)| {
                 let painted = crate::pane::headless::landed(|ui| {
@@ -6082,7 +6476,7 @@ mod sentence_tests {
                     }),
             );
         }
-        let text = said.to_string();
+        let text = crate::tree::said(&said);
         assert!(
             copied.iter().any(
                 |copy| copy.contains(&crate::tree::spelled(&doc.spoken(extrude)))
@@ -6148,13 +6542,14 @@ mod sentence_tests {
         );
     }
 
-    /// **A mention is drawn as the kernel spells it**: the galley of a
-    /// sentence of one mention reads `Sentence::from(mention)`'s text,
-    /// linked or not — the text `frame::Message::new`'s mark rule reads.
+    /// **A node's mention is drawn by its name alone** (GUI-DESIGN G4):
+    /// the galley of a sentence of one mention reads the viewer's
+    /// spelling of it, linked or not — the text `frame::Message::new`'s
+    /// mark rule reads — and never its tag.
     ///
-    /// *Breaks if* the widget spells a mention its own way.
+    /// *Breaks if* the widget spells a mention another way.
     #[test]
-    fn a_mention_is_drawn_as_the_kernel_spells_it() {
+    fn a_mention_is_drawn_by_its_name_alone() {
         let (doc, extrude) = plate();
         let other = doc
             .clone()
@@ -6162,10 +6557,15 @@ mod sentence_tests {
         for by in [Speaker::of(&doc), Speaker::of(&other), Speaker::TAG] {
             let said = pncad::document::sentence!(by.mention(&doc.spoken(extrude)));
             let mention = said.mentions().next().expect("one mention").clone();
+            let drawn = galley(&said, &doc).text;
             assert_eq!(
-                galley(&said, &doc).text,
-                Sentence::from(mention).to_string(),
-                "drawn as spelled"
+                drawn,
+                crate::tree::said(&Sentence::from(mention)),
+                "drawn as the viewer names it"
+            );
+            assert!(
+                !drawn.contains(&test_utils::refusal::tag(extrude.0.digest())),
+                "never its tag: {drawn}"
             );
         }
     }
