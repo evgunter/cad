@@ -1,0 +1,14 @@
+answer->refusal 14
+head answers 9931
+refusal->answer 189
+gained by (surface, family, verdict): [(('sphere', 'arc1.0', 'Miss'), 23), (('sphere', 'arc1.25', 'Miss'), 20), (('wall', 'arc1.25', 'Miss'), 18), (('sphere', 'arc0.8', 'Miss'), 18), (('wall', 'arc1.0', 'Miss'), 17), (('wall', 'arc0.8', 'Miss'), 17), (('sphere', 'centre1.0', 'Miss'), 13), (('sphere', 'arc1.0', 'Certified'), 10), (('wall', 'arc1.25', 'Certified'), 7), (('sphere', 'arc1.25', 'Certified'), 6), (('wall', 'arc0.8', 'Certified'), 6), (('wall', 'arc1.0', 'Certified'), 5)]
+flagged among refusal->answer or changed answers: 0
+lost:
+   3 (('sphere', 'arc1.0', 'eps=1e-12'), 'Miss', 'Unsettled Meter{row:"curve_face_pose_noise"}')
+   3 (('sphere', 'arc1.0', 'eps=1e-12'), 'Certified2', 'Unsettled Meter{row:"curve_face_pose_noise"}')
+   2 (('sphere', 'centre1.0', 'eps=1e-12'), 'Certified2', 'Unsettled Meter{row:"curve_face_pose_noise"}')
+   2 (('sphere', 'centre1.0', 'eps=1e-12'), 'Miss', 'Unsettled Meter{row:"curve_face_pose_noise"}')
+   1 (('wall', 'arc0.8', 'eps=1e-12'), 'Certified2', 'Refused Cylinder')
+   1 (('sphere', 'arc1.0', 'eps=1e-9'), 'Certified2', 'Unsettled Meter{row:"conic_quadric_first_root_slack"}')
+   1 (('sphere', 'arc1.0', 'eps=1e-9'), 'Miss', 'Unsettled Meter{row:"curve_face_pose_noise"}')
+   1 (('sphere', 'arc1.0', 'eps=1e-12'), 'Certified2', 'Unsettled Meter{row:"conic_quadric_first_root_slack"}')

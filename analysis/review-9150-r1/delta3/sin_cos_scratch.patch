@@ -1,0 +1,21 @@
+diff --git a/crates/geom-brep/src/exact_q.rs b/crates/geom-brep/src/exact_q.rs
+index 2618016a..c94e3e28 100644
+--- a/crates/geom-brep/src/exact_q.rs
++++ b/crates/geom-brep/src/exact_q.rs
+@@ -219,3 +219,16 @@ pub(crate) fn transposed<T: Clone>(net: &[T], (nu, nv): (usize, usize)) -> Vec<T
+         .flat_map(|j| (0..nu).map(move |i| net[i * nv + j].clone()))
+         .collect()
+ }
++
++#[cfg(test)]
++mod review_sin_cos {
++    #[test]
++    fn review_exact_sin_cos() {
++        let mut out = String::new();
++        for x in [1.5706963267948966_f64, 1e-4, 0.5, 3.0, 1e-9, -2.7, 0.003, 1.5707963267948966, 3.141592653589793, 6.0, 37.5, 100.0, 1e-300, 0.0] {
++            let (s, c) = super::sin_cos(x);
++            out += &format!("{x:?} {} {} {} {}\n", s.n, s.d, c.n, c.d);
++        }
++        std::fs::write(std::env::var("REVIEW_OUT").unwrap() + "/sincos.txt", out).unwrap();
++    }
++}
