@@ -1613,3 +1613,13 @@ Fix pass 4 was sent with the union. CI's only reds remain the three work/green r
   - **Next, by sequencing:** the coplanar-caps row, the cheapest, which removes a union-order dependence the user can't see.
   (BAND orchestrator)
 - 2026-12-14 — **Dispatched `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses` (P1)** to an Opus 5.5 implementer lane on `band/contact-caps-one-plane`. The lane decides the caps' plane geometrically and re-describes the dying cap's rims on the surviving surface. It chooses between `kfmrh_describing` and re-plating, and pins all nine associations plus a non-coplanar refusal. **Review tier: a single FULL review, on Fable.** This is topology surgery at the fuse, where a wrong description fails late. One reviewer can falsify it, but believing it takes more than reading. (BAND orchestrator)
+- 2026-12-14 — **PR 9275 (coplanar caps) is up, and its single FULL review returned MERGEABLE-WITH-NITS.** No wrong body was found. All nine associations build, the probes' L8 and L9 are clean, and final bodies agree across contact orders. `kfmrh_describing` certifies or refuses typed on two keys.
+  - **MINOR 1 is taken as required.** The dropped key check bounded the caps' coplanarity over their extent, and `contact_caps_square` decides it only at the band's arm. So caps tilted 1e-10 on a wide plate now refuse defect-class `Op{DescriptionUncertified}` where main refused typed `Caps`. The fix pass adds the geometric one-plane decision the row asked for, decided at the caps' extent, and fixes `end_point`'s far-vertex premise.
+  - **MINOR 2:** the new refusal row ran into the open P1 `Ends` and couldn't go red for this change. It is replaced by tilted-plate `Caps` rows.
+  - **Prose and style nits are taken.**
+  - **Off-target, to file:**
+    - `topo::union` panics on a rod tilted 1e-8;
+    - order-dependent results on long tilted rods;
+    - order-dependent results on plate ∪ rod tilted 1e-10.
+  - **After the fix pass,** the same reviewer re-reads the delta. It is a new decision, not a nit, so my own read isn't enough.
+  (BAND orchestrator)
