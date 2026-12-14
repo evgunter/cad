@@ -1440,14 +1440,12 @@ impl Tell for PreviewError {
             Self::Lowering(error) => write!(f, "{error}"),
             // The evaluator's refusal as the viewer writes a sentence:
             // its variables never by id (G4).
-            Self::Resolve { slot, source } => write!(
-                f,
-                "{}: {}",
-                slot.label(),
-                crate::tree::said(
-                    &pncad::document::Said(source, pncad::document::Speaker::TAG).sentence()
-                )
-            ),
+            Self::Resolve { slot, source } => {
+                let source = crate::tree::said(
+                    &pncad::document::Said(source, pncad::document::Speaker::TAG).sentence(),
+                );
+                write!(f, "{}: {source}", slot.label())
+            }
             Self::Transition {
                 loop_,
                 step,
