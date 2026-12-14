@@ -1454,3 +1454,21 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **`[ev]` 9223: approved, merged.** Ev asked whether mapping is unsound, and was told it is, by more than rounding. Ev also wants no fake zero tangents at a dual. That is the end state of `from-computed-claims-a-zero-tangent-at-a-dual` (P1), which takes the remaining duty: once the last of the 85 owed `from_computed` calls goes, the dual's `from_computed` comes off by type.
 - **Dispatched `an-admitted-fit-is-a-pcurve-arm-of-its-own`** (P1, H), stacked on 9209's head. It is coupled with 9225's fix pass, which moves "nothing maps a net row" onto the row type; each lane is told of the other.
   - **Tier: DUAL**, letter **H**, so a concurrent pair and a draw at the first review. It changes what `Pcurve` means across geom-brep, topo and mesh, and is hard to change later.
+
+### 2026-12-14 05:48Z — 9241's review pair dispatched; Ev's three questions on 9181 go back to the designers; `[ev]` 9244 opened
+
+- **9241 (a kept crossing is placed with its reach): the concurrent pair dispatched.**
+  - The implementer's report is in, plus a commit with the third in-band kind's docs and two P3 rows: a straddle's ending offers no tolerance at `f64`, and `landings` files the composite's `ROOT_ON` window as `Blocked`.
+  - Lint reds only on `no-extra-real-bounds` at `within_band.rs:517`, which belongs to the base, 9176.
+  - Letter H, tier DUAL. The draw is committed to `analysis/second-reviewer/scalar-kept-crossing`.
+  - Frozen head `7c3afa6da66`; brief `briefs/review-a-kept-crossing-is-placed-with-its-reach.md` (`scalar/briefs` `9506e7d490b`), with fifteen claims.
+  - It merges after 9176.
+- **`[ev]` 9181: Ev asked three things.**
+  1. Can the numbers be better conditioned, so the conditional bracket is not needed, and are the cases that need it natural?
+  2. How does decision 2 differ from the rejected wording?
+  3. Is decision 3 the same as decision 1? Ev also warned that ratified detail keeps being read as unchangeable.
+  - All three went back to the three designers as round 4 (`briefs/fork-f64-root/round-4-ev.md`, `scalar/briefs` `d3115dd9e61`). One report is in, and it reverses that designer's rounds 1–3:
+    - the split guards a promise that even exact arithmetic breaks;
+    - forming the distance in the surface's frame is owed under every answer.
+  - The body is updated, and Ev answered on the PR, once the other two are in. 9147 still lands now: it is reversible, and the stack rests on it.
+- **`[ev]` 9244 opened** (CLAUDE.md, Working style). Ratified text states a principle, and a detail in it is the current means. It takes up Ev's warning above, and waits for Ev.
