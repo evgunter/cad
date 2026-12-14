@@ -1641,3 +1641,12 @@ Fix pass 4 was sent with the union. CI's only reds remain the three work/green r
 - 2026-12-14 — The Ends P1 implementer opened PR 9300 (head 51ea0f010f, CI green). It adds a one-cap end form: struts and a trim across the running wall, and a lens fused into the stopping cap. Seven rows, six red on main. The seam-runner refusal is filed as a new row. It made no design stop: the end form is the one the tracker row prescribes. It is new carve geometry, so it gets a FULL Fable review. The review is dispatched, with a brief that focuses on wrong bodies and on whether the one-cap one-plane lever covers what the trim and lens fusion certify. Freed ~44G of my finished lanes' build dirs (encl-frame, band-caps, my own sr target); the disk had filled.
 
 - 2026-12-14 — PR 9300 FULL review: NOT-MERGEABLE. No wrong body anywhere, but two reachable arrangements that main refuses typed now die at the finish gate (`NotFinished`, defect-class). M1: the both-ends form mints its wall feet with no seam guard, which the one-end form beside it has. M2: the trim takes the short arc, on a premise ("feet within a quarter turn") that fails once the foot angle passes 90°; at exactly 90° the orders disagree. Adjudicated: both must fix, M2 by choosing the arc through the touch side, or else a decided typed refusal. m3 (the one-cap lever is sound but conservative): the implementer may tighten it or word it as conservative. m4: the hair row doesn't discriminate at 1e-12. Plus the n5 comment, one spelling for "runs on", a distinguishable seam-runner refusal, a corrected issue row, and the off-target finding that two tubes with a seam on the touch line record no line contact, to be filed. Fix pass 1 sent; the same reviewer re-reads after.
+
+- 2026-12-14 — PR 9300 fix pass 1 at 879b5f582a, CI green:
+  - a seam guard for both forms, decided against the trim chord;
+  - the trim arc goes through the touch (a new `TransverseVia` carrier), with rows at 90–121°;
+  - m3 is kept as a conservative bound;
+  - one spelling for "runs on";
+  - a new public variant `ContactUnbuilt::RunsOnASeam`, so the seam-runner refusal is distinguishable.
+
+  I accept the variant without asking Ev: it is a refusal class within the existing enum's design, like `Caps` before it, not an API shape change. S9 is already tracked under HELDRECORDS. Sent to the same reviewer for a delta re-read, asking it to push on whether the chord is the right guard line and on plane walls split across the strip.
