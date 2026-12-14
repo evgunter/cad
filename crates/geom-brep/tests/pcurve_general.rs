@@ -285,8 +285,8 @@ fn chorded_image(carrier: &Curve3<f64>, (t0, t1): (f64, f64), feet: u32) -> Arc<
     Arc::new(fit.on_domain(t0, t1).expect("on the carrier's interval"))
 }
 
-/// **A bending carrier's minted `General` image its certificate refuses
-/// ends as the lane's gap, at every ε** ([`geom_brep::minted_refusal`]):
+/// **A bending carrier's fit its certificate refuses ends as the lane's
+/// gap, and a stated net's as its own term, at every ε** ([`geom_brep::minted_refusal`]):
 /// a circle's and an ellipse's image on the quarter cylinder, exact at
 /// nine feet and straight between them, misses its path by millimetres,
 /// which every band decides; the mint's door reads that refusal as
@@ -312,7 +312,20 @@ fn a_refused_bending_image_ends_as_the_lanes_gap<
         )
         .map(|_| ())
         .expect_err("an image millimetres off its path refuses");
-        let got = geom_brep::minted_refusal(refused, &Pcurve::General(image), &carrier, &wall);
+        // A stated net's refusal is its own term; the same refusal of a fit
+        // is the lane's gap. The fit is the one the lane admits for this
+        // carrier: only its door makes one.
+        let stated =
+            geom_brep::minted_refusal(refused.clone(), &Pcurve::General(image), &carrier, &wall);
+        assert!(
+            matches!(stated, PcurveCertifyError::FittedLimb { .. }),
+            "{name}: a stated net's refusal keeps its term at {}: {stated:?}",
+            T::NAME
+        );
+        let fit = FittedLane::<T>::certified()
+            .general_image(&carrier, (t0, t1), &wall, band())
+            .expect("the lane admits its own fit of the carrier");
+        let got = geom_brep::minted_refusal(refused, fit.pcurve(), &carrier, &wall);
         let ending = got.ending(Reading::Build);
         assert!(
             matches!(
@@ -700,9 +713,9 @@ fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>
     let got = lane.general_image(&carrier, (t0, t1), &Surface::Nurbs(Arc::new(wall)), band());
     match got {
         Ok(row) => assert!(
-            matches!(row.pcurve(), Pcurve::General(_))
+            matches!(row.pcurve(), Pcurve::Fitted(_))
                 && row.certificate().envelope.hi() <= band().zero(),
-            "{name}: a General row within ε at {}: {:?}",
+            "{name}: a fitted row within ε at {}: {:?}",
             T::NAME,
             row.certificate()
         ),

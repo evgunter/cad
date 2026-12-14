@@ -331,9 +331,10 @@ fn r1_certify_general_refuses_a_plausible_wrong_column() {
     let (body, he, key) = widened_fixture(false, 2);
     let chart = chart_of(&body, key);
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::General(ref image)) = out else {
+    let Ok(ref fit @ Pcurve::Fitted(_)) = out else {
         panic!("the deriver speaks first: {out:?}")
     };
+    let image = fit.net().unwrap();
     let shifted = geom::NurbsCurve2::new(
         image.knots_f64_interim().clone(),
         image
@@ -729,12 +730,13 @@ fn r1_a_partial_column_restatement_takes_general_and_certifies() {
     let chart = chart_of(&body, key);
     assert_eq!(chart.knots_v_f64_interim().domain(), (0.0, 2.0));
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::General(ref image)) = out else {
+    let Ok(ref fit @ Pcurve::Fitted(_)) = out else {
         panic!(
             "a PARTIAL restatement of a boundary column has no exact class that can \
-             certify it, so it takes General: {out:?}"
+             certify it, so it takes the general lane's fit: {out:?}"
         )
     };
+    let image = fit.net().unwrap();
     let (carrier, t0, t1) = carrier_of(&body, he);
     // It is still a column: u constant, on a genuine u boundary.
     let (du0, du1) = chart.knots_u_f64_interim().domain();

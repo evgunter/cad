@@ -669,6 +669,7 @@ fn certify_errors() -> Vec<CertifyError> {
             refusal: geom_brep::RowRefusal::Singular,
         },
         CertifyError::WrapOnNonPeriodic,
+        CertifyError::FitStated,
         // Both zero-span stories: a length a smaller tolerance decides,
         // and a span of no length, which none does.
         CertifyError::IntervalNotForward {
@@ -1016,6 +1017,7 @@ fn pcurve_mint_errors() -> Vec<PcurveMintError> {
         },
         PcurveMintError::NoCarrier { half_edge },
         PcurveMintError::LoopDiscontinuity { half_edge },
+        PcurveMintError::FitGap { half_edge },
         PcurveMintError::LoopNotClosed { face },
         PcurveMintError::JointWithoutRoom {
             face,
@@ -3317,6 +3319,7 @@ mod tests {
                     | CertifyError::Unimplemented
                     | CertifyError::IntersectionSameSurface { .. }
                     | CertifyError::WrapOnNonPeriodic
+                    | CertifyError::FitStated
                     | CertifyError::TangentCertificateUnsupported
                     | CertifyError::TangentDriftUnargued { .. }
                     | CertifyError::PeriodicView(_)

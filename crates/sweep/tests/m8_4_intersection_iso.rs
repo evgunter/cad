@@ -1293,8 +1293,9 @@ fn a_rim_run_back_on_a_decimal_symmetric_rows_own_knots_is_general() {
     });
     body.detach_pcurve(he);
     let image = match topo::pcurve_of(&body, he, band()) {
-        Ok(Pcurve::General(image)) => image,
-        other => panic!("the rim falls through to the General image: {other:?}"),
+        // The general lane's fit; its net is offered below as a stated one.
+        Ok(fit @ Pcurve::Fitted(_)) => Arc::clone(fit.net().unwrap()),
+        other => panic!("the rim falls through to the general lane's fit: {other:?}"),
     };
     geom_brep::PcurveCache::certify_stated_image(
         &geom_brep::Pcurve::General(image),
