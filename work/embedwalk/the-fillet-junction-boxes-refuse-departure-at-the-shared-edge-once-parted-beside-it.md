@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path, no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth]
+blocked_on: [an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path]
 ---
 
 

@@ -2,10 +2,11 @@
 id: the-corner-order-up-branch-reds-four-presentation-rows-at-1e-6
 kind: issue
 title: embed/corner-order-up reds four injective presentation rows at eps 1e-6 (three acute-corner rows at θ 1e-7; the short next conic's circle is not read alone)
-status: open
+status: closed
 priority: P1
 cost: M
 opened: 2026-12-12
+closed: 2026-12-14
 ---
 
 
@@ -42,3 +43,10 @@ Read each row at 1e-6 against the base's change. Does the order-two
 reading's depth (`order_two::depth_within`), or the band it is read at,
 move the verdict? Or is the row's expectation ε-bound, so that it needs
 its own pin?
+
+## Closed
+
+EMBED's unit landed on main as PR 9110 (`d1d65ecfa3`). On
+`embedcorner/horn-one-end` with main merged in, `injective::`, `tied_vertex` and
+`tier3` pass 746/746 at `CAD_TOLERANCE_EPS=1e-6`, these four rows among
+them.

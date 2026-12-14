@@ -17,7 +17,7 @@ use geom_core::{Point2, Point3, Tol, Vec3};
 use topo::splitting::{SplitError, SplitFinishError, SplitPart, split};
 use topo::{AtRestBody, Stop, ValidationError, mass_properties, validate_geometric};
 
-use crate::split_seam_vanishing_tilt::carrier_resolution;
+use crate::split_seam_vanishing_tilt::{Seam, carrier_resolution};
 
 /// The unit cylinder `0 ≤ z ≤ 1`, turned `phi` about its axis.
 fn cylinder(phi: f64, tol: Tol) -> AtRestBody<f64> {
@@ -161,7 +161,10 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
             findings: errors, ..
         })) => {
             assert!(
-                !errors.is_empty() && errors.iter().all(carrier_resolution),
+                !errors.is_empty() && {
+                    let seam = Seam::of(&cyl, &plane, psi, tol);
+                    errors.iter().all(|e| carrier_resolution(e, &seam))
+                },
                 "{pose}: a side refuses on the ellipse's own rounding alone: {errors:?}"
             );
             Read::CarrierRefused

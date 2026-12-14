@@ -29,7 +29,8 @@
 //! Common to every lane:
 //! - δ (the chordal tolerance; every lane's step and the certificates'
 //!   bar derive from it) and the ambient tolerance's ε and k (the lanes'
-//!   `Eps` and the chart lane's band derive from those);
+//!   `Eps`, the planar lane's frame band and the chart lane's band
+//!   derive from those);
 //! - the surface's KIND (the dispatch reads it);
 //! - for each loop in face order (outer, then rings), for each edge in
 //!   walk order: its traversal direction, its certified carrier
@@ -820,26 +821,6 @@ impl FaceInputs {
             })
             .unwrap_or_default();
         for (lk, _, _) in face.loops() {
-            // A lone-vertex ring is a fact of the face: it bounds no area
-            // (`topo`'s `FaceView::area_loops`) and the chart lane reads
-            // past it, but the planar lane walks every loop and refuses it
-            // (`boundary::loop_half_edges`, `EmptyLoop`). So the key neither
-            // refuses on it (the wall would refuse through the memo and
-            // mesh through `tessellate`) nor skips it (a ringed plane face
-            // would share its ring-free twin's entry and be served where
-            // `tessellate` refuses): it folds the loop as one with no
-            // edges, at its slot in face order. No cycle has no edges, so
-            // that marker names this loop's kind and nothing else, and its
-            // vertex is not folded because no lane reads more of the ring
-            // than that it is there: each lane's answer is a function of
-            // the face's other inputs and of which loops are rings.
-            if matches!(
-                body.get_loop(lk).map(|l| &l.boundary),
-                Some(topo::LoopBoundary::Empty { .. })
-            ) {
-                loops.push(Vec::new());
-                continue;
-            }
             let walk = loop_half_edges(body, lk, fk)?;
             let mut edges = Vec::with_capacity(walk.len());
             for (hek, ek, forward) in walk {

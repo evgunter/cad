@@ -2,12 +2,14 @@
 id: a-straight-angle-corner-of-one-face-is-read-one-order-up
 kind: unit
 title: a corner of one face whose edges meet at a straight angle is read one order up: the bend's sign over the piece at the vertex, and the dip within ε
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 branch: embed/corner-order-up
 refs: [8624]
+closed: 2026-12-14
+pr: 9110
 ---
 
 
@@ -48,9 +50,9 @@ vertex is ever signed at first order.
   where that reading exists, exactly as an unread line corner does
   today. Else it is unread.
 - An enclosure of a chart curve's second derivative exists for the
-  row kinds with a closed form (`Harmonic`, `IsoLine`, `IsoArc`). A
-  kind with none reads the whole line: its bend is undecided and it
-  behaves as today.
+  row kinds with a closed form (`Harmonic`, `IsoLine`). A kind with
+  none reads the whole line: its bend is undecided and it behaves as
+  today.
 
 ## Not this unit
 
@@ -64,53 +66,65 @@ vertex is ever signed at first order.
 - A curve tangent to an axis's columns at a vertex:
   `a-curve-tangent-to-an-axiss-columns-at-a-vertex-is-graphed-over-it-in-no-cell`.
 
-## Built and measured (2026-12-07, `embed/corner-order-up`)
+## Built and measured (2026-12-13, `embed/corner-order-up`)
 
-Stacked on `embed/widths-as-signs` @ `9184e21aed` and
-`embed/order-two-depth` @ `607d19c76a`. Gate env, `--profile ci`.
+On main (PR 9110, widths-as-signs merged first); `embed/order-two-depth`
+merged for `depth_within`. Gate env, `--profile ci`.
 
 **The enclosure.** `geom_brep::Pcurve::second_rate_box` (`rate.rs`,
 beside `rate_box`): a harmonic image's `−pa·cos t − pb·sin t`, an iso
-line's zero; every other kind `NoClosedForm`. The arc rim's closed form
-was built and taken out: no reader asks it
-(`an-arc-rims-second-derivative-has-no-reader`). `rate_box` is isotone
-at `Interval` for every closed form, both arc rims and a conic and a line
-projected on all six charts; a general image and a projected net read
-no box at a point.
+line's zero; every other kind, the arc rim included, `NoClosedForm`.
+The arc rim's closed form was built and taken out: no reader asks it
+(`an-arc-rims-second-derivative-has-no-reader`). The box at a point lies
+in the box of every piece holding it, for every closed form, both arc
+rims, a conic and a line projected on all six charts, a general image
+and a projected net (the net within 1e−12: it is not exactly isotone,
+about 7e−14 at a piece's end).
 
 **The depth.** `crate::order_two::depth_within` (`crates/topo/src/order_two.rs`,
 its own branch `embed/order-two-depth` for the contact-depth unit):
-`r²/(2b)` in metres, decided within ε; it knows nothing of corners.
+`r²/(2b)` in metres through an upper bound on the chart's speed, decided
+within ε; it knows nothing of corners, and a speed that is not positive
+reads no depth.
 
-**The reading.** `side_at_order_two` in all three corner readers: in
-`walk_from_vertex` on the piece at the vertex where the first order does
-not sign it (`leaves_line`, `leaves_curve`), and on the whole straight
-edge in `leaving`. Read only where the rate at the vertex's own parameter
-holds zero, only at a straight angle (the other edge leaves along the
-continuation: `leaves_line` from the read line's own way, `line_away`;
-`leaves_curve` and `leaving` by the column advance `onward`), and not
-where the other edge is shared too (`OnShared::Both`, where the run
-along both is the separator the partner needs).
+**The reading.** `bends_onto_face` in all three corner readers: in
+`walk_from_vertex` at `AtOrder::Two`, on the piece at the vertex the first
+order does not sign (`leaves_line`, `leaves_curve`), and on the whole
+straight edge in `leaving`. Its rate and bend are the other edge's height
+over the line (`leaves_line`) or over the curve's graph (`OverGraph`, from
+the curve's `Jet` at the vertex). The graph's slope is carried to the
+other edge's end by the gap term, `g″` times the column gap, read only
+where both points lie in the columns `g″` is enclosed over. Read only
+where the rate at the vertex holds zero, only at a straight angle
+(`straight_angle`: the other edge's advance decided `onward`, against the
+line's own way `line_away` or the curve's column advance, over the piece
+for a curved edge), and not where the other edge is shared too
+(`OnShared::Both`). Each sign is read at a named site
+(`…_CORNER_BEND`, `…_CORNER_STRAIGHT`, `…_CORNER_DEPARTS`); the depth at
+`…_CORNER_DEPTH`. `leaving` reaches a cylinder; `leaves_curve` reaches a
+plane alone (`reading_in`'s lean guard on a periodic chart, `curve_onward`
+on a cylinder's `OnShared::Alone` path).
 
-**The witness**, `2v1 × 12v1` asked alone, both fillet orders: `Embedded`,
-21 splits, 2 certified, presented by `leaves_line` at `14v1` (8 walks, all on
-the first piece); rate at the vertex `[−1e−323, 1e−323]`, least bend
-0.09996, depth `[0, 6e−323]` m. The body refuses at `6v1 × 9v1` on the
-depth budget (`two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk`).
+**The witness**, `2v1 × 12v1` asked alone, both fillet orders: `Embedded`
+in 50 splits, presented by `leaves_line` at `14v1`; rate at the vertex
+`[−1e−323, 1e−323]`, least bend 0.09996, depth `[0, 6e−323]` m. The body
+refuses at `6v1 × 9v1` on the depth budget
+(`two-faces-sharing-nothing-52-bands-apart-across-a-sliver-arc-are-not-parted-by-the-cell-walk`).
 
-**Reach**, reading on against off on the same head:
-- topo, default ε: 8 walks on 6 rows; no door verdict moves.
-- sweep's embedding rows (20 modules), default ε: 27,070 walks on 12 rows
-  (`leaves_curve` 13,378, `leaves_line` 9,174, `leaving` 4,518; fillet
-  tangent joints are straight angles). 9 `Refused` → `Embedded`
-  (`a_four_arc_barrel_holds_at_both_scalars_in_every_pose` 8,
-  `a_support_face_c1_through_a_vertex_is_embedded_at_its_tangent_joints`
-  1), none the other way; both rows turn green.
-- At ε = 1e−12: topo green on; sweep 17 rows red either way (the base's), 3
-  green only with the reading on (the two above and the witness row).
-- The tour: 99/99 either way, no walk let through, door verdicts identical.
+**Reach**, reading on against off on one head (`db7efda815`, widths and
+main merged), default ε:
+- topo + geom-brep: 48 walks let through on 23 rows, all presentation
+  rows; off, exactly this unit's 16 order-two rows fail.
+- sweep's embedding modules: 19,409 walks on 14 rows (the barrel 8,104);
+  door verdicts identical on and off but the witness row's.
+- No verdict moves on main.
+- The tour at 1e-12, traced: no walk let through.
 
-**Filed.** `an-arc-rims-second-derivative-has-no-reader` (EMBED, P3);
+**Filed.** `an-arc-rims-second-derivative-has-no-reader` (EMBED, P4);
 `a-periodic-charts-g1-corner-of-two-curves-gets-no-reading-before-the-order-two-reading-is-tried`
 (EMBEDCHART, P3: `reading_in`'s lean guard; bodies reach it, the reading
 presents none of them).
+
+## Closed
+
+Built and merged by PR 9110 (`embed/corner-order-up`), dual review letter H through a first and a delta round, no MAJOR in either; the second-reviewer row is `docs/second-reviewer-log/rows/PR-9110.md`. The must-refuse body on the reading's live path is its own filed row (`a-straight-angle-corner-read-at-order-two-has-no-must-refuse-body`).

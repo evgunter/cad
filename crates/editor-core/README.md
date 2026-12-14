@@ -23,7 +23,12 @@
 - **Evaluation** (`src/eval/`), `evaluate(doc, prior, cancel, opts, tol) ->
   Evaluation<T>`, runs the live nodes in a deterministic topological order,
   reuses prior results by content key (`src/eval/memo.rs`: bit-exact inputs
-  plus ε hashed, so equal key implies equal output under D9), poisons only a
+  plus ε hashed, so equal key implies equal output under D9; a node's keys
+  hash the one list of its reads, `src/eval/wire/reads.rs`, and its op reads
+  its operands through views of that list and no evaluation's results, so
+  it reads no upstream value its keys do not hash; a clearance's verifier
+  reads its `f64` rebuild and an instance its part's run, each outside the
+  list and held by its own guard), poisons only a
   failed node's descendants, and is generic over the scalar lane `T` (the `f64`
   build lane; the `Interval` and `Dual` analysis lanes).
 - **Persistence** is `src/persist/`.

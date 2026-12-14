@@ -2,10 +2,11 @@
 id: the-corner-order-up-branch-moves-the-endpoint-census
 kind: issue
 title: embed/corner-order-up moves the certified endpoint census: injective.rs reads 373/147 against a pin of 364/141, and order_two.rs (2/2) is on no roster line
-status: open
+status: closed
 priority: P2
 cost: E
 opened: 2026-12-12
+closed: 2026-12-14
 ---
 
 
@@ -34,3 +35,9 @@ Disposition the nine new reads and six new asking sites in
 `order_two.rs` to the roster, and re-pin, in EMBED's unit
 `a-straight-angle-corner-of-one-face-is-read-one-order-up` before it
 lands.
+
+## Closed
+
+EMBED's unit landed on main as PR 9110 (`d1d65ecfa3`) with the census
+re-pinned: `injective.rs` at 366/142 and `order_two.rs` rostered at 2/2.
+On `embedcorner/horn-one-end` with main merged in, the census passes.

@@ -907,7 +907,7 @@ impl<T: Decide> ConicArc<T> {
     ///   neither: check 2 settled its turn on these readings.
     pub(crate) fn of(
         carrier: &geom::Curve3<T>,
-        turn: Option<&geom_brep::CertifiedTurn<T>>,
+        turn: Option<&geom_brep::SpanTurn<T>>,
         rows: ConicRows,
         band: Band,
     ) -> Result<Option<Self>, ConicArcError> {

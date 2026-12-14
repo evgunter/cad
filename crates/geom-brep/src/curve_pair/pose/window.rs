@@ -73,9 +73,8 @@
 //! order `((|w| + R)/s)²` for `F` and the carriers' distance from the
 //! origin for `H`, which at a far, thin or large pair reaches the band's
 //! zero. Read about the piece, `H` rounds as its few local terms do, and
-//! the far centre drops out of both; `F` still divides by `b`'s squared
-//! semi-axes, so its rounding as a length grows with `b`'s aspect, which
-//! the local read does not cure (`local_taylor`).
+//! the far centre drops out of both; `F`'s rounding, read as the length
+//! it stands for, fits the headroom within the rounding reach ([`Level`]).
 
 //! **On, along `b`.** Where `a` touches `b`, tangent to it, `d` stays
 //! within the zero band `z` over a run about `√(2z/κ)` long, `κ` their
@@ -123,7 +122,7 @@ pub(super) struct Window<'w, T: geom_core::Real> {
     pub(super) span_a: (T, T),
     pub(super) b: &'w dyn Conic<T>,
     pub(super) span_b: &'w Span<'w, T>,
-    pub(super) height: geom::Height<T>,
+    pub(super) height: geom::ConicPoly<T>,
 }
 
 /// A found meeting: its point and its parameter on `a`.
@@ -159,11 +158,9 @@ enum SpanRead {
 /// derivative at most `top` throughout. The jet is read uncharged, as
 /// exact (DESIGN `[simple.conditioned]`); an `Interval` reading encloses
 /// it (module docs, (ii)). The height's jet is a short division-free
-/// chain on in-box coordinates, which the run's admission rule covers.
-/// The level's is not: it divides by the squared semi-axes, and its
-/// rounding read as a length grows with `b`'s aspect `L/s`, which the
-/// rule does not cover. It is owed a re-posing as a length
-/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+/// chain on in-box coordinates, which the run's admission rule covers;
+/// the level's divides by the squared semi-axes, and read as the length
+/// it stands for fits the headroom within the rounding reach ([`Level`]).
 fn local_taylor<T: Decide>(jet: [T; 4], top: T, w: T) -> Taylor<T> {
     Taylor::over(jet.map(Rounded::exact), top, w)
 }

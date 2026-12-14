@@ -1435,7 +1435,7 @@ impl<T: Decide> Quadric<T> {
         let Some(LoopArc::Conic(conic)) = LoopArc::of(carrier, params) else {
             return Ok(None);
         };
-        let (frame, span) = (conic.conic().frame(), conic.span);
+        let span = conic.span;
         let arc = |own| {
             LoopArc::Conic(ConicArc {
                 own: Some(own),
@@ -1490,7 +1490,7 @@ impl<T: Decide> Quadric<T> {
                     Sign::Zero => return Ok(None),
                 };
                 return Ok(Some(LoopArc::Crest {
-                    circle: geom::Circle::new(frame, circle.radius_size()),
+                    circle: *circle,
                     span,
                     core: (centre, axis, major),
                     own: ArcLoop {
@@ -1585,7 +1585,7 @@ impl<T: Decide> Quadric<T> {
 ///   decided arc length away can still be inside its reach.)
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a decision on the circle's stored centre (the meridian crest's radial and plane, a ruling's crossing of the circle's plane), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,
@@ -2317,20 +2317,17 @@ fn segment_misses<T: Decide>(
 ///   inequality, so the reading holds whatever the planes: a parallel
 ///   against its plane's other loop on a torus, a meridian against the
 ///   one across the axis; or
-/// - they are one circle (**`split_ring_path_same_circle`**: the larger
-///   of the centres' distance and each radius's difference; with
-///   [`plane_roots`]' gap in the band, the planes then lie within the
-///   band of each other too) and the arcs are decided disjoint on it:
+/// - they are one circle (**`split_ring_path_same_circle`**: the conics'
+///   bound on how far a point of either lies from the other,
+///   [`geom::Conic::pairing_gap`], a tilt out of one plane included, read
+///   as computed, which reads exactly zero on two statements of one locus)
+///   and the arcs are decided disjoint on it:
 ///   each end of either lies outside the other's span
 ///   ([`span_readings`]). Two arcs of one circle overlap only where one
 ///   holds an end of the other.
 ///
 /// `Ok(false)` where neither is decided. The apart and in-span readings
 /// are charged `slack` ([`charge`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn misses_in_plane<T: Decide>(
     p: &CircleArc<T>,
     arc: &ConicArc<T>,
@@ -2341,11 +2338,7 @@ fn misses_in_plane<T: Decide>(
         return Ok(true);
     }
     let conic = arc.conic();
-    let (a, b) = conic.semi_axes();
-    let apart = (p.circle.frame().origin() - conic.frame().origin()).norm();
-    let differ = apart
-        .max((p.circle.radius() - a).abs())
-        .max((p.circle.radius() - b).abs());
+    let differ = geom::Conic::pairing_gap(&p.circle, conic);
     if decide("split_ring_path_same_circle", Margin::of(differ), band)? != Sign::Zero {
         return Ok(false);
     }
@@ -3466,6 +3459,101 @@ mod tests {
                     f.s
                 );
             }
+        }
+    }
+
+    /// **A piece on a circle tilted out of the arc's plane is not read
+    /// as on the arc's circle** (reviewer row, PR 9157;
+    /// **`split_ring_path_same_circle`**): one centre and one radius
+    /// `1e3`, the piece's plane turned `1e-6` rad about the seam, so the
+    /// two circles stand `1e-3` m apart at their widest. The same-circle
+    /// reading counts the tilt ([`geom::Conic::pairing_gap`]), and the
+    /// pair is not decided by its spans. Red against the reading from
+    /// the centres' distance and the radii alone (the review's mutant
+    /// M6, which every other row of this file passes).
+    #[test]
+    fn a_piece_tilted_off_an_arcs_plane_is_not_read_on_its_circle() {
+        let (o, x, z) = (Point3::new(1.0, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_z());
+        let r = 1e3;
+        let frame = |w: Vec3<f64>| geom::Frame::new(o, w, x);
+        let conic = ConicArc::of_frame(frame(z), (r, r), (0.5, 1.0), None);
+        let tilt = 1e-6_f64;
+        let piece = CircleArc {
+            circle: geom::Circle::new(
+                frame(Vec3::new(0.0, tilt.sin(), tilt.cos())),
+                geom_core::Size::fixture(r),
+            ),
+            span: (1.2, 2.0),
+        };
+        assert!(
+            !misses_in_plane(&piece, &conic, resolution(&[o, o]), band()).unwrap(),
+            "a circle 1e-3 m off the arc's is read as the arc's"
+        );
+    }
+
+    /// **A piece on an arc's circle stated under another seam misses it
+    /// where their arcs are disjoint, at every radius** (reviewer row, PR
+    /// 9157 at `25c48fa6`): one stored centre, axis and radius, the
+    /// piece's seam another direction in the plane, its arc opposite the
+    /// loop's, radius `1` to `1e8` at `ε = 1e-9` and `1e-12`. Main reads
+    /// `true` at every radius (it compares the centres and the radii), and
+    /// so does the circles' gap, which reads no seam
+    /// ([`geom::Conic::pairing_gap`]). Red where the gap reads a rotation
+    /// between the seams, about `5e-16·r`, which passes `ε = 1e-12` near
+    /// `r = 2e3`: the reading then escalates at `1e4` and `1e5` and reads
+    /// "not one circle" from `1e6`.
+    #[test]
+    fn a_piece_on_an_arcs_circle_under_another_seam_misses_it_at_every_radius() {
+        let (o, z) = (Point3::new(1.0, 2.0, 3.0), Vec3::unit_z());
+        for (eps, r) in [1e-9, 1e-12]
+            .into_iter()
+            .flat_map(|e| [1.0, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8].map(|r| (e, r)))
+        {
+            let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+            let frame = geom::Frame::new(o, z, Vec3::new(0.6, 0.8, 0.0));
+            let conic = ConicArc::of_frame(frame, (r, r), (0.5, 1.0), None);
+            let circle = geom::Circle::new(
+                geom::Frame::new(o, z, Vec3::new(0.37, -0.91, 0.0)),
+                geom_core::Size::fixture(r),
+            );
+            let across = geom::Conic::point_at(conic.conic(), 0.75 + core::f64::consts::PI);
+            let mid = geom::Conic::param_in(&circle, across, (-10.0, 10.0));
+            let piece = CircleArc {
+                circle,
+                span: (mid - 0.4, mid + 0.4),
+            };
+            assert_eq!(
+                misses_in_plane(&piece, &conic, resolution(&[o, o]), band),
+                Ok(true),
+                "radius {r:e}, ε {eps:e}"
+            );
+        }
+    }
+
+    /// **A piece on an arc's own circle misses it where their spans are
+    /// disjoint, at every radius** (reviewer row, PR 9157): the stored
+    /// circle itself, to the bit, the piece over `(1.2, 2)` and the arc
+    /// over `(0.5, 1)`, radius `1` to `1e7`. The uncharged gap reads the
+    /// two one circle ([`geom::Conic::pairing_gap`]). Red where the
+    /// same-circle reading charges a rounding the run's admission covers
+    /// (`3.6e-15·r` passes `ε = 1e-9` near `r = 2.8e5`) and so escalates or
+    /// reads "not one circle" on the circle itself.
+    #[test]
+    fn a_piece_on_an_arcs_own_circle_misses_it_at_every_radius() {
+        let band = Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
+        let (o, x, z) = (Point3::new(1.0, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_z());
+        for r in [1.0, 1e3, 1e5, 1e6, 1e7] {
+            let frame = geom::Frame::new(o, z, x);
+            let conic = ConicArc::of_frame(frame, (r, r), (0.5, 1.0), None);
+            let piece = CircleArc {
+                circle: geom::Circle::new(frame, geom_core::Size::fixture(r)),
+                span: (1.2, 2.0),
+            };
+            assert_eq!(
+                misses_in_plane(&piece, &conic, resolution(&[o, o]), band),
+                Ok(true),
+                "radius {r:e}"
+            );
         }
     }
 

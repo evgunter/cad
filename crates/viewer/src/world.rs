@@ -267,7 +267,7 @@ pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
 pub enum OutlineKind {
     /// A profile's loops.
     Profile,
-    /// A datum's square ([`crate::sketch::DATUM_HALF`]).
+    /// A datum's square ([`crate::sketch::ShownDatum`]).
     Datum,
 }
 
@@ -1605,9 +1605,9 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                pncad::document::Said(space, pncad::document::Speaker::TAG)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+                )
             })
             .collect();
         let spaces = match said.split_last() {

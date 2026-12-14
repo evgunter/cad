@@ -324,3 +324,26 @@ With its only blocker closed the row is open, not parked. Whether the
 switch still waits on other engine rows is this program's to
 re-measure; EMBEDWALK has not asked the shell's cavity gate.
 
+
+## The switch parts the two lanes' records (BOXFINISH lane-partings, 2026-12-13)
+
+Run on main `6de718b296`. The corpus documents `vessel` and `cup`
+(a `Shell` each) record differently at their `f64` witness and at its
+replay on the zero-width box at the nominal, and the cause is this
+switch.
+
+- **The trace.** A backtrace at `session_box_reach`'s decision shows
+  one extra call at the box lane, from `topo::shell::cavity_embedded`
+  through `topo::validate::geometric`. `f64` never reaches it, because
+  `CavityGate::at::<f64>()` answers `WaitsOnTheEngineRows`. So the box
+  lane's `Shell` row carries the cavity's tier-3 battery and the
+  embedding question that `f64` never asks: 3,127 entries inserted at
+  `vessel`'s first difference, and 823 at `cup`'s.
+- **The demonstration.** With `CavityGate::at` answering
+  `WaitsOnTheEngineRows` at both lanes, both documents' records are
+  equal.
+
+So until the switch lands, a shelled document's witness cannot
+certify at its own nominal. The parity test
+(`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
+pins `vessel` and `cup` to this row; the switch removes both pins.

@@ -77,9 +77,10 @@ pub use pick::{
 #[doc(hidden)]
 pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
 pub use vdiff::{
-    FirstTurn, FlipSet, NodeVerdictDelta, NodeVerdicts, Parting, Path, RunStatus, SummaryDelta,
-    SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary,
-    VerdictVector, VerdictVectorKey, diff_summaries, diff_verdicts, first_turn, verdict_summary,
+    Comparison, FirstDifference, FirstTurn, FlipSet, NodeComparison, NodeVerdictDelta,
+    NodeVerdicts, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta, SummaryDiff,
+    SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary, VerdictVector,
+    VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts, verdict_summary,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -228,7 +229,12 @@ impl ResolveError {
             }
             Self::ReadGone { name, read, edit } => {
                 lead(f, name)?;
-                write!(f, " is stranded: the read it is resolved in, {read}, ")?;
+                say!(
+                    f,
+                    " is stranded: the read it is resolved in, ",
+                    by.said_var(*read),
+                    ", "
+                )?;
                 match edit {
                     ReadEdit::Deleted => f.write_str("went with the operation defining it")?,
                     ReadEdit::Foreign => f.write_str("was never minted by this document")?,
@@ -1034,10 +1040,13 @@ pub enum ResolveRefusal {
 impl crate::spoken::Say for ResolveRefusal {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         match self {
-            Self::ReadNotAnOutput { read } => write!(
+            Self::ReadNotAnOutput { read } => say!(
                 f,
-                "{read} is no output holding a body, so no table names what it holds. {}",
-                crate::sentence::Recourse("resolve the name in the body output it is read in")
+                by.said_var(*read),
+                format_args!(
+                    " is no output holding a body, so no table names what it holds. {}",
+                    crate::sentence::Recourse("resolve the name in the body output it is read in")
+                )
             ),
             Self::NodeNotHeld { node } => say!(
                 f,
@@ -1627,20 +1636,19 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
         })
     }
 
-    /// The first node on the path, in id order, whose two
-    /// runs part at a mark ([`vdiff::Parting::Mark`]). A parting of any
-    /// other kind names nothing (N5).
+    /// The first node on the path, in id order, whose two runs' branch
+    /// parts at a mark ([`vdiff::Parting::Mark`]). A parting of any other
+    /// kind, or among the checks, names nothing (N5).
     fn parted<T: topo::AtRestPolicy + Decide>(
         &self,
         new: RunCtx<'_, T>,
         path: &BTreeSet<RecipeNodeId>,
     ) -> Option<Diagnosis> {
         path.iter().find_map(|&node| {
-            let (old, now) = (
-                vdiff::path_in(self.ctx.eval, node)?,
-                vdiff::path_in(new.eval, node)?,
-            );
-            let (site, step) = first_turn(old, now).mark()?;
+            let (site, step) = compare_at(self.ctx.eval, new.eval, node)
+                .records?
+                .branch
+                .mark()?;
             Some(Diagnosis::Parted { node, site, step })
         })
     }

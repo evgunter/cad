@@ -2,8 +2,7 @@
 id: a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner
 kind: issue
 title: At Interval a chart line through a reflex corner is enclosed about a hundred ulps wide, past the touch, so the cell beside the corner is cut by it and refused at every depth
-status: parked
-blocked_on: [a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier]
+status: open
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -153,3 +152,7 @@ the one met first now, and that one is untraced. PR 8930 re-pins
 `a_reflex_corner_on_a_cells_side.rs`.
 
 At ε `1e-6` under the per-cell floor, the coaxial seam's `A ∪ B` at `Interval` refuses first as `Sliver { self_intersection_gap }` on a plane and a torus. That holds in every pose, swept `π/4`, `0.7` and `0.9` (hosted probe 48721844040). Its `B − A` still reads the departure there. PR 8930 pins both.
+
+## 2026-12-13: the torus carrier landed (PR 8652), from EMBED
+
+PR 8652 embeds the coaxial seam (π/4, 0.7, 0.9) at `Interval` in all 30 poses at the default ε and 1e-6, and at 1e-12 only `A ∪ B` as built and on non-dyadic coordinates; the rest refuse on a plane and a torus. The finding's reading of the chart line is untouched by that PR, so what remains is the 1e-12 residue.

@@ -300,3 +300,18 @@ Owed then: the census's lanes (`work/atrest/`'s curved edge–edge count,
 this program's rows on the split's own touches), words for the census's
 predicates where a node's verdict log reads them, and a re-measurement
 at three ε with the slow set.
+
+## 2026-12-12 — the gate raises one kind of meeting (EMBEDCORNER PR 8844)
+
+"Where the code stands" above says the gate searches for no meeting.
+Since PR 8844 that is true except for one kind. Tier 3 finds a
+coincidence, two edges leaving a vertex along one line or one curve, and
+hands it to `AtRestBody::validate` beside its facts. The gate refuses
+any such pair that no edge–edge record backs (`census::unbacked`,
+`UnrecordedContact { EdgeEdgeOverlap }`).
+
+Untied coincidences are still this row's. The unequal-bricks pinch
+grafted as a cavity has its two edges on two vertices sharing one point
+key, so it is no tie. Handed only its vertex-on-edge record, it
+finishes at `Tier3Prime` with its wedges unread (both of PR 8844's
+reviewers reproduced it).

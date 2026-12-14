@@ -2,10 +2,11 @@
 id: a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path
 kind: issue
 title: A plane face's cell holding a vertex where a line meets an arc has no part on the distance path, so it is read whole against a partner across crossing carriers and the pair halves to the depth floor
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
+blocked_on: [a-plane-corner-is-read-whatever-the-pair-shares]
 ---
 
 
@@ -95,3 +96,17 @@ vertices refuse `Departure` on that test's other asks, and at rest on
 `a_box_along_the_junction_at_rest`
 (`an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator`,
 `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`).
+
+## The design fork's outcome (2026-12-12, EMBEDCORNER orchestrator)
+
+Three designers weighed this row together with its two siblings (`analysis/design-fork/a-line-arc-junction-on-a-plane`) and agreed on the following.
+
+**Row 3** (`an-arc-leaving-…-parted-by-no-separator`): its premise is wrong. Read from its shared line, face A is signed at first order by the partner's plane. Measured by one designer: EMBED's `embed/corner-order-up` (`9485774b7`) plus main turns all 44 of its asks `Embedded`. On today's main those asks read `Crosses`: P0 `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`. It closes when EMBED's unit lands.
+
+**Row 2** (`…-presented-by-no-reading-on-the-departure-path`):
+- horns at a shared line → unit `a-plane-horn-at-one-tied-end-is-read-from-its-line`;
+- a vertex shared alone → unit `a-plane-corner-is-read-whatever-the-pair-shares`.
+
+Forms 2 and 3 meet a question for Ev once presented: an edge leaving a vertex tangent into another face's corner, and whether tier 3 keeps that as a fact. It goes to Ev after `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10.
+
+**Row 1** (`…-read-whole-on-the-distance-path`): stale on main. Neither box witness refuses on a budget now. `join2_r1_probes` is re-measured in `a-plane-corner-is-read-whatever-the-pair-shares`'s lane.

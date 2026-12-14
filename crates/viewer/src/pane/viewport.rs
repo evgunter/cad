@@ -47,6 +47,14 @@ fn push_segment(
     lane.leg(from, to);
 }
 
+/// How wide the editor's lit step is drawn over its legs, in points:
+/// wider than a profile's own line, so it reads over it.
+const LIT_STEP_WIDTH: f32 = 3.0;
+
+/// How near two step numbers' places on the pane are, in points, to be
+/// said as one label.
+const LABEL_MERGE_PX: f32 = 4.0;
+
 /// **One drawn loop, placed on its plane and appended to a lane.**
 ///
 /// A loop that closes ([`sketch::LoopEnd::closes`]) wraps — the last
@@ -110,6 +118,9 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) scene: &'a [[f32; 3]],
     /// The committed profiles' lane ([`push_committed`]).
     pub(crate) profiles: marks::LegLane,
+    /// The datums shown, drawn at their size on screen once the camera
+    /// is settled ([`push_committed`]).
+    pub(crate) datums: &'a [sketch::ShownDatum],
     /// The doors' previews.
     pub(crate) previews: &'a Previews,
     /// What the doors' fillet steps construct.
@@ -139,6 +150,13 @@ pub(crate) struct FramedCamera {
     pub(crate) preview: Vec<[f32; 3]>,
     /// The doors' constructions ([`push_constructions`]).
     pub(crate) construction: Vec<[f32; 3]>,
+    /// **The view the frame is seen through**: the events' camera, the
+    /// one [`land`] settles on, over the viewport; `None` where it has
+    /// no view of the window. Everything sized on screen this frame is
+    /// sized against it: the step marks and the datums here, and every
+    /// reader of the display the viewport sees through it
+    /// ([`DisplayView::seen_through`]).
+    pub(crate) view: Option<screen::View>,
 }
 
 /// **The one order a frame's camera and its overlays are made in**:
@@ -151,7 +169,8 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     let CameraFrame {
         camera,
         scene,
-        profiles,
+        mut profiles,
+        datums,
         previews,
         constructions,
         fit,
@@ -182,12 +201,14 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     // against would frame everything else as a speck.
     let mut construction = marks::LegLane::default();
     push_constructions(&mut construction, constructions, view);
+    push_datums(&mut profiles, datums, view);
     FramedCamera {
         fit,
         events,
         profiles: profiles.into_segments(),
         preview: [preview.into_segments(), steps.into_segments()].concat(),
         construction: construction.into_segments(),
+        view,
     }
 }
 
@@ -270,22 +291,25 @@ fn offsets(here: [f64; 2], [dx, dy]: [f64; 2], tick: f64) -> impl Fn(f64, f64) -
 }
 
 /// **"Here, going that way"**: a tick through `here`, square to the
-/// unit heading, with an arrowhead just ahead of it, each a mark length
-/// `tick` across.
+/// unit heading, with an arrowhead just ahead of it
+/// ([`sketch::arrowhead`]), each a mark length `tick` across.
 fn push_heading_mark(
     lane: &mut marks::LegLane,
     plane: &pncad::profile::SketchPlane<f64>,
     here: [f64; 2],
-    heading: [f64; 2],
+    [dx, dy]: [f64; 2],
     tick: f64,
 ) {
-    let at_offset = offsets(here, heading, tick);
+    let at_offset = offsets(here, [dx, dy], tick);
     // Across the heading, never along it: a tick along the chain would
     // lie on the leg already drawn there.
     push_segment(lane, plane, at_offset(0.0, -0.5), at_offset(0.0, 0.5));
-    let tip = at_offset(1.0, 0.0);
-    push_segment(lane, plane, tip, at_offset(0.2, 0.45));
-    push_segment(lane, plane, tip, at_offset(0.2, -0.45));
+    let [u, v] = [plane.u().get(), plane.v().get()];
+    let [tip_x, tip_y] = at_offset(1.0, 0.0);
+    let tip = plane.to_world(pncad::geom_core::Point2::new(tip_x, tip_y));
+    for [from, to] in sketch::arrowhead(tip, u * dx + v * dy, u * -dy + v * dx, tick) {
+        lane.leg(from, to);
+    }
 }
 
 /// **The committed profiles, placed and appended to a lane**: every
@@ -293,30 +317,32 @@ fn push_heading_mark(
 /// ([`DisplayView::outline`]: a hidden one left out, a moved one under
 /// its space's frame), leaving out the node the edit door is previewing
 /// in its place ([`DisplayView::previewed_node`]). Answers how many
-/// profiles could not be drawn.
+/// profiles could not be drawn, and the datums shown
+/// ([`sketch::shown_datum`]): a datum's size is the view's, so it is
+/// drawn once the frame's camera is settled ([`frame_camera`]), and only
+/// its origin joins this lane, as a point a fit frames.
 pub(crate) fn push_committed(
     lane: &mut marks::LegLane,
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     chord: f64,
     display: &DisplayView,
-) -> usize {
+) -> (usize, Vec<sketch::ShownDatum>) {
     let committed = sketch::committed(doc, evaluation, chord, display.previewed_node());
+    let mut datums = Vec::new();
     for profile in &committed.drawn {
-        let mut polylines: Vec<_> = profile
+        if profile.datum {
+            if let Some(datum) = sketch::shown_datum(profile, display) {
+                lane.point(datum.origin);
+                datums.push(datum);
+            }
+            continue;
+        }
+        let polylines: Vec<_> = profile
             .loops
             .iter()
             .map(|lp| lp.drawn_on(&profile.plane))
             .collect();
-        // A datum's z axis stands off its plane, so it is no loop on it.
-        if profile.datum {
-            let frame = profile.plane.frame();
-            let origin = frame.origin();
-            polylines.push(vec![
-                origin,
-                origin + frame.w().get() * (2.0 * sketch::DATUM_HALF),
-            ]);
-        }
         let Some(shown) = display.outline(profile.node, profile.frame, profile.copy, &polylines)
         else {
             continue;
@@ -325,7 +351,151 @@ pub(crate) fn push_committed(
             push_points(lane, polyline);
         }
     }
-    committed.undrawn.len()
+    (committed.undrawn.len(), datums)
+}
+
+/// **The shown datums at their size on screen** ([`sketch::ShownDatum::sized`]),
+/// appended to a lane; at [`sketch::DATUM_HALF_UNSEEN`] without a view.
+fn push_datums(
+    lane: &mut marks::LegLane,
+    datums: &[sketch::ShownDatum],
+    view: Option<screen::View>,
+) {
+    for polyline in datums.iter().flat_map(|datum| datum.sized(view)) {
+        push_points(lane, &polyline);
+    }
+}
+
+/// **Where the world's axes point on screen**, per axis `x`, `y`, `z`:
+/// its direction in points from the triad's centre (screen `y` down),
+/// at unit length for an axis square to the view, and whether it points
+/// away from the eye — the triad's orientation, read off the camera
+/// alone.
+pub(crate) fn triad(camera: &Camera) -> [(&'static str, [f64; 2], bool); 3] {
+    let (right, up, forward) = (camera.right(), camera.up(), camera.forward());
+    let axis = |name, e: pncad::geom_core::Vec3<f64>| {
+        (name, [e.dot(right), -e.dot(up)], e.dot(forward) > 0.0)
+    };
+    [
+        axis("x", pncad::geom_core::Vec3::new(1.0, 0.0, 0.0)),
+        axis("y", pncad::geom_core::Vec3::new(0.0, 1.0, 0.0)),
+        axis("z", pncad::geom_core::Vec3::new(0.0, 0.0, 1.0)),
+    ]
+}
+
+/// The scale bar's longest span, in points: the bar is the longest
+/// round length ([`scale_bar`]) no longer than this.
+const SCALE_BAR_POINTS: f64 = 120.0;
+
+/// The least span, in points, a scale bar is drawn at: a bar the room
+/// leaves shorter draws none.
+const SCALE_BAR_LEAST_POINTS: f64 = 24.0;
+
+/// **The scale bar a view of `metres_per_point` draws in `unit`**: the
+/// longest length of one, two or five times a power of ten of the unit
+/// spanning at most `room` points (and at most [`SCALE_BAR_POINTS`]),
+/// as metres, and its span in points. `None` where the scale is not a
+/// positive finite length, the unit cannot write it, or the bar spans
+/// less than [`SCALE_BAR_LEAST_POINTS`].
+pub(crate) fn scale_bar(
+    metres_per_point: f64,
+    unit: pncad::quantity::UnitDef,
+    room: f64,
+) -> Option<(f64, f64)> {
+    let span = SCALE_BAR_POINTS.min(room);
+    if !(metres_per_point.is_finite() && metres_per_point > 0.0 && span > 0.0) {
+        return None;
+    }
+    let most = crate::props::written(span * metres_per_point, unit).filter(|&most| most > 0.0)?;
+    #[allow(clippy::cast_possible_truncation)]
+    let exponent = libm::log10(most).floor() as i32;
+    // A power of ten divided by, not multiplied by its reciprocal, so a
+    // decimal multiple reads back as its shortest spelling.
+    let times = |figure: f64| {
+        if exponent >= 0 {
+            figure * 10_f64.powi(exponent)
+        } else {
+            figure / 10_f64.powi(-exponent)
+        }
+    };
+    // Ten and a half stand either side of the decade the floor names,
+    // for a logarithm rounded across a power of ten.
+    let length = [10.0, 5.0, 2.0, 1.0, 0.5]
+        .into_iter()
+        .map(times)
+        .find(|&length| length <= most)?;
+    let metres = crate::props::authored_in(Some(unit), length);
+    let points = metres / metres_per_point;
+    (points >= SCALE_BAR_LEAST_POINTS).then_some((metres, points))
+}
+
+/// **The viewport's bearings**, painted over the picture: an
+/// orientation triad in the lower-left corner — each world axis drawn
+/// from one centre the way it points on screen, labelled, the ones
+/// pointing away dimmed — and a scale bar in the lower-right, the
+/// length it spans at the orbit's target said in `notation`'s unit.
+/// The picture is fitted to whatever is drawn, so without these a small
+/// part and a large one look the same. The bar is measured through
+/// `view`, the pane's ([`DisplayView::screen`]); none without one.
+fn paint_bearings(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    (camera, view): (&Camera, Option<screen::View>),
+    pixels_per_point: f64,
+    notation: crate::props::Notation,
+) {
+    let painter = ui.painter_at(rect);
+    let ink = ui.visuals().text_color();
+    let dim = ui.visuals().weak_text_color();
+    let font = egui::FontId::proportional(12.0);
+    let reach = 26.0_f32;
+    let centre = rect.left_bottom() + egui::vec2(reach + 18.0, -(reach + 18.0));
+    let mut axes = triad(camera);
+    // The far ones first, so the near ones are drawn over them.
+    axes.sort_by_key(|&(_, _, away)| !away);
+    for (name, [dx, dy], away) in axes {
+        let tip = centre + egui::vec2(dx as f32, dy as f32) * reach;
+        let colour = if away { dim } else { ink };
+        painter.line_segment([centre, tip], egui::Stroke::new(1.5, colour));
+        let label = centre + egui::vec2(dx as f32, dy as f32) * (reach + 9.0);
+        painter.text(
+            label,
+            egui::Align2::CENTER_CENTER,
+            name,
+            font.clone(),
+            colour,
+        );
+    }
+    let Some(view) = view else {
+        return;
+    };
+    // The bar's room: the pane's width less the triad's corner and the
+    // margins, so a narrow pane keeps it inside.
+    let room = f64::from(rect.width()) - f64::from(2.0 * (reach + 18.0)) - 18.0 - 8.0;
+    let unit = notation.length.def();
+    let Some((metres, points)) = view
+        .screen_metres_at(camera.target(), pixels_per_point)
+        .and_then(|metres_per_point| scale_bar(metres_per_point, unit, room))
+    else {
+        return;
+    };
+    let right = rect.right_bottom() + egui::vec2(-18.0, -22.0);
+    let left = right - egui::vec2(points as f32, 0.0);
+    let stroke = egui::Stroke::new(1.5, ink);
+    painter.line_segment([left, right], stroke);
+    for end in [left, right] {
+        painter.line_segment(
+            [end - egui::vec2(0.0, 4.0), end + egui::vec2(0.0, 4.0)],
+            stroke,
+        );
+    }
+    painter.text(
+        egui::pos2((left.x + right.x) * 0.5, left.y - 6.0),
+        egui::Align2::CENTER_BOTTOM,
+        crate::props::computed_text(pncad::document::Dimension::Length, metres, notation),
+        font,
+        ink,
+    );
 }
 
 /// The doors' profile previews, as each door holds one.
@@ -633,6 +803,7 @@ mod composed {
     ///
     /// A clearance row's witness pair is marked while the row is the
     /// selection or `row_hovered` names it ([`marks::witness`]).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn frame_marks(
         on_screen: Option<&PickIndex>,
         display: &DisplayView,
@@ -1171,11 +1342,12 @@ impl ViewerBehavior<'_> {
         // and the step marks, in that order (`frame_camera`). An owed
         // fit is taken here and nowhere else: this is the only place
         // with a real aspect to fit against.
-        let profiles = self.committed_lane();
+        let (profiles, datums) = self.committed_lane();
         let framed = frame_camera(CameraFrame {
             camera: self.camera,
             scene: self.scene.positions(),
             profiles,
+            datums: &datums,
             previews: self.profile_previews,
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
@@ -1200,6 +1372,12 @@ impl ViewerBehavior<'_> {
         if frame::folded_is_a_camera_event(&framed.events) {
             land(self.camera, self.notices, self.status, &framed.events);
         }
+        // The picture is seen through the camera it settled on, the view
+        // the step marks and the datums were just sized against: every
+        // reader below reads this binding, so what it sizes on screen (a
+        // datum's lit square, the revolve axis, the bearings) is sized
+        // against that one view.
+        let display = self.unseen_display.clone().seen_through(framed.view);
 
         // **One movement verdict for both picking paths.** The id
         // query's bookkeeping answers "has anything changed under this
@@ -1261,7 +1439,26 @@ impl ViewerBehavior<'_> {
                 if skips_the_ray(action, step) {
                     continue;
                 }
-                match index.op_under(eval, self.camera, viewport, action, self.display, kinds) {
+                let op = index.op_under(eval, self.camera, viewport, action, &display, kinds);
+                // **A click on the edited profile is also a click on one
+                // of its steps**, read on the frame it is made from the
+                // segment the pick chose, or not at all: the editor
+                // brings that step's row into view
+                // ([`crate::drafts::Drafts::step_focus`]).
+                if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
+                    (action, &op)
+                    && let Some(node) = selection.node()
+                    && let Some((drawn, _)) = self.edited_drawing(node)
+                    && let Ok(Some(pick)) =
+                        index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
+                    && pick.node == node
+                    && let Some(polyline) = drawn.loops.get(pick.loop_)
+                    && let Some(step) = sketch::step_of_segment(polyline, pick.segment)
+                {
+                    self.drafts.step_focus = Some((pick.loop_, step));
+                    ui.ctx().request_repaint();
+                }
+                match op {
                     // A hover that changes nothing is not queued: an
                     // operation per frame that performs no transition
                     // is churn in the one log a test reads.
@@ -1308,7 +1505,7 @@ impl ViewerBehavior<'_> {
         // retains it.
         let composed = frame_marks(
             on_screen,
-            self.display,
+            &display,
             self.session,
             self.tools,
             self.drafts,
@@ -1317,7 +1514,7 @@ impl ViewerBehavior<'_> {
         )
         .with_site(
             on_screen
-                .map(|index| self.site.segments(index, self.display))
+                .map(|index| self.site.segments(index, &display))
                 .unwrap_or_default(),
         );
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
@@ -1343,7 +1540,9 @@ impl ViewerBehavior<'_> {
             .clone()
             .filter(|_| !self.session.names_ahead_of_the_picture())
             .map(|refused| frame::Spelled::in_landed(refused, landed));
-        let marks = composed.with_lanes(framed.profiles, framed.preview, framed.construction);
+        let mut construction = framed.construction;
+        construction.extend(self.revolve_axes_lane(&display));
+        let marks = composed.with_lanes(framed.profiles, framed.preview, construction);
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -1398,7 +1597,7 @@ impl ViewerBehavior<'_> {
                 camera: self.camera,
                 viewport,
                 cursor: cursor_px?,
-                display: self.display,
+                display: &display,
             };
             Some(cursor_news(
                 on_screen?,
@@ -1474,6 +1673,173 @@ impl ViewerBehavior<'_> {
                 id_query,
             },
         ));
+        paint_bearings(
+            ui,
+            rect,
+            (self.camera, display.screen),
+            pixels_per_point,
+            *self.notation,
+        );
+        self.step_overlay(ui, rect, viewport, pixels_per_point);
+    }
+
+    /// **The edited profile's drawing, and the loops it draws**, where
+    /// `node` is the profile the editor holds and its preview is drawn:
+    /// one read of the held draft for the frame. The drawing carries
+    /// which step drew each of its legs ([`sketch::PreviewLoop::legs`]).
+    fn edited_drawing(
+        &self,
+        node: pncad::document::RecipeNodeId,
+    ) -> Option<(&sketch::ProfilePreview, Vec<Vec<pncad::profile::Step<f64>>>)> {
+        if self.drafts.profile_edit.as_ref().map(|edit| edit.node) != Some(node)
+            || !self.profile_was_drawn.edit
+        {
+            return None;
+        }
+        let Some(Ok(drawn)) = &self.profile_previews.edit else {
+            return None;
+        };
+        let loops = self
+            .drafts
+            .door_loops(self.session.doc(), self.session.tol())?
+            .loops;
+        Some((drawn, loops))
+    }
+
+    /// **The edited profile's steps, over the picture**: each step's
+    /// number at its own point ([`sketch::step_points`]), and the step
+    /// the editor lights ([`crate::drafts::Drafts::step_lit`]) drawn
+    /// over its legs. Drawn from the editor's own preview and the
+    /// replay's record of which step drew each leg, so the number at a
+    /// point is the one its row carries and the refusals use.
+    ///
+    /// A refused chain is numbered over the prefix it draws, from that
+    /// prefix's own replay. A loop the record does not map — one with a
+    /// step that lowers against the pen, whose row is shown as written —
+    /// is neither numbered nor lit, and a click on it opens no row. The
+    /// steps are drawn on the edited drawing's own plane: a profile also
+    /// shown through a copy is numbered where the editor draws it.
+    fn step_overlay(
+        &mut self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        viewport: ViewportSize,
+        pixels_per_point: f64,
+    ) {
+        let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
+            return;
+        };
+        let Some((drawn, loops)) = self.edited_drawing(node) else {
+            return;
+        };
+        let Some(aspect) = viewport.aspect() else {
+            return;
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let scale = pixels_per_point as f32;
+        // A drawn point's place on the pane, in points.
+        #[allow(clippy::cast_possible_truncation)]
+        let on_pane = |point: [f64; 2]| -> Option<egui::Pos2> {
+            let world = drawn
+                .plane
+                .to_world(pncad::geom_core::Point2::from_array(point));
+            let ndc = self.camera.project(world, aspect).ok()??;
+            let px = viewport.cursor_of([ndc[0], ndc[1]])?;
+            Some(rect.min + egui::vec2(px[0] as f32, px[1] as f32) / scale)
+        };
+        let painter = ui.painter_at(rect);
+        let lit = self.drafts.step_lit;
+        for (index, (polyline, steps)) in drawn.loops.iter().zip(&loops).enumerate() {
+            let Some(owners) = polyline.legs() else {
+                continue;
+            };
+            // Numbers sharing a place on the pane are said once, together.
+            let mut labels: Vec<(egui::Pos2, Vec<usize>)> = Vec::new();
+            for (step, point) in sketch::step_points(steps, polyline) {
+                let Some(at) = on_pane(point) else {
+                    continue;
+                };
+                match labels
+                    .iter_mut()
+                    .find(|(place, _)| place.distance(at) < LABEL_MERGE_PX)
+                {
+                    Some((_, said)) => said.push(step),
+                    None => labels.push((at, vec![step])),
+                }
+            }
+            for (at, steps) in labels {
+                let text = steps
+                    .iter()
+                    .map(usize::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let galley = painter.layout_no_wrap(
+                    text,
+                    egui::FontId::proportional(11.0),
+                    ui.visuals().strong_text_color(),
+                );
+                let at = at + egui::vec2(6.0, -6.0);
+                let frame = egui::Rect::from_min_size(
+                    at - egui::vec2(2.0, galley.size().y),
+                    galley.size() + egui::vec2(4.0, 0.0),
+                );
+                painter.rect_filled(
+                    frame,
+                    2.0,
+                    ui.visuals().extreme_bg_color.gamma_multiply(0.8),
+                );
+                painter.galley(
+                    frame.min + egui::vec2(2.0, 0.0),
+                    galley,
+                    egui::Color32::PLACEHOLDER,
+                );
+            }
+            let Some((_, step)) = lit.filter(|(at, _)| *at == index) else {
+                continue;
+            };
+            for leg in owners
+                .iter()
+                .enumerate()
+                .filter(|(_, owner)| **owner == step)
+                .map(|(leg, _)| leg)
+            {
+                let line: Vec<egui::Pos2> = sketch::leg_points(polyline, leg)
+                    .into_iter()
+                    .filter_map(&on_pane)
+                    .collect();
+                painter.add(egui::Shape::line(
+                    line,
+                    egui::Stroke::new(LIT_STEP_WIDTH, ui.visuals().selection.bg_fill),
+                ));
+            }
+        }
+    }
+
+    /// **The selected revolve's axis, or the axes of the revolves that
+    /// read the selected profile** ([`sketch::revolve_axes`]), drawn in
+    /// the construction lane as `display` is seen
+    /// ([`DisplayView::screen`]): a display aid sized on screen, so
+    /// outside every fit.
+    fn revolve_axes_lane(&self, display: &DisplayView) -> Vec<[f32; 3]> {
+        let crate::session::Selection::Node(selected) = self.session.selection() else {
+            return Vec::new();
+        };
+        let Some((doc, evaluation)) = self.session.landed_pair() else {
+            return Vec::new();
+        };
+        let mut lane = marks::LegLane::default();
+        let axes = sketch::revolve_axes(
+            doc,
+            evaluation,
+            *selected,
+            display,
+            self.delta.get(),
+            self.session.tol(),
+        );
+        for polyline in axes.iter().flat_map(|axis| axis.polylines(display.screen)) {
+            push_points(&mut lane, &polyline);
+        }
+        lane.into_segments()
     }
 
     /// **The committed profiles' lane** — the value that owns the
@@ -1492,18 +1858,19 @@ impl ViewerBehavior<'_> {
     /// door's profile is not a node while it is composed, and comes to
     /// rest when its add is accepted (`Drafts::accepted`), so it has
     /// nothing to leave out.
-    fn committed_lane(&mut self) -> marks::LegLane {
+    fn committed_lane(&mut self) -> (marks::LegLane, Vec<sketch::ShownDatum>) {
         let mut profiles = marks::LegLane::default();
+        let mut datums = Vec::new();
         if let Some((doc, evaluation)) = self.session.landed_pair() {
-            self.viewport_reads.profiles_undrawn = push_committed(
+            (self.viewport_reads.profiles_undrawn, datums) = push_committed(
                 &mut profiles,
                 doc,
                 evaluation,
                 self.delta.get(),
-                self.display,
+                self.unseen_display,
             );
         }
-        profiles
+        (profiles, datums)
     }
 }
 
@@ -1543,6 +1910,87 @@ mod tests {
     use pncad::document::{Doc, ProfileProgram, SlotId};
     use pncad::geom_core::Tol;
     use pncad::select::HitTestError;
+
+    /// **The scale bar is the longest round length under its span, in
+    /// the working unit**: one, two or five times a power of ten of the
+    /// unit, so a 2.5 mm part and an 80 mm one framed alike read
+    /// different lengths, and an inch notation reads whole inches; a
+    /// pane too narrow for the full span gets a shorter bar, and one too
+    /// narrow for any, none.
+    #[test]
+    fn the_scale_bar_is_a_round_length_under_its_span() {
+        use pncad::quantity::{IN, M, MM};
+        let wide = 1.0e4;
+        let bar = |metres_per_point: f64, unit: pncad::quantity::LengthUnit, room: f64| {
+            super::scale_bar(metres_per_point, unit.def(), room).expect("a bar")
+        };
+        // 120 pt at 0.1 mm a point is 12 mm: the bar is 10 mm.
+        let (metres, points) = bar(1.0e-4, M, wide);
+        assert!((metres - 0.01).abs() < 1e-15, "{metres}");
+        assert!((points - 100.0).abs() < 1e-9, "{points}");
+        // 120 pt at 1 mm a point is 120 mm: the bar is 100 mm.
+        assert!((bar(1.0e-3, MM, wide).0 - 0.1).abs() < 1e-15);
+        // 120 pt at 3 mm a point is 360 mm: the bar is 200 mm.
+        assert!((bar(3.0e-3, M, wide).0 - 0.2).abs() < 1e-15);
+        // 120 pt at 5 mm a point is 600 mm: the bar is 500 mm.
+        assert!((bar(5.0e-3, M, wide).0 - 0.5).abs() < 1e-15);
+        // 120 pt at 1 mm a point is 4.72 in: the bar is 2 in, 50.8 mm.
+        let (metres, _) = bar(1.0e-3, IN, wide);
+        assert!((metres - 0.0508).abs() < 1e-15, "{metres}");
+        // 120 pt at 0.5 mm a point is 2.36 in: the bar is 2 in too, and
+        // 0.1 mm a point, 0.47 in: the bar is 0.2 in.
+        assert!((bar(5.0e-4, IN, wide).0 - 0.0508).abs() < 1e-15);
+        assert!((bar(1.0e-4, IN, wide).0 - 0.00508).abs() < 1e-15);
+        // A pane with room for 60 pt at 1 mm a point: 50 mm, not 100.
+        let (metres, points) = bar(1.0e-3, MM, 60.0);
+        assert!(
+            (metres - 0.05).abs() < 1e-15 && points <= 60.0,
+            "{metres} {points}"
+        );
+        assert!(super::scale_bar(1.0e-3, MM.def(), 10.0).is_none());
+        // Room for 30 pt at 1 mm a point holds a 20 mm bar, 20 pt: under
+        // the floor, so none, though the room is over it.
+        assert!(super::scale_bar(1.0e-3, MM.def(), 30.0).is_none());
+        // Room for 26 pt at 0.1 mm a point reaches 2.6 mm: the bar is
+        // 2 mm, 20 pt, and none is drawn.
+        assert!(super::scale_bar(1.0e-4, MM.def(), 26.0).is_none());
+        assert!(
+            super::scale_bar(0.0, M.def(), wide).is_none()
+                && super::scale_bar(f64::NAN, M.def(), wide).is_none()
+        );
+    }
+
+    /// **The triad reads the camera**: from the default three-quarter
+    /// view `z` points up the screen and toward the eye, and turning the
+    /// camera a quarter turn about `z` turns `x` and `y` on screen.
+    #[test]
+    fn the_triad_points_each_axis_the_way_the_camera_sees_it() {
+        let at = |yaw: f64| {
+            Camera::new(
+                pncad::geom_core::Point3::new(0.0, 0.0, 0.0),
+                1.0,
+                yaw,
+                0.3,
+                0.8,
+                1.0,
+            )
+            .expect("a camera")
+        };
+        let [(x, xd, _), (y, yd, _), (z, zd, z_away)] = super::triad(&at(0.0));
+        assert_eq!([x, y, z], ["x", "y", "z"]);
+        assert!(
+            zd[1] < 0.0 && zd[0].abs() < 1e-12 && !z_away,
+            "z is up: {zd:?}"
+        );
+        // At yaw 0 the eye is on +x: y runs to the right, x toward the eye.
+        assert!(yd[0] > 0.99, "y to the right: {yd:?}");
+        assert!(xd[0].abs() < 1e-12, "x along the view: {xd:?}");
+        let [(_, xq, _), (_, yq, _), _] = super::triad(&at(std::f64::consts::FRAC_PI_2));
+        assert!(
+            xq[0] < -0.99 && yq[0].abs() < 1e-12,
+            "turned: x {xq:?}, y {yq:?}"
+        );
+    }
 
     fn framed() -> Camera {
         Camera::framing(Some(scene::plate_bounds()), 16.0 / 9.0).expect("the plate frames")
@@ -2379,9 +2827,9 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                pncad::document::Said(&crate::tree::PickedName::face(face), by)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
+                )
             })
             .collect();
         (unassigned, from_ray, spoken, news)
@@ -3058,11 +3506,11 @@ mod tests {
     #[test]
     fn an_authored_loop_with_one_far_corner_draws_its_other_legs() {
         let plane = pncad::profile::SketchPlane::xy();
-        let polyline = PreviewLoop {
-            points: vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
-            vertices: vec![0, 1, 2, 3],
-            end: sketch::LoopEnd::Closed,
-        };
+        let polyline = PreviewLoop::unmapped(
+            vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
+            vec![0, 1, 2, 3],
+            sketch::LoopEnd::Closed,
+        );
         let mut lane = marks::LegLane::default();
         push_loop(&mut lane, &plane, &polyline);
         assert_eq!(lane.undrawn(), 2, "the two legs that reach the far corner");
@@ -3122,11 +3570,11 @@ mod tests {
             "the scene's box joins the loops': {joined:?}"
         );
 
-        let lone = PreviewLoop {
-            points: vec![[0.02, -0.03]],
-            vertices: vec![0],
-            end: sketch::LoopEnd::Unfinished(None),
-        };
+        let lone = PreviewLoop::unmapped(
+            vec![[0.02, -0.03]],
+            vec![0],
+            sketch::LoopEnd::Unfinished(None),
+        );
         let mut point = marks::LegLane::default();
         push_loop(&mut point, &pncad::profile::SketchPlane::xy(), &lone);
         assert!(point.segments().is_empty(), "one vertex is no leg");
@@ -3170,6 +3618,7 @@ mod tests {
             camera: &far,
             scene: &[],
             profiles: marks::LegLane::default(),
+            datums: &[],
             previews: &previews,
             constructions: &super::Constructions::default(),
             fit: true,
@@ -3593,6 +4042,7 @@ mod tests {
                 camera: &camera,
                 scene: &[],
                 profiles: marks::LegLane::default(),
+                datums: &[],
                 previews: &previews,
                 constructions,
                 fit: false,
@@ -3643,6 +4093,7 @@ mod tests {
                 camera: &camera,
                 scene: &[],
                 profiles: marks::LegLane::default(),
+                datums: &[],
                 previews: &previews,
                 constructions,
                 fit: true,
@@ -4108,7 +4559,7 @@ mod tests {
             let mut committed = marks::LegLane::default();
             let display = DisplayView::none()
                 .previewing(edited.map(|node| crate::display::PreviewedProfile::of(node, None)));
-            let undrawn = push_committed(&mut committed, &doc, &evaluation, chord, &display);
+            let (undrawn, _) = push_committed(&mut committed, &doc, &evaluation, chord, &display);
             assert_eq!(undrawn, 0, "the square draws when it is drawn at all");
             let mut drawn = marks::LegLane::default();
             push_previews(&mut drawn, &previews);

@@ -153,9 +153,10 @@ pub use editor_core::{
 // said by, the nodes a door kept beside a refusal it carries whole, and
 // the full-width id a machine channel prints.
 pub use editor_core::{
-    FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName, SaidNode,
-    SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar, display_said,
-    held_by, node_kind_noun, node_text, say, sentence, spoken_by, spoken_within, var_text,
+    ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
+    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
+    display_said, held_by, node_kind_noun, node_text, say, sentence, spoken_by, spoken_within,
+    var_text,
 };
 
 // A node's label (DESIGN.md Band 1, "Node labels"): document data the
@@ -381,6 +382,10 @@ pub use editor_core::ComputingTwist;
 // node it refused; `evaluate` is the door of a scalar that is its own
 // record (`OwnRecord`), and a dual is `BoundToRecord`.
 pub use editor_core::{BoundToRecord, OwnRecord, RecordMispairing, evaluate_recorded};
+// `Seeding` is `EvalOptions::seeding`'s type, which parameter each
+// slot of a dual's tangent carries; a derivative is read back by
+// parameter through it (`Seeding::tangent`), or `NotCarried`.
+pub use editor_core::{NotCarried, Seeding};
 // What a body value carries from its source (`NodeValue::carry`), and
 // the pieces it holds: what a `⊔` grafted, each by its read, which a
 // pick reads one of. `Citing` is how the value's body's contact records
@@ -396,7 +401,7 @@ pub use editor_core::{Carry, Citing, Piece, Pieces};
 // version constant to carry either.
 pub use editor_core::{
     NonFiniteSite, OutputFault, PersistError, REGENERATE_RECOURSE, SectionIdBreak,
-    SelectionBodyFault, SnapshotError, load, save,
+    SelectionBodyFault, SnapshotError, load, load_refusal_said, save,
 };
 
 // A refusal's two renderings: under its stage word (`Display`), and as

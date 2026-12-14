@@ -22,7 +22,40 @@ No construction mints an arc-held circle today, so each of these reads a stored 
 - mesh: `sizing.rs` `sphere_face_widest_cos`° (one designer reads this as a linear height harmonic, so an extent read, not a datum)
 - step-import: `adopt.rs` `mapped_self_description`°; `normalize.rs` `mint_band`°, `seam_vertex_on_loop`°, `wall_inversion`°
 - sweep: `blend/arms.rs` `chamfer_setback_point`°, `frustum_rim_side`°; `blend/battery.rs` `frustum_arm`°, `curved_arm`°; `blend/reach.rs` `circular_reach`°; `blend/surgery.rs` `arc_past`°, `arc_distance`°, `arc_along`°, `of`°, `arc_within`°; `test_support.rs` `arcs_at`°, `circle_arcs_where`°
-- topo: `boolean/join.rs` `pt_germ_frame`°; `chart_iso.rs` `traversal_kind`°; `contain.rs` `loop_circle`°; `injective.rs` `on_sphere`° (EMBED's second landing, PR 7679: whether a circle lies on a sphere, its centre's offset along and across the circle's axis); `region.rs` `swept`°, `arc`°, `heading`°; `solid_contain.rs` `wall_crosses_by_turn`°; `surface_group.rs` `coaxial_margins`°; `test_support_fixtures.rs` `arc_cap`°; `validate.rs` `ring_outer_meeting`°, `locus_gap`°
+- topo: `chart_iso.rs` `traversal_kind`°; `contain.rs` `loop_circle`°; `injective.rs` `on_sphere`° (EMBED's second landing, PR 7679: whether a circle lies on a sphere, its centre's offset along and across the circle's axis); `region.rs` `swept`°, `arc`°, `heading`°; `solid_contain.rs` `wall_crosses_by_turn`°; `surface_group.rs` `coaxial_margins`°; `test_support_fixtures.rs` `arc_cap`°; `validate.rs` `ring_outer_meeting`°, `locus_gap`°
+- added by `conic/centre` (PR 9143), each a decision on a circle's stored centre beside a read that `Centre` now takes: `injective.rs` `planes_through`'s sphere through a circle centred on its axis (a separator whose sign is read on the pieces, listed on the circle's zero set unchecked); `offset_axial.rs` `reauthor`'s turn about the centre (`keep_turn`; its `Arc2` centre is `Centre::coordinates`); `ring_path.rs` `path_parity`'s meridian-crest radial and plane (`split_ring_path_crest_radial`, then `plane_roots`); and `sweep` `blend/battery.rs` `frustum_arm` and `curved_arm` above, whose `Meridian` sheet mints the blend surface about the rim's axis (a `Centre::axis_line` caller once separated) and decides the supports' coaxiality on it
+
+`boolean/join.rs` `pt_germ_frame` left this list for `Centre` (PR 9143): a section loop's turning axis, a mint on its closed list.
+
+### Behind an accessor over a held circle (added by `conic/maps`, PR 9139)
+
+The census counts one read at each accessor, not the decisions its
+callers make. Two accessors hand out a held circle's stored centre, each
+under one `#[expect]`, and these production callers decide on it:
+
+- `topo/src/rim_wedge.rs` `Rim::center`:
+  - `rim_wedge.rs` `same_circle` (the `RIM_CIRCLE_CENTER` margin, and the reach it levers at)
+  - `rim_wedge.rs` `locus_param` (a point's angle about the rim)
+  - `rim_wedge.rs` `reach_as` (the rim's tangent at a point)
+  - `rim_wedge.rs` `on_locus` (the rim's axis line)
+  - `rim_wedge.rs` `crossings` (the heights and offsets about the centre, four sites)
+  - `solid_contain.rs` `sphere_chart_trim` (a rim's height along the sphere's axis)
+  - `boolean/reduce.rs` `junction_end_boundary_clear`, `junction_end_held`, `junction_conormal`
+  - `boolean/sectors.rs` `junction_bound_side`
+  - `boolean/glue.rs` `decided_glue`
+- `topo/src/validate.rs` `arc_centre`, the meeting arc's centre:
+  - `validate.rs` `segments_meet` (the line arm's foot and `ring_outer_meet_reach`; the arc pair's `circles_of` and `circle_pair`, through which `EdgePair::Apart` is decided)
+
+The same shape without an accessor: a record filled with a held conic's
+centre that its readers decide on. These were found by grepping outside
+`geom` for `fn …centre/center(&self)` wrappers, and for functions that
+take a conic and return a point read off its frame. Those two greps
+found only the two accessors above. Of the record kind, found by
+reading:
+
+- `boolean/ops.rs` `CutSection::Circle`'s `foot`
+- `sweep/src/blend/junction.rs` `rim_trim_circles`'s `(centre, Size)` pairs
+- `step-import/src/on_built.rs` `Conic::of`'s `center`
 
 ## Decided (Ev, PR 7523, 2026-11-23): `Centre`, a datum no decision reads
 

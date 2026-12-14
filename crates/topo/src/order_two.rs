@@ -19,13 +19,20 @@ use geom_core::{Band, Bounds, Interval, Margin, Real, Sign};
 
 use crate::validate::decide;
 
-/// **The depth, decided within ε**: `first` an enclosure of the first
-/// derivative on what is shared, `least_second` the least magnitude of the
-/// second derivative over the piece (positive: its sign is decided by the
-/// caller), `metres_per_unit` the metres one unit of the function stands
-/// for, decided at `site`. The depth in metres where it is decided within
-/// the band (`Zero`); `None` where it is not, or where an input is not
-/// finite.
+/// **The depth, decided within ε**, at `site`: the depth in metres where it
+/// is decided within the band (`Zero`); `None` where it is not, or where an
+/// input is not finite and positive.
+///
+/// What the caller supplies, and this function does not check:
+/// - `first` encloses the first derivative at the shared point itself (a
+///   point read there), already found to hold zero there, so the first
+///   order does not sign the piece;
+/// - `least_second` is the least magnitude of the second derivative over the
+///   whole piece from that point, its sign decided by the caller;
+/// - `metres_per_unit` is an upper bound on the metres one unit of the
+///   function stands for over the piece (a chart's speed along it): a lower
+///   one would concede a depth the body does not have. A speed that is not
+///   positive reads no depth, so a degenerate chart concedes nothing.
 pub(crate) fn depth_within(
     site: &'static str,
     first: Interval,
@@ -37,7 +44,7 @@ pub(crate) fn depth_within(
         && least_second.is_finite()
         && least_second > 0.0
         && metres_per_unit.is_finite()
-        && metres_per_unit >= 0.0)
+        && metres_per_unit > 0.0)
     {
         return None;
     }
@@ -65,9 +72,10 @@ mod rows {
     /// derivative whose depth is half the band's zero is within, one whose
     /// depth is twice it is not; the smaller magnitude of a lopsided
     /// enclosure is not the one read; and no depth is read off a second
-    /// derivative that is not positive, or a conversion that is not finite.
-    /// Red if the square, the halving, the conversion or the larger
-    /// magnitude is dropped.
+    /// derivative that is not positive, or a conversion that is not finite
+    /// and positive (a zero speed would concede any depth). Red if the
+    /// square, the halving, the conversion or the larger magnitude is
+    /// dropped, or a zero speed admitted.
     #[test]
     fn the_depth_is_the_squared_rate_over_twice_the_least_bend_within_the_band() {
         let z = band().zero();
@@ -103,6 +111,8 @@ mod rows {
             ("a zero bend", 0.0, m),
             ("a negative bend", -b, m),
             ("an infinite conversion", b, f64::INFINITY),
+            ("a zero conversion", b, 0.0),
+            ("a negative conversion", b, -m),
         ] {
             assert!(
                 depth_within(SITE, point, least, metres, band()).is_none(),

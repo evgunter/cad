@@ -120,3 +120,7 @@ Another seed (2026-12-06, SPLICE PR 8579's fast-set probe 47716659786, default p
 ## Another seed at 1e-12 (2026-12-07)
 
 PR 8613's hosted CI on `57dafdda579` (run 47746366704, `test (kernel)`, the ε 1e-12 step): `CAD_FUZZ_SEED=0x0796f6bb0d2976dc CAD_FUZZ_EFFORT=1`, 1 wrong answer: `ε 1e-12, depth -9.57200665501609e-3, g 3.7862612794338864, b 4.712463974375736: 2 certified, 4 true`. The PR touches geom-brep only in its README and one test's spelling.
+
+PR 9054's hosted CI on `a7969ae01c` (`test (kernel)`, the ε 1e-12 step): `CAD_FUZZ_SEED=0x1a04283bfc4c2204 CAD_FUZZ_EFFORT=1`, 1 wrong answer: `ε 1e-12, depth -1.3639188187204376e-3, g 3.90514183466179, b 4.71241110979647: 2 certified, 4 true`. It reproduces locally. `crates/geom-brep` and `crates/geom-core` are identical to main at that merge.
+
+**A second seed (CONIC, 2026-12-13).** `CAD_FUZZ_SEED=0xbc168ac50543a2b0 CAD_FUZZ_EFFORT=1 CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p geom-brep -E 'test(/a_circle_of_radius_1500_places_its_roots_within_the_zero_band/)'`: `ε 1e-12, depth 2.1784933445153118e-8, g 2.3494254017315646, b 1.5699743303190836: Miss on 2 true roots`, identically on `origin/main` at d106173a8b and on `conic/polynomial` (PR 9150), found by that branch's local ε 1e-12 run.

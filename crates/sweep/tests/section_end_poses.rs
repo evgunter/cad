@@ -432,26 +432,36 @@ const AXIAL_PAST: [(f64, u8, f64, f64); 8] = [
 ];
 
 /// The two [`AXIAL`] poses whose ends join at ε = 1e-12, so the cut is
-/// made and its result is read instead: the result's face escalates
-/// `props_chart_junction_open` at margin exactly 0 (a junction the band
-/// can call neither closed nor open). Cause: a frame squared at `f64`
-/// from stated directions, a rigid-motion claim (fork 274): the section
-/// pieces' frames are squared at `f64`, where main stored them raw.
-/// Mutant F1F (squaring at `f64` stores the stated vectors raw) refuses
-/// them at their ends as the other [`AXIAL`] poses do, and turns this
-/// pin red; mutants A and F1X do not.
-const JUNCTION_OPEN: [(f64, u8, f64, f64); 2] = [(0.7, 3, 3e-4, 0.3), (0.95, 3, 3e-4, 0.5)];
+/// made and its result is read instead, each beside the margin range
+/// its escalation is pinned in. That the cut is made is fork 274's
+/// doing: the section pieces' frames are squared at `f64` from stated
+/// directions, where main stored them raw. Mutant F1F (squaring at
+/// `f64` stores the stated vectors raw) refuses them at their ends as
+/// the other [`AXIAL`] poses do.
+///
+/// The result's face then escalates `props_chart_junction_closed` where
+/// the rim (`v` = 0 or 1) meets the section ellipse. That ellipse's
+/// height channel has amplitude `1/θ ≈ 3333`, so its end's `v` is a
+/// cancellation of terms of `3e3`: an enclosure `7.7e-12` wide that
+/// holds the rim's `v`. The closure decision charges that width as gap,
+/// `4.5e-12` and `4.1e-12` against the `3ε` slack (measured margins
+/// 1.5475e-12 and 1.0934e-12). The points agree; the decision cannot see
+/// it (`work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`).
+const JUNCTION_IN_BAND: [PinnedMargin; 2] = [
+    ((0.7, 3, 3e-4, 0.3), (1.4e-12, 1.7e-12)),
+    ((0.95, 3, 3e-4, 0.5), (1.0e-12, 1.2e-12)),
+];
 
 /// The [`AXIAL`] poses whose cut is made at ε = 1e-12 and whose section
 /// pcurve then escalates `pcurve_map_residual`, each margin in its own
 /// range: `(0.7, 2, 3e-5, 0.3)` in `(3.5e-12, 3.8e-12]` (measured
 /// 3.638e-12), `(0.95, 2, 1e-4, 0.5)` in `(1.7e-12, 1.9e-12]` (measured
-/// 1.819e-12). Cause, as [`JUNCTION_OPEN`]'s: a frame squared at `f64`
-/// from stated directions (fork 274); mutant F1F turns the first pin red,
+/// 1.819e-12). Cause: a frame squared at `f64` from stated directions
+/// (fork 274), as [`JUNCTION_IN_BAND`]'s cut; mutant F1F turns the first pin red,
 /// and A and F1X do not. The first shows with the section ellipse's
 /// quarter turn on the merge base's bits (`quarter_turned_where`). The
 /// second joined it with PR 7543's plane door posing its roots from the
-/// belly (`geom::Height::roots_from`): its section's bits moved, and the
+/// belly (`geom::ConicPoly::roots_from`): its section's bits moved, and the
 /// pose refuses at the pcurve's map residual where it refused at its end
 /// as a kernel limitation, a refusal at another rung.
 /// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.
@@ -475,7 +485,7 @@ const WITHIN: &str = "The section curve's own rounding over this edge can accoun
 /// refuses with an in-band end pin on a carrier that cannot resolve it,
 /// and each [`AXIAL_PAST`] pose with a definite end miss the carrier's
 /// rounding covers: each a kernel limitation, in exactly its words. The
-/// two [`JUNCTION_OPEN`] poses are cut there instead, and their result
+/// two [`JUNCTION_IN_BAND`] poses are cut there instead, and their result
 /// refuses on its junction, and the [`MAP_RESIDUAL`] poses' section
 /// pcurves escalate (the frame cost, PR 7131).
 #[test]
@@ -517,8 +527,7 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
             }
             continue;
         }
-        if JUNCTION_OPEN.contains(&pose) {
-            // A frame squared at f64 from stated directions (fork 274).
+        if let Some(&(_, margin)) = JUNCTION_IN_BAND.iter().find(|(p, _)| *p == pose) {
             let pinned = matches!(
                 &got,
                 Err(SplitError::Finish(topo::splitting::SplitFinishError::ResultNotAtRest {
@@ -526,14 +535,14 @@ fn a_section_ends_own_rounding_is_a_kernel_limitation() {
                     ..
                 })) if crate::common::frame_cost::volume_escalates(
                     findings.as_slice(),
-                    "props_chart_junction_open",
-                    (-f64::MIN_POSITIVE, 0.0),
+                    "props_chart_junction_closed",
+                    margin,
                 )
             );
             if !pinned {
                 wrong.push(format!(
-                    "{pose:?}: pinned to cut, then escalate props_chart_junction_open at margin 0 \
-                     in the result: {:?}",
+                    "{pose:?}: pinned to cut, then escalate props_chart_junction_closed in \
+                     {margin:?} in the result: {:?}",
                     got.as_ref().err()
                 ));
             }
