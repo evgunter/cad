@@ -884,28 +884,41 @@ failure-output = "immediate-final"
 # (alone, interleaved: base 0.187, 0.182, 0.196 s; head 0.178, 0.187,
 # 0.178 s):
 #    0.27 s  mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
-# The bodies with a face in the band beyond its first end, and their
-# controls, once at f64 and once at Interval: each pair's refusal is a
-# walk to its budget, in five poses (a local run, opt-level 1; the
-# Interval twin of each within a second or two of it, and of the
-# controls 3.9 s):
-#   19.4 s  topo near_run_bodies::at_f64::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair
-#   12.6 s  topo near_run_bodies::at_f64::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair
-#   17.6 s  topo near_run_bodies::at_f64::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified
-#    0.4 s  topo near_run_bodies::at_f64::rows::the_controls_are_embedded_whole
-# Each body above read from two, four and eight first pieces (each alone
-# in the gate's profile, at f64 and at Interval):
-#   33.9 s  topo near_run_bodies::at_f64::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces
-#   37.7 s  topo near_run_bodies::at_interval::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces
-# The two asks' bodies (the tongue and its set-back and micrometre kin,
-# the notched tongue, the plane sliver, the fins, the fringe), at f64 and
-# at Interval; times under the whole topo suite's load, gate profile
-# (alone each is lower):
-#   12.3 s  topo near_run_bodies::at_f64::rows::a_part_within_the_band_of_the_other_face_refuses_by_name
-#    7.8 s  topo near_run_bodies::at_interval::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds
-#    5.7 s  topo near_run_bodies::at_interval::rows::a_plane_sliver_is_refused_by_its_far_part_by_name
-#    1.7 s  topo near_run_bodies::at_interval::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin
-#    0.5 s  topo near_run_bodies::at_interval::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear
+# The near run's bodies and the asks' (`topo` `near_run_bodies`), each
+# alone, three passes, gate profile (libs and tests opt 1), ε 1e-9, on
+# embed/near-run merged with main 9dbc7bf46d; f64 / Interval, the
+# fastest pass:
+#    1.0 /   1.1 s  near_run_bodies::{at_f64,at_interval}::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair
+#    0.42 /  0.54 s near_run_bodies::{at_f64,at_interval}::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair
+#  132.6 / 136.5 s  near_run_bodies::{at_f64,at_interval}::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified
+#    0.34 /  0.41 s near_run_bodies::{at_f64,at_interval}::rows::the_controls_are_embedded_whole
+#   74.8 /  75.7 s  near_run_bodies::{at_f64,at_interval}::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces
+#   58.4 /  62.5 s  near_run_bodies::{at_f64,at_interval}::rows::a_part_within_the_band_of_the_other_face_refuses_by_name
+#   31.0 /  34.7 s  near_run_bodies::{at_f64,at_interval}::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds
+#    6.5 /   7.4 s  near_run_bodies::{at_f64,at_interval}::rows::a_plane_sliver_is_refused_by_its_far_part_by_name
+#    0.79 /  2.2 s  near_run_bodies::{at_f64,at_interval}::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin
+#    0.30 /  0.52 s near_run_bodies::{at_f64,at_interval}::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear
+#    0.26 /  0.28 s near_run_bodies::{at_f64,at_interval}::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness
+#    0.56 s         near_run_bodies::cap_rows::a_cap_with_a_point_past_the_band_is_found_clear_at_every_depth_and_chart
+#    4.8 s          near_run_bodies::cap_rows::a_cap_within_the_band_of_its_disc_refuses
+# The fast row that pins a named part at the engine,
+# near_run_bodies::{at_f64,at_interval}::rows::the_engine_names_a_part_in_the_band_of_the_ls_pair,
+# is 0.013 / 0.017 s and stays in the fast set.
+# Rows of files the near run's diff edits, at their cost on both trees
+# (the same passes; head embed/near-run, main 9dbc7bf46d):
+#    0.24 /  0.34 s (main 0.038 / 0.093 s) revolved_notch_bodies::{at_f64,at_interval}::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses
+#    0.88 s (main 0.097 s)  sweep::all self_intersection_proves_injectivity::a_closed_spine_reads_violated_top_against_bottom
+#    0.26 s (main 0.26 s)   sweep::all self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses
+#    0.31 s (main 0.23 s)   sweep::all self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated
+#    0.22 s (main 0.25 s)   sweep::all self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds
+#    0.20 s (main 0.20 s)   sweep::all self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds
+#    0.21 s (main 0.25 s)   sweep::all self_intersection_proves_injectivity::a_needle_is_embedded_along_its_sides_in_every_pose
+#    0.21 s (main 0.24 s)   sweep::all self_intersection_proves_injectivity::a_thin_slab_is_embedded_across_its_ends_in_every_pose
+#    0.20 s (main 0.24 s)   sweep::all self_intersection_proves_injectivity::a_turned_flush_union_holds
+# The last five are at parity and read over 0.25 s only scaled to a
+# slower runner, as main's drift check reads them under it (run
+# 49079186178: 0.20 to 0.21 s scaled); they are here because the diff
+# edits their file, which holds them to 0.25 s.
 # The gather-carries rows that cost a quarter second alone (a local run,
 # libraries and tests at opt-level 1, one test thread):
 #    0.52 s  editor-core::all a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_pair
@@ -1268,6 +1281,8 @@ failure-output = "immediate-final"
 #    (same) viewer::all tree_badges::every_sentence_the_viewer_speaks_is_said_by_its_document
 default-filter = """
 not (
+  (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::at_interval::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::cap_rows::a_cap_with_a_point_past_the_band_is_found_clear_at_every_depth_and_chart) | test(=near_run_bodies::cap_rows::a_cap_within_the_band_of_its_disc_refuses) | test(=revolved_notch_bodies::at_f64::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_interval::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses))) |
+  (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_closed_spine_reads_violated_top_against_bottom) | test(=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses) | test(=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated) | test(=self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds) | test(=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds) | test(=self_intersection_proves_injectivity::a_needle_is_embedded_along_its_sides_in_every_pose) | test(=self_intersection_proves_injectivity::a_thin_slab_is_embedded_across_its_ends_in_every_pose) | test(=self_intersection_proves_injectivity::a_turned_flush_union_holds))) |
   (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_f64::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_f64::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified) | test(=near_run_bodies::at_f64::rows::the_controls_are_embedded_whole) | test(=near_run_bodies::at_interval::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_interval::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_interval::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified) | test(=near_run_bodies::at_interval::rows::the_controls_are_embedded_whole) | test(=near_run_bodies::at_f64::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces) | test(=near_run_bodies::at_interval::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces) | test(=near_run_bodies::at_f64::rows::a_part_within_the_band_of_the_other_face_refuses_by_name) | test(=near_run_bodies::at_interval::rows::a_part_within_the_band_of_the_other_face_refuses_by_name) | test(=near_run_bodies::at_f64::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds) | test(=near_run_bodies::at_interval::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds) | test(=near_run_bodies::at_f64::rows::a_plane_sliver_is_refused_by_its_far_part_by_name) | test(=near_run_bodies::at_interval::rows::a_plane_sliver_is_refused_by_its_far_part_by_name) | test(=near_run_bodies::at_f64::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin) | test(=near_run_bodies::at_interval::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin) | test(=near_run_bodies::at_f64::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear) | test(=near_run_bodies::at_interval::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear))) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |
