@@ -1309,3 +1309,135 @@ fn a_heights_extent_carries_its_windows_bound_and_holds_the_exact_height() {
         "an end's exact distance reaches its bound's scale ({reached:e})"
     );
 }
+
+/// **The first degree's constant about an anchor is the stored point's
+/// own, not re-based.** A round ellipse held at its seam vertex on an
+/// axis-aligned frame (so `c₂₀ − c₀₂` and `c₁₁` are exactly zero), `a`
+/// from `1e4` to `1e9`, its squared distance from a point `0.42 m`
+/// beside the anchor: the first degree read at the anchor is the
+/// constant `c₀₀` to its own rounding, and holds the exact squared
+/// distance within its bound. Red where the constant is summed through
+/// `(c₂₀ + c₀₂)/2 ~ a²` and back (`−128 m²` at `1e9` against `0.17`).
+#[test]
+fn the_first_degrees_constant_about_an_anchor_is_the_stored_points_own() {
+    for a in [1e4, 1e6, 1e8, 1e9] {
+        let pos = Position::new(
+            Point3::new(0.5, -0.25, 0.125),
+            (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()),
+            (a, a),
+            Held::Arc { phase: (1.0, 0.0) },
+        );
+        let o = pos.at + Vec3::new(-0.3, 0.24, 0.18);
+        let f = pos.squared_distance(o, None);
+        let (first, _, _) = f.split_second();
+        let (got, own) = (first.c[0][0], f.c[0][0]);
+        assert!(
+            (got.value - own.value).abs() <= 4.0 * geom_core::UNIT_ROUNDOFF * own.value.abs(),
+            "a {a:e}: the first degree's constant {} against the stored point's {}",
+            got.value,
+            own.value
+        );
+        let exact = stated_squared_distance(&pos, o, None);
+        assert!(
+            within(got.value, &exact.c[0][0], got.error),
+            "a {a:e}: {got:?} misses the exact {:e}",
+            exact.c[0][0].to_f64_report()
+        );
+    }
+}
+
+/// A polynomial with each coefficient's value and bound as given.
+fn stated_with_bounds(held: Held<f64>, terms: &[((usize, usize), f64, f64)]) -> ConicPoly<f64> {
+    let mut p = ConicPoly::zero(held);
+    for &((i, j), v, e) in terms {
+        p.c[i][j] = geom_core::Rounded::exact(v).with_charge(e);
+        p.mag[i][j] = v.abs() + e;
+        p.degree = p.degree.max(u8::try_from(i + j).unwrap());
+    }
+    p
+}
+
+/// **Each charge covers what its coefficients' bounds admit**, on poses
+/// where that charge alone stands between the reading and the exact
+/// polynomial the bounds admit (review 9150 r1's separating poses):
+/// - about a centre, `c₁₁ = 0 ± δ` alone: the remainder `δ·κσ` reaches
+///   `δ/2`, so `split_second`'s bound is at least that (red where it
+///   drops its coefficients' bounds);
+/// - about an anchor at `(1, 0)`, `c₂₀ = 1 ± e` alone: `|F″(π)|` is `4`
+///   and `F(π)` moves by `4e`, so the window's `F″` bound about `π` and
+///   the noise cover both (red where the turn's sups are read as `1`);
+/// - about that anchor, the first degree `p = 1 ± 10⁻³`: the trough
+///   `−2p` reaches `−2.002` (red where the extremes drop the pair's
+///   bound);
+/// - about each phase, exact coefficients and a generic pair: the
+///   extremes' own chain is all their bound, and it holds the exact
+///   extremes (red where the chain's operations go uncharged).
+#[test]
+fn each_charge_covers_what_its_coefficients_bounds_admit() {
+    let delta = 1e-6;
+    let p = stated_with_bounds(Held::Centre, &[((1, 1), 0.0, delta)]);
+    let (_, _, rest) = p.split_second();
+    assert!(
+        rest >= 0.5 * delta,
+        "the remainder δκσ reaches δ/2: rest {rest:e}"
+    );
+
+    let anchor = Held::Arc { phase: (1.0, 0.0) };
+    let e = 1e-6;
+    let p = stated_with_bounds(anchor, &[((2, 0), 1.0, e)]);
+    let pi = core::f64::consts::PI;
+    let exact = QPoly::values_of(&p).jet(pi)[2].to_f64_report().abs();
+    let over = p.derivative_over(2, (pi - 0.01, pi + 0.01));
+    assert!(over >= exact, "|F″(π)| {exact} past the window's {over}");
+    assert!(
+        p.noise() >= 4.0 * e,
+        "F(π) moves by 4e under c₂₀'s bound: noise {:e}",
+        p.noise()
+    );
+
+    let p = stated_with_bounds(anchor, &[((1, 0), 1.0, 1e-3)]);
+    let (lo, _) = p.extremes_rounded();
+    assert!(
+        q(lo.value).sub(&q(lo.error)).cmp_f64(-2.002).is_le(),
+        "the trough −2p reaches −2.002 under p's bound: {lo:?}"
+    );
+
+    let mut moved = false;
+    for phase in PHASES {
+        for (pv, qv) in [
+            (0.731_234_5, -0.311_987_6),
+            (-1.234_567_8e3, 2.345_678_9e2),
+            (3.3e-3, 7.7e-4),
+        ] {
+            let f = stated_exactly(Held::Arc { phase }, &[((1, 0), pv), ((0, 1), qv)]);
+            let e = QPoly::values_of(&f);
+            let (lo, hi) = f.extremes_rounded();
+            let p2 = e.c[1][0].mul(&e.c[1][0]).add(&e.c[0][1].mul(&e.c[0][1]));
+            let base = q0()
+                .sub(&e.c[1][0].mul(&q(phase.0)))
+                .sub(&e.c[0][1].mul(&q(phase.1)));
+            let ends = [
+                (
+                    hi,
+                    q(hi.value).sub(&q(hi.error)).sub(&base),
+                    q(hi.value).add(&q(hi.error)).sub(&base),
+                    q(hi.value).sub(&base),
+                ),
+                (
+                    lo,
+                    base.sub(&q(lo.value).add(&q(lo.error))),
+                    base.sub(&q(lo.value).sub(&q(lo.error))),
+                    base.sub(&q(lo.value)),
+                ),
+            ];
+            for (end, below, above, at) in ends {
+                assert!(
+                    brackets_root(&below, &above, &p2),
+                    "{phase:?} ({pv}, {qv}): {end:?} misses the exact"
+                );
+                moved |= at.mul(&at).sub(&p2).cmp_f64(0.0).is_ne();
+            }
+        }
+    }
+    assert!(moved, "some exact extreme is off its computed value");
+}

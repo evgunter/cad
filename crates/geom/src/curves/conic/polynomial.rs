@@ -35,6 +35,12 @@ use super::{
 use crate::azimuth::Azimuth;
 use crate::curves::boxes::ArcWindow;
 
+/// **A compensated dot's second-order term, per unit of its products**:
+/// `Dot2`'s `γ²` over its few error-free steps (Ogita, Rump and Oishi),
+/// held by a short chain's charge squared, `(16u)² = 256u²`.
+const COMPENSATED: f64 = (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF)
+    * (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF);
+
 /// The highest degree a [`ConicPoly`] holds: a torus's implicit.
 pub const MAX_DEGREE: usize = 4;
 
@@ -108,8 +114,7 @@ impl<T: Real> Position<T> {
     ///
     /// The constant is compensated ([`Real::difference_dot`]), so it is
     /// charged a rounding of itself and its compensation's second-order
-    /// term (a short chain's charge of a short chain's charge of its
-    /// products). [`Self::along`] reads the frame as square, which keeps
+    /// term ([`COMPENSATED`] of its products). [`Self::along`] reads the frame as square, which keeps
     /// the pair's phase where the conic turns parallel to `n`'s plane;
     /// each of the pair is charged its distance from the stated curve's,
     /// `a·(u·n)` and `b·(v·n)` formed compensated, and that one's own
@@ -123,7 +128,7 @@ impl<T: Real> Position<T> {
         let products =
             |x: Vec3<T>, y: Vec3<T>| (x.x * y.x).abs() + (x.y * y.y).abs() + (x.z * y.z).abs();
         let compensated =
-            |value: T, products: T| unit * value.abs() + rounding_charge(rounding_charge(products));
+            |value: T, products: T| unit * value.abs() + T::from_f64(COMPENSATED) * products;
         let origin = [T::zero(); 3];
         let stated = |plain: T, w: Vec3<T>, k: T| {
             let dot = T::difference_dot([w.x, w.y, w.z], origin, [n.x, n.y, n.z]);
@@ -389,16 +394,23 @@ impl<T: Real> ConicPoly<T> {
     }
 
     /// Refuses two polynomials read about different placements: the
-    /// coefficients of `κ`, `σ` about a centre and about an anchor are
-    /// of different functions, so combining them is a reader's
-    /// composition error. (A polynomial carries its placement, not its
-    /// conic, so two conics held alike pass.)
+    /// coefficients of `κ`, `σ` about a centre, and about anchors of two
+    /// phases, are of different functions, so combining them is a
+    /// reader's composition error. The phases are compared wherever the
+    /// scalar can say two values are one ([`Real::same_value`]). (A
+    /// polynomial carries its placement, not its conic, so two conics held
+    /// alike pass.)
     fn one_placement(&self, o: &Self) {
+        let same = match (self.held, o.held) {
+            (Held::Centre, Held::Centre) => true,
+            (Held::Arc { phase: p }, Held::Arc { phase: q }) => {
+                let says = p.0.same_value(p.0);
+                !says || (p.0.same_value(q.0) && p.1.same_value(q.1))
+            }
+            _ => false,
+        };
         assert!(
-            matches!(
-                (self.held, o.held),
-                (Held::Centre, Held::Centre) | (Held::Arc { .. }, Held::Arc { .. })
-            ),
+            same,
             "two polynomials along a conic about different placements"
         );
     }
@@ -722,9 +734,10 @@ impl<T: Real> ConicPoly<T> {
     /// zero about a centre, the phase about an anchor), the quadratic
     /// part's first degree is exactly
     /// `κ·(−2k_c·c₂₀ − k_s·c₁₁) + σ·(−2k_s·c₀₂ − k_c·c₁₁)` and its constant
-    /// `(c₂₀ + c₀₂)/2 − c₂₀·k_c² − c₀₂·k_s² − c₁₁·k_c·k_s`, at any phase, so
-    /// nothing is re-based and the remainder is the second harmonic
-    /// alone. Returned with that harmonic's amplitude `|(A, B/2)|` and a
+    /// `−A·(k_c² − k_s²) − c₁₁·k_c·k_s + ((c₂₀ + c₀₂)/2)·(1 − |k|²)`, at any
+    /// phase, formed from small terms (the stored point's own constant
+    /// is never summed with the semi-axes' squares), so the remainder is
+    /// the second harmonic alone. Returned with that harmonic's amplitude `|(A, B/2)|` and a
     /// bound on the exact remainder's `|·|` over the turn: the amplitude
     /// with the bounds of `c₂₀ − c₀₂` and `c₁₁` and its own rounding. The
     /// fold's rounding is in `F₁`'s coefficients' bounds.
@@ -745,8 +758,13 @@ impl<T: Real> ConicPoly<T> {
         let m = (c(2, 0) + c(0, 2)).div_exact(two);
         let mut first = Self::zero(self.held);
         first.degree = 1;
+        // The constant from small terms only, `c₀₀` never summed with
+        // `m`: `m − c₂₀k_c² − c₀₂k_s² = −A·(k_c² − k_s²) + m·(1 − |k|²)`,
+        // whose last term is exactly zero at a unit phase.
+        let a = (c(2, 0) - c(0, 2)).div_exact(two);
+        let defect = exact(T::one()) - kc.square() - ks.square();
         first.c[0][0] =
-            c(0, 0) + m - c(2, 0) * kc.square() - c(0, 2) * ks.square() - c(1, 1) * (kc * ks);
+            c(0, 0) - a * (kc.square() - ks.square()) - c(1, 1) * (kc * ks) + m * defect;
         first.c[1][0] = c(1, 0) - (c(2, 0) * kc).doubled() - c(1, 1) * ks;
         first.c[0][1] = c(0, 1) - (c(0, 2) * ks).doubled() - c(1, 1) * kc;
         let mag = |i: usize, j: usize| self.mag[i][j];
