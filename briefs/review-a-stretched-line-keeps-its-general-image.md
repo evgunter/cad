@@ -4,7 +4,7 @@ Read `briefs/reviewer-common.md` on this branch first, and `docs/prompts/reviewe
 
 - **Frozen head:** named in the dispatch message, on `scalar/a-stretched-line-keeps-its-general-image` (PR 9225). Review that head; do not review later commits.
 - **The row:** `work/scalar/a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt.md`, at the head or on `scalar/orchestrator`.
-- **The briefs:** `briefs/a-stretched-line-keeps-its-general-image.md` (phase 1) and `briefs/fix-a-stretched-line-keeps-its-general-image.md` (phase 2, with the ruling the lane built: "the map reports what it dropped, and the door completes it").
+- **The brief:** `briefs/fix-a-stretched-line-keeps-its-general-image.md` (phase 2, with the ruling the lane built: "the map reports what it dropped, and the door completes it"). Phase 1, the measurement, was dispatched by message; `work/scalar/log.md` (2026-12-14) records it and its STOP.
 - **Ground:**
   - C4 in `crates/geom-brep/README.md`: a row is its placed image, and a lifted copy is never certified again.
   - DL5.2 and DL5.3 in `crates/geom-core/README.md`: a fit is a proposal, admitted only by its check; nothing maps an admitted value.
