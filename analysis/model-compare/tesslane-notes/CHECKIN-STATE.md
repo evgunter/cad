@@ -1287,3 +1287,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-14 23:31Z — addendum 37 BOTH YES. Lane count of angle-holding edges IN (ev12/lane-uedges-2330Z.md): 204 on lattice faces (49 straight, 155 curved on 114 faces: 103 sphere, 46 torus, 6 spindle); rows read no chord; 139 equal counts, 65 on rows bit-exact, 27 none on a row; ci passes on main. ROUNDS on those faces today NOT reported (asked).
 - Addendum 38 (5aabb1aed3) to both: reopen scope? bracket; tracker row. Next addendum = 39.
 - Lane INTERRUPTED (priority now) 23:31Z: clearance trace+run first; x100 on-point line; rounds on the 155; then slivers.
+
+## 2026-12-14 23:32Z — addendum 38 answered: SCOPE NOT REOPENED (both). Brackets given by each (assemble when the lane's rounds on the 114 faces are in: B's "out of step" wording + "⟦k⟧ with a fold or correction round"). Tracker-row content for the other axis given by both (ev12/A-add38-2331Z.md, B-add38-2331Z.md).
+- Designers idle. HELD ON THE LANE: clearance trace+run; rounds on the 114 faces; x100 on-point line. Then assemble For Ev v8, one last yes, open the [ev] PR.
