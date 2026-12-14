@@ -9271,11 +9271,15 @@ fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
 /// Summing the four terms and subtracting the carrier's height adds
 /// four roundings, so each component is within `24 u` of its exact
 /// value, relative to the sum of its terms' magnitudes at `m`. The jets of the
-/// slant and of the carrier's heights are first-degree polynomials
-/// posed about the point the section stores, so their own evaluation
-/// is within the same count of their terms at `m`, which near the arc
-/// are of their values' size; the slant's stored coefficients are the
-/// image's own numbers, not a rounding of it. `E = m − t0` is itself
+/// slant is a first-degree polynomial posed about the point the section
+/// stores, so its own evaluation is within the same count of its terms
+/// at `m`, which near the arc are of its values' size; its stored
+/// coefficients are the image's own numbers, not a rounding of it. The
+/// carrier's heights are formed here from what the carrier stores, and
+/// their bounds ([`geom::ConicPoly::jet_at`]'s `error`, their formation
+/// and evaluation, each coefficient's at its monomial's size at `m`)
+/// are charged as they read: at an anchor's scale beside it, at a far
+/// centre's where the carrier stores its centre. `E = m − t0` is itself
 /// rounded, by `u·|E|`, which moves the `A`-terms by at most
 /// `u·|E|·|A|·(1 + |q|)` at every order. Each component's bound is
 /// read through the window as the jets are (`1`, `1 − cos w`,
@@ -9319,6 +9323,7 @@ fn focal_cone_vertex_envelope<T: Real>(
         height(Vec3::unit_z()),
     );
     let g = |i: usize| Vec3::new(gx[i].value, gy[i].value, gz[i].value);
+    let g_error = |i: usize| Vec3::new(gx[i].error, gy[i].error, gz[i].error).norm();
     // `u` and `24 u` at a point scalar, none at an enclosure scalar.
     let (u, unit) = match T::WITNESS {
         geom_core::Witness::Inexact => (
@@ -9345,7 +9350,7 @@ fn focal_cone_vertex_envelope<T: Real>(
                 + d0.norm() * (at_vertex(i).abs() + (big_a * cos_less_one[i]).abs())
                 + d1.norm() * (big_a * root * sin_e[i]).abs()
                 + g(i).norm();
-            unit * size + u * shift
+            unit * size + u * shift + g_error(i)
         };
         let r_err = |i: usize| {
             let size = (sin_a * vj[i].value).abs()

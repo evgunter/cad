@@ -2143,7 +2143,7 @@ fn focal_span(s: &mut fuzz::Rng) -> (f64, f64) {
 }
 
 /// **A rigorous floor under a cone focal image's true miss** over
-/// `span`: at 129 stations, the distance of the chart's point at the
+/// `span`: at 129 stations and narrowed toward the two largest, the distance of the chart's point at the
 /// image from the carrier's, each evaluated at `Interval` from the
 /// stored doubles, its lower end. The azimuth reads Kepler's relation
 /// re-posed, `1 − β·cos E = (1 − β) + 2β·sin²(E/2)`, and the slant and
@@ -2166,18 +2166,38 @@ fn cone_truth_floor(
     };
     let slant = slant.map_scalar(&embed);
     let beta = iv(image.beta);
-    (0..=128)
+    let at = |t: f64| {
+        let e = iv(t) - iv(image.t0);
+        let (se, _) = e.sin_cos();
+        let (sh, _) = (e * iv(0.5)).sin_cos();
+        let lead = (beta * se).atan2((iv(1.0) - beta) + beta * sh * sh * iv(2.0));
+        let u = iv(image.u0) + iv(image.sense) * (e + lead * iv(2.0));
+        let point = chart.eval(u, slant.at(iv(t)));
+        geom_core::Bounds::lo((point - curve.eval(iv(t))).norm())
+    };
+    let stations: Vec<f64> = (0..=128)
         .map(|i| t0 + (t1 - t0) * f64::from(i) / 128.0)
-        .map(|t| {
-            let e = iv(t) - iv(image.t0);
-            let (se, _) = e.sin_cos();
-            let (sh, _) = (e * iv(0.5)).sin_cos();
-            let lead = (beta * se).atan2((iv(1.0) - beta) + beta * sh * sh * iv(2.0));
-            let u = iv(image.u0) + iv(image.sense) * (e + lead * iv(2.0));
-            let at = chart.eval(u, slant.at(iv(t)));
-            geom_core::Bounds::lo((at - curve.eval(iv(t))).norm())
-        })
-        .fold(0.0, f64::max)
+        .collect();
+    let floors: Vec<f64> = stations.iter().map(|&t| at(t)).collect();
+    let mut best = floors.iter().copied().fold(0.0, f64::max);
+    // Each of the two largest stations' neighbourhoods narrowed by
+    // thirds toward its peak; every point read is a floor.
+    let mut order: Vec<usize> = (0..floors.len()).collect();
+    order.sort_by(|&i, &j| floors[j].total_cmp(&floors[i]));
+    for &i in order.iter().take(2) {
+        let (mut lo, mut hi) = (stations[i.saturating_sub(1)], stations[(i + 1).min(128)]);
+        for _ in 0..40 {
+            let (m1, m2) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+            let (d1, d2) = (at(m1), at(m2));
+            best = best.max(d1).max(d2);
+            if d1 < d2 {
+                lo = m1;
+            } else {
+                hi = m2;
+            }
+        }
+    }
+    best
 }
 
 /// **The arc's own scale** over `span`: the largest distance of the
@@ -2359,9 +2379,14 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         };
         assert!(
             envelope >= sup - if floor { 0.0 } else { noise },
-            "{}: envelope {envelope:e} under the sampled sup {sup:e} — {}",
+            "{}: envelope {envelope:e} under the sampled sup {sup:e} — {}\n{}",
             context(),
-            fuzz::replay()
+            fuzz::replay(),
+            if floor {
+                case_bits(&surface, &carrier, &stored_image, (t0, t1))
+            } else {
+                String::new()
+            }
         );
         // An exact row's envelope is the charge (twice its stated
         // multiple, for a station floor that sits under a long arc's
@@ -2898,8 +2923,9 @@ fn judge_near_parabola(
     let envelope = focal_section_envelope(&image, carrier, cone, v_sup, span);
     assert!(
         envelope >= floor,
-        "{what}: the envelope {envelope:e} reads under the true miss's floor {floor:e} — {}",
-        fuzz::replay()
+        "{what}: the envelope {envelope:e} reads under the true miss's floor {floor:e} — {}\n{}",
+        fuzz::replay(),
+        case_bits(cone, carrier, &image, span)
     );
     if let Ok(cache) = PcurveCache::certify(stored, span.0, span.1, carrier, cone, band()) {
         assert!(
@@ -2911,6 +2937,35 @@ fn judge_near_parabola(
             fuzz::replay()
         );
     }
+}
+
+/// A near-parabolic case's stored doubles, as bits, for a named row.
+fn case_bits(
+    cone: &Surface<f64>,
+    carrier: &Curve3<f64>,
+    image: &FocalImage<f64>,
+    (t0, t1): (f64, f64),
+) -> String {
+    let h = |x: f64| format!("{:016x}", x.to_bits());
+    let v = |p: Vec3<f64>| format!("{},{},{}", h(p.x), h(p.y), h(p.z));
+    let Surface::Cone { frame, half_angle } = *cone else {
+        unreachable!("a cone section")
+    };
+    let Curve3::Ellipse(e) = carrier else {
+        unreachable!("a cone section")
+    };
+    let (a, b) = e.semi_axes();
+    let data = format!("{:?}", carrier.data());
+    format!(
+        "apex={} alpha={} beta={} span={},{} a,b={},{} data={data}",
+        v(frame.origin() - Point3::origin()),
+        h(half_angle.get()),
+        h(image.beta),
+        h(t0),
+        h(t1),
+        h(a),
+        h(b)
+    )
 }
 
 /// The review's near-parabolic section: the cone of half-angle `alpha`
@@ -3088,5 +3143,27 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
     assert!(
         made >= fuzz::scaled(150) / 2,
         "the draw mints {made} sections"
+    );
+}
+
+/// **The first-degree sup holds past a quarter and a half turn**, the
+/// vector form and its one-dimensional case alike: `D″·(1 − cos s)`
+/// over `|s| ≤ 3π/2` reaches `2·|D″|` (at `s = π`; the window's `1 − cos`
+/// is clamped at `π`), and `D′·sin s` over `|s| ≤ 3π/4` reaches `|D′|`
+/// (at `s = π/2`; the window's `sin` is clamped at `π/2`). Read at the
+/// window's own `|s|` unclamped, each would read short.
+#[test]
+fn the_first_degree_sup_holds_past_a_quarter_and_a_half_turn() {
+    let zero = Vec3::new(0.0, 0.0, 0.0);
+    let x = Vec3::new(1.0, 0.0, 0.0);
+    let bend = super::first_degree_sup_vec([zero, zero, x], 1.5 * PI);
+    let turn = super::first_degree_sup_vec([zero, x, zero], 0.75 * PI);
+    assert!(bend >= 2.0 - 1e-12, "1 − cos s over 3π/2 reads {bend}");
+    assert!(turn >= 1.0 - 1e-12, "sin s over 3π/4 reads {turn}");
+    let scalar_bend = super::first_degree_sup([0.0, 0.0, 1.0], 1.5 * PI);
+    let scalar_turn = super::first_degree_sup([0.0, 1.0, 0.0], 0.75 * PI);
+    assert!(
+        scalar_bend >= 2.0 - 1e-12 && scalar_turn >= 1.0 - 1e-12,
+        "the scalar case: {scalar_bend}, {scalar_turn}"
     );
 }
