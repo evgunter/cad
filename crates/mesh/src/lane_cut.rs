@@ -17,6 +17,7 @@ struct Rim {
     ek: EdgeKey,
     v: f64,
     pcurve: geom_brep::Pcurve<f64>,
+    joined: [Option<f64>; 2],
 }
 
 fn kind(s: &Surface<f64>) -> &'static str {
@@ -93,14 +94,18 @@ pub(crate) fn cut(
         let Ok(lift) = crate::trimmed::face_domain(body, fk, band) else { continue };
         let mut rims = Vec::new();
         for l in crate::trimmed::every_loop(&lift) {
-            for row in l.rows() {
+            let rows_all = l.rows();
+            let nrows = rows_all.len();
+            for (ri, row) in rows_all.iter().enumerate() {
+                let holds_u = |r: &topo::pcurves::LiftedRow<f64>| r.pcurve.coordinate_line().filter(|h| h.line.axis == geom_brep::ChartAxis::U).map(|h| h.line.value);
+                let joined = [holds_u(&rows_all[(ri + nrows - 1) % nrows]), holds_u(&rows_all[(ri + 1) % nrows])];
                 let Some(held) = row.pcurve.coordinate_line() else { continue };
                 if held.line.axis != geom_brep::ChartAxis::V {
                     continue;
                 }
                 let Some(he) = body.get_half_edge(row.half_edge) else { continue };
                 let ts = &chords.params[&he.edge];
-                rims.push(Rim { ek: he.edge, v: row.pcurve.eval(ts[0]).y, pcurve: row.pcurve.clone() });
+                rims.push(Rim { ek: he.edge, v: row.pcurve.eval(ts[0]).y, pcurve: row.pcurve.clone(), joined });
             }
         }
         if rims.len() >= 2 {
@@ -126,6 +131,7 @@ pub(crate) fn cut(
         log(&format!("FACE\t{fk:?}\t{k}\trims={}\tdiffer={differ}", rims.len()));
     }
     let (mut reused, mut bisected, mut nonmono, mut near) = (0usize, 0usize, 0usize, 0usize);
+    let original: HashMap<EdgeKey, Vec<u64>> = chords.params.iter().map(|(k, v)| (*k, v.iter().map(|t| t.to_bits()).collect())).collect();
     let mut passes = 0;
     for pass in 1..=8 {
         let mut gained = 0usize;
@@ -145,6 +151,7 @@ pub(crate) fn cut(
                     }
                     for &tb in &chords.params[&b.ek] {
                         let ub = u_at(&b.pcurve, tb);
+                        let tb_orig = original[&b.ek].contains(&tb.to_bits());
                         // Already there, bitwise (mod 2π)?
                         if us_a.iter().any(|&x| (x - ub).rem_euclid(TAU) == 0.0) {
                             continue;
@@ -169,6 +176,19 @@ pub(crate) fn cut(
                                     format!("{:?} chords {n} pts {} t0 {:e} t1 {:e} u0 {:e} u1 {:e} | k {k} t {:e} (t-t0)/(t1-t0) {:e} k/n {:e} u {:e} az3d {:e} | {pc}", r.ek, n + 1, t0, t1, u_at(&r.pcurve, t0), u_at(&r.pcurve, t1), t, (t - t0) / (t1 - t0), k as f64 / n as f64, u_at(&r.pcurve, t), az)
                                 };
                                 log(&format!("DETAIL\t{fk:?}\t{k}\tA {}\tB {}", describe(a, x), describe(b, ub)));
+                            }
+                            if std::env::var_os("LANE_NEAR_GHI").is_some() {
+                                let ends = |r: &Rim| -> String {
+                                    let ts = &chords.params[&r.ek];
+                                    let (t0, t1) = (ts[0], ts[ts.len() - 1]);
+                                    let eu = [u_at(&r.pcurve, t0), u_at(&r.pcurve, t1)];
+                                    (0..2).map(|e| match r.joined[e] {
+                                        Some(h) => format!("end{e}: joined u={h:e} own={:e} bitequal={}", eu[e], (eu[e] - h).rem_euclid(TAU) == 0.0 || (h - eu[e]).rem_euclid(TAU) == 0.0),
+                                        None => format!("end{e}: not joined own={:e}", eu[e]),
+                                    }).collect::<Vec<_>>().join("; ")
+                                };
+                                let xa_orig = ts_a.iter().any(|&t| u_at(&a.pcurve, t) == x && original[&a.ek].contains(&t.to_bits()));
+                                log(&format!("GHI\t{fk:?}\t{k}\tpass={pass}\t{:?}[{}]~{:?}[{}]\tbefore={}/{}\tsource={}\tA {}\tB {}", a.ek, original[&a.ek].len() - 1, b.ek, original[&b.ek].len() - 1, original[&a.ek].len() - 1, original[&b.ek].len() - 1, xa_orig && tb_orig, ends(a), ends(b)));
                             }
                             log(&format!("NEAR\t{fk:?}\t{k}\t{:?}~{:?}\tua={x:e}\tub={ub:e}\tdiff={:e}\tshared_ends={shared}\tcounts={}/{}\tskipped", a.ek, b.ek, x - ub, ts_a.len() - 1, chords.params[&b.ek].len() - 1));
                             continue;
