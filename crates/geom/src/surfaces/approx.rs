@@ -231,7 +231,7 @@ impl<T: Real> ApproxSurface<T> {
 
     /// **Whether `other` is this surface by value**: the description's
     /// base and distance, the fit and the window, every value one by
-    /// `same` ([`NurbsSurface::same_values`]). (`Surface::same_content_by`
+    /// `same` ([`NurbsSurface::same_values`]). (`Surface::shares_content_by`
     /// answers an approximating surface by its address instead.)
     pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let (

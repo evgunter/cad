@@ -22,5 +22,5 @@ time only: a miss is a derivation, never a wrong read.
 
 The fix is an order on surface content for two surfaces of one kind,
 read at check 6 in place of the named order. No such order exists in
-geom today (`Surface::same_content_by` is equality only), so this is not
+geom today (`Surface::shares_content_by` is equality only), so this is not
 a two-line change. Found in the confirmation review of PR 7193.
