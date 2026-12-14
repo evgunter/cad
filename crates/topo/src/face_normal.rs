@@ -1418,8 +1418,9 @@ mod tests {
     /// gone is not a red: the claim is that no fold stands unnamed.
     ///
     /// Exempt: the constructor's own home (`geom-brep/src/enters.rs`),
-    /// and every `#[cfg(test)]` or `#[cfg(any(test, …))]` item (a
-    /// `test-support` feature beside `test`), whose rows and helpers spell a flip
+    /// and every test-only item (`test_utils::source::test_only_extents`:
+    /// a cfg that holds in no build without `test` or a test-only
+    /// feature), whose rows and helpers spell a flip
     /// by hand on purpose and reach no material verdict a user sees.
     /// This file's doors are read like any other file's, so a fold in
     /// one of them is a hit.
@@ -1482,7 +1483,7 @@ mod tests {
                 let mut code = test_utils::source::code_only(&text);
                 // Blanked in place: the extents nest, so their offsets
                 // must survive one another.
-                for extent in test_utils::source::cfg_test_extents(&code) {
+                for extent in test_utils::source::test_only_extents(&text) {
                     let blank = " ".repeat(extent.len());
                     code.replace_range(extent, &blank);
                 }

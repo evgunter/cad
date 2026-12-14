@@ -113,7 +113,7 @@ fn e2e_rational_bases_through_the_storage_and_recertify_doors() {
     ];
     for (name, base, d, tol) in cases {
         match approx_offset_surface_at(std::sync::Arc::new(base.clone()), d, tol, band()) {
-            Ok(geom::Surface::Approx(a)) => {
+            Ok(a) => {
                 let cert = a.certificate();
                 let worst = sampled(&base, a.fit(), d);
                 assert!(
@@ -131,12 +131,11 @@ fn e2e_rational_bases_through_the_storage_and_recertify_doors() {
                     "E2E {name}: cells={} rounds={} hull_sup={:.4e} sampled={worst:.4e} \
                      (ratio {:.2}x)",
                     cert.cells,
-                    cert.rounds,
+                    a.rounds(),
                     cert.hull_sup,
                     cert.hull_sup / worst
                 );
             }
-            Ok(other) => panic!("{name}: not an Approx: {other:?}"),
             Err(e) => eprintln!(
                 "E2E {name}: REFUSED typed: {e_at}",
                 e_at = e.render(geom_brep::recourse::Reading::Build)

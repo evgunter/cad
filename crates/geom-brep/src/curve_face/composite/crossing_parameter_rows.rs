@@ -235,9 +235,9 @@ fn leaving_the_equator(major: f64, minor: f64, sin: f64) -> (Surface<f64>, Nurbs
 /// and the stored crossing, checked exactly. An end cut a hundred
 /// thousand zero bands past the crossing, or twice the bracket's reach
 /// (twice the band over the sine when steep), leaves the crossing
-/// inside; an end half the band over the sine past it reads ON itself:
-/// steep, the end rule's run joins the crossing to it, and shallow, the
-/// walk's meeting is the end's.
+/// inside; an end half the band over the sine past it reads ON itself,
+/// and the end rule's run joins the crossing to it (shallow, by a
+/// bracket that keeps the end).
 #[test]
 fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket() {
     for (major, minor, sin) in [
@@ -313,16 +313,11 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket() {
         }
         let span = Span::new(&carrier, (0.0, found + 0.5 * over_sine / len));
         let near = cross(&span, &ring, band()).map(|f| f.meetings);
-        // Steep, the end rule's run joins the crossing to the end; shallow,
-        // the end's residual reads within the band, and the walk's meeting
-        // is the end's.
+        // The end rule's run joins the crossing to the end: steep, by its
+        // own place; shallow, by a bracket that keeps the end.
         assert!(
-            matches!(near.as_deref(), Ok([m]) if if shallow.is_some() {
-                matches!(m.on_span, OnSpan::End(crate::curve_pair::SpanEnd::Stop))
-            } else {
-                matches!(m.on_span, OnSpan::Joined { .. })
-            }),
-            "{tag}: an end that reads ON, and the crossing is its: {near:?}"
+            matches!(near.as_deref(), Ok([m]) if matches!(m.on_span, OnSpan::Joined { .. })),
+            "{tag}: an end that reads ON, and the crossing is its by the run: {near:?}"
         );
     }
 }
