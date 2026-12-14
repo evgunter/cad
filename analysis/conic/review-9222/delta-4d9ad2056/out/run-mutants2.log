@@ -1,0 +1,46 @@
+applied X1 crates/geom/src/curves/on_carrier.rs
+X1 exit=100      Summary [   2.949s] 31 tests run: 30 passed, 1 failed, 292 skipped
+        FAIL [   0.005s] (22/31) geom curves::on_carrier::rows::a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar
+error: test run failed
+applied X9 crates/geom/src/azimuth.rs
+X9 exit=100      Summary [   2.918s] 31 tests run: 29 passed, 2 failed, 292 skipped
+        FAIL [   0.008s] (22/31) geom curves::on_carrier::rows::a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar
+        FAIL [   0.009s] ( 8/31) geom azimuth::tests::near_is_the_windowed_read_renamed_and_narrow_at_both_jumps
+error: test run failed
+applied N5 crates/geom/src/azimuth.rs
+N5 exit=100      Summary [   3.028s] 31 tests run: 29 passed, 2 failed, 292 skipped
+        FAIL [   0.006s] (13/31) geom curves::on_carrier::rows::a_direction_whose_squares_underflow_still_has_an_angle
+        FAIL [   0.008s] ( 3/31) geom azimuth::tests::an_underflowing_point_direction_reads_its_angle
+error: test run failed
+applied U1 crates/geom/src/curves/on_carrier.rs
+U1 exit=100      Summary [   2.893s] 31 tests run: 30 passed, 1 failed, 292 skipped
+        FAIL [   0.005s] (20/31) geom curves::on_carrier::rows::a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
+error: test run failed
+applied L1 crates/geom/src/curves/on_carrier.rs
+L1 exit=0      Summary [   2.818s] 31 tests run: 31 passed, 292 skipped
+applied T1 crates/geom-brep/src/chart_singularity.rs
+T1 exit=100      Summary [   0.014s] 6 tests run: 4 passed, 2 failed, 2171 skipped
+        FAIL [   0.007s] (2/6) geom-brep chart_singularity::axis_rows::a_point_on_a_tilted_circles_axis_answers_alike_at_both_lanes
+        FAIL [   0.009s] (4/6) geom-brep chart_singularity::axis_rows::a_point_on_an_edge_circles_axis_is_read_on_its_one_distance_alike
+error: test run failed
+applied T2 crates/geom-brep/src/chart_singularity.rs
+T2 exit=0      Summary [   0.014s] 6 tests run: 6 passed, 2171 skipped
+applied T3 crates/geom-brep/src/chart_singularity.rs
+T3 exit=100      Summary [   0.014s] 6 tests run: 5 passed, 1 failed, 2171 skipped
+        FAIL [   0.006s] (3/6) geom-brep chart_singularity::axis_rows::a_point_on_a_tilted_circles_axis_answers_alike_at_both_lanes
+error: test run failed
+applied E1 crates/geom-brep/src/chart_singularity.rs
+E1 exit=100      Summary [   0.014s] 6 tests run: 5 passed, 1 failed, 2171 skipped
+        FAIL [   0.007s] (4/6) geom-brep chart_singularity::axis_rows::every_point_of_an_edge_within_the_band_refuses_naming_no_place
+error: test run failed
+applied E2 crates/geom-brep/src/chart_singularity.rs
+E2 exit=0      Summary [   0.014s] 6 tests run: 6 passed, 2171 skipped
+applied E4 crates/geom-brep/src/chart_singularity.rs
+E4 exit=0      Summary [   0.014s] 6 tests run: 6 passed, 2171 skipped
+applied S1 crates/sweep/src/blend/reach.rs
+S1 exit=100      Summary [  21.572s] 14 tests run: 13 passed, 1 failed, 102 skipped
+        FAIL [   0.012s] ( 3/14) sweep blend::reach::foot_rows::a_station_point_on_a_trimline_circles_axis_is_refused_as_every_points_foot
+error: test run failed
+applied E3 crates/step-import/src/normalize/singularity.rs
+E3 exit=0      Summary [   0.567s] 14 tests run: 14 passed, 501 skipped
+ALLDONE

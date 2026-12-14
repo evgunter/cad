@@ -1,0 +1,21 @@
+tilt o=0e0 r=1e-3 h=1e3 half=1e-12 off=0: d=[1.000000000000497e3,1.0000000000005031e3] members=[1.0000000000004984e3,1.0000000000005018e3] width/half=6.025 
+tilt o=0e0 r=1e-3 h=1e3 half=1e-12 off=0.5: d=[1.000000000000497e3,1.0000000000005031e3] members=[1.0000000000004984e3,1.0000000000005018e3] width/half=6.025 
+tilt o=0e0 r=1e-3 h=1e3 half=1e-12 off=1: d=[1.000000000000497e3,1.0000000000005031e3] members=[1.0000000000004984e3,1.0000000000005018e3] width/half=6.025 
+tilt o=0e0 r=1e3 h=1e3 half=1e-12 off=0: d=[1.414213562373091e3,1.4142135623730974e3] members=[1.4142135623730935e3,1.4142135623730958e3] width/half=6.366 
+tilt o=0e0 r=1e3 h=1e3 half=1e-12 off=0.5: d=[1.4142135623730908e3,1.4142135623730974e3] members=[1.414213562373093e3,1.4142135623730958e3] width/half=6.594 
+tilt o=0e0 r=1e3 h=1e3 half=1e-12 off=1: d=[1.4142135623730906e3,1.4142135623730974e3] members=[1.4142135623730926e3,1.4142135623730958e3] width/half=6.821 
+tilt o=1e3 r=1e3 h=1e3 half=1e-12 off=0.5: d=[1.414213562373091e3,1.4142135623730971e3] members=[1.4142135623730933e3,1.4142135623730958e3] width/half=6.139 
+tilt o=1e3 r=1e3 h=1e3 half=1e-12 off=1: d=[1.4142135623730906e3,1.4142135623730971e3] members=[1.4142135623730928e3,1.4142135623730958e3] width/half=6.594 
+EVERY=1476 AT=36 LOW_BAD=0 HI_BELOW=0 WORST_WIDTH_OVER_HALF=6.821210263296962
+of(0e0,0e0): undirected=true near(0.3)=3e-1 length=0e0
+of(-0e0,0e0): undirected=true near(0.3)=3e-1 length=0e0
+of(1e-170,0e0): undirected=false near(0.3)=1.5707963267948966e0 length=0e0
+of(5e-324,0e0): undirected=false near(0.3)=1.5707963267948966e0 length=0e0
+of(0e0,-5e-324): undirected=false near(0.3)=3.141592653589793e0 length=0e0
+of(1e-300,1e-300): undirected=false near(0.3)=7.853981633974483e-1 length=0e0
+rho=0e0: Every { clearance: 5.0 } foot.nearest=None
+rho=5e-324: At(0.0) foot.nearest=Some(0.0)
+rho=1e-300: At(0.0) foot.nearest=Some(0.0)
+rho=1e-200: At(0.0) foot.nearest=Some(0.0)
+rho=1e-170: At(0.0) foot.nearest=Some(0.0)
+rho=1e-160: At(0.0) foot.nearest=Some(0.0)
