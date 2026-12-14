@@ -122,7 +122,7 @@ pub(super) struct Window<'w, T: geom_core::Real> {
     pub(super) span_a: (T, T),
     pub(super) b: &'w dyn Conic<T>,
     pub(super) span_b: &'w Span<'w, T>,
-    pub(super) height: geom::Height<T>,
+    pub(super) height: geom::ConicPoly<T>,
 }
 
 /// A found meeting: its point and its parameter on `a`.
