@@ -949,13 +949,12 @@ fn an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone() {
 /// read at the row's three poses. Nothing outside this row reads it,
 /// and it says nothing of other poses.
 ///
-/// The envelopes read 605, 619 and 604 `u`, almost all of it the
-/// lemma's charge for its own rounding at `f64` (24 `u` of each term at
-/// the arc's scale and the carrier's heights' own bounds, read through a
-/// whole turn; `focal_cone_vertex_envelope`), and this is a tenth over
+/// The envelopes read 77, 75 and 65 `u`, almost all of it the carrier's
+/// heights' own bounds (`geom::ConicPoly::jet_at`'s `error`) read through
+/// a whole turn (`focal_cone_vertex_envelope`), and this is a tenth over
 /// the largest, under the band's zero at the largest `size` (697 `u`).
 /// It says the image has not got worse.
-const FLAT_IMAGE_ULPS: f64 = 680.0;
+const FLAT_IMAGE_ULPS: f64 = 85.0;
 
 /// **A flat cone's section images and certifies at its own resolution**
 /// (`work/pcert/focal-section-image-on-a-flat-cone-misses-by-a-cos-squared-factor`).
