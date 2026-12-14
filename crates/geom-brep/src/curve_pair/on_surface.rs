@@ -1246,7 +1246,9 @@ fn reach_of<T: Decide>(
         // The run's hull, which holds every root it joins, is carried on
         // the value channel alone (`OnSpan::Joined`'s `run`), and this
         // reach is read at `T`, where the section is decided: no value
-        // enters `T`. The span holds the run, so it bounds it.
+        // enters `T`. The span holds the run, so it bounds it. No row
+        // joins several roots at an end
+        // (work/scalar/the-walks-unclosed-and-stretch-end-arms-have-no-row.md).
         (t0, t1)
     } else {
         let (lo, hi) = match place {

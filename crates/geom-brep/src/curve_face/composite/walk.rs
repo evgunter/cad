@@ -1288,7 +1288,7 @@ fn near_end<T: Decide>(
                     // `1` to `10⁻⁵`, `10⁻¹¹` to `10⁻⁶` short of the end and
                     // past it, every one closed), and the unit's rows run
                     // at `f64`
-                    // (work/scalar/a-kept-crossings-reach-leaves-crossing-unread-blocked.md).
+                    // (work/scalar/the-walks-unclosed-and-stretch-end-arms-have-no-row.md).
                     let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;
                     return Ok(match decide(ROOT_ON, off(end).1, band) {
                         Ok(Sign::Zero) => end_meeting(end, run(), speed, past),
@@ -1362,7 +1362,7 @@ fn near_end<T: Decide>(
                 // `Interval` piece within the band of its end over a
                 // stretch the band's zero long. No row reaches it: the
                 // unit's rows run at `f64`, where every sign is proved
-                // (work/scalar/a-kept-crossings-reach-leaves-crossing-unread-blocked.md).
+                // (work/scalar/the-walks-unclosed-and-stretch-end-arms-have-no-row.md).
                 Ok(Sign::Zero) => {
                     let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
                     let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;

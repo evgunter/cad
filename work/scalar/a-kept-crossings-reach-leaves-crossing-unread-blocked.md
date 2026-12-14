@@ -1,12 +1,12 @@
 ---
 id: a-kept-crossings-reach-leaves-crossing-unread-blocked
 kind: issue
-title: A kept crossing's reach leaves CrossingUnread blocked though a band moves it, and two end arms and the several-roots arm unpinned
+title: A kept crossing's reach leaves CrossingUnread blocked though a band moves it
 status: open
 opened: 2026-12-14
 priority: P2
 cost: M
-refs: [the-crossing-reach-left-second-homes]
+refs: [the-crossing-reach-left-second-homes, the-walks-unclosed-and-stretch-end-arms-have-no-row]
 ---
 
 Filed by PR 9241's second fix pass (work/scalar/a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone.md), 2026-12-14: what that unit leaves.
@@ -27,14 +27,6 @@ Why the unit fell back: carrying a straddle's margin to `landings` means `Along:
 Rows: the end rule and the crease are pinned (`crates/topo/src/ruled_region_rows.rs` `a_crossing_the_kernel_could_not_place_blocks_the_path_on_its_edge`); `sup_speed` none and two roots apart have no built row.
 
 Measured (the unit and both delta reviews reproduce it exactly): a sine-`10⁻³` crossing `0.3` clear of a ruling's axis, its edge's span end scanned over 40,000 steps of `10⁻⁹` from the crossing on, gives 5,000 `Blocked(CrossingUnread)`, 4,505 in band and 30,495 landings.
-
-## Arms no row reaches
-
-Each states its reach and gives its reason at the site; a mutant dropping it is green.
-
-- **The walk's steep unclosed end arm** (`walk.rs` `near_end`, `closed` refusing on `BRACKET_SIDE` with the end ON): arc = its run × the piece's top speed + the band's reach past the end. Instrumented `f64` scans of straight splines crossing a ruling's plane near their end (sines `1` to `10⁻⁵`, `10⁻¹¹` to `10⁻⁶` short of the end and past it) never reached it: the walk closed a bracket each time.
-- **The walk's stretch end arm** (the end's sign not proved, its stretch's chord read zero): arc = the stretch × the piece's top speed + the band's reach past the end. `prove` leaves a sign unproved only where an enclosure straddles zero, so it is an `Interval` case; the unit's rows run at `f64`.
-- **A joined end over several roots** (`crates/geom-brep/src/curve_pair/on_surface.rs` `reach_of`): the whole span's length, the run's hull being carried on the value channel only. No row joins several roots at an end. Tried: quadratic splines dipping across a ruling's plane twice within `10⁻⁹` to `10⁻⁶` of their end (curvatures `10⁻³` to `1`, the end on either half of the axis), on the cylinder door `ruled_region_rows` builds; each was set aside in band, and an instrumented `reach_of` never reached the several arm. `geom-brep`'s `end_rule_rows::the_roots_at_one_end_are_one_meeting_by_the_run` joins several stated roots at the cross level, below `reach_of`.
 
 ## The tour
 
