@@ -644,10 +644,13 @@ mod inspector_holds {
         (run.allocated, run.visible())
     }
 
-    /// **A refusal arriving in a profile row moves no range door under
-    /// the pointer** (`pane::hold`, PR 9033).
+    /// **A refusal arriving in a profile row moves no control under the
+    /// pointer** (`pane::hold`, PR 9033): the row's refused sentence
+    /// arrives under the row, above the loop's `Clear`, where the
+    /// pointer rests. The row's doors open from its handle, so no door
+    /// line stands under it.
     #[test]
-    fn a_refusal_in_a_profile_row_moves_no_range_door_under_the_pointer() {
+    fn a_refusal_in_a_profile_row_moves_no_control_under_the_pointer() {
         let mut d = empty("rev-d-hold-profile", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add rectangle loop");
         let width = right_of(&d, "width = ");
@@ -667,18 +670,23 @@ mod inspector_holds {
             },
         )
         .expect("select all");
-        // The pointer on the range line's `height` door, under the row.
-        let door = d.find("height", 0).expect("the range line's height door");
-        d.move_to(door);
+        // The pointer on the loop's `Clear`, under the row.
+        let clear = d.find("Clear", 0).expect("the loop's Clear");
+        d.move_to(clear);
         d.settle().expect("settles");
-        let before = d.find("height", 0).expect("still there");
+        let before = d.find("Clear", 0).expect("still there");
         d.type_text("zz").expect("types");
         d.key(egui::Key::Enter, egui::Modifiers::NONE)
             .expect("commits");
-        let after = d.find("height", 0).expect("the door, after");
+        assert!(
+            d.dump().contains("zz"),
+            "premise: the refused text stands\n{}",
+            d.dump()
+        );
+        let after = d.find("Clear", 0).expect("the Clear, after");
         assert!(
             (after.y - before.y).abs() <= 1.0,
-            "the door under the pointer stayed put: {before:?} -> {after:?}\n{}",
+            "the control under the pointer stayed put: {before:?} -> {after:?}\n{}",
             d.dump()
         );
     }
