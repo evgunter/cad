@@ -51,12 +51,17 @@ escalates"), lamina or mixed edge refuses at rest.
 
 - Check 4's whole-edge fold reads a spline face at each station off its
   chart's jet at the edge's stored pcurve point (`SideImage`,
-  `FaceJet`, `dihedral_side::chart_station_jet`): normal `S_u × S_v`,
+  `FaceJet`, `dihedral_side::chart_station_jets`): normal `S_u × S_v`,
   bend `−II(d̂,d̂)/I(d̂,d̂)`, curvature arm the radius of the jet's largest
-  principal curvature. A station within the band of an irregular point or
-  a crease line, or a spline face with no image, escalates at the new
-  `WedgeRung::Normal` (`WedgeCheck::Normal`; predicates
-  `wedge_chart_regular`, `wedge_chart_crease`).
+  principal curvature. A station within the band of an irregular point,
+  or a spline face with no image, escalates at the new
+  `WedgeRung::Normal` (`WedgeCheck::Normal`; predicate
+  `wedge_chart_regular`). A station within the band of a crease run or
+  closed seam reads the face's one-sided jet on each side of the line, at
+  the line: an edge crossing it transversally meets one normal on both
+  sides, and an edge along it meets both. Escalating there instead
+  refused thin slabs (`bool6r1_probes`) and closed-spine lofts at
+  `1e-6`.
 - The by-kind exemption in check 4 and `RimRouting::SplineFace` retire;
   the shared-rim routing reads a spline face through `rim_image`.
   `TransverseNotIntrinsic`/`TangentNotIntrinsic` stay off spline-beside

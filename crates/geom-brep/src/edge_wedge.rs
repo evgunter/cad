@@ -298,27 +298,33 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
 
     /// The two faces at `station`, each read by its kind
     /// ([`FaceJet`]): a spline face at the station's chart parameters on
-    /// its image ([`crate::dihedral_side::chart_station_jet`]), where its normal is
-    /// defined and continuous, `reach` folding the arc to an irregular
-    /// point.
+    /// its image ([`crate::dihedral_side::chart_station_jets`]), where its
+    /// normal is defined, `reach` folding the arc to an irregular point.
+    /// A spline face within the band of a line its normal may break across
+    /// reads one jet on each side of it, and the station one pair per
+    /// combination of the two faces' jets.
     fn faces_at(
         &self,
         station: &Station<T>,
         reach: T,
         band: Band,
-    ) -> Result<[FaceJet<'a, T>; 2], geom_core::Indeterminate> {
+    ) -> Result<Vec<[FaceJet<'a, T>; 2]>, geom_core::Indeterminate> {
         let read = |face: crate::SideFace<'a, T>, image: &Option<SideImage<T>>| {
             let Some(chart) = face.surface.spline_chart() else {
-                return Ok(FaceJet::Implicit(face.surface));
+                return Ok(vec![FaceJet::Implicit(face.surface)]);
             };
             let uv = image.as_ref().and_then(|image| image.at(station));
-            crate::dihedral_side::chart_station_jet(chart, uv, station.point(), reach, band)
-                .map(FaceJet::Chart)
+            crate::dihedral_side::chart_station_jets(chart, uv, station.point(), reach, band)
+                .map(|jets| jets.into_iter().map(FaceJet::Chart).collect())
         };
-        Ok([
+        let (plus, minus) = (
             read(self.plus, &self.images[0])?,
             read(self.minus, &self.images[1])?,
-        ])
+        );
+        Ok(plus
+            .iter()
+            .flat_map(|&p| minus.iter().map(move |&m| [p, m]))
+            .collect())
     }
 
     /// **What the walked edge stores, by its wedge** (D2's
@@ -493,12 +499,12 @@ fn fold<T: Decide>(
         .stations()
         .map(|(i, station)| {
             walk.faces_at(&station, reach.below().length(), band)
-                .map(|faces| (i, station, faces))
+                .map(|pairs| pairs.into_iter().map(move |faces| (i, station, faces)))
                 .map_err(|diag| WedgeEscalation::at(WedgeRung::Normal, diag).at_station(i))
         })
         .collect();
-    let stations = match stations {
-        Ok(stations) => stations,
+    let stations: Vec<_> = match stations {
+        Ok(stations) => stations.into_iter().flatten().collect(),
         Err(escalation) => return WedgeVerdict::InBand(escalation),
     };
     let classes = match class_pass(stations.into_iter(), reach, band) {
@@ -1171,6 +1177,9 @@ mod tests {
     /// lamina.
     #[test]
     fn a_spline_cusp_is_read_at_its_jet_and_refused_in_band() {
+        // The wall `z = c·y²` bends off the floor at `κ_rel = 2c`, its
+        // sagitta over the unit reach `c`: midway into the band.
+        let in_band = (band().zero() * band().escalate()).sqrt();
         for wall_first in [true, false] {
             let at = |c: f64| cusp_fold(&parabola(c), wall_first);
             assert!(
@@ -1185,11 +1194,11 @@ mod tests {
                 "κ_rel 1, wall first {wall_first}: {:?}",
                 at(0.5)
             );
-            match at(2.5e-9) {
+            match at(in_band) {
                 WedgeVerdict::InBand(stop) => {
                     assert_eq!(stop.rung(), WedgeRung::Bend, "wall first {wall_first}");
                 }
-                other => panic!("κ_rel 5e-9, wall first {wall_first}: {other:?}"),
+                other => panic!("sagitta {in_band:e} in band, wall first {wall_first}: {other:?}"),
             }
             assert_eq!(
                 at(0.0),
@@ -1243,32 +1252,41 @@ mod tests {
     }
 
     /// **A station on a line the chart's normal may break across reads
-    /// no normal**: a wall whose `u` knots break at the edge's midpoint
-    /// (degree 1, so the knot is a crease run) escalates at the normal
-    /// there, though this wall happens to be flat across it.
+    /// the face on both sides of it**: a wall whose `u` knots break at the
+    /// edge's midpoint (degree 1, so the knot is a crease run) reads the
+    /// verdict its knot-free twin reads, the edge crossing the crease
+    /// meeting one normal on both sides.
     #[test]
-    fn a_station_on_a_charts_crease_escalates_at_its_normal() {
-        let ku = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
-        let kv =
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-        let control = [-1.0, 0.0, 1.0]
-            .into_iter()
-            .flat_map(|x| [0.0, 0.5, 1.0].map(|y| Point3::new(x, y, 0.5 * y * y)))
-            .collect();
-        let wall = Surface::Nurbs(std::sync::Arc::new(
-            geom::NurbsSurface::new(ku, kv, control, vec![1.0; 9]).unwrap(),
-        ));
+    fn a_station_on_a_charts_crease_reads_both_its_sides() {
+        let wall = |knots: Vec<f64>, xs: &[f64]| {
+            let ku = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
+            let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+                .unwrap();
+            let control: Vec<_> = xs
+                .iter()
+                .flat_map(|&x| [0.0, 0.5, 1.0].map(|y| Point3::new(x, y, 0.5 * y * y)))
+                .collect();
+            let weights = vec![1.0; control.len()];
+            Surface::Nurbs(std::sync::Arc::new(
+                geom::NurbsSurface::new(ku, kv, control, weights).unwrap(),
+            ))
+        };
+        let creased = wall(vec![0.0, 0.0, 0.5, 1.0, 1.0], &[-1.0, 0.0, 1.0]);
+        let twin = wall(vec![0.0, 0.0, 1.0, 1.0], &[-1.0, 1.0]);
         let floor = plane(Vec3::unit_z());
         let axis = line(-1.0, 1.0);
-        let walk = WedgeWalk::along_edge(face(&wall, true), face(&floor, false), &axis, 0.0, 2.0)
-            .on_charts(Some(floor_row()), None);
-        match edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band()) {
-            WedgeVerdict::InBand(stop) => {
-                assert_eq!(stop.rung(), WedgeRung::Normal);
-                assert_eq!(stop.diag().predicate, Some("wedge_chart_crease"));
-            }
-            other => panic!("on a crease: {other:?}"),
-        }
+        let verdict = |wall: &Surface<f64>| {
+            let walk =
+                WedgeWalk::along_edge(face(wall, true), face(&floor, false), &axis, 0.0, 2.0)
+                    .on_charts(Some(floor_row()), None);
+            edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band())
+        };
+        let read = verdict(&creased);
+        assert!(
+            !matches!(read, WedgeVerdict::InBand(_)),
+            "on a crease: {read:?}"
+        );
+        assert_eq!(read, verdict(&twin), "the crease reads as its twin");
     }
 
     /// **The two spellings of a face's jet are one reading.** The

@@ -679,43 +679,72 @@ fn crease_distances<T: Decide>(
     lines
 }
 
-/// **A spline face's jet at a station of a wedge**, where its normal is
-/// defined and continuous (module docs): `chart`'s jet at `(u, v)`, the
-/// chart parameters of the station's point `at` on the face's own sheet,
-/// gated past the band of an irregular point (`"wedge_chart_regular"`,
-/// the reach the arc to it is folded with being `reach`) and of every
-/// line the normal is not continuous across (`"wedge_chart_crease"`: an
-/// interior crease run's distance, or for a closed seam the farther of
-/// its two ends'). `None` parameters, a spline face with no image of the
-/// station's carrier on its chart, read as no normal at all, refused by
-/// the same gate on a poisoned length.
+/// **A spline face's jets at a station of a wedge** (module docs):
+/// `chart`'s jet at `(u, v)`, the chart parameters of the station's point
+/// `at` on the face's own sheet, gated past the band of an irregular
+/// point (`"wedge_chart_regular"`, the reach the arc to it is folded with
+/// being `reach`). Within the band of a line the chart's normal may break
+/// across ([`creases_near`]: an interior crease run, or a closed seam),
+/// the station reads one jet on each side of every such line, at the
+/// line's own parameter: the face's two one-sided limits there, each
+/// gated the same way. An edge crossing the line reads one normal on
+/// both sides; an edge running along it reads the two the face meets it
+/// with. `None` parameters, a spline face with no image of the station's
+/// carrier on its chart, read as no normal at all, refused by the
+/// regularity gate on a poisoned length.
 ///
 /// # Errors
 ///
-/// The gate's escalation: the length in band, decided zero, or
-/// poisoned.
-pub(crate) fn chart_station_jet<T: Decide>(
+/// The regularity gate's escalation: the length in band, decided zero,
+/// or poisoned.
+pub(crate) fn chart_station_jets<T: Decide>(
     chart: &NurbsSurface<T>,
     uv: Option<(T, T)>,
     at: Point3<T>,
     reach: T,
     band: Band,
-) -> Result<SurfaceJet<T>, Indeterminate> {
-    let gate = |name, length: T| crate::dihedral::decide_positive(name, Margin::of(length), band);
+) -> Result<Vec<SurfaceJet<T>>, Indeterminate> {
+    let regular = |jet: SurfaceJet<T>| {
+        crate::dihedral::decide_positive(
+            "wedge_chart_regular",
+            Margin::of(irregular_reach(&jet, reach)),
+            band,
+        )
+        .map(|_| jet)
+    };
     let Some((u, v)) = uv else {
-        gate("wedge_chart_regular", geom_core::poison())?;
+        crate::dihedral::decide_positive(
+            "wedge_chart_regular",
+            Margin::of(geom_core::poison::<T>()),
+            band,
+        )?;
         unreachable!("a poisoned length is refused by the positive gate")
     };
-    let jet = chart.ders(u, v);
-    gate("wedge_chart_regular", irregular_reach(&jet, reach))?;
-    for line in crease_distances(chart, at, (u, v)) {
-        let distance = match line.seam_end {
-            None => line.distance[0],
-            Some(_) => line.distance[0].max(line.distance[1]),
+    let mut sides: [Vec<(T, SpanBeside)>; 2] = [Vec::new(), Vec::new()];
+    for line in creases_near(chart, at, (u, v), band) {
+        let (end_run, end_at) = line.seam_end.unwrap_or((line.run, line.at));
+        let dir = match line.dir {
+            ChartDir::U => 0,
+            ChartDir::V => 1,
         };
-        gate("wedge_chart_crease", distance)?;
+        sides[dir].push((line.at, Some((line.run, RunSide::Above))));
+        sides[dir].push((end_at, Some((end_run, RunSide::Below))));
     }
-    Ok(jet)
+    if sides.iter().all(Vec::is_empty) {
+        return regular(chart.ders(u, v)).map(|jet| vec![jet]);
+    }
+    let [mut along_u, mut along_v] = sides;
+    if along_u.is_empty() {
+        along_u.push((u, None));
+    }
+    if along_v.is_empty() {
+        along_v.push((v, None));
+    }
+    along_u
+        .iter()
+        .flat_map(|&(pu, bu)| along_v.iter().map(move |&(pv, bv)| (pu, pv, (bu, bv))))
+        .map(|(pu, pv, beside)| regular(chart.ders_beside(pu, pv, beside)))
+        .collect()
 }
 
 /// Which side of `line` the box `[lo, hi]` (its parameter range across

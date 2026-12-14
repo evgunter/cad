@@ -138,10 +138,15 @@
 //!
 //! The chart's normal is read only where the chart has one: a station
 //! whose chart point is within the band of an irregular point of the
-//! chart or of a line the normal is not continuous across (the reach
-//! metering the distance, predicates `"wedge_chart_regular"` and
-//! `"wedge_chart_crease"`) escalates at [`WedgeRung::Normal`], as does a
-//! spline face given no image of the edge to read it at. Its curvature
+//! chart (the reach metering the distance, predicate
+//! `"wedge_chart_regular"`) escalates at [`WedgeRung::Normal`], as does a
+//! spline face given no image of the edge to read it at. Within the band
+//! of a line the normal is not continuous across (a crease run, a closed
+//! seam: `"dihedral_side_crease"`) the station reads the face's jet on
+//! each side of the line, at the line, and the fold reads every pair: an
+//! edge crossing the line meets one normal on both sides, since both
+//! are normal to the edge's tangent and the line's; an edge along it
+//! meets the two the face holds there. Its curvature
 //! arm is the radius of the chart's largest principal curvature at the
 //! jet, read at the point as an analytic face's is, not bracketed as the
 //! seam's door brackets it: the fold reads the wedge at its stations and
@@ -807,10 +812,9 @@ impl<T: Real> FaceJet<'_, T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WedgeRung {
     /// A spline face's normal at a station: the station's chart point
-    /// within the band of an irregular point of the chart or of a line
-    /// its normal is not continuous across, or no image of the edge on
-    /// the face's chart to read it at (`"wedge_chart_regular"`,
-    /// `"wedge_chart_crease"`).
+    /// within the band of an irregular point of the chart, or no image of
+    /// the edge on the face's chart to read it at
+    /// (`"wedge_chart_regular"`).
     Normal,
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).
