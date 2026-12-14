@@ -185,6 +185,16 @@ pub enum CornerVerdict<T: Real> {
         /// The door's refusal.
         why: geom_brep::curve_face::StoreRefusal,
     },
+    /// The root's reading is in the band (the crossing table's or the
+    /// storing door's): the band cannot tell it from a graze. On a derived
+    /// section it contributes no root (the section is held to each corner
+    /// within ε whatever roots it); on any other the corner refuses with
+    /// it, a margin question a tighter ε decides; a reader of a vertex's
+    /// root (`root_along`) decides on it as on a graze.
+    Undecided {
+        /// The reading.
+        source: Indeterminate,
+    },
     /// A kernel fault the crossing table or the storing door met: no
     /// reader sets it aside.
     Fault {
@@ -215,6 +225,11 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
                 f,
                 "the edge's crossing with the moved surface could not be kept: {}",
                 why.said()
+            ),
+            Self::Undecided { source } => write!(
+                f,
+                "the edge's crossing with the moved surface reads in the band ({})",
+                source.predicate.unwrap_or("unnamed")
             ),
             Self::Fault { what } => write!(
                 f,
@@ -1140,9 +1155,18 @@ pub fn section_near<T: geom::StoresFoot>(
 /// The caller hands the topology a view of that geometry, never a lever
 /// it made of it.
 ///
+/// Every escalation of the spline lane is [`CornerVerdict::Undecided`]:
+/// a reading in the band at a tangency (a touch, a carrier within the
+/// band of the plane), an end window beside a root found elsewhere (which
+/// root the corner takes is not read), and the storing door's band
+/// readings of a transverse root (its residual, its bracket's sign, its
+/// slope). None of them is a root the kernel read as the corner's and
+/// admitted, so a reader of a vertex's root takes it as fixing nothing
+/// there. Only the analytic arm's escalation is the outer `Err`.
+///
 /// # Errors
 ///
-/// An escalated reading at `band`.
+/// An escalated reading of the analytic arm at `band`.
 pub fn root_along(
     surface: &Surface<f64>,
     carrier: &Curve3<f64>,
@@ -1151,13 +1175,14 @@ pub fn root_along(
     band: Band,
 ) -> Result<Result<f64, CornerVerdict<f64>>, Indeterminate> {
     match (surface, carrier) {
-        (Surface::Plane { .. }, Curve3::Nurbs(spline)) => Ok(
-            match SectionLane::f64().root(surface, spline, seed, band)? {
-                Ok(SplineRoot::At(stored)) => Ok(stored.into_parts().0),
-                Ok(SplineRoot::Short { .. }) => Err(CornerVerdict::NoRoot),
-                Err(verdict) => Err(verdict),
-            },
-        ),
+        (Surface::Plane { .. }, Curve3::Nurbs(spline)) => {
+            Ok(match SectionLane::f64().root(surface, spline, seed, band) {
+                Ok(Ok(SplineRoot::At(stored))) => Ok(stored.into_parts().0),
+                Ok(Ok(SplineRoot::Short { .. })) => Err(CornerVerdict::NoRoot),
+                Ok(Err(verdict)) => Err(verdict),
+                Err(source) => Err(CornerVerdict::Undecided { source }),
+            })
+        }
         _ => analytic_root(surface, carrier, seed, region, band),
     }
 }
@@ -1776,7 +1801,7 @@ pub(crate) fn plane_spline_root(
                 fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
                 ..
             } => Ok(Err(CornerVerdict::Unsupported {
-                what: "the edge lies in the moved plane",
+                what: "the edge lies within the band of the moved plane along its whole carrier",
             })),
             why => by_kind(why),
         };

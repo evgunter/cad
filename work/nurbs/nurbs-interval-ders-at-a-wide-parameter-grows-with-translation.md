@@ -68,3 +68,20 @@ change at rounding level on every caller), or the door refusing or
 flagging a parameter wider than a point. Neither is a few lines, so
 JETFRAME left it open. A wide-parameter caller that wants a derivative
 over a cell has `rect_jet` now.
+
+## Consumers now (SECTARMS, 2026-12-14)
+
+"No consumer known to reach it" is no longer true. `ssi::node::Jets`
+reads `jets.net.ders(u, v)` over a box (`crates/geom-brep/src/ssi/node.rs:62`),
+as does the sweep's critical-point reading
+(`crates/geom-brep/src/pair_section/spline_implicit/sweep/critical.rs:152`
+and `:261`). Through them `node_box`, `grown` and the Krawczyk test read a
+Hessian whose width grows with the net's distance from the origin. A
+designer measured this on PR 9242's fork.
+
+PR 9242 (Ev approved 2026-12-14) moves those readers onto the cell's
+Bernstein derivative nets (`patch_bound::PatchCell::{s_uu,s_uv,s_vv}`).
+This is part 2 of the build under
+`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`. Once
+it lands, re-grep for wide-parameter callers before deciding this row's
+own question.

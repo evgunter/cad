@@ -1522,7 +1522,7 @@ mod tests {
     /// each a frame that answers where another refuses: none answers
     /// against another; with the plane door's roots read from the extreme
     /// that has crossed the less, 25; with those roots posed from the
-    /// belly ([`geom::Height::roots_from`]), 19; and with each leg's plane
+    /// belly ([`geom::ConicPoly::roots_from`]), 19; and with each leg's plane
     /// holding its curve's normal rather than squaring it again
     /// ([`KEPT_TORUS`]) beside that, 20 on one machine: 55 of the 480
     /// queries enter or leave the count on one ulp of one coordinate of
@@ -1561,7 +1561,7 @@ mod tests {
     /// (`SurfaceCurve::plane_surface`), 33 with the normal held as the
     /// curve's frame holds it; either re-square (the whole frame, or the
     /// normal alone) puts it back to 35. With the plane door's roots
-    /// posed from the belly ([`geom::Height::roots_from`]) beside it,
+    /// posed from the belly ([`geom::ConicPoly::roots_from`]) beside it,
     /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
     /// 19 with both from the pinned `libm`.
     const KEPT_TORUS: usize = 19;

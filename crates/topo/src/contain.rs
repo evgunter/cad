@@ -1268,7 +1268,8 @@ fn region_placement(
         Err(
             e @ (RegionRefusal::RayExhausted
             | RegionRefusal::WoundPastPeriod
-            | RegionRefusal::Unreadable(_)),
+            | RegionRefusal::Unreadable(_)
+            | RegionRefusal::CrossingUnread { .. }),
         ) => Err(solid_err(e.of_face(face))),
     }
 }

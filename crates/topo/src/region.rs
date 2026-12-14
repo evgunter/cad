@@ -71,6 +71,16 @@ pub(crate) enum RegionRefusal {
     /// or budget before it placed the point: no reading in the band, and
     /// no path starts from a point it has not placed.
     Unreadable(Uncrossable),
+    /// A spline edge of the boundary crosses a path where the kernel held
+    /// the crossing only to candidates that stand on both sides of the
+    /// path's own curve, or along a stretch of the edge: no tolerance
+    /// moves them, and every path met such a crossing or settled nothing.
+    CrossingUnread {
+        /// The edge's loop.
+        r#loop: LoopKey,
+        /// The edge.
+        edge: EdgeKey,
+    },
 }
 
 impl RegionRefusal {
@@ -102,6 +112,9 @@ impl RegionRefusal {
             Self::RayExhausted => PointInSolidError::RegionRayExhausted { face },
             Self::WoundPastPeriod => PointInSolidError::CorruptFace { face },
             Self::Unreadable(cause) => PointInSolidError::EdgeCarrierUnsupported { face, cause },
+            Self::CrossingUnread { r#loop, edge } => {
+                PointInSolidError::SplineCrossingUnread { face, r#loop, edge }
+            }
         }
     }
 }
@@ -363,8 +376,12 @@ impl<T: Decide> QueryFoot<T> {
 /// # Errors
 ///
 /// A reading in band, a component in band, or a touch sets the path
-/// aside; a limit of the ring composite's blocks it on the edge
-/// ([`RayFault::Blocked`]). No landing is read off a refusal.
+/// aside; a limit of the ring composite's, or a meeting whose
+/// candidates stand on both sides of the leg's section or along a
+/// stretch, blocks it on the edge ([`RayFault::Blocked`]). A meeting
+/// whose candidates stand on the section's bound and one side is
+/// unsided, and grazes as one on the bound does. No landing is read off
+/// a refusal.
 pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     edge: &RegionEdge<T>,
@@ -417,6 +434,19 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     let y = edge.at(geom::mid_param(w.window.0, w.window.1));
                     Ok(off_leg(y.map(T::without_tangent)) || !on_leg(y)?)
                 }
+                // A crossing whose candidates the section reads on both
+                // sides, or held only along a stretch: no tolerance moves
+                // them, and another path may miss the edge there.
+                (
+                    _,
+                    CrossWhy::Method {
+                        fault: MeetFault::Unsettled(Unsettled::Reach),
+                        ..
+                    },
+                ) => Err(RayFault::Blocked(RegionRefusal::CrossingUnread {
+                    r#loop: edge.r#loop,
+                    edge: edge.edge,
+                })),
                 // The ring composite's limits (a piece at the floor, a
                 // budget run out, a located crossing off the surface, a
                 // form it cannot build or ends whose sides its count
@@ -1860,12 +1890,18 @@ mod standing_rows {
             RegionRefusal::RayExhausted,
             RegionRefusal::WoundPastPeriod,
             RegionRefusal::Unreadable(crate::test_support_samples::uncrossable()),
+            RegionRefusal::CrossingUnread {
+                r#loop: crate::entity::LoopKey::default(),
+                edge: crate::entity::EdgeKey::default(),
+            },
         ];
         for e in every {
             let want = match e {
                 RegionRefusal::Escalated(diag) => Ok(Refusal::Margin(diag)),
                 RegionRefusal::RayExhausted => Ok(Refusal::InBand),
-                RegionRefusal::Unreadable(_) => Ok(Refusal::Limit),
+                RegionRefusal::Unreadable(_) | RegionRefusal::CrossingUnread { .. } => {
+                    Ok(Refusal::Limit)
+                }
                 RegionRefusal::WoundPastPeriod => Err(Aborts),
             };
             assert_eq!(e.refusal(), want, "{e:?}");

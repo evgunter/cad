@@ -601,33 +601,28 @@ fn a_composite_crossings_reach_is_the_carriers_arc_over_its_bracket() {
     );
 }
 
-/// **One shallow crossing is placed by the bracket its walk closed on.**
-/// On the shallow line `z = 10⁻³·(t − t*)`, `t* = 1 − 2·10⁻⁷`, three
-/// parameters each read on the plane within the band's zero. Read each
-/// for itself, as a closed form is, the table's placement
+/// **One steep crossing is placed by the bracket its walk closed on.**
+/// On the line `z = 10⁻²·(t − t*)`, `t* = 1 − 2·10⁻⁸`, posed steep (its
+/// lever `L ÷ s` about a hundred against the box), three parameters each
+/// read on the plane within the band's zero. Read each for itself, as a
+/// closed form is, the table's placement
 /// ([`crate::curve_face::cross::place`]) answers three ways by where the
 /// point stands against the span's end: inside, in the end's escalation,
 /// at the end. One crossing, three answers.
 ///
 /// The walk closes the crossing on two adjacent scalars about `t*`, and
 /// its reach is a float step, so the crossing reads inside: `t*` stands
-/// two hundred zero bands from the end, past its escalation. The other
-/// two parameters lie outside that bracket and are no candidates of the
-/// root: the door refuses them (`geom_core::solved::Unadmitted::Outside`),
-/// as it does the scalars either side of the bracket. The stored
-/// crossing's reach is the bracket's length.
-///
-/// Mutants: the door widening the enclosure by the band's zero (the
-/// reach moves, and the scalars beside it are admitted), or admitting a
-/// candidate within a band outside it.
+/// twenty zero bands from the end, past its escalation. The other two
+/// parameters lie outside that bracket and are no candidates of the
+/// root: the door refuses them (`geom_core::solved::Unadmitted::Outside`).
 /// The same crossing at the span's middle is inside.
 #[test]
-fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
+fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
     use crate::curve_face::cross::place;
     use crate::curve_face::{Held, Place, StoreRefusal};
     use crate::curve_pair::SpanEnd;
-    let root = 1.0 - 2e-7;
-    let z = |t: f64| 1e-3 * (t - root);
+    let root = 1.0 - 2e-8;
+    let z = |t: f64| 1e-2 * (t - root);
     let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
     let candidates = [root, 1.0 - 5e-9, 1.0 - 5e-10];
@@ -638,7 +633,8 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
     let along = Held::Composite(bracket).along();
     let (lo, hi) = bracket.ends();
     assert!(
-        (hi == lo || hi == lo.next_up())
+        matches!(bracket, super::Bracket::Crossing(_, super::Closing::Proved))
+            && (hi == lo || hi == lo.next_up())
             && (lo - root).abs() < 1e-15
             && along.metres() < 1e-6 * ZERO,
         "the walk closes on two adjacent scalars at the root, or one: {bracket:?}"
@@ -649,7 +645,6 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
         let placed = place(&span, &[candidate], reach, &apart, band());
         (placed.meetings, placed.refused)
     };
-
     let alone = candidates.map(|c| at(1.0, c, &[]));
     assert!(
         matches!(alone[0].0[..], [(t, OnSpan::Inside)] if t == root) && alone[0].1.is_empty(),
@@ -666,7 +661,6 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
         "alone, a candidate within the end's zero is the end's: {:?}",
         alone[2]
     );
-
     let (found, refused) = at(1.0, t, &[along]);
     assert!(
         matches!(found[..], [(_, OnSpan::Inside)]) && refused.is_empty(),
@@ -688,6 +682,7 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
     let crate::curve_face::Candidates::Within(reach) = stored.into_parts().2 else {
         panic!("a searched crossing is stored with its reach");
     };
+    let along = Held::Composite(bracket).along();
     assert!(
         reach.along().to_bits() == along.metres().to_bits(),
         "the reach is the bracket's length: {} against {}",
@@ -708,7 +703,7 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
         );
     }
     // The same crossing at the span's middle.
-    let z = |t: f64| 1e-3 * (t - 0.5);
+    let z = |t: f64| 1e-2 * (t - 0.5);
     let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
     let span = Span::new(&carrier, (0.0, 1.0));
@@ -728,17 +723,132 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
     );
 }
 
+/// **One shallow crossing is placed by its band bracket, or joined to
+/// the end it cannot be told from.** On the line `z = 10⁻⁴·(t − t*)`,
+/// posed shallow (its lever `L ÷ s` about ten thousand against the box),
+/// the walk reads each side decided past the band, and its bracket is
+/// about the band over the sine long, `10⁻⁴` of the span each way.
+///
+/// - At `t* = 1 − 2·10⁻⁷` the end's residual reads within the band: the
+///   band cannot tell the crossing's change from the end's zero, so the
+///   bracket keeps the end ([`super::Closing::Joined`]), its candidate a
+///   point the residual reads ON, and the table joins the meeting to the
+///   end by its run ([`OnSpan::Joined`]), never answering the end alone.
+///   The storing door reads the end within the band and the other end
+///   past it, as the walk did, and admits the candidate, with a reach
+///   that covers the bracket (pinned from below).
+/// - At `t* = 1 − 10⁻²`, a hundred brackets from the end, both sides are
+///   decided past the band ([`super::Closing::Band`]): the bracket holds
+///   `t*`, and with it as its reach the crossing reads inside. Two
+///   parameters by the end lie outside it, and the door refuses them
+///   (`geom_core::solved::Unadmitted::Outside`).
+#[test]
+fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
+    use crate::curve_face::cross::place;
+    use crate::curve_face::{Held, Place, StoreRefusal};
+    let line = |root: f64| {
+        let z = move |t: f64| 1e-4 * (t - root);
+        let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
+        (geom::Curve3::Nurbs(std::sync::Arc::new(net)), z)
+    };
+    // Within the band of the end: joined.
+    let (carrier, z) = line(1.0 - 2e-7);
+    let (t, bracket) = walked_crossing(&carrier);
+    assert!(
+        matches!(
+            bracket,
+            super::Bracket::Crossing(_, super::Closing::Joined { at_start: false })
+        ) && bracket.ends().1 == 1.0
+            && z(t).abs() <= ZERO,
+        "the bracket keeps the end, its candidate ON: {t} {bracket:?}"
+    );
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let found = crate::curve_face::cross(&span, &ground(), band()).unwrap();
+    assert!(
+        matches!(&found.meetings[..], [m] if matches!(m.on_span, OnSpan::Joined { .. })),
+        "the meeting is joined to the end by its run: {:?}",
+        found.meetings
+    );
+    // The door reads the joined bracket as the walk did: the span end
+    // decided within the band, the other end past it.
+    let stored = found.meetings[0].place.stored(&span, &ground(), band());
+    assert!(
+        stored.is_ok(),
+        "the door admits the joined bracket: {stored:?}"
+    );
+    // Its reach covers the bracket, from below: the line's speed is about
+    // one, so the reach is at least half the bracket's length (a zero
+    // reach is red).
+    let (lo, hi) = bracket.ends();
+    let (_, _, candidates) = stored.unwrap().into_parts();
+    let crate::curve_face::Candidates::Within(reach) = candidates else {
+        panic!("a searched crossing states its reach");
+    };
+    assert!(
+        reach.along() >= 0.5 * (hi - lo),
+        "the joined bracket's reach covers it: {:e} for ({lo:e}, {hi:e})",
+        reach.along()
+    );
+    // Past the band from the end: a band bracket inside.
+    let root = 1.0 - 1e-2;
+    let (carrier, z) = line(root);
+    let (t, bracket) = walked_crossing(&carrier);
+    let (lo, hi) = bracket.ends();
+    assert!(
+        matches!(bracket, super::Bracket::Crossing(_, super::Closing::Band))
+            && lo <= root
+            && root <= hi
+            && z(lo) < -ZERO
+            && z(hi) > ZERO,
+        "the walk closes a band bracket about the root: {bracket:?}"
+    );
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let apart = |_| false;
+    let placed = place(
+        &span,
+        &[t],
+        &[Held::Composite(bracket).along()],
+        &apart,
+        band(),
+    );
+    assert!(
+        matches!(placed.meetings[..], [(_, OnSpan::Inside)]) && placed.refused.is_empty(),
+        "with the bracket as its reach, the walk's crossing is inside: {:?} {:?}",
+        placed.meetings,
+        placed.refused
+    );
+    let found = crate::curve_face::cross(&span, &ground(), band()).unwrap();
+    let [meeting] = &found.meetings[..] else {
+        panic!("one meeting: {found:?}");
+    };
+    let Place::Proposed(proposal) = meeting.place else {
+        panic!("a searched crossing is proposed");
+    };
+    for candidate in [1.0 - 5e-9, 1.0 - 5e-10] {
+        let moved = Place::Proposed(proposal.moved_to(&carrier, candidate));
+        assert!(
+            matches!(
+                moved.stored(&span, &ground(), band()),
+                Err(StoreRefusal::Unadmitted(
+                    geom_core::solved::Unadmitted::Outside { .. }
+                ))
+            ),
+            "{candidate} lies outside the bracket: no candidate of the root"
+        );
+    }
+}
+
 /// **A joined end's one root read at its own place is read for every
-/// candidate, or refuses** ([`crate::curve_face::own_place`]). The
-/// shallow line of the row above, its zero `2·10⁻⁷` inside the span's
-/// end.
+/// candidate, or refuses** ([`crate::curve_face::own_place`]). A line at
+/// a slope of `10⁻³`, its zero `2·10⁻⁷` inside the span's end.
 ///
 /// Four parameters each read on the plane within the band's zero. Read
 /// each for itself, with no reach (the reading before the reach was
 /// carried), three are inside and the fourth is a window: one crossing,
-/// two answers. The walk's own proposal, with the bracket it closed on
-/// as its reach, is inside: its root stands two hundred zero bands from
-/// the end. The same crossing at the span's middle is inside.
+/// two answers. Moved to `1 − 10⁻³`, past the band from the end, the
+/// walk's own proposal, with the bracket it closed on as its reach, is
+/// inside.
+/// The same crossing at the span's middle is inside.
 #[test]
 fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
     use crate::curve_face::{JoinedKind, OwnPlace, Place, Proposal, own_place};
@@ -775,6 +885,7 @@ fn a_roots_own_place_is_read_for_every_candidate_or_refuses() {
         ),
         "read for itself, a candidate answers by where it stands: {alone:?}"
     );
+    let (carrier, _) = shallow(1.0 - 1e-3);
     let (t, bracket) = walked_crossing(&carrier);
     let every = own(&carrier, Proposal::stated_within(&carrier, t, bracket));
     assert!(
@@ -869,9 +980,10 @@ fn a_crossing_clear_of_a_crease_by_its_bracket_is_read() {
     }
 }
 
-/// **A crossing bracketed within the band's zero of an end that reads ON
-/// is the end's meeting.** The shallow line's zero stands `10⁻¹³` inside
-/// the span's end, which is `10⁻¹⁶` m over the plane: the form's sign at
+/// **A steep crossing bracketed within the band's zero of an end that
+/// reads ON is the end's meeting.** The line's zero (a slope of `10⁻²`,
+/// posed steep) stands `10⁻¹³` inside the span's end, which is `10⁻¹⁵` m
+/// over the plane: the form's sign at
 /// the end is opposite its far side's, so the walk locates a crossing
 /// inside the span. The end's own point reads ON and the crossing is
 /// within the zero of it along the carrier, so the meeting is the end's,
@@ -882,7 +994,7 @@ fn a_crossing_bracketed_within_the_zero_of_an_end_on_the_plane_is_the_ends() {
     use crate::curve_face::Place;
     use crate::curve_pair::SpanEnd;
     let root = 1.0 - 1e-13;
-    let z = |t: f64| 1e-3 * (t - root);
+    let z = |t: f64| 1e-2 * (t - root);
     assert!(z(1.0) > 0.0 && z(0.0) < 0.0, "the form changes sign inside");
     let net = cubic([z(0.0), z(1.0 / 3.0), z(2.0 / 3.0), z(1.0)]);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));

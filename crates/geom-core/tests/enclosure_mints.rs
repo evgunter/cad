@@ -33,8 +33,7 @@ const ROSTER: &[(&str, &str, &str)] = &[
     (
         "crates/geom-brep/src/curve_face/cross.rs",
         "Held",
-        "a searched door's own bracket: the ring composite's walk, a conic's bisection, a \
-         line's walk of a spline chart, each minted by its search alone",
+        "a searched door's own bracket, one per variant (`HELD_MINTS`)",
     ),
     (
         "crates/geom-brep/src/curve_face/spline_face.rs",
@@ -52,6 +51,53 @@ const ROSTER: &[(&str, &str, &str)] = &[
         "the test door, behind the `test-support` feature no non-dev edge enables",
     ),
 ];
+
+/// `Held`'s variants, each a searched door's own bracket: the roster's
+/// `Held` entry stands for each, so a new variant is a new mint, named
+/// here with its search.
+const HELD_MINTS: &[(&str, &str)] = &[
+    (
+        "Composite",
+        "the ring composite's walk, about a sign change on a monotone stretch",
+    ),
+    (
+        "Bisected",
+        "a conic's bisection, on a piece the walk showed monotone",
+    ),
+    (
+        "Advance",
+        "a line's walk of a spline chart, on a region shown to hold one crossing",
+    ),
+];
+
+/// **Every variant of `Held` is a named mint**: its variants, read off
+/// the enum's body, against [`HELD_MINTS`].
+#[test]
+fn every_variant_of_held_is_a_named_mint() {
+    let root = repo_root(env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(root.join("crates/geom-brep/src/curve_face/cross.rs"))
+        .expect("cross.rs");
+    let code = code_only(&text);
+    let at = code.find("enum Held<T> {").expect("Held's enum");
+    let body = &code[at..at + code[at..].find("\n}").expect("its end")];
+    let mut variants: Vec<&str> = body
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let line = line.trim();
+            let name = line.split(['(', ' ', ',']).next()?;
+            (!name.is_empty() && name.chars().next().is_some_and(char::is_uppercase))
+                .then_some(name)
+        })
+        .collect();
+    variants.sort_unstable();
+    let mut named: Vec<&str> = HELD_MINTS.iter().map(|(v, _)| *v).collect();
+    named.sort_unstable();
+    assert_eq!(
+        variants, named,
+        "a new variant of `Held` is a new mint: name it with its search"
+    );
+}
 
 /// What one file's code holds: its implementors of `Encloses`, or the
 /// spelling that hides one.

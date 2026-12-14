@@ -12002,6 +12002,116 @@ mod end_rule_rows {
         }
     }
 
+    /// A spline verdict and the refusal it carries, as the offset row reads it.
+    type R1Read = (SpanVerdict<f64>, Option<BooleanError>);
+
+    /// Review r1 (delta): [`the_spline_count_reads_a_joined_end_through_the_trim`]'s
+    /// cubic and brick, both moved `y` metres along the world's `y`. The
+    /// geometry is the same: the cubic starts `18K·ε` outside the top
+    /// face's edge at `x = 0`, on the plane within its zero, and its own
+    /// zero stands `2K·ε` inside the edge. Its verdict, or its refusal.
+    fn r1_joined_cubic_at(y: f64) -> (f64, Result<R1Read, BooleanError>) {
+        use geom_core::spline::KnotVector;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (zero, k) = (band.zero(), band.k());
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (y, y + 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let slope = 0.5 * zero / (20.0 * k * zero);
+        let heights = [0.5 * zero, 0.5 * zero - slope / 3.0, -0.5, -0.5];
+        let x0 = -18.0 * k * zero;
+        let height = |s: f64| {
+            let r = 1.0 - s;
+            heights[0] * r * r * r
+                + 3.0 * heights[1] * s * r * r
+                + 3.0 * heights[2] * s * s * r
+                + heights[3] * s * s * s
+        };
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if height(mid) > 0.0 {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        let crossing = x0 + lo;
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let control = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+            .into_iter()
+            .zip(heights)
+            .map(|(x, h)| Point3::new(x0 + x, y + 0.5, 1.0 + h))
+            .collect();
+        let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+        let x = crate::Body::<f64>::new();
+        let edge = (
+            &x,
+            crate::boolean::Operand::A,
+            crate::entity::EdgeKey::default(),
+        );
+        let escalated = |diag| BooleanError::Escalated {
+            decision: crate::boolean::BooleanDecision::Crossing(
+                geom_brep::edge_crossing::CrossingDecision::OnEdge,
+            ),
+            diag,
+        };
+        let answer = match super::spline_cross(
+            edge,
+            (top, &plane),
+            (&carrier, Some(&net), net.domain()),
+            crate::boolean::EdgeCarrierSite::PlanarCrossing,
+            band,
+        ) {
+            Ok(answer) => answer,
+            Err(e) => return (crossing, Err(e)),
+        };
+        (
+            crossing,
+            super::spline_verdict(
+                edge,
+                (&body, top, &plane),
+                (&carrier, net.domain()),
+                answer,
+                band,
+                (&escalated, &escalated),
+            )
+            .map(|read| (read.verdict, read.refusal)),
+        )
+    }
+
+    /// **Review r1 (delta): a joined end read through the trim keeps its
+    /// pierce wherever the part stands.** The row above, with the brick
+    /// and the cubic moved along `y`: the model's crossing is the same
+    /// place on the same face, `2K·ε` inside its edge, at every offset, so
+    /// every offset pierces the face there, or refuses. An answer of no
+    /// interior is the crossing lost.
+    #[test]
+    fn r1_a_joined_end_through_the_trim_keeps_its_pierce_wherever_the_part_stands() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let mut lost = Vec::new();
+        for y in [0.0, 1.0, 3.0, 10.0, 100.0, 400.0] {
+            let (crossing, read) = r1_joined_cubic_at(y);
+            println!("R1TRIM|y={y}|crossing={crossing:e}|{read:?}");
+            let kept = match &read {
+                Ok((SpanVerdict::Pierce { p, at, .. }, None)) => {
+                    (p.x - crossing).abs() < band.zero()
+                        && matches!(at, FaceContainment::In | FaceContainment::OnEdge(_))
+                }
+                // A typed refusal is honest.
+                Ok((_, Some(_))) | Err(_) => true,
+                Ok(_) => false,
+            };
+            if !kept {
+                lost.push(format!("y = {y}: {read:?}"));
+            }
+        }
+        assert!(lost.is_empty(), "the pierce is lost: {lost:#?}");
+    }
+
     /// The spline reading of the cubic of
     /// [`the_spline_count_reads_a_joined_end_through_the_trim`] against the
     /// brick's top face, started at `x0` and run along `dir` (`±1` in `x`),
@@ -12197,6 +12307,51 @@ mod end_rule_rows {
         assert!(
             matches!(got, Ok(SpanVerdict::Pierce { t, .. }) if (t - along).abs() < zero),
             "{got:?}"
+        );
+    }
+}
+
+/// **A span-end window that carries its root is still a refusal to the
+/// lanes' readers**: the segment `(-1, 0, 0) → (0, 0, 0)` on `[0, 1]`
+/// against the plane `x = −3ε` holds one crossing three ε inside its end,
+/// whose chord to the end is in the band's gap. The crossing table's
+/// window there carries the root for a reader that asks for it (the
+/// corner's `plane_spline_root`), and [`inside_crossings`] reads what it
+/// always read: no crossing inside, and not every one.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod beside_end_rows {
+    #[test]
+    fn a_carried_end_window_reads_as_a_refusal_to_the_lanes() {
+        use geom::{Curve3, NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Point3, Tol, Vec3};
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let segment = NurbsCurve3::new(
+            geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+            vec![Point3::new(-1.0, 0.0, 0.0), Point3::origin()],
+            vec![geom_core::Real::one(); 2],
+        )
+        .unwrap();
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(segment));
+        let band = Band::linear(Tol::witness()).unwrap();
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(-3.0 * band.zero(), 0.0, 0.0),
+                Vec3::unit_x(),
+                Vec3::unit_y(),
+            ),
+        };
+        let span = geom_brep::curve_pair::Span::new(&carrier, (0.0, 1.0));
+        let answer = geom_brep::curve_face::cross(&span, &plane, band);
+        assert!(
+            matches!(&answer, Err(r) if r.beside_ends.len() == 1),
+            "the window carries the root: {answer:?}"
+        );
+        assert_eq!(
+            super::inside_crossings(&answer),
+            (0, false),
+            "the lanes' reader sees no crossing inside, and an incomplete answer"
         );
     }
 }

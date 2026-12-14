@@ -621,7 +621,7 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/ssi/exhaust.rs",
-            2,
+            1,
             "a cell's own `seed()`, not a foot's",
         ),
         (
@@ -1040,4 +1040,180 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
             "the member ({dx}, {dy}, {dz}) at {member} lies in the gap {gap:?}"
         );
     }
+}
+
+/// **A point on a circle's axis names no nearest parameter, at every
+/// scalar**: [`Curve3::nearest`] answers [`super::Nearest::Every`] with
+/// the point's one distance, `√(r² + h²)`, as [`super::Foot::nearest`]
+/// names none. `r = 3`, `h = 4`: the distance is `5`, exact. At `f64`,
+/// on a thin box and on a ±1e-3 box reaching the axis, centres from the
+/// origin out to `1e9`.
+/// - The wide box's distance is a lower bound on its members' distances
+///   (its low end at most the nearest member's, a corner of the box). Red
+///   where the distance is read at a point of the circle
+///   (`|q − C(near)|`). Its width here, on this z frame, is within `6r`:
+///   that is this fixture's figure, not a bound on every frame (a tilted
+///   frame's rounding widens it).
+/// - A point a few ulps of the centre's own magnitude beside the axis is
+///   directed, at `f64` and on its thin box, and reads its angle, `0`;
+///   so is a box with width beside it that does not reach it. Red where
+///   every enclosure reads undirected.
+/// - A line reads its projection, whatever the seed, and an ellipse
+///   nothing (its centre is not equidistant).
+#[test]
+#[allow(clippy::panic)]
+fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
+    use super::Nearest;
+    use geom_core::{Bounds, Interval, Real, lift::Embed};
+    let thin = |p: Point3<f64>| {
+        Point3::new(
+            Interval::from_f64(p.x),
+            Interval::from_f64(p.y),
+            Interval::from_f64(p.z),
+        )
+    };
+    for o in [0.0, 1e3, 1e6, 1e9] {
+        let centre = Point3::new(o, -o, o);
+        let c = Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(3.0),
+            Vec3::unit_x(),
+        );
+        let ci: Curve3<Interval> = c.map_scalar(Embed);
+        let q = Point3::new(o, -o, o + 4.0);
+        assert_eq!(
+            c.nearest(q, 0.3),
+            Nearest::Every { clearance: 5.0 },
+            "{o:e}: every point, 5 from it, at f64"
+        );
+        let Nearest::Every { clearance: d } = ci.nearest(thin(q), Interval::from_f64(0.3)) else {
+            panic!("{o:e}: every point on the thin box")
+        };
+        assert!(
+            d.lo() <= 5.0 && 5.0 <= d.hi() && d.hi() - d.lo() <= 1e-12,
+            "{o:e}: {d:?}"
+        );
+        let r = 1e-3;
+        let Nearest::Every { clearance: d } = ci.nearest(boxed(q, r), Interval::from_f64(0.3))
+        else {
+            panic!("{o:e}: every point on the box reaching the axis")
+        };
+        // The box as it rounds, from its own bounds (each difference is
+        // exact): its corner nearest the circle.
+        let qb = boxed(q, r);
+        let reach = |x: Interval, at: f64| (x.hi() - at).max(at - x.lo());
+        let rho = reach(qb.x, o).hypot(reach(qb.y, -o));
+        let h = qb.z.lo() - o;
+        let nearest_member = (h.powi(2) + (3.0 - rho).powi(2)).sqrt() * (1.0 + 1e-15);
+        assert!(
+            d.lo() <= nearest_member && 5.0 <= d.hi() && d.hi() - d.lo() <= 6.0 * r,
+            "{o:e} ±{r:e}: a lower bound no wider than the box: {d:?}, nearest member {nearest_member}"
+        );
+        let ulp = f64::EPSILON * o.abs().max(1.0);
+        let beside = Point3::new(o + 4.0 * ulp, -o, o + 4.0);
+        assert_eq!(
+            c.nearest(beside, 0.3),
+            Nearest::At(0.0),
+            "{o:e}: 4 ulps beside the axis"
+        );
+        let Nearest::At(t) = ci.nearest(thin(beside), Interval::from_f64(0.3)) else {
+            panic!("{o:e}: 4 ulps beside the axis on the thin box")
+        };
+        assert!(
+            t.lo() <= 0.0 && 0.0 <= t.hi() && t.hi() - t.lo() < 1e-9,
+            "{o:e}: {t:?}"
+        );
+        // A box with width, 64 ulps beside the axis and 16 wide: it does
+        // not reach the axis, so it is directed.
+        let wide = Point3::new(
+            Interval::from_bounds(o + 56.0 * ulp, o + 72.0 * ulp),
+            Interval::from_bounds(-o - 8.0 * ulp, -o + 8.0 * ulp),
+            Interval::from_f64(o + 4.0),
+        );
+        assert!(
+            matches!(ci.nearest(wide, Interval::from_f64(0.3)), Nearest::At(_)),
+            "{o:e}: a box beside the axis is directed"
+        );
+    }
+    let e = ellipse(2.0, 1.0);
+    assert_eq!(
+        e.nearest(Point3::new(0.2, -0.1, 0.4), 0.0),
+        Nearest::Unread,
+        "an ellipse's nearest point is not read in closed form"
+    );
+    let line = Curve3::Line(crate::Line {
+        origin: Point3::new(0.0, 0.0, 0.0),
+        dir: crate::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
+    });
+    for near in [0.0, 7.0, -3.25] {
+        assert_eq!(
+            line.nearest(Point3::new(0.5, 0.0, 3.0), near),
+            Nearest::At(0.5),
+            "a line's projection, whatever the seed ({near})"
+        );
+    }
+}
+
+/// **A direction is undirected only where neither component is held
+/// apart from zero, at every scale and at both lanes**: one whose squares
+/// underflow (`1e-170`) still has an angle, which `near` and
+/// `principal_in` both read; and a point `ρ = 1e-300` beside a circle's
+/// axis (the z frame at the origin) is directed at `f64` and on its
+/// zero-width box alike, reading its angle `0`. Red where either arm
+/// keys on the length (the box's squares underflow there).
+///
+/// At `ρ = 5e-324`, the subnormal floor, the lanes part honestly: the
+/// circle's azimuth scales the offset by its radius, and the box's
+/// outward rounding of `3·5e-324` reaches zero (`[0, 3.5e-323]`), so the
+/// box cannot hold the direction apart from zero and reads every point,
+/// with the distance `5` in its clearance, while `f64`'s nearest
+/// rounding keeps it and reads its angle.
+#[test]
+#[allow(clippy::panic)]
+fn a_direction_whose_squares_underflow_still_has_an_angle() {
+    use super::Nearest;
+    use geom_core::{Bounds, Interval, Real, lift::Embed};
+    let tiny = crate::Azimuth::of(1e-170, 0.0);
+    assert!(
+        !tiny.is_undirected(),
+        "an underflowing direction has an angle"
+    );
+    let t = tiny.near(0.0);
+    assert!((t - core::f64::consts::FRAC_PI_2).abs() < 1e-15, "{t}");
+    let p = tiny.principal_in(crate::Window::Angle, geom_core::Band::least());
+    assert!(
+        (p - core::f64::consts::FRAC_PI_2).abs() < 1e-15,
+        "principal_in: {p}"
+    );
+    assert!(crate::Azimuth::of(0.0, -0.0).is_undirected(), "exact zero");
+    let c = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(3.0),
+        Vec3::unit_x(),
+    );
+    let ci: Curve3<Interval> = c.map_scalar(Embed);
+    let thin = |rho: f64| {
+        Point3::new(
+            Interval::from_f64(rho),
+            Interval::from_f64(0.0),
+            Interval::from_f64(4.0),
+        )
+    };
+    for rho in [1e-300, 5e-324] {
+        let q = Point3::new(rho, 0.0, 4.0);
+        assert_eq!(c.nearest(q, 0.3), Nearest::At(0.0), "{rho:e} at f64");
+    }
+    let Nearest::At(t) = ci.nearest(thin(1e-300), Interval::from_f64(0.3)) else {
+        panic!("1e-300: directed on the zero-width box too")
+    };
+    assert!(t.lo() <= 0.0 && 0.0 <= t.hi(), "1e-300: {t:?}");
+    let Nearest::Every { clearance } = ci.nearest(thin(5e-324), Interval::from_f64(0.3)) else {
+        panic!("5e-324: the box's rounding reaches zero")
+    };
+    assert!(
+        clearance.lo() <= 5.0 && 5.0 <= clearance.hi(),
+        "5e-324: {clearance:?}"
+    );
 }

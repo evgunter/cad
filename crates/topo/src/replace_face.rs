@@ -1003,6 +1003,12 @@ impl<T: Real> ReplaceFaceError<T> {
                     ),
                 ..
             } => refused.refusal(),
+            // A corner whose root reads in the band is a margin question:
+            // a tighter ε decides it.
+            Self::CornerSection {
+                verdict: crate::offset_derive::CornerVerdict::Undecided { source },
+                ..
+            } => Ok(geom_core::ladder::Refusal::Margin(*source)),
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
@@ -4560,6 +4566,7 @@ struct Incident<T: Real> {
 /// section's own domain ([`derive_edge`]). An analytic carrier's root is
 /// levered at the span's reach from the root
 /// ([`crate::offset_derive::analytic_root`]).
+#[cfg(any(test, feature = "test-support", feature = "sweep-testing"))]
 pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_core::Lever<T> {
     geom_brep::edge_extent_inf(carrier, t0, t1)
 }
@@ -4859,7 +4866,10 @@ fn corner_of_root<T: Decide>(
 ) -> Result<Result<(T, f64), crate::offset_derive::CornerVerdict<T>>, ReplaceFaceError<T>> {
     use crate::offset_derive::{CornerVerdict, SplineRoot};
     use geom_brep::curve_face::Candidates;
-    let root = root.map_err(|source| ReplaceFaceError::Escalated { source })?;
+    // A reading in the band: on a derived section it contributes no root,
+    // as every non-fault verdict does there; on any other it refuses the
+    // corner, naming its vertex, as a margin question.
+    let root = root.unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
     match root {
         Ok(SplineRoot::At(stored)) => {
             let (t, _, candidates) = stored.into_parts();
@@ -7444,8 +7454,8 @@ mod spline_corner {
     ///   ([`gap_within_eps_along`]).
     /// - k = 0.5: the walk reads the end as the meeting, stored at the
     ///   end's own parameter; k = 12: a meeting inside. Both as before.
-    /// - At k = 3 every other reader of the table sees the same refusal:
-    ///   the window, and no meeting found.
+    /// - At k = 3 the lanes' reader of the table still reads a refusal
+    ///   (`boolean::reduce::beside_end_rows`).
     ///
     /// Mutant: the window's carried root dropped (the corner reads a
     /// short root and takes the end, or escalates).
@@ -7493,14 +7503,151 @@ mod spline_corner {
             "k = 12: a meeting inside: {:?}",
             stored(12.0)
         );
-        let span = geom_brep::curve_pair::Span::new(&carrier, (0.0, 1.0));
-        let read = geom_brep::curve_face::cross(&span, &across(-3.0 * eps), band);
+        // A second reader of the same window, the lanes', still reads a
+        // refusal there: `boolean::reduce::beside_end_rows`.
+    }
+
+    /// The three shapes of the delta review's finding B, against the
+    /// plane z = 0, seed 1.0, ε the witness band's zero.
+    fn b_shapes() -> Vec<(&'static str, geom::NurbsCurve3<f64>)> {
+        use geom_core::spline::KnotVector;
+        let eps = geom_core::Band::linear(geom_core::Tol::witness())
+            .unwrap()
+            .zero();
+        let quad = |z: [f64; 3]| {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            geom::NurbsCurve3::new(
+                geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                vec![
+                    geom_core::Point3::new(-1.0, 0.0, z[0]),
+                    geom_core::Point3::new(0.0, 0.0, z[1]),
+                    geom_core::Point3::new(1.0, 0.0, z[2]),
+                ],
+                vec![geom_core::Real::one(); 3],
+            )
+            .unwrap()
+        };
+        let a = 0.1;
+        vec![
+            ("touch", quad([a, -a, a])),
+            (
+                "two-below",
+                quad([a - 10.0 * eps, -a - 10.0 * eps, a - 10.0 * eps]),
+            ),
+            ("off-5eps", quad([5.0 * eps, 5.0 * eps, 5.0 * eps])),
+        ]
+    }
+    fn b_plane() -> geom::Surface<f64> {
+        geom::Surface::Plane {
+            frame: geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+        }
+    }
+
+    /// **A corner whose root reads in the band**: the three shapes of PR
+    /// 9200's delta review, against the plane `z = 0`, a quadratic touching
+    /// it, one 10ε below a touch (two real roots the band does not part),
+    /// and one 5ε off it along its length. The crossing table reads each in
+    /// the band (`spline_composite_past_the_band`): on a derived section it
+    /// contributes no root; elsewhere the corner refuses naming its vertex
+    /// (`CornerSection`, so the shell door names its face), and the
+    /// refusal reads as a margin question.
+    #[test]
+    fn a_root_read_in_the_band_is_passed_over_on_a_derived_section_and_refused_by_its_vertex_elsewhere()
+     {
+        let (tol, band) = (Tol::witness(), band());
+        for (name, spline) in b_shapes() {
+            let spline = std::sync::Arc::new(spline);
+            let corner = |derived| {
+                corner_of_root(
+                    SectionLaneOf::root(SectionLane::f64(), &b_plane(), &spline, 1.0, band),
+                    (VertexKey::default(), EdgeKey::default(), derived),
+                    0.1,
+                    band,
+                    tol,
+                )
+            };
+            let in_band = |d: &geom_core::Indeterminate| {
+                d.predicate == Some("spline_composite_past_the_band")
+            };
+            assert!(
+                matches!(corner(true), Ok(Err(CornerVerdict::Undecided { source })) if in_band(&source)),
+                "{name}: a derived section passes it over: {:?}",
+                corner(true)
+            );
+            let refused = corner(false);
+            assert!(
+                matches!(&refused, Err(ReplaceFaceError::CornerSection {
+                    verdict: CornerVerdict::Undecided { source }, ..
+                }) if in_band(source)),
+                "{name}: any other section refuses the corner, naming its vertex: {refused:?}"
+            );
+            let Err(refused) = refused else {
+                unreachable!()
+            };
+            assert!(
+                matches!(refused.refusal(), Ok(geom_core::ladder::Refusal::Margin(_))),
+                "{name}: a margin question, which a tighter ε decides"
+            );
+        }
+    }
+
+    /// **A fault is never passed over, on a derived section or not**, and
+    /// a reading in the band is: on a derived section it contributes no
+    /// root (`CornerVerdict::Undecided`), elsewhere it refuses the corner
+    /// with it.
+    ///
+    /// Mutants: a fault passed over on a derived section; the band
+    /// reading refused before `derived` is read.
+    #[test]
+    fn a_fault_is_never_passed_over_and_a_band_reading_is_on_a_derived_section() {
+        let (tol, band) = (Tol::witness(), band());
+        let corner = |root, derived| {
+            corner_of_root(
+                root,
+                (VertexKey::default(), EdgeKey::default(), derived),
+                0.1,
+                band,
+                tol,
+            )
+        };
+        for derived in [true, false] {
+            assert!(
+                matches!(
+                    corner(Ok(Err(CornerVerdict::Fault { what: "x" })), derived),
+                    Err(ReplaceFaceError::CornerSection {
+                        verdict: CornerVerdict::Fault { .. },
+                        ..
+                    })
+                ),
+                "derived {derived}: a fault refuses the corner"
+            );
+        }
+        let diag = geom_core::k_stats::decide(
+            "offset_band_corner_row",
+            geom_core::Margin::of(0.5e-9),
+            Band::new(1e-10, 1e-9).unwrap(),
+        )
+        .unwrap_err();
         assert!(
-            matches!(&read, Err(r) if r.found.is_empty()
-                && r.windows.len() == 1
-                && r.windows[0].why.diag().is_some_and(|d| d.predicate == Some("curve_pair_span_end_chord"))
-                && r.beside_ends.len() == 1),
-            "k = 3: the table still refuses over the end's window, which carries the root: {read:?}"
+            matches!(
+                corner(Err(diag), true),
+                Ok(Err(CornerVerdict::Undecided { .. }))
+            ),
+            "a derived section passes a band reading over"
+        );
+        assert!(
+            matches!(
+                corner(Err(diag), false),
+                Err(ReplaceFaceError::CornerSection {
+                    verdict: CornerVerdict::Undecided { .. },
+                    ..
+                })
+            ),
+            "any other section refuses the corner, naming its vertex"
         );
     }
 
@@ -7947,7 +8094,7 @@ mod corner_rows {
         let reach = |along: f64| {
             let held = geom_core::test_support::enclosure((0.5, 0.5), along);
             let (admitted, ()) =
-                decide_admit::<f64, ()>("corner_row", 0.5, &held, band, |_| Checked {
+                decide_admit::<f64, ()>("offset_corner_reach_row", 0.5, &held, band, |_| Checked {
                     residual: geom_core::Margin::of(0.0),
                     witness: (),
                 })

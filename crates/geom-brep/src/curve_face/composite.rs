@@ -169,8 +169,8 @@ mod chart;
 pub(crate) use chart::{Chart, chart};
 
 mod walk;
-pub(crate) use walk::Bracket;
 pub(in crate::curve_face) use walk::method;
+pub(crate) use walk::{Bracket, Closing};
 
 #[cfg(test)]
 mod rows;
@@ -186,3 +186,6 @@ mod window_rows;
 
 #[cfg(test)]
 mod enclosure_rows;
+
+#[cfg(test)]
+mod review_r2_rows;
