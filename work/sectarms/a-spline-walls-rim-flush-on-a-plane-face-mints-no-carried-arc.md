@@ -8,6 +8,7 @@ priority: P0
 cost: M
 refs: [the-join-reads-a-spline-implicit-section, a-spline-solid-flush-on-a-plane-face-refuses-at-the-fallbacks-nurbs-re-gate]
 branch: sectarms/flush-rim-carried
+pr: 9303
 ---
 
 Filed by the `sectarms/join-retire-plane-wall` lane (2026-12-14).
