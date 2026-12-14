@@ -1,0 +1,66 @@
+diff --git a/crates/geom-brep/src/pcurve_cache.rs b/crates/geom-brep/src/pcurve_cache.rs
+index cc2ce8b00..87145c75a 100644
+--- a/crates/geom-brep/src/pcurve_cache.rs
++++ b/crates/geom-brep/src/pcurve_cache.rs
+@@ -15959,6 +15959,9 @@ pub(crate) use stated::{EdgeSpan, StatedDoor};
+ 
+ #[cfg(test)]
+ mod envelope_lemma_fuzz;
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::disallowed_methods)]
++mod review_9238;
+ #[cfg(any(test, feature = "test-support"))]
+ mod test_support_channel_moves;
+ #[cfg(any(test, feature = "test-support"))]
+diff --git a/crates/geom/src/curves/conic.rs b/crates/geom/src/curves/conic.rs
+index 489bb02ea..ff82a26f4 100644
+--- a/crates/geom/src/curves/conic.rs
++++ b/crates/geom/src/curves/conic.rs
+@@ -1321,6 +1321,24 @@ impl<T: Real> Held<T> {
+     }
+ }
+ 
++impl<T: Real> Ellipse<T> {
++    /// REVIEW-9238 probe accessor: origin, u, v, (a, b), phase.
++    #[doc(hidden)]
++    #[allow(clippy::type_complexity)]
++    pub fn review_raw(&self) -> (Point3<T>, Vec3<T>, Vec3<T>, (T, T), Option<(T, T)>) {
++        (
++            self.at.origin(),
++            self.at.u_ref(),
++            self.at.v_ref(),
++            (self.semi_u.get(), self.semi_v.get()),
++            match self.held {
++                Held::Centre => None,
++                Held::Arc { phase } => Some(phase),
++            },
++        )
++    }
++}
++
+ impl<T: Real> Ellipse<T> {
+     /// **The ellipse's period**: its parameter is the eccentric anomaly,
+     /// an angle ([`crate::conic_period`]), so every ellipse repeats.
+diff --git a/crates/geom/src/curves/conic/polynomial.rs b/crates/geom/src/curves/conic/polynomial.rs
+index c5d1951ab..baeb10a41 100644
+--- a/crates/geom/src/curves/conic/polynomial.rs
++++ b/crates/geom/src/curves/conic/polynomial.rs
+@@ -841,6 +841,18 @@ impl<T: Real> ConicPoly<T> {
+         );
+         [self.c[0][0], self.c[1][0], self.c[0][1]]
+     }
++
++    /// REVIEW-9238 probe accessor: `(h, p, q)` and the held phase.
++    #[doc(hidden)]
++    pub fn review_first(&self) -> ((T, T, T), Option<(T, T)>) {
++        (
++            self.first(),
++            match self.held {
++                Held::Centre => None,
++                Held::Arc { phase } => Some(phase),
++            },
++        )
++    }
+ }
+ 
+ /// **A first-degree polynomial along a conic** (a height above a plane,
