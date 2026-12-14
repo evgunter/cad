@@ -857,3 +857,13 @@
   - The other reds are main's and filed: the window oracle's pin, and three sweep rows at 1e-12 (`main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`), one of which was polynomial's hosted red 1.
   - Class: a lane that runs its suites at two ε misses a row stated in absolute units that only fails at the third. A row's magnitudes are stated from the band.
   - 9150 E1, adjudicated: the ellipse-lane row demanded the corners of the sin/cos enclosures of α, which the old loose constant covered by coincidence. Its reference is restated as the exact sin/cos of the stored α, matching r1's oracle (0.965 of the bound). The bound answers for the truth of the stored numbers, and at an Interval scalar the enclosure carries α's width itself. r1 reads this together with E3. Polynomial's other hosted reds are main's. Four sweep pins its code moves are re-baselined, each with its oracle.
+- 2026-12-14, 03:02Z — (CONIC orchestrator) **9165 poly-sweep: fix pass in, delta dispatched.**
+  - The end face's small readings are now read in one home in geom (`polynomial/norm.rs`: `norm_over`, `distance_over`, `segment_distance_over`). Each is a component at a parameter located on the jets, never a square about the stored point. Sweep's own range and least-distance readers are gone.
+  - Accuracy: arc-held holds 4e-15 m per metre of arc, and centre-held 1.6e-14·(a+1), the review's table now a row. Six verdicts moved, all from not-clear to clear, each below the exact value by an oracle. Every failure of the whole sweep suite at both ε is the base's.
+  - The reviewer reads c6f9c7385e as a delta, due 04:30Z. In parallel, the lane writes E3 for polynomial on a side branch.
+- 2026-12-14, 03:19Z — (CONIC orchestrator) **9222 axis-nearest: reported, single FULL review dispatched.**
+  - `Curve3::nearest` names no parameter at a point on a circle's axis, at every scalar, by the test `Foot::nearest` already used, now one door, `Curve3::equidistant`. Each reader decides on the one distance √(r²+h²): `nearest_on_edge` reads it, and `foot_on` refuses an equidistant circle.
+  - `die_composed`'s 11 axis points now log alike at both lanes, and the answer is Off as before, within 1.3e-16 of an exact oracle. The parity pin is struck, and OVOID's row closes at merge.
+  - Build time is main's within noise. The row's "3 s / 66 s" did not reproduce: the whole row takes about 106 s on main.
+  - Hosted CI is green on the head. One FULL review (Fable) reads the frozen head, including the four slow rows the lane's cap left unnamed.
+  - Contract change for concurrent lanes: `Curve3::nearest` is `None` on a circle's axis. A new reader reads `equidistant` for that case.
