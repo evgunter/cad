@@ -3827,8 +3827,10 @@ pub enum BooleanError {
     /// they are (`closed` false). And a closed edge along the germ, whose
     /// far end is the site itself, where nothing reads whether its
     /// carrier lies on the partner's faces around the site
-    /// (`sectors::closed_reach`, `closed` true: a spline on either side,
-    /// a fat torus whose samples cannot certify a conic on it).
+    /// (`sectors::closed_reach`, `closed` true: a spline carrier the
+    /// composite door does not read clear or crossing, a carrier a spline
+    /// face's arm does not read meeting it at isolated points only, a fat
+    /// torus whose samples cannot certify a conic on it).
     ///
     /// A limit: a rule for the identity not built (row 2).
     GermEdgeCarrierUnsupported {
@@ -5768,10 +5770,10 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
         U::AtApex => "it meets the face within the tolerance of a cone's apex",
         U::Degenerate => "it runs along a ruling of the face",
         U::Reach => {
-            "it crosses the face at so shallow an angle, or the face is so large beside the \
-             tolerance, that where the crossing lies along the edge is known only to a \
-             stretch with no bound, or one that reaches a boundary of the face: move the \
-             edge off that boundary, or steepen the crossing"
+            "where the crossing lies along the edge is known only to a stretch that reaches a \
+             boundary of the face, or another crossing, or has no bound (a crossing at so \
+             shallow an angle that the stretch is long): move the edge off that boundary, or \
+             steepen the crossing"
         }
         U::KernelLimit => {
             "the kernel cannot read whether it lies on the face to within the tolerance"

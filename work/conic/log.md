@@ -914,3 +914,21 @@
   - **Hosted CI on 41056c7275:** only main's filed reds. Those are the three sweep rows at 1e-12 (a GREEN row), and in the slow set the window oracle's `pinned_red` and `a_torus_section_read_square`.
   - **Class (the orchestrator's own):** this log named the draw's arm and the reviewers' models at dispatch and adjudication (20:56Z, 21:38Z and 21:51Z on 12-13). That is the exposure rule 5 of `docs/SECOND-REVIEWER-PROTOCOL.md` forbids until the row lands. A unit in the experiment is logged by its reviewers' slots (r1, r2) only, and the arm and models go in the row. The PR-9150 row records the exposure for each round.
   - **Next:** chart-image (9152) merges polynomial, retargets to main, and lands with its row. Poly-topo (9144) gets its small pass. Poly-sweep (9165), poly-torus (9167), anchor (9159) and chart-focal (9238) merge the new main.
+- 2026-12-14, 05:06Z — (CONIC orchestrator) **9238 chart-focal: review NOT-MERGEABLE on three narrow MAJORs; fix pass ruled.**
+  - The lemma's identity holds, and every ladder verdict and oracle figure reproduces. Off the ladder there are three findings.
+  - **An f64 wrong certificate at ε 1e-12.** `q` is formed in the cancelling form `(1 − β²)/(1 + β²)`, under a comment that says the neighbouring `1 − e` is formed with no cancellation.
+    - Over 300,000 near-parabolic sections, 14 certificates have a true miss past ε, the worst 1.576e-12 against a certified 4.41e-13.
+    - Ruled: re-pose `q` once for both arms. The f64 envelope answers for its own arithmetic, so no row reads below the truth. A near-parabolic exact-oracle row holds it.
+  - **The cone's focal lane checked neither the kind nor the degree of its channel.** `Interval` certified an `Angle` image whose true miss is 2e-5 to 0.16 m.
+    - Ruled: the lane refuses another kind or degree, typed. A cone refuses a `Free` slant, as the plane does (9152's item J), so each carrier kind has one spelling.
+  - **A mesh lattice row moved (358 → 362).** It is traced and judged, and re-baselined if right.
+  - Hosted lint is red on ruff in the analysis scripts, on 9152's too. It is fixed on `conic/chart-image` as its own commit.
+  - Classes:
+    - A lane re-posed one cancelling form at a site and left its twin, under a comment claiming none.
+    - When a type gains kinds, every lane that reads it checks the kind; its doc's promise of a refusal is not the refusal.
+    - A lane's suites skipped a crate its diff edits (mesh), and its local gates skipped the lint job's ruff step.
+- 2026-12-14, 05:48Z — (CONIC orchestrator) **9150 polynomial: fix pass complete, last delta read dispatched.**
+  - E1: the ellipse form row's oracle reads the exact sine and cosine of the stored half-angle, and the body and commit say why ("Float rounding": a bound answers for the stored numbers' exact form). The bound is unchanged, bar the height pair's distance now charged with its own rounding.
+  - The jets figure: the height bound is attained, not under-covered. A new row reads its worst entry at 0.99999999999996 of the bound against an exact oracle.
+  - E3, poly-sweep's window-scale crest in `extent_rounded`, is merged. So is main with PR 9157, with one hand conflict named. Each sweep verdict that moved has its oracle in the body; the one refusal that became an answer is held to closed-form volumes.
+  - r1 reads it as a third delta on the frozen head, with hosted CI running in parallel. Then come the second-reviewer row, the merge, and the cascade (9152, 9144, 9165, 9167, 9159, 9238).
