@@ -4758,10 +4758,10 @@ pub(crate) fn classify_point_in_solid(
         ),
         S::SplineCrossingUnread { .. } => (
             "a test ray from a point the check read crossed a spline edge of a curved face \
-             where the kernel could not tell which side of the edge it passes"
+             where the kernel could not place the crossing along the edge"
                 .into(),
-            NOT_YET_ENDING.into(),
-            Ok(Refusal::Limit),
+            geom_core::KERNEL_LIMIT_RECOURSE.into(),
+            Ok(Refusal::Unsettled),
         ),
         S::PartialSphereFace { .. }
         | S::PartialConeFace { .. }

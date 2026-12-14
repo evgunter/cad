@@ -20,7 +20,7 @@ crates/editor-core/tests/review_m4_pr2.rs	test	2	oracle
 crates/geom-brep/src/carrier_net.rs	test	1	oracle
 crates/geom-brep/src/carrier_image.rs	prod	1	re-pose
 crates/geom-brep/src/carrier_resolution.rs	prod	1	far-centre
-crates/geom-brep/src/carrier_resolution.rs	test	2	oracle
+crates/geom-brep/src/carrier_resolution.rs	test	4	oracle
 crates/geom-brep/src/chart_singularity.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	test	4	oracle
@@ -121,13 +121,13 @@ crates/geom-brep/tests/torus_doors_ssi.rs	test	1	oracle
 crates/geom/src/cover/chart_rows.rs	test	1	oracle
 crates/geom/src/cover/tests.rs	test	6	oracle
 crates/geom/src/cover/tests/gauge_rows.rs	test	7	oracle
-crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
+crates/geom/src/cover/tests/held_arc_rows.rs	test	6	oracle
 crates/geom/src/cover/tests/held_arc_sweep.rs	test	5	oracle
 crates/geom/src/curves.rs	test	3	oracle
-crates/geom/src/curves/conic.rs	prod	12	far-centre
+crates/geom/src/curves/conic.rs	prod	16	far-centre
 crates/geom/src/curves/conic.rs	test	10	oracle
-crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
-crates/geom/src/curves/conic/polynomial.rs	prod	38	re-pose,far-centre
+crates/geom/src/curves/conic/door_rows.rs	test	3	oracle
+crates/geom/src/curves/conic/polynomial.rs	prod	39	re-pose,far-centre
 crates/geom/src/curves/conic/polynomial_rows.rs	test	11	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/curves/on_carrier/rows.rs	test	1	oracle
@@ -136,6 +136,7 @@ crates/geom/src/curves/one_foot/rows.rs	test	2	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
 crates/geom/src/pole_form.rs	test	2	oracle
+crates/geom/tests/curves/anchored_resolution.rs	test	3	oracle
 crates/geom/tests/curves/arc_window_adversarial.rs	test	6	oracle
 crates/geom/tests/curves/curve3_r1_probes.rs	test	1	oracle
 crates/geom/tests/curves/derivative_at_is_ders1s.rs	test	3	oracle

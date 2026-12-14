@@ -2,7 +2,7 @@
 id: conic
 kind: program
 title: CONIC — a conic's position is read from the point it stores: one polynomial along a conic, the centre a datum, a conic from a conic a map
-status: active
+status: ready
 opened: 2026-11-23
 group: kernel/geom/curves
 prefix: conic/

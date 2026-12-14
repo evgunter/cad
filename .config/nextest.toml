@@ -783,6 +783,13 @@ failure-output = "immediate-final"
 # Tier 3's kept runs held to the same reference at every slot of three
 # bodies, at both scalars (a local debug run):
 #    3.36 s  sweep::all self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover
+# Rows the arc-held section (PR 9159) moved past the bar, the gate's
+# hosted reading:
+#    0.31 s  sweep::all split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island
+#    0.28 s  sweep::all split_section_rings::a_thin_tube_cut_at_a_tilt_is_one_annular_face_per_half
+#    0.26 s  sweep::all self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated
+#    0.29 s  geom-brep pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances
+#    0.26 s  sweep::all self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
 # circle read lying on its torus, and limb 2 alone on the lying
 # carriers its closed forms are kept for (timed before the rows were
@@ -1302,6 +1309,9 @@ not (
   (binary_id(geom-brep) & test(=ssi::certify::tests::a_genuine_dip_past_the_rim_is_refused_through_refinement)) |
   (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::tier_3s_kept_runs_are_the_runs_read_cover_by_cover)) |
+  (binary_id(geom-brep) & test(=pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances)) |
+  (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses)) |
+  (binary_id(sweep::all) & (test(=split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island) | test(=split_section_rings::a_thin_tube_cut_at_a_tilt_is_one_annular_face_per_half) | test(=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated))) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite)) |
   (binary_id(geom-brep) & (test(=within_band::rows::a_thin_rings_villarceau_circle_lies_on_its_torus) | test(=within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses))) |
   (binary_id(sweep::all) & (test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_cylinder_through_a_hole_tangent_along_a_ruling_with_no_vertex_there_answers_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_hair_off_the_kiss_answers_one_kind_in_both_orders) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::two_discs_kissing_with_their_seams_off_the_kiss_touch_at_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_bore_rim_beside_the_glued_line_refuses_within_the_strip) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_disc_round_a_rod_tangent_inside_answers_every_op_but_its_crescent) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_flat_cap_tangent_to_a_wall_touches_at_every_op) | test(=a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_material_crescent_the_reading_reaches_refuses_typed))) |
@@ -1400,6 +1410,7 @@ not (
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_reads_the_curvature_of_its_own_side)) |
   (binary_id(geom-brep) & test(=curve_pair::walk::tests::a_held_window_with_a_gap_reaches_its_overlap)) |
   (binary_id(geom::all) & test(=r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval)) |
+  (binary_id(geom::all) & test(=curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale)) |
   (binary_id(sweep::all) & test(=curved_mergedoor::floating_and_mid_bore_pegs_ship_honest_with_their_period_closures)) |
   (binary_id(sweep::all) & test(=fillet_h7_transverse_cap::an_oblique_cap_cuts_the_ruled_band_off_in_an_ellipse)) |
   (binary_id(geom-brep) & test(=props::quad::trimmed::tests::the_quotients_box_reads_enclose_the_chart)) |

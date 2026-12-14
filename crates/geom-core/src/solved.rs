@@ -93,7 +93,7 @@
 //! as decided, as they read any funnel's
 //! (`test_utils::source::predicate_census`).
 
-use crate::predicate::{Band, BandError, Decide, Indeterminate, Margin, Sign};
+use crate::predicate::{Band, BandError, Decide, Decided, Indeterminate, Margin, Sign};
 use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
@@ -196,6 +196,93 @@ pub fn decide_reaching<T: Decide>(
         return Ok(nearest.sign);
     }
     Err(crate::k_stats::straddle(row, nearest, farthest, band))
+}
+
+/// **Why [`decide_reaching_signed`] gave no sign**: one bound's reading
+/// in the band's escalation, or two bounds that each decided and
+/// disagree, the straddle ([`crate::k_stats::straddle`]). Both carry the
+/// escalation they recorded; a reader that files them apart reads which.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Unreached {
+    /// A bound's reading in the band's escalation.
+    InBand(Indeterminate),
+    /// Two decided bounds that disagree: `Zero` against a sign, or
+    /// opposite signs.
+    Straddle(Indeterminate),
+}
+
+impl Unreached {
+    /// The escalation either kind recorded.
+    #[must_use]
+    pub const fn diag(self) -> Indeterminate {
+        match self {
+            Self::InBand(diag) | Self::Straddle(diag) => diag,
+        }
+    }
+}
+
+/// **A signed length read at an admitted value's point, decided for
+/// every candidate within `reach` of it** (metres), as
+/// [`decide_reaching`] decides a distance: `value − reach` and
+/// `value + reach` are each decided under `row`, and where the two agree
+/// that is every candidate's sign, both `Zero` included. Two decided
+/// apart are the straddle, and so is a bound in band whose hull with
+/// the other holds zero: no tighter tolerance decides those alike. A
+/// bound in band beside one that keeps to its side of zero is in band.
+/// `value` moves by at most the reach between two
+/// candidates' points (a distance, a component along a unit, a height).
+/// `None` is a value with no other candidate (a closed-form root, an
+/// edge's own end), read once.
+///
+/// # Errors
+///
+/// [`Unreached`], as its variants say.
+pub fn decide_reaching_signed<T: Decide>(
+    row: &'static str,
+    value: T,
+    reach: Option<T>,
+    band: Band,
+) -> Result<Sign, Unreached> {
+    let Some(reach) = reach else {
+        return crate::k_stats::decide(row, Margin::of(value), band).map_err(Unreached::InBand);
+    };
+    let lower = crate::k_stats::decide_reported(row, Margin::of(value - reach), band);
+    if matches!(
+        lower,
+        Ok(Decided {
+            sign: Sign::Positive,
+            ..
+        })
+    ) {
+        return Ok(Sign::Positive);
+    }
+    let upper = crate::k_stats::decide_reported(row, Margin::of(value + reach), band);
+    match (lower, upper) {
+        (Ok(lower), Ok(upper)) if lower.sign == upper.sign => Ok(lower.sign),
+        (Ok(lower), Ok(upper)) => Err(Unreached::Straddle(crate::k_stats::straddle(
+            row, lower, upper, band,
+        ))),
+        // A bound in band: a tighter tolerance decides the two alike only
+        // where their hull keeps to one side of zero. One that holds zero
+        // is the straddle, whichever bound is in band, its margin the hull.
+        (lower, upper) => {
+            let margin = |read: &Result<Decided, Indeterminate>| match read {
+                Ok(decided) => decided.margin,
+                Err(diag) => diag.margin,
+            };
+            let hull = margin(&lower).hull(margin(&upper));
+            let Some(diag) = lower.err().or(upper.err()) else {
+                unreachable!("two decided bounds are read above")
+            };
+            match hull {
+                Some(hull) if hull.holds_zero() => Err(Unreached::Straddle(Indeterminate {
+                    margin: hull,
+                    ..diag
+                })),
+                _ => Err(Unreached::InBand(diag)),
+            }
+        }
+    }
 }
 
 /// **What a proving search showed holds every candidate of a root**: the
