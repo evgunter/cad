@@ -1,8 +1,9 @@
-//! **A stated range is a range that builds, and a stated point builds
-//! as told** (PR 9168, delta review 3). The door states "under X" only
-//! on a body with no ring; these rows hunt ring-free bodies where a size
-//! under a stated X is refused, down to a quarter of it, and hold every
-//! "X builds" to building at the number as told.
+//! **A stated size builds as told, and no range is stated** (PR 9168,
+//! delta reviews 3 and 4). The door states only a size it built, "X
+//! builds"; these rows hunt bodies, ring-free and ringed, where a size
+//! stated is refused, and count a range anywhere as a break (the saw's
+//! tooth, [`the_point_told_on_a_saws_tooth_builds`], is why: a size under
+//! one that built is refused there with no ring on the body).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -12,7 +13,6 @@ use editor_core::{
     ProgramTarget, RecipeNodeId, Speaker, StableName, apply, evaluate,
 };
 use geom_core::{Notation, Tol};
-use sweep::blend::SizeShown;
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -140,27 +140,25 @@ fn refused(
 }
 
 /// What a failure states of a size that passes, in mm as told: whether
-/// it is a range, and the number.
+/// it is a range, and the number. The door states a point only, a size
+/// it built (PR 9168, round 4), so a range here is a break wherever it
+/// is read.
 fn shown(doc: &ProfileDoc, e: &NodeError) -> Option<(bool, f64)> {
     let failure = e.failure(doc, Speaker::of(doc));
     let n = failure.notation(Notation::DEFAULT);
     failure.levers.iter().find_map(|l| {
         let FailureLever::Slot {
-            shown: Some(shown), ..
+            builds: Some(told), ..
         } = l
         else {
             return None;
-        };
-        let (range, told) = match shown {
-            SizeShown::Under(t) => (true, t),
-            SizeShown::Builds(t) => (false, t),
         };
         let said = geom_core::Tell::told_in(told, n).to_string();
         let number = said
             .trim_end_matches(" mm")
             .parse()
             .unwrap_or_else(|_| panic!("the size reads in mm: {said}"));
-        Some((range, number))
+        Some((false, number))
     })
 }
 
@@ -588,8 +586,7 @@ fn a_point_told_is_three_figures_and_types_back_to_the_size_tried() {
                 let failure = e.failure(&d, Speaker::of(&d));
                 for l in &failure.levers {
                     let FailureLever::Slot {
-                        shown: Some(SizeShown::Builds(told)),
-                        ..
+                        builds: Some(told), ..
                     } = l
                     else {
                         continue;
@@ -637,123 +634,69 @@ fn a_point_told_is_three_figures_and_types_back_to_the_size_tried() {
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
-/// The least of three timings of one evaluation of the blend, seconds,
-/// and whether it built.
-fn timed(s: &Solid, request: &[StableName], size: f64, chamfer: bool) -> (f64, bool) {
-    let node = if chamfer {
-        Node::chamfer(s.target, mm(size), request.to_vec())
-    } else {
-        Node::fillet(s.target, mm(size), request.to_vec())
-    };
-    let (doc, node) = mint(&s.doc, node);
-    // What the blend's own evaluation costs: the document with it, less
-    // the document without, each the least of three.
-    let least = |d: &ProfileDoc| {
-        (0..3)
-            .map(|_| {
-                let t = std::time::Instant::now();
-                let ev = eval(d);
-                (t.elapsed().as_secs_f64(), ev)
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .expect("three runs")
-    };
-    let (with, ev) = least(&doc);
-    let (without, _) = least(&s.doc);
-    (
-        (with - without).max(1.0e-6),
-        matches!(ev.nodes.get(&node), Some(NodeResult::Ok(_))),
-    )
+/// How many sizes the door built for a refusal, and whether the
+/// refusal is a cross-chain one: `None` for a refusal that is not the
+/// clearance screen's.
+fn searched(e: &NodeError) -> Option<(usize, bool)> {
+    match &e.kind {
+        editor_core::NodeErrorKind::Blend {
+            error:
+                sweep::blend::BlendError::FaceClearanceUncertified {
+                    fit: Some(fit),
+                    cross_chain,
+                    ..
+                },
+            ..
+        } => Some((fit.tries(), *cross_chain)),
+        _ => None,
+    }
 }
 
-/// **Claim 5, the cost of a refusal** (release; `--ignored`): over the
-/// featured and the ringed bodies, each refusal's evaluation beside a
-/// build of the same request at the largest size of the ladder that
-/// builds. The lane's account: a refusal stating a size costs 5 to 10
-/// builds, one stating none at most a build.
+/// **Claim 5, the cost of a refusal, counted**: a refusal builds at most
+/// [`sweep::blend::build::MOST_TRIES`] sizes in the requested one's
+/// place, and none where it can state no number (a cross-chain
+/// refusal, whose lever is the split). Counted, not timed: the door's
+/// own tally of what it built, on the holed corner plate and a plain
+/// one, every edge alone and every pair.
 #[test]
-#[ignore = "a timing row: run in release, alone"]
-fn a_refusal_costs_no_more_than_the_account_says() {
-    let mut bodies: Vec<(String, Solid)> = featured()
-        .into_iter()
-        .map(|(tag, points)| {
-            (
-                tag.to_string(),
-                solid(&format!("r4-cost-{tag}"), vec![chain(&points)], 10.0),
-            )
-        })
-        .collect();
-    for (tag, hole) in [("corner", [12.0, 12.0, 4.0]), ("big", [40.0, 25.0, 15.0])] {
-        bodies.push((
-            format!("holed-{tag}"),
-            solid(
-                &format!("r4-cost-holed-{tag}"),
-                vec![rect(80.0, 50.0), circle(hole[0], hole[1], hole[2])],
-                100.0,
-            ),
-        ));
-    }
-    // (ratio, line) by what the refusal states.
-    let mut stated: Vec<(f64, String)> = Vec::new();
-    let mut silent: Vec<(f64, String)> = Vec::new();
-    for (tag, s) in &bodies {
-        let mut requests = singles(s);
-        requests.push(s.edges.clone());
+fn a_refusal_builds_at_most_the_stated_number_of_sizes() {
+    let mut searched_any = 0;
+    let mut broken = Vec::new();
+    for (tag, loops) in [
+        ("plain", vec![rect(80.0, 50.0)]),
+        ("corner", vec![rect(80.0, 50.0), circle(12.0, 12.0, 4.0)]),
+    ] {
+        let s = solid(&format!("r4-tries-{tag}"), loops, 100.0);
+        let mut requests = singles(&s);
+        requests.extend(sets(&s, 1));
         for (i, request) in requests.iter().enumerate() {
-            for chamfer in [false, true] {
-                let runs: Vec<(f64, f64, bool)> = SIZES
-                    .iter()
-                    .map(|&size| {
-                        let (t, built) = timed(s, request, size, chamfer);
-                        (size, t, built)
-                    })
-                    .collect();
-                let Some(build) = runs.iter().rev().find(|r| r.2).map(|r| r.1) else {
-                    continue;
-                };
-                for &(size, t, built) in &runs {
-                    if built {
+            for size in [60.0, 24.0] {
+                for chamfer in [false, true] {
+                    let Some((_, e)) = refused(&s, request, size, chamfer) else {
                         continue;
+                    };
+                    let Some((tries, cross_chain)) = searched(&e) else {
+                        continue;
+                    };
+                    searched_any += usize::from(tries > 0);
+                    if tries > sweep::blend::build::MOST_TRIES {
+                        broken.push(format!(
+                            "{tag}#{i} {size} mm chamfer={chamfer}: {tries} sizes built"
+                        ));
                     }
-                    let (d, e) = refused(s, request, size, chamfer).expect("refused above");
-                    let line = format!(
-                        "{tag}#{i} chamfer={chamfer} {size} mm: {:.2} ms against a build's \
-                         {:.2} ms ({:.1}x) | {}",
-                        t * 1e3,
-                        build * 1e3,
-                        t / build,
-                        line_of(&d, &e)
-                    );
-                    if shown(&d, &e).is_some() {
-                        stated.push((t / build, line));
-                    } else {
-                        silent.push((t / build, line));
+                    if cross_chain && tries > 0 {
+                        broken.push(format!(
+                            "{tag}#{i} {size} mm chamfer={chamfer}: a cross-chain refusal, \
+                             which states no size, built {tries}"
+                        ));
                     }
                 }
             }
         }
     }
-    for (what, rows) in [
-        ("stating a size", &mut stated),
-        ("stating none", &mut silent),
-    ] {
-        rows.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let median = rows.get(rows.len() / 2).map_or(0.0, |r| r.0);
-        println!(
-            "refusals {what}: {} rows, median {median:.1}x, worst:",
-            rows.len()
-        );
-        for (_, line) in rows.iter().take(6) {
-            println!("  {line}");
-        }
-    }
-    let over = |rows: &[(f64, String)], cap: f64| rows.iter().filter(|r| r.0 > cap).count();
-    assert!(
-        over(&stated, 15.0) == 0 && over(&silent, 3.0) == 0,
-        "{} refusals stating a size cost over 15 builds, {} stating none over 3 builds",
-        over(&stated, 15.0),
-        over(&silent, 3.0)
-    );
+    println!("refusals that searched: {searched_any}");
+    assert!(searched_any > 0, "the premise: some refusal searched");
+    assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
 /// Claim 1 off the simply connected bodies: a plate shelled with no
@@ -791,47 +734,50 @@ fn a_range_builds_down_to_a_quarter_on_a_hollow_body() {
     t.hold("hollow bodies");
 }
 
-/// **The break the featured sweep finds, alone and fast**: a plate with
-/// two teeth cut in one wall, 100 mm tall. A 6 mm chamfer of a tooth's
-/// vertical edge does not fit its 5.831 mm flank and the refusal states
-/// "under" a size the door built; the chamfer builds up to about
-/// 5.32 mm, is refused from there on, and builds again only on an island
-/// about the size the door tried. The body has no ring. Each range
-/// stated is held at itself and a hair and a hundredth under.
+/// **The point told on a saw's tooth builds**: a plate with two teeth
+/// cut in one wall, 100 mm tall, where a 6 mm chamfer of a tooth's
+/// vertical edge does not fit its 5.831 mm flank. The chamfer builds up
+/// to about 5.32 mm, is refused from there on, and builds again only on
+/// an island about the size the door tried, with no ring on the body:
+/// the case that took the door's "under" away. Each size stated is held
+/// to building as told.
 #[test]
-fn a_range_stated_on_a_tooths_flank_builds_just_under_itself() {
+fn the_point_told_on_a_saws_tooth_builds() {
     let points = featured()
         .into_iter()
         .find(|f| f.0 == "saw")
         .expect("the saw")
         .1;
     let s = solid("r4-saw-100", vec![chain(&points)], 100.0);
-    let mut ranges = 0;
+    let mut points_told = 0;
     let mut broken = Vec::new();
     for (i, edge) in s.edges.iter().enumerate() {
         let request = std::slice::from_ref(edge);
         let Some((d, e)) = refused(&s, request, 6.0, true) else {
             continue;
         };
-        let Some((true, bound)) = shown(&d, &e) else {
-            continue;
-        };
-        ranges += 1;
-        for k in [1.0, 0.999, 0.99] {
-            if let Some((d2, e2)) = refused(&s, request, bound * k, true) {
-                broken.push(format!(
-                    "edge {i}: a 6 mm chamfer said under {bound} mm; {} mm is refused: {}",
-                    bound * k,
-                    line_of(&d2, &e2)
-                ));
+        match shown(&d, &e) {
+            None => {}
+            Some((true, bound)) => broken.push(format!("edge {i}: a range, under {bound} mm")),
+            Some((false, point)) => {
+                points_told += 1;
+                if let Some((d2, e2)) = refused(&s, request, point, true) {
+                    broken.push(format!(
+                        "edge {i}: a 6 mm chamfer said {point} mm builds; it is refused: {}",
+                        line_of(&d2, &e2)
+                    ));
+                }
             }
         }
     }
     println!(
-        "eps={} ranges={ranges} broken={}",
+        "eps={} points={points_told} broken={}",
         Tol::witness().eps(),
         broken.len()
     );
-    assert!(ranges > 0, "the premise: some 6 mm chamfer states a range");
+    assert!(
+        points_told > 0,
+        "the premise: some 6 mm chamfer states a size"
+    );
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }

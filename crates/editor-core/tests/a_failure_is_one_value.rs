@@ -108,30 +108,30 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
     let Some(FailureLever::Slot {
         node,
         slot: SlotId::Radius,
-        shown: Some(sweep::blend::SizeShown::Under(under)),
+        builds: Some(builds),
     }) = failure.levers.first()
     else {
         panic!(
-            "the first lever is the fillet's radius with the size that fits: {:?}",
+            "the first lever is the fillet's radius with a size that builds: {:?}",
             failure.levers
         );
     };
     assert_eq!(*node, fillet, "the lever edits the fillet's own slot");
     // The margin decides positive only past the band's escalation
-    // threshold, so the size that clears is a hair under the 50 mm of
-    // room, and three figures rounded down say it.
+    // threshold, so the size the door built is a hair under the 50 mm of
+    // room, three figures of a metre rounded down.
     assert_eq!(
-        geom_core::Tell::told_in(under, notation).to_string(),
+        geom_core::Tell::told_in(builds, notation).to_string(),
         "49.9 mm",
-        "a radius under the bound clears the 50 mm face, past the band"
+        "the size stated is the one the door built under the 50 mm face"
     );
-    let (under_doc, under_fillet) = plate(49.0);
+    let (built_doc, built_fillet) = plate(49.9);
     assert!(
         matches!(
-            eval(&under_doc).nodes.get(&under_fillet),
+            eval(&built_doc).nodes.get(&built_fillet),
             Some(NodeResult::Ok(_))
         ),
-        "the bound is one a radius under it passes: a 49 mm fillet on the plate builds"
+        "the size stated builds as told: a 49.9 mm fillet on the plate"
     );
     assert_eq!(
         failure.line.to_string().matches("Extrude").count(),
@@ -282,11 +282,12 @@ fn blended(
     }
 }
 
-/// **The stated bound is the whole screen's**: on the parallelogram's
-/// obtuse corner both walls fail, and a size just under the bound the
-/// failure states clears both, where the first failing pair's bound
-/// alone did not; a size just over it fails the clearance screen. For
-/// the fillet and the chamfer.
+/// **The size stated is the whole decision's**: on the parallelogram's
+/// obtuse corner both walls fail, and the size the failure states
+/// builds as told, where the first failing pair's bound alone did not;
+/// it is three figures, not float noise. For the fillet and the
+/// chamfer. (A point says nothing of the sizes above it, so nothing is
+/// asserted of them.)
 #[test]
 fn a_size_just_under_the_stated_bound_passes_on_a_parallelogram() {
     let (doc, extrude, laterals) = parallelogram();
@@ -296,46 +297,34 @@ fn a_size_just_under_the_stated_bound_passes_on_a_parallelogram() {
             .expect("the premise: a 150 mm blend on the obtuse corner fails");
         let failure = error.failure(&failed_doc, Speaker::of(&failed_doc));
         let Some(FailureLever::Slot {
-            shown: Some(sweep::blend::SizeShown::Under(under)),
+            builds: Some(builds),
             ..
         }) = failure.levers.first()
         else {
-            panic!("chamfer={chamfer}: a bound is stated: {:?}", failure.levers);
+            panic!("chamfer={chamfer}: a size is stated: {:?}", failure.levers);
         };
-        let told = geom_core::Tell::told_in(under, failure.notation(Notation::DEFAULT)).to_string();
-        let bound: f64 = told
+        let told =
+            geom_core::Tell::told_in(builds, failure.notation(Notation::DEFAULT)).to_string();
+        let size: f64 = told
             .trim_end_matches(" mm")
             .parse()
-            .unwrap_or_else(|_| panic!("chamfer={chamfer}: the bound reads in mm: {told}"));
+            .unwrap_or_else(|_| panic!("chamfer={chamfer}: the size reads in mm: {told}"));
         assert!(
             told.trim_end_matches(" mm").len() <= 5,
-            "chamfer={chamfer}: the bound is offered at three figures, not float noise: {told}"
+            "chamfer={chamfer}: the size is three figures, not float noise: {told}"
         );
-        if let Some((d, e)) = blended(&doc, extrude, edge, bound * 0.999, chamfer) {
+        if let Some((d, e)) = blended(&doc, extrude, edge, size, chamfer) {
             panic!(
-                "chamfer={chamfer}: just under the stated {told} still fails: {}",
+                "chamfer={chamfer}: the stated {told} fails: {}",
                 e.failure(&d, Speaker::of(&d)).line(Notation::DEFAULT)
             );
         }
-        let over = blended(&doc, extrude, edge, bound * 1.05, chamfer);
-        assert!(
-            over.as_ref().is_some_and(|(_, e)| matches!(
-                &e.kind,
-                editor_core::NodeErrorKind::Blend {
-                    error: sweep::blend::BlendError::FaceClearanceUncertified { .. },
-                    ..
-                }
-            )),
-            "chamfer={chamfer}: just over the stated {told} fails the clearance screen: {:?}",
-            over.map(|(_, e)| e.kind)
-        );
     }
 }
 
 // ---------------------------------------------------------------
-// A stated bound is a size the whole clearance decision takes: for
-// every refusal that states one, 0.999 x the bound passes every
-// clearance predicate (another decision may still refuse there).
+// A stated size is one the door built: for every refusal that states
+// one, that size builds as told, through every decision.
 // ---------------------------------------------------------------
 
 fn review_solid(
@@ -416,13 +405,13 @@ fn review_probe(
     let head = failure.headline(n).to_string();
     let bound = failure.levers.iter().find_map(|l| match l {
         FailureLever::Slot {
-            shown: Some(sweep::blend::SizeShown::Under(under)),
+            builds: Some(builds),
             ..
-        } => Some(geom_core::Tell::told_in(under, n).to_string()),
+        } => Some(geom_core::Tell::told_in(builds, n).to_string()),
         _ => None,
     });
     let mut line = format!(
-        "{label} {what} {size}: clearance={} | {head} | under={bound:?}",
+        "{label} {what} {size}: clearance={} | {head} | builds={bound:?}",
         review_is_clearance(&e)
     );
     let (mut hard, mut soft) = (false, false);
@@ -431,7 +420,9 @@ fn review_probe(
             .trim_end_matches(" mm")
             .parse()
             .unwrap_or_else(|_| panic!("bound reads mm: {b}"));
-        for k in [0.99999, 0.999, 0.5] {
+        // The size stated, as told: the door says nothing of the sizes
+        // under it.
+        for k in [1.0] {
             match review_try(base, extrude, edges, b * k, chamfer) {
                 None => line.push_str(&format!(" | {k}x builds")),
                 Some((d2, e2)) => {
@@ -439,9 +430,9 @@ fn review_probe(
                     let n2 = f2.notation(Notation::DEFAULT);
                     let b2 = f2.levers.iter().find_map(|l| match l {
                         FailureLever::Slot {
-                            shown: Some(sweep::blend::SizeShown::Under(under)),
+                            builds: Some(builds),
                             ..
-                        } => Some(geom_core::Tell::told_in(under, n2).to_string()),
+                        } => Some(geom_core::Tell::told_in(builds, n2).to_string()),
                         _ => None,
                     });
                     if review_is_clearance(&e2) {
@@ -450,7 +441,7 @@ fn review_probe(
                         soft = true
                     }
                     line.push_str(&format!(
-                        " | {k}x FAILS clearance={} [{}] under={b2:?}",
+                        " | {k}x FAILS clearance={} [{}] builds={b2:?}",
                         review_is_clearance(&e2),
                         f2.headline(n2)
                     ));
@@ -601,34 +592,14 @@ fn a_bound_holds_on_two_edge_requests() {
     );
 }
 
-fn review_bound_mm(d: &ProfileDoc, e: &NodeError) -> Option<f64> {
-    let failure = e.failure(d, Speaker::of(d));
-    let n = failure.notation(Notation::DEFAULT);
-    failure.levers.iter().find_map(|l| match l {
-        FailureLever::Slot {
-            shown: Some(sweep::blend::SizeShown::Under(under)),
-            ..
-        } => {
-            let told = geom_core::Tell::told_in(under, n).to_string();
-            Some(
-                told.trim_end_matches(" mm")
-                    .parse()
-                    .unwrap_or_else(|_| panic!("mm: {told}")),
-            )
-        }
-        _ => None,
-    })
-}
-
 /// The size a failure shows builds on its size lever, in mm as told:
-/// `Builds`' one size, never a range.
+/// one size the door built, never a range.
 fn review_builds_mm(d: &ProfileDoc, e: &NodeError) -> Option<f64> {
     let failure = e.failure(d, Speaker::of(d));
     let n = failure.notation(Notation::DEFAULT);
     failure.levers.iter().find_map(|l| match l {
         FailureLever::Slot {
-            shown: Some(sweep::blend::SizeShown::Builds(size)),
-            ..
+            builds: Some(size), ..
         } => {
             let told = geom_core::Tell::told_in(size, n).to_string();
             Some(
@@ -644,8 +615,8 @@ fn review_builds_mm(d: &ProfileDoc, e: &NodeError) -> Option<f64> {
 /// The 80 x 50 plate, 100 tall, with a 5 mm hole at its middle; every
 /// edge filleted and chamfered at 60 mm. The hole's ring is one a larger
 /// blend can swallow and a smaller one cross, so the clearance decision
-/// does not fall with the size: no refusal states a range ("under X"),
-/// and the size one states builds, typed back as told.
+/// does not fall with the size: the refusal states one size the door
+/// built, and that size builds, typed back as told.
 #[test]
 fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
     let (doc, ex, edges) = review_solid(
@@ -667,11 +638,6 @@ fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
             let Some((d, e)) = review_try(&doc, ex, &req, 60.0, chamfer) else {
                 continue;
             };
-            if let Some(bound) = review_bound_mm(&d, &e) {
-                broken.push(format!(
-                    "chamfer={chamfer} {edge:?}: a ringed body states a range, under {bound} mm"
-                ));
-            }
             let Some(size) = review_builds_mm(&d, &e) else {
                 continue;
             };
@@ -735,11 +701,11 @@ fn the_strip_meters_own_bound_holds_on_a_spike() {
                 if line.contains("another edge") {
                     seen += 1;
                     println!("{line}");
-                    // The room is 5 mm; the bound is under it by at least
-                    // the band's escalation threshold, so it reads below
-                    // 5 mm, and the probes after it are what hold it.
+                    // The room is 5 mm; the size built is under it by at
+                    // least the band's escalation threshold, so it reads
+                    // below 5 mm, and the probe after it is what holds it.
                     let bound: Option<f64> = line
-                        .split("under=Some(\"")
+                        .split("builds=Some(\"")
                         .nth(1)
                         .and_then(|rest| rest.split(" mm").next())
                         .and_then(|b| b.parse().ok());
@@ -750,7 +716,7 @@ fn the_strip_meters_own_bound_holds_on_a_spike() {
                     );
                     assert!(
                         !hard && !soft,
-                        "under the strip meter's bound refuses: {line}"
+                        "the size the strip meter's refusal states is refused: {line}"
                     );
                 }
             }
@@ -764,9 +730,9 @@ fn the_strip_meters_own_bound_holds_on_a_spike() {
 
 /// The same spike, a 40 mm blend: the pairwise screen refuses first, on
 /// its sampled gap to the spike (11.18 mm, where the spike's tip is
-/// 5 mm away), before the strip meter runs. The bound stated is one the
-/// strip meter takes too, so a size under it is not refused again by
-/// the same `FaceClearanceUncertified` with "under 5 mm".
+/// 5 mm away), before the strip meter runs. The size stated is one the
+/// strip meter takes too, so it is not refused again by the same
+/// `FaceClearanceUncertified`.
 #[test]
 fn a_size_under_the_pairwise_bound_clears_the_strip_meter_too() {
     let (doc, ex, edges) = review_spike();
@@ -782,7 +748,7 @@ fn a_size_under_the_pairwise_bound_clears_the_strip_meter_too() {
                 40.0,
                 chamfer,
             );
-            stated += usize::from(line.contains("under=Some"));
+            stated += usize::from(line.contains("builds=Some"));
             if hard {
                 broken.push(line);
             }
@@ -790,7 +756,7 @@ fn a_size_under_the_pairwise_bound_clears_the_strip_meter_too() {
     }
     assert!(
         stated > 0,
-        "the premise: a 40 mm blend states a bound somewhere"
+        "the premise: a 40 mm blend states a size somewhere"
     );
     assert!(
         broken.is_empty(),
@@ -799,11 +765,11 @@ fn a_size_under_the_pairwise_bound_clears_the_strip_meter_too() {
     );
 }
 
-/// The parallelogram in mm, its radius written in inches: a size just
-/// under the told bound builds, and the bound's three figures are
-/// figures of inches, rounded down, not of metres.
+/// The parallelogram in mm, its radius written in inches: the size the
+/// refusal states, told in inches, types back to the size the door
+/// built, and builds.
 #[test]
-fn the_bound_told_in_inches_is_not_above_the_bound() {
+fn the_size_told_in_inches_types_back_and_builds() {
     let (doc, ex, edges) = review_solid(
         "r2-inches",
         vec![chain(&[
@@ -829,29 +795,26 @@ fn the_bound_told_in_inches_is_not_above_the_bound() {
         let n = failure.notation(Notation::DEFAULT);
         let head = failure.headline(n).to_string();
         let Some(FailureLever::Slot {
-            shown: Some(sweep::blend::SizeShown::Under(under)),
+            builds: Some(builds),
             ..
         }) = failure.levers.first()
         else {
-            panic!("a bound: {head}")
+            panic!("a size: {head}")
         };
-        let told = geom_core::Tell::told_in(under, n).to_string();
-        println!("inches: {head} | under {told}");
-        let bound: f64 = told
+        let told = geom_core::Tell::told_in(builds, n).to_string();
+        println!("inches: {head} | builds {told}");
+        let size: f64 = told
             .trim_end_matches(" in")
             .parse()
             .unwrap_or_else(|_| panic!("in: {told}"));
-        let (d2, node2) = mint(
-            &doc,
-            Node::fillet(ex, inch(bound * 0.9999), vec![edge.clone()]),
-        );
+        // Typed back in inches as told, it is the size the door built. The
+        // number is three figures of a metre, so in inches it reads at
+        // the float's length
+        // (`work/ux/a-blend-refusals-stated-size-reads-at-float-length-in-inches.md`).
+        let (d2, node2) = mint(&doc, Node::fillet(ex, inch(size), vec![edge.clone()]));
         assert!(
             matches!(eval(&d2).nodes.get(&node2), Some(NodeResult::Ok(_))),
-            "just under {told} builds"
-        );
-        assert!(
-            told.trim_end_matches(" in").len() <= 6,
-            "float noise in the told bound: {told}"
+            "the stated {told} builds as told"
         );
         seen += 1;
     }

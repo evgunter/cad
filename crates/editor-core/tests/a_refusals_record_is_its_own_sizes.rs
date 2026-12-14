@@ -18,7 +18,6 @@ use editor_core::{
 };
 use geom_core::sym::{Sym, SymBudget, SymRules, with_session_rules};
 use geom_core::{Interval, Tol};
-use sweep::blend::SizeShown;
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
     evaluate::<f64>(
@@ -141,8 +140,7 @@ fn a_point_stating_refusals_verdicts_are_the_ones_its_own_size_took() {
             let failure = e.failure(&d, Speaker::of(&d));
             let Some(point) = failure.levers.iter().find_map(|l| match l {
                 FailureLever::Slot {
-                    shown: Some(SizeShown::Builds(t)),
-                    ..
+                    builds: Some(t), ..
                 } => geom_core::Tell::told_in(t, failure.notation(geom_core::Notation::DEFAULT))
                     .to_string()
                     .trim_end_matches(" mm")
