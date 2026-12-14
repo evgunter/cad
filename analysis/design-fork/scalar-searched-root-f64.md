@@ -65,3 +65,16 @@
 **Time correction (2026-12-13, about 10:58Z).** The round-1 B and C, round-2 and round-3 times above were first written as agent-estimated clock times, 4–20 minutes ahead of the real clock. They are now the transcript's timestamps.
 
 **Protocol hash correction (2026-12-13 20:20Z).** The protocol was recorded as `5b24fb5b1` (`git log -1 -- docs/DESIGN-FORK-PROTOCOL.md` in a shallow checkout). That commit is the shallow clone's graft: a render commit that reads as adding every file. The protocol's text there is identical to `01b2fbcb3f`, the hash other rows of that date name, so the row now names `01b2fbcb3f`.
+
+## After the `[ev]` PR: Ev's questions (round 4)
+
+- Ev, on PR 9181 at 2026-12-14T05:35:03Z (comment 7688765736), numbered by the PR body's three decisions. Verbatim:
+  - "1. this sounds like a lot of complexity. is there any way to make things better conditioned so we don't have to do some weird conditional interval thing? are the cases that wouldn't work without this actually natural?"
+  - "2. i don't think i understand the difference between this and the rejected thing"
+  - "3. is this the same thing as 1? i would definitely like to avoid this, but if it's forced then i guess so. the mention of treating a sentence as final is concerning though. there is a lot of text that says some detail rather than the underlying principle, and it keeps getting interpreted as something that can't change, which is bad"
+- **Round 4** was dispatched about 05:41Z to all three designers, each resumed with its own context. The brief is `briefs/fork-f64-root/round-4-ev.md` @ `d3115dd9e61`, the same for all three. It quotes Ev and asks five things:
+  - whether a re-posing removes the conditional, saying what is intrinsic and what comes from how the residual is formed;
+  - which natural cases are shallow, with numbers, under the box and under R, and what a user sees;
+  - decision 2 against the rejected wording, on one worked example;
+  - whether decision 3 is part of 1, and what never allowing it loses;
+  - the proposed sentences rewritten to state principles, with details as current means.
