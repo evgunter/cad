@@ -199,3 +199,41 @@ whose refusal this PR removes (note left on DOCTAIL's log).
 `the-viewport-has-no-scale-or-orientation` (partly done) stay open.
 The latent fuzz red on main is fixed here, and the skip is bounded to
 the documented tie.
+
+## 2026-12-14 — 9033 merged
+
+PR 9033 (`ux/editing`) merged at its round-5 head 69456210fc. It went
+through FULL review (Opus) and deltas 2–3 (Opus), then delta 4 (Fable,
+the cross-model exception for the reflow hold), and round 5 got the
+orchestrator's read.
+
+Round 5 changed four things:
+- status pieces and placement offers are keyed by what they are, with
+  a count of the like before them;
+- each offer is a block on its own line (`widgets::offer_control`);
+- a give-back the pane cannot make is clamped to the pane's offset and
+  reserved;
+- `block` debug-asserts that it is drawn after this pass's reserve.
+
+One reviewer test was re-premised: `rev5_a_shrink_after_…` left the
+pointer inside the block that then shrank, which the rule leaves
+unheld. It is now `a_shrink_after_the_person_scrolled_back_over_a_held_scroll_is_reserved`,
+red without the clamp.
+
+Closes seven rows:
+- `a-half-typed-value-hides-the-part-and-moves-the-pane` (the reflow
+  half; the vanishing half is carried by
+  `a-profile-edit-that-fails-lands-anyway`);
+- `a-new-circle-loop-lands-on-the-last-one`
+- `a-path-ending-on-its-start-does-not-close`
+- `bad-input-is-reported-far-from-the-field`
+- `path-rows-show-bare-numbers-in-mixed-units`
+- `same-value-as-offers-every-coincidence`
+- `the-variable-name-field-opens-without-focus`
+
+Filed the residue the PR disclosed: `a-landed-path-row-holds-two-units`
+(P2), a defaulted field beside a typed one under review 6302's rule.
+
+The ux/orchestrator branch is NOT merged here. It carries main from
+after this branch's base, so it would re-earn the gate. Its tracker
+content goes to main in a tracker PR of its own.
