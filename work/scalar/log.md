@@ -1541,3 +1541,16 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - 9176 merged at head `92e611e16c4` (`cf45ca06331`). That head is the state-synced head with main merged in. Hosted `gate ok`, closure and merge ref all succeeded, with no red rows. The lint's `run-gates` now runs, so the earlier `no-extra-real-bounds` red is gone.
 - 9241, which was stacked on it, is retargeted to main. Its lane is told to merge `origin/main` for the fix list's item 0.
 - The lane is archived. Final usage for implementer and fix passes, Opus 5.5: 211,774 output tokens, $36.97 (it was $29.47 at the state-sync).
+
+### 2026-12-14 07:12Z — 9249 (the point window) in review; 9241 stacks on it
+
+- **9249** (`a-past-the-end-window-is-a-point-that-misses-the-root-inside-the-span`, P1) is open against main at `e84f3d669`.
+  - Every refusal at a span end is now a window over the end's run: from the end to where `f` is decided past the band. `Meeting::End(t)` becomes `Meeting::End(t, run)`.
+  - Against r1's exact oracle at 2e-13, the three lost roots go to none. `cross`'s verdict moved on 0 of 2,820 fixtures at each ε, so only window extents moved.
+  - `window_at_an_end` moves to `geom_brep::curve_face`.
+- **Review:** single full, on Fable 5.2 (`session_013mPGJ2KsQ2bxXxtBVAdzhN`). The brief is `briefs/review-a-past-the-end-window-holds-its-root.md` (`scalar/briefs` `b33706e0740`). It was dispatched on the frozen head while CI ran, for latency.
+- **Sequencing (mine): 9241 stacks on 9249.**
+  - 9241's fix item 1 (an end-read meeting hands on a reach of zero) needs the stretch from the end over which the curve reads within the band. 9249's `Meeting::End` run is that stretch.
+  - One home, not two spellings, so 9241 merges 9249's head and takes the run as the end meeting's reach.
+  - Both lanes and the reviewer are told. 9241 now merges after 9249.
+  - The alternative was for 9241 to build its own stretch in the same arm. Both PRs would edit `near_end`, and the second to land would undo or duplicate the first.
