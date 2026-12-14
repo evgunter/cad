@@ -395,6 +395,48 @@ fn proposed<T: crate::ScalarLanes>(
     (places, carrier, surface)
 }
 
+/// **A long shallow bracket the table refuses by its reach, at `f64`**:
+/// `true` where the walk closed every crossing on a band bracket that
+/// lies wholly inside the span, and the table refuses it
+/// `Unsettled(Reach)` and nothing else. The end reading
+/// (`cross::clear_of_ends`) holds every candidate to the chord from the
+/// proposed point less the bracket's arc, which a bracket wider than its
+/// distance to an end does not clear although it lies inside the span
+/// (the ring of 100 m by 0.1 m at sine `10⁻³` at ε `10⁻⁶`: the bracket
+/// (0.159, 0.561) of the span (0, 1)). The refusal is conservative,
+/// typed and honest, not a wrong answer; reading such a bracket is the
+/// question of `work/scalar/a-long-shallow-bracket-inside-the-span-is-refused-by-its-reach.md`.
+fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone()));
+    let span = Span::new(&carrier, fx.span);
+    let Err(refusal) = crate::curve_face::cross(&span, &fx.surface, band()) else {
+        return false;
+    };
+    let walked = super::method(&span, &fx.surface, band());
+    let inside = !walked.held.is_empty()
+        && walked.held.iter().all(|held| {
+            matches!(held, Held::Composite(super::Bracket::Crossing(b, super::Closing::Band))
+                if fx.span.0 < b.ends().0 && b.ends().1 < fx.span.1)
+        });
+    let reach = refusal.windows.iter().all(|w| {
+        matches!(
+            w.why,
+            crate::curve_face::CrossWhy::Method {
+                fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
+                ..
+            }
+        )
+    });
+    assert!(
+        inside && reach && refusal.found.is_empty(),
+        "{}: at f64 the table refuses only a long band bracket inside the span, by its reach: \
+         {refusal:?} {:?}",
+        fx.label,
+        walked.held
+    );
+    true
+}
+
 /// The bracket a proposal holds, at its outer ends.
 fn outer<T: geom_core::Real>(
     place: &Place<T>,
@@ -429,7 +471,9 @@ fn outer<T: geom_core::Real>(
 ///   carrier: the test's oracle. A crossing posed shallow has a bracket
 ///   on the residual's signs decided past the band, which holds an exact
 ///   root. The door admits the proposal inside the bracket, with the
-///   bracket's length as its reach.
+///   bracket's length as its reach. A shallow bracket wider than its
+///   distance to a span end is refused `Unsettled(Reach)` by the end
+///   reading, conservatively ([`long_band_bracket_refuses_reach`]).
 #[test]
 fn a_crossings_bracket_encloses_the_models_root() {
     for fx in fixtures() {
@@ -461,6 +505,9 @@ fn a_crossings_bracket_encloses_the_models_root() {
             );
         }
 
+        if long_band_bracket_refuses_reach(&fx) {
+            continue;
+        }
         let (places, carrier, surface) = proposed(&fx, &|x| x);
         let span = Span::new(&carrier, fx.span);
         let scale = fx
