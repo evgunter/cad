@@ -12108,6 +12108,180 @@ mod end_rule_rows {
         assert!(lost.is_empty(), "the pierce is lost: {lost:#?}");
     }
 
+    /// Review r1 (second delta): the joined cubic of the rows above on a
+    /// brick moved by `off`, started `start_k·K·ε` outside the top face's
+    /// edge (negative: inside it), `h0·ε` above the plane, its tangent
+    /// reaching the plane `along_k·K·ε` on. With its verdict, the oracle's
+    /// crossing measured from the edge.
+    fn r1_scan_cubic(
+        off: [f64; 3],
+        start_k: f64,
+        along_k: f64,
+        h0: f64,
+    ) -> (f64, Result<R1Read, BooleanError>) {
+        use geom_core::spline::KnotVector;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let (zero, k) = (band.zero(), band.k());
+        let body = crate::test_support_fixtures::brick::<f64>(
+            (off[0], off[0] + 1.0),
+            (off[1], off[1] + 1.0),
+            (off[2], off[2] + 1.0),
+            tol,
+        );
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        let slope = h0 * zero / (along_k * k * zero);
+        let heights = [h0 * zero, h0 * zero - slope / 3.0, -0.5, -0.5];
+        let start = -start_k * k * zero;
+        let height = |s: f64| {
+            let r = 1.0 - s;
+            heights[0] * r * r * r
+                + 3.0 * heights[1] * s * r * r
+                + 3.0 * heights[2] * s * s * r
+                + heights[3] * s * s * s
+        };
+        let (mut lo, mut hi) = (0.0, 1.0);
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if height(mid) > 0.0 {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        let crossing = start + lo;
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let control = [0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+            .into_iter()
+            .zip(heights)
+            .map(|(x, h)| Point3::new(off[0] + start + x, off[1] + 0.5, off[2] + 1.0 + h))
+            .collect();
+        let net = geom::NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+        let x = crate::Body::<f64>::new();
+        let edge = (
+            &x,
+            crate::boolean::Operand::A,
+            crate::entity::EdgeKey::default(),
+        );
+        let escalated = |diag| BooleanError::Escalated {
+            decision: crate::boolean::BooleanDecision::Crossing(
+                geom_brep::edge_crossing::CrossingDecision::OnEdge,
+            ),
+            diag,
+        };
+        let answer = match super::spline_cross(
+            edge,
+            (top, &plane),
+            (&carrier, Some(&net), net.domain()),
+            crate::boolean::EdgeCarrierSite::PlanarCrossing,
+            band,
+        ) {
+            Ok(answer) => answer,
+            Err(e) => return (crossing, Err(e)),
+        };
+        (
+            crossing,
+            super::spline_verdict(
+                edge,
+                (&body, top, &plane),
+                (&carrier, net.domain()),
+                answer,
+                band,
+                (&escalated, &escalated),
+            )
+            .map(|read| (read.verdict, read.refusal)),
+        )
+    }
+
+    /// **Review r1 (second delta): no start, slope or offset of the
+    /// joined cubic loses its pierce or invents one.** Where the cubic
+    /// starts past the escalation outside the face's edge and its own
+    /// zero stands past the escalation inside it, the reading is a pierce
+    /// in the face at that zero, or a typed refusal, never no interior;
+    /// where the zero stands past the escalation outside the edge, no
+    /// pierce is read.
+    #[test]
+    fn r1_no_start_slope_or_offset_of_the_joined_cubic_loses_its_pierce() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let escalate = band.escalate();
+        let mut wrong = Vec::new();
+        let mut tally = std::collections::BTreeMap::<String, usize>::new();
+        for off in [
+            [0.0, 0.0, 0.0],
+            [0.0, 0.3, 0.0],
+            [0.0, 1.0, 0.0],
+            [3.0, 0.0, 0.0],
+            [0.0, 0.0, 5.0],
+            [0.0, 100.0, 0.0],
+            [200.0, 300.0, 100.0],
+            [-0.5, -0.5, -1.0],
+        ] {
+            for start_k in [30.0, 18.0, 5.0, 2.0, -3.0, -50.0] {
+                for along_k in [3.0, 20.0, 100.0, 1000.0, 1.0e4] {
+                    for h0 in [0.5, 0.05, 0.9] {
+                        let (crossing, read) = r1_scan_cubic(off, start_k, along_k, h0);
+                        let said = match &read {
+                            Ok((SpanVerdict::Pierce { p, at, .. }, None)) => format!(
+                                "Pierce({}{})",
+                                match at {
+                                    FaceContainment::In => "In",
+                                    FaceContainment::OnEdge(_) => "OnEdge",
+                                    _ => "other",
+                                },
+                                if (p.x - off[0] - crossing).abs() < band.zero() {
+                                    ""
+                                } else {
+                                    ",elsewhere"
+                                }
+                            ),
+                            Ok((SpanVerdict::NoInterior, None)) => "NoInterior".to_owned(),
+                            Ok((_, None)) => "other-verdict".to_owned(),
+                            Ok((_, Some(e))) | Err(e) => {
+                                let text = format!("{e:?}");
+                                format!("refused[{}]", &text[..text.len().min(70)])
+                            }
+                        };
+                        let outside_start = start_k * band.k() * band.zero() > escalate;
+                        let class = if crossing > escalate && outside_start {
+                            "root-in,start-out"
+                        } else if crossing > escalate {
+                            "root-in,start-in"
+                        } else if crossing < -escalate {
+                            "root-out"
+                        } else {
+                            "root-at-edge"
+                        };
+                        *tally
+                            .entry(format!("{class} start={start_k} -> {said}"))
+                            .or_default() += 1;
+                        let bad = match class {
+                            "root-in,start-out" => {
+                                said == "NoInterior" || said.contains("elsewhere")
+                            }
+                            "root-out" => said.starts_with("Pierce"),
+                            _ => said.contains("elsewhere"),
+                        };
+                        if bad {
+                            wrong.push(format!(
+                                "off {off:?} start {start_k}Kε along {along_k}Kε h0 {h0}: \
+                                 crossing {crossing:e} from the edge, {class}: {read:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        println!("R1SCAN|{tally:#?}");
+        assert!(
+            wrong.is_empty(),
+            "{} wrong: {:#?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(6)]
+        );
+    }
+
     /// The spline reading of the cubic of
     /// [`the_spline_count_reads_a_joined_end_through_the_trim`] against the
     /// brick's top face, started at `x0` and run along `dir` (`±1` in `x`),

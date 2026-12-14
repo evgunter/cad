@@ -1,0 +1,14 @@
+p1_L_without_the_origin_term: compiled=True Summary [   5.886s] 515 tests run: 514 passed, 1 failed, 8551 skipped
+  red rows (1): ['the_shallow_fixtures_hold_the_models_root']
+p2_band_reach_zero: compiled=True Summary [   5.825s] 515 tests run: 513 passed, 2 failed, 8551 skipped
+  red rows (2): ['a_crossings_bracket_encloses_the_models_root', 'the_shallow_fixtures_hold_the_models_root']
+p3_door_proves_a_band_bracket: compiled=True Summary [   5.936s] 515 tests run: 515 passed, 8551 skipped
+  red rows (0): []
+p4_knot_window_one_piece: compiled=True Summary [   5.864s] 515 tests run: 514 passed, 1 failed, 8551 skipped
+  red rows (1): ['a_knot_arm_that_refuses_windows_both_pieces']
+p5_past_the_box_admitted: compiled=True Summary [   5.931s] 515 tests run: 512 passed, 3 failed, 8551 skipped
+  red rows (3): ['a_knot_arm_that_refuses_windows_both_pieces', 'numbers_past_the_box_read_no_pose', 'the_shallow_fixtures_hold_the_models_root']
+p6_L_as_the_larger_not_the_sum: compiled=True Summary [   5.841s] 515 tests run: 514 passed, 1 failed, 8551 skipped
+  red rows (1): ['the_shallow_fixtures_hold_the_models_root']
+p7_joined_reach_zero: compiled=True Summary [   6.187s] 515 tests run: 515 passed, 8551 skipped
+  red rows (0): []
