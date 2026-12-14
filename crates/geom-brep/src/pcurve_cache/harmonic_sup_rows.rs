@@ -445,10 +445,7 @@ fn focal_cone_a_drifted_slant_pair_reads_once() {
     };
     let h = 0.7 * zero() * FRAC_1_SQRT_2;
     let mut moved = image;
-    moved.second.with_coefficients(|k| {
-        k[1] += h;
-        k[2] += h;
-    });
+    moved.second.moved_along(&carrier, (0.0, h, h));
     let stored = Pcurve::FocalSection(moved);
     certifies("focal cone", &stored, (0.3, 4.0), &carrier, &cone);
 }
