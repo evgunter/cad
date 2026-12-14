@@ -2384,3 +2384,13 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - 9076's lane merged main a second time (`47c262c042`, taking in 9069 with no conflicts). It added the seam row at `16fd79ca03`, `injective::lens_reading_rows::a_horn_off_a_shared_line_is_read_from_its_tie_its_zero_named_by_the_share`, which drives 9069's horn cell through 9076's zero match. Locally: 727/727 at both ε, census 366/142 and 2/2. CI is running.
 - My dispatch asked it to re-commit a second-reviewer row, but 9076 had a single FULL review, so it is outside the population and records none. The error was mine and is corrected.
 - EMBED's 05:23Z note: `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` is unparked, since 9110 merged. Its 44 asks need re-measuring on main, where the fork expects them all `Embedded`. That goes to 9076's lane after its merge, since it holds EMBEDWALK's instrument locally.
+
+## 2026-12-14 08:17Z — [ev] PR 9070 merged
+
+- Ev approved round 3 ("looks good!", 08:05Z), and PR 9070 merged at `64bb2ad357`.
+  - Item 3 states what tier 3 settles at an edge or vertex.
+  - The body's tangency's places come from the kinds of the two cells.
+  - "Two edges" now means any two, as the code reads.
+  - E7 says "common tangent direction".
+- The DESIGN-FORK-LOG row's decision half is `97f4c11160`, and rounds 2–3 are on the fork branch at `68fd6e35d4`. Designers A, B and C are archived, and I unsubscribed from 9070.
+- `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair` gains a "Decided" section: a side-only tier 3 fact, built after PR 8408 and a re-measure.
