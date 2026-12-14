@@ -1,0 +1,10 @@
+    Blocking waiting for file lock on build directory
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/geom-brep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 01s
+────────────
+ Nextest run ID 20d3f66e-7302-48d4-b923-f32f5ad1025e with nextest profile: ci
+    Starting 2 tests across 2 binaries (3396 tests skipped)
+        PASS [   1.769s] (1/2) geom-brep pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+        PASS [  47.533s] (2/2) geom-brep pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+────────────
+     Summary [  47.545s] 2 tests run: 2 passed, 3396 skipped

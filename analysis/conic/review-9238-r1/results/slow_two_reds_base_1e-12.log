@@ -1,0 +1,85 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.15s
+────────────
+ Nextest run ID 0cbdf6ae-4069-4bd1-ae5b-c6c0745aa58a with nextest profile: ci
+    Starting 2 tests across 2 binaries (3396 tests skipped)
+        FAIL [   1.805s] (1/2) geom-brep pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+  stdout ───
+
+    running 1 test
+    [fuzz] projected_exactness: seed=0xe36d1e24280147a5 effort=1 (pinned sweep seed)
+    test pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses ... FAILED
+
+    failures:
+
+    failures:
+        pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2115 filtered out; finished in 1.80s
+
+  stderr ───
+
+    thread 'pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses' (24171) panicked at crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz/projected.rs:316:5:
+    pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  42.141s] (2/2) geom-brep pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+  stdout ───
+
+    running 1 test
+    test pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale ... FAILED
+
+    failures:
+
+    failures:
+        pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2115 filtered out; finished in 42.13s
+
+  stderr ───
+
+    thread 'pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale' (24170) panicked at crates/geom-brep/src/pair_section/spline_implicit/node_rows.rs:985:17:
+    the 78° node at 100: refuses its chain at 1e-12: Err(Escalated(Indeterminate { margin: MarginDiag(Enclosure { lo: -348.35069087875013, hi: 260.3027128134271, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("ssi_tube_transversality_straddle") }))
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  42.149s] 2 tests run: 0 passed, 2 failed, 3396 skipped
+        FAIL [   1.805s] (1/2) geom-brep pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+  stdout ───
+
+    running 1 test
+    [fuzz] projected_exactness: seed=0xe36d1e24280147a5 effort=1 (pinned sweep seed)
+    test pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses ... FAILED
+
+    failures:
+
+    failures:
+        pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2115 filtered out; finished in 1.80s
+
+  stderr ───
+
+    thread 'pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses' (24171) panicked at crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz/projected.rs:316:5:
+    pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  42.141s] (2/2) geom-brep pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+  stdout ───
+
+    running 1 test
+    test pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale ... FAILED
+
+    failures:
+
+    failures:
+        pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2115 filtered out; finished in 42.13s
+
+  stderr ───
+
+    thread 'pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale' (24170) panicked at crates/geom-brep/src/pair_section/spline_implicit/node_rows.rs:985:17:
+    the 78° node at 100: refuses its chain at 1e-12: Err(Escalated(Indeterminate { margin: MarginDiag(Enclosure { lo: -348.35069087875013, hi: 260.3027128134271, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("ssi_tube_transversality_straddle") }))
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+error: test run failed

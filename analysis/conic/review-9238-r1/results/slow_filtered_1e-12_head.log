@@ -1,0 +1,268 @@
+  Extracting 2 binaries to /tmp/nextest-archive-wEsjpH
+   Extracted 5 files to /tmp/nextest-archive-wEsjpH in 0.48s
+────────────
+ Nextest run ID 8acdea49-4830-4bd5-83f1-b0fdb209ef39 with nextest profile: ci
+    Starting 188 tests across 2 binaries (3214 tests skipped)
+        PASS [   0.882s] (  1/188) geom-brep curve_face::conic_quadric::circle_wall_rows::the_second_harmonic_band_reaches_past_the_tilt_band
+        PASS [   9.036s] (  2/188) geom-brep curve_face::conic_quadric::cone_rows::grazes_and_apex_passes_never_certify_what_they_cannot
+        PASS [   0.885s] (  3/188) geom-brep curve_face::conic_quadric::ellipse_rows::a_section_whose_projection_is_a_circle_is_a_first_harmonic
+        PASS [   3.242s] (  4/188) geom-brep curve_face::conic_quadric::ellipse_rows::fuzz_rows::certified_answers_hold_against_the_true_distance
+        PASS [   3.091s] (  5/188) geom-brep curve_face::conic_quadric::ellipse_rows::fuzz_rows::the_ladders_off_surface_roots_stay_answered_truly
+        PASS [  17.739s] (  6/188) geom-brep curve_face::conic_quadric::cone_rows::certified_answers_hold_against_the_quadric_form
+        PASS [   1.413s] (  7/188) geom-brep curve_face::conic_quadric::ellipse_rows::graze_rows::no_certified_miss_on_a_graze
+        PASS [   2.697s] (  8/188) geom-brep curve_face::conic_quadric::in_band_sweep::no_pose_inside_the_band_is_answered
+        PASS [   6.105s] (  9/188) geom-brep curve_face::conic_quadric::in_band_sweep::a_first_harmonic_extreme_at_the_bands_edges_is_answered_truly_or_not_at_all
+        PASS [   1.374s] ( 10/188) geom-brep curve_face::conic_quadric::shallow_sweep::no_certified_root_of_a_shallow_ladder_crossing_is_placed_past_the_band
+        PASS [   3.788s] ( 11/188) geom-brep curve_face::cull_rows::the_cull_never_decides_apart_where_the_conic_meets_the_band
+        PASS [   2.080s] ( 12/188) geom-brep curve_face::line_quadric::line_cone_rows::roots_beside_the_apex_are_placed_along_the_edge
+        PASS [   0.883s] ( 13/188) geom-brep curve_face::pose_rows::a_graze_of_a_far_centred_conic_is_read_wrong_nowhere
+        PASS [  11.464s] ( 14/188) geom-brep curve_face::conic_quadric::ladder_lane_fuzz::the_forced_ladder_contradicts_no_oracle
+        PASS [   1.866s] ( 15/188) geom-brep curve_face::spline_face::review_r2_rows::review_r2_a_touch_beside_an_end_on_the_charts_edge_refuses
+        PASS [   2.641s] ( 16/188) geom-brep curve_face::spline_face::review_r2_rows::review_r2_a_second_crossing_beside_an_end_on_the_chart_is_not_absorbed
+        PASS [   0.686s] ( 17/188) geom-brep curve_face::spline_face::rows::a_nurbs_meeting_on_a_crease_of_the_chart_refuses_and_one_beside_it_reads
+        PASS [   0.889s] ( 18/188) geom-brep curve_face::spline_face::rows::review_r1_a_nurbs_crossing_on_a_closed_charts_seam_near_a_domain_end_is_not_dropped
+        PASS [   4.465s] ( 19/188) geom-brep curve_face::spline_face::rows::review_r1_a_second_crossing_beside_an_end_on_the_chart_is_not_dropped
+        PASS [   4.975s] ( 20/188) geom-brep curve_pair::far_graze_rows::a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere_past_the_touchs_placement
+        PASS [   0.417s] ( 21/188) geom-brep curve_pair::pose::far_rows::the_harmonics_near_extreme_reads_a_far_centred_conics_belly
+        PASS [   0.302s] ( 22/188) geom-brep curve_pair::pose::far_rows::the_parallel_screen_clears_a_far_centred_conic_only_where_it_is_clear
+        PASS [   0.303s] ( 23/188) geom-brep dihedral::seam_rows::a_rational_chart_reads_its_seam
+        PASS [   4.640s] ( 24/188) geom-brep curve_pair::pose::far_rows::a_far_conic_grazing_a_circle_through_its_vertex_is_never_apart
+        PASS [  27.854s] ( 25/188) geom-brep pair_section::spline_implicit::carry_rows::a_loop_on_the_wall_carries_none_by_name
+        SLOW [> 60.000s] (───────) geom-brep pair_section::spline_implicit::carry_rows::a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres
+        PASS [  38.801s] ( 26/188) geom-brep pair_section::spline_implicit::carry_rows::each_point_of_two_close_rim_arcs_reads_on_its_own_arc_alone
+        PASS [   5.098s] ( 27/188) geom-brep pair_section::spline_implicit::carry_rows::two_arcs_a_ninth_of_a_rung_apart_on_a_quickening_wall_are_carried
+        PASS [   0.747s] ( 28/188) geom-brep pair_section::spline_implicit::carry_rows::two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none
+        PASS [  75.191s] ( 29/188) geom-brep pair_section::spline_implicit::carry_rows::a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres
+        PASS [   3.621s] ( 30/188) geom-brep pair_section::spline_implicit::cells::rows::the_work_bound_grows_with_the_sections_first_reading
+        PASS [   7.678s] ( 31/188) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own
+        PASS [   0.585s] ( 32/188) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_are_refined_until_they_read_apart_and_a_point_reads_as_it_does_alone
+        PASS [   0.966s] ( 33/188) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_that_narrow_and_never_part_end_at_the_work_bound
+        PASS [   0.854s] ( 34/188) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_within_the_band_of_each_other_stall_and_carry_neither
+        PASS [   1.607s] ( 35/188) geom-brep pair_section::spline_implicit::curved::rows::a_dome_touching_a_sphere_is_one_touch
+        PASS [   2.078s] ( 36/188) geom-brep pair_section::spline_implicit::curved::rows::a_loop_round_a_ridges_top_declines
+        PASS [  28.442s] ( 37/188) geom-brep pair_section::spline_implicit::cells::rows::the_boxes_of_two_carried_arcs_share_no_widened_point
+        PASS [   5.882s] ( 38/188) geom-brep pair_section::spline_implicit::curved::rows::a_saddle_under_a_sphere_lists_its_node_and_arcs
+        PASS [   5.049s] ( 39/188) geom-brep pair_section::spline_implicit::curved::rows::a_small_partner_resting_on_a_saddle_touches_it
+        PASS [  41.593s] ( 40/188) geom-brep pair_section::spline_implicit::curved::rows::a_loop_round_an_excluded_top_is_listed
+        PASS [  35.114s] ( 41/188) geom-brep pair_section::spline_implicit::curved::rows::a_top_in_band_of_a_sphere_is_not_decided
+        PASS [  35.682s] ( 42/188) geom-brep pair_section::spline_implicit::curved::rows::a_touch_with_a_large_sphere_at_a_side_is_no_exclusion
+        PASS [  54.541s] ( 43/188) geom-brep pair_section::spline_implicit::node_rows::a_generic_node_is_listed
+        SLOW [> 60.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_lemniscate_a_hundredth_across_is_listed_and_carried
+        SLOW [> 60.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        SLOW [>120.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_lemniscate_a_hundredth_across_is_listed_and_carried
+        SLOW [>120.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        SLOW [>180.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_lemniscate_a_hundredth_across_is_listed_and_carried
+        SLOW [>180.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        PASS [ 236.555s] ( 44/188) geom-brep pair_section::spline_implicit::node_rows::a_lemniscate_a_hundredth_across_is_listed_and_carried
+        PASS [   5.678s] ( 45/188) geom-brep pair_section::spline_implicit::node_rows::a_node_box_is_its_settle_reach
+        SLOW [>240.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        FAIL [  50.898s] ( 46/188) geom-brep pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+  stdout ───
+
+    running 1 test
+    test pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale ... FAILED
+
+    failures:
+
+    failures:
+        pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2119 filtered out; finished in 50.89s
+
+  stderr ───
+
+    thread 'pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale' (26121) panicked at crates/geom-brep/src/pair_section/spline_implicit/node_rows.rs:985:17:
+    the 78° node at 100: refuses its chain at 1e-12: Err(Escalated(Indeterminate { margin: MarginDiag(Enclosure { lo: -348.35069087875013, hi: 260.3027128134271, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("ssi_tube_transversality_straddle") }))
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [  30.922s] ( 47/188) geom-brep pair_section::spline_implicit::node_rows::a_node_lists_its_lines_side_and_four_arcs
+        SLOW [>300.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        PASS [  17.987s] ( 48/188) geom-brep pair_section::spline_implicit::node_rows::a_node_not_placed_within_the_band_refuses
+        SLOW [>360.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        PASS [  58.416s] ( 49/188) geom-brep pair_section::spline_implicit::node_rows::a_node_the_reading_cannot_account_for_reads_as_a_tangency
+        PASS [  17.416s] ( 50/188) geom-brep pair_section::spline_implicit::node_rows::a_node_whose_rays_are_not_each_claimed_once_refuses
+        SLOW [>420.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        SLOW [> 60.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_touch_beside_an_arc_is_listed_with_it
+        PASS [  62.148s] ( 51/188) geom-brep pair_section::spline_implicit::node_rows::a_touch_beside_an_arc_is_listed_with_it
+        PASS [   3.421s] ( 52/188) geom-brep pair_section::spline_implicit::node_rows::a_touch_beside_reaching_components_crosses_them
+        PASS [ 460.940s] ( 53/188) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        PASS [   9.499s] ( 54/188) geom-brep pair_section::spline_implicit::node_rows::an_arc_carried_to_its_node_reads_its_sites_box_by_box
+        PASS [  14.307s] ( 55/188) geom-brep pair_section::spline_implicit::node_rows::an_edge_through_or_short_of_a_node_is_no_nodes_at_rest
+        PASS [  12.645s] ( 56/188) geom-brep pair_section::spline_implicit::node_rows::an_oblique_nodes_lines_are_its_null_lines
+        PASS [   3.331s] ( 57/188) geom-brep pair_section::spline_implicit::node_rows::two_decided_boxes_that_meet_decline
+        PASS [   2.543s] ( 58/188) geom-brep pair_section::spline_implicit::rest_rows::a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified
+        PASS [   3.863s] ( 59/188) geom-brep pair_section::spline_implicit::rest_rows::an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2
+        PASS [  22.333s] ( 60/188) geom-brep pair_section::spline_implicit::rest_rows::the_stand_off_is_decided_on_the_runs_band
+        PASS [   9.819s] ( 61/188) geom-brep pair_section::spline_implicit::sweep::rows::a_critical_point_decided_zero_is_a_touch
+        SLOW [> 60.000s] (───────) geom-brep pair_section::spline_implicit::rest_rows::a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it
+        PASS [  47.193s] ( 62/188) geom-brep pair_section::spline_implicit::sweep::rows::a_loop_about_an_excluded_top_declines
+        PASS [   5.095s] ( 63/188) geom-brep pair_section::spline_implicit::sweep::rows::a_saddle_at_the_zero_level_is_a_node
+        PASS [   3.363s] ( 64/188) geom-brep pair_section::spline_implicit::sweep::rows_review::rereview_a_thin_wall_within_the_band_is_never_cleared
+        PASS [  20.672s] ( 65/188) geom-brep pair_section::spline_implicit::sweep::rows_review::review_loops_are_never_proved_away
+        SLOW [>120.000s] (───────) geom-brep pair_section::spline_implicit::rest_rows::a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it
+        SLOW [> 60.000s] (───────) geom-brep pair_section::wiring::a_count_the_march_disagrees_with_refuses
+        SLOW [>180.000s] (───────) geom-brep pair_section::spline_implicit::rest_rows::a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it
+        PASS [  88.607s] ( 66/188) geom-brep pair_section::wiring::a_count_the_march_disagrees_with_refuses
+        PASS [ 227.147s] ( 67/188) geom-brep pair_section::spline_implicit::rest_rows::a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it
+        PASS [  31.676s] ( 68/188) geom-brep pair_section::wiring::a_cut_arc_found_twice_and_one_missed_is_a_desync
+        SLOW [> 60.000s] (───────) geom-brep pair_section::wiring::a_doubled_loop_among_witnessless_components_is_a_desync
+        SLOW [> 60.000s] (───────) geom-brep pair_section::wiring::a_doubled_ring_is_caught
+        PASS [  97.969s] ( 69/188) geom-brep pair_section::wiring::a_doubled_loop_among_witnessless_components_is_a_desync
+        PASS [   3.547s] ( 70/188) geom-brep pair_section::wiring::a_halved_cover_is_the_chain_its_readers_bank
+        SLOW [>120.000s] (───────) geom-brep pair_section::wiring::a_doubled_ring_is_caught
+        SLOW [> 60.000s] (───────) geom-brep pair_section::wiring::a_marched_loops_pad_holds_its_narrow_chain_and_its_limb_two_bound
+        SLOW [>180.000s] (───────) geom-brep pair_section::wiring::a_doubled_ring_is_caught
+        SLOW [>120.000s] (───────) geom-brep pair_section::wiring::a_marched_loops_pad_holds_its_narrow_chain_and_its_limb_two_bound
+        SLOW [>240.000s] (───────) geom-brep pair_section::wiring::a_doubled_ring_is_caught
+        SLOW [>180.000s] (───────) geom-brep pair_section::wiring::a_marched_loops_pad_holds_its_narrow_chain_and_its_limb_two_bound
+        PASS [ 293.685s] ( 71/188) geom-brep pair_section::wiring::a_doubled_ring_is_caught
+        SLOW [>240.000s] (───────) geom-brep pair_section::wiring::a_marched_loops_pad_holds_its_narrow_chain_and_its_limb_two_bound
+        PASS [  50.858s] ( 72/188) geom-brep pair_section::wiring::a_node_sets_claimed_winding_is_held_by_its_arcs
+        PASS [  26.030s] ( 73/188) geom-brep pair_section::wiring::an_open_arcs_pad_holds_its_tubes_end_boxes
+        PASS [ 282.899s] ( 74/188) geom-brep pair_section::wiring::a_marched_loops_pad_holds_its_narrow_chain_and_its_limb_two_bound
+        PASS [  20.976s] ( 75/188) geom-brep pair_section::wiring::cut_ends_that_do_not_end_one_branch_are_a_desync
+        PASS [   0.608s] ( 76/188) geom-brep pair_section::wiring::the_accounting_banks_only_the_chain_its_certificate_counted
+        SLOW [> 60.000s] (───────) geom-brep pair_section::wiring::close_rings_carry_counted
+        SLOW [> 60.000s] (───────) geom-brep pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom
+        SLOW [>120.000s] (───────) geom-brep pair_section::wiring::close_rings_carry_counted
+        PASS [ 137.858s] ( 77/188) geom-brep pair_section::wiring::close_rings_carry_counted
+        SLOW [>120.000s] (───────) geom-brep pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom
+        PASS [  22.465s] ( 78/188) geom-brep pair_section::wiring::the_ruling_coverage_keeps_its_headroom
+        SLOW [>180.000s] (───────) geom-brep pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom
+        SLOW [> 60.000s] (───────) geom-brep pair_section::wiring::the_witnessless_matching_is_not_first_fit
+        PASS [ 204.856s] ( 79/188) geom-brep pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom
+        PASS [  72.990s] ( 80/188) geom-brep pair_section::wiring::the_witnessless_matching_is_not_first_fit
+        PASS [   0.509s] ( 81/188) geom-brep pcurve_cache::by_turn_rows::a_dropped_first_reading_leaves_no_decision_at_sym
+        PASS [   0.346s] ( 82/188) geom-brep pcurve_cache::by_turn_rows::a_passing_first_reading_keeps_its_decisions_at_sym
+        PASS [   4.312s] ( 83/188) geom-brep pcurve_cache::analytic_net_rows::a_nets_read_on_an_analytic_chart_ends_by_its_supremum
+        PASS [   1.251s] ( 84/188) geom-brep pcurve_cache::circle_lane_rows::a_circles_projected_envelope_covers_its_residual
+        PASS [   2.076s] ( 85/188) geom-brep pcurve_cache::by_turn_rows::check_4_reads_a_625_span_chord_in_one_part_a_span
+        PASS [   4.100s] ( 86/188) geom-brep pcurve_cache::circle_lane_rows::the_other_charts_circle_coefficients_stay_within_their_charge
+        PASS [   0.679s] ( 87/188) geom-brep pcurve_cache::closed_image_rows::a_closed_form_on_its_carrier_certifies_in_every_spelling
+        PASS [   6.417s] ( 88/188) geom-brep pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound
+        PASS [   2.319s] ( 89/188) geom-brep pcurve_cache::closed_image_rows::a_spiric_copy_moved_in_band_is_certified_only_within_it
+        PASS [   1.953s] ( 90/188) geom-brep pcurve_cache::closed_image_rows::an_enclosing_patch_holds_its_chart
+        PASS [   6.283s] ( 91/188) geom-brep pcurve_cache::closed_image_rows::no_closed_form_is_certified_past_its_miss
+        PASS [   6.538s] ( 92/188) geom-brep pcurve_cache::ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart
+        PASS [   1.166s] ( 93/188) geom-brep pcurve_cache::ellipse_lane_rows::an_ellipses_projected_envelope_covers_its_residual
+        PASS [   6.380s] ( 94/188) geom-brep pcurve_cache::envelope_lemma_fuzz::every_arm_and_term_is_load_bearing_in_a_pinned_sweep
+        PASS [   1.835s] ( 95/188) geom-brep pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_images_exactly_at_f64_and_interval
+        FAIL [   1.816s] ( 96/188) geom-brep pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+  stdout ───
+
+    running 1 test
+    [fuzz] projected_exactness: seed=0xe36d1e24280147a5 effort=1 (pinned sweep seed)
+    test pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses ... FAILED
+
+    failures:
+
+    failures:
+        pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2119 filtered out; finished in 1.81s
+
+  stderr ───
+
+    thread 'pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses' (23331) panicked at crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz/projected.rs:316:5:
+    pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   6.868s] ( 97/188) geom-brep pcurve_cache::envelope_lemma_fuzz::projected::a_spindle_bound_is_this_sheets_distance
+        PASS [  15.567s] ( 98/188) geom-brep pcurve_cache::envelope_lemma_fuzz::projected::a_spindle_bound_is_this_sheets_distance_at_interval
+        PASS [   1.625s] ( 99/188) geom-brep pcurve_cache::envelope_lemma_fuzz::projected_searches::the_envelope_dominates_a_certified_lower_bound_at_interval
+        PASS [   1.956s] (100/188) geom-brep pcurve_cache::envelope_lemma_fuzz::projected_searches::the_envelope_dominates_pushed_nets_and_corners
+        PASS [   2.145s] (101/188) geom-brep pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_the_stored_images_residual_on_every_periodic_arm
+        PASS [   1.283s] (102/188) geom-brep pcurve_cache::envelope_lemma_fuzz::the_envelope_dominates_where_no_circle_reaches
+        SLOW [> 60.000s] (───────) geom-brep pcurve_cache::closed_image_rows::a_curve_in_uv_on_its_carrier_certifies_on_a_curved_chart
+        PASS [   1.319s] (103/188) geom-brep pcurve_cache::general_climb_rows::the_bending_carriers_climb_at_f64
+        PASS [   1.888s] (104/188) geom-brep pcurve_cache::general_climb_rows::the_bending_carriers_climb_at_interval
+        PASS [   0.881s] (105/188) geom-brep pcurve_cache::iso_arc_weight_search::no_arc_rim_certifies_under_its_miss
+        PASS [   3.673s] (106/188) geom-brep pcurve_cache::line_incidence_rows::no_parameter_of_the_span_is_farther_than_the_read
+        PASS [ 101.243s] (107/188) geom-brep pcurve_cache::closed_image_rows::a_curve_in_uv_on_its_carrier_certifies_on_a_curved_chart
+        PASS [  55.344s] (108/188) geom-brep pcurve_cache::speed_net_search::a_drawn_arcs_bound_holds_at_every_turn_of_the_chart_frame
+        SLOW [> 60.000s] (───────) geom-brep pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube
+        PASS [  78.553s] (109/188) geom-brep pcurve_cache::speed_net_search::a_drawn_meridian_arcs_bound_holds_wherever_it_sits_round_the_tube
+        PASS [   1.223s] (110/188) geom-brep pcurve_cache::speed_rows::a_spiric_cap_images_bound_dominates_it
+        SLOW [> 60.000s] (───────) geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+        PASS [   1.301s] (111/188) geom-brep pcurve_cache::speed_rows::a_spiric_wall_images_bound_dominates_it
+        PASS [  13.808s] (112/188) geom-brep pcurve_cache::spline_incidence::rows::a_samples_floor_is_below_a_chart_points_distance
+        PASS [   0.998s] (113/188) geom-brep pcurve_cache::spline_incidence::rows::the_door_reads_a_circle_against_a_ring_wall_at_interval
+        PASS [  27.524s] (114/188) geom-brep pcurve_cache::spline_incidence::rows::the_f64_charge_holds_where_its_rounding_is_a_bands_size
+        PASS [   3.455s] (115/188) geom-brep props::quad::rotational::swap_rows::framed::many_span_sections_hold_at_every_round_about_a_point_off_the_chart
+        PASS [   1.115s] (116/188) geom-brep props::quad::rotational::swap_rows::torus::a_band_of_villarceau_circles_holds_its_share_of_the_torus
+        SLOW [>120.000s] (───────) geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+        PASS [  19.326s] (117/188) geom-brep props::quad::trimmed::tests::a_constant_weight_chart_is_measured_as_its_polynomial
+        PASS [  16.726s] (118/188) geom-brep props::quad::trimmed::tests::n_gons_of_arcs_on_a_flat_chart_certify_at_their_round
+        PASS [   3.759s] (119/188) geom-brep props::quad::trimmed::tests::q6_a_chart_past_the_newton_cotes_window_refuses_typed
+        SLOW [>180.000s] (───────) geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+        SLOW [> 60.000s] (───────) geom-brep props::quad::trimmed::tests::q8_a_curved_chart_area_agrees_with_the_rectangle_lane
+        SLOW [>240.000s] (───────) geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+        SLOW [>120.000s] (───────) geom-brep props::quad::trimmed::tests::q8_a_curved_chart_area_agrees_with_the_rectangle_lane
+        PASS [ 268.946s] (120/188) geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+        PASS [   1.011s] (121/188) geom-brep props::quad::trimmed::tests::the_quotients_box_reads_enclose_the_chart
+        SLOW [>180.000s] (───────) geom-brep props::quad::trimmed::tests::q8_a_curved_chart_area_agrees_with_the_rectangle_lane
+        SLOW [> 60.000s] (───────) geom-brep props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions
+        SLOW [>240.000s] (───────) geom-brep props::quad::trimmed::tests::q8_a_curved_chart_area_agrees_with_the_rectangle_lane
+        SLOW [>120.000s] (───────) geom-brep props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions
+  Cancelling due to signal: 2 tests still running
+     SIGTERM [ 174.607s] (122/188) geom-brep props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions
+  stdout ───
+
+    running 1 test
+    test props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions has been running for over 60 seconds
+
+    (test aborted with signal 15: SIGTERM)
+
+     SIGTERM [ 297.794s] (123/188) geom-brep props::quad::trimmed::tests::q8_a_curved_chart_area_agrees_with_the_rectangle_lane
+  stdout ───
+
+    running 1 test
+    test props::quad::trimmed::tests::q8_a_curved_chart_area_agrees_with_the_rectangle_lane has been running for over 60 seconds
+
+    (test aborted with signal 15: SIGTERM)
+
+────────────
+     Summary [2135.210s] 123/188 tests run: 119 passed (15 slow), 4 failed, 3214 skipped
+        FAIL [  50.898s] ( 46/188) geom-brep pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+  stdout ───
+
+    running 1 test
+    test pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale ... FAILED
+
+    failures:
+
+    failures:
+        pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2119 filtered out; finished in 50.89s
+
+  stderr ───
+
+    thread 'pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale' (26121) panicked at crates/geom-brep/src/pair_section/spline_implicit/node_rows.rs:985:17:
+    the 78° node at 100: refuses its chain at 1e-12: Err(Escalated(Indeterminate { margin: MarginDiag(Enclosure { lo: -348.35069087875013, hi: 260.3027128134271, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("ssi_tube_transversality_straddle") }))
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   1.816s] ( 96/188) geom-brep pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+  stdout ───
+
+    running 1 test
+    [fuzz] projected_exactness: seed=0xe36d1e24280147a5 effort=1 (pinned sweep seed)
+    test pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses ... FAILED
+
+    failures:
+
+    failures:
+        pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2119 filtered out; finished in 1.81s
+
+  stderr ───
+
+    thread 'pcurve_cache::envelope_lemma_fuzz::projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses' (23331) panicked at crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz/projected.rs:316:5:
+    pinned to escalate pcurve_envelope at Interval on some draw at ε 1e-12; none did
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+     SIGTERM [ 174.607s] (122/188) geom-brep props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions
+     SIGTERM [ 297.794s] (123/188) geom-brep props::quad::trimmed::tests::q8_a_curved_chart_area_agrees_with_the_rectangle_lane
+warning: 65/188 tests were not run due to signal
+error: test run failed

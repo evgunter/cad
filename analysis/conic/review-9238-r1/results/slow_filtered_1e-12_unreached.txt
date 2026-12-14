@@ -1,0 +1,6 @@
+props::quad::trimmed::tests::q8_a_curved_chart_area_agrees_with_the_rectangle_lane
+props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions
+ssi::budget_tests::a_chart_branch_marched_both_ways_holds_its_step_budget
+ssi::certify::tests::the_chart_tube_records_its_per_axis_pad_and_accounting_banks_its_windows
+ssi::enclose::tests::a_rigidly_mapped_wall_reads_the_seated_chart_speeds_floors_and_tube
+within_band::rows::a_thin_rings_villarceau_circle_lies_on_its_torus

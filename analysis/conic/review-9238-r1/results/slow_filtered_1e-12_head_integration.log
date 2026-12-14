@@ -1,0 +1,100 @@
+  Extracting 2 binaries to /tmp/nextest-archive-tCgy0g
+   Extracted 5 files to /tmp/nextest-archive-tCgy0g in 0.42s
+────────────
+ Nextest run ID b5ae63d9-4b95-431a-b1fe-113d1bdb6bb4 with nextest profile: ci
+    Starting 61 tests across 1 binary (1221 tests and 1 binary skipped)
+        PASS [   0.286s] ( 1/61) geom-brep::all analytic_rung3_certificate::a_dense_interpolant_of_a_section_certifies_its_tube
+        PASS [   1.621s] ( 2/61) geom-brep::all chart_singularity_locate::holds_refuses_on_the_first_limit_its_loops_kept
+        PASS [   2.139s] ( 3/61) geom-brep::all chart_singularity_locate::a_sampled_sliver_beside_a_pole_reads_outside_or_undecided
+        PASS [   1.966s] ( 4/61) geom-brep::all chart_singularity_sweep::small_arc_fuzz::a_vertex_just_beside_a_pole_reads_it_decided_at_a_fine_band
+        PASS [   6.002s] ( 5/61) geom-brep::all approx_surface::a_plane_section_of_a_curved_fit_certifies_as_the_fits
+        PASS [   0.793s] ( 6/61) geom-brep::all cone_incidence_fuzz::an_uncovered_perturbed_section_lies_within_the_sliver
+        PASS [  23.888s] ( 7/61) geom-brep::all chart_singularity_sweep::small_arc_fuzz::small_arc_stars_read_their_poles_in_closed_form
+        SLOW [> 60.000s] (─────) geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::convex_spherical_polygons_against_the_edge_planes
+        SLOW [> 60.000s] (─────) geom-brep::all chart_singularity_sweep::small_arc_fuzz::small_arc_stars_on_sampled_carriers_read_their_poles_by_the_walk
+        SLOW [> 60.000s] (─────) geom-brep::all cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers
+        PASS [  68.543s] ( 8/61) geom-brep::all chart_singularity_sweep::small_arc_fuzz::small_arc_stars_on_sampled_carriers_read_their_poles_by_the_walk
+        PASS [   0.190s] ( 9/61) geom-brep::all cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops
+        PASS [  72.295s] (10/61) geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::convex_spherical_polygons_against_the_edge_planes
+        SLOW [> 60.000s] (─────) geom-brep::all cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces
+        PASS [  15.996s] (11/61) geom-brep::all cylinder_pair_section::a_region_off_the_pair_counts_the_arc_it_cuts
+        PASS [  10.357s] (12/61) geom-brep::all cylinder_pair_section::a_region_through_a_branch_point_escalates
+        PASS [  40.401s] (13/61) geom-brep::all cone_torus_pose::the_meridian_triangles_cone_crosses_its_torus_certified
+        SLOW [>120.000s] (─────) geom-brep::all cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers
+        PASS [  29.191s] (14/61) geom-brep::all cylinder_pair_section::crossing_walls_count_one_or_two_loops_by_the_nest
+        PASS [  13.376s] (15/61) geom-brep::all cylinder_pair_section::the_carried_loop_lies_within_the_pairs_ball
+        SLOW [>120.000s] (─────) geom-brep::all cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces
+        SLOW [> 60.000s] (─────) geom-brep::all cylinder_pair_section::meeting_axes_of_two_radii_cut_in_two_loops_about_the_thinner_wall
+        PASS [  63.873s] (16/61) geom-brep::all cylinder_pair_section::meeting_axes_of_two_radii_cut_in_two_loops_about_the_thinner_wall
+        PASS [   0.007s] (17/61) geom-brep::all cylinder_pair_section::thin_rods_read_crossing_at_the_region_and_refuse_typed
+        SLOW [>180.000s] (─────) geom-brep::all cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers
+        SLOW [> 60.000s] (─────) geom-brep::all cylinder_pair_section::the_surveys_crossing_poses_are_on_the_value_and_carry
+        SLOW [>180.000s] (─────) geom-brep::all cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces
+        PASS [ 203.120s] (18/61) geom-brep::all cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers
+        PASS [  36.046s] (19/61) geom-brep::all implicit_chart_section::a_cylinder_cuts_a_bumped_plate_in_one_loop
+        PASS [   2.154s] (20/61) geom-brep::all implicit_chart_section::a_large_sphere_cuts_the_strip_in_two_arcs
+        PASS [ 190.059s] (21/61) geom-brep::all cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces
+        PASS [  10.260s] (22/61) geom-brep::all implicit_chart_section::a_sphere_cuts_the_strip_in_two_arcs_across_it
+        PASS [  10.689s] (23/61) geom-brep::all implicit_chart_section::branch_at_answers_the_arc_its_seed_settles_on
+        PASS [   7.773s] (24/61) geom-brep::all m5_pr7_ssi::a_flat_wall_whose_chart_bends_answers_as_the_plane_it_is
+        PASS [  37.361s] (25/61) geom-brep::all implicit_chart_section::a_torus_cuts_a_flat_plate_in_two_loops
+        PASS [  28.265s] (26/61) geom-brep::all m5_pr7_ssi::a_seed_settled_off_the_walls_chart_is_no_branch
+        PASS [   0.946s] (27/61) geom-brep::all m5_pr7_ssi::an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_domain
+        SLOW [>120.000s] (─────) geom-brep::all cylinder_pair_section::the_surveys_crossing_poses_are_on_the_value_and_carry
+        PASS [   8.372s] (28/61) geom-brep::all m5_pr7_ssi::oq4_the_two_pcurves_share_the_carriers_own_parameter
+        PASS [   2.286s] (29/61) geom-brep::all m5_pr7_ssi::shape_iii_the_wall_cut_certifies_all_three_limbs_and_refuses_a_corrupted_pcurve
+        PASS [   4.146s] (30/61) geom-brep::all m5_pr7_ssi::the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set
+        PASS [  47.531s] (31/61) geom-brep::all m5_pr7_ssi::a_flat_wall_whose_chart_path_bends_answers_as_the_plane_it_is
+        PASS [  27.729s] (32/61) geom-brep::all m5_pr7_ssi::an_unaffordable_chart_seed_floor_refuses_the_cell_budget_typed
+        PASS [   5.141s] (33/61) geom-brep::all nurbs_nurbs_section::all_finds_both_branches_of_a_trough_cut_twice
+        PASS [   1.572s] (34/61) geom-brep::all nurbs_nurbs_section::two_bilinear_patches_cross_at_their_closed_form
+        PASS [   0.656s] (35/61) geom-brep::all offset_fit::the_fit_lives_on_the_base_chart_window_bit_for_bit
+        PASS [   6.176s] (36/61) geom-brep::all nurbs_nurbs_section::branch_at_answers_the_branch_its_seed_settles_on
+        PASS [ 162.928s] (37/61) geom-brep::all cylinder_pair_section::the_surveys_crossing_poses_are_on_the_value_and_carry
+        PASS [   0.508s] (38/61) geom-brep::all pair_section::no_pose_off_the_band_moves_from_the_retired_formulas
+        SLOW [> 60.000s] (─────) geom-brep::all pair_section::a_seated_loop_has_no_start
+        SLOW [> 60.000s] (─────) geom-brep::all pair_section::a_tilted_plane_carries_its_loops_through_the_march
+        SLOW [> 60.000s] (─────) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        SLOW [> 60.000s] (─────) geom-brep::all pair_section::one_loop_keeps_its_order_near_the_node
+        SLOW [>120.000s] (─────) geom-brep::all pair_section::a_seated_loop_has_no_start
+        SLOW [>120.000s] (─────) geom-brep::all pair_section::a_tilted_plane_carries_its_loops_through_the_march
+        SLOW [>120.000s] (─────) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        PASS [ 134.363s] (39/61) geom-brep::all pair_section::a_tilted_plane_carries_its_loops_through_the_march
+        PASS [  10.415s] (40/61) geom-brep::all pair_section::the_general_rung_carries_through_its_door
+        SLOW [>120.000s] (─────) geom-brep::all pair_section::one_loop_keeps_its_order_near_the_node
+        SLOW [>180.000s] (─────) geom-brep::all pair_section::a_seated_loop_has_no_start
+        SLOW [>180.000s] (─────) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        SLOW [> 60.000s] (─────) geom-brep::all pair_section::two_loops_keep_their_sites_and_order_near_the_node
+        SLOW [>180.000s] (─────) geom-brep::all pair_section::one_loop_keeps_its_order_near_the_node
+        PASS [ 197.931s] (41/61) geom-brep::all pair_section::one_loop_keeps_its_order_near_the_node
+        PASS [   0.311s] (42/61) geom-brep::all pcurve_conic::cylinder_chart_pcurve_reads_the_carriers_chart_coordinates
+        PASS [   0.431s] (43/61) geom-brep::all pcurve_general::a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_scalar
+        PASS [   8.961s] (44/61) geom-brep::all pcurve_general::a_knot_crossing_anywhere_certifies_at_f64
+        PASS [   2.638s] (45/61) geom-brep::all pcurve_general::a_knot_crossing_anywhere_certifies_at_interval
+        PASS [   0.869s] (46/61) geom-brep::all pcurve_parameter_finding::fitted_cylinder_graph_is_chord_parameterized
+        SLOW [>240.000s] (─────) geom-brep::all pair_section::a_seated_loop_has_no_start
+        SLOW [>240.000s] (─────) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        PASS [   6.288s] (47/61) geom-brep::all periodic_chart_closure::rims_in_many_arcs_off_the_axis_measure
+        PASS [   1.592s] (48/61) geom-brep::all periodic_chart_closure::torus_chains_of_arcs_off_centre_measure
+        SLOW [>120.000s] (─────) geom-brep::all pair_section::two_loops_keep_their_sites_and_order_near_the_node
+        PASS [ 268.912s] (49/61) geom-brep::all pair_section::a_seated_loop_has_no_start
+        PASS [   2.579s] (50/61) geom-brep::all props_cone_incidence::between_samples::no_ellipse_answering_incidence_lies_past_zero
+        PASS [  15.513s] (51/61) geom-brep::all review_4553_pxn_probes::every_section_ruling_certifies_at_both_scalars
+        SLOW [>300.000s] (─────) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        PASS [ 159.000s] (52/61) geom-brep::all pair_section::two_loops_keep_their_sites_and_order_near_the_node
+        PASS [   0.550s] (53/61) geom-brep::all span_reach_hunt::a_conic_arcs_span_reach_is_never_short_of_its_farthest_point
+        SLOW [> 60.000s] (─────) geom-brep::all plane_nurbs_readings::the_plane_reads_the_section_its_lane_read
+        PASS [   1.539s] (54/61) geom-brep::all spline_pair_any_carrier::a_closed_form_carrier_between_two_spline_charts_meets_its_twins_verdict
+        PASS [   1.931s] (55/61) geom-brep::all spline_pair_arc_rim::a_rim_ending_on_both_charts_sides_refuses_by_them
+        PASS [   9.381s] (56/61) geom-brep::all spline_pair_arc_rim::an_exact_charts_tube_is_about_the_rim
+        PASS [   0.530s] (57/61) geom-brep::all spline_pair_arc_rim::the_chart_with_no_exact_image_reads_its_fitted_one
+        PASS [   1.753s] (58/61) geom-brep::all ssi_limb3_one_arc::a_flush_side_on_a_conical_or_twisted_wall_certifies
+        SLOW [> 60.000s] (─────) geom-brep::all review_r1_rational_probes::a_conic_torus_on_nine_spans_a_direction_meets_its_target_holding_its_closed_form
+        PASS [  62.977s] (59/61) geom-brep::all review_r1_rational_probes::a_conic_torus_on_nine_spans_a_direction_meets_its_target_holding_its_closed_form
+        SLOW [>360.000s] (─────) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        SLOW [>120.000s] (─────) geom-brep::all plane_nurbs_readings::the_plane_reads_the_section_its_lane_read
+        PASS [ 160.084s] (60/61) geom-brep::all plane_nurbs_readings::the_plane_reads_the_section_its_lane_read
+        SLOW [>420.000s] (─────) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        PASS [ 433.892s] (61/61) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+────────────
+     Summary [ 715.827s] 61 tests run: 61 passed (13 slow), 1221 skipped
