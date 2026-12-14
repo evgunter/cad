@@ -732,7 +732,14 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
                     | E::Incidence(..)
                     | E::WallImage(WallImageStop::OffWall { .. }))
             );
-            let escalated = matches!(read, Err(E::FittedEscalated { .. }));
+            let escalated = matches!(
+                read,
+                Err(E::FittedEscalated { .. }
+                    | E::Escalated {
+                        check: crate::pcurve_cache::PcurveCheck::GeneralLane,
+                        ..
+                    })
+            );
             assert!(
                 refused || (k < 10.0 && escalated),
                 "{what}: a row whose arc dips {k} ε = {d:e} m past the rim is not certified: \
