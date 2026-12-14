@@ -507,6 +507,15 @@ curve pairs.
 
 *From:* [intrinsic], [loud-failure], [one-way].
 
+- **The band** keeps numerical particulars (how arithmetic rounded,
+  the frame a value was computed in) from making a topological
+  difference. A length up to ε reads as zero, one between
+  ε and K·ε is indeterminate, and one above K·ε is definite. That
+  forbids deciding a sign inside the band. It does not forbid asking
+  which part of the band a length lies in: that a length is not past
+  K·ε is itself decided wherever it holds, at whatever scalar it is
+  read, and is undecided only where the reading cannot place it on one
+  side of K·ε.
 - Every topology-determining branch goes through a *named predicate
   function* returning a trilean sign plus margin, generic over `T`. No
   raw `<` on control-flow paths. Nor does an instrument represent a
@@ -517,15 +526,7 @@ curve pairs.
   within the band of a vertex it reads nothing).
 - At `T = f64` predicates are total: margins within K·ε escalate (the
   *sliver band* — semantically indeterminate even under exact
-  arithmetic). The band is a rule about what a length can mean: up to
-  ε it reads as zero, between ε and K·ε it is indeterminate, and above
-  K·ε it is definite. That forbids deciding a sign inside the band. It
-  does not forbid asking which part of the band a length lies in: that
-  a length is not past K·ε is itself decided wherever it holds, at a
-  point value and at every member of a box alike, and is undecided
-  only where an enclosure straddles K·ε. The ray above is the current
-  case: a ray that is within the band of an edge at every member
-  meets the edge. K is a policy dial — refusal rate and f64 noise headroom
+  arithmetic). K is a policy dial — refusal rate and f64 noise headroom
   — not a correctness parameter: soundness rests on
   escalate-never-guess, [tolerance.residuals] certification and interval replay, for
   any K > 2. At K ≤ 2, two pieces decided at least K·ε apart can both
