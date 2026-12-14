@@ -24,9 +24,13 @@
 //!    across the other piece's cap): from each foot on the rim of the end
 //!    it stops at, its trimline runs up the wall to a foot minted where
 //!    the band ends (`mev`), and the TRIM across the wall joins the two
-//!    (`mef`, the strip the new face): a line across a plane wall, the
-//!    arc of the circle the end's plane cuts from a cylinder, the short
-//!    way between the feet. A second edge on the trim's locus inside the
+//!    (`mef`, the strip the new face): a line across a plane wall, or
+//!    the arc of the circle the end's plane cuts from a cylinder between
+//!    the feet that passes the touch, past a half turn where the ball is
+//!    large against the wall (`ContactPlan::cross`). A seam of a
+//!    cylinder wall that runs on, in the strip the band replaces, refuses
+//!    [`crate::blend::ContactUnbuilt::Foot`] before any of it is built
+//!    (`ContactPlan::seams_off_the_strip`). A second edge on the trim's locus inside the
 //!    strip (`mef`) parts off a LENS, which step 4 fuses into the cap the
 //!    band ends in. A side that runs on past both ends is cut in step 5.
 //! 4. Per end: the two caps become one face, a cross-shell `kfmrh`
@@ -96,6 +100,22 @@ use crate::blend::surgery::{
 use crate::blend::trihedron::faces_of;
 use crate::blend::{BlendDecision, BlendError};
 
+/// **The axis of `face`'s surface where it is a cylinder**, else `None`.
+fn cylinder_axis<T: Real>(body: &Body<T>, face: FaceKey) -> Option<Vec3<T>> {
+    match body.face_surface(face) {
+        Ok(Surface::Cylinder { frame, .. }) => Some(frame.axis()),
+        _ => None,
+    }
+}
+
+/// **`to`'s parameter on `circle` within a half turn past `through`**,
+/// the touch's parameter on it: the far end of a wall's trim, which runs
+/// from its first foot through the touch and stands less than a half
+/// turn past it (`ContactPlan::cross`).
+fn turn_on<T: Decide>(circle: &geom::Circle<T>, to: Point3<T>, through: T) -> T {
+    geom::Conic::azimuth(circle, to).near(through + T::from_f64(core::f64::consts::FRAC_PI_2))
+}
+
 /// **Where a foot lands on a rim**: the parameter of `foot` on the
 /// edge, strictly inside its span, or `None`. The surgery hands in the
 /// cut-off's own reading (`surgery::split_param_in_span`), so a contact's
@@ -116,9 +136,6 @@ pub(in crate::blend) struct ContactPlan<'a, T: Real> {
     feet: [[[Point3<T>; 2]; 2]; 2],
     /// `[crescent][end]`, run from the side-0 foot to the side-1 foot.
     arcs: [[Curve3<T>; 2]; 2],
-    /// `[end][side]`: whether the side runs on past the end, the other
-    /// piece stopping there alone.
-    runs: [[bool; 2]; 2],
 }
 
 impl<'a, T: Decide> ContactPlan<'a, T> {
@@ -202,7 +219,6 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
         let Ok(arcs) = <[[Curve3<T>; 2]; 2]>::try_from(arcs) else {
             unreachable!("one arc pair per crescent of two")
         };
-        let runs = [0, 1].map(|j| [0, 1].map(|k| links[0].site.runs_on(j, k)));
         Ok(Self {
             contact,
             band,
@@ -210,7 +226,6 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
             ends,
             feet,
             arcs,
-            runs,
         })
     }
 
@@ -218,10 +233,14 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
     /// from `from` to `to`: the section of the wall's surface by the
     /// plane square to the line through the end's touch, the plane the
     /// one cap there was decided one with (`fillet3_contact_caps_one_plane`)
-    /// — a circle about a cylinder's axis, run the short way from `from`
-    /// to `to` (the feet of a ball on a cylinder stand less than a quarter
-    /// turn either side of the touch), framed as an end arc is
-    /// (`contact_arc_frame`), or a line along a plane. The spec the Euler operator
+    /// — a line along a plane, or about a cylinder's axis the arc of the
+    /// circle between the two feet that passes the touch, where the band
+    /// lies. Each foot of a ball on a cylinder stands less than a half
+    /// turn from the touch, and past a quarter turn once the ball is large
+    /// against the wall's radius, so the arc is named by the touch, never
+    /// by its length: framed from `from` to the touch as an end arc is
+    /// (`contact_arc_frame`, a sweep under a half turn), then on to `to`
+    /// within a half turn past the touch. The spec the Euler operator
     /// takes, and the carrier the description pass states the edge on.
     fn cross(
         &self,
@@ -247,26 +266,91 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
                 let o = frame.origin();
                 let point = self.ends[j].point;
                 let center = o + axis * ((point - o).dot(axis) / axis.dot(axis));
-                let (circle, end) = contact_arc_frame(
+                let (circle, through) = contact_arc_frame(
                     center,
                     radius.size(),
-                    (from, to),
+                    (from, point),
                     Some(frame.axis_unit()),
                     self.band,
                 )
                 .map_err(crate::blend::carrier_frame_refused(l.blend_site(), at))?;
+                let end = turn_on(&circle, to, through);
                 let circle = Curve3::Circle(circle);
                 let spec = EdgeCurveSpec::arc_of_circle(circle.clone(), T::zero(), end)
                     .ok_or_else(|| {
                         unbuilt_geometry(at, "the trim across a wall running on past an end")
                     })?;
-                Ok((spec, ContactCarrier::Transverse(circle)))
+                Ok((spec, ContactCarrier::TransverseVia(circle, point)))
             }
             _ => Err(unbuilt_geometry(
                 at,
                 "a wall running on past a contact's end is neither a plane nor a cylinder",
             )),
         }
+    }
+
+    /// **No seam of side `k`'s wall stands in the strip the band
+    /// replaces where the side runs on past end `j`**: the arc of the
+    /// wall's circle between the trim's feet that passes the touch. A
+    /// seam there, the wall's own face on both sides of it (a wrap) or a
+    /// face on its surface beyond it, would leave the trim, or the strip
+    /// the wall takes back as a ring, across it, which the carve does not
+    /// build. A seam of a cylinder wall is a ruling, so each endpoint of
+    /// one is read: its distance past the chord between the feet, away
+    /// from the touch, square to the chord and to the axis, the circle's
+    /// arc through the touch lying wholly on the touch's side of the
+    /// chord. Decided as a trimline's clearance of an edge in its face
+    /// (`fillet3_ring_clearance`); a seam decided on the chord or the
+    /// touch's side of it refuses as `refused` says, and one in band
+    /// escalates. A plane wall has no rulings to read: an edge across
+    /// it is the plate's own, which the annulus reads.
+    fn seams_off_the_strip(
+        &self,
+        body: &Body<T>,
+        (j, k): (usize, usize),
+        refused: impl Fn() -> BlendError,
+    ) -> Result<(), BlendError> {
+        let l = self.links[0];
+        let wall = if k == 0 { l.face_a } else { l.face_b };
+        let Some(axis) = cylinder_axis(body, wall) else {
+            return Ok(());
+        };
+        let (f0, f1, touch) = (self.feet[0][j][k], self.feet[1][j][k], self.ends[j].point);
+        let axis = axis.normalize();
+        let chord = f1 - f0;
+        let chord = (chord - axis * chord.dot(axis)).normalize();
+        let d = touch - f0;
+        let toward = (d - axis * d.dot(axis) - chord * d.dot(chord)).normalize();
+        let sheet = sheet_of(body, wall);
+        let site = l.blend_site();
+        for h in half_edges_of(body, wall)? {
+            let e = edge_of(body, h)?;
+            if !faces_of(body, e)?
+                .iter()
+                .all(|&f| sheet_of(body, f) == sheet)
+            {
+                continue;
+            }
+            let (a, b) = body
+                .edge_vertices(e)
+                .ok_or_else(|| unresolved(EntityId::Edge(e), "a seam of a wall running on"))?;
+            for v in [a, b] {
+                let p = point_of(body, v).ok_or_else(|| {
+                    unresolved(EntityId::Vertex(v), "a seam of a wall running on")
+                })?;
+                let past = -(p - f0).dot(toward);
+                let sign = crate::blend::classify(
+                    site,
+                    BlendDecision::RingClearance,
+                    Margin::of(past),
+                    self.band,
+                )?;
+                if sign != Sign::Positive {
+                    return Err(refused());
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The contact's two ends.
@@ -609,7 +693,14 @@ impl<T: Decide> ContactPlan<'_, T> {
             contact: self.contact,
             why: crate::blend::ContactUnbuilt::Foot,
         };
-        let runs = |j: usize, k: usize| self.runs[j][k];
+        let runs = |j: usize, k: usize| self.links[0].site.runs_on(j, k);
+        for j in 0..2 {
+            for k in 0..2 {
+                if runs(j, k) {
+                    self.seams_off_the_strip(body, (j, k), foot_refused)?;
+                }
+            }
+        }
         let mut touch: [[Option<VertexKey>; 2]; 2] = [[None; 2]; 2];
         for (j, end) in self.ends.iter().enumerate() {
             for (k, &cell) in end.cells.iter().enumerate() {
@@ -1555,11 +1646,12 @@ impl ContactCarve {
                     let alike = |x: FaceKey, y: FaceKey| {
                         sheet_of(body, x).is_some_and(|d| sheet_of(body, y) == Some(d))
                     };
-                    // Two faces that meet across more than one edge stay
-                    // two: a wall the band notches from one end wraps
-                    // round its surface below the notch, and merging its
-                    // two halves across one seam would leave the other a
-                    // seam of one face, which only a wrap edge may be.
+                    // Two faces merge only across exactly one shared
+                    // edge: a wall the band notches from one end wraps
+                    // round its surface below the notch, its two pieces
+                    // meeting across both its seams, and merging them
+                    // across one would leave the other a seam of one
+                    // face, which only a wrap edge may be.
                     let shared = half_edges_of(body, f)?
                         .into_iter()
                         .filter(|&g| {
@@ -1569,10 +1661,11 @@ impl ContactCarve {
                         })
                         .count();
                     if other != f && !bands.contains(&other) && alike(f, other) && shared == 1 {
-                        // The dying side: a face holding no ring before one
-                        // that holds the band's outline as one (a wall
-                        // running on past both ends), then a minted face
-                        // before a source one, else the greater key.
+                        // The dying side, in order: the face holding no
+                        // ring where the other holds one (the band's
+                        // outline, in a wall running on past both ends);
+                        // else the minted face where the other is a source
+                        // face; else the greater key.
                         let ringed =
                             |x: FaceKey| body.get_face(x).is_some_and(|d| !d.rings.is_empty());
                         let dies = match (

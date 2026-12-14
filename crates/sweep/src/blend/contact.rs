@@ -33,8 +33,8 @@
 //! end: the end runs into the one cap of the piece that stops, and the
 //! band ends where that cap meets the other piece's wall. A side that
 //! runs on as a seam of its surface (an edge) is not built there
-//! ([`ContactUnbuilt::Ends`]): the trim across its wall would cross the
-//! seam at the touch.
+//! ([`ContactUnbuilt::RunsOnASeam`]): the trim across its wall would
+//! cross the seam at the touch.
 //!
 //! The caps of an end are one plane by geometry, not by surface key: the
 //! battery decides each cap's plane through the touch and square to the
@@ -267,7 +267,7 @@ fn contact_ends<T: Decide>(
         } else {
             continue;
         };
-        let runs = [0, 1].map(|k| placed[k] == sides[k].cell);
+        let runs = [0, 1].map(|k| crate::blend::chain::runs_on(contact, placed, k));
         if runs[0] && runs[1] {
             continue;
         }
@@ -275,7 +275,7 @@ fn contact_ends<T: Decide>(
         // the wall would cross the seam at the touch, which the carve does
         // not build.
         if (0..2).any(|k| runs[k] && !matches!(sides[k].cell, Cell::Face(_))) {
-            return Err(unbuilt(ContactUnbuilt::Ends));
+            return Err(unbuilt(ContactUnbuilt::RunsOnASeam));
         }
         let point = (0..2)
             .filter(|&k| !runs[k])

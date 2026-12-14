@@ -3087,11 +3087,13 @@ fn shared_pieces<T: Decide, B>(
 ///
 /// That decision is one reading per end. Let `Π` be the plane square to
 /// the line through the touch, and `R` the end's reach from the touch:
-/// the larger of its caps' reaches, and of the wall of a side that runs
-/// on past the end, where the band's end face spreads from the cap to
-/// the trim across that wall (every foot and every point of the end arcs
-/// and of the trim lies on the cap or on that wall, no farther from the
-/// touch than one of them reaches). Cap `k`'s plane stands off `Π` by at
+/// the larger of its caps' reaches, and, where a side runs on past the
+/// end, of that side's whole wall face. Every foot and every point of the
+/// end arcs lies on a cap, and the trim across the running wall lies on
+/// that wall, so no point the carve states on `Π` is farther from the
+/// touch than `R`. The wall's term is a conservative bound: only the
+/// trim's reach on the wall, from foot to foot through the touch, needs
+/// bounding, and the whole face reaches at least as far. Cap `k`'s plane stands off `Π` by at
 /// most `|d_k| + sin θ_k · R` within `R` of the touch, `d_k` the touch's
 /// distance from that plane and `θ_k` its tilt off square. The reading is
 /// the one cap's term at an end with one cap, the sum of the two caps'
@@ -3142,9 +3144,11 @@ fn contact_caps_square<T: geom_brep::ScalarLanes, B: Banded<T>>(
     };
     for (j, end) in ends.iter().enumerate() {
         // An end both pieces stop at has a cap per side; one where a side
-        // runs on, the one cap of the side that stops, named twice.
-        let mut caps = end.caps.to_vec();
-        caps.dedup();
+        // runs on, the one cap of the side that stops.
+        let caps: Vec<FaceKey> = (0..2)
+            .filter(|&k| !link.site.runs_on(j, k))
+            .map(|k| end.caps[k])
+            .collect();
         let mut planes = Vec::with_capacity(2);
         for &cap in &caps {
             let Ok(Surface::Plane { frame: plane }) = body.face_surface(cap) else {
@@ -3165,8 +3169,8 @@ fn contact_caps_square<T: geom_brep::ScalarLanes, B: Banded<T>>(
             })?;
             planes.push(((end.point - plane.origin()).dot(normal).abs(), tilt, arm));
         }
-        // The wall of a side that runs on past the end: the end face
-        // the carve leaves reaches from the cap to the trim across it.
+        // The wall of a side that runs on past the end, whole: a
+        // conservative bound on the trim's reach across it.
         let mut walls = Vec::with_capacity(1);
         for k in 0..2 {
             if !link.site.runs_on(j, k) {
@@ -3199,9 +3203,10 @@ fn contact_caps_square<T: geom_brep::ScalarLanes, B: Banded<T>>(
         // One stored surface is one plane exactly: the cap that dies sits
         // on the plane that stays, so only its own term bounds it there.
         // One cap (a side running on) is one surface too, its term alone.
-        let [a, b] = end.caps;
-        let one_surface =
-            body.get_face(a).map(|f| f.surface) == body.get_face(b).map(|f| f.surface);
+        let one_surface = match caps[..] {
+            [a, b] => body.get_face(a).map(|f| f.surface) == body.get_face(b).map(|f| f.surface),
+            _ => true,
+        };
         let apart = if one_surface {
             terms.fold(T::zero(), T::max)
         } else {

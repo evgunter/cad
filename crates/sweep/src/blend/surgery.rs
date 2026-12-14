@@ -4373,10 +4373,17 @@ pub(super) enum ContactCarrier<T: Real> {
     /// plan placed about the spine's crossing, run forward from one
     /// foot to the other (sweep < π) — where the band meets the cap
     /// TRANSVERSALLY, so it is described as the plain intersection
-    /// locus, never a tangent one. A line contact's trim across a
-    /// cylinder wall that runs on past the band's end is the same
-    /// plane's section of that wall, the short way between its feet.
+    /// locus, never a tangent one.
     Transverse(Curve3<T>),
+    /// A line contact's trim across a cylinder wall that runs on past
+    /// the band's end: the end plane's section of that wall, the arc
+    /// between the trim's two feet that passes `via`, the touch where
+    /// the line ends. Each foot stands less than a half turn from the
+    /// touch, so `via` names the arc whatever its sweep: past a half
+    /// turn where the ball is large against the wall's radius.
+    /// Described as the plain intersection locus, as a
+    /// [`Self::Transverse`] is.
+    TransverseVia(Curve3<T>, Point3<T>),
     /// An exact stored arc (the rim trim circles — π-safe).
     Exact(Curve3<T>, T, T),
     /// An exact stored arc where the band meets its support
@@ -6400,15 +6407,23 @@ impl SourceFaces {
 /// **A cut-off arc's window from `p0` to `p1`** on its carrier: `p0`'s
 /// parameter within half a turn of the seam, then `p1`'s within half a
 /// turn of it ([`Curve3::param_near`], which reads an enclosure as
-/// narrow as the point's own at either of its jumps). A read that is
-/// not finite is no window.
+/// narrow as the point's own at either of its jumps). With `via`, `p1`'s
+/// is read within half a turn of `via`'s, itself within half a turn of
+/// `p0`'s: where each end lies less than a half turn from `via`, the
+/// window holds `via` and runs one way, whatever its sweep. A read that
+/// is not finite is no window.
 pub(super) fn arc_window<T: Decide + Bounds>(
     c: &Curve3<T>,
     p0: Point3<T>,
+    via: Option<Point3<T>>,
     p1: Point3<T>,
 ) -> Option<(T, T)> {
     let t0 = c.param_near(p0, T::zero())?;
-    let t1 = c.param_near(p1, t0)?;
+    let near = match via {
+        Some(v) => c.param_near(v, t0)?,
+        None => t0,
+    };
+    let t1 = c.param_near(p1, near)?;
     [t0.lo(), t0.hi(), t1.lo(), t1.hi()]
         .iter()
         .all(|v| v.is_finite())
@@ -6515,22 +6530,27 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
     };
     let transverse = matches!(
         carrier,
-        ContactCarrier::Chord | ContactCarrier::Transverse(_) | ContactCarrier::Crossing(..)
+        ContactCarrier::Chord
+            | ContactCarrier::Transverse(_)
+            | ContactCarrier::TransverseVia(..)
+            | ContactCarrier::Crossing(..)
     );
     // A stored carrier placed over the edge: windowed at its endpoints,
     // and run back where `p1` reads before `p0`, the same locus.
-    let placed = |curve: Curve3<T>| -> Option<(Curve3<T>, T, T)> {
-        let (t0, t1) = arc_window(&curve, p0, p1)?;
+    // With `via`, the window is the one through it ([`arc_window`]).
+    let placed = |curve: Curve3<T>, via: Option<Point3<T>>| -> Option<(Curve3<T>, T, T)> {
+        let window = |c: &Curve3<T>| arc_window(c, p0, via, p1);
+        let (t0, t1) = window(&curve)?;
         if (t1 - t0).lo() > 0.0 {
             Some((curve, t0, t1))
         } else {
             let back = curve.reversed()?;
-            let (t0, t1) = arc_window(&back, p0, p1)?;
+            let (t0, t1) = window(&back)?;
             Some((back, t0, t1))
         }
     };
     let (curve, t0, t1) = match carrier {
-        ContactCarrier::TrimLine(line) => placed(Curve3::Line(line))
+        ContactCarrier::TrimLine(line) => placed(Curve3::Line(line), None)
             .ok_or_else(|| disagrees(EntityId::Edge(edge), "a trimline's end parameter"))?,
         ContactCarrier::Chord | ContactCarrier::SeamLine | ContactCarrier::Generator => {
             let (chord, len) = geom::Line::chord(p0, p1);
@@ -6563,8 +6583,10 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         }
         // The plan ran the section forward from one foot to the other;
         // the edge runs whichever way its `he_plus` does.
-        ContactCarrier::Transverse(curve) => placed(curve)
+        ContactCarrier::Transverse(curve) => placed(curve, None)
             .ok_or_else(|| disagrees(EntityId::Edge(edge), "a cut-off arc's end parameter"))?,
+        ContactCarrier::TransverseVia(curve, via) => placed(curve, Some(via))
+            .ok_or_else(|| disagrees(EntityId::Edge(edge), "a wall trim's end parameter"))?,
         ContactCarrier::Exact(curve, t0, t1) | ContactCarrier::Crossing(curve, t0, t1) => {
             (curve, t0, t1)
         }

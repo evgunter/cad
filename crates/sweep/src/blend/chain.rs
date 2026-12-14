@@ -211,11 +211,27 @@ pub struct ContactEnd<T: Real> {
     pub caps: [FaceKey; 2],
 }
 
+/// **Whether side `k` of `contact` runs on past an end whose record's
+/// cells are `cells`** (the contact's cell order): its cell there is its
+/// own cell in the contact, the other piece stopping there alone. The one
+/// reading of a one-cap end; [`ContactEnd::runs_on`] and
+/// [`ContactSite::runs_on`] are it on a placed end.
+pub(crate) fn runs_on(contact: topo::Contact, cells: [topo::Cell; 2], k: usize) -> bool {
+    cells[k] == contact.cells()[k]
+}
+
+impl<T: Real> ContactEnd<T> {
+    /// Whether side `k` of `contact` runs on past this end ([`runs_on`]).
+    pub(crate) fn runs_on(&self, contact: topo::Contact, k: usize) -> bool {
+        runs_on(contact, self.cells, k)
+    }
+}
+
 impl<T: Real> ContactSite<T> {
-    /// Whether side `k` (the contact's cell order) runs on past end `j`:
-    /// its cell there is its own, the other piece stopping alone.
+    /// Whether side `k` (the contact's cell order) runs on past end `j`
+    /// ([`runs_on`]).
     pub(crate) fn runs_on(&self, j: usize, k: usize) -> bool {
-        self.ends[j].cells[k] == self.contact.cells()[k]
+        self.ends[j].runs_on(self.contact, k)
     }
 }
 

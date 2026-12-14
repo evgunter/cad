@@ -597,9 +597,9 @@ caps lie on two stored planes and the larger where they lie on one
 (`fillet3_contact_caps_one_plane`), so every point of either cap lies
 within the band of the other's plane, and of the one plane square to
 the line through the touch. A one-cap end is that reading with its one
-cap, the lever reaching as far as the farther of the cap and the
-running wall's face from the touch, since the band's end lies across
-both. A union
+cap, levered at the farther of the cap's reach and the running wall
+face's: the trim across the wall reaches no farther than the face, so
+the wall's whole reach is a conservative bound on it. A union
 that left them on two coplanar stored planes builds as one that left
 them on one, and caps that are not one plane over their extent refuse.
 A side's sheet is smooth (a face, or
@@ -620,8 +620,8 @@ support's strip along its trimlines, joins the two caps across the line
 its rings, carries every ring of the cap that goes, and restates that
 cap's rims on the plane of the cap that stays, then each end arc
 an `mekr` or `mef`; where one piece runs on past an end, a trim
-across its wall square to the line, a line on a plane wall and an arc
-on a cylinder, bounds the one cap there, the piece of the wall's strip
+across its wall square to the line, a line on a plane wall and on a
+cylinder the arc between its feet that passes the touch, bounds the one cap there, the piece of the wall's strip
 beside it joining that cap, or, for a piece running on past both ends, the band's outline
 drawn in the cap and the wall keeping the rest of its strip as a ring),
 merges the
@@ -643,7 +643,9 @@ end records' cells are read as removed in the source, so the carry
 consumes those records. A transverse touch, an oblique or curved cap, a
 touch that is not straight, a contact without two recorded ends or one
 running on past an end along a seam of its piece, a contact sharing a
-piece with another meet in the same request, a foot on a seam of its rim, and a carried record the census cannot read on
+piece with another meet in the same request, a foot on a seam of its
+rim, a seam of a running wall between the line and a foot of the trim
+across it (`fillet3_ring_clearance`), and a carried record the census cannot read on
 the merged face refuse `BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
 still a seam of its own solid, and its blend is the identity.
 
