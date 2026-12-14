@@ -2152,3 +2152,25 @@ list being judged, and kernel steps lower 1:1 to rows. If either
 fails, moves that keep the prefix are greyed again. The delta costs no
 latency: 9161 waits for 9151's round 5. Its tests go to
 `ux/profile-rows-reviewer-tests-6`.
+
+## 2026-12-14 — 9164 round 3: my own read
+
+PR 9164's round 3 is at 0954770c32, gate green (run 49212565386). It
+was read against delta 2's findings:
+- `Doc::read_loop` names the loop's node from the edit or the placed
+  node, never the walk order;
+- `loop_refusal` is the one mint, shared by `check_acyclic`, the
+  door's backstop and the load door;
+- the backstop refuses any loop the arms did not;
+- `inputs_of` is the one edge set;
+- `DocSession::moved_with` is memoized per generation;
+- `Drafts::survive` lets go of a node that is no longer a datum.
+
+Both reviewer reds are green. The lane re-checked the other edge-set
+consumers: continuation, refactor and graph each read a different set,
+so they are left as they are.
+
+One question went to the lane. The pick used to test both `face.node`
+and `face.name.node`, and now asks `reading_refusal` of `face.node`
+only. It must ask of whichever node the committed frame operand reads.
+The approval waits on the answer. Then 9164 merges after 9151.
