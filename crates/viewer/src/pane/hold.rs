@@ -22,7 +22,12 @@
 //! pointer leaves the pane's rows (the pane, or the room past its end),
 //! or the selection changes, the reserved room
 //! and the held scroll are given back: what the person is not pointing
-//! at lays out as it would with no hold.
+//! at lays out as it would with no hold. That pass too is drawn again,
+//! so the frame the pointer leaves on shows the rows where a pointer
+//! arriving from it finds them. The pane's rows are those the frame
+//! started with as well as those the pass draws: a block that shrinks
+//! above a pointer near the pane's end does not take the rows out from
+//! under it.
 //!
 //! **The rule a block keeps: nothing a person can point at sits under
 //! a changing part of its own block.** A pointer inside a block is on
@@ -107,6 +112,12 @@ struct Hold {
     last_moves: f32,
     /// Each block as this pass places it.
     now: Vec<(egui::Id, Placed)>,
+    /// The pane's rows as `base` lays them out: a pointer on them is
+    /// on the layout the frame started from, though a block above it
+    /// shrank on this pass and the rows now end above it.
+    rows: Option<egui::Rect>,
+    /// The pane's rows as the latest pass drew them.
+    last_rows: Option<egui::Rect>,
     /// The change above the pointer this frame's passes have taken up
     /// since `base`.
     taken: f32,
@@ -210,10 +221,11 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         // Where the last pass asked for a correction no pass drew, the
         // layout this frame starts from is that pass's moved by it.
         let moves = hold.last_moves;
-        hold.base = core::mem::take(&mut hold.last)
-            .into_iter()
-            .map(|(key, (top, height))| (key, (top + moves, height)))
-            .collect();
+        hold.base = shifted(core::mem::take(&mut hold.last), moves);
+        hold.rows = hold
+            .last_rows
+            .take()
+            .map(|rows| rows.translate(egui::vec2(0.0, moves)));
         hold.taken = 0.0;
     }
     hold.last = now.clone();
@@ -225,22 +237,31 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     let was = hold.base.clone();
     // On the pane's rows: in the pane and within what it draws, past
     // whose end or beside whose widest row no row comes under the
-    // pointer.
-    let pointer = ui
-        .ctx()
-        .pointer_hover_pos()
-        .filter(|pointer| ui.clip_rect().contains(*pointer) && ui.min_rect().contains(*pointer));
+    // pointer — as this pass draws them, or as the frame started.
+    let rows = ui.min_rect();
+    let pointer = ui.ctx().pointer_hover_pos().filter(|pointer| {
+        ui.clip_rect().contains(*pointer)
+            && (rows.contains(*pointer) || hold.rows.is_some_and(|was| was.contains(*pointer)))
+    });
     if hold.selection != *selection || pointer.is_none() {
-        // Given back: nothing the person points at is held.
+        // Given back: nothing the person points at is held. The pass is
+        // drawn again with the room given back, so what the person aims
+        // at from this frame is where the pointer arrives.
         if hold.scrolled > 0.0 {
             scroll(ui, -hold.scrolled);
         }
+        if hold.scrolled > 0.0 || hold.reserved > 0.0 {
+            ui.ctx().request_discard("the hold gave back its room");
+        }
+        // The next pass of this frame is held against this one, as the
+        // room given back moves it.
+        let moves = hold.scrolled - hold.reserved;
+        hold.base = shifted(now, moves);
+        hold.rows = Some(rows.translate(egui::vec2(0.0, moves)));
         hold.reserved = 0.0;
         hold.scrolled = 0.0;
         hold.selection = selection.clone();
         hold.taken = 0.0;
-        // Nothing to hold against on the next pass of this frame.
-        hold.base = now;
     } else if let Some(pointer) = pointer.filter(|_| !was.is_empty()) {
         // (A first pass has no layout before it to hold to.)
         let moved = moved_above(&was, &now, pointer.y) - hold.taken;
@@ -269,6 +290,7 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     // The reserve stands above every block and the scroll moves them
     // all: what this pass asked for moves each block by the difference.
     hold.last_moves = (hold.reserved - reserved) - (hold.scrolled - scrolled);
+    hold.last_rows = Some(rows);
     let scrolled = hold.scrolled;
     store(ui.ctx(), hold);
     // A held scroll needs content to scroll over: while one is held,
@@ -278,6 +300,14 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     if scrolled > 0.0 && short > 0.0 {
         ui.add_space(short);
     }
+}
+
+/// `layout` with every block moved down by `by`.
+fn shifted(layout: Vec<(egui::Id, Placed)>, by: f32) -> Vec<(egui::Id, Placed)> {
+    layout
+        .into_iter()
+        .map(|(key, (top, height))| (key, (top + by, height)))
+        .collect()
 }
 
 /// **How much the blocks wholly above `pointer` grew**, from `was` to
@@ -657,6 +687,91 @@ mod tests {
                 .enumerate()
                 .all(|(i, now)| i == 5 || (now - top).abs() < 1.0),
             "{top} then {tops:?}"
+        );
+    }
+
+    /// **The pointer leaves a held change, then arrives where the row
+    /// was painted.** Block `a` grows by 40 (`grows`) or shrinks by 40
+    /// above the row the pointer rests on, and the hold takes it up by a
+    /// scroll or by reserved room; the pointer then leaves the pane, and
+    /// the room is given back; on the next frame it arrives on the row
+    /// where the leaving frame painted it. Over a pane taller than its
+    /// window (`tall`) and one shorter. Answers the row's top before
+    /// the change, on each frame the pointer rests through it, on the
+    /// leaving frame, and on each frame from the arrival on.
+    fn left_then_arrived(tall: bool, grows: bool) -> (f32, Vec<f32>, f32, Vec<f32>) {
+        use std::cell::Cell;
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = PASSES);
+        let frame = Cell::new(0u32);
+        let row = Cell::new(0.0f32);
+        let run = |pointer: egui::Pos2| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                events: vec![egui::Event::PointerMoved(pointer)],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let changed = frame.get() >= 6;
+                let a = match (grows, changed) {
+                    (true, true) | (false, false) => 60.0,
+                    _ => 20.0,
+                };
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                        reserved(ui);
+                        block(ui, "a", |ui| ui.add_space(a));
+                        let said = ui.label("ROW ROW ROW ROW");
+                        row.set(said.rect.top());
+                        ui.add_space(if tall { 600.0 } else { 20.0 });
+                        settle(ui, &Selection::None);
+                    });
+            });
+            output.textures_delta.clear();
+            frame.set(frame.get() + 1);
+            row.get()
+        };
+        let away = egui::pos2(390.0, 290.0);
+        let top = run(away);
+        let pointer = egui::pos2(10.0, top + 5.0);
+        let held: Vec<f32> = (1..10).map(|_| run(pointer)).collect();
+        let left = run(away);
+        let pointer = egui::pos2(10.0, left + 5.0);
+        let arrived = (0..4).map(|_| run(pointer)).collect();
+        (top, held, left, arrived)
+    }
+
+    /// **What the leaving frame paints is what the pointer arrives
+    /// on**: the room given back as the pointer leaves is given back on
+    /// the frame it leaves, so the row the person aims at from it is
+    /// still there on the frame the pointer reaches it. Red where the
+    /// give-back is painted a frame late, on the arrival.
+    #[test]
+    fn the_room_given_back_as_the_pointer_leaves_is_painted_as_it_leaves() {
+        let mut moved = Vec::new();
+        for tall in [true, false] {
+            for grows in [true, false] {
+                let (top, held, left, arrived) = left_then_arrived(tall, grows);
+                if held.iter().any(|now| (now - top).abs() >= 1.0) {
+                    moved.push(format!(
+                        "tall {tall}, grows {grows}: resting at {top}, then {held:?}"
+                    ));
+                }
+                if arrived.iter().any(|now| (now - left).abs() >= 1.0) {
+                    moved.push(format!(
+                        "tall {tall}, grows {grows}: left at {left}, then {arrived:?}"
+                    ));
+                }
+            }
+        }
+        assert!(
+            moved.is_empty(),
+            "the row moves under the arriving pointer: {moved:#?}"
         );
     }
 
