@@ -382,8 +382,7 @@ fn at_place<T: Real<Value = T>>(x: f64) -> T {
 /// (`geom-core`'s README, DL5.2's place row). The reading therefore
 /// exists only at a scalar that carries no tangent, `Value = T`: a
 /// build at another scalar reads its chart's value view here, and is
-/// handed the normal at `T::Value`, or holds this scalar's lane
-/// ([`NurbsLaneOf::chart_point_normal`]), which has no values there.
+/// handed the normal at `T::Value`.
 ///
 /// ```compile_fail,E0271
 /// use geom_core::{Band, Dual64, Lever, Point3};
@@ -910,7 +909,7 @@ mod tests {
     }
 
     /// **A chart point that is a place reads the `f64` build's normal at
-    /// a dual, bit for bit, and through a lane the build's own.** The
+    /// a dual, bit for bit.** The
     /// chart and the point carry the tangent `1e3·(0.37 − x)·(0.9 + x)`
     /// on every number `x` (not a similarity's velocity, which would move
     /// no normal); the dual build reads its value view, so its normal and
@@ -923,11 +922,9 @@ mod tests {
     /// normal it returns carries a non-zero tangent on this fixture: the
     /// number no reader may take for the normal's derivative, and the
     /// reason the fixture can tell the two paths apart. No change to
-    /// [`chart_point_normal_at`] reddens it. The row that goes red when
-    /// a dual is let through to a normal is `topo`'s
-    /// `vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_holds_no_normal`
-    /// (PR 8165's review dropped the lane and entered the chart point as
-    /// a `T`; hosted run 47309529600 reds it).
+    /// [`chart_point_normal_at`] reddens it. `topo`'s
+    /// `vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build`
+    /// reads a dual's pierce of a spline face end to end.
     #[test]
     fn a_placed_chart_normal_is_the_value_channels_at_a_dual() {
         use geom_core::Dual64;
@@ -938,9 +935,6 @@ mod tests {
         let p = chart.eval(uv.0, uv.1);
         let reach = fixture_lever(1.0);
         let at_f64 = chart_point_normal_at(&chart, true, uv, p, reach, "a_row", band()).unwrap();
-        let through_the_lane = NurbsLane::<f64>::certified()
-            .chart_point_normal(&chart, true, uv, p, reach, "a_row", band())
-            .unwrap();
         let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
         let dual = chart.map_scalar(seeded);
         let (normal, arm): (OutwardNormal<f64>, Lever<f64>) = chart_point_normal_at(
@@ -961,11 +955,6 @@ mod tests {
             bits(normal, arm),
             bits(at_f64.0, at_f64.1),
             "the dual build's reading"
-        );
-        assert_eq!(
-            bits(through_the_lane.0, through_the_lane.1),
-            bits(at_f64.0, at_f64.1),
-            "the lane's reading"
         );
         let frozen = chart_point_normal(
             &dual,

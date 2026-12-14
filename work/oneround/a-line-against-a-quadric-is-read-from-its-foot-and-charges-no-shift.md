@@ -2,13 +2,14 @@
 id: a-line-against-a-quadric-is-read-from-its-foot-and-charges-no-shift
 kind: unit
 title: A line against a quadric, and a ray's crossings, are read from the line's foot and charge no shift
-status: dispatched
+status: review
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 branch: oneround/line-foot
 refs: [8299]
+pr: 9015
 ---
 
 

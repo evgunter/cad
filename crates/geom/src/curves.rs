@@ -66,7 +66,7 @@ use crate::rows::{SpiricReader, SpiricRegimeSites};
 use std::sync::Arc;
 
 pub use compose::{ComposeError, SeamSide, compose_chain};
-pub use conic::{Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
+pub use conic::{Centre, Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
@@ -328,6 +328,17 @@ impl<T: Real> Curve3<T> {
     pub fn seamed_near(&self, theta: T) -> Option<Self> {
         self.as_ellipse()
             .map(|e| Self::Ellipse(e.seamed_near(theta)))
+    }
+
+    /// An [`Curve3::Ellipse`] [seamed across](Ellipse::seamed_across)
+    /// `theta`; `None` for every other kind.
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Option<Self>
+    where
+        T: geom_core::Decide,
+    {
+        self.as_ellipse()
+            .map(|e| Self::Ellipse(e.seamed_across(theta)))
     }
 
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other
@@ -738,7 +749,7 @@ impl<T: Real> CurveData<'_, T> {
 /// `|dir|`: the arithmetic every stored reading was pinned on, which the
 /// type moves by no bit. A `dir` squared from the zero vector is poison,
 /// and so is every reading of it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, geom_core::MapScalar)]
 pub struct Line<T: Real> {
     /// The point at `t = 0`.
     pub origin: Point3<T>,
@@ -779,6 +790,16 @@ pub struct LinePair<T> {
 }
 
 impl<T: Real> Line<T> {
+    /// This line on the value channel ([`Real::without_tangent`] of its
+    /// origin and direction), for a reading that decides there.
+    #[must_use]
+    pub fn without_tangent(self) -> Line<T::Value> {
+        Line {
+            origin: self.origin.map(Real::without_tangent),
+            dir: self.dir.map_scalar(Real::without_tangent),
+        }
+    }
+
     /// **The closest approach of this line and `other`**, in closed form
     /// ([`LinePair`]): `s` on this line and `t` on `other`, from the
     /// lines' Gram system, and the squared sine between them. It decides

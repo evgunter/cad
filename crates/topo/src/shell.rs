@@ -88,7 +88,8 @@
 //!    For `k` voids the result holds `k + 1` solids and `2(k + 1)`
 //!    shells, and every operand shell survives under its key. A
 //!    single-shell operand takes this step vacuously;
-//! 4. one closing pcurve mint, then one validation (below).
+//! 4. the cavity's pcurve rows completed by the finish, then one
+//!    validation (below).
 //!
 //! **Which way a void moves is not a special case.** `inward` reads a
 //! face's `sense` to move it into the material, and a void's faces are
@@ -1554,8 +1555,8 @@ pub struct ShellRetired {
 /// [`ShellError`] — [`ShellError::Band`] when the committed tolerance
 /// admits no ambiguity band, the thickness gate, the per-face offset
 /// refusals (which are the containment evidence's own decides), the
-/// void door's refusals, the closing pcurve mint's refusal, and a
-/// result that does not validate.
+/// void door's refusals, the cavity's finish findings
+/// ([`ShellError::NotValid`]), and a result that does not validate.
 /// **The scalar must be able to certify**, because this verb validates
 /// what it built: its last act is [`validate_geometric`](crate::validate_geometric), whose +V
 /// invariant is a certified claim. A scalar without certification

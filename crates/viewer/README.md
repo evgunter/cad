@@ -1321,19 +1321,28 @@ at the call site, which is why the draw hands the response back and
 names no window. `tree::RowStatus::badge`
 is the same shape at the row rather than the toolbar.
 
-**A failure is said in words once, in its node's status, and
-everything else that concerns it points there** (GUI-DESIGN G4, G6).
-The status section at the top of the Properties pane
+**A failure is one value, and every surface that shows it draws that
+value, never words of its own** (GUI-DESIGN G4, G6). The kernel writes
+a failure's story once per decision, as a headline (one line, in its
+lever's terms) and an account (the mechanism); its site is a mention the `Speaker` says
+as the editor shows it; its numbers are told quantities in the
+failure's notation (geom-core README, "A number told to a person");
+its lever is data the viewer turns into offers: a sized lever leads
+to its field with the bound beside it, and an act the failure fully
+determines is one click. The viewport draws
+the headline at its site: a callout anchored on the lit entity names the
+failed node as a link and carries the headline and its offers, and the
+stand-in body is captioned with the node it shows in place of the
+failed one. The status section at the top of the Properties pane
 (`pane::status::status_ui`) draws a selected node's whole row: its
-badge or what its value says, a failure's own words, the refusals they
+badge or what its value says, a failure's headline and account, the refusals they
 carry, its site (with `marks::say_unlit`'s word on each entry the
 picture lights nothing of), the link to the node to repair, the
 pointer at the node a poisoned one is downstream of, why an assertion
 has no verdict, an instance's standing, and the acts the failure
 offers. The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
-draws none of the words; a hover on a lit site entity says where a
-failure stands and never what. The toolbar's `frame::failed_badge`
+draws none of the words. The toolbar's `frame::failed_badge`
 names every node whose row is `Failed` (`tree::failed_rows`, the
 rows' own reading) as a link to it, loud,
 and says where and never what; a row the failure merely reached is
@@ -2332,9 +2341,13 @@ is its preview.
   keeps it as a draft over the document, shows the door's refusal, and
   commits the draft whole on the first later change that makes it pass.
   So an unclosed chain is a draft that waits, never a document state,
-  and nothing waits on an Apply button. **Undo takes back the editor's
-  changes one at a time**, a pending one as surely as one that landed
-  (`ProfileEdit::take_back`): a change the door has not taken is the
+  and nothing waits on an Apply button. The door judges only what no
+  values make valid (DESIGN `[recipe.doors]`), so a circle typed
+  across the outline before its radius lands, and the profile shows
+  its failure (a failed profile stands in as its loops, below) until
+  a later change clears it, in whichever order the values are typed.
+  **Undo takes back the editor's changes one at a time**, a pending
+  one as surely as one that landed (`ProfileEdit::take_back`): a change the door has not taken is the
   draft's to undo, and the reload after the history undoes a landed
   one reopens the draft as it stood before it (`ProfileEdit::resume`),
   so a chain written one row at a time unwinds one row at a time
@@ -2345,7 +2358,12 @@ is its preview.
   profile editor on it; **New profile on a face** does the same on a
   latched face's chart (`Recording::draw_on_face`), and with a second
   face latched to trace, its one chain runs onto that face's trace and
-  along it. A
+  along it. While that form is open, a flat face selected in the
+  viewport is the face drawn on, latched where the selection lands and
+  re-pointed by each later one (`Drafts::selection_landed`), as is a
+  flat face selected when the form opens, which it says; a curved face
+  is not latched and says so, and the trace's button takes the face it
+  latches back from the face drawn on. A
   profile with no loops is the empty region: it evaluates and draws
   nothing, and a sweep of it refuses at the sweep's own door as the
   empty profile (`empty_profile`: an extrusion's or revolution's
@@ -2378,8 +2396,15 @@ is its preview.
   every pick fills its far side (its row stays focused across each
   landing, `PlacementEditor::landed`), and a fresh row opens flush rather than
   turned to face it. A datum is drawn in its space as its xy plane's
-  square with its x and y axes and a z leg (`sketch::DATUM_HALF`), and
-  that square is picked under every tool rule but edges-only
+  square with its x and y axes and a z leg, a fixed size on screen at
+  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres.
+  The frame's one view sizes it (`FramedCamera::view`, the camera the
+  viewport's fold settles on): the drawing, and the lit square of a
+  selected datum through the display the viewport sees through that
+  view (`DisplayView::screen`); a reader with no view draws it at
+  `sketch::DATUM_HALF_UNSEEN`. The pick sizes it against the picking
+  camera (`PickIndex::near`), and
+  that drawing is picked, at the size drawn, under every tool rule but edges-only
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
   role of the row's kind (`PlacementEditor::pick_datum`). With a
@@ -2737,6 +2762,11 @@ stand-ins are intermediate again, with nothing stored. Show and hide in the View
 and never enter the model. The product stays the slot the document
 writes.
 
+A failed profile stands in the same way, as the loops it writes: they
+are drawn where the document puts them, in the stand-in mark, as far as
+they got where a step itself failed, with the failing place lit and the
+failure's callout at it. Clicking them selects the profile.
+
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The
 **shown spaces** are the world and every space that holds a drawn body
@@ -2825,6 +2855,33 @@ its drawings and leave the other, so it refuses naming the spaces
 (`AdmissionFault::DrawnInSpaces`, the same refusal a new datum's space
 gives, `world::drawn_space`), and the copy is the handle that names
 one.
+
+**The viewport carries its bearings.** The picture is fitted to what
+is drawn, so a small part and a large one would look alike: an
+orientation triad in its lower-left corner draws each world axis from
+one centre the way it points on screen, labelled, those pointing away
+from the eye dimmed (`pane::viewport::triad`); a scale bar in its
+lower-right spans the longest one, two or five times a power of ten of
+the working unit (`Notation::length`) that fits its room, at the orbit
+target's depth, and says that length (`pane::viewport::scale_bar`). A
+bar the room leaves shorter than 24 points is not drawn.
+
+**A profile is drawn on the frame it is drawn on.** Its loops stand on
+its own `xy` carried by the frame its evaluation stood it on — a face's
+chart, a datum (`sketch::drawn_plane`) — and its edit preview stands
+there too; a profile drawn on a frame that has no value stands nowhere
+known, and its edit preview is not drawn. The profile-on-a-face form's
+trace is drawn on the plane its profile will stand on, read off that
+profile evaluated with no loop (`session::SketchTrace::plane`).
+
+**A revolve's axis is drawn while the revolve, or a profile it
+revolves, is selected** (`sketch::revolve_axes`): the line its `axis`
+output answers, dash-dot on the profile's plane across the profile's
+extent, with an arrowhead along its direction and an arc about its
+head turning the way the revolve's evaluated angle turns (a positive
+angle right-handed). It is a display aid: it is not picked, it is drawn
+where each drawing of the profile stands, and not at all where the
+profile's outline is hidden.
 
 ### The placement editor commits a placement's whole bundle
 

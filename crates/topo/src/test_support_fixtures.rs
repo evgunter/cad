@@ -2800,6 +2800,57 @@ pub(crate) fn dome() -> geom::NurbsSurface<f64> {
 /// The unit cube with its top on [`dome`], minted, and the top face.
 #[cfg(test)]
 pub(crate) fn domed_cube() -> (crate::Body<f64>, crate::FaceKey) {
+    cube_topped_by(dome())
+}
+
+/// The bicubic-by-biquadratic net over the unit square whose boundary
+/// rows lie on the unit cube's top edges (`x = u`, `y = v`, `z = 1`)
+/// and whose middle row in `v` doubles back along `x`: each iso near
+/// `v = ½` loops in its plane `y = v`, so the patch passes through
+/// itself along a curve, at two points `u` and `1 − u` of each such iso.
+#[cfg(test)]
+pub(crate) fn folded_top() -> geom::NurbsSurface<f64> {
+    fold_net(3.0, -2.0)
+}
+
+/// [`folded_top`]'s net with its middle row's two inner `x` at
+/// `5/3 + 2η` and `−2/3 − 2η` ([`folded_top`] is `η = ⅔`): its iso
+/// `v = ½` has the controls `x = (0, 1 + η, −η, 1)`, `z = (1, 1.3, 1.3,
+/// 1)`, so `x(½ + s) − ½ = −1.5η·s + (4 + 6η)·s³` and the iso passes
+/// through itself at `u = ½ ∓ s₀`, `s₀² = 1.5η / (4 + 6η)`, its loop
+/// standing `0.9·s₀²` above the crossing. `η ≤ 0` does not loop.
+#[cfg(test)]
+pub(crate) fn thin_fold(eta: f64) -> geom::NurbsSurface<f64> {
+    fold_net(5.0 / 3.0 + 2.0 * eta, -2.0 / 3.0 - 2.0 * eta)
+}
+
+/// The net of [`folded_top`] with its middle row's inner `x` at `x1`
+/// and `x2`.
+#[cfg(test)]
+fn fold_net(x1: f64, x2: f64) -> geom::NurbsSurface<f64> {
+    use geom_core::spline::KnotVector;
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let control: Vec<_> = (0..4)
+        .flat_map(|i| {
+            (0..3).map(move |j| {
+                let edge = f64::from(i) / 3.0;
+                let (x, z) = match (i, j) {
+                    (1, 1) => (x1, 1.6),
+                    (2, 1) => (x2, 1.6),
+                    _ => (edge, 1.0),
+                };
+                geom_core::Point3::new(x, f64::from(j) / 2.0, z)
+            })
+        })
+        .collect();
+    geom::NurbsSurface::new(ku, kv, control, vec![1.0; 12]).unwrap()
+}
+
+/// The unit cube with its top on `top`, a net whose boundary rows lie on
+/// the cube's top edges, minted, and the top face.
+#[cfg(test)]
+pub(crate) fn cube_topped_by(top: geom::NurbsSurface<f64>) -> (crate::Body<f64>, crate::FaceKey) {
     let cube = crate::test_support_fixtures::prism::<f64>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
@@ -2842,7 +2893,7 @@ pub(crate) fn domed_cube() -> (crate::Body<f64>, crate::FaceKey) {
     body.lifting_rechart_refusals_for_tests(|b| {
         b.set_face_surfaces_describing(
             vec![crate::construction::Rechart::new(
-                geom::Surface::Nurbs(std::sync::Arc::new(dome())),
+                geom::Surface::Nurbs(std::sync::Arc::new(top)),
                 cube.top_face,
                 true,
             )],

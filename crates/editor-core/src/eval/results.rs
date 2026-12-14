@@ -1,9 +1,8 @@
 //! **A reader's results**: the results a node is evaluated over, read
 //! by node id. The walk's own map is one; a member's results
-//! (`members::Overlay`) and a projected read's (`wire::with_replaced`)
-//! stand over another reader's results with a few entries replaced, and
-//! hold those entries alone: an entry they do not replace is read where
-//! it stands.
+//! (`members::Overlay`) stand over another reader's results with a few
+//! entries replaced, and hold those entries alone: an entry they do not
+//! replace is read where it stands.
 
 use std::collections::BTreeMap;
 
@@ -19,22 +18,12 @@ pub(crate) struct Results<'a, T: topo::AtRestPolicy + Decide> {
     under: Under<'a, T>,
     /// The entries standing in for `under`'s.
     over: BTreeMap<RecipeNodeId, NodeResult<T>>,
-    sees: Sees,
 }
 
 #[derive(Debug)]
 enum Under<'a, T: topo::AtRestPolicy + Decide> {
     Map(&'a BTreeMap<RecipeNodeId, NodeResult<T>>),
     Results(&'a Results<'a, T>),
-}
-
-/// Which of `under`'s entries a reader sees where `over` holds none.
-#[derive(Debug, Clone, Copy)]
-enum Sees {
-    Every,
-    /// Its values and its poisoned entries: a failed entry and a family
-    /// read as absent.
-    Standing,
 }
 
 impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
@@ -51,7 +40,6 @@ impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
         Self {
             under: Under::Map(map),
             over,
-            sees: Sees::Every,
         }
     }
 
@@ -63,21 +51,6 @@ impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
         Self {
             under: Under::Results(under),
             over,
-            sees: Sees::Every,
-        }
-    }
-
-    /// `under`'s values and poisoned entries, each of `over` standing in
-    /// for its entry: a failed entry and a family of `under`'s read as
-    /// absent.
-    pub(crate) fn standing(
-        under: &'a Results<'a, T>,
-        over: BTreeMap<RecipeNodeId, NodeResult<T>>,
-    ) -> Self {
-        Self {
-            under: Under::Results(under),
-            over,
-            sees: Sees::Standing,
         }
     }
 
@@ -86,13 +59,9 @@ impl<'a, T: topo::AtRestPolicy + Decide> Results<'a, T> {
         if let Some(result) = self.over.get(id) {
             return Some(result);
         }
-        let under = match self.under {
+        match self.under {
             Under::Map(map) => map.get(id),
             Under::Results(results) => results.get(id),
-        }?;
-        match (self.sees, under) {
-            (Sees::Standing, NodeResult::Failed(_) | NodeResult::Members(_)) => None,
-            (Sees::Every | Sees::Standing, _) => Some(under),
         }
     }
 

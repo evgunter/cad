@@ -518,7 +518,7 @@ fn settled(
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let found = Proposal::stated_at(&carrier, Interval::from_bounds(candidate, candidate));
     let span = Span::new(&carrier, (Interval::zero(), Interval::one()));
-    Interval::store(&found, &span, &plane, band())
+    Interval::store(&found, span.carrier(), &plane, band())
         .map(|(t, _)| t)
         .map_err(|why| match why {
             StoreRefusal::Unadmitted(why) => why,

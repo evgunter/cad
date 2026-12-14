@@ -224,7 +224,7 @@ pub struct SectionLane<T: geom_core::Certifies> {
         (T, T),
         geom_core::Lever<T>,
         Band,
-    ) -> Result<Result<NurbsCurve3<T>, SectionVerdict>, Indeterminate>,
+    ) -> Result<Result<WallSection<T>, SectionVerdict>, Indeterminate>,
     root: fn(
         &Surface<T>,
         &NurbsCurve3<T>,
@@ -366,7 +366,7 @@ pub trait SectionLaneOf<T: Real>:
         span: (T, T),
         extent: geom_core::Lever<T>,
         band: Band,
-    ) -> Result<Result<NurbsCurve3<T>, SectionVerdict>, Indeterminate>;
+    ) -> Result<Result<WallSection<T>, SectionVerdict>, Indeterminate>;
 
     /// The two-wall section (`pair_section`).
     #[allow(private_interfaces)]
@@ -401,7 +401,7 @@ impl<T: geom_core::Certifies> SectionLaneOf<T> for SectionLane<T> {
         span: (T, T),
         extent: geom_core::Lever<T>,
         band: Band,
-    ) -> Result<Result<NurbsCurve3<T>, SectionVerdict>, Indeterminate> {
+    ) -> Result<Result<WallSection<T>, SectionVerdict>, Indeterminate> {
         (self.section)(plane, wall, old, span, extent, band)
     }
 
@@ -440,7 +440,7 @@ impl<T: Real> SectionLaneOf<T> for geom_core::NoLane {
         _span: (T, T),
         _extent: geom_core::Lever<T>,
         _band: Band,
-    ) -> Result<Result<NurbsCurve3<T>, SectionVerdict>, Indeterminate> {
+    ) -> Result<Result<WallSection<T>, SectionVerdict>, Indeterminate> {
         match self {}
     }
 
@@ -959,6 +959,37 @@ fn listed<T: Decide>(
     Ok(carriers)
 }
 
+/// **A plane × spline-wall section**: its carrier, and, where the
+/// section is the wall's own iso ([`level_row`]), that iso's chart image
+/// on the carrier's parameter.
+#[derive(Clone, Debug)]
+pub(crate) struct WallSection<T: Real> {
+    carrier: NurbsCurve3<T>,
+    iso: Option<geom_brep::Pcurve<T>>,
+}
+
+/// **A derived section** ([`section_of`]): its carrier, and the iso of
+/// one of the two surfaces it is, where [`level_row`] built it. An edge
+/// on such a section is that iso, known in advance, and is stated so
+/// (`docs/DESIGN.md` \[edges\]). Of a straight level row the import
+/// still states a line section where this states the iso: the ruling
+/// reads that row as known in advance too, and the import owes it.
+#[derive(Clone, Debug)]
+pub(crate) struct Sectioned<T: Real> {
+    pub(crate) carrier: Curve3<T>,
+    pub(crate) iso: Option<SectionIso<T>>,
+}
+
+/// The surface whose iso a section is, of the two [`section_of`] was
+/// handed, and its image on the section's carrier.
+#[derive(Clone, Debug)]
+pub(crate) struct SectionIso<T: Real> {
+    /// Whether the iso is the second surface's.
+    pub(crate) on_second: bool,
+    /// The iso's chart image on the carrier's parameter.
+    pub(crate) image: geom_brep::Pcurve<T>,
+}
+
 /// **The section of two surfaces nearest a seed carrier, running with
 /// it**: the plane × spline-wall section where one is a plane and the
 /// other a spline chart, the two-wall section where both are spline
@@ -976,17 +1007,17 @@ pub(crate) fn section_of<'w, 's, T: Decide, E, L: SectionLaneOf<T>>(
     extent: geom_core::Lever<T>,
     band: Band,
     esc: impl Fn(Indeterminate) -> E,
-) -> Result<Result<Curve3<T>, SectionVerdict>, E> {
+) -> Result<Result<Sectioned<T>, SectionVerdict>, E> {
     // A fitted surface is its fit as a section operand: its spline
     // chart, as for evaluation and pcurves. Each wall with its own slot
     // (the first arm wins where both are planes).
     let plane_wall = match (a, b) {
         (plane @ Surface::Plane { .. }, wall) => wall
             .spline_chart()
-            .map(|net| (plane, Wall { net, chart: slot_b })),
+            .map(|net| (plane, Wall { net, chart: slot_b }, true)),
         (wall, plane @ Surface::Plane { .. }) => wall
             .spline_chart()
-            .map(|net| (plane, Wall { net, chart: slot_a })),
+            .map(|net| (plane, Wall { net, chart: slot_a }, false)),
         _ => None,
     };
     let spline_pair = a.spline_chart().zip(b.spline_chart()).map(|(na, nb)| {
@@ -1001,16 +1032,22 @@ pub(crate) fn section_of<'w, 's, T: Decide, E, L: SectionLaneOf<T>>(
             },
         )
     });
+    let bare = |carrier| Sectioned { carrier, iso: None };
     Ok(match (plane_wall, spline_pair) {
-        (Some((plane, wall)), _) => lane()?
+        (Some((plane, wall, on_second)), _) => lane()?
             .section(plane, wall, old, span, extent, band)
             .map_err(esc)?
-            .map(|c| Curve3::Nurbs(std::sync::Arc::new(c))),
+            .map(|WallSection { carrier, iso }| Sectioned {
+                carrier: Curve3::Nurbs(std::sync::Arc::new(carrier)),
+                iso: iso.map(|image| SectionIso { on_second, image }),
+            }),
         (None, Some((wa, wb))) => lane()?
             .pair(wa, wb, old, span, extent, band)
             .map_err(esc)?
-            .map(|c| Curve3::Nurbs(std::sync::Arc::new(c))),
-        (None, None) => section_closed(a, b, (old, span), region, extent, band).map_err(esc)?,
+            .map(|c| bare(Curve3::Nurbs(std::sync::Arc::new(c)))),
+        (None, None) => section_closed(a, b, (old, span), region, extent, band)
+            .map_err(esc)?
+            .map(bare),
     })
 }
 
@@ -1048,7 +1085,7 @@ pub fn section_near<T: Decide>(
         band,
         Some,
     ) {
-        Ok(section) => Ok(section),
+        Ok(section) => Ok(section.map(|s| s.carrier)),
         Err(Some(escalated)) => Err(escalated),
         Err(None) => Ok(Err(unlaned)),
     }
@@ -1252,15 +1289,21 @@ fn plane_wall_section<'w, 's>(
     (t0, t1): (f64, f64),
     extent: geom_core::Lever<f64>,
     band: Band,
-) -> Result<Result<NurbsCurve3<f64>, SectionVerdict>, Indeterminate> {
+) -> Result<Result<WallSection<f64>, SectionVerdict>, Indeterminate> {
     let Surface::Plane { frame, .. } = *plane else {
         unreachable!("the spline lane is handed a plane")
     };
     let origin = frame.origin();
     let mid = old.mid_point(t0, t1);
     let tangent = old.deriv(geom::mid_param(t0, t1));
-    let carrier = match level_row(wall, frame, extent, band)? {
-        Some(Ok(row)) => row,
+    let (carrier, line) = match level_row(wall, frame, extent, band)? {
+        Some(Ok(LevelRow { fixed, at, row })) => (
+            row,
+            Some(geom_brep::ChartLine {
+                axis: fixed,
+                value: at,
+            }),
+        ),
         Some(Err(v)) => return Ok(Err(v)),
         None => {
             // The chart lane only checks the slab and keys its pass on
@@ -1292,7 +1335,7 @@ fn plane_wall_section<'w, 's>(
                 }
                 Err(e) => return Ok(Err(SectionVerdict::Ssi(e))),
             };
-            match section.branch_at(mid) {
+            let carrier = match section.branch_at(mid) {
                 Ok(SectionReading::Branch(branch)) => branch_carrier(branch),
                 Ok(SectionReading::Region(SsiBoundaryContact::Side { side, .. })) => {
                     let (lo, hi) = match side.fixed {
@@ -1314,10 +1357,22 @@ fn plane_wall_section<'w, 's>(
                     return Ok(Err(SectionVerdict::Corner { corner: *corner }));
                 }
                 Err(e) => return Ok(Err(seeded(e))),
-            }
+            };
+            (carrier, None)
         }
     };
-    running_as(carrier, (mid, tangent), band)
+    // The level row is the wall's iso on its own parameter, run back
+    // where the old edge runs against it (`t ↦ −t`).
+    Ok(
+        running_as(carrier, (mid, tangent), band)?.map(|(carrier, back)| WallSection {
+            carrier,
+            iso: line.map(|line| geom_brep::Pcurve::IsoLine {
+                line,
+                at0: 0.0,
+                rate: if back { -1.0 } else { 1.0 },
+            }),
+        }),
+    )
 }
 
 /// A refusal of the section traced from the old edge's middle, as the
@@ -1338,19 +1393,20 @@ fn branch_carrier(branch: &geom_brep::SsiBranch) -> NurbsCurve3<f64> {
 }
 
 /// `carrier` in the old carrier's sense, read where it passes nearest
-/// the old middle `mid`, whose tangent is `tangent`.
+/// the old middle `mid`, whose tangent is `tangent`, and whether it was
+/// run back to it ([`geom_brep::reversed_column`]).
 fn running_as(
     carrier: NurbsCurve3<f64>,
     (mid, tangent): (Point3<f64>, Vec3<f64>),
     band: Band,
-) -> Result<Result<NurbsCurve3<f64>, SectionVerdict>, Indeterminate> {
+) -> Result<Result<(NurbsCurve3<f64>, bool), SectionVerdict>, Indeterminate> {
     let (at, _) = nearest_sample(&carrier, mid);
     let along = carrier.deriv(at);
     let cosine = along.dot(tangent) / (along.norm() * tangent.norm());
     Ok(
         match decide("offset_section_sense", Margin::of(cosine), band)? {
-            Sign::Positive => Ok(carrier),
-            Sign::Negative => Ok(geom_brep::reversed_column(&carrier)),
+            Sign::Positive => Ok((carrier, false)),
+            Sign::Negative => Ok((geom_brep::reversed_column(&carrier), true)),
             Sign::Zero => Err(SectionVerdict::Unsupported {
                 what: "the section crosses the old edge rather than running along it",
             }),
@@ -1406,7 +1462,7 @@ fn pair_section<'w, 's>(
         Ok(branch) => branch_carrier(branch),
         Err(e) => return Ok(Err(seeded(e))),
     };
-    running_as(carrier, (mid, tangent), band)
+    Ok(running_as(carrier, (mid, tangent), band)?.map(|(carrier, _)| carrier))
 }
 
 /// The parameter of `c`'s sample nearest `p` on a fixed schedule, and
@@ -1424,15 +1480,55 @@ fn nearest_sample(c: &NurbsCurve3<f64>, p: Point3<f64>) -> (f64, f64) {
         .fold((lo, f64::INFINITY), |a, b| if b.1 < a.1 { b } else { a })
 }
 
+/// **The wall's own iso a plane holds**: the chart coordinate it holds
+/// fixed, the value it holds, and the row there, extracted exactly on
+/// the wall's own running parameter.
+#[derive(Clone, Debug)]
+pub struct LevelRow {
+    /// The chart coordinate the row holds fixed.
+    pub fixed: ChartAxis,
+    /// The value it holds.
+    pub at: f64,
+    /// The wall's row there ([`geom_brep::interior_iso_u`]).
+    pub row: NurbsCurve3<f64>,
+}
+
+/// **The plane × spline-wall section where it is the wall's own iso**,
+/// the plane given by its frame: the row [`section_near`] builds for
+/// the pair where the wall's control rows (or columns) are each level
+/// in the plane's normal at the band, with the coordinate it holds;
+/// `None` where the net is not level so, and the section is read
+/// otherwise. A caller that states an edge on the section states it on
+/// this iso, whose chart image is a coordinate line by construction.
+/// The level test is the band's, not exact: a rigidly placed net is
+/// level only to its rounding, so the iso lies within the band of the
+/// plane, not on it (a boundary row held exactly is still held at its
+/// own coordinate, [`bisect`]).
+///
+/// # Errors
+///
+/// An escalated level or root reading at `band`.
+pub fn plane_wall_level_row(
+    plane: geom::Frame<f64>,
+    wall: &NurbsSurface<f64>,
+    extent: geom_core::Lever<f64>,
+    band: Band,
+) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
+    level_row(wall, plane, extent, band)
+}
+
 /// The wall's row the plane holds, where the wall's control rows are
-/// each level in the plane's normal (`None` where they are not): the
-/// row at the plane's one root along a column, extracted exactly.
+/// each level in the plane's normal at the band (`None` where
+/// they are not): the row at the plane's one root along a column,
+/// extracted exactly. A root at a domain end the plane holds exactly is
+/// that end ([`bisect`]), so a boundary row is held at its own
+/// coordinate.
 fn level_row(
     wall: &NurbsSurface<f64>,
     frame: geom::Frame<f64>,
     extent: geom_core::Lever<f64>,
     band: Band,
-) -> Result<Option<Result<NurbsCurve3<f64>, SectionVerdict>>, Indeterminate> {
+) -> Result<Option<Result<LevelRow, SectionVerdict>>, Indeterminate> {
     let (origin, normal) = (frame.origin(), frame.axis());
     // A net whose height depends on its `v` alone holds the plane along
     // a row of fixed `v`: the wall's own rows first, then its columns.
@@ -1506,7 +1602,7 @@ fn level_row(
         let v = bisect(&column, origin, normal, root.bracket);
         // A row whose weights vary along both parameters is not exact
         // structure; the march states the section instead.
-        return Ok(wall_row(wall, fixed, v).map(Ok));
+        return Ok(wall_row(wall, fixed, v).map(|row| Ok(LevelRow { fixed, at: v, row })));
     }
     Ok(None)
 }
@@ -1524,7 +1620,8 @@ fn wall_row(wall: &NurbsSurface<f64>, fixed: ChartAxis, at: f64) -> Option<Nurbs
     .ok()
 }
 
-/// The plane distance's root inside `bracket`, to the last bit.
+/// The plane distance's root inside `bracket`, to the last bit; an end
+/// of `bracket` the plane holds exactly is that end.
 fn bisect(
     c: &NurbsCurve3<f64>,
     origin: Point3<f64>,
@@ -1534,6 +1631,14 @@ fn bisect(
     let phi = |t: f64| geom::plane_offset(origin, normal, c.eval(t));
     let (mut a, mut b) = bracket;
     let fa = phi(a);
+    // An end the plane holds exactly is the root: the sign walk below
+    // reads a zero `fa` as positive and would walk away from it.
+    if fa == 0.0 {
+        return a;
+    }
+    if phi(b) == 0.0 {
+        return b;
+    }
     for _ in 0..64 {
         let m = geom::mid_param(a, b);
         if m <= a || m >= b {
@@ -1984,7 +2089,7 @@ mod regions {
             geom_core::test_support::fixture_lever(1.0),
             band(),
         ) {
-            Ok(Ok(c)) => c,
+            Ok(Ok(c)) => c.carrier,
             other => panic!("the bottom row is the section, got {other:?}"),
         };
         let exact = wall_row(&wall, ChartAxis::V, 0.0).expect("an exact row");
@@ -2049,10 +2154,8 @@ mod rational_carriers {
 
     /// A biquadratic wall whose rows are level (height `−½, 0, ½` by
     /// row) and whose weights vary along its columns, so `level_row`
-    /// meters a RATIONAL column: `z = 0` holds its middle row, which
-    /// is the section, every control point on the plane.
-    #[test]
-    fn a_level_row_of_a_rational_wall_is_the_section() {
+    /// meters a RATIONAL column: `z = 0` holds its middle row.
+    fn level_rational_wall() -> NurbsSurface<f64> {
         let control = (0..9)
             .map(|n| {
                 let (i, j) = (n / 3, n % 3);
@@ -2061,18 +2164,24 @@ mod rational_carriers {
             })
             .collect();
         let weights = (0..9).map(|n| [1.0, 0.5, 1.0][n % 3]).collect();
-        let wall = NurbsSurface::new(quad(), quad(), control, weights).expect("a rational wall");
+        NurbsSurface::new(quad(), quad(), control, weights).expect("a rational wall")
+    }
+
+    /// The section of `z = 0` and [`level_rational_wall`] near `old`,
+    /// with its iso image `(at0, rate)` on the row `v = ½`, and every
+    /// carrier control point checked on the plane.
+    fn middle_row_iso(old: &Curve3<f64>) -> (NurbsCurve3<f64>, f64, f64) {
+        let wall = level_rational_wall();
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let old = Curve3::line(Point3::new(0.0, 0.05, 0.0), geom_core::UnitVec3::exact_x());
         let row = match plane_wall_section(
             &plane,
             Wall {
                 net: &wall,
                 chart: None,
             },
-            &old,
+            old,
             (0.0, 1.0),
             geom_core::test_support::fixture_lever(1.0),
             band(),
@@ -2080,10 +2189,105 @@ mod rational_carriers {
             Ok(Ok(c)) => c,
             other => panic!("the middle row is the section, got {other:?}"),
         };
-        for p in row.control() {
+        for p in row.carrier.control() {
             assert!(
                 p.z.abs() <= 1e-12,
                 "a row control point off the plane: {p:?}"
+            );
+        }
+        match row.iso {
+            Some(geom_brep::Pcurve::IsoLine { line, at0, rate }) => {
+                assert!(
+                    line.axis == geom_brep::ssi::ChartAxis::V && (line.value - 0.5).abs() <= 1e-12,
+                    "the section is the row v = ½: {line:?}"
+                );
+                (row.carrier, at0, rate)
+            }
+            other => panic!("the level row is answered as the wall's iso, got {other:?}"),
+        }
+    }
+
+    /// The section is the middle row of a level RATIONAL wall, every
+    /// control point on the plane, answered as the wall's iso `v = ½`
+    /// on the row's own parameter: the old edge runs with the row, so
+    /// the image is `at0 = 0, rate = 1` over the row's own domain.
+    #[test]
+    fn a_level_row_of_a_rational_wall_is_the_section() {
+        let old = Curve3::line(Point3::new(0.0, 0.05, 0.0), geom_core::UnitVec3::exact_x());
+        let (carrier, at0, rate) = middle_row_iso(&old);
+        assert!(
+            at0 == 0.0 && rate == 1.0,
+            "a row run forward is the iso on its own parameter: {at0} {rate}"
+        );
+        assert_eq!(carrier.domain(), (0.0, 1.0), "the row's own domain");
+    }
+
+    /// The same row against an old edge that runs against it: the
+    /// carrier is the row reversed (`t ↦ −t`, domain `[−1, 0]`), so the
+    /// image runs the chart coordinate backwards, `at0 = 0, rate = −1`,
+    /// and its point at each `t` is the carrier's. Red if the reversed
+    /// carrier kept a forward image.
+    #[test]
+    fn a_level_row_run_against_the_old_edge_is_the_iso_backwards() {
+        let old = Curve3::line(
+            Point3::new(1.0, 0.05, 0.0),
+            geom_core::UnitVec3::checked(Vec3::new(-1.0, 0.0, 0.0)),
+        );
+        let (carrier, at0, rate) = middle_row_iso(&old);
+        assert!(
+            at0 == 0.0 && rate == -1.0,
+            "a reversed row is the iso run backwards: {at0} {rate}"
+        );
+        assert_eq!(carrier.domain(), (-1.0, 0.0), "the row's reflected domain");
+        let wall = level_rational_wall();
+        for t in [-1.0, -0.7, -0.5, -0.2, 0.0] {
+            let (on, at) = (carrier.eval(t), wall.eval(at0 + rate * t, 0.5));
+            assert!(
+                (on - at).norm() <= 1e-12,
+                "the carrier at {t} is off the wall's iso: {on:?} vs {at:?}"
+            );
+        }
+    }
+
+    /// **A plane through a level wall's boundary row holds it at the
+    /// row's own coordinate, exactly** (`plane_wall_level_row`): the
+    /// planes `z = −½` and `z = ½` through the bottom and top rows of a
+    /// wall whose rows are level read `at = 0` and `at = 1` to the bit. Red if [`super::bisect`] walks
+    /// away from a bracket end the plane holds exactly (it then read
+    /// the bottom row at `4.66e-10`, an interior iso stated as the rim).
+    #[test]
+    fn a_plane_through_a_boundary_row_holds_it_at_its_own_coordinate() {
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, n % 3);
+                #[allow(clippy::cast_precision_loss)]
+                Point3::new(0.5 * i as f64, 0.1 * (i * j) as f64, 0.5 * j as f64 - 0.5)
+            })
+            .collect();
+        let wall = NurbsSurface::new(quad(), quad(), control, vec![1.0; 9]).expect("a wall");
+        let lever = || geom_core::test_support::fixture_lever(1.0);
+        let at = |origin: Point3<f64>, normal: Vec3<f64>, side: Vec3<f64>| {
+            match super::plane_wall_level_row(
+                geom::Frame::new(origin, normal, side),
+                &wall,
+                lever(),
+                band(),
+            ) {
+                Ok(Some(Ok(row))) => (row.fixed, row.at),
+                other => panic!("the plane holds a row: {other:?}"),
+            }
+        };
+        let rows = [
+            (Point3::new(0.0, 0.0, -0.5), 0.0),
+            (Point3::new(0.0, 0.0, 0.5), 1.0),
+        ];
+        for (origin, want) in rows {
+            let (fixed, got) = at(origin, Vec3::unit_z(), Vec3::unit_x());
+            assert_eq!(fixed, geom_brep::ssi::ChartAxis::V, "a row of fixed v");
+            assert_eq!(
+                got.to_bits(),
+                f64::to_bits(want),
+                "the row at {origin:?}: {got:e}"
             );
         }
     }
