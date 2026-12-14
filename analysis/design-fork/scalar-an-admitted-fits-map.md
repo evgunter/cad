@@ -64,3 +64,12 @@ A also adds a fork B does not address: how a reading is typed ((i) a type parame
   - say whether each representation can pay the rounding;
   - sign one sentence, deciding "never stored (in a body)" and whether "its allowance is the stored value's" holds at `f64`;
   - give a final representation for the build, or say what would decide it.
+- **Round 5** (about 01:46–01:52Z).
+  - **Reader facts settled by the calls**, on A's table:
+    - `pcurves_rings`, `chart_region::pcurve_entry` and `cover` need points, boxes and closed forms (the last two refuse a fit);
+    - `memo` needs identity bytes;
+    - whole curves are needed only by `spline_trim`, clearance's `ChartCurve` and `quad_lane`.
+  - **Rounding:** both representations can pay it. A withdrew "unpayable", since `lift` and the period bound it.
+  - **The sentence:** A wrote one that holds under both, with "never stored in a body", the band plus the computation's rounding, and "only where that scalar certifies". B signed it as written, noting that "there" covers both cases.
+  - **Build preferences crossed a third time:** A now takes the moved image as a reading with three holders; B takes the pair behind accessors with two. Both call it the unit's build and reversible. No further round; I rule it at the unit's spec. A names the reading that would reopen it: whether `quad_lane` or the mesher's `General` path evaluates the wall at lifted coordinates unreduced.
+- **Ended agreed on everything Ev rules on.** No carry, and one DL5.3 sentence, signed by both.
