@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-12
 priority: P1
 cost: H
-blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image, the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc]
+blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image]
 ---
 
 
@@ -71,16 +71,12 @@ Two parts of "Done when" wait:
   foot schedule's spans are too coarse at the node for limb 3, and
   certifying it needs C2's "the same foot schedule" changed
   (`a-node-arcs-chord-misses-its-at-rest-chart-image`, `design: true`).
-- **The nearly osculating row.** A 1 m sphere on `z = 0.505x² + 0.495y²`
-  never reaches the node listing. The classification's sweep declines
-  `Budget`: on main it runs out of the shared recursion's cells before
-  any cell reaches the floor
-  (`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`). The
-  row lands with that fix, and whether limb 3 then needs `∇φ` read
-  through `φ`'s Hessian is measured there.
-  Both designers on PR 9242's fork prototyped the sweep fix. With the
-  node listed, each saw the door then refuse
-  `Pinched { ssi_tube_transversality }` (about 72 s). That points at
-  limb 3's first-order reading of `∇φ` (`chart_transverse_margin`), but
-  the payload was not read: it could also be the prototype's uncapped
-  region, about 0.07 wide.
+- **The nearly osculating row.** A 1 m sphere on `z = 0.505x² + 0.495y²`:
+  the classification's sweep lists its node
+  (`curved::rows::a_nearly_osculating_node_is_listed`, PR 9313, which
+  closed `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`).
+  The door then refuses `Pinched { ssi_tube_transversality }`, after
+  about 36 s at ε 1e-9 (debug), with the node's region capped as the
+  sweep now caps it, so the prototypes' uncapped region is ruled out as
+  the cause. That points at limb 3's first-order reading of `∇φ`
+  (`chart_transverse_margin`); which box pinched was not read.
