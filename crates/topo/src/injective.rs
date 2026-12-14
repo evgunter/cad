@@ -10505,27 +10505,62 @@ pub(crate) const SELF_INTERSECTION_CORNER_STRAIGHT: &str = "self_intersection_co
 /// decided positive ([`SELF_INTERSECTION_CORNER_BEND`]) and the depth is
 /// decided within ε ([`SELF_INTERSECTION_CORNER_DEPTH`]). A bend not decided
 /// onto the face asks no depth.
+fn rv(n: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("RV_MUT").unwrap_or_default()) == n
+}
+fn rv_trace(reader: &str, what: std::fmt::Arguments<'_>) {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *T.get_or_init(|| std::env::var("RV_TRACE").is_ok()) {
+        eprintln!("RV_OT reader={reader} {what}");
+    }
+}
+thread_local! { static RV_GAP: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) }; }
+
 fn bends_onto_face(
     rate: Interval,
     bend: impl FnOnce() -> Interval,
     metres_per_unit: f64,
     band: Band,
 ) -> bool {
-    if enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS).is_some() {
+    if rv("off_all") {
+        return false;
+    }
+    if !rv("guard_rate") && enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS).is_some() {
         return false;
     }
     let bend = bend();
-    if enclosure_sign_as(bend, SELF_INTERSECTION_CORNER_BEND) != Some(Sign::Positive) {
+    let want = if rv("flip_side") { Sign::Negative } else { Sign::Positive };
+    if enclosure_sign_as(bend, SELF_INTERSECTION_CORNER_BEND) != Some(want) {
         return false;
     }
-    crate::order_two::depth_within(
+    let least = if rv("flip_side") { -bend.hi() } else { bend.lo() };
+    if rv("no_depth") {
+        return true;
+    }
+    let Some(depth) = crate::order_two::depth_within(
         SELF_INTERSECTION_CORNER_DEPTH,
         rate,
-        bend.lo(),
+        least,
         metres_per_unit,
         band,
-    )
-    .is_some()
+    ) else {
+        return false;
+    };
+    if rv("sum_gap") {
+        let sum = depth + at(RV_GAP.with(|g| g.get()));
+        if !matches!(
+            decide(SELF_INTERSECTION_CORNER_DEPTH, Margin::of(sum), band),
+            Ok(Sign::Zero)
+        ) {
+            return false;
+        }
+    }
+    rv_trace(
+        "side",
+        format_args!("rate={rate:?} least={least:e} mpu={metres_per_unit:e} depth={depth:?}"),
+    );
+    true
 }
 
 /// **A corner's other edge leaves along the read edge's continuation**: its
@@ -10594,7 +10629,7 @@ impl OverGraph {
         gap: Interval,
     ) -> Option<Self> {
         let sign = column_advance(tau_a)?;
-        if column_advance(jet.at_vertex.0) != Some(sign) {
+        if !rv("guard_s_v") && column_advance(jet.at_vertex.0) != Some(sign) {
             return None;
         }
         let (kappa_a, kappa_b) = jet.second;
@@ -10602,7 +10637,14 @@ impl OverGraph {
         let sign = if sign == Sign::Positive { 1.0 } else { -1.0 };
         Some(Self {
             slope: tau_b / tau_a,
-            at: jet.at_vertex.1 / jet.at_vertex.0 + second * gap,
+            at: jet.at_vertex.1 / jet.at_vertex.0
+                + if rv("no_gap_term") {
+                    at(0.0)
+                } else if rv("gap_sign") {
+                    at(0.0) - second * gap
+                } else {
+                    second * gap
+                },
             second,
             orient: at(side * sign),
         })
@@ -11922,11 +11964,15 @@ fn leaving(
                 let gap = a.of((near[0], near[1])) - a.of((vertex[0], vertex[1]));
                 OverGraph::of((tau_a, tau_b), jet, side, gap).is_some_and(|g| {
                     let zero = at(0.0);
-                    straight_angle(da, onward)
+                    (straight_angle(da, onward) || rv("no_onward_leaving"))
                         && bends_onto_face(
                             g.rate((da, db)),
                             || g.bend(da, (zero, zero)),
-                            speed[0].max(speed[1]),
+                            if rv("no_speed_leaving") {
+                                1.0
+                            } else {
+                                speed[0].max(speed[1])
+                            },
                             band,
                         )
                 })
@@ -12104,8 +12150,12 @@ fn leaves_curve(
             OverGraph::of((tau_a, tau_b), jet, side, gap)
         })
         .flatten();
-    let straight = straight_angle(h.rate(a, t_v) * away, onward);
-    let metres_per_unit = speed[0].max(speed[1]);
+    let straight = straight_angle(h.rate(a, t_v) * away, onward) || rv("no_onward_both");
+    let metres_per_unit = if rv("no_speed_curve") {
+        1.0
+    } else {
+        speed[0].max(speed[1])
+    };
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
     let read = |t: Interval, order| {
@@ -12119,7 +12169,13 @@ fn leaves_curve(
                     SELF_INTERSECTION_CORNER_DEPARTS,
                 )
             }
-            (AtOrder::Two, Some(g)) if straight && on == Some(onward) => {
+            (AtOrder::Two, Some(g))
+                if straight && (on == Some(onward) || rv("no_onward_both")) =>
+            {
+                rv_trace(
+                    "curve-ask",
+                    format_args!("v={:?} mpu={metres_per_unit:e}", th.corner.vertex),
+                );
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
                 let bend = || g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
                 bends_onto_face(rate, bend, metres_per_unit, band).then_some(Sign::Positive)
@@ -12550,7 +12606,7 @@ fn present_line_corner<'a>(
             &walked,
             &f.path,
             (held, sigma),
-            line_away.map(|w| -w),
+            line_away.map(|w| if rv("far_not_negated_chart") { w } else { -w }),
             point(vm_far),
             band,
         )?;
@@ -12741,7 +12797,11 @@ fn present_plane_corner<'a>(
             &reach,
             &path,
             (Axis::V, 1.0),
-            Some(2.0 * vx - 1.0),
+            Some(if rv("far_not_negated") {
+            1.0 - 2.0 * vx
+        } else {
+            2.0 * vx - 1.0
+        }),
             [at(1.0 - vx), at(0.0)],
             band,
         )?;
@@ -14042,6 +14102,16 @@ fn leaves_line(
     // is a distance along the held axis alone, so that axis's speed over
     // the reach carries it into metres.
     let rate = h.rate(held, at(t_v)) * up;
+    {
+        let s = shifted(start, k);
+        let gap = (0..2)
+            .map(|i| {
+                let d = s[i] - vertex[i];
+                d.lo().abs().max(d.hi().abs()) * speed[i]
+            })
+            .fold(0.0, f64::max);
+        RV_GAP.with(|g| g.set(gap));
+    }
     let straight = line_away.is_some_and(|w| {
         let onward = if w > 0.0 {
             Sign::Negative
@@ -14056,7 +14126,11 @@ fn leaves_line(
             && bends_onto_face(
                 rate,
                 || h.second_rate(held, t) * at(sigma),
-                speed[held.index()],
+                if rv("no_speed_line") {
+                    1.0
+                } else {
+                    speed[held.index()]
+                },
                 band,
             ))
         .then_some(Sign::Positive),
@@ -36386,6 +36460,101 @@ mod presentation_rows {
             "run",
             "half a zero off it"
         );
+    }
+
+    fn rv_rim_off_the_curve(radius: f64, pb: Interval, gap: f64) -> &'static str {
+        let s = cylinder_of(radius);
+        let a = 0.1;
+        
+        let mut curve = harmonic_rim(
+            10,
+            [2, 1],
+            Harmonic {
+                p0: [iv0(0.0), iv0(a)],
+                pa: [iv0(0.0), iv0(-a)],
+                pb: [iv0(0.0), pb],
+                pl: [iv0(1.0), iv0(0.0)],
+            },
+            (-1.5, 0.0),
+        );
+        curve.uses[0].plus = false;
+        let rim_line = Rim {
+            stated: None,
+            key: edge(11),
+            arc: Some((
+                Curve3::line(
+                    Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
+                    geom_core::UnitVec3::exact_x(),
+                ),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ends: [vertex(3), vertex(1)],
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((1.0, 0.0)), p2((gap * band().zero(), 0.0))]),
+                iso: Some(Iso {
+                    held: Axis::V,
+                    at: iv0(0.0),
+                    full: false,
+                }),
+                curve: None,
+            }],
+        };
+        let b = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![curve, rim_line],
+            vertices: BTreeMap::from([
+                (vertex(1), s.point_eval(0.0, 0.0)),
+                (vertex(2), s.point_eval(-1.5, a * (1.0 - 1.5f64.cos()))),
+                (vertex(3), s.point_eval(1.0, 0.0)),
+            ]),
+            extent: Some([(-1.6, 1.1), (-0.5, 0.5)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (-0.05, 0.05),
+            v: (-0.05, 0.05),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        match present_chart(&piece, &[0], &[vertex(1)], band()) {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(_, c) if c.run.is_none() && c.past.is_none() => "alone",
+                Zero::Curve(_, c) if c.run.is_some() => "run",
+                _ => "other",
+            },
+            _ => "unread",
+        }
+    }
+
+
+    /// REVIEW PROBE: the gap term's sign and size. The curve's slope at its
+    /// own vertex parameter is `b = −A·tan(gap)`, which excludes zero; at the
+    /// rim's end, `gap` along `u`, it is zero. With the slope carried there
+    /// by `+g″·gap` the rim's rate holds zero and the corner is read alone;
+    /// with no term, or the term's sign flipped, it is not.
+    #[test]
+    fn rv_the_gap_term_carries_the_slope_to_the_rims_end_with_its_sign() {
+        let a = 0.1;
+        let gap = 0.5 * band().zero();
+        let b = -a * gap.tan();
+        let got = rv_rim_off_the_curve(1.0, iv0(b), 0.5);
+        eprintln!("RV gap-sign: {got}");
+        assert_eq!(got, "alone");
     }
 
     /// **A bend positive at both ends of the piece and negative between is

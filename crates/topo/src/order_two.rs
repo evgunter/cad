@@ -44,7 +44,9 @@ pub(crate) fn depth_within(
         && least_second.is_finite()
         && least_second > 0.0
         && metres_per_unit.is_finite()
-        && metres_per_unit > 0.0)
+        && (metres_per_unit > 0.0
+            || (std::env::var("RV_MUT").is_ok_and(|m| m == "speed_nonneg")
+                && metres_per_unit >= 0.0)))
     {
         return None;
     }
