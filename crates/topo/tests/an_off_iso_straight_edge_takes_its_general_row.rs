@@ -261,8 +261,8 @@ fn an_in_band_candidate_takes_the_general_image<T: AtRestPolicy + geom_core::Bou
     );
     let got = topo::pcurve_of(&body, row, band());
     assert!(
-        matches!(&got, Ok(image) if kind(image) == Kind::General),
-        "a row in the band derives its General image, at {}: {got:?}",
+        topo::test_support::refused_in_band(&got),
+        "a row in the band takes the general lane, which refuses it in band, at {}: {got:?}",
         T::NAME
     );
 }
@@ -407,8 +407,9 @@ fn an_in_band_seam_takes_the_general_image<T: AtRestPolicy + geom_core::Bounds>(
         );
         let got = derived(&body, h);
         assert!(
-            matches!(&got, Ok(image) if kind(image) == Kind::General),
-            "{h:?}: a rim in the band derives its General image, at {}: {got:?}",
+            topo::test_support::refused_in_band(&got),
+            "{h:?}: a rim in the band takes the general lane, which refuses it in band, at {}: \
+             {got:?}",
             T::NAME
         );
     }

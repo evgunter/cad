@@ -1234,7 +1234,14 @@ impl Refusal {
     /// mention said by `by`.
     #[must_use]
     pub fn undeclared_said(var: &SpokenVar, by: Speaker<'_>) -> Sentence {
-        pncad::document::sentence!("variable ", by.var(var), " is not in this document")
+        // A named variable is called a variable before its name; an
+        // unnamed one's mention says what it is itself.
+        let noun = if var.name().is_some() {
+            "variable "
+        } else {
+            ""
+        };
+        pncad::document::sentence!(noun, by.var(var), " is not in this document")
     }
 
     /// The create-offer sentence, and its one home — shown over the
@@ -1314,16 +1321,13 @@ impl Refusal {
                 Self::undeclared_said(&SpokenVar::new(*id, None), by),
                 format_args!(" — {UNKNOWN_VAR_RECOURSE}")
             ),
-            Self::ConstantRefused { var: held, source } => {
-                let source = source.to_string();
-                say!(
-                    out,
-                    "the value typed for ",
-                    var(held),
-                    " does not evaluate: ",
-                    source
-                )
-            }
+            Self::ConstantRefused { var: held, source } => say!(
+                out,
+                "the value typed for ",
+                var(held),
+                " does not evaluate: ",
+                Said(source, by)
+            ),
             Self::NotOffered(held) => say!(
                 out,
                 var(held),
@@ -1406,12 +1410,7 @@ impl Refusal {
             ),
             Self::WrongGesture => say!(out, "that is not the drag in progress"),
             Self::Io(error) => match &**error {
-                DocIoError::Persist(error) => {
-                    say!(
-                        out,
-                        pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
-                    )
-                }
+                DocIoError::Persist { said, .. } => say!(out, said),
                 DocIoError::Read { .. } => {
                     let text = error.to_string();
                     say!(out, text)
@@ -1466,9 +1465,10 @@ impl Refusal {
             ),
             Self::BundleStale { node: held } => say!(
                 out,
+                "the bundle of ",
                 node(held),
-                "'s bundle changed since the editor loaded it; the editor's draft was not \
-                 written — the editor now shows the bundle as it is"
+                " changed since the editor loaded it; the editor's draft was not written — \
+                 the editor now shows the bundle as it is"
             ),
             Self::PlaceOnACopy { copy } => say!(
                 out,

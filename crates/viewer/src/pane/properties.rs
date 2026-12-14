@@ -6,7 +6,7 @@
 use eframe::egui;
 use pncad::document::{
     Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, Node,
-    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, VarId, VarName,
+    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -79,14 +79,16 @@ impl ViewerBehavior<'_> {
     /// bar's (`pane::create`), and the document's variables are their
     /// own pane ([`Self::variables_pane_ui`]).
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
-        self.open_tool_ui(ui);
-        // What is said about the selection, between the tool form and
-        // its rows, after the room the hold reserves (`pane::hold`): each
-        // part a block of its own, so a pointer on one is held when
-        // another above it arrives or leaves. Its name and Delete are
-        // pinned above the pane's scroll ([`Self::inspector_header_ui`]).
+        // The room the hold reserves (`pane::hold`) heads the pane: the
+        // open tool's lines that change are blocks of their own, as
+        // what is said about the selection is, so a pointer on one is
+        // held when another above it arrives, leaves or wraps.
         super::hold::reserved(ui);
+        self.open_tool_ui(ui);
+        // First the selection's name and verdict, then its status, then
+        // its Delete.
         let standing = self.session.standing();
+        super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
         // Its status draws each of its pieces as a block of its own
@@ -98,6 +100,22 @@ impl ViewerBehavior<'_> {
         {
             self.node_status_ui(ui, *node);
         }
+        // On a row of its own, so it is whole in a narrow pane.
+        super::hold::block(ui, "delete", |ui| {
+            if let Standing::Node {
+                node,
+                present: true,
+            } = &standing
+                && delete_button(
+                    ui,
+                    self.session,
+                    *node,
+                    crate::widgets::DeleteDrawn::UnderTheName,
+                )
+            {
+                self.ops.push(SessionOp::DeleteNode { node: *node });
+            }
+        });
         // The acts that take the selection, each live only while it
         // would produce something: Extrude and Revolve on a profile,
         // the product's door, the steps a placed copy offers. The
@@ -156,16 +174,6 @@ impl ViewerBehavior<'_> {
         super::hold::settle(ui, &selection);
     }
 
-    /// **The inspector's header, pinned above its scroll**: the
-    /// selection's name (renamed in place), its Delete and its verdict.
-    /// Pinned, so what arrives under it — a status, a refusal — and the
-    /// hold that keeps the rows under the pointer still never scroll the
-    /// name out of view.
-    pub(crate) fn inspector_header_ui(&mut self, ui: &mut egui::Ui) {
-        let standing = self.session.standing();
-        self.standing_ui(ui, &standing);
-    }
-
     /// **The Variables pane**: the document's variables, each its own
     /// row ([`Self::variables_ui`]), the named sources, and the door to
     /// a new variable. It reads the document, never the selection, so
@@ -180,14 +188,16 @@ impl ViewerBehavior<'_> {
     }
 
     /// **What edits `node`**, as one value ([`EditSurface`]): the
-    /// profile editor where it holds the profile — a profile it cannot
-    /// hold is edited by its slot rows, under why — else its slot rows,
-    /// a placement's, or nothing.
-    fn edit_surface(&mut self, node: RecipeNodeId) -> EditSurface {
+    /// profile editor where it can hold the profile — a profile it
+    /// cannot hold is edited by its slot rows, under why — else its slot
+    /// rows, a placement's, or nothing. A query: it asks whether the
+    /// editor could hold the profile ([`crate::sketch::held_written`])
+    /// and loads nothing; the editor loads its draft when it is drawn.
+    fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
         let doc = self.session.committed_doc();
         let groups = props::slot_groups(self.session.doc(), node);
         if admits(doc, node, NodeKindWanted::Profile) {
-            return match self.drafts.profile_edit(doc, node) {
+            return match crate::sketch::held_written(doc, node) {
                 Ok(_) => EditSurface::Profile,
                 Err(refusal) => EditSurface::Slots {
                     groups,
@@ -222,10 +232,7 @@ impl ViewerBehavior<'_> {
                 }
                 self.slot_rows_ui(ui, node, &groups);
             }
-            EditSurface::Profile => {
-                let held = self.edit_profile_ui(ui, node);
-                debug_assert!(held, "the surface was read off the editor's own hold");
-            }
+            EditSurface::Profile => self.edit_profile_ui(ui, node),
             EditSurface::Placement(groups) => {
                 self.slot_rows_ui(ui, node, &groups);
                 self.placement_editing_ui(ui);
@@ -510,7 +517,8 @@ impl ViewerBehavior<'_> {
     /// What a definition reads at each member, or why it reads nothing,
     /// under its row, `said` naming it ([`reading_notes`]).
     fn reading_notes_ui(&self, ui: &mut egui::Ui, said: &str, row: &props::DefinedRow) {
-        for line in reading_notes(said, &row.value, row.dimension, *self.notation) {
+        let doc = self.session.doc();
+        for line in reading_notes(said, &row.value, row.dimension, *self.notation, doc) {
             crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
         }
     }
@@ -555,7 +563,7 @@ impl ViewerBehavior<'_> {
                 format!(
                     "{} = {} ({} cop{plural})",
                     crate::tree::spelled_var(&row.label),
-                    crate::tree::spelled_var(&row.body),
+                    crate::props::variable_label(self.session.committed_doc(), row.body.id()),
                     row.copies
                 ),
             )
@@ -747,15 +755,9 @@ impl ViewerBehavior<'_> {
                     if *present {
                         // The node's name IS its label field: renamed
                         // in place, its hover saying which node it is.
+                        // Its Delete is under its status
+                        // ([`Self::properties_ui`]).
                         self.label_ui(ui, *node);
-                        if delete_button(
-                            ui,
-                            self.session,
-                            *node,
-                            crate::widgets::DeleteDrawn::BesideTheName,
-                        ) {
-                            self.ops.push(SessionOp::DeleteNode { node: *node });
-                        }
                     } else {
                         let heading = selected_node_heading(
                             landed.map(|(doc, _)| doc),
@@ -1114,9 +1116,10 @@ impl ViewerBehavior<'_> {
     /// the gesture mapping, the doors — is called once per COMPONENT, so
     /// a component of a vector is edited by exactly the operations a
     /// stand-alone slot is; a right-click on a component opens its own
-    /// doors. What a used door shows — a naming field, a range
-    /// reading — and the doors to the variables the components read
-    /// ([`edit_doors`]) are drawn under the row.
+    /// doors. A used `range…` door's state is on the row, beside the
+    /// doors ([`Self::range_state_ui`]); a naming field and the doors to
+    /// the variables the components read ([`edit_doors`]) are drawn
+    /// under it.
     pub(crate) fn slot_group_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1133,7 +1136,13 @@ impl ViewerBehavior<'_> {
                     if row.structural {
                         after.push("structural".to_owned());
                     }
-                    let room = left_after(ui, &after) - crate::widgets::doors_width(ui);
+                    // A range state's cell is budgeted while a reading
+                    // stands for the field, so the field gives it room
+                    // and the doors stay where they stand.
+                    let states = usize::from(self.has_range_reading(node, row));
+                    let room = left_after(ui, &after)
+                        - crate::widgets::doors_width(ui)
+                        - states as f32 * range_cell_width(ui);
                     let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
                     // At the row's right edge, so every row's doors stand
                     // in one column and none moves as its field's text
@@ -1141,6 +1150,7 @@ impl ViewerBehavior<'_> {
                     // arrival moves no row, stands beside them.
                     crate::widgets::at_the_right_edge(ui, |ui| {
                         self.slot_doors_ui(ui, node, row, field.as_ref(), true);
+                        ui.horizontal(|ui| self.range_state_ui(ui, node, row, ""));
                         ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
                         if row.structural {
                             ui.weak("structural");
@@ -1177,12 +1187,17 @@ impl ViewerBehavior<'_> {
                     }
                     crate::widgets::at_the_right_edge(ui, |ui| {
                         self.value_doors_ui(ui, node, &tagged, None, true);
+                        ui.horizontal(|ui| {
+                            for (row, axis) in &tagged {
+                                self.range_state_ui(ui, node, row, axis);
+                            }
+                        });
                         ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
                     });
                 });
                 self.edit_doors_ui(ui, rows.iter());
-                // The notes stay PER COMPONENT: a reading and a range
-                // are one field's. Each names its component's slot.
+                // The notes stay PER COMPONENT: a reading is one
+                // field's. Each names its component's slot.
                 for row in rows.iter() {
                     self.slot_notes_ui(ui, node, row);
                 }
@@ -1329,7 +1344,7 @@ impl ViewerBehavior<'_> {
         // fields (`pane::profile`): here, the readings and the naming
         // field.
         for (row, _) in rows {
-            self.slot_readings_ui(ui, node, row);
+            self.slot_readings_ui(ui, node, row, RangeShown::Under);
             if untouched {
                 self.name_field_ui(ui, node, row.slot);
             }
@@ -1588,33 +1603,93 @@ impl ViewerBehavior<'_> {
                 );
             }
         });
-        self.slot_readings_ui(ui, node, row);
+        self.slot_readings_ui(ui, node, row, RangeShown::OnTheRow);
         self.name_field_ui(ui, node, row.slot);
     }
 
-    /// The notes a slot says under its row ([`slot_notes`]), with the
-    /// session's `range?` reading when one was taken for this field,
-    /// and its stop while it is proving.
-    fn slot_readings_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
+    /// The notes a slot says under its row ([`slot_notes`]), in a hold
+    /// block of their own: a reading that lands later moves no row
+    /// under the pointer. Where the row has no room for its `range?`
+    /// reading ([`RangeShown::Under`]), the reading and its stop are
+    /// here too.
+    fn slot_readings_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        row: &SlotRow,
+        range: RangeShown,
+    ) {
+        let target = RangeTarget::Slot {
+            node,
+            slot: row.slot,
+        };
+        let (lines, proving) = match range {
+            RangeShown::Under => self.range_lines(&target),
+            RangeShown::OnTheRow => (Vec::new(), false),
+        };
+        super::hold::block(ui, ("readings", node, row.slot), |ui| {
+            let clicked = slot_notes(
+                ui,
+                &self.theme,
+                row,
+                &lines,
+                self.session.doc(),
+                *self.notation,
+            );
+            self.ops.extend(clicked.map(SessionOp::Follow));
+        });
+        // The stop, a door, in a block of its own under the readings: a
+        // reading that grows above it is taken up by the hold.
+        super::hold::block(ui, ("readings_stop", node, row.slot), |ui| {
+            if proving && stop_link(ui) {
+                self.ops.push(SessionOp::StopRange);
+            }
+        });
+    }
+
+    /// **A used `range…` door's state, on its row** (`proven 5…20 mm`):
+    /// the reading's first line, `tag` ahead of it for a component, in a
+    /// cell of fixed width ([`range_cell_width`]) on one line, cut short
+    /// where it is longer, the whole reading on its hover; beside it a
+    /// slot of fixed width that holds the run's stop while it proves.
+    /// Nothing the run writes changes the row's height or moves its
+    /// doors: the cell is the same size whatever it says. Nothing while
+    /// no run was taken for the field.
+    fn range_state_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, tag: &str) {
         let target = RangeTarget::Slot {
             node,
             slot: row.slot,
         };
         let (lines, proving) = self.range_lines(&target);
-        let clicked = slot_notes(
-            ui,
-            &self.theme,
-            row,
-            &lines,
-            self.session.doc(),
-            *self.notation,
+        let Some(first) = lines.first() else {
+            return;
+        };
+        let height = ui.spacing().interact_size.y;
+        // Right to left: the stop's slot stands rightmost, nearest the
+        // doors, drawn empty once the run has stopped.
+        let stop_width = text_width(ui, STOP, egui::TextStyle::Body);
+        ui.allocate_ui_with_layout(
+            egui::vec2(stop_width, height),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(stop_width);
+                if proving && stop_link(ui) {
+                    self.ops.push(SessionOp::StopRange);
+                }
+            },
         );
-        self.ops.extend(clicked.map(SessionOp::Follow));
-        if proving && stop_link(ui) {
-            self.ops.push(SessionOp::StopRange);
-        }
+        let state = if tag.is_empty() {
+            crate::tree::said(first)
+        } else {
+            format!("{tag} {}", crate::tree::said(first))
+        };
+        let detail: Vec<String> = lines.iter().map(crate::tree::said).collect();
+        let cell = ui.add_sized(
+            egui::vec2(RANGE_STATE_WIDTH, height),
+            egui::Label::new(crate::app::toned(state, &self.theme, Tone::Advisory)).truncate(),
+        );
+        let _ = cell.on_hover_text(detail.join("\n"));
     }
-
     /// **The offer a typed value earns** (D10), on its row's doors
     /// line: `same value as`, then one menu per row on offer — `▾`
     /// alone for a row drawn without a tag. The menu lists each existing
@@ -1813,6 +1888,17 @@ impl ViewerBehavior<'_> {
     /// **The session's `range?` reading for `target`**: its lines, and
     /// whether the run is still proving. No lines while no run was taken
     /// for that field, or the document changed since.
+    /// Whether a `range?` reading stands for `row`'s field.
+    fn has_range_reading(&self, node: RecipeNodeId, row: &SlotRow) -> bool {
+        let target = RangeTarget::Slot {
+            node,
+            slot: row.slot,
+        };
+        self.session
+            .range()
+            .is_some_and(|reading| reading.target == target)
+    }
+
     fn range_lines(&self, target: &RangeTarget) -> (Vec<Sentence>, bool) {
         self.session
             .range()
@@ -2323,7 +2409,14 @@ pub(crate) fn standing_verdict(
     said: &HeldNodes,
     on_screen: &Doc<ProfileProgram>,
 ) -> Option<Selection> {
-    let by = crate::frame::landed_speaker(landed).or_held(said);
+    // With nothing landed, the document on screen says its nodes: a node
+    // it holds is never "not in this document".
+    let by = landed
+        .map_or_else(
+            || Speaker::of(on_screen),
+            |landed| crate::frame::landed_speaker(Some(landed)),
+        )
+        .or_held(said);
     let followed = standing.said(asked, by).and_then(|line| {
         crate::widgets::sentence(ui, &line, on_screen, Some((theme, Tone::Advisory)))
     });
@@ -2626,6 +2719,7 @@ pub(crate) fn reading_notes(
     value: &Result<props::Reading, props::SlotFault>,
     dimension: Dimension,
     notation: Notation,
+    doc: &Doc<ProfileProgram>,
 ) -> Vec<String> {
     let values = match value {
         Ok(props::Reading::PerMember(members)) => Some(format!(
@@ -2636,7 +2730,7 @@ pub(crate) fn reading_notes(
     };
     values
         .into_iter()
-        .chain(reading_faults(subject, value))
+        .chain(reading_faults(subject, value, doc))
         .collect()
 }
 
@@ -2645,18 +2739,26 @@ pub(crate) fn reading_notes(
 /// evaluate, each refusal among its members with the members it
 /// refused at. Empty for a reading that refused nowhere: the part of
 /// [`reading_notes`] that is about refusals.
+///
+/// Each fault is spoken by `doc`, the document the reading was read
+/// from: a variable it holds by its name, one it does not in words, never
+/// by its id (G4).
 pub(crate) fn reading_faults(
     subject: &str,
     value: &Result<props::Reading, props::SlotFault>,
+    doc: &Doc<ProfileProgram>,
 ) -> Vec<String> {
     match value {
         Ok(props::Reading::One(_)) => Vec::new(),
         Ok(props::Reading::PerMember(members)) => members
-            .refusals()
+            .refusals(doc)
             .into_iter()
             .map(|line| format!("{subject} {line}"))
             .collect(),
-        Err(error) => vec![format!("{subject}: {error}")],
+        Err(error) => vec![format!(
+            "{subject}: {}",
+            crate::tree::said(&Said(error, Speaker::of(doc)).sentence())
+        )],
     }
 }
 
@@ -2684,7 +2786,7 @@ fn slot_notes(
     on_screen: &Doc<ProfileProgram>,
     notation: Notation,
 ) -> Option<Selection> {
-    for line in reading_notes(&row.label, &row.value, row.dimension, notation) {
+    for line in reading_notes(&row.label, &row.value, row.dimension, notation, on_screen) {
         crate::widgets::message_toned(ui, line, theme, Tone::Advisory);
     }
     let mut clicked = None;
@@ -2988,7 +3090,7 @@ fn range_control(
 /// **The stop under a proving `range?` run**: it keeps what the run has
 /// proven. Answers whether it was clicked.
 fn stop_link(ui: &mut egui::Ui) -> bool {
-    crate::widgets::message_link(ui, "stop")
+    crate::widgets::message_link(ui, STOP)
         .on_hover_text(STOP_HOVER)
         .clicked()
 }
@@ -2996,6 +3098,33 @@ fn stop_link(ui: &mut egui::Ui) -> bool {
 /// **The body's toggle**: answers whether it was changed.
 fn body_toggle(ui: &mut egui::Ui, on: &mut bool) -> bool {
     ui.checkbox(on, "shown in viewport").changed()
+}
+
+/// What stops a `range?` run that is proving.
+const STOP: &str = "stop";
+
+/// **The width of a range state's cell on its row**
+/// ([`ViewerBehavior::range_state_ui`]): fixed, so a state arriving or
+/// changing moves nothing on the row.
+const RANGE_STATE_WIDTH: f32 = 120.0;
+
+/// **The room a range state takes on its row**, its stop's slot and the
+/// spacing before each included.
+fn range_cell_width(ui: &egui::Ui) -> f32 {
+    2.0 * ui.spacing().item_spacing.x
+        + RANGE_STATE_WIDTH
+        + text_width(ui, STOP, egui::TextStyle::Body)
+}
+
+/// **Where a slot's `range?` reading is drawn**: on its row, where the
+/// row has the room ([`ViewerBehavior::range_state_ui`]), or under it,
+/// where the row is a held field's doors line.
+#[derive(Clone, Copy)]
+enum RangeShown {
+    /// On the row; nothing of it under the row.
+    OnTheRow,
+    /// Under the row, with its stop.
+    Under,
 }
 
 /// What stands ahead of a row's offer menus (`ViewerBehavior::offer_doors`).
@@ -3155,7 +3284,8 @@ mod layout_tests {
                 "step",
                 &Err(fault.clone()),
                 Dimension::Length,
-                Notation::DEFAULT
+                Notation::DEFAULT,
+                &pncad::document::Doc::empty_derived("refused", pncad::tolerance::witness())
             ),
             [format!("step: {fault}")]
         );
@@ -4011,9 +4141,10 @@ mod variable_lines {
             ],
         );
         let value = Ok(Reading::PerMember(members));
-        let faults = reading_faults("w", &value);
+        let doc = pncad::document::Doc::empty_derived("refused", pncad::tolerance::witness());
+        let faults = reading_faults("w", &value, &doc);
         assert!(!faults.is_empty(), "the refused member is said");
-        let notes = reading_notes("w", &value, Dimension::Length, Notation::DEFAULT);
+        let notes = reading_notes("w", &value, Dimension::Length, Notation::DEFAULT, &doc);
         assert_eq!(
             notes[1..],
             faults[..],
@@ -4099,6 +4230,27 @@ mod verdict_tests {
         drawn_keeping(standing, landed, &HeldNodes::default())
     }
 
+    /// What [`standing_verdict`] painted for `standing` with nothing
+    /// landed, `on_screen` the document shown.
+    fn drawn_on(standing: &Standing, on_screen: &Doc<ProfileProgram>) -> String {
+        let (painted, _) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
+            standing_verdict(
+                ui,
+                theme,
+                standing,
+                None,
+                None,
+                &HeldNodes::default(),
+                on_screen,
+            );
+        });
+        painted
+            .iter()
+            .map(|run| run.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// What [`standing_verdict`] painted for `standing` over `landed`,
     /// with `said` kept of the selection's nodes.
     fn drawn_keeping(
@@ -4124,8 +4276,8 @@ mod verdict_tests {
     /// **A picked entity's verdict says its nodes as the landed
     /// document holds them**: the failed arm's name and the
     /// indeterminate arm's standing each say the block by its label
-    /// over the document they were asked of, and by its tag with none;
-    /// a minting node that document no longer holds, by its tag when
+    /// over the document they were asked of, and in words with none;
+    /// a minting node that document no longer holds, in words when
     /// the selection kept nothing.
     #[test]
     fn a_pick_verdict_says_its_nodes_from_the_landed_document() {
@@ -4146,7 +4298,8 @@ mod verdict_tests {
             &pncad::document::EvalOptions::default(),
             tol,
         );
-        let by_tag = format!("node {}", test_utils::refusal::tag(block.0.digest()));
+        // A block no document holds is words, its tag on hover (G4).
+        let by_tag = "a node not in this document".to_owned();
         let name = StableName {
             kind: EntityKind::Face,
             node: block,
@@ -4189,16 +4342,25 @@ mod verdict_tests {
                 said.contains("base block") && !said.contains(&by_tag),
                 "the {arm} verdict says the block by its label over the landed document: {said}"
             );
+            // Nothing landed: the document on screen says the block,
+            // by its label — it is in that document.
+            let shown = drawn_on(standing, &doc);
+            assert!(
+                shown.contains("base block") && !shown.contains(&by_tag),
+                "the {arm} verdict says the block by its label with nothing landed: {shown}"
+            );
+            // Nor in that one: words, its tag on hover.
             let (untied, _) = drawn(standing);
             let said = &find_opening(&untied, opening).text;
             assert!(
                 said.contains(&by_tag) && !said.contains("base block"),
-                "the {arm} verdict says the block by its tag with nothing landed: {said}"
+                "the {arm} verdict says a block no document holds in words: {said}"
             );
         }
 
         // A node the landed document no longer holds has no label to
-        // say: it is said by its tag over that document too.
+        // say: it is said in words over that document too, its tag on
+        // hover.
         let deleted = RecipeNodeId::new(0, test_utils::refusal::tagged(1));
         assert!(doc.node(deleted).is_none(), "the fixture's id is absent");
         let stranded = StableName {
@@ -4221,10 +4383,10 @@ mod verdict_tests {
             !said.contains("end cap"),
             "the verdict is about this face, and does not say its name again: {said}"
         );
-        let deleted_by_tag = format!("node {}", test_utils::refusal::tag(deleted.0.digest()));
         assert!(
-            said.contains(&deleted_by_tag),
-            "a deleted minting node is said by its tag over the landed document: {said}"
+            said.contains("a node not in this document")
+                && !said.contains(&test_utils::refusal::tag(deleted.0.digest())),
+            "a deleted minting node is said in words over the landed document: {said}"
         );
     }
 
@@ -4498,15 +4660,10 @@ mod verdict_tests {
             }))),
         };
         let (painted, voices) = drawn(&standing);
-        let failed = format!(
-            "this edge waits on node {}, which failed",
-            test_utils::refusal::tag(
-                RecipeNodeId::new(0, test_utils::refusal::tagged(1))
-                    .0
-                    .digest()
-            )
-        );
-        assert_eq!(find(&painted, &failed).ink, Some(voices.weak));
+        // The failed node is in no document here: words, never its tag
+        // (G4).
+        let failed = "this edge waits on a node not in this document, which failed";
+        assert_eq!(find(&painted, failed).ink, Some(voices.weak));
     }
 
     /// **No evaluation yet is not a verdict about the pick**: it is

@@ -497,7 +497,7 @@ mod tests {
     /// refusal under it, leaves that line where it was on every frame.
     #[test]
     fn a_failures_words_changing_move_no_line_under_the_pointer() {
-        let carried = "node 000000000007 failed: the carried refusal";
+        let carried = "Fillet failed: the carried refusal";
         let row = |message: &str| TreeRow {
             status: RowStatus::Failed {
                 message: message.into(),
@@ -565,8 +565,8 @@ mod tests {
     #[test]
     fn a_failures_carried_refusals_are_said_under_it_one_step_in_per_level() {
         let carried = [
-            ("bracket.pncad", "node 000000000007 failed: the first level"),
-            ("boss.pncad", "node 000000000003 failed: the second level"),
+            ("bracket.pncad", "Fillet failed: the first level"),
+            ("boss.pncad", "Shell failed: the second level"),
         ];
         let row = TreeRow {
             status: RowStatus::Failed {
@@ -657,8 +657,8 @@ mod tests {
             status: RowStatus::Failed {
                 message: FAILURE.into(),
                 carried: [
-                    ("bracket.pncad", "node 000000000007 failed: the first level"),
-                    ("boss.pncad", "node 000000000003 failed: the second level"),
+                    ("bracket.pncad", "Fillet failed: the first level"),
+                    ("boss.pncad", "Shell failed: the second level"),
                 ]
                 .map(|(document, line)| CarriedLine {
                     document: document.to_owned(),
@@ -731,7 +731,7 @@ mod tests {
                 message: FAILURE.into(),
                 carried: vec![CarriedLine {
                     document: "bracket.pncad".to_owned(),
-                    line: "node 000000000007 failed: the first level".into(),
+                    line: "Fillet failed: the first level".into(),
                 }],
                 site: Vec::new(),
             },
@@ -919,13 +919,10 @@ mod tests {
             },
             ..placer_refused_row(None)
         };
-        let held = ("boss.pncad", "node 000000000003 failed: the inner level");
+        let held = ("boss.pncad", "Shell failed: the inner level");
         let (top, tops) = line_tops(
             &said(&[held]),
-            &said(&[
-                ("bracket.pncad", "node 000000000007 failed: the outer level"),
-                held,
-            ]),
+            &said(&[("bracket.pncad", "Fillet failed: the outer level"), held]),
             "the inner level",
         );
         assert!(
@@ -1072,7 +1069,7 @@ mod tests {
     }
 
     /// A site entry's line.
-    const SITE: &str = "the top face of Extrude 000000000005";
+    const SITE: &str = "the top face of Extrude";
 
     /// `row`'s status section, drawn in the default notation; what a
     /// click in it asked for.
@@ -1875,8 +1872,8 @@ mod tests {
             Some("Place"),
         );
         let carried = [
-            ("bracket.pncad", "node 000000000007 failed: the first level"),
-            ("boss.pncad", "node 000000000003 failed: the second level"),
+            ("bracket.pncad", "Fillet failed: the first level"),
+            ("boss.pncad", "Shell failed: the second level"),
         ];
         let failed = TreeRow {
             status: RowStatus::Failed {

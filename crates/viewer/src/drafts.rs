@@ -1050,7 +1050,10 @@ impl ProfileEdit {
     /// it reads nothing. Its expression did not evaluate (a variable it
     /// reads deleted, say), or it reads an index and has a value per
     /// member where a step holds one.
-    pub(crate) fn unread_drivers(&self, landed: &Doc<ProfileProgram>) -> Vec<(SlotId, String)> {
+    pub(crate) fn unread_drivers(
+        &self,
+        landed: &Doc<ProfileProgram>,
+    ) -> Vec<(SlotId, pncad::document::Sentence)> {
         let mut unread = Vec::new();
         for (loop_, steps) in self.loops.iter().enumerate() {
             for (row, held) in steps.iter().enumerate() {
@@ -1069,13 +1072,17 @@ impl ProfileEdit {
                                 .iter()
                                 .map(crate::tree::spelled_var)
                                 .collect();
-                            format!(
+                            pncad::document::Sentence::from(format!(
                                 "it reads index {}, so it has a value per member and the editor \
                                  holds one",
                                 indices.join(", ")
-                            )
+                            ))
                         }
-                        Err(fault) => fault.to_string(),
+                        // Its variables mentions, said by `landed`.
+                        Err(fault) => {
+                            pncad::document::Said(fault, pncad::document::Speaker::of(landed))
+                                .sentence()
+                        }
                     };
                     unread.push((found.slot, why));
                 }
@@ -2677,6 +2684,9 @@ impl std::fmt::Display for CommitFault {
         }
     }
 }
+
+/// Each fault's words; a refusal's through [`crate::tree::said`].
+impl crate::tree::Plain for CommitFault {}
 
 /// **A form's face latch takes `face`**: held as a pick is
 /// ([`HeldPick::new`]), its nodes as `doc` speaks them now. The face it already holds is kept as held, so its labels

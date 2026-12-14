@@ -966,8 +966,9 @@ fn a_kept_refusal_speaks_its_node_and_a_rename_retires_it() {
             .map(|m| m.text().to_owned())
             .unwrap_or_default()
     };
-    let is_not_a_profile =
-        |text: &str| format!("\"{text}\" ({}) is not a profile", tag(extrude.0.digest()));
+    // The line names the node by its label alone, its tag on hover
+    // (GUI-DESIGN G4).
+    let is_not_a_profile = |text: &str| format!("{text} is not a profile");
 
     let line = batch_line(&mut session, core::slice::from_ref(&refused));
     assert!(
@@ -1025,10 +1026,7 @@ fn an_edit_door_refusal_says_a_rename_later_in_its_batch() {
         ],
     );
     let said = line.map(|m| m.text().to_owned()).unwrap_or_default();
-    assert!(
-        said.contains(&format!("\"slab\" ({})", tag(block.0.digest()))),
-        "{said}"
-    );
+    assert!(said.contains("slab has no slot"), "{said}");
     assert!(
         !said.contains("plate"),
         "and not the label from before the rename: {said}"
@@ -1060,13 +1058,7 @@ fn a_node_deleted_later_in_the_batch_keeps_its_label_on_the_line() {
         "the batch deletes the node"
     );
     let said = line.map(|m| m.text().to_owned()).unwrap_or_default();
-    assert!(
-        said.starts_with(&format!(
-            "\"plate\" ({}) is not a profile",
-            tag(extrude.0.digest())
-        )),
-        "{said}"
-    );
+    assert!(said.starts_with("plate is not a profile"), "{said}");
 }
 
 /// **A batch that replaces the document leaves its refusal as raised**:
@@ -1092,13 +1084,7 @@ fn a_refusal_before_a_new_document_in_its_batch_keeps_the_label_it_was_raised_wi
         ],
     );
     let said = line.map(|m| m.text().to_owned()).unwrap_or_default();
-    assert!(
-        said.starts_with(&format!(
-            "\"plate\" ({}) is not a profile",
-            tag(extrude.0.digest())
-        )),
-        "{said}"
-    );
+    assert!(said.starts_with("plate is not a profile"), "{said}");
 }
 
 /// **Within one document's history an id names one node**, the claim

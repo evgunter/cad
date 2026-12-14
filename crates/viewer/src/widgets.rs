@@ -194,8 +194,8 @@ pub(crate) fn message(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> e
 ///
 /// It wears the one link look ([`as_link`]), the look a mention in a
 /// [`sentence`] wears, and the same hover ground behind it.
-pub(crate) fn message_link(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
-    let text = as_link(ui, egui::RichText::new(text));
+pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::tree::Plain) -> egui::Response {
+    let text = as_link(ui, egui::RichText::new(text.to_string()));
     let galley = wrapped_in_region(ui, text);
     let ground = ui.painter().add(egui::Shape::Noop);
     let response = ui.add(egui::Label::new(galley).sense(egui::Sense::click()));
@@ -227,7 +227,7 @@ fn as_link(ui: &mut egui::Ui, text: egui::RichText) -> egui::RichText {
 /// [`frame::Tone`]: crate::frame::Tone
 pub(crate) fn message_toned(
     ui: &mut egui::Ui,
-    text: impl Into<String>,
+    text: impl crate::tree::Plain,
     theme: &Theme,
     tone: crate::frame::Tone,
 ) -> egui::Response {
@@ -285,29 +285,58 @@ pub(crate) fn sentence_drawn(
                 hovers.push(None);
                 (words.clone(), None)
             }
+            // Its own hover, which tells it from another said in the
+            // same words (two copies "not in this document").
+            Run::ByTag(tagged) => {
+                hovers.push(Some(crate::tree::by_tag_hover(tagged)));
+                (crate::tree::by_tag_text(tagged), None)
+            }
             Run::Mention(mention) => {
-                hovers.push(match mention.mentioned() {
-                    Mentioned::Node(node) => Some(crate::tree::node_hover(node)),
-                    Mentioned::Var(_) => None,
-                });
-                (
-                    crate::tree::mention_text(mention),
-                    crate::relations::link(on_screen, mention),
-                )
+                hovers.push(Some(match mention.mentioned() {
+                    Mentioned::Node(node) => crate::tree::node_hover(node),
+                    Mentioned::Var(var) => crate::tree::var_hover(var),
+                }));
+                // An unnamed variable the document holds reads as its
+                // reader (VR2).
+                let text = match mention.var() {
+                    Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
+                        crate::props::variable_label(on_screen, var.id())
+                    }
+                    _ => crate::tree::mention_text(mention),
+                };
+                (text, crate::relations::link(on_screen, mention))
             }
         })
         .collect();
+    // A run said as nothing (an id given as an aside) has no character
+    // to hover: its hover rides on the run before it.
+    for at in 1..said_runs.len() {
+        if said_runs[at].0.is_empty()
+            && let Some(aside) = hovers[at].take()
+        {
+            hovers[at - 1] = Some(match hovers[at - 1].take() {
+                Some(before) => format!("{before}\n{aside}"),
+                None => aside,
+            });
+        }
+    }
     let linked = said_runs.iter().any(|(_, selects)| selects.is_some());
     let mut job = egui::text::LayoutJob::default();
     // Each run's first character, and its selection where it is a link.
     let mut runs: Vec<(usize, Option<crate::session::Selection>)> = Vec::new();
     let mut chars = 0;
-    for ((text, selects), hover) in said_runs.into_iter().zip(&hovers) {
+    // A node's name has a look of its own (G4): its link is strong.
+    let nodes: Vec<bool> = said
+        .runs()
+        .iter()
+        .map(|run| matches!(run, Run::Mention(mention) if mention.node().is_some()))
+        .collect();
+    for ((text, selects), node) in said_runs.into_iter().zip(&nodes) {
         runs.push((chars, selects.clone()));
         chars += text.chars().count();
         let rich = egui::RichText::new(text);
         let rich = match (selects.is_some(), tone) {
-            (true, _) if hover.is_some() => as_link(ui, rich).strong(),
+            (true, _) if *node => as_link(ui, rich).strong(),
             (true, _) => as_link(ui, rich),
             (false, Some((theme, tone))) => crate::app::voiced(rich, theme, tone),
             // A linked sentence's label is interactive, and egui tints
@@ -323,16 +352,20 @@ pub(crate) fn sentence_drawn(
             ui.text_valign(),
         );
     }
-    if !linked {
-        return (ui.add(egui::Label::new(wrapped_in_region(ui, job))), None);
-    }
     let galley = wrapped_in_region(ui, job);
     let ground = ui.painter().add(egui::Shape::Noop);
-    let mut response =
-        ui.add(egui::Label::new(std::sync::Arc::clone(&galley)).sense(egui::Sense::click()));
+    // An unlinked sentence is a message's label as it is, its text
+    // selectable; a linked one is clicked.
+    let label = egui::Label::new(std::sync::Arc::clone(&galley));
+    let label = if linked {
+        label.sense(egui::Sense::click())
+    } else {
+        label
+    };
+    let mut response = ui.add(label);
     let origin = response.rect.min;
-    // The run whose character the pointer is on, if it is a link's.
-    let under = |at: egui::Pos2| -> Option<usize> {
+    // The run whose character the pointer is on.
+    let on_run = |at: egui::Pos2| -> Option<usize> {
         let local = at - origin;
         let near = galley.cursor_from_pos(local).index.0;
         let on = [near.checked_sub(1), Some(near)]
@@ -345,9 +378,17 @@ pub(crate) fn sentence_drawn(
                 (from.min.x..to.min.x).contains(&local.x)
                     && (from.min.y..=from.max.y).contains(&local.y)
             })?;
-        let run = runs.partition_point(|(first, _)| *first <= on) - 1;
-        runs[run].1.is_some().then_some(run)
+        Some(runs.partition_point(|(first, _)| *first <= on) - 1)
     };
+    // The run under the pointer, if it is a link's.
+    let under = |at: egui::Pos2| on_run(at).filter(|&run| runs[run].1.is_some());
+    // A run that is no link and says something on hover: its own.
+    if let Some(run) = response.hover_pos().and_then(&on_run)
+        && runs[run].1.is_none()
+        && let Some(Some(hover)) = hovers.get(run)
+    {
+        response = response.on_hover_text(hover);
+    }
     if let Some(run) = response.hover_pos().and_then(&under) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         let end = runs.get(run + 1).map_or(chars, |(first, _)| *first);
@@ -2380,10 +2421,19 @@ pub(crate) fn doors_menu(
     field: Option<&egui::Response>,
     doors: &ValueDoors,
 ) -> Option<DoorPicked> {
+    let Some(hover) = doors_hover(doors) else {
+        // Nothing to open: the `…` keeps its place in the column,
+        // disabled, saying so.
+        let _ = ui
+            .push_id(salt, |ui| ui.add_enabled(false, egui::Button::new(DOORS)))
+            .inner
+            .on_disabled_hover_text(NO_DOORS);
+        return None;
+    };
     let mut picked = None;
     let button = ui.push_id(salt, |ui| ui.menu_button(DOORS, |ui| doors_list(ui, doors)));
     let button = button.inner;
-    let _ = button.response.on_hover_text(doors_hover(doors));
+    let _ = button.response.on_hover_text(hover);
     if let Some(inner) = button.inner.flatten() {
         picked = Some(inner);
     }
@@ -2397,11 +2447,22 @@ pub(crate) fn doors_menu(
 /// region** — its clip, not the content width a scroll area may run
 /// past — so a row's doors stand in one column at the pane's edge, and
 /// none is cut off by it.
+///
+/// **Where the row has already run past that edge**, a pane narrower
+/// than the row's own label and field, they are laid left to right
+/// after what the row holds, past the edge for the pane's scroll to
+/// reach, never over it. Which it is, is decided by where the row
+/// stands before `add` draws anything — by the pane's width and the
+/// row's own controls — never by what `add` draws: a state arriving in
+/// it moves none of its doors.
 pub(crate) fn at_the_right_edge<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let right = ui.clip_rect().right() - ui.spacing().item_spacing.x;
-    let width = (right - ui.cursor().min.x).max(0.0);
+    let room = right - ui.cursor().min.x;
+    if room < doors_width(ui) {
+        return ui.horizontal(add).inner;
+    }
     ui.allocate_ui_with_layout(
-        egui::vec2(width, ui.spacing().interact_size.y),
+        egui::vec2(room, ui.spacing().interact_size.y),
         egui::Layout::right_to_left(egui::Align::Center),
         add,
     )
@@ -2411,6 +2472,8 @@ pub(crate) fn at_the_right_edge<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui
 /// **A value's doors, opened by a right-click on its `field` alone** —
 /// the half of [`doors_menu`] a field with no `…` of its own has.
 pub(crate) fn doors_context(field: &egui::Response, doors: &ValueDoors) -> Option<DoorPicked> {
+    // A field with no door opens no empty menu.
+    doors_hover(doors)?;
     let mut picked = None;
     let _ = field.context_menu(|ui| picked = doors_list(ui, doors));
     picked
@@ -2429,9 +2492,13 @@ pub(crate) fn doors_width(ui: &egui::Ui) -> f32 {
     ui.spacing().item_spacing.x + text + 2.0 * ui.spacing().button_padding.x
 }
 
+/// What a `…` with no door to offer says on hover.
+const NO_DOORS: &str = "this value has no unit, name or range to set";
+
 /// **What the `…` says on hover**: the doors it offers, and that a
-/// right-click on the field opens them too.
-fn doors_hover(doors: &ValueDoors) -> String {
+/// right-click on the field opens them too; `None` where it offers
+/// none.
+fn doors_hover(doors: &ValueDoors) -> Option<String> {
     let mut offered: Vec<&str> = Vec::new();
     if doors.unit.is_some() {
         offered.push(UNIT_DOOR);
@@ -2442,7 +2509,7 @@ fn doors_hover(doors: &ValueDoors) -> String {
     if !doors.slots.is_empty() {
         offered.push(RANGE_DOOR);
     }
-    format!("{} (or right-click the field)", offered.join(", "))
+    (!offered.is_empty()).then(|| format!("{} (or right-click the field)", offered.join(", ")))
 }
 
 /// **What a [`doors_menu`] lists**: the unit door, then each
@@ -2531,7 +2598,7 @@ pub(crate) fn delete_button(
 ) -> bool {
     let affordance = session.delete_affordance(node);
     let label = match drawn {
-        DeleteDrawn::BesideTheName => affordance.beside,
+        DeleteDrawn::UnderTheName => affordance.beside,
         DeleteDrawn::Alone => affordance.label,
     };
     let refusal = session
@@ -2549,8 +2616,9 @@ pub(crate) fn delete_button(
 /// names its node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DeleteDrawn {
-    /// Beside the node's own name: `Delete` and its cost.
-    BesideTheName,
+    /// Under the node's own name and its status: `Delete` and its
+    /// cost.
+    UnderTheName,
     /// Where nothing beside it names the node: `Delete <name>`.
     Alone,
 }

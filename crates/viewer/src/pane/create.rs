@@ -5,7 +5,7 @@
 
 use eframe::egui;
 use pncad::document::{
-    DimensionError, DocumentId, Formula, Node, RecipeNodeId, Said, Speaker, TracePassage,
+    DimensionError, DocumentId, Formula, Node, RecipeNodeId, Said, Sentence, Speaker, TracePassage,
     TraceSense,
 };
 use pncad::quantity::WrittenLength;
@@ -101,8 +101,17 @@ pub(crate) fn seats_row(
     seats: &Seats,
     by: Speaker<'_>,
     theme: &Theme,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
 ) -> Option<(usize, SplitHalf)> {
-    crate::widgets::message_toned(ui, seat_line(seats, by), theme, Tone::Advisory);
+    picks_line_ui(
+        ui,
+        ("seats", 0),
+        &seat_line(seats, by),
+        on_screen,
+        theme,
+        ops,
+    );
     half_rows(
         ui,
         (0..2)
@@ -117,6 +126,17 @@ pub(crate) fn seats_row(
 /// and the answer is the pick and the half a click chose. Under the
 /// rows, which side is which.
 pub(crate) fn half_rows(
+    ui: &mut egui::Ui,
+    waiting: impl IntoIterator<Item = (usize, String)>,
+    theme: &Theme,
+) -> Option<(usize, SplitHalf)> {
+    // Arriving with a pick that waits on its half and leaving with the
+    // choice: a hold block of its own (`pane::hold`).
+    super::hold::block(ui, "tool halves", |ui| halves_drawn(ui, waiting, theme))
+}
+
+/// [`half_rows`]' rows, drawn.
+fn halves_drawn(
     ui: &mut egui::Ui,
     waiting: impl IntoIterator<Item = (usize, String)>,
     theme: &Theme,
@@ -223,6 +243,15 @@ pub(crate) fn member_rows(
     ui: &mut egui::Ui,
     waiting: impl IntoIterator<Item = MemberRow>,
 ) -> Option<MemberChoice> {
+    // Arriving with a pick that reads a family: a hold block of its own.
+    super::hold::block(ui, "tool members", |ui| members_drawn(ui, waiting))
+}
+
+/// [`member_rows`]' rows, drawn.
+fn members_drawn(
+    ui: &mut egui::Ui,
+    waiting: impl IntoIterator<Item = MemberRow>,
+) -> Option<MemberChoice> {
     let mut chosen = None;
     for MemberRow {
         pick,
@@ -279,8 +308,38 @@ pub(crate) fn mate_picks_row(
     row: usize,
     by: Speaker<'_>,
     theme: &Theme,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
 ) {
-    crate::widgets::message_toned(ui, tool.line(row, by), theme, Tone::Advisory);
+    picks_line_ui(
+        ui,
+        ("mate", row),
+        &tool.line(row, by),
+        on_screen,
+        theme,
+        ops,
+    );
+}
+
+/// **A held-picks line, drawn**: a sentence in the advisory voice,
+/// each node it names a link, a node `on_screen` does not hold in
+/// words with its tag on hover (G4); a click on a link selects.
+///
+/// A hold block of its own (`pane::hold`), keyed by `key`: a line that
+/// wraps or unwraps as its picks are renamed moves no row under the
+/// pointer.
+pub(crate) fn picks_line_ui(
+    ui: &mut egui::Ui,
+    key: (&'static str, usize),
+    line: &Sentence,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    theme: &Theme,
+    ops: &mut Vec<SessionOp>,
+) {
+    let followed = super::hold::block(ui, ("tool_picks", key), |ui| {
+        crate::widgets::sentence(ui, line, on_screen, Some((theme, Tone::Advisory)))
+    });
+    ops.extend(followed.map(SessionOp::Follow));
 }
 
 /// **A text field that buffers what is typed until it loses focus**:
@@ -954,9 +1013,13 @@ fn withheld_commit_row(
     let closing = commit_row(ui, commit, withheld.as_deref(), |ui| {
         between(ui, withheld.as_deref());
     });
-    if let Some(why) = &withheld {
-        crate::widgets::message_toned(ui, why.as_str(), theme, Tone::Advisory);
-    }
+    // Under the row it is about, arriving and leaving as the picks do:
+    // a hold block of its own.
+    super::hold::block(ui, "tool withheld", |ui| {
+        if let Some(why) = &withheld {
+            crate::widgets::message_toned(ui, why.as_str(), theme, Tone::Advisory);
+        }
+    });
     closing
 }
 
@@ -1211,30 +1274,37 @@ impl ViewerBehavior<'_> {
                 "add an assertion: pick a face in the picture for each of its two seats"
             }
         };
-        crate::widgets::message(ui, ToolKind::Assertion.says(&prompt));
-        crate::widgets::message_toned(
+        // What the measure asks for, which changes with it.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(ui, ToolKind::Assertion.says(&prompt))
+        });
+        picks_line_ui(
             ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
             &self.theme,
-            Tone::Advisory,
+            self.ops,
         );
         assertion_claim_rows(ui, self.drafts);
         let measure = self.drafts.assertion_measure;
-        crate::widgets::message_toned(
-            ui,
-            format!(
-                "inserted {} {}; its bound shape and its bound are then rows of the requirement",
-                crate::combine::shape_label(tool.relation().into()),
-                match measure {
-                    AssertionMeasure::Solids => "1",
-                    AssertionMeasure::Clearance
-                    | AssertionMeasure::Gap
-                    | AssertionMeasure::Distance => "contact",
-                }
-            ),
-            &self.theme,
-            Tone::Advisory,
-        );
+        super::hold::block(ui, "assertion inserted", |ui| {
+            crate::widgets::message_toned(
+                ui,
+                format!(
+                    "inserted {} {}; its bound shape and its bound are then rows of the requirement",
+                    crate::combine::shape_label(tool.relation().into()),
+                    match measure {
+                        AssertionMeasure::Solids => "1",
+                        AssertionMeasure::Clearance
+                        | AssertionMeasure::Gap
+                        | AssertionMeasure::Distance => "contact",
+                    }
+                ),
+                &self.theme,
+                Tone::Advisory,
+            )
+        });
         let work = self
             .notation
             .length_literal(0.0)
@@ -1266,10 +1336,13 @@ impl ViewerBehavior<'_> {
         self.drafts.sync_placement_door(tool.door());
         let by = frame::landed_speaker(self.session.landed_pair());
         let mut edited = tool.clone();
-        crate::widgets::message(
-            ui,
-            ToolKind::Place.says(&tool.prompt(self.session.committed_doc())),
-        );
+        // What it is doing changes as it is used: a hold block of its own.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(
+                ui,
+                ToolKind::Place.says(&tool.prompt(self.session.committed_doc())),
+            )
+        });
         let waiting = tool
             .awaiting_half()
             .map(|split| (0, crate::tree::spelled(split)));
@@ -1283,7 +1356,10 @@ impl ViewerBehavior<'_> {
             }
             return;
         }
-        self.place_ask_ui(ui, &tool, &mut edited);
+        // A question a pick raises arrives with it: a hold block.
+        super::hold::block(ui, "place ask", |ui| {
+            self.place_ask_ui(ui, &tool, &mut edited);
+        });
         if let Some(target) = tool.target() {
             let doc = self.session.committed_doc();
             let loaded = tool.loaded_target().cloned();
@@ -1365,26 +1441,32 @@ impl ViewerBehavior<'_> {
                         .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
                 }
             }
-            mate_picks_row(ui, &tool, at, by, &self.theme);
-            if tool.incomplete(at) {
-                crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
-            }
-            if let Some(&(_, space)) = off_target
-                .iter()
-                .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
-            {
-                self.off_target_row(
-                    ui,
-                    &tool,
-                    &mut edited,
-                    &format!("mate {}'s to", at + 1),
-                    space,
-                );
-            }
+            mate_picks_row(ui, &tool, at, by, &self.theme, self.session.doc(), self.ops);
+            // What the row's picks and the landed run say of it arrive
+            // and leave on their own: each a hold block, keyed by its row.
+            super::hold::block(ui, ("mate incomplete", at), |ui| {
+                if tool.incomplete(at) {
+                    crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
+                }
+            });
+            super::hold::block(ui, ("mate off target", at), |ui| {
+                if let Some(&(_, space)) = off_target
+                    .iter()
+                    .find(|(reading, _)| *reading == crate::placement::Reading::Mate(at))
+                {
+                    self.off_target_row(
+                        ui,
+                        &tool,
+                        &mut edited,
+                        &format!("mate {}'s to", at + 1),
+                        space,
+                    );
+                }
+            });
         }
         // A loaded value along a direction or about an axis reads its
         // space too, and is marked the same way.
-        for (reading, space) in &off_target {
+        for (i, (reading, space)) in off_target.iter().enumerate() {
             if let crate::placement::Reading::Value(id) = reading {
                 let coord = tool
                     .door()
@@ -1394,7 +1476,9 @@ impl ViewerBehavior<'_> {
                         || "a value".to_owned(),
                         |v| format!("the {} value", v.coord.name()),
                     );
-                self.off_target_row(ui, &tool, &mut edited, &coord, *space);
+                super::hold::block(ui, ("value off target", i), |ui| {
+                    self.off_target_row(ui, &tool, &mut edited, &coord, *space);
+                });
             }
         }
         // A target change leaves the mates reading the space it leaves
@@ -1409,22 +1493,23 @@ impl ViewerBehavior<'_> {
                 }
             }
             let reading = read_off.len();
-            if reading > 0
-                && tool.target() != Some(loaded)
-                && ui
-                    .button(format!(
-                        "strike the {reading} that read {}",
-                        crate::tree::said(
-                            &pncad::document::Said(
-                                &doc.spoken_space(old),
-                                pncad::document::Speaker::TAG
-                            )
-                            .sentence()
-                        )
-                    ))
-                    .clicked()
-            {
-                edited.strike_reading(doc, ev, old);
+            if reading > 0 && tool.target() != Some(loaded) {
+                // It arrives when a run lands, so it is a block of the
+                // hold: a row under a resting pointer stays put.
+                let space = crate::tree::said(
+                    &pncad::document::Said(
+                        &doc.spoken_space(old),
+                        pncad::document::Speaker::of(doc),
+                    )
+                    .sentence(),
+                );
+                let struck = super::hold::block(ui, "place strike", |ui| {
+                    ui.button(format!("strike the {reading} that read {space}"))
+                        .clicked()
+                });
+                if struck {
+                    edited.strike_reading(doc, ev, old);
+                }
             }
         }
         self.copy_of_row(ui, &tool);
@@ -1453,14 +1538,18 @@ impl ViewerBehavior<'_> {
                 // proposal was read from; typing replaces it, and the
                 // field's commit is a change.
                 let reading = landed.as_ref().map(|landed| (landed.doc, *self.notation));
+                // The rows arrive and leave as the proposal lands: each a
+                // hold block, keyed by its freedom.
                 for row in &proposal.values {
-                    let typed = placement_value_row(
-                        ui,
-                        &mut self.drafts.placement_value_edits,
-                        doc,
-                        reading,
-                        row,
-                    );
+                    let typed = super::hold::block(ui, ("place value", row.coord.name()), |ui| {
+                        placement_value_row(
+                            ui,
+                            &mut self.drafts.placement_value_edits,
+                            doc,
+                            reading,
+                            row,
+                        )
+                    });
                     if let Some(typed) = typed {
                         match crate::placement::typed_value(doc, row.coord.clone(), &typed) {
                             Ok(by) => edited.type_value(row.coord.clone(), by),
@@ -1470,30 +1559,36 @@ impl ViewerBehavior<'_> {
                         }
                     }
                 }
-                for row in &proposal.dropped {
-                    crate::widgets::message_toned(
-                        ui,
-                        ToolKind::Place.says(&format_args!(
-                            "drops the value {}: the mates leave no such freedom",
-                            dropped_equation(doc, reading, row)
-                        )),
-                        &self.theme,
-                        Tone::Advisory,
-                    );
+                for (i, row) in proposal.dropped.iter().enumerate() {
+                    super::hold::block(ui, ("place dropped", i), |ui| {
+                        crate::widgets::message_toned(
+                            ui,
+                            ToolKind::Place.says(&format_args!(
+                                "drops the value {}: the mates leave no such freedom",
+                                dropped_equation(doc, reading, row)
+                            )),
+                            &self.theme,
+                            Tone::Advisory,
+                        )
+                    });
                 }
-                if !proposal.retired.is_empty() {
-                    ui.weak(format!(
-                        "{} number(s) on freedoms the mates now fix go",
-                        proposal.retired.len()
-                    ));
-                }
+                super::hold::block(ui, "place retired", |ui| {
+                    if !proposal.retired.is_empty() {
+                        ui.weak(format!(
+                            "{} number(s) on freedoms the mates now fix go",
+                            proposal.retired.len()
+                        ));
+                    }
+                });
             }
             Some(Err(error)) => {
                 let error = landed.as_ref().map_or_else(
                     || error.clone(),
                     |landed| error.clone().respoken(landed.doc),
                 );
-                crate::widgets::message(ui, ToolKind::Place.refuses(&error).to_string());
+                super::hold::block(ui, "place error", |ui| {
+                    crate::widgets::message(ui, ToolKind::Place.refuses(&error).to_string())
+                });
             }
             None => {}
         }
@@ -1522,30 +1617,46 @@ impl ViewerBehavior<'_> {
             },
             |op| self.session.bundle_judgement(op),
         );
+        // A sentence, drawn as one: a refusal's nodes are links, and a
+        // node the document no longer holds is words with its tag on
+        // hover (G4).
+        let pending = |rest: Sentence| {
+            let mut line = Sentence::from(format!("{} ", crate::pane::profile::PENDING));
+            line.append(rest);
+            line
+        };
         let said = match &held {
             crate::placement::HeldDraft::Quiet => None,
             crate::placement::HeldDraft::Refused(refusal) => Some((
-                format!("{} {refusal}", crate::pane::profile::PENDING),
+                pending(refusal.said(Speaker::of(self.session.doc()), None)),
                 Tone::Actionable,
             )),
             crate::placement::HeldDraft::WaitsUnwritten => Some((
-                format!(
-                    "{} the change waits for the picture to answer the document, and writes no bundle yet: the copy is drawn where the document stands it",
-                    crate::pane::profile::PENDING
-                ),
+                pending(Sentence::from(
+                    "the change waits for the picture to answer the document, and writes no bundle yet: the copy is drawn where the document stands it",
+                )),
                 Tone::Advisory,
             )),
             crate::placement::HeldDraft::Waits(_) => Some((
-                format!(
-                    "{} the change waits for the picture to answer the document: the copy is drawn where it would stand",
-                    crate::pane::profile::PENDING
-                ),
+                pending(Sentence::from(
+                    "the change waits for the picture to answer the document: the copy is drawn where it would stand",
+                )),
                 Tone::Advisory,
             )),
         };
-        if let Some((sentence, tone)) = said {
-            crate::widgets::message_toned(ui, sentence, &self.theme, tone);
-        }
+        // A hold block of its own: it arrives and leaves as the draft is
+        // held, over the controls under it.
+        let followed = super::hold::block(ui, "tool_pending", |ui| {
+            said.and_then(|(sentence, tone)| {
+                crate::widgets::sentence(
+                    ui,
+                    &sentence,
+                    self.session.doc(),
+                    Some((&self.theme, tone)),
+                )
+            })
+        });
+        self.ops.extend(followed.map(SessionOp::Follow));
         // Cancel first on its line, so the discard arriving beside it
         // moves no control.
         let (cancel, discard) = ui
@@ -1585,14 +1696,12 @@ impl ViewerBehavior<'_> {
         match tool.asking() {
             None => {}
             Some(crate::placement::PlaceAsk::Name { source, .. }) => {
-                let read = doc
-                    .source(*source)
-                    .map_or_else(|| doc.spoken_var(*source), |body| doc.spoken_var(body.read));
+                let read = doc.source(*source).map_or(*source, |body| body.read);
                 crate::widgets::message_toned(
                     ui,
                     ToolKind::Place.says(&format_args!(
                         "placing {read} again shares its source: name it",
-                        read = crate::tree::spelled_var(&read)
+                        read = crate::props::variable_label(doc, read)
                     )),
                     &self.theme,
                     Tone::Actionable,
@@ -1643,7 +1752,7 @@ impl ViewerBehavior<'_> {
                 ui.horizontal_wrapped(|ui| {
                     for &source in sources {
                         if ui
-                            .button(crate::tree::spelled_var(&doc.spoken_var(source)))
+                            .button(crate::props::variable_label(doc, source))
                             .clicked()
                         {
                             chosen = Some(source);
@@ -1686,14 +1795,17 @@ impl ViewerBehavior<'_> {
         let button = self
             .session
             .repoint_button(source, self.session.selection().node());
-        ui.horizontal_wrapped(|ui| {
-            ui.label("copy of:");
-            crate::pane::properties::related_entry(ui, doc, &copied, self.ops);
-            if let Some(through) = &through {
-                ui.label(crate::pane::properties::THROUGH);
-                crate::pane::properties::related_entry(ui, doc, through, self.ops);
-            }
-            crate::widgets::repoint_button(ui, button, self.ops);
+        let ops = &mut *self.ops;
+        super::hold::block(ui, "place copy of", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("copy of:");
+                crate::pane::properties::related_entry(ui, doc, &copied, ops);
+                if let Some(through) = &through {
+                    ui.label(crate::pane::properties::THROUGH);
+                    crate::pane::properties::related_entry(ui, doc, through, ops);
+                }
+                crate::widgets::repoint_button(ui, button, ops);
+            });
         });
     }
 
@@ -1720,7 +1832,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Place.says(&format_args!(
                 "{what} is in {read}; this placement is into {into}",
                 read = crate::tree::said(
-                    &pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+                    &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
                 )
             )),
             &self.theme,
@@ -1730,7 +1842,7 @@ impl ViewerBehavior<'_> {
             .button(format!(
                 "Into {read}",
                 read = crate::tree::said(
-                    &pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+                    &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
                 )
             ))
             .clicked()
@@ -2066,73 +2178,90 @@ impl ViewerBehavior<'_> {
         } else {
             &[(ON_THE_FACE, true), (TRACE_FACE, false)]
         };
+        // Each line below that can arrive, leave or change height is a
+        // hold block of its own (`pane::hold`): a latch row whose face is
+        // renamed wraps, a note arrives with a pick, the trace's line
+        // with its run.
         for &(label, plane) in rows {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(label).on_hover_text(if plane {
-                    ON_THE_FACE_HOVER
-                } else {
-                    TRACE_FACE_HOVER
-                });
-                if plane
-                    && let Some(datum) = datum
-                    && picked.is_none()
-                {
-                    if ui.button(USE_THE_PICKED_DATUM).clicked() {
-                        self.drafts.latch_on_datum(datum, doc);
-                    }
-                } else if ui
-                    .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
-                    .on_disabled_hover_text(if plane {
-                        PICK_A_FACE_OR_DATUM_FIRST
+            super::hold::block(ui, ("latch", plane), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(label).on_hover_text(if plane {
+                        ON_THE_FACE_HOVER
                     } else {
-                        PICK_A_FACE_FIRST
-                    })
-                    .clicked()
-                    && let Some(face) = &picked
-                {
-                    if plane {
-                        self.drafts.latch_on_face(
-                            face,
-                            doc,
-                            self.session
-                                .evaluation_arc()
-                                .map(|evaluation| &**evaluation),
-                        );
+                        TRACE_FACE_HOVER
+                    });
+                    if plane
+                        && let Some(datum) = datum
+                        && picked.is_none()
+                    {
+                        if ui.button(USE_THE_PICKED_DATUM).clicked() {
+                            self.drafts.latch_on_datum(datum, doc);
+                        }
+                    } else if ui
+                        .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
+                        .on_disabled_hover_text(if plane {
+                            PICK_A_FACE_OR_DATUM_FIRST
+                        } else {
+                            PICK_A_FACE_FIRST
+                        })
+                        .clicked()
+                        && let Some(face) = &picked
+                    {
+                        if plane {
+                            self.drafts.latch_on_face(
+                                face,
+                                doc,
+                                self.session
+                                    .evaluation_arc()
+                                    .map(|evaluation| &**evaluation),
+                            );
+                        } else {
+                            self.drafts.latch_trace(face, doc);
+                        }
+                    }
+                    let held = if plane {
+                        &self.drafts.on_face
                     } else {
-                        self.drafts.latch_trace(face, doc);
-                    }
-                }
-                let held = if plane {
-                    &self.drafts.on_face
-                } else {
-                    &self.drafts.trace_face
-                };
-                // After the button, so a long name wraps rather than
-                // pushing the button out of the pane.
-                let said = match &self.drafts.on_datum {
-                    Some(datum) if plane => {
-                        crate::tree::said(&pncad::document::sentence!(speaker.mention(datum)))
-                    }
-                    _ => crate::drafts::latch_said(held.as_ref(), speaker),
-                };
-                ui.label(said);
+                        &self.drafts.trace_face
+                    };
+                    // After the button, so a long name wraps rather than
+                    // pushing the button out of the pane.
+                    let said = match &self.drafts.on_datum {
+                        Some(datum) if plane => {
+                            crate::tree::said(&pncad::document::sentence!(speaker.mention(datum)))
+                        }
+                        _ => crate::drafts::latch_said(held.as_ref(), speaker),
+                    };
+                    ui.label(said);
+                })
             });
         }
-        if picked.is_some() && picked == self.drafts.on_face_curved {
-            crate::widgets::message(ui, CURVED_FACE_PICKED);
-        } else if self.drafts.on_face.is_none()
-            && let Some(what) = not_a_face(self.session.selection())
-        {
-            crate::widgets::message(ui, format!("{what} is picked: pick a face"));
-        }
+        super::hold::block(ui, "latch note", |ui| {
+            if picked.is_some() && picked == self.drafts.on_face_curved {
+                crate::widgets::message(ui, CURVED_FACE_PICKED);
+            } else if self.drafts.on_face.is_none()
+                && let Some(what) = not_a_face(self.session.selection())
+            {
+                crate::widgets::message(ui, format!("{what} is picked: pick a face"));
+            }
+        });
         if self.drafts.trace_face.is_none() {
             return;
         }
         // On a row of its own: the latch's row is as wide as the face it says.
-        if ui.button(TRACE_NOTHING).clicked() {
+        let nothing =
+            super::hold::block(ui, "trace nothing", |ui| ui.button(TRACE_NOTHING).clicked());
+        if nothing {
             self.drafts.trace_face = None;
             return;
         }
+        super::hold::block(ui, "trace said", |ui| self.trace_said_ui(ui));
+        self.trace_gesture_ui(ui);
+    }
+
+    /// **What the trace read says, under its latch**: its points, or why
+    /// it read none.
+    fn trace_said_ui(&mut self, ui: &mut egui::Ui) {
         match self.drafts.trace_shown.as_ref().map(|shown| &shown.read) {
             Some(Ok(trace)) => {
                 let (read, refused) = (trace.marks.marks.len(), trace.marks.refused);
@@ -2183,17 +2312,28 @@ impl ViewerBehavior<'_> {
                         self.ops.extend(followed.map(SessionOp::Follow));
                     }
                     None => {
-                        crate::widgets::message_toned(
-                            ui,
-                            format!("the trace: {fault}"),
-                            &self.theme,
-                            Tone::Actionable,
+                        let by = frame::landed_speaker(self.session.landed_pair());
+                        let said = pncad::document::sentence!(
+                            "the trace: ",
+                            pncad::document::Said(fault, by)
                         );
+                        let followed = crate::widgets::sentence(
+                            ui,
+                            &said,
+                            self.session.doc(),
+                            Some((&self.theme, Tone::Actionable)),
+                        );
+                        self.ops.extend(followed.map(SessionOp::Follow));
                     }
                 }
             }
             None => {}
         }
+    }
+
+    /// The trace's gesture: the crossing it goes to, and the sense it
+    /// follows the trace in.
+    fn trace_gesture_ui(&mut self, ui: &mut egui::Ui) {
         let gesture = &mut self.drafts.trace_gesture;
         ui.horizontal(|ui| {
             ui.label("to crossing");
@@ -2253,23 +2393,27 @@ impl ViewerBehavior<'_> {
             .node()
             .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
             .ok_or_else(|| SWEEP_WAITS.to_owned())?;
-        match doc.node(profile) {
-            Some(Node::Profile(program)) if !program.loops.is_empty() => {}
-            _ => return Err(SWEEP_NO_LOOP.to_owned()),
-        }
-        // Loops written that do not close are no loop to sweep: the
-        // editor open on the profile says which, in its own words.
+        // The editor open on the profile governs, asked first: loops
+        // written that do not close are no loop to sweep, and it says
+        // which, in its own words — before the document, which holds
+        // no loop until a closed one is written.
         let edited = self
             .drafts
             .profile_edit
             .as_ref()
             .is_some_and(|edit| edit.node == profile);
         match self.profile_previews.edit.as_ref().filter(|_| edited) {
-            Some(Err(error)) => Err(error.to_string()),
-            Some(Ok(preview)) => preview
-                .hold()
-                .map_or(Ok(profile), |hold| Err(hold.to_string())),
-            None => Ok(profile),
+            Some(Err(error)) => return Err(error.to_string()),
+            Some(Ok(preview)) => {
+                if let Some(hold) = preview.hold() {
+                    return Err(hold.to_string());
+                }
+            }
+            None => {}
+        }
+        match doc.node(profile) {
+            Some(Node::Profile(program)) if !program.loops.is_empty() => Ok(profile),
+            _ => Err(SWEEP_NO_LOOP.to_owned()),
         }
     }
 
@@ -2361,15 +2505,20 @@ impl ViewerBehavior<'_> {
         let Some(tool) = self.tools.boolean() else {
             return;
         };
-        crate::widgets::message(
+        // It says what the operation asks for, which changes with it.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(
+                ui,
+                ToolKind::Boolean.says(&boolean_prompt(tool.operation())),
+            )
+        });
+        picks_line_ui(
             ui,
-            ToolKind::Boolean.says(&boolean_prompt(tool.operation())),
-        );
-        crate::widgets::message_toned(
-            ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
             &self.theme,
-            Tone::Advisory,
+            self.ops,
         );
         if let Some((pick, half)) = half_rows(ui, boolean_waiting(&tool), &self.theme) {
             self.tools.choose_half(pick, half);
@@ -2411,7 +2560,14 @@ impl ViewerBehavior<'_> {
                     })
                 });
         crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
-        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &line,
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
         if self.tool_commit_row(ui, ToolKind::Loft, held, work)
             && let Some(open) = self.tools.loft_mut()
         {
@@ -2441,7 +2597,14 @@ impl ViewerBehavior<'_> {
             &self.theme,
             Tone::Advisory,
         );
-        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &line,
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
         if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
             && let Some(tool) = self.tools.shell_mut()
         {
@@ -2457,11 +2620,13 @@ impl ViewerBehavior<'_> {
             return;
         };
         crate::widgets::message(ui, ToolKind::Split.says(&SPLIT_PICKS));
-        crate::widgets::message_toned(
+        picks_line_ui(
             ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
             &self.theme,
-            Tone::Advisory,
+            self.ops,
         );
         let waiting = tool
             .seats()
@@ -2499,7 +2664,14 @@ impl ViewerBehavior<'_> {
             )),
         };
         crate::widgets::message(ui, prompt);
-        crate::widgets::message_toned(ui, tool.line(by), &self.theme, Tone::Advisory);
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &tool.line(by),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
         if let Some(moves) = &moves {
             crate::widgets::message_toned(
                 ui,
@@ -2528,11 +2700,13 @@ impl ViewerBehavior<'_> {
                 &"pick a face: its body mirrors across it — pick another face to mirror across that one; the body becomes its symmetric part, the body and its image fused",
             ),
         );
-        crate::widgets::message_toned(
+        picks_line_ui(
             ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
             &self.theme,
-            Tone::Advisory,
+            self.ops,
         );
         let waiting = tool
             .seats()
@@ -2564,6 +2738,8 @@ impl ViewerBehavior<'_> {
             tool.seats(),
             frame::landed_speaker(self.session.landed_pair()),
             &self.theme,
+            self.session.doc(),
+            self.ops,
         ) {
             self.tools.choose_half(seat, half);
         }
@@ -2627,6 +2803,8 @@ impl ViewerBehavior<'_> {
             tool.seats(),
             frame::landed_speaker(self.session.landed_pair()),
             &self.theme,
+            self.session.doc(),
+            self.ops,
         ) {
             self.tools.choose_half(seat, half);
         }
@@ -2664,13 +2842,21 @@ impl ViewerBehavior<'_> {
             });
         crate::widgets::message(ui, ToolKind::Blend.says(&"pick the edges to blend"));
         crate::widgets::message_toned(ui, FREEZE_NOTE, &self.theme, Tone::Advisory);
-        ui.weak(match (target, self.session.landed_pair()) {
-            (Some(target), Some((landed, _))) => format!(
-                "{count} edges picked on {}",
-                crate::tree::said(&Said(&target, Speaker::of(landed)).sentence())
-            ),
-            (Some(target), None) => format!("{count} edges picked on {target}"),
-            (None, _) => open_pick(EdgeRole::Blended.name()),
+        // Respoken as the run lands and as its body is renamed: a hold
+        // block of its own.
+        // Said by the landed document, else the committed one: by label.
+        let doc = match self.session.landed_pair() {
+            Some((landed, _)) => landed,
+            None => self.session.committed_doc(),
+        };
+        super::hold::block(ui, "blend target", |ui| {
+            ui.weak(match target {
+                Some(target) => format!(
+                    "{count} edges picked on {}",
+                    crate::tree::said(&Said(&target, Speaker::of(doc)).sentence())
+                ),
+                None => open_pick(EdgeRole::Blended.name()),
+            })
         });
         self.all_edges_row(ui, target);
         ui.horizontal(|ui| {
@@ -3057,7 +3243,9 @@ mod tests {
         // The speaker the panel is drawn with.
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
         let painted = |tool: &PlacementEditor| {
-            painted_text(|ui| mate_picks_row(ui, tool, 0, by, &Theme::DEFAULT))
+            painted_text(|ui| {
+                mate_picks_row(ui, tool, 0, by, &Theme::DEFAULT, &doc, &mut Vec::new());
+            })
         };
         assert_eq!(painted(&PlacementEditor::new()), "none picked");
         // The editor on the copy: a pick on it is `on`, a pick on any
@@ -3101,7 +3289,7 @@ mod tests {
             painted_text(|ui| {
                 crate::widgets::message_toned(
                     ui,
-                    tool.line(Speaker::of(&doc)),
+                    crate::tree::said(&tool.line(Speaker::of(&doc))),
                     &Theme::DEFAULT,
                     Tone::Advisory,
                 );
@@ -3111,22 +3299,34 @@ mod tests {
         for n in [3, 5, 7] {
             tool.pick(&doc, node(n));
         }
+        // The empty document holds none of them: each is words, its tag
+        // on the line's hover (G4), the three told apart there.
         assert_eq!(
             painted(&tool),
-            "member 1: node 000000000003; member 2: node 000000000005; \
-             member 3: node 000000000007"
+            "member 1: a node not in this document; member 2: a node not in this document; \
+             member 3: a node not in this document"
         );
+        let hovered: Vec<RecipeNodeId> = tool
+            .line(Speaker::of(&doc))
+            .runs()
+            .iter()
+            .filter_map(|run| match run {
+                pncad::document::Run::ByTag(pncad::document::ByTag::Absent(_, id)) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hovered, [node(3), node(5), node(7)]);
         let mut subtract = BooleanTool::new();
         subtract.set_operation(BooleanOp::Subtract);
         subtract.pick(&doc, node(3));
         assert_eq!(
             painted(&subtract),
-            "body kept: node 000000000003; body removed: none picked"
+            "body kept: a node not in this document; body removed: none picked"
         );
         subtract.pick(&doc, node(5));
         assert_eq!(
             painted(&subtract),
-            "body kept: node 000000000003; body removed: node 000000000005"
+            "body kept: a node not in this document; body removed: a node not in this document"
         );
     }
 
@@ -3157,7 +3357,10 @@ mod tests {
         tool.pick(&doc, split);
         let mut chosen = None;
         let drawn = painted_after_clicking(crate::tree::split_half_label(SplitHalf::Below), |ui| {
-            if let Some(choice) = seats_row(ui, tool.seats(), Speaker::of(&doc), &Theme::DEFAULT) {
+            let by = Speaker::of(&doc);
+            if let Some(choice) =
+                seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
+            {
                 chosen = Some(choice);
             }
         });
@@ -3184,9 +3387,9 @@ mod tests {
             let mut tool = BooleanTool::new();
             tool.pick(&doc, row);
             assert!(
-                tool.line(Speaker::of(&doc)).contains("every member"),
+                crate::tree::said(&tool.line(Speaker::of(&doc))).contains("every member"),
                 "{}",
-                tool.line(Speaker::of(&doc))
+                crate::tree::said(&tool.line(Speaker::of(&doc)))
             );
             let mut chosen = None;
             let drawn = painted_after_clicking(target, |ui| {

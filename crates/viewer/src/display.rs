@@ -954,7 +954,7 @@ impl Unheld {
                     crate::tree::said(
                         &pncad::document::Said(
                             &doc.spoken_space(into),
-                            pncad::document::Speaker::TAG,
+                            pncad::document::Speaker::of(doc),
                         )
                         .sentence(),
                     )
@@ -2153,7 +2153,7 @@ impl DisplayState {
                         let said = crate::tree::said(
                             &pncad::document::Said(
                                 &doc.spoken_space(space),
-                                pncad::document::Speaker::TAG,
+                                pncad::document::Speaker::of(doc),
                             )
                             .sentence(),
                         );
