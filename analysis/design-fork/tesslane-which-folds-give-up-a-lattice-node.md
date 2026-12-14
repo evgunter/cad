@@ -187,3 +187,11 @@ Both confirm the orchestrator's reading of where they stand. **Now agreed:** the
 Each lists the ratified sentences the means touches (the count-is-a-window bullet, the rim-chords bullet's first paragraph, `MAX_ANGULAR_TURNS`' readers, the coarse-as-possible bullet by citation, the whole-turn paragraph).
 
 Round 11 (problem branch @ 90499a4c8b, `round11-for-A.md`, `round11-for-B.md`), to both at once: each shown the other's round 10 word for word; five short questions (the three wordings; the wide-removal case; the lens cut on a division's rim; addendum 12; the list of ratified sentences).
+
+### Round 10, second messages on addendum 12 (files `…-round10b-A.md`, `…-round10b-B.md`, both queued 21:45Z; they crossed), shown to each other as a round 11 supplement (2026-12-14T21:47Z)
+
+Both: the schedule note passes the gate; one division is the means and the identity arm the fallback only; the note's condition and costs are unit items except for one phrase (whose count sizes the division). **They cross on a rim's end beside a division point:**
+- **A** withdraws both the vertex identity and the ε band: a division point closer to a rim's end than `BOUNDARY_CLEARANCE` of the division's step is not laid on that rim, the end serves, the column stays; the clearance bullet's own rule applied to chord points, no new constant.
+- **B** considered that rule and rejected it (the lattice line at the dropped point then stands inside the end chord's span by up to that fraction of a step, which is the fold on the thin faces), and reads the body's ε: within ε of a division point the end serves; expects the count not to be zero, since vertices at quarter turns land on division points whenever the count is a multiple of four; Ev told in one line.
+- Each has taken the other's earlier position on the rimless face (B now signs A's clause; A now takes "no words" if the means says "its run's division").
+Supplement on the problem branch @ 57a3987a15 (`round11-supplement-for-A.md`, `-B.md`). The implementer builds the end rule as a switch and runs the controls under both, logging each rim end's distance to the nearest division point.
