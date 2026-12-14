@@ -110,9 +110,14 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     );
     // Today's count, pinned: an answer that becomes a refusal, or one
     // that becomes an answer, is judged against the truth and re-pinned.
+    // 928 since the one foot (PR 9203): the 62 reads it took are all of
+    // the ellipse centred at the box's corner with `L = 400`, whose hull
+    // passes the session box. A span reads its foot with the box standing
+    // for `R` (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`),
+    // so that foot poses shallow and the reading escalates over its reach.
     assert_eq!(
-        answered, 990,
-        "of the 1024 reads, {answered} answered, not 990"
+        answered, 928,
+        "of the 1024 reads, {answered} answered, not 928"
     );
 }
 
@@ -203,9 +208,15 @@ fn a_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
         wrong.len(),
         wrong.join("\n")
     );
-    // Today's count, pinned as in the thin row.
+    // Today's count, pinned as in the thin row. 384 since the one foot
+    // (PR 9203): the 128 reads it took are 32 of each `L`'s 128, every
+    // `L` here putting the ellipse's far centre, and so its hull, past
+    // the session box. A span reads its foot with the box standing for `R`
+    // (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`),
+    // so that foot poses shallow and the reading escalates over its reach;
+    // the level's rounding up to `R` is read again once `R` reaches it.
     assert_eq!(
-        answered, 512,
-        "of the 512 reads, {answered} answered, not 512"
+        answered, 384,
+        "of the 512 reads, {answered} answered, not 384"
     );
 }

@@ -791,26 +791,52 @@ pub fn admit<T: geom_core::Certifies>(
     .map_err(FootRefusal::Unadmitted)
 }
 
-macro_rules! admits {
-    ($($scalar:ty),*) => {$(
-        impl sealed::Sealed for $scalar {}
-        impl StoresFoot for $scalar {
-            fn store_foot(
-                found: &Enclosed,
-                q: Point3<Self>,
-                jet: Jet<'_, Self>,
-                _base: Jet<'_, Self>,
-                band: Band,
-            ) -> Result<(Self, Reach), FootRefusal> {
-                admit(found, q, jet, band)
-            }
-        }
-    )*};
+// Each scalar's admission spelled out rather than by a macro: the
+// enclosure roster (`geom-core/tests/enclosure_mints.rs`) refuses an
+// `impl` over a metavariable in a file that names `Encloses`.
+impl sealed::Sealed for f64 {}
+
+impl StoresFoot for f64 {
+    fn store_foot(
+        found: &Enclosed,
+        q: Point3<Self>,
+        jet: Jet<'_, Self>,
+        _base: Jet<'_, Self>,
+        band: Band,
+    ) -> Result<(Self, Reach), FootRefusal> {
+        admit(found, q, jet, band)
+    }
 }
 
-admits!(f64, geom_core::Interval);
+impl sealed::Sealed for geom_core::Interval {}
+
+impl StoresFoot for geom_core::Interval {
+    fn store_foot(
+        found: &Enclosed,
+        q: Point3<Self>,
+        jet: Jet<'_, Self>,
+        _base: Jet<'_, Self>,
+        band: Band,
+    ) -> Result<(Self, Reach), FootRefusal> {
+        admit(found, q, jet, band)
+    }
+}
+
 #[cfg(feature = "probe")]
-admits!(geom_core::Probe);
+impl sealed::Sealed for geom_core::Probe {}
+
+#[cfg(feature = "probe")]
+impl StoresFoot for geom_core::Probe {
+    fn store_foot(
+        found: &Enclosed,
+        q: Point3<Self>,
+        jet: Jet<'_, Self>,
+        _base: Jet<'_, Self>,
+        band: Band,
+    ) -> Result<(Self, Reach), FootRefusal> {
+        admit(found, q, jet, band)
+    }
+}
 
 impl<T> sealed::Sealed for geom_core::Sym<T> {}
 
