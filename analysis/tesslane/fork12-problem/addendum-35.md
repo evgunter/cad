@@ -46,7 +46,7 @@ doubles.
    >   cut differently and 6 of a torus split along its inner equator
    >   and cut on one side, each at five tolerances from unbounded to
    >   0.1 (100 runs, of which today's main meshes 28). With the
-   >   division and no end lines 85 mesh; with end lines on every face
+   >   division and no end lines 65 mesh; with end lines on every face
    >   of the run all 100 do. No one-rim or two-rim face takes a fold
    >   or correction round. ⟦Six of the thirty split-equator runs take
    >   one fold round on one face and then mesh: the sentence that the
