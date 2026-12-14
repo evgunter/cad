@@ -2,11 +2,13 @@
 id: the-angle-between-two-faces-at-a-vertex-shared-alone-is-not-stated
 kind: issue
 title: The angle between two faces at a vertex shared alone is not stated in [topology.tiers]; the question composes the two faces' elevations off one plane there, as across an edge
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-11-30
 priority: P2
-design: true
 ---
+
+**Closed: superseded** (2026-12-14): `[topology.tiers]` no longer reads an angle between the faces beside what they share, at an edge or at a vertex shared alone; it asks distances of the parts that do not meet what they share, the same at a vertex as across an edge. The design question it held has no clause left to read.
 
 Found by `embed/near-run` (the unit
 `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`),

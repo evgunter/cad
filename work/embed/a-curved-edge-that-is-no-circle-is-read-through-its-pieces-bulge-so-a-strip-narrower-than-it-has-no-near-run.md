@@ -2,11 +2,14 @@
 id: a-curved-edge-that-is-no-circle-is-read-through-its-pieces-bulge-so-a-strip-narrower-than-it-has-no-near-run
 kind: issue
 title: An ellipse, spiric or spline edge is read through its pieces' bulge, a spline's through its net: a strip narrower than the bulge reads a near run of zero and its pair cannot certify
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-11-30
 priority: P1
 cost: M
 ---
+
+**Closed: superseded** (2026-12-14). `Strangers::near_from_edge`, `SPLINE_HALVINGS` and the tour guard it cites are not on the head. A curved part is now read by `topo::clearance::part_distance::distance_to_face`: `geom_brep::NearRun` cuts the part's pieces (each its chord fattened by its bulge, re-read at every cut) against the other face's boundary up to `RUN_CUTS / 4` cuts, and the cells of the other face then read each piece with its carrier floor, so a strip narrower than a piece's bulge is cut until it decides or refuses typed (`CellBudget::RunCuts`), not read as a run of zero.
 
 Found by `embed/near-run`. **This row belongs on `work/embedsmooth/`**
 (the track that owns spline faces, cut on main on 2026-11-30; the

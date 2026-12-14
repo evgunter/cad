@@ -2,12 +2,15 @@
 id: the-near-run-part-ask-reads-an-arc-five-thousand-bands-clear-undecided-at-its-cut-budget
 kind: issue
 title: On embed/near-run, the part ask beside a shared arc reads a curved stranger edge 5e-5 (five thousand bands) clear of the other face undecided at its 4096 cuts once the revolved notch is turned or mirrored
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-12-06
 priority: P1
 cost: M
 rides_with: the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs
 ---
+
+**Closed: re-measured, no longer reproduces** (2026-12-14). On `embed/near-run` at `8c73139c26` and again at `1c3d2264e3` (main `3f4a1d915d` merged), `revolved_notch_bodies::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose`, which reads `the_revolved_notch(clear(), pose)` as built, turned and mirrored across a generic plane, pinned pair by pair (`S`,`P` among them) and every pair, reads `Embedded` in every pose at both scalars at ε 1e-9, and passes in the ε 1e-6 and 1e-12 subsets. The part ask's readings it cites (`by_placement`, the carrier floors, the plane part) were rebuilt after `966048e69c`.
 
 
 ## Finding

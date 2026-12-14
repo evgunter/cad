@@ -2,10 +2,13 @@
 id: a-failed-lever-reading-refuses-with-no-run-and-no-sine
 kind: issue
 title: A pair that fails its reading beside a shared cell refuses Uncertified or on its budget, with no run and no sine: a typed refusal needs an upper bound of the angle's sine
-status: open
+status: closed
+closed: 2026-12-14
 opened: 2026-11-30
 priority: P2
 ---
+
+**Closed: superseded** (2026-12-14): the lever reading it names (`injective::parts`, a run and a sine) is not on the head: beside what two faces share, `docs/DESIGN.md` `[topology.tiers]` asks distances, not a lever, and an ask that does not decide refuses typed (`CellBudget::RunCuts` naming the faces, `CellBudget::WitnessCells`, or `Sliver` naming the part and the distance found), so no refusal waits on a sine.
 
 Found by `embed/near-run` (the unit
 `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`;

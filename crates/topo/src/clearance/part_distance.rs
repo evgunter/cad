@@ -209,17 +209,20 @@ fn lo_signed(x: Interval) -> f64 {
     x.structure_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
 }
 
-/// Whether `d` is decided more than the band, at the gap's site.
+/// Whether `d` is decided more than the band, at the gap's site. An
+/// unbounded `d` (a plane's reach, a bound not yet read) is past it,
+/// which the site's bracket of an infinite end does not decide.
 fn past_the_band(d: f64, band: Band) -> bool {
-    matches!(
-        crate::validate::decide(
-            SELF_INTERSECTION_GAP,
-            // from_f64: concrete — a bound decided at f64, entered as the value it is
-            Margin::of(Interval::from_f64(d)),
-            band
-        ),
-        Ok(Sign::Positive)
-    )
+    d == f64::INFINITY
+        || matches!(
+            crate::validate::decide(
+                SELF_INTERSECTION_GAP,
+                // from_f64: concrete — a bound decided at f64, entered as the value it is
+                Margin::of(Interval::from_f64(d)),
+                band
+            ),
+            Ok(Sign::Positive)
+        )
 }
 
 /// **A point of `cell` near `p`**, in its chart: a guess, three
@@ -586,6 +589,12 @@ pub(super) fn distance_to_face(
             },
         ),
     };
+    // The whole part past the band from the face's whole carrier (its
+    // floor, a distance from below to every point of the carrier) is
+    // past it from the face, before the boundary is read.
+    if past_the_band(first.floor, band) {
+        return Read::Clear;
+    }
     let targets: Vec<RunPart<'_, Interval>> = boundary.all_parts();
     // The least distance found between a point of the part and a point
     // of the face's boundary, and its enclosure.
