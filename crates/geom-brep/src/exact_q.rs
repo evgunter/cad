@@ -121,11 +121,21 @@ impl Q {
     }
 }
 
-/// `(sin x, cos x)` of the finite `f64` `x` itself, within `2⁻¹⁵⁰`: a
-/// Taylor series in fixed point at `2⁻¹⁶⁰`, so a row reads the exact
-/// sine and cosine of the angle a scalar was handed, not an enclosure.
+/// `(sin x, cos x)` of the `f64` `x` itself, for `|x| ≤ 4`, within
+/// `2⁻¹⁴⁰`: a Taylor series in fixed point at `2⁻¹⁶⁰`, so a row reads
+/// the exact sine and cosine of the angle a scalar was handed, not an
+/// enclosure. There is no argument reduction. Each of the series' terms
+/// (about seventy at `|x| = 4`) truncates by under two units of
+/// `2⁻¹⁶⁰`, and the factors `|x|/k` carry each truncation forward by at
+/// most `e⁴`, which is what `2⁻¹⁴⁰` covers. Past `|x| = 4` the terms
+/// grow as `|x|ᵏ/k!` before they fall, so a large `x` would run long and
+/// lose that bound; it is refused instead. The rows hand it half-angles.
 pub(crate) fn sin_cos(x: f64) -> (Q, Q) {
     const FIX: usize = 160;
+    assert!(
+        x.abs() <= 4.0,
+        "exact_q::sin_cos holds its bound for |x| ≤ 4 only, got {x}"
+    );
     let t = Q::of(x);
     let fixed = (t.n << FIX) / t.d;
     let (mut sin, mut cos) = (BigInt::from(0), BigInt::from(0));
