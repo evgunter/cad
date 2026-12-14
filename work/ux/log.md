@@ -2666,3 +2666,49 @@ cover:
 - the ProductInvalid departure;
 - the toolbar entry's width moving things under a resting pointer;
 - whether the rows can go red.
+
+## 2026-12-14 — 9272 review adjudicated → round 2
+
+The FULL review ran on Opus at a2cbb55e9f. It found no MAJOR. Its tests
+are on `ux/part-product-reviewer-tests` at eeb64ad677, and four are red
+at head. Claims 1, 3 (counting) and 5 held. Claims 4 (the ProductInvalid
+departure) and 7 (the carried-fault sweep) broke.
+
+Rulings:
+- **should-fix, ProductInvalid.** The departure's premise, "every gate
+  finding ends in its own recourse", is false. SESSION_BOX tells the
+  host's author to move geometry they cannot move. Every host failure
+  from a part's product places the fix in the part. The doctail row is
+  rewritten without the premise.
+- **should-fix, the folder read on every save.** The unreferenced
+  documents' heads are read only when the chooser opens and on Rescan.
+  Failing that, the cost is measured and filed at P2.
+- **should-fix, one unreadable header refuses the whole folder.** This
+  predates the PR, and the PR makes it bite. A file that does not load
+  gets one treatment: its own greyed row. `DuplicateId` refusing the
+  list is filed at P2 on its owner's slate.
+- **nit and style, labels.** Labels step past every label in the
+  document, from one count-and-step home.
+- **should-fix, test gap.** An app-level row covers "the entry is absent
+  while the red badge stands".
+- **nit.** The entry decides "none" by the chooser's predicate, an empty
+  slot.
+- **nit.** The entry's width is bounded. The toolbar's reflow goes as
+  evidence onto `reflow-in-panes-other-than-properties`.
+- **Style.** Bodies are named through `world::original_of`, and the PR
+  body's sweep account is corrected.
+- **Accepted as is:** the three per-window spellings of the act, and the
+  Unread row's Advisory tone.
+
+Class findings:
+- **A departure justified by a universal claim over a set must be
+  checked member by member.** "Every gate finding ends in its own
+  recourse" was believed from the findings the lane looked at.
+  SESSION_BOX was the member it didn't look at. The same premise had
+  already been copied into the filed doctail row, so a false premise
+  propagates into the record that schedules it.
+- **One defect, two treatments, split by where the failure happens.**
+  A `.pncad` that fails in its header refuses the whole folder, while
+  one that fails in its body is its own row. A person cannot see where
+  a file failed. Any "file that does not load" path should be judged by
+  what the person sees, not by which parser stage refused.
