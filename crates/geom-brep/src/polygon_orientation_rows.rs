@@ -9,6 +9,10 @@ use super::{PolygonOrientation, pow2};
 
 use PolygonOrientation::{Clockwise, CounterClockwise};
 
+/// `1 + ε` and `1 + 2ε`, ε the spacing of floats at 1.
+const ONE_UP: f64 = 1.0_f64.next_up();
+const TWO_UP: f64 = ONE_UP.next_up();
+
 /// `x` as `m·2^e` with `m` an integer (zero for zero).
 fn parts(x: f64) -> (i64, i32) {
     let bits = x.to_bits();
@@ -190,7 +194,7 @@ fn every_family_reads_its_exact_sign_or_the_docs_none() {
         vec![[0.0, 0.0], [1.0, 0.0], [1.0, q], [q, q]],
     ));
     for t in [pow2(-960), pow2(-961), pow2(-962), pow2(-1000)] {
-        let (a, b) = (t * (1.0 + f64::EPSILON), t * (1.0 + 2.0 * f64::EPSILON));
+        let (a, b) = (t * ONE_UP, t * TWO_UP);
         family.push((
             format!("a square of side {t:e} beside a spike to 1"),
             vec![
@@ -222,12 +226,7 @@ fn every_family_reads_its_exact_sign_or_the_docs_none() {
 #[test]
 fn the_reviewers_triangle_reads_ccw_alone_and_none_beside_a_spike() {
     let x = pow2(-1000);
-    let e = f64::EPSILON;
-    let triangle = [
-        [0.0, 0.0],
-        [x * (1.0 + e), x],
-        [x * (1.0 + 2.0 * e), x * (1.0 + e)],
-    ];
+    let triangle = [[0.0, 0.0], [x * ONE_UP, x], [x * TWO_UP, x * ONE_UP]];
     assert_eq!(
         oracle(&triangle),
         Some(CounterClockwise),
@@ -304,7 +303,7 @@ fn a_plain_area_past_the_span_reads_its_sign() {
 #[test]
 fn just_inside_the_span_a_tiny_area_reads_its_sign() {
     let t = pow2(-961);
-    let (a, b) = (t * (1.0 + f64::EPSILON), t * (1.0 + 2.0 * f64::EPSILON));
+    let (a, b) = (t * ONE_UP, t * TWO_UP);
     let points = [
         [0.0, 0.0],
         [1.0, 0.0],
