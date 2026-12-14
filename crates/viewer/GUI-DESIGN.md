@@ -191,7 +191,8 @@ the letter. Ask:
   own picture and no other. A body is left out as an input only while
   every node that builds from it has a value; one that a node with no
   value reads as a body is drawn, marked as standing in for that node,
-  with the places the failure names marked on it. A body that has a value and still cannot
+  with the places the failure names marked on it. A profile with no
+  value stands in the same way, as the loops it writes. A body that has a value and still cannot
   be drawn (not a body, or a tessellation the kernel refused) is held
   undrawn the same way, and said loudly, naming its node, because no
   node's status reports it. The index refuses as a whole only
