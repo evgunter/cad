@@ -1110,3 +1110,38 @@ controls, the ci set and the pole map. My two readings (multiples of
 the allowance; the triangle's own resolution) are dropped, both
 designers having rejected them. Addendum 42 (problem branch @
 bde00efd39) shows each the other's reply with three questions.
+
+## Addendum 42 answered: both moved and passed each other; addendum 43 sent (2026-12-14 23:59Z)
+
+Replies beside this file (`…-add42-A.md`, `…-add42-B.md`) and two
+lane reports (`…-M1-thinness-lane.md`, `…-window-lane.md`, unchecked
+by me).
+
+- **A moved to B's fraction**, one threshold, with a clause that the
+  one line stands at a rim's end where one of the two is an end. What
+  moved it, in its words: a 17/16 gap against the angular cap, and that
+  its rule tied the threshold to `BOUNDARY_CLEARANCE`, which the page
+  calls temporary.
+- **B moved to A's sixteenth** for a division point beside an end (it
+  had read A's rule as round 11's, in which the end stood off its
+  line), and keeps its fraction only for two lines neither of which
+  can be dropped; its new point is that between two ends nothing
+  removes the window.
+- **Positions moved but did not meet**, so the round goes on. Read by
+  me from the tree: a run's division is of the whole turn, so its step
+  is at most an eighth and 17/16 of it is under the cap (A's first
+  reason does not hold there); the page does call the clearance
+  temporary (A's second does).
+- **Lane, M1:** the failing window does not widen as the tube thins
+  (3.46, 3.69, 3.72 times the bound at tubes 0.1, 0.01, 0.001 and a
+  1e-14 m gap). B's computed prediction is not borne out on this body.
+  **1(b):** the window is a fixed multiple of the allowance across
+  scale; `UnresolvedWinding` is a second refusal at the same piece.
+
+Addendum 43 (problem branch @ c036763c9b) puts one assembled rule (a
+single threshold, the line at the end) to both for yes or the fewest
+words, with five questions, one of them mine: the fraction is of an
+angle and the fold read's allowance is a length, so a small rim far
+from the origin can have lines farther apart than the fraction and
+still inside the window. The lane runs three rules as data: (A),
+(A+F), (F).
