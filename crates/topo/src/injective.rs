@@ -42648,9 +42648,9 @@ mod presentation_rows {
         }
     }
 
-    /// An ellipse held on its arc in a generic plane, its seam turned a
-    /// quarter from its anchor: phase `(0, −1)`.
-    fn generic_arc_held() -> geom::Ellipse<f64> {
+    /// An ellipse held on its arc in a generic plane at its principal
+    /// vertex: phase `(1, 0)`.
+    fn generic_at_vertex() -> geom::Ellipse<f64> {
         geom::Ellipse::anchored(
             Point3::new(0.3, -1.1, 2.9),
             Vec3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
@@ -42658,12 +42658,17 @@ mod presentation_rows {
             geom_core::Size::fixture(0.75),
             geom_core::Size::fixture(0.4),
         )
-        .seamed_near(core::f64::consts::FRAC_PI_2)
+    }
+
+    /// [`generic_at_vertex`] with its principal frame turned a quarter
+    /// under its anchor: phase `(0, −1)`.
+    fn generic_arc_held() -> geom::Ellipse<f64> {
+        generic_at_vertex().quarter_turned_where(1.0)
     }
 
     /// `x` with its seam a half turn on, written out apart from the door
-    /// that states it ([`geom::Ellipse::restatements`]'s and a re-seam's
-    /// shared half turn), for an ellipse whose phase has a zero cosine:
+    /// that states it ([`geom::Ellipse::restatements`]' half turn), for
+    /// an ellipse whose phase has a zero cosine:
     /// run back, which negates the axis and the phase's sine, then the
     /// frame run back again and half-turned with the phase kept, which
     /// leaves the axis as it was, `u_ref` negated and the sine negated.
@@ -42685,7 +42690,6 @@ mod presentation_rows {
     /// without its phase component.
     #[test]
     fn an_arc_held_ellipse_is_one_with_its_exact_restatements_alone() {
-        use core::f64::consts::PI;
         let one = |a: geom::Ellipse<f64>, b: geom::Ellipse<f64>| {
             let (a, b) = (
                 ellipse_rim(a, (0.0, 1.0), [1, 2]),
@@ -42697,12 +42701,12 @@ mod presentation_rows {
         // Phase `(0, −1)`, and seamed back at the anchor, `(1, 0)`.
         for (what, e) in [
             ("off its seam", generic_arc_held()),
-            ("at its seam", generic_arc_held().seamed_near(-PI / 2.0)),
+            ("at its seam", generic_at_vertex()),
         ] {
             let half = if what == "off its seam" {
                 half_turn_written_out(e)
             } else {
-                e.seamed_near(PI)
+                e.restatements()[1]
             };
             assert!(one(e, half), "{what}: its seam a half turn on");
             assert!(one(e, e.reversed()), "{what}: run back");
@@ -42720,7 +42724,7 @@ mod presentation_rows {
             !one(e, e.mapped(geom::Frame::reversed)),
             "the axis negated and the phase's sine kept"
         );
-        let e = e.seamed_near(-PI / 2.0);
+        let e = generic_at_vertex();
         assert!(
             !one(e, e.mapped(|f| f.half_turned().reversed())),
             "u_ref and the axis negated and the phase's cosine kept"
@@ -42865,11 +42869,10 @@ mod presentation_rows {
     /// lifts disagree on the exact pairs.
     #[test]
     fn a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses() {
-        use core::f64::consts::FRAC_PI_2;
         let rim = |e| ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let stated = |a, b| one_stated_conic(&Curve3::Ellipse(a), &Curve3::Ellipse(b));
         let e = generic_arc_held();
-        let q = e.seamed_near(FRAC_PI_2);
+        let q = e.quarter_turned_where(1.0);
         let (m, n) = (e.frame().motion(), q.frame().motion());
         assert!(
             !n.v().get().equals_exactly(-m.u().get()),
@@ -42884,7 +42887,7 @@ mod presentation_rows {
             geom_core::Size::fixture(2.0),
             geom_core::Size::fixture(1.0),
         );
-        let turned = on_grid.seamed_near(FRAC_PI_2);
+        let turned = on_grid.quarter_turned_where(1.0);
         assert!(stated(on_grid, turned), "a quarter turn, exact, as stated");
         assert!(
             one_conic(&rim(on_grid), &rim(turned)),
@@ -42920,22 +42923,22 @@ mod presentation_rows {
     /// **`continues` reads each arc's direction off its own statement**
     /// ([`continues`]): an arc of an ellipse over `[0, 1]` ends at a
     /// vertex, and the arc over `[1, 2]` of the same ellipse runs on from
-    /// it, stated a half turn on (its parameters `[1 − π, 2 − π]`) or
-    /// run back (`[−2, −1]`, ending at the vertex). Each continues. The
+    /// it, stated with its principal frame a half turn on (its parameters
+    /// the same, held on its arc) or run back (`[−2, −1]`, ending at the
+    /// vertex). Each continues. The
     /// arc `[0, 1]` itself restated the same two ways lies back over the
     /// first and does not. Red if the restated arc's direction is read at
     /// the first statement's parameters or with its sense.
     #[test]
     fn continues_reads_a_restated_arcs_direction_off_its_own_statement() {
-        use core::f64::consts::PI;
         let e = generic_arc_held();
         let first = ellipse_rim(e, (0.0, 1.0), [1, 2]);
         let half = half_turn_written_out(e);
         for (what, on, back) in [
             (
                 "a half turn on",
-                ellipse_rim(half, (1.0 - PI, 2.0 - PI), [2, 3]),
-                ellipse_rim(half, (-PI, 1.0 - PI), [3, 2]),
+                ellipse_rim(half, (1.0, 2.0), [2, 3]),
+                ellipse_rim(half, (0.0, 1.0), [3, 2]),
             ),
             (
                 "run back",

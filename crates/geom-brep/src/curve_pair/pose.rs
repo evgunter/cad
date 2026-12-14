@@ -1224,18 +1224,17 @@ impl<T: Decide> Side<'_, T> {
     }
 }
 
-/// **A conic's least and greatest speed over the angles within `rho` of
-/// `t`**: `|C′|² = b² + (a² − b²)·sin²θ`, least where the angles come
-/// nearest `θ ≡ 0 (mod π)` and greatest nearest `θ ≡ π/2` (for `a ≥ b`;
-/// the other way round otherwise), each its extreme overall where the
-/// angles reach it.
+/// **A conic's least and greatest speed over the parameters within `rho`
+/// of `t`**: `|C′|² = b² + (a² − b²)·sin²θ`, `θ` the anomaly from the
+/// major vertex, so least where the parameters come nearest that
+/// vertex's parameter ([`geom::MajorFrame::phase`]) modulo a half turn
+/// and greatest nearest a quarter turn from it, each its extreme overall
+/// where the parameters reach it.
 fn speeds_within<T: Decide>(k: &dyn Conic<T>, t: T, rho: T) -> (T, T) {
-    let (a, b) = k.semi_axes();
     let half = T::pi() / T::from_f64(2.0);
-    let (slow, fast) = (
-        (a - b).select_le_zero(t - half, t),
-        (a - b).select_le_zero(t, t - half),
-    );
+    let major = k.major_frame().phase;
+    let minor = (half - major).select_le_zero(major - half, major + half);
+    let (slow, fast) = (t - major, t - minor);
     let off = |x: T| {
         (x.reduce_periodic_centred(T::pi()).abs() - rho)
             .max(T::zero())
@@ -2220,8 +2219,8 @@ fn coplanar_circles<T: Decide>(
     let (near, far) = ((ra - d).abs(), ra + d);
     let (lo, hi) = (near - rb, far - rb);
     let swing = T::from_f64(4.0) * ra * d;
-    let toward =
-        Azimuth::of(w.dot(ka.v_ref()), w.dot(ka.u_ref())).principal_as(row::BRANCH, Band::least());
+    let toward = Azimuth::of(w.dot(ka.plane_basis().1), w.dot(ka.plane_basis().0))
+        .principal_as(row::BRANCH, Band::least());
     let range = Range {
         lo,
         hi,
@@ -2443,8 +2442,9 @@ pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
 /// they store, no centre among them.
 pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>) -> Level<'k, T> {
     let (big_a, big_b) = kb.semi_axes();
-    let (ub, vb) = (kb.u_ref(), kb.v_ref());
-    let (ua, va) = (ka.u_ref() * ka.semi_axes().0, ka.v_ref() * ka.semi_axes().1);
+    let (ub, vb) = kb.plane_basis();
+    // `ρ` below is a whole turn's swing, the same along any conjugate pair.
+    let (ua, va) = ka.semi_diameters();
     let squares = (big_a.powi(2), big_b.powi(2));
     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));
     // `|X|` and `|Y|` at `a`'s point at `θ`, and the charge on both
@@ -2896,7 +2896,7 @@ mod held_bound_rows {
                 geom_core::Size::fixture(b),
             );
             let (ka, kb): (&dyn Conic<f64>, &dyn Conic<f64>) = (&arc, &held);
-            let (s, u) = ([anchor.x, anchor.y, anchor.z], ka.u_ref());
+            let (s, u) = ([anchor.x, anchor.y, anchor.z], ka.plane_basis().0);
             let c = kb.center();
             let gap = [(s[0], u.x, c.x), (s[1], u.y, c.y), (s[2], u.z, c.z)]
                 .iter()
@@ -2989,6 +2989,61 @@ mod held_bound_rows {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod polish_rows {
     use super::*;
+
+    /// **A conic's speeds near a parameter are read at its anomaly**: on
+    /// ellipses held on their arc at phases off every vertex, a vertex
+    /// and its mirror, with either semi-axis the larger, the least and
+    /// greatest speed `speeds_within` reads over `ρ` about `t` bracket
+    /// the speed at each parameter of that run, `|C′|` at the anomaly
+    /// `θ₀ + s`, and at the major vertex's parameter (`−θ₀`, a quarter
+    /// turn on where the second semi-axis is the larger) with `ρ = 0`
+    /// the least is the minor semi-axis, so the basin's curvature bound
+    /// there is the tip's `a/b²`. A reading of the parameter as the
+    /// anomaly breaks both at every phase but zero.
+    #[test]
+    fn a_held_ellipses_speeds_are_read_at_its_anomaly() {
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        for (su, sv) in [(1.0, 0.01), (0.01, 1.0), (3.0, 1.1)] {
+            for theta0 in [0.0, 0.45, -1.2, core::f64::consts::FRAC_PI_2, 2.5, 3.0] {
+                let phase = (f64::cos(theta0), f64::sin(theta0));
+                let e = geom::Ellipse::anchored_at(
+                    geom::Frame::new(Point3::new(0.3, -2.0, 0.7), z, Vec3::new(1.0, 0.0, 0.0)),
+                    (geom_core::Size::fixture(su), geom_core::Size::fixture(sv)),
+                    phase,
+                );
+                let speed = |s: f64| {
+                    let th = theta0 + s;
+                    ((su * th.sin()).powi(2) + (sv * th.cos()).powi(2)).sqrt()
+                };
+                let pose = format!("({su}, {sv}) at θ₀ {theta0}");
+                for i in 0..48 {
+                    let t = -3.2 + 6.4 * f64::from(i) / 47.0;
+                    for rho in [0.0, 1e-3, 0.2] {
+                        let (lo, hi) = speeds_within(&e, t, rho);
+                        for j in 0..=16 {
+                            let s = t - rho + 2.0 * rho * f64::from(j) / 16.0;
+                            let v = speed(s);
+                            assert!(
+                                lo <= v * (1.0 + 1e-12) && v <= hi * (1.0 + 1e-12),
+                                "{pose}, t {t}, ρ {rho}: the speed {v} at {s} within [{lo}, {hi}]"
+                            );
+                        }
+                    }
+                }
+                let quarter = if sv > su {
+                    core::f64::consts::FRAC_PI_2
+                } else {
+                    0.0
+                };
+                let (lo, _) = speeds_within(&e, quarter - theta0, 0.0);
+                let minor = su.min(sv);
+                assert!(
+                    (lo - minor).abs() <= 1e-12 * minor,
+                    "{pose}: the least speed at the major vertex is the minor semi-axis, got {lo}"
+                );
+            }
+        }
+    }
 
     /// **A polish its basin does not hold refuses, and one it holds
     /// states its window.** Two unit circles crossing square at the

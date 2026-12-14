@@ -2552,6 +2552,17 @@ impl MarginDiag {
         }
     }
 
+    /// **Whether the reading reaches zero**: a value at it, or an
+    /// enclosure from at or below it to at or above it. A question of the
+    /// reading's sign, never its number; `false` where it was poisoned.
+    pub(crate) fn holds_zero(self) -> bool {
+        match self.0 {
+            Reading::Value(m, ..) => m == 0.0,
+            Reading::Enclosure { lo, hi, .. } => lo <= 0.0 && 0.0 <= hi,
+            Reading::Invalid => false,
+        }
+    }
+
     /// **The enclosure of two readings of one quantity**: from the lower
     /// of their lower ends to the higher of their upper ends, untagged.
     /// `None` where either was poisoned, which bounds nothing.

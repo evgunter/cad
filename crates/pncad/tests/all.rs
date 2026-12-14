@@ -374,9 +374,19 @@ fn blend_site_and_convexity_are_matchable(
     chain: Convexity,
 ) -> (&'static str, bool) {
     let where_it_broke = match site {
-        BlendSite::Link { edge } => {
+        BlendSite::Link {
+            meet: Meet::Edge(edge),
+            ..
+        } => {
             named::<EdgeKey>(edge);
             "link"
+        }
+        BlendSite::Link {
+            meet: Meet::Contact(contact),
+            ..
+        } => {
+            named::<pncad::topo::Contact>(contact);
+            "contact"
         }
         BlendSite::Joint { vertex } => {
             named::<VertexKey>(vertex);
@@ -442,6 +452,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
         BlendDecision::RingClearance => "ring_clearance",
+        BlendDecision::ContactCapRing => "contact_cap_ring",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
         BlendDecision::ContactWedge => "contact_wedge",
@@ -7855,13 +7866,19 @@ fn the_root_readers_read_statements_not_lines() {
 ///   program's with it, and `CanonicalStructure::canonical_vertex`
 ///   reads it too. A modeller names vertices as authored, and the
 ///   document maps them.
+/// - `ErrorPlaces`, the segments and loops a profile refusal names
+///   (`ProfileError::places`): the document layer's record of the
+///   loops a failed profile wrote (`editor_core::WrittenLoops`) reads
+///   which to light off it. A modeller reads those loops' named
+///   places, never the refusal's index sets.
 ///
 /// The list is checked in both directions — a future interior root
 /// export is a finding, and a stale entry fails. It once held
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 6] = [
+const PROFILE_NOT_CARRIED: [&str; 7] = [
+    "ErrorPlaces",
     "PINNED_UNDER_GUIDANCE",
     "Pen",
     "decision_subject",

@@ -2,11 +2,13 @@
 id: a-profile-edit-that-fails-lands-anyway
 kind: issue
 title: a failed profile draws nothing, so a half-typed circle takes the part off the screen with nothing left to see
-status: dispatched
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
 branch: ux/failed-profile-loops
+closed: 2026-12-14
+pr: 9163
 ---
 
 ## Finding

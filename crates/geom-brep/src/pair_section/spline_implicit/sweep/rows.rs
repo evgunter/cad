@@ -610,11 +610,9 @@ fn a_saddle_at_the_zero_level_is_a_node() {
 /// **A unit-scale saddle's node is decided.** Against `z = 0`, over
 /// `[0, 1]²`: the cross saddle `(x − ½)(y − ½)`, the oblique saddle
 /// `(x − ½)² − 2(y − ½)²`, and the saddle `(x − ½)² − (y − ½)²` over
-/// `y ∈ [0.1, 0.9]`. Each holds more floor cells within the band of its
-/// node than the sweep's cap, all in one cluster, decided as one node at
-/// the chart's centre. Red against the cap read per floor cell rather
-/// than per cell outside a decided point's region (each declines
-/// `Budget`).
+/// `y ∈ [0.1, 0.9]`. Each holds many floor cells within the band of its
+/// node; the node is decided from a cell well above the floor, one node
+/// at the chart's centre.
 #[test]
 fn a_unit_scale_saddles_node_is_decided() {
     let a = [-0.5, 0.0, 0.5];
@@ -721,13 +719,9 @@ fn nodes_at(decided: &[super::Critical], want: &[(f64, f64)]) -> bool {
 }
 
 /// **A node off the dyadic grid is decided.** The cross `k(x − a)(y − b)`
-/// against `z = 0`, its node at `(a, b)`, at the positions and scales
-/// where the clusters held at the sweep's cap do not yet reach the node
-/// (the first cells to reach the floor lie to one side of it): the
-/// clusters are decided again each time the cells held double, so the
-/// node is decided from as many of its cells as it takes. And the two
-/// nodes `4(x − 0.4)(x − 0.6)(y − ½)`. Red against deciding the clusters
-/// once, at the cap (each declines `Budget`).
+/// against `z = 0`, its node at `(a, b)`, at positions where no cell's
+/// middle is the node, so the cell that first proves it holds it off
+/// centre; and the two nodes `4(x − 0.4)(x − 0.6)(y − ½)`.
 #[test]
 fn a_node_off_the_dyadic_grid_is_decided() {
     for (k, a, b) in [
@@ -792,36 +786,11 @@ fn two_close_nodes_with_a_loop_between_are_both_decided() {
     }
 }
 
-/// **A decided node beside a second one past the cap.**
-/// `4(x − ¼)²(x − ¾)² − (y − ½)²` against `z = 0`: nodes at `(¼, ½)` and
-/// `(¾, ½)`, joined by two arcs that close a loop. The first node is
-/// decided past the cap and the second at the end of the sweep, with the
-/// first's region already held: `Enclosing`, both nodes. It pins the
-/// one fixture whose final pass runs with a point already decided; no
-/// accounting mutant tried turns it red (re-review of PR 8958), so it
-/// guards the verdict, not a mutant.
-#[test]
-fn a_decided_node_beside_a_second_past_the_cap() {
-    let x = times(
-        &times(&[-0.25, 1.0], &[-0.25, 1.0]),
-        &times(&[-0.75, 1.0], &[-0.75, 1.0]),
-    );
-    let x: Vec<f64> = x.iter().map(|t| 4.0 * t).collect();
-    let got = swept(
-        &level(0.0),
-        &polynomial(&[(&x, &[1.0]), (&[1.0], &[-0.25, 1.0, -1.0])], 4, 2),
-    );
-    assert!(
-        matches!(&got, Sweep::Enclosing { decided } if nodes_at(decided, &[(0.25, 0.5), (0.75, 0.5)])),
-        "both nodes, the loop read whole: {got:?}"
-    );
-}
-
 /// **A cell that meets a decided point's region is not claimed by it.**
 /// `4(x − ½)(x − ¾)(y − ½)` against `z = 0`: nodes at `(½, ½)` and
-/// `(¾, ½)`. The first is decided past the cap while the walk is in the
-/// chart's left half, its region across `x = ½`; the right half meets
-/// that region and holds the second node. `LoopFree`, both nodes. Red
+/// `(¾, ½)`. The first is decided while the walk is in the chart's left
+/// half, its region across `x = ½`; the right half meets that region and
+/// holds the second node. `LoopFree`, both nodes. Red
 /// against a cell claimed by a region it meets (one node).
 #[test]
 fn a_cell_meeting_a_decided_region_is_not_claimed() {
@@ -835,16 +804,14 @@ fn a_cell_meeting_a_decided_region_is_not_claimed() {
     );
 }
 
-/// **A cluster not decided at a batch is held.**
+/// **A point in band beside a decided node declines.**
 /// `5(x − 0.3)(x − 0.5)(y − ½) + h(x − 0.5)/(0.3 − 0.5)` against `z = 0`,
 /// `h` half the band's escalation width: a saddle at `(0.3, ½)` of height
-/// `h`, within the band but not decided zero, and a node at `(0.5, ½)`.
-/// The saddle's cluster is not decided at the batch that decides the
-/// node, and the sweep declines at its cluster (`Floor`, the cluster's
-/// middle within a thousandth of it). Red against dropping the
-/// held cells once a point is decided (`LoopFree`, the node alone).
+/// `h`, within the band but not decided zero, and a node at `(0.5, ½)`,
+/// decided. The sweep declines at the saddle (`Floor`, within a
+/// thousandth of it), not `LoopFree` with the node alone.
 #[test]
-fn a_cluster_not_decided_at_a_batch_is_held() {
+fn a_point_in_band_beside_a_decided_node_declines() {
     let h = 0.5 * band().escalate();
     let got = swept(
         &level(0.0),
@@ -864,20 +831,214 @@ fn a_cluster_not_decided_at_a_batch_is_held() {
     );
 }
 
-/// **A weak node past the cells the sweep holds declines.** The cross
-/// `0.05(x − 0.4)(y − ½)` against `z = 0` has more floor cells within the
-/// band of its node than [`super::REGULAR_HELD`], and the clusters held
-/// at that count do not reach the node: the sweep declines `Budget`
-/// rather than walk on. Red against no bound on the cells held (one node,
-/// after eight times the cells). It pins the limit filed as
-/// `a-weak-node-past-the-sweeps-held-cells-declines-by-arrival-order`.
+/// **A weak node is decided wherever it lies.** Against `z = 0`: the
+/// crosses `k(x − 0.4)(y − ½)` for `k` down to `0.03`, and at other
+/// points off the dyadic grid; the node pairs `(x − 0.4)(x − 0.6)(y − ½)`
+/// and `(x − 0.45)(x − 0.55)(y − ½)`; and the flat saddle
+/// `(x − 0.4)² − 0.02(y − 0.45)²`. A weak node's in-band disc holds of
+/// the order of `300/|H|²` floor cells, so a node decided only from cells
+/// at the floor would be decided, if at all, by the order they reach it;
+/// read from a cell at its own width, each is one node at its point.
 #[test]
-fn a_weak_node_past_the_cells_held_declines() {
+fn a_weak_node_is_decided_wherever_it_lies() {
+    let cross = |k: f64, a: f64, b: f64| polynomial(&[(&[-k * a, k], &[-b, 1.0])], 1, 1);
+    let pair = |c: f64| polynomial(&[(&[c, -1.0, 1.0], &[-0.5, 1.0])], 2, 1);
+    for (what, wall, want) in [
+        (
+            "0.1(x − 0.4)(y − ½)",
+            cross(0.1, 0.4, 0.5),
+            vec![(0.4, 0.5)],
+        ),
+        (
+            "0.1(x − 0.3)(y − 0.4)",
+            cross(0.1, 0.3, 0.4),
+            vec![(0.3, 0.4)],
+        ),
+        (
+            "0.1(x − ⅓)(y − ⅓)",
+            cross(0.1, 1.0 / 3.0, 1.0 / 3.0),
+            vec![(1.0 / 3.0, 1.0 / 3.0)],
+        ),
+        (
+            "0.1(x − 0.501)(y − 0.499)",
+            cross(0.1, 0.501, 0.499),
+            vec![(0.501, 0.499)],
+        ),
+        (
+            "0.05(x − 0.4)(y − ½)",
+            cross(0.05, 0.4, 0.5),
+            vec![(0.4, 0.5)],
+        ),
+        (
+            "0.03(x − 0.4)(y − ½)",
+            cross(0.03, 0.4, 0.5),
+            vec![(0.4, 0.5)],
+        ),
+        (
+            "(x − 0.4)(x − 0.6)(y − ½)",
+            pair(0.24),
+            vec![(0.4, 0.5), (0.6, 0.5)],
+        ),
+        (
+            "(x − 0.45)(x − 0.55)(y − ½)",
+            pair(0.2475),
+            vec![(0.45, 0.5), (0.55, 0.5)],
+        ),
+        (
+            "(x − 0.4)² − 0.02(y − 0.45)²",
+            polynomial(
+                &[
+                    (&[0.16, -0.8, 1.0], &[1.0]),
+                    (&[1.0], &[-0.02 * 0.2025, 0.02 * 0.9, -0.02]),
+                ],
+                2,
+                2,
+            ),
+            vec![(0.4, 0.45)],
+        ),
+    ] {
+        let got = swept(&level(0.0), &wall);
+        assert!(
+            matches!(&got, Sweep::LoopFree(d) if nodes_at(d, &want)),
+            "{what}: nodes at {want:?}: {got:?}"
+        );
+    }
+}
+
+/// The cross `(x − a)(y − b)` over `[0, 1]²`, bilinear in `x` with a
+/// knot of full multiplicity at `x = ½`: a crease the sweep cuts the
+/// chart at, though the surface is smooth across it.
+fn creased_cross(a: f64, b: f64) -> Surface<f64> {
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control: Vec<_> = [0.0, 0.5, 1.0]
+        .into_iter()
+        .flat_map(|x| [0.0, 1.0].map(|y| pt(x, y, (x - a) * (y - b))))
+        .collect();
+    let count = control.len();
+    wall(NurbsSurface::new(ku, kv, control, vec![1.0; count]).unwrap())
+}
+
+/// **A decided point's region lies strictly inside its piece.** Against
+/// `z = 0`: the cross `(x − 0.01)(y − ½)`, its node a hundredth from the
+/// chart's side `x = 0`, and the cross `(x − 0.51)(y − ½)` on a wall
+/// creased at `x = ½`, its node a hundredth from the crease. Each lists
+/// its node, and its region stops short of the side or the crease, as a
+/// region across a crease would claim cells of the next piece, where
+/// `∇φ` is another function. Red against the region's square tried
+/// without its piece's bounds (each region reaches a thirty-second of
+/// the chart past the node, over the side or the crease).
+#[test]
+fn a_decided_points_region_lies_strictly_inside_its_piece() {
+    let cross = polynomial(&[(&[-0.01, 1.0], &[-0.5, 1.0])], 1, 1);
+    for (what, wall, at, edge) in [
+        ("a hundredth from the side", cross, (0.01, 0.5), 0.0),
+        (
+            "a hundredth from the crease",
+            creased_cross(0.51, 0.5),
+            (0.51, 0.5),
+            0.5,
+        ),
+    ] {
+        let got = swept(&level(0.0), &wall);
+        let Sweep::LoopFree(decided) = &got else {
+            panic!("{what}: {got:?}");
+        };
+        assert!(nodes_at(decided, &[at]), "{what}: one node: {decided:?}");
+        let r = decided[0].region;
+        assert!(
+            edge < r.u.0 && r.u.0 < at.0,
+            "{what}: the region stops short of x = {edge}: {r:?}"
+        );
+    }
+}
+
+/// **A node within a floor cell of the chart's side declines.** The
+/// cross `(x − 10⁻¹²)(y − ½)` against `z = 0`: a region lies strictly
+/// inside its piece, so the node's is narrower than the floor cell that
+/// holds the node, which no region then holds, and the sweep declines
+/// `Floor` there. A cluster of floor cells decided as one point would
+/// account them; the per-cell reading does not. The limit is filed as
+/// `a-node-within-a-floor-cell-of-a-side-or-crease-declines`.
+#[test]
+fn a_node_within_a_floor_cell_of_a_side_declines() {
     let got = swept(
         &level(0.0),
-        &polynomial(&[(&[-0.02, 0.05], &[-0.5, 1.0])], 1, 1),
+        &polynomial(&[(&[-1e-12, 1.0], &[-0.5, 1.0])], 1, 1),
     );
-    assert_eq!(got, Sweep::Declined(Declined::Budget));
+    assert!(
+        matches!(got, Sweep::Declined(Declined::Floor((u, v))) if u < 1e-3 && (v - 0.5).abs() < 1e-3),
+        "{got:?}"
+    );
+}
+
+/// **Two nodes skew to the grid are both listed.**
+/// `(x − 0.4)(x − 0.45)(y − ½ − 0.4(x − 0.4))` against `z = 0`: nodes at
+/// `(0.4, ½)` and `(0.45, 0.52)`, the line through them oblique to the
+/// chart. `LoopFree`, both nodes.
+#[test]
+fn two_nodes_skew_to_the_grid_are_both_listed() {
+    let wall = polynomial(
+        &[
+            (&[0.18, -0.85, 1.0], &[0.0, 1.0]),
+            (&times(&[0.18, -0.85, 1.0], &[-0.34, -0.4]), &[1.0]),
+        ],
+        3,
+        1,
+    );
+    let got = swept(&level(0.0), &wall);
+    assert!(
+        matches!(&got, Sweep::LoopFree(d) if nodes_at(d, &[(0.4, 0.5), (0.45, 0.52)])),
+        "{got:?}"
+    );
+}
+
+/// **A loop beside a node's region is never proved away.**
+/// `100(x − 0.3)(y − 0.3)((x − 0.36)² + (y − 0.36)² − 0.05²)` against
+/// `z = 0`: a node at `(0.3, 0.3)` and a circle of radius 0.05 about
+/// `(0.36, 0.36)` beside it, inside the square a region of the cap's
+/// width about the node would reach. The sweep never reads it
+/// `LoopFree`.
+#[test]
+fn a_loop_beside_a_nodes_region_is_never_loop_free() {
+    let x = |c: f64| [-c, 1.0];
+    let ring = [0.36 * 0.36 * 2.0 - 0.05 * 0.05, -0.72, 1.0];
+    let wall = polynomial(
+        &[
+            (
+                &times(&x(0.3), &ring)
+                    .iter()
+                    .map(|t| 100.0 * t)
+                    .collect::<Vec<_>>(),
+                &x(0.3),
+            ),
+            (
+                &x(0.3).map(|t| 100.0 * t),
+                &times(&x(0.3), &[0.0, -0.72, 1.0]),
+            ),
+        ],
+        3,
+        3,
+    );
+    let got = swept(&level(0.0), &wall);
+    assert!(!matches!(got, Sweep::LoopFree(_)), "{got:?}");
+}
+
+/// **A near-tangent wall with no critical point lists none.**
+/// `(y − ½)² + 10⁻⁸(x − ½)` against `z = 0`: `∇φ = (10⁻⁸, 2(y − ½))` is
+/// nowhere zero, though small along `y = ½`. No point is listed there.
+#[test]
+fn a_near_tangent_wall_with_no_critical_point_lists_none() {
+    let wall = polynomial(
+        &[(&[1.0], &[0.25, -1.0, 1.0]), (&[-0.5e-8, 1e-8], &[1.0])],
+        1,
+        2,
+    );
+    let got = swept(&level(0.0), &wall);
+    assert!(
+        !matches!(&got, Sweep::LoopFree(d) | Sweep::Enclosing { decided: d } if !d.is_empty()),
+        "{got:?}"
+    );
 }
 
 /// A pyramid of four bilinear patches over `[0, 1]²`, creased along

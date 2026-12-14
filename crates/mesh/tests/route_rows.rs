@@ -290,7 +290,9 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// (`tess_chart_frame`: its outer loop's width, then its in-plane axis);
 /// the domain read records nothing. So the donut, with no plane face and
 /// no singular point, records an empty stream, and a memo hit records
-/// none on any body.
+/// none on any body. The pipe cut on a tilt's bytes are those of its
+/// section held on its arc: the same locus at a new phase, its K stream
+/// unchanged, 22 vertices, 40 triangles, 4 faces, volume 9.135495621.
 #[test]
 fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
@@ -334,7 +336,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "pipe cut on a tilt",
             0x4165_312b_ab0c_9205,
             0xcbf2_9ce4_8422_2325,
-            0x8f77_3aac_ed26_1997,
+            0x4a31_2b95_2160_7ee9,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",

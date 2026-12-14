@@ -2,8 +2,10 @@
 id: enclosures-read-a-weaker-bound-where-a-stronger-one-exists
 kind: issue
 title: Ten enclosure sites read a first-order or order-0 bound where the tree already has a tighter one (rect_box without the net hull, φ at order 0, world-axis 4-D exclusion, …)
-status: open
+status: dispatched
 opened: 2026-12-14
+branch: sectarms/enclosure-rect-box
+pr: 9281
 priority: P2
 cost: H
 ---

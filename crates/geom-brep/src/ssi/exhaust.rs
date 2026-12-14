@@ -727,16 +727,15 @@ enum SweepDuty<'a, C> {
         /// zero inward.
         clear: &'a [C],
     },
-    /// Stop at every cell `regular` holds, and hand each cell that is
-    /// neither excluded nor regular at the floor to `bank`, stopping
-    /// where it answers `false`: the spline × implicit pose's regularity
-    /// sweep, which decides each cluster of them as a critical point or
-    /// declines.
+    /// Stop at every cell `regular` holds, and stop the sweep at the
+    /// first cell that is neither excluded nor regular at the floor,
+    /// handed to `unread`: the spline × implicit pose's regularity sweep,
+    /// which declines there.
     Regular {
         /// Whether a cell is accounted without reaching the floor.
         regular: &'a dyn Fn(C) -> bool,
-        /// Takes a floor cell; `false` stops the sweep.
-        bank: &'a dyn Fn(C) -> bool,
+        /// Takes the floor cell the sweep stops at.
+        unread: &'a dyn Fn(C),
     },
 }
 
@@ -894,8 +893,8 @@ impl SweepTally {
 /// places: at (ii), what accounts for a cell (nothing when seeding, a
 /// tube, region or clear cell when accounting, a regular cell for the
 /// regularity sweep), and at the floor, where seeding banks the
-/// survivor, accounting refuses, and the regularity sweep hands it on, to
-/// be decided as a critical point.
+/// survivor, accounting refuses, and the regularity sweep hands it on and
+/// stops.
 /// Every other line — the budget,
 /// the bookkeeping, the exclude/account/refine ladder — is written once,
 /// so the never-silence refusal cannot be edited in one lane and
@@ -949,14 +948,9 @@ fn sweep<C: SweepCell>(
                         out.push(cell.seed());
                         Step::Settled
                     }
-                    // A cell the sweep cannot read is a critical point's to
-                    // decide.
-                    SweepDuty::Regular { bank, .. } => {
-                        if bank(cell) {
-                            Step::Settled
-                        } else {
-                            Step::Stop(Ok(()))
-                        }
+                    SweepDuty::Regular { unread, .. } => {
+                        unread(cell);
+                        Step::Stop(Ok(()))
                     }
                     SweepDuty::Account { .. } => Step::Stop(Err(
                         SsiError::ExhaustivenessInconclusive(ExhaustivenessRefusal {
@@ -1269,9 +1263,8 @@ pub(crate) fn account_chart_partner(
 /// **The regularity sweep**, chart lane, over the one shared [`sweep`]:
 /// a cell is excluded where `excluded` reads the partner's `φ` over it,
 /// `value`'s enclosure (the partner's form over the cell's box), as past
-/// it, and stops where `regular` holds. Each cell neither holds at the
-/// floor is handed to `bank`, and the sweep stops where `bank` answers
-/// `false`.
+/// it, and stops where `regular` holds. The first cell neither holds at
+/// the floor is handed to `unread`, and the sweep stops there.
 ///
 /// # Errors
 ///
@@ -1281,9 +1274,9 @@ pub(crate) fn sweep_chart_regular(
     floor: SweepFloor<UvRect>,
     excluded: impl Fn(UvRect, Interval) -> bool,
     regular: &dyn Fn(UvRect) -> bool,
-    bank: &dyn Fn(UvRect) -> bool,
+    unread: &dyn Fn(UvRect),
 ) -> Result<(), SsiError> {
-    sweep(floor, SweepDuty::Regular { regular, bank }, |cell| {
+    sweep(floor, SweepDuty::Regular { regular, unread }, |cell| {
         let phi = value(cell)?;
         Ok(excluded(cell, phi))
     })?;

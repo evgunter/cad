@@ -2,7 +2,10 @@
 id: a-weak-node-past-the-sweeps-held-cells-declines-by-arrival-order
 kind: issue
 title: A weak node past the regularity sweep's held cells declines or is decided by the order its cells reach the floor
-status: open
+status: closed
+closed: 2026-12-14
+branch: sectarms/sweep-per-cell-decision
+pr: 9266
 opened: 2026-12-14
 priority: P2
 cost: M
@@ -68,3 +71,12 @@ Deciding a point from a cell above the floor, the route
 `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc` names,
 would close this regime too; whether that reading of C5 is the clause's
 is the question that item settles first.
+
+## Closed by PR 9266
+
+The sweep reads a cell for a critical point at its own width, so a
+weak node is decided from the first cell that proves it, whatever order
+the cells arrive in, and `REGULAR_HELD` is gone.
+`sweep::rows::a_weak_node_is_decided_wherever_it_lies` lists every wall
+of the table above at its node(s), `LoopFree`, in 282 cells across the
+nine walls at the default ε.
