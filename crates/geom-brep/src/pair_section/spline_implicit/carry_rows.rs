@@ -545,7 +545,8 @@ fn two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none() {
     let reading = crate::ImplicitSection::of(&p, pose.net(), pose.domain(), band())
         .expect("the pair is read");
     let form = reading.form().clone();
-    let out = reading.all().expect("the pair reads whole");
+    let sides = super::sides(&reading).expect("the pass reads");
+    let out = (reading.all().expect("the pair reads whole"), sides);
     let wide = Band::linear_at(Tol::witness(), 0.1 / Tol::witness().k()).expect("a band");
     let partner = super::Bracketed {
         surface: &p,

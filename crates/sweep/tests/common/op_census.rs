@@ -28,7 +28,17 @@ pub fn band(v: f64) -> f64 {
 ///
 /// Where the measure refuses, or its bracket is wider than its band.
 pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
-    let m = topo::test_support::volume_at(what, body, Tol::witness(), RESOLUTION);
+    measure_at(what, body, RESOLUTION)
+}
+
+/// [`measure`] at `resolution`, for a body whose boundary is too large
+/// against its volume for [`RESOLUTION`]'s bracket to fit its band.
+///
+/// # Panics
+///
+/// As [`measure`].
+pub fn measure_at(what: &str, body: &AtRestBody<f64>, resolution: f64) -> (f64, f64) {
+    let m = topo::test_support::volume_at(what, body, Tol::witness(), resolution);
     assert!(
         m.volume_pad <= band(m.volume),
         "{what}: V = {} ± {:e}, a bracket wider than its band {:e}",
@@ -127,9 +137,14 @@ pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> [Run<'a>;
 
 /// A built result's volume and bracket: `0` for an empty result.
 pub fn result_volume(what: &str, r: &BooleanResult<f64>) -> (f64, f64) {
+    result_volume_at(what, r, RESOLUTION)
+}
+
+/// [`result_volume`] at `resolution` ([`measure_at`]).
+pub fn result_volume_at(what: &str, r: &BooleanResult<f64>, resolution: f64) -> (f64, f64) {
     match r {
         BooleanResult::Empty => (0.0, 0.0),
-        BooleanResult::Body(b) => measure(what, &b.body),
+        BooleanResult::Body(b) => measure_at(what, &b.body, resolution),
     }
 }
 

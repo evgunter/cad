@@ -427,6 +427,57 @@ impl<'a> ImplicitSection<'a> {
         Ok(SectionReading::Branch(&self.banked.branches[i]))
     }
 
+    /// **A `Side` region's row, certified as a branch** (C2, C3): the
+    /// row along `side` of the wall's net, verbatim, with the side's own
+    /// line on the wall's chart as its pcurve, on the row's parameter,
+    /// certified on the chart lane as a marched branch is; limb 3 holds
+    /// it by its side arm. Its two ends are the side's own.
+    ///
+    /// # Errors
+    ///
+    /// The march tolerance's refusal, [`SsiError::ChartRow`] where the
+    /// row does not read, and the certificate's refusal.
+    pub(crate) fn side_branch(&self, side: super::ChartSide) -> Result<SsiBranch, SsiError> {
+        use super::boundary::{BoundaryChart, BoundaryPoint, ChartEnd};
+        let ends = self.lane.ends()?;
+        let wall = self.lane.wall.charted().surface();
+        let row = super::boundary::side_row(wall, side)
+            .map_err(|source| SsiError::ChartRow { source })?;
+        let (lo, hi) = row.knot_values().domain();
+        let at = |(a, b): (f64, f64)| if side.end == ChartEnd::High { b } else { a };
+        let control = match side.fixed {
+            super::ChartAxis::U => {
+                let u = at(wall.knots_u_f64_interim().domain());
+                vec![geom_core::Point2::new(u, lo), geom_core::Point2::new(u, hi)]
+            }
+            super::ChartAxis::V => {
+                let v = at(wall.knots_v_f64_interim().domain());
+                vec![geom_core::Point2::new(lo, v), geom_core::Point2::new(hi, v)]
+            }
+        };
+        let unbuilt = || SsiError::UnsupportedCertificate {
+            what: "a side region's line on the wall's chart does not build",
+        };
+        let knots = geom_core::spline::KnotVector::bezier(1, (lo, hi)).map_err(|_| unbuilt())?;
+        let pcurve = geom::NurbsCurve2::new(knots, control, vec![1.0; 2]).map_err(|_| unbuilt())?;
+        let end = |t: f64| BoundaryPoint {
+            chart: BoundaryChart::Second,
+            side,
+            t,
+        };
+        let march_tol = super::seam_tol(ends.ctx.tol, ends.band)?;
+        ends.certified(
+            row,
+            None,
+            Some(pcurve),
+            super::BranchEnd::Rim {
+                from: end(lo),
+                to: end(hi),
+            },
+            march_tol,
+        )
+    }
+
     /// **Every branch, and the proof they are all of them** (module
     /// docs). Branches [`ImplicitSection::branch_at`] already certified
     /// are kept, and their crossings are not traced again.
@@ -678,6 +729,48 @@ mod tests {
             (side.fixed, side.end),
             (ChartAxis::V, ChartEnd::Low),
             "the region is the bottom row"
+        );
+    }
+
+    /// **A side region's row certifies as the branch along the side.**
+    /// The plane `z = 0` holds the bottom row of a wall rising from it;
+    /// its row, read with the side's own line as its pcurve, certifies on
+    /// the chart lane, runs the whole side, and its pcurve holds the side
+    /// fixed. Red against the row read off another side (`v` high, a
+    /// metre off the plane, refused by the certificate) and against the
+    /// line put on another side of the chart.
+    #[test]
+    fn a_side_regions_row_certifies_as_the_branch_along_it() {
+        let (plane, wall) = (level(0.0), net(&|_, j| 0.5 * j as f64));
+        let section = ImplicitSection::of(&plane, &wall, domain(), band()).unwrap();
+        let bottom = crate::ssi::ChartSide {
+            fixed: ChartAxis::V,
+            end: ChartEnd::Low,
+        };
+        let branch = section
+            .side_branch(bottom)
+            .expect("the bottom row certifies");
+        assert_eq!(branch.params, (0.0, 1.0), "the row runs the whole side");
+        for t in [0.0, 0.3, 1.0] {
+            let p = branch.carrier.eval(t);
+            assert!(
+                p.z.abs() <= 1e-12,
+                "the row at {t} lies on the plane: {p:?}"
+            );
+            let foot = branch.pcurve_b.as_ref().expect("a wall pcurve").eval(t);
+            assert_eq!(
+                (foot.x, foot.y),
+                (t, 0.0),
+                "the pcurve at {t} is the side's line"
+            );
+        }
+        let top = crate::ssi::ChartSide {
+            fixed: ChartAxis::V,
+            end: ChartEnd::High,
+        };
+        assert!(
+            section.side_branch(top).is_err(),
+            "the top row stands a metre off the plane, and its certificate refuses it"
         );
     }
 

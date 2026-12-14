@@ -979,8 +979,8 @@ pub enum NoCarrier {
     /// A spline × implicit touch decided Zero at a critical point of the
     /// composite: the surfaces meet at one point within the band.
     Touch,
-    /// A spline × implicit section runs along a side of the wall's
-    /// rectangle, or leaves it at a corner, within the band.
+    /// A spline × implicit section leaves the wall's rectangle at a
+    /// corner, within the band.
     WallRegion,
     /// A spline pair's section is a handed-in row, or leaves the domain at
     /// a handed-in corner.
@@ -1018,8 +1018,8 @@ impl NoCarrier {
                  one point within the band, and no carrier is minted for it"
             }
             Self::WallRegion => {
-                "a Side or Corner region: the section runs along a side of the wall's rectangle, \
-                 or leaves it at a corner, within the band, and no carrier is minted for it"
+                "a Corner region: the section leaves the wall's rectangle at a corner within the \
+                 band, and no carrier is minted for it"
             }
             Self::RowRegion => {
                 "a Side or Corner region of a handed-in row or corner: the section there is the \
@@ -1049,8 +1049,8 @@ impl NoCarrier {
     /// moved off, to cross or to part clearly; a spline × implicit touch,
     /// only to part.
     /// A loop on a chart and a spline pair's section are components the
-    /// kernel does not carry yet, and a section along
-    /// a wall's side or a handed-in row is one it mints no carrier for
+    /// kernel does not carry yet, and a section leaving a wall at its
+    /// corner or along a handed-in row is one it mints no carrier for
     /// yet.
     #[must_use]
     pub const fn recourse(self) -> &'static str {
