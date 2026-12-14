@@ -15085,6 +15085,15 @@ fn extent_of(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<Lever<Interval
 /// none, or where `x`'s face holds no facts.
 fn class_of(x: &Piece<'_>, y: &Piece<'_>, edge: EdgeKey) -> Option<crate::EdgeClass> {
     let fx = x.boundary.facts.as_ref()?;
+    // A slit on either face: the pair is the slit's face and a face of the
+    // slit's edge, and the edge's class is the turn of its own wedge, which
+    // the slit's face is no side of. Asked with the slit's face second
+    // (keyed after the edge's faces), the class would hold the slit's face
+    // to that turn: a turn it keeps certifies nothing the carrier's sign
+    // did not, and one it breaks refuses. No fixture reads differently
+    // without the second side's check
+    // (`record_ties::a_slit_reads_alike_on_a_face_keyed_after_its_edges_faces`),
+    // so it keeps a valid slit from such a refusal and decides nothing else.
     let slit = |f: Option<&Facts>| f.is_some_and(|f| f.slits.contains(&edge));
     if slit(Some(fx)) || slit(y.boundary.facts.as_ref()) {
         return None;

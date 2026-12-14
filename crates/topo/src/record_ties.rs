@@ -2000,9 +2000,12 @@ fn a_recorded_slit_is_shared_and_only_there() {
 ///   corner: embedded tied, not embedded with that corner's tie missing
 ///   (or only as a puncture where it rests in the slit's edge), and
 ///   crossing with a block beside the tied puncture;
+/// - a slit whose **far end is named by no tie**, or stated **twice**:
+///   the floor does not lift, and the question refuses it
+///   (`clearance::boundary_of`; read on, the untied end is found as a
+///   crossing);
 /// - an edge reaching **past the floor's rim** with both ends read as
-///   punctures, a slit whose **far end is named by no tie**, the **same
-///   slit twice**, and an edge whose **ends are tied with no slit**: never
+///   punctures, and an edge whose **ends are tied with no slit**: never
 ///   embedded.
 #[test]
 fn a_slit_reads_as_its_records_say() {
@@ -2031,9 +2034,11 @@ fn a_slit_reads_as_its_records_say() {
     enum Expect {
         Embedded,
         Crosses,
+        /// Refused, the floor not lifting.
+        Refused,
         NotEmbedded,
     }
-    use Expect::{Crosses, Embedded, NotEmbedded};
+    use Expect::{Crosses, Embedded, NotEmbedded, Refused};
     let along = |o: [f64; 2], dir: [f64; 2], len: f64| -> Part {
         let a = [dir[0] * len, dir[1] * len, 0.0];
         let b = [0.2 * dir[1], -0.2 * dir[0], -0.1];
@@ -2049,32 +2054,150 @@ fn a_slit_reads_as_its_records_say() {
     let (end, corner) = ([0.7, 0.5, 0.0], [1.0, 1.0, 0.0]);
     let rows: Vec<(&str, Vec<Part>, [f64; 3], Ties, Expect)> = vec![
         ("inside", vec![inside], end, Ties::In, Embedded),
-        ("inside, stated from its far end", vec![inside], end, Ties::InReversed, Embedded),
-        ("a block beside it, +y", vec![inside, block([0.45, 0.52, -0.1], 0.05)], end, Ties::In, Crosses),
-        ("a block beside it, -y", vec![inside, block([0.45, 0.43, -0.1], 0.05)], end, Ties::In, Crosses),
-        ("a block across it", vec![inside, block([0.45, 0.45, -0.1], 0.1)], end, Ties::In, Crosses),
-        ("a block past its start", vec![inside, block([0.25, 0.47, -0.1], 0.03)], end, Ties::In, Crosses),
-        ("a block past its far end", vec![inside, block([0.72, 0.47, -0.1], 0.03)], end, Ties::In, Crosses),
-        ("a block through the part alone", vec![inside, block([0.45, 0.32, -0.25], 0.1)], end, Ties::In, Crosses),
-        ("rim to rim, a block across it", vec![rim_to_rim, block([0.45, 0.45, -0.1], 0.1)], corner, Ties::RimToRim, Crosses),
-        ("rim to rim, a block beside it", vec![rim_to_rim, block([0.45, 0.52, -0.1], 0.03)], corner, Ties::RimToRim, Crosses),
-        ("rim to rim, a block at a corner", vec![rim_to_rim, block([0.9, 0.85, -0.1], 0.04)], corner, Ties::RimToRim, Crosses),
-        ("past the rim, read as punctures", vec![partly], [1.3, 1.3, 0.0], Ties::In, NotEmbedded),
-        ("its far end named by no tie", vec![inside], end, Ties::FarUntied, NotEmbedded),
-        ("the same slit twice", vec![inside], end, Ties::Twice, NotEmbedded),
-        ("cut, tied", vec![inside, rest([0.5, 0.5, 0.0])], end, Ties::InAndCut, Embedded),
-        ("cut, read as a puncture", vec![inside, rest([0.5, 0.5, 0.0])], end, Ties::InAndPuncture, NotEmbedded),
-        ("cut, untied", vec![inside, rest([0.5, 0.5, 0.0])], end, Ties::In, NotEmbedded),
-        ("beside a puncture, tied", vec![inside, rest([0.5, 0.7, 0.0])], end, Ties::InAndPuncture, Embedded),
-        ("beside a puncture, untied", vec![inside, rest([0.5, 0.7, 0.0])], end, Ties::In, NotEmbedded),
+        (
+            "inside, stated from its far end",
+            vec![inside],
+            end,
+            Ties::InReversed,
+            Embedded,
+        ),
+        (
+            "a block beside it, +y",
+            vec![inside, block([0.45, 0.52, -0.1], 0.05)],
+            end,
+            Ties::In,
+            Crosses,
+        ),
+        (
+            "a block beside it, -y",
+            vec![inside, block([0.45, 0.43, -0.1], 0.05)],
+            end,
+            Ties::In,
+            Crosses,
+        ),
+        (
+            "a block across it",
+            vec![inside, block([0.45, 0.45, -0.1], 0.1)],
+            end,
+            Ties::In,
+            Crosses,
+        ),
+        (
+            "a block past its start",
+            vec![inside, block([0.25, 0.47, -0.1], 0.03)],
+            end,
+            Ties::In,
+            Crosses,
+        ),
+        (
+            "a block past its far end",
+            vec![inside, block([0.72, 0.47, -0.1], 0.03)],
+            end,
+            Ties::In,
+            Crosses,
+        ),
+        (
+            "a block through the part alone",
+            vec![inside, block([0.45, 0.32, -0.25], 0.1)],
+            end,
+            Ties::In,
+            Crosses,
+        ),
+        (
+            "rim to rim, a block across it",
+            vec![rim_to_rim, block([0.45, 0.45, -0.1], 0.1)],
+            corner,
+            Ties::RimToRim,
+            Crosses,
+        ),
+        (
+            "rim to rim, a block beside it",
+            vec![rim_to_rim, block([0.45, 0.52, -0.1], 0.03)],
+            corner,
+            Ties::RimToRim,
+            Crosses,
+        ),
+        (
+            "rim to rim, a block at a corner",
+            vec![rim_to_rim, block([0.9, 0.85, -0.1], 0.04)],
+            corner,
+            Ties::RimToRim,
+            Crosses,
+        ),
+        (
+            "past the rim, read as punctures",
+            vec![partly],
+            [1.3, 1.3, 0.0],
+            Ties::In,
+            NotEmbedded,
+        ),
+        (
+            "its far end named by no tie",
+            vec![inside],
+            end,
+            Ties::FarUntied,
+            Refused,
+        ),
+        (
+            "the same slit twice",
+            vec![inside],
+            end,
+            Ties::Twice,
+            Refused,
+        ),
+        (
+            "cut, tied",
+            vec![inside, rest([0.5, 0.5, 0.0])],
+            end,
+            Ties::InAndCut,
+            Embedded,
+        ),
+        (
+            "cut, read as a puncture",
+            vec![inside, rest([0.5, 0.5, 0.0])],
+            end,
+            Ties::InAndPuncture,
+            NotEmbedded,
+        ),
+        (
+            "cut, untied",
+            vec![inside, rest([0.5, 0.5, 0.0])],
+            end,
+            Ties::In,
+            NotEmbedded,
+        ),
+        (
+            "beside a puncture, tied",
+            vec![inside, rest([0.5, 0.7, 0.0])],
+            end,
+            Ties::InAndPuncture,
+            Embedded,
+        ),
+        (
+            "beside a puncture, untied",
+            vec![inside, rest([0.5, 0.7, 0.0])],
+            end,
+            Ties::In,
+            NotEmbedded,
+        ),
         (
             "beside a puncture, a block beside that",
-            vec![inside, rest([0.5, 0.7, 0.0]), block([0.53, 0.66, -0.1], 0.02)],
+            vec![
+                inside,
+                rest([0.5, 0.7, 0.0]),
+                block([0.53, 0.66, -0.1], 0.02),
+            ],
             end,
             Ties::InAndPuncture,
             Crosses,
         ),
-        ("its ends tied with no slit", vec![rim_to_rim], corner, Ties::RimToRimNoSlit, NotEmbedded),
+        (
+            "its ends tied with no slit",
+            vec![rim_to_rim],
+            corner,
+            Ties::RimToRimNoSlit,
+            NotEmbedded,
+        ),
     ];
     let at = |body: &Body<f64>, p: [f64; 3], not: &[VertexKey]| {
         body.vertex_points()
@@ -2144,6 +2267,9 @@ fn a_slit_reads_as_its_records_say() {
         let read = match got {
             Embedding::Embedded => Embedded,
             Embedding::Crosses(_) => Crosses,
+            Embedding::Refused(crate::clearance::EngineRefusal::Unsupported {
+                carrier, ..
+            }) if carrier.contains("does not read") => Refused,
             _ => NotEmbedded,
         };
         let held = match expect {
@@ -2177,8 +2303,17 @@ fn an_edge_across_a_notch_is_no_slit() {
         (0.0, 2.0),
     ];
     let mut body = crate::test_support::prism_z::<f64>(&l, 0.0, 1.0, tol()).body;
-    let keep = body.solids().map(|(s, _)| s).next().expect("the prism's solid");
-    let (o, a, b, c) = ([1.8, 0.5, 0.0], [-1.3, 1.3, 0.0], [0.15, 0.15, -0.1], [0.0, 0.0, -0.3]);
+    let keep = body
+        .solids()
+        .map(|(s, _)| s)
+        .next()
+        .expect("the prism's solid");
+    let (o, a, b, c) = (
+        [1.8, 0.5, 0.0],
+        [-1.3, 1.3, 0.0],
+        [0.15, 0.15, -0.1],
+        [0.0, 0.0, -0.3],
+    );
     let part = crate::test_support_fixtures::mapped_cube::<f64>(
         move |u, v, w| {
             let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
@@ -2255,4 +2390,79 @@ fn an_edge_across_a_notch_is_no_slit() {
     };
     let got = verdict_tied(&body, handed);
     assert!(!matches!(got, Embedding::Embedded), "{got:?}");
+}
+
+/// **A slit reads alike whichever of its pair's faces is keyed first.**
+/// The question asks a pair as (lesser key, greater key), and reads a
+/// shared edge's class from the first face's facts
+/// (`injective::class_of`). The slit of [`a_slit_reads_as_its_records_say`]
+/// inside the floor, with the cube grafted after the part so that the
+/// floor is keyed after the part's faces: embedded, as with the cube keyed
+/// first.
+#[test]
+fn a_slit_reads_alike_on_a_face_keyed_after_its_edges_faces() {
+    use crate::rest_facts::SlitTie;
+    let (o, a, b, c) = (
+        [0.3, 0.5, 0.0],
+        [0.4, 0.0, 0.0],
+        [0.0, -0.2, -0.1],
+        [0.0, 0.0, -0.3],
+    );
+    let mut body = crate::test_support_fixtures::mapped_cube::<f64>(
+        move |u, v, w| {
+            let k = |i: usize| o[i] + u * a[i] + v * b[i] + w * c[i];
+            Point3::new(k(0), k(1), k(2))
+        },
+        tol(),
+    );
+    let keep = body
+        .solids()
+        .map(|(s, _)| s)
+        .next()
+        .expect("the part's solid");
+    let part: Vec<VertexKey> = body.vertices.keys().collect();
+    let cube =
+        crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let gone = crate::instance::graft_disjoint(&mut body, &cube).expect("the cube grafts");
+    for sh in body.solids.remove(gone).expect("the cube's solid").shells {
+        body.shells[sh].solid = keep;
+        body.solids[keep].shells.push(sh);
+    }
+    body.solid_provenance.remove(gone);
+    let at = |p: [f64; 3]| {
+        body.vertex_points()
+            .find(|(v, q)| q.equals_exactly(Point3::from_array(p)) && part.contains(v))
+            .map(|(v, _)| v)
+            .expect("the part's vertex there")
+    };
+    let (start, far) = (at(o), at([0.7, 0.5, 0.0]));
+    let edge = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let (s, t) = crate::query::edge_ends(&body, e);
+            (s, t) == (start, far) || (s, t) == (far, start)
+        })
+        .expect("the part's edge in the floor");
+    let floor = cube_floor(&body, &part);
+    let edge_faces: Vec<_> = body
+        .faces()
+        .map(|(f, _)| f)
+        .filter(|&f| crate::census::bounds_face(&body, edge, f))
+        .collect();
+    assert!(
+        edge_faces.iter().all(|&f| f < floor),
+        "the floor keyed after the edge's faces: {floor:?}, {edge_faces:?}"
+    );
+    let ties = RecordTies {
+        on_faces: vec![(start, floor), (far, floor)],
+        slits: vec![SlitTie {
+            edge,
+            face: floor,
+            ends: [start, far],
+        }],
+        ..RecordTies::default()
+    };
+    let got = verdict_tied(&body, ties);
+    assert!(matches!(got, Embedding::Embedded), "{got:?}");
 }

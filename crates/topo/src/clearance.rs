@@ -5124,7 +5124,14 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         }
         out.edges.extend(out_pieces.into_values());
         // A face a tie cuts lists no walk of its outer loop: its rim's
-        // pieces are no rows of the loop's lift.
+        // pieces are no rows of the loop's lift. A face with a slit lists
+        // none either, though its loops are whole. A slit's face is a
+        // plane, whose walk has one reader (`injective::present_plane`'s
+        // sectors at a vertex; the other, a sphere's posed extent, reads no
+        // plane). It asks that the walk pass every edge the cell holds
+        // there, and a slit is on no loop, so a cell holding a slit at such
+        // a vertex reads `Structural` with the walk or without it. Listing
+        // none decides nothing more.
         out.outer = outer
             .filter(|o| !o.is_empty() && pieced.is_empty() && slits.is_empty())
             .and_then(|o| {
@@ -5167,6 +5174,12 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let at = |v: VertexKey| line.names.iter().position(|&n| n == ties.class(v));
             let (x, y) = (at(slit.ends[0])?, at(slit.ends[1])?);
             let (x, y) = (x.min(y), x.max(y));
+            // Each end a vertex the lift already holds: a rim never ends
+            // at a point the boundary does not name. An end named by no
+            // tie would otherwise lift as a rim to nowhere, and the
+            // question would find the untied end as a crossing
+            // (`record_ties::a_slit_reads_as_its_records_say`, "its far
+            // end named by no tie").
             if x == y
                 || !out.vertices.contains_key(&line.names[x])
                 || !out.vertices.contains_key(&line.names[y])
@@ -5184,16 +5197,31 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 let (least, piece, _) = pieces.class(slit.edge, k);
                 let read = pieces.lined.get(&least)?;
                 let key = piece_key(body, least, piece)?;
+                // A piece the face already holds, as a rim of its loops or
+                // of another slit, is held twice, which no reading states:
+                // the face does not lift (`a_slit_reads_as_its_records_say`,
+                // "the same slit twice", which reads embedded without it).
                 if out.edges.iter().any(|r| r.key == key) {
                     return None;
                 }
                 named.edges.entry(key).or_default().insert(slit.edge);
                 named.slits.insert(key);
-                // A use each way: the face lies on both sides of the slit.
-                // No reading of a planar face takes a side from a rim's uses
-                // (its chart curve is the carrier's, its presentation the
-                // carrier's plane), so this states the face's shape and
-                // decides nothing a single use would not.
+                // A use each way: the face lies on both sides of the slit,
+                // and the two uses are what keep the slit from being read as
+                // a wall. A plane's line reading takes a rim of one use as a
+                // wall with the face on its one side, and refuses a rim of
+                // two (`injective::present_plane`'s `segment`). A rim of two
+                // uses is a seam (`injective::seam`), which the readers of
+                // what bounds a face in reach skip as no boundary
+                // (`analytic_seam`: `strip_empty`, `walls_beside`;
+                // `chart_walls`, `unplaced_line`); a slit is none. Those
+                // readers serve a cell holding a curved wall or a chart,
+                // which no fixture's slit face has in reach, and no row
+                // reads differently with one use
+                // (`record_ties::a_slit_reads_as_its_records_say`): a cell
+                // reading the slit as a one-sided wall reads the face's far
+                // side vacuous, but every point off the slit is read again
+                // in smaller cells clear of it.
                 let side = |plus| Use {
                     plus,
                     image: None,
