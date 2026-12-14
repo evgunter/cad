@@ -4265,3 +4265,11 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
 - **The change** (`ca93ba0e46`):
   - `[verdicts]` gains a first bullet. The band keeps numerical particulars from making a topological difference: zero up to ε, indeterminate to K·ε, definite above. Asking which part of the band a length lies in is decided wherever it holds, "at whatever scalar it is read".
   - The f64 bullet and the ray parenthesis are back to main's text.
+## 2026-12-14 07:52 UTC: PR 9097 approved and merged
+
+- **Ev's answers:** "looks good!" on the re-placed `[verdicts]` bullet, after "probably good" on decision 1 and "if it's sound it's probably good" on decision 3. I explained the soundness in a comment.
+- **What lands:**
+  - `[verdicts]` opens with the band as a principle.
+  - E6's soundness sentence says who holds each condition.
+  - Five unit rows: kinds 1–3, the door's panic, and the `fold` defect. Kind 1 is no longer blocked on this PR; it waits on the reader door with kinds 2 and 3.
+- **The fork-log row is complete:** Ev's decision, the match (both designers' agreed final state; the `[verdicts]` text is Ev's re-placement), and the mapping (bytes 253, 97: Fable 5.2 = A, Opus 5.5 = B).
