@@ -48,6 +48,10 @@ const MOST_HALVINGS: usize = 192;
 /// span, one of this many.
 const STATIONS: u64 = 1 << 40;
 
+/// How finely a point direction's component is stated: a station of
+/// `[−1, 1]`, one of this many, each exact at `f64`.
+const DIRECTION_STATIONS: u64 = 1 << 52;
+
 /// The Newton steps that locate a piece's extreme on the heights' jets.
 /// The location is only where the component is read: any parameter of
 /// the piece gives a bound.
@@ -162,6 +166,13 @@ impl<T: Bounds> Segment<'_, T> {
     /// **The piece `span` from below**: the least of the regimes its reach
     /// along the line may fall in, each read once; its value the least
     /// distance from the segment at the parameters they were read at.
+    ///
+    /// Only the line's regime is needed for soundness: a point is never
+    /// nearer the segment than its line, so the distance from the line
+    /// bounds every piece from below. The end regimes are tightness
+    /// only. Where the reach falls wholly past an end, the distance from
+    /// that end is the distance from the segment, and it replaces the
+    /// line's lesser reading.
     fn read(&self, span: (T, T)) -> Reading<T> {
         let (s0, s1) = self.span;
         let (lo, hi) = self.along.extent_rounded(&ArcWindow::new(span.0, span.1));
@@ -222,25 +233,30 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
         shift: (Vec3<T>, T),
         rows: [Vec3<T>; K],
     ) -> Self {
-        let mut norm = Self {
+        Self {
             position,
             o,
             shift,
             rows,
-            heights: rows.map(|n| position.height(o, n)),
-        };
-        norm.heights = rows.map(|n| norm.height(n));
-        norm
+            heights: rows.map(|n| Self::height_of(position, o, shift, n)),
+        }
     }
 
     /// The height along `n` from `o + d·s`: from `o`, less `s·(d·n)`
     /// carried with its rounding.
-    fn height(&self, n: Vec3<T>) -> ConicPoly<T> {
-        let (d, s) = self.shift;
+    fn height_of(
+        position: &Position<T>,
+        o: Point3<T>,
+        (d, s): (Vec3<T>, T),
+        n: Vec3<T>,
+    ) -> ConicPoly<T> {
         let dot = exact(d.x) * exact(n.x) + exact(d.y) * exact(n.y) + exact(d.z) * exact(n.z);
-        self.position
-            .height(self.o, n)
-            .plus(exact(T::zero() - s) * dot)
+        position.height(o, n).plus(exact(T::zero() - s) * dot)
+    }
+
+    /// [`Self::height_of`] for this norm's point.
+    fn height(&self, n: Vec3<T>) -> ConicPoly<T> {
+        Self::height_of(self.position, self.o, self.shift, n)
     }
 
     /// The component `Σ cᵢ·hᵢ`, a height along `Σ cᵢ·nᵢ`.
@@ -310,6 +326,40 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
         })
     }
 
+    /// **A point direction near `v`'s**, for a bound from below: `v`'s
+    /// middles over their length at `f64`, each stated at `T` as one of
+    /// [`DIRECTION_STATIONS`] stations of `[−1, 1]` ([`Real::station`]),
+    /// a point at every scalar; where `v` reads no length, the first
+    /// row's. For any fixed `m`, `|h·m| ≤ ‖h‖·‖m‖` (Cauchy–Schwarz), so
+    /// the component over `‖m‖` bounds `‖h‖` from below whatever `m` is,
+    /// and an enclosure of the direction gains nothing: its width, the
+    /// heights' width over their length, would only widen the component.
+    fn point_direction(v: &[Rounded<T>; K]) -> [T; K] {
+        let middles = v
+            .each_ref()
+            .map(|x| geom_core::bracket_mid((x.value.lo(), x.value.hi())));
+        let r = middles.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
+        core::array::from_fn(|i| {
+            let share = if r > 0.0 {
+                middles[i] / r
+            } else if i == 0 {
+                1.0
+            } else {
+                0.0
+            };
+            // A share in `[−1, 1]` (or not a number, read as `−1`), so the
+            // station is a whole number the span holds.
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                clippy::cast_precision_loss
+            )]
+            let k =
+                (((share.clamp(-1.0, 1.0) + 1.0) * 0.5) * DIRECTION_STATIONS as f64).round() as u64;
+            T::station(T::zero() - T::one(), T::one(), k, DIRECTION_STATIONS)
+        })
+    }
+
     /// The directions across `m`: one in the plane, two in space.
     fn across(m: [T; K]) -> Vec<[T; K]> {
         if K == 2 {
@@ -368,7 +418,7 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
         let theta = self.locate(span, crate::mid_param(t0, t1));
         let v = self.values(theta);
         let (value, _, point) = Self::norm_of(&v);
-        let m = Self::direction(&v);
+        let m = Self::point_direction(&v);
         let length = m.iter().fold(T::zero(), |a, x| a + x.powi(2)).sqrt();
         let (lo, _) = self.component(m).extent_rounded(&ArcWindow::new(t0, t1));
         let bound = (lo.lower_end() / length.max(T::from_f64(f64::MIN_POSITIVE))).max(T::zero());
