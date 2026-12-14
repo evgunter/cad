@@ -2400,3 +2400,14 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - PR 9076 (corner read whatever is shared) merged at `0d6a635923`. Its head was `16fd79ca03`, with main merged twice and the seam row; CI green, census 366/142, 727/727 at both ε. Its unit row is closed.
 - `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path` is unparked, since both its units are in.
 - 9076's lane is re-measuring that row and `an-arc-leaving-…-parted-by-no-separator` (44 asks) on main, and will close or file on `embedcorner/remeasure-junction`.
+
+## 2026-12-14 08:42Z — re-measure merged; track handed back (`ready`)
+
+- PR 9261 merged at `7c06b95c21`. `an-arc-leaving-…-parted-by-no-separator` is closed: all 44 asks are `Embedded` on main, and both junction box tests are 352/352.
+- The departure-path row is parked on PR 8408's row. Ev decided on PR 9070 that the edge-into-corner case is a side-only tier 3 fact, built after PR 8408. Re-measure the inflection ruling (40 `Departure` at a vertex and 20 `Crosses` at d ≈ 5.72e-11, all Plane/Cylinder at `6v1`) before building the tie's producer. The Crosses row has the same counts.
+- With no dispatchable P0 or P1 row left, the sitting ends (`orchestration-model.md`). The three P1 rows left are all parked:
+  - the departure-path row and the fillet-junction `Crosses` row, both on EMBED's PR 8408 row;
+  - the strip middle, on EMBEDWALK's slab row.
+- The program is set to `ready`; the P2/P3 rows are the successor's.
+- Lanes, designers and reviewers this sitting are all archived.
+- Scratch branches Ev may delete: `embedcorner/coincident-tie-to-gate-*` probes, `embedcorner/strip-middle-measure` and the other strip-middle measurement branches.
