@@ -1370,3 +1370,12 @@ Usage, per `get_session` at each phase's end:
 - **Rulings 1 and 2 are built.**
   - The shallow near end is a joined meeting with its band bracket. R1's offset row reads `Pierce … In` at the origin and a typed `Reach` refusal at 1 to 400 m, never silent; placement by the bracket's trim side is next.
   - Both knot rows are green.
+
+**2026-12-14 03:02Z, the leg-place fork: first reports in, round 1 sent.**
+- **Agreed by all three designers.** A searched crossing reaches the region path as its point together with its reach: `CoMeeting` carries both, and nothing downstream has the point alone.
+  - The path decides the leg's start, its end and the order of crossings on that span, with the reach as DL5.2's allowance. The region's `Crossings::closest` reads spans, as the solid's ray walk already does.
+  - The section side moves onto the same reach, so shallow and `Interval` crossings reach the leg at all.
+  - No ratified text changes.
+  - `landings`' window-middle arm is the same class.
+- **Split, one point:** whether a straddle sets the path aside as `Blocked` (`CrossingUnread`) or `InBand`. Round 1 shows each designer the others' reports and asks them to settle it on `RayFault`'s own rule.
+- If the designers agree, this is a faithful elaboration of DL5.2 with no ratified text moved, and it is built without an `[ev]` PR.
