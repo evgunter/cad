@@ -43,3 +43,22 @@ the seam split's carrier (the section ellipse near tangency, semi-major
 Read which carrier read refuses at a failing pose, then decide whether the new
 enclosure is wider than the old one there (a regression to fix in `trig_at`) or
 whether the old pin relied on an unsound reading (re-pin with the reason).
+
+## 2026-12-14: what PR 9159 (the arc-held section) changes here (CONIC lane)
+
+PR 9159 does not change the count: 13 of 21 build on its base and its head
+alike, with the same category at 19 poses. Two poses change their
+refusal's reason:
+- `φ ±0.9434782608695653`, `ψ 1e-7`, `L 0`, sign `+1`, the 17th and 21st of
+  the family;
+- main reads `CarrierRefused`; `conic/polynomial` plus main reads
+  `SectionUnresolved` (resolution `7.28e-8` past `ε/K`); PR 9159 reads
+  `SectionUnresolved` too, its end pin reading the carrier's `ρ` across
+  the plane's `1e-7` dihedral with the wall.
+
+The input's miss there is `6.4576e-11`, inside the zero band: the stored
+vertex is the plane's origin to the bit, and `6.5e-18` inside the wall.
+So a fixer should not read these two as the input's. Their refusal is
+the kernel's, and
+`work/conic/a-section-end-pin-reads-its-miss-along-a-grazing-ruling.md`
+holds the re-posing that would answer them.

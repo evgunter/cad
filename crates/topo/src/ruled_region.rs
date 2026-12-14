@@ -309,10 +309,10 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
         }
     }
 
-    fn span(&self, end: Option<T>) -> ((T, T), bool) {
+    fn span(&self) -> ((T, T), bool) {
         match self {
-            Self::Parallel(round) => round.span(end),
-            Self::Ruling(line) => line.span(end),
+            Self::Parallel(round) => round.span(),
+            Self::Ruling(line) => line.span(),
         }
     }
 }
@@ -609,7 +609,7 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Region<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for RuledFaceRegion<T> {
     fn edges(&self) -> &[Edge<T>] {
         &self.edges
     }
@@ -632,7 +632,7 @@ impl<T: Decide> Region<T> for RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Paths<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for RuledFaceRegion<T> {
     /// `p`'s parallel, or its ruling run `forward` outward.
     fn single(
         &self,
@@ -729,7 +729,7 @@ impl<T: Decide> RuledFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Legs<T> for RuledFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for RuledFaceRegion<T> {
     type Course = LegShape<T>;
 
     const AT: &'static str = "bool_ruled_region_at";

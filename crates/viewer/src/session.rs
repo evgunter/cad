@@ -585,6 +585,12 @@ pub struct DocSession {
     /// [`DocSession::generation`], which every route that changes the
     /// shown document moves ([`DocSession::request_eval`]).
     offers: crate::generation::GenerationMemo<RecipeNodeId, PlacementOffers>,
+    /// **What moves with the profile last asked of, with the generation
+    /// and profile it was read for** ([`DocSession::moved_with`]): the
+    /// Draw on panel asks every frame and the Draw free hover on every
+    /// hovered frame, and the readers are a walk of the whole recipe, so
+    /// it is read once per document change and profile.
+    moved: crate::generation::GenerationMemo<RecipeNodeId, Vec<RecipeNodeId>>,
     /// **The delete last rehearsed, with the history state and node it
     /// was rehearsed for** ([`DocSession::priced_delete`]): the delete
     /// button asks its wording and its refusal every frame, and one
@@ -944,7 +950,7 @@ impl<'a> Current<'a> {
     /// `None` where the node did not fail itself (`tree::own_error`).
     pub fn node(self, id: RecipeNodeId) -> Option<crate::recourse::Ran<'a>> {
         let error = tree::own_error(id, &self.run.evaluation)?;
-        Some(crate::recourse::Ran::node(self, &error.kind))
+        Some(crate::recourse::Ran::node(self, error))
     }
 
     /// The part files the session's current read names
@@ -1306,6 +1312,7 @@ impl DocSession {
             read_head: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::GenerationMemo::default(),
+            moved: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
@@ -1981,6 +1988,16 @@ impl DocSession {
         })
     }
 
+    /// **What moves with `profile` put on another frame or taken off
+    /// one** ([`crate::combine::moved_with`]) in the committed document,
+    /// read once per generation and profile and kept
+    /// (`DocSession::moved`).
+    pub fn moved_with(&self, profile: RecipeNodeId) -> Vec<RecipeNodeId> {
+        self.moved.get_or(self.generation, &profile, || {
+            crate::combine::moved_with(self.committed_doc(), profile)
+        })
+    }
+
     /// **The re-point button of `source` onto `onto`**
     /// ([`crate::frame::repoint_button`]) of the committed document, read
     /// once per generation, source and body and kept
@@ -2108,13 +2125,36 @@ impl DocSession {
         Some(row)
     }
 
+    /// **Each failed node's row, built once for the frame**: the rows
+    /// drawn `Failed` ([`tree::failed_rows`]) of the landed run, in the
+    /// rows' order, each with its offers. What the viewport's callouts,
+    /// the status section and the fields a failure's leads open all
+    /// read, so one failure is said from one row.
+    pub fn failed_rows(&self) -> Vec<(RecipeNodeId, TreeRow)> {
+        let Some(run) = &self.derived.landed else {
+            return Vec::new();
+        };
+        tree::failed_rows(&run.doc, &run.evaluation)
+            .into_iter()
+            .filter_map(|id| Some((id, self.node_row(id)?)))
+            .collect()
+    }
+
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
     /// each box wearing its node's row ([`Self::tree_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {
+        self.recipe_graph_sharing(&[])
+    }
+
+    /// [`Self::recipe_graph`], each node among `built` wearing the row
+    /// the frame already built and dressed for it ([`Self::failed_rows`]),
+    /// as it is: the rest are built and dressed here.
+    pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, TreeRow)]) -> RecipeGraph {
         let (doc, run) = self.rows_pair();
         let evaluation = run.map(|run| &*run.evaluation);
-        let mut graph = RecipeGraph::of(doc, evaluation, self.part_files());
-        self.dress(run, graph.rows_mut());
+        let mut graph = RecipeGraph::sharing(doc, evaluation, self.part_files(), built);
+        let shared = |row: &TreeRow| built.iter().any(|(id, _)| *id == row.id);
+        self.dress(run, graph.rows_mut().filter(|row| !shared(row)));
         graph
     }
 
@@ -2170,14 +2210,14 @@ impl DocSession {
         // run, and what it offers is read only off a current one.
         let current = self.current();
         for row in &mut rows {
-            row.offers = match current.and_then(|current| current.node(row.id)) {
-                Some(ran) => crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn,
-                None => tree::own_error(row.id, &run.evaluation)
-                    .map(|error| crate::recourse::node_words(&error.kind))
-                    .into_iter()
-                    .flatten()
-                    .map(crate::recourse::Offer::Unoffered)
-                    .collect(),
+            // Off the failure value the row already holds: one build of it
+            // per row per frame.
+            row.offers = match (&row.status, tree::own_error(row.id, &run.evaluation)) {
+                (tree::RowStatus::Failed { failure, .. }, Some(error)) => {
+                    let ran = current.filter(|current| current.node(row.id).is_some());
+                    crate::recourse::failure_offers(ran, failure, &error.kind)
+                }
+                _ => Vec::new(),
             };
             let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
                 continue;
@@ -2819,6 +2859,7 @@ impl DocSession {
             op @ (SessionOp::AddProfile { .. }
             | SessionOp::AddDatum { .. }
             | SessionOp::DrawOnFace { .. }
+            | SessionOp::DrawOnDatum { .. }
             | SessionOp::AddExtrude { .. }
             | SessionOp::AddRevolve { .. }
             | SessionOp::AddTube { .. }
@@ -2870,7 +2911,13 @@ impl DocSession {
             SessionOp::SetBoundShape { node, shape } => {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }
+            SessionOp::DrawFree { node } => {
+                self.commit_written(DocEdit::SetDrawnOn { node, on: None })
+            }
             SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
+                Ok(read) if slot == OperandSlot::Frame => self.commit_written(
+                    crate::combine::draw_on_write(self.committed_doc(), node, read.read),
+                ),
                 Ok(read) => {
                     let set = crate::combine::repick_write(node, slot, read.read);
                     if read.at.is_empty() {
@@ -2924,6 +2971,7 @@ impl DocSession {
                 traced,
                 chains,
             } => self.draw_on_face(&face, &traced, chains),
+            SessionOp::DrawOnDatum { datum } => self.draw_on_datum(datum),
             SessionOp::AddExtrude { profile, distance } => self.add_extrude(profile, distance),
             SessionOp::AddRevolve {
                 profile,
@@ -4166,6 +4214,23 @@ impl DocSession {
         }))
     }
 
+    /// **An empty profile drawn on `datum`'s frame**
+    /// ([`SessionOp::DrawOnDatum`]).
+    /// The frame is the datum's one output, read whole, so a node that
+    /// is no datum is the insert door's to refuse, by kind.
+    fn draw_on_datum(&self, datum: RecipeNodeId) -> Result<Creating, Refusal> {
+        Ok(creating(move |run| {
+            run.insert(Node::Profile(ProfileProgram {
+                loops: Vec::new(),
+                ids: Vec::new(),
+                on: Some(pncad::document::DrawnOn {
+                    frame: Operand::Node(datum),
+                    faces: Vec::new(),
+                }),
+            }))
+        }))
+    }
+
     /// **A profile drawn on `face`, tracing `traced`**
     /// ([`SessionOp::DrawOnFace`]): `chains` as the façade checks them
     /// ([`pncad::trace::chain_loops`]), drawn on the face's chart at its
@@ -4585,6 +4650,7 @@ impl DocSession {
                     self.tol,
                 )))
             }
+            Repicked::Frame(var) => plain(Ok(Operand::Var(var))),
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
                 plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
             }
@@ -5442,6 +5508,7 @@ impl DocSession {
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
             | DocEdit::SetLoftSections { .. }
+            | DocEdit::SetDrawnOn { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
             | DocEdit::SetYields { .. }
@@ -7790,6 +7857,7 @@ impl core::fmt::Debug for DocSession {
             read_head,
             notation,
             offers: _,
+            moved: _,
             priced: _,
             repoints: _,
             bundles: _,

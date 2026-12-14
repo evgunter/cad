@@ -915,13 +915,17 @@ impl<'b, T: Decide> Piece<'b, T> {
     }
 
     /// `other` walked onto this carrier from `w` ([`walk`]).
-    fn walk(&self, other: &Piece<'_, T>) -> Option<Vec<(geom::Foot<'b, T>, T)>> {
+    fn walk(&self, other: &Piece<'_, T>, band: Band) -> Option<Vec<(geom::Foot<'b, T>, T)>>
+    where
+        T: geom::StoresFoot,
+    {
         walk(
             self.carrier(),
             self.at_w,
             other.carrier(),
             (other.at_w, other.at_far),
             other.far,
+            band,
         )
     }
 }
@@ -937,12 +941,13 @@ impl<'b, T: Decide> Piece<'b, T> {
 /// ([`joined_spec`]) take. `None` on a clamped spline, whose run on past
 /// its domain no foot reads
 /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
-fn walk<'c, T: Decide>(
+fn walk<'c, T: geom::StoresFoot>(
     carrier: &'c geom::Curve3<T>,
     tw: T,
     gone: &geom::Curve3<T>,
     (gw, gx): (T, T),
     far: geom_core::Point3<T>,
+    band: Band,
 ) -> Option<Vec<(geom::Foot<'c, T>, T)>> {
     if matches!(carrier, geom::Curve3::Nurbs(_)) {
         return None;
@@ -956,7 +961,7 @@ fn walk<'c, T: Decide>(
         } else {
             gone.eval(geom_brep::sample_param(gw, gx, i))
         };
-        let foot = carrier.foot(q, from);
+        let foot = carrier.foot(q, from, band);
         from = period.map_or(foot.seed(), |p| p.near(foot.seed(), from));
         feet.push((foot, from));
     }
@@ -998,7 +1003,7 @@ enum OneCarrier<T> {
 ///
 /// A station's reading the band leaves undecided, or a spline's walk
 /// that could not run, where no station reads off.
-fn one_carrier<T: Decide>(
+fn one_carrier<T: geom::StoresFoot>(
     kept: &Piece<'_, T>,
     gone: &Piece<'_, T>,
     band: Band,
@@ -1006,7 +1011,7 @@ fn one_carrier<T: Decide>(
     if let (Some(far), Some(_)) = (kept.carried(gone), gone.carried(kept)) {
         return Ok(OneCarrier::Same(far));
     }
-    let (Some(onto_kept), Some(onto_gone)) = (kept.walk(gone), gone.walk(kept)) else {
+    let (Some(onto_kept), Some(onto_gone)) = (kept.walk(gone, band), gone.walk(kept, band)) else {
         return Ok(OneCarrier::Unread);
     };
     let mut zero: Option<geom_core::MarginDiag> = None;
@@ -1540,7 +1545,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             }
             None => {
                 let read = kp
-                    .walk(&gp)
+                    .walk(&gp, band)
                     .and_then(|feet| feet.last().map(|&(_, t)| t))
                     .ok_or(BooleanError::JoinCarrierUnsupported {
                         edge: join.kept,
@@ -2030,7 +2035,15 @@ mod carry {
                     panic!("{kind}: [{g0}, {g1}] on the kept carrier carries");
                 };
                 let far = kept.eval(gx);
-                match walk(&kept, tw, &kept, (g0, g1), far).and_then(|f| f.last().map(|&(_, t)| t))
+                match walk(
+                    &kept,
+                    tw,
+                    &kept,
+                    (g0, g1),
+                    far,
+                    geom_core::Band::linear(geom_core::Tol::witness()).unwrap(),
+                )
+                .and_then(|f| f.last().map(|&(_, t)| t))
                 {
                     Some(read) => assert!(
                         (read - gx).abs() <= 1e-12 * (1.0 + gx.abs()),

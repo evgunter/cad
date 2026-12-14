@@ -95,7 +95,7 @@ pub use predicate::{
     KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag, MarginKind,
     MarginTerms, MissReading, MissSource, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
     RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass,
-    SizedWords, StoredCulprit, SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE,
+    SizedWords, StoredCulprit, Story, SupSpeed, UNNAMED_DECISION, UNNAMED_PREDICATE,
     UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE,
     UndecidedRefusal, UnderTail, floor_note, lever_recourse, noted,
 };

@@ -121,6 +121,7 @@ fn one_window(
     window: (f64, f64),
 ) -> Result<geom_brep::curve_face::Crossings<f64>, CrossRefusal<f64>> {
     Err(CrossRefusal {
+        beside_ends: Vec::new(),
         found: Vec::new(),
         windows: vec![Undecided {
             window,
@@ -315,6 +316,7 @@ fn a_touch_whose_arc_reaches_the_boundary_is_held() {
         chart: None,
     };
     let answer = Err(CrossRefusal {
+        beside_ends: Vec::new(),
         found: vec![touch],
         windows: Vec::new(),
     });
@@ -342,6 +344,7 @@ fn a_fault_window_fails_loud() {
     let line = line_along_y(-1.5, 0.5);
     let span = Span::new(&line, (-0.5, 0.5));
     let answer = Err(CrossRefusal {
+        beside_ends: Vec::new(),
         found: Vec::new(),
         windows: vec![Undecided {
             window: (-0.01, 0.01),
@@ -891,6 +894,7 @@ fn a_crossing_past_the_first_the_face_holds_is_never_stored() {
         chart: None,
     };
     let answer = Err(CrossRefusal {
+        beside_ends: Vec::new(),
         found: vec![crossing(0.5), crossing(2.5)],
         windows: Vec::new(),
     });
@@ -1167,8 +1171,8 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
 ///
 /// Two that agree are the answer; two that differ are none, and the
 /// joined end refuses over the candidates
-/// ([`geom_brep::roots::Unsettled::Reach`]), whichever comes first; a
-/// refusal at any scalar is the reading's own; a stretch has none.
+/// ([`geom_brep::roots::Unsettled::Reach`]); a refusal at any scalar is
+/// the reading's own, whatever the others read; a stretch has none.
 ///
 /// Mutant: the first scalar's reading taken for all, the two that
 /// differ answer.
@@ -1207,6 +1211,13 @@ fn a_joined_ends_root_answers_only_where_every_candidate_reads_alike() {
         walk(Each::Every(vec![vertex, Err("a fault")])),
         Some(Err("a fault"))
     ));
+    assert!(
+        matches!(
+            walk(Each::Every(vec![vertex, inside, refused])),
+            Some(Ok(Err(_)))
+        ),
+        "a refusal after two answers that differ is the reading's"
+    );
     assert!(walk(Each::Stretch).is_none(), "a stretch is not read");
     assert!(
         walk(Each::Every(Vec::new())).is_none(),
@@ -1320,9 +1331,10 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     assert!(
         matches!(
             candidates,
-            Candidates::Within(reach) if reach.along().to_bits() == (hi - lo).to_bits()
+            Candidates::Within(reach) if hi - lo <= reach.along()
+                && reach.along() <= (hi - lo).next_up()
         ),
-        "stored with its bracket's length for its reach, {}: {candidates:?}",
+        "stored with its bracket's length, rounded outward, for its reach, {}: {candidates:?}",
         hi - lo
     );
     let got = face_crossings(

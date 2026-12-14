@@ -111,7 +111,7 @@ pub use editor_core::{OperandRead, ReadIndex};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
-pub use editor_core::cascade_delete_order;
+pub use editor_core::{cascade_delete_order, reading_refusal};
 // A profile drawn on a face (DM1): one profile node on the face's chart,
 // in the face's body's space, where the library and the viewer draw on a
 // face (`Recording::draw_on_face` composes it into a longer action), and
@@ -155,8 +155,8 @@ pub use editor_core::{
 pub use editor_core::{
     ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
     SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
-    display_said, held_by, node_kind_noun, node_text, say, sentence, spoken_by, spoken_within,
-    var_text,
+    ToldText, display_said, held_by, node_kind_noun, node_text, say, sentence, spoken_by,
+    spoken_within, var_text,
 };
 
 // A node's label (DESIGN.md Band 1, "Node labels"): document data the
@@ -364,14 +364,20 @@ pub use editor_core::DocParamField;
 // `EvalCounters` counts what an evaluation built (a copy builds
 // nothing); `DEFAULT_MEMBER_BUDGET` is `EvalOptions::member_budget`'s one default,
 // which a caller raising or lowering the budget reads it against.
+// `Failure`, `FailureLever`, `WrittenUnits`, `DECLARE_A_CUSP` and `failure_notation` are
+// `NodeError::failure`'s answer: a node's failure as one value, its
+// levers resolved to what they edit, told in the units its author wrote.
 pub use editor_core::{
-    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DEFAULT_MEMBER_BUDGET,
-    DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation, FamilyBodies,
-    FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError, NodeErrorClass,
-    NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace, PathSweepRefusal,
-    PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
+    BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
+    DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation,
+    Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion,
+    Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding,
+    NodeValue, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop,
+    Stopped, ValuePayload, WrittenUnits, evaluate, failure_notation,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+// What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
+pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
 // computing frame a test runs an evaluation in: a test's setting, which
 // only a test build compiles.

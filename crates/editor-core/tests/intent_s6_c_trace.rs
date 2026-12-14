@@ -836,20 +836,6 @@ fn a_step_reading_a_trace_refuses_typed() {
             F::Unreached,
         ),
         (
-            "a face the profile does not trace",
-            closing(vec![
-                at(),
-                toward(0.0, 1.0),
-                ProgramStep::LineTo(ProgramTarget::OnTrace {
-                    face: 1,
-                    crossing: TraceCrossing::first(TracePassage::Leave),
-                }),
-            ]),
-            2,
-            Some(1),
-            F::NoSuchFace { traced: 1 },
-        ),
-        (
             "a line grazing the cylinder",
             closing(vec![
                 ProgramStep::At(len2([RADIUS, BACK])),
@@ -934,6 +920,20 @@ fn a_pen_step_out_of_order_refuses_at_the_door() {
             2,
             None,
             F::NotARun,
+        ),
+        (
+            "a face the profile does not trace",
+            closing(vec![
+                at(),
+                toward(0.0, 1.0),
+                ProgramStep::LineTo(ProgramTarget::OnTrace {
+                    face: 1,
+                    crossing: TraceCrossing::first(TracePassage::Leave),
+                }),
+            ]),
+            2,
+            Some(1),
+            F::NoSuchFace { traced: 1 },
         ),
         (
             "a direction bound before any pen",
@@ -1104,7 +1104,8 @@ fn the_carrier_and_the_band_refuse_typed() {
 }
 
 /// **A frame whose plane misses the face has no trace**, and a profile
-/// with a trace step drawn on no frame has none to read.
+/// with a trace step drawn on no frame has none to read: the door
+/// refuses it.
 #[test]
 fn no_plane_no_trace() {
     let (doc, cylinder) = cylinder(RADIUS, None);
@@ -1124,19 +1125,21 @@ fn no_plane_no_trace() {
         (2, Some(0), TraceStepFault::NoTrace)
     );
 
-    let (doc, free) = fixture::insert(
-        doc,
-        Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(boss_steps())],
-            ids: Vec::new(),
-            on: None,
-        }),
-    );
-    let ev = eval(&doc);
-    assert_eq!(
-        trace_refusal(&ev, free).fault,
-        TraceStepFault::Undrawn,
-        "a free profile reads no trace"
+    let free = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(boss_steps())],
+        ids: Vec::new(),
+        on: None,
+    });
+    assert!(
+        matches!(
+            fixture::insert_refused(&doc, free),
+            editor_core::EditError::ProfileProgramRefused { refusal, .. }
+                if matches!(
+                    &*refusal,
+                    editor_core::ProgramRefusal::Trace(t) if t.fault == TraceStepFault::Undrawn
+                )
+        ),
+        "a free profile reads no trace, refused at the door"
     );
 }
 
@@ -1610,4 +1613,92 @@ fn a_traced_boss_that_never_closes_refuses_at_the_door() {
         ),
         other => panic!("the door refuses the unclosed traced loop, got {other:?}"),
     }
+}
+
+/// **(f) A traced loop past the failing one is re-resolved aside.** Two
+/// profiles on the cylinder's base, tracing its wall, each refused at
+/// resolve by loop 0 (a circle reading a variable the document then
+/// deletes). In one, loop 1 is the traced boss, which resolves once the
+/// refusal re-resolves each loop (its pen walk crosses the trace); in
+/// the twin, loop 1 is the same chain with its start reading the
+/// deleted variable, so it resolves nothing. Same frame, same faces,
+/// same refusal: the two nodes' logs must be equal. Red if the traced
+/// loop's re-resolve logs its pen walk into the node's frame.
+#[test]
+fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
+    use editor_core::{NodeResult, WrittenLoop};
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let (doc, _) = fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::new("hr").expect("a name"),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.05)),
+        },
+    );
+    let hr = || Formula::named(VarName::new("hr").expect("a name"), Dimension::Length);
+    let frame = frame_at_origin(&doc, cylinder);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
+    let faces = vec![Operand::select(Operand::output(cylinder, 0), vec![wall])];
+    let circle = LoopProgram::Circle {
+        centre: len2([3.0, 3.0]),
+        radius: hr(),
+    };
+    let mut unresolved_start = boss_steps();
+    unresolved_start[0] = ProgramStep::At([hr(), len(BACK)]);
+    let on = |chain: Vec<ProgramStep<Formula>>| {
+        Node::Profile(ProfileProgram {
+            loops: vec![circle.clone(), LoopProgram::Chain(chain)],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame: frame.clone(),
+                faces: faces.clone(),
+            }),
+        })
+    };
+    let (doc, traced) = fixture::insert(doc, on(boss_steps()));
+    let (doc, twin) = fixture::insert(doc, on(unresolved_start));
+    let var = doc.var_named("hr").expect("declared");
+    let (doc, _) = fixture::step(doc, DocEdit::DeleteVar { var: var.into() });
+    let ev = eval(&doc);
+    let failed = |node| match ev.result(node) {
+        Some(NodeResult::Failed(err)) => err.clone(),
+        other => panic!("the premise: {node:?} refuses at resolve, got {other:?}"),
+    };
+    let (traced_err, twin_err) = (failed(traced), failed(twin));
+    println!("traced kind: {:?}", traced_err.kind);
+    let written = ev
+        .written(traced)
+        .expect("the traced profile's loops are kept");
+    assert!(
+        matches!(
+            written.loops[..],
+            [WrittenLoop::Unresolved { .. }, WrittenLoop::Closed(_)]
+        ),
+        "the premise: the traced chain resolves and replays aside: {:?}",
+        written.loops
+    );
+    let twin_written = ev.written(twin).expect("the twin's loops are kept");
+    assert!(
+        matches!(
+            twin_written.loops[..],
+            [
+                WrittenLoop::Unresolved { .. },
+                WrittenLoop::Unresolved { .. }
+            ]
+        ),
+        "the premise: the twin's chain resolves nothing: {:?}",
+        twin_written.loops
+    );
+    println!(
+        "traced verdicts {} escalations {}; twin verdicts {} escalations {}",
+        traced_err.verdicts.len(),
+        traced_err.escalations.len(),
+        twin_err.verdicts.len(),
+        twin_err.escalations.len()
+    );
+    assert_eq!(
+        (traced_err.verdicts.len(), traced_err.escalations.len()),
+        (twin_err.verdicts.len(), twin_err.escalations.len()),
+        "the traced loop's re-resolve logged into the node's frame"
+    );
 }

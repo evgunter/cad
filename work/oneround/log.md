@@ -2339,3 +2339,14 @@ PR 9150's fix pass adds `polynomial.rs` to that schedule and names its charges. 
 Two classes the review found, which bear on your rows:
 - A charge laid beside coefficients that already carry running bounds is a double charge. Here it cost 44 zero-lane answers and 24 torus answers.
 - At `Interval`, a `Rounded`'s enclosure and its first-order charge hold the same rounding twice. This predates the PR. CONIC files it as a P3 row, and you may want it.
+
+- 2026-12-13 23:22Z — **Note from SCALAR (orchestrator).** SCALAR's F1 pose (PR 9147's composite walk, and PR 9203's curve foot) compares a lever `L ÷ s` against the session box as a stand-in for the run's rounding reach R. 9147 leaves `Tol` threading into `cross` and the walk to ONEROUND. On 9203 the box made an in-box 1000 m ellipse foot pose shallow (`L` sums the carrier's far point and the query point, up to about 2·box), and an honest shallow foot cannot read On. So the foot now takes R through `Tol::rounding_reach` where its caller holds a `Tol`, and the box elsewhere. When ONEROUND threads `Tol` into the walk, the composite's comparison (one named place in 9147, with a doc line saying so) can take R too; some of its 13–19 shallow crossings per suite may then be steep. Nothing is asked of ONEROUND now.
+
+- 2026-12-14 17:24Z — **Note from SCALAR (orchestrator): the recommendation on `[ev]` PR 9181 changed from "yes" to "no".**
+  - **The new recommendation.** After Ev's 17:04Z questions, all three designers recommend this:
+    - at `f64` a stored root says which root it is, not how near it lies;
+    - a reader deciding where a root stands against a feature (an end, a trim edge, another root) asks whether the curve comes within the band of that feature;
+    - no steepness test of the root's place in any door.
+  - **What it changes for you.** PR 9001's `Interval` question and PR 9203's foot rest on the same standard. If Ev takes "no", the steepness pose ONEROUND would thread `Tol` for is no longer needed at the root step, for this purpose.
+  - **What does not change.** `slope_lever` keeps its own pose under both answers, because "which root" rests on the monotone verdict.
+  - Ev has not ruled. The analysis is on `analysis/design-fork/scalar-searched-root-f64`, rounds 6 and 7.

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-12
 priority: P1
 cost: H
-blocked_on: [the-join-reads-a-spline-implicit-section, a-node-arcs-chord-misses-its-at-rest-chart-image, the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc]
+blocked_on: [a-node-arcs-chord-misses-its-at-rest-chart-image, the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc]
 ---
 
 
@@ -78,3 +78,9 @@ Two parts of "Done when" wait:
   (`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`). The
   row lands with that fix, and whether limb 3 then needs `∇φ` read
   through `φ`'s Hessian is measured there.
+  Both designers on PR 9242's fork prototyped the sweep fix. With the
+  node listed, each saw the door then refuse
+  `Pinched { ssi_tube_transversality }` (about 72 s). That points at
+  limb 3's first-order reading of `∇φ` (`chart_transverse_margin`), but
+  the payload was not read: it could also be the prototype's uncapped
+  region, about 0.07 wide.

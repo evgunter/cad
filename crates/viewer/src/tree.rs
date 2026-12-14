@@ -151,17 +151,17 @@ pub const THIS_DOCUMENT: &str = "this document";
 
 /// A node's status, as its row reads it: a glyph on its recipe graph
 /// box, all of it in the node's status section (`crate::pane::status`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
-    /// The node's own operation failed. `message` is the typed
-    /// error's own rendering, and `carried` the refusals it carries.
+    /// The node's own operation failed: the failure as one value, the
+    /// refusals it carries, and where it stands.
     Failed {
-        /// `NodeError::spoken` over the rows' document, its nodes
-        /// mentioned there.
-        message: Sentence,
-        /// **The refusals `message` points at and does not quote**, one
+        /// **The failure as one value** (`NodeError::failure`): what the
+        /// Properties pane and the viewport's callout draw, in parts.
+        failure: Box<pncad::document::Failure>,
+        /// **The refusals the failure points at and does not quote**, one
         /// per level ([`carried_lines`]): another node's refusal, with
         /// its own recourse, said under this node's words exactly as
         /// that node's own document says it. Empty for a failure that carries
@@ -725,10 +725,11 @@ fn cleared(
     // A face seat is its face, said; a body seat its read — a copy's
     // as the body it places ([`crate::world::copy_source`]), the
     // part the author picked.
-    let seat = |var: pncad::document::VarId| match doc.selection(var).and_then(|s| s.names.first())
-    {
-        Some(face) => crate::tree::said(&pncad::document::sentence!(by.name(face))),
-        None => crate::tree::said(&pncad::document::sentence!(
+    let seat = |var: pncad::document::VarId| match doc.selection(var) {
+        Some(selection) if !selection.names.is_empty() => {
+            said(&entities_said(&selection.names, None, by))
+        }
+        _ => crate::tree::said(&pncad::document::sentence!(
             by.read(
                 doc.defined_by(var)
                     .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
@@ -866,6 +867,9 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
             Run::Words(words) => words.clone(),
             Run::Mention(mention) => mention_text(mention),
             Run::ByTag(tagged) => by_tag_text(tagged),
+            // No reader's notation reaches plain text: a told run is said
+            // as the sentence's own `Display` says it.
+            Run::Told(told) => told.in_notation(pncad::geom_core::Notation::CANONICAL),
         })
         .collect()
 }
@@ -1042,6 +1046,23 @@ impl core::fmt::Display for DrawnBody {
 /// attribution walk cannot classify included (said as its own node's).
 pub fn feature_of(name: &StableName) -> RecipeNodeId {
     role_leaf(name).node
+}
+
+/// **The entities of a selection, said**: each as a pick of it on `on`
+/// is said ([`PickedName`]) where the body it reads is known, else by its
+/// name alone; several joined with `and`.
+pub fn entities_said(
+    names: &[StableName],
+    on: Option<DrawnBody>,
+    by: Speaker<'_>,
+) -> pncad::document::Sentence {
+    pncad::document::Sentence::joined(
+        names.iter().map(|name| match on {
+            Some(on) => pncad::document::Said(&PickedName::new(name, on), by).sentence(),
+            None => pncad::document::sentence!(by.name(name)),
+        }),
+        " and ",
+    )
 }
 
 /// **A picked entity in a sentence**: its name in the leaf role's words
@@ -1479,10 +1500,30 @@ pub fn carried_lines(
 /// the read it lies in; one with no name says why it has none and where
 /// it lies, so the reader is told of every entry whether or not the
 /// viewport can light it.
-pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Sentence> {
+pub fn site_lines(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    kind: &NodeErrorKind,
+) -> Vec<Sentence> {
     kind.site()
         .iter()
-        .map(|entry| pncad::document::spoken_by(&SiteLine(entry), doc))
+        .map(|entry| {
+            // A name says the node that made it; the operand that node's
+            // output is said again only where it is another node's.
+            let said_by_its_name = match (&entry.on, &entry.cited) {
+                (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
+                    doc.operation_of(at.read) == Some(name.node)
+                }
+                _ => false,
+            };
+            // Said within the run's name tables: at the detail that tells
+            // it apart from the minter's other names, not its full address.
+            pncad::document::Said(
+                &SiteLine(entry, said_by_its_name),
+                Speaker::of(doc).within(evaluation),
+            )
+            .sentence()
+        })
         .collect()
 }
 
@@ -1499,8 +1540,9 @@ pub struct SiteSaid {
     pub unlit: Option<&'static str>,
 }
 
-/// One site entry, said ([`site_lines`]).
-struct SiteLine<'e>(&'e pncad::document::SiteEntry);
+/// One site entry, said ([`site_lines`]), and whether its name already
+/// says the operand it is on.
+struct SiteLine<'e>(&'e pncad::document::SiteEntry, bool);
 
 impl Say for SiteLine<'_> {
     fn say(&self, f: &mut pncad::document::Sentence, by: Speaker<'_>) -> core::fmt::Result {
@@ -1521,6 +1563,7 @@ impl Say for SiteLine<'_> {
             }
         }
         match entry.on {
+            SiteOn::Operand(_) if self.1 => {}
             SiteOn::Operand(at) => say!(f, ", on ", by.read(at.read))?,
             SiteOn::Accumulated { before } => say!(
                 f,
@@ -1604,9 +1647,9 @@ fn status_of(
             message: cause_known.then(|| downstream_wording(&doc.spoken(through))),
         },
         Standing::Failed(error, evaluation) => RowStatus::Failed {
-            message: error.spoken(doc, evaluation),
+            failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
-            site: site_lines(doc, &error.kind)
+            site: site_lines(doc, evaluation, &error.kind)
                 .into_iter()
                 .map(|line| SiteSaid { line, unlit: None })
                 .collect(),

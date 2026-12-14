@@ -21,7 +21,6 @@ use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
-use crate::tools::ToolKind;
 use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, DoorPicked, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH,
@@ -291,7 +290,8 @@ impl ViewerBehavior<'_> {
                     }
                 });
         }
-        if let Some(tool) = repick {
+        let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
+        if let Some(tool) = repick.or(drawn) {
             self.tools.open_repick(tool);
         }
     }
@@ -954,12 +954,14 @@ impl ViewerBehavior<'_> {
         // the same sentence the op would refuse with. Advisory for every
         // fault that reaches here: a body in the world (the document
         // working as written), a picture not known yet (an evaluation
-        // still on its way), a space no drawn body is in, neither of
-        // which asks anything of the reader, or a node the evaluation
-        // refused, whose failure its status at the top of this pane
-        // already says — here it only says why there is no probe.
+        // still on its way), or a space no drawn body is in, none of
+        // which asks anything of the reader. A node with no value has
+        // its failure said at the top of this pane, which is all there
+        // is to say of it: no words of its own are added under it.
         super::hold::block(ui, "probe said", |ui| {
-            if let Some(Err(fault)) = &check {
+            if let Some(Err(fault)) = &check
+                && !matches!(fault, crate::display::AdmissionFault::NoSpace { .. })
+            {
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
             }
         });
@@ -1298,23 +1300,22 @@ impl ViewerBehavior<'_> {
         field
     }
 
-    /// **The doors under a row of a profile editor's held fields**
-    /// (`pane::profile`'s `held_field`), each tagged by its field's
-    /// name: one line of `range?` and naming buttons
-    /// ([`Self::tagged_doors`], the vector group's) and offers
-    /// ([`Self::offer_doors`]), one line of doors to the variables the
-    /// row's fields read ([`edit_doors`]), then each slot's readings
-    /// and its naming field; its refused text the held row says, under
-    /// its fields. Each row is the
-    /// committed slot's, as the document holds it: the slot every door
-    /// here acts on.
+    /// **What stands under a row of a profile editor's held fields**
+    /// (`pane::profile`'s `held_field`): a door opened from the row's
+    /// menu ([`Self::held_slot_door_menu_ui`]) to the variables the
+    /// row's fields read ([`edit_doors`]), then each slot's notes
+    /// ([`Self::slot_notes_ui`]): its refused text, its reading, its
+    /// range reading and its naming field; its refused text the held
+    /// row says, under its fields. Each row is the committed
+    /// slot's, as the document holds it: the slot every door here acts
+    /// on.
     ///
     /// **Naming and offers wait on held edits**: naming an argument's
     /// variable, or taking an offer, makes the slot read a named
     /// variable in the document, which moves the program the draft was
     /// loaded from, and the draft would reload over what it holds.
-    /// While the draft is not `untouched` the name buttons and the
-    /// offers are not drawn.
+    /// While the draft is not `untouched` the menu draws no name
+    /// doors, no offers are drawn, and the notes are only readings.
     pub(crate) fn held_slot_doors_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1322,24 +1323,27 @@ impl ViewerBehavior<'_> {
         rows: &[(SlotRow, String)],
         untouched: bool,
     ) {
-        let tagged: Vec<(&SlotRow, &str)> = rows
-            .iter()
-            .map(|(row, name)| (row, name.as_str()))
-            .collect();
-        ui.horizontal(|ui| {
-            self.tagged_doors(ui, node, &tagged, SlotDoor::Range);
+        self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
+        // The offers stand on the row's doors line, as a slot row's do,
+        // so taking one moves no row (README, `same value as`); a row
+        // with none draws no line. The line comes and goes with the
+        // draft (offered only while it is untouched), so it is a block
+        // of its own (`pane::hold`), keyed by the slots it offers for,
+        // as its neighbour the row's refusal is keyed by its step.
+        let slots: Vec<SlotId> = rows.iter().map(|(row, _)| row.slot).collect();
+        super::hold::block(ui, ("offers", node, slots), |ui| {
             if untouched
                 && rows
                     .iter()
-                    .any(|(row, _)| self.unnamed(node, row).is_some())
+                    .any(|(row, _)| !self.session.offered(node, row.slot).is_empty())
             {
-                self.tagged_doors(ui, node, &tagged, SlotDoor::Name);
-            }
-            if untouched {
-                self.offer_doors(ui, node, &tagged);
+                let tagged: Vec<(&SlotRow, &str)> = rows
+                    .iter()
+                    .map(|(row, name)| (row, name.as_str()))
+                    .collect();
+                ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
             }
         });
-        self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
         // The refused text is said by the held row, once, under its
         // fields (`pane::profile`): here, the readings and the naming
         // field.
@@ -1351,30 +1355,56 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **One door per component, tagged**: `range` or `name`, then a
-    /// small button per row labelled by its tag — the line a vector's
-    /// group and a row of held fields both draw.
-    fn tagged_doors(
+    /// **The doors of a profile step's held fields, in its handle's
+    /// menu**: the doors menu's list ([`crate::widgets::doors_list`])
+    /// once per dimension the row's fields share, so a unit door writes
+    /// only fields it can (a point's two coordinates, not the angle
+    /// beside them). Naming waits on held edits, as
+    /// [`Self::held_slot_doors_ui`] says; the offers stand under the row
+    /// there.
+    pub(crate) fn held_slot_door_menu_ui(
         &mut self,
         ui: &mut egui::Ui,
         node: RecipeNodeId,
-        rows: &[(&SlotRow, &str)],
-        door: SlotDoor,
+        rows: &[(SlotRow, String)],
+        untouched: bool,
     ) {
-        match door {
-            SlotDoor::Range => {
-                ui.weak("range");
-                for (row, tag) in rows {
-                    self.range_button(ui, node, row, tag);
-                }
-            }
-            SlotDoor::Name => {
-                ui.weak("name");
-                for (row, tag) in rows {
-                    self.name_button(ui, node, row, tag);
-                }
+        let mut dimensions: Vec<Dimension> = Vec::new();
+        for (row, _) in rows {
+            if !dimensions.contains(&row.dimension) {
+                dimensions.push(row.dimension);
             }
         }
+        for dimension in dimensions {
+            let tagged: Vec<(&SlotRow, &str)> = rows
+                .iter()
+                .filter(|(row, _)| row.dimension == dimension)
+                .map(|(row, name)| (row, name.as_str()))
+                .collect();
+            let (doors, writable) = self.value_doors(node, &tagged, untouched);
+            let picked = crate::widgets::doors_list(ui, &doors);
+            self.door_picked(ui.ctx(), node, &tagged, &writable, picked);
+        }
+    }
+
+    /// **A held field's right-click doors**: the doors menu of its one
+    /// committed slot, opened from the `field` the profile editor drew
+    /// for it ([`crate::widgets::doors_context`]). Naming waits on held
+    /// edits ([`Self::held_slot_doors_ui`]).
+    pub(crate) fn held_slot_context_doors(
+        &mut self,
+        node: RecipeNodeId,
+        (row, name): (&SlotRow, &str),
+        field: &egui::Response,
+        untouched: bool,
+    ) {
+        if !field.secondary_clicked() && !field.context_menu_opened() {
+            return;
+        }
+        let rows = [(row, name)];
+        let (doors, writable) = self.value_doors(node, &rows, untouched);
+        let picked = crate::widgets::doors_context(field, &doors);
+        self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
 
     /// The written-unit picker for a document variable's row.
@@ -1413,124 +1443,11 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// The written-unit picker for one slot or for a whole vector.
-    ///
-    /// **"How do I want this number written" is an edit, not a view
-    /// setting** — the unit is stored per literal and persists — so the
-    /// picker emits `SessionOp::SetSlotUnit`, one per component it
-    /// writes.
-    ///
-    /// **Each component is gated on the op's own slot admission**
-    /// ([`crate::session::DocSession::slot_unit_refusal`]), which is
-    /// what `SetSlotUnit` refuses a slot with whatever unit is picked. A
-    /// component driven by an expression has no written notation, and
-    /// the op refuses it with `SlotUnitFault::NotALiteral`. The picker
-    /// reads that refusal, not the row's driver, and carries its words
-    /// rather than composing its own. Two answers of the op are not read
-    /// here. A held value gesture refuses every `SetSlotUnit` in
-    /// `DocSession::perform` before this admission runs, and a pick made
-    /// then is refused loudly there. A unit that does not measure the
-    /// slot is the op's to refuse at the pick, and every option offered
-    /// comes off the slot's own dimension's table.
-    ///
-    /// **Over a vector, the picker writes the components that HAVE a
-    /// notation and says which it skips.** A computed component shows
-    /// its expression, not a number in some unit, so "the components
-    /// of a point are written in one unit" is a statement about the
-    /// literal ones; one driven component does not make that notation
-    /// any less the user's to choose. So:
-    ///
-    /// - every component refused: the picker reads `computed` and is
-    ///   drawn disabled, with the refusals' own sentences on its
-    ///   disabled hover;
-    /// - some refused: the picker is live over the rest, a pick writes
-    ///   the rest, and its hover says which components a pick writes
-    ///   and which it skips, followed by the skipped components'
-    ///   refusals, before the pick is made;
-    /// - none refused: the picker writes all of them.
-    ///
-    /// The selected text is the unit the WRITABLE components agree on,
-    /// else `mixed` — a disagreement is reported rather than quietly
-    /// normalized, and the document says what it says until someone
-    /// picks. A driven component's canonical rendering is not a
-    /// notation anyone chose, so it plays no part in that agreement.
-    /// A picker with no writable component therefore shows no unit.
-    ///
-    /// Nothing is drawn at all for a dimension with no units to choose
-    /// between (`Scalar`, `Count`; `widgets::unit_choices`).
-    pub(crate) fn slot_unit_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) {
-        let Some(UnitPicker {
-            first,
-            options,
-            writable,
-            refused,
-            common,
-            label,
-        }) = self.unit_picker(node, rows)
-        else {
-            return;
-        };
-        // The refusals render themselves; what is composed here is
-        // only which components a pick writes and which it skips.
-        let refusals: Vec<String> = refused
-            .iter()
-            .map(|(_, refusal)| crate::shown(refusal))
-            .collect();
-        let refusals = refusals.join("\n");
-        let written: Vec<String> = writable.iter().map(|(row, _)| row.label.clone()).collect();
-        let skipped: Vec<String> = refused.iter().map(|(row, _)| row.label.clone()).collect();
-        let skips = format!(
-            "a pick writes {} and skips {}:\n{refusals}",
-            written.join(", "),
-            skipped.join(", "),
-        );
-        let picker = ui.add_enabled_ui(!writable.is_empty(), |ui| {
-            // `id_salt` off the first component's slot: two vectors on
-            // one node (a plane's origin and its normal) draw two
-            // pickers, and egui identifies a popup by its id.
-            egui::ComboBox::from_id_salt((node.0, format!("{:?}", first.slot), "unit"))
-                .selected_text(label)
-                // The pickers' one width (`widgets::UNIT_PICKER_WIDTH`):
-                // this combo draws the same table's symbols and cannot
-                // be narrower than they are.
-                .width(UNIT_PICKER_WIDTH)
-                .show_ui(ui, |ui| {
-                    let mut picked = None;
-                    for option in options {
-                        let selected = common == Some(option);
-                        if ui.selectable_label(selected, option.symbol()).clicked() && !selected {
-                            picked = Some(option);
-                        }
-                    }
-                    picked
-                })
-        });
-        let combo = picker.inner;
-        if !refused.is_empty() {
-            // Disabled, the hover is why; live, it is what a pick does
-            // and skips. egui reads exactly one of the two hooks.
-            let _ = combo
-                .response
-                .clone()
-                .on_disabled_hover_text(&refusals)
-                .on_hover_text(&skips);
-        }
-        if let Some(unit) = combo.inner.flatten() {
-            for (row, _) in &writable {
-                self.ops.push(SessionOp::SetSlotUnit {
-                    node,
-                    slot: row.slot,
-                    unit,
-                });
-            }
-        }
-    }
-
-    /// **What [`Self::slot_unit_ui`] draws for `rows`**: `None` where
-    /// it draws nothing (no rows, or a dimension with no units to
-    /// choose between); else its choices, each component with the unit
-    /// it is shown in or what `SetSlotUnit` would refuse it with, the
-    /// unit they agree on, and the label the picker shows.
+    /// **What a value's unit door offers for `rows`**: `None` where it
+    /// offers nothing (no rows, or a dimension with no units to choose
+    /// between); else its choices, each component with the unit it is
+    /// shown in or what `SetSlotUnit` would refuse it with, and the unit
+    /// they agree on.
     fn unit_picker<'r>(&self, node: RecipeNodeId, rows: &'r [SlotRow]) -> Option<UnitPicker<'r>> {
         let first = rows.first()?;
         let options = unit_choices(first.dimension);
@@ -1554,18 +1471,11 @@ impl ViewerBehavior<'_> {
             .all(|(_, unit)| *unit == first_unit)
             .then_some(first_unit)
             .flatten();
-        let label = match (common, writable.is_empty()) {
-            (_, true) => "computed",
-            (Some(unit), false) => unit.symbol(),
-            (None, false) => MIXED,
-        };
         Some(UnitPicker {
-            first,
             options,
             writable,
             refused,
             common,
-            label,
         })
     }
 
@@ -1603,8 +1513,34 @@ impl ViewerBehavior<'_> {
                 );
             }
         });
+        // The bound the node's failure states for this slot, beside the
+        // field its lead opens, in a block of its own: a failure that
+        // lands later moves no row under the pointer.
+        let bound = self.slot_bound(node, row.slot);
+        super::hold::block(ui, ("bound", node, row.slot), |ui| {
+            if let Some(bound) = bound {
+                crate::widgets::message_toned(ui, bound, &self.theme, Tone::Actionable);
+            }
+        });
         self.slot_readings_ui(ui, node, row, RangeShown::OnTheRow);
         self.name_field_ui(ui, node, row.slot);
+    }
+
+    /// **The bound `node`'s failure states for `slot`**, "under 50 mm",
+    /// told in the frame's working notation: read off the lead its
+    /// failed row offers for the slot ([`ViewerBehavior::failed_rows`]).
+    fn slot_bound(&self, node: RecipeNodeId, slot: pncad::document::SlotId) -> Option<String> {
+        self.failed_row(node)?
+            .offers
+            .iter()
+            .find_map(|offer| match offer {
+                crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot: at, .. })
+                    if *at == slot =>
+                {
+                    offer.bound(*self.notation)
+                }
+                _ => None,
+            })
     }
 
     /// The notes a slot says under its row ([`slot_notes`]), in a hold
@@ -1753,24 +1689,6 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// The button that opens the naming field for the variable a slot
-    /// reads — drawn only where that variable is unnamed, since a named
-    /// one is renamed at its own row. The field opens empty: nothing
-    /// proposes a name (Ev, PR 4247), and the document holds none until
-    /// the person types one and commits it (VR2).
-    fn name_button(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, label: &str) {
-        let Some(var) = self.unnamed(node, row) else {
-            return;
-        };
-        if ui
-            .add(egui::Button::new(label).small())
-            .on_hover_text(NAME_HOVER)
-            .clicked()
-        {
-            self.open_name_field(ui.ctx(), node, row.slot, var, false);
-        }
-    }
-
     /// **Open the naming field** for `var`, the variable `slot` reads
     /// (`share`: on offer there, to be shared once named), empty, and
     /// taking the keyboard as it is drawn.
@@ -1906,32 +1824,6 @@ impl ViewerBehavior<'_> {
             .map_or((Vec::new(), false), |reading| {
                 (reading.said_lines(self.session.doc()), reading.proving())
             })
-    }
-
-    /// **The button that starts one slot's `range?` run.**
-    ///
-    /// Greyed ahead of the click by the kernel's admission door, which
-    /// runs no geometry ([`crate::session::DocSession::range_refusal`]):
-    /// the disabled control says the refused operation's own words. The
-    /// reading lands in [`Self::slot_notes_ui`], in the slot's unit.
-    pub(crate) fn range_button(
-        &mut self,
-        ui: &mut egui::Ui,
-        node: RecipeNodeId,
-        row: &SlotRow,
-        label: &str,
-    ) {
-        let target = RangeTarget::Slot {
-            node,
-            slot: row.slot,
-        };
-        let refused = self.session.range_refusal(&target);
-        // A tagged button keeps its tag while it restarts, and says
-        // so on hover.
-        let restarts = self.proving(&target);
-        if range_control(ui, label, refused.as_ref(), restarts) {
-            self.ops.push(SessionOp::ProveRange { target });
-        }
     }
 
     /// **One slot's doors menu** ([`crate::widgets::doors_menu`]): its
@@ -2109,15 +2001,6 @@ impl ViewerBehavior<'_> {
     }
 }
 
-/// Which tagged door a line of them offers ([`ViewerBehavior::tagged_doors`]).
-#[derive(Clone, Copy, Debug)]
-enum SlotDoor {
-    /// `range?`.
-    Range,
-    /// The naming button.
-    Name,
-}
-
 /// **An assertion's bound shape row**: the shapes its claim can take
 /// ([`crate::combine::shape_choices`]), the one it has chosen. Answers
 /// the shape a click chose, where it is another.
@@ -2286,11 +2169,8 @@ pub(crate) fn relation_rows(
             };
             if let Some(tool) = tool
                 && ui
-                    .small_button(ToolKind::Repick.button())
-                    .on_hover_text(format!(
-                        "pick what the {} reads from now on",
-                        row.seat.label()
-                    ))
+                    .small_button(tool.button())
+                    .on_hover_text(tool.hover())
                     .clicked()
             {
                 opened = Some(tool);
@@ -2299,6 +2179,63 @@ pub(crate) fn relation_rows(
     }
     opened
 }
+
+/// **Where a profile is drawn**, under its relations, which are folded:
+/// **Draw on…**, which puts it on a face or a datum (a framed profile
+/// has it on its frame's row too), and on a framed profile **Draw
+/// free**, which takes it off its frame ([`SessionOp::DrawFree`]), its
+/// hover saying what moves with it ([`crate::combine::moved_with`]).
+/// Nothing for any other node. The answer is the tool a click opened.
+fn drawn_on_ui(
+    ui: &mut egui::Ui,
+    session: &crate::session::DocSession,
+    node: RecipeNodeId,
+    tol: pncad::geom_core::Tol,
+    ops: &mut Vec<SessionOp>,
+) -> Option<crate::combine::RepickTool> {
+    let doc = session.committed_doc();
+    let Some(pncad::document::Node::Profile(profile)) = doc.node(node) else {
+        return None;
+    };
+    let mut opened = None;
+    ui.horizontal_wrapped(|ui| {
+        if profile.on.is_none() {
+            ui.label("drawn free, in its own coordinates");
+        }
+        let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
+        if let Some(tool) = tool
+            && ui
+                .small_button(tool.button())
+                .on_hover_text(tool.hover())
+                .clicked()
+        {
+            opened = Some(tool);
+        }
+        if profile.on.is_some() {
+            // Said only on hover, read once per document change.
+            let said = || {
+                let moves = session.moved_with(node);
+                crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
+            };
+            if ui
+                .small_button(DRAW_FREE)
+                .on_hover_ui(|ui| {
+                    ui.label(format!(
+                        "take it off its frame, into its own coordinates; {}",
+                        said()
+                    ));
+                })
+                .clicked()
+            {
+                ops.push(SessionOp::DrawFree { node });
+            }
+        }
+    });
+    opened
+}
+
+/// The button that takes a profile off its frame.
+pub(crate) const DRAW_FREE: &str = "Draw free";
 
 /// The word between what a read reaches and the named variable it
 /// reads it through; the placement editor's "copy of" row says it too.
@@ -2449,7 +2386,7 @@ pub(crate) fn slot_showing(
 /// **The unit a slot's field says after its number**: the unit it is
 /// written in, where its dimension has units to choose between — the
 /// one its doors' unit door picks.
-fn unit_in_field(row: &SlotRow, notation: Notation) -> Option<&'static str> {
+pub(crate) fn unit_in_field(row: &SlotRow, notation: Notation) -> Option<&'static str> {
     if unit_choices(row.dimension).is_empty() {
         return None;
     }
@@ -2541,11 +2478,9 @@ fn text_width(ui: &egui::Ui, text: &str, style: egui::TextStyle) -> f32 {
     })
 }
 
-/// What a slot row's unit picker shows and writes
+/// What a value's unit door offers and writes
 /// (`ViewerBehavior::unit_picker`).
 struct UnitPicker<'r> {
-    /// The first component, whose slot salts the combo's id.
-    first: &'r SlotRow,
     /// The units to choose between.
     options: Vec<UnitDef>,
     /// The components a pick writes, each with the unit it is shown in.
@@ -2554,8 +2489,6 @@ struct UnitPicker<'r> {
     refused: Vec<(&'r SlotRow, Refusal)>,
     /// The unit the writable components agree on.
     common: Option<UnitDef>,
-    /// What the picker shows.
-    label: &'static str,
 }
 
 /// **A free variable's value field**: its number, in the unit it was
@@ -2919,9 +2852,6 @@ fn name_field_id(node: RecipeNodeId, slot: SlotId, var: VarId) -> egui::Id {
 /// The add-variable form's name field.
 const NEW_VARIABLE_FIELD: &str = "new-variable-name";
 
-/// What a unit picker says of fields written in different units.
-pub(crate) const MIXED: &str = "mixed";
-
 /// What stands between two [`edit_doors`] on their line.
 const EDIT_DOOR_SEPARATOR: &str = "·";
 
@@ -3016,23 +2946,6 @@ fn range_notes(
     }
 }
 
-/// **The `range?` button**, greyed with `refused`'s own words where the
-/// admission door refuses the run. Answers whether it was clicked.
-fn range_control(
-    ui: &mut egui::Ui,
-    label: &str,
-    refused: Option<&Refusal>,
-    restarts: bool,
-) -> bool {
-    let button = ui.add_enabled(refused.is_none(), egui::Button::new(label).small());
-    match refused {
-        None => button.on_hover_text(if restarts { RESTART_HOVER } else { RANGE_HOVER }),
-        // The refusal renders itself; nothing here composes words.
-        Some(refusal) => button.on_disabled_hover_text(crate::shown(refusal)),
-    }
-    .clicked()
-}
-
 /// **The stop under a proving `range?` run**: it keeps what the run has
 /// proven. Answers whether it was clicked.
 fn stop_link(ui: &mut egui::Ui) -> bool {
@@ -3089,18 +3002,6 @@ const SHARE_HOVER: &str = "name this variable to read it here instead of the val
 
 /// What the decline button says on hover.
 const DECLINE_HOVER: &str = "keep the value typed as its own variable";
-
-/// What the naming button says on hover.
-const NAME_HOVER: &str = "name the variable this slot reads, so a formula can read it too";
-
-/// What a range button says on hover, for a slot's and a variable's
-/// alike.
-const RANGE_HOVER: &str = "prove how far this can move and stay the same build — it keeps \
-                           proving until you stop it or it can go no further, which on some \
-                           fields is never";
-
-/// What the button says on hover while its run is proving.
-const RESTART_HOVER: &str = "start proving again from nothing, dropping what this run has proven";
 
 /// What the stop under a proving run says on hover.
 const STOP_HOVER: &str = "stop proving, and keep what is proven so far";
@@ -3591,7 +3492,7 @@ mod tests {
     use super::{body_toggle, free_move_probe};
     use crate::pane::headless::{painted_after_clicking, painted_text};
     use crate::props::Notation;
-    use crate::session::{Refusal, SessionOp};
+    use crate::session::SessionOp;
     use eframe::egui;
     use pncad::document::RecipeNodeId;
 
@@ -3793,30 +3694,6 @@ mod tests {
             ),
         );
         assert_eq!(cap.feature(), named, "the graph's feature is the header's");
-    }
-
-    /// **Admission greys `range?`**: a refused run's button takes no
-    /// click, and an admitted one does — the same control, with and
-    /// without the refusal the session's admission door answers.
-    #[test]
-    fn a_refused_range_button_takes_no_click() {
-        for (refused, want) in [
-            (
-                Some(Refusal::Range(Box::new(
-                    pncad::analysis::RangeRefusal::SeedNotABracket { lo: 1.0, hi: 2.0 },
-                ))),
-                false,
-            ),
-            (None, true),
-        ] {
-            let clicked = Cell::new(false);
-            painted_after_clicking("range?", |ui| {
-                if super::range_control(ui, "range?", refused.as_ref(), false) {
-                    clicked.set(true);
-                }
-            });
-            assert_eq!(clicked.get(), want, "refused: {refused:?}");
-        }
     }
 
     /// **A click on the body's toggle flips it.**

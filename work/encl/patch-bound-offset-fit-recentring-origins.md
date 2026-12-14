@@ -2,12 +2,14 @@
 id: patch-bound-offset-fit-recentring-origins
 kind: issue
 title: patch_bound and offset_fit recentre the same homogeneous nets against different origins — unifying the two centres needs a measurement
-status: open
+status: closed
 opened: 2026-09-01
 refs: [1403, 1006]
 priority: P1
 cost: M
-design: true
+closed: 2026-12-14
+pr: 9253
+branch: encl/recentring-frame
 ---
 
 ## From GitHub issue 1532
@@ -312,3 +314,34 @@ One `cell_origin`-style point therefore serves both consumers at the accuracy me
 - **The interval-valued frame in `integral_area_floor`.** Whether it should become a point frame is a separate question from the centre this row asks about. It is recorded here because it is what moves (B)'s numbers.
 
 Probe and prototype: `~/.local/share/cad-work/encl-recentre/`, off-repo. The probe runs only against the reverted prototype, so no `#[ignore]` row is kept.
+
+## The design (2026-12-14)
+
+**The two centres stay as they are.** The frame a net is read about (`w·(P − c)`) changes only rounding: every certified quantity is the same set in ℝ wherever `c` sits. The measurement shows that its location among on-patch points is immaterial. `offset_fit` keeps its whole-patch bbox-midpoint `Origin`, and `patch_bound`'s rational arm keeps its per-span first point. No per-cell shift or rebuild is built into `offset_fit`.
+
+**What a frame must be: an exact point, close to the data.** World zero costs up to 62× the bound at a 1e6 translate. An interval-valued frame adds its own width to every `P − c`, and that width is the whole of what moved in table (B). Being close to the data cannot be expressed in a type, so the frame's doc states it. Being an exact point is made part of the type:
+
+- **`polynomial_area_pieces` reads no frame.** The integral area floor uses only differences of `P − c`, so the frame cancels in ℝ and only adds width. It subtracted the refined window's first point, which is an interval, and that was the measured defect.
+- **`CellBlock::Points` takes its frame through two doors, and nothing else.**
+  - **The block's own first point, at `T`.** This door is generic. `stretch_pieces` and the curve side's `HomogeneousSpan::of` use it. It re-enters nothing, and it reads `P₀ − P₀` as an exact zero, so a wide first point does not enter twice.
+  - **An exact `f64` point.** This door exists only on the block at concrete `Interval`, and it lifts the point with `Interval::from_f64`, gate class `concrete`. Every caller that chooses its own frame is at `Interval`: `patch_bound::rational_cells`, `props/quad/cells.rs`, `ssi/enclose.rs` and `geom`'s `quotient_pieces`. Each of them stops wrapping or rounding its point by hand.
+
+  The variant's fields are private, so a `[T; 3]` interval frame cannot be written around the doors. Whether they are constructors on the block or a small frame type is the implementer's choice.
+- **No generic `f64` frame.** A `T::from_f64` lift in generic code is debt under DL5.2 and the from-f64 gate. A place step does not fit either: a frame is not a place, since nothing read at it depends on where it sits, and a place's meaning at `Sym` would make frame-invariant results refuse. No caller needs one at any other scalar. If one ever does, its door is added then, with that scalar's meaning stated. If such one-off lifts of a value no result depends on start to accumulate, they are unified then (Ev, PR 9233).
+- **No location rule and no finiteness door.** A non-finite frame poisons the cell, and the cell then refuses (D4). `recentre_origin`'s fallback from non-finite to `0.0`, and the "silently" comment beside it, go.
+
+**The docs say what is true.** `patch_bound::comp_nets`, `offset_fit::channel` and `offset_fit::recentre_origin` no longer describe a seam between the two centres. Each states the rule above. The generic sites' docs say that their frame is the first point at `T`, and why.
+
+**Not measured:** large or high-degree multi-span rational bases, patches far from unit size, and translates along a single axis or past 1e6. A long multi-span base is the case that could bring back a per-cell centre in `offset_fit`. Wide interval control points reaching the generic first-point door have not been checked.
+
+## Closed
+
+2026-12-14. PR 9253 carries out the design above.
+- **`polynomial_area_pieces` reads no frame.** It builds the grid from `points` directly.
+- **`CellBlock::Points(PointBlock)` has private fields** and two doors:
+  - `CellBlock::points`: the first point at `T`, with `P₀ − P₀` an exact zero. Used by `stretch_pieces`; `HomogeneousSpan::of` reads its first point the same way.
+  - `CellBlock::<Interval>::points_about`: an exact `f64` point, lifted with `Interval::from_f64` and marked `concrete`. Used by `patch_bound::rational_cells`, `props/quad/cells.rs`, `ssi/enclose.rs` and `geom`'s `quotient_pieces`.
+- **`offset_fit::recentre_origin`** has no fallback from non-finite to `0.0`.
+- **The docs** on `comp_nets`, `channel` and `recentre_origin` state the rule.
+- **Pins.** The micron row, its far-translate ladder and the rational floors are bit-identical. On `bowed()` the integral floor rises at every station: +4.4e-7 relative on rung 0 at 1e6 and +9.3e-6 on rung 1. `hull_sup` falls (−1.8e-7 relative at 1e6). No committed pin had to move. The numbers are in the PR body.
+- **Residue:** `first-point-frame-on-wide-interval-points-is-unmeasured` (encl).

@@ -2266,3 +2266,486 @@ and stays open: the inspector names the variable, but the profile
 editor still closes. What is left of the id class is on
 `a-nested-refusal-without-a-sentence-spells-its-ids`. 9155, 9161 and
 9164 stack on this PR and now merge main.
+
+## 2026-12-14 — 9161 merged
+
+PR 9161 (`ux/profile-rows`) merged at e79d50b17b, with 9151 merged
+in. Its review record:
+- a FULL review on Opus;
+- deltas 1–5 on Opus (delta 3 local, the rest in the cloud);
+- round 6 given my own read.
+
+The move check it lands:
+- `now` = min(the open replay's count before a written row, the
+  landed run's refused step);
+- `open_prefix` counts a pending step, and a geometric refusal raised
+  at its own last step, as built;
+- so no move that keeps or repairs the whole path's prefix is greyed.
+
+The let-throughs fall in classes the README names, with a dated corpus
+count.
+
+It closes two rows:
+- `the-profile-editor-reads-as-code`
+- `clicking-a-profile-segment-does-not-open-its-step`
+
+Filed along the way:
+- `a-path-refusal-in-the-editor-names-its-verb-by-method`
+- `a-unit-pick-on-a-point-is-two-undo-steps`
+- `an-unclosed-chain-of-filleted-sides-draws-nothing`
+
+The two VNEWS verb-word rows it adopted were already closed; each
+carries an "Adopted by UX" note.
+
+## 2026-12-14 — 9155 merged
+
+PR 9155 (`ux/mate-picks`) merged at 6db1978b06, with 9151 merged in.
+Its review record:
+- a FULL review on Opus;
+- one delta on Opus, in the cloud;
+- round 2 given my own read.
+
+The merge of 9151 had to resolve three conflicts. To compile,
+`PlacementEditor::line`, `SeatReads::said` and `tree::entities_said`
+now return a `Sentence`. Pick arms say their pick by its speaker.
+`gate ok` is green on every job.
+
+It closes `a-mate-reads-as-unpicked-once-it-lands`. Filed along the
+way:
+- `a-copy-moved-into-a-bodys-space-lands-inside-it` (design);
+- `a-seat-kept-as-written-is-never-checked-for-loss` (P3).
+
+## 2026-12-14 — 9164 merges main after 9161; a racy row from 9161
+
+ux/draw-on-datum merged main twice: 9151, then 9161 (head 258c4a7e1;
+merge ref green). The 9151 conflicts were resolved onto main's
+inspector.
+
+**Class finding.** A viewer row that clicks a control which exists
+only while a background seam is mid-run races that seam. The row is
+`a_row_shown_as_written_offers_the_doors_of_its_slot`, in its last
+block: the range… stop. On main the proving lasts about 6 frames,
+and on this branch 4–5, varying from run to run. 9164's lazier
+`read_loop` makes each replay cheaper, so the stop is sometimes gone
+by the time `click_at`'s press lands.
+
+The rule: such a row must hold "still running" by construction, with
+a seam that does not finish on its own, never by counting frames. It
+is the only such row today; the grep was for `"stop"` in the viewer
+tests. The fix rides 9164 as a test-only commit after its gate.
+
+## 2026-12-14 — 9168 delta 3 → round 4
+
+Narrow delta 3 ran on Fable at 4abc526cdd. Its tests are on
+`ux/failure-at-site-reviewer-tests-4` at c6ae5acb91. Verdict:
+- broken: claims 1, 3 and 5;
+- held: claims 2, 4 and 6;
+- claim 7: leaders held; offers held by reading only.
+
+Rulings for round 4:
+- **Every refusal states the point the door built, on every body.**
+  "Under X" goes, along with `rings_free` and `every_size_under`.
+- A try's symbolic record is framed out of `NodeError.sym`, along
+  with its verdicts, escalations and marks.
+- No search where the refusal cannot state a number (`cross_chain`).
+- The cost guard counts tries; no wall-clock assertion anywhere.
+- The screen's candidate and the door's shown size become separate
+  types.
+- The callout's offers are held by a test or a `hold::block`.
+
+Class findings:
+- **No size bound is "every size under" by construction.** A ring-free
+  body still refuses mid sizes under a bound that built. On the saw
+  (two teeth cut in a wall), a far vertex is met only at mid sizes.
+  A refusal states only sizes the door built.
+- **A frame that detaches a try must detach every per-node record.**
+  `k_stats::detached` framed verdicts, escalations and marks, but not
+  the symbolic session, so the tries' decisions reached the node's E12
+  receipt. A record added later must not be missable by a try.
+- **A search ahead of a refusal multiplies its cost unevenly.** It costs
+  up to 53× a build on holed plates (243 ms against 4.6 ms), and a
+  refusal that states nothing still paid for a search. The lane files
+  `a-blend-refusals-search-can-cost-fifty-builds` if the tail stays
+  over about 10 builds once the no-number searches are cut.
+- A row that matches only one arm of a told size goes green when
+  the arm stops being produced (`a_bound_holds_on_a_holed_plate`).
+  Removing `Under` dissolves this instance.
+
+Next: my read of round 4. The reviewer's red rows are the falsifiers
+for both MAJORs, so no fresh delta unless round 4 reaches beyond them.
+
+## 2026-12-14 — Ev answers on 9149 and 9154
+
+- **9149** (`a-part-with-no-product-is-offered-then-fails`). Ev
+  approved decisions 1 and 3–6, and asked what "the line" in decision 2
+  is. I answered on the PR: one standing entry of text in the part's
+  toolbar, beside `checks:`, which the red fault badge replaces only
+  when the product is broken. I reworded the README paragraph, the
+  row and the PR body in place (f2d552eef5). It waits for his read of
+  that answer. The `[ev]` stays on.
+- **9154** (`a-loft-between-a-rectangle-and-a-circle-refuses`). Ev
+  doesn't love the circle clause as a special case beside decision 2.
+  His idea is several explicit ways to state correspondence ("match
+  vertices" and "cut at the points facing that loop's vertices",
+  probably more), and dropping the implicit pairing because it works
+  only for equal vertex counts. The fork's arm and labels were
+  re-dispatched to weigh it, on one brief carrying his comment
+  verbatim (`analysis/design-fork/a-loft-between-a-rectangle-and-a-circle-refuses`
+  has the record). The PR will be updated in place with what they
+  converge on.
+
+## 2026-12-14 — 9154 revised after Ev's first answer
+
+The three follow-up designers converged in three rounds, and PR 9154
+was rewritten in place (c388ca0558; body and title).
+
+The design:
+- the loft carries a required match, one per loft, with no default;
+- the skin takes struts;
+- `in_order` (PR 3102, by run) and `struts` ship;
+- a strut lands by rule only on a whole circle, from its written
+  centre;
+- on a loop with corners every strut end is written: a corner, a
+  station, or a side plus a fraction;
+- `facing` (every corner landing on the others) comes later, carrying
+  the relay row's coincidence decision;
+- the viewer fills `in_order` where it builds.
+
+Asked of Ev:
+- the match itself;
+- whether `in_order` lands on a circle (the lean) or refuses it, with
+  `facing(section)` as a third way;
+- whether the Loft tool pre-fills (the lean).
+
+Class finding from round 3: **a derived point that reads another
+section slides under a continuous edit of that section.** Nearest-point
+landing on a polygon moves along a side and then refuses at a corner,
+so an ordinary dimension edit elsewhere breaks a loft that built. In a
+parametric document a derived point should read only what is written
+on its own loop: a circle's centre, not a neighbour's position.
+
+The naming of landed cuts (`LoftWall`, and a role for a landed cut) is
+the largest build cost, and is for EMIT to rule on before the build.
+The rounds' material is on `ux/fork-9154-rounds`, a scratch branch
+never merged.
+## 2026-12-14 — 9164 merged
+
+PR 9164 (ux/draw-on-datum) merges at 95759eef43. Review record:
+- FULL on Opus;
+- deltas 1 and 2;
+- my read of round 3, approved;
+- then two merges of main (9151, 9161), whose conflicts were resolved
+  onto main's inspector.
+
+It closes:
+- `a-profile-cannot-be-re-seated-on-a-datum` (P0);
+- `new-plane-ignores-the-picked-face` (P2).
+
+The racy range-stop row from 9161 had two causes, both fixed here as
+test-only changes:
+- **The search ran on a thread.** `Driven` assembles through the real
+  startup, so its ranger is `ThreadRanger`. Class: a `Driven` row that
+  asserts a seam's mid-run state races a worker thread unless it
+  installs an inline or held seam. Rows that read only the settled
+  state through `quiet()` are unaffected. The row now holds the
+  search with a test-only `HeldRanger` (InlineRanger, answering
+  nothing until stop).
+- **The hold moves rows on a scrolling pane.** With the search held,
+  every inspector row moved down 36 (the proving block's two lines)
+  as the pointer arrived on `stop`. This happens only when the pane is
+  taller than its window. It is filed as
+  `the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`.
+  I set it to P1: it breaks the track's own invariant on the common
+  case, a real inspector taller than its window. It is dispatched to
+  `ux/hold-on-scroll`.
+
+The gate's remaining reds are inherited:
+- the three sweep 1e-12 rows
+  (`work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md`);
+- demos `eps_regression::certified_cells_run_green_at_default_eps`
+  (`work/green/main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps.md`).
+
+Tier for `ux/hold-on-scroll` (lane session_013mPGJ3HJPPpYrqmodjduZ2):
+a single FULL review on Opus. The hold's arithmetic is subtle but
+local, and the row it adds is the falsifier.
+
+## 2026-12-14 — friction: 9164's re-gate
+
+After the state-sync merged main (#9225), the head re-gated in about
+25 min. The viewer app-feature job alone took 08:12–08:37, of which
+12 min was its step "slow-set tests (the ones this diff adds or
+edits)". That is over the 15-min bar, and not queue time. The likely
+cause is that a merge of main widens "this diff". Not chased: the
+step's selection lives in CI, outside this track. If it recurs it
+needs a row.
+
+## 2026-12-14 — 9262 (hold-on-scroll) opened; FULL review dispatched
+
+PR 9262 fixes `the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`.
+The filed premise was wrong. The cause is that the hold's give-back
+(pointer leaving) requested no discard, so it was painted a frame late,
+on any pane.
+
+The class check found two siblings:
+- the "pointer on the rows" test read the pass's own shrunk rect;
+- a menu a row opened past the rows read as leaving the pane.
+
+All three are fixed, with a leave-and-arrive matrix added to the hold's
+tests. The FULL review is on Opus (session_013mPGJ6CUFqa24gNcpF1EES) at
+fba460081d. It was dispatched alongside the hosted gate, since the
+review and the gate are independent.
+
+## 2026-12-14 — 9262 FULL review → round 2
+
+The review ran on Opus at fba460081d. Its tests are on
+`ux/hold-on-scroll-reviewer-tests` at 287d7e2880. Its rig puts the pane
+in a 200×300 tile of a 400×400 window, so the pointer can leave the
+clip. Claims 1, 2, 4, 5 and 6 held, and claim 3 broke. It confirmed the
+filed premise was wrong.
+
+Rulings:
+- **MAJOR.** Fix 3 stopped at the pane's clip. A menu a row opened that
+  reaches past the tile, over Variables, still read as "left", and its
+  item jumped 40 pt. A menu now counts because the pane's own rows
+  opened it, identified structurally, not because it overlaps the clip.
+- **should-fix.** A change on pass 2 or 3 was judged against an unpainted
+  give-back, so the painted layout depended on the pass.
+- **Accepted as pinned:** the closed-menu give-back lagging ≤2 frames.
+- **Style:** `shifted` and `shifted_rects` become one.
+- The row is retitled, keeping its id.
+- To file at P3: the graph refits its camera when its canvas resizes,
+  so it moves under a resting pointer (`graph.rs:511-517`).
+
+Class finding: **a fix scoped by geometry ("over the clip") instead of
+by ownership ("opened by this pane") re-creates the defect at the
+geometry's edge.** The fix for sibling B made a new instance of it
+wherever a menu reaches past the tile. Its tests could not see this,
+since their pane was the whole window. A hold's tests must let the
+pointer leave the clip.
+
+The reviewer also noted that egui 0.36 tooltips are `Order::Tooltip`,
+not Foreground. A future `Modal` backdrop would have held the pane
+forever under the clip rule.
+
+## 2026-12-14 — 9262 round 2 approved on my read; row closed
+
+Round 2 at d420adf2fe (`gate ok` green, all seven reviewer rows green,
+the hold module 24/24). The mechanism changed: whether the pointer is on
+the pane's rows is judged once a frame, on pass 0, against what the last
+frame painted (`settle`), and later passes reuse that judgement. The
+pane's popups are now picked by ownership, not geometry: `hold::opened`
+takes as the pane's any popup first shown between `reserved` and
+`settle`, and keeps it while it stays shown. That answers the MAJOR the
+way its class finding asked. `shifted_rects` is gone. The closed-menu
+lag is down to one frame, and its reviewer row is tightened to
+`after[1..]`.
+
+Approved on my read, with no delta. The change can be read and believed,
+the reviewer's own rows pin both findings, and a missed defect costs a
+one-frame shift.
+
+The lane edited two reviewer rows, and both edits are accepted:
+- `reviewer_another_tiles_menu_holds_and_a_tooltip_does_not` is renamed
+  `..._and_a_tooltip_do_not_hold`. It now asserts no hold, to match the
+  round-1 ruling.
+- The pass-independence row now compares only the passes the leaving
+  frame takes, with a floor of 2. A change due on pass 3 lands on the
+  next frame, which is judged against the given-back layout the leaving
+  frame painted. Holding there is the hold's principle.
+
+Argued, not tested: a foreign menu drawn before the pane on the same
+pass. It is already in `SHOWN_BEFORE`, whereas the rig draws the
+foreign menu after the pane, which is the harder case.
+
+Filed by the lane: `the-graph-refits-its-camera-when-its-canvas-resizes`
+(P3).
+
+`the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`
+is closed with PR 9262. Main is merged in, bringing nothing under
+`crates/viewer`, so this merges over its running CI.
+
+## 2026-12-14 — part-product lane dispatched, stacked on 9149
+
+`a-part-with-no-product-is-offered-then-fails` (P1) is dispatched to a
+cloud lane on branch `ux/part-product`. The lane stacks on PR 9149's
+branch and its PR is based on it. Ev approved decisions 1, 3, 4, 5 and
+6 on 12-14. Decision 2 (the toolbar's `product:` entry) waits on his
+reply to a clarification, so the lane builds it last, in its own
+commits, and on his reply if one has come by then. I chose to stack
+rather than wait because the approved decisions don't depend on
+decision 2, and the lane's PR doesn't merge before 9149 does.
+
+Review tier: a single FULL review on Opus. The change reaches the
+part loader's refusals (`eval/parts.rs`) and the chooser's store
+reads, so its correctness claims are worth testing, but it can be
+read and a missed defect is cheap.
+
+## 2026-12-14 — 9168 round 4 approved on my read; three P1 rows closed
+
+Round 4 is at 2230d9feb6. Every ruling is met, so I approved it on my
+read, with no fresh delta. Each change sits inside a ruling, and the
+reviewer's own rows pin it.
+
+- **1, MAJOR.** `SizeShown::Under`, `every_size_under` and `rings_free`
+  are gone. Every refusal now states the size it built: three figures of
+  a metre down, tried at exactly that value (`build.rs`
+  `bound_that_holds`, `three_figures_down`). The saw row is renamed
+  `the_point_told_on_a_saws_tooth_builds` and is green at all four eps.
+  The ring-free sweep, run once unignored in release, gave 3934 points
+  and 0 broken.
+- **2, MAJOR.** A new door, `geom_core::sym::trial`, runs a try in a
+  node state of its own over the open node's registry, under a child
+  mint scope. It drops that state rather than absorbing it.
+  `k_stats::trial` frames it with the verdict, escalation, mark and
+  sample channels, which makes it one door, used by the blend door.
+  The reviewer's `a_refused_blends_symbolic_record_is_the_one_its_own_size_took`
+  is green at four eps. Left behind, and read by no record: forms and
+  atoms in the content-keyed tables, and the trial scope's mint count.
+  The splice partner is clean: workers carry no sym records, and
+  `decisions_are_thread_portable` is asserted.
+- **3, cost.**
+  - `candidate` answers none on `cross_chain`.
+  - Measured over 610 refusals: those that state a size take a median
+    of 1.2 builds, worst 51 (129.9 ms against 2.55 ms). Those that
+    state none take a median under 1 µs.
+  - The timed row is replaced by a counted one, `tries ≤ MOST_TRIES (8)`.
+  - `STEPS_DOWN` is trimmed to [1, .85, .7, .5, .25] plus 3 halvings.
+    The steps .999, .99 and .95 never landed.
+  - Filed `a-blend-refusals-search-can-cost-fifty-builds` (P2).
+- **4.** The holed-plate row reads the stated point, and goes red under
+  1.3× inflation.
+- **6.** `ClearanceFit` splits into `candidate` and a private `Search`
+  made only in `build.rs`. The inch reading is filed at P3
+  (`a-blend-refusals-stated-size-reads-at-float-length-in-inches`),
+  since the door takes no unit.
+- **7.** One failure's offers are made in a single call per frame from
+  `failed_rows` (`recourse.rs`, `app.rs`), so they arrive together. The
+  reviewer's leader row passes in the app-feature binary.
+
+Gate: everything is green except `test (kernel)`, whose reds are all
+inherited:
+- the three sweep 1e-12 rows
+  (`work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md`);
+- a new one, `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`
+  at 1e-12. The lane bisected it on main's first-parent line to #9167
+  (conic/poly-torus) and filed
+  `work/green/main-red-a-thin-lemons-lune-refuses-at-1e-12-after-poly-torus.md`.
+  It appeared after the nightly at df8b29aa7b, which did not have it.
+
+Demos `walls.rs:90` is green on this head.
+
+Closed with PR 9168: `a-failure-reads-in-kernel-vocabulary`,
+`a-failures-site-is-said-twice` and
+`a-node-failure-is-told-in-metres-whatever-the-notation`. The other
+refusals are on the per-crate census rows the PR filed.
+
+Class finding (adjudicated in round 3, recorded here for the class):
+**a stated bound is only as true as a size the door built.** A bound
+read off a model ("falls as the size grows, by construction") was false
+on the first body that met a far vertex only at mid sizes. A door that
+tells a person a number tells one it tried.
+
+## 2026-12-14 — 9272 opened; FULL review on Opus dispatched
+
+The part-product lane opened PR 9272 (head a2cbb55e9f, based on 9149's
+branch) with its gate green.
+- Decision 2 was built as written, in its own commit (b6648b6927),
+  since Ev had not replied.
+- Decision 1 needed no code: the lane swept every product writer.
+- One departure: `ProductInvalid` is not wrapped in "open the part",
+  because each gate finding already ends in its own recourse and a
+  second one breaks `every_node_refusal_renders_within_the_budget`.
+- Filed: `work/doctail/a-part-product-read-refusal-carries-the-parts-recourse-unframed.md`.
+
+The FULL review runs on Opus, as the dispatch entry gave. Its claims
+cover:
+- the sweep's blind spots;
+- the chooser over a folder with corrupt, broken-product and same-id
+  files;
+- label collisions;
+- the ProductInvalid departure;
+- the toolbar entry's width moving things under a resting pointer;
+- whether the rows can go red.
+
+## 2026-12-14 — 9272 review adjudicated → round 2
+
+The FULL review ran on Opus at a2cbb55e9f. It found no MAJOR. Its tests
+are on `ux/part-product-reviewer-tests` at eeb64ad677, and four are red
+at head. Claims 1, 3 (counting) and 5 held. Claims 4 (the ProductInvalid
+departure) and 7 (the carried-fault sweep) broke.
+
+Rulings:
+- **should-fix, ProductInvalid.** The departure's premise, "every gate
+  finding ends in its own recourse", is false. SESSION_BOX tells the
+  host's author to move geometry they cannot move. Every host failure
+  from a part's product places the fix in the part. The doctail row is
+  rewritten without the premise.
+- **should-fix, the folder read on every save.** The unreferenced
+  documents' heads are read only when the chooser opens and on Rescan.
+  Failing that, the cost is measured and filed at P2.
+- **should-fix, one unreadable header refuses the whole folder.** This
+  predates the PR, and the PR makes it bite. A file that does not load
+  gets one treatment: its own greyed row. `DuplicateId` refusing the
+  list is filed at P2 on its owner's slate.
+- **nit and style, labels.** Labels step past every label in the
+  document, from one count-and-step home.
+- **should-fix, test gap.** An app-level row covers "the entry is absent
+  while the red badge stands".
+- **nit.** The entry decides "none" by the chooser's predicate, an empty
+  slot.
+- **nit.** The entry's width is bounded. The toolbar's reflow goes as
+  evidence onto `reflow-in-panes-other-than-properties`.
+- **Style.** Bodies are named through `world::original_of`, and the PR
+  body's sweep account is corrected.
+- **Accepted as is:** the three per-window spellings of the act, and the
+  Unread row's Advisory tone.
+
+Class findings:
+- **A departure justified by a universal claim over a set must be
+  checked member by member.** "Every gate finding ends in its own
+  recourse" was believed from the findings the lane looked at.
+  SESSION_BOX was the member it didn't look at. The same premise had
+  already been copied into the filed doctail row, so a false premise
+  propagates into the record that schedules it.
+- **One defect, two treatments, split by where the failure happens.**
+  A `.pncad` that fails in its header refuses the whole folder, while
+  one that fails in its body is its own row. A person cannot see where
+  a file failed. Any "file that does not load" path should be judged by
+  what the person sees, not by which parser stage refused.
+
+## 2026-12-14 — 9163 merged main after 9168; state-sync; merged
+
+After 9168 landed, 9163's lane merged main (ae60b95838). It fixed its
+own reds, and hosted CI on 4c7bf36c8d is fully green, kernel included.
+- **The lane's own reds:** python's binding census missed the
+  `WrittenLoop*` names; pncad's export census missed `ErrorPlaces`;
+  and after the merge, `failure_site::driven_a_selected_failed_profile_shows_its_site_beside_the_pick`
+  clicked another profile's painting, since main now spells every
+  profile's node "Profile". The row now clicks its own row's place
+  among the rows spelled alike.
+- **Inherited:** a doc link on main, and the three sweep 1e-12 rows. Both
+  are gone or green on this run.
+
+The merge's substance: main's `ux/` PRs had grown a viewer-side copy of
+the prefix code in `sketch.rs` (`replay_provisionally_closed`,
+`Closed`, `Prefix`, `loop_start`, `prefix_loop`, `closed_on_start`,
+`drew_only_its_leg`). The lane kept the one home in
+`profile::path::prefix`:
+- `Prefix` gains `structure`;
+- `replay_provisionally_closed_by` takes the replay it runs through, so
+  the viewer's counting wrapper still feeds `PREFIX_REPLAYS`;
+- the viewer copies are deleted.
+
+I read the combined diff, and approve on my read: it is a dedupe within
+our own track, and main's own tests of the copies pass against the
+shared home.
+
+The lane's two local reds are main's, not artefacts: they are on the
+nightly's 1e-12 list
+(`raw_door_census::no_production_source_writes_a_vertex_table`,
+`fix_loop_polygon_expr::the_polygon_close_is_written_once_in_shipped_src`).
+
+State-sync:
+- `a-profile-edit-that-fails-lands-anyway` (P1) is closed with PR 9163.
+- `a-profile-failure-cites-no-site` (P2) is narrowed to the site entry
+  and its where-line, and cites 9163 for the callout half.

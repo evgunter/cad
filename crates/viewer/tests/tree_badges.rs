@@ -35,19 +35,22 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
     assert!(tree::has_faults(&rows));
 
     let failed = common::row_of(&rows, extrude);
-    let RowStatus::Failed { message, .. } = &failed.status else {
+    let RowStatus::Failed { failure, .. } = &failed.status else {
         panic!("expected Failed, got {:?}", failed.status);
     };
     assert_eq!(failed.status.badge(), "FAILED");
-    assert!(!message.is_empty());
+    assert!(!failure.line.is_empty());
 
-    // The message is the payload's, not this crate's: it must be
+    // The failure.line is the payload's, not this crate's: it must be
     // byte-identical to the shipped error's own rendering.
     let evaluation = session.evaluation().expect("a result landed");
     let Some(NodeResult::Failed(error)) = evaluation.result(extrude) else {
         panic!("the evaluation should report the extrude as failed");
     };
-    assert_eq!(message, &error.spoken(session.committed_doc(), evaluation));
+    assert_eq!(
+        &failure.line,
+        &error.spoken(session.committed_doc(), evaluation)
+    );
 
     let poisoned = common::row_of(&rows, moved);
     match &poisoned.status {
@@ -218,17 +221,19 @@ fn a_refused_bundle_names_its_placement_and_reads_every_chained_row_downstream()
 
     // The shelf, whose bundle refused, is the cause, and the only row
     // that is.
-    let RowStatus::Failed { message, .. } = status_of(bench.shelf_i) else {
+    let RowStatus::Failed { failure, .. } = status_of(bench.shelf_i) else {
         panic!(
             "the refused placement carries the cause: {:?}",
             status_of(bench.shelf_i)
         );
     };
     assert!(
-        message
+        failure
+            .line
             .to_string()
             .contains("did not evaluate, so the bundle is not folded"),
-        "the kernel's own words on the placement's row: {message}"
+        "the kernel's own words on the placement's row: {}",
+        failure.line
     );
     let causes: Vec<_> = rows
         .iter()
@@ -769,6 +774,19 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
              from one value",
         ),
         (
+            "create.rs",
+            "face_carrier_kind(",
+            "`datum_reads` asks only whether a selected face is one a new datum's first mate \
+             row reads, to feed it; a face that does not read is not fed, and the editor opens \
+             empty, as it did before",
+        ),
+        (
+            "app.rs",
+            "face_carrier_kind(",
+            "a unit test's fixture (`draw_on_rows::faces_of`): names each face's carrier for \
+             its assertions, and draws nothing",
+        ),
+        (
             "placement.rs",
             "face_carrier_kind(",
             "`MateReading::at_site` asks only whether a picked face's carrier is no plane, to \
@@ -874,6 +892,12 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "`holds_a_clearance` asks only whether a clearance answered at `f64`, to decide \
              whether the landing owes a certified answer; one that refused is its own row's \
              failure, which the tree draws",
+        ),
+        (
+            "profile.rs",
+            ".built(",
+            "`landed_builds` asks whether the landed run built the edited profile, to cap the \
+             move check before a row shown as written; it draws nothing",
         ),
     ];
 
@@ -1516,15 +1540,17 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
 }
 
 /// **A node's failure is put into words by one drawer**: the status
-/// section at the top of the Properties pane (GUI-DESIGN G4, G6).
+/// section at the top of the Properties pane draws it whole, and the
+/// viewport draws its headline and offers at its site (GUI-DESIGN G4,
+/// G6), both from the one failure value.
 ///
 /// A source census over the production code under `crates/viewer/src`
 /// of every way to reach a node's failure: destructuring a
 /// `RowStatus::Failed` (its words, carried refusals and site), and the
 /// kernel's error itself (`NodeResult::Failed`, `node_error`,
 /// `own_error`). Each file's count is admitted with what it does with
-/// what it reads, and only `pane/status.rs` draws it; a second drawer
-/// is a new site here. What it cannot see: a failure reached through a
+/// what it reads, and only `pane/status.rs` and the viewport's callout
+/// draw it; a third drawer is a new site here. What it cannot see: a failure reached through a
 /// helper in another crate, and an error's words carried in a value
 /// that names none of these (a `Sentence` handed on already spoken).
 /// `pane::status`' `a_failure_is_said_once_in_its_status` draws a failed
@@ -1558,9 +1584,23 @@ fn a_failures_words_have_one_drawer() {
             "`status_glyph` reads which glyph a box's indicator is; it says no word",
         ),
         (
+            "pane/profile.rs",
+            1,
+            "`landed_builds` reads which step the landed run refused the edited profile at, \
+             to cap the move check before a row shown as written; it says no word",
+        ),
+        (
             "pane/status.rs",
             2,
             "the one drawer: the failure's words, carried refusals and site, and its badge",
+        ),
+        (
+            "pane/viewport.rs",
+            1,
+            "`failure_callouts` draws the failure value's title and headline and the row's \
+             offers at the site (GUI-DESIGN G6), never words of its own; what this count \
+             cannot see there is the title's and the caption's words (`stand_in_captions` \
+             reads the pick index, not a failure)",
         ),
         (
             "props.rs",
@@ -1572,9 +1612,10 @@ fn a_failures_words_have_one_drawer() {
         ),
         (
             "session.rs",
-            3,
-            "`Current::node` and the rows' offers read the error's recourse, which the \
-             status draws; `contradicts_the_read` asks whether a part's refusal is the store's",
+            4,
+            "`Current::node` and the rows' offers read the row's failure value and the \
+             error's kind for its levers and recourse, which the status draws; \
+             `contradicts_the_read` asks whether a part's refusal is the store's",
         ),
         (
             "tree.rs",
@@ -1605,7 +1646,7 @@ fn a_failures_words_have_one_drawer() {
     assert_eq!(
         found, admitted,
         "every production read of a node's failure is admitted by file, and only the \
-         status section draws its words. Sites: {sites:#?}"
+         status section and the viewport's callout draw it. Sites: {sites:#?}"
     );
 
     let calls = |word: &str| -> Vec<String> {
@@ -1670,7 +1711,7 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
         (
             "drafts.rs",
             1,
-            "`Drafts::selection_landed` reads a picked face into the open \
+            "`Drafts::selection_landed` reads a picked face, or datum, into the open \
              profile-on-a-face form, as `Tools::feed` reads picks",
         ),
         ("frame.rs", 1, "`acts` reads the op: a select is an act"),
@@ -1687,8 +1728,9 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
         ),
         (
             "pane/viewport.rs",
-            1,
-            "reads the viewport's own deselect, to say a miss",
+            2,
+            "reads the viewport's own deselect, to say a miss; and reads a \
+             pick of a profile, to open the step clicked",
         ),
         ("pickindex.rs", 1, "the viewport pick itself"),
         ("session.rs", 1, "`perform`'s arm, shared with `Follow`"),
