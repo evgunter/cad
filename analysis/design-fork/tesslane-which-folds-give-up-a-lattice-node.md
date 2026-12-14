@@ -261,3 +261,31 @@ Full text: `tesslane-which-folds-give-up-a-lattice-node-round13b-B.md`.
 - Relayed to A word for word as `round14-supplement-for-A.md` on the
   problem branch, with four questions folded into round 14. The lane was
   asked for the two cells and the ends-shared variant.
+
+## Round 14 in (both received 2026-12-14T21:57Z; recorded 22:10Z)
+
+Full texts: `…-round14-A.md`, `…-round14-B.md`.
+
+- **Both withdraw the ε end rule.** Both read it as ε read for sizing
+  and an ε flip moving emitted coordinates, against `[tolerance.chordal]`
+  and the README's two sentences. Neither would put a change to D4
+  before Ev.
+- **Both now hold:** an end the mesher cannot tell from a division point
+  serves and the point is not laid; no ε is read; the mesh stays a
+  function of (body, δ).
+- **Differ on the quantity:** A names the winding read's allowance
+  (`cert::rounding_allowance`), widened to the largest resolution among
+  the reads that touch the triangle if a laid sliver refuses. B says
+  reuse what the triangulation already applies to two chart points, to
+  be read by the lane first.
+- **Both reject lay-every-point** (the notched pipe's one-ulp end would
+  come back `UnresolvedWinding`; both predict it, neither ran it) and
+  keep it as a control.
+- Provenance, shallow reads only: the DESIGN sentence reaches a graft at
+  PR 1041 and an agent editing pass; the README's winding-section
+  sentence arrived through an `[ev]` PR (fork row 269); the count
+  bullet's in an agent commit. Not traced to Ev's own words. My
+  full-history `git log -S` did not finish in 280 s.
+- Each shown the other's reply (`round14-other-for-{A,B}.md`), asked for
+  one phrase for the end rule and for today's means, and the union of
+  the measurement lists.
