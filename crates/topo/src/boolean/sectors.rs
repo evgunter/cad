@@ -2204,10 +2204,9 @@ impl ClosedReach {
 /// **Where a closed edge leaving the site runs against the partner's
 /// `faces`**: its far end is the site itself, so what the reduction
 /// recorded there says nothing of the edge, and its own carrier is read
-/// instead: whether it lies on each face's surface
-/// ([`super::slit::carrier_on_surface`], at points spread over the whole
-/// turn, enough that a carrier merely meeting the surface cannot pass),
-/// and on a plane, where its midpoint sits in the face's trim
+/// instead: whether it lies on each face's surface over its whole span
+/// ([`super::slit::carrier_on_surface`]: on, off along every piece, or
+/// unread), and on a plane, where its midpoint sits in the face's trim
 /// ([`in_trim`]), where its two-arc form's far vertex would be. Inside
 /// one face decides; else on a plane's trim boundary or a curved face's
 /// carrier, whose trim is not placed, reads as running along the

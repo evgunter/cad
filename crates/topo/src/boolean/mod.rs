@@ -3827,8 +3827,10 @@ pub enum BooleanError {
     /// they are (`closed` false). And a closed edge along the germ, whose
     /// far end is the site itself, where nothing reads whether its
     /// carrier lies on the partner's faces around the site
-    /// (`sectors::closed_reach`, `closed` true: a spline on either side,
-    /// a fat torus whose samples cannot certify a conic on it).
+    /// (`sectors::closed_reach`, `closed` true: a spline carrier the
+    /// composite door does not read clear or crossing, a carrier a spline
+    /// face's arm does not read meeting it at isolated points only, a fat
+    /// torus whose samples cannot certify a conic on it).
     ///
     /// A limit: a rule for the identity not built (row 2).
     GermEdgeCarrierUnsupported {
