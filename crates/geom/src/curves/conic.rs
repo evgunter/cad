@@ -158,6 +158,19 @@
 //!   ([`Azimuth::near`]): a parameter the caller holds, or a span's middle
 //!   ([`Conic::param_in`]).
 //!
+//! # Two conics compared
+//!
+//! Code comparing two conics asks one of three questions, each a door of
+//! the conic and none a read of two centres or frames:
+//!
+//! - **the same content** ([`Conic::same_content_by`]): the two store
+//!   one conic, value for value; [`Curve3::same_content`] reads it;
+//! - **the same locus, in either sense, exactly** ([`Conic::same_locus`]):
+//!   the curves the two sets of stored numbers state are one point set,
+//!   decided in exact arithmetic ([`Statement`]), and
+//!   [`Conic::restates`] where one is the other's exact negation;
+//! - **one's level along the other's position**, read as a sign pattern.
+//!
 //! [`speed_floor`]: crate::carrier_speed::speed_floor
 
 #![allow(
@@ -167,6 +180,7 @@
 
 use geom_core::k_stats::{Pick, choose};
 use geom_core::lift::{Lift, TryLift};
+use geom_core::spline::SpanLocate;
 use geom_core::{
     Decide, Margin, Point3, Real, Rounded, Size, SizeRefusal, StoredHarmonic, UnitVec3, Vec3,
 };
@@ -176,6 +190,9 @@ use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
 use crate::curves::boxes::ArcWindow;
 use crate::curves::{Curve3, Line};
 use crate::frame::Frame;
+
+mod locus;
+pub use locus::Statement;
 
 /// **A full circle**, `P(θ) = center + (u_ref·cos θ + v_ref·sin θ)·radius`.
 ///
@@ -364,6 +381,102 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// their own.
     fn running_point(&self, theta: T) -> [Rounded<T>; 3];
 
+    /// **The conic's statement as it stores it** ([`Statement`]): opaque,
+    /// read only by the comparisons of two conics below.
+    fn statement(&self) -> Statement<T>;
+
+    /// **Whether `other` stores the same conic, each value read by
+    /// `same`** (the first of the three comparisons of two conics, module
+    /// docs "Two conics compared"): one kind, one placement (the stored
+    /// point, its axis and seam), held at one point and phase, one pair of
+    /// semi-axes. It answers whether the two are one stored value, never
+    /// whether two statements describe one locus.
+    fn same_content_by(&self, other: &dyn Conic<T>, same: &dyn Fn(T, T) -> bool) -> bool {
+        self.statement().same_content_by(&other.statement(), same)
+    }
+
+    /// **Whether `other` is this conic restated by exact negation**: this
+    /// conic itself, its seam a half turn on, run back, or both, every
+    /// number it stores (the stored frame's `v` too) one plain constant
+    /// equal to its counterpart. Such a pair is one locus at every
+    /// scalar and through every lift of its frame, as it is stated.
+    fn restates(&self, other: &dyn Conic<T>) -> bool
+    where
+        T: SpanLocate,
+    {
+        self.statement().restated_as(&other.statement())
+    }
+
+    /// **Whether this conic and `other` are one locus, in either sense,
+    /// exactly** (module docs, "Two conics compared"): the curves their
+    /// stored numbers state are one point set in ℝ, whatever their kinds,
+    /// placements, seams or senses. `Some(true)` where they are, decided
+    /// in exact arithmetic on the stored numbers, or by [`Self::restates`];
+    /// `Some(false)` where they are not. `None` where a number either
+    /// stores is no plain `f64` constant (an enclosure wider than a point)
+    /// or lies outside the range the exact arithmetic is exact over
+    /// ([`Statement`]). A statement rounded from the other (a seam turned
+    /// a quarter turn, a centre derived from an anchor) states another
+    /// curve, and reads `Some(false)` wherever the rounding moved a bit.
+    fn same_locus(&self, other: &dyn Conic<T>) -> Option<bool>
+    where
+        T: SpanLocate,
+    {
+        self.statement().same_locus(&other.statement())
+    }
+
+    /// **The conic's plane**: a point of it and its stored unit normal.
+    /// The point is the one the conic stores (its centre, or the anchor of
+    /// an ellipse held on its arc), which lies in the plane as stored; it
+    /// is a datum of the plane, not a reading of where the conic is.
+    fn plane(&self) -> (Point3<T>, Vec3<T>) {
+        let at = self.statement().at;
+        (at.origin(), at.axis())
+    }
+
+    /// **Whether `other` lies in this conic's plane, exactly**: the two
+    /// stored axes one or opposed, and `other`'s stored point at height
+    /// zero over this conic's plane in ℝ. `None` where a number either
+    /// reads is no plain `f64` constant.
+    fn same_plane(&self, other: &dyn Conic<T>) -> Option<bool>
+    where
+        T: SpanLocate,
+    {
+        self.statement().same_plane(&other.statement())
+    }
+
+    /// **How far a point of either conic can lie from the other**, a
+    /// bound read for a band to decide one locus within it ([module
+    /// docs](self), "Two conics compared"). Each conic is `c + L·x` over
+    /// the unit circle's `x`, with `L = [a·û, b·v̂]` and `c` its constant
+    /// (its stored centre, or its anchor less `L·(cos θ₀, sin θ₀)`). For
+    /// any orthogonal `Q`, pairing `c_e + L_e·x` with `c_f + L_f·Q·x`
+    /// pairs every point of each with a point of the other within
+    /// `|c_e − c_f| + ‖L_e − L_f·Q‖`, for the `Q` that best matches the
+    /// two. The stored order and signs of the semi-axes change `L` by an
+    /// orthogonal factor, which `Q` absorbs. The constants' difference is
+    /// formed from the two stored points' difference and each anchor's
+    /// offset to its constant, so no constant is rounded alone. The gap
+    /// read from either side is the same but for rounding, and the larger
+    /// is taken, so the gap does not depend on the order of the pair; it
+    /// is the same to the bit either way round.
+    ///
+    /// **Two round conics are the exception** (two circles, or an ellipse
+    /// of equal semi-axes against either): their `‖L_e − L_f·Q‖` is read
+    /// from their radii and the chord between their normals alone, with no
+    /// `Q` between their seams, whose cosine and sine would round at a
+    /// generic turn; it is the norm for the pairing through a line both
+    /// planes hold.
+    ///
+    /// The gap is stated as computed, with no charge: a reader that
+    /// decides it against a band, where its rounding is not inside the
+    /// run's admission, charges it there. A degenerate side (a zero
+    /// semi-axis, or `a·b·a′·b′` underflowing) has no way up, and its gap
+    /// is NaN: a band reading it escalates.
+    fn pairing_gap(&self, other: &dyn Conic<T>) -> T {
+        self.statement().gap(&other.statement())
+    }
+
     /// **The centre as a bare point**: the frame's origin. Stored where
     /// the conic is held at it; derived from the anchor where it is held
     /// on its arc, and then rounded at the semi-axes' own scale. A gated
@@ -511,8 +624,7 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// The semi-axis vectors `semi_u·u_ref` and `semi_v·v_ref`, in stored
     /// order: the conic is `center + cos θ·first + sin θ·second`.
     fn semi_axis_vectors(&self) -> (Vec3<T>, Vec3<T>) {
-        let (a, b) = self.semi_axes();
-        (self.u_ref() * a, self.v_ref() * b)
+        self.statement().axes()
     }
 
     /// A bound on the curvature over the carrier, `speed_hi / speed_lo²`:
@@ -590,6 +702,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn running_point(&self, theta: T) -> [Rounded<T>; 3] {
         (**self).running_point(theta)
+    }
+    fn statement(&self) -> Statement<T> {
+        (**self).statement()
     }
     fn center(&self) -> Point3<T> {
         (**self).center()
@@ -1076,6 +1191,15 @@ impl<T: Real> Conic<T> for Circle<T> {
         )
     }
 
+    fn statement(&self) -> Statement<T> {
+        Statement {
+            at: self.at,
+            phase: None,
+            semi: (self.radius, self.radius),
+            circle: true,
+        }
+    }
+
     fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T {
         let curve = stored_harmonic(
             &self.at,
@@ -1330,8 +1454,12 @@ impl<T: Real> Ellipse<T> {
     /// statement a rounding from this one.
     #[must_use]
     pub fn restatements(&self) -> [Self; 4] {
-        let half = self.half_turned_where(T::one());
-        [*self, half, self.reversed(), half.reversed()]
+        Conic::statement(self).restatements().map(|s| Self {
+            at: s.at,
+            held: s.phase.map_or(Held::Centre, |phase| Held::Arc { phase }),
+            semi_u: s.semi.0,
+            semi_v: s.semi.1,
+        })
     }
 
     /// **This ellipse with its seam a half turn on where `back > 0`**, as
@@ -1384,25 +1512,6 @@ impl<T: Real> Ellipse<T> {
             u_ref: self.at.u_ref(),
             phase,
         }
-    }
-
-    /// Whether `other` is held as this ellipse is, on a placement `same`
-    /// reads as this one's and, on its arc, at a phase `same_scalar`
-    /// reads as this one's ([`Curve3::same_content`]).
-    pub(super) fn same_placement(
-        &self,
-        other: &Self,
-        same: impl Fn(&Frame<T>, &Frame<T>) -> bool,
-        same_scalar: impl Fn(T, T) -> bool,
-    ) -> bool {
-        same(&self.at, &other.at)
-            && match (self.held, other.held) {
-                (Held::Centre, Held::Centre) => true,
-                (Held::Arc { phase: p }, Held::Arc { phase: q }) => {
-                    same_scalar(p.0, q.0) && same_scalar(p.1, q.1)
-                }
-                (Held::Centre, Held::Arc { .. }) | (Held::Arc { .. }, Held::Centre) => false,
-            }
     }
 
     /// **This ellipse moved so that its centre stands at `center`**: a
@@ -1681,6 +1790,18 @@ impl<T: Real> Ellipse<T> {
 }
 
 impl<T: Real> Conic<T> for Ellipse<T> {
+    fn statement(&self) -> Statement<T> {
+        Statement {
+            at: self.at,
+            phase: match self.held {
+                Held::Centre => None,
+                Held::Arc { phase } => Some(phase),
+            },
+            semi: (self.semi_u, self.semi_v),
+            circle: false,
+        }
+    }
+
     fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T {
         let phase = match self.held {
             Held::Centre => (T::zero(), T::zero()),
@@ -1691,15 +1812,14 @@ impl<T: Real> Conic<T> for Ellipse<T> {
     }
 
     fn frame(&self) -> Frame<T> {
-        match self.held {
-            Held::Centre => self.at,
-            // The centre lies `u·(a·cos θ₀) + v·(b·sin θ₀)` back from the
-            // anchor: `u·a` at the seam's own vertex, to the bit.
-            Held::Arc { phase: (c0, s0) } => self.at.with_origin(
-                self.at.origin()
-                    - self.at.u_ref() * (self.semi_u.get() * c0)
-                    - self.at.v_ref() * (self.semi_v.get() * s0),
-            ),
+        // Held on its arc, the centre lies `u·wᵤ + v·wᵥ` back from the
+        // anchor ([`Statement::weights`]): `u·a` at the seam's own vertex,
+        // to the bit. Held at the centre, there are no weights.
+        match Conic::statement(self).weights() {
+            None => self.at,
+            Some((wu, wv)) => self
+                .at
+                .with_origin(self.at.origin() - self.at.u_ref() * wu - self.at.v_ref() * wv),
         }
     }
 

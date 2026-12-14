@@ -32,7 +32,7 @@ use super::{
     CREST_ROW, Held, anchored_roots, centred_roots, crest_roots, offset_crests, offset_extent,
     offsets, running_offsets, running_sin_cos,
 };
-use crate::azimuth::Azimuth;
+use crate::azimuth::{Azimuth, Quarter};
 use crate::curves::boxes::ArcWindow;
 
 /// **A compensated dot's second-order term, per unit of its products**:
@@ -135,7 +135,7 @@ impl<T: Real> Position<T> {
             let value = k * dot;
             let own = unit * value.abs() + k.abs() * compensated(dot, products(w, n));
             let apart = (plain - value).abs();
-            exact(plain).with_charge(apart + unit * apart + own)
+            exact(plain).with_charge(apart + rounding_charge(apart) + own)
         };
         let d = self.at - o;
         let h = crate::frame::plane_offset(o, n, self.at);
@@ -400,17 +400,23 @@ impl<T: Real> ConicPoly<T> {
     /// Refuses two polynomials read about different placements: the
     /// coefficients of `κ`, `σ` about a centre, and about anchors of two
     /// phases, are of different functions, so combining them is a
-    /// reader's composition error. The phases are compared wherever the
-    /// scalar can say two values are one ([`Real::same_value`]). (A
-    /// polynomial carries its placement, not its conic, so two conics held
-    /// alike pass.)
+    /// reader's composition error. The phases are compared on their value
+    /// channel ([`Real::without_tangent`]), where a value scalar compares
+    /// bits ([`Real::same_value`]). A scalar whose value channel cannot say
+    /// two values are one (the symbolic tier, a recording scalar) carries
+    /// the phase its construction minted and no other: a phase is one of
+    /// a conic's stored numbers, never a reading, so two polynomials at
+    /// such a scalar differ in phase only by reading two conics, which the
+    /// placement's kind cannot tell either. (A polynomial carries its
+    /// placement, not its conic.)
     fn one_placement(&self, o: &Self) {
+        let one = |x: T, y: T| {
+            let (x, y) = (x.without_tangent(), y.without_tangent());
+            !x.same_value(x) || x.same_value(y)
+        };
         let same = match (self.held, o.held) {
             (Held::Centre, Held::Centre) => true,
-            (Held::Arc { phase: p }, Held::Arc { phase: q }) => {
-                let says = p.0.same_value(p.0);
-                !says || (p.0.same_value(q.0) && p.1.same_value(q.1))
-            }
+            (Held::Arc { phase: p }, Held::Arc { phase: q }) => one(p.0, q.0) && one(p.1, q.1),
             _ => false,
         };
         assert!(
@@ -740,8 +746,10 @@ impl<T: Real> ConicPoly<T> {
     /// `κ·(−2k_c·c₂₀ − k_s·c₁₁) + σ·(−2k_s·c₀₂ − k_c·c₁₁)` and its constant
     /// `−A·(k_c² − k_s²) − c₁₁·k_c·k_s + ((c₂₀ + c₀₂)/2)·(1 − |k|²)`, at any
     /// phase, formed from small terms (the stored point's own constant
-    /// is never summed with the semi-axes' squares), so the remainder is
-    /// the second harmonic alone. Returned with that harmonic's amplitude `|(A, B/2)|` and a
+    /// is never summed with the semi-axes' squares; it carries `A`'s
+    /// rounding, which on a frame not square to the bit is the semi-axes'
+    /// squares' formation, `u·a²`), so the remainder is the second
+    /// harmonic alone. Returned with that harmonic's amplitude `|(A, B/2)|` and a
     /// bound on the exact remainder's `|·|` over the turn: the amplitude
     /// with the bounds of `c₂₀ − c₀₂` and `c₁₁` and its own rounding. The
     /// fold's rounding is in `F₁`'s coefficients' bounds.
@@ -908,7 +916,7 @@ impl<T: Real> ConicPoly<T> {
     /// over the window, not the turn, so a window beside the stored point
     /// carries its own small offsets' rounding; an end's own reading
     /// (the jet's bound there, and [`Self::at`]'s distance from it); a
-    /// crest's own chain ([`Self::extremes_rounded`]'s).
+    /// crest or trough inside it read where it stands.
     ///
     /// Short of half a turn the window holds at most one crest or trough,
     /// and holds it where the slope ([`Self::slope`], which no position
@@ -918,25 +926,59 @@ impl<T: Real> ConicPoly<T> {
     /// which cancels to a few ulps of the swing, and is charged what a
     /// misjudged one costs, an end read for a crest: a short chain's
     /// charge of the swing.
+    ///
+    /// The trough and the crest are each read at their parameter: the
+    /// direction `(−p, −q)` or `(p, q)` (the crest about either placement,
+    /// the placement moving only the constant) turned back by the
+    /// window's middle, read through [`Azimuth::about`], and turned
+    /// forward. That copy is the one within half a turn of the middle,
+    /// and an extreme a window short of half a turn holds lies within a
+    /// quarter turn of it, clear of the read's cut. The height there is
+    /// read through [`Self::at`], so about an anchor its operands are the
+    /// evaluator's offsets there, not the whole swing. Its bound is the
+    /// jet's at that parameter ([`Self::jet_at`]) and [`Self::at`]'s
+    /// distance from it, plus the parameter's own error at second order:
+    /// the slope vanishes at an extreme, so `δθ` off it moves the height
+    /// by at most `swing·(1 − cos δθ) ≤ swing·δθ²/2`. `δθ` is read
+    /// off the slope there ([`Self::jet_at`]'s, with its bound), which
+    /// within a quarter turn of the extreme is `swing·sin δθ`, at least
+    /// `2·swing·|δθ|/π`. The coefficients' bounds hold the parameter
+    /// within that quarter turn while they stay within half the swing.
+    /// Past that, `δθ` is any half turn. With no swing, the middle stands
+    /// in for the parameter.
     #[must_use]
     pub fn extent_rounded(&self, window: &ArcWindow<T>) -> (Rounded<T>, Rounded<T>) {
         let (ta, tb) = window.span();
         let (t0, t1) = (ta.min(tb), ta.max(tb));
-        let end = |t: T| {
+        // A reading at `t`, charged `beyond` past its own.
+        let read = |t: T, beyond: T| {
             let (v, j) = (self.at(t), self.jet_at(t)[0]);
-            exact(v).with_charge(j.error + (v - j.value).abs())
+            exact(v).with_charge(j.error + (v - j.value).abs() + beyond)
         };
-        let (r0, r1) = (end(t0), end(t1));
+        let (r0, r1) = (read(t0, T::zero()), read(t1, T::zero()));
         let (s0, s1) = (self.slope(t0), self.slope(t1));
-        let sup = |p: T, q: T| {
-            let (lo, hi) = match self.held {
-                Held::Centre => window.extent(T::zero(), p, q),
-                Held::Arc { phase } => offset_extent(window, p, q, phase),
-            };
-            lo.abs().max(hi.abs())
+        let [_, p, q] = self.first_rounded();
+        let swing = self.swing();
+        let middle = crate::mid_param(t0, t1);
+        let (cm, sm) = (middle.cos(), middle.sin());
+        let extreme = |(y, x): (T, T)| {
+            let (along, across) = (x * cm + y * sm, y * cm - x * sm);
+            let theta = middle + Azimuth::of(across, along).about(Quarter(0));
+            let theta = Real::select_le_zero(swing, middle, theta);
+            // How far the extreme lies: within half a turn of it the slope
+            // is `swing·sin δθ` and `|sin δθ| ≥ 2|δθ|/π` short of a quarter
+            // turn, which the coefficients' bounds hold it to while they
+            // stay within half the swing; past that, any half turn.
+            let tiny = swing.max(T::from_f64(f64::MIN_POSITIVE));
+            let slope = self.jet_at(theta)[1];
+            let near = T::pi() * T::from_f64(0.5) * (slope.value.abs() + slope.error) / tiny;
+            let loose = (p.error + q.error) / tiny - T::from_f64(0.5);
+            let off = Real::select_le_zero(loose, near, T::pi()).min(T::pi());
+            read(theta, swing * off.powi(2) * T::from_f64(0.5))
         };
-        let (trough, crest) =
-            self.extremes_at((sup(T::one(), T::zero()), sup(T::zero(), T::one())));
+        let zero = T::zero();
+        let trough = extreme((zero - q.value, zero - p.value));
+        let crest = extreme((q.value, p.value));
         let wider = r0.error.max(r1.error);
         let ends = (
             exact(r0.value.min(r1.value)).with_charge(wider),

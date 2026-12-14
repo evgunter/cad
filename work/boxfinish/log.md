@@ -3791,6 +3791,35 @@ way. Also: family.rs is mechanical, and sym_9's `LADDER_THEOREMS` must
 be re-measured on the merged tree. This note goes into line-pair's fix
 list at the reset.
 
+## 2026-12-13 17:48 UTC: gather-taker-census's review adjudicated
+
+The single FULL review (Opus 5.5) of PR 9192 at c98edfc7c6 is
+APPROVE-WITH-FIXES, with no MAJOR. Every taker shape agrees with f64 at
+both box lanes: four verbs, taken twice, nested and moved. No drive
+parted. The reviewer's row (622e401ffa) reds under the first-take-only
+relog mutant.
+
+One fix list went to the implementer:
+- five sentences the memo made false;
+- `Decided` as an enum;
+- `Naming` as data;
+- one home for the Interval and Sym arms' take and leaf_census, with a
+  class sweep;
+- the gate's memo records its tol and fails loud on a mismatch;
+- a non-vacuous gate count;
+- `LeafCensus` made pub(crate);
+- a rayon sentence at the gate.
+
+Filed by the fix pass: `Census::verdict`'s own tol-blind `OnceLock` (the
+older instance of the class); NOTE-1's parallel-evaluation figures on
+borders' census row (293 entries at each of four concurrent takers,
+against [293, 292, 292, 292] sequential, contradicting `schedule.rs`'s
+"same Evaluation"); and the change filter skipping `interval` and `sym
+instrument` on a taker-path diff, on GREEN.
+
+Class line: a memo keyed by value that ignores a run parameter rests on
+prose. Both instances get a row or a fix. A delta read by the same
+reviewer follows.
 ## 2026-12-13 18:03 UTC: spine-mint closes
 
 The delta read of PR 9140 (`7b2f083bf93..fe30055145`, Opus 5.5) is
@@ -3805,6 +3834,65 @@ The close-out commit fixes the two stale docs of NOTE 1: the
 
 Closed: `a-regulated-arms-mint-decides-again-what-its-constructor-decided`.
 
+## 2026-12-13 18:58 UTC: named-span in review
+
+PR 9196 is open at head 636c642803 and hosted green.
+- **What changed:** at the pair, a span of width binds only inside a
+  symbolic session. Outside one it refuses with
+  `AxisRefusal{Unrepresentable, NeedsSession}`, typed through to
+  `ParamBoxError::AxisNeedsSession` and to pncad-py.
+- **Rows moved:** five rows that bound a width with no session now bind
+  in one.
+- **Instrument row deleted:** the zero-width rules-off reference stayed
+  green under the "every rung live at zero budget" mutant, so it went.
+  `m10_3`'s rules-off row reds under that mutant and carries the
+  property.
+- **`half_width` widened:** from ε/64 to ±1 cm.
+- **Filed:** the kernel's own `Sym::param_over` / `Sym::param` with a
+  wide value drops the bracket outside a session
+  (`the-kernels-symbol-constructor-binds-a-span-of-width-with-no-session`,
+  P3, latent).
+- **Not built:** the "no spelling" state, which needs a session handle
+  threaded through evaluate. The reviewer is asked whether it owes a
+  followup.
+- **Tier:** single FULL on Opus 5.5. It is one refusal at one door, and
+  its reach is readable. Fable is out until the reset, and this review is
+  judged low-risk.
+- **Brief:** `probe/briefs/review-named-span.md` (6d2538514c5).
+- **Reviewer:** `session_013QoYWXdhUEwtFqTJAn53Gz`.
+
+## 2026-12-13 19:13 UTC: lane-partings' review adjudicated
+
+The single FULL review (Opus 5.5) of PR 9112 at fe455a386e4 is
+APPROVE-WITH-FIXES. Nothing changes a body or a refusal at f64.
+
+**M1, demonstrated by a probe.** die_composed's remaining
+`chart_singularity_in_span` pin is the unit's own repaired class, at a
+reader it left alone. `Curve3::nearest` returns the seed (t = t0) for
+11 points on a circle's axis at f64, where the box lane reads [π, 3π].
+Ruled: the sibling is swept in this PR. `Curve3::nearest` gets
+`Foot::nearest`'s repair, or the lane stops with the measurement if that
+moves a body.
+
+**Other findings taken:**
+- M2: the author's depth-gap row could not fail. The reviewer's row is
+  merged (62b82e322d).
+- M3: the probe-gated span_rows row is run, and onecopy's antipode row
+  is settled.
+- M4: M13's two orphan pair groups are filed, and the Closed section says
+  the population was not re-measured.
+- M5: F52 says a choice can turn an answer into a refusal. `choose`'s
+  band goes back to `enclosure_sign`, or the change is stated.
+- N1, N2, N5 and N6.
+- Style: the `Curve3::polish` clamp is swept into `held_in`, and the
+  stale on_carrier prose fixed.
+
+**Owed at the reset:** line-pair drops its copy of the arc-verbs GREEN
+row (87e4fa93a9); lane-partings' copy stays on main.
+
+**Class line:** a repair at one reader of a foot leaves its sibling
+reader in place. This is the second time today (bare-fields' edge door
+was the first), so the sweep owed is by reader, not by symbol.
 ## 2026-12-13 19:14 UTC: turn-engine closes
 
 PR 9101 lands one engine for what turned at a node. The delta read's
@@ -3820,6 +3908,84 @@ Next on this ground: `a-parted-leaf-says-what-parted` (P3, E; E6 signed
 in PR 9088), dispatched to the same lane as an easy follow-up this
 sitting's context makes cheap.
 
+## 2026-12-13 19:15 UTC: a parted leaf says what parted, dispatched
+
+`a-parted-leaf-says-what-parted` (P3, E) goes to turn-engine's
+implementer on `boxfinish/parted-at`. It is a follow-up this sitting's
+context makes cheap: E6's `Parted { node, at }` was signed in PR 9088,
+and `at` is the comparison's own parting value, which PR 9101 just
+built. The row is the spec.
+Tier: single FULL review on Opus 5.5. The change is a refusal's
+signature, its rendering and goldens, plus one loud stop for a state
+measured unreachable. A missed defect would be cheap, and Fable is out.
+
+## 2026-12-13 19:23 UTC: named-span's review adjudicated; bare-fields' delta read adjudicated
+
+**Named-span, PR 9196** (head 636c642803). The single FULL review
+(Opus 5.5; tier: single FULL Opus during the Fable outage, on Ev's
+standing instruction) returned APPROVE-WITH-FIXES, 0 MAJOR / 3 MINOR /
+4 NOTE / 12 style. Its row (`boxfinish/review-named-span` cc61baf647)
+reds under a guard that compares the span by value rather than by bits,
+a mutant every lane row survived; taken. Rulings:
+
+- MINOR-1 (DEMONSTRATED: a value bound in a session and read after it
+  decides as plain `Interval`) and MINOR-2 (the trait doc's "until then"
+  names no scheduled item) are one gap: the session guards binding, not
+  reading, and the "no spelling" state (a session handle threaded
+  through evaluate) closes both. One P2 design row, filed by the fix
+  pass; no shipped path reads outside a session. The suite's own idiom
+  spells the escape (m10_3, intent_literals_a); those rows read inside,
+  and the shape is swept.
+- S8: my earlier ruling deleting the zero-width rules-off reference was
+  keyed on the wrong property. It stayed green under the rung mutant
+  because it guards the numeric channel's parity with plain `Interval`,
+  not the rungs. It is restored under that name.
+- MINOR-3 (the filed kernel row's counts and sites), S1/S3/S4 (two
+  public `AxisRefusal`s, a 1:1 mirrored refusal pair, "has width" spelled
+  twice), S2/S5 (stale docs, recourse text naming `Sym<Interval>` with no
+  session), S7, S9, S11: taken. S6 argued down: `[-0.0, 0.0]` reads
+  NeedsSession at the pair and Unrepresentable at the point scalars, and
+  both are true.
+
+**Bare-fields, PR 9108** (delta 44bf3aeddc..8d23c6f394): APPROVE-WITH-
+FIXES. M1 is closed (every row door through `through_the_door`; the
+f64/Interval refusal differential over geom-brep's and topo's fast sets
+is the base's). Three MINORs, taken:
+
+- F1 (DEMONSTRATED): `Frame`'s hand `Debug` never prints
+  `RigidMotion::v`, a stored field, so the comparison of stored numbers
+  by `Debug` (n4's argument) is blind to a frame differing in `v`
+  alone. Ruled: compare by `stored_numbers`. Class line: `Debug` used
+  as an equality or difference instrument sees only what its author
+  chose to print; the fix pass greps geom, geom-brep and topo for the
+  shape and lists the hits.
+- F2 (DEMONSTRATED): two of the three new door rows were green on the
+  defective head; the stated-image row gets an image whose checks the
+  defect skipped.
+- F3: a catch-all replaced an exhaustive match where the file forbids
+  one; by type, or named loud arms.
+- F6 noted: a `Dual<Interval>` frame squared by another formula than
+  its base is the scalar program's known row
+  (`a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it`);
+  no case found here.
+
+## 2026-12-13 19:26 UTC: lane-partings' sibling repair reverted
+
+The fix list's M1(b) asked lane-partings (PR 9112) to give
+`Curve3::nearest` `Foot::nearest`'s repair: None where the angle is
+undefined. Measured on the merged tree, no body moved. But
+`chart_singularity::foot` returning None sends `nearest_on_edge` into
+`sampled_near`'s walk, which the two lanes take differently:
+
+- die_composed still parts, earlier, at 108 s against 3 s;
+- die_fillet, which recorded alike before, now parts too, at 90 s
+  against 66 s.
+
+Agreed to revert. The doc stops claiming the two feet agree. The
+sibling is filed on conic/onecopy's slate with these figures. Its
+likely final state is a reader that decides an equidistant circle
+against an axis point by its distance, with no walk; it also names
+`blend/reach.rs` `foot_on`, whose None refuses.
 ## 2026-12-13 19:32 UTC: gather-taker-census closes
 
 PR 9192 lands. A `⊔`'s census is decided once: by its gate at the box
@@ -3841,6 +4007,41 @@ scalar's impl (Leaf == Finished there) rather than by type. The fold of
 
 Closed: `a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`.
 
+## 2026-12-13 20:16 UTC: parted-at in review
+
+PR 9198 (head 8b07b4645fd; hosted 49156633737 green) gives E6 its
+`Parted { node, at: PartedAt }`. `at` is the comparison's own parting,
+tagged Choices | Checks, and `drive::difference` stops loud where a
+parted node has no parting. Disclosed deviation: `compare` now parts the
+checks where both walks agree and the records differ, at A1's count.
+
+Review tier: single FULL review on Opus 5.5 (Fable outage; P3 E, read
+and believed except the `compare` deviation, which is a claim). Brief:
+`probe/briefs/review-parted-at.md` @ d7762bab38a.
+
+## 2026-12-13 20:40 UTC: approx-slot in review
+
+PR 9197 (head d766e9574c) puts an approximating face's certificate on
+its surface slot, behind three constructors (certify, carry, plain).
+The finish reads the certificate where the support is bit-identical and
+derives it where a door replaced the surface.
+
+- **Door census.** Every door fit one of the three constructors. The
+  BoolPlanar wall copy is plain, and revert was an unlisted door. Euler
+  inserts refuse an Approx as `EulerOpError::ApproxUncertified`.
+- **Deviation 1.** The certificate's support includes its
+  classification (target and band). A cap certified at a chosen target
+  was otherwise read at the run's ε, a forged read. This is the shape of
+  PR 7193's band-in-support.
+- **Mutants.** M1 (re-derive where identical) reds four rows. M2 (read
+  where moved) reds seven. M3 (ignore the classification) reds one.
+- **Hosted run 49158629517.** Green except the slow-set fan-mev row,
+  main's red. Reds already filed on main: the cone-apex cap row and the
+  chart-branch guard row (local only).
+
+Review tier, as logged at dispatch: single FULL on Opus 5.5. Brief:
+`probe/briefs/review-approx-slot.md` @ fe391a1c35d. Bare-fields merges
+into it after PR 9108 lands, as part of the fix pass.
 ## 2026-12-13 21:00 UTC: bare-fields closes
 
 PR 9108 lands. At a dual, a chart row's certificate and an edge's locus
@@ -3870,6 +4071,19 @@ author chose to print.
 
 Closed: `a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual`.
 
+## 2026-12-13 21:01 UTC: the dual edge door waits on the switch
+
+I had marked
+`a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`
+`design: true`; on reading DL3 again, it is not a fork. DL3 says an edge
+that fails certification is refused at its node's finish. The chart
+rows were different: no finish repeats their checks, so their door
+checks at a dual. An edge's checks 3 to 6 are re-earned at the base by
+the copy-out. That finish is the switch
+(`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`), so the
+row is parked on it, and the switch's review now also falsifies the
+edge case. Until the switch lands, the record binding gates a dual
+build's edges by the base build that refused them.
 ## 2026-12-13 21:14 UTC: named-span closes
 
 PR 9196 lands. At the pair, a span of width binds only inside a
@@ -3887,6 +4101,57 @@ read's one style finding was the fix minting a hand-copied constructor
 
 Closed: `a-named-span-of-width-at-the-pair-binds-with-no-session-installed`.
 
+## 2026-12-13 21:23 UTC: parted-at's review adjudicated
+
+PR 9198's single FULL review (Opus 5.5) came back NOT-MERGEABLE-AS-IS on
+one MAJOR, DEMONSTRATED: pncad-py's binding census fails on the head.
+The two new pncad re-exports (`PartedAt`, `Parting`) are neither bound
+nor listed. Hosted CI did not see it, because the python job was not
+seeded. The core holds:
+- `at` is the comparison's own value. On the tilted cut the drive and
+  the resolver now read the same step (4 and 4, where they read 1715
+  and 4).
+- The loud stop is unreachable from every public entry checked
+  (cancelled, served, range.rs and resumed paths included).
+- The deviation in `compare` is right in substance. It fired on no real
+  drive.
+
+The reviewer's row (461e417a69) reds under a mutant every PR row
+survived; taken.
+
+Class lines:
+- **A python suite that reads Rust sources as text is not seeded by an
+  edit to those sources.** The census reads pncad's facade files, and
+  ci-filter.py seeds the python job only from pncad-py. The fix pass
+  files it on the filter's owner, with the stale ci-filter comment
+  claiming the python suite runs on every code-tier run.
+- **Overloading a variant to make a case total makes its docs false.**
+  The interleaving case gets its own `Parting` variant.
+
+Taken:
+- the `Ended` sentence;
+- a row rendering the mark arm;
+- the near-tautological resolver assert;
+- turned-ness decided once, trying `compare` as `Equal | Turned |
+  Parted`;
+- the parked row's stale text;
+- filing pncad-py's missing `node`/`at`.
+
+## 2026-12-13 22:15 UTC: approx-slot's review adjudicated
+
+- **Verdict:** the single Opus review of approx-slot (PR 9197 @ d766e9574c) returned APPROVE-WITH-FIXES. No forged read was found: `SurfaceSlot::offset` reads only on `Arc::ptr_eq(image, support)`, and every new image Arc comes from `carried`.
+- **Review row:** the reviewer pushed `boxfinish/review-approx-slot` @ 6a35421ca8, `a_slot_classified_at_another_band_is_not_read`. It is the only row that reds under a band-only compare.
+- **Fix list:** sent as one list, with everything taken.
+  - **MINOR-2:** "a clone is the carry under the identity" is false. `carried(&identity)` derives on a bit-identical image, against O5. Preferred fix: the identity carry keeps the Arc and reads. The test plants that staged stale certificates by riding the gap move to one named test-only forging door.
+  - **MINOR-1:** the public `SurfaceSlot::certify(spec, certifier)` now mints a slot that is read. Preferred fix: close the closure door. It goes to Ev only if production callers need the closure.
+  - **Class "the slot's value stated twice":** S1 (`Certified` image + surface), S2 (classification twice) and S6 (`MovedChart`'s twin doors), with a sweep for further instances.
+  - **The retired shape re-grown:** S3 (`CertifiedOffset`) and S4 (constant certifiers in tests).
+  - **Also on the list:** S5, S7 (a process-global tally), S8, S9, S10, N1, N2 and NOTE-1.
+- **For two-doors (PR 9104) when it resumes at the Fable reset:** the coupling with approx-slot is semantic, not textual.
+  - (a) 9104's `copy_out` hands the source certificate's `rounds` to `approx_earned`. That is the carry approx-slot deletes. The resolver drops the concept rather than re-plumbing it.
+  - (b) 9104 adds backticked prose citing `geom::SurfaceImage::Approx` (scalar_map.rs:139, approx.rs:352). It survives the merge silently and must be rewritten.
+  - (c) 9104's `SurfaceImage::geometry()` demotes Approx to Nurbs, while approx-slot lets a projection stay `Surface::Approx`. The merge decides `projected`'s type.
+  - The two-doors brief at the reset carries these three items.
 ## 2026-12-13 23:22 UTC: parted-at closes
 
 - The delta read approved the fix head 669505405eb.
@@ -3910,3 +4175,70 @@ Closed: `a-named-span-of-width-at-the-pair-binds-with-no-session-installed`.
 - **A door-side answer has to reconcile two things.**
   - `run_checks` is closed to a dual by type (`Certifies + CertifiedBounds`, `NurbsLane::certified`), so a dual side would map to the base and run the base's checks on the value channel, as copy-out does, not the same function at `Dual64`.
   - `EdgeChecks` / `AtRest` carry no "did the half run" signal like `PcurveCache::through_the_door`'s `ran`.
+
+## 2026-12-14 00:10 UTC: approx-slot's fix pass in; main's 1e-12 sweep reds filed
+
+- **Approx-slot** (PR 9197): the fix pass is in at dbbc4b57d9, with every item taken as preferred.
+  - The identity carry reads; plants go through `SurfaceSlot::stale_for_tests`.
+  - Public `certify` runs the kernel's lane, and the closure form is `pub(crate) certify_by`.
+  - S1, S2 and S6 are folded. The lane left the `FaceSurface`/`ChartSurface` `New`/`Slot` split, as two inputs rather than one value stated twice.
+  - The delta read is sent to the reviewer.
+- **Main's reds:** three `sweep` rows red at 1e-12 on a clean main (`b1dd121d96`), whose holding rows are closed. Filed to GREEN as `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`.
+- **Main's CI:** "prime the build cache" keeps losing its runner to shutdown signals (runs 49169755523, 49175267477, 49180681788). That is infrastructure, not code.
+
+## 2026-12-14 00:33 UTC: lane-partings closes
+
+- **The delta read approved the fix head f3872fec390.**
+  - The reviewer measured the tour row's hosted 281 → 356 s as runner noise: run alone at opt 1, new and old take ~232 s.
+  - ISOTAIL's limb-2 row is a true home for M13's 51.
+  - `held_in` in the polish is sound.
+- **The short pass (b168e79e418), which I read myself:**
+  - The polish docs now say that an iterate held at an end is that end, an enclosure, read as an upper bound.
+  - `k_stats::choose_at(.., band)` is the one door, with `choose` on the least band; `below` reads F53 on `Band::enclosure_sign()`.
+  - `held_in` lives at `geom::curves::held_in`. It stays `pub` because geom-brep reads it, and its doc no longer points downstream.
+- **The main merge:**
+  - CONIC's PR 9138 took F52, so this PR's ledger row is now F53.
+  - Main's PR 9136 rewrote `cylinder_rim_axial`, which supersedes this PR's item 7.
+- **CI:** hosted `gate ok` is green, slow set included. The `each_arc_verbs…` row no longer reds on main.
+
+## 2026-12-14 00:36 UTC: PR 9190 closed on Ev's answer; PR 9097 answered
+
+- **PR 9190 is closed unmerged, its diff backed out.** Ev said the model guidance was a temporary instruction for this outage, not a standing rule.
+  - Ev's description of the usual setup: the implementer is always Opus; the reviewer is generally Fable, sometimes Opus when Fable is limited; the designers are ideally two different models, though two Opus is often fine during an outage. Ev conveys this per session.
+  - The outage no-row rule is already `docs/DESIGN-FORK-PROTOCOL.md` rule 8 on main, so nothing was put back.
+  - This sitting keeps Ev's instruction as given: Opus reviews, two-Opus designers on forks that are not especially tricky (no row), and the dual-tier units held until 2026-12-19 15:00Z.
+- **PR 9097:** Ev was unclear on the original design considerations. I answered in a comment, from the start: E6's induction; the side reader's route on the record (PR 7700); "a reader owns its attempts" and its two soundness conditions; PR 8457 finding condition 1 false; why fixing the readings is the only option that is both sound and does not refuse proved boxes. I also added a short "Where this comes from" section to the body.
+## 2026-12-14 02:13 UTC: approx-slot closes
+
+- **Delta read:** APPROVE on dbbc4b57d9.
+  - keep-always reds 11 and keep-never reds the identity-carry row.
+  - All three stale plants bite.
+  - `certify` cannot be forged from outside the crate.
+  - The lane's New/Slot reason was accepted as true.
+- **The last short pass** (35a6026b45, merged with main as 7792d6d8db), which I read myself, takes every item:
+  - D1: the certified case holds `Arc<ApproxSurface>`. A crate-level `Described` (plain | approx) is what the mint returns, so the five impossible arms are gone. An exact offset of Approx refuses as `ApproxNesting`.
+  - D2: the by-value compares are renamed `same_values`.
+  - D3: `chord_join`'s kind check spells out all eight arms.
+  - D4 and NOTE-B are fixed.
+  - NOTE-C: `SurfaceSlot` leaves `NOT_DOORS` entirely, since no production code calls `certify`.
+- **Filed:** the curve/surface `same_content` naming mismatch, as P3 row `same-content-means-by-value-on-a-curve-and-by-address-on-a-surface`.
+- **Hosted run 49194012915:** green except main's filed reds (three 1e-12 sweep rows, and fan-mev in the slow set).
+- **Two-doors (PR 9104):** at the reset it carries the coupling notes from the 22:15Z entry.
+
+## 2026-12-14 02:14 UTC: approx-slot merged; one tail lane out; the sitting's P1 work is done
+
+- **Approx-slot (PR 9197) is merged.** Its close is in the PR's own log entry.
+- **BOXFINISH has no dispatchable P0/P1 row.** Every P1 is in flight at Ev (PR 9097), held for the Fable reset (reader door 8457, line-pair 9083, read door 8459, two-doors 9104, with piece-sort behind ONEROUND's PR 9016), or parked behind one of those.
+- **One tail lane is out** (session_013QoYWVsrTtdFfTT4sDcw9G, brief `982110c3832`), on two E rows this sitting's units make cheap:
+  - `the-failure-arms-guard-spells-the-certifying-vectors-predicate-a-second-time` (drive.rs, beside parted-at);
+  - `same-content-means-by-value-on-a-curve-and-by-address-on-a-surface` (filed by approx-slot).
+  The tier is the orchestrator's read; both are mechanical renames or one-home moves.
+- **Not taken:** `a-leaf-refused-whole-speaks-through-its-first-node`. Its fix adds a `DriveRefusal` arm, which is not mechanical.
+## 2026-12-14 03:00 UTC: one-home tails close (PR 9227)
+
+I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is green.
+
+- **The failure arm's predicate:** one private `drive::certifies(doc, node)` is now read by both `certifying_vector` and `classify_replay`'s failure arm.
+- **`same_content`:** each name now has one meaning.
+  - The curve's by-value compares are renamed `same_values`, matching the surfaces' by-value compares named in PR 9197.
+  - `Surface::same_content_by` is renamed `shares_content_by` and keeps its address semantics. Otherwise `Curve3::same_content_by` (by value) and the surface's (by address) would share a name, and pcurve_cache and locus_certificate call them side by side.

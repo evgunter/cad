@@ -47,6 +47,14 @@ fn push_segment(
     lane.leg(from, to);
 }
 
+/// How wide the editor's lit step is drawn over its legs, in points:
+/// wider than a profile's own line, so it reads over it.
+const LIT_STEP_WIDTH: f32 = 3.0;
+
+/// How near two step numbers' places on the pane are, in points, to be
+/// said as one label.
+const LABEL_MERGE_PX: f32 = 4.0;
+
 /// **One drawn loop, placed on its plane and appended to a lane.**
 ///
 /// A loop that closes ([`sketch::LoopEnd::closes`]) wraps — the last
@@ -1431,7 +1439,26 @@ impl ViewerBehavior<'_> {
                 if skips_the_ray(action, step) {
                     continue;
                 }
-                match index.op_under(eval, self.camera, viewport, action, &display, kinds) {
+                let op = index.op_under(eval, self.camera, viewport, action, &display, kinds);
+                // **A click on the edited profile is also a click on one
+                // of its steps**, read on the frame it is made from the
+                // segment the pick chose, or not at all: the editor
+                // brings that step's row into view
+                // ([`crate::drafts::Drafts::step_focus`]).
+                if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
+                    (action, &op)
+                    && let Some(node) = selection.node()
+                    && let Some((drawn, _)) = self.edited_drawing(node)
+                    && let Ok(Some(pick)) =
+                        index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
+                    && pick.node == node
+                    && let Some(polyline) = drawn.loops.get(pick.loop_)
+                    && let Some(step) = sketch::step_of_segment(polyline, pick.segment)
+                {
+                    self.drafts.step_focus = Some((pick.loop_, step));
+                    ui.ctx().request_repaint();
+                }
+                match op {
                     // A hover that changes nothing is not queued: an
                     // operation per frame that performs no transition
                     // is churn in the one log a test reads.
@@ -1653,6 +1680,139 @@ impl ViewerBehavior<'_> {
             pixels_per_point,
             *self.notation,
         );
+        self.step_overlay(ui, rect, viewport, pixels_per_point);
+    }
+
+    /// **The edited profile's drawing, and the loops it draws**, where
+    /// `node` is the profile the editor holds and its preview is drawn:
+    /// one read of the held draft for the frame. The drawing carries
+    /// which step drew each of its legs ([`sketch::PreviewLoop::legs`]).
+    fn edited_drawing(
+        &self,
+        node: pncad::document::RecipeNodeId,
+    ) -> Option<(&sketch::ProfilePreview, Vec<Vec<pncad::profile::Step<f64>>>)> {
+        if self.drafts.profile_edit.as_ref().map(|edit| edit.node) != Some(node)
+            || !self.profile_was_drawn.edit
+        {
+            return None;
+        }
+        let Some(Ok(drawn)) = &self.profile_previews.edit else {
+            return None;
+        };
+        let loops = self
+            .drafts
+            .door_loops(self.session.doc(), self.session.tol())?
+            .loops;
+        Some((drawn, loops))
+    }
+
+    /// **The edited profile's steps, over the picture**: each step's
+    /// number at its own point ([`sketch::step_points`]), and the step
+    /// the editor lights ([`crate::drafts::Drafts::step_lit`]) drawn
+    /// over its legs. Drawn from the editor's own preview and the
+    /// replay's record of which step drew each leg, so the number at a
+    /// point is the one its row carries and the refusals use.
+    ///
+    /// A refused chain is numbered over the prefix it draws, from that
+    /// prefix's own replay. A loop the record does not map — one with a
+    /// step that lowers against the pen, whose row is shown as written —
+    /// is neither numbered nor lit, and a click on it opens no row. The
+    /// steps are drawn on the edited drawing's own plane: a profile also
+    /// shown through a copy is numbered where the editor draws it.
+    fn step_overlay(
+        &mut self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        viewport: ViewportSize,
+        pixels_per_point: f64,
+    ) {
+        let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
+            return;
+        };
+        let Some((drawn, loops)) = self.edited_drawing(node) else {
+            return;
+        };
+        let Some(aspect) = viewport.aspect() else {
+            return;
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let scale = pixels_per_point as f32;
+        // A drawn point's place on the pane, in points.
+        #[allow(clippy::cast_possible_truncation)]
+        let on_pane = |point: [f64; 2]| -> Option<egui::Pos2> {
+            let world = drawn
+                .plane
+                .to_world(pncad::geom_core::Point2::from_array(point));
+            let ndc = self.camera.project(world, aspect).ok()??;
+            let px = viewport.cursor_of([ndc[0], ndc[1]])?;
+            Some(rect.min + egui::vec2(px[0] as f32, px[1] as f32) / scale)
+        };
+        let painter = ui.painter_at(rect);
+        let lit = self.drafts.step_lit;
+        for (index, (polyline, steps)) in drawn.loops.iter().zip(&loops).enumerate() {
+            let Some(owners) = polyline.legs() else {
+                continue;
+            };
+            // Numbers sharing a place on the pane are said once, together.
+            let mut labels: Vec<(egui::Pos2, Vec<usize>)> = Vec::new();
+            for (step, point) in sketch::step_points(steps, polyline) {
+                let Some(at) = on_pane(point) else {
+                    continue;
+                };
+                match labels
+                    .iter_mut()
+                    .find(|(place, _)| place.distance(at) < LABEL_MERGE_PX)
+                {
+                    Some((_, said)) => said.push(step),
+                    None => labels.push((at, vec![step])),
+                }
+            }
+            for (at, steps) in labels {
+                let text = steps
+                    .iter()
+                    .map(usize::to_string)
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let galley = painter.layout_no_wrap(
+                    text,
+                    egui::FontId::proportional(11.0),
+                    ui.visuals().strong_text_color(),
+                );
+                let at = at + egui::vec2(6.0, -6.0);
+                let frame = egui::Rect::from_min_size(
+                    at - egui::vec2(2.0, galley.size().y),
+                    galley.size() + egui::vec2(4.0, 0.0),
+                );
+                painter.rect_filled(
+                    frame,
+                    2.0,
+                    ui.visuals().extreme_bg_color.gamma_multiply(0.8),
+                );
+                painter.galley(
+                    frame.min + egui::vec2(2.0, 0.0),
+                    galley,
+                    egui::Color32::PLACEHOLDER,
+                );
+            }
+            let Some((_, step)) = lit.filter(|(at, _)| *at == index) else {
+                continue;
+            };
+            for leg in owners
+                .iter()
+                .enumerate()
+                .filter(|(_, owner)| **owner == step)
+                .map(|(leg, _)| leg)
+            {
+                let line: Vec<egui::Pos2> = sketch::leg_points(polyline, leg)
+                    .into_iter()
+                    .filter_map(&on_pane)
+                    .collect();
+                painter.add(egui::Shape::line(
+                    line,
+                    egui::Stroke::new(LIT_STEP_WIDTH, ui.visuals().selection.bg_fill),
+                ));
+            }
+        }
     }
 
     /// **The selected revolve's axis, or the axes of the revolves that
@@ -2667,9 +2827,9 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                pncad::document::Said(&crate::tree::PickedName::face(face), by)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
+                )
             })
             .collect();
         (unassigned, from_ray, spoken, news)
@@ -3346,11 +3506,11 @@ mod tests {
     #[test]
     fn an_authored_loop_with_one_far_corner_draws_its_other_legs() {
         let plane = pncad::profile::SketchPlane::xy();
-        let polyline = PreviewLoop {
-            points: vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
-            vertices: vec![0, 1, 2, 3],
-            end: sketch::LoopEnd::Closed,
-        };
+        let polyline = PreviewLoop::unmapped(
+            vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
+            vec![0, 1, 2, 3],
+            sketch::LoopEnd::Closed,
+        );
         let mut lane = marks::LegLane::default();
         push_loop(&mut lane, &plane, &polyline);
         assert_eq!(lane.undrawn(), 2, "the two legs that reach the far corner");
@@ -3410,11 +3570,11 @@ mod tests {
             "the scene's box joins the loops': {joined:?}"
         );
 
-        let lone = PreviewLoop {
-            points: vec![[0.02, -0.03]],
-            vertices: vec![0],
-            end: sketch::LoopEnd::Unfinished(None),
-        };
+        let lone = PreviewLoop::unmapped(
+            vec![[0.02, -0.03]],
+            vec![0],
+            sketch::LoopEnd::Unfinished(None),
+        );
         let mut point = marks::LegLane::default();
         push_loop(&mut point, &pncad::profile::SketchPlane::xy(), &lone);
         assert!(point.segments().is_empty(), "one vertex is no leg");

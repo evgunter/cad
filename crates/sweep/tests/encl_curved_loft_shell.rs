@@ -1344,7 +1344,9 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
 /// cap edge its `IsoLine` image on the patch's chart.
 fn spline_capped_box() -> (Body<f64>, FaceKey) {
     use crate::common::approx::{box_with_spline_cap, planar_patch};
-    box_with_spline_cap(geom::Surface::Nurbs(std::sync::Arc::new(planar_patch(1.0))))
+    box_with_spline_cap(crate::common::approx::plain(geom::Surface::Nurbs(
+        std::sync::Arc::new(planar_patch(1.0)),
+    )))
 }
 
 /// The spline chart an edge is a row or column of, and the line: a

@@ -8307,7 +8307,8 @@ pub trait AtRestPolicy:
     /// **This scalar's fitted-pcurve door** (a dual's holder has no
     /// values, so `None` is the only answer its type has) — the ONE seam the `Some` comes from, read by every
     /// consumer: the pcurve mint ([`crate::mint_pcurves`]: its general
-    /// image, its chart-foot rim arms and its `certify_general` call)
+    /// image, fitted and admitted by the lane's one call, its chart-foot
+    /// rim arms and its stated images' door)
     /// and the row carry ([`geom_brep::PcurveCache::restated`]). The
     /// tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`]) reads
     /// it for the rows it derives on a face that is missing some
@@ -10191,12 +10192,12 @@ mod face_list_door_tests {
                     .volume
             };
             let before = read(&body);
-            for (_, surface) in body.surfaces.iter_mut() {
-                match surface {
-                    crate::SurfaceSlot::Described(Surface::Plane { frame, .. }) => {
+            for (_, slot) in body.surfaces.iter_mut() {
+                match slot.plain_mut_for_tests() {
+                    Some(Surface::Plane { frame, .. }) => {
                         *frame = frame.translated(frame.u_ref() * slide)
                     }
-                    crate::SurfaceSlot::Described(Surface::Cylinder { frame, .. }) => {
+                    Some(Surface::Cylinder { frame, .. }) => {
                         *frame = frame.translated(frame.axis() * slide)
                     }
                     _ => {}

@@ -1178,7 +1178,7 @@ pub const PAST_REACH_RECOURSE: &str = concat!(
 /// The recourse for a fitted-grade image handed to the closed-form door
 /// ([`crate::PcurveCertifyError::FittedGradeAtClosedFormDoor`]).
 pub const FITTED_GRADE_DOOR_RECOURSE: &str =
-    "Recourse: hand a Fitted or General image to certify_fitted or certify_general";
+    "Recourse: hand a Fitted or General image to certify_fitted or certify_stated_image";
 
 /// The recourse for a face whose surface is still pending
 /// ([`crate::SurfaceMiss::Pending`]).

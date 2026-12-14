@@ -1489,8 +1489,9 @@ pub(crate) enum JoinLane<'a, T: Real> {
 pub(crate) struct CarriedCtx<T: Real> {
     /// The component, seated: a closed one opened at its seat.
     pub(crate) component: geom_brep::CarriedComponent<T>,
-    /// The other operand's germ face's surface.
-    pub(crate) partner: geom::Surface<T>,
+    /// The other operand's germ face's surface slot, which this body's
+    /// copy carries.
+    pub(crate) partner: crate::SurfaceSlot<T>,
     /// The copy of `partner` in this body, once minted.
     pub(crate) partner_key: Option<SurfaceKey>,
     /// The section's own scale ([`geom_brep::CarriedSection::lever`]).
@@ -2603,7 +2604,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             let plane_key = match ctx.plane_key {
                 Some(k) => k,
                 None => {
-                    let k = body.add_surface(geom::Surface::Plane {
+                    let k = body.add_plane(geom::Surface::Plane {
                         // The ruling lies in the section plane, square to its
                         // normal by construction: squared about it.
                         frame: geom::Frame::of_motion(
@@ -2682,7 +2683,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     let plane_key = match ctx.plane_key {
         Some(k) => k,
         None => {
-            let k = body.add_surface(geom::Surface::Plane {
+            let k = body.add_plane(geom::Surface::Plane {
                 frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     ctx.origin,
                     ctx.normal,
@@ -3051,19 +3052,24 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     u2: VertexKey,
     leave: Departure<T>,
 ) -> Result<Option<SectionChord<T>>, JoinError> {
-    if !matches!(
-        wall,
+    // The divided face is the plane (this is the planar side's lane),
+    // and the arm holds the curved analytic walls: on one of those the
+    // wall's copy in this body is a plain slot.
+    let wall_slot = match wall {
         geom::Surface::Cylinder { .. }
-            | geom::Surface::Sphere { .. }
-            | geom::Surface::Cone { .. }
-            | geom::Surface::Torus { .. }
-    ) {
-        return Err(JoinError::SectionUnarmed {
-            face,
-            divided: geom::SurfaceKind::Plane,
-            wall: wall.kind(),
-        });
+        | geom::Surface::Sphere { .. }
+        | geom::Surface::Cone { .. }
+        | geom::Surface::Torus { .. } => crate::SurfaceSlot::plain(wall.clone()).ok(),
+        geom::Surface::Plane { .. }
+        | geom::Surface::Spindle { .. }
+        | geom::Surface::Nurbs(_)
+        | geom::Surface::Approx(_) => None,
     }
+    .ok_or(JoinError::SectionUnarmed {
+        face,
+        divided: geom::SurfaceKind::Plane,
+        wall: wall.kind(),
+    })?;
     let plane_s = match body.get_surface(plane_key) {
         Ok(plane_s @ geom::Surface::Plane { .. }) => plane_s.clone(),
         // The two failures are different things and are typed apart: a
@@ -3125,7 +3131,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     let wall_aux = match *partner_key {
         Some(k) => k,
         None => {
-            let k = body.add_surface(wall.clone());
+            let k = body.add_slot(wall_slot);
             *partner_key = Some(k);
             k
         }
@@ -3360,7 +3366,7 @@ fn carried_chord_spec<T: Decide>(
     let partner = match ctx.partner_key {
         Some(k) => k,
         None => {
-            let k = body.add_surface(ctx.partner.clone());
+            let k = body.add_slot(ctx.partner.clone());
             ctx.partner_key = Some(k);
             k
         }

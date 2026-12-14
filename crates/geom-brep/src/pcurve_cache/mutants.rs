@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 54] = [
+pub(super) const SITES: [&str; 57] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -79,6 +79,9 @@ pub(super) const SITES: [&str; 54] = [
     "sphere-meridian-unprojected",
     "distance-raw-norm",
     "ruling-azimuth-unscaled",
+    "net-entry-unchecked",
+    "pair-enters-one-image",
+    "exact-tube-unrefused",
 ];
 
 fn on(site: &str) -> bool {
@@ -480,4 +483,27 @@ pub(super) fn first_reading_kept(kept: bool) -> Option<bool> {
 /// (`first-reading-sym-discarded-on-pass`) where it keeps them.
 pub(super) fn first_reading_sym_discarded_on_pass() -> bool {
     on("first-reading-sym-discarded-on-pass")
+}
+
+/// The plane × NURBS incidence lane admits its fitted chart image with
+/// the certificate's limbs read as zero, its check not run
+/// (`edge_nurbs::plane_nurbs_incidence`; its rows are `edge_nurbs`'s
+/// `net_entry_rows`).
+pub(crate) fn net_entry_unchecked() -> bool {
+    on("net-entry-unchecked")
+}
+
+/// The NURBS pair lane enters chart A's fitted image for both charts
+/// (`edge_nurbs::nurbs_pair_limbs`; its rows are `edge_nurbs`'s
+/// `net_entry_rows`).
+pub(crate) fn pair_enters_one_image() -> bool {
+    on("pair-enters-one-image")
+}
+
+/// The NURBS pair lane returns a tube proved about an exact chart's
+/// polyline as its bound, the refusal dropped (`edge_nurbs`'s
+/// `tube_about_admitted`; its row is `net_entry_rows`'
+/// `a_tube_about_an_exact_charts_polyline_is_refused_by_name`).
+pub(crate) fn exact_tube_unrefused() -> bool {
+    on("exact-tube-unrefused")
 }

@@ -83,7 +83,7 @@ use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
     CarrierEscalation, CarrierRefusal, Clearance, Foot, OnCarrier, PieceRead, PieceStep,
-    PieceWalkRefusal, ellipse_level_clearance, level_clearance,
+    PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -250,16 +250,12 @@ impl<T: Real> Curve3<T> {
     /// **Whether `other` is this carrier by content, each value read by
     /// `same`**: one kind, and every value that states it one by `same`
     /// (a spline's knots, control points and weights by
-    /// [`NurbsCurve3::same_content`], a periodic loop's data and sense by
-    /// [`PeriodicNurbs3::same_content`]). The one home of the walk;
+    /// [`NurbsCurve3::same_values`], a periodic loop's data and sense by
+    /// [`PeriodicNurbs3::same_values`]). The one home of the walk;
     /// [`Self::same_content`] reads it with plain constants, and a
     /// certificate's support compare reads it with
     /// [`geom_core::Real::same_value`].
     #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     pub fn same_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
         let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
@@ -270,14 +266,8 @@ impl<T: Real> Curve3<T> {
             (Self::Line(Line { origin, dir }), Self::Line(Line { origin: o, dir: d })) => {
                 point(*origin, *o) && vec(dir.get(), d.get())
             }
-            (Self::Circle(c), Self::Circle(k)) => {
-                frame(&c.frame(), &k.frame()) && same(c.radius(), k.radius())
-            }
-            (Self::Ellipse(e), Self::Ellipse(k)) => {
-                e.same_placement(k, frame, &same)
-                    && same(e.semi_u(), k.semi_u())
-                    && same(e.semi_v(), k.semi_v())
-            }
+            (Self::Circle(c), Self::Circle(k)) => Conic::same_content_by(c, k, &same),
+            (Self::Ellipse(e), Self::Ellipse(k)) => Conic::same_content_by(e, k, &same),
             (
                 Self::Spiric {
                     frame: f,
@@ -295,8 +285,8 @@ impl<T: Real> Curve3<T> {
                     && same(a.minor_radius(), b.minor_radius())
                     && same(*offset, *off)
             }
-            (Self::Nurbs(n), Self::Nurbs(m)) => n.same_content(m, &same),
-            (Self::Periodic(n), Self::Periodic(m)) => n.same_content(m, &same),
+            (Self::Nurbs(n), Self::Nurbs(m)) => n.same_values(m, &same),
+            (Self::Periodic(n), Self::Periodic(m)) => n.same_values(m, &same),
             (
                 Self::Line(_)
                 | Self::Circle(_)
