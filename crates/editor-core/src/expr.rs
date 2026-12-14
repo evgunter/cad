@@ -2033,30 +2033,65 @@ pub enum EvalError {
 // enum stays the machine contract; composing layers (the evaluation
 // service's `Expr` slot arm) FORWARD this rendering rather than
 // re-stating it.
-impl core::fmt::Display for EvalError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::spoken::Say for EvalError {
+    fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
-        match self {
-            Self::UnresolvedVar { var } => write!(
-                f,
-                "variable {var} has no binding in the evaluation environment — it was \
-                 deleted, or never declared here. {}",
-                Recourse("point the reader at a live variable")
-            ),
-            Self::OutputRead { var } => write!(
-                f,
-                "variable {var} is an operation's output, a value the built geometry gives, and \
-                 a construction reads only what was written. {}",
-                Recourse("read a written variable here")
-            ),
-            Self::DefinitionRefused { var, source } => {
-                write!(f, "the definition of variable {var} refused: {source}")
+        // Each variable as `<noun> <name>` where the speaker's document
+        // names it, a mention; else `<noun> <id>` as one run, which a
+        // reader says in words of its own (by tag, the words always said).
+        let named = |f: &mut crate::Sentence, noun: &'static str, var: VarId| {
+            let held = by.held_var(var);
+            if held.name().is_some() {
+                write!(f, "{noun} ")?;
+                f.var(by.var(&held))
+            } else {
+                f.by_tag(crate::ByTag::Var(noun, var));
+                Ok(())
             }
-            Self::VarKindMismatch { var, bound, read } => write!(
-                f,
-                "variable {var} is read as {read} but bound as {bound}. {}",
-                Recourse(format_args!("read {} {read} variable here", read.article()))
-            ),
+        };
+        match self {
+            Self::UnresolvedVar { var: read } => {
+                named(f, "variable", *read)?;
+                write!(
+                    f,
+                    " has no binding in the evaluation environment — it was deleted, or never \
+                     declared here. {}",
+                    Recourse("point the reader at a live variable")
+                )
+            }
+            Self::OutputRead { var: read } => {
+                named(f, "variable", *read)?;
+                write!(
+                    f,
+                    " is an operation's output, a value the built geometry gives, and a \
+                     construction reads only what was written. {}",
+                    Recourse("read a written variable here")
+                )
+            }
+            Self::DefinitionRefused {
+                var: defined,
+                source,
+            } => {
+                f.write_str("the definition of ")?;
+                named(f, "variable", *defined)?;
+                f.write_str(" refused: ")?;
+                // The nested refusal composed as a sentence, its variables
+                // mentions said by the same speaker: never its `Display`.
+                f.append(crate::spoken::Said(&**source, by).sentence());
+                Ok(())
+            }
+            Self::VarKindMismatch {
+                var: held,
+                bound,
+                read,
+            } => {
+                named(f, "variable", *held)?;
+                write!(
+                    f,
+                    " is read as {read} but bound as {bound}. {}",
+                    Recourse(format_args!("read {} {read} variable here", read.article()))
+                )
+            }
             Self::CountExprInContinuousEval => write!(
                 f,
                 "a count expression does not evaluate continuously. {}",
@@ -2080,12 +2115,15 @@ impl core::fmt::Display for EvalError {
                  count must fit i32 so its f64 embedding is exact. {}",
                 Recourse("promote only a count within a 32-bit integer")
             ),
-            Self::IndexOutsideMember { var } => write!(
-                f,
-                "index {var} has a value only in one member's evaluation, and it was read \
-                 outside one. {}",
-                Recourse("read the index where its reader is evaluated once per value")
-            ),
+            Self::IndexOutsideMember { var: index } => {
+                named(f, "index", *index)?;
+                write!(
+                    f,
+                    " has a value only in one member's evaluation, and it was read outside \
+                     one. {}",
+                    Recourse("read the index where its reader is evaluated once per value")
+                )
+            }
             Self::ModByNonPositive(by) => write!(
                 f,
                 "a mod's divisor evaluated to {by}, and a remainder is taken by a positive \
@@ -2104,6 +2142,17 @@ impl core::fmt::Display for EvalError {
                 Recourse("evaluate the formula as the document lowers it")
             ),
         }
+    }
+}
+
+/// Its sentence said by tag, as text: each variable its id. A sentence
+/// that nests one composes it as a sentence (`Said`), never through
+/// this.
+impl core::fmt::Display for EvalError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut said = crate::Sentence::new();
+        crate::spoken::Say::say(self, &mut said, crate::spoken::Speaker::TAG)?;
+        f.write_str(&said.key())
     }
 }
 

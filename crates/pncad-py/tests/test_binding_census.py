@@ -2606,6 +2606,10 @@ NOT_BOUND = {
     # mention's node rides as the payload's `NodeId`.
     "Mention": SHAPE,
     "Mentioned": SHAPE,
+    # A thing a sentence says only by its tag (an absent node, an
+    # unnamed space, a carry's read): Python reads it in the message
+    # text, spelled by its tag.
+    "ByTag": SHAPE,
     "Put": SHAPE,
     "Run": SHAPE,
     "SaidName": SHAPE,

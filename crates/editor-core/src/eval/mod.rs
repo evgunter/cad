@@ -2975,13 +2975,14 @@ impl crate::spoken::Say for NodeErrorKind {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::spoken::Said;
         match self {
-            Self::Expr { slot, source } => {
-                write!(
-                    f,
-                    "the expression at slot {} failed to evaluate: {source}",
+            Self::Expr { slot, source } => say!(
+                f,
+                format_args!(
+                    "the expression at slot {} failed to evaluate: ",
                     slot.label()
-                )
-            }
+                ),
+                Said(source, by)
+            ),
             Self::Profile(e) => write!(f, "the replayed profile failed validation: {e}"),
             Self::RepeatedProfile { error, at } => {
                 write!(f, "the replayed profile failed validation: {error}")?;
@@ -3362,7 +3363,8 @@ impl crate::spoken::Say for NodeErrorKind {
                     f,
                     "the count of index ",
                     by.read(*index),
-                    format_args!(" did not evaluate: {source}")
+                    " did not evaluate: ",
+                    Said(source, by)
                 )
             }
             Self::IndexCountOutOfRange { index, count } if *count < 0 => say!(
@@ -3440,9 +3442,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 crate::sentence::article(&pose.to_string())
             ),
             Self::PoseDegenerate { construction } => say!(f, Said(&construction, by)),
-            Self::PoseScalar { var: _, source } => {
-                write!(f, "a scalar the pose reads did not evaluate: {source}")
-            }
+            Self::PoseScalar { var: _, source } => say!(
+                f,
+                "a scalar the pose reads did not evaluate: ",
+                Said(source, by)
+            ),
             Self::CountOutOfRange {
                 slot,
                 count,
@@ -3512,15 +3516,20 @@ impl crate::spoken::Say for NodeErrorKind {
                 "`{verb}` of {a} against {b} needs them parallel, and {predicate} decided they \
                  are not — this pair IS in the v1 table, so the tilt is what to fix"
             ),
-            Self::MeasureNonFinite { source } => write!(
+            Self::MeasureNonFinite { source } => say!(
                 f,
-                "the measured expression did not evaluate to a finite value: {source}"
+                "the measured expression did not evaluate to a finite value: ",
+                Said(source, by)
             ),
             Self::PayloadExpr {
                 what,
                 index,
                 source,
-            } => write!(f, "{what} {index} failed to evaluate: {source}"),
+            } => say!(
+                f,
+                format_args!("{what} {index} failed to evaluate: "),
+                Said(source, by)
+            ),
             Self::AssertionDimension { measured, bound } => write!(
                 f,
                 "the assertion's bound is {} {bound} and the measure it constrains is \

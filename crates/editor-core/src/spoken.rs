@@ -61,7 +61,9 @@ use core::fmt;
 pub mod sentence;
 
 use sentence::Readers;
-pub use sentence::{Lines, Mention, Mentioned, Put, Run, SaidName, SaidNode, SaidVar, Sentence};
+pub use sentence::{
+    ByTag, Lines, Mention, Mentioned, Put, Run, SaidName, SaidNode, SaidVar, Sentence,
+};
 
 use crate::DocumentId;
 use crate::doc::Doc;
@@ -273,7 +275,10 @@ impl Say for SpokenSpace {
                 f.write_str("the space of ")?;
                 f.node(by.mention(node))
             }
-            (None, None) => write!(f, "the space {}", self.id),
+            (None, None) => {
+                f.by_tag(sentence::ByTag::Space(self.id));
+                Ok(())
+            }
         }
     }
 }
@@ -1312,7 +1317,8 @@ impl<'a> Speaker<'a> {
     pub fn read(self, var: crate::var::VarId) -> Sentence {
         Sentence::written(|out| {
             let Some(doc) = self.doc else {
-                return write!(out, "{}", ReadTag(var));
+                out.by_tag(ByTag::Read(var));
+                return Ok(());
             };
             if let Some(name) = doc.speak_var(var) {
                 return out.var(self.var(&SpokenVar::new(var, Some(name))));
@@ -1326,9 +1332,17 @@ impl<'a> Speaker<'a> {
                     out.node(self.node(node))?;
                     write!(out, "'s {port}")
                 }
-                None => write!(out, "{var}"),
+                None => out.var(self.var(&SpokenVar::new(var, None))),
             }
         })
+    }
+
+    /// **The variable `var` as this speaker's document holds it**: under
+    /// its name where it has one, by its id where it has none or the
+    /// speaker has no document.
+    #[must_use]
+    pub fn held_var(self, var: crate::var::VarId) -> SpokenVar {
+        SpokenVar::new(var, self.doc.and_then(|doc| doc.speak_var(var)))
     }
 
     /// The document whose ids this speaker says, `None` by tag.
@@ -1461,7 +1475,7 @@ impl<'a> Speaker<'a> {
     pub fn output(self, var: crate::var::VarId) -> Sentence {
         Sentence::written(|out| {
             let Some(doc) = self.doc else {
-                return write!(out, "{var}");
+                return out.var(self.var(&SpokenVar::new(var, None)));
             };
             if let Some(name) = doc.speak_var(var) {
                 out.write_str("`")?;
@@ -1473,7 +1487,7 @@ impl<'a> Speaker<'a> {
                     write!(out, "the {port} of ")?;
                     out.node(self.node(node))
                 }
-                None => write!(out, "{var}"),
+                None => out.var(self.var(&SpokenVar::new(var, None))),
             }
         })
     }
@@ -1486,7 +1500,8 @@ impl<'a> Speaker<'a> {
                 return out.write_str("the world");
             }
             let Some(doc) = self.doc else {
-                return write!(out, "the space {var}");
+                out.by_tag(ByTag::Space(var));
+                return Ok(());
             };
             if let Some(name) = doc.speak_var(var) {
                 out.write_str("`")?;
@@ -1498,7 +1513,10 @@ impl<'a> Speaker<'a> {
                     out.write_str("the space of ")?;
                     out.node(self.node(node))
                 }
-                None => write!(out, "the space {var}"),
+                None => {
+                    out.by_tag(ByTag::Space(var));
+                    Ok(())
+                }
             }
         })
     }

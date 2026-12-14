@@ -217,8 +217,12 @@ pub(crate) fn chrome(color: Rgba8) -> egui::Color32 {
 ///
 /// Everything wearing [`crate::theme::Theme::actionable`] says its own
 /// words, so this decides salience and never meaning.
-pub(crate) fn toned(text: impl Into<String>, theme: &Theme, tone: frame::Tone) -> egui::RichText {
-    voiced(egui::RichText::new(text), theme, tone)
+pub(crate) fn toned(
+    text: impl crate::tree::Plain,
+    theme: &Theme,
+    tone: frame::Tone,
+) -> egui::RichText {
+    voiced(egui::RichText::new(text.to_string()), theme, tone)
 }
 
 /// [`toned`]'s voice, on text already rich: a run of a sentence
@@ -3644,9 +3648,6 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         // The Properties pane's own scrolls land on the pass that asks
         // for them: the hold (`pane::hold`) draws a pass again with its
         // scroll taken, and an animated scroll would land frames later.
-        if *pane == Pane::Properties {
-            self.inspector_header_ui(ui);
-        }
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .id_salt(tile_id)
@@ -6496,6 +6497,19 @@ mod properties_pane_tests {
         }
 
         /// Where the ONE text run reading exactly `text` was painted.
+        /// **The selection's name field**: the run reading `name`
+        /// nearest above the selection's Delete, which stands under the
+        /// name and its status.
+        fn name_above(painted: &[(String, egui::Rect)], name: &str, delete: &str) -> egui::Pos2 {
+            let delete = Self::only(painted, delete);
+            painted
+                .iter()
+                .filter(|(run, rect)| run == name && rect.center().y < delete.y)
+                .max_by(|(_, a), (_, b)| a.center().y.total_cmp(&b.center().y))
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("{name:?} above {delete:?}: {painted:?}"))
+        }
+
         fn only(painted: &[(String, egui::Rect)], text: &str) -> egui::Pos2 {
             let hits: Vec<egui::Rect> = painted
                 .iter()
@@ -7846,14 +7860,12 @@ mod properties_pane_tests {
             vec![said.clone()],
             "the hover is the op's own sentence"
         );
-        // Planted: the words a reader gets for this row.
+        // Planted: the words a reader gets for this row — the node the
+        // document no longer holds in words, its tag nowhere (G4).
         assert_eq!(
             said,
-            format!(
-                "the edit was refused: node {} is not live. \
-                 Recourse: aim the edit at a node the document holds",
-                test_utils::refusal::tag(body.0.digest())
-            )
+            "the edit was refused: a node not in this document is not live. \
+             Recourse: aim the edit at a node the document holds"
         );
         let before = status(&pane);
         pane.click(&label);
@@ -7919,10 +7931,10 @@ mod properties_pane_tests {
             time: 0.0,
             window: WINDOW,
         };
-        // The space's name is its label field, left of its Delete.
+        // The space's name is its label field, above its Delete.
         let painted = pane.quiet();
         let delete = pane.app.session.delete_affordance(space).beside;
-        let field = Driven::only(&painted, &delete) - egui::vec2(100.0, 0.0);
+        let field = Driven::name_above(&painted, "Space", &delete);
         pane.click_at(field);
         pane.frame(vec![egui::Event::Text("room".to_owned())]);
         pane.frame(vec![egui::Event::Key {
@@ -9423,17 +9435,17 @@ mod properties_pane_tests {
             !quiet.iter().any(|(run, _)| run.contains(&tag)),
             "no run spells the tag: {quiet:?}"
         );
-        // The name is the label field left of the selection's Delete.
+        // The name is the label field above the selection's Delete.
         let delete = driven.app.session.delete_affordance(extrude()).beside;
         assert!(
             delete.starts_with("Delete") && !delete.contains("Extrude"),
-            "Delete beside the name does not name it again: {delete}"
+            "Delete under the name does not name it again: {delete}"
         );
-        let name = quiet
-            .iter()
-            .find(|(run, _)| *run == delete)
-            .map(|(_, rect)| rect.left_center() - egui::vec2(60.0, 0.0))
-            .expect("the selection's Delete is drawn");
+        let name = Driven::name_above(
+            &quiet,
+            &crate::tree::spelled(&driven.app.session.doc().spoken(extrude())),
+            &delete,
+        );
         let hovered = Driven::gained(&quiet, driven.hovered(name));
         assert!(
             hovered.iter().any(|run| run.contains(&tag)),
@@ -13066,6 +13078,443 @@ mod properties_pane_tests {
         );
     }
 
+    /// **The placement editor's pending line spells no tag**
+    /// (GUI-DESIGN G4) when the placement it edits is deleted under it:
+    /// the node the landed document no longer holds is said without its
+    /// tag.
+    #[test]
+    fn a_deleted_placements_pending_line_spells_no_tag() {
+        let (mut driven, open) = gated();
+        driven.app.perform_batch(vec![SessionOp::SetLabel {
+            node: placement(),
+            label: label("base"),
+        }]);
+        driven.settle();
+        driven.app.tools.open(crate::tools::ToolKind::Place);
+        driven.click_through(vec![
+            Selection::Face(cap_of(pncad::prelude::CapEnd::End)),
+            Selection::Face(cap_of(pncad::prelude::CapEnd::End)),
+            Selection::Face(cap_of(pncad::prelude::CapEnd::Start)),
+            Selection::None,
+        ]);
+        open.store(false, std::sync::atomic::Ordering::SeqCst);
+        driven.app.perform_batch(vec![SessionOp::SetLabel {
+            node: placement(),
+            label: label("plinth"),
+        }]);
+        driven
+            .app
+            .perform_batch(vec![SessionOp::DeleteNode { node: placement() }]);
+        driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        let shown: Vec<String> = driven
+            .frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)])
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        let tag = test_utils::refusal::tag(placement().0.digest());
+        assert!(
+            !shown.iter().any(|t| t.contains(&tag)),
+            "the placement's tag {tag} in plain view: {:?}",
+            shown
+                .iter()
+                .filter(|t| t.contains(&tag))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    /// **A holder whose node is deleted under it says what it held**,
+    /// never the node's tag: the placement editor, an open tool, a
+    /// form's latch and the inspector each hold a node while it is
+    /// deleted, and every frame painted after is read by the harness's
+    /// tag check (`drive::tags_in_plain_view`). The placement editor's
+    /// notice says the label the placement had.
+    #[test]
+    fn a_holder_whose_node_is_deleted_under_it_says_what_it_held() {
+        let delete = |driven: &mut Driven, node: RecipeNodeId| {
+            driven
+                .app
+                .perform_batch(vec![SessionOp::DeleteNode { node }]);
+            // Frames painted after the delete, each read for a tag.
+            for _ in 0..3 {
+                driven.quiet();
+            }
+        };
+        // The placement editor, on a labelled placement.
+        let mut driven = Driven::with(vec![SessionOp::SetLabel {
+            node: placement(),
+            label: label("base"),
+        }]);
+        driven.settle();
+        let tool = crate::placement::PlacementEditor::edit(
+            driven.app.session.committed_doc(),
+            placement(),
+        )
+        .expect("the fixture's placement");
+        driven.app.tools.open_placement(tool);
+        driven.quiet();
+        delete(&mut driven, placement());
+        let said = status(&driven).unwrap_or_default();
+        assert!(
+            said.contains("base is gone"),
+            "the editor says the placement it held by its label: {said:?}"
+        );
+        // An open tool holding the extrude.
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.app.tools.open(crate::tools::ToolKind::Boolean);
+        driven.select(Selection::Node(extrude()));
+        driven.quiet();
+        delete(&mut driven, extrude());
+        // A form's latch on the extrude's top cap.
+        let (mut driven, _) = Driven::holding_the_top_cap();
+        driven.quiet();
+        delete(&mut driven, extrude());
+        // The inspector on the extrude.
+        let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        driven.quiet();
+        delete(&mut driven, extrude());
+    }
+
+    /// **Delta-3: a delete, its undo and its redo under each holder**:
+    /// the placement editor, the boolean, mirror and pattern tools, the
+    /// profile editor, the profile-on-a-face latch and the inspector,
+    /// every node labelled. Every frame painted is read by the harness's
+    /// tag check; no frame may say "a node not in this document" of a
+    /// node it once spoke by its label.
+    #[test]
+    fn a_delete_undone_and_redone_under_each_holder_paints_no_tag() {
+        let labelled = || {
+            vec![
+                SessionOp::SetLabel {
+                    node: startup_node(0),
+                    label: label("sketchy"),
+                },
+                SessionOp::SetLabel {
+                    node: extrude(),
+                    label: label("plinth"),
+                },
+                SessionOp::SetLabel {
+                    node: placement(),
+                    label: label("base"),
+                },
+            ]
+        };
+        let cycle = |driven: &mut Driven, node: RecipeNodeId, holder: &str| {
+            let mut seen = Vec::new();
+            driven
+                .app
+                .perform_batch(vec![SessionOp::DeleteNode { node }]);
+            seen.extend(driven.quiet());
+            seen.extend(status(driven).map(|said| (said, egui::Rect::NOTHING)));
+            driven.app.perform_batch(vec![SessionOp::Undo]);
+            seen.extend(driven.quiet());
+            seen.extend(status(driven).map(|said| (said, egui::Rect::NOTHING)));
+            driven.app.perform_batch(vec![SessionOp::Redo]);
+            seen.extend(driven.quiet());
+            seen.extend(status(driven).map(|said| (said, egui::Rect::NOTHING)));
+            let false_words: Vec<String> = seen
+                .iter()
+                .map(|(run, _)| run.clone())
+                .filter(|run| run.contains("not in this document"))
+                .collect();
+            assert!(
+                false_words.is_empty(),
+                "{holder}: a labelled node said as not in this document: {false_words:?}"
+            );
+        };
+        // The placement editor.
+        let mut driven = Driven::with(labelled());
+        driven.settle();
+        let tool = crate::placement::PlacementEditor::edit(
+            driven.app.session.committed_doc(),
+            placement(),
+        )
+        .expect("the fixture's placement");
+        driven.app.tools.open_placement(tool);
+        driven.quiet();
+        cycle(&mut driven, placement(), "placement editor");
+        // Each open tool, holding the extrude.
+        for kind in [
+            crate::tools::ToolKind::Boolean,
+            crate::tools::ToolKind::Mirror,
+            crate::tools::ToolKind::Pattern,
+        ] {
+            let mut driven = Driven::with(labelled());
+            driven.settle();
+            driven.app.tools.open(kind);
+            driven.select(Selection::Node(extrude()));
+            driven.quiet();
+            cycle(&mut driven, extrude(), &format!("{kind:?}"));
+        }
+        // The profile editor, on the profile.
+        let mut driven = Driven::with(labelled());
+        driven.select(Selection::Node(startup_node(0)));
+        driven.quiet();
+        cycle(&mut driven, startup_node(0), "profile editor");
+        // The inspector, on the extrude.
+        let mut driven = Driven::with(labelled());
+        driven.select(Selection::Node(extrude()));
+        driven.quiet();
+        cycle(&mut driven, extrude(), "inspector");
+        // The profile-on-a-face form's latch, on the extrude's top cap.
+        let (mut driven, _) = Driven::holding_the_top_cap();
+        driven.app.perform_batch(labelled());
+        driven.quiet();
+        cycle(&mut driven, extrude(), "on-face latch");
+    }
+
+    /// **Delta-3: an expression reading a variable whose name was
+    /// cleared**: the extrude's depth written `w * 2`, then `w`'s name
+    /// cleared. The inspector's row says the expression ahead of its
+    /// value (`props::slot_equation`, its source `Doc::unparse`), which
+    /// writes an unnamed variable by its id (`#n:hex`). Red on the
+    /// harness's tag check if that id is painted.
+    #[test]
+    fn an_expression_reading_an_unnamed_variable_paints_no_id() {
+        let mut driven = Driven::with(vec![
+            SessionOp::DeclareVar {
+                name: pncad::document::VarName::from_static("w"),
+                value: pncad::document::FreeVar::continuous(
+                    pncad::document::Dimension::Length,
+                    0.01,
+                ),
+            },
+            SessionOp::SetSlotExpression {
+                node: extrude(),
+                slot: SlotId::Distance,
+                text: "w * 2".to_owned(),
+            },
+        ]);
+        driven.settle();
+        let var = driven
+            .app
+            .session
+            .committed_doc()
+            .var_named("w")
+            .expect("w declared");
+        driven.app.perform_batch(vec![
+            SessionOp::RenameVar { var, name: None },
+            SessionOp::Select(Selection::Node(extrude())),
+        ]);
+        let painted = driven.quiet();
+        assert!(
+            driven.app.session.committed_doc().var_name(var).is_none(),
+            "premise: w's name is cleared: {:?}",
+            status(&driven)
+        );
+        assert!(
+            painted.iter().any(|(run, _)| run.contains("* 2")),
+            "premise: the expression is said: {painted:?}"
+        );
+    }
+
+    /// **Delta-3: a definition refused for a deleted variable, read by a
+    /// slot**: `w = t * 2`, the extrude's depth `w`, then `t` deleted.
+    /// The depth's row says why it reads nothing (`reading_faults`,
+    /// `SlotFault`'s `Display`, `Speaker::TAG`): a `DefinitionRefused`
+    /// whose source is formatted by `EvalError`'s `Display` inside the
+    /// sentence, which spells `t`'s id as words. Red on the harness's
+    /// tag check; and, the tag check aside, `w` (a named variable the
+    /// document holds) must not be said as "an unnamed variable".
+    #[test]
+    fn a_refused_definition_read_by_a_slot_paints_no_id() {
+        let length = |value| {
+            crate::props::doc_variable(
+                pncad::document::Dimension::Length,
+                crate::props::SlotValue::Continuous(value),
+                Some(pncad::quantity::MM.def()),
+            )
+        };
+        let mut driven = Driven::with(vec![
+            SessionOp::DeclareVar {
+                name: pncad::document::VarName::from_static("t"),
+                value: length(0.002),
+            },
+            SessionOp::DeclareVar {
+                name: pncad::document::VarName::from_static("w"),
+                value: length(0.004),
+            },
+        ]);
+        let doc = driven.app.session.committed_doc();
+        let (t, w) = (
+            doc.var_named("t").expect("t"),
+            doc.var_named("w").expect("w"),
+        );
+        let defined = driven.app.session.perform(SessionOp::SetVariableText {
+            var: w,
+            text: "t * 2".to_owned(),
+        });
+        assert!(defined.refusal.is_none(), "w is defined: {defined:?}");
+        let read = driven.app.session.perform(SessionOp::SetSlotExpression {
+            node: extrude(),
+            slot: SlotId::Distance,
+            text: "w".to_owned(),
+        });
+        assert!(read.refusal.is_none(), "the depth reads w: {read:?}");
+        let deleted = driven.app.session.perform(SessionOp::DeleteVar { var: t });
+        assert!(deleted.refusal.is_none(), "t is deleted: {deleted:?}");
+        driven.select(Selection::Node(extrude()));
+        let painted = driven.quiet();
+        let row = crate::props::slot_rows(driven.app.session.doc(), extrude())
+            .into_iter()
+            .find(|row| row.slot == SlotId::Distance)
+            .expect("the depth");
+        assert!(
+            matches!(
+                row.value,
+                Err(crate::props::SlotFault::Eval(
+                    pncad::document::EvalError::DefinitionRefused { .. }
+                ))
+            ),
+            "premise: the depth reads w's refused definition: {:?}",
+            row.value
+        );
+        let false_words: Vec<&String> = painted
+            .iter()
+            .map(|(run, _)| run)
+            .filter(|run| run.contains("variable an unnamed variable"))
+            .collect();
+        assert!(
+            false_words.is_empty(),
+            "w, named and held, said as unnamed: {false_words:?}"
+        );
+    }
+
+    /// **Delta-3: the profile-on-a-face form growing above the name moves
+    /// no row under the pointer**: the form's latch line
+    /// (`create::trace_rows`, `drafts::latch_said`) is drawn in the open
+    /// tool's place, in no hold block. The form holds the extrude's top
+    /// cap; the extrude takes a label long enough that the latch line
+    /// wraps, while the pointer rests on the depth row's doors. With the
+    /// pointer off the pane, the same rename moves the row down (the
+    /// premise: the form grew).
+    #[test]
+    fn the_on_face_form_growing_above_the_name_moves_no_row_under_the_pointer() {
+        const LONG: &str = "a label long enough that the profile-on-a-face form's latch line \
+                            wraps onto more lines than one in the inspector pane, and then some";
+        let rename = || SessionOp::SetLabel {
+            node: extrude(),
+            label: label(LONG),
+        };
+        let opened = || {
+            let (mut pane, _) = Driven::holding_the_top_cap();
+            pane.select(Selection::Node(extrude()));
+            pane
+        };
+        let mut away = opened();
+        let painted_away = away.quiet();
+        let was = depth_doors(&painted_away);
+        away.app.perform_batch(vec![rename()]);
+        let moved = depth_doors(&away.quiet());
+        assert!(
+            moved.y > was.y + 5.0,
+            "premise: with the pointer away, the form's growth pushes the row down: \
+             {was:?} then {moved:?}"
+        );
+        let mut pane = opened();
+        let painted = pane.quiet();
+        let before = depth_doors(&painted);
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rename()]);
+        pane.settled(quiescent, Some(before));
+        let painted = pane.hovered(before);
+        let after = depth_doors(&painted);
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the row under the pointer stays put while the form above the name grows: \
+             {before:?} then {after:?}"
+        );
+    }
+
+    /// **Delta-3: a slot fault said under its row names a named variable
+    /// by its name**: `reading_faults` formats `SlotFault`'s `Display`,
+    /// which speaks by `Speaker::TAG` with no document, so `w` — named
+    /// and held — is said "variable an unnamed variable" (G4's false
+    /// words, delta-2 should-fix 4's class).
+    #[test]
+    fn a_slot_fault_names_a_named_variable_by_its_name() {
+        let driven = Driven::with(vec![SessionOp::DeclareVar {
+            name: pncad::document::VarName::from_static("w"),
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.01),
+        }]);
+        let w = driven
+            .app
+            .session
+            .committed_doc()
+            .var_named("w")
+            .expect("w declared");
+        let fault =
+            crate::props::SlotFault::Eval(pncad::document::EvalError::OutputRead { var: w });
+        // The fault is spoken by the document it was read from, which
+        // holds `w` under its name.
+        let lines = crate::pane::properties::reading_faults(
+            "the depth",
+            &Err(fault),
+            driven.app.session.doc(),
+        );
+        assert!(
+            lines
+                .iter()
+                .all(|line| !line.contains("an unnamed variable")),
+            "w said as unnamed: {lines:?}"
+        );
+    }
+
+    /// **The open tool growing above the selection's name moves no row
+    /// under the pointer**: its lines that change are hold blocks
+    /// (`pane::hold`), under the room the hold reserves. The boolean tool holds the
+    /// extrude; the extrude takes a label long enough that the tool's
+    /// held-picks line wraps, while the pointer rests on the depth row's
+    /// doors. With the pointer off the pane, the same rename moves the
+    /// row down (the premise: the tool grew).
+    #[test]
+    fn the_open_tool_growing_above_the_name_moves_no_row_under_the_pointer() {
+        const LONG: &str = "a label long enough that the boolean tool's held-picks line \
+                            wraps onto more lines than one in the inspector pane";
+        let rename = || SessionOp::SetLabel {
+            node: extrude(),
+            label: label(LONG),
+        };
+        let opened = || {
+            let mut pane = Driven::with(Vec::new());
+            pane.settle();
+            pane.app.tools.open(crate::tools::ToolKind::Boolean);
+            pane.select(Selection::Node(extrude()));
+            pane
+        };
+        let mut pane = opened();
+        let painted = pane.quiet();
+        assert!(
+            painted
+                .iter()
+                .any(|(run, _)| run.contains("member 1") || run.contains("body kept")),
+            "premise: the tool's picks line heads the inspector: {painted:?}"
+        );
+        let before = depth_doors(&painted);
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rename()]);
+        pane.settled(quiescent, Some(before));
+        let painted = pane.hovered(before);
+        let after = depth_doors(&painted);
+        // Off the pane, the same rename.
+        let mut away = opened();
+        let painted_away = away.quiet();
+        let was = depth_doors(&painted_away);
+        away.app.perform_batch(vec![rename()]);
+        let moved = depth_doors(&away.quiet());
+        assert!(
+            moved.y > was.y + 5.0,
+            "premise: with the pointer away, the tool's growth pushes the row down: \
+             {was:?} then {moved:?}"
+        );
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the row under the pointer stays put while the tool above the name grows: \
+             {before:?} then {after:?}"
+        );
+    }
+
     /// **Where the scene draws `node`**: the box of its corners.
     fn drawn_box(driven: &Driven, node: RecipeNodeId) -> bvh::Aabb {
         let ids: std::collections::BTreeSet<u32> =
@@ -16078,7 +16527,7 @@ mod properties_pane_tests {
             let held = driven.app.session.committed_doc().clone();
             let below = painted
                 .iter()
-                .find(|(run, _)| run == "variables")
+                .find(|(run, _)| run == crate::app::VARIABLES_TAB_TITLE)
                 .map(|(_, rect)| rect.bottom())
                 .unwrap_or_else(|| panic!("the variables list: {painted:?}"));
             let from = painted
@@ -16171,7 +16620,7 @@ mod properties_pane_tests {
             let held = driven.app.session.committed_doc().clone();
             let below = painted
                 .iter()
-                .find(|(run, _)| run == "variables")
+                .find(|(run, _)| run == crate::app::VARIABLES_TAB_TITLE)
                 .map(|(_, rect)| rect.bottom())
                 .unwrap_or_else(|| panic!("the variables list: {painted:?}"));
             let from = painted
@@ -16568,6 +17017,7 @@ mod properties_pane_tests {
             let [(slot, why)] = unread.as_slice() else {
                 panic!("one argument reads nothing: {unread:?}")
             };
+            let why = crate::tree::said(why);
             assert_eq!(
                 *slot,
                 outline(2, StepArg::TargetX),
@@ -17095,7 +17545,7 @@ mod properties_pane_tests {
                 .var;
             let below = painted
                 .iter()
-                .find(|(run, _)| run == "variables")
+                .find(|(run, _)| run == crate::app::VARIABLES_TAB_TITLE)
                 .map(|(_, rect)| rect.bottom())
                 .unwrap_or_else(|| panic!("the variables list: {painted:?}"));
             let at = painted
@@ -17490,7 +17940,8 @@ mod properties_pane_tests {
             let painted = driven.quiet();
             let unit = painted
                 .iter()
-                .filter(|(run, _)| run == "rad")
+                // The angle's unit is behind its row's doors (`…`).
+                .filter(|(run, _)| run == crate::widgets::DOORS)
                 .map(|(_, rect)| rect.center())
                 .max_by(|a, b| a.y.total_cmp(&b.y))
                 .unwrap_or_else(|| panic!("the angle's unit picker: {painted:?}"));
@@ -17618,7 +18069,8 @@ mod properties_pane_tests {
             let painted = driven.quiet();
             let unit = painted
                 .iter()
-                .find(|(run, _)| run == "m")
+                // A unit is behind its row's doors (`…`), a menu.
+                .find(|(run, _)| run == crate::widgets::DOORS)
                 .map(|(_, rect)| rect.center())
                 .unwrap_or_else(|| panic!("a unit picker: {painted:?}"));
             let _ = revolve;

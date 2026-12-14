@@ -624,7 +624,7 @@ impl HeldStep {
                     crate::props::slot_equation(row, Some(label), notation).to_string()
                 }
                 None => {
-                    let written = doc.unparse(&formula);
+                    let written = crate::props::shown_formula(doc, &formula);
                     let literal = formula.literal_value().is_some();
                     crate::props::Equation {
                         name: Some(label),
@@ -1485,7 +1485,14 @@ impl Tell for PreviewError {
     fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Lowering(error) => write!(f, "{error}"),
-            Self::Resolve { slot, source } => write!(f, "{}: {source}", slot.label()),
+            // The evaluator's refusal as the viewer writes a sentence:
+            // its variables never by id (G4).
+            Self::Resolve { slot, source } => {
+                let source = crate::tree::said(
+                    &pncad::document::Said(source, pncad::document::Speaker::TAG).sentence(),
+                );
+                write!(f, "{}: {source}", slot.label())
+            }
             Self::Transition {
                 loop_,
                 step,

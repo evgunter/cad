@@ -47,20 +47,15 @@ impl ViewerBehavior<'_> {
     /// held as that expression, its number the reading, locked; text
     /// typed into any field is an expression the draft holds.
     ///
-    /// Returns `false`, having said why in the actionable colour, when
-    /// the node is no profile the editor can hold: the caller shows the
-    /// slot rows instead.
-    pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> bool {
+    /// Drawn only for a node the editor can hold
+    /// ([`crate::sketch::held_written`], which the inspector's
+    /// `EditSurface` asked): one it cannot is edited by its slot rows,
+    /// under why, and draws nothing here.
+    pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         let session = self.session;
         let doc = session.committed_doc();
-        if let Err(refusal) = self.drafts.profile_edit(doc, node) {
-            crate::widgets::message_toned(
-                ui,
-                format!("the profile editor cannot hold this profile: {refusal}"),
-                &self.theme,
-                frame::Tone::Actionable,
-            );
-            return false;
+        if self.drafts.profile_edit(doc, node).is_err() {
+            return;
         }
         self.profile_drawn.edit = true;
         notation_row(
@@ -146,7 +141,6 @@ impl ViewerBehavior<'_> {
                 .take_heard(heard, self.tools, self.session.committed_doc());
             self.notices.extend(news);
         }
-        true
     }
 }
 
@@ -888,7 +882,14 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
         }
         if let Some(sentence) = drivers_hold(edit, landed) {
-            crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
+            // Its mentions are words here: the editor's lines follow no
+            // link.
+            let _ = crate::widgets::sentence(
+                ui,
+                &sentence,
+                landed,
+                Some((&theme, frame::Tone::Actionable)),
+            );
         }
         // The door's refusal of a chain for not closing is the
         // preview's own news, said again in the lattice's words: only
@@ -1188,7 +1189,8 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
 fn drivers_hold(
     edit: &ProfileEdit,
     landed: &pncad::document::Doc<pncad::document::ProfileProgram>,
-) -> Option<String> {
+) -> Option<pncad::document::Sentence> {
+    use pncad::document::Sentence;
     let labels = |slots: &[SlotId]| {
         slots
             .iter()
@@ -1198,23 +1200,27 @@ fn drivers_hold(
     };
     let dropped = edit.dropped_drivers();
     if !dropped.is_empty() {
-        return Some(format!(
+        return Some(Sentence::from(format!(
             "{PENDING} {} is driven by an expression, and the step no longer has that argument \
              — discard the changes, write a number over the expression, then change the step",
             labels(&dropped)
-        ));
+        )));
     }
     let unread = edit.unread_drivers(landed);
     if unread.is_empty() {
         return None;
     }
-    let said: Vec<String> = unread
-        .iter()
-        .map(|(slot, fault)| format!("{}: {fault}", slot.label()))
-        .collect();
-    Some(format!(
-        "{PENDING} an expression driving this profile does not evaluate — {}",
-        said.join("; ")
+    // Each fault a sentence, its variables mentions: the editor draws
+    // them by name, never by id (G4).
+    let said = Sentence::joined(
+        unread.into_iter().map(|(slot, fault)| {
+            pncad::document::sentence!(format_args!("{}: ", slot.label()), fault)
+        }),
+        "; ",
+    );
+    Some(pncad::document::sentence!(
+        format_args!("{PENDING} an expression driving this profile does not evaluate — "),
+        said
     ))
 }
 
@@ -3574,7 +3580,9 @@ mod tests {
             .collect();
         assert_eq!(
             line,
-            vec![expected[0].to_string()],
+            vec![crate::tree::said(
+                &pncad::document::Said(&expected[0], pncad::document::Speaker::TAG).sentence()
+            )],
             "the status line carries it in its own words"
         );
     }

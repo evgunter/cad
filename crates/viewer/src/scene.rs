@@ -916,7 +916,10 @@ impl core::fmt::Display for SceneDocError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Dimension(error) => write!(f, "{error}"),
-            Self::Edit(error) => write!(f, "{error}"),
+            // The edit's sentence as the viewer writes it: no id (G4).
+            Self::Edit(error) => f.write_str(&crate::tree::said(
+                &pncad::document::Said(error, pncad::document::Speaker::TAG).sentence(),
+            )),
             Self::NoNodeMinted => f.write_str(
                 "an insert minted no node id, so the authored node cannot be referred \
                  to",

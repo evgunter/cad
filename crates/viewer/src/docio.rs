@@ -158,7 +158,10 @@ impl core::fmt::Display for DocIoError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Read { message } => write!(f, "cannot read the file: {message}"),
-            Self::Persist(error) => write!(f, "{error}"),
+            // The refusal's sentence as the viewer writes it: no id (G4).
+            Self::Persist(error) => f.write_str(&crate::tree::said(
+                &pncad::document::Said(&**error, pncad::document::Speaker::TAG).sentence(),
+            )),
             Self::History(error) => write!(f, "{error}"),
         }
     }
