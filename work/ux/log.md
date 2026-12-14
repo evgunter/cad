@@ -2494,3 +2494,35 @@ All three are fixed, with a leave-and-arrive matrix added to the hold's
 tests. The FULL review is on Opus (session_013mPGJ6CUFqa24gNcpF1EES) at
 fba460081d. It was dispatched alongside the hosted gate, since the
 review and the gate are independent.
+
+## 2026-12-14 — 9262 FULL review → round 2
+
+The review ran on Opus at fba460081d. Its tests are on
+`ux/hold-on-scroll-reviewer-tests` at 287d7e2880. Its rig puts the pane
+in a 200×300 tile of a 400×400 window, so the pointer can leave the
+clip. Claims 1, 2, 4, 5 and 6 held, and claim 3 broke. It confirmed the
+filed premise was wrong.
+
+Rulings:
+- **MAJOR.** Fix 3 stopped at the pane's clip. A menu a row opened that
+  reaches past the tile, over Variables, still read as "left", and its
+  item jumped 40 pt. A menu now counts because the pane's own rows
+  opened it, identified structurally, not because it overlaps the clip.
+- **should-fix.** A change on pass 2 or 3 was judged against an unpainted
+  give-back, so the painted layout depended on the pass.
+- **Accepted as pinned:** the closed-menu give-back lagging ≤2 frames.
+- **Style:** `shifted` and `shifted_rects` become one.
+- The row is retitled, keeping its id.
+- To file at P3: the graph refits its camera when its canvas resizes,
+  so it moves under a resting pointer (`graph.rs:511-517`).
+
+Class finding: **a fix scoped by geometry ("over the clip") instead of
+by ownership ("opened by this pane") re-creates the defect at the
+geometry's edge.** The fix for sibling B made a new instance of it
+wherever a menu reaches past the tile. Its tests could not see this,
+since their pane was the whole window. A hold's tests must let the
+pointer leave the clip.
+
+The reviewer also noted that egui 0.36 tooltips are `Order::Tooltip`,
+not Foreground. A future `Modal` backdrop would have held the pane
+forever under the clip rule.
