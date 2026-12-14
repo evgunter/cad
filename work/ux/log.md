@@ -1901,3 +1901,57 @@ Class findings:
 - **A property asserted over the lane's own sample holds only there.**
   The reviewer's wider corpus found what the lane's 407 lists did not.
   Run a property test over the widest corpus at hand.
+
+## 2026-12-14 — 9168 delta 2 adjudicated; round 3
+
+Delta review 2 of PR 9168 (Fable, cloud) at c13f112f45 broke claim 1
+with one counterexample. Claims 2, 3, 4, 6, 7 and 8 held; claim 5
+held except for the round-number snap.
+
+**MAJOR: a size under a stated bound is refused.** On a holed plate, a
+chamfer next to the hole says "under 49.9 mm". 49.9 mm builds, because
+the chamfer swallows the hole whole, but 24.95 mm crosses the hole and
+is refused. The door verifies one point, just under the bound, and
+infers the range from a margin that falls as the size grows. That
+holds for each pair a screen meters. It does not hold for a ring a
+larger size swallows and a smaller one crosses.
+
+Should-fixes:
+1. The retry's whole-blend decisions land in the refused node's N5
+   record: 3191 verdicts, about 2300 of them from a blend that built.
+2. `told.rs`'s `NOISE` snap is 1e-12 relative, against its doc's "a
+   few ulps". It rounds a 12 m room's bound up to the room at eps
+   1e-12.
+3. "No number" is the common case on holed plates, against a PR body
+   that says otherwise.
+4. A refusal that states no number costs about 25 × a build (debug).
+
+Rulings sent as round 3:
+- Every number a refusal states is one the door has shown true: a
+  range only where the decision is monotone by construction, otherwise
+  the verified point.
+- A node's record is what its own size took.
+- A told bound never crosses its side by more than the float's
+  spacing.
+- The lane weighs a clearance-only dry run in place of whole-blend
+  retries. It would fix the record by construction and make a deeper
+  search affordable. Without it, the lane measures a no-number refusal
+  in release and cuts the cost above about 5 × a build.
+- Each callout offer gets its own line, under 9033's rule.
+
+The review's tests are on `ux/failure-at-site-reviewer-tests-3`
+(4d63d94ea, four red).
+
+**Tier next:** a narrow delta, kept on Fable as the review series has
+been: the round reshapes the retry.
+
+Class findings:
+- **A range inferred from one sample needs monotonicity the code can
+  name.** A doc that says "clears here, so clears under" must cite what
+  makes the margin fall with size, and say where that fails (a
+  swallowed ring).
+- **A probe run inside a recorded frame writes into the record.** A
+  dry run or retry belongs outside the frame whose record the node
+  keeps.
+- **A noise constant must be the size its doc says.** A relative
+  1e-12 is thousands of ulps, and it is a real length at eps 1e-12.
