@@ -6,7 +6,7 @@ Probes, oracles and raw output: branch `conic/review-9238`, `analysis/conic/revi
 
 ## MAJOR
 
-**M1. The lemma's envelope reads below the true miss near a parabola, and `f64` certificates at ε 1e-12 are wrong.** `crates/geom-brep/src/pcurve_cache.rs:9333`, `root = (1 − β²)/(1 + β²)`, the cancelling form of `q`, two lines above the comment that `1 − e` is formed "with no cancellation near a parabola" (9335). DEMONSTRATED, sure.
+**M1. The lemma's envelope reads below the true miss near a parabola, and `f64` certificates at ε 1e-12 are wrong.** `crates/geom-brep/src/pcurve_cache.rs:9333`, `root = (1 − β²)/(1 + β²)`, the cancelling form of `q`, directly above the comment (9334) that `1 − e` is formed "with no cancellation near a parabola". DEMONSTRATED, sure.
 - Oracle: mine, 50 digits (80 for the wrong certificates), every stored double read from its bits. It reproduces the lane's table to the digit.
 - Production mint, production image, public `PcurveCache::certify`, arcs within 12–410 m of the apex. With `CAD_FUZZ_SEED=0x9238`, 300,000 near-parabolic sections give 14 certificates whose true miss is past ε. Worst: trial N104579, `a = 3.2e8`, true 1.576e-12 against a certified envelope 4.41e-13. An unpinned 30,000 gave 2 more (1.108e-12 and 1.231e-12, confirmed at 80 digits and 2001 stations).
 - In that 30,000: 2,090 of 18,508 certificates carry an envelope below the true miss. 31 rows had envelope < ε < true; check 3 escalated 29 of them and 2 were certified.
@@ -47,7 +47,7 @@ Probes, oracles and raw output: branch `conic/review-9238`, `analysis/conic/revi
 ## Claims
 
 1. **HOLDS**, with one correction. Slant `Along`, vertex `point_at(phase)`, `β` from `1 − r_v·ra/|ra|²`, Villarceau `Free` unchanged: by inspection. Census re-taken with clippy `--force-warn` on the head's `geom-brep` lib: `pcurve_cache.rs` 6, `closed_bound.rs` 3 (lines 467, 484, 546); libm scopes 6 and 2 by count of attributes. Of `closed_bound`'s two new reads, 467 (cone) is the same datum as the old fields, the slant's centre-form constant, formed by another chain (`centre_constant` of the height polynomial, not the derived centre's height), so not bit-identical. 484 (torus) reads a `Free` channel's stated numbers and no centre; `stated()` would be ungated, so the pin counts one read that is none.
-2. **Identity HOLDS** (20,000 draws at 50 digits, worst 5e-50 relative). **Each split's bound FALLS** at `f64` (M1): alone, the own split read 64+ `u` low in 4 rows and the mean in 2, of the first batch's 2,300 `Along` rows; the generic fuzz (600 non-sections, `O(1)` misses) has none below.
+2. **Identity HOLDS** (20,000 draws at 50 digits, worst 5e-50 relative). **Each split's bound FALLS** at `f64` (M1): alone, the own split read 64+ `u` low in 4 rows and the mean in 2, of the first batch's 4,075 rows; the generic fuzz (600 non-sections, `O(1)` misses) has none below.
 3. **Charge HOLDS** (sound, see note). **"Nothing else first-degree by assumption" FALLS** (M2).
 4. **Ladder HOLDS**: every verdict and oracle number reproduces at both ε; no false refusal and no wrong certificate on the ladder. Off the ladder, M1. The 4e-4 margin is the lemma's triangle slack (`|D′|·sin w` and the bend term), not a charge; it is 32 `u` of the arc, the same order as the envelope's own rounding, so on such rows the right side is kept by the last digits.
 5. **FALLS** beyond the fixture (note).
@@ -74,8 +74,8 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7. Q6 in part. Q8 not done: `pcurve_cache.rs` is
 
 ## What I ran
 
-- Built the head (plus inert probe hooks); my own fuzz, 4 probes at both ε, about 360,000 cases; oracle on 56,000 of them.
-- 33 mutants against the lane's 40 rows at both ε.
+- Built the head (plus inert probe hooks); my own fuzz, 4 probes at both ε, about 360,000 cases; oracle on about 61,000 of them.
+- 34 mutants against the lane's 40 rows at both ε.
 - Channel-kind probes at `f64` and `Interval`; 1,620 flat-cone asks.
 - Census by clippy on `geom-brep`'s lib; `work.py lint` (ok).
 - Morse sweep; the filtered slow set at 1e-12; the two reds and the mesh row on 27a3f31dff.
