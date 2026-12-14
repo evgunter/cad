@@ -1109,3 +1109,10 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - Ruling: the item's fork (strengthen `clears_plane` / restore the seam split) is moot. The PR's third route meets the Done-when and survived the probes; the exclusion it removes had no recorded reason and no ratified clause. No design fork dispatched. The item closes in the fix pass.
 - MINORs: an unbounded `volume_pad`, the unexplained exact 20× bracket between operand orders (bounded look, else file), `closed_reach` reading `Off` with no row, style and probe rows.
 - Opus fix pass dispatched with brief `fix-8993.md`.
+
+## 2026-12-14 — PR 8958 review back; fix pass dispatched
+
+- Fable review of `54c1d61f53`: APPROVE-WITH-FIXES. Accounting sound (~330 probes at three ε, no unsound verdict); cost no worse than main.
+- MAJOR: the batch at the 257th floor cell decides only if the first 257 cells' box (depth-first order) holds the zero, so unit-coefficient crosses off the dyadic corners still decline `Budget`. Safe (a decline, and main declines them all) but the item is closed claiming more.
+- MINOR: four unsound mutants survive the rows; the de-dup branch has no row; the closed item contradicts itself on the osculating measurement.
+- Ruling: a bounded attempt to make the decision independent of arrival order, deciding from floor cells only. Deciding above the floor is the open C5 question and stays out of scope. If the attempt fails, reopen or file the regime with its grid rows, pin two at `Budget`, and state the limit. Opus fix pass dispatched with brief `fix-8958.md`.
