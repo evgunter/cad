@@ -1567,3 +1567,13 @@ The lane's fix pass 2 is at head cc4635bb4c. Its outcomes:
 CI at cc4635bb4c is red only on `test (kernel)`. Its three failures are exactly the main-red rows filed in work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md; I checked that against the job log.
 
 MAJOR 2 is new code, a flood fill, so I am running a confirming re-review on the fix head. It uses the same arms under SECOND-REVIEWER-PROTOCOL rule 3: R1 on the same model as round 1, and R2 on the same model as round 1. The briefs are identical and run off the round-1 union, kept privately at ~/.local/share/cad-work/band-8994-rereview/union.md.
+
+## 2026-12-14 — PR 8994 confirming re-review: NOT-MERGEABLE; fix pass 3 sent
+
+Both arms returned NOT-MERGEABLE on cc4635bb4c.
+- MAJOR B (seam placement) is only partly fixed. Both reviewers found this and agree on the cause: a rod in a bore still refuses for some seam placements. When neither foot reaches the line, the side that becomes the new face in the split falls back to an arbitrary choice. The same fallback lets a band face take a source cap's key; both reviewers found that too.
+- MAJOR A (record consumption) has a second route, found by one reviewer only: step 6's seam merge kills a seam edge, and any other contact's line record riding on it dies with it.
+- Seam at a foot: both reviewers found it fails as a defect-class operation error rather than a typed refusal.
+- The MINORs from round 1 are confirmed fixed, and the round-1 ruling holds.
+
+Fix pass 3 was sent to the lane with the union. A further confirming re-review on the same arms will follow on its head.
