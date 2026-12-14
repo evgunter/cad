@@ -553,6 +553,7 @@ mod tests {
             .chain([Point3::new(0.875, 1e-9, 0.0)])
             .collect();
         let patch = |triangles: Vec<[u32; 3]>| FacePatch {
+            solid: Default::default(),
             face: FaceKey::default(),
             triangles,
         };
@@ -560,6 +561,7 @@ mod tests {
             positions,
             patches: vec![patch(vec![[0, 1, 2]]), patch(vec![[0, 1, 4]])],
             boundaries: Vec::new(),
+            chordal: 1.0,
         };
         assert_eq!(check_winding(&mesh), Ok(()), "thin, and resolved");
         mesh.patches[1].triangles.push([0, 1, 3]);

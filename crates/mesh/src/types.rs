@@ -1,7 +1,7 @@
 //! The [`Mesh`] value and the typed tessellation error.
 
 use geom_core::Point3;
-use topo::{EdgeKey, FaceKey, VertexKey};
+use topo::{EdgeKey, FaceKey, SolidKey, VertexKey};
 
 /// A tessellated body: one shared position buffer, per-face triangle
 /// patches, and per-edge boundary polylines.
@@ -42,6 +42,10 @@ pub struct Mesh {
     pub patches: Vec<FacePatch>,
     /// One polyline per edge, in edge-arena iteration order.
     pub boundaries: Vec<BoundaryPolyline>,
+    /// δ, the chordal tolerance the mesh was tessellated at: what a
+    /// refusal of [`crate::read_bounds`] names (`crates/mesh/README.md`
+    /// `[mesh.boundary]`).
+    pub chordal: f64,
 }
 
 /// One face's triangles (indices into [`Mesh::positions`]).
@@ -49,6 +53,9 @@ pub struct Mesh {
 pub struct FacePatch {
     /// The source face (picking back-reference).
     pub face: FaceKey,
+    /// The solid the face bounds: [`crate::read_bounds`] reads each
+    /// solid's patches apart (`crates/mesh/README.md` `[mesh.boundary]`).
+    pub solid: SolidKey,
     /// Triangles with **outward** winding (counterclockwise viewed
     /// from outside the material, per the D1 loop conventions), each
     /// **resolved above the rounding of its own positions**

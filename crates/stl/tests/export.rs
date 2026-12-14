@@ -447,10 +447,12 @@ fn degenerate_mesh_is_refused_typed() {
             geom_core::Point3::new(2.0, 0.0, 0.0),
         ],
         patches: vec![mesh::FacePatch {
+            solid: Default::default(),
             face: Default::default(),
             triangles: vec![[0, 1, 2]],
         }],
         boundaries: vec![],
+        chordal: 1.0,
     };
     let mut out = Vec::new();
     match write_binary(&mesh, &BinaryOptions::default(), &mut out) {

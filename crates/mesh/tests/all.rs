@@ -54,6 +54,8 @@
 mod common;
 mod euler_cube_support;
 
+#[path = "a_solid_mesh_bounds_a_region.rs"]
+mod a_solid_mesh_bounds_a_region;
 #[path = "a_cut_sphere_wedge_meshes.rs"]
 mod a_cut_sphere_wedge_meshes;
 #[path = "a_fraction_of_a_turn_counts_alike.rs"]
