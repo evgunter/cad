@@ -3583,5 +3583,9 @@ mod tests {
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod door_rows;
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::disallowed_methods)]
+mod phase_rows;
+
 mod polynomial;
 pub use polynomial::{ConicPoly, MAX_DEGREE, Position};

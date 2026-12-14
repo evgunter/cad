@@ -745,12 +745,12 @@ fn ellipses_resolved(text: &str) -> Vec<String> {
 /// [`geom::CurveDatum::Anchor`]). STEP's `ELLIPSE` is placed at a
 /// centre, so the writer states it about the centre derived from that
 /// anchor (crate docs, the entity table). The resolved entities are
-/// pinned as written. Each arc is seamed on its anchor's axis
+/// pinned as written. A section held on its arc is not re-seamed
 /// ([`geom::Ellipse::seamed_across`]), so the first semi-axis written is
-/// the one along the anchor's, the major here, and `ref` is that axis;
-/// a section seamed a quarter turn on would write the same ellipse with
-/// its semi-axes in the other order, `ref` along the minor axis, and the
-/// derived centre a rounding off.
+/// along its principal direction as minted (the major here), and `ref`
+/// is that direction; a section
+/// half turned would write `ref` negated, the same ellipse, and one
+/// seamed a quarter turn on its semi-axes in the other order.
 #[test]
 fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_centres() {
     use geom_core::{Point3, Vec3};
@@ -793,8 +793,8 @@ fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_cen
             "ELLIPSE 0.7331135043265272 0.6432675209026767 at CARTESIAN_POINT('', \
              (0.2068965517241378, 0.3103448275862071, 0.1379310344827585)); axis \
              DIRECTION('', ({sign}0.28221626051507914, {sign}0.9407208683835973, \
-             {sign}0.18814417367671946)); ref DIRECTION('', (0.7827270754283241, \
-             -0.3391817326856071, 0.5218180502855494));"
+             {sign}0.18814417367671946)); ref DIRECTION('', (-0.7827270754283241, \
+             0.3391817326856071, -0.5218180502855494));"
         )
     };
     assert_eq!(
