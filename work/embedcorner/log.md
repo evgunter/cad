@@ -1984,7 +1984,7 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - Measured: the pencil's 14 refusals turn `Embedded`. Fat bar, cone files and wall + cap verdicts are unchanged.
 - 2026-12-08 — **EMBEDCHART's four-walls reading lands in PR 8776** (`embedchart/plane-four-walls-land`, row `a-planes-four-walls-at-one-vertex-are-read-by-no-presentation`, closed), the reading logged parked on 2026-12-07 above, merged with PR 8747's.
   - Unchanged from the parked reading: `beside_wall`'s 3-or-4-wall arm, `unread_corners`' `beside_read`, and `graph_read`'s walls-beside told by `beside_leave`. The change is additive: no reading this track's code chose before chooses differently.
-  - Measured with 8747: wall + cap hold at `Interval` in all 10 poses; topo's injective suite 504 / 504.
+  - Measured on main with 8747: wall + cap hold at `Interval` in all 10 poses. topo's injective suite passes 636 / 636. On the tour walk no verdict moved.
 
 - 2026-12-08 23:30Z — **8188 re-run against EMBEDCHART's PR 8747 (`periodic-both-shared`), which landed on main at 05:27Z after 8188's green head `0171960325`.**
   - The merge itself was clean, so the hourly merge-tree check passed, but that check could not see that a heads-up branch reaching 8188's own `corner_read`/`unread_corners` path had landed. **CLASS:** a shepherding check tests whether every announced heads-up branch has landed, not only whether the PR still merges. Hourly check-ins from 06:00Z to 21:45Z missed it; the 22:45Z check caught it.

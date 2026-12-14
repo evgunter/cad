@@ -70,7 +70,7 @@ such a vertex (`beside_read`).
 With 8747 the witness holds at `Interval` in all 10 poses (wall + cap
 re-pinned to hold at both scalars). The owed checks, taken on the land
 branch (dev profile, opt-level 1):
-- topo's injective suite, 504 / 504;
+- topo's injective suite, 636 / 636 after the merge with main;
 - the mutants, each red on its own assertion of
   `a_run_reads_the_straight_walls_ending_at_its_vertex_by_how_they_leave_it`:
   dropping the leave test admits a line leaving out of the disc, and
@@ -79,8 +79,9 @@ branch (dev profile, opt-level 1):
 - `a_flap_through_a_pinched_cap_at_its_vertex_never_holds`, `Violated` at
   both scalars `0.003` from `V`, its cells there reaching `beside_leave`
   on both arms (stamped);
-- the cost: the wall + cap row takes 8.7 s for its 20 asks, the rims row
-  1.5 s, both in the slow set already.
+- the cost: the wall + cap row takes 18 s for its 20 asks, the rims row
+  3.7 s, both in the slow set already;
+- the tour walk: no verdict moved (80 of 84 hold before and after).
 
 A prototype that also left a curved wall ending at `V` untold turned every
 pose. That reading admits the other shared arc beside the first one's
