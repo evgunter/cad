@@ -1207,3 +1207,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-14 22:45Z — README draft v2 AGREED by both (re-read clause 2 when the end-line clause is filled). For Ev now ev12/JOINT-ForEv-v4-2245Z.md (short-chords item added; show both at addendum 26 with the lane's next report).
 - Fork 12 now waits ONLY on the lane: count fix + floors -> split-equator cell -> full candidate at that n -> near-threshold slivers etc. Then: fill brackets (designers yes), commit README on tesslane/ev-one-division, fork-log row first half, PR body, open [ev] PR, subscribe.
 - Unit's row list: visit-order bytes row; notched pipe row (meshes + nine ends not laid); pole-guard cell both means; #678's body under the division; memo key holds the run's division; twisted-ring run not claimed.
+
+## 2026-12-14 22:53Z — CELL A READ: run-wide end lines (b) selected. Addendum 26 sent (a3765e634a). Next addendum = 27.
+- Lane's new arm lane_div2.rs (LANE_DIV2=1). Plain folds 8/8; own-face folds 8/8 across the shared rim; run-wide meshes 8/8. Pipe green all three.
+- README draft v3 (ev12/README-draft-v3.diff; wt-ev-one-division UNCOMMITTED) has the run-wide clause; clause 2 rewording proposed in addendum 26 point 3 (not yet applied). For Ev v4 + cell bracket text pending designers' yes.
+- Lane next: ci set + pole map under run-wide with cost figures -> then spindle, odd-n, one-rim ends, neighbour cells, pole-guard cell, near-threshold slivers.
