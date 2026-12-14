@@ -642,3 +642,21 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
 - **To the lane:** count from rims' sides and floors first; then the
   split-inner-equator cell; then the full candidate at that n.
 - Copies: `…-add24-B.md`, `…-item6-lane.md`.
+
+## The README diff is agreed; addendum 25 answered (recorded 22:45Z, 2026-12-14)
+
+- **Addendum 24:** A yes as written, all nine points (B's yes is
+  above). Both ask that clause 2 ("is chorded by that division") be
+  re-read once the end-line clause is filled; A's fewest words if it
+  reads wrong then: "and the next paragraph's points".
+- **Addendum 25:** neither changes a word of the sentence or the README
+  diff. Both add a line to the one `For Ev` on the very short chords
+  (A as a half-line under "No tolerance is read"; B as its own item
+  under "What it costs"; B's taken, with the page's own clause cited:
+  `[mesh.winding]`, "a triangle may be thin"). Both read the pipe's
+  nine dropped ends as "laid once" working as written; B asks a row of
+  its own for it. B holds "confirmed" on the laid-once clause until
+  slivers just above the threshold are read (2e-15, 1e-14, 1e-13 m,
+  with corner dots), and the scaled and translated cells; sent to the
+  lane.
+- Copies: `…-add24-A.md`, `…-add25-A.md`, `…-add25-B.md`.
