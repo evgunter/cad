@@ -2,11 +2,13 @@
 id: new-plane-ignores-the-picked-face
 kind: issue
 title: New plane with a face picked makes a datum at the origin, inside the body, with six rows of zeros marked computed
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P2
 cost: M
 branch: ux/draw-on-datum
+closed: 2026-12-14
+pr: 9164
 ---
 
 ## Finding

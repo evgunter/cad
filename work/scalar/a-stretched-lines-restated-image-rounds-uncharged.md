@@ -5,6 +5,7 @@ title: A stretched line's restated chart image rounds once, and its carried cert
 status: open
 opened: 2026-12-14
 priority: P2
+refs: [a-lifted-rows-shift-rounding-is-charged-by-no-reader]
 ---
 
 

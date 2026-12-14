@@ -706,7 +706,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             // projected one through its carrier in the chart's frame. A
             // fitted or focal-section image has neither on an analytic
             // chart's Green reduction, and refuses typed.
-            if let Some((p0, pa, pb, pl)) = image.harmonic_form() {
+            if let Some((p0, pa, pb, pl)) = image.stated_form() {
                 harmonic_carrier(&le.carrier)?;
                 let (t0, t1) = (iv(t0), iv(t1));
                 edges.push(quad::EdgeTermQ::Harmonic(TrimEdgeQ {

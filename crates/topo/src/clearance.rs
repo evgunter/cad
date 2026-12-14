@@ -5215,6 +5215,7 @@ fn monotone_axes<T: CertifiedBounds>(p: &Pcurve<T>) -> [bool; 2] {
     let moves_monotone = |ch: &Channel<T>| match *ch {
         Channel::Angle { .. } => true,
         Channel::Free { a, b, .. } => zero(a) && zero(b),
+        Channel::Along(_) => false,
     };
     match p {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => [true; 2],

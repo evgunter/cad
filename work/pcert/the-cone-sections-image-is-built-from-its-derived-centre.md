@@ -43,3 +43,9 @@ To try: build the image about the anchor, as the carrier is (the
 vertex's azimuth and height on the cone are well-conditioned where
 the centre's are not), so the envelope is again the two forms'
 rounding at the arc's scale.
+
+## Narrowed by `conic/chart-image` (2026-12-13)
+
+That unit states the section's PLANE chart image from the point the ellipse stores (`geom_brep::Channel::Along`, check 4's `plane_along_envelope`) and reads the cone's incidence (`cone_conic_incidence`'s lowest height) from the ellipse's height polynomial. The `FocalSection` image itself, its slant channel `v0 + va·cos t + vb·sin t` and the envelope lemma's `v0` arm, is still built from the derived centre: `derive_class_zero`'s cone-ellipse arm keeps its `#[expect]`, naming this row.
+
+Measured there, on `plane_cone_section`'s near-parabolic sections of the cone of half-angle `0.5` (the plane tilted `δ` off the opposite generator, the edge `±0.5/b` about the anchor; the arc on the cone to 1.3e-16 m by a 60-digit oracle on the stored numbers): `chart_pcurve` then `PcurveCache::certify` on the CONE refuses on check 3 (`MapResidual`) from `a = 4.2e7` at ε 1e-9 (escalated, 4.4e-9) and from `a = 4.2e4` at ε 1e-12 (escalated at 4.2e4 and 4.2e5, `ResidualExceeded` from 1.4e6). The same sections' plane images certify at every size. So the cone image's refusals are false refusals, traced to the image's centre-form slant channel; the row is the one place they are owed.

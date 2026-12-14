@@ -304,9 +304,10 @@ pub use pcurve_cache::{
     RowAtRest, RowCertificate, RowImage, RowStretch, Ruling, SectorChannel, SingularEnds,
     SpeedReader, SpiricImage, Unstretched, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
     chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
-    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
-    incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
-    read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
+    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of,
+    harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
+    read_edge_incidence, read_incidence, read_point_incidence, reads_singular_ends, ruling_miss,
+    spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;

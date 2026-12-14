@@ -2705,6 +2705,12 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
                 names.extend(section.profile.selected_names());
             }
         }
+        DocEdit::SetDrawnOn { on: Some(on), .. } => {
+            names.extend(on.frame.selected_names());
+            for face in &on.faces {
+                names.extend(face.selected_names());
+            }
+        }
         DocEdit::Rebind { to, .. } => names.push(to),
         DocEdit::AddConstraint { mate, .. } => {
             names.extend(mate.on.read.selected_names());
@@ -2727,6 +2733,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::ClearAppearanceMeta { .. } => {}
         // Carry no `StableName` at all.
         DocEdit::DeleteNode { .. }
+        | DocEdit::SetDrawnOn { on: None, .. }
         // A list of node ids carries no name.
         | DocEdit::SetMembers { .. }
         // A program and its step ids carry no name, and the door

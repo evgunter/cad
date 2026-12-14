@@ -5403,6 +5403,13 @@ impl ValidationError {
                          the face's boundary, and no side is read through a spline chart yet{}",
                         ended(ending)
                     ),
+                    Undecided::EveryPoint => write!(
+                        f,
+                        "where {what} lies on a face's boundary on that surface cannot be named: \
+                         it is within the tolerance of every point of a circle edge, whose \
+                         vertices lie off that circle{}",
+                        ended(ending)
+                    ),
                 }
             }
             Self::NegativeVolume { .. } => write!(
@@ -9411,10 +9418,12 @@ pub(crate) fn tier3_local_checks_marked<
                         });
                     }
                 },
-                // A reading in band is undecided. Any other refusal (an
-                // edge on a sampled carrier, a loop the placement cannot
-                // read) exempts a pole, and leaves a sheet's apex not
-                // shown clear.
+                // A reading in band is undecided, and so is a point within
+                // the band of every point of a circle edge (its vertices
+                // off the circle, which the edge's certification refuses
+                // too). Any other refusal (an edge on a sampled carrier, a
+                // loop the placement cannot read) exempts a pole, and
+                // leaves a sheet's apex not shown clear.
                 Err(why) => match Undecided::of(&why) {
                     Some(reading) => {
                         errors.push(ValidationError::ChartSingularityUndecided {

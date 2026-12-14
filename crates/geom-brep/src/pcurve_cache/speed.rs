@@ -57,7 +57,7 @@ use geom_core::{Bounds, Vec2, Vec3};
 use super::projected::{
     FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
 };
-use super::{Channel, FocalImage, SpiricImage, harmonic_form_of, iso_arc_spans};
+use super::{Channel, FocalImage, SpiricImage, harmonic_rates_of, iso_arc_spans};
 
 /// Why an image has no certified per-axis speed bound
 /// ([`Pcurve::speed_bound`](super::Pcurve::speed_bound)).
@@ -98,7 +98,7 @@ pub enum NoSpeedBound {
 /// The per-axis speed bounds of a harmonic image's two channels: each
 /// axis' `√(pa² + pb²) + |pl|`.
 pub(super) fn harmonic_speeds(u: Channel<f64>, v: Channel<f64>) -> (f64, f64) {
-    let (_, pa, pb, pl) = harmonic_form_of(u, v);
+    let (pa, pb, pl) = harmonic_rates_of(u, v);
     (
         libm::hypot(pa.x, pb.x) + pl.x.abs(),
         libm::hypot(pa.y, pb.y) + pl.y.abs(),
@@ -992,8 +992,9 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
     let net2 = |c: &geom::NurbsCurve2<f64>| c.control().iter().all(|p| all(&[p.x, p.y]));
     match image {
         Pcurve::Harmonic { u, v } => {
-            let (p0, pa, pb, pl) = harmonic_form_of(*u, *v);
-            all(&[p0.x, p0.y, pa.x, pa.y, pb.x, pb.y, pl.x, pl.y])
+            let (pa, pb, pl) = harmonic_rates_of(*u, *v);
+            let start = image.eval(0.0);
+            all(&[start.x, start.y, pa.x, pa.y, pb.x, pb.y, pl.x, pl.y])
         }
         Pcurve::IsoLine { line, at0, rate } => all(&[line.value, *at0, *rate]),
         Pcurve::IsoArc {

@@ -2078,7 +2078,7 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// refusal there.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+        reason = "the revolved-point description is stated about the circle's centre: owed by the four mints (work/conic/a-construction-whose-centre-runs-off-still-stores-a-centre.md)"
     )]
     pub fn arc_of_circle(carrier: Curve3<T>, t0: T, t1: T) -> Option<Self>
     where
@@ -3165,16 +3165,15 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// **The storing door's admitting side**
     /// ([`crate::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2): the
     /// proposal's candidate (its bracket's middle; at an enclosure scalar
-    /// one number for the whole family) entered in `T`, and its check run
-    /// there. Against an analytic face the check is the surface's residual
-    /// at the carrier's point, decided within the band's zero; against a
-    /// spline chart, the point's distance from its foot on the chart. A
-    /// ring composite's crossing, a conic's bisected root and a line's
-    /// crossing of a spline chart are each admitted only inside the
-    /// bracket their search proved holds the crossing (where the residual
-    /// changes sign, its sign is read again at the bracket's two ends),
-    /// and the reach each is admitted with is that bracket's length (the
-    /// door's module docs).
+    /// one number for the whole family) admitted by the solved-value door
+    /// inside the enclosure its search proved, and its check run there.
+    /// Against an analytic face the check is the surface's residual at the
+    /// carrier's point, decided within the band's zero; against a spline
+    /// chart, the point's distance from its foot on the chart. Each
+    /// searched door's enclosure is the one it minted ([`crate::curve_face::Held`]):
+    /// a ring composite's bracket, a conic's bisection, a line's advance
+    /// across a chart. A bracket the search closed about a sign change is
+    /// read again at its two ends before the door is entered.
     ///
     /// # Errors
     ///
@@ -3189,29 +3188,6 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
-        let door = found.door();
-        // What the check bounds along the carrier is the searched door's
-        // own statement, read up to a number the door can refuse on, and
-        // the admitted value leaves with the reach the door made of it.
-        let along = found.along();
-        let reach = along.metres();
-        // The least and greatest parameter the search's bracket holds.
-        let bracket = {
-            let (lo, hi) = along.over();
-            (lo.lo(), hi.hi())
-        };
-        // No parameter outside the bracket is a candidate of this root.
-        let inside = || {
-            if bracket.0 <= candidate && candidate <= bracket.1 {
-                Ok(())
-            } else {
-                Err(StoreRefusal::OutsideBracket {
-                    door,
-                    candidate,
-                    bracket,
-                })
-            }
-        };
         let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
         // The sign change the search closed on, read again at the
         // bracket's two ends, each at the scalar the search proved its
@@ -3247,10 +3223,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 (_, Err(diag), _) | (_, _, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
             }
         };
+        let held = found.held();
         let on_residual = |row| {
-            decide_admit(row, candidate, band, |at: T| Checked {
+            decide_admit(row, candidate, held, band, |at: T| Checked {
                 residual: geom_core::Margin::of(residual(at)),
-                reach,
                 witness: (),
             })
             .map(|(t, ())| {
@@ -3259,37 +3235,30 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             })
             .map_err(StoreRefusal::Unadmitted)
         };
-        match (door, found.held()) {
+        match (found.door(), found.held()) {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
             (Door::SplineComposite, Held::Composite(bracket)) => {
-                inside()?;
                 if let crate::curve_face::composite::Bracket::Crossing(_, closing) = bracket {
                     changes_sign("spline_composite_stored_root_bracket", *closing)?;
                 }
                 on_residual("spline_composite_root_on")
             }
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
-                inside()?;
                 changes_sign("conic_stored_root_bracket", Closing::Proved)?;
                 on_residual("conic_stored_root_on")
             }
             (Door::SplineFace, Held::Advance(_)) => {
-                inside()?;
                 let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
                 let lane = Self::certified();
                 let row = "spline_face_stored_root_on";
-                let (t, foot) = decide_admit(row, candidate, band, |at: T| {
+                let (t, foot) = decide_admit(row, candidate, held, band, |at: T| {
                     let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),
                     };
-                    Checked {
-                        residual,
-                        reach,
-                        witness,
-                    }
+                    Checked { residual, witness }
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
                 let (t, reach) = t.into_parts();

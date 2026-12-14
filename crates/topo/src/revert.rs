@@ -907,13 +907,20 @@ mod tests {
                 "u coefficients are untouched"
             );
         }
-        for (before, after) in [(p0.y, q0.y), (pa.y, qa.y), (pb.y, qb.y), (pl.y, ql.y)] {
+        // A circle's plane image is its heights (`Channel::Along`), which
+        // store a constant and the pair and no linear term: those three
+        // are negated bit for bit, and the linear term reads zero.
+        for (before, after) in [(p0.y, q0.y), (pa.y, qa.y), (pb.y, qb.y)] {
             assert_eq!(
                 (-before).to_bits(),
                 after.to_bits(),
                 "v coefficients are negated"
             );
         }
+        assert!(
+            pl.y == 0.0 && ql.y == 0.0,
+            "a conic's height has no linear term"
+        );
         let surfaces = |k| reverted.get_surface(k).cloned();
         // The control: the unmirrored image against the reverted plane
         // is the defect, its miss located over the span.
