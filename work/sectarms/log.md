@@ -1252,3 +1252,9 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - `NoZero`/`Empty` have no distinct reader;
   - the slow set holds rows that now run under 0.25 s.
 - **Fix pass sent to the stage-1 lane:** rows for MINOR 1 and 2, an item for MINOR 2, doc and body corrections, the `Isolated` naming, the slow-set moves and three cheap probe rows.
+
+## 2026-12-14 11:18 — Safety check: lanes alive; enclosure unit dispatched
+
+- The three running lanes (fix4, join2, osc1) all wrote files in the last 30 minutes, so all are alive.
+- Load is down to about 4, so I dispatched the enclosure-tightening unit to an Opus lane (`lane-enc.md`). It works site groups as separate PRs, starting with `rect_box` met with the net hull, and keeps out of the sweep, which is PR 9266's.
+- The next check is at 13:19 UTC.
