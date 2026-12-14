@@ -1931,6 +1931,12 @@ impl Drafts {
             }
             crate::recourse::Lead::EditPlacement { placement, .. } => tools
                 .open_placement_or_news(crate::placement::PlacementEditor::edit(doc, placement)),
+            // The node's own rows hold the field; its bound is drawn
+            // beside it off the node's failure.
+            crate::recourse::Lead::Slot { node, slot, .. } => {
+                self.slot_focus = Some((node, slot));
+                None
+            }
         }
     }
 

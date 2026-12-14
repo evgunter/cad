@@ -1891,6 +1891,22 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
     )
 }
 
+/// **A trial run whose every per-node record is dropped**: `work` framed
+/// by [`detached`] (verdicts, escalations, marks and samples) and by
+/// [`crate::sym::trial`] (the symbolic node state, its mints under a
+/// scope of their own named by `words`, and the per-decision logs), and
+/// all of it dropped on the way out. The one door for a run whose
+/// decisions are not the node's: one frame for every record a node
+/// carries, so a record added to the node later is framed here, or
+/// missed in one place only.
+pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    crate::sym::trial(words, || {
+        let (out, recorded) = detached(work);
+        drop(recorded);
+        out
+    })
+}
+
 /// **Appends a detached run's recording to this thread's open frame and
 /// installed sink**, in the order the calls are made.
 ///

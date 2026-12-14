@@ -2563,3 +2563,84 @@ Filed by the lane: `the-graph-refits-its-camera-when-its-canvas-resizes`
 `the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`
 is closed with PR 9262. Main is merged in, bringing nothing under
 `crates/viewer`, so this merges over its running CI.
+
+## 2026-12-14 — part-product lane dispatched, stacked on 9149
+
+`a-part-with-no-product-is-offered-then-fails` (P1) is dispatched to a
+cloud lane on branch `ux/part-product`. The lane stacks on PR 9149's
+branch and its PR is based on it. Ev approved decisions 1, 3, 4, 5 and
+6 on 12-14. Decision 2 (the toolbar's `product:` entry) waits on his
+reply to a clarification, so the lane builds it last, in its own
+commits, and on his reply if one has come by then. I chose to stack
+rather than wait because the approved decisions don't depend on
+decision 2, and the lane's PR doesn't merge before 9149 does.
+
+Review tier: a single FULL review on Opus. The change reaches the
+part loader's refusals (`eval/parts.rs`) and the chooser's store
+reads, so its correctness claims are worth testing, but it can be
+read and a missed defect is cheap.
+
+## 2026-12-14 — 9168 round 4 approved on my read; three P1 rows closed
+
+Round 4 is at 2230d9feb6. Every ruling is met, so I approved it on my
+read, with no fresh delta. Each change sits inside a ruling, and the
+reviewer's own rows pin it.
+
+- **1, MAJOR.** `SizeShown::Under`, `every_size_under` and `rings_free`
+  are gone. Every refusal now states the size it built: three figures of
+  a metre down, tried at exactly that value (`build.rs`
+  `bound_that_holds`, `three_figures_down`). The saw row is renamed
+  `the_point_told_on_a_saws_tooth_builds` and is green at all four eps.
+  The ring-free sweep, run once unignored in release, gave 3934 points
+  and 0 broken.
+- **2, MAJOR.** A new door, `geom_core::sym::trial`, runs a try in a
+  node state of its own over the open node's registry, under a child
+  mint scope. It drops that state rather than absorbing it.
+  `k_stats::trial` frames it with the verdict, escalation, mark and
+  sample channels, which makes it one door, used by the blend door.
+  The reviewer's `a_refused_blends_symbolic_record_is_the_one_its_own_size_took`
+  is green at four eps. Left behind, and read by no record: forms and
+  atoms in the content-keyed tables, and the trial scope's mint count.
+  The splice partner is clean: workers carry no sym records, and
+  `decisions_are_thread_portable` is asserted.
+- **3, cost.**
+  - `candidate` answers none on `cross_chain`.
+  - Measured over 610 refusals: those that state a size take a median
+    of 1.2 builds, worst 51 (129.9 ms against 2.55 ms). Those that
+    state none take a median under 1 µs.
+  - The timed row is replaced by a counted one, `tries ≤ MOST_TRIES (8)`.
+  - `STEPS_DOWN` is trimmed to [1, .85, .7, .5, .25] plus 3 halvings.
+    The steps .999, .99 and .95 never landed.
+  - Filed `a-blend-refusals-search-can-cost-fifty-builds` (P2).
+- **4.** The holed-plate row reads the stated point, and goes red under
+  1.3× inflation.
+- **6.** `ClearanceFit` splits into `candidate` and a private `Search`
+  made only in `build.rs`. The inch reading is filed at P3
+  (`a-blend-refusals-stated-size-reads-at-float-length-in-inches`),
+  since the door takes no unit.
+- **7.** One failure's offers are made in a single call per frame from
+  `failed_rows` (`recourse.rs`, `app.rs`), so they arrive together. The
+  reviewer's leader row passes in the app-feature binary.
+
+Gate: everything is green except `test (kernel)`, whose reds are all
+inherited:
+- the three sweep 1e-12 rows
+  (`work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md`);
+- a new one, `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`
+  at 1e-12. The lane bisected it on main's first-parent line to #9167
+  (conic/poly-torus) and filed
+  `work/green/main-red-a-thin-lemons-lune-refuses-at-1e-12-after-poly-torus.md`.
+  It appeared after the nightly at df8b29aa7b, which did not have it.
+
+Demos `walls.rs:90` is green on this head.
+
+Closed with PR 9168: `a-failure-reads-in-kernel-vocabulary`,
+`a-failures-site-is-said-twice` and
+`a-node-failure-is-told-in-metres-whatever-the-notation`. The other
+refusals are on the per-crate census rows the PR filed.
+
+Class finding (adjudicated in round 3, recorded here for the class):
+**a stated bound is only as true as a size the door built.** A bound
+read off a model ("falls as the size grows, by construction") was false
+on the first body that met a far vertex only at mid sizes. A door that
+tells a person a number tells one it tried.

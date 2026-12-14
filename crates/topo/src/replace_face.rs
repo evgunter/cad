@@ -5748,10 +5748,12 @@ mod shift_chart_v_rows {
         let section = Pcurve::FocalSection(FocalImage {
             u0: 0.1,
             t0: 0.0,
-            v0: 2.0,
-            va: -0.4,
-            vb: 0.0,
-            vl: 0.0,
+            second: geom_brep::Channel::Free {
+                c: 2.0,
+                a: -0.4,
+                b: 0.0,
+                l: 0.0,
+            },
             beta: 0.2,
             sense: 1.0,
         });
