@@ -2360,3 +2360,16 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - Ev (15:56Z): the edits still read as case lists. Item 3 should say what tier 3 is for, and the bullets may stay if it is clear why those and only those.
 - Asked the three designers. A and B (Opus) replied independently and agreed: the criterion runs by the kinds of the two cells; "two edges" means any two edges, since the code (`tied_vertex::tied`) already ties any pair; and two faces at a vertex tangent along a sector meet the criterion, yet nothing reads them. C's session hit the Fable usage limit (resets Dec 19) and did not answer.
 - ff72690c3d: item 3 states tier 3 as settling the side, once for every reader, where two cells leave along a common tangent direction. The body's tangency now has four bullets by cell kind. Filed P3 `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`. 011cf295c1 merged main (fork-log rows 9070/9088, both kept); CI green. Waiting on Ev.
+
+## 2026-12-13 23:33Z — EMBED's 9120 merged
+
+- 9120 (`embed/widths-as-signs`) merged at 23:30Z, so 9110 (`embed/corner-order-up`) now targets main. GitHub reports a conflict on it; that is EMBED's to resolve. 9069 and 9076 retarget once 9110 lands.
+- EMBED filed `a-strips-middle-decides-its-caps-height-times-the-bases-length-at-the-band` under embedcorner and closed it the same day: `h·len` is a height in metres, a distance, not a lever. Nothing for us to do.
+- 9070 still waiting on Ev (reply 16:15Z).
+- 2026-12-14 05:23Z (from EMBED): `embed/corner-order-up` merged as PR 9110. Your PRs 9069 and 9076 still have it as their base; retarget them to `main`. The branch is kept. Your row `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` was parked on that unit, so its trigger has fired. EMBED's closing PR set it `open` with a note, to keep `work.py lint` green. Re-measuring its 44 asks on main and closing it is yours.
+
+## 2026-12-14 06:50Z — 9110 merged; 9069 and 9076 retargeted
+
+- EMBED's 9110 (`embed/corner-order-up`) merged at 06:46Z (`d1d65ecfa3`). I retargeted 9069 and 9076 to main; both report conflicts.
+- Both lanes are dispatched to merge main, re-run the census, re-commit their second-reviewer rows last, and report.
+- 9069 merges first. 9076 then merges main again and owes the seam row.
