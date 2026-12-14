@@ -1053,30 +1053,29 @@ mod tests {
         );
     }
 
-    /// **A far circle's proposed axis clears no gap it should not, within
-    /// the rounding reach**: a planar cap on a short arc of a circle whose
-    /// centre stands `far` from the arc ([`crate::test_support_fixtures::arc_cap`]),
-    /// read by [`face_read`], proposes the circle's axis; two short
-    /// segments parallel to it beside the arc, `pad + m·ε` apart radially,
-    /// are read about that site, for `far` up to the run's rounding reach
-    /// ([`Tol::rounding_reach`]), the longest lever a short chain's rounding
-    /// fits the headroom over, or up to where the edge certificate refuses
-    /// the arc (no built body holds it), whichever is less. The oracle is the radial gap factored as
-    /// `(p₂ − p₁)·(p₁ + p₂ − 2c)/(d₁ + d₂)`, right to a few ulps of the
-    /// gap itself, so its margin's sign holds wherever it is past
-    /// `1e-20` m. Past the reach the depths, of the axis's size, round past
-    /// the band: at `ε = 1e-12` a gap is cleared inside the band's gap from
-    /// `far = 1e4` and with none from `1e5`.
+    /// **A far circle's proposed axis clears no gap inside the zero band,
+    /// wherever its cap builds**: a planar cap on a short arc of a circle
+    /// whose centre stands `far` from the arc
+    /// ([`crate::test_support_fixtures::try_arc_cap`]), read by [`face_read`],
+    /// proposes the circle's axis ([`Source::Arc`]); two short segments
+    /// parallel to it beside the arc, `pad + m·ε` apart radially with `m`
+    /// from `−5` to `12` by quarters, are read about that site, for `far`
+    /// from `1e2` up to where the edge certificate refuses the arc (no
+    /// built body holds it past there; at the default ε it refuses before
+    /// the run's rounding reach). The oracle is the radial gap factored as
+    /// `(p₂ − p₁)·(p₁ + p₂ − 2c)/(d₁ + d₂)` about the circle's stored
+    /// centre, right to a few ulps of the gap itself. What it pins is the
+    /// admission rule's promise: no gap whose exact margin is within the
+    /// zero band clears. Red where the pads are dropped, or where the site
+    /// is proposed anywhere but the circle's axis; past the certificate's
+    /// size limit (probe B, without a body) a gap clears with none at
+    /// `ε = 1e-12` from `far = 1e5`.
     #[test]
-    fn a_far_circles_axis_clears_rightly_within_the_rounding_reach() {
+    fn a_far_circles_axis_clears_no_gap_inside_the_zero_band_wherever_its_cap_builds() {
         let tol = Tol::witness();
         let (band, eps) = (band(), tol.eps());
         let pad = 2.0 * sweep_pad_width(band).get();
-        let reach = tol.rounding_reach();
-        for far in [1e2, 3e2, 1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6, 3e6, reach]
-            .into_iter()
-            .filter(|&far| far <= reach)
-        {
+        for far in [1e2, 3e2, 1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6, 3e6] {
             let (mut wrong, mut in_gap, mut cleared) = (0, 0, 0);
             let mut refused = false;
             for k in 0..12 {
@@ -1102,7 +1101,8 @@ mod tests {
                     .find(|d| matches!(d.source, Source::Arc(..)))
                     .expect("the arc proposes its circle's axis")
                     .depth;
-                for m in [-5.0, -1.0, 0.0, 0.5, 2.0, 5.0, 9.0, 50.0] {
+                let ladder = (-20..=48).map(|q| f64::from(q) * 0.25);
+                for m in ladder.chain([50.0]) {
                     let p1 = vertex + v(0.3, -0.2, 0.0);
                     let p2 = p1 + u * (pad + m * eps);
                     let (d1, d2) = ((p1 - c).norm(), (p2 - c).norm());
@@ -1121,7 +1121,7 @@ mod tests {
                     let (hi, lo) = (s1.range_about(&axis).1, s2.range_about(&axis).0);
                     if clears(gap(hi, lo, band), band) {
                         cleared += 1;
-                        if margin <= 0.0 {
+                        if margin <= band.zero() {
                             wrong += 1;
                         } else if margin < band.escalate() {
                             in_gap += 1;
@@ -1134,10 +1134,9 @@ mod tests {
                 "eps {eps:e}: no cap on a circle of radius 100 builds"
             );
             assert_eq!(
-                (wrong, in_gap),
-                (0, 0),
-                "eps {eps:e}, far {far:e}: cleared {cleared}, of which {wrong} with no gap \
-                 and {in_gap} inside the band's gap"
+                wrong, 0,
+                "eps {eps:e}, far {far:e}: cleared {cleared}, of which {wrong} inside the zero \
+                 band (and {in_gap} past it, inside the band's gap)"
             );
             if refused {
                 break;
