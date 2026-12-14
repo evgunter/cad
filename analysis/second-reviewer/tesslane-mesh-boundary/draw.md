@@ -7,3 +7,9 @@
 - Frozen head `94984909c17452125572838101b844861b2145a5`, named in both briefs; brief `briefs/PR-9299-review-brief.md` @ fe46e9418ff on `tesslane/review-brief-boundary`, identical for both slots.
 - Dispatched concurrently: R1 `session_01BJC3B2hRPY7nKhy2JVQ9ZM` (configured `claude-fable-5-2`) at 2026-12-14T21:05:33Z; R2 `session_01BJC3B4UpRU1MNS9ugNR4mL` (configured `claude-fable-5-2`) at 2026-12-14T21:05:37Z. Identical prompts (a pointer to the brief file at fe46e9418ff). Separate sessions; neither is shown the other's work.
 - Not in hand at dispatch: the implementer's final report. It is forwarded to both in one identical message when it arrives.
+
+## Blind coding (rule 7)
+
+- Both reports in: R1 at 2026-12-14T21:43Z (two messages), R2 at 22:07Z (two messages) and an addendum at 22:08Z written after the implementer's report reached it. The identical message forwarding that report was sent to both at about 21:06Z; R1's report uses it, R2 says it arrived only after its two-part report went out (a harness queue, not a different permission).
+- Coding byte drawn 2026-12-14T22:12Z: one `/dev/urandom` byte = **208** → A is **R1**, B is **R2** (even → A is R1).
+- `A.md` and `B.md` are the reports whole, each reviewer's messages concatenated in order, with only the reviewers' container scratch paths replaced by `<scratch>`.
