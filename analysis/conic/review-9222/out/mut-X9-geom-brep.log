@@ -1,0 +1,13 @@
+   Compiling geom v0.0.0 (/root/.local/share/cad-work/review-9222/mut/crates/geom)
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-9222/mut/crates/geom-brep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 23.99s
+────────────
+ Nextest run ID b386b5c8-9e96-4b34-a7a5-ac98e65fe7af with nextest profile: default
+    Starting 5 tests across 1 binary (2140 tests skipped)
+        PASS [   0.005s] (1/5) geom-brep chart_singularity::refusal_rows::a_ladder_ranks_limit_then_margin_then_unsettled
+        PASS [   0.008s] (2/5) geom-brep chart_singularity::axis_rows::a_circle_within_the_band_of_its_axis_point_is_on_at_its_middle
+        PASS [   0.009s] (3/5) geom-brep chart_singularity::order_rows::the_order_that_chooses_what_to_read_logs_nothing
+        PASS [   0.009s] (4/5) geom-brep chart_singularity::axis_rows::a_point_on_an_edge_circles_axis_is_read_on_its_one_distance_alike
+        PASS [   0.015s] (5/5) geom-brep chart_singularity::refusal_rows::each_reading_refuses_as_its_variant_says
+────────────
+     Summary [   0.026s] 5 tests run: 5 passed, 2140 skipped

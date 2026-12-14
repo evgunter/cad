@@ -1,0 +1,27 @@
+   Compiling geom v0.0.0 (/root/.local/share/cad-work/review-9222/mut/crates/geom)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.03s
+────────────
+ Nextest run ID e5f33b0a-b6f0-44b0-83db-51022717632c with nextest profile: default
+    Starting 20 tests across 1 binary (291 tests skipped)
+        PASS [   0.005s] ( 1/20) geom curves::on_carrier::rows::a_box_reads_on_from_a_knot_spans_sample
+        PASS [   0.009s] ( 2/20) geom curves::on_carrier::rows::a_box_reads_on_from_a_seed_on_the_far_branch
+        PASS [   0.008s] ( 3/20) geom curves::on_carrier::rows::a_box_about_the_arcs_end_ray_reads_a_floor_no_lower_than_the_clearance
+        PASS [   0.008s] ( 4/20) geom curves::on_carrier::rows::a_closed_splines_point_across_its_seam_reads_on_through_the_walk
+        PASS [   0.014s] ( 5/20) geom curves::on_carrier::rows::a_foot_over_an_interval_is_no_farther_than_its_ends
+        PASS [   0.008s] ( 6/20) geom curves::on_carrier::rows::a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval
+        PASS [   0.024s] ( 7/20) geom curves::on_carrier::rows::a_gap_past_the_band_with_the_bound_inside_it_straddles
+        PASS [   0.008s] ( 8/20) geom curves::on_carrier::rows::a_periodic_cubics_foot_over_a_span_is_held_to_it
+        PASS [   0.014s] ( 9/20) geom curves::on_carrier::rows::a_periodic_cubics_whole_carrier_foot_runs_on_past_its_turn
+        PASS [   0.014s] (10/20) geom curves::on_carrier::rows::a_point_in_the_bands_gap_escalates
+        PASS [   0.007s] (11/20) geom curves::on_carrier::rows::a_point_is_on_or_off_every_carrier_by_its_distance
+        PASS [   0.006s] (12/20) geom curves::on_carrier::rows::a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
+        PASS [   0.018s] (13/20) geom curves::on_carrier::rows::a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar
+        PASS [   0.010s] (14/20) geom curves::on_carrier::rows::a_splines_point_reads_on_at_its_own_branch_from_any_seed
+        PASS [   0.009s] (15/20) geom curves::on_carrier::rows::a_thin_ellipses_foot_reads_the_distance_not_its_unit_image
+        PASS [   0.045s] (16/20) geom curves::on_carrier::rows::a_points_distance_within_a_span_is_the_dense_walks_least
+        PASS [   0.012s] (17/20) geom curves::on_carrier::rows::a_tie_across_a_hairpins_branches_is_the_certificates_to_read
+        PASS [   0.010s] (18/20) geom curves::on_carrier::rows::every_spelling_of_a_seed_read_is_counted
+        PASS [   0.635s] (19/20) geom curves::on_carrier::rows::a_closed_splines_point_reads_on_from_any_seed
+        PASS [   2.787s] (20/20) geom curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound
+────────────
+     Summary [   2.799s] 20 tests run: 20 passed, 291 skipped

@@ -1,0 +1,10 @@
+        FAIL [   5.171s] (1404/4121) geom-brep curve_pair::pose::window::oracle::a_window_reading_the_dense_distance_contradicts_is_pinned_red
+        FAIL [   9.743s] (3861/4121) geom-brep::all recourse_roster::every_decided_name_is_read
+        SLOW [>1140.000s] (─────────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>300.000s] (─────────) geom-brep pcurve_cache::speed_net_search::a_drawn_nets_bound_dominates_the_chart_maps_derivative_on_every_asked_span
+        SLOW [>300.000s] (─────────) geom-brep props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions
+        SLOW [>300.000s] (─────────) geom-brep::all marched_windings::marched_windings_agree_with_a_projected_oracle
+        SLOW [>300.000s] (─────────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>600.000s] (─────────) geom-brep props::quad::trimmed::tests::the_rational_arm_holds_the_reference_across_charts_and_regions
+        SLOW [>600.000s] (─────────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+     Summary [2971.946s] 4121 tests run: 4119 passed (36 slow), 2 failed, 23 skipped
