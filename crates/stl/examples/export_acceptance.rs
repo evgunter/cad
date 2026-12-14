@@ -1,8 +1,9 @@
 //! Export the M2 acceptance bodies as binary STL for external
 //! verification (the CI admesh job): builds each body through the
 //! public profile/sweep APIs, pre-flights our own validators
-//! (tier 1–3 incl. the +V invariant, `mesh::validate::check_mesh`,
-//! `signed_volume > 0`), then writes `<outdir>/<name>.stl`.
+//! (tier 1–3 incl. the +V invariant, `mesh::validate::check_mesh`),
+//! then writes `<outdir>/<name>.stl` through `mesh::read_bounds`, which
+//! is what says each solid's mesh bounds a region.
 //!
 //! Usage: `cargo run -p stl --example export_acceptance -- <outdir>`
 
@@ -44,7 +45,6 @@ fn main() {
         let mesh = mesh::tessellate(&body, delta, tol).expect("tessellate");
         check_mesh(&mesh).unwrap_or_else(|e| panic!("{name}: check_mesh failed: {e:?}"));
         let v = signed_volume(&mesh);
-        assert!(v > 0.0, "{name}: mesh signed volume must be positive");
         let path = format!("{outdir}/{name}.stl");
         let mut file = std::fs::File::create(&path).expect("create stl file");
         stl::write_binary(

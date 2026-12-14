@@ -238,7 +238,6 @@ fn run_cell(cell: &Cell, outdir: &str, tol: Tol) -> String {
         .unwrap_or_else(|e| panic!("{name}: tessellation at delta {delta:e} failed: {e:?}"));
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{name}: check_mesh failed: {e:?}"));
     let v_mesh = signed_volume(&mesh);
-    assert!(v_mesh > 0.0, "{name}: mesh signed volume must be positive");
     let rel = ((v_mesh - props.volume) / props.volume).abs();
     println!(
         "   [{name}] exact: V = {:.3} mm^3, A = {:.3} mm^2; mesh (delta = {:.2e} m): \

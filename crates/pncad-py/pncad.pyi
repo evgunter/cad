@@ -6055,10 +6055,12 @@ class Mesh:
         exported file agree facet for facet.
 
         Indices point into `positions`, and the winding is OUTWARD
-        (counterclockwise seen from outside the material). That is
-        what makes a divergence-theorem volume over these triangles
-        POSITIVE for a closed body, and it is already stated in the
-        outward frame: do not re-apply a face sense on top of it."""
+        against each triangle's own face (counterclockwise seen from
+        outside the material), already stated in the outward frame: do
+        not re-apply a face sense on top of it. A divergence-theorem
+        volume over these triangles is the body's where the mesh bounds
+        a region; its sign alone does not say that it does: the STL
+        writers ask it."""
 
     @property
     def patch_count(self) -> int: ...

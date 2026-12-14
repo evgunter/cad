@@ -1418,7 +1418,7 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
         // side inside those triangles is split at the foot on each face's
         // own surface (`mesh::join`): the cap meshes manifold at every δ
         // the review swept, and bounds a region as
-        // [`a_cap_thinner_than_delta_encloses_its_volume`] reads it.
+        // [`a_cap_thinner_than_delta_bounds_a_region`] reads it.
         let cap = run(
             BooleanOp::Intersect,
             &carve,
@@ -1476,16 +1476,17 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 ///   0.05) at δ 1 and 0.3. Split at the sphere's chart midpoint a piece
 ///   folds and the face refuses `FoldedTriangle`; at the foot each
 ///   meshes, and bounds a region.
-/// - *Held to a closed manifold of positive volume, and no more*, two
+/// - *Positive volume, and no region*, two
 ///   cells: toward latitude 45°, azimuth 300°, height 0.03, δ 0.3, and
 ///   toward latitude 68°, azimuth 0°, height 0.03, δ 0.1. On each the
 ///   join splits no side (its split list is empty), so neither the pair
 ///   trigger nor the foot acts and the cap is what the two lanes lay: on
 ///   the first the sphere's triangles take a point of the box's arc; the
 ///   second is a cap thinner than δ whose rim holds too few chord points
-///   at δ. Each encloses under half the body's volume. The second
-///   witnesses nothing of the foot: the chart-midpoint split meshes it
-///   too, the same mesh.
+///   at δ. Each encloses under half the body's volume, positive, and
+///   each crosses itself: points beside it wind −1, so the read refuses
+///   it and the export with it. The second witnesses nothing of the foot:
+///   the chart-midpoint split meshes it too, the same mesh.
 ///
 /// **These two are cells of a family, not exceptions.** A chart-lane
 /// face sized at δ holds about half the triangles it held at δ/2, and a
@@ -1495,7 +1496,7 @@ fn a_cut_ends_at_the_nearest_of_several_boundary_hits() {
 /// (`work/tesslane/a-thin-cap-clipped-by-a-third-face-meshes-nearly-flat.md`
 /// has the scans, cell by cell).
 #[test]
-fn a_cap_thinner_than_delta_encloses_its_volume() {
+fn a_cap_thinner_than_delta_bounds_a_region() {
     let box_ = finished(
         "the box",
         sweep::test_support::brick::<f64>((0.5, 2.0), (-2.0, 2.0), (-2.0, 2.0), Tol::witness()),
@@ -1517,7 +1518,7 @@ fn a_cap_thinner_than_delta_encloses_its_volume() {
             Ok(()),
             "{what}, δ {delta}: a closed manifold"
         );
-        let read = mesh::read_bounds(&m).map(|_| ()).map_err(|e| e.to_string());
+        let read = mesh::read_bounds(&m).map(|_| ()).map_err(|e| e.failure);
         (
             mesh::validate::signed_volume(&m) / crate::common::differential::body_volume(body),
             read,
@@ -1572,11 +1573,19 @@ fn a_cap_thinner_than_delta_encloses_its_volume() {
             "{what}, δ {delta}: encloses {ratio} of the body's volume"
         );
     }
-    // The three-face caps the join splits nothing on: a closed manifold
-    // (read by `enclosed`) of positive volume.
+    // The three-face caps the join splits nothing on: positive volume,
+    // and no region, so the export refuses them.
     for (lat, az, delta) in [(45.0, 300.0, 0.3), (68.0, 0.0, 0.1)] {
         let what = format!("the three-face cap toward latitude {lat}, azimuth {az}");
-        let (ratio, _) = enclosed(&what, &cap(lat, az, 3e-2), delta);
+        let (ratio, read) = enclosed(&what, &cap(lat, az, 3e-2), delta);
+        assert!(
+            matches!(
+                read,
+                Err(mesh::BoundaryFailure::Winding { winding: -1, .. })
+            ),
+            "{what}, δ {delta}: its sphere's triangles cross the box's face, and the read \
+             refuses it: {read:?}"
+        );
         assert!(
             ratio > 0.0,
             "{what}, δ {delta}: encloses a positive volume, got {ratio} of the body's"

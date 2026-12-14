@@ -193,7 +193,9 @@ fn an_edge_used_more_often_one_way_fails_alone() {
 /// **(b)**: a box inside another, both wound outward: inside the inner
 /// one the mesh winds 2. (It cannot fail alone: where (c) holds on every
 /// triangle, every point off the mesh borders a triangle's side and
-/// winds 0 or 1.)
+/// winds 0 or 1.) Here (c) fails too, the inner box winding 2 behind and
+/// 1 in front, and the read names the winding: a class whose front is not
+/// 0 is refused as `Winding`, never as `Side`.
 #[test]
 fn a_point_winding_two_fails() {
     let mut s = Soup::default();
@@ -471,4 +473,199 @@ fn a_mesh_no_file_can_hold_is_refused() {
     let mut m = s.mesh();
     m.positions[2] = Point3::new(1e39, 0.0, 0.0);
     assert_eq!(failure(&m), BoundaryFailure::NotFinite { index: 2 });
+}
+
+/// `(x, y, z) → (x + F·y + F·z, y + F·z, z)`, `F = 400 001`, then
+/// `y += x` and `z += x + y`: determinant 1, so every orientation of four
+/// corners is what it was, and no plane of the mesh stays along an axis.
+/// On integer corners under 8 the images are integers under 2²⁴, held
+/// exactly by f32, and their differences are about 2²², so a
+/// determinant's products are near 2⁶⁶ while the determinant itself is a
+/// handful of units: no rounded evaluation tells its sign, and the read's
+/// exact arm decides each one.
+fn sheared(s: &mut Soup) {
+    const F: f64 = 400_001.0;
+    for p in &mut s.positions {
+        let x = p[0] + F * p[1] + F * p[2];
+        let y = p[1] + F * p[2] + x;
+        let z = p[2] + x + y;
+        *p = [x, y, z];
+    }
+}
+
+/// **A touch and a crossing only exact arithmetic tells apart**: a wedge
+/// standing on its edge across a box's top, and the same wedge sunk by
+/// one unit, both sheared so that the orientations deciding them are a
+/// few units against products near 2⁶⁸.
+#[test]
+fn a_touch_and_a_crossing_only_exact_arithmetic_tells_apart() {
+    for (apex, touch) in [(4.0, true), (3.0, false)] {
+        let mut s = Soup::default();
+        s.cube(solid(1), [0.0; 3], [4.0; 3]);
+        wedge(
+            &mut s,
+            solid(1),
+            [[2.0, apex], [4.0, 6.0], [0.0, 6.0]],
+            1.0,
+            3.0,
+        );
+        sheared(&mut s);
+        let m = s.mesh();
+        if touch {
+            assert!(read_bounds(&m).is_ok(), "the sheared touch passes");
+        } else {
+            assert_eq!(
+                winding(&m),
+                2,
+                "sunk by one, the sheared wedge crosses the top"
+            );
+        }
+    }
+}
+
+/// **−0 is matched with 0**, as a reader of the file matches them: a box
+/// one of whose corners is named twice, once at `(0, 0, 0)` and once at
+/// `(−0, 0, 0)`. By index its edges there are each used once; by
+/// coordinate they balance.
+#[test]
+fn a_corner_at_minus_zero_is_the_corner_at_zero() {
+    let mut s = Soup::default();
+    unit(&mut s);
+    let minus = s.at([-0.0, 0.0, 0.0]);
+    let tris = &mut s.parts[0].1;
+    let first = tris.iter().position(|t| t.contains(&0)).unwrap();
+    for v in &mut tris[first] {
+        if *v == 0 {
+            *v = minus;
+        }
+    }
+    let m = s.mesh();
+    assert!(
+        mesh::validate::check_mesh(&m).is_err(),
+        "by index the corner is two"
+    );
+    assert!(read_bounds(&m).is_ok(), "by coordinate it is one");
+}
+
+/// **A cavity passes**: a box with a box-shaped void, the void's sides
+/// wound inward, and an island box inside the void.
+#[test]
+fn a_cavity_passes() {
+    let mut s = Soup::default();
+    s.cube(solid(1), [0.0; 3], [9.0; 3]);
+    s.cube(solid(1), [2.0; 3], [7.0; 3]);
+    s.flip_last();
+    assert!(read_bounds(&s.mesh()).is_ok(), "a box with a void");
+    s.cube(solid(1), [4.0; 3], [5.0; 3]);
+    assert!(read_bounds(&s.mesh()).is_ok(), "and an island in the void");
+}
+
+/// **Two components sharing an area of a plane are refused**: a box
+/// standing on another, face to face. The shared square is material on
+/// both sides, and the clause licenses touches along a line or at a
+/// point only.
+#[test]
+fn two_boxes_face_to_face_are_refused() {
+    for hi in [[1.0, 1.0, 2.0], [0.75, 0.75, 2.0]] {
+        let mut s = Soup::default();
+        unit(&mut s);
+        s.cube(solid(1), [0.25, 0.25, 1.0], hi);
+        match failure(&s.mesh()) {
+            BoundaryFailure::Side { behind, front, .. } => {
+                assert_eq!(
+                    (behind, front),
+                    (1, 1),
+                    "material on both sides of the shared face"
+                );
+            }
+            other => panic!("not a side: {other:?}"),
+        }
+    }
+}
+
+/// **The point a class is read from is kept off every other triangle**: a
+/// tetrahedron whose apex touches a box's top at the very point the read
+/// would first choose on the box's first triangle (its corners' centroid,
+/// `(1, 1, 1)`). From there the ray up leaves into the tetrahedron, not
+/// into what borders the box; from any other point of the triangle it
+/// does not. A touch at a point, so the mesh passes.
+#[test]
+fn a_class_is_read_from_a_point_on_no_other_triangle() {
+    let mut s = Soup::default();
+    let corners: Vec<[f64; 3]> = (0..8)
+        .map(|i| {
+            [
+                3.0 * f64::from(i & 1),
+                3.0 * f64::from((i >> 1) & 1),
+                f64::from((i >> 2) & 1),
+            ]
+        })
+        .collect();
+    // The top's triangle (0, 0, 1), (3, 0, 1), (0, 3, 1) first.
+    let mut order = vec![[4, 5, 6]];
+    order.extend(BOX.iter().copied().filter(|t| *t != [4, 5, 6]));
+    s.convex(solid(1), &corners, &order);
+    s.convex(
+        solid(1),
+        &[
+            [1.0, 1.0, 1.0],
+            [0.5, 0.5, 2.0],
+            [1.5, 0.5, 2.0],
+            [1.0, 1.5, 2.0],
+        ],
+        &[[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]],
+    );
+    assert!(
+        read_bounds(&s.mesh()).is_ok(),
+        "a tetrahedron's apex on the top"
+    );
+}
+
+/// **f32 narrowing can turn a touch into a crossing**: a tetrahedron whose
+/// face lies on `x + y + z = 3`, and another whose corner touches that
+/// face at `(1, 1, 1)` from outside. At scale 1 it is a touch at a point
+/// and passes. At scale 0.1 each coordinate rounds apart in f32: the
+/// corner `3·f32(0.1)` sums below the face's `f32(0.3)`, so it pokes into
+/// the first tetrahedron, and points beside it wind 2. The clause's
+/// "narrowing can bring two triangles to touch" does not cover this, and
+/// the refusal's "a finer δ may separate the faces" is not true of it
+/// (`work/tesslane/f32-narrowing-can-turn-a-touch-into-a-crossing.md`).
+#[test]
+fn f32_narrowing_turns_a_touch_at_a_point_into_a_crossing() {
+    let soup = |k: f64| {
+        let mut s = Soup::default();
+        let at = |p: [f64; 3]| p.map(|c| c * k);
+        s.convex(
+            solid(1),
+            &[
+                [0.0, 0.0, 0.0],
+                [3.0, 0.0, 0.0],
+                [0.0, 3.0, 0.0],
+                [0.0, 0.0, 3.0],
+            ]
+            .map(at),
+            &[[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]],
+        );
+        s.convex(
+            solid(1),
+            &[
+                [1.0, 1.0, 1.0],
+                [3.0, 3.0, 1.0],
+                [1.0, 3.0, 3.0],
+                [3.0, 1.0, 3.0],
+            ]
+            .map(at),
+            &[[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]],
+        );
+        s.mesh()
+    };
+    assert!(
+        read_bounds(&soup(1.0)).is_ok(),
+        "at scale 1, a touch at a point"
+    );
+    assert_eq!(
+        winding(&soup(0.1)),
+        2,
+        "at scale 0.1, narrowed into a crossing"
+    );
 }

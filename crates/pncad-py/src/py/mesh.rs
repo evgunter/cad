@@ -195,7 +195,7 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
 /// The `variant` is [`crate::tags::stl_refusal_tag`] over the whole
 /// refusal, read once above the match: this door's arms decide the
 /// PAYLOAD, and the word is the tag module's for every arm including
-/// the boundary's own. That is what puts each of them where the tag
+/// the binding's own. That is what puts each of them where the tag
 /// inventory reads it. It pins those words; it does not stop a raise
 /// site elsewhere spelling one, and what makes this the only site is
 /// that nothing else raises `ErrorClass::StlExport`.
@@ -224,11 +224,15 @@ fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr 
         let [x, y, z] = p.map(length);
         obj((x, y, z).into_py_any(py))
     };
-    let patches = |faces: &[pncad::topo::FaceKey]| {
-        let indices: Vec<usize> = faces
+    // The faces a refusal names are its own mesh's patches' faces.
+    let patch_of = |f: &pncad::topo::FaceKey| {
+        mesh.patches
             .iter()
-            .filter_map(|f| mesh.patches.iter().position(|p| p.face == *f))
-            .collect();
+            .position(|p| p.face == *f)
+            .unwrap_or_else(|| unreachable!("a refusal names a face of its own mesh's patches"))
+    };
+    let patches = |faces: &[pncad::topo::FaceKey]| {
+        let indices: Vec<usize> = faces.iter().map(patch_of).collect();
         obj(indices.into_py_any(py))
     };
 
@@ -260,8 +264,9 @@ fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr 
             format!("stl export: the ASCII writer emitted non-UTF-8 bytes: {source}")
         }
         R::Bounds(err) => {
-            f.chordal = length(err.chordal);
             match &err.failure {
+                // A mesh no file can hold: no δ changes it, and its message
+                // names none.
                 F::IndexOutOfRange { index: i } | F::NotFinite { index: i } => {
                     f.index = int(u64::from(*i));
                 }
@@ -272,6 +277,7 @@ fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr 
                     backward,
                     faces,
                 } => {
+                    f.chordal = length(err.chordal);
                     let (a, b) = (point(from.map(f64::from)), point(to.map(f64::from)));
                     f.edge = obj((a, b).into_py_any(py));
                     f.forward = int(u64::from(*forward));
@@ -279,6 +285,7 @@ fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr 
                     f.patches = patches(faces);
                 }
                 F::Winding { at, winding, faces } => {
+                    f.chordal = length(err.chordal);
                     f.at = point(*at);
                     f.winding = signed(*winding);
                     f.patches = patches(faces);
@@ -290,12 +297,9 @@ fn stl_err(py: Python<'_>, mesh: &mesh::Mesh, refusal: StlRefusal<'_>) -> PyErr 
                     front,
                     faces,
                 } => {
+                    f.chordal = length(err.chordal);
                     f.at = point(*at);
-                    f.patch = mesh
-                        .patches
-                        .iter()
-                        .position(|p| p.face == *face)
-                        .and_then(|i| int(i as u64));
+                    f.patch = int(patch_of(face) as u64);
                     f.behind = signed(*behind);
                     f.front = signed(*front);
                     f.patches = patches(faces);
@@ -395,9 +399,11 @@ impl Mesh {
     }
 
     /// Every triangle, as index triples into `positions`, in the fixed
-    /// export order. Winding is OUTWARD (counterclockwise seen from
-    /// outside the material), which is what makes a divergence-theorem
-    /// volume over these triangles positive for a closed body.
+    /// export order. Winding is OUTWARD against each triangle's own face
+    /// (counterclockwise seen from outside the material), so a
+    /// divergence-theorem volume over these triangles is the body's where
+    /// the mesh bounds a region; its sign alone does not say that it
+    /// does.
     #[getter]
     fn triangles(&self) -> Vec<(u32, u32, u32)> {
         self.all_triangles().collect()

@@ -853,13 +853,13 @@ pub enum UnmirroredSelect {
 
 /// Everything that can refuse a `to_stl_*` call, as ONE value.
 ///
-/// Four refusals share the `StlError` exception class because they
-/// refuse the same CALL — the writers' own, the two validated option
-/// newtypes' (which are this call's keyword arguments), and the
-/// boundary's own non-UTF-8 residue. Naming them together is what lets
-/// the projection in `crate::py::mesh` be a single exhaustive match
-/// instead of four, so an arm added to any of the three kernel enums
-/// arrives there as a compile error.
+/// Five refusals share the `StlError` exception class because they
+/// refuse the same CALL — the writers' door (`mesh::read_bounds`), the
+/// writers' own, the two validated option newtypes' (which are this
+/// call's keyword arguments), and the binding's own non-UTF-8 residue.
+/// Naming them together is what lets the projection in `crate::py::mesh`
+/// be a single exhaustive match instead of five, so an arm added to any
+/// of the four kernel enums arrives there as a compile error.
 ///
 /// It lives here rather than beside that projection so that
 /// `crate::tags::stl_refusal_tag` — which is what the tag inventory

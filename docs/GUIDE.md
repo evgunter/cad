@@ -923,7 +923,9 @@ use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 //    would satisfy all of them by having none.
 check_mesh(&mesh).expect("a watertight mesh");
 
-// 2. Its signed volume is positive: the winding really is outward.
+// 2. Its signed volume is positive. That is no proof the mesh bounds
+//    a region (two sheets can cross while the sum stays positive); the
+//    STL writers ask that below, through `read_bounds`.
 let v_mesh = signed_volume(&mesh);
 assert!(v_mesh > 0.0);
 

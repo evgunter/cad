@@ -568,7 +568,6 @@ fn run_body(
     let mesh = pncad::mesh::tessellate(&finished, delta, tol).expect("tessellate");
     check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: check_mesh failed: {e:?}"));
     let v_mesh = signed_volume(&mesh);
-    assert!(v_mesh > 0.0, "{label}: mesh signed volume must be positive");
     match measured.stop {
         // The number: volume, area and their pads. Curved-CUT faces
         // contribute certified quadrature enclosures, so `volume` is a

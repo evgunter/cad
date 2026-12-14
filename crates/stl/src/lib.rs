@@ -29,7 +29,7 @@
 //! carries through: **same mesh value + same options ⇒ byte-identical
 //! STL output** (D9).
 //!
-//! ```compile_fail
+//! ```compile_fail,E0308
 //! // A mesh that has not passed the read is not something a writer takes.
 //! fn write(mesh: &mesh::Mesh) {
 //!     let _ = stl::write_binary(mesh, &stl::BinaryOptions::default(), &mut Vec::new());
@@ -176,8 +176,9 @@ pub(crate) fn facets(mesh: &mesh::Bounds<'_>) -> Result<Vec<Facet>, StlError> {
             // The normal is computed from the f64 vertices — the
             // honest normal of the certified tessellation. Its
             // ORIENTATION comes from the triangle order and nothing
-            // else: outwardness is the mesh's guarantee, already
-            // sense-correct (module docs).
+            // else: each triangle's winding is outward against its own
+            // face, sense-correct (module docs), and the read the
+            // `Bounds` passed is what says the whole bounds a region.
             // (Not computed from the f32-narrowed vertices:
             // apex-fan slivers become EXACTLY collinear
             // under f32 rounding at every practical δ, so an

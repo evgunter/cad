@@ -26,27 +26,32 @@ fn bored(ball: f64, r: f64) -> AtRestBody<f64> {
         sweep::test_support::ball_poled_y(ball, Vec3::new(0.0, 0.0, 0.0), tol()),
         tol(),
     );
-    let circle = profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
-    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -2.0));
-    let section = Profile::new(plane, vec![circle.into()])
-        .validate(tol())
-        .unwrap();
-    let rod = extrude(
-        &section,
-        Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body;
+    let rod = rod(r, -2.0, 4.0);
     topo::subtract(&ball, &rod, tol())
         .expect("the rod subtracts")
         .body()
         .expect("a body is left")
         .body
         .clone()
+}
+
+/// A rod of radius `r` along z, from `z0` for `depth`.
+fn rod(r: f64, z0: f64, depth: f64) -> AtRestBody<f64> {
+    let circle = profile::circle(Point2::new(0.0, 0.0), r, tol()).unwrap();
+    let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
+    let section = Profile::new(plane, vec![circle.into()])
+        .validate(tol())
+        .unwrap();
+    extrude(
+        &section,
+        Extrusion::Distance {
+            depth,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body
 }
 
 /// Tessellated at `delta`, then written: the read's refusal, or the
@@ -59,16 +64,16 @@ fn export(body: &AtRestBody<f64>, delta: f64) -> Result<usize, mesh::Unbounded> 
     Ok(out.len())
 }
 
-fn refused_crossing(body: &AtRestBody<f64>, delta: f64, what: &str) {
+/// Refused at `delta`, naming it: the faces' meshes cross, and beside
+/// the crossing points wind `winding`.
+fn refused_crossing(body: &AtRestBody<f64>, delta: f64, winding: i64, what: &str) {
     match export(body, delta) {
         Err(refusal) => {
             assert_eq!(refusal.chordal, delta, "{what}: it names δ");
             assert!(
-                matches!(
-                    refusal.failure,
-                    BoundaryFailure::Winding { winding: -1, .. }
-                ),
-                "{what}: the faces' meshes cross, and inside the crossing it winds −1: {refusal}"
+                matches!(refusal.failure, BoundaryFailure::Winding { winding: w, .. } if w == winding),
+                "{what}: the faces' meshes cross, and inside the crossing it winds {winding}: \
+                 {refusal}"
             );
             assert!(
                 refusal
@@ -87,7 +92,7 @@ fn refused_crossing(body: &AtRestBody<f64>, delta: f64, what: &str) {
 #[test]
 fn a_bored_ball_is_written_only_at_a_delta_that_parts_its_faces() {
     let body = bored(1.05, 1.0);
-    refused_crossing(&body, 1.0, "δ 1");
+    refused_crossing(&body, 1.0, -1, "δ 1");
     assert!(export(&body, 5e-3).is_ok(), "δ 0.005 parts the faces");
 }
 
@@ -96,7 +101,7 @@ fn a_bored_ball_is_written_only_at_a_delta_that_parts_its_faces() {
 #[test]
 fn a_thin_ring_is_written_only_at_a_delta_that_parts_its_faces() {
     let body = bored(1.0, (1.0f64 - 0.1 * 0.1).sqrt());
-    refused_crossing(&body, 0.1, "δ 0.1");
+    refused_crossing(&body, 0.1, -1, "δ 0.1");
     assert!(export(&body, 1e-3).is_ok(), "δ 0.001 parts the faces");
 }
 
@@ -163,4 +168,38 @@ fn solids_that_touch_or_overlap_are_written_as_they_are() {
         ),
         "one solid of three boxes crosses itself"
     );
+}
+
+/// **A rod through a ball-shaped cavity**, 0.01 of air between them at
+/// the equator: the box, less the unit ball, with a rod of radius 0.99
+/// along z through it, one solid. Its two faces are material on both
+/// sides of a thin gap, so where their meshes cross at a coarse δ the
+/// overlap winds 2; at δ 0.003 they are apart.
+#[test]
+fn a_rod_in_a_cavity_is_written_only_at_a_delta_that_parts_its_faces() {
+    let ball = topo::test_support::finished(
+        "the ball",
+        sweep::test_support::ball_poled_y(1.0, Vec3::new(0.0, 0.0, 0.0), tol()),
+        tol(),
+    );
+    let brick = topo::test_support::finished(
+        "the box",
+        sweep::test_support::brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (-1.5, 1.5), tol()),
+        tol(),
+    );
+    let cavity = topo::subtract(&brick, &ball, tol())
+        .expect("the ball subtracts")
+        .body()
+        .expect("the box is left")
+        .body
+        .clone();
+    let body = topo::union(&cavity, &rod(0.99, -1.5, 3.0), tol())
+        .expect("the rod unites")
+        .body()
+        .expect("a body")
+        .body
+        .clone();
+    assert_eq!(body.solids().count(), 1, "the rod joins the box: one solid");
+    refused_crossing(&body, 0.1, 2, "δ 0.1");
+    assert!(export(&body, 3e-3).is_ok(), "δ 0.003 parts the faces");
 }

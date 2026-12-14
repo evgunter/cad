@@ -307,11 +307,11 @@ pub struct VolumeMismatch {
 /// as its complement, or wound inward, is a closed manifold mesh whose
 /// volume misses by a face's worth.
 ///
-/// **It says nothing once `delta · area` reaches `volume`**, a body
-/// thinner than δ: the argument's first order fails there, and the bound
-/// admits any mesh at all, one turned inside out or crossing itself
-/// included. Whether such a mesh bounds a region is
-/// [`crate::read_bounds`]'s question.
+/// **What it admits widens as `delta · area` nears `volume`**, a body
+/// thinner than δ. The band is two-sided, `|got − volume| ≤ delta · area`:
+/// once `delta · area` reaches `volume` it admits a mesh that encloses
+/// nothing, and once it reaches `2 · volume` one turned inside out. Whether
+/// a mesh bounds a region is [`crate::read_bounds`]'s question.
 pub fn check_volume(mesh: &Mesh, volume: f64, area: f64, delta: f64) -> Result<(), VolumeMismatch> {
     let got = signed_volume(mesh);
     let bound = delta * area;

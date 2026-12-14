@@ -482,3 +482,45 @@ fn degenerate_mesh_is_refused_typed() {
         other => panic!("expected DegenerateTriangle, got {other:?}"),
     }
 }
+
+/// **A triangle of three distinct corners on one line passes the read and
+/// is refused by the writers**: a tetrahedron whose edge `a → b` carries
+/// its midpoint `m`, one face split there and the other closed by the
+/// filler `(a, b, m)`, which has no area. By coordinate every edge
+/// balances, so the read passes it (no area, no winding); its normal is
+/// zero in f64 too, so the writers refuse it typed rather than write a
+/// zeroed one.
+#[test]
+fn a_collinear_triangle_passes_the_read_and_the_writers_refuse_it() {
+    let p = |x: f64, y: f64, z: f64| geom_core::Point3::new(x, y, z);
+    // a, b, c, d, then m, the midpoint of a → b.
+    let mesh = mesh::Mesh {
+        positions: vec![
+            p(0.0, 0.0, 0.0),
+            p(2.0, 0.0, 0.0),
+            p(0.0, 2.0, 0.0),
+            p(0.0, 0.0, 2.0),
+            p(1.0, 0.0, 0.0),
+        ],
+        patches: vec![mesh::FacePatch {
+            solid: Default::default(),
+            face: Default::default(),
+            triangles: vec![
+                [0, 2, 4],
+                [4, 2, 1],
+                [0, 1, 3],
+                [1, 2, 3],
+                [0, 3, 2],
+                [0, 4, 1],
+            ],
+        }],
+        boundaries: vec![],
+        chordal: 1.0,
+    };
+    let bounds = mesh::read_bounds(&mesh).expect("the filler has no area and balances");
+    let mut out = Vec::new();
+    match write_binary(&bounds, &BinaryOptions::default(), &mut out) {
+        Err(stl::StlError::DegenerateTriangle { triangle }) => assert_eq!(triangle, [0, 4, 1]),
+        other => panic!("expected DegenerateTriangle, got {other:?}"),
+    }
+}

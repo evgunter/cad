@@ -22,7 +22,7 @@
 //! [`unmirrored_select_tag`] over [`UnmirroredSelect`]. Two more key
 //! off a binding enum that CARRIES the kernel value — [`stl_refusal_tag`]
 //! and [`boundary_edit_tag`] — so the arms with a kernel refusal behind
-//! them forward it to its own map and only the boundary's own word is
+//! them forward it to its own map and only the binding's own word is
 //! minted. Every one of those enums is declared in `crate::errors`,
 //! because this file's recogniser admits no `enum`, and its map lives
 //! here so the words are inventoried with the rest.
@@ -438,8 +438,8 @@ pub fn label_fault_tag(fault: &LabelFault) -> &'static str {
 /// The `StlError.variant` of everything that can refuse a `to_stl_*`
 /// call, over the [`StlRefusal`] its raise takes.
 ///
-/// Three arms forward a kernel refusal to its own map; the fourth is
-/// the boundary's own residue and is the one word this map mints. The
+/// Four arms forward a kernel refusal to its own map; the fifth is
+/// the binding's own residue and is the one word this map mints. The
 /// export door has a single raise site and it takes a [`StlRefusal`],
 /// so every word that reaches `StlError.variant` passes through here.
 pub fn stl_refusal_tag(refusal: StlRefusal<'_>) -> &'static str {
