@@ -403,3 +403,6 @@ mod torus_doors_ssi;
 mod torus_gap;
 #[path = "torus_meridian_radial.rs"]
 mod torus_meridian_radial;
+
+#[path = "r1_second_door.rs"]
+mod r1_second_door;

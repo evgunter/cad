@@ -4286,6 +4286,55 @@ mod seam_rows {
         );
     }
 
+
+    /// r1 probe A1: a wedge whose levered margin is 1.5 zero thresholds.
+    #[test]
+    fn r1_probe_a_fit_reads_smooth_where_the_stated_read_refuses() {
+        let b = band();
+        let sin = 1.5 * b.zero();
+        let cos = (1.0 - sin * sin).sqrt();
+        let floor = floor();
+        let wall = integral(linear(), &[(0.0, 0.0), (cos, sin)]);
+        let fitted = |chart| SeamFace::Spline { chart, uv: (0.5, 0.0), fitted: true };
+        let exact = seam(at(&floor, 0.0), at(&wall, 0.0));
+        let read = seam(fitted(&floor), fitted(&wall));
+        eprintln!("R1A1 K={} exact={exact:?} fitted={read:?}", b.k());
+        assert!(exact.is_err(), "stated: {exact:?}");
+        assert_eq!(read, Ok(DihedralClass::Smooth), "fitted: {read:?}");
+    }
+
+    /// r1 probe A2: a tight quarter cylinder (radius r) leaving the floor
+    /// tangentially; two chart points of it within 0.9 zero thresholds of
+    /// each other in model space, both read as a fit's.
+    #[test]
+    fn r1_probe_two_admissible_fit_points_read_two_answers() {
+        let b = band();
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        for r in [1e-2, 1e-3, 1e-4] {
+            let quarter = ruled(
+                quadratic(),
+                &[(0.0, 0.0), (r, 0.0), (r, r)],
+                &[1.0, h, 1.0],
+            );
+            let floor = floor();
+            // find v with |S(0.5, v) - S(0.5, 0)| = 0.9 zero by bisection
+            let dist = |v: f64| (quarter.eval(0.5, v) - quarter.eval(0.5, 0.0)).norm();
+            let (mut lo, mut hi) = (0.0_f64, 0.5_f64);
+            for _ in 0..200 {
+                let mid = 0.5 * (lo + hi);
+                if dist(mid) < 0.9 * b.zero() { lo = mid } else { hi = mid }
+            }
+            let fit = |chart, v| SeamFace::Spline { chart, uv: (0.5, v), fitted: true };
+            let here = seam(fit(&quarter, 0.0), fit(&floor, 0.0));
+            let there = seam(fit(&quarter, lo), fit(&floor, 0.0));
+            let stated_there = seam(at(&quarter, lo), at(&floor, 0.0));
+            eprintln!(
+                "R1A2 r={r:e} dv={lo:e} moved={:e} zero={:e} here={here:?} there={there:?} stated_there={stated_there:?}",
+                dist(lo), b.zero()
+            );
+        }
+    }
+
     fn seam(a: SeamFace<'_, f64>, b: SeamFace<'_, f64>) -> Result<DihedralClass, SeamEscalation> {
         seam_over(a, b, 1.0)
     }
