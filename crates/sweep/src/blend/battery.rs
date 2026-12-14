@@ -3082,21 +3082,28 @@ fn shared_pieces<T: Decide, B>(
 /// end, one per side) is a plane square to the band's ruling
 /// (`fillet3_cap_transverse` decided Zero at the link's arm), so the band
 /// is cut off in the circle of its radius there; and the two caps of each
-/// end are one plane over their extent (`fillet3_contact_caps_one_plane`
-/// decided Zero), the plane square to the line through the touch. Each
-/// cap's plane holds the touch, and its tilt off square, levered at the
-/// cap's reach from the touch, is zero: every point of each cap lies
-/// within the band of that one plane, however far the cap reaches and
-/// whichever stored planes the two caps wear. The carve fuses the two
-/// caps on that reading, and reads the touch where the line leaves an
-/// end cell off any point of the cell (`contact::end_point`).
+/// end are one plane over both their extents
+/// (`fillet3_contact_caps_one_plane` decided Zero).
+///
+/// That decision is one reading per end. Let `Π` be the plane square to
+/// the line through the touch, and `R` the larger of the two caps' reaches
+/// from the touch. Cap `k`'s plane stands off `Π` by at most
+/// `|d_k| + sin θ_k · R` within `R` of the touch, `d_k` the touch's
+/// distance from that plane and `θ_k` its tilt off square. The reading is
+/// the sum of the two caps' terms. So where it is decided Zero, every
+/// point of either cap lies within the band's zero width of the other
+/// cap's plane, whichever cap the carve keeps when it fuses them
+/// (`open::contact::fuse`, which restates the other's rims on it). The
+/// carve also reads the touch where the line leaves an end cell off any
+/// point of the cell (`contact::end_point`).
 ///
 /// # Errors
 ///
 /// [`BlendError::ContactUnbuilt`] ([`super::ContactUnbuilt::Caps`]) where a cap
-/// is not a plane, is definitely oblique, or definitely leaves the one
-/// plane, or where a cap's extent has no cover; [`BlendError::Escalated`]
-/// in band.
+/// is not a plane, is definitely oblique, or the two caps are definitely
+/// not one plane; [`BlendError::UnsupportedGeometry`] where a cap's
+/// boundary reads no cover (an edge whose carrier bounds no region), so
+/// no reach levers its tilt; [`BlendError::Escalated`] in band.
 fn contact_caps_square<T: geom_brep::ScalarLanes, B: Banded<T>>(
     body: &Body<T>,
     link: &ContactLink<T, B>,
@@ -3123,6 +3130,7 @@ fn contact_caps_square<T: geom_brep::ScalarLanes, B: Banded<T>>(
         }
     };
     for end in ends {
+        let mut planes = Vec::with_capacity(2);
         for cap in end.caps {
             let Ok(Surface::Plane { frame: plane }) = body.face_surface(cap) else {
                 return Err(caps_refused());
@@ -3133,16 +3141,24 @@ fn contact_caps_square<T: geom_brep::ScalarLanes, B: Banded<T>>(
                 BlendDecision::CapTransverse,
                 Margin::levered(tilt, link.arm_len),
             )?;
-            let arm = cap_arm(body, cap, end.point, band).ok_or_else(caps_refused)?;
-            zero(
-                BlendDecision::ContactCapsOnePlane,
-                Margin::of((end.point - plane.origin()).dot(normal)),
-            )?;
-            zero(
-                BlendDecision::ContactCapsOnePlane,
-                Margin::levered(tilt, arm),
-            )?;
+            let arm = cap_arm(body, cap, end.point, band).ok_or_else(|| {
+                unbuilt_geometry(
+                    EntityId::Face(cap),
+                    "a line contact's cap whose boundary reads no cover, so no reach \
+                     levers its tilt",
+                )
+            })?;
+            planes.push(((end.point - plane.origin()).dot(normal).abs(), tilt, arm));
         }
+        let reach = planes
+            .iter()
+            .map(|&(_, _, arm)| arm)
+            .reduce(Lever::max)
+            .ok_or_else(caps_refused)?;
+        let apart = planes.iter().fold(T::zero(), |sum, &(off, tilt, _)| {
+            sum + off + Margin::levered(tilt, reach).value()
+        });
+        zero(BlendDecision::ContactCapsOnePlane, Margin::of(apart))?;
     }
     Ok(())
 }

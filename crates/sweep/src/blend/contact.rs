@@ -26,8 +26,9 @@
 //! records each as a touch of their boundary cells: the two records
 //! whose cells bound one side's cell each. Each end runs into one plane
 //! face per side, its cap. The two caps are one plane by geometry, not
-//! by surface key: the battery decides each cap's plane through the
-//! touch and square to the line over the cap's whole extent
+//! by surface key: the battery decides the two caps' planes through the
+//! touch and square to the line over both caps' extents, so every point
+//! of either cap lies within the band of the other's plane
 //! (`battery::contact_caps_square`, `fillet3_contact_caps_one_plane`),
 //! so a union that left them on two coplanar stored planes builds as one
 //! that left them on one, and two caps that are not one plane refuse
@@ -267,11 +268,11 @@ fn contact_ends<T: Decide>(
 /// plate's width), so the foot is the crossing only where the whole cap
 /// the edge bounds lies in one plane square to the line through it. An
 /// end that is built does: before the band is minted, the battery
-/// decides each cap's plane through this point and square to the line
-/// at the cap's reach from it (`fillet3_contact_caps_one_plane`), which
-/// bounds the far start point's distance from that plane by the band,
-/// and refuses [`ContactUnbuilt::Caps`] otherwise. So no crossing is
-/// solved, and nothing divides by a cosine that could vanish.
+/// decides one reading per end (`fillet3_contact_caps_one_plane`) that
+/// bounds every point of both caps, the far start point included, within
+/// the band's zero width of the plane square to the line through this
+/// point. It refuses [`ContactUnbuilt::Caps`] otherwise. So no crossing
+/// is solved, and nothing divides by a cosine that could vanish.
 fn end_point<T: Decide>(
     body: &Body<T>,
     cell: Cell,

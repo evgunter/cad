@@ -585,10 +585,12 @@ the line the face of its seam that leaves the line toward the crescent.
 Its ends are the contact's two end records, the touches of its sides'
 boundary cells where the line leaves them, each running into one plane
 cap per side, square to the line. The two caps of an end are one plane
-by geometry, not by surface key: predicate 6 decides each cap's plane
-through the touch and its tilt off square at the cap's reach from the
-touch (`fillet3_contact_caps_one_plane`), so every point of both caps
-lies within the band of the one plane square to the line there. A union
+by geometry, not by surface key: predicate 6 decides, in one reading
+per end, the two caps' distances from the touch and their tilts off
+square levered at the farther cap's reach from it
+(`fillet3_contact_caps_one_plane`), so every point of either cap lies
+within the band of the other's plane, and of the one plane square to
+the line through the touch. A union
 that left them on two coplanar stored planes builds as one that left
 them on one, and caps that are not one plane over their extent refuse.
 A side's sheet is smooth (a face, or
