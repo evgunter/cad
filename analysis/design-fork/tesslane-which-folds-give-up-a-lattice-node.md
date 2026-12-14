@@ -348,3 +348,31 @@ Full texts: `…-round14c-{A,B}.md` (22:08Z), `…-add15-{A,B}.md` (22:10Z),
   the turn's ends) and each the other's two messages. Lane told: memo
   statement, the corrected count, the predicted cells with variants (b)
   and (c), the origin mismatch, a trace of the duplicate, then E-res.
+
+## Addendum 16 answered; the near pairs' trace; the digest rows (recorded 2026-12-14T22:17Z)
+
+Full texts: `…-add16-{A,B}.md` (22:15Z), `…-ghi-lane.md` (22:15Z),
+`…-digest-rows-lane.md` (22:16Z).
+
+- **Agreed:** the duplicate position is the end rule's case in space if
+  the vertex is the rim's own end, a different case if not (both wait
+  for the trace); `repeat_columns` and exactness at the turn's ends
+  are the unit's, a row each, no word in the sentence; the inflated-n
+  figures go nowhere; strike provisional.
+- **Differ on the run's origin.** A: "in equal angles about its axis",
+  every run coaxial. B: one set of points on each shared rim, laid in
+  one face's chart and read into the others through shared rims; not
+  "about the shared axis" (a torus's meridian circle shared with a
+  pipe's end circle); can the offsets fail to close round a loop.
+  Each shown the other's, with the bent pipe named, as
+  `addendum-17-for-{A,B}.md`.
+- B: the `patch_memo` row is not a probe artifact (the unit will read
+  every analytic face's lift); it is a row the PR edits.
+- **Lane, the near pairs under the cut probe (its figures):** every
+  source pair's rim ends are joined by a u-holding edge and bit-equal
+  to it, except rim 18v1's end at the π/2 ruling, one ulp off; source
+  pairs' counts are equal or in ratio 2; every 40/79 pair is
+  closure-made.
+- **Lane, the digest rows (read in code):** `r1_probe_corpus_hashes`
+  and `r2_byte_stability_report` print hashes and pin nothing; they go
+  red only when a body refuses. A row for me to file.
