@@ -1213,6 +1213,435 @@ Boolean tool's operand reading, but it can be checked by driving it.
 `ux/failed-profile-loops`, which is building it as PR 9163. The board
 still showed it as open.
 
+## 2026-12-13: 9168 delta review (Fable 5.2) adjudicated; round 2
+
+The delta review ran at cb979d5e51. Within one screen the fix held:
+no size under a bound failed the clearance screen again on any probe.
+Three MAJORs:
+1. The pairwise screen's bound does not clear the strip meter. The two
+   screens run one after the other, so a pairwise failure hides the
+   strip's pairs.
+2. The bound ignores rings the pairwise screen stands down on and
+   leaves to the surgery. On a holed plate the message says "under
+   50 mm", but 20 mm is the largest size that builds.
+3. Callouts overlap at the default window, because the layout uses
+   guessed heights and a single unsorted pass.
+
+There is also a second rounding home beside `told.rs`, which reads
+noise in inches. The review's tests are on
+`ux/failure-at-site-reviewer-tests-2` (ba0eb20efd, four red).
+
+Round 2 was sent, with this rule: a stated bound is a size the whole
+clearance decision takes (both screens and the surgery's
+face-clearance checks), or no number is stated. It also asks for a
+measured callout layout with an overflow line, one rounding home in
+`told.rs`, and the bound passed as data rather than through egui
+memory.
+
+**Filed instead of fixed here:** in 167 of 602 probes, another
+decision refused a size under the stated bound. Per the ratified
+design the bound is the decision's own, so how to word it is a design
+question. Row
+`a-blends-stated-bound-is-one-checks-and-another-refuses-under-it`
+(P2, design).
+
+**Tier:** the next delta review runs on Fable 5.2, as before.
+
+Class findings:
+- **A least taken per screen is not a least over the decision.** When
+  the first screen to fail short-circuits the rest, it hides their
+  pairs. Collect the whole decision before stating a bound.
+- **A screen that stands down on a case cannot bound that case.**
+  State no number, or meter it.
+- **A second rounding helper, minted to dodge the first one's grid,
+  reads noise in every other unit.** Extend the home instead.
+
+## 2026-12-13: 9163 round 3 — orchestrator's read
+
+Round 3 is at 1d1de88357. The round-2 delta reviewer's tests
+(1a16abf1a5) are merged and green. I read the lane's commit whole and
+accept it:
+- `StandIn::points` is now read by all three of the drawing's readers:
+  the pick (as a segment of no length), the fit and the free-move box.
+- The lit cross takes the chain's heading. The preview's cross gives
+  way at the same world point, compared at 1e-12 m, where both come
+  from one 2-D point.
+- `MemberRefused` carries the member's `written` loops.
+- One `sketch::framed` composition replaces the two.
+- The docs and the PR body are true now.
+
+I accept the lane's reasoning that the startup fit predates the PR
+(the owed fit is spent on the sample box, and adding geometry never
+refits). It is not filed.
+
+What remains: the hosted gate on 1d1de88357, and 9168's final head.
+9168 is in round 2, and 9163 merges it once it is final, then
+re-gates. The lane was asked whether it closes 9168's deferral row
+`a-profile-failure-cites-no-site`.
+
+9163's lane answered: it closes only part of
+`a-profile-failure-cites-no-site`, a row 9168 files.
+- Covered by 9163: a junction-cusp refusal's place is lit at the
+  stand-in's cut tip, and the callout anchors there instead of
+  docking. No test pins a cusp specifically.
+- Not covered: `NodeErrorKind::site` still answers `&[]` for
+  `ProfileReplay`, so Properties has no "where:" line.
+
+**At 9163's state-sync:** narrow the row to "the site entry and its
+where-line", and cite 9163 for the callout half.
+
+**Pattern member pick, mid-lane finding.** With the fix in, the
+finding's own scenario (a pin drawn on a free profile, so the pattern
+stands in the pin's space) no longer cuts one hole silently: the
+subtract is refused, "only a placement relates two spaces". The holes
+land across spaces only once 9153's decision 3 is built (the combine
+re-targets the pattern's placement). The same-space case cuts every
+member. I agreed with the lane's choice not to stack an identity copy
+itself, since that is the alternative 9153 rejects. The refusal goes
+through the tool's existing dry-run path, if there is one. The row
+closes with this PR, and the cross-space remainder belongs to the
+holes row.
+
+## 2026-12-13: 9161 round 3 back; delta review 3 dispatched
+
+Round 3 is at 62e6c529bd. The lane built the move rule as given:
+greyed iff `replayable_prefix(moved) < replayable_prefix(now)`, in
+`pane::profile::move_refused`. It found no counterexample. Marker
+rows get their doors. Fail-open is bounded at the first Written row.
+The current prefix is replayed lazily, only while a menu or a drag is
+live. The leg map is carried by `PreviewLoop::legs` and is an identity
+at the readers. The Written phrase is structural. Only the move check
+was split out of `step_rows_ui`.
+
+**Tier:** delta review 3 on Opus 5.5, local. The move check has been
+wrong in two rounds, so it gets a brute-force check over small step
+lists in both directions, plus a judgement on Q8 (the eight shared
+mutable bindings).
+
+## 2026-12-13: 9033 round 4 back; delta review 4 on Fable
+
+Round 4 is at 4472f5be2f. Checked against the round-4 brief item by
+item (the delta-3 lesson), every item is answered:
+- Status pieces are blocks keyed by what each is. Placement's and the
+  product's sentences sit blocks apart from their buttons, and the
+  outer blocks are gone.
+- `Formula::is_zero` is the one zero rule, and `reads_lone_zero` is
+  deleted. A count's typed 0 is the integer constant, with a test.
+- The closing-arc row is deleted, and the D test is replaced by the
+  reviewer's slot test.
+- `last_moves` carries the last pass's correction into the next
+  frame's base.
+- The nits are fixed.
+
+**Tier:** delta review 4 runs on Fable 5.2, in its own cloud session
+(session_013mPGJ2YGWx5eZCycCQrBxs), for the same cross-model reason as
+delta 3. The hold logic is the tricky part, and every other UX PR
+stacks on this one. Two claims are checked beyond the lane's own list:
+every `hold::block` call site against the rule, and positional status
+keys under an arrival at the front.
+
+## 2026-12-13: PR 9212 (pattern member pick) to FULL review
+
+PR 9212 is at 7cbef59b73, and its gate is green.
+`seats::Port::at_seat` is the one decision: a list seat reads
+`Members::Every` whatever the pick, and a one-body seat reads the
+member clicked. Fused patterns are unchanged. The finding's own
+scenario now refuses across spaces until 9153's decision 3 is built.
+The lane merged ux/orchestrator, because the row existed only there.
+
+**Tier:** a FULL review on Opus 5.5, in its own cloud session
+(session_013mPGJ4waYQRYnyKMmzN7TH). It covers whether `at_seat` is the
+only path, re-seating across operation pairs, the member row, nested
+families, and the same-space holes.
+
+**Filed:** `the-boolean-tool-offers-a-commit-the-door-refuses` (P2).
+The tool has no commit dry run, so a refused combine is offered (G6).
+The refusal's tag-named subtract is already
+`node-names-carry-their-digest`'s.
+
+## 2026-12-13: 9146 round 3 back; delta review 3 dispatched
+
+Round 3 is at 3f1dcdf1c1.
+- `escape::take_for_refused_text` yields to egui's drag, popup and
+  selection, and to any other field.
+- Value fields are drawn in `UiBuilder::id(key)` scopes.
+- One helper serves both panes.
+- The latch is in `raw_input_hook`.
+- `pressed` is private, and `unclaimed` is a pure query.
+- The scan reads cfgs by "true in no non-test build".
+- The device list is written once, as data. `TooLong`, dots-only and
+  `LeadingDot` are refused, and `Backing::Named(FileName)` is checked.
+- `Floating::window` is the one door.
+
+Two declines, accepted for now:
+- The preview backstop, because the README makes "Cancel drag" the
+  designed exit for a stranded drag. The reviewer checks that text.
+- The keyed open-set, because Add part's open state is its own
+  content.
+
+The lane attributes three reds to main: topo
+`no_source_file_folds_the_bit_by_hand`, and test-utils
+`hand_written_impl_census` and `reader_census`. The reviewer runs
+them on main.
+
+**Tier:** delta review 3 on Opus 5.5, in its own cloud session
+(session_013mPGJ4TR8DQywLm5q3vkJQ).
+
+## 2026-12-13: 9212 reviewed (FULL, Opus 5.5); fix round 1
+
+No MAJOR. The tool seat cuts every hole on a real ray pick. Narrowed
+reads hold through all nine operation pairs. The body kept is
+unchanged, and the drive row is real. "`at_seat` is the only decision"
+breaks once: a member clicked at the body kept is re-seated into a
+list seat as `pattern[k]`, with no member row involved. The review's
+tests are on `ux/pattern-member-pick-reviewer-tests` (d1df2237be, two
+red).
+
+Round 1 was sent:
+- A held read remembers whether it was picked or narrowed, and a
+  picked read is decided again by `at_seat` on a re-seat.
+- An intersect member is carried in the seat's data.
+- Doc rot fixed.
+- The member row gets an "every member" choice.
+- The first-operand homing is pinned by a test, not changed.
+
+**Unilateral call:** an intersect member seat does not take the family
+whole on a viewport click. Read whole, a click on one pin gives
+plate ∩ every pin, which is empty for any disjoint row and lands
+silently. 9153's item 4 is therefore built for a union's members and a
+subtract's tool. Ev was told on PR 9153, and no answer is needed
+unless he wants intersect to follow the union.
+
+**Tier:** the orchestrator's read for round 1, unless the round grows.
+
+Class finding: **a read that carries no record of how it was chosen
+cannot be decided again when its seat changes.** Re-seating then
+preserves a choice nobody made at the new seat.
+
+## 2026-12-13: 9151 delta review 2 adjudicated; round 3
+
+Delta review 2 (Opus 5.5, local) ran at c1cd0c6bce. Held:
+- the inspector order, S2, S5 and the cannot-hold message;
+- the kernel change, whose own text is byte-identical (950/950
+  editor-core sentence tests);
+- the full app suite, 2014/2014.
+
+Three MAJORs:
+1. The tag class is open a third time. The reviewer instrumented every
+   painted run and found tags in placement value fields, check-offer
+   buttons, the maintenance notice, the kernel's taken-name refusal
+   and `EvalError`, and likely in `Speaker::space`/`output`.
+2. The open tool is drawn outside the hold.
+3. A range state arriving on its row flips the doors' layout and grows
+   the row.
+
+`tree::Plain` blocks only direct passing: `to_string`, `format!`,
+`format_args!` and `From` all compile. The review's tests are on
+`ux/inspector-reviewer-tests-3` (48640c62e2, four red).
+
+**Unilateral call: the class door is a runtime check, not a site
+list.** The app harness asserts that no painted run outside a hover
+matches a tag, variable id or space id. The whole suite then probes
+every site it reaches, and an exception must be listed with its row.
+Three rounds of site lists missed sites each time, and the type bound
+cannot see a `format!`.
+
+VR2 against G4: the lane's reading ("as a node does") is a faithful
+elaboration. It goes into one sentence of the viewer README, with no
+`[ev]` question.
+
+**Tier:** delta review 3 on Opus 5.5.
+
+Class findings:
+- **A type bound cannot close a class that `format!` can reach.** Make
+  the observable the guard: check what is painted, not how it was
+  built.
+- **A decision that reads content which arrives** (`at_the_right_edge`
+  flipping the doors on the state's width) **moves what the person is
+  using.** Lay out from the pane's width alone.
+
+## 2026-12-13: 9033 delta review 4 (Fable 5.2) adjudicated; round 5
+
+Delta review 4 ran at 4472f5be2f and found no MAJOR. Held:
+- the lane's status test, mutation-checked;
+- every pass sequence;
+- the departed-block rule;
+- the zero rule at every spelling;
+- Count(0);
+- both suites (2019 with app, apart from three GPU-adapter tests;
+  1423 without).
+
+Three should-fixes, all measured with the real hold:
+1. The status keys are positional. A site entry or carried level
+   arriving ahead takes the pointer's key. Placement's keys are
+   positional too.
+2. The "offers" exception is not harmless. The failure's offers and the
+   standing's share one wrapped line, so Accept slides sideways under
+   the pointer, and the hold corrects height only.
+3. A give-back the pane cannot make displaces the row, and `last_moves`
+   records a move that did not happen.
+
+The review's tests are on `ux/editing-reviewer-tests-4` (b33114e62,
+four red).
+
+Round 5 was sent:
+- key by identity;
+- the two offer sources in separate blocks;
+- reserve what the offset cannot give back;
+- a `debug_assert` for the reserve-first invariant;
+- doc and test tidy-ups.
+
+**Tier:** the orchestrator's read, then merge. This is the fifth
+round, the findings are scoped, and the reviewer's tests pin each one.
+
+Class finding: **a hold that corrects height cannot hold a sideways
+move.** Anything that can arrive goes on its own line, never inline
+ahead of a pointable.
+
+## 2026-12-13 — 9164 delta adjudicated; round 2
+
+The delta review of PR 9164 (Opus) at 3f2fd13fe7 found no MAJOR. The
+first-round fixes held:
+- the MAJOR: free drawing on a traced profile is refused at the door;
+- the frame doors;
+- the form's own words;
+- New plane on every plate face, now run, not assumed.
+
+No shipped document is refused: 329 editor-core corpus and golden
+tests pass. DrawOnDatum's undo and redo round-trip.
+
+The review's tests are on `ux/draw-on-datum-reviewer-tests-2`
+(4a3f3e15a1, two red).
+
+Should-fixes:
+1. A latched datum that is deleted stays latched, and the commit is
+   then refused with a raw tag (G4). The datum latch sits outside
+   `latches()`.
+2. `frame_reads_its_reader` runs at two named doors. SetParam at a
+   datum's Space slot builds the same state, and a no-op SetDrawnOn is
+   then refused.
+3. The README does not describe the datum path.
+
+Nits:
+- the NodeGone sentence hard-codes its tool;
+- Draw on holds a face of the profile's own extrude;
+- a later datum selection silently replaces a latched face.
+
+Round 2 was sent: all of these, with S1–S3 and S5.
+
+The placement editor's "Place: node <tag> is gone" was routed to PR
+9151, the G4 class door. Its round 3 now drives a delete under every
+holder.
+
+**Tier next:** decided on the diff. The orchestrator's read, or a
+narrow delta on items 1 and 2 if the apply-funnel change is large.
+
+Class findings:
+- **An invariant checked at named doors holds only at those doors.**
+  A document invariant is checked where the document changes: the
+  apply funnel and the load door.
+- **A holder that outlives its node speaks a tag.** Every holder (an
+  editor, an open tool, a form latch) keeps the label it last saw,
+  and drops on delete with a notice.
+
+## 2026-12-13 — 9161 delta 3 adjudicated; round 4
+
+Delta review 3 of PR 9161 (Opus, local) at 62e6c529bd: the move check
+is the rule, exactly. A property test over 7144 one-move permutations
+found no disagreement with a brute-force `replayable_prefix`, nor with
+an oracle read off the preview's `LoopEnd`. Doors are asked on every
+Step kind that holds a value, and leg maps are correct.
+
+The review's tests are on `ux/profile-rows-reviewer-tests-4`
+(1b3f95a593, three red).
+
+Should-fixes:
+1. Moves before a row shown as written are judged on the truncated
+   list, so a move from 9 built to 2 is offered.
+2. A written row has no doors.
+
+Nits:
+- the edited profile is replayed twice per frame, a cost new since
+  `cached_legs` went;
+- stale docs;
+- a move test that cannot go red.
+
+Round 4 was sent.
+
+Unilateral call: the move rule stands where it greys a reorder that
+passes through a worse state. Restarting a rounded square at side 2 by
+moves alone is not possible. The README says so, with remove and
+insert as the way. The red test documenting it is deleted.
+
+**Tier next:** the orchestrator's read, then merge after 9033.
+
+Class finding: **a rule restated beside the thing it mirrors drifts
+from it.** `replayable_prefix` restates the preview's ladder "as the
+preview draws it", and `legs_of` replays a parallel ladder. Derive the
+rule from the record of the one replay, or tie them with an oracle
+test.
+
+The reviewer's worktree and its 5.7 GB target were reclaimed.
+
+## 2026-12-13 — 9146 delta 3 adjudicated; round 4
+
+Delta review 3 of PR 9146 (Opus, cloud) at 3f1dcdf1c1 found no MAJOR.
+The delta-2 MAJOR is closed by behaviour, and all eight claims held.
+The declines are accepted: the README's toolbar "Cancel drag" door is
+the stranded drag's exit, and one set is keyed by Floating.
+
+The review's tests are on `ux/chrome-tail-reviewer-tests-4`
+(a4079fced1, one red).
+
+The gate's red is inherited: `face_normal::no_source_file_folds_the_bit_by_hand`
+fails on main. It is held by SCALAR's
+`main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective`,
+and the PR is annotated. The reviewer found two more main reds that
+the lane had not listed. The lane lists all five, each with its
+holding row.
+
+Round 4 was sent:
+- Escape during a profile-field drag keeps the value. This is
+  pre-existing, but it sits in the lane's Escape work and the test is
+  written, so the lane fixes it here, or files it if it proves large.
+- the free-move probe is unkeyed;
+- the title is spelled twice;
+- the `DrawnField` side channel;
+- stale prose;
+- the third test-only reader, recorded as evidence on ONECOPY's
+  `the-cfg-test-rule-is-spelled-by-eight-text-readers`, not unified;
+- the stranded-preview wording;
+- the `title()` match.
+
+**Tier next:** the orchestrator's read, then merge after 9033, whose
+branch 9146 carries.
+
+Class finding: **a gesture's Escape is the vocabulary's to map, and
+one held state mapped to Rest keeps a moved draft.** Every held
+gesture's Escape abandons. A gesture that holds nothing must
+genuinely hold nothing.
+
+## 2026-12-13 — 9212 round 1 read; one more small round
+
+PR 9212's fix round 1 (ce3baae4, gate green) was given the
+orchestrator's read:
+- `Members::picked` is the one decision, and `Chosen` keeps provenance
+  across a re-seat;
+- the intersect seat is split out as `Seat::IntersectMember`;
+- the member row offers "every member" back.
+
+The renamed reviewer test is accepted. With the intersect split, a
+click there reads the member, so the family case is pinned by a graph
+pick instead.
+
+One defect stops the merge. The "every member" button appears inline
+AHEAD of the member buttons the frame after one is clicked, so the
+clicked button slides sideways under the pointer. This is the same
+class as 9033's: a height hold cannot hold a sideways move. A round was
+sent to put the button last, with a test, and to give the member row's
+two answers one route.
+
+**Tier:** the orchestrator's read, then merge with the state-sync.
 ## 2026-12-14 — 9212 merged
 
 PR 9212 (`ux/pattern-member-pick`) merged at 38d4d93da4 on a green
@@ -1261,3 +1690,26 @@ does one thing. The floating windows take only an Escape nothing else
 claimed (`app::unclaimed_escape`, `take_escape`). A held gesture's
 Escape abandons it, and a scan forbids any other Escape reader in
 `src/`.
+## 2026-12-14 — 9146 round 4 read; three unheld main reds filed
+
+PR 9146's round 4 (fc906cf7dc) got the orchestrator's read and passes:
+- Escape during a profile-field drag puts back the value held at the
+  press: `GestureVocabulary::held` takes an `abandon`;
+- the free-move probe is keyed;
+- one `CONTROLS`;
+- `DrawnField` is gone: the field id is a return value, and a variable
+  row's key is `None` under `row_scope`;
+- the stale prose is fixed;
+- ONECOPY's row has the ninth reader as evidence;
+- `refuse::CANCEL_DRAG` is one spelling;
+- `title()` is a match.
+
+`gate ok` is red, inherited only: `face_normal::no_source_file_folds_the_bit_by_hand`.
+It merges after 9033.
+
+Three of the five main reds the lane listed have no holding row: the
+test-utils censuses `hand_written_impl_census::every_hand_written_walk_is_held_to_its_declaration`,
+and `reader_census`'s source and scope ledgers. They are filed on
+GREEN's slate as
+`main-red-three-test-utils-censuses-unheld-at-e9e7d098f`. Their sites
+are editor-core, topo and geom-core, none of them ux's.
