@@ -1,0 +1,30 @@
+n1_door_no_sign_read: compiled=True Summary [   5.216s] 391 tests run: 390 passed, 1 failed, 3028 skipped
+  red rows (1): ['the_door_refuses_a_composite_bracket_with_no_sign_change']
+n2_door_reads_outer_f64: compiled=True Summary [   5.180s] 391 tests run: 390 passed, 1 failed, 3028 skipped
+  red rows (1): ['a_crossings_bracket_encloses_the_models_root']
+n3_halvings_64: compiled=True Summary [   5.149s] 391 tests run: 390 passed, 1 failed, 3028 skipped
+  red rows (1): ['the_sign_change_closes_to_adjacent_scalars']
+n4_near_end_meter_arm_removed: compiled=True Summary [   5.253s] 391 tests run: 387 passed, 4 failed, 3028 skipped
+  red rows (4): ['on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket', 'a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting', 'a_crossing_bracketed_within_the_zero_of_an_end_on_the_plane_is_the_ends', 'admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse']
+n5_slope_pose_skipped: compiled=True Summary [   5.206s] 391 tests run: 390 passed, 1 failed, 3028 skipped
+  red rows (1): ['a_slope_verdict_past_its_lever_is_a_window']
+n6_never_shallow: compiled=True Summary [   5.164s] 391 tests run: 388 passed, 3 failed, 3028 skipped
+  red rows (3): ['a_slope_verdict_past_its_lever_is_a_window', 'the_shallow_fixtures_hold_the_models_root', 'admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse']
+n7_always_shallow: compiled=True Summary [   7.124s] 391 tests run: 384 passed, 7 failed, 3028 skipped
+  red rows (7): ['a_leaf_and_its_witness_place_a_crossing_alike_or_refuse', 'a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate', 'at_interval_the_readers_answer_as_at_f64_or_refuse', 'a_crossings_bracket_encloses_the_models_root', 'a_crossing_clear_of_a_crease_by_its_bracket_is_read', 'a_crossing_on_a_crease_is_a_window_about_the_crease', 'a_spline_spans_joined_root_is_its_ends']
+n8_pose_runs_at_interval: compiled=True Summary [   7.424s] 391 tests run: 389 passed, 2 failed, 3028 skipped
+  red rows (2): ['a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate', 'a_crossings_bracket_encloses_the_models_root']
+n9_band_end_stops_inside_the_band: compiled=True Summary [   7.281s] 391 tests run: 384 passed, 7 failed, 3028 skipped
+  red rows (7): ['a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate', 'at_interval_the_readers_answer_as_at_f64_or_refuse', 'on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket', 'a_crossings_bracket_encloses_the_models_root', 'a_slope_verdict_past_its_lever_is_a_window', 'a_roots_own_place_is_read_for_every_candidate_or_refuses', 'admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse']
+n10_door_proves_a_band_bracket: compiled=True Summary [   7.705s] 391 tests run: 391 passed, 3028 skipped
+  red rows (0): []
+n11_reach_zero: compiled=True Summary [   7.722s] 391 tests run: 390 passed, 1 failed, 3028 skipped
+  red rows (1): ['a_leaf_and_its_witness_place_a_crossing_alike_or_refuse']
+n12_L_without_the_surfaces_origin: compiled=True Summary [   7.668s] 391 tests run: 391 passed, 3028 skipped
+  red rows (0): []
+n13_posed_against_ten_boxes: compiled=True Summary [   7.801s] 391 tests run: 389 passed, 2 failed, 3028 skipped
+  red rows (2): ['a_slope_verdict_past_its_lever_is_a_window', 'admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse']
+n14_posed_against_a_tenth_box: compiled=True Summary [   7.477s] 391 tests run: 389 passed, 2 failed, 3028 skipped
+  red rows (2): ['a_leaf_and_its_witness_place_a_crossing_alike_or_refuse', 'a_spline_spans_joined_root_is_its_ends']
+n15_closing_recorded_proved: compiled=True Summary [   7.269s] 391 tests run: 387 passed, 4 failed, 3028 skipped
+  red rows (4): ['a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate', 'on_a_ring_the_crossing_is_the_residuals_and_its_reach_its_bracket', 'a_crossings_bracket_encloses_the_models_root', 'admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse']

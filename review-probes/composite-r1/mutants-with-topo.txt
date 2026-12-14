@@ -1,0 +1,9 @@
+m7_door_no_sign_read: compiled=True rc=0 Summary [  23.630s] 490 tests run: 490 passed, 8511 skipped
+  red rows (0): []
+  oracle: interval brackets flagged=0; tail=fixtures=480 flagged=446 dualdiffs=0
+m9_no_past_the_end_redirect: compiled=True rc=100 Summary [  22.702s] 490 tests run: 486 passed, 4 failed, 8511 skipped
+  red rows (4): ['topo boolean::reduce::curved_lane_spline_rows::a_spline_leaving_a_cone_on_its_faces_nappe_pierces_it', 'topo boolean::reduce::curved_lane_spline_rows::a_spline_through_a_torus_tube_pierces_its_outer_face', 'topo boolean::reduce::curved_lane_spline_rows::a_spline_touching_the_wall_off_the_face_and_leaving_through_it_is_split', 'topo boolean::reduce::planar_lane_carrier_rows::an_arc_crossing_a_face_on_its_trim_edge_is_split_there']
+  oracle: interval brackets flagged=0; tail=fixtures=480 flagged=446 dualdiffs=0
+m10_speed_zero: compiled=True rc=100 Summary [  23.768s] 490 tests run: 489 passed, 1 failed, 8511 skipped
+  red rows (1): ['geom-brep curve_face::composite::crossing_parameter_rows::a_leaf_and_its_witness_place_a_crossing_alike_or_refuse']
+  oracle: interval brackets flagged=0; tail=fixtures=480 flagged=969 dualdiffs=0
