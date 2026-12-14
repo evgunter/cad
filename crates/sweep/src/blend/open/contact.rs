@@ -414,8 +414,8 @@ impl<T: Decide> ContactPlan<'_, T> {
         // the cycles alone (steps 3 and 4).
         let mut touch = [[VertexKey::default(); 2]; 2];
         for (j, end) in self.ends.iter().enumerate() {
-            for k in 0..2 {
-                touch[j][k] = match end.cells[k] {
+            for (k, &cell) in end.cells.iter().enumerate() {
+                touch[j][k] = match cell {
                     Cell::Vertex(v) => v,
                     Cell::Edge(e) => {
                         let mut pieces = vec![e];

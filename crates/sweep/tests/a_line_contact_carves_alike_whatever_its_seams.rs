@@ -175,7 +175,7 @@ fn bore_horn(r: f64) -> f64 {
 
 /// What a fillet did.
 enum Outcome {
-    Built(AtRestBody<f64>, f64),
+    Built(Box<AtRestBody<f64>>, f64),
     Refused(String),
 }
 
@@ -242,10 +242,10 @@ fn fillet(what: &str, operand: &AtRestBody<f64>, meets: &[Meet], r: f64) -> (Out
                             if matches!(p, Cell::Face(_)) && !alive(p) {
                                 bad.push(format!("{cell:?}'s piece {p:?} is not in the result"));
                             }
-                            if let Cell::Face(f) = p {
-                                if out.naming.contact_bands.iter().any(|(b, _)| b == f) {
-                                    bad.push(format!("{cell:?}'s piece {p:?} is a band"));
-                                }
+                            if let Cell::Face(f) = p
+                                && out.naming.contact_bands.iter().any(|(b, _)| b == f)
+                            {
+                                bad.push(format!("{cell:?}'s piece {p:?} is a band"));
                             }
                         }
                         if d.pieces.is_empty() {
@@ -264,7 +264,7 @@ fn fillet(what: &str, operand: &AtRestBody<f64>, meets: &[Meet], r: f64) -> (Out
                 body.records().len(),
                 bad
             );
-            (Outcome::Built(body, dv), bad)
+            (Outcome::Built(Box::new(body), dv), bad)
         }
     }
 }
@@ -500,7 +500,7 @@ fn three_mutual_touches_each_consume_their_own_records() {
                                 b.records().len()
                             ));
                         }
-                        cur = b;
+                        cur = *b;
                     }
                     Outcome::Refused(v) => {
                         if is_defect(&v) {
@@ -583,12 +583,12 @@ fn two_rods_on_a_plate_build_alike_in_either_order() {
             }
         }
         eprintln!("RR04 s0={s0:.3} s1={s1:.3}: finals (volume, faces, records) {finals:?}");
-        if let [x, y] = finals[..] {
-            if (x.0 - y.0).abs() > 1e-9 || x.1 != y.1 || x.2 != y.2 {
-                fails.push(format!(
-                    "s0={s0:.3} s1={s1:.3}: the two orders differ: {x:?} vs {y:?}"
-                ));
-            }
+        if let [x, y] = finals[..]
+            && ((x.0 - y.0).abs() > 1e-9 || x.1 != y.1 || x.2 != y.2)
+        {
+            fails.push(format!(
+                "s0={s0:.3} s1={s1:.3}: the two orders differ: {x:?} vs {y:?}"
+            ));
         }
     }
     report("RR04", &fails);
@@ -1095,10 +1095,10 @@ fn a_touch_on_the_face_beyond_a_seam_is_kept() {
         }
         for row in built.records().rows() {
             for cell in row.record.cells() {
-                if let Cell::Face(f) = cell {
-                    if bands.contains(&f) {
-                        fails.push(format!("{what}: a kept record names the band {f:?}"));
-                    }
+                if let Cell::Face(f) = cell
+                    && bands.contains(&f)
+                {
+                    fails.push(format!("{what}: a kept record names the band {f:?}"));
                 }
             }
         }
@@ -1122,7 +1122,7 @@ fn a_touch_on_the_face_beyond_a_seam_is_kept() {
                     if !close(dv, 2.0 * rod_horn(0.05)) {
                         fails.push(format!("{what} then plate {step}: dV {dv}"));
                     }
-                    cur = b;
+                    cur = *b;
                 }
                 Outcome::Refused(v) => {
                     fails.push(format!("{what} then plate {step}: refused {v}"));
