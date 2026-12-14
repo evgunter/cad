@@ -2067,7 +2067,7 @@ impl<T: Real> EdgeCurveSpec<T> {
     /// refusal there.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+        reason = "the revolved-point description is stated about the circle's centre: owed by the four mints (work/conic/a-construction-whose-centre-runs-off-still-stores-a-centre.md)"
     )]
     pub fn arc_of_circle(carrier: Curve3<T>, t0: T, t1: T) -> Option<Self>
     where
@@ -3291,10 +3291,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
 
 /// **The spline foot** — the parameter of a point moved along a NURBS
 /// carrier, read by a door that moves an endpoint along one (the offset
-/// door's re-anchor). Newton's foot is a bracket read written at the
-/// certified-bracket scalars ([`geom::NurbsCurve3::project_from_seed`]),
-/// so its one constructor is bounded there and a scalar outside them
-/// holds none.
+/// door's re-anchor): the one foot ([`geom::one_foot`]), searched at
+/// `f64` and admitted at `T`, which certifies, so its one constructor is
+/// bounded there and a scalar outside them holds none.
 #[derive(Clone, Copy)]
 #[allow(clippy::type_complexity)]
 pub struct SplineFoot<T: geom_core::Certifies> {
@@ -3302,10 +3301,30 @@ pub struct SplineFoot<T: geom_core::Certifies> {
         &geom::NurbsCurve3<T>,
         Point3<T>,
         T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive>,
+        (Band, f64),
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled>,
 }
 
-impl<T: geom_core::Certifies + geom_core::CertifiedBounds> SplineFoot<T> {
+/// **Where [`SplineFoot`] places a point on a spline**: an admitted
+/// parameter with what its check bounded, or an end of the carrier's
+/// domain the residual was proved not to point into.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum SplineFootAt<T> {
+    /// The admitted foot ([`geom::one_foot::admit`]).
+    Admitted {
+        /// The parameter.
+        t: T,
+        /// How far along the carrier, in metres, another candidate the
+        /// check admits could lie from `t`'s point.
+        along: f64,
+    },
+    /// An end of the domain: the distance falls past it, so the end is
+    /// the carrier's nearest point near the seed, not a point the move
+    /// reached.
+    End(geom::one_foot::HeldEnd),
+}
+
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> SplineFoot<T> {
     /// The foot, instantiated at `T`.
     #[must_use]
     pub const fn certified() -> Self {
@@ -3314,15 +3333,22 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> SplineFoot<T> {
         }
     }
 
-    /// [`geom::NurbsCurve3::project_from_seed`] seeded at the bracket
-    /// midpoint of `seed`.
+    /// The one foot ([`geom::Curve3::settle_foot`]) from `seed`, held to
+    /// the carrier's domain.
     fn seeded_foot(
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
-        let (lo, hi) = (seed.lo(), seed.hi());
-        carrier.project_from_seed(point, geom::bracket_mid((lo, hi)))
+        (band, rounding_reach): (Band, f64),
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        use geom::one_foot::Settled;
+        let domain = carrier.knot_values().domain();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
+        match carrier.settle_foot(point, seed, Some(domain), band, rounding_reach) {
+            Settled::Admitted { t, along } => Ok(SplineFootAt::Admitted { t, along }),
+            Settled::End(end) => Ok(SplineFootAt::End(end)),
+            Settled::Unsettled(why) => Err(why),
+        }
     }
 }
 
@@ -3486,23 +3512,29 @@ impl<T: geom_core::Certifies> NurbsLane<T> {
 }
 
 impl<T: geom_core::Certifies> SplineFoot<T> {
-    /// The foot of `point` on a NURBS `carrier`, by Newton from `seed`:
-    /// the parameter of a point moved along the carrier, read on the
-    /// branch it was moved from. The foot carries its own residuals and
-    /// certifies nothing; the caller gates the distance. A foot the
-    /// domain clamp stopped at an end is the carrier's nearest END, not
-    /// a point of it the move reached.
+    /// The foot of `point` on a NURBS `carrier`, searched from `seed`
+    /// and admitted at `band` ([`SplineFootAt`]): the parameter of a
+    /// point moved along the carrier, read on the branch it was moved
+    /// from. The admission bounds the foot along the carrier; whether
+    /// its point is the moved corner is the caller's decision, read at
+    /// the admitted value.
     ///
     /// # Errors
     ///
-    /// [`geom::ProjectionInconclusive`] when Newton's budget expires.
+    /// `rounding_reach` is the run's `R` ([`geom_core::Tol::rounding_reach`]),
+    /// which the foot is posed against at `f64`.
+    ///
+    /// [`geom::one_foot::FootUnsettled`]: no enclosure proved, or the
+    /// candidate refused.
     pub fn carrier_foot(
         self,
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
-        (self.foot)(carrier, point, seed)
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        (self.foot)(carrier, point, seed, (band, rounding_reach))
     }
 }
 
@@ -3707,7 +3739,9 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
 ///         _c: &geom::NurbsCurve3<f64>,
 ///         _p: Point3<f64>,
 ///         _seed: f64,
-///     ) -> Result<geom::Projection3<f64>, geom::ProjectionInconclusive> {
+///         _band: geom_core::Band,
+///         _rounding_reach: f64,
+///     ) -> Result<geom_brep::SplineFootAt<f64>, geom::one_foot::FootUnsettled> {
 ///         unimplemented!()
 ///     }
 /// }
@@ -3722,7 +3756,9 @@ pub trait SplineFootOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive>;
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled>;
 }
 
 impl<T: geom_core::Certifies> SplineFootOf<T> for SplineFoot<T> {
@@ -3731,8 +3767,10 @@ impl<T: geom_core::Certifies> SplineFootOf<T> for SplineFoot<T> {
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
-        (self.foot)(carrier, point, seed)
+        band: Band,
+        rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
+        (self.foot)(carrier, point, seed, (band, rounding_reach))
     }
 }
 
@@ -3742,7 +3780,9 @@ impl<T: Real> SplineFootOf<T> for geom_core::NoLane {
         _carrier: &geom::NurbsCurve3<T>,
         _point: Point3<T>,
         _seed: T,
-    ) -> Result<geom::Projection3<T>, geom::ProjectionInconclusive> {
+        _band: Band,
+        _rounding_reach: f64,
+    ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
         match self {}
     }
 }
@@ -6671,7 +6711,7 @@ fn partner_nurbs_pair<T: Real>(
 /// moved along a carrier is read on the branch it was moved from, not
 /// wherever a fixed start converges.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod foot_rows {
     use geom::NurbsCurve3;
     use geom_core::Point3;
@@ -6695,19 +6735,26 @@ mod foot_rows {
         let carrier = NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap();
         let target = carrier.eval(0.9);
         let foot = SplineFoot::<f64>::certified();
-        let moved_from = foot.carrier_foot(&carrier, target, 0.85).unwrap();
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let at = |seed: f64| match foot.carrier_foot(
+            &carrier,
+            target,
+            seed,
+            band,
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        ) {
+            Ok(super::SplineFootAt::Admitted { t, .. }) => (t, (carrier.eval(t) - target).norm()),
+            other => panic!("an admitted foot from {seed}: {other:?}"),
+        };
+        let (t, gap) = at(0.85);
         assert!(
-            (moved_from.t - 0.9).abs() < 1e-9 && moved_from.distance < 1e-9,
-            "seeded at the old parameter 0.85 the foot is the point itself, got t = {} at {} m",
-            moved_from.t,
-            moved_from.distance
+            (t - 0.9).abs() < 1e-9 && gap < 1e-9,
+            "seeded at the old parameter 0.85 the foot is the point itself, got t = {t} at {gap} m"
         );
-        let from_the_start = foot.carrier_foot(&carrier, target, 0.0).unwrap();
+        let (t, gap) = at(0.0);
         assert!(
-            from_the_start.t < 0.3 && from_the_start.distance > 0.5,
-            "seeded at the domain start the foot is the lower leg's minimum, got t = {} at {} m",
-            from_the_start.t,
-            from_the_start.distance
+            t < 0.3 && gap > 0.5,
+            "seeded at the domain start the foot is the lower leg's minimum, got t = {t} at {gap} m"
         );
     }
 }
@@ -6819,10 +6866,14 @@ mod wiring_rows {
     }
 
     /// `Ok(())` when the foot holds `SplineFoot::seeded_foot`.
-    fn holds_the_certified_spline_foot<T: geom_core::CertifiedBounds + geom_core::Certifies>()
-    -> Result<(), &'static str> {
+    fn holds_the_certified_spline_foot<
+        T: geom_core::CertifiedBounds + geom_core::Certifies + geom::StoresFoot,
+    >() -> Result<(), &'static str> {
         let foot = SplineFoot::<T>::certified();
-        if !std::ptr::fn_addr_eq(foot.foot, SplineFoot::<T>::seeded_foot as fn(_, _, _) -> _) {
+        if !std::ptr::fn_addr_eq(
+            foot.foot,
+            SplineFoot::<T>::seeded_foot as fn(_, _, _, _) -> _,
+        ) {
             return Err("foot is not `SplineFoot::seeded_foot`");
         }
         Ok(())

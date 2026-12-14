@@ -211,9 +211,15 @@ use crate::ssi::{SsiDecision, SsiLimb};
 /// chart's coordinate takes is the chart's: `u` is an angle on every
 /// periodic chart, `v` on a sphere and a torus, and neither on a plane
 /// (certification refuses a row whose channels are not its chart's,
-/// [`PcurveCertifyError::ChannelKindMismatch`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Channel<T> {
+/// [`PcurveCertifyError::ChannelKindMismatch`]). A conic's coordinate on
+/// a plane is a [`Channel::Along`]: the conic's own height along that
+/// coordinate's axis, a polynomial along the conic about the point it
+/// stores ([`geom::ConicPoly`]), so the image is held as the conic is. A
+/// conic's axial coordinate on a cylinder is still a [`Channel::Free`]
+/// about its centre
+/// (`work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md`).
+#[derive(Clone, Copy, Debug)]
+pub enum Channel<T: Real> {
     /// An angle of a periodic chart, `phase + w·t`: the image advances
     /// `w` whole periods of the chart's channel per period of its
     /// carrier ([`angle_rate`]).
@@ -234,6 +240,23 @@ pub enum Channel<T> {
         /// The linear coefficient.
         l: T,
     },
+    /// A conic's coordinate with no period: its height along the
+    /// coordinate's axis, `F(t)` of degree one about the point the conic
+    /// stores ([`geom::Position::height`]), read through the polynomial
+    /// ([`geom::ConicPoly::at`]) and never restated about the centre.
+    Along(HeightAlong<T>),
+}
+
+/// The polynomial a [`Channel::Along`] holds. Minted of degree one; a
+/// row of another degree is refused at certification
+/// ([`check_channels`]).
+pub type HeightAlong<T> = geom::ConicPoly<T>;
+
+/// `(p, q)`, the `cos t` and `sin t` coefficients of a first-degree
+/// polynomial along a conic, which read no position
+/// ([`geom::ConicPoly::pair`]).
+fn along_rates<T: Real>(f: &HeightAlong<T>) -> (T, T) {
+    f.pair()
 }
 
 impl<T: Real> Channel<T> {
@@ -252,18 +275,78 @@ impl<T: Real> Channel<T> {
         }
     }
 
-    /// The channel's four coefficients `(c, a, b, l)` of
-    /// `c + a·cos t + b·sin t + l·t`: an angle's are its phase, two
-    /// structural zeros and its windings' rate ([`angle_rate`]).
+    /// **The channel's four coefficients `(c, a, b, l)` of
+    /// `c + a·cos t + b·sin t + l·t`, restated about the centre**: an
+    /// angle's are its phase, two structural zeros and its windings' rate
+    /// ([`angle_rate`]); a conic's ([`Channel::Along`]) constant is its
+    /// height at the conic's centre ([`geom::ConicPoly::centre_constant`]):
+    /// the stored centre's, as formed, on a conic held at its centre, and
+    /// derived, rounded at the semi-axes' scale, on one held on its arc. A
+    /// datum of
+    /// the whole image for a reporter or a mint, never a decision's
+    /// (gated: `clippy.toml`); a reading of the image is [`Self::at`]
+    /// and [`Self::rates`].
     pub fn coefficients(self) -> [T; 4] {
         match self {
-            Channel::Angle { phase, winding } => [phase, T::zero(), T::zero(), angle_rate(winding)],
-            Channel::Free { c, a, b, l } => [c, a, b, l],
+            Channel::Along(f) => {
+                let (p, q) = along_rates(&f);
+                [f.centre_constant(), p, q, T::zero()]
+            }
+            channel => channel.stated_coefficients(),
+        }
+    }
+
+    /// **The coefficients a channel states**, `(c, a, b, l)`: an
+    /// angle's ([`Self::coefficients`]) or a free channel's; `None` for a
+    /// conic's ([`Channel::Along`]), which states none about the centre.
+    pub fn stated(self) -> Option<[T; 4]> {
+        match self {
+            Channel::Angle { phase, winding } => {
+                Some([phase, T::zero(), T::zero(), angle_rate(winding)])
+            }
+            Channel::Free { c, a, b, l } => Some([c, a, b, l]),
+            Channel::Along(_) => None,
+        }
+    }
+
+    /// [`Self::stated`] where the chart holds no conic's channel (every
+    /// periodic chart, checked before its readers run).
+    fn stated_coefficients(self) -> [T; 4] {
+        self.stated()
+            .unwrap_or_else(|| unreachable!("check_channels holds a conic's channel to a plane"))
+    }
+
+    /// **The rates `(a, b, l)`** of `cos t`, `sin t` and `t`: no
+    /// position enters them, so a conic's are its polynomial's
+    /// ([`Channel::Along`]) and an angle's its windings' rate.
+    pub fn rates(self) -> [T; 3] {
+        match self {
+            Channel::Angle { winding, .. } => [T::zero(), T::zero(), angle_rate(winding)],
+            Channel::Free { a, b, l, .. } => [a, b, l],
+            Channel::Along(f) => {
+                let (p, q) = along_rates(&f);
+                [p, q, T::zero()]
+            }
+        }
+    }
+
+    /// **The coordinate at the carrier parameter `t`**, a conic's read
+    /// from the point it stores ([`geom::ConicPoly::at`]). Fixed
+    /// evaluation order (D9).
+    pub fn at(self, t: T) -> T {
+        match self {
+            Channel::Angle { phase, winding } => phase + angle_rate::<T>(winding) * t,
+            Channel::Free { c, a, b, l } => {
+                let (s, k) = t.sin_cos();
+                c + a * k + b * s + l * t
+            }
+            Channel::Along(f) => f.at(t),
         }
     }
 
     /// The channel translated by `s`: an angle's phase, a free
-    /// channel's constant. Total: a translation touches no winding.
+    /// channel's constant, a conic's polynomial. Total: a translation
+    /// touches no winding.
     #[must_use]
     pub fn shifted(self, s: T) -> Self {
         match self {
@@ -272,6 +355,7 @@ impl<T: Real> Channel<T> {
                 winding,
             },
             Channel::Free { c, a, b, l } => Channel::Free { c: c + s, a, b, l },
+            Channel::Along(f) => Channel::Along(f.shifted(s)),
         }
     }
 
@@ -279,7 +363,7 @@ impl<T: Real> Channel<T> {
     pub fn winding(self) -> Option<i32> {
         match self {
             Channel::Angle { winding, .. } => Some(winding),
-            Channel::Free { .. } => None,
+            Channel::Free { .. } | Channel::Along(_) => None,
         }
     }
 
@@ -307,6 +391,14 @@ impl<T: Real> Channel<T> {
                 b: lin(b),
                 l: lin(l),
             },
+            Channel::Along(f) => {
+                let f = if map.flip {
+                    f.scaled(T::zero() - T::one())
+                } else {
+                    f
+                };
+                Channel::Along(map.shift.map_or(f, |s| f.shifted(s)))
+            }
         })
     }
 }
@@ -487,17 +579,22 @@ pub enum Pcurve<T: Real> {
     /// on every periodic chart, and the second angle on a sphere or a
     /// torus) is a [`Channel::Angle`]: a phase and a whole number of
     /// windings, structure the row stores and certification compares
-    /// exactly (C4). Every other coordinate is a [`Channel::Free`]
+    /// exactly (C4). A conic's coordinate on a plane is its height along
+    /// the chart's axis, held as the conic is ([`Channel::Along`]); every
+    /// other coordinate is a [`Channel::Free`]
     /// `c + a·cos t + b·sin t + l·t`. That covers every (chart,
     /// carrier) pair the C5 table mints: a rim circle on its cylinder
     /// chart (`u` winding `β`, `v` constant), a seam or meridian line
     /// (`u` winding 0, `v` linear), a tilted-section conic on its
-    /// cylinder chart (`u` winding `β`, `v` the sinusoid), the cone,
-    /// sphere and torus rims and meridians, and any conic or line in a
-    /// plane chart (both channels free: the chart map is affine, so the
-    /// carrier's own `{1, cos, sin, t}` form maps through coefficient by
-    /// coefficient). [`Pcurve::harmonic_form`] reads the image as its
-    /// four coefficient vectors.
+    /// cylinder chart (`u` winding `β`, `v` the sinusoid, about the
+    /// conic's centre until
+    /// `work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md`
+    /// lands), the cone, sphere and torus rims and meridians, a conic
+    /// on a plane chart (its two heights), and a line on one (both
+    /// channels free: the chart map is affine, so the line's own
+    /// `{1, t}` form maps through coefficient by coefficient). Which
+    /// channels a chart and a carrier take is [`check_channels`]'s one
+    /// rule.
     Harmonic {
         /// The first chart coordinate.
         u: Channel<T>,
@@ -1046,19 +1143,42 @@ fn harmonic_span_box<T: Real>(
     t0: T,
     t1: T,
 ) -> ChartWindow<T> {
+    let (u_min, u_max) = coefficient_span([p0.x, pa.x, pb.x, pl.x], t0, t1);
+    let (v_min, v_max) = coefficient_span([p0.y, pa.y, pb.y, pl.y], t0, t1);
+    ChartWindow {
+        u_min,
+        u_max,
+        v_min,
+        v_max,
+    }
+}
+
+/// One channel's `(lo, hi)` over `[t0, t1]` from its four coefficients
+/// ([`harmonic_span_box`]).
+fn coefficient_span<T: Real>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
     let (s0, c0) = t0.sin_cos();
     let (s1, c1) = t1.sin_cos();
-    let channel = |c: T, a: T, b: T, l: T| {
-        let (l0, l1) = (c + l * t0, c + l * t1);
-        let amp = (a.powi(2) + b.powi(2)).sqrt();
-        let (e0, e1) = (a * c0 + b * s0, a * c1 + b * s1);
-        let dip = crate::implicit::chord_dip_charge(amp, t1 - t0);
-        let lo = (e0.min(e1) - dip).max(T::zero() - amp);
-        let hi = (e0.max(e1) + dip).min(amp);
-        (l0.min(l1) + lo, l0.max(l1) + hi)
+    let (l0, l1) = (c + l * t0, c + l * t1);
+    let amp = (a.powi(2) + b.powi(2)).sqrt();
+    let (e0, e1) = (a * c0 + b * s0, a * c1 + b * s1);
+    let dip = crate::implicit::chord_dip_charge(amp, t1 - t0);
+    let lo = (e0.min(e1) - dip).max(T::zero() - amp);
+    let hi = (e0.max(e1) + dip).min(amp);
+    (l0.min(l1) + lo, l0.max(l1) + hi)
+}
+
+/// **A harmonic image's span box, channel by channel**: an angle's or a
+/// free channel's [`harmonic_span_box`]'s, and a conic's its height's
+/// least and greatest over the window, read from the point it stores
+/// ([`geom::ConicPoly::extent`]): an end as the polynomial reads it, a
+/// crest or trough inside the window as its extremes are, so a
+/// sub-span's box lies inside the span's.
+fn channels_span_box<T: Real>((u, v): (Channel<T>, Channel<T>), t0: T, t1: T) -> ChartWindow<T> {
+    let span = |ch: Channel<T>| match ch {
+        Channel::Along(f) => f.extent(&geom::curves::boxes::ArcWindow::new(t0, t1)),
+        ch => coefficient_span(ch.stated_coefficients(), t0, t1),
     };
-    let (u_min, u_max) = channel(p0.x, pa.x, pb.x, pl.x);
-    let (v_min, v_max) = channel(p0.y, pa.y, pb.y, pl.y);
+    let ((u_min, u_max), (v_min, v_max)) = (span(u), span(v));
     ChartWindow {
         u_min,
         u_max,
@@ -1074,15 +1194,42 @@ pub type HarmonicForm<T> = (Point2<T>, Vec2<T>, Vec2<T>, Vec2<T>);
 /// A harmonic image's two channels read as its four coefficient
 /// vectors ([`HarmonicForm`]), channel by channel
 /// ([`Channel::coefficients`]): total, for a caller that already holds
-/// the channels of a [`Pcurve::Harmonic`].
+/// the channels of a [`Pcurve::Harmonic`]. Restated about the centre, so
+/// a conic's constant is derived: a datum (gated, `clippy.toml`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the datum door itself: a harmonic image restated about the centre"
+)]
 pub fn harmonic_form_of<T: Real>(u: Channel<T>, v: Channel<T>) -> HarmonicForm<T> {
-    let ([cu, au, bu, lu], [cv, av, bv, lv]) = (u.coefficients(), v.coefficients());
+    packed(u.coefficients(), v.coefficients())
+}
+
+/// Two channels' coefficients `(c, a, b, l)` packed as an image's four
+/// coefficient vectors ([`HarmonicForm`]).
+fn packed<T: Real>([cu, au, bu, lu]: [T; 4], [cv, av, bv, lv]: [T; 4]) -> HarmonicForm<T> {
     (
         Point2::new(cu, cv),
         Vec2::new(au, av),
         Vec2::new(bu, bv),
         Vec2::new(lu, lv),
     )
+}
+
+/// A harmonic image's rates `(pa, pb, pl)`, channel by channel
+/// ([`Channel::rates`]): no position enters them.
+pub(crate) fn harmonic_rates_of<T: Real>(
+    u: Channel<T>,
+    v: Channel<T>,
+) -> (Vec2<T>, Vec2<T>, Vec2<T>) {
+    let ([au, bu, lu], [av, bv, lv]) = (u.rates(), v.rates());
+    (Vec2::new(au, av), Vec2::new(bu, bv), Vec2::new(lu, lv))
+}
+
+/// A harmonic image on a chart whose channels state their coefficients
+/// (an angle's, a free channel's; [`Channel::stated_coefficients`]),
+/// read as its four coefficient vectors.
+fn stated_form_of<T: Real>(u: Channel<T>, v: Channel<T>) -> HarmonicForm<T> {
+    packed(u.stated_coefficients(), v.stated_coefficients())
 }
 
 /// **A row or a column of a chart**: the coordinate held fixed and the
@@ -1285,7 +1432,12 @@ impl<T: Real> Pcurve<T> {
     /// A harmonic image read as its four coefficient vectors
     /// `(p0, pa, pb, pl)` of `p0 + pa·cos t + pb·sin t + pl·t`, channel
     /// by channel ([`Channel::coefficients`]); `None` for every other
-    /// variant.
+    /// variant. Restated about the centre, so a conic's constant is
+    /// derived: a datum (gated, `clippy.toml`).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the datum door itself: a harmonic image restated about the centre"
+    )]
     pub fn harmonic_form(&self) -> Option<HarmonicForm<T>> {
         let Pcurve::Harmonic { u, v } = *self else {
             return None;
@@ -1293,9 +1445,32 @@ impl<T: Real> Pcurve<T> {
         Some(harmonic_form_of(u, v))
     }
 
-    /// A harmonic image whose two channels are free: an image on a
-    /// chart with no period (a plane), from its four coefficient
-    /// vectors.
+    /// **A harmonic image's stated coefficients** `(p0, pa, pb, pl)`,
+    /// channel by channel ([`Channel::stated`]); `None` for every other
+    /// variant, and for a conic's image ([`Channel::Along`]), which
+    /// states none about the centre.
+    pub fn stated_form(&self) -> Option<HarmonicForm<T>> {
+        let Pcurve::Harmonic { u, v } = *self else {
+            return None;
+        };
+        Some(packed(u.stated()?, v.stated()?))
+    }
+
+    /// **A harmonic image's rates** `(pa, pb, pl)` of `cos t`, `sin t`
+    /// and `t`, channel by channel ([`Channel::rates`]), which read no
+    /// position; `None` for every other variant.
+    pub fn harmonic_rates(&self) -> Option<(Vec2<T>, Vec2<T>, Vec2<T>)> {
+        let Pcurve::Harmonic { u, v } = *self else {
+            return None;
+        };
+        Some(harmonic_rates_of(u, v))
+    }
+
+    /// A harmonic image whose two channels are free, from its four
+    /// coefficient vectors: a line's image on a plane, or a reader's own
+    /// harmonic view. A conic's plane image is its two heights
+    /// ([`Channel::Along`]); certification refuses this spelling of it
+    /// ([`check_channels`]).
     pub fn free_harmonic(p0: Point2<T>, pa: Vec2<T>, pb: Vec2<T>, pl: Vec2<T>) -> Self {
         Pcurve::Harmonic {
             u: Channel::Free {
@@ -1383,9 +1558,7 @@ impl<T: Real> Pcurve<T> {
     /// `harmonic_span_box`'s and `focal_section_span_box`'s.
     pub fn closed_form_span_box(&self, t0: T, t1: T) -> Option<ChartWindow<T>> {
         match *self {
-            Pcurve::Harmonic { .. } => self
-                .harmonic_form()
-                .map(|(p0, pa, pb, pl)| harmonic_span_box(p0, pa, pb, pl, t0, t1)),
+            Pcurve::Harmonic { u, v } => Some(channels_span_box((u, v), t0, t1)),
             Pcurve::FocalSection(ref image) => Some(focal_section_span_box(image, t0, t1)),
             _ => None,
         }
@@ -1703,7 +1876,7 @@ impl<T: SpanLocate> Pcurve<T> {
         let rate = |ch: Channel<T>| match ch {
             Channel::Angle { winding, .. } => Some(angle_rate(winding)),
             Channel::Free { a, b, l, .. } if zero(a) && zero(b) => Some(l),
-            Channel::Free { .. } => None,
+            Channel::Free { .. } | Channel::Along(_) => None,
         };
         let (line, moving) = match (constant(u), constant(v)) {
             (Some(at), _) => (ChartLine::column(at), v),
@@ -1748,7 +1921,9 @@ impl<T: SpanLocate> Pcurve<T> {
             Channel::Free { c, a, b, l } if zero(a) && zero(b) => {
                 Ok(Channel::Free { c, a, b, l: l / k })
             }
-            Channel::Angle { .. } | Channel::Free { .. } => Err(Unstretched::NotAffine),
+            Channel::Angle { .. } | Channel::Free { .. } | Channel::Along(_) => {
+                Err(Unstretched::NotAffine)
+            }
         };
         match self {
             Pcurve::Harmonic { u, v } => Ok(Pcurve::Harmonic {
@@ -1774,14 +1949,7 @@ impl<T: SpanLocate> Pcurve<T> {
     /// total.
     pub fn eval(&self, t: T) -> Point2<T> {
         match self {
-            Pcurve::Harmonic { u, v } => {
-                let (p0, pa, pb, pl) = harmonic_form_of(*u, *v);
-                let (s, c) = t.sin_cos();
-                Point2::new(
-                    p0.x + pa.x * c + pb.x * s + pl.x * t,
-                    p0.y + pa.y * c + pb.y * s + pl.y * t,
-                )
-            }
+            Pcurve::Harmonic { u, v } => Point2::new(u.at(t), v.at(t)),
             Pcurve::Fitted(image) | Pcurve::General(image) => image.eval(t),
             Pcurve::IsoLine { line, at0, rate } => line.point(*at0 + *rate * t),
             Pcurve::IsoArc {
@@ -1846,10 +2014,7 @@ impl<T: SpanLocate> Pcurve<T> {
     /// channels are monotone or harmonic over the span.
     pub fn chart_box(&self, t0: T, t1: T) -> ChartWindow<T> {
         match self {
-            Pcurve::Harmonic { u, v } => {
-                let (p0, pa, pb, pl) = harmonic_form_of(*u, *v);
-                harmonic_span_box(p0, pa, pb, pl, t0, t1)
-            }
+            Pcurve::Harmonic { u, v } => channels_span_box((*u, *v), t0, t1),
             // The **convex-hull property**: a NURBS curve with positive
             // weights lies in the hull of its control polygon, so a
             // net's axis-aligned box contains its image — conservative
@@ -2690,8 +2855,9 @@ pub enum PcurveCertifyError {
     /// Typed, never approximated.
     ChartWindingUnsupported,
     /// A harmonic image's channels are not its chart's: an angle where
-    /// the chart's coordinate has no period, or a free channel where it
-    /// is an angle ([`Channel`]). Structure, compared with no decision.
+    /// the chart's coordinate has no period, a free channel or a conic's
+    /// height where it is an angle, or a conic's height off a plane
+    /// ([`check_channels`]). Structure, compared with no decision.
     ChannelKindMismatch {
         /// The surface kind.
         chart: geom::SurfaceKind,
@@ -3612,11 +3778,16 @@ pub struct PcurveCertificate<T: Real> {
     pub max_residual: T,
     /// The certified sup bound on `|S(P(t)) − C(t)|` over the whole
     /// span (metres) — the C2.2 between-samples limb (module docs).
-    /// Always ≥ the true sup, hence ≥ [`Self::max_residual`] for an
-    /// exact-in-family pcurve; it additionally carries the drift the
-    /// winding gate admits (see [`PcurveCache::certify`] step 4), so it
-    /// is the number to quote for "how far can this cache be from its
-    /// carrier".
+    /// It carries the drift the winding gate admits (see
+    /// [`PcurveCache::certify`] step 4), so it is the number to quote for
+    /// "how far can this cache be from its carrier". It is the bound the
+    /// lane's posture states, not a sup above every rounding: a conic's
+    /// plane image (`Channel::Along`) reads its miss from the jets'
+    /// values as computed (`[simple.conditioned]`), and that reading can
+    /// sit below the true sup, and below [`Self::max_residual`], at
+    /// rounding level (2–7 % of a sup of 2e-17 to 9e-15 m on the rows
+    /// measured). A reader that needs both limbs takes their max
+    /// ([`Self::limbs`]).
     ///
     /// For a [`Pcurve::Fitted`] cache the *quantity* changes with the
     /// chart — read [`Self::statement`] before quoting this number.
@@ -7086,7 +7257,7 @@ fn radial_amplitude<T: Real>(form: &Harmonic3<T>, axis: Vec3<T>) -> T {
 /// `Nurbs` carriers are refused at the lane check.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "the periodic charts' lane reads a conic's harmonic about its centre: owed a reading from the point it stores (work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md)"
 )]
 fn carrier_harmonic<T: Real>(carrier: &Curve3<T>) -> Option<Harmonic3<T>> {
     match carrier {
@@ -7207,6 +7378,69 @@ fn plane_image<T: Real>(
         b: u_ref * pb.x + v_ref * pb.y,
         l: u_ref * pl.x + v_ref * pl.y,
     }
+}
+
+/// **A first-degree vector function's sup over a window** of half-width
+/// `w` about its middle `m`, from its value, first and second
+/// derivatives there: exactly
+/// `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`, read at the
+/// window's `|s|` at their norms, or over the whole turn as the mean's
+/// norm and the pair's exact sup ([`harmonic_sup`]), whichever is the
+/// less. The numbers are taken as computed (`[simple.conditioned]`):
+/// posing them about `m`, from the point the conic stores, keeps their
+/// rounding at the window's scale.
+fn first_degree_sup_vec<T: Real>(d: [Vec3<T>; 3], w: T) -> T {
+    let half = T::from_f64(0.5);
+    let reach = w.min(T::pi() * half).sin();
+    let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
+    let local = d[0].norm() + d[2].norm() * bend + d[1].norm() * reach;
+    let turn = (d[0] + d[2]).norm() + harmonic_sup(d[2], d[1]);
+    local.min(turn)
+}
+
+/// **Check 4 on a plane for a conic's image** ([`Channel::Along`]): a
+/// bound on `sup |S(P(t)) − C(t)|` over `span`, read in the chart's own
+/// frame. With `w = C − O`, `S(P) − C = u·(F_u − G_u) + v·(F_v − G_v) −
+/// (w − u·G_u − v·G_v)`, where `F` are the image's channels and
+/// `G_u`, `G_v`, `G_n` the carrier's heights along the chart's axes from
+/// its origin, each a polynomial along the conic about the point it
+/// stores; the last term is `n·G_n` on a unit frame, plus the frame's
+/// own defect ([`geom::Frame::rounding`]) times `|w|`. Each difference
+/// is a first-degree function of `t`, bounded about the span's middle
+/// from its jets there ([`first_degree_sup_vec`]), and is exactly zero where
+/// the image's channel is the carrier's own height, the same numbers
+/// formed the same way.
+fn plane_along_envelope<T: Real>(
+    position: geom::Position<T>,
+    (fu, fv): (HeightAlong<T>, HeightAlong<T>),
+    frame: geom::Frame<T>,
+    (t0, t1): (T, T),
+) -> T {
+    let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+    let v_ref = normal.cross(u_ref);
+    let half = T::from_f64(0.5);
+    let m = (t0 + t1) * half;
+    let w = (t1 - t0).abs() * half;
+    let jets = |axis: Vec3<T>| position.height(origin, axis).jet_at(m);
+    let (gu, gv, gn) = (jets(u_ref), jets(v_ref), jets(normal));
+    let (ju, jv) = (fu.jet_at(m), fv.jet_at(m));
+    // The miss in the chart's frame, `(F_u − G_u, F_v − G_v, −G_n)`, and
+    // the carrier's offset `w` there, each a first-degree vector function.
+    let miss: [Vec3<T>; 3] = core::array::from_fn(|k| {
+        Vec3::new(
+            ju[k].value - gu[k].value,
+            jv[k].value - gv[k].value,
+            T::zero() - gn[k].value,
+        )
+    });
+    let offset: [Vec3<T>; 3] =
+        core::array::from_fn(|k| Vec3::new(gu[k].value, gv[k].value, gn[k].value));
+    // `‖axis − n̂‖ ≤ d_w`, `‖u_ref − ê₁‖ ≤ d_u + 2·d_w` (`frame_defect`),
+    // and `v_ref` within the sum of the two of `n̂ × ê₁`.
+    let (d_w, d_seam) = frame.rounding();
+    let d_u = d_seam + d_w + d_w;
+    let defect = (d_w + d_u + d_u + d_w) * first_degree_sup_vec(offset, w);
+    first_degree_sup_vec(miss, w) + defect
 }
 
 /// The chart image `S ∘ P` in the certified basis. The rows' own
@@ -7642,6 +7876,70 @@ fn check_residual_as<T: Decide>(
     }
 }
 
+/// **A harmonic image's channels against its chart and its carrier**,
+/// structure compared with no decision, the one rule every door that
+/// reads a harmonic row asks: an angle where the chart's coordinate is
+/// one, and elsewhere a free channel or a conic's height
+/// ([`Channel::Along`]); a conic's height only on a plane, of degree
+/// one, and only for a conic carrier, whose plane image is exactly its
+/// two heights (one spelling of one image: a conic's plane image stated
+/// about its centre is refused, as is a conic's height on a line). A
+/// caller with no carrier in hand (`None`) is held to the chart's rule.
+///
+/// # Errors
+///
+/// [`PcurveCertifyError::ChannelKindMismatch`] where a channel is not
+/// its chart's; [`PcurveCertifyError::ImageMismatch`] where the channels
+/// are not the carrier's spelling.
+pub fn check_channels<T: Real>(
+    (u, v): (Channel<T>, Channel<T>),
+    surface: &Surface<T>,
+    carrier: Option<&Curve3<T>>,
+) -> Result<(), PcurveCertifyError> {
+    let chart = surface.kind();
+    let mismatch = Err(PcurveCertifyError::ChannelKindMismatch { chart });
+    let Some((period_u, period_v)) = surface.angle_periods() else {
+        return mismatch;
+    };
+    let angle = |c: Channel<T>| c.winding().is_some();
+    if (angle(u), angle(v)) != (period_u.is_some(), period_v.is_some()) {
+        return mismatch;
+    }
+    let along = |c: Channel<T>| match c {
+        Channel::Along(f) => Some(f.degree()),
+        _ => None,
+    };
+    let plane = matches!(surface, Surface::Plane { .. });
+    let (au, av) = (along(u), along(v));
+    if (au.is_some() || av.is_some()) && !plane {
+        return mismatch;
+    }
+    if au.is_some_and(|d| d > 1) || av.is_some_and(|d| d > 1) {
+        return Err(PcurveCertifyError::ImageMismatch {
+            image: PcurveKind::Harmonic,
+            why: "a conic's height channel is of degree one",
+        });
+    }
+    let conic = carrier.map(|c| c.conic().is_some());
+    match (
+        plane,
+        conic,
+        au.is_some() && av.is_some(),
+        au.is_some() || av.is_some(),
+    ) {
+        (true, Some(true), false, _) => Err(PcurveCertifyError::ImageMismatch {
+            image: PcurveKind::Harmonic,
+            why: "a conic's plane image is its two heights along the chart's axes, held as the \
+                  conic is",
+        }),
+        (true, Some(false), _, true) => Err(PcurveCertifyError::ImageMismatch {
+            image: PcurveKind::Harmonic,
+            why: "a conic's height channel is no image of a carrier that is no conic",
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// The shared pcurve-certification engine (sequence documented on
 /// [`PcurveCache::certify`]).
 fn run_harmonic_checks<T: Decide>(
@@ -7662,17 +7960,11 @@ fn run_harmonic_checks<T: Decide>(
     if !crate::edge_nurbs::is_analytic(surface) {
         return Err(PcurveCertifyError::UnsupportedChart { chart });
     }
-    // The channels are the chart's: an angle where the chart's
-    // coordinate is one, a free channel where it is not. Structure,
-    // compared with no decision.
-    let angle = |c: Channel<T>| c.winding().is_some();
-    let Some((period_u, period_v)) = surface.angle_periods() else {
+    let Some((period_u, _)) = surface.angle_periods() else {
         // A spline chart has no closed-form lane (refused above too).
         return Err(PcurveCertifyError::UnsupportedChart { chart });
     };
-    if (angle(u), angle(v)) != (period_u.is_some(), period_v.is_some()) {
-        return Err(PcurveCertifyError::ChannelKindMismatch { chart });
-    }
+    check_channels((u, v), surface, Some(carrier))?;
     // `chart_pcurve` mints a harmonic image only from a carrier's own
     // harmonic form, so a carrier without one (a spline, a spiric) was
     // handed an image it never had.
@@ -7739,18 +8031,24 @@ fn run_harmonic_checks<T: Decide>(
     // periodic chart's is frame plus incidence plus fidelity (the lemma
     // on `EnvelopeStatement::MapResidualClosedForm`).
     let (envelope, terms) = match *surface {
-        Surface::Plane { frame } => {
-            let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-            let image_form = plane_image(harmonic_form_of(u, v), origin, normal, u_ref);
-            let d_c = image_form.c - carrier_form.c;
-            let d_a = image_form.a - carrier_form.a;
-            let d_b = image_form.b - carrier_form.b;
-            let d_l = image_form.l - carrier_form.l;
-            (
-                d_c.norm() + harmonic_sup(d_a, d_b) + d_l.norm() * reach,
+        Surface::Plane { frame } => match (u, v, carrier.conic()) {
+            (Channel::Along(fu), Channel::Along(fv), Some(conic)) => (
+                plane_along_envelope(conic.position(), (fu, fv), frame, (t0, t1)),
                 None,
-            )
-        }
+            ),
+            _ => {
+                let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                let image_form = plane_image(stated_form_of(u, v), origin, normal, u_ref);
+                let d_c = image_form.c - carrier_form.c;
+                let d_a = image_form.a - carrier_form.a;
+                let d_b = image_form.b - carrier_form.b;
+                let d_l = image_form.l - carrier_form.l;
+                (
+                    d_c.norm() + harmonic_sup(d_a, d_b) + d_l.norm() * reach,
+                    None,
+                )
+            }
+        },
         _ => {
             let terms = periodic_envelope_shown(
                 (u, v),
@@ -8003,7 +8301,7 @@ fn periodic_envelope_shown<T: Decide>(
         });
     };
     let mut terms = EnvelopeTerms::new();
-    let (p0, pa, pb, pl) = harmonic_form_of(stored.0, stored.1);
+    let (p0, pa, pb, pl) = stated_form_of(stored.0, stored.1);
     let v_reach = harmonic_span_box(p0, pa, pb, pl, span.0, span.1).v_reach();
     terms.add(EnvelopeTerm::Frame, frame_defect(surface, v_reach));
     incidence(carrier_form, &ideal, derivation, reach, &mut terms);
@@ -8909,8 +9207,8 @@ fn fidelity<T: Decide>(
     band: Band,
     terms: &mut EnvelopeTerms<T>,
 ) -> Result<(), PcurveCertifyError> {
-    let (p0, pa, pb, pl) = harmonic_form_of(su, sv);
-    let (q0, qa, qb, ql) = harmonic_form_of(du, dv);
+    let (p0, pa, pb, pl) = stated_form_of(su, sv);
+    let (q0, qa, qb, ql) = stated_form_of(du, dv);
     let stored_windings = [su.winding(), sv.winding()];
     // The cone's two legs below are not orthogonal, so its channels add
     // (`FidelityLegs::of`): with `v₁` the nearer slant and `θ` the
@@ -8994,7 +9292,7 @@ fn fidelity<T: Decide>(
     } else {
         (du, dv)
     };
-    let (q0, qa, qb, ql) = harmonic_form_of(nu, nv);
+    let (q0, qa, qb, ql) = stated_form_of(nu, nv);
     // The windings are structure (C4): the row's are the windings of
     // the name it is measured against, the derivation's or, on a
     // sphere, its twin's.
@@ -10597,10 +10895,6 @@ pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T
 /// and the margin the band admits is paid as that term's sup bound.
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
 #[allow(clippy::too_many_lines)] // one class, kept whole like its siblings
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn run_iso_arc_checks<T: Decide>(
     line: ChartLine<T>,
     g0: T,
@@ -10630,7 +10924,6 @@ fn run_iso_arc_checks<T: Decide>(
                    rational-quadratic reparameterization",
         });
     };
-    let (center, axis, u_ref) = (circle.frame().origin(), circle.axis(), circle.u_ref());
     let radius = circle.radius();
 
     // ---- Check 2: the parameter interval, metered into metres. ----
@@ -10895,16 +11188,13 @@ fn run_iso_arc_checks<T: Decide>(
     // rotated, and the class certifies it as such; keying the control
     // points to absolute zero would have refused it with a message
     // blaming the weight pattern for what is really a phase.
-    let vref = axis.cross(u_ref);
-    let on = |a: T| {
-        let (s, c) = (at0 + a).sin_cos();
-        center + u_ref * (radius * c) + vref * (radius * s)
-    };
-    let tangent = |a: T| {
-        let (s, c) = (at0 + a).sin_cos();
-        let r = radius / cos_half;
-        center + u_ref * (r * c) + vref * (r * s)
-    };
+    // A tangent intersection is the arc's middle point pushed out from
+    // the centre by `1/cos(h/2)`, stated from that point as
+    // `C(m) − C″(m)·(1 − cos(h/2))/cos(h/2)` (`C″` reads no position).
+    use geom::Conic;
+    let push = sin_half.powi(2) / (cos_half * (T::one() + cos_half));
+    let on = |a: T| circle.point_at(at0 + a);
+    let tangent = |a: T| on(a) - circle.second_derivative_at(at0 + a) * push;
     let mut chat: Vec<Point3<T>> = Vec::with_capacity(2 * spans + 1);
     chat.push(on(T::zero()));
     for k in 0..spans {
@@ -12563,6 +12853,7 @@ fn net_bound_refusal<T: Decide>(
         R::NoOffsetBound { .. } => unshown(f64::MAX),
         R::CarrierEnclosure(_) => spline_incidence::unreadable(band),
         R::NoTubeEnclosure { .. }
+        | R::PastReach { .. }
         | R::TubeStraddles { .. }
         | R::TubeNotOneArc { .. }
         | R::Unsupported { .. }
@@ -12775,7 +13066,7 @@ fn class_gate<T: Decide>(
 /// what it measured is read only by certification (`geom-core` DL5.3).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "the cone's focal-section image is built from the ellipse's derived centre (work/pcert/the-cone-sections-image-is-built-from-its-derived-centre.md), and a rim is read about the centre a circle stores (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn derive_class_zero<T: Decide>(
     carrier: &Curve3<T>,
@@ -12796,8 +13087,21 @@ fn derive_class_zero<T: Decide>(
             // The affine chart images exactly any carrier the test does not
             // show off the plane.
             incidence::incident_as(carrier, surface, place, band)?;
-            // Affine chart: the coefficients map through one by one.
             let v_ref = normal.cross(u_ref);
+            // A conic's coordinates are its heights along the chart's
+            // axes, read from the point it stores, so the image is held
+            // as the conic is. A line's map through one by one (the chart
+            // is affine).
+            if let Some(conic) = carrier.conic() {
+                let position = conic.position();
+                return Ok((
+                    Pcurve::Harmonic {
+                        u: Channel::Along(position.height(origin, u_ref)),
+                        v: Channel::Along(position.height(origin, v_ref)),
+                    },
+                    Derivation::Plane,
+                ));
+            }
             let chart = |v: Vec3<T>| Vec2::new(v.dot(u_ref), v.dot(v_ref));
             let w = form.c - origin;
             Ok((
@@ -14389,7 +14693,7 @@ fn identity_escalated(cause: Indeterminate) -> PcurveCertifyError {
 /// the class not shown (the comment at `decided_sense`).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "the Villarceau gates decide on the centre a circle stores: owed a reading as a datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn torus_oblique_circle<T: Decide>(
     carrier: &Curve3<T>,
@@ -14792,10 +15096,6 @@ mod incidence {
     /// Returned as the moved carrier, the moved chart, the slack, and
     /// the shift the moved carrier's parameter is read less (`mid` for a
     /// line, zero otherwise).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn anchored<T: geom_core::Real>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
@@ -14814,7 +15114,7 @@ mod incidence {
                 [ox + dx * m, oy + dy * m, oz + dz * m]
             }
             Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
-                exact_vec(carrier.frame()?.origin() - geom_core::Point3::origin())
+                exact_vec(stored_point(carrier)? - geom_core::Point3::origin())
             }
             _ => return None,
         };
@@ -14864,29 +15164,46 @@ mod incidence {
         if let Some(frame) = moved.frame_mut() {
             *frame = frame.with_origin(anchor);
         }
-        // The carrier's own anchor lands on the origin exactly: `k − k`
-        // is zero at `f64` (less the anchor's rounding, which the offset
-        // carries), and at an enclosure scalar would otherwise be twice
-        // `k`'s width wide.
+        // The carrier's own anchor lands on the origin exactly: its one
+        // placement stood there (a map that keeps the placement, so an
+        // ellipse held on its arc is held on it still), where `k − k`
+        // would be zero at `f64` and at an enclosure scalar twice `k`'s
+        // width wide.
+        let origin = geom_core::Point3::origin();
         let carrier = match *carrier {
-            Curve3::Line(geom::Line { dir, .. }) => Curve3::line(geom_core::Point3::origin(), dir),
-            _ => {
-                let k = geom_core::Vec3::new(kx.value, ky.value, kz.value);
-                let mut moved = carrier.translated(-k)?;
-                match &mut moved {
-                    Curve3::Circle(c) => *c = c.centred_at(geom_core::Point3::origin()),
-                    Curve3::Ellipse(e) => *e = e.centred_at(geom_core::Point3::origin()),
-                    Curve3::Spiric { frame, .. } => {
-                        *frame = frame.with_origin(geom_core::Point3::origin());
-                    }
-                    _ => unreachable!(
-                        "anchored: the carrier's kind is the one its anchor was read off"
-                    ),
-                }
-                moved
-            }
+            Curve3::Line(geom::Line { dir, .. }) => Curve3::line(origin, dir),
+            Curve3::Circle(c) => Curve3::Circle(c.placed(|at| at.with_origin(origin))),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.mapped(|at| at.with_origin(origin))),
+            Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Curve3::Spiric {
+                frame: frame.with_origin(origin),
+                ring,
+                offset,
+            },
+            _ => unreachable!("anchored: the carrier's kind is the one its anchor was read off"),
         };
         Some((carrier, moved, error, mid))
+    }
+
+    /// **The point a curved carrier stores**: a circle's or a spiric's
+    /// centre, an ellipse's centre or the point of its arc it is held at
+    /// ([`geom::CurveDatum::Anchor`]), read off its stored data. The
+    /// anchor of a move that keeps every distance ([`anchored`]), which
+    /// any point would serve: this one lands the carrier's placement on
+    /// the origin with no rounding.
+    fn stored_point<T: geom_core::Real>(carrier: &Curve3<T>) -> Option<geom_core::Point3<T>> {
+        use geom::{CurveDatum, DatumValue};
+        match carrier
+            .data()
+            .named(CurveDatum::Anchor)
+            .or_else(|| carrier.data().named(CurveDatum::Center))
+        {
+            Some(DatumValue::Point(p)) => Some(p),
+            _ => None,
+        }
     }
 
     /// **The chart's incidence test of `carrier`**: a carrier shown off
@@ -15351,8 +15668,9 @@ fn spiric_chart_pcurve<T: Decide>(
 /// A conic carrier on a cone chart that is not a rim: off the cone, or
 /// not shown off it ([`chart_incidence`]).
 ///
-/// Its lowest point's height from the apex, `z_min = |w_z| − |(a_z, b_z)|`,
-/// is decided first (`pcurve_cone_chart_nappe`): a conic that reaches the
+/// Its lowest point's height from the apex, the larger of its height's
+/// least and its depth's least ([`geom::ConicPoly::extremes`], read from
+/// the point the conic stores), is decided first (`pcurve_cone_chart_nappe`): a conic that reaches the
 /// apex's height leaves its nappe, and the apex plane meets the cone only
 /// at the apex, so no circle or ellipse on the cone does.
 ///
@@ -15368,16 +15686,22 @@ fn cone_conic_incidence<T: Decide>(
     slack: T,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    let (Some(form), &Surface::Cone { frame, .. }) = (carrier_harmonic(carrier), surface) else {
+    let (Some(conic), &Surface::Cone { frame, .. }) = (carrier.conic(), surface) else {
         unreachable!("cone_conic_incidence: the cone arm reads a conic carrier")
     };
-    let (apex, axis) = (frame.origin(), frame.axis());
-    let (wz, az, bz) = (
-        (form.c - apex).dot(axis),
-        form.a.dot(axis),
-        form.b.dot(axis),
-    );
-    let z_min = wz.abs() - (az.powi(2) + bz.powi(2)).sqrt();
+    // The conic's height above the apex, read from the point it stores:
+    // its least `|h|` is its least height on one side, `lo`, or less its
+    // greatest on the other, `−hi`; the larger of the two is negative
+    // where the conic crosses the apex's height. With `h = c + amp·cos(·)`
+    // it is `|c| − amp` in every case, the crossing included (`c ≥ 0`:
+    // `lo = c − amp ≥ −c − amp = −hi`; `c < 0`: the mirror), so the
+    // sliver reads the same magnitude as the centre's form, posed about
+    // the stored point.
+    let (lo, hi) = conic
+        .position()
+        .height(frame.origin(), frame.axis())
+        .extremes();
+    let z_min = lo.max(T::zero() - hi);
     // A pose reading: in the sliver the conic is not shown away from the
     // apex's height, the pose the in-band Zero below names, so it ends in
     // the pose lever too (`OffMargin::InBand`), never "not shown on the
@@ -16186,6 +16510,10 @@ mod tests {
                 b: b + d[2],
                 l: l + d[3],
             },
+            Channel::Along(f) => {
+                assert_eq!(d[1..], [0.0; 3], "a conic's height takes a constant only");
+                Channel::Along(f.shifted(d[0]))
+            }
         };
         Pcurve::Harmonic {
             u: bump(u, [du, 0.0, 0.0, 0.0]),
@@ -16266,6 +16594,7 @@ mod tests {
                     b: f(b),
                     l: f(l),
                 },
+                Channel::Along(g) => Channel::Along(g.map_scalar(&geom_core::lift::Embed)),
             };
             let lift = |p: Pcurve<f64>| {
                 let (u, v) = channels_of(&p);

@@ -9423,6 +9423,10 @@ impl ChartCurve {
     /// ratio of two equal periods, which an interval scalar encloses
     /// wider than the integer it is); `None` for any other row, or one
     /// read in a frame.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the injectivity reader decides on a row's centre-form coefficients, a conic's constant derived: owed a reading from the point it stores (work/conic/the-injectivity-reader-decides-on-a-conic-images-centre-form.md)"
+    )]
     pub(crate) fn harmonic(&self) -> Option<Harmonic> {
         let geom_brep::Pcurve::Harmonic { u, v } = *self.row else {
             return None;
@@ -9436,6 +9440,7 @@ impl ChartCurve {
                 [phase, zero, zero, at(f64::from(winding))]
             }
             geom_brep::Channel::Free { c, a, b, l } => [c, a, b, l],
+            geom_brep::Channel::Along(_) => ch.coefficients(),
         };
         let ([cu, au, bu, lu], [cv, av, bv, lv]) = (channel(u), channel(v));
         Some(Harmonic {

@@ -2526,3 +2526,40 @@ pointer leave the clip.
 The reviewer also noted that egui 0.36 tooltips are `Order::Tooltip`,
 not Foreground. A future `Modal` backdrop would have held the pane
 forever under the clip rule.
+
+## 2026-12-14 — 9262 round 2 approved on my read; row closed
+
+Round 2 at d420adf2fe (`gate ok` green, all seven reviewer rows green,
+the hold module 24/24). The mechanism changed: whether the pointer is on
+the pane's rows is judged once a frame, on pass 0, against what the last
+frame painted (`settle`), and later passes reuse that judgement. The
+pane's popups are now picked by ownership, not geometry: `hold::opened`
+takes as the pane's any popup first shown between `reserved` and
+`settle`, and keeps it while it stays shown. That answers the MAJOR the
+way its class finding asked. `shifted_rects` is gone. The closed-menu
+lag is down to one frame, and its reviewer row is tightened to
+`after[1..]`.
+
+Approved on my read, with no delta. The change can be read and believed,
+the reviewer's own rows pin both findings, and a missed defect costs a
+one-frame shift.
+
+The lane edited two reviewer rows, and both edits are accepted:
+- `reviewer_another_tiles_menu_holds_and_a_tooltip_does_not` is renamed
+  `..._and_a_tooltip_do_not_hold`. It now asserts no hold, to match the
+  round-1 ruling.
+- The pass-independence row now compares only the passes the leaving
+  frame takes, with a floor of 2. A change due on pass 3 lands on the
+  next frame, which is judged against the given-back layout the leaving
+  frame painted. Holding there is the hold's principle.
+
+Argued, not tested: a foreign menu drawn before the pane on the same
+pass. It is already in `SHOWN_BEFORE`, whereas the rig draws the
+foreign menu after the pane, which is the harder case.
+
+Filed by the lane: `the-graph-refits-its-camera-when-its-canvas-resizes`
+(P3).
+
+`the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`
+is closed with PR 9262. Main is merged in, bringing nothing under
+`crates/viewer`, so this merges over its running CI.
