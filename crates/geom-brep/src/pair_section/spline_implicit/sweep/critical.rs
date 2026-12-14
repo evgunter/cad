@@ -6,11 +6,11 @@
 //! On a box `X` of the wall's chart, `∇φ = (∇f(S)·S_u, ∇f(S)·S_v)` and
 //! its Jacobian, `φ`'s Hessian
 //! `φ_ab = S_aᵀ ∇²f S_b + ∇f·S_ab`, are enclosed through the wall's jet
-//! over `X` in interval arithmetic ([`geom::NurbsSurface::ders`] at the
-//! box's parameters) and the partner's form, its gradient and its
-//! Hessian over the box of `S(X)` (a plane's `∇f` is its unit normal and
-//! its `∇²f` zero). With `m` the box's middle and `Y` the inverse of the
-//! Hessian's midpoint,
+//! over `X` (`crate::ssi::node::jet`: each span cell's Bernstein nets cut
+//! to `X`, each read as its coefficients' hull) and the partner's form, its
+//! gradient and its Hessian over the box of `S(X)` (a plane's `∇f` is
+//! its unit normal and its `∇²f` zero). With `m` the box's middle and `Y`
+//! the inverse of the Hessian's midpoint,
 //! `K = m − Y·∇φ(m) + (I − Y·∇²φ(X))·(X − m)` holds every zero of `∇φ` in
 //! `X`, and where `K` lies strictly inside `X` it holds one: **existence**
 //! is what containment proves, and with it every matrix in `∇²φ(X)` is
@@ -45,8 +45,9 @@ use geom_core::interval::certification::Certification;
 use geom_core::{Band, Bounds, Interval, MarginDiag, Vec3};
 
 use super::Phi;
+use crate::ssi::enclose::{JetOrder, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
-pub(super) use crate::ssi::node::Jets;
+use crate::ssi::node::Jets;
 use crate::ssi::node::{Isolated, Krawczyk, krawczyk, mid, range};
 use crate::ssi::section::sign;
 
@@ -149,12 +150,12 @@ pub(in crate::pair_section) const NODE_BOX: &str = "spline_node_box";
 /// at the stretch, so the derivative is the line's own and not the
 /// cell's beside it.
 pub(super) fn along_line(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: Phi<'_>,
     (u, v): (Interval, Interval),
     along_u: bool,
 ) -> (Interval, Interval) {
-    let jet = jets.net.ders(u, v);
+    let jet = crate::ssi::node::jet(jets, u, v, JetOrder::First);
     let p = Vec3::new(jet.point.x, jet.point.y, jet.point.z);
     let d = if along_u { jet.du } else { jet.dv };
     let q = phi.framed(crate::ssi::enclose::Box3 {
@@ -171,6 +172,26 @@ pub(super) fn along_line(
         Interval::point(Certification::sqrt(w.x.sqr() + w.y.sqr() + w.z.sqr()).hi())
     };
     (metres, super::sine(g, norm(g), d, norm(d)))
+}
+
+/// **`φ` at a crossing of two crease lines**, the point `(u, v)`: in
+/// metres, a floor on its distance, signed, as [`along_line`] reads it,
+/// off the wall's point alone.
+pub(super) fn at_crossing(
+    boxes: &NurbsBoxes<'_, f64>,
+    phi: Phi<'_>,
+    (u, v): (f64, f64),
+) -> Interval {
+    let r = Interval::refused();
+    let p = UvWindow::new(u, u, v, v)
+        .and_then(|w| boxes.point_over(w))
+        .unwrap_or_else(|| geom_core::Point3::new(r, r, r));
+    let q = phi.framed(crate::ssi::enclose::Box3 {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+    });
+    phi.floor_metres(phi.value(q), q)
 }
 
 /// **What the sweep reads of a cell's critical point** ([`decide`]).
@@ -193,7 +214,7 @@ pub(super) enum Point {
 /// `∇φ` is continuous; `known` are the points decided so far, a zero one
 /// of whose regions holds already listed.
 pub(super) fn decide(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: Phi<'_>,
     (x, piece): (UvRect, UvRect),
     band: Band,
@@ -252,7 +273,7 @@ const REGION_SHARE: f64 = 1.0 / 32.0;
 /// proved, `last`, the box the point was contracted to, which holds it
 /// and no other zero.
 fn region(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: Phi<'_>,
     at: (f64, f64),
     last: [Interval; 2],
@@ -286,12 +307,12 @@ fn region(
 /// Hessian enclosure `h` that decided it; `None` where any sign it reads
 /// straddles zero.
 fn node_frame(
-    jets: &Jets,
+    jets: &Jets<'_>,
     phi: Phi<'_>,
     b: [Interval; 2],
     h: [[Interval; 2]; 2],
 ) -> Option<NodeFrame> {
-    let jet = jets.net.ders(b[0], b[1]);
+    let jet = crate::ssi::node::jet(jets, b[0], b[1], JetOrder::First);
     let (su, sv) = (jet.du, jet.dv);
     let n = su.cross(sv);
     let (a, hh, c) = (h[0][0], h[0][1], h[1][1]);
