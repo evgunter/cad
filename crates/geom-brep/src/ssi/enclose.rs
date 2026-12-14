@@ -335,9 +335,10 @@ fn subp<T: CertifiedBounds>(b: Box3, p: Point3<T>) -> [Interval; 3] {
 /// The cylinder's is read through its radial vector `w = q − â(q·â)`,
 /// whose two terms share `q`, so its box enclosure is also met with the
 /// mean-value form ([`Radial`]). On the torus it is the root-free
-/// `g = F/(4rA)` ([`Quartic`]): the quartic `F = A² − 4R²ρ²` over `4r` times `A = |q|² + R² − r²`, which
-/// shares the meters residual's zero set and sign and agrees with it to
-/// first order at the surface. Its box enclosure is the mean-value form
+/// `g = F/(4rA)` ([`Quartic`]): the quartic `F = A² − 4R²ρ²` over `4r`
+/// times `A = |q|² + R² − r²`, which shares the meters residual's zero
+/// set and sign and agrees with it to first order at the surface. Its box
+/// enclosure is the mean-value form
 /// ([`mean_value_met`]): the direct form treats `A²` and `4R²ρ²` as
 /// independent and is about `2R/r` wider. Refused where `A`'s enclosure
 /// is not positive (a spindle or horn torus near its axis). On the cone
