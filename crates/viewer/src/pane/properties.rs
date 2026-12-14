@@ -762,10 +762,10 @@ impl ViewerBehavior<'_> {
         // It is the op's own admission, read through the session's one
         // spelling of it.
         let shown = self.session.body_toggle_refusal(node).is_none();
-        // The heading and the toggle, then the probe or why there is
-        // none: two blocks (`pane::hold`), so the toggle is not under
-        // the sentence that replaces the probe.
-        super::hold::block(ui, "display", |ui| {
+        // The heading, the toggle, then why there is no probe and the
+        // probe or its recourse: each a block (`pane::hold`), so nothing
+        // pointable is under a sentence that changes in its own block.
+        super::hold::block(ui, "display heading", |ui| {
             if !shown {
                 return;
             }
@@ -774,45 +774,52 @@ impl ViewerBehavior<'_> {
             let heading = crate::relations::Related::node(doc, node, self.session.part_files());
             let heading = crate::widgets::sentence(ui, heading.said(), self.session.doc(), None);
             self.ops.extend(heading.map(SessionOp::Follow));
+        });
+        super::hold::block(ui, "display toggle", |ui| {
+            if !shown {
+                return;
+            }
             let mut on = self.toggles.body_on(node);
             if body_toggle(ui, &mut on) {
                 self.ops.push(SessionOp::SetBodyOn { node, on });
             }
         });
-        super::hold::block(ui, "probe", |ui| {
-            if shown {
-                self.free_move_ui(ui, node);
-            }
-        });
+        self.free_move_ui(ui, node, shown);
     }
 
-    /// The free-move probe of `node`, or why it has none
-    /// ([`Self::display_ui`]).
-    fn free_move_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+    /// The free-move probe of `node`, or why it has none and its
+    /// recourse, where `shown` ([`Self::display_ui`]): the sentence and
+    /// what is pointed at, blocks apart.
+    fn free_move_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, shown: bool) {
         let doc = self.session.committed_doc();
         // The evaluation the op reads (DI5: free-move moves a shown
         // space, and a body with no value has no picture to move).
-        match free_move_check(
-            doc,
-            &self.session.run_standing(),
-            self.session.space_evaluation(),
-            node,
-        ) {
-            Err(fault) => {
-                // The typed ineligibility, shown where the control
-                // would be — the same sentence the op would refuse
-                // with. Advisory for every fault that reaches here: a
-                // body in the world (the document working as written),
-                // a picture not known yet (an evaluation still on its
-                // way), a space no drawn body is in, neither of which
-                // asks anything of the reader, or a node the evaluation
-                // refused, whose failure its status at the top of this
-                // pane already says — here it only says why there is no
-                // probe.
+        let check = shown.then(|| {
+            free_move_check(
+                doc,
+                &self.session.run_standing(),
+                self.session.space_evaluation(),
+                node,
+            )
+        });
+        // The typed ineligibility, shown where the control would be —
+        // the same sentence the op would refuse with. Advisory for every
+        // fault that reaches here: a body in the world (the document
+        // working as written), a picture not known yet (an evaluation
+        // still on its way), a space no drawn body is in, neither of
+        // which asks anything of the reader, or a node the evaluation
+        // refused, whose failure its status at the top of this pane
+        // already says — here it only says why there is no probe.
+        super::hold::block(ui, "probe said", |ui| {
+            if let Some(Err(fault)) = &check {
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
-                // The recourse the sentence names, where it is one: a
-                // copy placed into the world is given a space of its
-                // own, which the probe then moves.
+            }
+        });
+        super::hold::block(ui, "probe act", |ui| match &check {
+            // The recourse the sentence names, where it is one: a copy
+            // placed into the world is given a space of its own, which
+            // the probe then moves.
+            Some(Err(fault)) => {
                 if matches!(fault, crate::display::AdmissionFault::InTheWorld { .. })
                     && doc
                         .node(node)
@@ -822,15 +829,16 @@ impl ViewerBehavior<'_> {
                     self.ops.push(SessionOp::IntoOwnSpace { placement: node });
                 }
             }
-            Ok(key) => {
+            Some(Ok(key)) => {
                 let current = self
                     .unseen_display
                     .moved
-                    .get(&key)
+                    .get(key)
                     .map_or([0.0; 3], |frame| frame.translation);
                 free_move_probe(ui, node, current, *self.notation, self.ops);
             }
-        }
+            None => {}
+        });
     }
 
     /// **The copy the selection is on, and the steps it offers**
@@ -843,12 +851,26 @@ impl ViewerBehavior<'_> {
             return;
         };
         // Each offer's sentence and its button are blocks of their own
-        // (`pane::hold`): a sentence that changes moves no button.
-        for (at, offer) in self.session.placement_offers(node).into_iter().enumerate() {
-            super::hold::block(ui, ("placement", at, "said"), |ui| {
+        // (`pane::hold`), keyed by what the offer offers (its button's
+        // label, and how many like it came before): a sentence that
+        // changes, or an offer arriving ahead, moves no button.
+        let mut seen: Vec<(String, usize)> = Vec::new();
+        for offer in self.session.placement_offers(node) {
+            let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
+                Some((_, count)) => {
+                    *count += 1;
+                    *count
+                }
+                None => {
+                    seen.push((offer.label.clone(), 0));
+                    0
+                }
+            };
+            let key = ("placement", offer.label.clone(), count);
+            super::hold::block(ui, (key.clone(), "said"), |ui| {
                 crate::widgets::message(ui, offer.said);
             });
-            super::hold::block(ui, ("placement", at, "act"), |ui| {
+            super::hold::block(ui, (key, "act"), |ui| {
                 if ui.button(offer.label).clicked() {
                     self.ops.push(offer.op);
                 }
