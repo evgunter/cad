@@ -130,11 +130,7 @@ impl MeasureCells {
                 }
                 let q = cell_measure_quotients(
                     (CellAxis::Span(su, &held_u), CellAxis::Span(sv, &held_v)),
-                    CellBlock::Points {
-                        points: &points,
-                        weights: &ws,
-                        origin: points[0].map(|c| pt(c.lo())),
-                    },
+                    CellBlock::points_about(&points, &ws, points[0].map(|c| c.lo())),
                 )
                 .ok_or(PropsError::QuadratureUnsupported {
                     what: "a rational patch past the quotient statement's degree ceiling \

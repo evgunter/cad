@@ -249,7 +249,9 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// dispatch [`crate::sketch::committed`] draws by and every display
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
-/// once. Drawn whenever its value landed, whatever reads it.
+/// once. It is drawn whatever reads it: from its value where that
+/// landed, and for a profile that failed, as the loops it wrote
+/// (`crate::sketch::StandIn`).
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
@@ -267,7 +269,7 @@ pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
 pub enum OutlineKind {
     /// A profile's loops.
     Profile,
-    /// A datum's square ([`crate::sketch::DATUM_HALF`]).
+    /// A datum's square ([`crate::sketch::ShownDatum`]).
     Datum,
 }
 
@@ -1296,6 +1298,22 @@ pub fn product_reads(doc: &Doc<ProfileProgram>) -> Vec<VarId> {
     }
 }
 
+/// **Whether `node` has a body to add to the product**: it draws one
+/// ([`body_read`], for `body` of a node holding several) and the run
+/// `standing` reports gave it a value — a node that failed to evaluate
+/// has no body to add. The one test every viewer seat of
+/// [`crate::session::SessionOp::AddToProduct`] offers the door by; the
+/// door itself refuses the failed node
+/// ([`crate::session::Refusal::NoValue`]).
+pub fn has_a_body_to_add(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    node: RecipeNodeId,
+    body: Option<u32>,
+) -> bool {
+    !standing.lacks(node) && body_read(doc, node, body).is_some()
+}
+
 /// **The read of the body `node` draws**: its one output holding a
 /// body or a family — named alone where the document reads it so
 /// ([`Doc::read_of_node`]), else by its port — or, for a node holding
@@ -1589,9 +1607,9 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                pncad::document::Said(space, pncad::document::Speaker::TAG)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+                )
             })
             .collect();
         let spaces = match said.split_last() {

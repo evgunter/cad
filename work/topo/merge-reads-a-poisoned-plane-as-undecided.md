@@ -14,7 +14,8 @@ fixed the same reading at the Boolean's maximal-faces gate.)
 
 `Body::merge_coplanar_faces` (`crates/topo/src/merge_faces.rs`) enters
 on tier 2, so a plane face whose stored normal is NaN or infinite
-reaches the plane ladder (`oriented_plane_eq` in `continues`). Its
+reaches the plane ladder (through the face-pair door,
+`boolean::carrier_pair_decided`, in `Body::pair_continues`). Its
 parallelism margin reads invalid and the ladder escalates on
 `PlaneRung::Parallel`. `carrier_refusal` maps that to
 `MergeCoplanarError::Escalated { decision: MergeDecision::Neighbours(Parallel), .. }`,
@@ -57,7 +58,7 @@ row of its own (orchestrator to file). Build this row's fix on that
 route, not on a second inline `is_invalid()` split.
 
 The datum the merge reads reaches it through `Body::pair_continues`
-(`continues(oriented_plane_eq(…))` and `carrier_pair_relation`). The
+(the face-pair door, `boolean::carrier_pair_decided`, on every kind). The
 same feed serves `unmerged_pairs`, and so check 12 and the gate.
 
 Screening at `MergeKind::of` (`validate::poisoned_datums` reads every

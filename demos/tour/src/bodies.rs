@@ -36,6 +36,8 @@ fn axis_y<S: Scalar>() -> RevolveAxis<S> {
 /// (no mid-carrier seams for chains) is untouched. Lowers to exactly
 /// the two-vertex bulge-1 loop this helper used to build by hand.
 fn circle<S: Scalar>(cx: f64, cy: f64, r: f64, tol: Tol) -> ConstructedLoop<S> {
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     pncad::profile::circle(p2(cx, cy), S::from_f64(r), tol)
         .expect("circle radius is positive")
         .into()
@@ -327,6 +329,8 @@ pub fn spacer<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
     let pad = extrude(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("profile validation"),
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(z),
             side: ExtrudeSide::Along,
         },
@@ -336,6 +340,8 @@ pub fn spacer<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
     .body;
     // "Every edge of it" — the kernel materializer.
     let edges = query::all_edges(&pad);
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let broken = chamfer_edges(
         &finished("pad", pad, tol),
         &edges,

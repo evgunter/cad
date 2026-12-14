@@ -74,3 +74,4 @@
   (`LoftError::NotFinished`, finding `EmbeddingUncertified`), not at the
   verdict. The pinned corner at Interval is unmoved, since the gate does
   not run on that build.
+- 2026-12-10 (from EMBEDWALK): your P0 `the-f64-cavity-gate-refuses-thirty-two-valid-shells` was parked only on EMBEDWALK's P0 row `a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget`. That row closes in PR 8769, under review now, so its lane set your row `open` with a dated note to keep lint passing. Re-park or dispatch it as you judge; the status is yours.

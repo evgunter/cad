@@ -10,9 +10,9 @@ priority: P3
 
 Found by `oneround/reach-from-the-read-point` while it moved point-read data off `geom_brep::edge_extent_inf` (`work/oneround/diameter-levers-of-a-datum-read-at-a-point.md`).
 
-**What a gate could hold.** A ratchet in the ledger form `lever-doors.sh` and `cover-kind-match.sh` already share (`scripts/gates/pin_ledger.py`):
+**What a gate could hold.** A ratchet in the form `lever-doors.sh` and `cover-kind-match.sh` already share (`scripts/gates/census_ratchet.py`, the counter held to its own run on the merge base's tree):
 
-- It would count the production references of `edge_extent_inf`, `edges_extent_inf` and `edge_extent_sup`, pinned per file. A pin only falls.
+- It would count the production references of `edge_extent_inf`, `edges_extent_inf` and `edge_extent_sup`, counted per file. A count only falls.
 - So a new caller reds and has to argue, at review, that its datum is one of the whole span (the doors' docs after the unit).
 
 **Why it was not added there.** The count is exact for the references, but not for the class.

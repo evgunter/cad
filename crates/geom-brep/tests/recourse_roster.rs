@@ -88,6 +88,8 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("DIHEDRAL_WEDGE_STRADDLE"),
     NameCarrier::Const("TANGENT_SECOND_ORDER_STRADDLE"),
     NameCarrier::Const("TANGENT_TUBE_MARGIN_STRADDLE"),
+    NameCarrier::Const("TUBE_STRADDLE"),
+    NameCarrier::Const("TUBE_STRADDLE_END"),
     // Whether a fold's arm sets a reach at both bounds
     // (`ReachBounds::above`).
     NameCarrier::Const("REACH_FOLD_BINDS"),
@@ -123,6 +125,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ROOT_ON"),
     NameCarrier::Const("STRETCH"),
     NameCarrier::Const("AT_CREASE"),
+    // The walk's band-wide bracket reading, decided under its constant.
+    NameCarrier::Const("BRACKET_BAND"),
+    // `curve_face::carrier_distance`'s wall frame, decided under its
+    // constant.
+    NameCarrier::Const("WALL_FRAME"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("frame_seam"),
@@ -217,6 +224,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("PARALLEL_TORI_ORDER"),
     NameCarrier::Const("PAST_THE_BAND"),
     NameCarrier::Const("PAST_THE_END"),
+    NameCarrier::Const("PLANE_APART"),
     NameCarrier::Const("RADIAL_MOVING"),
     NameCarrier::Const("ROOT_GAP"),
     NameCarrier::Const("ROOT_SLACK"),

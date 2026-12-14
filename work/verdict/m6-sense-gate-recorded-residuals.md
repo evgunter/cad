@@ -2,11 +2,12 @@
 id: m6-sense-gate-recorded-residuals
 kind: issue
 title: M6-6 sense-gate residuals — the recorded classes outside the gate, with their flip conditions
-status: open
+status: closed
 opened: 2026-08-07
 refs: [223, 250]
 priority: P1
-cost: D
+cost: C
+closed: 2026-12-09
 ---
 
 ## From GitHub issue 226
@@ -204,3 +205,18 @@ row is now `a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate`.
 Measured on this one reproducer only; residual 3's `spline_chart()`
 skip in the gate itself (`validate.rs`) is not changed by this, so
 whether another wrong-sense spline body still passes is open.
+
+## Closed (VERDICT triage, 2026-12-09)
+
+A tracker, not a unit; each residual now has its own disposition.
+1. Conic-trimmed cylinder walls — closed:
+   `cut_cylinder_conic_trim_wall_flip_is_caught_and_the_inversion_refuses_at_both_planes`
+   (`step-export/tests/m6_6_sense_gate.rs`), by check 6's planar arm and
+   the rotational lane's signed chart area.
+2. Rimless-band half-flip — the measuring half closed by FLUX; the
+   naming half moved onto RESTFRONT's
+   `same-surface-faces-sharing-an-edge-need-not-carry-one-sense-bit`.
+3. NURBS faces bit-free — still open; filed as RESTFRONT's
+   `a-spline-faces-material-side-is-read-by-no-sense-gate`.
+4. Arc-bounded planar caps — closed for circles and ellipses; the rest
+   is RESTFRONT's `check-6-planar-arm-skips-ellipse-and-nurbs-loops`.

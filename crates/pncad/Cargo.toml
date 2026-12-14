@@ -39,6 +39,8 @@ budget = ["mesh/budget"]
 # FORWARDS `editor-core/test-support` too: `EvalOptions::computing_twist`
 # and its type `ComputingTwist` are compiled under that feature alone,
 # and the façade re-exports the type where it exists.
+# And for the door that replays a drive's witness in both lanes at the
+# nominal (`analysis::lanes_at_the_nominal`).
 test-support = ["topo/test-support", "editor-core/test-support"]
 # Forwards geom-core's K-telemetry recording scalar so the
 # workspace-wide `--features probe` lane builds uniformly. See geom-core's manifest

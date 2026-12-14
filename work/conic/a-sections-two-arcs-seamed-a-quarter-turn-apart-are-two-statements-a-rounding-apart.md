@@ -2,11 +2,14 @@
 id: a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart
 kind: issue
 title: A section's two arcs, each seamed near its own middle, are stated a quarter turn apart through a turn that rounds at f64, so they are two statements an ulp apart and no certificate may read them as one conic: a cone cut out through a cap refuses on its cut cap
-status: open
+status: closed
+closed: 2026-12-13
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [two-conics-are-compared-through-three-doors, 7605]
+branch: conic/quarter-turn
+pr: 9138
 ---
 
 
@@ -51,7 +54,8 @@ On main since PR 7414 a full revolve's wall is one band, so a cut
 through the wall alone states its section as one closed ellipse and
 holds no pair for this row to read: both wall cuts read `Embedded` at
 `f64` and at `Interval` in all four placements (16 of 16 asks,
-`self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall`).
+`self_intersection_proves_injectivity::a_split_cone_holds_through_its_wall_and_out_through_its_cap`,
+then named `a_split_cone_refuses_on_a_pair_holding_its_wall`).
 This cut still refuses `Uncertified { Departure }` on its cut cap in all
 four placements at both scalars (8 of 8), the cap against the cone's one
 wall face across a section arc.

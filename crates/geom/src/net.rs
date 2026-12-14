@@ -10,12 +10,14 @@
 //! vectors; the helpers over the net are rank-blind and dimension-blind,
 //! so they are written once and used by all three.
 //!
-//! The last helpers are the home of a rational net's derivative over a
-//! cell ([`rational_slope`], [`rational_mixed`]). They read a cell's
-//! restricted hulls at `Interval` about a point of the cell in space, so
-//! they serve [`crate::curves::NurbsCurve3`] and
+//! The last helpers read a rational net's derivative over a cell by the
+//! quotient rule over its restricted hulls ([`rational_slope`],
+//! [`rational_mixed`]), at `Interval` about a point of the cell in space.
+//! They serve [`crate::curves::NurbsCurve3`] and
 //! [`crate::surfaces::NurbsSurface`]; the mixed partial is the surface's
-//! alone.
+//! alone. The surface meets its first partials with a second reading,
+//! the coefficient ratios of `geom_core::spline::derivative`'s quotient
+//! bound ([`crate::surfaces::NurbsSurface::rect_jet`]).
 
 use core::ops::{Mul, Sub};
 
@@ -307,7 +309,7 @@ fn slope_numerator(h: [Interval; 4], hd: [Interval; 4]) -> Vec3<Interval> {
     bd * h[3] - b * hd[3]
 }
 
-/// **The one home of a rational net's derivatives over a cell**, first
+/// **A rational net's derivative over a cell by the quotient rule**, first
 /// order: `(B′·w − B·w′)/w²` from `h`, the hull of the cell's
 /// homogeneous net read about a point `c` ([`homogeneous_about`],
 /// [`cell_origin`]), and `hd`, the hull of its derivative's. `None`

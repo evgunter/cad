@@ -17,7 +17,7 @@
 use std::sync::Arc;
 use topo::construction::Construct;
 
-use geom::{ApproxSurface, NurbsSurface, Surface};
+use geom::{NurbsSurface, Surface};
 use geom_core::{Decide, Point3, Real, Tol};
 use topo::construction::FaceSurface;
 use topo::{Body, ContactRecords, FaceKey};
@@ -45,10 +45,9 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn bowed_offset_approx<T: Real>() -> ApproxSurface<T> {
-    let approx = geom_brep::approx_offset_surface(Arc::new(bowed_patch()), 0.05, tol())
-        .expect("the bowed patch's offset fits at the run's eps");
-    approx.map_scalar(T::from_f64)
+fn bowed_offset_fitted() -> geom_brep::CertifiedOffset {
+    geom_brep::approx_offset_surface(Arc::new(bowed_patch()), 0.05, tol())
+        .expect("the bowed patch's offset fits at the run's eps")
 }
 
 fn seed_with<T: Decide>(surface: Surface<T>) -> (Body<T>, FaceKey) {
@@ -68,7 +67,17 @@ fn seed_with<T: Decide>(surface: Surface<T>) -> (Body<T>, FaceKey) {
 }
 
 fn approx_seed<T: Decide>() -> (Body<T>, FaceKey) {
-    seed_with(Surface::Approx(Arc::new(bowed_offset_approx::<T>())))
+    let mut body = Body::<T>::new();
+    let created = body
+        .mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
+        .expect("mvfs has no preconditions");
+    let slot = topo::test_support::stale_approx_slot::<T>(
+        &bowed_offset_fitted(),
+        geom_core::Tol::witness(),
+    );
+    body.set_face_surface(created.face, FaceSurface::Slot { slot, sense: true })
+        .expect("the seed face takes a fresh surface");
+    (body, created.face)
 }
 
 fn nurbs_seed<T: Decide>() -> (Body<T>, FaceKey) {

@@ -178,6 +178,13 @@ const EXCEPTIONS: &[(&str, &Door)] = &[
     // reach's reader (`cover::holds_points`); it refuses nothing, and a
     // vertex off its face's surface is tier 3's check 2's to refuse.
     ("cover_holds_point", &VALIDATION),
+    // The class reading (`one_record::worst_cell`), which every act that
+    // leaves faces on one record mints through; the Boolean's glue is
+    // the first door to raise it (`BooleanError::ClassUnheld`), the
+    // merge's and the half revolve's carry the same refusal.
+    ("class_cell_on_record", &BOOLEAN),
+    ("class_description_on_record", &BOOLEAN),
+    ("class_description_over_region", &BOOLEAN),
     // The sphere cover the boolean's seam reads stand on.
     ("cover_side", &BOOLEAN),
     ("cover_sphere_seam", &BOOLEAN),
@@ -368,6 +375,7 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("PIERCE_SECTOR_SIDE_CURVED"),
     NameCarrier::Const("CLEARANCE_SUPPORT_GAP"),
     NameCarrier::Const("CLEARANCE_DEPTH_GAP"),
+    NameCarrier::Const("CLEARANCE_RADIAL_GAP"),
     NameCarrier::Const("SELF_INTERSECTION_COLUMN"),
     NameCarrier::Const("COMPONENT"),
     NameCarrier::Const("CONES_SHARE_APEX"),
@@ -420,7 +428,6 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("REGION_ON_PLANE"),
     NameCarrier::Const("REGION_SIDE"),
     NameCarrier::Const("REGION_SLOPE"),
-    NameCarrier::Const("RIDER_HULL_OFF"),
     NameCarrier::Const("RIDER_ON_CURVED"),
     NameCarrier::Const("RIDER_WALL_BEND_ACROSS"),
     NameCarrier::Const("ROW"),
