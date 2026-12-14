@@ -1270,3 +1270,19 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - slow-set moves;
   - three probe rows added.
 - **Re-review.** The `node.rs` refactor touches `decide` and `node_box`, so a focused Fable delta re-review is dispatched (`rereview-9266.md`).
+
+## 2026-12-14 — PR 9266 merged (stage 1); stage 2 dispatched
+
+- **Delta re-review: MERGEABLE-AFTER-TEXT-FIXES.**
+  - The `node.rs` refactor is a relabelling: `decide` and `node_box` are unchanged against both `23d4d674` and main.
+  - Every guard is red under its mutant.
+- **Text fixes, by me** (item commit `568d703284` and the PR body):
+  - main's side of the near-side table: five of the seven `Floor` cells are regressions, and at 1e-6 the regression is three cells wide;
+  - the new loop row's time at 1e-6 (93 s).
+- **Merged** as `0e50b38494` (a docs-only commit on a green head); unsubscribed.
+- **Re-review NOTEs left as they are, all minor:**
+  - the region row reads one of the four bounds;
+  - the crease decline has no row;
+  - the floor row's doc cites the retired cluster design;
+  - the census sentence understates.
+- **Stage 2 dispatched** to an Opus lane (`lane-osc2.md`, `sectarms/sweep-hessian-from-nets`): the Hessian from Bernstein nets, plus a translation row.
