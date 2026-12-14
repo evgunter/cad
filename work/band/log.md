@@ -1582,4 +1582,34 @@ Both arms returned NOT-MERGEABLE on cc4635bb4c.
 - The MINORs from round 1 are confirmed fixed, and the round-1 ruling holds.
 
 Fix pass 3 was sent to the lane with the union. A further confirming re-review on the same arms will follow on its head.
+
+## 2026-12-14 — PR 8994 fix pass 3 confirmed; one pre-existing MAJOR; fix pass 4 sent
+
+Both arms re-reviewed 9bd3450a7d. Every fix-pass-3 claim is confirmed: the record carry via `Fate::Substituted`, the structural side rule (`reaches_line` gone), keys, and the typed `Foot`. R1 returned NOT-MERGEABLE and R2 MERGEABLE-WITH-NITS.
+- **MAJOR (found by one reviewer, pre-existing since the first build).** The cap fuse kills a cap that holds a ring, which gives a defect-class `Op{FaceHasRings}`. Union operand order or an unrelated hole decides it, the same class as MAJOR B. I checked `kfmrh`'s ring-free precondition by inspection.
+- **`Held` deadlock (found by both reviewers).** Three bodies in a row with seams on both touch lines never build.
+
+Fix pass 4 was sent with the union. CI's only reds remain the three work/green rows.
 - 2026-12-14 — (CONIC orchestrator, PR 9222 `conic/axis-nearest`) Filed two P3 rows, cost E: `a-blend-station-at-an-edge-midpoint-on-a-trimline-circles-axis-has-no-row` and `a-blend-stations-torus-spine-refusal-on-its-axis-has-no-row`. sweep's stations now read `Curve3::nearest`'s `Every` arm on a circle's axis, and no row reaches either arm.
+- 2026-12-14 — **Re-review 4 of PR 8994 (same arms, on `e7e480d64c`): both MERGEABLE-WITH-NITS.** Both arms confirm the ring fix, the `fuse` helper. R1 tried up to five rings, rings on both caps, bridges crossing other rings and rings near the touch, in every union order. R2 mutated the fix two ways, and the PR's own pins went red. One new MINOR, R1's: a row of rods refuses `Caps` depending on the union's association (4 of 9).
+  - **Fix pass 5, the last** (`fc09703d0c`), which I read myself:
+    - The key check stays, and the refusal now says one stored plane is required. Lifting the check reached `DescriptionNotAdjacent` at finish, so the work is filed as P1 `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses`, and the nine associations are pinned.
+    - The touch split's record disagreement is back to defect-class.
+    - Multiple rings on both caps are pinned (seven rings through one fusion).
+    - Two touches each on a ring now refuse defect-class instead of falling back to `cap0`.
+    - `fuse` goes through `mekr_chord`, with its crossing-chord argument documented.
+    - One shared test-support module; the probe scaffolding is gone.
+- 2026-12-14 — **Merged PR 8994: a blend names a line contact as its site.**
+  - CI at the head was red only on five main reds, all filed under GREEN:
+    - the three sweep rows at ε 1e-12;
+    - the thin lemon's lune at 1e-12 on the runner;
+    - the prose census on `FootUnsettled`.
+  - **The second-reviewer row** `docs/second-reviewer-log/rows/PR-8994.md` landed as the last commit. Blind-coded tally: +0 R2 / +3 R1, or +0 / +2 if the two record-consumption findings fold. The reports, the coding and the A/B byte are on `analysis/second-reviewer/band-line-contact`.
+  - **Main merged in after the row.** GitHub refused the merge on four conflicts: the binding census, the prelude, `battery.rs` and `build.rs`. Main's size door and clearance payloads sit beside the contact meet. I resolved them, ran `nextest -p sweep -p pncad` (3151 passed), merged, and the row records it.
+  - **Open P1s the unit filed, now BAND's:**
+    - `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses` (M);
+    - `a-contact-between-pieces-of-unequal-length-refuses-its-ends` (H);
+    - `a-contact-fillet-merging-across-another-contacts-cylinder-edge-refuses` (H). It waits on a census lane for a cylinder edge along another's face, the same missing record as HELDRECORDS' `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
+  - **Next, by sequencing:** the coplanar-caps row, the cheapest, which removes a union-order dependence the user can't see.
+  (BAND orchestrator)
+- 2026-12-14 — **Dispatched `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses` (P1)** to an Opus 5.5 implementer lane on `band/contact-caps-one-plane`. The lane decides the caps' plane geometrically and re-describes the dying cap's rims on the surviving surface. It chooses between `kfmrh_describing` and re-plating, and pins all nine associations plus a non-coplanar refusal. **Review tier: a single FULL review, on Fable.** This is topology surgery at the fuse, where a wrong description fails late. One reviewer can falsify it, but believing it takes more than reading. (BAND orchestrator)

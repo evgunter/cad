@@ -629,3 +629,357 @@ fn a_named_entry_on_a_hidden_body_is_said_hidden() {
         "every entry says why it lights nothing: {site:?}"
     );
 }
+
+/// **A failed profile's callout stands on the place its refusal names,
+/// and follows it under the display.** A plate with a circle across its
+/// right side fails as a crossing, which names the outline's right side
+/// first: the callout's anchor (`SiteMark::anchors`) is that side's
+/// middle, `(0.04, 0, 0)`; a hover on the outline says where it failed;
+/// and a failed profile drawn on a cube's face keeps its anchor on its
+/// drawing when the cube's space is free-moved
+/// (`PickIndex::stand_in_site`, under the display map).
+///
+/// *Breaks if* the stand-in gives the callout no place (it docks), the
+/// place is not the named segment's, or a moved drawing leaves its
+/// callout behind.
+#[test]
+fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("site-profile", tol), tol);
+    let profile = common::session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
+                common::circle_at([0.04, 0.0], 0.0125),
+            ],
+        },
+    );
+    session.pump();
+    assert!(
+        matches!(
+            session
+                .evaluation()
+                .and_then(|run| run.node_error(profile))
+                .map(|e| &e.kind),
+            Some(NodeErrorKind::Profile(_))
+        ),
+        "the premise: the circle crosses the outline"
+    );
+    let index = common::plate_index(&session);
+    let mark = site(&session, &index);
+    let near =
+        |at: [f64; 3], want: [f64; 3]| at.iter().zip(want).all(|(a, w)| (a - w).abs() < 1e-9);
+    let anchor = *mark.anchors.get(&profile).expect("the callout has a place");
+    assert!(
+        near(anchor, [0.04, 0.0, 0.0]),
+        "the right side's middle: {anchor:?}"
+    );
+    let (doc, _) = session.landed_pair().expect("landed");
+    let said = viewer::marks::site_said(&mark, doc, Some(&Hovered::Profile(profile)))
+        .expect("a hover on the outline says where it failed");
+    assert!(said.contains("failed"), "{said}");
+
+    // Under a display map: a failed profile drawn on a cube's top face,
+    // the cube's space free-moved up.
+    let mut session = common::inline_without_door(Doc::empty_derived("site-moved", tol), tol);
+    let cube = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    session.pump();
+    let face = FaceSelection {
+        name: pncad::prelude::StableName {
+            kind: pncad::prelude::EntityKind::Face,
+            node: cube,
+            path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+        },
+        node: cube,
+        body: 0,
+    };
+    let made = session.perform(SessionOp::DrawOnFace {
+        face,
+        traced: Vec::new(),
+        chains: vec![
+            common::rectangle_chain([0.0, 0.0], 0.005, 0.005),
+            common::rectangle_chain([0.0025, 0.0025], 0.005, 0.005),
+        ],
+    });
+    assert!(made.refusal.is_none(), "{:?}", made.refusal);
+    let drawn = made.made.expect("a profile");
+    session.pump();
+    let index = common::plate_index(&session);
+    let before = index
+        .stand_in_site(drawn, &session.display_view())
+        .expect("the failed profile stands in on the face");
+    let lift = 0.05;
+    for op in [
+        SessionOp::BeginFreeMove { node: cube },
+        SessionOp::PreviewFreeMove {
+            node: cube,
+            frame: Frame::translation([0.0, 0.0, lift]),
+        },
+    ] {
+        let outcome = session.perform(op.clone());
+        assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
+    }
+    let moved = index
+        .stand_in_site(drawn, &session.display_view())
+        .expect("still drawn");
+    assert!(
+        near(
+            [moved.x, moved.y, moved.z],
+            [before.x, before.y, before.z + lift]
+        ),
+        "the callout's place moves with the drawing: {before:?} -> {moved:?}"
+    );
+}
+
+/// **A selected site edge is drawn picked inside its site band.** A
+/// fillet too large for its box refuses on an edge it names; selecting
+/// that very edge draws it in the selected lane AND keeps it in the
+/// site lane, so the band (wider, under the picks: `marks::EdgeLane`)
+/// shows either side of the pick — the site stays seen while picked,
+/// and the pick still reads as picked.
+///
+/// *Breaks if* selecting a site edge drops it from the site lane, or
+/// the selected mark is not drawn for it.
+#[test]
+fn a_selected_site_edge_is_in_the_site_band_and_the_selected_mark_both() {
+    use pncad::document::{SiteName, SiteOn};
+    use viewer::session::{EdgeSelection, Selection};
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("site-picked", tol), tol);
+    let body = common::xy_box_in(&mut session, [SIDE; 3]);
+    session.pump();
+    let edges = pncad::select::all_edges(session.evaluation().expect("landed"), body);
+    let fillet = common::session_insert(
+        &mut session,
+        SessionOp::AddFillet {
+            target: body,
+            radius: common::len(0.012),
+            selection: edges.into_iter().take(3).collect(),
+        },
+    );
+    session.pump();
+    let run = session.evaluation().expect("landed");
+    let error = run
+        .node_error(fillet)
+        .expect("the premise: the fillet refuses");
+    let name = (error.kind.site().iter())
+        .find_map(|entry| match (&entry.on, &entry.cited) {
+            (SiteOn::Operand(_), SiteName::Named(name))
+                if name.kind == pncad::prelude::EntityKind::Edge =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .expect("the premise: the blend names an edge");
+    let index = common::plate_index(&session);
+    let display = session.display_view();
+    let site_legs = site(&session, &index).segments(&index, &display);
+    let selection = Selection::Edge(EdgeSelection {
+        name,
+        node: body,
+        body: 0,
+    });
+    let picked = viewer::marks::edge_overlay(&index, &display, &selection, None).selected;
+    assert!(
+        !picked.is_empty(),
+        "the selected mark is drawn for the site edge"
+    );
+    for leg in picked.chunks_exact(2) {
+        assert!(
+            site_legs.chunks_exact(2).any(|site| site == leg),
+            "a picked leg {leg:?} is not in the site lane: the band would not show around it"
+        );
+    }
+}
+
+/// **(i) Driven: a failed profile selected to fix it keeps its lit
+/// place on screen, with the selection beside it.** A box in the
+/// product (the app starts on a product) and, beside it, the crossed
+/// profile (an 80 × 50 mm outline and a circle across its right side),
+/// which stands in with the crossing lit. Rendered on the window, the
+/// site's colour is on screen; the profile's tree row clicked (selecting
+/// it marks its whole outline), the re-rendered window still shows the
+/// site's colour, and the selected mark's colour right beside it (the
+/// band either side of the pick). Red if the site lane is drawn over
+/// the picks (no selected pixel beside a site pixel), or as narrow as
+/// they are (the site is gone while selected). A hover is not driven:
+/// the headless driver's viewport picks wait on the GPU id pass.
+#[cfg(feature = "app")]
+#[test]
+fn driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
+    use viewer::app::drive::{Driver, Picture};
+    use viewer::session::Selection;
+    use viewer::theme::Theme;
+    let tol = Tol::witness();
+    let mut session =
+        common::inline_without_door(Doc::empty_derived("review-site-driven", tol), tol);
+    let body = common::xy_box_in(&mut session, [SIDE; 3]);
+    session.pump();
+    let added = session.perform(SessionOp::AddToProduct {
+        node: body,
+        body: None,
+    });
+    assert!(added.refusal.is_none(), "{:?}", added.refusal);
+    session.pump();
+    let profile = common::session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![
+                common::rectangle_at([0.12, 0.0], 0.08, 0.05),
+                common::circle_at([0.16, 0.0], 0.0125),
+            ],
+        },
+    );
+    session.pump();
+    assert!(
+        session
+            .evaluation()
+            .expect("landed")
+            .node_error(profile)
+            .is_some(),
+        "the premise: the crossed profile refuses"
+    );
+    let doc = session.landed_pair().expect("landed").0.clone();
+    let mut driver = Driver::start_on(
+        common::tempdir("review-site-driven").join("prefs.toml"),
+        tol,
+        Some(doc),
+    )
+    .expect("the app starts");
+    let (device, queue) =
+        pollster::block_on(viewer::app::drive::picture_device()).expect("a device to render on");
+    let theme = Theme::DEFAULT;
+    let colour = |mark: viewer::theme::Mark| {
+        let c = mark.over(theme.body).expect("a colour");
+        [c.r, c.g, c.b]
+    };
+    let (site, selected) = (colour(theme.site), colour(theme.selected));
+    let near = |px: [u8; 3], want: [u8; 3]| {
+        (0..3).all(|i| (i32::from(px[i]) - i32::from(want[i])).abs() <= 6)
+    };
+    let viewport = driver.viewport().expect("the viewport was drawn");
+    let shot = |driver: &Driver| driver.picture(&device, &queue).expect("the window renders");
+    let pixel = |picture: &Picture, x: i32, y: i32| -> [u8; 3] {
+        let at = (y as usize * picture.size[0] as usize + x as usize) * 4;
+        [picture.rgba[at], picture.rgba[at + 1], picture.rgba[at + 2]]
+    };
+    let (x0, x1) = (viewport.left() as i32 + 4, viewport.right() as i32 - 4);
+    let (y0, y1) = (viewport.top() as i32 + 4, viewport.bottom() as i32 - 4);
+    // Site pixels, selected pixels, and selected pixels flanked by site
+    // pixels on both sides along some direction within three pixels:
+    // the pick down the middle of a site band.
+    let tally = |picture: &Picture| {
+        let (mut sites, mut picks, mut flanked) = (0, 0, 0);
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let here = pixel(picture, x, y);
+                if near(here, site) {
+                    sites += 1;
+                }
+                if near(here, selected) {
+                    picks += 1;
+                    let side = |dx: i32, dy: i32| {
+                        (1..=3).any(|k| near(pixel(picture, x + k * dx, y + k * dy), site))
+                    };
+                    if [(1, 0), (0, 1), (1, 1), (1, -1)]
+                        .iter()
+                        .any(|&(dx, dy)| side(dx, dy) && side(-dx, -dy))
+                    {
+                        flanked += 1;
+                    }
+                }
+            }
+        }
+        (sites, picks, flanked)
+    };
+    driver
+        .click("Zoom to fit", 0)
+        .expect("the fit is on screen");
+    driver.settle().expect("settles");
+    let before = tally(&shot(&driver));
+    println!("site {site:?} selected {selected:?}; before (sites, picks, flanked) {before:?}");
+    // The recipe graph's node for it: rows may share a label (every
+    // profile's is "Profile"), so the painting is the one in its row's
+    // place among the rows spelled alike.
+    let rows = driver.session().tree_rows();
+    let label = (rows.iter())
+        .find(|row| row.id == profile)
+        .map(|row| viewer::tree::spelled(&row.spoken))
+        .expect("the profile has a row");
+    let nth = (rows.iter())
+        .take_while(|row| row.id != profile)
+        .filter(|row| viewer::tree::spelled(&row.spoken) == label)
+        .count();
+    driver
+        .click(&label, nth)
+        .expect("the profile's node is on screen");
+    driver.settle().expect("settles");
+    println!("selection: {:?}", driver.session().selection());
+    assert!(
+        matches!(driver.session().selection(), Selection::Node(n) if *n == profile),
+        "the premise: the row click selects the failed profile"
+    );
+    let after = tally(&shot(&driver));
+    println!("after (sites, picks, flanked) {after:?}");
+    assert!(before.0 > 0, "the premise: the crossing is lit on screen");
+    assert!(
+        after.0 * 4 > before.0,
+        "the lit place stays seen while its profile is selected: {} site pixels of {}",
+        after.0,
+        before.0
+    );
+    assert!(
+        after.2 > 0,
+        "the selected outline shows down the middle of the lit place: {} selected pixels, {} \
+         flanked by site pixels",
+        after.1,
+        after.2
+    );
+}
+
+/// **A failed profile that stands in as a lone point is clickable like
+/// any stand-in** (README, the stand-in paragraph: "Clicking them
+/// selects the profile"). A circle of radius zero refuses at its one
+/// step and stands in as its centre, lit as a cross; the callout stands
+/// there. The pick index measures a stand-in's outline from its loops
+/// alone (`pickindex::Outline::of`), so a stand-in with no loop has no
+/// outline to hover, click or mark as selected. Red at head.
+#[test]
+fn a_stand_in_that_is_only_its_lit_point_has_an_outline_to_pick() {
+    let tol = Tol::witness();
+    let mut session =
+        common::inline_without_door(Doc::empty_derived("review-lone-point", tol), tol);
+    let profile = common::session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![common::circle_at([0.03, 0.0], 0.0)],
+        },
+    );
+    session.pump();
+    let (doc, run) = session.landed_pair().expect("landed");
+    let drawn = viewer::sketch::committed(doc, run, 1.0e-4, None);
+    let stand_in = (drawn.drawn.iter())
+        .find(|p| p.node == profile)
+        .expect("the premise: the failed profile stands in");
+    let viewer::sketch::OutlineDrawing::StandIn(mark) = &stand_in.kind else {
+        panic!("the premise: a stand-in");
+    };
+    println!("loops {} lit {:?}", stand_in.loops.len(), mark.lit);
+    assert!(
+        stand_in.loops.is_empty() && mark.lit.len() == 1 && mark.lit[0].len() == 1,
+        "the premise: it is drawn as its lit point alone"
+    );
+    let index = common::plate_index(&session);
+    let display = session.display_view();
+    assert!(
+        index.stand_in_site(profile, &display).is_some(),
+        "the premise: its callout stands on the point"
+    );
+    let outline = index.drawn_outline(profile, &display);
+    assert!(
+        outline.iter().any(|polyline| !polyline.is_empty()),
+        "a stand-in drawn as a point has no outline to pick or to mark selected"
+    );
+}

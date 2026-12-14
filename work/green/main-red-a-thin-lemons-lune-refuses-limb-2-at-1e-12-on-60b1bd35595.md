@@ -13,7 +13,7 @@ Found by SCALAR. Two PR heads fail `the_football_revolves::a_thin_lemons_lune_an
 - PR 9249's merge head `49be9bd20e5`, run 49261142551.
 - PR 9245's head `356f46240`, run 49262186614. It does not contain 9249.
 
-Not reproduced on a clean worktree. Main's own push CI at `60b1bd35595` (run 49257022134) died priming the build cache. The runs at `97c0e15f302` and `7536705cc24` were cancelled by later pushes. The last nightly read `f44fabb5120`.
+Reproduced on a clean `origin/main` worktree at `60b1bd35595` by PR 9245's lane, with `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep -E 'test(/a_thin_lemons_lune_and_half_take_no_row/)'` and the same message. Main's own push CI at `60b1bd35595` (run 49257022134) died priming the build cache. The runs at `97c0e15f302` and `7536705cc24` were cancelled by later pushes. The last nightly read `f44fabb5120`.
 
 ## The payload
 

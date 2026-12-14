@@ -2,12 +2,13 @@
 id: a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run
 kind: issue
 title: A recorded end a few float steps from its shallow crossing refuses as Escalated since PR 9249 made its window the end's run
-status: parked
+status: dispatched
 opened: 2026-12-14
 priority: P1
 cost: M
 refs: [a-past-the-end-window-is-a-point-that-misses-the-root-inside-the-span, a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone, three-readers-hold-three-rules-for-a-window-at-an-end, 9249, 9241]
 blocked_on: [a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone]
+branch: scalar/a-recorded-end-reads-its-run
 ---
 
 Found by the review of PR 9249 (`scalar/a-past-the-end-window-holds-its-root`, MAJOR 1, demonstrated). Ruled 2026-12-14: the refusal stays, and the reading is filed here.

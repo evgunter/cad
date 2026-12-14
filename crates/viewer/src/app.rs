@@ -3220,7 +3220,11 @@ impl eframe::App for ViewerApp {
         // the preview's outline.
         let display = display.previewing(
             self.drafts
-                .edited_in_place(profile_previews.edit.as_ref())
+                .edited_in_place(
+                    profile_previews.edit.as_ref(),
+                    self.session.committed_doc(),
+                    self.session.landed_pair().map(|(doc, _)| doc),
+                )
                 .map(|node| {
                     let drawn = profile_previews.edit.as_ref().and_then(|p| p.as_ref().ok());
                     crate::display::PreviewedProfile::of(node, drawn)
