@@ -710,7 +710,7 @@ fn the_strip_meters_own_bound_holds_on_a_spike() {
                         .and_then(|b| b.parse().ok());
                     assert!(
                         line.contains("does not fit in the 5 mm to another edge of this face")
-                            && bound.is_some_and(|b| b < 5.0 && b >= 4.5),
+                            && bound.is_some_and(|b| (4.5..5.0).contains(&b)),
                         "{line}"
                     );
                     assert!(
