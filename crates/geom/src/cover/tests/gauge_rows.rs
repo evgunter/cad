@@ -893,7 +893,7 @@ fn minor_vertex_offset(e: &Ellipse<f64>, site: Point3<f64>) -> f64 {
 }
 
 /// **The gauge's coordinates read a point back off its foot and height**
-/// ([`EllipseGauge::coords`], read by `embed/near-run`'s piece form): on
+/// ([`EllipseGauge::coords`], read by `geom_brep::NearRun`'s ellipse piece): on
 /// an ellipse of semi-axes 2 and 0.7 in a generic pose, read from its
 /// point at 0.9 rad, the point `c + s·A + t·B + h·n̂` reads `(s, t, h)`
 /// back, and the point form's distance there is

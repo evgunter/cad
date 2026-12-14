@@ -380,6 +380,14 @@ impl<'w, T: Real> Window<'w, T> {
 /// violation here, where under [`CLEARANCE_MARGIN`]'s non-strict `≥ c`
 /// it is a discharge. Same margin shape, same band, two readings of
 /// zero, one per site.
+///
+/// The part reading beside two faces' shared cell
+/// ([`part_distance`]'s `past_the_band`) decides at this site too, each
+/// a length read against the band: a part's distance to the other face
+/// from below or above, a cell's width (whether it is halved), a quarter
+/// of a carrier's reach (whether placement reads it), and a station's
+/// distance from above plus its cell's width (whether the cell can hold
+/// a point past the band).
 pub const SELF_INTERSECTION_GAP: &str = "self_intersection_gap";
 
 /// The funnel site name of the support comparison — a lower bound on

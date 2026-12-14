@@ -117,7 +117,7 @@ impl<T: Real> EllipseGauge<T> {
         }
     }
 
-    /// The least semi-axis `σ` (`embed/near-run`'s piece form reads it).
+    /// The least semi-axis `σ` (`geom_brep::NearRun`'s ellipse piece reads it).
     #[must_use]
     pub fn sigma(&self) -> T {
         self.sigma
@@ -168,7 +168,7 @@ impl<T: Real> EllipseGauge<T> {
     /// Cramer step as [`Self::distance_below`]: the point read from's
     /// coordinates plus the foot's offsets. Each is affine in `p`, so
     /// along a segment each runs affinely between its values at the
-    /// ends (`embed/near-run`'s piece form reads that). Where the
+    /// ends (`geom_brep::NearRun`'s ellipse piece reads that). Where the
     /// determinant is not positive the values are read over a stand-in
     /// and mean nothing; [`Self::sigma`] is then zero.
     #[must_use]

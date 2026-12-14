@@ -355,6 +355,10 @@ fn by_placement(
     if !past_the_band(0.25 * reach, band) {
         return None;
     }
+    // Every ball the argument below cuts the carrier with has radius `l`,
+    // under a quarter of the reach, and a centre on a piece wholly within
+    // `l` of the carrier (`top < l` below): the one-disc premise, read
+    // here and at each piece.
     let l = trim_low.min(0.25 * reach);
     let mut pieces: Vec<Option<(f64, f64)>> = vec![match at {
         PartAt::Edge(_, span) => Some((place(span.0).0, place(span.1).1)),
@@ -513,7 +517,21 @@ fn keep_least(h: Interval, high: &mut Option<Interval>) {
     }
 }
 
-/// The piece of `carrier` over `t`, enclosed.
+/// **The piece of `carrier` over `t`, enclosed, with its floor**: its
+/// distance to the WHOLE carrier of `surface` from below, the greatest
+/// of five readings, each a distance from below wherever it applies and
+/// zero elsewhere, so their max is one too:
+/// - [`carrier_floor`], the box's: the least magnitude of the carrier's
+///   signed forms (plane, sphere, cylinder, ring torus; a cone's two
+///   lines), and its range off a carrier at a level;
+/// - [`off_level`] and [`off_flat`], the piece's cover's: its range about
+///   a level's sites, and its support along a plane's normal from its
+///   middle's distance, which read an arc or a segment as it runs rather
+///   than as its box;
+/// - [`geom::cover::arc_off_cone_or_torus`], an arc read jointly in
+///   `(ρ, h)` off a cone or a ring torus;
+/// - [`off_carrier_along`], the mean value along the piece, which reads a
+///   piece running along the carrier however long it is.
 fn piece_of(
     carrier: &geom::Curve3<Interval>,
     (t0, t1): (f64, f64),
