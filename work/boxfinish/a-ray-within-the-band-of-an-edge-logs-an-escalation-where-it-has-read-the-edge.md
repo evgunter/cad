@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-13
 priority: P1
 cost: H
-blocked_on: [9097]
+blocked_on: [an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log]
 ---
 
 
@@ -57,3 +57,7 @@ reaches the reading needs the length toleranced with no profile node
 reading it, for example a Boolean cut at a toleranced station. This
 unit builds that fixture first and reports what PR 8457's head returns
 on it before changing anything.
+
+## Decided (Ev, 2026-12-14, PR 9097)
+
+`[verdicts]` now opens with the band as a principle: a length is zero up to ε, indeterminate between ε and K·ε, and definite above. Asking which part of the band a length lies in is decided wherever it holds, at whatever scalar it is read. So "this edge is not past K·ε" is a decided reading, and only a straddle of K·ε sets the ray aside. This row is built after the reader door (PR 8457), alongside kinds 2 and 3.

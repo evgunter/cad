@@ -4242,3 +4242,12 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
 - **`same_content`:** each name now has one meaning.
   - The curve's by-value compares are renamed `same_values`, matching the surfaces' by-value compares named in PR 9197.
   - `Surface::same_content_by` is renamed `shares_content_by` and keeps its address semantics. Otherwise `Curve3::same_content_by` (by value) and the surface's (by address) would share a name, and pcurve_cache and locus_certificate call them side by side.
+
+## 2026-12-14 07:52 UTC: PR 9097 approved and merged
+
+- **Ev's answers:** "looks good!" on the re-placed `[verdicts]` bullet, after "probably good" on decision 1 and "if it's sound it's probably good" on decision 3. I explained the soundness in a comment.
+- **What lands:**
+  - `[verdicts]` opens with the band as a principle.
+  - E6's soundness sentence says who holds each condition.
+  - Five unit rows: kinds 1–3, the door's panic, and the `fold` defect. Kind 1 is no longer blocked on this PR; it waits on the reader door with kinds 2 and 3.
+- **The fork-log row is complete:** Ev's decision, the match (both designers' agreed final state; the `[verdicts]` text is Ev's re-placement), and the mapping (bytes 253, 97: Fable 5.2 = A, Opus 5.5 = B).
