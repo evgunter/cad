@@ -1157,3 +1157,11 @@ Usage, per `get_session` at each phase's end:
 - **The design-fork row's second half** is committed: Ev's decision and the mapping (bytes 250 and 14; A = Opus 5.5, B = Fable 5.2).
 - **The PR body** leads with the answer. Merged as `022a1f610d`: docs and tracker only, on a green head plus a clean merge of main.
 - **`an-admitted-fit-is-a-pcurve-arm-of-its-own`** (P1, H) is re-parked on `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t` (PR 9209), which it builds on. Its `design` flag stays for the one question left inside it: `T::Admits` has no map.
+
+### 2026-12-14 01:06Z — the admitted fit's map goes to designers; a time corrected
+
+- **A time corrected.** The previous entry's heading reads 01:10Z, which I wrote without reading the clock. The clock read 01:04Z just after it, so that work was done at about 01:02–01:04Z.
+- **Designers dispatched.** `an-admitted-fit-is-a-pcurve-arm-of-its-own` (P1, H) keeps one question after `[ev]` 9208. `T::Admits` has no map and one maker, while code derives rows from rows: `Pcurve::map_scalar`, `PcurveCache::stretched` and `mirror_v`, and others. What should each of those make of a `Fitted` row, and does DL5.3, the `Admits` type or a door change?
+  - This is protocol `01b2fbcb3f4`. Two designers, dispatched concurrently as read-only subagents of this session. They read a detached tree at PR 9209's head `a17dc88fd3` and get the same problem statement, with no candidate answers.
+  - The draw is on `analysis/design-fork/scalar-an-admitted-fits-map`.
+  - The unit stays parked on 9209. The designers run beside 9209's fix pass, so the unit's design is ready when 9209 lands.
