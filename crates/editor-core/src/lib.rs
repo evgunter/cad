@@ -139,7 +139,7 @@ pub use edit::{
     EditError, EditRecord, FaceUnread, IndexFault, LoftFault, Maintenance, MaintenanceNet,
     MeasureOutcome, Measured, OnFace, ProductReadFault, Recorded, Recording, SlotValue,
     SourceFault, Took, YieldsFault, apply, apply_replayed, cascade_delete_order, chart_on_face,
-    draw_on_face, measure, nearest_to_face, slot_admits,
+    draw_on_face, measure, nearest_to_face, reading_refusal, slot_admits,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use eval::ComputingTwist;

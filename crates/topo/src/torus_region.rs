@@ -369,7 +369,7 @@ impl<T: Decide> TorusFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Region<T> for TorusFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for TorusFaceRegion<T> {
     fn edges(&self) -> &[Edge<T>] {
         &self.edges
     }
@@ -403,7 +403,7 @@ impl<T: Decide> Region<T> for TorusFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Paths<T> for TorusFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for TorusFaceRegion<T> {
     /// `p`'s parallel, or its meridian.
     fn single(
         &self,
@@ -479,7 +479,7 @@ fn on_the_sheet<T: Decide>(margin: T, row: &'static str, band: Band) -> Result<(
     }
 }
 
-impl<T: Decide> Legs<T> for TorusFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for TorusFaceRegion<T> {
     type Course = Round<T>;
 
     const AT: &'static str = "bool_torus_region_at";

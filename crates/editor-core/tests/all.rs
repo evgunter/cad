@@ -207,6 +207,10 @@ mod docm8_flat_merged;
 mod docm9_range;
 #[path = "door_step_order.rs"]
 mod door_step_order;
+#[path = "draw_on_datum_doors.rs"]
+mod draw_on_datum_doors;
+#[path = "draw_on_datum_doors_3.rs"]
+mod draw_on_datum_doors_3;
 #[path = "dsc_checks.rs"]
 mod dsc_checks;
 #[path = "dual_slots.rs"]
@@ -253,6 +257,8 @@ mod edit_planar_carve;
 mod edit_recorded_notation;
 #[path = "edit_ruled_carve.rs"]
 mod edit_ruled_carve;
+#[path = "edit_set_drawn_on.rs"]
+mod edit_set_drawn_on;
 #[path = "edit_set_program.rs"]
 mod edit_set_program;
 #[path = "edit_step_segments.rs"]
@@ -341,6 +347,8 @@ mod revalue_corpus;
 mod review_gather_taker_census;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
+#[path = "set_drawn_on_doors.rs"]
+mod set_drawn_on_doors;
 #[path = "takeover_door.rs"]
 mod takeover_door;
 #[path = "the_comparison_reads_its_checks_before_the_branch_parts.rs"]

@@ -853,6 +853,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
+        | SessionOp::DrawOnDatum { .. }
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
@@ -877,6 +878,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
@@ -2365,7 +2367,7 @@ pub fn tool_notice(
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
-        | ToolNotice::Repick(_)
+        | ToolNotice::Repick(..)
         | ToolNotice::Seated { .. } => Subject::Document,
     };
     let retold = match notice {
@@ -2392,12 +2394,15 @@ pub fn tool_notice(
         // the same miss says it again.
         ToolNotice::Missed { .. } => Retold::Again,
         // Each holder's event, retold as its own tool's is.
-        ToolNotice::Repick(event) => match event {
+        ToolNotice::Repick(event, _) => match event {
             crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
             | crate::combine::RepickEvent::FaceLost { .. }
+            | crate::combine::RepickEvent::FrameGone(_)
             | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
             // A declined pick: the same pick says it again.
-            crate::combine::RepickEvent::Refused(_) => Retold::Again,
+            crate::combine::RepickEvent::Refused(_) | crate::combine::RepickEvent::NotAFrame(_) => {
+                Retold::Again
+            }
             crate::combine::RepickEvent::Plane(event) => plane_retold(event),
             crate::combine::RepickEvent::Blend(event) => blend_retold(event),
             crate::combine::RepickEvent::Shell(event) => shell_retold(event),

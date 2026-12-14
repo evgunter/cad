@@ -391,6 +391,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
+        | SessionOp::DrawOnDatum { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
@@ -461,6 +462,7 @@ fn sampled_creation(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
@@ -775,12 +777,18 @@ fn every_creation_labelled_is_one_undo_whatever_door_commits_it() {
     );
     // A datum is a bare frame placed into a space, here the world (D10
     // `[placement.datums]`).
-    run(
+    let plane = run(
         &mut session,
         SessionOp::AddDatum {
             space: pncad::document::VarId::WORLD,
         },
         "plane",
+    );
+    // A profile drawn on it, which the profile editor then fills.
+    run(
+        &mut session,
+        SessionOp::DrawOnDatum { datum: plane },
+        "sketch on the plane",
     );
     // A tube, solid and hollow, reads no node: each lands unplaced in
     // a space of its own.

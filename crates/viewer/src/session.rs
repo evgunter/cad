@@ -585,6 +585,12 @@ pub struct DocSession {
     /// [`DocSession::generation`], which every route that changes the
     /// shown document moves ([`DocSession::request_eval`]).
     offers: crate::generation::GenerationMemo<RecipeNodeId, PlacementOffers>,
+    /// **What moves with the profile last asked of, with the generation
+    /// and profile it was read for** ([`DocSession::moved_with`]): the
+    /// Draw on panel asks every frame and the Draw free hover on every
+    /// hovered frame, and the readers are a walk of the whole recipe, so
+    /// it is read once per document change and profile.
+    moved: crate::generation::GenerationMemo<RecipeNodeId, Vec<RecipeNodeId>>,
     /// **The delete last rehearsed, with the history state and node it
     /// was rehearsed for** ([`DocSession::priced_delete`]): the delete
     /// button asks its wording and its refusal every frame, and one
@@ -1306,6 +1312,7 @@ impl DocSession {
             read_head: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::GenerationMemo::default(),
+            moved: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
@@ -1978,6 +1985,16 @@ impl DocSession {
                 node,
                 self.tol,
             )
+        })
+    }
+
+    /// **What moves with `profile` put on another frame or taken off
+    /// one** ([`crate::combine::moved_with`]) in the committed document,
+    /// read once per generation and profile and kept
+    /// (`DocSession::moved`).
+    pub fn moved_with(&self, profile: RecipeNodeId) -> Vec<RecipeNodeId> {
+        self.moved.get_or(self.generation, &profile, || {
+            crate::combine::moved_with(self.committed_doc(), profile)
         })
     }
 
@@ -2842,6 +2859,7 @@ impl DocSession {
             op @ (SessionOp::AddProfile { .. }
             | SessionOp::AddDatum { .. }
             | SessionOp::DrawOnFace { .. }
+            | SessionOp::DrawOnDatum { .. }
             | SessionOp::AddExtrude { .. }
             | SessionOp::AddRevolve { .. }
             | SessionOp::AddTube { .. }
@@ -2893,7 +2911,13 @@ impl DocSession {
             SessionOp::SetBoundShape { node, shape } => {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }
+            SessionOp::DrawFree { node } => {
+                self.commit_written(DocEdit::SetDrawnOn { node, on: None })
+            }
             SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
+                Ok(read) if slot == OperandSlot::Frame => self.commit_written(
+                    crate::combine::draw_on_write(self.committed_doc(), node, read.read),
+                ),
                 Ok(read) => {
                     let set = crate::combine::repick_write(node, slot, read.read);
                     if read.at.is_empty() {
@@ -2947,6 +2971,7 @@ impl DocSession {
                 traced,
                 chains,
             } => self.draw_on_face(&face, &traced, chains),
+            SessionOp::DrawOnDatum { datum } => self.draw_on_datum(datum),
             SessionOp::AddExtrude { profile, distance } => self.add_extrude(profile, distance),
             SessionOp::AddRevolve {
                 profile,
@@ -4189,6 +4214,23 @@ impl DocSession {
         }))
     }
 
+    /// **An empty profile drawn on `datum`'s frame**
+    /// ([`SessionOp::DrawOnDatum`]).
+    /// The frame is the datum's one output, read whole, so a node that
+    /// is no datum is the insert door's to refuse, by kind.
+    fn draw_on_datum(&self, datum: RecipeNodeId) -> Result<Creating, Refusal> {
+        Ok(creating(move |run| {
+            run.insert(Node::Profile(ProfileProgram {
+                loops: Vec::new(),
+                ids: Vec::new(),
+                on: Some(pncad::document::DrawnOn {
+                    frame: Operand::Node(datum),
+                    faces: Vec::new(),
+                }),
+            }))
+        }))
+    }
+
     /// **A profile drawn on `face`, tracing `traced`**
     /// ([`SessionOp::DrawOnFace`]): `chains` as the façade checks them
     /// ([`pncad::trace::chain_loops`]), drawn on the face's chart at its
@@ -4608,6 +4650,7 @@ impl DocSession {
                     self.tol,
                 )))
             }
+            Repicked::Frame(var) => plain(Ok(Operand::Var(var))),
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
                 plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
             }
@@ -5465,6 +5508,7 @@ impl DocSession {
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
             | DocEdit::SetLoftSections { .. }
+            | DocEdit::SetDrawnOn { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
             | DocEdit::SetYields { .. }
@@ -7813,6 +7857,7 @@ impl core::fmt::Debug for DocSession {
             read_head,
             notation,
             offers: _,
+            moved: _,
             priced: _,
             repoints: _,
             bundles: _,

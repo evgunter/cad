@@ -175,6 +175,7 @@ pub use chart_point::{
     ChannelRead, ChartAngle, ChartArm, ChartChannels, ChartInverse, ChartPoint, NoClosedInverse,
 };
 pub use convention::SquareFrame;
+pub use curves::one_foot::{self, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]
 pub use curves::stated_direction;
@@ -182,7 +183,7 @@ pub use curves::{
     CarrierEscalation, CarrierRefusal, Centre, Circle, Clearance, Collocation, ComposeError, Conic,
     ConicPoly, Curve3, CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse,
     EllipseInvalid, FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Line, LinePair, MajorFrame,
-    NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
+    Nearest, NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Position, Projection2, Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide,
     SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,

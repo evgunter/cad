@@ -2923,6 +2923,11 @@ NOT_BOUND = {
     # order this answers is what a chrome needs to state a cost before
     # the click.
     "cascade_delete_order": SHAPE,
+    # The loop refusal a pick foretells before the write that answers it
+    # exists: the viewer's Draw on pick of a face, whose chart is read at
+    # the commit. Python has the write in hand and asks the door itself,
+    # `Doc.apply`, which refuses the same loop in the same words.
+    "reading_refusal": INTERIOR,
     "p2": SHAPE,
     "p3": SHAPE,
     # The kernel query seat (`topo::query`): its doors answer over a

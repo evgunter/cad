@@ -774,6 +774,19 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
              from one value",
         ),
         (
+            "create.rs",
+            "face_carrier_kind(",
+            "`datum_reads` asks only whether a selected face is one a new datum's first mate \
+             row reads, to feed it; a face that does not read is not fed, and the editor opens \
+             empty, as it did before",
+        ),
+        (
+            "app.rs",
+            "face_carrier_kind(",
+            "a unit test's fixture (`draw_on_rows::faces_of`): names each face's carrier for \
+             its assertions, and draws nothing",
+        ),
+        (
             "placement.rs",
             "face_carrier_kind(",
             "`MateReading::at_site` asks only whether a picked face's carrier is no plane, to \
@@ -1698,7 +1711,7 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
         (
             "drafts.rs",
             1,
-            "`Drafts::selection_landed` reads a picked face into the open \
+            "`Drafts::selection_landed` reads a picked face, or datum, into the open \
              profile-on-a-face form, as `Tools::feed` reads picks",
         ),
         ("frame.rs", 1, "`acts` reads the op: a select is an act"),

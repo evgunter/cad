@@ -162,8 +162,8 @@ pub use carrier_pose::{
 pub use certify::{
     CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
     EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
-    SplineFoot, SplineFootOf, StatedImage, StatedSpan, WindingReading, certify_side_row,
-    folded_parallelism, is_side_row, sample_param, schedule_param,
+    SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading,
+    certify_side_row, folded_parallelism, is_side_row, sample_param, schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
@@ -301,10 +301,10 @@ pub use pcurve_cache::{
     IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSecondRate,
     NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError,
     PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest,
-    RowCertificate, RowImage, Ruling, SectorChannel, SingularEnds, SpeedReader, SpiricImage,
-    WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family, chart_pcurve,
-    chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
-    chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
+    RowCertificate, RowImage, RowStretch, Ruling, SectorChannel, SingularEnds, SpeedReader,
+    SpiricImage, Unstretched, WalkStop, WallTorus, angle_rate, azimuth_lever_inf, chart_iso_family,
+    chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf, chart_stretch_sup,
+    chart_stretch_sup_v, chart_sup_arms_at, check_channels, harmonic_form_of, harmonic_range,
     incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
     read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
 };

@@ -6671,12 +6671,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "ReanchorInconclusive",
                 R::ReanchorInconclusive {
                     edge,
-                    error: geom::ProjectionInconclusive {
-                        iterations: 50,
-                        last_t: 0.5,
-                        last_orthogonality: 1e-3,
-                        last_distance: 0.1,
-                    },
+                    error: geom::one_foot::FootUnsettled::Unproved { last: 0.5 },
                 },
             ),
             (
