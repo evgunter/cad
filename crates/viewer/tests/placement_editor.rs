@@ -310,7 +310,8 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
-    let held_line = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));
+    let held_line =
+        viewer::tree::said(&tool.line(0, viewer::frame::landed_speaker(session.landed_pair())));
 
     // The SECOND pick's instance is deleted out from under the tool.
     session.perform(SessionOp::DeleteNode {
@@ -334,19 +335,15 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     // The notice says the pick in the panel's words on the frame
     // before — the copy as the document spoke it when it was picked —
     // though the document that dropped it no longer holds it.
-    let tag = |node: RecipeNodeId| test_utils::refusal::tag(node.0.digest());
     // The shelf's underside is the start cap of the part's own extrude,
-    // a node the assembly does not hold, picked on the shelf's instance.
-    let said = format!(
-        "the start cap of node {}, on InstantiatePart {}",
-        tag(shelf_bottom.name.node),
-        tag(bench.shelf_i),
-    );
+    // a node the assembly does not hold, picked on the shelf's instance:
+    // words, its tag on hover (G4).
+    let said = "the start cap of a node not in this document, on InstantiatePart";
     assert!(held_line.ends_with(&format!("to: {said}")), "{held_line:?}");
     assert_eq!(
-        Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval))))
-            .sentence()
-            .to_string(),
+        viewer::tree::said(
+            &Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval)))).sentence()
+        ),
         format!("the mate 1 to pick ({said}) no longer resolves; the tool dropped it")
     );
     let row = &tool.rows()[0];
@@ -1234,13 +1231,10 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
     let proposal = common::proposed(&session, &tool, asm::seat_choice())
         .expect("an incomplete row holds nothing back");
     assert!(proposal.mates.is_empty(), "the bundle leaves it out");
-    let spoken = format!(
-        "InstantiatePart {}",
-        test_utils::refusal::tag(bench.post_b.0.digest())
-    );
-    let panel = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));
+    let panel =
+        viewer::tree::said(&tool.line(0, viewer::frame::landed_speaker(session.landed_pair())));
     assert!(
-        panel.contains(&spoken) && !panel.contains("\"post\""),
+        panel.contains("on InstantiatePart") && !panel.contains("post"),
         "the panel says the node by the landed label: {panel}"
     );
 }
@@ -1932,6 +1926,108 @@ fn a_fourth_pick_after_a_landed_mate_starts_a_second_row() {
     assert_eq!(tool.rows().len(), 2, "the fourth pick started a row");
     assert_eq!(tool.rows()[0], mate_one, "mate 1 is unchanged");
     assert!(tool.incomplete(1) && tool.active() == Some(1));
+}
+
+/// **A landed mate stands through the frame's reconcile, says its
+/// faces, and strikes as itself**: a cold mate landed, then the
+/// reconcile the app runs every frame, leaves mate 1 the loaded row as
+/// written, its line naming the face each side reads and the draft
+/// equal to the bundle; with a second row begun, striking mate 1 takes
+/// mate 1 out and keeps the begun row.
+///
+/// Red if reconcile empties a side as written (the panel then reads
+/// `none picked` and the draft holds `no mate 1 on picked yet`), or if
+/// the strike lands on the other row.
+#[test]
+#[allow(clippy::result_large_err)]
+fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
+    let tol = Tol::witness();
+    let bench = asm::bench("placestands", tol);
+    let mut session = asm::open_bench(&bench, tol);
+    let (post_top, shelf_bottom) = asm::seat_picks(&session, &bench);
+    asm::unpin(&mut session, bench.post_b);
+    session.pump();
+    let doc = session.committed_doc();
+    let mut tool = PlacementEditor::new();
+    for pick in [&post_top, &post_top, &shelf_bottom] {
+        assert!(tool.pick(doc, pick.clone()).is_none());
+    }
+    let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
+    common::into_to_space(&session, &mut tool);
+    let picked = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
+    let land = |session: &mut DocSession, tool: &mut PlacementEditor, what: &str| {
+        let (doc, ev) = session.landed_pair().expect("landed");
+        let op = tool
+            .offer(doc, ev, tol, |op| session.bundle_door(op))
+            .unwrap_or_else(|| panic!("{what} commits: {:?}", tool.pending()));
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
+        session.pump();
+        let dropped = tool.landed(session.committed_doc());
+        assert!(
+            dropped.is_empty(),
+            "{what}: the landing made every change: {dropped:?}"
+        );
+        let events = tool.reconcile(
+            session.committed_doc(),
+            session.name_run().expect("a landed run"),
+        );
+        assert!(
+            events.is_empty(),
+            "{what}: reconcile lost nothing: {events:?}"
+        );
+    };
+    land(&mut session, &mut tool, "the first mate");
+    let doc = session.committed_doc();
+    let loaded = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    assert_eq!(
+        tool.rows(),
+        loaded.rows(),
+        "mate 1 reconciled is the bundle's"
+    );
+    for side in [MateSide::On, MateSide::To] {
+        assert!(
+            tool.rows()[0].side(side).is_written(),
+            "mate 1's {side:?} is as written after reconcile: {:?}",
+            tool.rows()[0]
+        );
+    }
+    assert!(
+        !tool.differs_from_base() && tool.pending().is_none(),
+        "the landed draft is the bundle: {:?}",
+        tool.pending()
+    );
+    let said = |tool: &PlacementEditor, row: usize| {
+        tool.line(row, pncad::document::Speaker::of(session.committed_doc()))
+    };
+    let line = said(&tool, 0);
+    assert_eq!(line, picked, "mate 1 says the faces its picks were");
+    let text = viewer::tree::said(&line);
+    assert!(
+        text.starts_with("on: ") && text.contains("; to: ") && !text.contains("as written"),
+        "mate 1 says each side's face: {text}"
+    );
+
+    // A second row begun (one pick), then mate 1 struck: the strike
+    // takes mate 1 out of the bundle and keeps the second row as it was.
+    let doc = session.committed_doc();
+    assert!(tool.pick(doc, post_top.clone()).is_none());
+    assert!(tool.incomplete(1) && tool.active() == Some(1));
+    let begun = tool.rows()[1].clone();
+    tool.strike(0, true);
+    land(&mut session, &mut tool, "the strike");
+    assert_eq!(
+        tool.rows(),
+        [begun],
+        "mate 1 is gone and the begun row kept"
+    );
+    let doc = session.committed_doc();
+    let bundle = PlacementEditor::edit(doc, bench.post_b).expect("a placement");
+    assert!(
+        bundle.rows().is_empty(),
+        "the bundle holds no mate: {:?}",
+        bundle.rows()
+    );
 }
 
 /// **A turn with no row focused is refused, not dropped**: the choice

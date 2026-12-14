@@ -3819,7 +3819,7 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
     params: (T, T),
     wall: &NurbsSurface<T>,
     band: Band,
-) -> Result<NurbsCurve2<T>, PcurveCertifyError> {
+) -> Result<NurbsCurve2<f64>, PcurveCertifyError> {
     use crate::edge_nurbs::PlaneNurbsRefusal as P;
     // The image spans the carrier's certificate span, the edge
     // certificate's rule (`carrier_span`).
@@ -6136,6 +6136,13 @@ impl<T: Decide> PcurveCache<T> {
     }
 }
 
+/// **A fitted general image's row record**, as its door
+/// ([`PcurveCache::certify_general`]) hands it back from the net entry:
+/// the four checks' certificate, held as the scalar holds one.
+struct RowAdmitted<T: Real>(T::Carries<RowCertificate<T>>);
+
+impl<T: Real> geom_core::solved::net_certificate_roster::Listed for RowAdmitted<T> {}
+
 /// **An image only the fitted lane certifies**, as its refusal without
 /// the lane reads it: a fitted image's refusal reads no image, a general
 /// image's runs checks 1–3 on it.
@@ -6779,20 +6786,20 @@ impl<T: Decide> PcurveCache<T> {
         })
     }
 
-    /// Certifies a **general curve-in-UV** ([`Pcurve::General`], U2's
-    /// arm) at the FITTED GRADE: the identical four checks in the
-    /// identical order as [`PcurveCache::certify_fitted`], against the
-    /// identical chart, producing the identical certificate.
+    /// **The door a fitted general image enters `T` by** ([`Pcurve::General`],
+    /// U2's arm, at the FITTED GRADE): the `f64` net a fit proposed, entered
+    /// at `T` through the net entry ([`geom_core::solved::admit_net`]) and
+    /// admitted by the identical four checks in the identical order as
+    /// [`PcurveCache::certify_fitted`], against the identical chart. The
+    /// row comes back with its certificate, whose envelope is what the
+    /// checks bounded; the image is never held at `T` without it. A
+    /// `General` image a construction or a description states is already
+    /// at `T` and not a proposal: it certifies through
+    /// [`PcurveCache::certify_stated_image`].
     ///
     /// A refusal is ended by the carrier's incidence read, as at
-    /// [`PcurveCache::certify_fitted`].
-    ///
-    /// The two doors are separate because their ENTRY requirements
-    /// differ, not their statements: `certify_fitted` is entered by a
-    /// caller who can assert the OQ4 construction identity, this one
-    /// by a caller who cannot. Nothing here is weaker as a
-    /// consequence — the certificate is measured either way — so the
-    /// outcomes are the fitted lane's verbatim:
+    /// [`PcurveCache::certify_fitted`]. The outcomes are the fitted lane's
+    /// verbatim:
     ///
     /// - **certify**: every sampled map residual is coincident with
     ///   zero and the envelope, the hull sup bound, is within ε;
@@ -6801,45 +6808,53 @@ impl<T: Decide> PcurveCache<T> {
     ///   IntervalNotForward`];
     /// - **escalate**: [`PcurveCertifyError::Escalated`] /
     ///   [`PcurveCertifyError::FittedEscalated`] (a sliver-band
-    ///   verdict);
-    /// - **no door**: [`PcurveCertifyError::FittedLaneUnsupported`], at
-    ///   check 4, when `lane` is `None` — the scalar may not certify,
-    ///   or the caller withheld its door.
+    ///   verdict).
     ///
-    /// `lane` is the scalar's fitted door (`topo::AtRestPolicy::fitted_lane`),
-    /// or `None` where the scalar may not certify or the caller
-    /// withholds it; the refusal names the scalar by
-    /// [`geom_core::Real::NAME`]. This door takes the `Option` because
-    /// its mint caller reaches it at every scalar: `topo::mint_pcurves`
-    /// hands it a construction's STATED `General` image with no
-    /// derivation in front of it. An absent door is check 4's refusal,
-    /// in check 4's place, so an image that fails checks 1–3 draws the
-    /// same refusal at every scalar (`fitted_refusal_without_lane`: the
-    /// three checks run there with their decisions kept out of the
-    /// verdict log), and no `General` cache is built without the door,
-    /// since check 4 derives its certificate.
+    /// It takes the lane itself, so it is declared over the certifying
+    /// bound and is no function at a dual:
+    ///
+    /// ```compile_fail,E0277
+    /// let _ = geom_brep::PcurveCache::<geom_core::Dual64>::certify_general;
+    /// ```
+    ///
+    /// ```
+    /// let _ = geom_brep::PcurveCache::<f64>::certify_general;
+    /// ```
     ///
     /// # Errors
     ///
-    /// The first failing check, as a typed [`PcurveCertifyError`].
+    /// The first failing check, as a typed [`PcurveCertifyError`];
+    /// [`PcurveCertifyError::CarrierDomain`] where the net does not build
+    /// at `T`.
     #[allow(clippy::too_many_arguments)] // one parameter per named quantity
     pub fn certify_general(
-        image: Arc<NurbsCurve2<T>>,
+        image: NurbsCurve2<f64>,
         t0: T,
         t1: T,
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
-        lane: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<Self, PcurveCertifyError> {
-        let pcurve = Pcurve::General(image);
-        let read = Read {
-            span: (t0, t1),
-            carrier,
-            surface,
-            band,
+        lane: crate::FittedLane<T>,
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
+        let enter = |image: &NurbsCurve2<f64>, lift: &geom_core::solved::NetLift<'_, T>| {
+            Ok(Pcurve::General(Arc::new(crate::edge_nurbs::entered(
+                image, lift,
+            ))))
         };
-        let certified = Self::through_the_door(RowDoor::Stated(&pcurve, lane, read))?;
+        let check = |pcurve: &Pcurve<T>| {
+            let read = Read {
+                span: (t0, t1),
+                carrier,
+                surface,
+                band,
+            };
+            Self::through_the_door(RowDoor::Stated(pcurve, Some(lane), read)).map(RowAdmitted::<T>)
+        };
+        let (pcurve, RowAdmitted(certified)) =
+            geom_core::solved::admit_net(&image, enter, check)?.into_parts();
         Ok(Self {
             pcurve,
             param_start: t0,
@@ -12198,6 +12213,25 @@ pub fn minted_refusal<T: Real>(
     general_lane_refusal(refused, lane, carrier, surface)
 }
 
+/// [`minted_refusal`] of a general image the lane fitted and its door
+/// refused: the image is a proposal its door did not admit, so only its
+/// kind is read, never its net.
+pub(crate) fn minted_general_refusal<T: Real>(
+    refused: PcurveCertifyError,
+    carrier: &Curve3<T>,
+    surface: &Surface<T>,
+) -> PcurveCertifyError {
+    #[cfg(test)]
+    if mutants::general_image_class_gate(carrier) == Some(false) {
+        return refused;
+    }
+    #[cfg(test)]
+    if mutants::lane_envelope_bound() {
+        return refused;
+    }
+    general_lane_refusal(refused, LaneImage::General, carrier, surface)
+}
+
 /// Which general image a refusal [`general_lane_refusal`] relabels was
 /// certifying: what its sampled residual reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15694,6 +15728,7 @@ pub use projected::{
     FramedCarrier, PoleEnd, ProjectedChart, ProjectedImage, SectorChannel, SingularEnds,
     reads_singular_ends,
 };
+pub use rate::NoSecondRate;
 pub use speed::{NoSpeedBound, harmonic_range};
 pub(crate) use stated::{EdgeSpan, StatedDoor};
 
