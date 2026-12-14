@@ -35,7 +35,17 @@ Measured on PR 9266 against `z = 0`, the cross `(x − d)(y − ½)`
 | 1e-6 | `Floor` | `Floor` | `Floor` | `Floor` |
 | 1e-12 | `Floor` | one node | one node | one node |
 
-Main lists the node at `d` = 1e-12, default ε (measured by the review).
+Main, over the same table (measured by the delta re-review):
+
+| ε | d = 1e-12 | 1e-10 | 1e-8 | 1e-6 |
+|---|---|---|---|---|
+| 1e-9 | one node | one node | one node | one node |
+| 1e-6 | one node | one node | one node | `Floor` |
+| 1e-12 | `Floor` | one node | one node | one node |
+
+So five of PR 9266's seven `Floor` cells are regressions. At 1e-6 the
+regression is three cells wide (`d` = 1e-12 to 1e-8). The row pins the
+chart side only; a crease has no row yet.
 The review measured the same decline for a node 1e-8 from a crease at
 1e-6. The decline is loud, and C5 ("a cell still unread at the floor
 declines") reads it so; the pose is read whole.
