@@ -651,7 +651,7 @@ impl OrientationClass {
 /// is dropped where its line's parameter was stretched and its image is
 /// a net, which nothing maps; the image's other rows are carried. The
 /// door that finishes the image derives the dropped rows again
-/// ([`crate::finish`]'s `moved_and_asked`).
+/// ([`crate::finish::moved_and_asked`]).
 #[derive(Debug)]
 pub(crate) struct Mapped<T: Real> {
     /// The image.
