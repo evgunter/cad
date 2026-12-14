@@ -680,7 +680,8 @@ fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
 ///   point the residual reads ON, and the table joins the meeting to the
 ///   end by its run ([`OnSpan::Joined`]), never answering the end alone.
 ///   The storing door reads the end within the band and the other end
-///   past it, as the walk did, and admits the candidate.
+///   past it, as the walk did, and admits the candidate, with a reach
+///   that covers the bracket (pinned from below).
 /// - At `t* = 1 − 10⁻²`, a hundred brackets from the end, both sides are
 ///   decided past the band ([`super::Closing::Band`]): the bracket holds
 ///   `t*`, and with it as its reach the crossing reads inside. Two
@@ -719,6 +720,19 @@ fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
     assert!(
         stored.is_ok(),
         "the door admits the joined bracket: {stored:?}"
+    );
+    // Its reach covers the bracket, from below: the line's speed is about
+    // one, so the reach is at least half the bracket's length (a zero
+    // reach is red).
+    let (lo, hi) = bracket.ends();
+    let (_, _, candidates) = stored.unwrap().into_parts();
+    let crate::curve_face::Candidates::Within(reach) = candidates else {
+        panic!("a searched crossing states its reach");
+    };
+    assert!(
+        reach.along() >= 0.5 * (hi - lo),
+        "the joined bracket's reach covers it: {:e} for ({lo:e}, {hi:e})",
+        reach.along()
     );
     // Past the band from the end: a band bracket inside.
     let root = 1.0 - 1e-2;

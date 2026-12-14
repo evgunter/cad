@@ -719,9 +719,10 @@ pub(super) type JoinedEnd<'a, T> = (
 /// line's cell the search could not close on; a bracket whose ends an
 /// enclosure scalar does not order by a few scalars) is read whole
 /// ([`Place::decide_bracket`]): it is the run's meeting where one piece
-/// of the run holds the whole bracket and its ends stand inside the span,
-/// and otherwise refuses, since which side of the boundary the root
-/// stands on is not the same at each candidate. The walk runs on parameters as the search computed them, and
+/// of the run holds the whole bracket and its ends stand inside the span
+/// (never a joined bracket, whose end is the span's: it reads the vertex
+/// or refuses), and otherwise refuses, since which side of the boundary
+/// the root stands on is not the same at each candidate. The walk runs on parameters as the search computed them, and
 /// only its verdict leaves, a selection that holds no `T`. A meeting
 /// inside is handed back as its place, for a reader that splits there to
 /// store through the door. A run joining several roots that the guard does not clear
@@ -826,7 +827,12 @@ fn every_candidates_walk(each: geom_brep::curve_face::Each<Walked>) -> Option<Wa
 /// meetings with the boundary, is a meeting there (`Ok(Ok(false))`).
 /// Every parameter of `[lo, hi]` must stand so in one piece, and `lo` and
 /// `hi` inside the span (so every parameter between them is), or the
-/// root refuses. A root in a run no placement reads, and a run the
+/// root refuses. That holds of a bracket whose two ends a search decided
+/// apart from the span's ends; a ring composite's joined bracket
+/// (`Closing::Joined`) keeps the span end as one of its ends, which never
+/// reads inside the span, so it reads the vertex's answer or refuses,
+/// never a meeting inside
+/// (`work/scalar/a-joined-shallow-bracket-wholly-inside-the-face-refuses.md`). A root in a run no placement reads, and a run the
 /// reading holds, refuse by `door`'s typed limit; a member the pass
 /// cannot read refuses with the pass's own why (`Ok(Err(why))`).
 ///

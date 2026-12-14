@@ -956,18 +956,20 @@ fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
 }
 
 /// **The length `L` a crossing's lever is read over**, from above: the
-/// largest magnitude the residual's terms are formed from, per
-/// coordinate, as the session box bounds a point (each coordinate within
-/// it) and as rounding falls on each coordinate. The carrier is written
-/// in the surface's chart frame from world coordinates, each less the
-/// chart frame's `origin`'s: that coordinate's terms are at most
-/// `|Pᵢ| + |Oᵢ|`, `|Pᵢ|` read off the span's cover over `[t0, t1]`
-/// ([`geom::Curve3::cover_over`], its world box
-/// [`geom::cover::Cover::box_in`]). The form's own constants are terms of
-/// their own size: the radius on a cylinder or a sphere, the larger of
-/// the two radii on a torus (`meters`, the chart's). `L` is the largest
-/// of these. A carrier with no cover has no bound: infinite, and it is
-/// read past the box.
+/// largest magnitude the residual's chain carries, per coordinate, as
+/// the session box bounds a point (each coordinate within it) and as
+/// rounding falls on each coordinate. The chain carries the carrier's
+/// world coordinate `Pᵢ`, the chart frame's `origin` `Oᵢ`, and their
+/// difference `Pᵢ − Oᵢ`, at whose size every later product of the form
+/// rounds; each operation rounds at its operands' size and its own, never
+/// their sum. So `Lᵢ = max(|loᵢ|, |hiᵢ|, |Oᵢ|, |loᵢ − Oᵢ|, |hiᵢ − Oᵢ|)`,
+/// `[lo, hi]` the span's cover over `[t0, t1]` as a world box
+/// ([`geom::Curve3::cover_over`], [`geom::cover::Cover::box_in`]): the
+/// difference is largest at a corner of the box. The form's own
+/// constants are terms of their own size: the radius on a cylinder or a
+/// sphere, the larger of the two radii on a torus (`meters`, the
+/// chart's). `L` is the largest of these. A carrier with no cover has no
+/// bound: infinite, and it is read past the box.
 pub(super) fn lever_length<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
@@ -978,7 +980,13 @@ pub(super) fn lever_length<T: Decide>(
         return T::lit(geom_core::lit!(f64::INFINITY));
     };
     let (least, most) = covered.box_in(&geom::cover::BoxAxes::World);
-    let coordinate = |lo: T, hi: T, o: T| lo.abs().max(hi.abs()) + o.abs();
+    let coordinate = |lo: T, hi: T, o: T| {
+        lo.abs()
+            .max(hi.abs())
+            .max(o.abs())
+            .max((lo - o).abs())
+            .max((hi - o).abs())
+    };
     let written = coordinate(least.x, most.x, origin.x)
         .max(coordinate(least.y, most.y, origin.y))
         .max(coordinate(least.z, most.z, origin.z));
