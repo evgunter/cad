@@ -106,3 +106,9 @@ To both at once, `round6-for-{A,B}.md` @ eb8630b9c3: each shown the other's roun
 - **If it meshes only with the removal:** both take B's round-5 state (one-rim sentence, removal kept in the every-lattice-node wording, the thin two-rim face a row). A adds a line to that row: cut plus removal meshed it.
 
 Each also stated the split as Ev should read it if the question had to go before the count; not needed while the count is minutes away. Run order asked of the implementer (B's, which A's agrees with): the rims-cut-alike body, then the count, then the other arms; the single-rim runs only if the body refuses.
+
+### The rims chorded alike measured, and round 7 dispatched (2026-12-14T21:08Z)
+
+As the implementer reports it (addendum 7 on the problem branch @ cec59141d9): with each rim of the two-rim face cut at the other rim's chord azimuths and the columns at the union, all 24 runs mesh (tube 0.1 and 0.05, c 0.8 and 0.85, three δ, removal off and signed), no fold, removal or correction round on any face, 226 triangles in every run. The rims go from 8 and 6 chords to 14 and 12; only 180° was common before. That is the case in which both round 6 answers hold the same final state.
+
+Round 7 to both at once (`round7-for-{A,B}.md` @ 4173922d70): each shown the other's round 6 word for word; asked whether the orchestrator's reading (they agree) is right, to fix before the count lands what the count must show for the sentence to bind every arm, to be scoped to the torus, or to be withdrawn, whether anything else is needed before Ev is asked, and for the `For Ev` with blanks for the count. The implementer's next run is the count over the ci set and the pole map.
