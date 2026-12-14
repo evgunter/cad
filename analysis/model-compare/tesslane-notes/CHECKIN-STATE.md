@@ -1140,3 +1140,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
   - Lane order: 0 memo, 1 corrected count, 2 predicted cells + variants (b),(c) + controls + ci again, 3 origin mismatch, 4 trace the duplicate + build E-res, 5 repeat_columns paragraph, 6 E-res read + slivers (corner dots).
 - PR 9299: fix pass with implementer; blind coder running (coding.md); reviewers asked for oracle branches; R2 for its 2 disputes.
 - Next check-in armed 22:35Z (trig_01KxnANnJh2UABtG3Rb44Mqk).
+
+## 22:16Z (clock)
+- PR 9299: blind coding DONE (coding.md @ analysis/second-reviewer/tesslane-mesh-boundary): 46 rows, 28 bilateral, 8 uni-A (=R1), 10 uni-B (=R2), no MAJOR, tally none, no glimpse. Coder: local subagent, model opus, 101,617 tokens, 173 s.
+- R1 declined to push (brief: push nothing) → oracle given in message (boundary/R1-oracle-2214Z.md) → I laid it out on tesslane/review-boundary-oracle-first @ b4adb7409b (unbuilt by me). R2 pushed tesslane/review-boundary-oracle-second @ 4d7bea679d and adjudicated its last 2 disputes: read right, 34/34 (boundary/R2-reply-2214Z.md). Implementer told of both branches.
+- Refs for Ev's deletion list at hand-back: + tesslane/review-boundary-oracle-first, tesslane/review-boundary-oracle-second.
