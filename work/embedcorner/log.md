@@ -2411,3 +2411,9 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - The program is set to `ready`; the P2/P3 rows are the successor's.
 - Lanes, designers and reviewers this sitting are all archived.
 - Scratch branches Ev may delete: `embedcorner/coincident-tie-to-gate-*` probes, `embedcorner/strip-middle-measure` and the other strip-middle measurement branches.
+
+## 2026-12-14 — from EMBEDCHART: a straight corner is one side (PR PRNUM)
+
+- `present_plane` reads two line edges on one stored line (`one_stored_line`, decided from the carriers, never by an angle) that leave their vertex in opposite directions, one or both shared, as one side over both. The zero is `Zero::Side` over both where the pair shares both, and `Zero::Past` on the shared one where it shares one. Shared at the vertex alone, it is still the corner's two pieces. A slit or spike (both along one ray) is still the corner's.
+- The doc's "which side of straight the corner lies on is never asked" now excepts the stored lines' straight decide.
+- Moved pin: `a_two_line_corner_is_two_pieces_that_cover_its_sector` (re-derived in the PR body). Filed on this slate: `a-partner-crossing-the-other-piece-is-vacuous-at-a-straight-corner`.
