@@ -1178,8 +1178,9 @@ pub struct CrossRefusal<T: Real> {
 /// stands. Read through [`end_meeting`].
 #[derive(Clone, Copy, Debug)]
 pub struct EndRun<T: Real> {
-    /// Its index among [`CrossRefusal::windows`].
-    window: usize,
+    /// The window, as [`CrossRefusal::windows`] holds it: which window it
+    /// is, read on the value channel, whichever windows a reader keeps.
+    window: (T, T),
     end: SpanEnd,
     arc: Option<T>,
 }
@@ -1277,7 +1278,12 @@ pub fn end_meeting<T: Decide>(
         EndQuestion::Window(refusal, k) => {
             let w = &refusal.windows[k];
             let window = (w.window.0.without_tangent(), w.window.1.without_tangent());
-            if let Some(run) = refusal.end_runs.iter().find(|r| r.window == k) {
+            let channel = |(lo, hi): (T, T)| (lo.value_channel(), hi.value_channel());
+            if let Some(run) = refusal
+                .end_runs
+                .iter()
+                .find(|r| channel(r.window) == channel(w.window))
+            {
                 AtEnd {
                     end: run.end,
                     run: window,
@@ -1705,7 +1711,7 @@ fn with_end_runs<T: Decide>(
                 return None;
             };
             Some(EndRun {
-                window: at,
+                window: refusal.windows[at].window,
                 end,
                 arc: r.arc,
             })
