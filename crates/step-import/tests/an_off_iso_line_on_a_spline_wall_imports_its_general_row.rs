@@ -351,3 +351,132 @@ fn a_jogged_diagonal_keeps_its_general_row() {
     }
     panic!("no step of 400 squares the diagonal");
 }
+
+/// **Review row (PR 9225): the body jogged through the finished door,
+/// step after step, as an animation moves it.** Every step is
+/// `FinishedBody::moved_by` on the last step's image, so the chain runs
+/// through the door's completion at each squaring step and on past it:
+/// the re-derived row is the next step's source. It must never refuse,
+/// the diagonal's `General` row must stand after every step, and the
+/// body must pass tier 3 after each squaring step and at the end. The
+/// chain runs until the diagonal's direction has been squared three
+/// times.
+#[test]
+fn review_a_body_jogged_through_the_finished_door_keeps_its_row() {
+    let tol = Tol::witness();
+    let StepImport::Solid { body, .. } = import_step(&tetra_step(), &ImportOptions::default(), tol)
+        .unwrap_or_else(|e| panic!("the tetrahedron imports: {e_at}", e_at = e.render()))
+    else {
+        panic!("the tetrahedron is a solid")
+    };
+    let motion = jog();
+    let linear = motion.to_affine().linear;
+    let mut at = topo::finish(topo::Built::of((*body).clone()), tol)
+        .unwrap_or_else(|e| panic!("the tetrahedron finishes: {e:?}"));
+    let mut squarings = Vec::new();
+    // The slowest door move of a step that squares nothing, and of one
+    // that squares the diagonal (a meter, asserted nowhere).
+    let mut slowest = (0.0f64, 0.0f64);
+    for n in 1..=600 {
+        let squares = general_lines(&at)
+            .iter()
+            .any(|d| d.through_isometry(linear).1 != 1.0);
+        let clock = std::time::Instant::now();
+        at = topo::FinishedBody::moved_by(&at, &topo::Isometry::Proper(motion), tol)
+            .unwrap_or_else(|e| panic!("step {n} (squares: {squares}): the door moves it: {e:?}"));
+        let took = clock.elapsed().as_secs_f64();
+        if squares {
+            slowest.1 = slowest.1.max(took);
+        } else {
+            slowest.0 = slowest.0.max(took);
+        }
+        assert_eq!(
+            general_lines(&at).len(),
+            1,
+            "step {n} (squares: {squares}): the diagonal's General row stands"
+        );
+        if squares {
+            squarings.push(n);
+            assert_eq!(
+                topo::validate_geometric(&*at, tol),
+                Ok(()),
+                "step {n}: tier 3 re-certifies the body after a squaring step"
+            );
+            if squarings.len() == 3 {
+                break;
+            }
+        }
+    }
+    assert_eq!(
+        squarings.len(),
+        3,
+        "three squarings in 600 steps: {squarings:?}"
+    );
+    assert!(mesh::tessellate(&at, 1e-2, tol).is_ok(), "it tessellates");
+    eprintln!(
+        "review: squaring steps {squarings:?}; slowest door move {:.3} s plain, {:.3} s squaring",
+        slowest.0, slowest.1
+    );
+}
+
+/// **Review row (PR 9225): a reflection that squares the diagonal's
+/// direction mirrors the body.** The PR body says the old refusal held
+/// under a reflection too (`map_isometry` refused before the mirror
+/// could drop the row). The tetrahedron is jogged by the data map, and
+/// at each step a few mirror planes are tried; the first whose
+/// Householder image of the diagonal's direction is squared is taken
+/// through the finished door.
+#[test]
+fn review_a_reflection_that_squares_the_diagonal_mirrors_the_body() {
+    let tol = Tol::witness();
+    let StepImport::Solid { body, .. } = import_step(&tetra_step(), &ImportOptions::default(), tol)
+        .unwrap_or_else(|e| panic!("the tetrahedron imports: {e_at}", e_at = e.render()))
+    else {
+        panic!("the tetrahedron is a solid")
+    };
+    let motion = jog();
+    let mut moved = (*body).clone();
+    let normals = [
+        (1.0, 2.0, 3.0),
+        (1.0, 0.0, 0.0),
+        (0.3, -0.7, 0.2),
+        (5.0, 1.0, -2.0),
+        (0.0, 1.0, 1.0),
+        (-1.0, 4.0, 0.5),
+    ];
+    for n in 1..=25 {
+        for (x, y, z) in normals {
+            let r = topo::Reflection::across(
+                geom_core::Point3::new(0.1, -0.2, 0.3),
+                geom_core::Vec3::new(x, y, z),
+                tol,
+            )
+            .expect("a mirror plane");
+            let linear = r.to_affine().linear;
+            if general_lines(&moved)
+                .iter()
+                .any(|d| d.through_isometry(linear).1 != 1.0)
+            {
+                let finished = topo::finish(topo::Built::of(moved.clone()), tol)
+                    .unwrap_or_else(|e| panic!("step {n}: it finishes: {e:?}"));
+                let image =
+                    topo::FinishedBody::moved_by(&finished, &topo::Isometry::Improper(r), tol)
+                        .unwrap_or_else(|e| panic!("step {n}: the mirror door refuses: {e:?}"));
+                assert_eq!(
+                    general_lines(&image).len(),
+                    1,
+                    "the mirrored row is derived"
+                );
+                assert_eq!(topo::validate_geometric(&*image, tol), Ok(()));
+                eprintln!(
+                    "review: a squaring reflection at step {n}, normal {:?}",
+                    (x, y, z)
+                );
+                return;
+            }
+        }
+        moved = topo::transform_rigid(&moved, &motion).expect("a non-squaring step");
+        assert_eq!(general_lines(&moved).len(), 1);
+    }
+    panic!("no squaring reflection found in 25 steps × 6 planes (a probe gap, not a defect)");
+}

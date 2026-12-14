@@ -140,6 +140,7 @@ crates/geom/tests/curves/swaying_corner_meter.rs	test	2	oracle
 crates/geom/tests/n3r1_probes.rs	test	1	oracle
 crates/geom/tests/r2_turn_probes.rs	test	1	oracle
 crates/geom/tests/reversal_contract/mod.rs	test	1	oracle
+crates/geom/tests/review_9225_knots_scaled.rs	test	6	oracle
 crates/geom/tests/surfaces/review_m2_pr1_interval.rs	test	1	oracle
 crates/mesh/src/cert.rs	prod	1	re-pose
 crates/mesh/src/cert.rs	test	1	oracle

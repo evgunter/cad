@@ -141,3 +141,102 @@ fn a_jogged_shared_row_line_is_restated() {
     }
     panic!("no step of 400 squares a joint");
 }
+
+/// **Review row (PR 9225): a stretched line's closed-form rows are
+/// restated, never dropped.** The same L, jogged the same way. At every
+/// step, each line edge the step squares keeps every pcurve row it
+/// stored whose image is not a net, and that row is the old one read on
+/// the stretched parameter (`PcurveCache::stretched(k)`); only a net row
+/// (`General`, `Fitted`) may go. The chain runs until twelve such rows
+/// have been seen restated, so the row cannot pass on a body that
+/// stores none.
+///
+/// Mutant it reds: the map dropping every row on a stretched line, the
+/// closed-form ones among them, for the door to derive again (green on
+/// every row of the PR: completion derives an `IsoLine` again and the
+/// finished door hides the difference, while `transform_rigid` hands
+/// out a body with rows missing that it could have carried).
+#[test]
+fn review_a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
+    let tol = Tol::witness();
+    let p = |x: f64, y: f64| Point2::new(x, y);
+    let d = bulge_loop(vec![
+        (p(-0.5, -0.5), 0.0),
+        (p(0.5, -0.5), 0.0),
+        (p(0.5, 0.5), 0.0),
+        (p(-0.5, 0.5), 1.0),
+    ]);
+    let profile = Profile::new(SketchPlane::<f64>::xy(), vec![d])
+        .validate(tol)
+        .unwrap();
+    let swept = path_sweep::<f64>(
+        &profile,
+        &[
+            PathLeg::Line { length: 2.0 },
+            PathLeg::Turn {
+                axis: RevolveAxis {
+                    origin: p(3.0, 0.0),
+                    dir: Vec2::new(0.0, 1.0),
+                },
+                angle: FRAC_PI_2,
+            },
+            PathLeg::Line { length: 2.0 },
+        ],
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("the L builds: {e}"));
+    let mut body = (*swept.body).clone();
+    let band = Band::linear(tol).unwrap();
+    let axis = UnitVec3::new(Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band).unwrap();
+    let motion = RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
+    let linear = motion.to_affine().linear;
+    let net = |row: &geom_brep::PcurveCache<f64>| {
+        matches!(
+            row.pcurve(),
+            geom_brep::Pcurve::General(_) | geom_brep::Pcurve::Fitted(_)
+        )
+    };
+    let mut restated = 0;
+    for n in 1..=400 {
+        let next = topo::transform_rigid(&body, &motion)
+            .unwrap_or_else(|e| panic!("step {n}: the L moves: {e:?}"));
+        for (ek, e) in body.edges() {
+            let Some(c) = body
+                .get_curve_geom(e.curve)
+                .and_then(topo::CurveGeom::certified)
+            else {
+                continue;
+            };
+            let Curve3::Line(line) = c.stored_carrier() else {
+                continue;
+            };
+            let k = line.dir.through_isometry(linear).1;
+            if k == 1.0 {
+                continue;
+            }
+            for he in [e.he_plus, e.he_minus] {
+                let Some(row) = body.pcurve(he).filter(|row| !net(row)) else {
+                    continue;
+                };
+                let kept = next.pcurve(he).unwrap_or_else(|| {
+                    panic!(
+                        "step {n}: {ek:?}'s closed-form row on {he:?} is dropped: {:?}",
+                        row.pcurve()
+                    )
+                });
+                let want = row.stretched(k).expect("a line's closed-form row restates");
+                assert_eq!(
+                    format!("{:?} {:?}", kept.pcurve(), kept.params()),
+                    format!("{:?} {:?}", want.pcurve(), want.params()),
+                    "step {n}: {ek:?}'s row on {he:?} is the old one on the stretched parameter"
+                );
+                restated += 1;
+            }
+        }
+        if restated >= 12 {
+            return;
+        }
+        body = next;
+    }
+    panic!("400 steps restated only {restated} closed-form rows on squared lines");
+}
