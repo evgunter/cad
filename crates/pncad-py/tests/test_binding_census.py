@@ -2955,6 +2955,14 @@ NOT_BOUND = {
     # the same reason, and its fault.
     "resolve_written_loops": INTERIOR,
     "WrittenLoopFault": INTERIOR,
+    # What a failed profile wrote, kept beside its refusal
+    # (`Evaluation::written`): the loops the viewer draws in the
+    # failed profile's place, and the places on them its refusal
+    # names. A drawing's input; Python reads the refusal itself
+    # (`NodeError`), whose words name the same places.
+    "WrittenLoop": INTERIOR,
+    "WrittenLoops": INTERIOR,
+    "WrittenPlace": INTERIOR,
     # What `resolve_loops` answers: the kernel's loops beside the map
     # from each kernel loop and step to the written one. The map is also
     # what the step-edges door reads its records through, so it, its
@@ -3366,6 +3374,19 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
+    # Where a blend link's faces meet, an edge or a line contact: the
+    # payload of `BlendSite::Link` and of the knife, ball, arm and repeat
+    # refusals, each riding inside a `BlendError` whose tag names it, and
+    # the kernel request's key. Python's blend request names edges by
+    # name, and a contact's request through the document is DOCTAIL's
+    # `the-document-has-no-request-for-a-line-contact-blend`.
+    "Meet": INTERIOR,
+    # `BlendError::ContactUnbuilt`'s payload, which the blend's tag
+    # (`contact_unbuilt`) already names at the Python seam.
+    "ContactUnbuilt": INTERIOR,
+    # `BlendSite::Link`'s crescent: which of a line contact's two void
+    # crescents a refusal is at, inside the `BlendError` its tag names.
+    "Crescent": INTERIOR,
     # `FaceClearanceUncertified`'s fit and its room, and the levers
     # `BlendError::story` answers: interior as every blend payload is,
     # since `BlendError` projects no arm into Python.

@@ -7282,7 +7282,7 @@ fn carrier_harmonic<T: Real>(carrier: &Curve3<T>) -> Option<Harmonic3<T>> {
             l: dir.get(),
         }),
         Curve3::Circle(_) | Curve3::Ellipse(_) => carrier.conic().map(|k| {
-            let (a, b) = k.semi_axis_vectors();
+            let (a, b) = k.semi_diameters();
             Harmonic3 {
                 c: k.frame().origin(),
                 a,

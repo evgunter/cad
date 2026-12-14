@@ -150,14 +150,18 @@ fn hessian_over(jets: &Jets, phi: &ImplicitForm, x: [Interval; 2], splits: u32) 
     }
 }
 
-/// **The Krawczyk box of `x`**, `K ∩ x`, and whether `K` lies strictly
-/// inside `x` (module docs). `None` where a reading does not certify or
-/// the Hessian's midpoint is singular.
-pub(crate) fn krawczyk(
-    jets: &Jets,
-    phi: &ImplicitForm,
-    x: [Interval; 2],
-) -> Option<([Interval; 2], bool)> {
+/// **What the Krawczyk operator reads over a box `x`** (module docs).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Krawczyk {
+    /// `K ∩ x` is empty: `∇φ` has no zero in `x`.
+    Empty,
+    /// `K ∩ x`, and whether `K` lies strictly inside `x`.
+    Meet([Interval; 2], bool),
+}
+
+/// **The Krawczyk box of `x`** ([`Krawczyk`]). `None` where a reading
+/// does not certify or the Hessian's midpoint is singular.
+pub(crate) fn krawczyk(jets: &Jets, phi: &ImplicitForm, x: [Interval; 2]) -> Option<Krawczyk> {
     krawczyk_split(jets, phi, x, 1)
 }
 
@@ -170,7 +174,7 @@ fn krawczyk_split(
     phi: &ImplicitForm,
     x: [Interval; 2],
     splits: u32,
-) -> Option<([Interval; 2], bool)> {
+) -> Option<Krawczyk> {
     let m = [mid(x[0]), mid(x[1])];
     let at = read(jets, phi, Interval::point(m[0]), Interval::point(m[1]));
     let over = hessian_over(jets, phi, x, splits);
@@ -196,11 +200,11 @@ fn krawczyk_split(
         return None;
     }
     let inside = (0..2).all(|i| x[i].lo() < k[i].lo() && k[i].hi() < x[i].hi());
-    let meet = [
-        range((x[0].lo().max(k[0].lo()), x[0].hi().min(k[0].hi())))?,
-        range((x[1].lo().max(k[1].lo()), x[1].hi().min(k[1].hi())))?,
-    ];
-    Some((meet, inside))
+    let meet = |i: usize| (x[i].lo().max(k[i].lo()), x[i].hi().min(k[i].hi()));
+    if (0..2).any(|i| meet(i).0 > meet(i).1) {
+        return Some(Krawczyk::Empty);
+    }
+    Some(Krawczyk::Meet([range(meet(0))?, range(meet(1))?], inside))
 }
 
 /// What a critical point decided Zero is.
@@ -216,9 +220,6 @@ pub(crate) enum Kind {
 /// ([`decide`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Decided {
-    /// The first box the operator proved holds the box's one zero of
-    /// `∇φ` (`K` strictly inside it).
-    pub(crate) first: [Interval; 2],
     /// The box `K` contracted to, which holds the zero.
     pub(crate) last: [Interval; 2],
     /// A touch or a node, by the sign of the Hessian's determinant over
@@ -230,67 +231,127 @@ pub(crate) struct Decided {
     pub(crate) margin: geom_core::MarginDiag,
 }
 
-/// **The one zero of `∇φ` in `x`, decided** (C5's critical point, C2's
+/// **What [`isolate`] reads of `∇φ`'s zeros in a box.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Isolated {
+    /// The operator proves `∇φ` has no zero in the box (`K ∩ X` empty).
+    /// Kept apart from [`Self::Unproved`] so no reader takes an
+    /// unreadable box for that proof; the regularity sweep halves both
+    /// alike, as C5 counts no cell regular by it.
+    NoZero,
+    /// No zero proved alone: `K` never fitted inside its box, or a
+    /// reading did not certify.
+    Unproved,
+    /// The box's one zero of `∇φ`, its value decided past the band.
+    Past,
+    /// The box's one zero of `∇φ`, read over the box `K` contracted to
+    /// while a round still narrowed it, at the operator's round limit:
+    /// where that box decides the point Zero, the decision (sound, but
+    /// its box wider than the point's); where it does not, `None`, as its
+    /// value and determinant are read over more than the point.
+    Unsettled(Option<Decided>),
+    /// The box's one zero of `∇φ`, not decided over the box it contracted
+    /// to once a round no longer narrows it: its value in band but not
+    /// decided zero, its determinant straddling zero, or either not
+    /// certified; at that box's middle.
+    Undecided((f64, f64)),
+    /// The box's one zero of `∇φ`, decided Zero over the box it
+    /// contracted to once a round no longer narrows it.
+    Decided(Decided),
+}
+
+impl Isolated {
+    /// The point decided Zero, if it is one, settled or not.
+    pub(crate) fn decided(self) -> Option<Decided> {
+        match self {
+            Self::Decided(d) | Self::Unsettled(Some(d)) => Some(d),
+            _ => None,
+        }
+    }
+}
+
+/// **The one zero of `∇φ` in `x`, read** (C5's critical point, C2's
 /// node end): the box `K` is cut to `K ∩ x` and read again, at most
 /// [`KRAWCZYK_ROUNDS`] times, each cut keeping every zero of `x`, so a
 /// zero proved alone in a cut box (`K` strictly inside it) is `x`'s only
-/// one. Over the box it contracts to, the Hessian's determinant decides
-/// a touch (positive) or a node (negative), and `φ` in metres is
-/// decided Zero (`spline_critical_value`).
-///
-/// `None` wherever any of that is not proved: no zero, a zero not
-/// proved alone, a determinant or a value that straddles or does not
-/// certify, or a value past the band.
-pub(crate) fn decide(jets: &Jets, phi: &ImplicitForm, x: UvRect, band: Band) -> Option<Decided> {
-    decide_split(jets, phi, x, 1, band)
+/// one, and a cut that empties proves `x` holds none. Over the box it
+/// contracts to, `φ` in metres is decided against the band
+/// (`spline_critical_value`), and where it is decided zero the Hessian's
+/// determinant decides a touch (positive) or a node (negative).
+pub(crate) fn isolate(jets: &Jets, phi: &ImplicitForm, x: UvRect, band: Band) -> Isolated {
+    isolate_split(jets, phi, x, 1, band)
 }
 
-/// [`decide`], each round's `∇²φ` read over a `splits × splits` grid
+/// **The one zero of `∇φ` in `x`, decided Zero** ([`isolate`]); `None`
+/// wherever that is not proved.
+pub(crate) fn decide(jets: &Jets, phi: &ImplicitForm, x: UvRect, band: Band) -> Option<Decided> {
+    isolate(jets, phi, x, band).decided()
+}
+
+/// [`isolate`], each round's `∇²φ` read over a `splits × splits` grid
 /// of the box ([`krawczyk_split`]).
-fn decide_split(
-    jets: &Jets,
-    phi: &ImplicitForm,
-    x: UvRect,
-    splits: u32,
-    band: Band,
-) -> Option<Decided> {
-    let mut b = [range(x.u)?, range(x.v)?];
-    let mut first: Option<[Interval; 2]> = None;
+fn isolate_split(jets: &Jets, phi: &ImplicitForm, x: UvRect, splits: u32, band: Band) -> Isolated {
+    let (Some(bu), Some(bv)) = (range(x.u), range(x.v)) else {
+        return Isolated::Unproved;
+    };
+    let mut b = [bu, bv];
+    let (mut proved, mut settled) = (false, false);
     for _ in 0..KRAWCZYK_ROUNDS {
-        let (next, inside) = krawczyk_split(jets, phi, b, splits)?;
+        let (next, inside) = match krawczyk_split(jets, phi, b, splits) {
+            None => return Isolated::Unproved,
+            Some(Krawczyk::Empty) => return Isolated::NoZero,
+            Some(Krawczyk::Meet(next, inside)) => (next, inside),
+        };
         let narrower = next[0].hi() - next[0].lo() < b[0].hi() - b[0].lo()
             || next[1].hi() - next[1].lo() < b[1].hi() - b[1].lo();
-        if inside && first.is_none() {
-            first = Some(b);
-        }
+        proved |= inside;
         b = next;
         if !narrower {
+            settled = true;
             break;
         }
     }
-    let first = first?;
-    let at = read(jets, phi, b[0], b[1]);
-    let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
-    if !det.is_certified() || !at.value.is_certified() {
-        return None;
+    if !proved {
+        return Isolated::Unproved;
     }
-    let kind = if det.lo() > 0.0 {
+    match read_point(jets, phi, b, band) {
+        Isolated::Decided(d) if !settled => Isolated::Unsettled(Some(d)),
+        Isolated::Undecided(_) if !settled => Isolated::Unsettled(None),
+        read => read,
+    }
+}
+
+/// **The lone zero of `∇φ` in the box `b` decided** against `band`
+/// ([`isolate`]): past the band, decided Zero as a touch or a node, or
+/// not decided.
+fn read_point(jets: &Jets, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
+    let undecided = Isolated::Undecided((mid(b[0]), mid(b[1])));
+    let at = read(jets, phi, b[0], b[1]);
+    if !at.value.is_certified() {
+        return undecided;
+    }
+    let margin =
+        match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
+            Ok((Magnitude::Zero, margin)) => margin,
+            Ok((Magnitude::Positive, _)) => return Isolated::Past,
+            Err(_) => return undecided,
+        };
+    let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
+    let kind = if !det.is_certified() {
+        return undecided;
+    } else if det.lo() > 0.0 {
         Kind::Touch
     } else if det.hi() < 0.0 {
         Kind::Node
     } else {
-        return None;
+        return undecided;
     };
-    match decide_magnitude_reported("spline_critical_value", Margin::of(at.ceiling), band) {
-        Ok((Magnitude::Zero, margin)) => Some(Decided {
-            first,
-            last: b,
-            kind,
-            hessian: at.hessian,
-            margin,
-        }),
-        Ok((Magnitude::Positive, _)) | Err(_) => None,
-    }
+    Isolated::Decided(Decided {
+        last: b,
+        kind,
+        hessian: at.hessian,
+        margin,
+    })
 }
 
 /// How many of the band's escalations, through each axis's chart units
@@ -361,7 +422,8 @@ pub(crate) fn node_box(
     let half = (metres * unit.0, metres * unit.1);
     let held = about(half);
     (inside(held)
-        && decide_split(jets, phi, held, NODE_BOX_SPLITS, band)
+        && isolate_split(jets, phi, held, NODE_BOX_SPLITS, band)
+            .decided()
             .is_some_and(|d| d.kind == Kind::Node))
     .then_some(half)
 }

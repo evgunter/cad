@@ -1039,6 +1039,22 @@
       - The exact-oracle rows are stated against Kε: a miss between ε and Kε is inside the admission headroom.
       - If anything certifies past Kε, the form at fault is re-posed. If that is not found within about 30 minutes, the fallback is A plus a P2 row.
     - **Class.** An orchestrator ruling phrased against ratified text is carried out literally by the lane. Before ruling on rounding, quote the README sentence the ruling applies.
+- 2026-12-14, 10:40Z — (CONIC orchestrator) **poly-sweep (PR 9165) merges on the orchestrator's read of its fix pass. The rest is filed.**
+  - **The lane** went past its 09:43Z instruction and kept running instrumentation, so it was interrupted at 10:09Z. It reported head 8d39bfbf8c, where item 1 was already done (4ab3dcdecd):
+    - **Item 1 (blocking).** `least_piece` reads the component along a point direction: f64 middles stated as stations of [−1, 1]. Cauchy–Schwarz holds for any fixed `m`, so the lower end is sound whatever `m` is, and Interval keeps f64's small distances. The row is `a_centre_held_conic_at_interval_keeps_its_small_distances` (a from 0.5 to 1e6, δ from 1e-3 to 1e-8, f64 parity); the mutant that restores the enclosed direction reds it. `most_piece` keeps the enclosed direction, because its upper end needs a unit `m`.
+    - **Q3 and Q7** are done.
+    - **Q5** (the `MOST_HALVINGS` doc said "never precision", which is false), **N16 and N17** are not.
+  - **My read of the delta:** `norm.rs` and `poly_rows.rs`, +134/−12. The Cauchy–Schwarz argument and the clamp at 0 hold, and the Interval division takes the length's upper end. The delta reviewer is not unarchived: weekly usage is low, the delta is small, and its argument is one inequality.
+  - **My pass on the branch:**
+    - The `MOST_HALVINGS` module doc now says a reading the cap stops is a looser bound, and names the new row.
+    - The halving-cap measurements, the lane's untested fix, and N16/N17 are filed P3 as `the-conic-norms-halving-spins-to-its-cap-on-pieces-that-cannot-shrink`.
+    - Main is merged in. One conflict, the `conic-centre-reads.counts` pins, is resolved three-way: `surgery.rs` takes this PR's 10, and `boolean/join.rs` is dropped as main dropped it.
+    - **The lint red** on 8d39bfbf8c is this PR's: the frame-mint census counted one `Frame::new` in `poly_rows`' `in_the_box!` as production, because the macro's two expansions reported its span twice. It moves into a generic `origin_frame`, so its span is reported once. This is the class filed as GREEN's `conic-census-reads-a-test-macros-double-expansion-as-production`. The scoped census on sweep is OK.
+  - **The PR body** still says "6 moved signs". The reviewer's count (46 calls, 30 distinct: 32 outside, 13 apart, 1 depth) is the figure, and it was not re-measured. The a = 500 knife-edge is in the f64 row and passes.
+  - **The lane's runs at 8d39bfbf8c:** the fast set over 6 crates, 11,968 rows, is green at the default ε and at 1e-6. At 1e-12 it has 3 reds, GREEN's `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`.
+  - **The lane** is archived.
+  - **Hosted CI on 0da3c3e4d3:** the kernel job's only red was the speed gate. Five `poly_rows` rows this PR adds run 0.36 to 2.7 s alone, over the 0.25 s bar; every row passed at the default ε and on the extra-ε legs. They move to the slow set (eb329715f2). On eb329715f2, lint, gate ok, the kernel run, the slow set and the mesh meter are green.
+  - **Main merged again** (clean; it carries 9238). `cargo check --workspace --all-targets` and the gates pass on the merged head, rebuilt from touched sources (a target dir shared between worktrees had reused another tree's crates; see the 9238 correction).
 - 2026-12-14, 10:59Z — (CONIC orchestrator) **chart-focal (PR 9238) merges after its delta, on the orchestrator's read of the last fix.**
   - **The fix pass** (4bf16e6ba4) carries out the 08:58Z ruling D. The `f64` envelope is posed to be computed as if exact: `q`'s cancelling form is re-posed, and the own-rounding charges on H−C and R come out. Both sweep rows certify at 1e-12, the worst certified miss is 0.778 ε, and the q-cancel and heights-dropped mutants are killed. M2 (the kind/degree check, a cone's `Free` slant) and M3 (the mesh needle lattice) are taken.
   - **The reviewer's delta** (claims 1–6): APPROVE-WITH-FIXES, with one MINOR: `ROUNDING_ULPS` forgave the lemma 192 u (16 u per jet order, three orders, a window factor of 4), a rounding budget the README does not grant a site. My fix (ef679f1236) makes it the admission rule's short chain, `SHORT_CHAIN_ULPS`. The draws read 0 u under, the cancelling form about 1,100 u under, so the row still tells them apart. The focal and envelope rows pass 67/67 at the default ε.
@@ -1048,3 +1064,46 @@
     - `projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses` (slow set, not run at 1e-12 by any CI leg) is red on main with no seed set. A dated note goes on PCERT's `a-pinned-fuzz-witness-reads-the-environments-seed`.
   - **Main merged** (clean, 90 commits).
   - **State-sync.** The row closes, and PCERT's derived-centre row closes with it. A note goes on PCERT's log. The unit was single-reviewed, so there is no second-reviewer row.
+- 2026-12-14, 12:02Z — (CONIC orchestrator) **anchor (PR 9159) merges: an arc-held ellipse is anchored at a general point of its arc.** It is the last unit this sitting started.
+  - **The triage lane** (session_013mPGJ4moQigCfPNB65ZfHC) carried out the 07:10Z rulings and the 02:28Z re-ruling, each change in its own commit:
+    - **A defect this PR introduced** (43e5e36fb0): `speeds_within` read the parameter as the anomaly. A held ellipse's speeds are now read from the major vertex's parameter. No review raised it; it is the second-reviewer row's later escape (rule 10).
+    - **The grazing lever** (8927f425b9): an end pin reads the carrier's resolution across the dihedral of the section plane and the divided face, `ρ / sin δ`. The sine my re-ruling named (ruling against carrier) is 1 at these vertices, and the lane derived the dihedral instead. The two ψ 1e-7 poses refuse as the kernel's limit, and a ψ 0.5 control builds. Re-posing the pin as a distance to the curve is filed P2.
+    - **The foot remainder** (8f0085b2d2): `Conic::readback_residual`, `miss²·a/(2b²)` about an anchor, is added to the end pin, on R1's delta MINOR.
+    - **The Interval re-pins** (79bfb31943): two `split_section_rings` rows pin the anchor's `Interval` loss at 1e-12, and the P2 names them.
+    - **The hosted reds on 5529bd222d** (4856911a32): a broken doc link; `route_rows`' "pipe cut on a tilt" bytes re-pinned (same K stream and counts, the section's new phase); three rows to the slow set. The football 1e-12 red is main's, GREEN's `main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595`.
+  - **My read in place of R1's short delta** (wind-down, usage): the three code fixes PASS. The lever and the remainder move only the kind of an end pin's refusal, kernel limit against input fault, and never a refusal to a certificate. The re-pins and the slow-set move are as argued.
+  - **My merge of main** (it carries 9238 and 9165). Two conflicts:
+    - the focal hunks in `pcurve_cache.rs` take 9238's form, whose slant is read from the polynomial about the stored point, so 9159's anomaly-aware rewrite of the old form goes;
+    - the centre-census pins are re-taken from a forced clippy run over the workspace: 122 reads in 46 files, at main's pins.
+
+    `cargo check --workspace --all-targets`, the gates, and the focal, cone-section, anchor, section-end, `split_section_rings` and `route_rows` rows were run on the merged head, rebuilt from touched sources. The gates pass, and 339 of the 340 rows pass. The red is main's: `section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`, with the same margin (`1.000000108688064e-9`), is in GREEN's open `main-red-three-sweep-slow-rows-no-row-holds-at-de72f1dfce`.
+  - **State-sync.**
+    - The row closes, and so does `an-arc-held-extent-reads-at-the-arcs-scale-only-at-the-seam-vertex-phase`: at every phase measured, the extent now reads at the arc's scale.
+    - `a-construction-whose-centre-runs-off-still-stores-a-centre` loses its last blocker and is opened, not started.
+    - Notes go on the GREEN, PCERT, QUAD, SPLITDOOR and TESSLIE logs for the rows the lanes noted there.
+    - The PR-9159 second-reviewer row is the last commit. Its blind coding (byte 200) is excluded from the tally by rule 6(e), because the outage interrupted one review.
+  - Lane archived (41.79 USD at archive).
+  - **Hosted CI on 53e223f4b1** (the merged head): one red each in two jobs.
+    - The kernel job's speed gate reads two rows this diff touches just over the 0.25 s bar, on a runner at 0.80x the median: `the_focal_section_envelope_dominates_its_residual_on_both_instances` (0.29 s) and `a_copy_pushed_through_a_tangent_joint_crosses` (0.26 s). Both move to the slow set.
+    - The football 1e-12 row is main's.
+    - The slow set has five reds, each main's with an open row:
+      - the window oracle's `…_is_pinned_red` (CPAIR's stale pin);
+      - its fuzz body at a random seed, GREEN's `main-red-the-window-oracle-fuzzer-reads-recedes-contradicted-at-seven-of-32-seeds-at-eps-1e-12`, with Circle draws that this PR does not touch;
+      - `the_boolean_reads_a_grazing_vertex_against_its_section` at ψ 3° δ +0.900ε (`ClassificationInvariant`), GREEN's `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`;
+      - `a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`, 13 of 21 building, TESSLIE's P1, with the count unchanged by this PR;
+      - the torus read-square row, GREEN's `…de72f1dfce`.
+    - The rest is green: lint, app, mesh, closure, corrupt input, python, demos at both ε, sym, tools and step export.
+- 2026-12-14, 13:20Z — (CONIC orchestrator) **Wind-down done: every unit this sitting started has merged, and CONIC goes back to ready.**
+  - **Merged this sitting:** 9157, 9150, 9144, 9222, 9152, 9167, 9238 (11:14:10Z), 9165 (11:23:25Z) and 9159 (13:14:49Z). The user asked at about 10:40Z for no new units and the started ones landed. This entry hands the track back: `program.md` goes from `active` to `ready`.
+  - **Times.** Three entries above carry the time they were written, not the merge:
+    - chart-focal (9238): stamped 10:59Z, merged 11:14:10Z. It waited on a clean local rebuild.
+    - poly-sweep (9165): stamped 10:40Z, merged 11:23:25Z. It waited on hosted lint after its slow-set move.
+    - anchor (9159): stamped 12:02Z, merged 13:14:49Z. It waited on hosted CI on the merged head, whose kernel speed gate moved two more rows to the slow set (5b127d7245).
+  - **Left open.**
+    - 9160 (far-touch) stays open, held on its parked row (blocked on ONEROUND's rounding-reach row).
+    - `a-construction-whose-centre-runs-off-still-stores-a-centre` lost its last blocker with 9159 and is open. It was not started.
+  - **CLASS: worktrees sharing one cargo target directory.**
+    - Cargo reused one tree's path crates as fresh in another. This sitting it made 9238's merged head look as if it failed to compile, against main's `geom-brep`.
+    - A check written `cmd | tail; echo $?` reads the exit status of `tail`. That once passed a check that had not compiled.
+    - The fix: touch the tree's sources before a local check, or give each worktree its own target. Each local check behind the last three merges was rebuilt that way.
+  - **Not done.** The end-of-sitting `[ev]` PR with prompt proposals (the reviewer-oracle class from 23:36Z 12-13; the friction notes) is not opened, because the week's usage is low. Its material is in this log's CLASS and friction entries.

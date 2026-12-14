@@ -7,11 +7,14 @@
 //! statements the two conics store ([`Statement`]), and none hands a
 //! reader a centre or a frame.
 //!
-//! **Every anchor's phase is a quarter-turn vertex.** The exact readings
-//! below (the restatements and the exact constant) are exact because an
+//! **The exact readings hold at a quarter-turn vertex phase.** The
+//! restatements and the exact constant below are exact where an
 //! anchor's stored phase `(cos θ₀, sin θ₀)` is one of `(±1, 0)` and
-//! `(0, ±1)`, so `a·cos θ₀` and `b·sin θ₀` round nothing. A phase
-//! anywhere else restates these.
+//! `(0, ±1)`, so `a·cos θ₀` and `b·sin θ₀` round nothing. A cylinder's
+//! tilted section is held at a general phase; there the exact locus
+//! refuses (reads no answer, so two statements read two), and
+//! [`super::Conic::pairing_gap`] reads the offsets as rounded, inside its
+//! charge.
 //!
 //! **The same locus, exactly.** A conic is the curve its stored numbers
 //! state ([module docs](super), "Where a conic is held"): the image of
@@ -255,9 +258,8 @@ impl<T: Real> Statement<T> {
 
 impl<T: Real> Statement<T> {
     /// The semi-axis vectors `a·û` and `b·v̂`, `v̂` crossed as the
-    /// evaluator crosses it ([`super::Conic::semi_axis_vectors`] reads
-    /// them: one expression, the same bits as `û·a` and `v̂·b` read off the
-    /// conic).
+    /// evaluator crosses it: the same bits as `û·a` and `v̂·b` read off the
+    /// conic's [`super::Conic::plane_basis`].
     pub(super) fn axes(&self) -> (Vec3<T>, Vec3<T>) {
         (
             self.at.u_ref() * self.semi.0.get(),

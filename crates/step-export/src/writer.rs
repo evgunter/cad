@@ -292,7 +292,7 @@ impl<'a> Writer<'a> {
     }
 
     /// `AXIS2_PLACEMENT_3D` of a conic: its centre's axis line, and its
-    /// stored seam as the reference direction.
+    /// principal direction `û` as the reference direction.
     #[expect(
         clippy::disallowed_methods,
         reason = "a reporter into a centre-form format: STEP's CIRCLE and ELLIPSE are placed at their centre"
@@ -303,7 +303,7 @@ impl<'a> Writer<'a> {
         contexts: [&'static str; 3],
     ) -> Result<u64, StepExportError> {
         let geom::Line { origin, dir } = conic.centre().axis_line();
-        self.placement((origin, dir.get(), conic.u_ref()), contexts)
+        self.placement((origin, dir.get(), conic.plane_basis().0), contexts)
     }
 
     /// `VERTEX_POINT` for a kernel vertex (first encounter mints, later
@@ -379,10 +379,12 @@ impl<'a> Writer<'a> {
                 self.emit(&format!("CIRCLE('', #{placement}, {r})"))
             }
             // `ellipse`: P(θ) = location + semi_axis_1·cos θ·x +
-            // semi_axis_2·sin θ·y — again the kernel's formula verbatim
-            // (`semi_axis_1 = major` along `u_ref`, `semi_axis_2 =
-            // minor` along `axis × u_ref`), so the eccentric-anomaly
-            // parameterization survives unchanged. AP214 HAS this
+            // semi_axis_2·sin θ·y in the principal anomaly `θ`, along the
+            // principal directions (`plane_basis`). That is the kernel's
+            // parameter on an ellipse held at its centre; on one held on
+            // its arc the kernel's parameter is `θ − θ₀`, from the anchor,
+            // and the file carries no trim parameter, so nothing written
+            // reads it. AP214 HAS this
             // entity: the rational-quadratic Bézier form (NURBS Book
             // §7.3, shape factor k = w₀w₂/w₁²) is NOT used — it would
             // be an equally exact but strictly worse encoding, hiding

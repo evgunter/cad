@@ -64,3 +64,11 @@ row's memberships are now read from closed-form predicates, checked
 against the operands. Reproduced on main `fb1154b5c`; passes on the
 branch.
 
+
+**2026-12-14 (PR 9159).** Under the arc-held section the grazing split's
+pads clear at the default ε (`work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps`).
+So `sweep::a_vertex_on_a_grazing_plane::the_split_reads_a_grazing_vertex_against_its_section`
+now stops first, at the default ε and at 1e-6, on this item's ψ 3° straddle
+(`φ 0.9 ψ 3° δ +0.900ε: refused: 2 section ends found no partner`). Both
+trees refuse there alike, the base of that PR included, and the row pins
+that stop.

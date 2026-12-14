@@ -1402,7 +1402,7 @@ mod torus_rows {
                     dir: geom::stated_direction(w),
                 };
                 let form = crate::conic_torus_form(conic, line, big, small);
-                let (uq, vq, wq) = (q3(conic.u_ref()), q3(conic.v_ref()), q3(w));
+                let (uq, vq, wq) = (q3(conic.plane_basis().0), q3(conic.plane_basis().1), q3(w));
                 let anchor = q3(Point3::new(3.0, -2.0, 1.0) - c);
                 let (rr, k) = (
                     Q::of(big).mul(&Q::of(big)),
