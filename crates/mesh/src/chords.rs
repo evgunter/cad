@@ -57,9 +57,16 @@
 //! `sweep::skin::segment_curve` places the joint knot with: a cut of the
 //! schedule's pieces.
 //!
+//! **The chord's lens** (`crate::lens`): after the floors, a chord of a
+//! plane, cylinder or cone face that a boundary point of that face stands
+//! in the lens of takes a point at the point's foot on its arc, in rounds
+//! that read every face against the same chords.
+//!
 //! So chord points are a pure function of (carrier + interval, endpoint
 //! points, each adjacent face's lattice and the half-edge's image on it,
-//! δ), and of the sides as a set: the same whichever face asks first.
+//! δ), of the sides as a set, and of the chords of every face the edge
+//! bounds, as a set: the same whichever face asks first, and whichever
+//! edge a round reads first.
 //!
 //! Polyline endpoints are the topology vertices' points **bitwise**
 //! (never `carrier(t₀)`, which is only within ε of them) so every

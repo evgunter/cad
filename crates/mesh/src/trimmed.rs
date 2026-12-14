@@ -1120,7 +1120,8 @@ impl TrimmedFace<'_> {
         // normal points into the surface is folded over the chord beside
         // it — a lattice point inside the UV polygon but past the 3-D
         // chord, within the boundary arc's sagitta, or a triangle of
-        // boundary points across such an arc. A point strictly inside it
+        // boundary points across such an arc (on a cone face, no boundary
+        // point stands in a chord's lens: `crate::lens`). A point strictly inside it
         // where the CDT runs (`TrimmedFace::inside_point`) is inserted and
         // the face rebuilt, which takes the fold apart; one the retry
         // budget does not clear refuses typed.

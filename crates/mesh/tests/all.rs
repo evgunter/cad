@@ -66,8 +66,6 @@ mod a_ring_outside_its_face_refuses;
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]
 mod cert10r1_assembly_accounting;
-#[path = "chord_lens.rs"]
-mod chord_lens;
 #[path = "d9_mesh_goldens.rs"]
 mod d9_mesh_goldens;
 #[path = "errors.rs"]

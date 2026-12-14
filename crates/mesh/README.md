@@ -148,23 +148,31 @@ more than the work of running it.
   `geom_brep::Pcurve::speed_bound`.
   On a plane, cylinder or cone face no boundary point stands in the
   lens of a chord of the same face, between the chord and its arc.
-  Where one does (read in space: the triangle of the chord and the
-  point is wound against the face, by the one fold read; and the point
-  of the chord's arc nearest it, its foot, is strictly inside the arc,
-  with the point on the face's side of the arc there), the chord takes
-  a point at such a foot, until none stands in a lens. On a plane such
+  Where one does, the chord takes a point at its foot, until none
+  stands in a lens. The read is in space, and today's means is four
+  conditions (`lens`): the triangle of the chord and the point is wound
+  against the face, by the one fold read; the point of the chord's arc
+  nearest it, its foot, is strictly inside the arc; the point is on the
+  face's side of the arc there; and the point is nearer its foot than
+  the chord's sagitta. The last is necessary for standing in the lens
+  and on a plane follows from the others; on a curved face it does not,
+  since a triangle long beside the curvature reads folded at its far
+  corner (a point 1.19 below an oblique cylinder's rim chord, under its
+  arc, does). On a plane such
   a point lies outside what the face's chords bound, though the face
   holds it: the chorded boundary crosses itself, or its loops no
   longer nest as the face's do, and no triangulation of that boundary
   is the face's. On a cylinder or cone the chord leaves the surface,
   and its triangle with such a point is wound against the face even
   where the unrolled boundary does not cross. The rule names these
-  three surfaces on a measurement, held by no row: over `mesh`'s ci
-  set and the bodies added to it, at eight and at five pieces a turn,
-  the test finds a point on no plane, cylinder or cone face that
-  meshes right. On torus faces, counted at five, it finds points far
-  across faces that mesh right, and no other surface was read (the
-  tables are in PR 8761's body). Every face is read against the same
+  three surfaces on a measurement: over `mesh`'s suite, slow set
+  included, and `sweep`'s ci set, the four conditions find a point on
+  no plane, cylinder or cone face that meshes right, and
+  `lens::tests::the_lens_finds_no_point_on_faces_that_mesh_right` holds
+  the bodies a weaker read fires on. On torus faces, counted at five
+  pieces a turn by an earlier read of the first three conditions, points
+  are found far across faces that mesh right, and no other surface was
+  read (the tables are in PR 8761's body). Every face is read against the same
   chords and the cuts of a round are applied together, so no order of
   edges is read.
 - **The lattice keeps clear of the boundary.** The relation between a

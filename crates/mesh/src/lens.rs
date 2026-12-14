@@ -1,40 +1,54 @@
 //! **The chord's lens** (`crates/mesh/README.md` `[mesh.sizing]`, *rim
 //! chords use the face's grid step*, its last paragraph): on a plane,
-//! cylinder or cone face no boundary point stands between a chord of the
-//! same face and the chord's arc.
+//! cylinder or cone face no boundary point stands in the lens of a chord
+//! of the same face, between the chord and its arc. Where one does, the
+//! chord takes a point at its foot on the arc.
 //!
-//! A boundary point `P` of face `f` stands in the lens of a chord `A → B`
-//! of `f` (in the loop's order, so the face is on its left) when all of:
+//! The read is today's means of that principle. A boundary point `P` of
+//! face `f` stands in the lens of a chord `A → B` of `f` (in the loop's
+//! order, so the face is on its left) when all four hold:
 //!
-//! - **the triangle `(A, B, P)` is wound against `f`**, by the one fold
-//!   read (`crate::validate::folded`, a tie read as a fold);
-//! - **`P`'s foot on the chord's arc is strictly inside the arc**: the
-//!   foot is found by the arc's parameter ([`foot`]) and clamped to the
-//!   arc's span, so a foot at or past an end is that end exactly, and a
-//!   foot within the rounding of an end's position (the triangle's
-//!   coordinate scale, `crate::cert::rounding_allowance`) is that end:
-//!   a rim whose points stand square to the other rim's ends is not cut
-//!   by a rounding of where the foot lands;
-//! - **`P` is on the face's side of the arc at the foot**, past the
-//!   rounding: `(P − F)·(n(F) × T(F))` exceeds the same allowance, with
-//!   `n` the face's outward normal and `T` the arc's tangent in the
-//!   loop's order.
+//! 1. **the triangle `(A, B, P)` is wound against `f`**, by the one fold
+//!    read (`crate::validate::folded`, a tie read as a fold);
+//! 2. **`P`'s foot `F` on the chord's arc is strictly inside the arc**:
+//!    the foot is found by the arc's parameter ([`feet`]) and clamped to
+//!    the arc's span, so a foot at or past an end is that end exactly,
+//!    and a foot within the rounding of an end's position (the triangle's
+//!    coordinate scale, `crate::cert::rounding_allowance`) is that end: a
+//!    rim whose points stand square to the other rim's ends is not cut by
+//!    a rounding of where the foot lands;
+//! 3. **`P` is on the face's side of the arc at the foot**, past the same
+//!    rounding: `(P − F)·(n(F) × T(F))` exceeds the allowance, with `n`
+//!    the face's outward normal and `T` the arc's tangent in the loop's
+//!    order;
+//! 4. **`P` is nearer its foot than the chord's sagitta** ([`sagitta`]),
+//!    the arc's greatest distance from the chord.
+//!
+//! (4) is a necessary condition for standing in the lens: every point
+//! between a chord and its arc is within the sagitta of the arc. On a
+//! plane the first three imply it. On a curved face they do not, since a
+//! triangle long beside the face's curvature reads folded at its far
+//! corner: on an oblique cut of a cylinder of radius 0.5 about
+//! `(1, 1, 1)/√3`, the chord `(0.683, 0.183, 0.866) → (0.254, 0.254,
+//! 0.866)` and the point `(0.394, −0.106, −0.289)` 1.19 below it, under
+//! the arc, read a dot of +0.46 at the chord's start and −0.044 at the
+//! point, and the point is no nearer the lens than the length of the
+//! wall.
 //!
 //! `P` is any boundary point of `f` that is not the chord's own end by
 //! identity (a topology vertex, or one chord point of one edge): a point
 //! of another edge at the same position is read.
 //!
-//! Such a chord takes a point at the foot. A round reads every face
-//! against the same chords and applies its cuts together, so no order of
-//! faces or edges is read: a chord a round finds in several lenses takes
-//! the one foot nearest its arc's parametric middle, the lesser parameter
-//! on a tie. Rounds repeat until none stands in a lens, at most
-//! [`MAX_LENS_ROUNDS`], past which the face refuses
+//! A round reads every face against the same chords and applies its cuts
+//! together, so no order of faces or edges is read: a chord a round finds
+//! in several lenses takes the one foot nearest its arc's parametric
+//! middle, the lesser parameter on a tie. Rounds repeat until none stands
+//! in a lens, at most [`MAX_LENS_ROUNDS`], past which the face refuses
 //! ([`TessellateError::ChordLensUncut`]).
 //!
-//! A cut only adds points, so every chord it leaves spans no more of a
-//! lattice than the chord it split, and the floors (`crate::chords`) still
-//! hold: the rounds run after them.
+//! The rounds run after the chord pass's floors (`crate::chords`). A cut
+//! only adds points, so every chord it leaves spans no more of a lattice
+//! than the chord it split, and every floor still holds.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -44,10 +58,16 @@ use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use crate::types::TessellateError;
 
-/// **The cut's round budget.** A round halves, at most, the chords it
-/// cuts about the point nearest their middle; see the row that holds it
-/// (`tests::the_lens_rounds_budget_holds_the_suites_deepest`).
-pub(crate) const MAX_LENS_ROUNDS: usize = 24;
+/// **The cut's round budget.** A round cuts each chord it finds at one
+/// point's foot, and that point's foot is then an end of both new chords,
+/// so each round clears at least one point of every lens it cuts; on a
+/// plane a sub-chord's lens lies inside its chord's, so no point enters
+/// one (inferred, not proven, on a cylinder or cone). The rounds are
+/// therefore at most the most points standing in one chord's lens. The
+/// suites' deepest pass takes one round
+/// (`tests::a_hole_in_a_rim_chords_lens_is_open_once_the_chord_is_cut`);
+/// the budget is a ceiling on that count that no body read approaches.
+pub(crate) const MAX_LENS_ROUNDS: usize = 16;
 
 /// One edge's chain as the rounds read and cut it: the carrier, its
 /// parameters (ends included, `he_plus`-forward) and their points (the
@@ -137,7 +157,7 @@ pub(crate) fn cut(
     chains: &mut HashMap<EdgeKey, Chain<'_>>,
 ) -> Result<usize, TessellateError> {
     let faces = faces_read(body, routes)?;
-    for round in 0..=MAX_LENS_ROUNDS {
+    for round in 0..=budget() {
         let mut cuts: BTreeMap<(EdgeKey, usize), Cut> = BTreeMap::new();
         let mut first = None;
         for face in &faces {
@@ -146,18 +166,18 @@ pub(crate) fn cut(
             }
         }
         if cuts.is_empty() {
+            #[cfg(test)]
+            tests::record(round);
             return Ok(round);
         }
-        // LENS-TRACE
-        if std::env::var_os("CAD_LENS_NOCUT").is_some() {
-            return Ok(round);
-        }
-        if round == MAX_LENS_ROUNDS {
+        if round == budget() {
             let Some((face, edge)) = first else {
                 unreachable!("a round with a cut read it on a face")
             };
             return Err(TessellateError::ChordLensUncut { face, edge });
         }
+        #[cfg(test)]
+        tests::note(cuts.len());
         // Applied together, each edge's from its far end, so an index the
         // round read stays its chord's.
         for (&(ek, j), &(_, t)) in cuts.iter().rev() {
@@ -244,7 +264,6 @@ fn read_face(
                 }
                 if in_lens(face, chain, j, forward, p, t) {
                     fired.get_or_insert(ek);
-                    trace(face, ek, j, chain, p, t); // LENS-TRACE
                     let (a, b) = (chain.ts[j], chain.ts[j + 1]);
                     let off = (t - 0.5 * (a + b)).abs();
                     let entry = cuts.entry((ek, j)).or_insert((off, t));
@@ -345,12 +364,12 @@ fn in_lens(
     let tangent = chain.carrier.deriv(t);
     let tangent = if forward { tangent } else { -tangent };
     let left: Vec3<f64> = outward(foot).cross(tangent);
-    let length = left.norm();
-    if !(length > 0.0) || (p - foot).dot(left) / length <= allowance {
+    // Each test passes only on a number that decides it: a NaN fails.
+    let above = |x: f64, bound: f64| x.partial_cmp(&bound) == Some(core::cmp::Ordering::Greater);
+    if !above((p - foot).dot(left), allowance * left.norm()) {
         return false;
     }
-    // LENS-TRACE: the sagitta bound, measured under CAD_LENS_SAG.
-    if std::env::var_os("CAD_LENS_SAG").is_some() && (p - foot).norm() >= depth(chain, j) {
+    if !above(sagitta(chain, j), (p - foot).norm()) {
         return false;
     }
     let normal = (b - a).cross(p - a);
@@ -359,72 +378,39 @@ fn in_lens(
     crate::validate::folded(face.surface, face.sense, normal, tri, no_normal)
 }
 
-// LENS-TRACE
-fn trace(face: &Face<'_>, ek: EdgeKey, j: usize, chain: &Chain<'_>, p: Point3<f64>, t: f64) {
-    use std::io::Write;
-    let Some(path) = std::env::var_os("CAD_LENS_LOG") else {
-        return;
-    };
-    let args: Vec<String> = std::env::args().collect();
-    let test = args
-        .iter()
-        .skip(1)
-        .find(|a| !a.starts_with('-'))
-        .cloned()
-        .unwrap_or_default();
-    let kind = match face.surface {
-        Surface::Plane { .. } => "plane",
-        Surface::Cylinder { .. } => "cyl",
-        Surface::Cone { .. } => "cone",
-        _ => "?",
-    };
-    let ck = match chain.carrier {
-        Curve3::Circle(_) => "circle",
-        Curve3::Ellipse(_) => "ellipse",
-        _ => "other",
-    };
-    let (a, b) = (chain.points[j], chain.points[j + 1]);
-    let f = chain.carrier.eval(t);
-    let line = format!(
-        "{test}\t{kind}\t{ck}\t{:?}\t{:?}\t{j}\tA({:.6},{:.6},{:.6})\tB({:.6},{:.6},{:.6})\tP({:.6},{:.6},{:.6})\tF({:.6},{:.6},{:.6})\tdist {:.3e}\tfromA {:.3e}\tfromB {:.3e}\n",
-        face.key,
-        ek,
-        a.x,
-        a.y,
-        a.z,
-        b.x,
-        b.y,
-        b.z,
-        p.x,
-        p.y,
-        p.z,
-        f.x,
-        f.y,
-        f.z,
-        (p - f).norm(),
-        (f - a).norm(),
-        (f - b).norm()
-    );
-    if let Ok(mut file) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        let _ = file.write_all(line.as_bytes());
-    }
-}
-
-// LENS-TRACE
-fn depth(chain: &Chain<'_>, j: usize) -> f64 {
-    let (a, b) = (chain.points[j], chain.points[j + 1]);
+/// **The chord's sagitta**: the greatest distance of its arc from the
+/// chord. A circle's is `ρ·(1 − cos(Δt/2))` over its span `Δt`; any other
+/// arc's is the greatest distance from the chord of 31 points of the arc
+/// evenly spaced in its parameter, a figure at or below the true one, so
+/// the bound it sets is at worst stricter than the lens's own.
+fn sagitta(chain: &Chain<'_>, j: usize) -> f64 {
     let (t0, t1) = (chain.ts[j], chain.ts[j + 1]);
+    if let Curve3::Circle(c) = chain.carrier {
+        return c.radius() * (1.0 - geom_core::Real::cos(0.5 * (t1 - t0)));
+    }
+    let (a, b) = (chain.points[j], chain.points[j + 1]);
     let ab = b - a;
-    let len2 = ab.dot(ab);
+    let length2 = ab.dot(ab);
     (1..32)
         .map(|i| {
             let q = chain.carrier.eval(t0 + (t1 - t0) * f64::from(i) / 32.0);
-            let s = ((q - a).dot(ab) / len2).clamp(0.0, 1.0);
+            let s = ((q - a).dot(ab) / length2).clamp(0.0, 1.0);
             (q - (a + ab * s)).norm()
         })
         .fold(0.0, f64::max)
 }
+
+/// The round budget: [`MAX_LENS_ROUNDS`], or under `cfg(test)` an
+/// override a row sets to reach the refusal through the real call path
+/// (`tests::BUDGET`).
+fn budget() -> usize {
+    #[cfg(test)]
+    if let Some(k) = tests::BUDGET.with(std::cell::Cell::get) {
+        return k;
+    }
+    MAX_LENS_ROUNDS
+}
+
+#[cfg(test)]
+#[path = "lens_rows.rs"]
+pub(crate) mod tests;

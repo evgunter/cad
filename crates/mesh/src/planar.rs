@@ -38,9 +38,12 @@
 //!   times; an even one (a slit) separates nothing, and loops with no
 //!   odd side bound no region and refuse
 //!   ([`TessellateError::BoundaryBoundsNoRegion`]). The fill bounds the
-//!   face only where its chorded loops nest as its loops do; where a
-//!   ring's polygon lands outside the polygon it is nested in, the face
-//!   refuses ([`TessellateError::ChordedLoopsDoNotBoundFace`]).
+//!   face only where its chorded loops nest as its loops do. A ring
+//!   whose polygon would land outside the polygon it is nested in has its
+//!   points in the lens of a chord of that polygon, and the chord pass
+//!   cuts that chord at their feet (`crate::lens`); where the loops still
+//!   do not nest, the face refuses
+//!   ([`TessellateError::ChordedLoopsDoNotBoundFace`]).
 //! * A degenerate needle may still be kept (a zero-area sliver inside
 //!   the region) or dropped (outside it), but never emitted on the
 //!   outside — which is the defect that leaks meshes.
@@ -509,8 +512,10 @@ fn triangulate_chart(
             // `a` and `b`, including pre-existing ones, and leaves the
             // triangulation untouched (returning empty) when the segment
             // would cross an existing constraint: two chorded loops
-            // crossing, which a valid body's loops reach where δ is
-            // coarse beside a curve, and which refuses typed.
+            // crossing. On a valid body a point of one loop then stands in
+            // the lens of a chord of the other, which the chord pass cuts
+            // (`crate::lens`); a crossing that cut does not reach refuses
+            // typed.
             let realised = cdt.try_add_constraint(a, b);
             if realised.is_empty() {
                 return Err(TessellateError::Triangulation { face: fk });

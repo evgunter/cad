@@ -364,9 +364,14 @@ pub enum TessellateError {
     /// normal points into the surface it stands for. The CDT runs in
     /// the chart, so a lattice point inside the UV trim polygon but
     /// past the 3-D chord beside it (within the boundary arc's sagitta)
-    /// makes a triangle that folds over that chord. The mesh would
+    /// makes a triangle that folds over that chord. A boundary point of a
+    /// plane, cylinder or cone face stands in no lens of a chord of that
+    /// face, since the chord pass cuts such a chord at the point's foot
+    /// (`lens`): a walked face does not meet the fold of a rim's chord
+    /// over a point of the other rim in its lens. The mesh would
     /// still be closed and manifold, so the per-triangle winding census
-    /// refuses it.
+    /// refuses it, where the chart lane's fold cure spends its rounds or
+    /// at once on a walked face.
     FoldedTriangle {
         /// The face whose patch folds.
         face: FaceKey,
@@ -697,7 +702,7 @@ impl TessellateError {
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \
                  it and is wound against the face in 3-D — the mesh would be \
-                 closed and wrong, so it is refused; a finer δ may clear it",
+                 closed and wrong, so it is refused",
             ),
             Self::UnresolvedWinding { unresolved, .. } => {
                 let crate::validate::Unresolved {
