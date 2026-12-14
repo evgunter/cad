@@ -208,7 +208,7 @@ fn steep_allowance(lever: f64) -> f64 {
 ///   measured along the carrier.
 ///
 /// Red under `ONE_FOOT_MUTANT=unposed-sign` (every bracket posed steep:
-/// a shallow foot's adjacent floats miss its root by many levers). Green
+/// a shallow foot's lever passes the reach it was posed against). Green
 /// under `ONE_FOOT_MUTANT=steep-narrower`, which shows the steep claim is
 /// not exact containment.
 #[test]
@@ -223,7 +223,12 @@ fn the_bracket_shown_holds_the_exact_foot_as_its_pose_claims_at_f64() {
             let off = exact_off(case, (a, b));
             let metres = off * carrier.speed_hi_between_at((a - off).max(0.0), (b + off).min(1.0));
             let holds = match found.posed() {
-                geom::one_foot::Posed::Steep => metres <= steep_allowance(found.lever()),
+                // Posed steep only where the lever is within the reach it
+                // was posed against.
+                geom::one_foot::Posed::Steep => {
+                    found.lever() <= geom_core::tolerance::SESSION_BOX_EXTENT
+                        && metres <= steep_allowance(found.lever())
+                }
                 geom::one_foot::Posed::Shallow | geom::one_foot::Posed::Proved => off == 0.0,
             };
             if !holds {

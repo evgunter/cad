@@ -412,6 +412,30 @@ fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
     );
 }
 
+/// **A seed no search admitted certifies no parameter**: on the thin
+/// ellipse past the box, a point exactly at a held interval's lower end
+/// is posed shallow there, its residual reads in the band's zero, so the
+/// held end is neither claimed nor bracketed and the foot is the seed,
+/// admitted by nothing. Its gap reads zero, and that is refused
+/// (`curve_carrier_unadmitted`) rather than read `On`. Red under
+/// `ONE_FOOT_MUTANT=seed-admitted`.
+#[test]
+fn a_seed_no_search_admitted_certifies_no_parameter() {
+    let c = ellipse(1e3, 1.0);
+    let (lo, hi) = (0.9, 1.4);
+    let q = c.eval(lo);
+    let foot = c.foot_within(q, (lo, hi), lo, band());
+    assert!(
+        foot.unsettled().is_some(),
+        "the seed is unsettled: {foot:?}"
+    );
+    let got = foot.on_carrier(band());
+    assert!(
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some("curve_carrier_unadmitted")),
+        "{got:?}"
+    );
+}
+
 /// **Below the band's zero, `On` certifies the point and not the
 /// branch**. A hairpin whose branches lie 1e-10 apart, inside the 1e-9
 /// zero, reads `On` at the seed's branch (`t = 0.92`, the reversed

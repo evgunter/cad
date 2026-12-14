@@ -79,7 +79,12 @@ fn outside(f: FootSearch, exact: f64, speed: f64) -> Option<f64> {
         0.0
     };
     let allowed = match e.posed() {
-        super::Posed::Steep => geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF * e.lever(),
+        // Posed steep only where the lever is within the reach it was
+        // posed against.
+        super::Posed::Steep if e.lever() <= geom_core::tolerance::SESSION_BOX_EXTENT => {
+            geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF * e.lever()
+        }
+        super::Posed::Steep => return Some(f64::INFINITY),
         super::Posed::Shallow | super::Posed::Proved => 0.0,
     };
     (off * speed > allowed).then_some(off * speed / ZERO)

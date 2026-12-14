@@ -149,7 +149,15 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
             panic!("{} at {scalar}: no enclosure: {found:?}", case.what);
         };
         let (lo, hi) = found.bracket();
-        let holds = |(lo, hi): (f64, f64)| lo <= case.exact.0 && case.exact.1 <= hi;
+        // A steep bracket claims the root to the pose's rounding lever, a
+        // shallow or proved one exactly.
+        let slack = match found.posed() {
+            super::Posed::Steep => {
+                geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF * found.lever() / speed_hi
+            }
+            super::Posed::Shallow | super::Posed::Proved => 0.0,
+        };
+        let holds = |(lo, hi): (f64, f64)| lo - slack <= case.exact.0 && case.exact.1 <= hi + slack;
         assert!(
             holds((lo, hi)),
             "{} at {scalar}: [{lo:e}, {hi:e}] holds {:?}",
