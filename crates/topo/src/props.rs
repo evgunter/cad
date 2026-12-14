@@ -8246,9 +8246,10 @@ mod wiring_rows {
 /// each answers `None` for its own reason — a derivation written at
 /// some scalars, certification rights (DL1), or a value only an
 /// enclosure can hold — and the doc on each method says which. The edge door is not one of them: it is
-/// two functions every scalar implements ([`AtRestPolicy::attach_edge`],
-/// [`AtRestPolicy::reattach_edge`]), and the scalar names what its
-/// edges carry ([`geom_core::Real::Carries`]). What a reader gets from the
+/// one door at every scalar ([`geom_brep::EdgeCurve::attach`]), whose
+/// checks the scalar runs or not through its certify bridge, and the
+/// scalar names what its edges carry ([`geom_core::Real::Carries`]).
+/// What a reader gets from the
 /// one trait is every per-scalar answer the at-rest machinery needs,
 /// in one place, rather than a lane trait apiece; the scalar's name,
 /// which the refusals those `None`s produce carry, is not one of them
@@ -8306,7 +8307,8 @@ pub trait AtRestPolicy:
     /// **This scalar's fitted-pcurve door** (a dual's holder has no
     /// values, so `None` is the only answer its type has) — the ONE seam the `Some` comes from, read by every
     /// consumer: the pcurve mint ([`crate::mint_pcurves`]: its general
-    /// image, its chart-foot rim arms and its `certify_general` call)
+    /// image, fitted and admitted by the lane's one call, its chart-foot
+    /// rim arms and its stated images' door)
     /// and the row carry ([`geom_brep::PcurveCache::restated`]). The
     /// tier-3 pcurve pass ([`crate::pcurves::validate_pcurves`]) reads
     /// it for the rows it derives on a face that is missing some
@@ -8325,68 +8327,6 @@ pub trait AtRestPolicy:
     /// at the mint's rim arms, keeps the refusal the arm already had,
     /// since no foot is measured.
     fn fitted_lane() -> Option<Self::FittedLane>;
-
-    /// **This scalar's edge door** — the ONE seam every operation
-    /// generic over its scalar attaches an edge carrier through, read
-    /// through `crate::policy_lane`: the transform
-    /// ([`crate::transform_rigid`]); the Euler surface's attachment gate,
-    /// which every door that mints or re-describes an edge runs — the
-    /// new-edge mints ([`Body::mev`](crate::construction::Construct::mev), [`Body::mef`](crate::construction::Construct::mef), [`Body::mekr`](crate::construction::Construct::mekr) and
-    /// the ring doors), [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve), [`Body::split_edge`](crate::construction::Construct::split_edge)
-    /// and [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s list; the re-chart
-    /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)); the re-basing gate of a
-    /// fan `mev` and of the kill doors' merge; and a graft's bridge.
-    ///
-    /// Certification is a property of the scalar's type (C2): a
-    /// certifying scalar's door mints and certifies in full
-    /// ([`geom_brep::EdgeCurve::certify_stated`] through
-    /// [`geom_brep::NurbsLane::certified`]), and a tangent-transport
-    /// scalar's door only mints ([`geom_brep::EdgeCurve::mint`], held by
-    /// [`geom_brep::EdgeCurve::uncertified`]), so no code path at a dual
-    /// reaches a certifying function (DUAL-DESIGN DL1, DL3). `stated` is
-    /// a chart image the body already holds for the edge
-    /// ([`geom_brep::EdgeCurve::certify_stated`]); `locus` is the locus
-    /// certificate of the edge a door keeps the carrier, interval and
-    /// surfaces of, which check 6 reads where its support is the spec's
-    /// ([`geom_brep::EdgeCurve::certify_carrying`]); `start`, `end` and
-    /// `reach` are the certificate's inputs.
-    ///
-    /// # Errors
-    ///
-    /// The door's refusal, typed.
-    #[allow(clippy::too_many_arguments)] // the door's own inputs
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError>;
-
-    /// **This scalar's edge door at rest**: what
-    /// [`AtRestPolicy::attach_edge`] gives an edge to carry, derived
-    /// again from the edge as it stands — every check at a certifying
-    /// scalar ([`geom_brep::EdgeCurve::recertify_stated`]), the edge's
-    /// locus certificate read where its support is the edge's as it
-    /// stands and derived again where it is not; the mint re-run at a
-    /// tangent-transport scalar.
-    ///
-    /// # Errors
-    ///
-    /// The door's refusal, typed.
-    #[allow(clippy::too_many_arguments)] // the door's own inputs
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError>;
 
     /// What this scalar holds [`AtRestPolicy::spline_foot`]'s lane as: the
     /// lane where the scalar certifies, [`geom_core::NoLane`] at a dual.
@@ -8420,13 +8360,17 @@ pub trait AtRestPolicy:
     >;
 
     /// **This scalar's certification lane, or `None` where it does not
-    /// certify**: what a spline chart's certified arm is read through,
-    /// the lower end of the bracket the boolean's seam reading levers a
+    /// certify**: what the boolean's seam reading reads a spline chart's
+    /// certified arm through, the lower end of the bracket it levers a
     /// spline face's normal over ([`geom_brep::classify_seam`],
-    /// [`geom_brep::NurbsLane::chart_arm`]) and a spline pierced face's
-    /// lever. The bound is read from certified curvature bounds, at the
-    /// certifying scalars alone; a dual answers `None`, and the seam
-    /// reads smooth or escalates, never transverse.
+    /// [`geom_brep::NurbsLane::chart_arm`]). The bound is read from
+    /// certified curvature bounds, at the certifying scalars alone; a
+    /// dual answers `None`, and the seam reads smooth or escalates,
+    /// never transverse
+    /// (`work/scalar/a-dual-seam-reads-no-spline-arm-where-its-base-reads-one.md`).
+    /// A pierced spline face's lever and a charge's are read on the
+    /// value channel instead ([`geom_brep::ScalarLanes::chart_arm`]),
+    /// where a dual reads its base's.
     fn nurbs_lane() -> Option<Self::NurbsLane>;
 
     /// What this scalar holds [`AtRestPolicy::nurbs_lane`]'s lane as: the
@@ -8818,35 +8762,6 @@ impl AtRestPolicy for f64 {
         Some(geom_brep::FittedLane::certified())
     }
 
-    /// The decide-with-escalation lane certifies, so its door mints and
-    /// certifies.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
-            spec, start, end, surfaces, reach, band, stated, locus,
-        )
-    }
-
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
-    }
-
     type SplineFoot = geom_brep::SplineFoot<Self>;
 
     fn spline_foot() -> Option<Self::SplineFoot> {
@@ -9037,35 +8952,6 @@ impl AtRestPolicy for geom_core::Probe {
         Some(geom_brep::FittedLane::certified())
     }
 
-    /// As the fitted door above: certification rights decide it, and
-    /// the recording scalar holds them.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
-            spec, start, end, surfaces, reach, band, stated, locus,
-        )
-    }
-
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
-    }
-
     type SplineFoot = geom_brep::SplineFoot<Self>;
 
     fn spline_foot() -> Option<Self::SplineFoot> {
@@ -9254,35 +9140,6 @@ impl AtRestPolicy for geom_core::interval::Interval {
         Some(geom_brep::FittedLane::certified())
     }
 
-    /// The certified interval scalar certifies: its brackets are what
-    /// the limbs' hull bounds are made of.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
-            spec, start, end, surfaces, reach, band, stated, locus,
-        )
-    }
-
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
-    }
-
     type SplineFoot = geom_brep::SplineFoot<Self>;
 
     fn spline_foot() -> Option<Self::SplineFoot> {
@@ -9459,35 +9316,6 @@ where
     /// certifying scalar still mints and re-derives fitted caches.
     fn fitted_lane() -> Option<Self::FittedLane> {
         Some(geom_brep::FittedLane::certified())
-    }
-
-    /// The base scalar's door, run at `Sym<T>`, for the reason the
-    /// fitted door above gives.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_attach(
-            spec, start, end, surfaces, reach, band, stated, locus,
-        )
-    }
-
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        start: Point3<Self>,
-        end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::certifying_reattach(curve, start, end, surfaces, reach, band, stated)
     }
 
     type SplineFoot = geom_brep::SplineFoot<Self>;
@@ -9681,36 +9509,6 @@ where
     /// scalar.
     fn fitted_lane() -> Option<Self::FittedLane> {
         None
-    }
-
-    /// **A dual's door only mints** (DL1, DL3): it constructs the
-    /// canonical description, carrier and interval, and the edge
-    /// carries no certificate. What the dual measures is read against
-    /// the input-identical certifying evaluation, which holds it.
-    fn attach_edge(
-        spec: geom_brep::EdgeCurveSpec<Self>,
-        _start: Point3<Self>,
-        _end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        _stated: Option<&geom_brep::StatedImage<Self>>,
-        _locus: &[&geom_brep::LocusCertificate<Self>],
-    ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
-        crate::policy_lane::minting_attach(spec, surfaces, band)
-    }
-
-    /// The mint, run again on the edge as it stands.
-    fn reattach_edge(
-        curve: &geom_brep::EdgeCurve<Self>,
-        _start: Point3<Self>,
-        _end: Point3<Self>,
-        surfaces: impl Fn(crate::geometry::SurfaceKey) -> Result<Surface<Self>, crate::SurfaceMiss>,
-        _reach: geom_brep::ReachBounds<'_, Self>,
-        band: Band,
-        _stated: Option<&geom_brep::StatedImage<Self>>,
-    ) -> Result<Self::Carries<geom_brep::Certificate<Self>>, geom_brep::CertifyError> {
-        crate::policy_lane::minting_reattach(curve, surfaces, band)
     }
 
     type SplineFoot = geom_core::NoLane;
@@ -10394,12 +10192,12 @@ mod face_list_door_tests {
                     .volume
             };
             let before = read(&body);
-            for (_, surface) in body.surfaces.iter_mut() {
-                match surface {
-                    crate::SurfaceSlot::Described(Surface::Plane { frame, .. }) => {
+            for (_, slot) in body.surfaces.iter_mut() {
+                match slot.plain_mut_for_tests() {
+                    Some(Surface::Plane { frame, .. }) => {
                         *frame = frame.translated(frame.u_ref() * slide)
                     }
-                    crate::SurfaceSlot::Described(Surface::Cylinder { frame, .. }) => {
+                    Some(Surface::Cylinder { frame, .. }) => {
                         *frame = frame.translated(frame.axis() * slide)
                     }
                     _ => {}

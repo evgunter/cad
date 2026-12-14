@@ -123,22 +123,32 @@ pub enum SectionIdFault {
     },
 }
 
-impl core::fmt::Display for SectionIdFault {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::Say for SectionIdFault {
+    fn say(&self, f: &mut crate::Sentence, _by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
             Self::Preminted => f.write_str(
                 "the loft already carries section ids; a loft entering the document carries \
                  none, and the insert mints them",
             ),
-            Self::NotThisLofts { section } => write!(
+            Self::NotThisLofts { section } => crate::say!(
                 f,
-                "section id {section} is not a section of the loft this node holds, so there is \
-                 nothing for it to keep; a new section carries no id"
+                crate::ByTag::Section(*section),
+                " is not a section of the loft this node holds, so there is nothing for its id \
+                 to keep; a new section carries no id"
             ),
-            Self::Repeated { section } => {
-                write!(f, "section id {section} stands for two sections")
-            }
+            Self::Repeated { section } => crate::say!(
+                f,
+                crate::ByTag::Section(*section),
+                "'s id stands for two sections"
+            ),
         }
+    }
+}
+
+/// Its sentence, each id by its tag ([`crate::Speaker::TAG`]).
+impl core::fmt::Display for SectionIdFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        crate::spoken::display_said(self, crate::Speaker::TAG, f)
     }
 }
 

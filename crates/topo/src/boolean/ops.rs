@@ -2557,7 +2557,11 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             sections.region_for(&fa.surface, &fb.surface),
             T::ssi_lane(),
             band,
-            super::spline_known::shared((a, fa.face, &fa.surface), (b, fb.face, &fb.surface), band),
+            super::spline_known::shared(
+                (a, fa.face, &fa.surface),
+                (b, fb.face, &fb.surface),
+                band,
+            )?,
         ),
     };
     let torn = core::cell::RefCell::new(None);
@@ -6793,7 +6797,7 @@ fn met_at_the_door(
     let k = match pending.iter().position(same) {
         Some(k) => {
             let row = &mut pending[k];
-            row.margin = Some(row.margin.map_or(margin, |m| m.worst(margin)));
+            row.margin = geom_core::MarginDiag::worst_of(row.margin, Some(margin));
             k
         }
         None => {
@@ -8395,7 +8399,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         crate::region::RegionRefusal::Escalated(diag) => esc(diag),
                         crate::region::RegionRefusal::RayExhausted
                         | crate::region::RegionRefusal::WoundPastPeriod
-                        | crate::region::RegionRefusal::Unreadable(_) => unread(),
+                        | crate::region::RegionRefusal::Unreadable(_)
+                        | crate::region::RegionRefusal::CrossingUnread { .. } => unread(),
                     };
                     match (
                         region.contains(lo, band).map_err(read_region)?,
@@ -8834,7 +8839,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             )?,
             cut.radius,
         ));
-        let plane = body.add_surface(geom::Surface::Plane {
+        let plane = body.add_plane(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k_dir, h),
         });
         let created = body.mef(

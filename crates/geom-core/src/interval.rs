@@ -515,7 +515,7 @@ impl Real for Interval {
 
     const NAME: &'static str = "interval";
 
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = C;
 
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
@@ -1289,11 +1289,11 @@ impl crate::real::CertifiedEnclosure for Interval {
         self.is_certified().then(|| (self.0.lo(), self.0.hi()))
     }
 
-    fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
     }
 

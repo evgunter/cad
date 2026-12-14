@@ -128,7 +128,7 @@ const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
 fn copies_out<D>(name: &str, dual: &Body<D>, plain: &Body<D::Value>) -> Vec<String>
 where
     D: Driven,
-    D::Value: Driven,
+    D::Value: Driven + geom_core::CertifiedEnclosure,
 {
     let tol = Tol::witness();
     let mut failed = Vec::new();
@@ -170,7 +170,7 @@ where
 fn every_body<D>(scalar: &str)
 where
     D: Driven,
-    D::Value: Driven,
+    D::Value: Driven + geom_core::CertifiedEnclosure,
 {
     let named = |body: &str| format!("{body} at {scalar}");
     let failed: Vec<String> = [

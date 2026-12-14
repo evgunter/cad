@@ -989,6 +989,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "Containment(SplineCrossingUnread)",
+            PointInSolidError::SplineCrossingUnread {
+                face,
+                r#loop: Default::default(),
+                edge: Default::default(),
+            },
+        ),
+        (
             "Containment(WallOutlineUnsupported)",
             PointInSolidError::WallOutlineUnsupported { face },
         ),

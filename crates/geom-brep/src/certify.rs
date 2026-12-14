@@ -2284,10 +2284,12 @@ impl<T: Real> EdgeCurveSpec<T> {
 }
 
 /// The certification record stored with a certified carrier: the
-/// schedule that ran and the worst distance residual it observed
-/// (meters). Byte-identical across replays of the same construction
-/// (D9) — under test via its `Debug` form.
-#[derive(Clone, Copy, Debug)]
+/// schedule that ran, the worst distance residual it observed (meters),
+/// and check 6's locus certificate where it ran. Byte-identical across
+/// replays of the same construction (D9) — under test via its `Debug`
+/// form, which prints the schedule and the residual: the locus is a
+/// function of the edge's carrier, interval, surfaces and band.
+#[derive(Clone)]
 pub struct Certificate<T: Real> {
     /// The sample count of the schedule that ran ([`CERT_SAMPLES`]).
     pub samples: u32,
@@ -2310,22 +2312,54 @@ pub struct Certificate<T: Real> {
     /// arms move in opposite directions with scale — never laundered
     /// by re-associating a meter to make a number match.
     pub max_residual: T,
+    /// The locus part of the certificate with its support
+    /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
+    /// description.
+    locus: Option<LocusCertificate<T>>,
 }
 
-/// **A certified edge's turn**: its parameter interval, its extent
-/// decided forward from that interval, and where the extent stands
-/// against one period ([`Within`]) — never over one, which does not
-/// certify. Minted by check 2 alone, so a reader of a conic span reads
+impl<T: Real> core::fmt::Debug for Certificate<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self {
+            samples,
+            max_residual,
+            locus: _,
+        } = self;
+        f.debug_struct("Certificate")
+            .field("samples", samples)
+            .field("max_residual", max_residual)
+            .finish()
+    }
+}
+
+impl<T: Real> Certificate<T> {
+    /// The locus part of the certificate with the support it was
+    /// derived over ([`LocusCertificate`]), where check 6 ran. A door
+    /// that keeps an edge's carrier, interval and surfaces hands the
+    /// edge's certificate to [`EdgeCurve::attach`], whose check 6 reads
+    /// it.
+    #[must_use]
+    pub fn locus(&self) -> Option<&LocusCertificate<T>> {
+        self.locus.as_ref()
+    }
+}
+
+/// **An edge's turn**: its parameter interval, its extent decided
+/// forward from that interval, and where the extent stands against one
+/// period ([`Within`]) — never over one, which the mint refuses. A
+/// selection, not a bound (the `geom-core` README, DL5.3): check 2
+/// decides it at the mint at every deciding scalar, a dual on its value
+/// channel. Minted by check 2 alone, so a reader of a conic span reads
 /// the interval and its extent from one source.
 #[derive(Clone, Copy, Debug)]
-pub struct CertifiedTurn<T> {
+pub struct SpanTurn<T> {
     params: (T, T),
     extent: Extent<T>,
     turn: Within,
 }
 
-impl<T: Copy> CertifiedTurn<T> {
-    /// The certified interval `(param_start, param_end)`.
+impl<T: Copy> SpanTurn<T> {
+    /// The interval `(param_start, param_end)`.
     pub fn params(&self) -> (T, T) {
         self.params
     }
@@ -2358,9 +2392,9 @@ const WINDING_ROWS: TurnRows<&str> = crate::rows::INTERVAL_SPAN_WINDING.rows();
 /// carrier with its parameter interval and turn, and what the scalar's
 /// door gave it to carry ([`Real::Carries`]): at a certifying scalar the
 /// [`Certificate`] of the attachment-time run, and at a tangent-transport
-/// scalar nothing. Constructible only by the scalar's own door
-/// ([`EdgeCurve::certify`] where the scalar certifies,
-/// [`EdgeCurve::uncertified`] where it never does), or from such a value
+/// scalar nothing. Constructible only by the edge door
+/// ([`EdgeCurve::attach`], and [`EdgeCurve::certify`] at a certifying
+/// scalar), or from such a value
 /// by a map that carries what it carries
 /// ([`EdgeCurve::with_remapped_surfaces`],
 /// [`EdgeCurve::with_chart_v_mirrored`], [`EdgeCurve::carried`]) — fields are private, so an
@@ -2384,12 +2418,8 @@ pub struct EdgeCurve<T: Real> {
     param_start: T,
     param_end: T,
     /// Check 2's turn: the interval's extent against one period.
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
     certificate: T::Carries<Certificate<T>>,
-    /// The locus part of the certificate with its support
-    /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
-    /// description and at a scalar that does not certify.
-    locus: Option<LocusCertificate<T>>,
 }
 
 /// The edge as it is stored. The reading is a function of the carrier
@@ -2405,7 +2435,6 @@ impl<T: Real> core::fmt::Debug for EdgeCurve<T> {
             param_end,
             turn,
             certificate,
-            locus: _,
         } = self;
         f.debug_struct("EdgeCurve")
             .field("description", description)
@@ -2420,77 +2449,251 @@ impl<T: Real> core::fmt::Debug for EdgeCurve<T> {
 }
 
 impl<T: Decide> EdgeCurve<T> {
-    /// **Mints** `spec`: the canonical description, carrier and
-    /// interval, which is construction at any scalar that decides —
-    /// checks 1 and 2 of [`EdgeCurve::certify`] and the canonical
-    /// description, in that door's order. No sample is read and nothing
-    /// is certified, so the result is no edge: a certifying scalar's
-    /// door certifies it ([`EdgeCurve::certify`]), and a
-    /// tangent-transport scalar's door holds it as minted
-    /// ([`EdgeCurve::uncertified`]).
+    /// **The edge door**, at every scalar (the crate README, "The locus
+    /// ladder and its certificate"): the mint, then the edge's checks over the
+    /// minted edge through the scalar's certify bridge
+    /// ([`Real::certified`]). A certifying scalar runs every check of
+    /// [`EdgeCurve::certify`] and holds the [`Certificate`]; a scalar
+    /// that never certifies (a dual, DUAL-DESIGN DL1) runs nothing past
+    /// the mint and holds [`geom_core::Uncertified`] (DL3).
+    ///
+    /// `stated` is a chart image the caller already holds for the edge
+    /// ([`EdgeCurve::certify_stated`]); `kept` are the certificates of
+    /// edges whose carrier, interval and surfaces the door keeps, of
+    /// which check 6 reads the locus ([`Certificate::locus`]) whose
+    /// support is this spec's carrier, interval, surface pair and band,
+    /// and derives it again where none is. At a scalar that never
+    /// certifies a kept certificate is [`geom_core::Uncertified`], which
+    /// nothing opens because no check runs there, so a door keeps what
+    /// an edge holds with one spelling at every scalar.
+    ///
+    /// # Errors
+    ///
+    /// The mint's refusal (checks 1 and 2, the chart image's), then, at
+    /// a certifying scalar, the first of the other checks that refuses.
+    #[allow(clippy::too_many_arguments)] // the door's own inputs
+    pub fn attach(
+        spec: EdgeCurveSpec<T>,
+        start: Point3<T>,
+        end: Point3<T>,
+        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+        stated: Option<&StatedImage<T>>,
+        kept: &[&T::Carries<Certificate<T>>],
+    ) -> Result<Self, CertifyError> {
+        let minted = MintedEdge::of(spec, &surfaces, band)?;
+        let certificate = T::certified(EdgeChecks {
+            minted: &minted,
+            start,
+            end,
+            reach,
+            band,
+            stated,
+            kept,
+        })?;
+        Ok(minted.holding(certificate))
+    }
+
+    /// **The edge door at rest**: what [`EdgeCurve::attach`] gives an
+    /// edge to carry, derived again from the edge as it stands at
+    /// `band`. A certifying scalar mints the edge's spec again
+    /// ([`EdgeCurve::restated_spec`]) and runs every check over it, as
+    /// [`EdgeCurve::recertify_stated`] does, reading the edge's own
+    /// locus certificate where its support is unchanged; a scalar that
+    /// never certifies runs nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`EdgeCurve::recertify`], where the scalar certifies.
+    #[allow(clippy::too_many_arguments)] // the door's own inputs
+    pub fn reattach(
+        &self,
+        start: Point3<T>,
+        end: Point3<T>,
+        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+        stated: Option<&StatedImage<T>>,
+    ) -> Result<T::Carries<Certificate<T>>, CertifyError> {
+        let held = T::certified(AtRest {
+            curve: self,
+            start,
+            end,
+            surfaces,
+            reach,
+            band,
+            stated,
+        })?;
+        Ok(held)
+    }
+}
+
+/// **A minted edge**: the spec, and what the mint derived from it once
+/// — the spec the checks read, check 2's turn, the description's
+/// resolution and the canonical description — which the checks read
+/// and the edge holds. It is no [`EdgeCurve`]: only the edge door makes
+/// one of it ([`MintedEdge::holding`]).
+struct MintedEdge<T: Real> {
+    spec: EdgeCurveSpec<T>,
+    /// The spec restated on a periodic loop's clamped view, which every
+    /// check reads ([`ReadSpec`]); `None` on every other carrier.
+    on_view: Option<EdgeCurveSpec<T>>,
+    turn: Option<SpanTurn<T>>,
+    resolved: Resolved<T>,
+    description: EdgeDescription<T>,
+}
+
+impl<T: Decide> MintedEdge<T> {
+    /// **Mints** `spec`: check 1 and the description's resolution,
+    /// check 2 and the canonical description, in that order —
+    /// construction at any scalar that decides. No sample of the edge
+    /// is read and no certificate is made. Deriving an analytic chart's
+    /// image still reads the carrier's incidence first (`chart_image`'s
+    /// derive doors), at every scalar; that read leaves the derive doors
+    /// with the pcurve-door row's item 2
+    /// (`work/scalar/the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal.md`).
     ///
     /// # Errors
     ///
     /// Check 1's and check 2's refusals, and the chart image's.
-    pub fn mint(
+    fn of(
         spec: EdgeCurveSpec<T>,
-        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
         band: Band,
-    ) -> Result<MintedEdge<T>, CertifyError> {
-        let (description, turn, reading) =
-            mint_checks(&spec, &surfaces, band).map_err(StatedSpan::at_a_door)?;
-        Ok(MintedEdge {
-            authority: authority_of(&spec.description),
-            description,
-            reading,
-            stored: spec.carrier,
-            param_start: spec.param_start,
-            param_end: spec.param_end,
+    ) -> Result<Self, CertifyError> {
+        Self::minted(spec, surfaces, band).map_err(StatedSpan::at_a_door)
+    }
+
+    fn minted(
+        spec: EdgeCurveSpec<T>,
+        surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+        band: Band,
+    ) -> Result<Self, CertifyError> {
+        let view = ReadSpec::of(&spec, band)?;
+        let read = view.on_view.as_ref().unwrap_or(&spec);
+        let resolved = resolve_spec(read, surfaces)?;
+        let turn = view.turn(read, band)?;
+        let description = canonical_of(read, &resolved, band)?;
+        Ok(Self {
+            spec,
+            on_view: view.on_view,
             turn,
+            resolved,
+            description,
         })
     }
 }
 
-/// **A minted edge**: the canonical description, carrier and interval
-/// [`EdgeCurve::mint`] constructed, and the turn check 2 decided. It is
-/// no [`EdgeCurve`]: only a scalar's own door makes one of it.
-#[derive(Clone, Debug)]
-pub struct MintedEdge<T: Real> {
-    description: EdgeDescription<T>,
-    authority: EdgeAuthority<T>,
-    stored: Curve3<T>,
-    reading: Option<Curve3<T>>,
-    param_start: T,
-    param_end: T,
-    turn: Option<CertifiedTurn<T>>,
+impl<T: Real> MintedEdge<T> {
+    /// The spec every check reads: on a periodic loop's view where the
+    /// edge is on one, else the spec as stated.
+    fn read(&self) -> &EdgeCurveSpec<T> {
+        self.on_view.as_ref().unwrap_or(&self.spec)
+    }
+
+    /// The edge, holding what the scalar's bridge gave it to carry.
+    fn holding(self, certificate: T::Carries<Certificate<T>>) -> EdgeCurve<T> {
+        let Self {
+            spec,
+            on_view,
+            turn,
+            resolved: _,
+            description,
+        } = self;
+        EdgeCurve {
+            authority: authority_of(&spec.description),
+            description,
+            reading: on_view.map(|view| view.carrier),
+            stored: spec.carrier,
+            param_start: spec.param_start,
+            param_end: spec.param_end,
+            turn,
+            certificate,
+        }
+    }
 }
 
-impl<T: geom_core::TangentTransport> EdgeCurve<T> {
-    /// **A tangent-transport scalar's edge** (DUAL-DESIGN DL1, DL3): the
-    /// minted edge, carrying no certificate. A dual's door mints and
-    /// never checks; what it measures is read against the input-identical
-    /// certifying evaluation, which holds the certificate.
-    #[must_use]
-    pub fn uncertified(minted: MintedEdge<T>) -> Self {
-        Self {
-            description: minted.description,
-            authority: minted.authority,
-            stored: minted.stored,
-            reading: minted.reading,
-            param_start: minted.param_start,
-            param_end: minted.param_end,
-            turn: minted.turn,
-            certificate: T::uncertified(),
-            locus: None,
-        }
+/// **The edge's checks over a minted edge** — the certify half of the
+/// edge door ([`EdgeCurve::attach`]): every check the mint does not
+/// run, C2's limbs through [`NurbsLane::certified`].
+struct EdgeChecks<'a, 'r, T: Real> {
+    minted: &'a MintedEdge<T>,
+    start: Point3<T>,
+    end: Point3<T>,
+    reach: crate::ReachBounds<'r, T>,
+    band: Band,
+    stated: Option<&'a StatedImage<T>>,
+    kept: &'a [&'a T::Carries<Certificate<T>>],
+}
+
+impl<T: Real> geom_core::CertifyHalf<T> for EdgeChecks<'_, '_, T> {
+    type Record = Certificate<T>;
+    type Finding = CertifyError;
+
+    fn run(self) -> Result<Certificate<T>, CertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        let kept: Vec<&LocusCertificate<T>> = self
+            .kept
+            .iter()
+            .filter_map(|held| T::held(held).locus())
+            .collect();
+        run_checks(
+            self.minted,
+            self.start,
+            self.end,
+            self.reach,
+            NurbsLane::certified(),
+            self.stated,
+            self.band,
+            &kept,
+        )
+    }
+}
+
+/// **The edge's checks at rest** — the certify half of the edge door at
+/// rest ([`EdgeCurve::reattach`]): the edge's spec minted again and
+/// every check run over it.
+struct AtRest<'a, 'r, T: Real, S> {
+    curve: &'a EdgeCurve<T>,
+    start: Point3<T>,
+    end: Point3<T>,
+    surfaces: S,
+    reach: crate::ReachBounds<'r, T>,
+    band: Band,
+    stated: Option<&'a StatedImage<T>>,
+}
+
+impl<T: Real, S> geom_core::CertifyHalf<T> for AtRest<'_, '_, T, S>
+where
+    S: Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
+{
+    type Record = Certificate<T>;
+    type Finding = CertifyError;
+
+    fn run(self) -> Result<Certificate<T>, CertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        self.curve.recertify_stated(
+            self.start,
+            self.end,
+            self.surfaces,
+            self.reach,
+            self.band,
+            NurbsLane::certified(),
+            self.stated,
+        )
     }
 }
 
 impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// Certifies `spec` against the edge's endpoint points and the
     /// owning body's surfaces, returning the certified carrier: the
-    /// mint ([`EdgeCurve::mint`]'s steps, in its order) and every check
-    /// below, C2's limbs through `lane`. Bounded on the certification
+    /// edge door's mint ([`EdgeCurve::attach`]) and every check below,
+    /// C2's limbs through `lane`. Bounded on the certification
     /// trait, so a scalar that may not certify (a dual, DL1) cannot
     /// name this door:
     ///
@@ -2534,7 +2737,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// operation entry via `Band::linear(tol)`).
     ///
     /// The check sequence (fixed order, D9; every check's margin is
-    /// meters against `band`):
+    /// meters against `band`). Checks 1 and 2 and the canonical
+    /// description are the mint's, and run first; every other check reads
+    /// the minted edge:
     ///
     /// 1. Implementedness: described surfaces resolve and are not
     ///    `Nurbs`, except the described NURBS wall of an `Intersection`
@@ -2650,51 +2855,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
     ) -> Result<Self, CertifyError> {
-        Self::certify_carrying(spec, start, end, surfaces, reach, band, lane, stated, &[])
-    }
-
-    /// [`EdgeCurve::certify_stated`] for a door that keeps an edge's
-    /// locus: `kept` are the locus certificates the door holds for it
-    /// ([`EdgeCurve::locus_certificate`]), of which check 6 reads one
-    /// whose support is this spec's carrier, interval, surface pair and
-    /// band, and derives again where none is. Every other check runs.
-    ///
-    /// # Errors
-    ///
-    /// As [`EdgeCurve::certify`].
-    #[allow(clippy::too_many_arguments)] // `certify_stated`'s, plus the kept locus
-    pub fn certify_carrying(
-        spec: EdgeCurveSpec<T>,
-        start: Point3<T>,
-        end: Point3<T>,
-        surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-        reach: crate::ReachBounds<'_, T>,
-        band: Band,
-        lane: NurbsLane<T>,
-        stated: Option<&StatedImage<T>>,
-        kept: &[&LocusCertificate<T>],
-    ) -> Result<Self, CertifyError> {
-        let Checked {
-            certificate,
-            canonical,
-            turn,
-            reading,
-            locus,
-        } = run_checks(
-            &spec, start, end, &surfaces, reach, lane, stated, band, kept,
-        )
-        .map_err(StatedSpan::at_a_door)?;
-        Ok(Self {
-            authority: authority_of(&spec.description),
-            description: canonical,
-            reading,
-            stored: spec.carrier,
-            param_start: spec.param_start,
-            param_end: spec.param_end,
-            turn,
-            certificate: T::carried(certificate),
-            locus,
-        })
+        let minted = MintedEdge::of(spec, &surfaces, band)?;
+        let certificate = run_checks(&minted, start, end, reach, lane, stated, band, &[])?;
+        Ok(minted.holding(T::carried(certificate)))
     }
 
     /// Re-runs the full certification of this carrier at `band`. Same
@@ -2703,9 +2866,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// certainly on its refused side refuses as
     /// [`CertifyError::StatedInterval`] — an arc minted at a coarser band,
     /// whose headroom to a full turn that band read as zero, reads past
-    /// one at a finer band. Check 6 reads the edge's own
-    /// [`EdgeCurve::locus_certificate`] where its support is the edge's as it stands
-    /// at `band`, and derives it again otherwise; every other check runs.
+    /// one at a finer band. Check 6 reads the locus of the edge's own
+    /// certificate ([`Certificate::locus`]) where its support is the
+    /// edge's as it stands at `band`, and derives it again otherwise; every
+    /// other check runs.
     ///
     /// # Errors
     ///
@@ -2744,19 +2908,18 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
         lane: NurbsLane<T>,
         stated: Option<&StatedImage<T>>,
     ) -> Result<Certificate<T>, CertifyError> {
+        let minted = MintedEdge::of(self.restated_spec(), &surfaces, band)?;
+        let kept = T::held(&self.certificate).locus();
         run_checks(
-            &self.spec(),
+            &minted,
             start,
             end,
-            &surfaces,
             reach,
             lane,
             stated,
             band,
-            self.locus.as_ref().as_slice(),
+            kept.as_slice(),
         )
-        .map(|checked| checked.certificate)
-        .map_err(StatedSpan::at_a_door)
     }
 }
 
@@ -2995,10 +3158,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// there. Against an analytic face the check is the surface's residual
     /// at the carrier's point, decided within the band's zero; against a
     /// spline chart, the point's distance from its foot on the chart. A
-    /// conic's bisected root and a line's crossing of a spline chart are
-    /// admitted only inside the bracket their search proved holds the
-    /// crossing, and the reach each is admitted with is that bracket's
-    /// length (the door's module docs).
+    /// ring composite's crossing, a conic's bisected root and a line's
+    /// crossing of a spline chart are each admitted only inside the
+    /// bracket their search proved holds the crossing (where the residual
+    /// changes sign, its sign is read again at the bracket's two ends),
+    /// and the reach each is admitted with is that bracket's length (the
+    /// door's module docs).
     ///
     /// # Errors
     ///
@@ -3018,7 +3183,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         // own statement, read up to a number the door can refuse on, and
         // the admitted value leaves with the reach the door made of it.
         let along = found.along();
-        let reach = along.metres(band.zero());
+        let reach = along.metres();
         // The least and greatest parameter the search's bracket holds.
         let bracket = {
             let (lo, hi) = along.over();
@@ -3037,6 +3202,40 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             }
         };
         let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        // The sign change the search closed on, read again at the
+        // bracket's two ends, each at the scalar the search proved its
+        // side at: the residual it bisected, at the carrier's point, each
+        // end's sign read alone (a product of two small residuals can
+        // underflow to zero).
+        // How the walk read a bracket's two ends (`composite::Closing`,
+        // a conic's always proved).
+        use crate::curve_face::composite::Closing;
+        let changes_sign = |row, how: Closing| {
+            use geom_core::Sign;
+            let (lo, hi) = found.held().ends();
+            // Each end is read as the walk read it.
+            let side = |at: T| {
+                let margin = geom_core::Margin::of(residual(at));
+                match how {
+                    Closing::Proved => geom_core::k_stats::prove(row, margin),
+                    Closing::Band | Closing::Joined { .. } => {
+                        geom_core::k_stats::decide(row, margin, band)
+                    }
+                }
+            };
+            let off = |s: Sign| s != Sign::Zero;
+            match (how, side(lo), side(hi)) {
+                (Closing::Proved, Ok(Sign::Zero), _) | (Closing::Proved, _, Ok(Sign::Zero)) => {
+                    Ok(())
+                }
+                (_, Ok(a), Ok(b)) if a != b && off(a) && off(b) => Ok(()),
+                // The span end within the band, the other end past it.
+                (Closing::Joined { at_start: true }, Ok(Sign::Zero), Ok(b)) if off(b) => Ok(()),
+                (Closing::Joined { at_start: false }, Ok(a), Ok(Sign::Zero)) if off(a) => Ok(()),
+                (_, Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
+                (_, Err(diag), _) | (_, _, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
+            }
+        };
         let on_residual = |row| {
             decide_admit(row, candidate, band, |at: T| Checked {
                 residual: geom_core::Margin::of(residual(at)),
@@ -3053,22 +3252,16 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
-            (Door::SplineComposite, Held::Stretch(..)) => on_residual("spline_composite_root_on"),
+            (Door::SplineComposite, Held::Composite(bracket)) => {
+                inside()?;
+                if let crate::curve_face::composite::Bracket::Crossing(_, closing) = bracket {
+                    changes_sign("spline_composite_stored_root_bracket", *closing)?;
+                }
+                on_residual("spline_composite_root_on")
+            }
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
                 inside()?;
-                // The sign change the bisection closed on, read again at
-                // the bracket's two ends: the residual the walk bisected,
-                // at the carrier's point, on the sign alone.
-                let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
-                let sides = side(bracket.0) * side(bracket.1);
-                match geom_core::k_stats::prove(
-                    "conic_stored_root_bracket",
-                    geom_core::Margin::sign_of(sides),
-                ) {
-                    Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => {}
-                    Ok(geom_core::Sign::Positive) => return Err(StoreRefusal::Unbracketed(None)),
-                    Err(diag) => return Err(StoreRefusal::Unbracketed(Some(diag))),
-                }
+                changes_sign("conic_stored_root_bracket", Closing::Proved)?;
                 on_residual("conic_stored_root_on")
             }
             (Door::SplineFace, Held::Advance(_)) => {
@@ -3387,21 +3580,6 @@ where
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
 ///         unimplemented!()
 ///     }
-///     fn chart_point_normal(
-///         self,
-///         _c: &geom::NurbsSurface<Dual64>,
-///         _sense: bool,
-///         _uv: (f64, f64),
-///         _p: Point3<Dual64>,
-///         _reach: geom_core::Lever<Dual64>,
-///         _name: &'static str,
-///         _b: geom_core::Band,
-///     ) -> Result<
-///         (geom_brep::OutwardNormal<Dual64>, geom_core::Lever<Dual64>),
-///         geom_brep::ChartPointRefusal,
-///     > {
-///         unimplemented!()
-///     }
 ///     fn tangent_witness(
 ///         self,
 ///         _c: &geom::Curve3<Dual64>,
@@ -3443,26 +3621,6 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal>;
-
-    /// [`crate::chart_point_normal_at`]: a chart's outward normal at a
-    /// chart point that is a place, at the scalar the build runs at.
-    /// The lane's scalar certifies, so it carries no tangent
-    /// ([`geom_core::Certifies`]'s `Value = Self`), which is what a
-    /// normal read at a place needs of it.
-    ///
-    /// # Errors
-    /// The reading's own.
-    #[allow(clippy::too_many_arguments)]
-    fn chart_point_normal(
-        self,
-        chart: &geom::NurbsSurface<T>,
-        sense: bool,
-        uv: (f64, f64),
-        p: Point3<T>,
-        reach: geom_core::Lever<T>,
-        name: &'static str,
-        band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal>;
 
     /// [`NurbsLane::tangent_witness`].
     ///
@@ -3507,19 +3665,6 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         (self.chart_arm)(chart, p, reach)
     }
 
-    fn chart_point_normal(
-        self,
-        chart: &geom::NurbsSurface<T>,
-        sense: bool,
-        uv: (f64, f64),
-        p: Point3<T>,
-        reach: geom_core::Lever<T>,
-        name: &'static str,
-        band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal> {
-        crate::chart_point_normal_at(chart, sense, uv, p, reach, name, band)
-    }
-
     fn tangent_witness(
         self,
         carrier: &Curve3<T>,
@@ -3556,19 +3701,6 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _p: Point3<T>,
         _reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        match self {}
-    }
-
-    fn chart_point_normal(
-        self,
-        _chart: &geom::NurbsSurface<T>,
-        _sense: bool,
-        _uv: (f64, f64),
-        _p: Point3<T>,
-        _reach: geom_core::Lever<T>,
-        _name: &'static str,
-        _band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal> {
         match self {}
     }
 
@@ -3732,19 +3864,11 @@ impl<T: Real> EdgeCurve<T> {
         &self.certificate
     }
 
-    /// The locus part of the certificate with the support it was
-    /// derived over ([`LocusCertificate`]), where check 6 ran. A door
-    /// that keeps this edge's carrier, interval and surfaces hands it to
-    /// [`EdgeCurve::certify_carrying`].
-    pub fn locus_certificate(&self) -> Option<&LocusCertificate<T>> {
-        self.locus.as_ref()
-    }
-
     /// Where the edge's extent stands against one period of its
     /// stored carrier, as check 2 decided it at the mint: `None` on a
     /// carrier with no period (a line, a clamped spline). An edge on a
     /// periodic cubic carries its loop's, though it reads as a spline.
-    pub fn turn(&self) -> Option<&CertifiedTurn<T>> {
+    pub fn turn(&self) -> Option<&SpanTurn<T>> {
         self.turn.as_ref()
     }
 
@@ -3828,8 +3952,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
-            locus: self.locus.clone(),
+            certificate: self.certificate.clone(),
         })
     }
 
@@ -3885,8 +4008,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
-            locus: self.locus.clone(),
+            certificate: self.certificate.clone(),
         })
     }
 
@@ -3904,10 +4026,13 @@ impl<T: Real> EdgeCurve<T> {
     /// description's chart image is read on the same new parameter (the
     /// caller's, [`crate::Pcurve::stretched`]).
     ///
-    /// The certificate is `{samples, max_residual}`, a distance between
+    /// The certificate's number is `max_residual`, a distance between
     /// the description and its carrier at the schedule's parameters, and
     /// the turn is the interval against one period. An isometry keeps
-    /// both. Under a stretch the schedule's parameters are the same
+    /// both. The certificate's locus ([`Certificate::locus`]) keeps its
+    /// own support, this edge's carrier, interval and surfaces: check 6
+    /// reads it only where that support is the image's by value, and
+    /// derives the image's again wherever the map moved it. Under a stretch the schedule's parameters are the same
     /// points, read on the stretched parameter, so both are the image's.
     /// That holds only where the arguments are this edge's data under one
     /// isometry, or under the family of isometries a boxed motion
@@ -3941,8 +4066,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start,
             param_end,
             turn: self.turn,
-            certificate: self.certificate,
-            locus: None,
+            certificate: self.certificate.clone(),
         }
     }
 
@@ -4038,11 +4162,6 @@ impl<T: SpanLocate> EdgeCurve<T> {
         };
         (child(T::zero(), a, t0, t), child(a, T::one(), t, t1))
     }
-
-    /// This carrier's spec view (for re-certification).
-    fn spec(&self) -> EdgeCurveSpec<T> {
-        self.restated_spec()
-    }
 }
 
 impl<T: Real> EdgeCurve<T> {
@@ -4053,8 +4172,8 @@ impl<T: Real> EdgeCurve<T> {
     #[must_use]
     pub fn restated_spec(&self) -> EdgeCurveSpec<T> {
         // Every field named: what a certifying door made of the spec (the
-        // reading and turn check 2 decided, the certificate, the locus
-        // check 6 derived) is left behind, and a field added to the edge
+        // reading and turn check 2 decided, the certificate with the
+        // locus check 6 derived) is left behind, and a field added to the edge
         // does not compile here until a spec carries it or leaves it.
         let Self {
             description,
@@ -4065,7 +4184,6 @@ impl<T: Real> EdgeCurve<T> {
             param_end,
             turn: _,
             certificate: _,
-            locus: _,
         } = self;
         EdgeCurveSpec {
             description: restated_description(description, *authority),
@@ -4178,14 +4296,18 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-impl<T: Real> EdgeCurve<T> {
+impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
     /// **Which of this edge's stored fields differ from `other`'s**,
-    /// every field named, the two `Debug` leaves out included: each
-    /// scalar by its `Debug` ([`geom_core::scalar_map::stored_numbers`]),
-    /// each certificate-kind field by its own. Empty where the two store
-    /// the same numbers.
+    /// every field named, the two `Debug` leaves out included (the
+    /// reading, and the certificate's locus): each scalar by its `Debug`
+    /// ([`geom_core::scalar_map::stored_numbers`]), the turn and the
+    /// certificate by theirs, and the locus by its support's stored
+    /// numbers. Empty where the two store the same numbers.
     #[must_use]
-    pub fn stored_differences<U: Real>(&self, other: &EdgeCurve<U>) -> Vec<&'static str> {
+    pub fn stored_differences<U: geom_core::CertifiedEnclosure>(
+        &self,
+        other: &EdgeCurve<U>,
+    ) -> Vec<&'static str> {
         use geom_core::scalar_map::stored_numbers as n;
         let Self {
             description,
@@ -4196,7 +4318,6 @@ impl<T: Real> EdgeCurve<T> {
             param_end,
             turn,
             certificate,
-            locus,
         } = self;
         let mut out = Vec::new();
         let mut differ = |name, same: bool| {
@@ -4227,7 +4348,10 @@ impl<T: Real> EdgeCurve<T> {
         );
         differ(
             "locus",
-            match (locus, &other.locus) {
+            match (
+                T::held(certificate).locus(),
+                U::held(&other.certificate).locus(),
+            ) {
                 (None, None) => true,
                 (Some(a), Some(b)) => a.stored_numbers_equal(b),
                 _ => false,
@@ -4414,20 +4538,17 @@ impl<T: Decide> IntersectionDraft<T> {
     /// **D2's question of a seam between two walls: is its curve known in
     /// advance?** `Some` where it is a row of each wall's chart: `walls`
     /// are the seam's two surfaces, each with the edge's image on it, both
-    /// spline or both analytic, and each image certifies there over the
-    /// draft's own carrier and interval (the wall's chart-image
-    /// certificate, which the structural selector's own certificate
-    /// reads). On a spline wall the image is an iso row along a domain
-    /// side of its chart; on an analytic wall, any row of its chart
-    /// ([`pair_row_certifies`]). `None`
+    /// spline or both analytic, and each image a row of its wall's chart
+    /// ([`pair_rows`]): on a spline wall an iso row along a domain side of
+    /// its chart, on an analytic wall any row of its chart. `None`
     /// otherwise, and for a draft that drew a chord: no row is stated over
     /// one.
     ///
     /// Asked of the geometry alone: the images are what the walls' charts
-    /// state for this carrier, whoever built the edge. An image handed in
-    /// [`crate::ChartImage::Certified`] was certified on its wall over the
-    /// edge's own carrier and interval, which a kept draft states, and is
-    /// not certified again ([`side_row_certifies`]).
+    /// state for this carrier, whoever built the edge. The answer is a
+    /// pick (DL5.3): the shared row's own certificate, which certifies each
+    /// wall's image over the draft's carrier and interval, checks it where
+    /// the description is written, and its refusal is that edge's finding.
     ///
     /// A spline wall's row is read on a domain side only, which a rim
     /// between two walls grafted at a shared section needs. D2's
@@ -4445,7 +4566,7 @@ impl<T: Decide> IntersectionDraft<T> {
         }
         let [(ka, wa, ia), (kb, wb, ib)] = walls;
         let span = (self.param_start, self.param_end);
-        pair_row_certifies([(wa, &ia), (wb, &ib)], (&self.carrier, span), band)?;
+        pair_rows([(wa, ia.pcurve()), (wb, ib.pcurve())], span, band)?;
         let row = crate::description::SharedRow::new(
             pair,
             (ka, ia.into_pcurve()),
@@ -4455,37 +4576,77 @@ impl<T: Decide> IntersectionDraft<T> {
     }
 }
 
-/// **A shared row's per-wall certifier**: `image` is a row of `wall`'s
-/// chart (`description::wall_row`, the one admission rule) and certifies
-/// there as the image of `carrier` over `span`
-/// ([`crate::PcurveCache::certify`]). The kind of row it is, where it is
-/// one.
-///
-/// A [`ChartImage::Certified`](crate::ChartImage::Certified) image whose certificate is over exactly
-/// `span` (the same scalars, [`geom_core::bit_identity::eq_bits`]) is
-/// one its derivation already certified on this wall over this carrier
-/// at this band, and is not certified again. Over any other interval it
-/// is certified here like an uncertified image: a certificate minted
-/// for another span does not pass by agreeing with the image alone.
-/// The identity only chooses between the two sound paths; a false "no"
-/// costs the certify.
-fn row_certifies<T: Decide>(
+/// **A shared row's per-wall pick**: `image` is a row of `wall`'s chart
+/// (`description::wall_row`, the one admission rule), and on an analytic
+/// wall one whose channels read as a row over `span`
+/// (`description::harmonic_row`). The kind of row it is, where it is one.
+/// A pick: nothing here certifies the image.
+fn wall_row_of<T: Decide>(
     wall: &Surface<T>,
-    image: &crate::ChartImage<T>,
-    (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
+    image: &Pcurve<T>,
+    span: (T, T),
     band: Band,
 ) -> Option<crate::description::WallRow> {
-    let row = crate::description::wall_row(wall, image.pcurve()).ok()?;
+    let row = crate::description::wall_row(wall, image).ok()?;
     if row == crate::description::WallRow::Analytic
         && !matches!(
-            crate::description::harmonic_row(image.pcurve(), (t0, t1), band),
+            crate::description::harmonic_row(image, span, band),
             Ok(Some(_))
         )
     {
         return None;
     }
-    let certified = match image {
-        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => true,
+    Some(row)
+}
+
+/// **A shared row's pick, both walls**: both are spline walls or both
+/// analytic ones, and each image is a row of its wall's chart
+/// ([`wall_row_of`]). The rows' kinds, where they are.
+pub(crate) fn pair_rows<T: Decide>(
+    [(wa, ia), (wb, ib)]: [(&Surface<T>, &Pcurve<T>); 2],
+    span: (T, T),
+    band: Band,
+) -> Option<[crate::description::WallRow; 2]> {
+    if wa.spline_chart().is_some() != wb.spline_chart().is_some() {
+        return None;
+    }
+    Some([
+        wall_row_of(wa, ia, span, band)?,
+        wall_row_of(wb, ib, span, band)?,
+    ])
+}
+
+/// **Whether `image` is an iso row on a domain side of `wall`'s spline
+/// chart**: the shared row's pick on a spline wall. The boolean's
+/// interior-loop guard reads a rim two spline faces share by it, and so
+/// does the side image's pick; [`certify_side_row`] then checks it.
+pub fn is_side_row<T: Real>(wall: &Surface<T>, image: &Pcurve<T>) -> bool {
+    crate::description::wall_row(wall, image) == Ok(crate::description::WallRow::Spline)
+}
+
+/// **A picked side row's check**: `image` certifies on `wall` as the
+/// image of `carrier` over `span` ([`crate::PcurveCache::certify`]).
+///
+/// A [`ChartImage::Certified`](crate::ChartImage::Certified) image whose
+/// certificate is over exactly `span` (the same scalars,
+/// [`geom_core::bit_identity::eq_bits`]) is one its derivation already
+/// certified on this wall over this carrier at this band, and is not
+/// certified again. Over any other interval it is certified here like an
+/// uncertified image: a certificate minted for another span does not
+/// pass by agreeing with the image alone. The identity only chooses
+/// between the two sound paths; a false "no" costs the certify.
+///
+/// # Errors
+///
+/// The certificate's refusal: a finding about the picked row (DL5.3).
+pub fn certify_side_row<T: Decide>(
+    wall: &Surface<T>,
+    image: &crate::ChartImage<T>,
+    (carrier, (t0, t1)): (&Curve3<T>, (T, T)),
+    band: Band,
+) -> Result<(), crate::PcurveCertifyError> {
+    match image {
+        crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => Ok(()),
         other => crate::pcurve_cache::PcurveCache::certify(
             other.pcurve().clone(),
             t0,
@@ -4494,42 +4655,8 @@ fn row_certifies<T: Decide>(
             wall,
             band,
         )
-        .is_ok(),
-    };
-    certified.then_some(row)
-}
-
-/// **A shared row's admission, both walls**: both are spline walls or both
-/// analytic ones, and each image certifies as a row of its wall's chart
-/// ([`row_certifies`]). The rows' kinds, where they are.
-pub(crate) fn pair_row_certifies<T: Decide>(
-    [(wa, ia), (wb, ib)]: [(&Surface<T>, &crate::ChartImage<T>); 2],
-    over: (&Curve3<T>, (T, T)),
-    band: Band,
-) -> Option<[crate::description::WallRow; 2]> {
-    if wa.spline_chart().is_some() != wb.spline_chart().is_some() {
-        return None;
+        .map(drop),
     }
-    Some([
-        row_certifies(wa, ia, over, band)?,
-        row_certifies(wb, ib, over, band)?,
-    ])
-}
-
-/// **A spline wall's shared-row test**: `image` is an iso row on a domain
-/// side of `wall`'s spline chart and certifies there ([`row_certifies`]).
-/// The boolean's interior-loop guard reads a rim two spline faces share
-/// by it, and so does the arc-rim pick.
-pub fn side_row_certifies<T: Decide>(
-    wall: &Surface<T>,
-    image: &crate::ChartImage<T>,
-    over: (&Curve3<T>, (T, T)),
-    band: Band,
-) -> bool {
-    matches!(
-        row_certifies(wall, image, over, band),
-        Some(crate::description::WallRow::Spline)
-    )
 }
 
 /// Whether two carrier intervals are the same scalars, end for end
@@ -4962,7 +5089,7 @@ fn resolve_spec<T: Decide>(
 fn decide_turn<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     band: Band,
-) -> Result<Option<CertifiedTurn<T>>, CertifyError> {
+) -> Result<Option<SpanTurn<T>>, CertifyError> {
     let (t0, t1) = (spec.param_start, spec.param_end);
     // ---- Check 2: interval span (forward direction; winding bound) —
     // see the check-sequence docs. Spans are metered as arc length so
@@ -5047,7 +5174,7 @@ fn decide_turn<T: Decide>(
                 let rate = geom::carrier_speed::turn_defect_rate(periodic, t0, extent);
                 one_turn.turn(WINDING_ROWS, extent, rate, band)
             };
-            Some(CertifiedTurn {
+            Some(SpanTurn {
                 params: (t0, t1),
                 extent,
                 turn: wound(turn)?,
@@ -5210,9 +5337,9 @@ fn canonical_of<T: Decide>(
 /// **Where a description states its chart image**, decided once
 /// ([`StatedDoor`], by structure): bounded over the span by the door its
 /// class names ([`stated_bound`]); or not at all (a derived image, or any
-/// other description). On an analytic chart the carrier is read first
-/// ([`stated_analytic_read`], and at the certificate a net bounded over
-/// the span, [`stated_analytic_bound`]).
+/// other description). On an analytic chart the certificate reads the
+/// carrier after the pins ([`stated_analytic_bound`]: the incidence read,
+/// or a spline net bounded over the span).
 enum StatedChart<'a, T: Real> {
     Bounded {
         surface: &'a Surface<T>,
@@ -5421,7 +5548,7 @@ fn stated_refusal<T: Real>(
 /// a carrier shown off its face ends as the read ([`mint_refusal`]). How
 /// much of the span the read bounds is its class's
 /// (`work/pcert/a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled.md`).
-fn stated_analytic_read<T: Decide>(
+fn stated_analytic_read<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
@@ -5443,7 +5570,7 @@ fn stated_analytic_read<T: Decide>(
 ///
 /// `offset` is limb 2's reader at the certifying scalar
 /// ([`crate::pcurve_cache::limb2_offset_sup`]), handed in by the engine.
-fn stated_analytic_bound<T: Decide>(
+fn stated_analytic_bound<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
@@ -5471,8 +5598,8 @@ fn stated_analytic_bound<T: Decide>(
 /// **A chart image's refusal, as the edge certificate's**: an incidence
 /// read ended by its read (D3), decided or in band; a class reading or
 /// the general lane's own, "not yet"; any other, the pair having no
-/// certified image. The mint and a stated image's incidence read refuse
-/// through it alike.
+/// certified image. The mint's derived image and the certificate's read
+/// of a stated one refuse through it alike.
 fn mint_refusal<T: Real>(
     e: PcurveCertifyError,
     surface: &Surface<T>,
@@ -5490,9 +5617,9 @@ fn mint_refusal<T: Real>(
         return CertifyError::Incidence(match refusal.read() {
             IncidenceRead::Off(margin) => off(margin.map(OffMargin::Past)),
             IncidenceRead::AtPose(margin) => off(Some(OffMargin::InBand(margin))),
-            // The mint runs ONCE, before the schedule, so the sample
-            // carries the not-a-sample sentinel: reporting `0` would name
-            // a schedule point that was never visited.
+            // Each reader reads the span once, not at a schedule sample,
+            // so the sample carries the not-a-sample sentinel: reporting
+            // `0` would name a schedule point that was never visited.
             IncidenceRead::Undecided(cause) => IncidenceRefusal::undecided(NOT_A_SAMPLE, cause),
         });
     }
@@ -5570,44 +5697,6 @@ fn mint_refusal<T: Real>(
     }
 }
 
-/// **The mint** — what every scalar's edge door constructs: check 1,
-/// the resolution, check 2 and the canonical description, in the order
-/// [`run_checks`] runs them. No sample is read and nothing is certified.
-fn mint_checks<T: Decide>(
-    spec: &EdgeCurveSpec<T>,
-    surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    band: Band,
-) -> Result<Minted<T>, CertifyError> {
-    let read = ReadSpec::of(spec, band)?;
-    let (spec, reading) = (read.spec(spec), read.reading());
-    let resolved = resolve_spec(spec, surfaces)?;
-    let turn = read.turn(spec, band)?;
-    if let Some(surface) = StatedChart::of(&resolved).analytic() {
-        stated_analytic_read(spec, surface, band)?;
-    }
-    let canonical = canonical_of(spec, &resolved, band)?;
-    Ok((canonical, turn, reading))
-}
-
-/// What the mint derives: the canonical description, check 2's turn and
-/// a periodic carrier's reading.
-type Minted<T> = (
-    EdgeDescription<T>,
-    Option<CertifiedTurn<T>>,
-    Option<Curve3<T>>,
-);
-
-/// What the certification engine derives: the certificate, the
-/// canonical description, check 2's turn, a periodic carrier's reading,
-/// and check 6's locus certificate where it ran.
-struct Checked<T: Real> {
-    certificate: Certificate<T>,
-    canonical: EdgeDescription<T>,
-    turn: Option<CertifiedTurn<T>>,
-    reading: Option<Curve3<T>>,
-    locus: Option<LocusCertificate<T>>,
-}
-
 /// **A periodic carrier's clamped view over `span`**, as the carrier a
 /// reader reads ([`geom::PeriodicNurbs3::clamped_view`]); `None` for
 /// every other kind.
@@ -5642,7 +5731,7 @@ struct ReadSpec<T: Real> {
     on_view: Option<EdgeCurveSpec<T>>,
     /// Check 2's turn, decided on the stored loop: the view has no
     /// period to stand an extent against.
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
 }
 
 impl<T: Decide> ReadSpec<T> {
@@ -5664,17 +5753,9 @@ impl<T: Decide> ReadSpec<T> {
 }
 
 impl<T: Real> ReadSpec<T> {
-    fn spec<'a>(&'a self, stated: &'a EdgeCurveSpec<T>) -> &'a EdgeCurveSpec<T> {
-        self.on_view.as_ref().unwrap_or(stated)
-    }
-
     /// Check 2's turn for the spec the checks read: the stored loop's
     /// where the edge is on one, else the spec's own.
-    fn turn(
-        &self,
-        spec: &EdgeCurveSpec<T>,
-        band: Band,
-    ) -> Result<Option<CertifiedTurn<T>>, CertifyError>
+    fn turn(&self, spec: &EdgeCurveSpec<T>, band: Band) -> Result<Option<SpanTurn<T>>, CertifyError>
     where
         T: Decide,
     {
@@ -5683,33 +5764,26 @@ impl<T: Real> ReadSpec<T> {
             (None, _) => decide_turn(spec, band),
         }
     }
-
-    fn reading(&self) -> Option<Curve3<T>> {
-        self.on_view.as_ref().map(|s| s.carrier.clone())
-    }
 }
 
 /// The certification engine (check sequence documented on
-/// [`EdgeCurve::certify`]): the mint's steps, with the endpoint pins
-/// between check 2 and the canonical description, then the sampled
-/// checks and C2's limbs through `lane`.
+/// [`EdgeCurve::certify`]) over a minted edge, which holds checks 1 and
+/// 2 and the canonical description: the endpoint pins, a stated image's
+/// bound, the sampled checks and C2's limbs through `lane`.
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
 fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
-    spec: &EdgeCurveSpec<T>,
+    minted: &MintedEdge<T>,
     start: Point3<T>,
     end: Point3<T>,
-    surfaces: &impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
     reach: crate::ReachBounds<'_, T>,
     lane: NurbsLane<T>,
     stated: Option<&StatedImage<T>>,
     band: Band,
     kept: &[&LocusCertificate<T>],
-) -> Result<Checked<T>, CertifyError> {
-    let stored = &spec.carrier;
-    let read = ReadSpec::of(spec, band)?;
-    let (spec, reading) = (read.spec(spec), read.reading());
-    let resolved = resolve_spec(spec, surfaces)?;
-    let turn = read.turn(spec, band)?;
+) -> Result<Certificate<T>, CertifyError> {
+    let stored = &minted.spec.carrier;
+    let spec = minted.read();
+    let (resolved, canonical) = (&minted.resolved, &minted.description);
     let mut max_residual = T::zero();
     let (t0, t1) = (spec.param_start, spec.param_end);
 
@@ -5731,10 +5805,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         &mut max_residual,
     )?;
 
-    // From the canonical description on: a stated image's read on an
-    // analytic chart or bound over the span on a spline chart, the
-    // description's sampled checks and C2's limbs.
-    let resolved = &resolved;
+    // A stated image's bound over the span, the description's sampled
+    // checks and C2's limbs.
     let chart_stated = StatedChart::of(resolved);
     if let Some(surface) = chart_stated.analytic() {
         stated_analytic_bound(spec, surface, band, |c, w, s, b| {
@@ -5752,7 +5824,6 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
         max_residual = max_residual.max(bound);
     }
-    let canonical = canonical_of(spec, resolved, band)?;
 
     // ---- Check 4: per-sample description residuals. ----
     // Jet-schedule accumulators (TangentIntersection only): the weakest
@@ -6465,14 +6536,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         )?;
     }
 
-    Ok(Checked {
-        certificate: Certificate {
-            samples: CERT_SAMPLES,
-            max_residual,
-        },
-        canonical,
-        turn,
-        reading,
+    Ok(Certificate {
+        samples: CERT_SAMPLES,
+        max_residual,
         locus,
     })
 }
@@ -6840,6 +6906,43 @@ mod tests {
     use crate::mapped::{MappedCurve, MappedSource, SketchSegment};
 
     use super::*;
+
+    /// **A minted edge has one constructor** (`MintedEdge::minted`): the
+    /// source builds a `MintedEdge` value in one place, so every edge's
+    /// read spec, turn, resolution and canonical description come from
+    /// one mint. Red under a second literal, in a `MintedEdge` impl
+    /// (`Self { .. }`) or anywhere else (`MintedEdge { .. }`).
+    #[test]
+    fn a_minted_edge_has_one_constructor() {
+        let code = test_utils::source::code_only(include_str!("certify.rs"));
+        let mut sites: Vec<usize> = code
+            .match_indices("MintedEdge {")
+            .map(|(at, _)| at)
+            .collect();
+        let mut impls = 0;
+        for (at, header) in code.match_indices("> MintedEdge<T> {") {
+            impls += 1;
+            let open = at + header.len() - 1;
+            let close = test_utils::source::balanced_end(&code, open).expect("an impl closes");
+            sites.extend(
+                code[open..close]
+                    .match_indices("Self {")
+                    .map(|(k, _)| open + k)
+                    .filter(|&k| !code[..k].trim_end().ends_with("let")),
+            );
+        }
+        assert!(impls >= 2, "the walk found {impls} `MintedEdge` impls");
+        assert_eq!(
+            sites.len(),
+            1,
+            "`MintedEdge` literals at byte offsets {sites:?}"
+        );
+        let minted = code.find("fn minted(").expect("the mint's constructor");
+        assert!(
+            sites[0] > minted && !code[minted..sites[0]].contains("\n    fn "),
+            "the one literal is `MintedEdge::minted`'s"
+        );
+    }
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -9375,7 +9478,7 @@ mod tests {
                 .map(|_| ())
             }),
             ("mint", |spec, band| {
-                EdgeCurve::mint(spec, |_| Err(crate::SurfaceMiss::Stale), band).map(|_| ())
+                super::MintedEdge::of(spec, &|_| Err(crate::SurfaceMiss::Stale), band).map(|_| ())
             }),
         ];
         let circle = Curve3::circle(
@@ -9557,7 +9660,7 @@ mod tests {
                 .map(|_| ())
             }),
             ("mint", |spec, band| {
-                EdgeCurve::mint(spec, |_| Err(crate::SurfaceMiss::Stale), band).map(|_| ())
+                super::MintedEdge::of(spec, &|_| Err(crate::SurfaceMiss::Stale), band).map(|_| ())
             }),
         ];
         type Recertify = fn(&EdgeCurve<f64>, Band) -> Result<Certificate<f64>, CertifyError>;
@@ -11380,6 +11483,103 @@ mod general_arm_rows {
             Margin::of(1.0_f64),
             band,
             &mut max,
+        );
+    }
+}
+
+/// **An edge's locus is compared by its stored numbers** (the review of
+/// PR 9108, F1): two copies of one certified edge whose loci are over
+/// pairs that differ in a plane's frame `v` alone, which a frame's
+/// `Debug` does not print, differ in `locus` (`EdgeCurve::stored_differences`).
+/// Red under a comparison of the locus by `Debug`.
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod a_locus_is_compared_by_its_numbers {
+    use super::*;
+
+    /// Two planes of one frame run back two ways (`reversed`,
+    /// `reversed_as_difference`), differing in the sign of a zero of `v`
+    /// alone: a frame's `Debug` does not print `v`, so the two print alike
+    /// and store other numbers (the review of PR 9108's witness).
+    fn planes_apart_in_v_alone() -> (geom::Surface<f64>, geom::Surface<f64>) {
+        use geom_core::{Point3, RigidMotion, Vec3};
+        let candidates = [
+            (Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, -2.0, 1.0)),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+            (Vec3::new(2.0, 1.0, 2.0), Vec3::new(1.0, 0.0, -1.0)),
+        ];
+        let plane = |m: RigidMotion<f64>| geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&m),
+        };
+        for (w, u) in candidates {
+            let m = RigidMotion::squared(Point3::new(0.0, 0.0, 0.0), w, u);
+            let (v, wv) = (m.v().get(), m.w().get());
+            if [wv.x, wv.y, wv.z].contains(&0.0) || ![v.x, v.y, v.z].contains(&0.0) {
+                continue;
+            }
+            let (a, b) = (plane(m.reversed()), plane(m.reversed_as_difference()));
+            assert_eq!(
+                format!("{a:?}"),
+                format!("{b:?}"),
+                "the witness: the two planes print alike"
+            );
+            return (a, b);
+        }
+        panic!("no candidate frame has a zero in v and none in w")
+    }
+
+    #[test]
+    fn a_pair_apart_in_a_frames_v_alone_is_not_the_same_support() {
+        let (a, b) = planes_apart_in_v_alone();
+        let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let edge = EdgeCurve::certify(
+            EdgeCurveSpec::line_between(p0, p1),
+            p0,
+            p1,
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            Band::linear(geom_core::Tol::witness()).expect("a band"),
+            NurbsLane::certified(),
+        )
+        .expect("the chord certifies");
+        let other = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::unit_y(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let over = |plane: &Surface<f64>| {
+            LocusCertificate::derived(
+                edge.carrier(),
+                edge.params(),
+                [plane, &other],
+                band,
+                Default::default(),
+            )
+        };
+        // The control: the helper the comparison reads.
+        assert!(
+            over(&a).stored_numbers_equal(&over(&a)) && !over(&a).stored_numbers_equal(&over(&b)),
+            "the control: one support compares the same, the two planes' do not"
+        );
+        let with = |plane: &Surface<f64>| EdgeCurve {
+            certificate: Certificate {
+                locus: Some(over(plane)),
+                ..edge.certificate().clone()
+            },
+            ..edge.clone()
+        };
+        assert_eq!(
+            with(&a).stored_differences(&with(&a)),
+            Vec::<&str>::new(),
+            "the control: one locus is no difference"
+        );
+        assert_eq!(
+            with(&a).stored_differences(&with(&b)),
+            ["locus"],
+            "a locus over a pair apart in a plane's v alone"
         );
     }
 }

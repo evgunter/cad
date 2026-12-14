@@ -3267,6 +3267,12 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
             Seat::Member => SessionOp::AddBoolean {
                 spec: BooleanSpec::Union(vec![body.into(), (filled(Seat::Member)).into()]),
             },
+            Seat::IntersectMember => SessionOp::AddBoolean {
+                spec: BooleanSpec::Intersect(vec![
+                    body.into(),
+                    (filled(Seat::IntersectMember)).into(),
+                ]),
+            },
             Seat::SubtractFrom | Seat::SubtractTool => SessionOp::AddBoolean {
                 spec: BooleanSpec::Subtract {
                     from: (filled(Seat::SubtractFrom)).into(),
@@ -3567,19 +3573,22 @@ fn the_seat_line_names_the_roles() {
     let doc = Doc::empty_derived("seat-line", Tol::witness());
     let mut boolean = BooleanTool::new();
     boolean.set_operation(BooleanOp::Subtract);
-    assert_eq!(boolean.line(Speaker::of(&doc)), "none picked");
-    boolean.pick(&doc, RecipeNodeId::new(0, tagged(3)));
-    // The empty document holds neither pick, so each is spoken by its
-    // tag alone.
     assert_eq!(
-        boolean.line(Speaker::of(&doc)),
-        "body kept: node 000000000003; body removed: none picked"
+        viewer::tree::said(&boolean.line(Speaker::of(&doc))),
+        "none picked"
+    );
+    boolean.pick(&doc, RecipeNodeId::new(0, tagged(3)));
+    // The empty document holds neither pick, so each is said in words,
+    // its tag on the line's hover (G4).
+    assert_eq!(
+        viewer::tree::said(&boolean.line(Speaker::of(&doc))),
+        "body kept: a node not in this document; body removed: none picked"
     );
     let mut pattern = PatternTool::new();
     pattern.pick(&doc, RecipeNodeId::new(0, tagged(7)));
     assert_eq!(
-        seat_line(pattern.seats(), Speaker::of(&doc)),
-        "patterned body: node 000000000007"
+        viewer::tree::said(&seat_line(pattern.seats(), Speaker::of(&doc))),
+        "patterned body: a node not in this document"
     );
 }
 
@@ -3587,8 +3596,8 @@ fn the_seat_line_names_the_roles() {
 /// notice names the seat and the pick in the words the seat line said
 /// them in on the frame before — read off [`seat_line`]'s own output,
 /// so a panel and a notice that came to call one held node two things
-/// go red here — and a node the document does not hold is spoken by
-/// its tag, `node 000000000004`.
+/// go red here — and a node the document does not hold is said in
+/// words, `a node not in this document`, its tag on hover.
 #[test]
 fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
     let doc = Doc::empty_derived("seat-drop", Tol::witness());
@@ -3596,7 +3605,7 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
     boolean.set_operation(BooleanOp::Subtract);
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(3)));
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(4)));
-    let line = boolean.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&boolean.line(Speaker::of(&doc)));
     let events = boolean.reconcile(&doc);
     assert_eq!(events.len(), 2, "neither node is in the empty document");
     for event in &events {
@@ -3619,7 +3628,7 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
             node: viewer::test_support::spoken(RecipeNodeId::new(0, tagged(4)), None),
         }
         .to_string(),
-        "the body removed pick (node 000000000004) is no longer in the document; the tool \
+        "the body removed pick (a node not in this document) is no longer in the document; the tool \
          dropped it"
     );
 }
@@ -4585,9 +4594,9 @@ fn a_body_seat_reads_a_split_half_by_its_port() {
     tool.choose_half(0, SplitHalf::Below);
     assert!(matches!(tool.read(), Ok(read) if read == below));
     assert!(
-        seat_line(tool.seats(), Speaker::of(&doc)).ends_with("below half"),
+        viewer::tree::said(&seat_line(tool.seats(), Speaker::of(&doc))).ends_with("below half"),
         "{}",
-        seat_line(tool.seats(), Speaker::of(&doc))
+        viewer::tree::said(&seat_line(tool.seats(), Speaker::of(&doc)))
     );
 }
 
@@ -5141,7 +5150,7 @@ fn the_boolean_tool_unions_a_splits_two_halves_picked_in_the_viewport() {
         BooleanSpec::Union(vec![port(SplitHalf::Above), port(SplitHalf::Below)]),
         "the ray from above met the upper half, the ray from below the lower"
     );
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("above half") && line.contains("below half"),
         "the panel names both halves: {line}"
@@ -5168,8 +5177,9 @@ fn pattern_and_box_inside_member_one(tol: Tol) -> (DocSession, RecipeNodeId, Rec
 }
 
 /// **A pattern's member clicked in the viewport is read by its index**
-/// at every boolean seat: a union's member and a subtraction's kept
-/// body read `pattern[k]` for the member the ray met, the panel line
+/// where the member row or the seat asks for one: a union's member reads
+/// the family whole until the row chooses `pattern[k]`, a subtraction's
+/// kept body reads `pattern[k]` for the member the ray met, the panel line
 /// spells that index, and the committed result's volume is that
 /// member's arithmetic — `B` stands inside member 1 alone, so the union
 /// of member 0 and `B` is the two volumes apart, and member 1 with `B`
@@ -5185,13 +5195,20 @@ fn a_boolean_reads_the_pattern_member_picked_in_the_viewport() {
         picked_from_above(&session, 0.0, 0.0),
         Selection::Node(inner),
     ];
-    let tool = boolean_fed(&doc, BooleanOp::Union, picks);
+    let mut tool = boolean_fed(&doc, BooleanOp::Union, picks);
+    assert_eq!(
+        tool.spec().expect("both held"),
+        BooleanSpec::Union(vec![pattern.into(), inner.into()]),
+        "a member seat reads the family the ray met whole"
+    );
+    // The member row narrows it to the member the ray met.
+    tool.choose_member(0, vec![0]);
     assert_eq!(
         tool.spec().expect("both held"),
         BooleanSpec::Union(vec![member(pattern, 0), inner.into()]),
-        "the member the ray met, by its index"
+        "the member chosen, by its index"
     );
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains("[0]"), "the panel spells the index: {line}");
     let union = session_insert(&mut session, tool.op().expect("committable"));
     assert_volume(&mut session, union, one + small, tol);
@@ -5234,7 +5251,7 @@ fn a_family_picked_in_the_tree_is_read_whole_until_a_member_is_chosen() {
         BooleanSpec::Union(vec![pattern.into()]),
         "the family whole"
     );
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(line.contains("every member"), "{line}");
     let members = viewer::world::members_of(&doc, pattern).expect("a family of two");
     assert_eq!(members, [vec![0], vec![1]], "one index, its two values");
@@ -5243,7 +5260,7 @@ fn a_family_picked_in_the_tree_is_read_whole_until_a_member_is_chosen() {
         tool.spec().expect("chosen"),
         BooleanSpec::Union(vec![member(pattern, 1)])
     );
-    assert!(tool.line(Speaker::of(&doc)).contains("[1]"));
+    assert!(viewer::tree::said(&tool.line(Speaker::of(&doc))).contains("[1]"));
     tool.choose_member(0, members[0].clone());
     assert_eq!(
         tool.spec().expect("re-chosen"),
@@ -5298,9 +5315,10 @@ fn world_copied_pattern(tol: Tol) -> (DocSession, RecipeNodeId, RecipeNodeId) {
 /// member, beside a world copy of its body**: the body has a world copy,
 /// and a pattern of the body picked as itself writes no placement (Ev,
 /// PR 6353), so the family is drawn in the body's own space as itself
-/// and nothing reads it along a seen path. A pick on its member 1 reads
-/// `pattern[1]`, and the union of it leaves the world copy placing the
-/// body.
+/// and nothing reads it along a seen path. A pick on its member 1 at a
+/// union's member seat reads the family whole, the member row narrows it
+/// to `pattern[1]`, and the union of it leaves the world copy placing
+/// the body.
 #[test]
 fn a_member_picked_on_a_family_drawn_as_itself_reads_that_member() {
     let tol = Tol::witness();
@@ -5313,7 +5331,13 @@ fn a_member_picked_on_a_family_drawn_as_itself_reads_that_member() {
         picked_from_above(&session, A[0] * 2.0, 0.0),
         Selection::Node(other),
     ];
-    let tool = boolean_fed(&doc, BooleanOp::Union, picks);
+    let mut tool = boolean_fed(&doc, BooleanOp::Union, picks);
+    assert_eq!(
+        tool.spec().expect("both held"),
+        BooleanSpec::Union(vec![pattern.into(), other.into()]),
+        "a member seat reads the family whole"
+    );
+    tool.choose_member(0, vec![1]);
     assert_eq!(
         tool.spec().expect("both held"),
         BooleanSpec::Union(vec![
@@ -5448,8 +5472,10 @@ fn a_grid_member_is_read_at_both_its_indices() {
 }
 
 /// **A member read keeps its index across a change of operation**, as a
-/// split's half keeps its port: a union's member re-seats as the body
-/// kept, and back.
+/// split's half keeps its port: a union's member, a viewport pick read
+/// whole and narrowed to member 1 by the member row, re-seats as the
+/// body kept, and back. Unnarrowed, the click is decided again for the
+/// body kept, which reads the member clicked.
 #[test]
 fn the_boolean_tools_member_reads_carry_across_the_operation() {
     let tol = Tol::witness();
@@ -5459,7 +5485,18 @@ fn the_boolean_tools_member_reads_carry_across_the_operation() {
         picked_from_above(&session, A[0] * 2.0 - 0.015, 0.0),
         Selection::Node(inner),
     ];
+    let mut whole = boolean_fed(&doc, BooleanOp::Union, picks.clone());
+    whole.set_operation(BooleanOp::Subtract);
+    assert_eq!(
+        whole.spec().expect("seated"),
+        BooleanSpec::Subtract {
+            from: member(pattern, 1),
+            tool: vec![inner.into()],
+        },
+        "a click read whole at a member is decided again at the body kept: the member clicked"
+    );
     let mut tool = boolean_fed(&doc, BooleanOp::Union, picks);
+    tool.choose_member(0, vec![1]);
     tool.set_operation(BooleanOp::Subtract);
     assert_eq!(
         tool.spec().expect("seated"),
@@ -5479,10 +5516,13 @@ fn the_boolean_tools_member_reads_carry_across_the_operation() {
 
 /// **Every seat reads a member exactly where its door takes one**: a
 /// viewport pick on member 1 of a family nothing copies reads `[1]` at
-/// a seat [`Seat::reads_member`] says reads one, and the family whole at
-/// every other; and the boolean door commits a member read at each of
-/// its seats. The match is exhaustive, so a seat added to the
-/// vocabulary is a seat this row has to place.
+/// a seat [`Seat::reads_member`] says reads one and that reads a click
+/// as the member ([`Seat::reads_a_click_whole`] false: an intersect's
+/// member, the body kept), the family whole at a union's member and a
+/// subtract's tool until the member row chooses `[1]`, and the family whole at every other; and the boolean
+/// door commits a member read at each of its seats. The match is
+/// exhaustive, so a seat added to the vocabulary is a seat this row has
+/// to place.
 #[test]
 fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
     let tol = Tol::witness();
@@ -5495,15 +5535,25 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
     for seat in Seat::ALL {
         let mut seats = viewer::seats::Seats::one(seat);
         seats.pick_at(&doc, face.node, Some(face.body));
+        let picked = seats.body_read(0).expect("seated");
+        let want = if seat.reads_member() && !seat.reads_a_click_whole() {
+            member(pattern, 1)
+        } else {
+            pattern.into()
+        };
+        assert_eq!(picked, want, "the {} seat, as picked", seat.name());
+        // The member row narrows a family read to one member.
+        seats.choose_member(0, vec![1]);
         let read = seats.body_read(0).expect("seated");
         let want = if seat.reads_member() {
             member(pattern, 1)
         } else {
             pattern.into()
         };
-        assert_eq!(read, want, "the {} seat", seat.name());
+        assert_eq!(read, want, "the {} seat, a member chosen", seat.name());
         let spec = match seat {
             Seat::Member => Some(BooleanSpec::Union(vec![read, body.into()])),
+            Seat::IntersectMember => Some(BooleanSpec::Intersect(vec![read, body.into()])),
             Seat::SubtractFrom => Some(BooleanSpec::Subtract {
                 from: read,
                 tool: vec![body.into()],

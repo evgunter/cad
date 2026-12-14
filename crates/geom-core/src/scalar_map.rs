@@ -112,7 +112,7 @@
 //! **An `Arc` maps to a new `Arc`**: two holders of one payload hold
 //! two images. A holder whose readers name a payload by its address
 //! (one spline surface under two surface slots,
-//! `geom::Surface::same_content_by`) keeps that sharing in its own map
+//! `geom::Surface::shares_content_by`) keeps that sharing in its own map
 //! (`topo::copy_out`'s surface slots).
 //!
 //! The families that already crossed scalars by their own doors

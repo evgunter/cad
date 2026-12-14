@@ -8,7 +8,7 @@ priority: P1
 cost: M
 design: true
 refs: [a-horn-on-a-curved-faces-chart-is-read-by-no-corner, a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it, the-inflection-ruling-box-refuses-budget-on-26-asks-untraced]
-blocked_on: [a-plane-horn-at-one-tied-end-is-read-from-its-line, a-plane-corner-is-read-whatever-the-pair-shares]
+blocked_on: [a-plane-corner-is-read-whatever-the-pair-shares]
 ---
 
 ## Finding

@@ -4784,6 +4784,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join_partners_tied",
             "join_undecided",
             "junction_end_unread",
+            "known_row_uncertified",
             "line_material_unread",
             "line_wedges",
             "lineage_row",
@@ -5751,6 +5752,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "param_box_error_tag",
         values: &[
+            "axis_needs_session",
             "axis_unrepresentable",
             "symbols_over_a_box",
             "unknown_param",
