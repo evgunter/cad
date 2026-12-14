@@ -3139,6 +3139,8 @@ fn pad_and_reach(
     if pieces.is_empty() {
         return Err(unread(LoopTubeRefusal::Empty));
     }
+    // from_computed: owed(certificate-bound-fields-hold-limb-bounds-as-t) — pad_and_reach: an f64
+    //   carrier lifted to Interval to read a tube bound
     let lift = <geom_core::Interval as Real>::from_computed;
     let lifted = carrier.map_scalar(lift);
     let each = pieces.iter().map(|piece| {
@@ -3820,6 +3822,8 @@ impl<T: Decide> CarriedComponent<T> {
             if !r.holds(p, band.escalate())? {
                 continue;
             }
+            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — witness: a
+            //   tube run's end, the window a foot is searched in (a place)
             let (r0, r1) = (T::from_computed(r.run.0), T::from_computed(r.run.1));
             let at = self
                 .carrier
@@ -3950,6 +3954,8 @@ impl<T: Decide> CarriedComponent<T> {
         };
         let span = (value(self.span.0), value(self.span.1));
         let point = |s: f64| {
+            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — polished: a
+            //   Newton iterate, evaluated at (a place)
             let q = self.carrier.eval(T::from_computed(s));
             Some([value(q.x)?, value(q.y)?, value(q.z)?])
         };
@@ -3958,6 +3964,8 @@ impl<T: Decide> CarriedComponent<T> {
         };
         let mut s = t0;
         for _ in 0..4 {
+            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — polished: a
+            //   Newton iterate, evaluated at (a place)
             let at = T::from_computed(s);
             let (c, d1) = self.carrier.ders1(at);
             let d2 = self.carrier.deriv2(at);
@@ -3986,6 +3994,9 @@ impl<T: Decide> CarriedComponent<T> {
             .sum::<f64>()
             .sqrt();
         if moved <= self.pad + band.escalate() {
+            // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — polished:
+            //   the kept foot, admitted by an f64 window (pad + escalation), then decided at T by
+            //   foot_along
             T::from_computed(s)
         } else {
             t
@@ -4547,10 +4558,12 @@ impl<T: Decide> CarriedSection<T> {
     /// in the section, and where a dot is not a point the scalar holds: a
     /// germ whose ray is not read names none, and [`Self::end_at`] reads
     /// it so.
-    pub fn ray_along(&self, n: usize, dir: Vec3<T>) -> Option<(NodeLine, RaySense)> {
+    pub fn ray_along(&self, n: usize, dir: Vec3<T::Value>) -> Option<(NodeLine, RaySense)> {
         let node = self.nodes.get(n)?;
         let rays = node.rays();
-        let dots = [0, 1, 2, 3].map(|i| dir.dot(rays[i]).point_value());
+        let dots = [0, 1, 2, 3].map(|i| {
+            geom_core::SpanLocate::point_value(dir.dot(rays[i].map(Real::without_tangent)))
+        });
         let dots = [dots[0]?, dots[1]?, dots[2]?, dots[3]?];
         Some(SectionNode::<T>::RAYS[SectionNode::<T>::nearest_ray(dots)])
     }

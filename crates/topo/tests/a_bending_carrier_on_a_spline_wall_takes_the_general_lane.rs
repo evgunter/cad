@@ -232,7 +232,7 @@ fn under_the_sample_width<T: AtRestPolicy>() -> bool {
 /// the circle in both forms, which no row holds, and the ellipse, which
 /// has no exact class. At `Interval` where the band is under the image's
 /// sample width, the certificate reads in band and the row ends "not yet".
-fn a_bending_rim_certifies<T: AtRestPolicy + geom_core::Bounds>() {
+fn a_bending_rim_certifies<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     for rim in RIMS {
         let (_, _, got) = minted::<T>(rim, 0.0);
         match got {

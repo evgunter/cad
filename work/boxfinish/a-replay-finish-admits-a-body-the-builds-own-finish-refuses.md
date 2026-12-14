@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-30
 priority: P1
 cost: H
-blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map, the-storing-door-admits-at-a-dual-on-the-value-channel, the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
+blocked_on: [the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
 ---
 
 
@@ -423,3 +423,24 @@ Both designers who signed the text were asked for a cut, independently, and gave
 Where the two cuts differed, and what I took: the door's value views ride the door's unit, not the map's (the map is already the largest unit) and not a unit of their own; the door and the request take two reviewers (a soundness door; published surface), the sort one. Each unit's PR names the design-page sentences it makes true; none makes a true sentence false.
 
 **The window's cost, known in advance** (a designer's addendum, `probe/briefs/fork-replay-finish/build-cut-fable-addendum.md`; computed from the probe's sums, not measured). Today's driver runs the record, one unseeded dual base and n seeded passes, and a seeded pass costs 57 to 100% of the base. Once the switch lands, each of those n + 1 dual runs also gates its copied-out bases, and the gate is about three quarters of a plain build: a request costs roughly n + 2 plain builds in the window, against 1.3 to 2 today. Only sensitivity tests and the tour's three stack-up calls pay it; no production caller exists. So: the slots are MERGED and the request unit WRITTEN before the switch merges, and the switch's review is told this figure, so a slow sensitivity suite in the window is read as expected and not repaired inside the switch.
+
+## From the body-scalar-map unit (2026-12-12), for the switch
+
+- **Cost, measured ahead (2026-12-06), test profile, one rayon thread.** A local hook on `evaluate_recorded` covered the 28 dual test files plus editor-core's lib rows, 671 record builds. It is not in the tree, so nothing here can guard the number; the switch can measure it, because it is the first unit whose dual build runs the copy and the gate.
+  - 5.25 finishes per build, inner finishes counted (max 43, the `die` document's Interval record; 28 at `f64`).
+  - Copy-out: mean 5.2 ms per body (24.8 edges), about 0.11 of a plain build per dual build. Edge certification is most of it.
+  - A plain build spends 0.37 of its time in its own finishes.
+  - So a dual build at one slot ≈ dual arithmetic 0.47 (the probe's) + copy-out 0.11 + base gates 0.37 ≈ 0.95 of a plain build, with the record still beside it until the request unit. Measure that sum against the undertaking (a request within 1.1 to 1.5 plain builds).
+- **`topo::copy_out::CopyOutError`'s standing is the switch's to state.** It has no `Display` and no recourse yet: the switch decides what a finish says when its copy refuses, and gives the error its words then.
+- **A copy's spline payload sharing is per call.** Two bodies that share one payload hold two after each is copied out. `chart_region::declared_chart` compares payload addresses across two bodies, which is harmless while only a finish reads a copy. A door that relates two copies has to copy them in one call, or compare payloads by content.
+- **How to compare a copy.** Certificate-kind fields compare against the plain body's own copy (`topo::copy_out` module doc).
+
+**From the bare-fields unit (PR 9108), for the switch's review.** A
+dual's edge door (`topo::policy_lane::minting_attach` /
+`minting_reattach`) runs `EdgeCurve::mint` alone, checks 1 and 2. The
+base's door also runs checks 3 to 6 (`run_checks`). DL3 puts that
+refusal at the node's finish, which is this unit's copy-out. The review
+also tries to falsify that a document whose base refuses an edge at
+checks 3 to 6 refuses at the dual's finish, at `Dual64` and at an
+`Interval` base. The row that waits on it is
+`a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`.

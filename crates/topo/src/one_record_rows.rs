@@ -839,3 +839,153 @@ mod refusal_side {
         );
     }
 }
+
+// ---------------------------------------------------------------------
+// The run's class: what it reads, and which record it keeps.
+// ---------------------------------------------------------------------
+
+mod run_class {
+    use super::*;
+    use crate::one_record::{ClassReading, Wearer, moved_closure, read_as_kept};
+
+    fn eps() -> f64 {
+        tol().eps()
+    }
+
+    /// **A run's candidate is ruled out by a face the moving face carries
+    /// along** (`[topo.one-record.token]`: a record's moved set is each
+    /// decided face and every face joined to one of these on its record,
+    /// to closure). A prism's front wall is three faces: `w0` level over
+    /// `−3..1`; `w1` level over `1..1.25`; `w2` rising `2ε` over
+    /// `1.25..5.25` (a kink of `0.5ε` per unit, Zero at each edge). `w1` is
+    /// put on `w2`'s record, so the two are one record joined across an
+    /// edge. The run of `w0` and `w1` lists `w0`'s record first: moving
+    /// `w1` onto it carries `w2`, whose far corner stands `2ε` off it, in
+    /// band; the other record stands `2.125ε` off `w0`'s far end, in band
+    /// too. No record holds and the run refuses, in band. Red where the
+    /// run's moved set is its own faces only: `w1` alone lies on `w0`'s
+    /// record, which would then hold.
+    #[test]
+    fn a_face_carried_along_rules_a_run_candidate_out() {
+        let d = 2.0 * eps();
+        let mut prism = prism_z::<f64>(
+            &[
+                (-3.0, 0.0),
+                (1.0, 0.0),
+                (1.25, 0.0),
+                (5.25, d),
+                (5.25, 1.0),
+                (-3.0, 1.0),
+            ],
+            0.0,
+            1.0,
+            tol(),
+        );
+        let [w0, w1, w2] = [
+            prism.side_faces[0],
+            prism.side_faces[1],
+            prism.side_faces[2],
+        ];
+        let (key, sense) = prism
+            .body
+            .get_face(w2)
+            .map(|w| (w.surface, w.sense))
+            .unwrap();
+        prism
+            .body
+            .set_face_surface_unvouched_for_tests(
+                w1,
+                crate::euler::FaceSurface::Shared { key, sense },
+            )
+            .unwrap();
+        match prism.body.run_token(&[w0, w1], band()) {
+            Err(refusal) => assert!(
+                matches!(refusal.reading, ClassReading::InBand(_)),
+                "both records are read in band: {refusal}"
+            ),
+            Ok(token) => panic!(
+                "no record holds w0 with w1 and the w2 it carries: {:?}",
+                token.map(|t| t.kept())
+            ),
+        }
+    }
+
+    /// **A run of three walls keeps the first record its class reading
+    /// holds** (`[topo.one-record.kept]`). Three adjacent walls of one
+    /// prism, each leaning `a` ε per unit more than the last, merged. The
+    /// oracle lists the run's records as the merge does (its faces in the
+    /// body's order, each record's faces with their closure) and reads
+    /// each as kept with the mint's own reading ([`read_as_kept`]); the
+    /// merge keeps the first that holds. Measured on the class reading:
+    /// at `a = 0.3` that is the first wall's record (the steepest), at
+    /// `a = 0.7` the middle wall's. Red where the merge keeps a record
+    /// out of list order, or one its reading does not hold.
+    #[test]
+    fn a_run_of_three_walls_keeps_the_first_record_its_class_reading_holds() {
+        for (a, first_held) in [(0.3, 0), (0.7, 1)] {
+            let y2 = a * eps();
+            let y3 = y2 + 2.0 * a * eps();
+            let profile = [
+                (0.0, -1.0),
+                (3.0, -1.0),
+                (3.0, y3),
+                (2.0, y2),
+                (1.0, 0.0),
+                (0.0, 0.0),
+            ];
+            let mut pr = crate::test_support_fixtures::prism::<f64>(&profile, 1.0, tol());
+            let walls: Vec<FaceKey> = pr
+                .body
+                .faces()
+                .filter_map(|(f, _)| match pr.body.face_surface(f) {
+                    Ok(geom::Surface::Plane { frame, .. })
+                        if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
+                    {
+                        Some(f)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(walls.len(), 3, "a = {a}: three walls");
+            let class: Vec<Wearer> = walls
+                .iter()
+                .map(|&f| {
+                    let record = pr.body.get_face(f).unwrap();
+                    Wearer {
+                        record: record.surface,
+                        face: f,
+                        facing: record.sense,
+                        moves: moved_closure(&pr.body, &[f]),
+                    }
+                })
+                .collect();
+            let held = (0..class.len())
+                .find(|&i| read_as_kept(&pr.body, &class, i, band()).is_none())
+                .unwrap_or_else(|| panic!("a = {a}: a record holds the run"));
+            assert_eq!(
+                held, first_held,
+                "a = {a}: the oracle's first record that holds"
+            );
+            pr.body
+                .merge_coplanar_faces(tol())
+                .unwrap_or_else(|e| panic!("a = {a}: the run merges: {e:?}"));
+            let after: Vec<crate::SurfaceKey> = pr
+                .body
+                .faces()
+                .filter_map(|(f, face)| match pr.body.face_surface(f) {
+                    Ok(geom::Surface::Plane { frame, .. })
+                        if frame.axis().y.abs() > 0.5 && frame.origin().y > -0.5 =>
+                    {
+                        Some(face.surface)
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                after,
+                vec![class[held].record],
+                "a = {a}: one wall, on the first record that holds"
+            );
+        }
+    }
+}

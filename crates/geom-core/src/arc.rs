@@ -27,7 +27,7 @@ use crate::{Real, Tol};
 /// redundant with the endpoints of whatever holds the arc (they lie on
 /// the circle, and the sweep turns the start into the end); that
 /// consistency is the holder's to establish.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Arc2<T: Real> {
     /// The carrier circle's centre.
     pub centre: Point2<T>,

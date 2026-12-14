@@ -2,11 +2,13 @@
 id: the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same
 kind: issue
 title: The f64 lane's and the box lane's decision logs differ at one point in a quarter of fully decided builds while the build is the same
-status: parked
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
-blocked_on: [a-parted-path-with-no-turn-is-reported-as-an-empty-flip-crossing]
+branch: boxfinish/lane-partings
+closed: 2026-12-13
+pr: 9112
 ---
 
 
@@ -202,3 +204,106 @@ one lane logs and the other does not make). If it is not, each of the
 four untraced pairs of the corpus table wants its cause traced, then a
 unit each. Tracing them before the answer would be work for one of
 the two outcomes only. (BOXFINISH orchestrator)
+
+## Held by a test (the parted gate, 2026-12-06)
+
+`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`
+holds the rule E6 states (a drive's witness and its replay on the
+zero-width box at the nominal record alike): one test per corpus
+document, driven over its first continuous variable, at the drive's
+default lane (`Sym<Interval>`), each pinned to its first difference
+today, `(f64's entry, the box lane's)`. Red on any other difference
+and on a listed one that goes away. Measured on main `81dc0f23b`:
+
+| documents | `f64` logs | the box lane logs |
+|---|---|---|
+| `boss_union`, `die_pips`, `die_tool`, `die_composed` | `curve_carrier_gap` Positive (choice) | `curve_carrier_clear` Positive (choice) |
+| `die_fillet`, `die_composed_tour` | `chart_singularity_nearer` Zero (check) | `chart_singularity_at_vertex` Positive (check) |
+| `axis_projection` | `census_backstop_depth_toward` Positive | `census_backstop_depth_across` Zero |
+| `revolves_on_one_axis` | `curve_pair_walk_held_end` Zero | `curve_pair_pose_basin` Positive |
+| `vessel` | `props_sphere_circle_on` Zero (choice) | `session_box_reach` Positive (choice) |
+
+The first four pairs are this row's corpus table (PR 7716's review);
+`vessel`'s is new and untraced. `cup` parts too
+(`offset_chart_motion` Zero against `session_box_reach` Positive): that
+one is `work/green/main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686.md`'s
+(PR 7974). `tube_arc`, `hollow_tube_elbow` and the other 27 documents
+record alike, as do the 49 other witnesses the box-lane suites drive,
+the range searches' 10 and the tour's 6 (an instrument in the drive,
+not committed). The suites' one other: the loft of
+`e6_drive_over_a_loft_at_interval`, whose `Skin` builds at `f64` and
+fails at the box scalar with no escalation
+(`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
+
+A parting at the nominal need not part a driven leaf: `boss_union`
+over a box of ±1e-15 m bisects instead, its box lane escalating first
+(256 leaves, every one `Budget`); the others were not driven. (BOXFINISH parted-gate lane)
+
+**Added with main's `path_sweeps` (2026-12-12, main `6de718b296`):**
+the corpus's new sweep document parts at the nominal, `f64` logging
+`pcurve_loop_branch` Negative (choice) where the box lane logs
+`pcurve_cylinder_chart_axial` Zero (choice). Untraced; listed beside
+this row in the parity test. (BOXFINISH parted-gate lane)
+
+**A same-named skip reads as a turn (the parted gate's review,
+2026-12-12).** The drive reads a turn by predicate name and position
+along the record. Where one lane logs `[p+, p−, …]` and the other
+`[p−, …]` (one lane skips a same-named check behind an unmarked
+filter), the first difference is `p` decided `+` against `−` at one
+index, and it reads as a flip of `p`, though no question was answered
+otherwise. Before the gate this misreading reached only the named
+evidence of a leaf already refused; with the gate's failure arm a
+failed node's record is read too, and there a misread turn settles the
+leaf as a flip where main bisected it. A lane difference of that shape
+is one this row's repairs remove. (BOXFINISH parted-gate lane)
+
+**What telling a skip from a turn would need (the turn engine,
+2026-12-13).** It can't be told from today's records. A
+`k_stats::Verdict` is a predicate, a sign and a role, with no subject, so
+`[p+, p−, …]` against `[p−, …]` is `p` decided `+` against `−` at one
+step whether or not the two entries answered one question. Realigning
+the records by look-ahead would be a guess. The repair is at the filter
+that skips: marked (`k_stats::mark_outcome`), the two runs part at that
+mark before `p` (`Parting::Mark`), and no turn is read. That is
+`hand-written-box-filters-steer-the-first-turn-unmarked` (DOCTAIL).
+Giving each decision the subject it decided about would also tell them
+apart; the designers of the turn engine's fork weighed it and chose
+the filter. (BOXFINISH turn-engine lane)
+
+## Traced by running (lane-partings, 2026-12-13)
+
+Each pinned parting was traced at main `6de718b296` by a probe that
+dumps both lanes' records around the first difference, with prints and
+backtraces at the sites. Each cause was then demonstrated by switching
+on a candidate repair at the site and watching the pin go away or move.
+The probes are on the never-merged branch
+`boxfinish/lane-partings-probes`.
+
+| documents | site | class | where it went |
+|---|---|---|---|
+| `boss_union`, `die_pips`, `die_tool`, `die_composed`, then `die_composed_tour` | `geom`'s `Curve3::foot_held`: a circle's foot for a point on its axis. `f64` reads `atan2(0,0)` and logs `curve_carrier_gap`; the box lane's angle covers the whole turn, so its gap `[0, 0.495]` is undecided and unlogged | a reading one scalar takes from an arbitrary point value | built here |
+| `die_fillet`, `die_composed_tour` | `geom-brep`'s `chart_singularity::below`, a heuristic order that was logged (`chart_singularity_nearer`): `f64` decides an exact tie Zero, the enclosure straddles it | a heuristic logged as a decision | built here (ledger row F53) |
+| `axis_projection` (1) | `topo`'s census `nearest_offset` on a segment along the axis: at the box lane the unbounded quotient passed `is_finite_length`, and its decoration made `toward`'s margin invalid | one lane skipping a decision through a guard only a point scalar meets | built here |
+| `axis_projection` (2) | `topo`'s `separating::face_axes`, which drops duplicate axes by exact bracket key: rounding decides how many axes there are | a candidate set that rounding moves | see the unit's PR |
+| `axis_projection` (3) | `geom-brep`'s `pose::Polish::closest`: a margin built onto the band's edge | — | filed: `work/cpair/the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently.md` |
+| `revolves_on_one_axis` | `geom-brep`'s `polish::pair_held` clamp: at an enclosure it did not return the run's end itself, so `walk::held` read no end and the pose took another path | one fact, read by an exact identity the box lane loses | built here |
+| `path_sweeps` | `geom-brep`'s `cylinder_rim_axial` skipped its decision on exact zeros, which only `f64` sees | one lane skipping a same-named decision | built here |
+| `vessel`, `cup` | `topo`'s `shell::CavityGate::at`: `cavity_embedded` runs at the box lane alone | a pass one scalar runs alone | `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md` |
+| `die_composed`, `die_composed_tour`, behind the foot | `sweep`'s `Link::minted`: the box lane's Fillet fails at the mint (`Unminted::Unregulated`, "no spine-regularity token") where `f64` builds | a build the box lane refuses | `work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md` (PR 8474). With that branch merged, both documents build, and `die_composed_tour` records alike |
+
+## Closed (PR 9112, 2026-12-13)
+
+Every pin left in the parity test names its cause's own row:
+- `vessel` and `cup`: embedgate's cavity gate;
+- `die_composed`: ovoid's in-span row, whose cause is conic's
+  `curve3-nearest-reads-an-axis-points-parameter-as-its-seed-at-f64-and-a-whole-turn-at-an-enclosure`;
+- `axis_projection`: the boxes axis-key row, with cpair's pose-clear
+  row behind it.
+
+M13's population (2,311 of 8,673 builds) was **not measured again**.
+Its two pair groups that had no row now have one:
+- `path_leg_length` against `trace_plane_*` (21):
+  `work/borders/a-profile-resolved-again-at-the-box-lane-logs-traces-f64s-first-pass-does-not.md`;
+- `ssi_hull_sup` against `pcurve_projected_lever` (51): ISOTAIL's
+  `limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`,
+  which already held it, now with M13's figure.

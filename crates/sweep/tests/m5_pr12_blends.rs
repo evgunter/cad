@@ -39,7 +39,7 @@ fn plane_plane_blend_on_a_right_dihedral_is_the_quarter_cylinder() {
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let Surface::Cylinder { frame, radius, .. } = b.surface else {
         panic!("a plane–plane blend is a cylinder");
     };
@@ -79,7 +79,7 @@ fn plane_plane_setback_is_r_times_tan_half_the_normal_angle() {
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted(geom_core::Tol::witness());
+        .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let want = r * (phi / 2.0).tan();
         assert!(
             (b.trim_a.1 - want).abs() < 1e-12,
@@ -106,7 +106,7 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let concave = plane_plane_blend(
         Point3::new(0.0, 0.0, 0.0),
         geom_core::UnitVec3::exact_z(),
@@ -116,7 +116,7 @@ fn a_concave_chain_rolls_the_ball_on_the_other_side_and_reverses_sense() {
         Convexity::Concave,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let (
         Surface::Cylinder {
             frame: cylinder_frame_2,
@@ -200,7 +200,7 @@ fn the_corner_ball_centre_lies_on_every_incident_cylinder_axis() {
             Convexity::Convex,
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
-        .minted(geom_core::Tol::witness());
+        .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
         let Surface::Cylinder {
             frame: carrier_frame,
             radius,
@@ -240,7 +240,7 @@ fn plane_sphere_blend_is_the_rim_torus_and_it_widens_the_flat_face() {
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let h = c + r;
     let s = ((big_r + r).powi(2) - h * h).sqrt();
     let a = (big_r * big_r - c * c).sqrt();
@@ -310,7 +310,7 @@ fn plane_sphere_blend_takes_the_inner_offset_against_a_convex_sphere() {
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     let h = r;
     let s = ((big_r - r).powi(2) - h * h).sqrt();
     assert!(s < big_r, "s = {s} must fall inside the rim radius {big_r}");
@@ -442,7 +442,7 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
         Convexity::Convex,
         geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
     )
-    .minted(geom_core::Tol::witness());
+    .minted(sweep::blend::BlendKind::Fillet, geom_core::Tol::witness());
     for (support, trim, want) in [
         (&plane, &b.trim_a.0, 1.0 / r),
         (&sphere, &b.trim_b.0, 1.0 / big_r + 1.0 / r),
@@ -473,18 +473,18 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
     }
 }
 
-/// **A band cylinder's radius is minted where the band is**: the
-/// post-battery mint decides the ball's radius positive on the run's
-/// band and states the cylinder at it, and a radius in the band is
-/// `Unminted::Ball`, the mint's own escalation. No request the doors
-/// admit reaches that refusal: predicate 1 escalates a radius in the
-/// band first.
+/// **A band cylinder's radius is decided once, by predicate 3, and the
+/// mint states it**: regulating a straight spine decides the ball's
+/// radius positive as the band cylinder's (`blend_cylinder_radius`), and
+/// the post-battery mint states the cylinder at that radius, bit for
+/// bit. A radius in the band never reaches the mint: it escalates there
+/// (as predicate 1 does on any request the doors admit).
 ///
-/// Mutant: `ArmRecord::mint` stating the cylinder on any verdict of the
-/// band (the witness's `Positive` arm widened) mints the in-band band.
+/// Mutant: predicate 3's straight arm deciding on `Band::least()` in
+/// place of the run's band lets the in-band record regulate.
 #[test]
-fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
-    use sweep::blend::arms::Unminted;
+fn a_band_cylinders_radius_is_decided_once_by_predicate_3_and_minted_as_decided() {
+    use sweep::blend::arms::Unregulated;
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
     let record = |r: f64| {
         plane_plane_blend(
@@ -499,7 +499,9 @@ fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
         .expect("the ball is a size")
     };
     let minted = record(0.05)
-        .mint(None, band)
+        .regulated(band)
+        .expect("a ball past the band regulates")
+        .mint()
         .expect("a band past the tolerance");
     let Surface::Cylinder { radius, .. } = minted.surface else {
         panic!("a plane–plane blend is a cylinder");
@@ -507,26 +509,29 @@ fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
     assert_eq!(radius.get().to_bits(), 0.05_f64.to_bits());
 
     let in_band = 0.5 * (band.zero() + band.escalate());
-    match record(in_band).mint(None, band) {
-        Err(Unminted::Ball(source)) => {
-            assert_eq!(source.predicate, Some("surface_radius_positive"));
+    match record(in_band).regulated(band) {
+        Err(Unregulated::Escalated(source)) => {
+            assert_eq!(source.predicate, Some("blend_cylinder_radius"));
             assert_eq!(source.band, band);
         }
-        other => panic!("a radius in the band is not minted: {other:?}"),
+        other => panic!("a radius in the band is not regulated: {other:?}"),
     }
 }
 
-/// **A torus is minted only on its own link's token.** Two pip-rim records
-/// at two radii have two spines. Predicate 3's token for the first mints
-/// the first's torus, its ring exactly the record's spine over its tube.
-/// The same kind of token, decided for the second record, is refused for
-/// the first, as is no token at all, and a token handed to a cylinder.
+/// **A torus is minted only from its own record's token.** A pip-rim
+/// record's torus band regulates by predicate 3 decided on its own
+/// spine and ball ([`sweep::blend::arms::ArmRecord::regulated`]), and the
+/// mint makes the ring from that token alone: its `R` the record's spine
+/// and its `r` the tube, bit for bit. Another record's token, no token,
+/// or a token handed to a cylinder have no spelling: a regulated arm's
+/// fields are private and neither constructor takes a token (the
+/// `compile_fail` example on [`sweep::blend::arms::Regulated`]).
 ///
-/// Mutant: `ArmRecord::mint` taking any token, or none, for a torus mints
-/// the crossed spend and reds the refusals.
+/// Mutant: `ArmRecord::regulated` deciding the spine of another record
+/// (or a ring of any other radii) reds the bits.
 #[test]
-fn a_torus_mints_only_on_its_own_links_token() {
-    use sweep::blend::arms::{BandRecord, Unminted};
+fn a_torus_mints_only_from_its_own_records_token() {
+    use sweep::blend::arms::BandRecord;
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
     let pip = |r: f64| {
         plane_sphere_blend(
@@ -542,70 +547,28 @@ fn a_torus_mints_only_on_its_own_links_token() {
         )
         .expect("the ball is a size")
     };
-    let token = |rec: &sweep::blend::arms::ArmRecord<f64>| {
-        sweep::blend::battery::spine_regularity(
-            rec.band.spine(),
-            rec.band.ball().expect("a ball"),
-            (topo::EdgeKey::default(), band),
-        )
-        .expect("predicate 3 passes")
-        .expect("a circular spine hands back its token")
-    };
-    let (a, b) = (pip(0.02), pip(0.025));
-    let BandRecord::Torus { spine, tube, .. } = a.band else {
-        panic!("a pip rim's band is a torus");
-    };
-    let minted = a
-        .mint(Some(token(&a)), band)
-        .expect("its own token mints it");
-    let Surface::Torus {
-        ring: torus_ring, ..
-    } = minted.surface
-    else {
-        panic!("a torus");
-    };
-    let major_radius = torus_ring.major_radius();
-    let minor_radius = torus_ring.minor_radius();
-    assert_eq!(
-        major_radius.to_bits(),
-        spine.to_bits(),
-        "the ring's R is the record's spine"
-    );
-    assert_eq!(
-        minor_radius.to_bits(),
-        tube.get().to_bits(),
-        "the ring's r is the tube"
-    );
-    assert!(
-        matches!(a.mint(Some(token(&b)), band), Err(Unminted::Unregulated)),
-        "another link's token mints no torus"
-    );
-    assert!(
-        matches!(a.mint(None, band), Err(Unminted::Unregulated)),
-        "no token mints no torus"
-    );
-    assert!(
-        matches!(
-            a.mint(Some(token(&a)), geom_core::Band::least()),
-            Err(Unminted::Unregulated)
-        ),
-        "a token decided on another band mints no torus"
-    );
-    let cylinder = plane_plane_blend(
-        Point3::new(0.0, 0.0, 0.0),
-        geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
-        Vec3::new(1.0, 0.0, 0.0),
-        Vec3::new(0.0, 1.0, 0.0),
-        geom_core::Size::fixture(0.1),
-        Convexity::Convex,
-        band,
-    )
-    .expect("the ball is a size");
-    assert!(
-        matches!(
-            cylinder.mint(Some(token(&a)), band),
-            Err(Unminted::Unregulated)
-        ),
-        "a straight band takes no token"
-    );
+    for r in [0.02, 0.025] {
+        let record = pip(r);
+        let BandRecord::Torus { spine, tube, .. } = record.band else {
+            panic!("a pip rim's band is a torus");
+        };
+        let minted = record
+            .regulated(band)
+            .expect("predicate 3 passes its own spine")
+            .mint()
+            .expect("its own token mints it");
+        let Surface::Torus { ring, .. } = minted.surface else {
+            panic!("a torus");
+        };
+        assert_eq!(
+            ring.major_radius().to_bits(),
+            spine.to_bits(),
+            "r = {r}: the ring's R is the record's spine"
+        );
+        assert_eq!(
+            ring.minor_radius().to_bits(),
+            tube.get().to_bits(),
+            "r = {r}: the ring's r is the tube"
+        );
+    }
 }

@@ -17,7 +17,7 @@
 //!
 //! "The same" is decided here, never on a door's word: the carrier and
 //! each surface by content ([`Curve3::same_content_by`],
-//! [`Surface::same_content_by`]), and the interval, each value through
+//! [`Surface::shares_content_by`]), and the interval, each value through
 //! [`Real::same_value`]; the band exactly. That one method is the knob:
 //! a scalar whose values are never the same (a dual, `Sym`, `Probe`)
 //! reads no certificate and derives each where it is asked.
@@ -69,6 +69,28 @@ struct Support<T: Real> {
     recorded: Replayable,
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> LocusCertificate<T> {
+    /// Whether `other` holds the same support, every field: the carrier
+    /// and the pair by their stored numbers, the rest by `Debug`.
+    pub(crate) fn stored_numbers_equal<U: Real>(&self, other: &LocusCertificate<U>) -> bool {
+        use geom_core::scalar_map::stored_numbers as n;
+        let Support {
+            carrier,
+            params,
+            pair,
+            band,
+            recorded,
+        } = &*self.0;
+        let theirs = &*other.0;
+        n(carrier) == n(&theirs.carrier)
+            && n(params) == n(&theirs.params)
+            && n(pair) == n(&theirs.pair)
+            && *band == theirs.band
+            && *recorded == theirs.recorded
+    }
+}
+
 impl<T: Real> LocusCertificate<T> {
     /// The certificate of the limbs that just returned on this support,
     /// with the decisions they `recorded`.
@@ -113,7 +135,7 @@ impl<T: Real> LocusCertificate<T> {
             band: held_band,
             recorded: _,
         } = &*self.0;
-        let surface = |a: &Surface<T>, b: &Surface<T>| a.same_content_by(b, T::same_value);
+        let surface = |a: &Surface<T>, b: &Surface<T>| a.shares_content_by(b, T::same_value);
         *held_band == band
             && p0.same_value(params.0)
             && p1.same_value(params.1)

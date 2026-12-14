@@ -121,21 +121,29 @@ vocabulary! {
     pub const ALL;
 }
 
-/// **The size a blend is inserted at**: a millimetre, written in
-/// `unit` at one significant figure, so the node's size row reads a
-/// round number in the unit the person works in (`1 mm`, `0.1 cm`,
-/// `0.04 in`). It is a constant and not a measure of the picked edges:
-/// how large a blend the body takes is bounded by the faces beside the
-/// edges, not by the edges' lengths, so no cheap measure of the picks
-/// is a size the body is sure to take. A size it cannot take is the
-/// node's refusal, on its badge.
+/// **The size a blend is inserted at**: a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of the shortest edge
+/// of the body it blends (`shortest`, metres), written in `unit` at one
+/// figure rounded down, so the node's size row reads a round number in
+/// the unit the person works in and sits well inside the body's
+/// smallest feature. Where no edge is to hand (the body still
+/// evaluating), a millimetre, at its nearest figure. How large a blend the body takes is
+/// bounded by the faces beside the edges, which no cheap measure is
+/// sure of; a size it cannot take is the node's refusal, on its badge.
 ///
 /// # Errors
 ///
-/// A unit whose millimetre is not finite.
-pub fn default_size(unit: LengthUnit) -> Result<Formula, DimensionError> {
+/// A size whose figure is not finite in `unit`.
+pub fn default_size(unit: LengthUnit, shortest: Option<f64>) -> Result<Formula, DimensionError> {
     const MILLIMETRE: f64 = 0.001;
-    crate::props::one_figure_length(MILLIMETRE, unit, crate::props::Rounding::Nearest)
+    use crate::props::{Rounding, one_figure_length};
+    match shortest
+        .map(|edge| crate::sketch::SCALED_SHARE * edge)
+        .filter(|size| size.is_finite() && *size > 0.0)
+    {
+        Some(size) => one_figure_length(size, unit, Rounding::Down),
+        None => one_figure_length(MILLIMETRE, unit, Rounding::Nearest),
+    }
 }
 
 /// A typed tool event the chrome renders — every state change, or
@@ -863,6 +871,35 @@ mod tests {
     use crate::pickindex::{EdgeId, EdgeNameFault, EdgeNamesRefused};
     use crate::session::EdgeSelection;
     use crate::test_support::plate_indexed;
+
+    /// **A blend's default is a quarter of the shortest edge, rounded
+    /// down to one figure, and a millimetre with no edge read** — a
+    /// quarter that float noise puts a hair under a round figure
+    /// (0.25 × 36 mm) still reads that figure.
+    #[test]
+    fn the_default_size_is_a_quarter_of_the_shortest_edge_rounded_down() {
+        use pncad::quantity::MM;
+        let at = |shortest| {
+            super::default_size(MM, shortest)
+                .expect("a finite size")
+                .literal_value()
+                .expect("a literal")
+        };
+        for (shortest, want) in [
+            (None, 0.001),
+            (Some(0.036), 0.009),
+            (Some(0.039), 0.009),
+            (Some(0.02), 0.005),
+            (Some(0.002), 0.0005),
+            (Some(f64::NAN), 0.001),
+        ] {
+            let got = at(shortest);
+            assert!(
+                (got - want).abs() < 1e-15,
+                "{shortest:?} reads {got}, not {want}"
+            );
+        }
+    }
 
     /// **A target whose drawn edges the index cannot all name loads
     /// nothing, and says so in the index's words** — for one such edge

@@ -2,10 +2,11 @@
 id: main-red-two-door-at-rest-rows-on-the-2026-11-11-nightly
 kind: issue
 title: Main red: two viewer door_at_rest slow rows fail on the 2026-11-11 nightly (viewer app feature job)
-status: open
+status: closed
 opened: 2026-11-12
 priority: P1
 cost: E
+closed: 2026-12-12
 ---
 
 
@@ -42,3 +43,9 @@ findings on `die_composed` and main reports 2.
   on that.
 - The count is a hand-kept copy and will go stale again:
   `work/ciw/the-viewers-door-at-rest-rows-keep-by-hand-a-count-editor-core-owns.md`.
+
+## Closed (2026-12-12, DOCTAIL orchestrator, stale-row sweep)
+
+Its done-when holds: both rows pass on main's nightly run 48936269506 (main 0ffc16afea, 2026-12-12), in the default-ε
+suite, and the `viewer app feature (eframe + wgpu)` job the row was seen in
+concluded success. The hand-kept count stays CIW's row.

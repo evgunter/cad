@@ -1451,6 +1451,10 @@ impl<T: Decide> Body<T> {
             FaceSurface::New { surface, .. } => self
                 .get_surface(from)
                 .is_ok_and(|own| one_payload(own, surface)),
+            FaceSurface::Slot { slot, .. } => slot.described().is_ok_and(|surface| {
+                self.get_surface(from)
+                    .is_ok_and(|own| one_payload(own, surface))
+            }),
             FaceSurface::Pending { .. } => false,
         }
     }

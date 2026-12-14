@@ -926,7 +926,11 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    of two edges overlapping along one line or one curve it reads their
    two material wedges as tier 3′ does, and refuses them overlapping or
    unread; a record of two edges crossing at a point is read for the
-   meeting alone. A record no census lane
+   meeting alone. Two edges tier 3 finds leaving a vertex along one
+   line or one curve are a coincidence it hands to the gate, which
+   refuses the pair `UnrecordedContact` where no edge–edge record of it
+   is handed over, and otherwise reads its sides as it confirms the
+   record. A record no census lane
    can read (the lane says so where it declines:
    `ContactReach::NoLane`) is held on its citation only where no
    reading decides its two cells apart. The tangent locus reads a face
@@ -1219,9 +1223,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   stores what the must-carry rule reads over its span. The iso-family
   arm and the carrier reading each read a carrier, so a boolean whose
   join makes two of its input edges one on either records that
-  reading's Zero, the most a carrier misses its family or the other
-  carrier by, as one coincidence row naming the two
-  (`DecisionSite::CarrierJoin`, one carrier
+  reading's Zero, the largest its class gates decided on the family or
+  the most a carrier misses the other carrier by, as one coincidence
+  row naming the two (`DecisionSite::CarrierJoin`, one carrier
   continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
   join of two edges whose descriptions name one surface pair that

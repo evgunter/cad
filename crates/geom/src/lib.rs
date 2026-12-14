@@ -179,8 +179,8 @@ pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_secon
 #[cfg(any(test, feature = "test-support"))]
 pub use curves::stated_direction;
 pub use curves::{
-    CarrierEscalation, CarrierRefusal, Circle, Clearance, Collocation, ComposeError, Conic, Curve3,
-    CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseInvalid,
+    CarrierEscalation, CarrierRefusal, Centre, Circle, Clearance, Collocation, ComposeError, Conic,
+    Curve3, CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseInvalid,
     FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Height, Line, LinePair, MajorFrame,
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
@@ -204,10 +204,10 @@ pub use projection_policy::{
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
     INVERT_FLOOR, INVERT_SAME_FOOT, NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface,
-    OffsetCertificate, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex,
-    SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface,
-    SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion, SurfaceInversionRefusal,
-    SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing, SurfaceProjection,
-    SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, meridian_side, sheet_apex,
-    sheet_distance,
+    OffsetCertificate, OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus,
+    RunSide, SheetApex, SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss,
+    SpineRegular, Surface, SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceInversion,
+    SurfaceInversionRefusal, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
+    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, meridian_side,
+    sheet_apex, sheet_distance,
 };

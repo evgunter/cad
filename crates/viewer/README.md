@@ -4,7 +4,9 @@
 cargo run -p viewer --features app -- [document.pncad]
 ```
 
-The optional path is opened at startup through the same typed `Open`
+With no path it opens on an empty untitled document, what **New…**
+gives — except that New… names it, and the toolbar shows that name
+until a save gives the document a file. The optional path is opened at startup through the same typed `Open`
 operation the dialog feeds — and it is the only way to open a document
 on a system with no file-chooser backend (below).
 
@@ -73,7 +75,10 @@ in the unit it was written in.
 A value typed at a slot — a number, or a written quantity like
 `5 mm` — gives the slot a new variable of its own, whatever it read
 before. When other variables of the same kind hold the same value, the
-slot's row says `same value as` and names each one. Clicking a named
+slot's doors line says `same value as` beside a menu naming each one,
+so the offer moves no row. A lone `0` is the constant zero, not a
+variable: typing it draws no offer, and a default `0` is never the one
+offered (GUI-DESIGN G4). Clicking a named
 one makes the slot read it, as one undoable edit. Clicking an unnamed
 one opens an empty name field instead, because a variable two slots
 share has a name. Typing a name and pressing **Name** or Enter names the
@@ -81,15 +86,18 @@ variable and makes the slot read it, as one undo step. **keep
 separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
-slot whose variable has no name has a **name…** button that opens an
-empty field; nothing is stored until you type a name and press
-**Name** or Enter.
+slot whose variable has no name has **name…** behind its `⋯`, which
+opens an empty field, which takes the keyboard as it opens; nothing is
+stored until you type a name and press **Name** or Enter. Text a slot's
+field refuses stays in the field, with why said under it — an unknown
+unit names the units the value takes — until the next entry lands or
+Escape puts back the value the document holds.
 
-In the Properties panel, every named variable, and every index named
+In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
 it is edited:
 `[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
-unit its value is written in — with its `range?` door under it. A
+unit its value is written in — with its `range?` door behind its `⋯`. A
 defined variable's field says its formula and what it reads,
 `[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
 row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
@@ -109,25 +117,51 @@ expression that names an undeclared variable refuses typed, and the
 refusal offers to create it — the form opened and prefilled, with the
 dimension left as your pick.
 
-The Properties panel at rest is its doors: the creation sections
-(**Add feature**, **Combine bodies**, **Reshape a body**, **Assemble
-parts**) fold, and inside each every tool and form is a button that
-opens it. A creation whose operation takes the selection is drawn
-beside the selection instead, while its operation would accept it:
-the **Extrude** and **Revolve** buttons while a profile is selected.
-Each inserts its node at default values, labelled "Extrude N" or
-"Revolve N", and selects it, so its Properties rows are where its
-distance, or its axis point, heading and angle, are written — as a
-number or as a formula over variables. A revolve's default axis runs
-along the profile's +y, at least one profile-width clear of its left
-side and rounded outward to a round number in the working unit, so
-every profile with loops revolves into a ring. The axis is read off
-the profile as the current document evaluates it: while that
-evaluation is outstanding, or for a profile with no loops, the Revolve
-button is disabled and its hover says why. A value written later that
-makes the revolve refuse shows on its badge. The toolbar's **Cancel
-drag** and **Cancel free-move** are there only while their gesture is
-in flight.
+Each surface has one scope. A one-line menu bar under
+the toolbar (**Add**, **Combine**, **Reshape**, **Assemble**,
+**Require**) lists everything that can be made, always, and never
+wraps. An entry that cannot apply now is greyed and its hover says
+what it waits for: **Extrude** and **Revolve** wait for a selected
+profile with a loop. The Properties pane is the inspector of the
+focus, top to bottom: the open tool, if one is open (its prompt, its
+picks, Commit and Cancel); the selected node's name, renamed in place,
+its status and **Delete**; the acts that take it (**Extrude**,
+**Revolve**, **Add to the product**), enabled only while they would
+produce something and reading the same admission as the menu bar; the
+node's own values; then, folded, **Reads / read by** and **Display**
+(shown, the free-move probe). What edits a node is one value,
+`EditSurface` (`Slots`, `Profile`, `Placement` or `Nothing`), which the
+inspector draws by matching on; `Nothing` is the only arm that says
+the node carries no parameters. The document's variables are the
+**Variables** pane, docked under the inspector with its own scroll and
+sized to its rows up to a cap, as the recipe graph's pane is; it does
+not move when the selection changes.
+
+A value is one row, `distance [10 mm] ⋯`: the unit is part of what the
+field shows and takes. Its doors (name its variable, set a range, pick
+a unit) sit behind the `⋯`, which a right-click on the field also
+opens. A door that has not been used draws nothing; one that has
+shows its state on the row (`= t`, `5..20 mm`). A profile's path is
+one row per step, `⠿ 1  line to  [10 mm] [0 mm]`: the verb is the
+viewer's phrase for it (one exhaustive match on `profile::Verb`), the
+verb menu shows each verb's sentence beside it, the step's number is
+drawn at its vertex, and the handle drags the step or opens a menu of
+insert after, remove and each field's doors. One `written in` row
+heads the editor and says what a bare number typed there is read as.
+
+**Extrude** and **Revolve** each insert their node at default values,
+labelled "Extrude N" or "Revolve N", and select it, so its values in
+the inspector are where its distance, or its axis point, heading and
+angle, are written — as a number or as a formula over variables. A
+revolve's default axis runs along the profile's +y, at least one
+profile-width clear of its left side and rounded outward to a round
+number in the working unit, so every profile with loops revolves into
+a ring. The axis is read off the profile as the current document
+evaluates it: while that evaluation is outstanding, or for a profile
+with no loops, **Revolve** is disabled and its hover says why. A value
+written later that makes the revolve refuse shows on its badge. The
+toolbar's **Cancel drag** and **Cancel free-move** are there only
+while their gesture is in flight.
 
 In the recipe graph, an instance whose part's file holds another
 version than the one it pins wears `↻` and says **its file holds
@@ -325,8 +359,9 @@ Four things are known-absent by design:
 
 - **No file I/O.** The browser build links no `rfd`, so Open…/Save As…,
   and Save for the startup document, are disabled with their reason showing — the same posture a Linux box
-  with no portal and no zenity gets. It opens on the built-in startup
-  document and stays there. Document I/O in a browser needs the
+  with no portal and no zenity gets. It opens on an empty untitled
+  document, as the desktop build does, and New… is its only door to
+  another. Document I/O in a browser needs the
   download/upload or OPFS story GUI-5 owns.
 - **No touch orbit or pan.** A pinch zooms — a touchscreen's, and a
   trackpad's the browser reports as a gesture, through
@@ -383,7 +418,7 @@ those when the demo is over.
 
 # Architecture
 
-This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G6 and
+This is the GUI/editor architecture (the GUI-DESIGN clauses G1–G7 and
 the GQ answers) and the toolkit decision, stated as they stand. The
 viewer is layer 3; `docs/DESIGN.md` D1–D9 bind everything below it and
 are never overridden here.
@@ -471,12 +506,12 @@ gate's own header states the rest of its blind spots.
 
 ### The drivers
 
-**Two drivers, fourteen modules — and the table counts MODULES.** The
+**Two drivers, fifteen modules — and the table counts MODULES.** The
 rule above ratifies two drivers, `session` and `app`; the app driver is
-split for size across thirteen of the rows below (*The app driver, split for
-size*), so the roster is fourteen rows long. A reader who
+split for size across fourteen of the rows below (*The app driver, split for
+size*), so the roster is fifteen rows long. A reader who
 takes the two as a count over this table meets a contradiction, and the
-count that answers to it is **fourteen**.
+count that answers to it is **fifteen**.
 
 **This table is the roster**, not a summary of one:
 `viewer-module-kinds.sh` reads it, requires every module in it to
@@ -486,7 +521,7 @@ side of that pairing — the modules that declare the kind:
 
     rg --files-with-matches '^//! Module kind: \*\*driver\*\*' crates/viewer/src | wc -l
 
-which prints **14**, one per row below; drop the `| wc -l` and it names
+which prints **15**, one per row below; drop the `| wc -l` and it names
 them. That pairing is exactly what the gate holds the two sides to. So a new module OF the app driver is a row
 here plus its own header; a third DRIVER is an amendment to the rule
 above as well, and neither is a header edit alone.
@@ -499,12 +534,14 @@ above as well, and neither is a header edit alone.
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
+| `pane::hold` | the property pane's hold: what arrives or leaves in it moves no row under the pointer |
 | `pane::profile` | the profile editor, opened on a profile from the Properties pane |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
 | `pane::view` | the view pane |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
+| `widgets::escape` | every read of the Escape key: who of egui's takers and this crate's readers claims a frame's Escape, and whether the floating windows get it |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver **and** the parent of six vocabularies, so
@@ -707,10 +744,14 @@ rows `permitted_during_value_gesture` says no to, checked once in
 dissolved under the pointer is the half-acted state that refusal
 exists to prevent. So the precondition is established before either
 door writes anything, and the reset re-checks nothing — a check there
-could only fire with the session already half-replaced. `path` and
+could only fire with the session already half-replaced. `backing` and
 `resolver` are facts about the backing file rather than about the
 document, and are the part of the two doors that genuinely differs:
-`Open` sets both, `NewDocument` clears both.
+`Open` makes `backing` the opened `File` and binds a resolver to its
+folder; `NewDocument` makes it `Named`, with the name New… was given
+and no file, and drops the resolver. `Backing` is one of untitled,
+that name, or a file, so the document's name and its path cannot
+disagree.
 
 **That table governs value gestures only, and there is a second.** The
 free-move drag `DisplayState` owns is a different value with a
@@ -1261,13 +1302,21 @@ committed profiles this view cannot draw, the
 held edges the index cannot name, and
 the three display seams that hold a refusal (scene, pick index,
 projection) — each a function of the typed value it reads, so each
-one's SILENCE is a row a test can write. The profiles and held-edges
+one's SILENCE is a row a test can write. The checks badge is the one
+member that is never silent: it is always drawn, in the advisory tone,
+counting the findings by severity (`frame::CheckSeverity`, `unused` the
+lowest) — `checks: clear`, `checks: 1 warning, 2 notes` — so whether
+any check is flagging anything reads at a glance without reading as a
+failure, which only a node that failed to evaluate does; a registry
+that was run and refused reads `checks: refused`, its own words on
+hover and in the window, never `not run`. The at-rest badge is
+advisory for the same reason, whatever it counts. The profiles and held-edges
 reads are the two members that HOLD nothing: each writer
 re-takes its read every frame and the application zeroes it whether or
 not the viewport drew, so it says what the last frame found. The toolbar draws
 before the panes, so it trails the view it describes by one frame and
 no more — a bounded lag, where a latch with no sweeper is unbounded. **The population is every
-`frame` function returning `Option<Badge>`** — eleven — and that rule
+`frame` function returning a `Badge`, the most of them an `Option<Badge>`** — eleven — and that rule
 ranges over the property rather than over the `_badge` naming
 convention it happens to agree with today; it is complete because
 `Badge`'s fields and its three constructors are private to `frame`, so
@@ -1285,19 +1334,49 @@ at the call site, which is why the draw hands the response back and
 names no window. `tree::RowStatus::badge`
 is the same shape at the row rather than the toolbar.
 
-**A failure is said in words once, in its node's status, and
-everything else that concerns it points there** (GUI-DESIGN G4, G6).
-The status section at the top of the Properties pane
+**A failure is one value, and every surface that shows it draws that
+value, never words of its own** (GUI-DESIGN G4, G6). The kernel writes
+a failure's story once per decision, as a headline (one line, in its
+lever's terms) and an account (the mechanism); its site is a mention the `Speaker` says
+as the editor shows it; its numbers are told quantities in the
+failure's notation (geom-core README, "A number told to a person");
+its lever is data the viewer turns into offers: a sized lever leads
+to its field with the bound beside it, and an act the failure fully
+determines is one click. The viewport draws
+the headline at its site: a callout anchored on the lit entity names the
+failed node as a link and carries the headline and its offers, and the
+stand-in body is captioned with the node it shows in place of the
+failed one. The status section at the top of the Properties pane
 (`pane::status::status_ui`) draws a selected node's whole row: its
-badge or what its value says, a failure's own words, the refusals they
+badge or what its value says, a failure's headline and account, the refusals they
 carry, its site (with `marks::say_unlit`'s word on each entry the
 picture lights nothing of), the link to the node to repair, the
 pointer at the node a poisoned one is downstream of, why an assertion
 has no verdict, an instance's standing, and the acts the failure
-offers. The node's recipe graph box keeps its status as a glyph at
+offers. A status arriving or leaving there moves no row under the
+pointer, on any frame, and nor does anything else the pane keys as a
+block arriving, leaving or changing height above the pointer: each
+part of what is said about the selection (its header, each piece of
+its status keyed by what it is and each of its offers on a line of its
+own, the display heading and toggle apart, why there is no free-move
+probe and the probe or its recourse apart, the product's sentence and
+its button apart, each placement offer's sentence and its button apart,
+the sweep forms), a profile row's fields, the
+refused sentence under a profile row or a slot row (the doors under it
+in no block), a `Close loop` offer, and the profile editor's verdict
+(`pane::hold`). Nothing a person can point at sits under a changing
+part of its own block, and a control others can arrive ahead of has a
+line of its own; where a block holds several pointables they change
+together, as one thing (a profile row's fields, a status's pointers,
+the selection's header). While the pointer is on the pane's
+rows, room a block above it gives up is left reserved, and room it
+takes comes from that reserve and then from a scroll, drawn again
+before the frame is shown. The reserve and the scroll are given back
+when the pointer leaves the pane, when it rests past the end or beside
+the widest of what the pane draws, and when the selection changes. The
+tool forms at the pane's top are not held. The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
-draws none of the words; a hover on a lit site entity says where a
-failure stands and never what. The toolbar's `frame::failed_badge`
+draws none of the words. The toolbar's `frame::failed_badge`
 names every node whose row is `Failed` (`tree::failed_rows`, the
 rows' own reading) as a link to it, loud,
 and says where and never what; a row the failure merely reached is
@@ -1473,10 +1552,9 @@ sets a style wrap mode, so a label's wrap is decided by the layout it
 happens to be in. A whole sentence — a refusal, a fault, a check
 finding, the status line — is not what either of the layout's two
 answers is for: in an ordinary horizontal row it is laid out at
-infinite width and drawn past the region's right-hand edge, and in the
-toolbar's wrapping row (where the canceled line sits) every line after
-the first is placed at the panel's left edge, which for a top panel is
-the window's.
+infinite width and drawn past the region's right-hand edge, and in a
+wrapping row every line after the first is placed at the region's left
+edge rather than under the sentence's first.
 `widgets::message` lays the sentence out at the region's own width and
 hands it over already laid out, which is the one path egui neither
 extends nor re-places; it asks for the wrap explicitly, so a future
@@ -1504,10 +1582,19 @@ The region is taken down to a floor and no further:
 `widgets::message_floor` is the widest number `readout::number`
 returns (`widgets::widest_number`, over `readout::widest_render`) and
 one space after it. Below the floor a message stops narrowing and the
-pane's `ScrollArea::both()` scrolls — the toolbar's status line, in a
-panel that does not scroll, has a row of its own under the controls
-that scrolls sideways (`app`'s `toolbar_ui`) — and a line never breaks
-inside a number `readout` renders. `widgets::message`'s doc says why the space
+pane's `ScrollArea::both()` scrolls — and a line never breaks
+inside a number `readout` renders. The toolbar is the exception that
+does not wrap at all: its two rows, the controls and under them the
+reads followed by the status line, are each one line of a fixed height
+(`app`'s `toolbar_ui`, `fixed_row`). The floor is the toolbar's width
+contract too: at or above it the controls a row cannot hold fold into
+a menu at its end, the least used first, so every control is in the
+panel; below it the toolbar is laid out at the floor and scrolls
+sideways as one unit (`sideways`, which has no scroll bar to take a
+click and draws a cue at a clipped edge). The second row is laid out
+at unbounded width and scrolls on its own, so a badge, the canceled
+line or the status runs on along its row rather than making the
+toolbar taller. `widgets::message`'s doc says why the space
 is there and what the floor does not cover, and states the rule for
 which texts are bounded by characters and which by their region.
 
@@ -1523,11 +1610,10 @@ region widths; that below the floor it stops narrowing and never breaks
 inside a rendered number; that egui's own scroll container hands its content the
 visible width rather than an infinite one, so a pane that scrolls both
 ways still wraps its sentences instead of answering with a scrollbar —
-and `app`'s `the_toolbars_status_line_wraps_under_itself_rather_than_at_the_windows_edge`
-measures the status line in the real toolbar, which is where the
-second symptom was reported, with
+and `app`'s `the_toolbars_status_line_is_one_line_at_every_width`
+measures the status line in the real toolbar, with
 `the_toolbars_status_line_is_drawn_inside_the_panel_at_every_width` and
-`below_the_floor_the_toolbars_status_line_scrolls_to_the_rest` beside it.
+`a_status_line_wider_than_its_region_scrolls_to_the_rest` beside it.
 
 **Startup is split by what it needs, and the two context-wide styles
 are on the deviceless side.** `ViewerApp::new` takes an
@@ -2144,10 +2230,11 @@ is handed no slot row for a selection whose standing is not live, so a
 slot drag whose own preview lands an evaluation its picked face does
 not survive loses its only door under the pointer still holding it:
 nothing reports the release, the drag stays open with no pointer behind
-it, and `Refusal::GestureInFlight` — *"finish the drag first"* — then
-answers every operation that moves the document. A refusal naming a
-remedy that does not exist is the honesty rule inverted, and it was the
-state of both gestures: `SessionOp::CancelGesture` and
+it, and `Refusal::GestureInFlight` then answers every operation that
+moves the document. It names the toolbar's *Cancel drag*
+(`refuse::CANCEL_DRAG`, the door's own label), because a refusal naming
+a remedy that does not exist is the honesty rule inverted, and that was
+once the state of both gestures: `SessionOp::CancelGesture` and
 `SessionOp::CancelFreeMove` each had an arm in `perform` and no emitter
 anywhere in the crate.
 
@@ -2184,12 +2271,22 @@ the other posture** — disabled rather than absent, saying their
 refusal: Undo and Redo (`Refusal::nothing_to_step`), Open…, Save and
 Save As… with no chooser backend, and a part-chooser entry that cannot
 be picked (the open document's own file). **And reachable at every window width**:
-the toolbar is laid out `horizontal_wrapped`, so a window narrower than
-the row gets a second line rather than a clipped one — a clipped
-control is not small, it is gone, and for these two that would mean no
-exit from the gesture at all. `ViewerApp::toolbar_ui`'s two rows hold
-both halves: that the row does not fit a narrow window, so the wrapping
-is answering something, and that it stays inside one.
+the cancel doors never fold into the toolbar's menu, and a window
+narrower than the floor scrolls the toolbar into reach rather than
+clipping it — a clipped control is not small, it is gone, and for these
+two that would mean no exit from the gesture at all. The row does not
+wrap either: a second line would move the viewport under the pointer,
+and the toolbar's height is one number
+(`the_toolbar_is_the_same_height_whatever_it_holds`).
+`ViewerApp::toolbar_ui`'s rows hold the halves: that the controls do not
+fit a narrow window, so the folding is answering something
+(`the_toolbar_asks_for_more_width_than_a_narrow_window_gives`); that
+every painted part lies inside its row and the first row is whole at or
+above the floor (`every_painted_toolbar_rect_lies_inside_its_row`); that
+a plain wheel scrolls the toolbar below the floor
+(`below_the_floor_a_plain_wheel_scrolls_the_toolbar_into_reach`); and
+that a control in an overflowing row takes its click
+(`a_control_in_an_overflowing_row_takes_its_click`).
 
 **The door cannot be reached during a live pointer drag**, which is the
 half of the defect it does not answer: it is a toolbar control, and
@@ -2202,13 +2299,16 @@ drag's.
 `egui` aborts a drag on Escape and on nothing else, by clearing the
 dragged widget — so the abort arrives at `widgets::drag_gesture_ops` as
 an ordinary `drag_stopped` frame, and the chrome that does not read the
-key reports an abandonment as a release. That branch is the whole of
-what this crate reads a key for: which of the two things the toolkit
-already did is being reported. It decides no key→operation vocabulary
-(`input::PRESETS` states what one would have to decide first), and it
-is read directly from the key rather than inferred from the absence of
-a pointer release, because a long touch also ends a drag with no
-release and means something else.
+key reports an abandonment as a release. That branch decides which of
+the two things the toolkit already did is being reported, and it is
+read directly from the key rather than inferred from the absence of a
+pointer release, because a long touch also ends a drag with no release
+and means something else. It is one of the crate's readers of Escape,
+all of which are `widgets::escape`'s: refused text put back is
+another, and the floating windows close on an Escape none of them, and
+none of egui's own takers, took. None of it is a key→operation
+vocabulary a preset could change (`input::PRESETS` states what one
+would have to decide first).
 
 A drag has two ends and they mean opposite things, so the emitted
 operation is a parameter of the mapping beside the commit — and a
@@ -2246,10 +2346,19 @@ A create gesture asks for two things and nothing else:
   `pattern[1]`, by the member's own names.
 
 It inserts the node with default values and selects the node its noun
-names (the pattern, not the pattern's placement). A default is worked
-out from the reads where it can be: a revolve's axis lies off its
-profile's extent. A pattern inserts with default values, which its
-placement and count rows edit.
+names (the pattern, not the pattern's placement). A default is the
+smallest sensible value, worked out from the reads where it can be
+(Ev, 2026-12-10: things should not have defaults unless people are
+likely to keep them): a revolve's axis lies off its profile's extent;
+an extrude's depth is a quarter of its profile's longer side
+(`pane::create`'s `extrude_distance`); a blend's size is a quarter of
+the shortest edge of the body it blends (`blend::default_size`); a
+loop added to a profile sits inside what the profile draws. Each is
+written at one figure in the working unit, and the one value of an
+extrude or a blend is focused on its row (`Drafts::slot_focus`), so
+the person types over it. Where nothing is drawn to read a size off,
+it is `sketch::NOTHING_DRAWN`, a centimetre. A pattern inserts with
+default values, which its placement and count rows edit.
 
 Every value is edited afterwards on the node's one edit surface: its
 Properties slot rows, the profile editor, or the placement editor.
@@ -2270,19 +2379,56 @@ is its preview.
   keeps it as a draft over the document, shows the door's refusal, and
   commits the draft whole on the first later change that makes it pass.
   So an unclosed chain is a draft that waits, never a document state,
-  and nothing waits on an Apply button.
+  and nothing waits on an Apply button. The door judges only what no
+  values make valid (DESIGN `[recipe.doors]`), so a circle typed
+  across the outline before its radius lands, and the profile shows
+  its failure (a failed profile stands in as its loops, below) until
+  a later change clears it, in whichever order the values are typed.
+  **Undo takes back the editor's changes one at a time**, a pending
+  one as surely as one that landed (`ProfileEdit::take_back`): a change the door has not taken is the
+  draft's to undo, and the reload after the history undoes a landed
+  one reopens the draft as it stood before it (`ProfileEdit::resume`),
+  so a chain written one row at a time unwinds one row at a time
+  while it is still open.
 - **No node is "awaiting values".** A default is a value. A default
   that refuses shows its refusal on the node's badge, like any other.
 - **New profile** inserts a profile with no loops and opens the
   profile editor on it; **New profile on a face** does the same on a
   latched face's chart (`Recording::draw_on_face`), and with a second
   face latched to trace, its one chain runs onto that face's trace and
-  along it. A
+  along it. While that form is open, a flat face selected in the
+  viewport is the face drawn on, latched where the selection lands and
+  re-pointed by each later one (`Drafts::selection_landed`), as is a
+  flat face selected when the form opens, which it says; a curved face
+  is not latched and says so, and the trace's button takes the face it
+  latches back from the face drawn on. A
   profile with no loops is the empty region: it evaluates and draws
   nothing, and a sweep of it refuses at the sweep's own door as the
   empty profile (`empty_profile`: an extrusion's or revolution's
   `EmptyProfile`, a loft's or path sweep's `ProfileRefusal::Empty`). The editor's add-loop choices (circle, rectangle, path) are
-  the templates.
+  the templates (`drafts::template_steps`): a circle and a rectangle
+  are one complete-loop step, put where it is valid — inside the
+  outline, clear of the other loops, at the spot farthest from them,
+  its numbers round in the unit the author writes the profile in — a
+  circle at the last circle's radius where that fits there, reading
+  its named variable if it reads one; and a path is one **row with no verb
+  yet** (`drafts::Row::Blank`), not a shape to delete. Such a row is
+  the editor's alone, never a step the document stores: it draws
+  nothing, has no step number, and is left out of the program the
+  editor offers; `+` on any row but a loop's closing one, and "Add
+  step", add one. Picking its verb makes it a step whose numbers are
+  placed where it stands (`sketch::placed`) — off the middle of the
+  leg it splits, or a turn off the chain's open end, closing on the
+  start where it lands there — and previewed in the loop: the first
+  placing that adds no refusal is written, bent the other way or
+  smaller where the first does not fit. A target or an arc switched
+  to another form is placed the same way (`sketch::replaced`). Some
+  steps no placing makes valid where they are put — a fillet's open
+  arrival before a leg, `tangent` or `cusp` at a corner that is
+  neither, a compound fillet (`fillet_arc`, `arc_fillet_arc`) — and they are
+  written at the first placing with their row showing the refusal. Adding a row and picking its verb
+  are each an undo step, and a blank row alone never spends an undo
+  the history owns.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
   body's space, or the world with nothing selected, at its origin, and
@@ -2292,8 +2438,15 @@ is its preview.
   every pick fills its far side (its row stays focused across each
   landing, `PlacementEditor::landed`), and a fresh row opens flush rather than
   turned to face it. A datum is drawn in its space as its xy plane's
-  square with its x and y axes and a z leg (`sketch::DATUM_HALF`), and
-  that square is picked under every tool rule but edges-only
+  square with its x and y axes and a z leg, a fixed size on screen at
+  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres.
+  The frame's one view sizes it (`FramedCamera::view`, the camera the
+  viewport's fold settles on): the drawing, and the lit square of a
+  selected datum through the display the viewport sees through that
+  view (`DisplayView::screen`); a reader with no view draws it at
+  `sketch::DATUM_HALF_UNSEEN`. The pick sizes it against the picking
+  camera (`PickIndex::near`), and
+  that drawing is picked, at the size drawn, under every tool rule but edges-only
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
   role of the row's kind (`PlacementEditor::pick_datum`). With a
@@ -2353,12 +2506,14 @@ add-variable form and the selection's own buttons (re-point,
 `Select all edges`) gate their controls apart.
 
 - **Blend.** The form asks for the edges and fillet or chamfer. The
-  insert writes the size at `blend::default_size`: a millimetre,
-  written in the working unit at one significant figure (`1 mm`,
-  `0.1 cm`, `0.04 in`). It is a constant rather than a measure of the
-  picked edges, because the faces beside an edge, not its length,
-  bound the blend a body takes. The size is then the blend's
-  `SlotId::Radius` or `SlotId::ChamferDistance` row.
+  insert writes the size at `blend::default_size`: a quarter of the
+  shortest edge of the body it blends (`session::shortest_edge`, Ev,
+  2026-12-10: a default scaled to what is there), written in the
+  working unit at one significant figure rounded down, and a
+  millimetre while the body has no evaluation to measure. The faces
+  beside an edge, not its length, bound the blend a body takes, so it
+  is a size and not a promise. The size is then the blend's
+  `SlotId::Radius` or `SlotId::ChamferDistance` row, focused.
 - **Shell.** The tool (`shelltool::ShellTool`) holds one body and the
   faces of it the shell opens, in the order they are picked, which is
   the order `Node::Shell` opens them in. The panel lists them in that
@@ -2585,12 +2740,25 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`), for a viewport pick on that drawn member. A
-graph pick of a family names the node: a list seat (a member, a
-subtract's tool) reads the family whole until the panel's member row
-chooses one, and a one-body seat (a subtract's kept body) offers "each
-member", which writes a binder the graph shows. A member read keeps its
-output, so a pick of a drawn half reads one half of one member. A family
+indices (`pattern[1]`). A graph pick of a family names the node, and
+reads the family whole at every seat. A click on one drawn member reads
+the family whole at a union's member and a subtract's tool, the seats
+that take a family as every member (`[repetition]`), so a click on one
+pin of a row cuts the row, never one hole of it silently. At an
+intersect's member and at a one-body seat the click reads the member
+clicked: a row intersected whole is empty wherever its members stand
+apart. Either read holds until the panel's member row chooses one
+member, or, where the seat takes every member, every member again. A
+change of operation decides a click again for its new seat and keeps
+the row's choice. The seat decides all of this in one place
+(`seats::Members::picked`, which a pick and a re-seat both ask). A
+combine homes on its first operand's space (`session::in_one_space`):
+a family whole in another space is moved only by its pattern, so the
+combine is refused `SpaceMismatch` at the edit door, while a lone body
+in another space is placed into the first's. A graph pick of a family at a one-body seat
+(a subtract's kept body) offers "each member", which writes a binder
+the graph shows. A member read keeps its output, so a pick of a drawn
+half reads one half of one member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
@@ -2648,6 +2816,11 @@ not draw is said, never dropped. When the failure is fixed the
 stand-ins are intermediate again, with nothing stored. Show and hide in the View pane are display state on top of it,
 and never enter the model. The product stays the slot the document
 writes.
+
+A failed profile stands in the same way, as the loops it writes: they
+are drawn where the document puts them, in the stand-in mark, as far as
+they got where a step itself failed, with the failing place lit and the
+failure's callout at it. Clicking them selects the profile.
 
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The
@@ -2738,6 +2911,33 @@ its drawings and leave the other, so it refuses naming the spaces
 gives, `world::drawn_space`), and the copy is the handle that names
 one.
 
+**The viewport carries its bearings.** The picture is fitted to what
+is drawn, so a small part and a large one would look alike: an
+orientation triad in its lower-left corner draws each world axis from
+one centre the way it points on screen, labelled, those pointing away
+from the eye dimmed (`pane::viewport::triad`); a scale bar in its
+lower-right spans the longest one, two or five times a power of ten of
+the working unit (`Notation::length`) that fits its room, at the orbit
+target's depth, and says that length (`pane::viewport::scale_bar`). A
+bar the room leaves shorter than 24 points is not drawn.
+
+**A profile is drawn on the frame it is drawn on.** Its loops stand on
+its own `xy` carried by the frame its evaluation stood it on — a face's
+chart, a datum (`sketch::drawn_plane`) — and its edit preview stands
+there too; a profile drawn on a frame that has no value stands nowhere
+known, and its edit preview is not drawn. The profile-on-a-face form's
+trace is drawn on the plane its profile will stand on, read off that
+profile evaluated with no loop (`session::SketchTrace::plane`).
+
+**A revolve's axis is drawn while the revolve, or a profile it
+revolves, is selected** (`sketch::revolve_axes`): the line its `axis`
+output answers, dash-dot on the profile's plane across the profile's
+extent, with an arrowhead along its direction and an arc about its
+head turning the way the revolve's evaluated angle turns (a positive
+angle right-handed). It is a display aid: it is not picked, it is drawn
+where each drawing of the profile stands, and not at all where the
+profile's outline is hidden.
+
 ### The placement editor commits a placement's whole bundle
 
 A copy is made by a placement — a `Node::Place`, or an instance, which
@@ -2808,8 +3008,8 @@ holds it as a draft over the document, says why (`PlacementEditor::pending`),
 and commits the draft whole on the first later change that makes it
 pass. The two editors hold their drafts in one state machine
 (`offer::Offer`): a change made while the last one lands waits and is
-made over the bundle it writes, Undo takes back a held draft first and
-says so, an Undo in the batch of the change it lands on takes that
+made over the bundle it writes, Undo takes back a held draft first
+(the profile editor's a change at a time) and says so, an Undo in the batch of the change it lands on takes that
 change back before it lands, and "Discard pending changes" drops the
 draft (`PlacementEditor::discard`) whenever it differs from the bundle and no
 change of it is landing. A draft over a bundle the document has since
@@ -3618,7 +3818,7 @@ all, so there is no second answer for this test to disagree with.
 
 ## The design plan
 
-The ratified clauses `G1`–`G6` and the GUI questions `GQ1`–`GQ7` live
+The ratified clauses `G1`–`G7` and the GUI questions `GQ1`–`GQ7` live
 in `crates/viewer/GUI-DESIGN.md`. This page is the record: what the
 code does and why it is arranged this way, kept current by whoever
 changes the code.

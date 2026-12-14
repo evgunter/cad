@@ -236,7 +236,7 @@ fn seating_refusal_payload(e: &pncad::select::SeatingRefusal) {
 
 // The display/export crates carry topo entity keys.
 fn tessellate_payload(e: &TessellateError) {
-    if let TessellateError::UnsupportedSurface { face, .. } = e {
+    if let TessellateError::DomainUnread { face, .. } = e {
         named::<&FaceKey>(face);
     }
 }
@@ -1246,7 +1246,11 @@ fn the_polygon_door_emits_the_raw_vertex_table() {
     assert_eq!(got.len(), want.len(), "one vertex per authored point");
     for (i, (g, pos)) in got.iter().zip(&want).enumerate() {
         assert_eq!((g.x, g.y), (pos.x, pos.y), "vertex {i}");
-        assert_eq!(format!("{:?}", loop_.segments()[i]), "Line", "segment {i}");
+        assert_eq!(
+            format!("{:?}", loop_.segments()[i].segment()),
+            "Line",
+            "segment {i}"
+        );
     }
     assert!(
         loop_.constructed_joints().is_empty(),
@@ -2557,9 +2561,8 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
         pncad::document::resolve_written_loops(std::slice::from_ref(&lifted), Tol::witness())
             .expect("literal arguments resolve")
             .remove(0);
-    let replayed = pncad::profile::replay(&steps, Tol::witness())
-        .expect("the lifted program replays")
-        .into_loop();
+    let replayed =
+        pncad::profile::replay(&steps, Tol::witness()).expect("the lifted program replays");
     assert_eq!(replayed.vertices().len(), authored.loop_.vertices().len());
     for (got, want) in replayed.vertices().iter().zip(authored.loop_.vertices()) {
         assert_eq!(got.x.to_bits(), want.x.to_bits());
@@ -7095,7 +7098,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 /// - **The witness/verdict/diff instrumentation** (`Branch*`,
 ///   `Summary*`, `Verdict*`, `Witness*`, `NodeVerdict*`, `FlipSet`,
 ///   `Diagnosis`, `UpstreamCause`, `GroupCutters`, `Implicated`,
-///   `DocDiff`, `NodeChange`, `diff_*`, `first_turn`,
+///   `DocDiff`, `NodeChange`, `diff_*`,
 ///   `verdict_summary`, `Epoch`,
 ///   `Tombstone`, `RecipeEditRef`): the editor's own re-evaluation
 ///   telemetry, not a modelling vocabulary. GUI-2 carried these
@@ -7253,7 +7256,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   of five whose payload could not be matched, while its siblings
 ///   carry a curated `HitTestError`, a prelude-curated
 ///   `TessellateError`, a `RecipeNodeId` and a `u32`.
-/// - **The analysis lane's INTERIOR residue** (`FlipEvidence`,
+/// - **The analysis lane's INTERIOR residue** (`FlipEvidence`, `Turn`,
 ///   `StructureFlip`, `AxisScalar`, `var_env_over`, `SeedScalar`,
 ///   `seed_env`, `std_deviation`, `sensitivities`,
 ///   `BindingViolation`; `ClearanceSeat`, which is how a clearance
@@ -7287,7 +7290,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 96] = [
+const NOT_CARRIED: [&str; 97] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7337,6 +7340,7 @@ const NOT_CARRIED: [&str; 96] = [
     "Rgba8",
     "RunStatus",
     "SeedScalar",
+    "Unseedable",
     "SlotPayload",
     "StructureFlip",
     "SummaryDelta",
@@ -7345,6 +7349,7 @@ const NOT_CARRIED: [&str; 96] = [
     "SummaryShift",
     "TieWitness",
     "Tombstone",
+    "Turn",
     "UpstreamCause",
     "VerdictFlip",
     "VerdictRow",
@@ -7364,7 +7369,6 @@ const NOT_CARRIED: [&str; 96] = [
     "enrich_appearance_loss",
     "enrich_appearance_loss_with_prior",
     "entity_name",
-    "first_turn",
     "from_value",
     "var_env_over",
     // The analysis's axis rule (VR8), which `analyzed_box` and the

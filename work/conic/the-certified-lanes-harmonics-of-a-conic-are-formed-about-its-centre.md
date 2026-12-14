@@ -2,12 +2,13 @@
 id: the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre
 kind: issue
 title: The certified lane's harmonics and heights of a conic are formed about its centre
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: H
 parent: one-stored-form-waits-on-the-readers-of-a-conics-centre
 refs: [7510, 7258]
+branch: conic/polynomial
 ---
 
 
@@ -69,3 +70,5 @@ terms. They do this through `curve_pair::pose::belly`, read by the plane arm,
 `section_loops::line_clears_conic`. The polynomial's first degree should
 keep that reading when it takes these readers over. The arc-held
 sibling is `work/germ/an-arc-held-ellipses-plane-is-read-at-its-derived-centre.md`.
+
+`implicit`'s `sample_rounding` and `conic_residual_harmonics` (named above) are deleted by `oneround/dead-doors` (PR 8987): no production code called them; the harmonics the root doors read stand in `conic_sphere_harmonics` and `conic_cylinder_harmonics`.

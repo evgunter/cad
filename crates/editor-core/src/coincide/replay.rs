@@ -28,10 +28,9 @@
 //! the kernel re-enters as a constant (`T::from_f64` of a computed
 //! `f64`) is a different function of the variables than the one it came
 //! from, so a proof whose expression crosses such a site can be false.
-//! The sites are listed with the rows that owe their fix
-//! (`scripts/gates/from-f64-sites.tsv`'s `launders(…)` and
-//! `stored-carrier-data(…)` classes name the open ones), and the
-//! re-valuation row (`editor-core/tests/revalue_corpus.rs`) is what
+//! Each site is marked with the row that owes its fix (a
+//! `// from_f64: owed(…)` marker, `scripts/gates/from-f64-allowlist.sh`),
+//! and the re-valuation row (`editor-core/tests/revalue_corpus.rs`) is what
 //! catches one.
 //!
 //! A row of the replay is the f64 row's when it was decided at the same
@@ -59,13 +58,22 @@ use crate::program::ProfileProgram;
 
 /// **The door's one strength**: the tier's budget, with the drive's
 /// retry ladder. A margin whose form outgrows it is not proved, and
-/// fails fast. Measured in release: a filleted disc's two coaxial
-/// supports prove here and its two joints only from 1024 terms; a
-/// filleted box's eight mitres prove at no budget
-/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`), and cost
-/// 0.9 s here against 172 s at 1024 terms.
+/// fails fast. Derived from the filleted box's eight mitre rows
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`), the
+/// largest form the door has to hold: in lowest terms their feet
+/// distance reaches zero with no held half past 395 terms (78 below
+/// the line) and no product past 30 810 term pairs, and at 448 terms
+/// and above every row proves; at 384 and below every row freezes.
+/// 512 is that size with headroom for a corner the box does not
+/// exercise. Measured per row through both walks at the CI test profile
+/// (opt-level 1), before the arithmetic's costs were cut: 0.58–1.07 s
+/// at 512 against 0.35–0.45 s for a row that freezes at 256; the door
+/// now proves each in 0.12–0.18 s. A filleted disc's supports and
+/// joints prove here in 13 ms each. Over the corpus the door at 512 takes 109 s at that
+/// profile against 61 s for the door at 256 before lowest terms (the
+/// item's paired census).
 const BUDGET: SymBudget = SymBudget {
-    max_terms: 256,
+    max_terms: 512,
     max_degree: crate::drive::DEFAULT_SYM_MAX_DEGREE,
 };
 
@@ -388,6 +396,9 @@ fn swept_along(
     // proves the sine's identity: the reach's own form outgrows the door's
     // budget, an opaque unknown keeps the product from discharging, and the
     // reach's own `f64` swells every coefficient it multiplies.
+    // from_f64: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — a bound: the power of two
+    //   at or above a decided pair's reach, a lever's scale: a positive constant factor, so the
+    //   margin it levers is zero as a polynomial exactly where its sine is
     let arm = geom_core::Lever::unsourced(<Lane as geom_core::Real>::from_f64(libm::exp2(
         libm::log2(geom_core::Bounds::hi(arm.length())).ceil(),
     )));

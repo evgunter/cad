@@ -458,9 +458,9 @@ impl<T: Real> PeriodicNurbs3<T> {
         }
     }
 
-    /// **Whether `other` is this curve by content**: the cyclic data
+    /// **Whether `other` is this curve by value**: the cyclic data
     /// and the sense, every value one by `same`.
-    pub fn same_content(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         self.flipped == other.flipped
             && self.knots.len() == other.knots.len()
             && same(self.period, other.period)
@@ -668,6 +668,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         shift: f64,
         (s0, s1): (f64, f64),
     ) -> Option<NurbsCurve3<T>> {
+        // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+        //   a whole-turn shift, a count of periods
         let shift = T::from_computed(shift);
         let runs: Vec<(T, usize)> = piece.knot_values().runs().collect();
         let last = runs.len().checked_sub(1)?;
@@ -676,8 +678,12 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             .enumerate()
             .map(|(i, &(k, m))| {
                 let value = if i == 0 {
+                    // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+                    //   a stored end beside the shift
                     T::from_computed(s0)
                 } else if i == last {
+                    // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+                    //   a stored end beside the shift
                     T::from_computed(s1)
                 } else {
                     k + shift
@@ -707,6 +713,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         if shift == 0.0 || !shift.is_finite() {
             return s;
         }
+        // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — reduced:
+        //   a whole-turn shift, a count of periods
         s - T::from_computed(shift)
     }
 
@@ -909,8 +917,8 @@ mod tests {
         assert!(back.windows(2).all(|w| w[0] < w[1]), "{back:?}");
         let mirrored: Vec<f64> = fwd.iter().rev().map(|k| -k).collect();
         assert_eq!(back, mirrored);
-        assert!(r.reversed().same_content(&c, |a, b| a == b));
-        assert!(!r.same_content(&c, |a, b| a == b));
+        assert!(r.reversed().same_values(&c, |a, b| a == b));
+        assert!(!r.same_values(&c, |a, b| a == b));
     }
 
     /// A whole turn on the run-back loop reads wherever it starts: its end
@@ -1030,7 +1038,7 @@ mod tests {
         assert!(dist(view.eval(1.1), f(want.eval(1.1))) < 1e-13);
         assert!(dist(m.base_opening().eval(0.4), f(c.base_opening().eval(0.4))) < 1e-13);
         assert!(
-            !m.same_content(&c, |a, b| a == b),
+            !m.same_values(&c, |a, b| a == b),
             "a moved net is another loop"
         );
     }

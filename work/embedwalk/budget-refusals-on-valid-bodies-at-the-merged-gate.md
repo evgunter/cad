@@ -340,3 +340,14 @@ needs the faces' nearest points, which this probe does not refine.
   probe for its own rows: four `…_zero_band_…` raises read `Pass` where
   it wants a refusal. Not looked into, and not checked on main.
 - Asks past the 360 s cap in the five timed-out tests.
+
+## Routed rows fixed (2026-12-11, PR 8948)
+
+The coaxial-tube-walls and nested-spheres cause has been fixed by
+`a-cylinder-cell-sags-past-a-gap-of-a-few-band-widths-at-the-depth-floor-where-its-radius-reads-the-gap`
+(closed). That fix covers `r2_the_thinnest_accepted_wall_still_validates`,
+`r2_the_wall_has_a_nonempty_escalating_zone` and both
+`nested_off_axis_…_subtract`. Their shapes are pinned `Embedded` at the
+gate's budgets by three new `sweep` rows, which are red on main. The
+three tests that stay are unchanged by it: none of them reads a
+carrier's level. Not re-measured here.

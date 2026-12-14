@@ -9,7 +9,7 @@
 #
 # WHAT THIS GATE HOLDS, and it is less than the rule: the named doors
 # below are referenced by name only in their homes, and elsewhere at a
-# PIN per file and door that only falls. So a new reference to a named
+# count per file and door that only falls. So a new reference to a named
 # door is red, and so is one door's site swapped for another's in a
 # file. It does not hold that no length a caller vouches for becomes a
 # lever: see WHAT IT DOES NOT HOLD.
@@ -35,12 +35,13 @@
 # `lever-sources.sh` holds the doors that name no source at all
 # (`of_consumed_extent`, `unsourced`, the fixtures).
 #
-# THE PINS (`lever-doors.counts`, `DOOR COUNT FILE`, read by
-# `pin_ledger.py` as `cover-kind-match`'s are): the sites that still
-# hand a door a number or a point. A pin never rises above the merge
-# base's (GATE_BASE); a file git moved keeps its pins, and a file split
-# from another cites it (`# from OLD_PATH`), its pins summed with the
-# origin's and held to the origin's base pin.
+# THE COUNTS ONLY FALL, against the merge base's (GATE_BASE): the same
+# counter runs on the base's tree (lib.sh's `gate_base_tree`) and
+# `census_ratchet.py` reds any (door, file) above its base count. There
+# is no table: a change that clears a site does nothing else. A file git
+# moved keeps its base count; a file split from another names it in a
+# `// census-origin: OLD_PATH` comment, and its count is summed with the
+# origin's and held to the origin's base count.
 #
 # WHAT IT COUNTS: every reference in production code (comments, string
 # literals and `#[cfg(test)]` items stripped, test-only mounts dropped,
@@ -52,9 +53,9 @@
 # WHAT IT DOES NOT HOLD, which review and the residue row
 # (`work/oneround/lever-doors-pinned-sites-await-a-geometry-read.md`)
 # carry:
-#  - a WRAPPER: a `pub fn` in a pinned file that takes a number or a
-#    point and hands it to its pinned site is callable from any file,
-#    unpinned (the row lists the ones that exist);
+#  - a WRAPPER: a `pub fn` in a counted file that takes a number or a
+#    point and hands it to its counted site is callable from any file,
+#    uncounted (the row lists the ones that exist);
 #  - geometry built by hand: `Surface`, `Frame` and `Curve3` have
 #    public fields, a conic and `geom::cover::Cover` public
 #    constructors, and geom-brep's `PlaneCylinder` pose (which
@@ -83,65 +84,46 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 CENSUS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lever_doors.py"
 
-PINS=scripts/gates/lever-doors.counts
 RULE="read the lever off the carrier it comes from (geom_brep::curvature_arm's readers, ExtentBall::of_cover of the consumed entity's cover, Reach::of_span), not off a number or a point the call site computed"
+BASE_SPECS=('crates/*/src/**' 'demos/**' 'benches/**')
 
-gate() {
-  gate_require_file "$PINS"
+# The counter over the tree at the working directory (lib.sh, "THE
+# BASE'S CENSUS").
+census_of_tree() {
   gate_require_crate_sources
   gate_production_sources
-  local files report extra base_note="no base given (GATE_BASE unset), so no pin was compared with one"
-  local base_args=() renames
+  local extra
   mapfile -t extra < <(find demos benches -type f -name '*.rs' -not -path '*/target/*' \
     -not -path '*/tests/*' 2>/dev/null | sort)
-  files=("${GATE_PRODUCTION_FILES[@]}" ${extra[@]+"${extra[@]}"})
-  GATE_SCAN_FILES=${#files[@]}
-  renames=$(mktemp)
-  if [ -n "${GATE_BASE:-}" ] && git cat-file -e "$GATE_BASE^{tree}" 2>/dev/null \
-    && ! git cat-file -e "$GATE_BASE:./$PINS" 2>/dev/null; then
-    base_note="$PINS is new since the base $GATE_BASE, so its pins are this change's own"
-  elif gate_base_file "$PINS"; then
-    if ! git diff -M --name-status "$GATE_BASE" -- crates demos benches > "$renames.raw" 2>/dev/null; then
-      rm -f "$renames" "$renames.raw"
-      gate_error "$(gate_name): git could not list the renames since the base $GATE_BASE, so a moved file's pin could not be followed — that is not a pass"
-      exit 1
-    fi
-    awk '$1 ~ /^R/ { print $2, $3 }' "$renames.raw" > "$renames"
-    rm -f "$renames.raw"
-    base_args=(--base "$GATE_BASE_FILE" --renames "$renames")
-    base_note="none above the base $GATE_BASE's"
-  fi
-  if ! report=$(gate_rust_code --skip-cfg-test --statements "${files[@]}" \
-    | python3 "$CENSUS" "$PINS" ${LINES_FOR:+--lines "$LINES_FOR"} ${base_args[@]+"${base_args[@]}"}); then
-    rm -f "$renames"
+  CENSUS_FILES=("${GATE_PRODUCTION_FILES[@]}" ${extra[@]+"${extra[@]}"})
+  GATE_SCAN_FILES=${#CENSUS_FILES[@]}
+  gate_rust_code --skip-cfg-test --statements "${CENSUS_FILES[@]}" | python3 "$CENSUS" "$@"
+}
+
+gate() {
+  local report now=$GATE_VIEW_FILE.census-now raised=$GATE_VIEW_FILE.raised
+  local base_note="no base given (GATE_BASE unset), so no count was compared with one"
+  local based=false
+  gate_base_census_start "${BASE_SPECS[@]}" && based=true
+  if ! census_of_tree ${LINES_FOR:+--lines "$LINES_FOR"} > "$now"; then
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"
     exit 1
   fi
-  rm -f "$renames"
+  report=$(cat "$now")
   if ! grep -q '^TOTAL [0-9]' <<<"$report"; then
     gate_error "$(gate_name): the counter exited without its TOTAL line — it did not finish its census, which is not a pass"
     exit 1
   fi
+  : > "$raised"
+  if [ "$based" = true ]; then
+    gate_base_census_compare "$now" "$raised" crates demos benches
+    base_note="none above the base $GATE_BASE's"
+  fi
   grep '^SITE ' <<<"$report" || true
   local failed=0
-  if grep -qE '^(MALFORMED|DUPLICATE) ' <<<"$report"; then
-    grep -E '^(MALFORMED|DUPLICATE) ' <<<"$report"
-    gate_error "$PINS has a line it cannot read, or a second line for one door and file (above): each is \`DOOR COUNT FILE\`, DOOR one of lever_doors.py's"
-    failed=1
-  fi
-  if grep -q '^ROSE ' <<<"$report"; then
-    grep '^ROSE ' <<<"$report"
-    gate_error "a lever door that takes a caller's number or point is referenced past its pin (above; LINES_FOR=FILE lists a file's counted sites) — $RULE"
-    failed=1
-  fi
-  if grep -q '^RAISED ' <<<"$report"; then
-    grep '^RAISED ' <<<"$report"
-    gate_error "a pin is above the merge base's (above), and a pin only falls. A file moved by git keeps its pins; a file split from another cites it (\`# from OLD_PATH\`), and its pins are summed with the origin's. Otherwise — $RULE"
-    failed=1
-  fi
-  if grep -q '^FELL ' <<<"$report"; then
-    grep '^FELL ' <<<"$report"
-    gate_error "a pinned site is gone (above): drop or lower its line in $PINS"
+  if [ -s "$raised" ]; then
+    cat "$raised"
+    gate_error "a lever door that takes a caller's number or point is referenced more often than at the merge base (above; LINES_FOR=FILE lists a file's counted sites). A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`), and its count is summed with the origin's. Otherwise — $RULE"
     failed=1
   fi
   if grep -q '^ALIAS ' <<<"$report"; then
@@ -155,13 +137,12 @@ gate() {
     failed=1
   fi
   [ "$failed" -eq 0 ] || exit 1
-  gate_ok "the named lever doors that take a caller's number or point are referenced only in their homes and at their pins ($(sed -n 's/^TOTAL //p' <<<"$report") pinned sites; $base_note)"
+  gate_ok "the named lever doors that take a caller's number or point are referenced only in their homes and at no more sites than the base ($(sed -n 's/^TOTAL //p' <<<"$report") counted sites; $base_note)"
 }
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
-  mkdir -p "$1/scripts/gates" "$1/crates/geom-brep/src" "$1/crates/geom-core/src"
-  printf '# door count file\n' > "$1/$PINS"
+  mkdir -p "$1/crates/geom-brep/src" "$1/crates/geom-core/src"
   printf 'pub fn circle_curvature_arm(c: &Circle) -> Lever<f64> { Lever::curvature_radius(c.radius) }\n' \
     > "$1/crates/geom-brep/src/curvature_arm.rs"
   {
@@ -176,8 +157,17 @@ gate_plant_clean() {
 
 POINT_SITE='pub fn v(p: P, q: P) -> Lever<f64> { geom_brep::ExtentBall::point(q).lever_from(p) }\n'
 
-plant_at_pin() {
-  printf 'ExtentBall::point 1 crates/clean/src/lib.rs\n' >> "$1/$PINS"
+# The fixture as a repository whose one commit is the base GATE_BASE=HEAD
+# names; a case planted after it is the change.
+commit_base() {
+  git -C "$1" init -q
+  git -C "$1" add -A
+  git -C "$1" -c user.name=gate -c user.email=gate@localhost commit -qm base
+}
+# based PLANTER DIR — PLANTER's site is new since the base.
+based() { commit_base "$2"; "$1" "$2"; }
+
+plant_point_site() {
   # shellcheck disable=SC2059
   printf "$POINT_SITE" >> "$1/crates/clean/src/lib.rs"
 }
@@ -226,11 +216,12 @@ plant_fn_pointer() {
     >> "$1/crates/clean/src/lib.rs"
 }
 
-# One door's pinned site swapped for another door's: the file's total is
-# unmoved, and two pins are.
+# One door's site swapped for another door's: the file's total is
+# unmoved, and two counts are.
 plant_swapped_door() {
-  printf 'ExtentBall::point 1 crates/clean/src/lib.rs\n' >> "$1/$PINS"
-  printf 'pub fn v(len: f64) -> Lever<f64> { Lever::curvature_radius(len) }\n' >> "$1/crates/clean/src/lib.rs"
+  plant_point_site "$1"
+  commit_base "$1"
+  sed -i 's/geom_brep::ExtentBall::point(q).lever_from(p)/Lever::curvature_radius(1.0)/' "$1/crates/clean/src/lib.rs"
 }
 
 plant_alias() {
@@ -248,96 +239,82 @@ plant_impl_outside_home() {
     > "$1/crates/geom-brep/src/other.rs"
 }
 
-plant_stale_pin() {
-  printf 'ExtentBall::point 1 crates/clean/src/lib.rs\n' >> "$1/$PINS"
-}
-
-plant_malformed_pin() {
-  printf 'crates/clean/src/lib.rs 1\n' >> "$1/$PINS"
-}
-
-# The fixture as a repository whose one commit pins a site in `held.rs`.
+# A site in `held.rs` at the base.
 plant_base() {
   mkdir -p "$1/crates/held/src"
   # shellcheck disable=SC2059
   printf "$POINT_SITE" > "$1/crates/held/src/held.rs"
-  printf 'ExtentBall::point 1 crates/held/src/held.rs\n' >> "$1/$PINS"
-  git -C "$1" init -q
-  git -C "$1" add -A
-  git -C "$1" -c user.name=gate -c user.email=gate@localhost commit -qm base
+  commit_base "$1"
 }
 
 plant_raised() {
   plant_base "$1"
   # shellcheck disable=SC2059
   printf "$POINT_SITE" | sed 's/fn v/fn w/' >> "$1/crates/held/src/held.rs"
-  sed -i 's|^ExtentBall::point 1 crates/held/src/held.rs|ExtentBall::point 2 crates/held/src/held.rs|' "$1/$PINS"
+}
+
+# A site gone: the count falls, and no table is edited.
+plant_fallen() {
+  plant_base "$1"
+  printf 'pub fn identity(x: f64) -> f64 { x }\n' > "$1/crates/held/src/held.rs"
 }
 
 plant_moved() {
   plant_base "$1"
   git -C "$1" mv crates/held/src/held.rs crates/held/src/new.rs
-  sed -i 's|crates/held/src/held.rs|crates/held/src/new.rs|' "$1/$PINS"
 }
 
-# A site moved out of `held.rs` into a new file that cites it.
-plant_split_cited() {
+# A site moved out of `held.rs` into a new file that names it.
+plant_split_named() {
   plant_base "$1"
-  git -C "$1" mv crates/held/src/held.rs crates/held/src/half.rs
+  { printf '// census-origin: crates/held/src/held.rs\n'; cat "$1/crates/held/src/held.rs"; } > "$1/crates/held/src/half.rs"
   printf 'pub fn identity(x: f64) -> f64 { x }\n' > "$1/crates/held/src/held.rs"
-  sed -i 's|^ExtentBall::point 1 crates/held/src/held.rs|ExtentBall::point 1 crates/held/src/half.rs # from crates/held/src/held.rs|' "$1/$PINS"
-  # Not a rename git reports: the origin still exists.
   git -C "$1" add -A
 }
 
-# A NEW site in a new file, citing a pinned file whose own pin is unmoved.
-plant_new_site_citing() {
+# The same move with no origin named: a new file's site is a rise.
+plant_split_unnamed() {
   plant_base "$1"
-  # shellcheck disable=SC2059
-  printf "$POINT_SITE" > "$1/crates/held/src/extra.rs"
-  printf 'ExtentBall::point 1 crates/held/src/extra.rs # from crates/held/src/held.rs\n' >> "$1/$PINS"
+  cp "$1/crates/held/src/held.rs" "$1/crates/held/src/half.rs"
+  printf 'pub fn identity(x: f64) -> f64 { x }\n' > "$1/crates/held/src/held.rs"
+  git -C "$1" add -A
 }
 
-# An existing pin raised, citing another pinned file.
-plant_raised_citing() {
+# A NEW site in a new file naming an origin whose own count is unmoved.
+plant_new_site_naming() {
   plant_base "$1"
-  mkdir -p "$1/crates/held/src"
-  # shellcheck disable=SC2059
-  printf "$POINT_SITE" > "$1/crates/held/src/other.rs"
-  printf 'ExtentBall::point 1 crates/held/src/other.rs\n' >> "$1/$PINS"
-  git -C "$1" add -A
-  git -C "$1" -c user.name=gate -c user.email=gate@localhost commit -qm second
-  # shellcheck disable=SC2059
-  printf "$POINT_SITE" | sed 's/fn v/fn w/' >> "$1/crates/held/src/other.rs"
-  sed -i 's|^ExtentBall::point 1 crates/held/src/other.rs|ExtentBall::point 2 crates/held/src/other.rs # from crates/held/src/held.rs|' "$1/$PINS"
+  { printf '// census-origin: crates/held/src/held.rs\n'; printf "$POINT_SITE"; } > "$1/crates/held/src/extra.rs"
 }
+
+plant_repo_without_base() { git -C "$1" init -q; }
 
 gate_selftest() {
   unset GATE_BASE
   gate_selftest_clean
   gate_selftest_without_tool python3 "the counter failed"
-  gate_selftest_passes "a point extent at its pin" plant_at_pin
-  gate_selftest_passes "a bare radius in a test" plant_in_a_test
-  gate_selftest_passes "a type alias that only holds a Lever" plant_alias_of_a_holder
-  gate_selftest_case "referenced past its pin" plant_bare_radius
-  gate_selftest_case "referenced past its pin" plant_turbofish_over_lines
-  gate_selftest_case "referenced past its pin" plant_qualified_path
-  gate_selftest_case "referenced past its pin" plant_scaled_normal
-  gate_selftest_case "referenced past its pin" plant_measured_literal
-  gate_selftest_case "referenced past its pin" plant_curvature_in_the_extent_home
-  gate_selftest_case "referenced past its pin" plant_fn_pointer
-  gate_selftest_case --also "a pinned site is gone" "referenced past its pin" plant_swapped_door
-  gate_selftest_case "renamed or aliased" plant_alias
-  gate_selftest_case "renamed or aliased" plant_renamed_free_fn
-  gate_selftest_case "outside its home" plant_impl_outside_home
-  gate_selftest_case "a pinned site is gone" plant_stale_pin
-  gate_selftest_case "it cannot read" plant_malformed_pin
-  GATE_BASE=HEAD gate_selftest_case "above the merge base" plant_raised
-  GATE_BASE=HEAD gate_selftest_passes "a file git moved, its pin under the new path" plant_moved
-  GATE_BASE=HEAD gate_selftest_passes "a split file that cites its origin" plant_split_cited
-  GATE_BASE=HEAD gate_selftest_case "above the merge base" plant_new_site_citing
-  GATE_BASE=HEAD gate_selftest_case "above the merge base" plant_raised_citing
-  printf '%s selftest OK: passes a clean fixture, a pinned site, a door in a test, a type alias that only holds a Lever, a file git moved and a split file citing its origin; fires on a bare radius, a turbofish split over lines, a qualified path, a caller'"'"'s plane normal, a Measured literal, a curvature arm in the extent home, a fn pointer, one door swapped for another in a file, an alias of a type and of a free fn, an impl outside the home, a stale pin, a malformed one, a raised pin, a new site citing an unchanged file and a raised pin citing another; diagnoses a counter that cannot run\n' "$(gate_name)"
+  gate_selftest_passes "a new site with no base to compare (GATE_BASE unset)" plant_point_site
+  export GATE_BASE=HEAD
+  gate_selftest_passes "the fixture against itself as the base" commit_base
+  gate_selftest_passes "a bare radius in a test" based plant_in_a_test
+  gate_selftest_passes "a type alias that only holds a Lever" based plant_alias_of_a_holder
+  local c
+  for c in plant_point_site plant_bare_radius plant_turbofish_over_lines plant_qualified_path \
+      plant_scaled_normal plant_measured_literal plant_curvature_in_the_extent_home plant_fn_pointer; do
+    gate_selftest_case "more often than at the merge base" based "$c"
+  done
+  gate_selftest_case --also "RAISED curvature_radius crates/clean/src/lib.rs: 0 -> 1" "more often than at the merge base" plant_swapped_door
+  gate_selftest_case "renamed or aliased" based plant_alias
+  gate_selftest_case "renamed or aliased" based plant_renamed_free_fn
+  gate_selftest_case "outside its home" based plant_impl_outside_home
+  gate_selftest_case --also "RAISED ExtentBall::point crates/held/src/held.rs: 1 -> 2" "more often than at the merge base" plant_raised
+  gate_selftest_passes "a site gone, with nothing else edited" plant_fallen
+  gate_selftest_passes "a file git moved, its base count under the new path" plant_moved
+  gate_selftest_passes "a split file that names its origin" plant_split_named
+  gate_selftest_case "more often than at the merge base" plant_split_unnamed
+  gate_selftest_case "more often than at the merge base" plant_new_site_naming
+  gate_selftest_case "is not a commit" plant_repo_without_base
+  unset GATE_BASE
+  printf '%s selftest OK: passes a clean fixture, a new site with no base, the fixture against itself, a door in a test, a type alias that only holds a Lever, a site gone with no other edit, a file git moved and a split file naming its origin; fires against the base on a point extent, a bare radius, a turbofish split over lines, a qualified path, a caller'"'"'s plane normal, a Measured literal, a curvature arm in the extent home, a fn pointer, one door swapped for another in a file, a raised count, a split half naming no origin and a new site naming an unchanged origin; fires on an alias of a type and of a free fn and an impl outside the home; refuses a base that is not a commit; diagnoses a counter that cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

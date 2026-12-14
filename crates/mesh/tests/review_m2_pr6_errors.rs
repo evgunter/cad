@@ -96,8 +96,12 @@ fn survives_certificate_exceeded_unreachable_over_body_sweep() {
         ball(),
         cone(),
         donut(),
-        extreme_torus.into_body(),
-        flat_cone.into_body(),
+        topo::test_support::finished(
+            "the body",
+            extreme_torus.into_body(),
+            geom_core::Tol::witness(),
+        ),
+        topo::test_support::finished("the body", flat_cone.into_body(), geom_core::Tol::witness()),
     ] {
         for delta in [3.0, 0.7, 0.09, 0.013] {
             match tessellate(&body, delta, Tol::witness()) {

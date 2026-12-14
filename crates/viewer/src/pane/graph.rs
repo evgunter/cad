@@ -866,11 +866,11 @@ mod tests {
     /// A failure's words, of the shape a refusal has.
     const FAILURE: &str = "the offset is 0.30000000000000004 mm, which the solver refused";
 
-    /// The startup plate's graph, unevaluated: a profile, the extrude
+    /// The plate fixture's graph, unevaluated: a profile, the extrude
     /// built from it, the placement copying that.
     fn plate() -> RecipeGraph {
-        let (doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
-            .expect("the startup document");
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate fixture");
         RecipeGraph::of(&doc, None, &crate::parts::PartFiles::Unscanned)
     }
 
@@ -1147,7 +1147,7 @@ mod tests {
     }
 
     /// **A space nothing reads is a box the pane reaches**: on the
-    /// startup plate beside a `new_space()`, the count says every node
+    /// plate fixture beside a `new_space()`, the count says every node
     /// but the world, the space's box wears no status indicator, a
     /// click on it picks it, and the find field answers it by name.
     ///
@@ -1157,7 +1157,7 @@ mod tests {
     #[test]
     fn an_orphan_space_is_a_box_picked_and_found() {
         let tol = pncad::tolerance::witness();
-        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let (doc, space) = crate::test_support::inserted(&doc, Node::Space, tol);
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         let held = graph.node_box(space).expect("the space is a box");
@@ -1222,7 +1222,7 @@ mod tests {
     fn a_spaces_membership_is_painted_both_ways() {
         use pncad::document::stand;
         let tol = pncad::tolerance::witness();
-        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let extrude = plate().boxes()[1].id();
         let (doc, room) = crate::test_support::inserted(&doc, Node::Space, tol);
         let room_space = doc.output(room, 0).expect("a new space defines its space");
@@ -1653,7 +1653,7 @@ mod tests {
         [RecipeNodeId; 5],
     ) {
         let tol = pncad::tolerance::witness();
-        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the startup document");
+        let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
         let doc = crate::test_support::edited(
             &doc,
             DocEdit::DeclareVar {

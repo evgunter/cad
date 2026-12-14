@@ -387,6 +387,15 @@ pub(crate) mod metric {
             }
         }
 
+        /// This reading on the value channel.
+        pub(crate) fn without_tangent(self) -> Reading<T::Value> {
+            Reading {
+                band: self.band,
+                slack: self.slack.map(Real::without_tangent),
+                own: self.own,
+            }
+        }
+
         /// The slack as a distance: zero where there is none.
         pub(crate) fn slack(&self) -> T {
             self.slack.unwrap_or(T::zero())
@@ -956,6 +965,18 @@ pub(crate) struct Fan<T: Real> {
     pub(crate) outward: Vec3<T>,
     pub(crate) apex: Point3<T>,
     pub(crate) rays: Vec<Point3<T>>,
+}
+
+impl<T: Real> Fan<T> {
+    /// This fan on the value channel.
+    pub(crate) fn without_tangent(self) -> Fan<T::Value> {
+        let v = Real::without_tangent;
+        Fan {
+            outward: self.outward.map(v),
+            apex: self.apex.map(v),
+            rays: self.rays.into_iter().map(|r| r.map(v)).collect(),
+        }
+    }
 }
 
 /// **One solid's link at a touch point `p`**: every face of the solid
@@ -3965,6 +3986,9 @@ impl<T: Decide> Link<T> {
         // A point scalar reads a candidate as the point it is; an
         // enclosure keeps every point it stands for.
         let point_of = |t: T| t.point_value();
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
+        //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
+        //   place, decided on; reached by a dual)
         let still = |t: T| point_of(t).map(T::from_computed);
         let flip = |sign: Option<Sign>| match sign {
             Some(Sign::Positive) => Some(Sign::Negative),
@@ -4375,6 +4399,22 @@ enum Axis<T: Real> {
     Line(geom::Line<T>),
 }
 
+impl<T: Real> Round<T> {
+    /// This material on the value channel
+    /// ([`Real::without_tangent`] of its carrier's placement and radius).
+    pub(crate) fn without_tangent(self) -> Round<T::Value> {
+        let v = Real::without_tangent;
+        Round {
+            at: match self.at {
+                Axis::Centre(c) => Axis::Centre(c.map(v)),
+                Axis::Line(l) => Axis::Line(l.without_tangent()),
+            },
+            radius: v(self.radius),
+            convex: self.convex,
+        }
+    }
+}
+
 impl<T: Decide> Round<T> {
     /// The material of a face on `surface` with `Face::sense` `sense`;
     /// `None` off a sphere or a cylinder.
@@ -4506,6 +4546,9 @@ impl<T: Decide> Round<T> {
         let t = if t.is_poison() || !t.is_bounded() {
             T::zero().enclosure_hull(T::one())
         } else {
+            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
+            //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
+            //   place, decided on; reached by a dual)
             t.point_value().map_or(t, T::from_computed)
         };
         if t.is_poison() {
@@ -7400,7 +7443,7 @@ mod tests {
         // and only where `cone_classes` hands it to the cone: once for a
         // partner's face, once for the touched face.
         let handed: Vec<core::ops::Range<usize>> = [
-            "super::sectors::given_side(dir, reach, s.datum(), rd, Unparted::Nothing)",
+            "super::sectors::given_side(dir, reach, datum, rd, Unparted::Nothing)",
             "datum.touched_side(dir, reach, band)",
         ]
         .into_iter()

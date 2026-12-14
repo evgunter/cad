@@ -56,3 +56,18 @@ the floor, even if the partner is still large; it does not move the
 halving to the partner. On both reviews' corpora, a mutant that does
 fall back to the partner moved no verdict. A pair typed stuck early
 would make the question moot; until then it is noted here.
+
+## 2026-12-11 — the census's remaining `Pairs` are this class (embedcone/apex-funnel)
+
+On main `80588231f1`, trace tree `embedcone/apex-funnel-t3-sw` (run
+48828731325), default ε: each refusing ask of `r1_other_half_angles` (cone
+`2v1` against planes `5v1`, `6v3`) and `r1_apex_down` (cone `3v1` against
+`4v7`, `5v1`) splits one pair at `Departure` across the shared apex vertex
+35,000 to 40,000 times, and splits it by distance 20,000 to 35,000 times.
+The cells are of equal size, most splits have no refining side, and the
+ask reads 16 `Local` exits in all. `mesh`'s `a_cone_face_met_on_its_axis…`
+(run 48828737430) reads the same at a shared edge: about 41,000
+`Departure` splits with no refining side and 24,000 distance splits per
+ask. At ε 1e-6 the r1 rows refuse this way 56 and 38 times (run
+48753470869). At 1e-12 they hold. Measurement table:
+`the-apex-census-rows-…`, dated section of 2026-12-11.
