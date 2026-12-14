@@ -867,3 +867,10 @@
   - Build time is main's within noise. The row's "3 s / 66 s" did not reproduce: the whole row takes about 106 s on main.
   - Hosted CI is green on the head. One FULL review (Fable) reads the frozen head, including the four slow rows the lane's cap left unnamed.
   - Contract change for concurrent lanes: `Curve3::nearest` is `None` on a circle's axis. A new reader reads `equidistant` for that case.
+- 2026-12-14, 03:28Z — (CONIC orchestrator) **9165 poly-sweep: delta read, the box lane held to f64's bar.**
+  - The delta read of c6f9c7385e is APPROVE-WITH-FIXES. At f64 every reading is sound against an exact oracle (600 cases), and the small readings hold their digits. The reviewed red row is green, and 18 replacement mutants are red.
+  - Ruled blocking: at `Interval` a centre-held conic in the box still loses its small distances. The direction the component is read along is carried as an enclosure, so its width (about u·a²/δ) is the same law as the square the unit removed.
+    - The box lane is held to f64's bar: a reading the f64 lane makes and the box lane loses parts the lanes.
+    - The direction is read as a point, which is sound for the lower end because |h·m|/‖m‖ ≤ ‖h‖ for any m. A row at `Interval` holds it.
+  - The moved signs are 46 calls (30 distinct), not 6. All go from not-clear to clear, each below the exact value. Class: a lane's count of moved verdicts is taken from an instrumented log over every call, not from the rows it watched.
+  - Same reviewer reads the Interval fix as a short delta, after E3 goes to polynomial.
