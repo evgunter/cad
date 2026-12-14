@@ -4,7 +4,7 @@ kind: issue
 title: An arc rim's chart second derivative has no reader: its closed form (and its far end past the arc) waits for one
 status: open
 opened: 2026-12-07
-priority: P3
+priority: P4
 cost: C
 ---
 
@@ -60,3 +60,8 @@ inherits the far end:
   which every later reader would inherit, so it was not built.
 - At sub-arc joints `g″` jumps even at one end weight (`g` is only `C¹`
   there), and at unequal end weights `g′` jumps too.
+
+## Band
+
+P4 (re-banded from P3 at the unit's review, 2026-12-13): no reader asks
+for it, and no body reaches the far end it would have to settle.

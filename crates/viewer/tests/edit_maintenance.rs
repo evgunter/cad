@@ -139,7 +139,16 @@ fn line_after(outcome: &OpOutcome, op: SessionOp) -> String {
 /// carries — split back on the notice boundary, so a row the line
 /// dropped or merged fails here by name.
 fn assert_line_words(line: &str, rows: &[Maintenance]) {
-    let words: Vec<String> = rows.iter().map(ToString::to_string).collect();
+    // The words as the viewer writes the row's sentence (G4): each node
+    // by its label or kind, never its tag.
+    let words: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            viewer::tree::said(
+                &pncad::document::Said(row, pncad::document::Speaker::TAG).sentence(),
+            )
+        })
+        .collect();
     assert_eq!(
         line.split(frame::NOTICE_SEPARATOR).collect::<Vec<_>>(),
         words,
@@ -227,13 +236,13 @@ fn every_maintenance_row_rides_beside_a_refusal() {
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} node 000000000003 carries a name for the face of node \
-         000000000007; this edit deleted node 000000000007, which minted the name, so the \
-         name resolves to nothing until it is rebound \u{2022} the appearance store holds an \
-         attachment under a name for the face of node 000000000008 read in \
-         #0:0000000000090000; this edit deleted node 000000000008, which minted the name, so \
-         the name resolves to nothing until it is rebound, re-attached in a live body or \
-         cleared"
+        "nothing to undo \u{2022} a node not in this document carries a name for the face of \
+         a node not in this document; this edit deleted a node not in this document, which \
+         minted the name, so the name resolves to nothing until it is rebound \u{2022} the \
+         appearance store holds an attachment under a name for the face of a node not in this \
+         document read in an unnamed variable; this edit deleted a node not in this document, \
+         which minted the name, so the name resolves to nothing until it is rebound, \
+         re-attached in a live body or cleared"
     );
 }
 
@@ -775,11 +784,10 @@ fn the_delete_button_counts_the_names_its_click_strands() {
     let (doc, victim) = block(&doc, 4.0);
     let named = wall(&doc, victim, 0, 0);
     let (doc, _) = shell_on(&doc, kept, named.clone());
-    let tag = test_utils::refusal::tag(victim.0.digest());
 
     let one = DocSession::inline(doc.clone(), tol).delete_affordance(victim);
     assert_eq!(one.stranded, 1, "the shell's name");
-    assert_eq!(one.label, format!("Delete Extrude {tag}, stranding 1 name"));
+    assert_eq!(one.label, "Delete Extrude, stranding 1 name");
     assert_eq!(
         one.hover.as_deref(),
         Some("Strands 1 name that the document keeps and that resolves to nothing until rebound")
@@ -801,7 +809,7 @@ fn the_delete_button_counts_the_names_its_click_strands() {
     assert_eq!(two.stranded, 2, "the shell's name and the paint's key");
     assert_eq!(
         two.label,
-        format!("Delete Extrude {tag} and 1 dependent feature, stranding 2 names")
+        "Delete Extrude and 1 dependent feature, stranding 2 names"
     );
     assert_eq!(
         two.hover.as_deref(),
@@ -890,13 +898,7 @@ fn the_delete_button_does_not_count_a_strand_on_a_carrier_it_deletes() {
     );
     assert_eq!(affordance.stranded, 0, "the carrier went with it");
     assert_eq!(stranded_names(&outcome.maintenance), 0);
-    assert_eq!(
-        affordance.label,
-        format!(
-            "Delete Extrude {} and 2 dependent features",
-            test_utils::refusal::tag(target.0.digest())
-        )
-    );
+    assert_eq!(affordance.label, "Delete Extrude and 2 dependent features");
 }
 
 /// **A name handed back to the continued body is not counted, and a

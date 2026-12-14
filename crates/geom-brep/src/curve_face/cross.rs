@@ -101,32 +101,23 @@ pub enum Place<T: Real> {
 /// carrier it stands; the door that searched states that, and every
 /// reading of where the root stands is decided for all of them
 /// ([`Self::decide_every`]). Every searched door states one
-/// ([`Held`]): the ring composite the stretch on which a point reads ON
-/// (`lever`), and a conic's bisection and a line's walk of a spline chart
-/// the bracket the search proved holds the crossing, whose length is the
-/// whole reach (`arc`) because their stored check admits no parameter
-/// outside it.
+/// ([`Held`]): the bracket the search proved holds the crossing (a ring
+/// composite's residual sign change, a conic's bisection, a line's walk
+/// of a spline chart), whose length is the whole reach because the
+/// stored check admits no parameter outside it.
 ///
-/// The reach is `arc + zero · lever`, in metres along the carrier, `zero`
-/// the band's:
-///
-/// - `arc` is how far the candidate can lie from the root it stands for:
-///   nothing at `f64`, where the search closes on the root, and at an
-///   enclosure scalar as far as the members' roots spread about the one
-///   candidate, the enclosure's own width along the carrier;
-/// - `lever` is the carrier's length per metre of the band on which a
-///   point reads ON about a root: the reciprocal of a lower bound on the
-///   crossing's transversality. `None` where the reach is `arc` alone (a
-///   bracket stated whole, or a parameter that is the model's own);
-/// - `over` is a stretch of the carrier's parameter that holds every
-///   candidate.
+/// - `arc` is the carrier's length over the bracket, in metres: at
+///   `f64` a float step or a few for a steep crossing, about twice the
+///   band over the sine for a ring composite's shallow one (its band
+///   bracket), at an enclosure scalar as far as the members' roots
+///   spread;
+/// - `over` is the bracket's parameters, which hold every candidate.
 ///
 /// Each term is computed at the scalar: real numbers at `f64` (DESIGN
 /// `[simple.conditioned]`), enclosures at `Interval`.
 #[derive(Clone, Copy, Debug)]
 pub struct Along<T> {
     arc: T,
-    lever: Option<T>,
     over: (T, T),
 }
 
@@ -148,7 +139,6 @@ impl<T: Real> Along<T> {
     fn whole(arc: T, over: (T, T)) -> Self {
         Self {
             arc,
-            lever: None,
             over: super::ascending(over),
         }
     }
@@ -161,9 +151,9 @@ impl<T: Real> Along<T> {
 /// reader is handed is this one's ([`Proposal::along`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Held<T> {
-    /// The ring composite's bracket, with the reach its walk states: the
-    /// stretch on which a point reads ON about the crossing.
-    Stretch((T, T), Along<T>),
+    /// The bracket a ring composite's crossing was closed on, about the
+    /// metred residual's sign change.
+    Composite(super::composite::Bracket<T>),
     /// The bracket a conic's root was bisected to.
     Bisected(crate::half_angle::Bisected<T>),
     /// The line's parameters a crossing's region on a spline chart spans.
@@ -171,20 +161,35 @@ pub(crate) enum Held<T> {
     Advance(super::line_patch::Advance<T>),
 }
 
+/// **A dual's proof on its value channel**, for the storing door's dual
+/// side alone ([`Proposal::on_value_channel`]).
+impl<B: Real, D> Held<geom_core::Dual<B, D>>
+where
+    geom_core::Dual<B, D>: Real<Value = B>,
+{
+    fn on_value_channel(&self) -> Held<B> {
+        match self {
+            Self::Composite(bracket) => Held::Composite(bracket.on_value_channel()),
+            Self::Bisected(bracket) => Held::Bisected(bracket.on_value_channel()),
+            Self::Advance(region) => Held::Advance(region.on_value_channel()),
+        }
+    }
+}
+
 impl<T: Real> Held<T> {
     /// The parameters that hold every candidate, in the search's order.
-    const fn ends(&self) -> (T, T) {
+    pub(crate) fn ends(&self) -> (T, T) {
         match self {
-            Self::Stretch(bracket, _) => *bracket,
+            Self::Composite(bracket) => bracket.ends(),
             Self::Bisected(bracket) => bracket.ends(),
             Self::Advance(advance) => advance.ends(),
         }
     }
 
     /// The reach along the carrier ([`Along`]).
-    fn along(&self) -> Along<T> {
+    pub(super) fn along(&self) -> Along<T> {
         match self {
-            Self::Stretch(_, along) => *along,
+            Self::Composite(bracket) => Along::whole(bracket.length(), bracket.ends()),
             Self::Bisected(bracket) => Along::whole(bracket.length(), bracket.ends()),
             Self::Advance(advance) => {
                 let (lo, hi) = advance.ends();
@@ -195,14 +200,11 @@ impl<T: Real> Held<T> {
 }
 
 impl<T: Decide> Along<T> {
-    /// A stretch of length `arc` over the parameters `over`, with the
-    /// carrier's length per metre of the band about a root (`lever`).
-    pub(super) fn stated(arc: T, lever: Option<T>, over: (T, T)) -> Self {
-        Self {
-            arc,
-            lever,
-            over: super::ascending(over),
-        }
+    /// A bracket a row states: the carrier's length `arc` over the
+    /// parameters `over`.
+    #[cfg(test)]
+    pub(super) fn stated(arc: T, over: (T, T)) -> Self {
+        Self::whole(arc, over)
     }
 
     /// The parameters that hold every candidate, ascending.
@@ -214,23 +216,13 @@ impl<T: Decide> Along<T> {
     fn with(self, other: Self) -> Self {
         Self {
             arc: self.arc + other.arc,
-            lever: match (self.lever, other.lever) {
-                (Some(a), Some(b)) => Some(a + b),
-                (lever, None) | (None, lever) => lever,
-            },
             over: (self.over.0.min(other.over.0), self.over.1.max(other.over.1)),
         }
     }
 
-    /// The reach at `band`, `arc + zero · lever`: how far from the
-    /// proposed root's point another candidate's lies.
-    fn at(self, band: Band) -> T {
-        self.arc + band.zero_width().at::<T>() * self.lever.unwrap_or_else(T::zero)
-    }
-
     /// **A chord read at the proposed root's point, decided for every
-    /// candidate** under `row`, at the reach `r` this states
-    /// ([`Self::at`]) and no further out, as
+    /// candidate** under `row`, at the reach `r` this states (`arc`) and
+    /// no further out, as
     /// [`geom_core::solved::decide_reaching`] decides a reach in metres. A candidate's
     /// chord is at least `chord − r` and at most `chord + r`: every
     /// candidate is past the band where `chord − r` is decided past it,
@@ -245,7 +237,7 @@ impl<T: Decide> Along<T> {
         chord: geom_core::Vec3<T>,
         band: Band,
     ) -> Result<Reads, Indeterminate> {
-        let (chord, reach) = (chord.norm(), self.at(band));
+        let (chord, reach) = (chord.norm(), self.arc);
         let nearest = (chord - reach).max(T::zero());
         if decide(row, Margin::of(nearest), band)? == Sign::Positive {
             return Ok(Reads::Apart);
@@ -260,12 +252,11 @@ impl<T: Decide> Along<T> {
 impl<T: geom_core::Bounds> Along<T> {
     /// **The reach in metres**, an upper bound read off the scalar's
     /// bracket for a reader that decides against a band moved by it
-    /// (`geom_core::solved::Reach`): `arc + zero · lever`, each term at
-    /// its bracket's upper end. NaN where a term is poison, which bounds
-    /// nothing.
+    /// (`geom_core::solved::Reach`): `arc` at its bracket's upper end.
+    /// NaN where it is poison, which bounds nothing.
     #[must_use]
-    pub fn metres(self, zero: f64) -> f64 {
-        self.arc.hi() + zero * self.lever.map_or(0.0, geom_core::Bounds::hi)
+    pub fn metres(self) -> f64 {
+        self.arc.hi()
     }
 }
 
@@ -278,8 +269,10 @@ impl<T: geom_core::Bounds> Along<T> {
 ///
 /// What it means at each scalar: at `f64` the candidate is an end, or
 /// the middle, of a bracket about a sign change of the residual; at
-/// `Interval`, one candidate for the whole family; at a dual, the base
-/// build's candidate and bracket, bit for bit, with no tangent.
+/// `Interval`, one candidate for the whole family; at a dual, its own
+/// search's, which decides on the value channel and so closes on the
+/// base search's candidate and bracket, bit for bit; a reader is handed
+/// them with no tangent.
 ///
 /// The bracket is what its search proved holds the crossing ([`Held`]),
 /// and no parameter outside it is stored for this root
@@ -389,6 +382,58 @@ fn value_point<T: Real>(p: Point3<T>) -> Point3<T::Value> {
     )
 }
 
+/// **A dual's proposal on its value channel**: the storing door's dual
+/// side hands it to the base's side (`curve_face::store`). It holds what
+/// the base's own search proposes, bit for bit: the dual's search decides
+/// on the value channel, whose arithmetic is the base's, so it closes on
+/// the base search's candidate, bracket and point, and the proof its
+/// bracket carries is the one the base search earns. It is private to this
+/// crate and exists from a dual to its base alone: no other scalar's
+/// proposal crosses, by a map or otherwise, so a proposal at a scalar is
+/// that scalar's search's or this view's.
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::Proposal;
+/// fn bracketed(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
+///     geom_core::scalar_map::mapped(p, &geom_core::lift::Bracket)
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::Proposal;
+/// fn embedded(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
+///     geom_core::scalar_map::mapped(p, &geom_core::lift::Embed)
+/// }
+/// ```
+///
+/// ```compile_fail,E0624
+/// use geom_brep::curve_face::Proposal;
+/// fn viewed(p: &Proposal<geom_core::Dual64>) -> Proposal<f64> {
+///     p.on_value_channel()
+/// }
+/// ```
+impl<B: Real, D> Proposal<geom_core::Dual<B, D>>
+where
+    geom_core::Dual<B, D>: Real<Value = B>,
+{
+    pub(crate) fn on_value_channel(&self) -> Proposal<B> {
+        let Self {
+            t,
+            held,
+            point,
+            door,
+            rect,
+        } = self;
+        Proposal {
+            t: t.without_tangent(),
+            held: held.on_value_channel(),
+            point: value_point(*point),
+            door: *door,
+            rect: *rect,
+        }
+    }
+}
+
 impl<T: Real> Proposal<T> {
     /// The candidate, on the value channel.
     #[must_use]
@@ -456,20 +501,19 @@ impl<T: Decide> Proposal<T> {
         }
     }
 
-    /// As [`Self::stated`], of the ring composite, with the reach its
-    /// walk stated.
-    pub(crate) fn stated_within(carrier: &geom::Curve3<T>, t: T, along: Along<T>) -> Self {
-        Self::stated(
-            carrier,
-            t,
-            Door::SplineComposite,
-            Held::Stretch(along.over(), along),
-        )
+    /// As [`Self::stated`], of the ring composite, with the bracket its
+    /// walk closed on.
+    pub(crate) fn stated_within(
+        carrier: &geom::Curve3<T>,
+        t: T,
+        bracket: super::composite::Bracket<T>,
+    ) -> Self {
+        Self::stated(carrier, t, Door::SplineComposite, Held::Composite(bracket))
     }
 
-    /// As [`Self::stated_within`], with no candidate but `t` itself.
+    /// As [`Self::stated_within`], a span end that is its own meeting.
     pub(crate) fn stated_at(carrier: &geom::Curve3<T>, t: T) -> Self {
-        Self::stated_within(carrier, t, Along::stated(T::zero(), None, (t, t)))
+        Self::stated_within(carrier, t, super::composite::Bracket::End(t))
     }
 
     /// This proposal with another candidate, its bracket kept: the
@@ -625,9 +669,12 @@ pub enum Each<R> {
     /// the root could be stored at.
     Every(Vec<R>),
     /// A searched root whose candidates lie along a stretch its scalars
-    /// do not cover by a few readings (the ring composite's, on which a
-    /// point reads ON; a line's cell the search could not close on): not
-    /// read.
+    /// do not cover by a few readings: not read. At an enclosure scalar
+    /// this is a crossing's usual reading (its bracket's ends are proved
+    /// apart); at `f64`, a ring composite's shallow crossing (its band
+    /// bracket, [`super::composite::Closing`]) and a line's cell the
+    /// search could not close on. A reader that reads the bracket whole
+    /// does so through [`Place::decide_bracket`].
     Stretch,
 }
 
@@ -685,27 +732,41 @@ impl<T: Decide> Place<T> {
     /// `read` is handed each, and answers a [`Selection`], as
     /// [`Self::decide`]'s does.
     ///
-    /// A bisected conic root is stored inside its bracket
-    /// ([`crate::half_angle::Bisected`]): at `f64` two adjacent scalars,
-    /// on the copy of the turn the root is reported on. A line's
+    /// A ring composite's crossing is stored inside the bracket its walk
+    /// closed on ([`super::composite::Bracket`]), and a bisected conic
+    /// root inside its bracket ([`crate::half_angle::Bisected`], on the
+    /// copy of the turn the root is reported on): at `f64` two adjacent
+    /// scalars, or one, for a steep crossing, and a stretch for a ring
+    /// composite's shallow one (its band bracket). A line's
     /// crossing of a spline chart is stored inside its closed advance
     /// ([`super::line_patch::Advance`]): at `f64` a few scalars. Each is
     /// read at every scalar it holds ([`every_scalar`]), asked of the
     /// scalar by exact order alone, which reads no bracket. At an
-    /// enclosure scalar a bracket whose two ends overlap is read at
-    /// both, and one whose ends stand apart is a stretch. A reader whose answers agree
-    /// has every candidate's; one whose answers differ has none, and
-    /// refuses.
+    /// enclosure scalar a bracket whose two ends overlap is read at both,
+    /// and one whose ends stand apart is a stretch: a ring composite's or
+    /// a conic's crossing is closed on two ends each proved on its own
+    /// side, which never overlap, so at `Interval` its reading is
+    /// [`Each::Stretch`], and a reader decides it for every candidate by
+    /// its reach ([`Along`]) or refuses. A reader whose answers agree has
+    /// every candidate's; one whose answers differ has none, and refuses.
     pub fn decide_each<R: Selection>(&self, read: impl Fn(T) -> R + Copy) -> Each<R> {
         match self {
             Self::Solved { t, .. } => Each::One(read(*t)),
-            Self::Proposed(found) => match found.held {
-                Held::Bisected(_) | Held::Advance(_) => every_scalar(found.held.ends())
-                    .map_or(Each::Stretch, |scalars| {
-                        Each::Every(scalars.into_iter().map(read).collect())
-                    }),
-                Held::Stretch(..) => Each::Stretch,
-            },
+            Self::Proposed(found) => every_scalar(found.held.ends())
+                .map_or(Each::Stretch, |scalars| {
+                    Each::Every(scalars.into_iter().map(read).collect())
+                }),
+        }
+    }
+
+    /// **A searched root's whole bracket, read at once**, for a reader
+    /// whose one reading holds every candidate between the bracket's two
+    /// ends (a reading of the stretch they bound, at `T`): `read` of the
+    /// ends, ascending. `None` for a solved root, which has no bracket.
+    pub fn decide_bracket<R: Selection>(&self, read: impl Fn((T, T)) -> R) -> Option<R> {
+        match self {
+            Self::Solved { .. } => None,
+            Self::Proposed(found) => Some(read(found.held.ends())),
         }
     }
 }
@@ -1046,11 +1107,10 @@ impl<T: Decide> Walked<T> {
         Self::found(Vec::new())
     }
 
-    /// The ring composite's root, the bracket it closed on and its reach.
-    pub(super) fn propose(&mut self, t: T, bracket: (T, T), along: Along<T>) {
+    /// The ring composite's root and the bracket it closed on.
+    pub(super) fn propose(&mut self, t: T, bracket: super::composite::Bracket<T>) {
         self.roots.push(t);
-        self.held
-            .push(Held::Stretch(super::ascending(bracket), along));
+        self.held.push(Held::Composite(bracket));
     }
 
     /// **Each root's reach, as its door states it to the placement**
@@ -1611,7 +1671,7 @@ pub(super) fn place<T: Decide>(
             .place_root(t, |_, run| on(run), band)
             .map_err(PlaceWhy::End)
             .and_then(|at| match stated {
-                Some(along) => every_candidates(span, (t, at), along, on, band),
+                Some(along) => every_candidates(span, (t, at), along, band),
                 None => Ok(at),
             });
         // The parameters every candidate of the root lies in.
@@ -1782,14 +1842,9 @@ fn clear_of_ends<T: Decide>(
 ///
 /// - **Inside, or past**: every candidate is, where the root's point is
 ///   apart from both ends by more than its reach ([`clear_of_ends`]).
-/// - **An end's by its chord**: every candidate's chord is within the
-///   band's zero only where the reach leaves it so. Otherwise the
-///   candidates are that end's meeting where the stretch they lie on
-///   reaches the end: `on` certifies the carrier decided on the surface
-///   from the root to the end, and every candidate reads ON on the
-///   stretch about the root, so each is joined to the end by a run
-///   ([`RootPlace::Joined`]), the end's meeting whatever its chord.
-/// - **An end's by its run**: as above, the run the rule itself read.
+/// - **An end's by its chord**: where every candidate's chord to the end
+///   is within the band's zero, the reach added to the proposed one's.
+/// - **An end's by its run**: the run the rule itself read.
 ///
 /// # Errors
 ///
@@ -1799,7 +1854,6 @@ fn every_candidates<T: Decide>(
     span: &Span<'_, T>,
     (t, at): (T, RootPlace),
     along: Along<T>,
-    on: &dyn Fn((T, T)) -> bool,
     band: Band,
 ) -> Result<RootPlace, PlaceWhy<T>> {
     match at {
@@ -1818,30 +1872,16 @@ fn every_candidates<T: Decide>(
                 SpanEnd::Stop => stop,
             };
             // An endless span has no end to stand at.
-            let Some((t_end, p)) = held else {
+            let Some((_, p)) = held else {
                 return Err(PlaceWhy::Reach);
             };
             let chord = span.carrier().eval(t) - p;
-            // The run is certified from the proposed parameter to the end.
-            // A candidate on the root's far side of the end is joined to
-            // the root through the stretch between them, every point of
-            // which reads ON where the candidate does: a searched root
-            // stands on a piece its form is monotone on, and against a
-            // plane, a cylinder or a sphere the point's distance is a
-            // monotone function of the form (the height, `ρ − R`,
-            // `|p| − R`), so it grows from the form's zero out to the
-            // candidate and reads ON all the way. A torus's form is the
-            // product of two such factors and that is not shown of it
-            // (`work/splice/a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus.md`);
-            // a cone has no run certificate, and is never joined.
-            let run = (t, t_end);
             match along
                 .decide_every(END_REACH, chord, band)
                 .map_err(PlaceWhy::End)?
             {
                 Reads::Within => Ok(at),
-                _ if on(run) => Ok(RootPlace::Joined(end)),
-                _ => Err(PlaceWhy::Reach),
+                Reads::Apart | Reads::Neither => Err(PlaceWhy::Reach),
             }
         }
         RootPlace::Joined(_) => Ok(at),

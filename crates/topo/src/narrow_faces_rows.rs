@@ -1,30 +1,35 @@
-//! **A face narrower than the band is refused before the certificate's
-//! corner readings**, by tier 3 or by a distance. The certificate reads a
-//! plane corner's leans by their signs alone (`injective`'s
-//! `SELF_INTERSECTION_CORNER`), so what refuses such a face is what
-//! these rows pin, by kind, at both scalars: red if tier 3 or the
-//! distance stops refusing it. No body built here puts the narrow face
-//! on the leans' own path.
+//! **What refuses a face narrower than the band.** The certificate reads
+//! a plane corner's sides by their signs alone (`injective`'s
+//! `SELF_INTERSECTION_CORNER`). It refuses a narrow strip's end itself
+//! by a distance, its cap within the band of its base
+//! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
+//! and at both scalars, what refuses the faces that end does not reach:
+//! tier 3, the door's distance between pieces that do not meet, or the
+//! pair budget. Red if that reading stops refusing it.
 #![allow(clippy::expect_used)]
 
-use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-use crate::test_support_fixtures::prism;
-use geom_core::{Band, Tol};
+use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
+use crate::test_support_fixtures::{FaceGeometry, describe_as_intersections, prism_ops};
+use geom_core::{Band, Point3, Real, Tol};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-/// Half the band's zero, the width the rows read.
-fn half_a_band() -> f64 {
-    0.5 * Band::linear(tol()).expect("the witness band").zero()
+fn band() -> Band {
+    Band::linear(tol()).expect("the witness band")
 }
 
-/// A spike `1e-2` long, its far ends half a band apart and joined by no
-/// edge: past them the profile opens into a box.
-fn spike_into_a_box() -> [(f64, f64); 7] {
-    let (l, w) = (1e-2, half_a_band());
-    [
+/// Half of ε: inside the band's zero.
+fn half_eps() -> f64 {
+    0.5 * tol().eps()
+}
+
+/// A spike `1e-2` long, its far ends `w` apart and joined by no edge:
+/// past them the profile opens into a box.
+fn spike_into_a_box(w: f64) -> Vec<(f64, f64)> {
+    let l = 1e-2;
+    vec![
         (0.0, 0.0),
         (l, 0.0),
         (l, -1e-2),
@@ -35,11 +40,10 @@ fn spike_into_a_box() -> [(f64, f64); 7] {
     ]
 }
 
-/// A top edge dipping to a vertex half a band over the base, no edge
-/// shorter than a centimetre.
-fn dip_to_the_base() -> [(f64, f64); 5] {
-    let w = half_a_band();
-    [
+/// A top edge dipping to a vertex `w` over the base, no edge shorter
+/// than a centimetre.
+fn dip_to_the_base(w: f64) -> Vec<(f64, f64)> {
+    vec![
         (0.0, 0.0),
         (2e-2, 0.0),
         (2e-2, 1e-2),
@@ -48,58 +52,143 @@ fn dip_to_the_base() -> [(f64, f64); 5] {
     ]
 }
 
-/// The two rows at one scalar `$t`, named `$name` in their messages.
-macro_rules! narrow_faces_at {
-    ($t:ty, $name:literal) => {{
-        let p = prism::<$t>(&spike_into_a_box(), 1e-2, tol());
-        let findings = crate::geometric(&p.body, tol())
-            .err()
-            .expect("tier 3 refuses the spike");
-        assert!(
-            findings
-                .iter()
-                .any(|f| matches!(f, crate::ValidationError::LaminaWedge { .. })),
-            "{}: a lamina wedge among {findings:?}",
-            $name
-        );
-        let p = prism::<$t>(&dip_to_the_base(), 1e-2, tol());
-        let geometric = crate::geometric(&p.body, tol()).expect("tier 3 passes the dip");
-        let band = Band::linear(tol()).expect("the witness band");
-        let report = embedded(
-            &geometric,
-            p.body.faces().map(|(k, _)| k).collect(),
-            band,
-            Budgets {
-                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-                max_cell_pairs: 65_536,
+/// How a prism is placed: as built, turned `0.7` rad about `(1, 2, 3)`,
+/// or mirrored across `y = 0`.
+#[derive(Clone, Copy, Debug)]
+enum Pose {
+    Built,
+    Turned,
+    Mirrored,
+}
+
+impl Pose {
+    const ALL: [Self; 3] = [Self::Built, Self::Turned, Self::Mirrored];
+
+    /// The profile as this pose builds it: mirrored across `y = 0` and run
+    /// the other way, so it stays counter-clockwise.
+    fn profile(self, p: &[(f64, f64)]) -> Vec<(f64, f64)> {
+        match self {
+            Self::Mirrored => p.iter().rev().map(|&(x, y)| (x, -y)).collect(),
+            Self::Built | Self::Turned => p.to_vec(),
+        }
+    }
+
+    fn place(self, p: [f64; 3]) -> [f64; 3] {
+        match self {
+            Self::Turned => {
+                let q = crate::test_support_meeting::Pose::turn(
+                    "turned",
+                    [1.0, 2.0, 3.0],
+                    0.7,
+                    [0.0, 0.0, 0.0],
+                )
+                .at(p);
+                [q.x, q.y, q.z]
+            }
+            Self::Built | Self::Mirrored => p,
+        }
+    }
+}
+
+/// The door's budgets, with `pairs` cell pairs: the in-band dips spend
+/// whatever they are given, so they are asked with fewer.
+fn budgets(pairs: usize) -> Budgets {
+    Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: pairs,
+    }
+}
+
+/// A prism `1e-2` tall over `profile` in `pose`, at the scalar `$t`, and
+/// what the door reads of it: tier 3's findings, or the verdict.
+macro_rules! asked {
+    ($t:ty, $profile:expr, $pose:expr, $pairs:expr) => {{
+        let pose: Pose = $pose;
+        let mut body = crate::Body::<$t>::new();
+        let _ = prism_ops(
+            &mut body,
+            &pose.profile(&$profile),
+            (0.0, 1e-2),
+            |x, y, z| {
+                let [px, py, pz] = pose.place([x, y, z]);
+                Point3::new(<$t>::from_f64(px), <$t>::from_f64(py), <$t>::from_f64(pz))
             },
+            FaceGeometry::Certified,
+            tol(),
         );
-        let base = p.side_faces[0];
-        let dip = [p.side_faces[2], p.side_faces[3]];
-        assert!(
-            matches!(
-                &report.verdict,
-                Embedding::Crosses(c)
-                    if (c.faces.0 == base && dip.contains(&c.faces.1)
-                        || c.faces.1 == base && dip.contains(&c.faces.0))
-                        && c.distance <= band.zero()
-            ),
-            "{}: the base and a dip's wall within the band: {:?}",
-            $name,
-            report.verdict
-        );
+        describe_as_intersections(&mut body, tol());
+        match crate::geometric(&body, tol()) {
+            Err(findings) => Err(findings),
+            Ok(g) => Ok(embedded(
+                &g,
+                body.faces().map(|(k, _)| k).collect(),
+                band(),
+                budgets($pairs),
+            )
+            .verdict),
+        }
     }};
 }
 
-/// **A spike whose far ends are half a band apart, joined by no edge,
-/// is refused by tier 3 as a lamina wedge** ([`spike_into_a_box`] as a
-/// prism): no edge of the spike's own is shorter than the band. **A face
-/// whose cap comes down to half a band off its base is told it crosses,
-/// by the distance between them** ([`dip_to_the_base`] as a prism): the
-/// base's wall and the dip's walls do not meet, and the door reads them
-/// within the band at the dip. Both scalars.
+/// The rows at one scalar `$t`, named `$name` in their messages.
+macro_rules! narrow_faces_at {
+    ($t:ty, $name:literal) => {{
+        let k = band().escalate();
+        for pose in Pose::ALL {
+            let what = format!("{}, {pose:?}", $name);
+            // A spike `ε/2` wide, its far ends joined by no edge.
+            let got = asked!($t, spike_into_a_box(half_eps()), pose, 65_536);
+            assert!(
+                matches!(&got, Err(f) if f.iter().any(|f| matches!(f, crate::ValidationError::LaminaWedge { .. }))),
+                "{what}: a spike ε/2 wide is a lamina wedge to tier 3: {got:?}"
+            );
+            // A dip to `ε/2` over the base: the base's wall and the dip's
+            // walls, which do not meet, read within the band.
+            let got = asked!($t, dip_to_the_base(half_eps()), pose, 65_536);
+            assert!(
+                matches!(&got, Ok(Embedding::Crosses(c)) if c.distance <= band().zero()),
+                "{what}: a dip ε/2 over its base crosses it by their distance: {got:?}"
+            );
+            // A dip to `3ε` and to `0.7Kε`, in the band: no reading
+            // decides the pair, and it spends the pair budget.
+            for w in [3.0 * tol().eps(), 0.7 * k] {
+                let got = asked!($t, dip_to_the_base(w), pose, 4_096);
+                assert!(
+                    matches!(
+                        &got,
+                        Ok(Embedding::Refused(EngineRefusal::Budget {
+                            stop: crate::clearance::CellBudget::Pairs { .. },
+                            ..
+                        }))
+                    ),
+                    "{what}: a dip {w:e} over its base refuses on the pair budget: {got:?}"
+                );
+            }
+        }
+    }};
+}
+
+/// **A face narrower than the band is refused by tier 3, by a distance,
+/// or on the pair budget**, at both scalars, as built, turned and
+/// mirrored:
+/// - a spike whose far ends are `ε/2` apart, joined by no edge, opening
+///   into a box ([`spike_into_a_box`]): tier 3 reads a lamina wedge;
+/// - a face whose cap dips to `ε/2` over its base ([`dip_to_the_base`]):
+///   the door reads the base's wall and the dip's within the band, and
+///   says they cross;
+/// - the same dip to `3ε` and to `0.7Kε`, in the band: no reading decides
+///   the pair, which runs on to the pair budget (asked at 4096 pairs).
+///   At the door's 65 536 pairs it refuses the same way: measured, not
+///   pinned, because the row takes about three minutes there. That was
+///   once for both dips in these three poses at both scalars (2026-12-13),
+///   and again for dips `3ε` and `0.5Kε` deep, built, turned `0.3` rad in
+///   plane and moved, and mirrored, turned `−1.1` rad and moved (the
+///   review's probe, 2026-12-13).
+///
+/// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
+/// refuses its dihedral wedge (`WedgeEscalation`).
 #[test]
-fn a_face_narrower_than_the_band_is_refused_by_tier_3_or_by_a_distance() {
+fn a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_the_budget() {
     narrow_faces_at!(f64, "f64");
     narrow_faces_at!(geom_core::interval::Interval, "Interval");
 }

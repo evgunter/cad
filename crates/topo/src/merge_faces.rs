@@ -325,7 +325,7 @@ pub enum MergeKind {
     /// Any described surface that is not a plane — the analytic
     /// kinds, a described NURBS, a fitted stand-in.
     Curved,
-    /// A pending slot ([`crate::SurfaceSlot::Pending`]): no surface yet.
+    /// A pending slot ([`crate::SurfaceSlot::pending`]): no surface yet.
     Placeholder,
 }
 
@@ -338,13 +338,11 @@ impl MergeKind {
     /// The kind of one surface slot. The plane question is
     /// [`geom::Surface::kind`]'s — the crate's one carrier-kind read.
     fn of<T: geom_core::Real>(slot: &crate::SurfaceSlot<T>) -> Result<Self, PoisonedNet> {
-        match slot {
-            crate::SurfaceSlot::Pending => Ok(Self::Placeholder),
-            crate::SurfaceSlot::Described(Surface::Nurbs(net)) if !net.is_finite() => {
-                Err(PoisonedNet)
-            }
-            crate::SurfaceSlot::Described(s) if s.kind() == SurfaceKind::Plane => Ok(Self::Plane),
-            crate::SurfaceSlot::Described(_) => Ok(Self::Curved),
+        match slot.described() {
+            Err(_) => Ok(Self::Placeholder),
+            Ok(Surface::Nurbs(net)) if !net.is_finite() => Err(PoisonedNet),
+            Ok(s) if s.kind() == SurfaceKind::Plane => Ok(Self::Plane),
+            Ok(_) => Ok(Self::Curved),
         }
     }
 
@@ -1880,7 +1878,8 @@ impl OpPlacement {
             | E::ShellRepeated { .. }
             | E::ShellsAcrossSolids { .. }
             | E::SolidWouldEmpty { .. }
-            | E::SenseContradictsChart { .. } => Self::Inventory,
+            | E::SenseContradictsChart { .. }
+            | E::ApproxUncertified => Self::Inventory,
         }
     }
 }
@@ -3705,7 +3704,8 @@ mod tests {
         *body
             .surfaces
             .get_mut(key)
-            .expect("the pending key resolves") = unit_cylinder().into();
+            .expect("the pending key resolves") =
+            crate::SurfaceSlot::plain(unit_cylinder()).unwrap();
     }
 
     /// Re-describes the fixture's shared key as the unit sphere, in
@@ -3720,15 +3720,15 @@ mod tests {
         *body
             .surfaces
             .get_mut(key)
-            .expect("the pending key resolves") = Surface::Sphere {
+            .expect("the pending key resolves") = crate::SurfaceSlot::plain(Surface::Sphere {
             frame: geom::Frame::new(
                 geom_core::Point3::new(0.0, 0.0, 0.0),
                 geom_core::Vec3::new(0.0, 0.0, 1.0),
                 geom_core::Vec3::new(1.0, 0.0, 0.0),
             ),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-        }
-        .into();
+        })
+        .unwrap();
     }
 
     /// Describes the fixture's one shared pending key as a real plane,
@@ -3740,7 +3740,7 @@ mod tests {
         *body
             .surfaces
             .get_mut(key)
-            .expect("the pending key resolves") = flat_plane().into();
+            .expect("the pending key resolves") = crate::SurfaceSlot::plain(flat_plane()).unwrap();
     }
 
     /// Runs the public door with one tear point armed, and returns
@@ -4812,11 +4812,11 @@ mod tests {
     #[test]
     fn merge_kind_answers_each_surface_state() {
         let tol = Tol::witness();
-        let of = |s: Surface<f64>| MergeKind::of(&crate::SurfaceSlot::Described(s));
+        let of = |s: Surface<f64>| MergeKind::of(&crate::SurfaceSlot::plain(s).unwrap());
         assert_eq!(of(flat_plane()), Ok(MergeKind::Plane));
         assert_eq!(of(unit_cylinder()), Ok(MergeKind::Curved));
         assert_eq!(
-            MergeKind::of(&crate::SurfaceSlot::<f64>::Pending),
+            MergeKind::of(&crate::SurfaceSlot::<f64>::pending()),
             Ok(MergeKind::Placeholder)
         );
         assert_eq!(of(poisoned_net()), Err(PoisonedNet));

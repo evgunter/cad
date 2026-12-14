@@ -2,12 +2,13 @@
 id: a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path
 kind: issue
 title: A plane face's cell where a line and an arc leave a vertex tangent is presented by no reading on the departure path (a horn across its shared line or at its tip alone, or a straight corner at a vertex shared alone), so the pair splits Departure to the depth floor
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
 design: true
 refs: [a-horn-on-a-curved-faces-chart-is-read-by-no-corner, a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it, the-inflection-ruling-box-refuses-budget-on-26-asks-untraced]
+blocked_on: [a-plane-horn-at-one-tied-end-is-read-from-its-line, a-plane-corner-is-read-whatever-the-pair-shares]
 ---
 
 ## Finding
@@ -98,3 +99,17 @@ here. Form 3 needs the corner reading at a vertex shared alone. Once
 presented, forms 2 and 3 part only at second order (the cylinder
 bends off the line as `(x − 0.8)² / 0.4`). That is not measured.
 
+
+## The design fork's outcome (2026-12-12, EMBEDCORNER orchestrator)
+
+Three designers weighed this row together with its two siblings (`analysis/design-fork/a-line-arc-junction-on-a-plane`) and agreed on the following.
+
+**Row 3** (`an-arc-leaving-…-parted-by-no-separator`): its premise is wrong. Read from its shared line, face A is signed at first order by the partner's plane. Measured by one designer: EMBED's `embed/corner-order-up` (`9485774b7`) plus main turns all 44 of its asks `Embedded`. On today's main those asks read `Crosses`: P0 `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`. It closes when EMBED's unit lands.
+
+**Row 2** (`…-presented-by-no-reading-on-the-departure-path`):
+- horns at a shared line → unit `a-plane-horn-at-one-tied-end-is-read-from-its-line`;
+- a vertex shared alone → unit `a-plane-corner-is-read-whatever-the-pair-shares`.
+
+Forms 2 and 3 meet a question for Ev once presented: an edge leaving a vertex tangent into another face's corner, and whether tier 3 keeps that as a fact. It goes to Ev after `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10.
+
+**Row 1** (`…-read-whole-on-the-distance-path`): stale on main. Neither box witness refuses on a budget now. `join2_r1_probes` is re-measured in `a-plane-corner-is-read-whatever-the-pair-shares`'s lane.

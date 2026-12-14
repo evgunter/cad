@@ -446,7 +446,7 @@ fn circle_walk<T: Decide>(
     };
     let noise = rounding_charge(h.terms) + T::from_f64(16.0) * dropped;
     let found = crate::half_angle::half_angle_roots_past(
-        &harmonics,
+        &crate::half_angle::LadderForm::Harmonics(harmonics),
         |theta| crate::implicit_residual(torus, point_at(theta)),
         HalfAngleFrame {
             walk: SubdivisionFrame {

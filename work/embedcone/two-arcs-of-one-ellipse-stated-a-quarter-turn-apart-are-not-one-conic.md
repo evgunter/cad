@@ -2,12 +2,11 @@
 id: two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic
 kind: issue
 title: one_stated_conic reads two arcs of one section ellipse as two conics where they are stated a half turn apart (every plane cap a cone's split mints, since the anchored ellipse) or a quarter turn apart with the semi-axes exchanged, so the cap refuses at its two-arc corner and no cut cone is embedded
-status: parked
+status: open
 opened: 2026-11-23
 priority: P1
 cost: E
 branch: embed/conic-symmetry
-blocked_on: [a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart]
 ---
 
 
@@ -219,3 +218,20 @@ land with PR 7605 (cone-image), where a cut cone holds.
 
 A full revolve's wall is one band, so a cone's cut through the wall alone states its section as one closed ellipse and no pair reaches `one_stated_conic`: both wall cuts are embedded at `f64` and at `Interval` in all four placements. A cut out through a cap still states two arcs where the wall's wrap edge cuts its wall arc: of 288 such cuts, 111 state two arcs, 58 a quarter turn and 53 a half (`a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart`, which carries the scan). The scan figures above (864 wall-alone half turns, 26 and 40 of 66 cap cuts) predate one band. The owed body rows now stand where a cap cut's two arcs hold: a cut cone whose wall cut holds reads no admission.
 
+## 2026-12-13: the blocker closed with PR 9138 (CONIC orchestrator)
+
+`conic/quarter-turn` (PR 9138) closes
+`work/conic/a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart.md`.
+`chord_arc` now seams every arc of a section on one axis the ellipse
+alone decides (`Ellipse::seamed_across`), so any two arcs of one
+section are one statement or a half turn apart, both exact
+`restatements()`. On its 1,152-split scan the two-arc cap cuts read
+[one seam 25, half 86, quarter 0]. The quarter turn this row stayed
+open on is no longer minted, and `one_stated_conic` admits nothing new.
+
+What is left here is a measurement: whether the cap cut
+(`a_cap_cut_under_a_generic_tilt_refuses_on_its_cut_cap_alone`, if
+still present) and the cut cones now read `Embedded` where the cone's
+image is read. If they do, this row closes; if one still refuses, the
+cause is a different row's. Opened rather than re-parked, since nothing
+else is known to gate it.

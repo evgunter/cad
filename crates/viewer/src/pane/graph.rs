@@ -909,7 +909,7 @@ mod tests {
     }
 
     /// **Every glyph the graph draws is in egui's bundled fonts**, the
-    /// rule beside `crate::app::GLYPH_REMOVE`: a glyph in none of them
+    /// rule beside `crate::app::GLYPH_HANDLE`: a glyph in none of them
     /// is drawn as the missing-glyph box, and nothing reports it.
     #[test]
     fn every_glyph_the_graph_draws_is_in_the_bundled_fonts() {
@@ -926,7 +926,11 @@ mod tests {
         let glyphs: Vec<&str> = KIND_GLYPHS
             .into_iter()
             .chain(statuses)
-            .chain([BEHIND_GLYPH, crate::app::GLYPH_WORLD])
+            .chain([
+                BEHIND_GLYPH,
+                crate::app::GLYPH_WORLD,
+                crate::app::GLYPH_HANDLE,
+            ])
             .collect();
         let mut missing = Vec::new();
         landed_after(1, |ui| {
@@ -1066,11 +1070,8 @@ mod tests {
             drop(rows);
             let drawn = painted(&graph, 1, &Selection::None);
             let said: Vec<&str> = drawn.iter().map(|l| l.text.as_str()).collect();
-            let named = format!(
-                "InstantiatePart {} — bracket.pncad",
-                test_utils::refusal::tag(graph.boxes()[1].id().0.digest())
-            );
-            assert!(said.contains(&named.as_str()), "{named:?} among {said:?}");
+            let named = "InstantiatePart — bracket.pncad";
+            assert!(said.contains(&named), "{named:?} among {said:?}");
             assert_eq!(
                 said.iter()
                     .filter(|text| text.contains(crate::app::GLYPH_WORLD))
@@ -1235,6 +1236,7 @@ mod tests {
             ),
             tol,
         );
+        let doc = distinctly_labelled(doc);
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         let ctx = egui::Context::default();
         for (selected, marked) in [(room, placed), (placed, room)] {
@@ -1721,6 +1723,7 @@ mod tests {
             },
             tol,
         );
+        let doc = distinctly_labelled(doc);
         let graph = RecipeGraph::of(&doc, None, &PartFiles::Unscanned);
         (
             graph,
@@ -1728,6 +1731,43 @@ mod tests {
             depth,
             [profile, extrude, placed, tip, tip_placed, again, joined],
         )
+    }
+
+    /// **`doc` with every unlabelled node labelled apart**, by its kind
+    /// and a count (`Extrude 1`, `Extrude 2`, …), as a creation labels
+    /// it: a box is named by its label or its kind alone
+    /// (GUI-DESIGN G4), so two unlabelled boxes of one kind read alike,
+    /// and a row that finds a box by its painted name needs them apart.
+    fn distinctly_labelled(
+        doc: pncad::document::Doc<pncad::document::ProfileProgram>,
+    ) -> pncad::document::Doc<pncad::document::ProfileProgram> {
+        let tol = pncad::tolerance::witness();
+        let unlabelled: Vec<RecipeNodeId> = doc
+            .ids()
+            .into_iter()
+            .filter(|&id| doc.label(id).is_none())
+            .collect();
+        unlabelled
+            .into_iter()
+            .enumerate()
+            .fold(doc, |doc, (i, node)| {
+                crate::test_support::edited(
+                    &doc,
+                    pncad::document::DocEdit::SetLabel {
+                        node,
+                        label: Some(
+                            pncad::document::Label::new(format!(
+                                "{} {}",
+                                doc.spoken(node).kind().unwrap_or("node"),
+                                i + 1
+                            ))
+                            .expect("a label"),
+                        ),
+                    },
+                    tol,
+                )
+                .0
+            })
     }
 
     /// What one frame painted: its clicks, its text and its shapes,

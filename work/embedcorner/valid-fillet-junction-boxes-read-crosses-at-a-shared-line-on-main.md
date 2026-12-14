@@ -60,6 +60,14 @@ DESIGN's three distances (`docs/DESIGN.md` near line 1020, "the rest of an edge 
 
 EMBED's `embed/corner-order-up` takes the 44 Plane/Plane `Crosses` to `Embedded` (designer A's measurement). That removes this route, not the cause.
 
+## Evidence: eight of the Plane/Cylinder `Crosses` were the wedge-0 end vertex's asks (EMBEDSMOOTH lane `embedsmooth/wedge-end`, 2026-12-13)
+
+Re-measured on main `ff5ac60ca9` with this row's instrument, locally. The inflection ruling reads 350 / 40 / 64 / 0, as above.
+
+Eight of the 20 Plane/Cylinder `Crosses` at `6v1` are the asks that `work/embedsmooth/at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth.md` named, which refused `SecondOrder` at the `End` ruling's vertex `25v1` on 12-10. Since PR 8900 the end vertex is read apart: the two-face asks `5v3`/`6v1` and `1v3`/`6v1` read `Embedded`. That row is closed.
+
+So these eight now end only on this row's ground: `6v1` against `14v5`, `12v3` or `10v5`, d = 2.276e-10.
+
 ## A third body: `join2_r1` (2026-12-13, EMBEDCORNER lane corner-unshared)
 
 `sweep` `join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound` reads `Crosses` at d = 1.16e-13 on `9v1/10v1` (Plane/Cylinder). That is two asks, on a body the test builds SOUND.

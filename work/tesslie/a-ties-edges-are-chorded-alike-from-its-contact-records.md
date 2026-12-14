@@ -24,3 +24,7 @@ Not reachable on main as filed: the straight keel ring's chains coincide bitwise
 ## Ratified (2026-12-10)
 
 Ev on PR 8836: "i think this is good!" `[mesh.ties]` is in `crates/mesh/README.md`, and this row is open.
+
+## What this row retires (2026-12-12, PR 9046 review)
+
+PR 9046 reads a tie from where its two chains fall, as an interim, because `tessellate` takes `&Body`, which holds no records. `tessellate::tie_chains_apart` reads `Eps::dominates` on the body's chord-point gaps after the census refuses, to choose between a typed refusal, `TessellateError::TieChainsApart` (pncad-py tag `tie_chains_apart`), and a panic. `[mesh.ties]` rules out reading the tie from where the chains fall. Once this row chords a tie's edges alike from its contact records, a tie's chains are one by construction, so the variant, its tag and the ε read retire with it.

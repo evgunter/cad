@@ -221,6 +221,15 @@ pub(super) fn split<T: Decide>(v: Vec3<T>, n: Vec3<T>) -> (Vec3<T>, T) {
 /// segment `p q`, in the projection that depth reads: off the axis, or
 /// from the centre. Its norm is the segment's least depth. `None` for a
 /// core depth.
+///
+/// The nearest point is `p + s·w`, `w` the segment's projection, `s` the
+/// quotient `−(u·w)/(w·w)` clamped to `[0, 1]`. Where the quotient is
+/// not a bounded number (the projection's length is not decided
+/// positive: a point, or a segment along the axis), `s` is the whole
+/// range `[0, 1]`, at every scalar. Over a box whose `w` only contains
+/// zero, a member with `w > 0` has its nearest point anywhere along the
+/// segment, so only the whole range holds every member's offset; at a
+/// point scalar, where `w` is exactly zero, the range is the end `p`.
 fn nearest_offset<T: Decide>(depth: Around<T>, p: Point3<T>, q: Point3<T>) -> Option<Vec3<T>> {
     let (u, w) = match depth {
         Around::Line(geom::Line { origin, dir: axis }) => {
@@ -230,14 +239,16 @@ fn nearest_offset<T: Decide>(depth: Around<T>, p: Point3<T>, q: Point3<T>) -> Op
         Around::Point(center) => (p - center, q - p),
         Around::Circle(_) => return None,
     };
-    // A point (`w = 0`) has no direction to slide along.
-    let s = -(u.dot(w)) / w.dot(w);
-    let s = if is_finite_length(s) {
+    let length = w.dot(w);
+    let s = -(u.dot(w)) / length;
+    let s = if s.is_bounded() {
         s.max(T::zero()).min(T::one())
     } else {
         T::zero()
     };
-    Some(u + w * s)
+    // Not decided positive: `[0, 1]` (the end `p` where it is exactly zero).
+    let range = length.select_le_zero(T::zero(), T::one());
+    Some(u + w * length.select_le_zero(range, s))
 }
 
 /// The greatest of `bounds`, or `None` where there is none or one is
@@ -605,6 +616,96 @@ mod tests {
             None,
             "a core"
         );
+    }
+
+    /// **A segment along the axis over a wide box gives an offset that
+    /// `toward` reads and logs**: the segment's projection off the axis
+    /// only contains zero, so the quotient that places the nearest point
+    /// is unbounded, and the offset holds every member's own depth and
+    /// decides Positive under `census_backstop_depth_toward`. Red where
+    /// the unbounded quotient is clamped as if it were a number: the
+    /// offset then carries a decoration no margin reads, and `toward`
+    /// logs nothing at the box lane where `f64` logs Positive. The two
+    /// ends' boxes coincide in projection here, so it does not tell the
+    /// whole run from the end `p`; the row below does.
+    #[test]
+    fn a_segment_along_the_axis_over_a_wide_box_logs_its_toward() {
+        use geom_core::interval::Interval;
+        use geom_core::{Bounds, Sign};
+        let iv = Interval::from_bounds;
+        let d = 1e-3;
+        let axis = Around::Line(geom::Line {
+            origin: Point3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(0.0, 0.0)),
+            dir: geom_core::UnitVec3::squared(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
+        });
+        let at = |z| Point3::new(iv(0.25 - d, 0.25 + d), iv(-d, d), iv(z, z));
+        let offset = nearest_offset(axis, at(5.0), at(7.0)).expect("an axis depth");
+        let depth = offset.norm();
+        for (a, b, c, e) in [
+            (-d, 0.0, d, d),
+            (d, -d, -d, 0.0),
+            (0.0, d, 0.0, -d),
+            (d, d, d, d),
+        ] {
+            let member = nearest_offset(z_axis(), p(0.25 + a, b, 5.0), p(0.25 + c, e, 7.0))
+                .expect("an axis depth")
+                .norm();
+            assert!(
+                depth.lo() <= member && member <= depth.hi(),
+                "the member ({a}, {b}, {c}, {e}) at depth {member} lies in {depth:?}"
+            );
+        }
+        let (unit, record) =
+            geom_core::k_stats::detached(|| geom_core::UnitVec3::new(offset, DEPTH_TOWARD, band()));
+        assert!(unit.is_ok(), "the offset reads as a direction: {unit:?}");
+        let logged: Vec<_> = record
+            .recorded()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect();
+        assert_eq!(
+            logged,
+            vec![(DEPTH_TOWARD, Sign::Positive)],
+            "toward is logged"
+        );
+    }
+
+    /// **A segment whose far end's box reaches nearer the axis than its
+    /// near end's is read over its whole run.** Along the `z` axis, `p`'s
+    /// box is `x ∈ 0.25 ± d` and `q`'s reaches from `0.25 − 10d` to
+    /// `0.25 + d`, so the projection `w` straddles zero and the quotient
+    /// is unbounded. A member from `p = (0.25 + d, 0)` to
+    /// `q = (0.25 − 10d, 0)` has its nearest point at `q`, at depth
+    /// `0.25 − 10d`, below every point of `p`'s own box. Red where the
+    /// read over `[0, 1]` is narrowed to the end `p` at a wide box: the
+    /// depth then reads `p`'s box alone and misses that member.
+    #[test]
+    fn a_segment_whose_far_box_reaches_nearer_the_axis_is_read_over_its_run() {
+        use geom_core::Bounds;
+        use geom_core::interval::Interval;
+        let iv = Interval::from_bounds;
+        let d = 1e-3;
+        let axis = Around::Line(geom::Line {
+            origin: Point3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(0.0, 0.0)),
+            dir: geom_core::UnitVec3::squared(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
+        });
+        let near = Point3::new(iv(0.25 - d, 0.25 + d), iv(-d, d), iv(5.0, 5.0));
+        let far = Point3::new(iv(0.25 - 10.0 * d, 0.25 + d), iv(-d, d), iv(7.0, 7.0));
+        let depth = nearest_offset(axis, near, far)
+            .expect("an axis depth")
+            .norm();
+        for (a, c) in [(d, -10.0 * d), (-d, -10.0 * d), (0.0, 0.0), (d, d)] {
+            let member = nearest_offset(z_axis(), p(0.25 + a, 0.0, 5.0), p(0.25 + c, 0.0, 7.0))
+                .expect("an axis depth")
+                .norm();
+            assert!(
+                depth.lo() <= member && member <= depth.hi(),
+                "the member from x = {} to x = {} at depth {member} lies in {depth:?}",
+                0.25 + a,
+                0.25 + c
+            );
+        }
     }
 
     /// **A torus face's tube reads its core at its minor radius, and a

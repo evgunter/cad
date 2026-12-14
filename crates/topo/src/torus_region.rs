@@ -329,8 +329,8 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// the tube side `p` lies on
     /// ([`Section::TubeSide`](geom_brep::curve_pair::on_surface::Section::TubeSide)).
     fn parallel(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
-        let curve =
-            SurfaceCurve::parallel(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
+        let curve = SurfaceCurve::parallel(&self.charted, p.uv(), forward)
+            .and_then(|c| c.starting_at(p.at()));
         Ok(Leg::whole(Round::on(region::built(curve)?)))
     }
 
@@ -339,8 +339,8 @@ impl<T: Decide> TorusFaceRegion<T> {
     /// ring torus and up to the apex it runs into on a sheet, an open end
     /// ([`End::open`]): past it the circle is on the spindle's other sheet.
     fn meridian(&self, p: QueryFoot<T>, forward: bool) -> Result<Leg<T>, Fault> {
-        let curve =
-            SurfaceCurve::meridian(&self.charted, p.uv(), forward).map(|c| c.starting_at(p.at()));
+        let curve = SurfaceCurve::meridian(&self.charted, p.uv(), forward)
+            .and_then(|c| c.starting_at(p.at()));
         let course = Round::on(region::built(curve)?);
         Ok(Leg {
             course,
@@ -1522,7 +1522,7 @@ mod tests {
     /// each a frame that answers where another refuses: none answers
     /// against another; with the plane door's roots read from the extreme
     /// that has crossed the less, 25; with those roots posed from the
-    /// belly ([`geom::Height::roots_from`]), 19; and with each leg's plane
+    /// belly ([`geom::ConicPoly::roots_from`]), 19; and with each leg's plane
     /// holding its curve's normal rather than squaring it again
     /// ([`KEPT_TORUS`]) beside that, 20 on one machine: 55 of the 480
     /// queries enter or leave the count on one ulp of one coordinate of
@@ -1561,7 +1561,7 @@ mod tests {
     /// (`SurfaceCurve::plane_surface`), 33 with the normal held as the
     /// curve's frame holds it; either re-square (the whole frame, or the
     /// normal alone) puts it back to 35. With the plane door's roots
-    /// posed from the belly ([`geom::Height::roots_from`]) beside it,
+    /// posed from the belly ([`geom::ConicPoly::roots_from`]) beside it,
     /// 20 (the roots alone gave 19) on the system's `hypot` and sines;
     /// 19 with both from the pinned `libm`.
     const KEPT_TORUS: usize = 19;

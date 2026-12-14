@@ -160,7 +160,7 @@ fn a_parameter_outside_the_bracket_is_no_candidate(
         .expect("the door")
         .into_parts();
     assert!(t.to_bits() == at.to_bits(), "stored as proposed");
-    let Candidates::Within(reach) = bounded.candidates(band()) else {
+    let Candidates::Within(reach) = bounded else {
         panic!("a searched crossing is stored with its reach: {bounded:?}");
     };
     assert!(
@@ -235,12 +235,12 @@ fn at_interval_a_bisected_roots_bracket_is_the_members_spread() {
         "the members' crossings, and the f64 build's {at}, in [{lo}, {hi}]"
     );
     let span = Span::new(&carrier, wide);
-    let (t, bounded) = Interval::store(&found, &span, &surface, band()).expect("the door");
+    let (t, bounded) = Interval::store(&found, span.carrier(), &surface, band()).expect("the door");
     assert!(
         t.lo().to_bits() == t.hi().to_bits() && lo <= t.lo() && t.lo() <= hi,
         "one number inside the bracket: {t:?}"
     );
-    let Candidates::Within(reach) = bounded.candidates(band()) else {
+    let Candidates::Within(reach) = bounded else {
         panic!("stored with its reach: {bounded:?}");
     };
     assert!(
@@ -282,7 +282,7 @@ fn a_bisected_roots_reach_is_the_carriers_length_over_its_bracket() {
         .stored(&span, &wall, band())
         .expect("the door")
         .into_parts();
-    let Candidates::Within(reach) = bounded.candidates(band()) else {
+    let Candidates::Within(reach) = bounded else {
         panic!("stored with its reach: {bounded:?}");
     };
     let length = R * (hi - lo);

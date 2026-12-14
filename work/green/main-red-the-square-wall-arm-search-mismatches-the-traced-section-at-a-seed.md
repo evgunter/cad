@@ -46,3 +46,10 @@ Two more seeds red on main `9007f10902` (2026-12-10, EMBEDCONE PR 8930's off-ε 
 - `CAD_FUZZ_SEED=0xb9a4b26bb70552d4` at ε 1e-6, two mismatches (run 48719327298).
 
 The row also failed on 4 of 6 hosted probes of PR 8930's head and its mutants, each with a different seed. None of them touch `section_cert`.
+
+## Another seed (2026-12-10, EMBEDCORNER `embedcorner/coincident-tie-to-gate`)
+
+`CAD_FUZZ_SEED=0x3ad1cfa02915fbcd CAD_FUZZ_EFFORT=1` reports one
+mismatch. It was drawn by a hosted probe of the branch, and it replays
+red at the default ε on the branch and on its merge base, main
+`8782f8fe8f`, alike. The branch does not touch the section certificate.

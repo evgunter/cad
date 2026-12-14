@@ -18,9 +18,7 @@
 //! at each point, `|f(p)| ≤ d(p)·divisor(p)` with `d` the distance from
 //! the form's zero set (`projected::Meters::divisor`), not a bound along
 //! a path to it, so the hull, which holds every point of the span, is the
-//! region it is read over, and a crossing's reach reads it over the hull
-//! of the part of its piece within the band, which holds every point
-//! there that reads ON (`walk::reach`). **A piece never straddles a knot**: the
+//! region it is read over. **A piece never straddles a knot**: the
 //! pieces start as the carrier's knot spans cut at the span's ends, and
 //! every later piece is a part of one, so each row is one polynomial and
 //! a derivative read on it is the derivative there.
@@ -34,8 +32,9 @@
 //!
 //! The walk is `geom_core::bisect::bisect_within`, with its piece budget
 //! past the knot spans it starts from. Each crossing is a proposal
-//! ([`super::Proposal`]): a body stores it through the storing door
-//! ([`super::StoresCrossing`]).
+//! ([`super::Proposal`]) with the bracket its walk closed on about the
+//! metred residual's sign change ([`Bracket`]): a body stores it through
+//! the storing door ([`super::StoresCrossing`]), inside that bracket.
 
 use geom::Surface;
 use geom_core::spline::compose::CanonicalSurface;
@@ -171,6 +170,7 @@ pub(crate) use chart::{Chart, chart};
 
 mod walk;
 pub(in crate::curve_face) use walk::method;
+pub(crate) use walk::{Bracket, Closing};
 
 #[cfg(test)]
 mod rows;
@@ -183,3 +183,9 @@ mod fuzz_rows;
 
 #[cfg(test)]
 mod window_rows;
+
+#[cfg(test)]
+mod enclosure_rows;
+
+#[cfg(test)]
+mod review_r2_rows;

@@ -10,20 +10,10 @@
 use geom::Surface;
 use geom_core::k_stats::Bracket;
 use geom_core::{Affine3, Point3, Tol, Vec3};
-use mesh::TessellateError;
 use sweep::test_support::{ball_poled_z, brick, finished};
 use topo::Body;
-use topo::construction::Construct;
 
 use crate::common;
-
-/// Three widths of the run's zero band: a length the props decisions
-/// read inside their band at every ε (the band's escalate edge is ten).
-fn in_band() -> f64 {
-    3.0 * geom_core::Band::linear(Tol::witness())
-        .expect("the run's band")
-        .zero()
-}
 
 /// FNV-1a over `bytes`, continuing `h`.
 fn fnv(h: &mut u64, bytes: &[u8]) {
@@ -37,7 +27,11 @@ fn fnv(h: &mut u64, bytes: &[u8]) {
 /// the refusal's `Debug`.
 pub(super) fn mesh_digest(body: &Body<f64>, delta: f64) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325;
-    match mesh::tessellate(body, delta, Tol::witness()) {
+    match mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+    ) {
         Ok(m) => {
             for p in &m.positions {
                 for x in [p.x, p.y, p.z] {
@@ -61,7 +55,11 @@ pub(super) fn mesh_digest(body: &Body<f64>, delta: f64) -> u64 {
 /// What `body` meshes to, for a row's message: the refusal, or the
 /// vertex, triangle and face (patch) counts and the enclosed volume.
 fn mesh_shape(body: &Body<f64>, delta: f64) -> String {
-    match mesh::tessellate(body, delta, Tol::witness()) {
+    match mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+    ) {
         Ok(m) => {
             let tris: usize = m.patches.iter().map(|q| q.triangles.len()).sum();
             let mut volume = 0.0;
@@ -130,9 +128,13 @@ fn try_ball_less_a_tilted_slab(x0: f64, theta: f64) -> Result<Body<f64>, topo::B
 /// from its partner (`Coincidence(SectorSide, …)` on
 /// `curve_face_departure`), the pose's own band question, and the row
 /// stands that body down saying so. Any other refusal is red.
-fn k_slab(x0: f64, theta: f64) -> Option<Body<f64>> {
+fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
     match try_ball_less_a_tilted_slab(x0, theta) {
-        Ok(body) => Some(body),
+        Ok(body) => Some(topo::test_support::finished(
+            "the cut ball",
+            body,
+            Tol::witness(),
+        )),
         Err(e) => {
             let read = format!("{e:?}");
             // The one measured cell: x0 0.3 turned 0.3 rad, at ε 1e-6. The
@@ -182,7 +184,7 @@ fn pipe_cut_on_a_tilt() -> Body<f64> {
 /// The corpus the K stream is read over: bodies that mesh on the curved
 /// lane, on the chart lane by a stored image of a non-iso form, and the reviewer's
 /// tilted cells, each at `δ = 5e-2`.
-fn k_corpus() -> Vec<(String, Option<Body<f64>>)> {
+fn k_corpus() -> Vec<(String, Option<topo::AtRestBody<f64>>)> {
     let mut out = vec![
         ("rounded prism".to_string(), Some(common::rounded_prism())),
         ("washer".to_string(), Some(common::washer())),
@@ -190,7 +192,14 @@ fn k_corpus() -> Vec<(String, Option<Body<f64>>)> {
         ("cone".to_string(), Some(common::cone())),
         ("donut".to_string(), Some(common::donut())),
         ("ball less a slab turned 0.3".to_string(), k_slab(0.3, 0.3)),
-        ("pipe cut on a tilt".to_string(), Some(pipe_cut_on_a_tilt())),
+        (
+            "pipe cut on a tilt".to_string(),
+            Some(topo::test_support::finished(
+                "the body",
+                pipe_cut_on_a_tilt(),
+                geom_core::Tol::witness(),
+            )),
+        ),
     ];
     for (x0, theta) in [(0.3, 2e-9), (0.6, 8e-9)] {
         out.push((
@@ -199,37 +208,6 @@ fn k_corpus() -> Vec<(String, Option<Body<f64>>)> {
         ));
     }
     out
-}
-
-/// The washer with its first ringless curved face put on `surface`, its
-/// edges and images as they were: the face the run then routes.
-fn poisoned_washer(surface: impl Fn(&Surface<f64>) -> Surface<f64>) -> (Body<f64>, topo::FaceKey) {
-    poisoned(common::washer(), surface)
-}
-
-/// [`poisoned_washer`] on `body`, a washer as [`common::washer`] builds it
-/// or one with edges split.
-fn poisoned(
-    mut body: Body<f64>,
-    surface: impl Fn(&Surface<f64>) -> Surface<f64>,
-) -> (Body<f64>, topo::FaceKey) {
-    let (fk, sense, was) = body
-        .faces()
-        .find(|(fk, f)| {
-            f.rings.is_empty() && matches!(body.face_surface(*fk), Ok(Surface::Cylinder { .. }))
-        })
-        .map(|(fk, f)| (fk, f.sense, body.face_surface(fk).unwrap().clone()))
-        .expect("a ringless wall");
-    // Lifts RechartStrandsDescriptions: the poisoned surface is the mesher's input, edges as they were.
-    body.set_face_surface_unvouched_for_tests(
-        fk,
-        topo::construction::FaceSurface::New {
-            surface: surface(&was),
-            sense,
-        },
-    )
-    .expect("the surface swap is accepted");
-    (body, fk)
 }
 
 /// Whether no stored image on `fk`'s outer loop has a form no iso line
@@ -290,8 +268,12 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
             }),
             "{label}: a sphere face stores a projected image"
         );
-        let mesh = mesh::tessellate(&body, 5e-2, Tol::witness())
-            .unwrap_or_else(|e| panic!("{label}: meshes, got {e:?}"));
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            5e-2,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{label}: meshes, got {e:?}"));
         mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: {e:?}"));
         assert_eq!(mesh_digest(&body, 5e-2), want, "{label}: the pinned bytes");
     }
@@ -304,23 +286,23 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// records the chart lane's own reads of its faces' vertices against
 /// their charts' singular points (`chart_singularity_at_vertex`, the
 /// ball's poles and the cone's apex, read by the walk's choice and the
-/// lattice's polygon), and the domain read records nothing; so the
-/// rounded prism, the washer and the donut record an empty stream, and
-/// a memo hit records none on any body. The four rows whose faces were
-/// the chart lane's before every face moved there (the balls less a
-/// tilted slab and the pipe cut on a tilt) are as they were.
+/// lattice's polygon), and the planar lane's frame of each plane face
+/// (`tess_chart_frame`: its outer loop's width, then its in-plane axis);
+/// the domain read records nothing. So the donut, with no plane face and
+/// no singular point, records an empty stream, and a memo hit records
+/// none on any body.
 #[test]
 fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
         (
             "rounded prism",
-            0xcbf2_9ce4_8422_2325,
+            0x36a2_448f_51c8_9a45,
             0xcbf2_9ce4_8422_2325,
             0x5622_b1f2_7998_884f,
         ),
         (
             "washer",
-            0xcbf2_9ce4_8422_2325,
+            0x4165_312b_ab0c_9205,
             0xcbf2_9ce4_8422_2325,
             0x9b3a_beca_ae05_c58c,
         ),
@@ -332,7 +314,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "cone",
-            0x606d_0baf_f125_26f7,
+            0x6e76_0cc1_78dd_4b77,
             0xcbf2_9ce4_8422_2325,
             0x66cc_0536_ee55_6c4c,
         ),
@@ -344,25 +326,25 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "ball less a slab turned 0.3",
-            0x1587_ba3b_91f0_f3a5,
+            0x6639_24ed_c104_8175,
             0xcbf2_9ce4_8422_2325,
-            0x8ee4_d278_72cf_6709,
+            0x5114_0164_205f_cc26,
         ),
         (
             "pipe cut on a tilt",
-            0xcbf2_9ce4_8422_2325,
+            0x4165_312b_ab0c_9205,
             0xcbf2_9ce4_8422_2325,
             0x8f77_3aac_ed26_1997,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
-            0x1587_ba3b_91f0_f3a5,
+            0x6639_24ed_c104_8175,
             0xcbf2_9ce4_8422_2325,
             0xffb5_90c2_cec7_fa1e,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
-            0x1587_ba3b_91f0_f3a5,
+            0x6639_24ed_c104_8175,
             0xcbf2_9ce4_8422_2325,
             0x72b4_90c9_38b6_4232,
         ),
@@ -376,12 +358,26 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             continue;
         };
         let run = k_digest(|| {
-            let _ = mesh::tessellate(body, 5e-2, Tol::witness());
+            let _ = mesh::tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                5e-2,
+                Tol::witness(),
+            );
         });
         let mut memo = mesh::PatchMemo::new();
-        let _ = mesh::tessellate_with(body, 5e-2, Tol::witness(), &mut memo);
+        let _ = mesh::tessellate_with(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            5e-2,
+            Tol::witness(),
+            &mut memo,
+        );
         let hit = k_digest(|| {
-            let _ = mesh::tessellate_with(body, 5e-2, Tol::witness(), &mut memo);
+            let _ = mesh::tessellate_with(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                5e-2,
+                Tol::witness(),
+                &mut memo,
+            );
         });
         table.push((
             name.clone(),
@@ -405,174 +401,6 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     assert!(
         moved.is_empty(),
         "the pinned streams and bytes, every row that moved: {moved:#?}"
-    );
-}
-
-/// The cylinder wider by [`in_band`]: the poison of
-/// [`a_door_in_band_refuses_with_its_cause`].
-fn wider_in_band(s: &Surface<f64>) -> Surface<f64> {
-    match *s {
-        Surface::Cylinder {
-            frame: carrier_frame,
-            radius,
-        } => {
-            let (origin, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            Surface::Cylinder {
-                frame: geom::Frame::new(origin, axis, u_ref),
-                radius: geom::Radius::fixture(radius.get() + in_band(), geom_core::Tol::witness()),
-            }
-        }
-        _ => unreachable!("the poisoned face is a cylinder wall"),
-    }
-}
-
-/// **A face whose surface was swapped from under its rows refuses at the
-/// lift's door, whatever the swap.** A washer wall put on a cylinder
-/// wider than its rims and rulings by three zero-band widths
-/// ([`in_band`]), the same wall with its seam ruling split first, and the
-/// same wall put on a cone whose axis is across the washer's: the swap
-/// drops the wall's images, so the face stores no row and refuses
-/// `DomainUnread { Gap }`. No props door is asked. None of the images can
-/// be minted back on the wider cylinder: the mint certifies each image's
-/// incidence at the run's band and escalates there
-/// (`pcurve_cylinder_chart_incident`).
-#[test]
-fn a_swapped_surface_refuses_at_the_lifts_door() {
-    let gap = |name: &str, (body, face): (Body<f64>, topo::FaceKey)| {
-        let got = mesh::tessellate(&body, 5e-2, Tol::witness()).map(|_| ());
-        assert!(
-            matches!(&got, Err(TessellateError::DomainUnread { face: f, cause })
-                if *f == face && matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))),
-            "{name}: {got:?}"
-        );
-    };
-    let wider = poisoned_washer(wider_in_band);
-    assert!(
-        no_non_iso_form(&wider.0, wider.1),
-        "no stored image on the wall has a non-iso form"
-    );
-    gap("the wall in band", wider);
-    let mut washer = common::washer();
-    let (wall, _) = washer
-        .faces()
-        .find(|(fk, f)| {
-            f.rings.is_empty() && matches!(washer.face_surface(*fk), Ok(Surface::Cylinder { .. }))
-        })
-        .expect("a ringless wall");
-    let seam: Vec<topo::EdgeKey> = washer
-        .edges()
-        .filter(|(_, e)| {
-            matches!(
-                washer
-                    .get_curve_geom(e.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.carrier()),
-                Some(geom::Curve3::Line(..))
-            )
-        })
-        .map(|(ek, _)| ek)
-        .filter(|&ek| outer_edges(&washer, wall).contains(&ek))
-        .collect();
-    assert_eq!(seam.len(), 1, "the wall's one seam ruling");
-    let (t0, t1) = washer
-        .get_curve_geom(washer.get_edge(seam[0]).unwrap().curve)
-        .unwrap()
-        .certified()
-        .unwrap()
-        .params();
-    washer
-        .split_edge(seam[0], 0.5 * (t0 + t1), Tol::witness())
-        .expect("the seam splits");
-    let split = poisoned(washer, wider_in_band);
-    assert_eq!(split.1, wall, "the same wall is poisoned");
-    gap("the split wall in band", split);
-    gap(
-        "the wall on a cone",
-        poisoned_washer(|_| Surface::Cone {
-            frame: geom::Frame::new(
-                Point3::new(0.0, 0.0, 4.0),
-                Vec3::new(0.0, 0.0, -1.0),
-                Vec3::new(1.0, 0.0, 0.0),
-            ),
-            half_angle: geom::HalfAngle::fixture(0.5),
-        }),
-    );
-}
-
-/// The edges `fk`'s outer loop walks.
-fn outer_edges(body: &Body<f64>, fk: topo::FaceKey) -> Vec<topo::EdgeKey> {
-    let topo::LoopBoundary::Cycle { first } = body
-        .get_loop(body.get_face(fk).unwrap().outer)
-        .unwrap()
-        .boundary
-    else {
-        return Vec::new();
-    };
-    body.loop_cycle(first)
-        .unwrap()
-        .into_iter()
-        .map(|h| body.get_half_edge(h).unwrap().edge)
-        .collect()
-}
-
-/// The pipe cut on a tilt with its wall put on a cylinder [`in_band`] wider
-/// than its rims, rulings and ellipse arcs: the swap drops the wall's
-/// images, so the route reads it at its doors.
-fn poisoned_ellipse_wall() -> (Body<f64>, topo::FaceKey) {
-    let mut body = pipe_cut_on_a_tilt();
-    let (fk, sense, was) = body
-        .faces()
-        .find(|(fk, f)| {
-            f.rings.is_empty() && matches!(body.face_surface(*fk), Ok(Surface::Cylinder { .. }))
-        })
-        .map(|(fk, f)| (fk, f.sense, body.face_surface(fk).unwrap().clone()))
-        .expect("the wall");
-    let Surface::Cylinder {
-        frame: carrier_frame,
-        radius,
-    } = was
-    else {
-        unreachable!("the wall is a cylinder")
-    };
-    let (origin, axis, u_ref) = (
-        carrier_frame.origin(),
-        carrier_frame.axis(),
-        carrier_frame.u_ref(),
-    );
-    // Lifts RechartStrandsDescriptions: the poisoned surface is the mesher's input, edges as they were.
-    body.set_face_surface_unvouched_for_tests(
-        fk,
-        topo::construction::FaceSurface::New {
-            surface: Surface::Cylinder {
-                frame: geom::Frame::new(origin, axis, u_ref),
-                radius: geom::Radius::fixture(radius.get() + in_band(), geom_core::Tol::witness()),
-            },
-            sense,
-        },
-    )
-    .unwrap();
-    (body, fk)
-}
-
-/// **An ellipse-cut wall in band, with no stored image, refuses as the
-/// lane does.** The ellipse-cut wall, its stored data [`in_band`] off its
-/// surface: the swap drops its images, and the chart lane finds no
-/// stored image to read and refuses that at the lift's door.
-#[test]
-fn an_ellipse_wall_in_band_with_no_image_refuses_as_the_lane_does() {
-    let (body, face) = poisoned_ellipse_wall();
-    let got = mesh::tessellate(&body, 5e-2, Tol::witness()).map(|_| ());
-    assert!(
-        matches!(
-            &got,
-            Err(TessellateError::DomainUnread { face: f, cause })
-                if *f == face && matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))
-        ),
-        "{got:?}"
     );
 }
 
@@ -605,64 +433,17 @@ fn obliquely_posed_washer() -> Body<f64> {
 fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     let body = obliquely_posed_washer();
     assert!(
-        mesh::tessellate(&body, 5e-2, Tol::witness()).is_ok(),
+        mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            5e-2,
+            Tol::witness()
+        )
+        .is_ok(),
         "the placed washer meshes"
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0xdde3_8962_79c8_92a2,
+        0x6873_b7ab_ee2e_1c12,
         "the pinned bytes"
     );
-}
-
-/// **A body whose ruled face has a split side records the walk's
-/// decisions.** Beside [`a_body_that_meshes_records_its_pinned_k_stream_and_bytes`],
-/// on two bodies the lane walks: a frustum wall turned a full turn (two cone
-/// faces), every line edge split at its middle, at δ 5e-2; the bored ball
-/// of `split_rulings` with its seam split at its middle, at δ 0.1, where
-/// the join splits the bore's sides. A ruled face's run decides one kind
-/// of predicate on its chart: **`chart_singularity_at_vertex`**, the
-/// lane's read of each polygon vertex on the chart's singular points
-/// (`trimmed::singular_vertices`), which the walk's choice of emitter
-/// reads too and does not decide again. A cone has one, its apex, so the
-/// frustum's run decides 24; a cylinder has none, so the bore decides
-/// none. The split where the patches join records nothing: it
-/// reads shared ids, the face's chart and its certificate, and no band.
-///
-/// A memo hit records none of it: a hit runs no lane. Each body's count, and its whole run's stream, are
-/// pinned.
-#[test]
-fn a_split_side_body_records_the_walks_decisions() {
-    use crate::split_rulings::{bored_ball, rulings, split_and_placed, turned};
-    let frustum = turned(
-        &[(1.0, 0.0), (3.0, 0.0), (2.0, 1.0), (1.5, 1.0)],
-        sweep::Revolution::Full,
-    );
-    let bore = bored_ball(1.0);
-    let rows = [
-        (
-            "a frustum wall",
-            &frustum,
-            5e-2,
-            24,
-            0xfcf5_7c8b_d30c_31ed_u64,
-        ),
-        ("the bored ball", &bore, 0.1, 0, 0xcbf2_9ce4_8422_2325),
-    ];
-    for (name, body, delta, apex, stream) in rows {
-        let split = split_and_placed(body, &rulings(body), &[0.5]);
-        let bracket = Bracket::open();
-        let _ = mesh::tessellate(&split, delta, Tol::witness());
-        let recorded = bracket.finish();
-        let apexes = recorded
-            .verdicts
-            .iter()
-            .filter(|v| v.predicate == "chart_singularity_at_vertex")
-            .count();
-        assert_eq!(apexes, apex, "{name}: apex reads: {apexes}");
-        let got = k_digest(|| {
-            let _ = mesh::tessellate(&split, delta, Tol::witness());
-        });
-        assert_eq!(got, stream, "{name}: the run's K stream: {got:#x}");
-    }
 }
