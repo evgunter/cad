@@ -885,9 +885,10 @@ fn a_promoted_line_certifies_where_its_spline_did_on_the_same_image() {
         .map(|c| {
             let chart = geom::Surface::Nurbs(std::sync::Arc::new(flat_wall()));
             let row = fitted.general_image(c, (0.0, 1.0), &chart, band()).unwrap();
-            let geom_brep::Pcurve::General(image) = row.pcurve() else {
-                panic!("the general lane stores a General row: {:?}", row.pcurve());
+            let geom_brep::Pcurve::Fitted(_) = row.pcurve() else {
+                panic!("the general lane stores its fit: {:?}", row.pcurve());
             };
+            let image = row.pcurve().net().expect("a fit draws a net");
             assert_eq!(
                 image.knots_f64_interim().domain(),
                 (0.0, 1.0),

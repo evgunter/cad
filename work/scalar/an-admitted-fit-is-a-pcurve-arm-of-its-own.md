@@ -138,3 +138,19 @@ Pattern: `Pcurve::(Fitted|General)`, `Self::(Fitted|General)` in `pcurve_cache`,
 ### The lift's representation (the designers left it to this unit)
 
 The stored `Fitted` row beside its deck element, behind accessors (`eval`, `chart_box`), at the lift's rows; closed forms and stated `General` images are moved as data, as today. Nothing produces a moved `Fitted`, so "nothing maps an admitted value" holds by type rather than by a reading type every reader has to learn.
+
+### Missed by the census, found in review (fix pass, 2026-12-14)
+
+The sweep's blind spot held these. Each is now sorted, with its row:
+- **The slow rows that asserted a `General` row as the lane's.** Each now asserts the fit, and the PR body lists them (`spline_pair_any_carrier`, the lofted cylinder's `rational_fitted_faces`, `pcurve_general`'s relabel, the `r2_p2_consumer` example).
+- **`ChartImage::Stated`**: a stored fit comes back with this label. The relabel now keys on the arm (`ChartImage::refused`), not the label.
+- **`Trim::ring_shift`, `ring_decks` and `place_in_cover`**: the ring door built a trim with no fit's charge. A loop's `Chain` now carries the allowance into every trim door.
+- **`MapScalar for Pcurve`'s `unreachable!`**: reachable through `EdgeDescriptionSpec::chart_image` crossed. The impl is gone, and a description stating a fit crosses as `CertifyError::FitStated`.
+- **`Body::stated_pair_image`**: hands a stored fit to the incidence limb, which meters it as a witness. The reader says so.
+
+`PcurveCache::certify_general` is renamed `admit_fit`.
+
+**What holds "a `General` holds only a stated net".** The type holds half of it: a moved net cannot be held as `Fitted`. It does not stop a fit's net, read through `Pcurve::net`, from being held as a `General`. The rest is held outside the type:
+- `admit_fit` is the one maker of a fit and the one caller of `admit_net`. `scripts/gates/from-computed-sites.sh` holds that census.
+- The rows (`fitted_arm_rows` in geom-brep and topo) pin each reader's arm.
+- The one reader that builds a `General` from a fit's net, clearance's certificate chart curve (`row_at_interval`), says at its site why that is a reading no body stores.

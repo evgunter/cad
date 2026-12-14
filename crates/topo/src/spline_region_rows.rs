@@ -299,7 +299,8 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
 /// the trim's pieces are the boundary itself, and near where a fit's are,
 /// since the boundary the fit stands for may lie its envelope further,
 /// which its check decided within the band's zero threshold. Built with
-/// `SPLINE_TRIM_MUTANT=spline-trim-fit-unpadded`, the fitted read is `In`.
+/// `SPLINE_TRIM_MUTANT=spline-trim-fit-unpadded`, the fitted read is `In`
+/// and the fit's ring is placed.
 #[test]
 fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
     let c = 0.6;
@@ -313,8 +314,21 @@ fn a_trim_a_fit_bounds_reads_clear_of_its_allowance() {
     let u = 0.75 - (b.escalate() + 1.8 * b.zero());
     let exact = trim.place(&cells, super::Rect::point(u, 0.5), b);
     assert!(matches!(exact, Side::In), "past the band inside: {exact:?}");
+    // The ring door reads the cover charged by a fit on the ring as on
+    // the trim: a ring starting there is placed where the trim and the
+    // ring are stated, and undecided where the ring is a fit's.
+    let stated_ring = trim.ring_shift(&cells, ([u, 0.5], None), b);
+    assert!(
+        stated_ring.is_ok(),
+        "a stated ring is placed: {stated_ring:?}"
+    );
+    let fitted_ring = trim.ring_shift(&cells, ([u, 0.5], Some(geom_brep::FitAllowance::of(b))), b);
+    assert!(
+        matches!(fitted_ring, Err(crate::pcurves::RingMiss::Undecided(_))),
+        "a fit's ring is within its allowance of the boundary: {fitted_ring:?}"
+    );
     let fitted = trim
-        .fitted_for_tests()
+        .fitted_for_tests(b)
         .place(&cells, super::Rect::point(u, 0.5), b);
     assert!(
         matches!(fitted, Side::Near(_)),
@@ -506,7 +520,15 @@ fn r1_a_hole_lifted_a_period_from_its_outer_loop_is_still_a_hole() {
     )
     .unwrap();
     let trim = outer
-        .with_rings(&cells, vec![square((0.1, 0.3), (0.4, 0.6), false)], b)
+        .with_rings(
+            &cells,
+            vec![crate::spline_trim::Chain::stated(square(
+                (0.1, 0.3),
+                (0.4, 0.6),
+                false,
+            ))],
+            b,
+        )
         .expect("the hole's place in the outer loop's cover is decided");
     // Sanity: in the face but not in the hole.
     let face_point = trim.place(&cells, super::Rect::point(0.9, 0.5), b);

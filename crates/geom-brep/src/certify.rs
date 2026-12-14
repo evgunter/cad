@@ -1999,7 +1999,7 @@ fn tube_separated<T: Decide>(
 /// carrier cache, and the carrier-parameter interval, exactly as the
 /// construction prepared them. Plain data — the certified product is
 /// [`EdgeCurve`].
-#[derive(Clone, Debug, geom_core::MapScalar)]
+#[derive(Clone, Debug)]
 pub struct EdgeCurveSpec<T: Real> {
     /// The intensional description (authoritative), as the
     /// construction states it — [`EdgeDescriptionSpec`].
@@ -4309,9 +4309,31 @@ fn restated_description<T: Real>(
 /// check 6 made, each named and left behind there, are earned again at
 /// the target.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
-    type At<U: Real> = EdgeCurveSpec<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> EdgeCurveSpec<U> {
+    type At<U: Real> = Result<EdgeCurveSpec<U>, CertifyError>;
+    fn crossed_to<U: Real>(
+        &self,
+        lift: &dyn geom_core::lift::Lift<T, U>,
+    ) -> Result<EdgeCurveSpec<U>, CertifyError> {
         geom_core::scalar_map::MapScalar::crossed_to(&self.restated_spec(), lift)
+    }
+}
+
+/// **A spec at another scalar** ([`EdgeDescriptionSpec`]'s crossing): its
+/// numbers crossed, or [`CertifyError::FitStated`] where its description
+/// states a fit.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurveSpec<T> {
+    type At<U: Real> = Result<EdgeCurveSpec<U>, CertifyError>;
+    fn crossed_to<U: Real>(
+        &self,
+        lift: &dyn geom_core::lift::Lift<T, U>,
+    ) -> Result<EdgeCurveSpec<U>, CertifyError> {
+        use geom_core::scalar_map::MapScalar as M;
+        Ok(EdgeCurveSpec {
+            description: M::crossed_to(&self.description, lift)?,
+            carrier: M::crossed_to(&self.carrier, lift),
+            param_start: lift.of(self.param_start),
+            param_end: lift.of(self.param_end),
+        })
     }
 }
 
@@ -4347,7 +4369,7 @@ impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
         };
         differ(
             "description",
-            n(description) == n(&other.description)
+            description.stored_numbers() == other.description.stored_numbers()
                 && format!("{description:?}") == format!("{:?}", other.description),
         );
         differ(
@@ -5332,6 +5354,14 @@ fn canonical_of<T: Decide>(
                 // object.
                 // Whether the carrier lies on the chart is read by the
                 // door that holds this (`StatedChart`).
+                // A fit is the lane's proposal, which no description
+                // states (DL5.3): the door refuses it.
+                #[cfg(test)]
+                Some(p @ crate::Pcurve::Fitted(_))
+                    if crate::pcurve_cache::mutants::described_fit_admitted() =>
+                {
+                    p.clone()
+                }
                 Some(crate::Pcurve::Fitted(_)) => return Err(CertifyError::FitStated),
                 Some(p) => p.clone(),
                 // D4, the minted half: an analytic chart's image is

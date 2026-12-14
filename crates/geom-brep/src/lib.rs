@@ -306,9 +306,9 @@ pub use pcurve::{
 pub use pcurve_cache::{
     ANGLE_WINDOW_START, AxisMap, Azimuth, BranchMiss, CertifyingDoor, Channel, ChartImage,
     ChartLine, ChartMap, ChartMapRefusal, ChartStretchInf, ChartWindow, EnvelopeStatement,
-    EnvelopeTerm, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE, IncidenceRead,
-    IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, LiftedImage, NoChartSup,
-    NoSecondRate, NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate,
+    EnvelopeTerm, FitAllowance, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE,
+    IncidenceRead, IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, LiftedImage,
+    NoChartSup, NoSecondRate, NoSpeedBound, OffMargin, Pcurve, PcurveCache, PcurveCertificate,
     PcurveCertifyError, PcurveCheck, PcurveKind, Period, PoleEnd, ProjectedChart, ProjectedImage,
     RowAtRest, RowCertificate, RowImage, RowStretch, Ruling, SectorChannel, SingularEnds,
     SpeedReader, SpiricImage, Unstretched, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,

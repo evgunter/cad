@@ -491,7 +491,7 @@ const INTERIOR_COLUMN_SCALE: f64 = 1.0 / 1024.0;
 /// pair — measures its column and certifies it EXACTLY, by the de Boor
 /// collapse (`geom_brep::interior_iso_u`) rather than a boundary row.
 /// The `Intersection` seam keeps `General`: nothing is downgraded. The
-/// certificate is first taken at `PcurveCache::certify_general`
+/// certificate is first taken at `PcurveCache::admit_fit`
 /// directly — the same door `mint_pcurves` calls, with the same
 /// operands — and then the pass itself is run.
 ///

@@ -46,3 +46,7 @@ On `[ev]` PR 9223, Ev on the zero tangent a dual reads through `from_computed`: 
 - Every other case is this row's end state: `from_computed` called only by the solved-value door, which cannot run at a dual, and by the place step, at scalars with no tangent.
 - On main at the time, 85 calls were still owed, across 15 rows, and `scripts/gates/from-computed-sites.sh` marks each one.
 - **Owed by this row once the last owed call goes:** the dual's `from_computed` has no caller. Take it off the dual by type, or failing that make it refuse loudly, so no new caller can bring a zero tangent back.
+
+## `mint::computed_foot`, moved here (2026-12-14)
+
+`crates/topo/src/pcurves/mint.rs` `computed_foot` was marked owed by `an-admitted-fit-is-a-pcurve-arm-of-its-own`. That unit makes a fit an arm of `Pcurve`. The foot builds a candidate iso line, which is no fit, so that unit does not discharge it. The marker now names this row.

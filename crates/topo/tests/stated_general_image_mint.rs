@@ -7,7 +7,7 @@
 //! mint verbatim: `nurbs_iso_derive`'s own-chart arm hands it to
 //! `mint_face` without deriving anything, so a stated
 //! `Pcurve::General` image reaches the fitted-grade certification
-//! (`PcurveCache::certify_general`) with no derivation in front of it
+//! (`PcurveCache::admit_fit`) with no derivation in front of it
 //! — at a dual too. The fitted-grade row reads its carrier and chart
 //! alone, so the carrier's kind decides nothing: a LINE carrier and a
 //! spline one each certify against the identity chart and mint their

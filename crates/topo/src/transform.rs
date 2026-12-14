@@ -641,7 +641,7 @@ fn reflected_image<T: Real>(
                         "a spiric wall image reached a reflection that cannot restate it"
                     }
                     geom_brep::ChartMapRefusal::Admitted => {
-                        "a fitted image is on an analytic chart, which holds no fit"
+                        "a fitted image reached a reflection, and nothing maps a fit"
                     }
                 },
             }),

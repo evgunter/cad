@@ -421,7 +421,7 @@ impl Chain {
             forms: lift
                 .rows()
                 .iter()
-                .map(|row| form(row.image.form()))
+                .map(|row| form(row.image.stored_form()))
                 .collect(),
             decks: lift.rows().iter().map(|row| row.lift).collect(),
             winding: lift.winding().expect("a whole loop has a winding").deck,

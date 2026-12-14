@@ -17,7 +17,7 @@
 //! The rule is one, and so is the ray parity that reads a point against
 //! the outer loop ([`ray_parity_as`]); each chart family supplies its
 //! pieces' boxes and the window's arms. A spline chart's are its trim's
-//! ([`crate::spline_trim`], `Trim::place_in_cover`): the rows' Bézier
+//! ([`crate::spline_trim`], `Trim::ring_shift`): the rows' Bézier
 //! pieces, metered by the chart's cells, which the spline trim places
 //! its own rings by too. An analytic chart's are [`Outer::side`]'s: the
 //! lifted rows' chart boxes ([`geom_brep::Pcurve::chart_box`]), every clearance

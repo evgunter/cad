@@ -4125,6 +4125,10 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// certificate's measure, read here because the engine certifies; the
 /// band of a clearance question is the question's own and need not be
 /// the band the rows were certified on, so it is no bound on them.
+///
+/// **A fit read beside its deck element adds no rounding here**: its
+/// translated rows are summed at the interval scalar ([`row_at_interval`]),
+/// which encloses each sum, so the envelope is the whole charge.
 fn measured_allowance<T: geom_core::Certifies>(
     body: &Body<T>,
     f: FaceView<'_, T>,
@@ -4997,7 +5001,7 @@ fn row_of<T: CertifiedBounds>(
     lift: Lift<'_, T>,
     (joint, meets): (Option<Point3<Interval>>, bool),
 ) -> Option<Row> {
-    let monotone = monotone_axes(image.form());
+    let monotone = monotone_axes(image.stored_form());
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
@@ -5006,6 +5010,12 @@ fn row_of<T: CertifiedBounds>(
             LiftedImage::Beside { stored, by } => {
                 let w = stored.chart_box_read(lift.sealed(), t0, t1);
                 let (du, dv) = (lift.of(by.x), lift.of(by.y));
+                #[cfg(test)]
+                let (du, dv) = if crate::fit_mutants::clearance_beside_unmoved() {
+                    (Interval::from_f64(0.0), Interval::from_f64(0.0))
+                } else {
+                    (du, dv)
+                };
                 geom_brep::ChartWindow {
                     u_min: w.u_min + du,
                     u_max: w.u_max + du,
@@ -5252,6 +5262,13 @@ type Image = (
 /// body. The certificate reads every net row by its enclosures, and the
 /// sweep charges the face's widest row envelope beside it
 /// ([`measured_allowance`]).
+///
+/// The `Pcurve::General` built here is that reading, not a stated net:
+/// it lives in the certificate's chart curve, which no door admits from
+/// and no body stores, so the guarantee that a stated net is one a caller
+/// stated holds outside it. Its translation is summed at the interval
+/// scalar, which encloses the sum, so it adds no rounding to the
+/// allowance; the crossing embeds each stored number exactly.
 fn row_at_interval<T: CertifiedBounds>(
     image: &LiftedImage<T>,
     (t0, t1): (Interval, Interval),
@@ -5271,7 +5288,13 @@ fn row_at_interval<T: CertifiedBounds>(
             Some((read(fit.net()?, (T::zero(), T::zero())), span))
         }
         LiftedImage::Placed(p) => Some((p.map_scalar(lift.sealed())?, span)),
-        LiftedImage::Beside { stored, by } => Some((read(stored.net()?, (by.x, by.y)), span)),
+        LiftedImage::Beside { stored, by } => {
+            #[cfg(test)]
+            if crate::fit_mutants::clearance_beside_unmoved() {
+                return Some((read(stored.net()?, (T::zero(), T::zero())), span));
+            }
+            Some((read(stored.net()?, (by.x, by.y)), span))
+        }
     }
 }
 
@@ -7363,7 +7386,7 @@ mod wiring_rows {
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
 mod extent_rows {
-    use super::{AxisRead, Row, extent_of, row_of};
+    use super::{AxisRead, Row, extent_of, row_at_interval, row_of};
     use crate::injective::Axis;
     use core::f64::consts::{PI, TAU};
     use geom_brep::{Channel, Pcurve};
@@ -7661,6 +7684,53 @@ mod extent_rows {
             top > p.eval(t0).y.max(p.eval(t1).y) + 0.1,
             "the height's extreme is between the ends: {top}"
         );
+    }
+
+    /// **A fit read beside its deck element is read on the lift's sheet**
+    /// (DL5.3): the stored fit moved one unit of `u`, boxed for the extent
+    /// ([`row_of`]) and read at the interval scalar for the certificate
+    /// ([`row_at_interval`]), holds the fit's points plus the translation.
+    /// Built with `PCERT_RADIAL_PAIR_MUTANT=clearance-beside-unmoved`, both
+    /// read the stored sheet.
+    #[test]
+    fn a_fit_read_beside_is_boxed_and_read_where_its_sheet_is() {
+        let row = crate::pcurves::fitted_row_for_tests();
+        let (t0, t1) = row.params();
+        let by = geom_core::Vec2::new(1.0, 0.0);
+        let image = geom_brep::LiftedImage::Beside {
+            stored: row.pcurve().clone(),
+            by,
+        };
+        let lifted = |t: f64| image.eval(t);
+        let end = |t: f64| {
+            let q = lifted(t);
+            [q.x, q.y].map(|x| Interval::from_bounds(x, x))
+        };
+        let span = (Interval::from_f64(t0), Interval::from_f64(t1));
+        let boxed = super::certified_lift(|lift| {
+            row_of(&image, span, [end(t0), end(t1)], lift, (None, true))
+        })
+        .flatten()
+        .expect("a fit beside reads a row");
+        let [(u_lo, u_hi), (v_lo, v_hi)] =
+            hull(CYLINDER, [Some(boxed)].into_iter()).expect("an extent");
+        let read = super::certified_lift(|lift| row_at_interval(&image, span, lift))
+            .flatten()
+            .expect("a fit beside is read at the interval scalar");
+        for k in 0..=50 {
+            let t = t0 + (t1 - t0) * f64::from(k) / 50.0;
+            let q = lifted(t);
+            assert!(
+                u_lo <= q.x && q.x <= u_hi && v_lo <= q.y && q.y <= v_hi,
+                "the extent holds the point on the lift's sheet {q:?}: \
+                 [{u_lo}, {u_hi}] × [{v_lo}, {v_hi}]"
+            );
+            let r = read.0.eval(Interval::from_f64(t));
+            assert!(
+                r.x.lo() <= q.x && q.x <= r.x.hi() && r.y.lo() <= q.y && q.y <= r.y.hi(),
+                "the interval reading holds {q:?}: {r:?}"
+            );
+        }
     }
 
     /// **A net row gives its face an extent that holds it.** A stated

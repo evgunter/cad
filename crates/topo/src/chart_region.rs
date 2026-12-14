@@ -2788,7 +2788,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
         let entry = if let Some((cache, (lift, row))) = body.pcurve(he).zip(row) {
             // A fit read beside its deck element is a net, which no
             // straight-segment read takes: its form refuses as one.
-            let image = lift.rows()[row].image.form();
+            let image = lift.rows()[row].image.stored_form();
             pcurve_entry(image, cache.params(), forward, Some(lift.joint_point(row)))
                 .map_err(refuse)?
         } else if matches!(surface, Surface::Plane { .. }) {

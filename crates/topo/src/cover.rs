@@ -1787,7 +1787,11 @@ pub(crate) fn face_window_steps<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec
             let mut lifted: slotmap::SecondaryMap<HalfEdgeKey, geom_brep::Pcurve<T>> =
                 slotmap::SecondaryMap::new();
             // A fit read beside its deck element has no image placed on
-            // the sheet: its step is `None`, which abandons the window.
+            // the sheet: its step is `None`, which abandons the window. That
+            // is the conservative side, not a dropped charge: with no window
+            // the tube is read whole, so the fit costs reach and no
+            // verdict. A fit on the sheet it is stored on is placed and
+            // keeps its step, its allowance the row's own (`RowAllowance`).
             for row in lift.into_iter().flatten() {
                 if let geom_brep::LiftedImage::Placed(image) = row.image {
                     lifted.insert(row.half_edge, image);

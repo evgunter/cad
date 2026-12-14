@@ -2034,7 +2034,8 @@ closes its chart's full period refuses. (6) Curved tessellation
 meshes every non-planar face on the chart lane from its loops' stored
 pcurves, on every chart row (`mesh/src/trimmed.rs`, its chart scope),
 with certified chordal bounds from hull-bounded jets on a spline chart
-(`nurbs_cert.rs`), a fitted image refusing typed. (7) Mass properties on
+(`nurbs_cert.rs`), a fitted image read through the net its door
+admitted. (7) Mass properties on
 curved-cut faces are certified quadrature (C9, `props/quad/`):
 harmonic pcurve boundaries, polynomial and rational patch flux; a cone
 face needs none, its flux `apex·VA` and area `|axis·VA|/sin α` closed in

@@ -200,18 +200,17 @@ impl Deck {
         if self.twin {
             return None;
         }
-        let along = |k: i32, period: Option<geom_brep::Period<T>>| {
-            if k == 0 {
-                Some(T::zero())
-            } else {
-                period.map(|p| p.times(k))
-            }
+        // A count on a channel with no period names no sheet.
+        let along = |k: i32, period: Option<geom_brep::Period<T>>| match (k, period) {
+            (0, _) => Ok(None),
+            (k, Some(period)) => Ok(Some((k, period))),
+            (_, None) => Err(()),
         };
-        let by = geom_core::Vec2::new(along(self.u, periods.u())?, along(self.v, periods.v())?);
-        Some(LiftedImage::Beside {
-            stored: image.clone(),
-            by,
-        })
+        let (u, v) = (
+            along(self.u, periods.u()).ok()?,
+            along(self.v, periods.v()).ok()?,
+        );
+        Some(LiftedImage::shifted(image, u, v))
     }
 }
 

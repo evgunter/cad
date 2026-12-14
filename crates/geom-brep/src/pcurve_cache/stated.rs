@@ -118,6 +118,10 @@ impl<T: Decide> PcurveCache<T> {
     /// ends a refusal by the carrier's incidence read, so a carrier off
     /// its face ends as that read.
     ///
+    /// A stated net ([`Pcurve::General`]) takes the fitted door, which
+    /// admits it as a fit: the row it returns holds a [`Pcurve::Fitted`],
+    /// the net as that door holds it, and a reader of the row reads a fit.
+    ///
     /// A fit ([`Pcurve::Fitted`]) is the stored row's held value: a
     /// split, a carried row and a stored row re-read hand it here, and it
     /// enters as held, a clone as admitted, checked again over `[t0, t1]`

@@ -332,7 +332,8 @@ pub struct NotHeld {
 /// Why a loop has no lift to read ([`Lift::read`]): the first
 /// half-edge, in cycle order from the loop's `first`, that stores no
 /// image or no element on the joint into it, or whose image its lift
-/// does not apply to ([`Deck::apply`]).
+/// does not apply to ([`Deck::lifted`]; a twin met by a fit is one, and
+/// no sphere chart, the twin's alone, holds a fit).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LiftGap {
     /// The half-edge.
@@ -938,6 +939,13 @@ impl<T: Decide> Lift<T> {
             walked.into_iter().zip(lift_decks(&elements)).enumerate()
         {
             let (half_edge, params) = (charted[i].0, (charted[i].2, charted[i].3));
+            // `Deck::lifted` refuses an element that does not apply to the
+            // image (a count on a channel with no period, a twin off a
+            // sphere chart): the walk pinned the element against this
+            // image, so one that does not apply is the joint's miss. Its
+            // other refusal, a twin met by a fit, has no cause of its own:
+            // a twin is a sphere chart's alone, and a sphere chart holds
+            // no fit (the fit lane is a spline chart's).
             let image_on_sheet = lift
                 .lifted(image.pcurve(), surface, periods)
                 .ok_or(LiftRefusal::Joint(PinMiss::Discontinuity))?;

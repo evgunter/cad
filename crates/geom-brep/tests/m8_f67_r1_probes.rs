@@ -336,7 +336,7 @@ fn iso_lane_backwards_span_stays_interval_not_forward() {
 }
 
 /// CLAIM 2, fitted lane: the poison meter refuses at the meter through
-/// `PcurveCache::certify_general`, the fit's door (check 1 passes on the spline chart,
+/// `PcurveCache::admit_fit`, the fit's door (check 1 passes on the spline chart,
 /// so check 2's gate is the deciding site).
 #[test]
 fn fitted_lane_poison_meter_escalates_invalid_end_to_end() {
@@ -348,7 +348,7 @@ fn fitted_lane_poison_meter_escalates_invalid_end_to_end() {
     )
     .expect("the image builds");
     let wall = quarter_cylinder_wall();
-    let got = PcurveCache::certify_general(
+    let got = PcurveCache::admit_fit(
         image,
         0.0,
         1.0,

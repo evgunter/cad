@@ -4,8 +4,8 @@
 //! weights vary around the circle and not along the loft) less a ball
 //! centred on its axis at `(0, 0, 2)`, of radius `R`, wide enough to
 //! swallow the top cap. The ball's sphere cuts every wall in a curve no
-//! chart row holds, so each kept wall carries a `General` row on its
-//! rational chart and its volume is the trimmed quadrature lane's rational
+//! chart row holds, so each kept wall carries a fit (`Pcurve::Fitted`,
+//! the general lane's) on its rational chart and its volume is the trimmed quadrature lane's rational
 //! arm. The closed form is the column under the sphere,
 //! `V = ∫∫_disc (2 − √(R² − |p|²)) dA`, measured at the run's pinned
 //! resolution at ε 1e-6 and 1e-9. At 1e-12 the cut stops in the join
@@ -24,8 +24,8 @@ use topo::{Body, BooleanError, BooleanResult, EulerOpError, JoinError, Stop};
 const R: f64 = 1.5;
 
 /// The faces of `body` on a rational spline chart whose loop carries a
-/// `General` row.
-fn rational_general_faces(body: &Body<f64>) -> usize {
+/// fit (`Pcurve::Fitted`).
+fn rational_fitted_faces(body: &Body<f64>) -> usize {
     body.faces()
         .filter(|(face, f)| {
             let Ok(Surface::Nurbs(n)) = body.face_surface(*face) else {
@@ -39,10 +39,10 @@ fn rational_general_faces(body: &Body<f64>) -> usize {
             else {
                 return false;
             };
-            body.loop_cycle(first)
-                .unwrap()
-                .into_iter()
-                .any(|he| body.pcurve(he).is_some_and(|c| c.pcurve().net().is_some()))
+            body.loop_cycle(first).unwrap().into_iter().any(|he| {
+                body.pcurve(he)
+                    .is_some_and(|c| matches!(c.pcurve(), geom_brep::Pcurve::Fitted(_)))
+            })
         })
         .count()
 }
@@ -70,9 +70,9 @@ fn a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form() {
         other => panic!("the cut cylinder builds: {other:?}"),
     };
     assert_eq!(
-        rational_general_faces(&kept.body),
+        rational_fitted_faces(&kept.body),
         4,
-        "every quarter wall is cut, each on its rational chart with a General row"
+        "every quarter wall is cut, each on its rational chart with a fit"
     );
     let measured = topo::mass_properties(&kept.body, t, topo::test_support::pinned_resolution(t))
         .unwrap_or_else(|e| panic!("the cut cylinder measures: {e}"));

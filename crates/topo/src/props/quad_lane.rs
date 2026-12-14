@@ -1124,11 +1124,11 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
 ) -> Result<LaneRun, PropsError> {
     // **The dispatch is by the loop's SHAPE in its chart**: a loop that
     // walks four sides of its chart once round takes the rectangle
-    // certificate below; any other region, one a `General` image bounds or
-    // a polygon of more than four coordinate lines, takes the trimmed
-    // lane, whose chords are exact on an iso image (a straight segment of
-    // the chart). `Fitted` keeps its own refusal in both — no shipped
-    // construction mints one here.
+    // certificate below; any other region, one a net image (a fit or a
+    // stated net) bounds or a polygon of more than four coordinate lines,
+    // takes the trimmed lane, whose chords are exact on an iso image (a
+    // straight segment of the chart) and charge a net's row its envelope
+    // ([`chord_envelope`]).
     let Some(patch) = rectangle_patch(body, payload, outer, hes, centre)? else {
         return trimmed_face(body, payload, outer, hes, band, window, centre, accept);
     };
@@ -1787,8 +1787,22 @@ fn carrier_metric_length<T: Decide + Bounds + CertifiedEnclosure>(
     })
 }
 
+/// **What a trimmed chord is charged for its row**: the row's certified
+/// envelope, a fit's as a stated net's. A fit's envelope bounds how far
+/// another admissible fit could lie from it (DL5.2), so the chord reads
+/// for every one.
+fn chord_envelope<T: geom_core::CertifiedEnclosure>(cache: &geom_brep::PcurveCache<T>) -> T {
+    #[cfg(test)]
+    if matches!(cache.pcurve(), Pcurve::Fitted(_))
+        && crate::fit_mutants::quad_fit_envelope_dropped()
+    {
+        return T::zero();
+    }
+    cache.certificate().envelope
+}
+
 /// **The TRIMMED-region flux lane** (TRIM-2): a described NURBS
-/// face whose loop carries a `General` chart image, so its trim
+/// face whose loop carries a net chart image (a fit or a stated net), so its trim
 /// region is what the image bounds rather than a rectangle of the
 /// chart.
 ///
@@ -1821,7 +1835,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         let row = row.ok_or_else(unminted)?;
         let cache = body.pcurve(*he).ok_or_else(unminted)?;
         let lifted = &lift.rows()[row].image;
-        let image = lifted.form();
+        let image = lifted.stored_form();
         // A fit read beside its deck element (DL5.3) is its stored net
         // moved by the element's translation at every read.
         let (du, dv) = lifted
@@ -1930,7 +1944,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
             b,
             piece,
             forward: le.forward,
-            env: ring(cache.certificate().envelope),
+            env: ring(chord_envelope(cache)),
         });
     }
     // **One bracket per shared vertex.** Two consecutive half-edges
@@ -2038,6 +2052,29 @@ pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curv
 
 #[cfg(test)]
 mod tests {
+    /// **A fit's chord is charged its envelope** ([`super::chord_envelope`],
+    /// DL5.2): the trimmed lane charges a fit's row its certified envelope,
+    /// as a stated net's. No fast body integrates a fit through the lane
+    /// (`a_lofted_cylinder_less_a_ball_holds_its_volume` does, in the slow
+    /// set, inside its pad either way), so the charge is pinned here. Built
+    /// with `PCERT_RADIAL_PAIR_MUTANT=quad-fit-envelope-dropped`, it is
+    /// zero.
+    #[test]
+    fn a_fits_chord_is_charged_its_envelope() {
+        let row = crate::pcurves::fitted_row_for_tests();
+        assert!(matches!(row.pcurve(), geom_brep::Pcurve::Fitted(_)));
+        let envelope = row.certificate().envelope;
+        assert!(
+            envelope > 0.0,
+            "the fit's envelope is a bound: {envelope:e}"
+        );
+        assert_eq!(
+            super::chord_envelope(&row),
+            envelope,
+            "charged as certified"
+        );
+    }
+
     /// **The spiric arm's builder refuses what its terms cannot read**
     /// ([`super::spiric_wall_edge`]), each guard alone: a chart that is
     /// not a torus, a carrier that is no spiric, a carrier's or an image's

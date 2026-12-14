@@ -4047,10 +4047,14 @@ fn run_lift_refusal<T: Decide>(
                    the two images name no common branch",
         },
         LiftRefusal::Joint(PinMiss::Singular(miss)) => JoinError::SingularTurn { face, miss },
-        // A run's images are closed forms on an analytic chart: no fit.
-        LiftRefusal::Joint(PinMiss::FitGap) => {
-            unreachable!("a run edge's image is a closed form, and a fit gap is a spline chart's")
-        }
+        // A run's images are closed forms on an analytic chart, which
+        // holds no fit; were one met, its gap is the lane's frontier, said
+        // as the section's.
+        LiftRefusal::Joint(PinMiss::FitGap) => JoinError::SectionInvariant {
+            face,
+            what: "a run edge's chart entry misses the previous edge's exit by no more than a \
+                   fit on the joint was certified within: the gap is the drawn fit's",
+        },
         LiftRefusal::NotClosed => {
             unreachable!("an open run checks no closure")
         }

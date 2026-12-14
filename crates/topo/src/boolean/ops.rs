@@ -3917,6 +3917,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 crate::pcurves::SeamUnread::Crease(_) => {
                     DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
                 }
+                crate::pcurves::SeamUnread::SmoothAtAFit => {
+                    DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
+                }
             }
         })? {
             geom_brep::DihedralClass::Transverse => {
@@ -4060,7 +4063,7 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
     crate::pcurves::seam_reading(faces, witness, geom_brep::ReachBounds::exact(reach), band)
         .map_err(|refusal| match refusal {
             crate::pcurves::SeamUnread::Lever(e) => seam_refusal(e.into()),
-            crate::pcurves::SeamUnread::Crease(_) => {
+            crate::pcurves::SeamUnread::Crease(_) | crate::pcurves::SeamUnread::SmoothAtAFit => {
                 unreachable!("seam_class reads analytic pairs: {surf1:?} {surf2:?}")
             }
         })

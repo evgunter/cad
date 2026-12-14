@@ -1067,8 +1067,7 @@ pub(crate) mod tests {
     use topo::EdgeKey;
 
     /// **Each refusal note names its class.** The chord pass hands these to
-    /// a caller as `UnsupportedCurve`, and the doors downstream read them
-    /// (`fitted_refusals`'s `FITTED` and `UV speed bound`).
+    /// a caller as `UnsupportedCurve`, and the doors downstream read them.
     #[test]
     fn each_speed_refusal_names_its_class() {
         for (e, keys) in [

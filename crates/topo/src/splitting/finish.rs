@@ -2692,6 +2692,9 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             Err(crate::pcurves::SeamUnread::Crease(_)) => {
                 return Err(undescribed(crate::EdgeDescribeFailure::Crease));
             }
+            Err(crate::pcurves::SeamUnread::SmoothAtAFit) => {
+                return Err(undescribed(crate::EdgeDescribeFailure::SmoothAtAFit));
+            }
         }
     }
     Ok(())

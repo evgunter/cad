@@ -172,7 +172,7 @@ fn kinds() -> Vec<(&'static str, Pcurve<f64>, f64, f64)> {
 }
 
 /// A fit, made as every fit is, by the fitted lane's door
-/// (`PcurveCache::certify_general`): the polynomial net `nurbs([1, 1,
+/// (`PcurveCache::admit_fit`): the polynomial net `nurbs([1, 1,
 /// 1])` admitted on the flat bilinear patch `S(u, v) = (u, v, 0)` over
 /// `[0, 2] × [−2, 2]`, its carrier the net itself lifted to `z = 0`.
 fn fit() -> Pcurve<f64> {
@@ -202,7 +202,7 @@ fn fit() -> Pcurve<f64> {
         )
         .unwrap(),
     ));
-    let fit = geom_brep::PcurveCache::certify_general(
+    let fit = geom_brep::PcurveCache::admit_fit(
         Arc::unwrap_or_clone(net),
         0.0,
         1.0,

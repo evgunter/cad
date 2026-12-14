@@ -392,7 +392,7 @@ fn the_general_bounds_refusals_and_admissions() {
         )
         .unwrap(),
     ));
-    let fitted = PcurveCache::certify_general(
+    let fitted = PcurveCache::admit_fit(
         base.clone(),
         d0,
         d1,

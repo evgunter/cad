@@ -3851,6 +3851,14 @@ impl<T: Decide> Body<T> {
     /// meters as it stands rather than derive another — at the op and
     /// at rest alike (tier 3's re-certification). `None` where nothing
     /// is stored.
+    ///
+    /// **A fit stored there is handed on as its door admitted it**
+    /// (`Pcurve::Fitted`): the incidence limb meters the drawn net as a
+    /// witness of where the carrier lies on the wall, and its residual
+    /// bounds the carrier against the wall, not the fit, so no reader
+    /// takes the fit's net for the boundary's (DL5.2). At another scalar
+    /// the fit crosses as no image (`copy_out`, DL5.3), and the door there
+    /// derives its own.
     pub(crate) fn stated_pair_image(
         &self,
         edge: EdgeKey,

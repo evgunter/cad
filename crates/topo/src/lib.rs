@@ -178,6 +178,8 @@ pub mod face_normal;
 pub(crate) mod face_reach;
 mod finish;
 #[cfg(test)]
+mod fit_mutants;
+#[cfg(test)]
 pub(crate) mod fixtures;
 pub(crate) mod fuse;
 pub mod geometry;

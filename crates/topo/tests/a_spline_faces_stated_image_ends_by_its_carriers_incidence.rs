@@ -22,7 +22,7 @@
 //!   on the moved one (`recertify`);
 //! - **at rest, unstored**: the face's derivation, whose own-chart arm
 //!   returns each stated image unread and the mint's doors certify it
-//!   (`certify`, `certify_general`), each ending a refusal by the read.
+//!   (`certify`, `admit_fit`), each ending a refusal by the read.
 //!
 //! Read at `f64` and `Interval`, and the unstored pass at a dual, where
 //! the read ends the refusal of a door the scalar does not hold.

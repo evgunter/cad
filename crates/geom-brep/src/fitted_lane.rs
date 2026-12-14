@@ -68,7 +68,7 @@
 //! derivation, which refuses before any check runs; the mint leaves
 //! such a face rowless at a scalar with no door, since that scalar is
 //! owed no fitted rows (`topo::pcurves`' `mint_faces`).
-//! [`crate::PcurveCache::certify_general`], the door a fit enters `T` by
+//! [`crate::PcurveCache::admit_fit`], the door a fit enters `T` by
 //! ([`crate::Pcurve::Fitted`]), takes the door itself.
 //!
 //! The shape is [`crate::OffsetFitLane`]'s, and the absence is a
@@ -195,7 +195,7 @@ impl<T: geom_core::Certifies> FittedLane<T> {
     /// `edge_nurbs::general_chart_image`'s rungs where the foot path bends
     /// past it, whatever the carrier's kind. The fit is a proposal, `f64`
     /// by type, and goes straight to its door,
-    /// [`crate::PcurveCache::certify_general`], which enters it at `T` and
+    /// [`crate::PcurveCache::admit_fit`], which enters it at `T` and
     /// bounds `sup_t |S(P(t)) − C(t)|` over `params` against the chart: no
     /// reader sees the image before its certificate. A refusal of the
     /// image the lane fitted is the lane's gap ([`crate::minted_refusal`]),
@@ -238,7 +238,7 @@ impl<T: geom_core::Certifies> FittedLane<T> {
             });
         };
         let image = (self.general_image_lane)(carrier, params, wall, band)?;
-        crate::PcurveCache::certify_general(image, params.0, params.1, carrier, surface, band, self)
+        crate::PcurveCache::admit_fit(image, params.0, params.1, carrier, surface, band, self)
             .map_err(|refused| {
                 crate::pcurve_cache::minted_general_refusal(refused, carrier, surface)
             })

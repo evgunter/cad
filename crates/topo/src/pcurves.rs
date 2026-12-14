@@ -412,6 +412,19 @@ mod general_lane_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod fitted_arm_rows;
 
+/// **A fit, for a reader's row**: the lane's admitted row of the
+/// `general_lane_rows` lamina's diagonal (`u = v` on the bilinear identity
+/// chart), at `f64`, a `Pcurve::Fitted` over its edge's span.
+#[cfg(test)]
+pub(crate) fn fitted_row_for_tests() -> geom_brep::PcurveCache<f64> {
+    let (body, [_, diagonal]) = general_lane_rows::lamina::<f64>(0.0);
+    let band = geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band");
+    match derived_pcurve_of(&body, diagonal, band) {
+        Ok(geom_brep::ChartImage::Certified(row)) => row,
+        other => panic!("the diagonal derives admitted: {other:?}"),
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod odd_cone_circle;

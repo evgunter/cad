@@ -610,8 +610,9 @@ fn mutant(site: &str) -> bool {
 
 /// Every site [`mutant`] answers for.
 #[cfg(test)]
-const MUTANTS: [&str; 8] = [
+const MUTANTS: [&str; 9] = [
     "spline-trim-fit-unpadded",
+    "spline-trim-chain-fit-dropped",
     "spline-trim-charge-dropped",
     "spline-trim-cut-dropped",
     "spline-trim-read-dropped",
@@ -779,12 +780,36 @@ pub(crate) struct Trim {
     periods: [Option<f64>; 2],
     /// The piece visits one query's reading may make.
     piece_visits: usize,
-    /// Whether a piece is a fit's ([`geom_brep::Pcurve::Fitted`]): the
-    /// boundary it stands for is within the fit's envelope of it, which
-    /// its check decided within the band's zero threshold, so a side is
-    /// read at the band padded by that threshold ([`Band::padded`]) and
-    /// is the side every admitted fit gives (DL5.2, DL5.3).
-    fitted: bool,
+    /// What a reading is charged where a piece is a fit's
+    /// ([`geom_brep::Pcurve::Fitted`]): the boundary it stands for is
+    /// within the fit's envelope of it, which its check decided within the
+    /// band's zero threshold, so every reading of the trim, a ring's place
+    /// in the cover included, is read at the band padded by that threshold
+    /// ([`geom_brep::FitAllowance::clearance_band`]) and is the side every
+    /// admitted fit gives (DL5.2, DL5.3). Set from the chains alone
+    /// ([`Chain`]).
+    allowance: Option<geom_brep::FitAllowance>,
+}
+
+/// **A loop's chain in a trim's chart** ([`TrimChart::chain`]): its
+/// pieces, and the allowance a fit among its rows charges every reading
+/// of a trim it bounds: the one place a trim learns it holds a fit.
+pub(crate) struct Chain {
+    /// The pieces, in the loop's walk.
+    pieces: Vec<Piece>,
+    /// [`geom_brep::FitAllowance::of_image`] of a fit among its rows.
+    allowance: Option<geom_brep::FitAllowance>,
+}
+
+#[cfg(test)]
+impl Chain {
+    /// A chain of stated pieces, no fit among them.
+    pub(crate) fn stated(pieces: Vec<Piece>) -> Self {
+        Self {
+            pieces,
+            allowance: None,
+        }
+    }
 }
 
 /// **The chart a trim is read in**: its periods, its knot domain and
@@ -797,6 +822,8 @@ struct TrimChart {
     /// The chart coordinates' magnitude an image's evaluation rounds at:
     /// the domain's, and a period past it.
     scale: f64,
+    /// The band the trim is read at, which a fit's allowance is of.
+    band: Band,
 }
 
 impl TrimChart {
@@ -848,6 +875,7 @@ impl TrimChart {
             periods,
             domain,
             scale,
+            band,
         })
     }
 
@@ -861,11 +889,7 @@ impl TrimChart {
     /// winds; a row is moved by a period on a channel the chart is not
     /// decided closed in, or onto the twin sheet; or an image has no
     /// piece reading.
-    fn chain<T: Decide>(
-        &self,
-        body: &Body<T>,
-        lift: &Lift<T>,
-    ) -> Result<Vec<Piece>, SplineTrimGap> {
+    fn chain<T: Decide>(&self, body: &Body<T>, lift: &Lift<T>) -> Result<Chain, SplineTrimGap> {
         if lift.is_empty() {
             return Err(SplineTrimGap::NoClosedLift);
         }
@@ -877,7 +901,15 @@ impl TrimChart {
             return Err(SplineTrimGap::NoClosedLift);
         }
         let mut chain: Vec<Piece> = Vec::new();
+        let mut allowance = None;
         for (i, row) in lift.iter().enumerate() {
+            allowance = allowance.or(geom_brep::FitAllowance::of_image(
+                row.image.stored_form(),
+                self.band,
+            ));
+            if mutant("spline-trim-chain-fit-dropped") {
+                allowance = None;
+            }
             if (row.lift.u != 0 && self.periods[0].is_none())
                 || (row.lift.v != 0 && self.periods[1].is_none())
                 || row.lift.twin
@@ -893,17 +925,16 @@ impl TrimChart {
             } else {
                 [exit, entry]
             };
-            let mut run = image_pieces(row.image.form(), row.params(), ends, self.scale)
+            let mut run = image_pieces(row.image.stored_form(), row.params(), ends, self.scale)
                 .ok_or(SplineTrimGap::NoPieces)?;
             // A fit read beside its deck element (DL5.3): the stored
-            // fit's pieces, moved by the periods the element names, as a
-            // ring's are ([`Piece::shifted`]).
-            if row.image.beside().is_some() {
-                let along = |k: i32, period: Option<f64>| period.map_or(0.0, |p| f64::from(k) * p);
-                let (du, dv) = (
-                    along(row.lift.u, self.periods[0]),
-                    along(row.lift.v, self.periods[1]),
-                );
+            // fit's pieces, moved by the translation the element names, as
+            // a ring's are ([`Piece::shifted`], which charges the sum's
+            // rounding). The translation is whole periods of channels the
+            // chart is decided closed in (refused above otherwise), each a
+            // knot domain's length, so its value is the period's own.
+            if let Some((_, by)) = row.image.beside() {
+                let (du, dv) = (by.x.value_channel(), by.y.value_channel());
                 run = run.iter().map(|p| p.shifted(du, dv)).collect();
             }
             if !walks_forward(body, row.half_edge) {
@@ -917,7 +948,10 @@ impl TrimChart {
         }
         let start = chain.first().ok_or(SplineTrimGap::NoPieces)?.first();
         close_gap(&mut chain, start);
-        Ok(chain)
+        Ok(Chain {
+            pieces: chain,
+            allowance,
+        })
     }
 }
 
@@ -959,7 +993,7 @@ pub(crate) fn ring_decks<T: Decide>(
     let cells =
         bezier_cells(&chart.value_view()).ok_or_else(|| unread(None)(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread(None))?;
-    let trim = Trim::from_pieces(
+    let trim = Trim::from_chain(
         sheet.chain(body, outer).map_err(unread(None))?,
         sheet.domain,
         sheet.periods,
@@ -970,10 +1004,10 @@ pub(crate) fn ring_decks<T: Decide>(
         .iter()
         .map(|&(ring, lift)| {
             let chain = sheet.chain(body, lift).map_err(unread(Some(ring)))?;
-            let Some(first) = chain.first() else {
+            let Some(first) = chain.pieces.first() else {
                 unreachable!("a chain read is not empty")
             };
-            trim.ring_shift(&cells, first.ends().0, band)
+            trim.ring_shift(&cells, (first.ends().0, chain.allowance), band)
                 .map(|shift| shift.deck)
                 .map_err(|miss| miss.of(ring))
         })
@@ -998,12 +1032,8 @@ impl Trim {
         let view = body.proven_face(face);
         let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
         let mut chains = Vec::new();
-        let mut fitted = false;
         for (lk, _, role) in view.loops() {
             let lift = Lift::read_past_placeholders(body, lk).ok()?;
-            fitted |= lift
-                .iter()
-                .any(|row| matches!(row.image.form(), geom_brep::Pcurve::Fitted(_)));
             // A ring with no row is a point and bounds no area. An outer
             // loop with none bounds nothing to read, and `chain` refuses it.
             if lift.is_empty() && !role.is_outer() {
@@ -1012,13 +1042,35 @@ impl Trim {
             chains.push(sheet.chain(body, &lift).ok()?);
         }
         let mut chains = chains.into_iter();
-        let outer = Self::from_pieces(chains.next()?, sheet.domain, sheet.periods, piece_visits)?;
-        let rings: Vec<Vec<Piece>> = chains.collect();
-        let trim = outer.with_rings(cells, rings, band)?;
-        Some(Self { fitted, ..trim })
+        let outer = Self::from_chain(chains.next()?, sheet.domain, sheet.periods, piece_visits)?;
+        outer.with_rings(cells, chains.collect(), band)
     }
 
-    /// The trim the chain `pieces` bounds, with no ring.
+    /// The trim the chain `chain` bounds, with no ring, charged by a fit
+    /// among its rows ([`Chain`]).
+    fn from_chain(
+        chain: Chain,
+        domain: Rect,
+        periods: [Option<f64>; 2],
+        piece_visits: usize,
+    ) -> Option<Self> {
+        Some(
+            Self::from_pieces(chain.pieces, domain, periods, piece_visits)?
+                .charged(chain.allowance),
+        )
+    }
+
+    /// This trim charged also by `allowance` (a fit's, [`Chain`]).
+    fn charged(self, allowance: Option<geom_brep::FitAllowance>) -> Self {
+        Self {
+            allowance: self.allowance.or(allowance),
+            ..self
+        }
+    }
+
+    /// The trim the stated chain `pieces` bounds, with no ring and no fit
+    /// among them: a trim read from a body's loops is built from their
+    /// chains ([`Trim::from_chain`]), which carry a fit's allowance.
     pub(crate) fn from_pieces(
         pieces: Vec<Piece>,
         domain: Rect,
@@ -1039,55 +1091,68 @@ impl Trim {
             domain,
             periods,
             piece_visits,
-            fitted: false,
+            allowance: None,
         })
     }
 
-    /// This trim as one a fit bounds ([`Trim::fitted`]).
+    /// What every reading of this trim is charged for a fit among its
+    /// chains ([`Trim::allowance`]).
     #[cfg(test)]
-    pub(crate) fn fitted_for_tests(self) -> Self {
-        Self {
-            fitted: true,
-            ..self
-        }
+    pub(crate) fn allowance_for_tests(&self) -> Option<geom_brep::FitAllowance> {
+        self.allowance
+    }
+
+    /// This trim as one a fit bounds, read at `band` ([`Trim::allowance`]).
+    #[cfg(test)]
+    pub(crate) fn fitted_for_tests(self, band: Band) -> Self {
+        self.charged(Some(geom_brep::FitAllowance::of(band)))
     }
 
     /// **This outer trim with `rings` in its cover**, each moved by the
     /// ring rule ([`crate::pcurves::place_ring`]) with this trim's own
-    /// reading of a point in the cover ([`Self::place_in_cover`]); `None`
+    /// reading of a point in the cover ([`Self::ring_shift`]); `None`
     /// where a ring has no place.
     pub(crate) fn with_rings<T: Decide<Value = T>>(
         self,
         cells: &[Patch<T>],
-        rings: Vec<Vec<Piece>>,
+        rings: Vec<Chain>,
         band: Band,
     ) -> Option<Self> {
         let mut pieces = self.pieces.clone();
+        let mut allowance = self.allowance;
         for ring in rings {
-            let shift = self.ring_shift(cells, ring.first()?.ends().0, band).ok()?;
+            let start = ring.pieces.first()?.ends().0;
+            let shift = self.ring_shift(cells, (start, ring.allowance), band).ok()?;
             let [du, dv] = shift.offset;
-            pieces.extend(ring.iter().map(|p| p.shifted(du, dv)));
+            pieces.extend(ring.pieces.iter().map(|p| p.shifted(du, dv)));
+            allowance = allowance.or(ring.allowance);
         }
-        Self::from_pieces(pieces, self.domain, self.periods, self.piece_visits)
+        Some(
+            Self::from_pieces(pieces, self.domain, self.periods, self.piece_visits)?
+                .charged(allowance),
+        )
     }
 
     /// **The ring rule over this trim** ([`crate::pcurves::place_ring`]):
     /// the one shift that puts a ring whose chain starts at `at` in this
     /// trim's region, each candidate read in the cover by
-    /// [`Self::place_in_cover`].
+    /// [`Self::read_window`] alone, in the cover. A fit on the ring (`ring`, its chain's
+    /// [`Chain`] allowance) moves where it starts by its allowance, so the
+    /// cover is read charged by it as well as by the trim's own.
     pub(crate) fn ring_shift<T: Decide<Value = T>>(
         &self,
         cells: &[Patch<T>],
-        [u, v]: [f64; 2],
+        ([u, v], ring): ([f64; 2], Option<geom_brep::FitAllowance>),
         band: Band,
     ) -> Result<Shift, RingMiss> {
+        let allowance = self.allowance.or(ring);
         crate::pcurves::place_ring(
             self.periods,
             [self.reach.u, self.reach.v],
             [u, v],
             |shift| {
                 let [du, dv] = shift.offset;
-                self.place_in_cover(cells, Rect::point(u + du, v + dv), band)
+                self.read_window(cells, Rect::point(u + du, v + dv), (band, allowance), false)
             },
         )
     }
@@ -1103,36 +1168,24 @@ impl Trim {
         q: Rect,
         band: Band,
     ) -> Side {
-        let band = if self.fitted && !mutant("spline-trim-fit-unpadded") {
-            match band.padded(band.zero()) {
-                Ok(padded) => padded,
-                Err(_) => unreachable!("a band's zero threshold is finite and positive"),
-            }
-        } else {
-            band
-        };
-        self.read_window(cells, q, band, true)
-    }
-
-    /// [`Self::place`] of `q` alone, in the cover, with no copy.
-    fn place_in_cover<T: Decide<Value = T>>(
-        &self,
-        cells: &[Patch<T>],
-        q: Rect,
-        band: Band,
-    ) -> Side {
-        self.read_window(cells, q, band, false)
+        self.read_window(cells, q, (band, self.allowance), true)
     }
 
     /// The window round `q` its reading is metered over: its arms, then
-    /// its way out, then the copies (`copies`) or `q` alone.
+    /// its way out, then the copies (`copies`, [`Self::place`]) or `q`
+    /// alone, in the cover (the ring rule's reading). Every reading is the
+    /// band charged by a fit's `allowance` ([`Trim::allowance`]).
     fn read_window<T: Decide<Value = T>>(
         &self,
         cells: &[Patch<T>],
         at: Rect,
-        band: Band,
+        (band, allowance): (Band, Option<geom_brep::FitAllowance>),
         copies: bool,
     ) -> Side {
+        let band = match allowance {
+            Some(a) if !mutant("spline-trim-fit-unpadded") => a.clearance_band(band),
+            _ => band,
+        };
         // The window is the chart's, read at the query's copy in the
         // domain; the parity is the cover's, read at the query itself.
         let q = self.principal(at);

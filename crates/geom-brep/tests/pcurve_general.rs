@@ -1,10 +1,8 @@
-//! **U2's `General` arm** (PCURVE P-1a, spec item 2): the general
-//! curve-in-UV certifying at the honest Fitted grade.
-//!
-//! `PcurveCache::certify_fitted` was callerless, and its own docs
-//! named this arm as the waiting consumer. The rows here are the
-//! ε-row for the new door — its three outcomes, each drawn rather
-//! than asserted.
+//! **The general lane's door** (PCURVE P-1a, spec item 2): a general
+//! curve-in-UV checked against its carrier and, where the check
+//! certifies, admitted as a fit (`Pcurve::Fitted`). The rows here are
+//! the ε-row for the door: its three outcomes, each drawn rather than
+//! asserted.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -56,7 +54,7 @@ fn image(u: f64) -> Arc<NurbsCurve2<f64>> {
 /// edge's certificate.
 #[test]
 fn a_general_image_certifies_against_its_chart_alone() {
-    let got = PcurveCache::certify_general(
+    let got = PcurveCache::admit_fit(
         std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
@@ -79,7 +77,7 @@ fn a_general_image_certifies_against_its_chart_alone() {
 /// failure, never an escalation.
 #[test]
 fn a_general_image_of_the_wrong_column_refuses_definitely() {
-    let got = PcurveCache::certify_general(
+    let got = PcurveCache::admit_fit(
         std::sync::Arc::unwrap_or_clone(image(1.0)),
         0.0,
         1.0,
@@ -142,7 +140,7 @@ fn the_closed_form_door_refuses_a_general_image() {
 #[test]
 fn an_analytic_chart_refuses_a_fitted_grade_image() {
     let cylinder = surf::cylinder::<f64>(1.0);
-    let got = PcurveCache::certify_general(
+    let got = PcurveCache::admit_fit(
         std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
@@ -167,7 +165,7 @@ fn an_analytic_chart_refuses_a_fitted_grade_image() {
         geom_core::Size::fixture(1.0),
         geom_core::Vec3::new(0.6_f64.cos(), 0.0, -0.6_f64.sin()),
     );
-    let got = PcurveCache::certify_general(
+    let got = PcurveCache::admit_fit(
         std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
@@ -195,7 +193,7 @@ fn an_analytic_chart_refuses_a_fitted_grade_image() {
 /// kernel measured.
 #[test]
 fn the_general_and_fitted_doors_certify_alike() {
-    let fitted = PcurveCache::certify_general(
+    let fitted = PcurveCache::admit_fit(
         std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
@@ -322,24 +320,20 @@ fn a_refused_bending_image_ends_as_the_lanes_gap<
             "{name}: a stated net's refusal keeps its term at {}: {stated:?}",
             T::NAME
         );
-        let fit = match FittedLane::<T>::certified().general_image(
-            &carrier,
-            (t0, t1),
-            &wall,
-            band(),
-        ) {
-            Ok(fit) => fit,
-            // The lane's own fit reads in band where the band is narrow:
-            // there is no fit to relabel a refusal of.
-            Err(PcurveCertifyError::Escalated { .. }) => {
-                test_utils::vacuity::stood_down(
-                    &format!("{name} at {}", T::NAME),
-                    "a fit's refusal relabelled as the lane's gap: the lane's own fit escalates",
-                );
-                continue;
-            }
-            Err(e) => panic!("{name}: the lane admits its own fit of the carrier: {e:?}"),
-        };
+        // The fit the relabel keys on, taken at the default band (ε 1e-9),
+        // where the lane admits it at every scalar: the relabel reads the
+        // arm, not the band, so every run's refusal meets a fit.
+        let fit = FittedLane::<T>::certified()
+            .general_image(
+                &carrier,
+                (t0, t1),
+                &wall,
+                geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9)
+                    .expect("the default band"),
+            )
+            .unwrap_or_else(|e| {
+                panic!("{name}: the lane admits its own fit of the carrier: {e:?}")
+            });
         let got = geom_brep::minted_refusal(refused, fit.pcurve(), &carrier, &wall);
         let ending = got.ending(Reading::Build);
         assert!(
@@ -421,7 +415,7 @@ fn a_circle_and_an_ellipse_certify_on_a_spline_chart() {
         }),
     ] {
         let image = stated_image(&carrier, span);
-        let got = PcurveCache::certify_general(
+        let got = PcurveCache::admit_fit(
             std::sync::Arc::unwrap_or_clone(Arc::clone(&image)),
             span.0,
             span.1,
@@ -441,7 +435,7 @@ fn a_circle_and_an_ellipse_certify_on_a_spline_chart() {
             "{name}: the hull bound is within ε: {:?}",
             got.certificate()
         );
-        let refused = PcurveCache::certify_general(
+        let refused = PcurveCache::admit_fit(
             std::sync::Arc::unwrap_or_clone(image),
             span.0,
             span.1,
@@ -522,7 +516,7 @@ fn a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_sc
         .map(|_| ())
     };
     let at_f64 = |image: &Arc<NurbsCurve2<f64>>, carrier: &Curve3<f64>| {
-        PcurveCache::certify_general(
+        PcurveCache::admit_fit(
             std::sync::Arc::unwrap_or_clone(Arc::clone(image)),
             span.0,
             span.1,
@@ -596,7 +590,7 @@ fn a_spline_image_short_of_the_edge_refuses() {
         ((-0.5, 1.0), false),
         ((0.2, 0.8), true),
     ] {
-        let got = PcurveCache::certify_general(
+        let got = PcurveCache::admit_fit(
             std::sync::Arc::unwrap_or_clone(image(0.0)),
             a,
             b,
@@ -644,7 +638,7 @@ fn a_general_image_wrong_between_samples_refuses_at_the_hull() {
         geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
     );
     for (name, carrier) in [("spline", ruling()), ("line", line)] {
-        let got = PcurveCache::certify_general(
+        let got = PcurveCache::admit_fit(
             std::sync::Arc::unwrap_or_clone(Arc::clone(&bent)),
             0.0,
             1.0,
@@ -685,7 +679,7 @@ fn flat_wall() -> NurbsSurface<f64> {
 
 /// **The derived route for a closed-form carrier**: the mint's two
 /// doors in its order, `general_image` over the edge's interval and
-/// then `certify_general`. An off-iso line on a flat wall has a
+/// then `admit_fit`. An off-iso line on a flat wall has a
 /// straight foot path, and its degree-1 image certifies. A circle's and
 /// an ellipse's foot path bends, and their image is the finer one the
 /// producer climbs to, which certifies on the quarter cylinder and on a
@@ -712,7 +706,7 @@ fn the_derived_route_certifies_a_line_and_a_bending_carrier<
 }
 
 /// `general_image` over `span`, which fits the image and admits it
-/// through `certify_general` within ε. At `Interval` a degree-5 image is about 1e-12 m
+/// through `admit_fit` within ε. At `Interval` a degree-5 image is about 1e-12 m
 /// wide at a sample, which an ε of that size reads in band.
 fn derived_route_certifies<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     name: &str,

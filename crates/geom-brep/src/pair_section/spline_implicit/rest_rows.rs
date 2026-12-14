@@ -632,7 +632,7 @@ fn an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2() 
 /// **A general row whose image leaves the wall's knot rectangle between
 /// two nodes is not certified**: the dipping arc of the row above, its
 /// image the mint's own (`FittedLane::general_image`), certified alone
-/// through `PcurveCache::certify_general` as an edge that owes no limb
+/// through `PcurveCache::admit_fit` as an edge that owes no limb
 /// 3 would be. Past the rim the composite reads the wall's polynomial
 /// extension, on which the carrier still lies, so the hull bound alone
 /// holds the carrier `d` off the wall. Check 4 holds the image to the
@@ -662,7 +662,7 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
         let image = lane
             .fit(&carrier, span, chart(&wall), band())
             .expect("the mint's image");
-        crate::PcurveCache::certify_general(image, span.0, span.1, &carrier, &wall, band(), lane)
+        crate::PcurveCache::admit_fit(image, span.0, span.1, &carrier, &wall, band(), lane)
     };
     let inside = row(-1e-6).expect("an arc a micrometre inside the rim certifies");
     let half = row(0.5 * eps).expect("a dip of half the band certifies");

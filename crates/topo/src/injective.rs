@@ -57015,7 +57015,7 @@ mod chart_curve_rows {
             .expect("the lifted net"),
         ))
         .map_scalar(geom_core::lift::Embed);
-        let fitted = geom_brep::PcurveCache::certify_general(
+        let fitted = geom_brep::PcurveCache::admit_fit(
             net,
             <Interval as geom_core::Real>::from_f64(0.0),
             <Interval as geom_core::Real>::from_f64(1.0),

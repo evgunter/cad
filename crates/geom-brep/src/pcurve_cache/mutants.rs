@@ -24,11 +24,15 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 60] = [
+pub(super) const SITES: [&str; 64] = [
     "class-circle",
+    "described-fit-admitted",
+    "beside-placed-as-stated",
+    "earned-refuses-a-fit",
     "fit-held-as-stated",
     "split-child-unchecked",
     "seam-fit-unpadded",
+    "seam-fit-symmetric-pad",
     "zero-winding",
     "torus-parallel",
     "torus-parallel-constant",
@@ -512,14 +516,14 @@ pub(crate) fn exact_tube_unrefused() -> bool {
 }
 
 /// The fitted lane's door stores the fit it admitted as a stated net
-/// (`PcurveCache::certify_general`), its `General` arm in place of
+/// (`PcurveCache::admit_fit`), its `General` arm in place of
 /// `Fitted` (its rows are `fitted_arm_rows`).
 pub(crate) fn fit_held_as_stated() -> bool {
     on("fit-held-as-stated")
 }
 
-/// A carried `Fitted` row keeps its parent's certificate over a split
-/// child's sub-span, its check not run there
+/// A split child's held fit is checked, and its row stored, over the
+/// fit's whole knot domain instead of the child's own sub-span
 /// (`PcurveCache::certify_stated_image`; its rows are `fitted_arm_rows`).
 pub(crate) fn split_child_unchecked() -> bool {
     on("split-child-unchecked")
@@ -529,4 +533,37 @@ pub(crate) fn split_child_unchecked() -> bool {
 /// unpadded (`dihedral::classify_seam`; its rows are `fitted_arm_rows`).
 pub(crate) fn seam_fit_unpadded() -> bool {
     on("seam-fit-unpadded")
+}
+
+/// The seam reads a fit's point at the symmetric pad (`Band::padded`),
+/// smooth and transverse alike, where it decides transverse past the
+/// escalation plus the allowance and refuses smooth
+/// (`dihedral::classify_seam`; its rows are `seam_rows`' fit rows).
+pub(crate) fn seam_fit_symmetric_pad() -> bool {
+    on("seam-fit-symmetric-pad")
+}
+
+/// A fit moved to another sheet is placed there as a stated net, its
+/// net moved, where it is read beside its deck element
+/// (`LiftedImage::shifted`; its row is `fitted_arm_rows`'
+/// `a_fit_moved_a_period_is_read_beside_its_stored_row`; review R1 and
+/// R2's mutant (a)).
+pub(crate) fn beside_placed_as_stated() -> bool {
+    on("beside-placed-as-stated")
+}
+
+/// A description stating a fit taken through the description door as a
+/// stated image, where the door refuses it (`certify::canonical_of`; its
+/// row is topo `pcurves::fitted_arm_rows`'
+/// `a_described_fit_is_refused_at_the_description_door`; review R1).
+pub(crate) fn described_fit_admitted() -> bool {
+    on("described-fit-admitted")
+}
+
+/// A row crossed as no image (a fit) refused at the target where its lane
+/// would fit its own (`RowImage::earned`; its row is topo
+/// `pcurves::fitted_arm_rows`' `a_fit_crossed_is_fitted_again_at_the_target`;
+/// review R1).
+pub(crate) fn earned_refuses_a_fit() -> bool {
+    on("earned-refuses-a-fit")
 }

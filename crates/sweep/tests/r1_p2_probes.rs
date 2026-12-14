@@ -324,7 +324,7 @@ fn r1_general_image_is_the_measured_column_among_many() {
 /// the correct derived image, translate it one knot column over (`u`
 /// −1) — still a genuine interior knot column of the same chart, still
 /// traversing the same `v` range — and offer it to the same
-/// `certify_general` door with the same operands. If this certifies,
+/// `admit_fit` door with the same operands. If this certifies,
 /// "certified" carries no information and every acceptance built on it
 /// is vacuous.
 #[test]

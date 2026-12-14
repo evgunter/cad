@@ -193,10 +193,10 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines() {
                     };
                     let row = &lift.rows()[i];
                     let (Some(line), Some(other)) = (
-                        row.image.form().coordinate_line().map(|h| h.line),
+                        row.image.stored_form().coordinate_line().map(|h| h.line),
                         lift.rows()[before]
                             .image
-                            .form()
+                            .stored_form()
                             .coordinate_line()
                             .map(|h| h.line),
                     ) else {

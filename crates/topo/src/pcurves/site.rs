@@ -219,7 +219,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // before it, each on its half: `arrived` and `leaving`.
         let wedges = crate::wedge_reach::WedgeReach::unlifted(body, band);
         let pin = |image: &Pcurve<T>,
-                   onto: geom_core::Point2<T>,
+                   onto: super::decision::Arrived<T>,
                    arrived: JointHalf<'_, T>,
                    leaving: JointHalf<'_, T>,
                    rest: Option<Winding>| {
@@ -227,7 +227,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
                 chart,
                 image,
                 leaving.entry,
-                (onto, false),
+                onto,
                 leaving.carrier.eval(leaving.entry),
                 periods,
                 band,
@@ -354,7 +354,13 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // closing joint, out of the other child.
         if alone && placed_again {
             made.push(Ok(Box::new(|rest| {
-                pin(fed, out.eval(out_half.exit), out_half, fed_half, rest)
+                pin(
+                    fed,
+                    super::decision::Arrived::of(out, out_half.exit),
+                    out_half,
+                    fed_half,
+                    rest,
+                )
             })));
         } else if let Some((image, entry, exit, theirs)) = &before {
             made.push(Ok(Box::new(move |rest| {
@@ -366,7 +372,13 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
                     edge: stored_edge(body, record.prev),
                     reach: &before_reach,
                 };
-                pin(fed, image.eval(*exit), theirs, fed_half, rest)
+                pin(
+                    fed,
+                    super::decision::Arrived::of(image, *exit),
+                    theirs,
+                    fed_half,
+                    rest,
+                )
             })));
         } else {
             made.push(Err(body.joint(half_edge)));
@@ -375,7 +387,13 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
         // is, which reads whether the split point is on the chart's
         // singular set.
         made.push(Ok(Box::new(|rest| {
-            pin(out, fed.eval(t), fed_half, out_half, rest)
+            pin(
+                out,
+                super::decision::Arrived::of(fed, t),
+                fed_half,
+                out_half,
+                rest,
+            )
         })));
         // The joint out of the other child, into the neighbour after.
         if !alone {
@@ -389,7 +407,13 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
                         edge: stored_edge(body, record.next),
                         reach: &after_reach,
                     };
-                    pin(image, out.eval(out_half.exit), out_half, theirs, rest)
+                    pin(
+                        image,
+                        super::decision::Arrived::of(out, out_half.exit),
+                        out_half,
+                        theirs,
+                        rest,
+                    )
                 })));
             } else {
                 made.push(Err(body.joint(record.next)));
@@ -1234,7 +1258,9 @@ pub(crate) fn turn_element<T: geom_brep::ScalarLanes>(
         chart,
         image,
         exit_t,
-        (image.eval(entry_t), false),
+        // The edge arrives from its own entry: its own image, a fit's
+        // where it is one, so each of its ends is charged.
+        super::decision::Arrived::of(image, entry_t),
         entry_vertex(body, half_edge),
         ChartPeriods::of(&surface, band),
         band,

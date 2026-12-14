@@ -8,6 +8,10 @@
 //! Mutants (`PCERT_RADIAL_PAIR_MUTANT`, each red here):
 //! - `fit-held-as-stated`: [`the_door_holds_its_fit_as_a_fit`];
 //! - `split-child-unchecked`: [`a_split_child_of_a_fit_is_its_own_spans`].
+//! - `beside-placed-as-stated`: [`a_fit_moved_a_period_is_read_beside_its_stored_row`];
+//! - `earned-refuses-a-fit`: topo `pcurves::fitted_arm_rows`'
+//!   `a_fit_crossed_is_fitted_again_at_the_target` (its lamina's lane
+//!   admits at `Interval`, this fixture's does not).
 
 use std::sync::Arc;
 
@@ -63,7 +67,7 @@ fn carrier() -> Curve3<f64> {
 }
 
 fn fit() -> PcurveCache<f64> {
-    PcurveCache::certify_general(
+    PcurveCache::admit_fit(
         net(),
         0.0,
         1.0,
@@ -147,4 +151,44 @@ fn a_stretch_restates_a_stated_net_and_drops_a_fit() {
         moved.pcurve()
     );
     assert_eq!(moved.params(), (0.0, 2.0), "its span is the stretched one");
+}
+
+/// **A fit moved a period is read beside its stored row** (DL5.3): on
+/// another sheet the fit stays the stored row, its point the stored one's
+/// plus the period, and a stated net of the same numbers is moved as data.
+/// Built with `PCERT_RADIAL_PAIR_MUTANT=beside-placed-as-stated`, the fit
+/// is placed as a stated net (review R1 and R2's mutant (a)).
+#[test]
+fn a_fit_moved_a_period_is_read_beside_its_stored_row() {
+    let row = fit();
+    let period = crate::Period::new(2.0);
+    let lifted = LiftedImage::shifted(row.pcurve(), Some((1, period)), None);
+    let LiftedImage::Beside { stored, by } = &lifted else {
+        panic!("a fit moved a period is read beside: {lifted:?}");
+    };
+    assert!(
+        matches!(stored, Pcurve::Fitted(_)),
+        "the stored row: {stored:?}"
+    );
+    assert_eq!((by.x, by.y), (2.0, 0.0), "one period of u");
+    let (t0, t1) = row.params();
+    for t in [t0, 0.5 * (t0 + t1), t1] {
+        let (p, q) = (row.pcurve().eval(t), lifted.eval(t));
+        assert_eq!((q.x, q.y), (p.x + 2.0, p.y), "read beside at {t}");
+    }
+    let stated = Pcurve::General(Arc::new(net()));
+    assert!(
+        matches!(
+            LiftedImage::shifted(&stated, Some((1, period)), None),
+            LiftedImage::Placed(Pcurve::General(_))
+        ),
+        "a stated net is moved as data"
+    );
+    assert!(
+        matches!(
+            LiftedImage::shifted(row.pcurve(), Some((0, period)), None),
+            LiftedImage::Placed(Pcurve::Fitted(_))
+        ),
+        "a fit on the sheet it is stored on is placed as stored"
+    );
 }

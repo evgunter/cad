@@ -62,9 +62,11 @@ pub enum PcurveMintError {
         half_edge: HalfEdgeKey,
     },
     /// The chart image of a half-edge does not meet its predecessor's on
-    /// a spline chart, and one of the two is a fit: another fit its check
-    /// admits could close the gap, so it is the drawn fit's and not shown
-    /// the model's (DL5.2). The lane's frontier, never the body's defect.
+    /// a spline chart, a fit stands on the joint, and the gap is within
+    /// what the fits' checks bounded: another fit its check admits could
+    /// close it, so it is the drawn fits' and not shown the model's
+    /// (DL5.2). The lane's frontier; a gap past it is
+    /// [`PcurveMintError::LoopDiscontinuity`].
     FitGap {
         /// The half-edge whose entry point did not meet its
         /// predecessor's exit point.
@@ -268,9 +270,10 @@ impl PcurveMintError {
             ),
             Self::FitGap { half_edge } => write!(
                 f,
-                "the pcurve of half-edge {half_edge:?} does not meet its predecessor's in its \
-                 face's spline chart, and a fit stands on that joint: another fit its \
-                 certificate admits could meet it, so the gap is not read as the face's"
+                "the pcurve of half-edge {half_edge:?} misses its predecessor's in its face's \
+                 spline chart by no more than the fits on that joint were certified within, \
+                 so another fit their certificates admit could meet it: the gap is the drawn \
+                 fits', not shown the face's"
             ),
             Self::LoopNotClosed { face } => write!(
                 f,
@@ -510,6 +513,12 @@ fn derive_with<T: AtRestPolicy>(
 pub(crate) struct SeamSide<'s, T: Real>(geom_brep::SeamFace<'s, T>);
 
 impl<'s, T: Real> SeamSide<'s, T> {
+    /// The face as the seam's dihedral reads it.
+    #[cfg(test)]
+    pub(crate) fn face(&self) -> &geom_brep::SeamFace<'s, T> {
+        &self.0
+    }
+
     /// `surface` read by its implicit form; `None` on a spline chart,
     /// which [`seam_face`] reads.
     #[cfg(test)]
@@ -529,6 +538,9 @@ pub(crate) enum SeamUnread {
     Lever(geom_brep::LeverEscalation),
     /// A spline face's chart has no one normal at the point.
     Crease(geom_brep::CreaseReading),
+    /// A smooth reading at a point a fit placed
+    /// ([`geom_brep::SeamEscalation::SmoothAtAFit`]).
+    SmoothAtAFit,
 }
 
 /// **The dihedral of a seam's two faces**, each read by its kind
@@ -545,6 +557,7 @@ pub(crate) fn seam_reading<T: Decide + AtRestPolicy>(
         |refusal| match refusal {
             geom_brep::SeamEscalation::Lever(e) => SeamUnread::Lever(e),
             geom_brep::SeamEscalation::Crease(c) => SeamUnread::Crease(c),
+            geom_brep::SeamEscalation::SmoothAtAFit => SeamUnread::SmoothAtAFit,
             geom_brep::SeamEscalation::SplineReadAsAnalytic => unreachable!(
                 "a SeamSide reads every spline face at its chart: seam_face and \
              SeamSide::analytic mint no other"
@@ -588,10 +601,14 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     // selection of another reading.
     let image = pcurve_of(body, half_edge, band).ok()?;
     let uv = image.eval(geom::mid_param(t0, t1));
+    // A fit's point is charged its allowance: the arm decides.
+    let allowance = geom_brep::FitAllowance::of_image(&image, band);
+    #[cfg(test)]
+    let allowance = allowance.filter(|_| !crate::fit_mutants::seam_face_arm_dropped());
     Some(SeamSide(geom_brep::SeamFace::Spline {
         chart,
         uv: (uv.x, uv.y),
-        fitted: matches!(image, Pcurve::Fitted(_)),
+        allowance,
     }))
 }
 
@@ -1340,7 +1357,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
 /// The lane is [`geom_brep::FittedLane::general_image`]: the degree-1
 /// image the plane × NURBS edge certificate reads at adopt time, climbed
 /// to a finer one where its measured miss asks, handed as the `f64` fit
-/// it is to its door ([`PcurveCache::certify_general`]), which enters it
+/// it is to its door ([`PcurveCache::admit_fit`]), which enters it
 /// at `T` and bounds `sup_t |S(P(t)) − C(t)|` over the span against the
 /// chart. What comes back is the admitted row with its certificate, so
 /// no reader of the derivation sees the fit before its check.
@@ -1369,7 +1386,11 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// `general_lane_rows`.
 #[cfg(test)]
 pub(super) mod mutants {
-    pub(super) const SITES: [&str; 2] = ["fit-walked-unadmitted", "fit-gap-as-defect"];
+    pub(super) const SITES: [&str; 3] = [
+        "fit-walked-unadmitted",
+        "fit-gap-as-defect",
+        "every-fit-gap-is-fit-gap",
+    ];
 
     fn on(site: &str) -> bool {
         debug_assert!(SITES.contains(&site), "an unlisted mutant site: {site}");
@@ -1380,11 +1401,19 @@ pub(super) mod mutants {
         on("fit-walked-unadmitted")
     }
 
-    /// A spline joint's definite gap at a fit reported as the body's
-    /// defect (`PinMiss::Discontinuity`) rather than the lane's frontier
-    /// (`decision::decide_joint_by`; its rows are `fitted_arm_rows`).
+    /// A spline joint's gap at a fit, within the fits' allowance,
+    /// reported as the body's defect (`PinMiss::Discontinuity`) rather than
+    /// the lane's frontier (`decision::fit_gap_within_allowance`; its row
+    /// is `fitted_arm_rows`' within-allowance row).
     pub(in crate::pcurves) fn fit_gap_as_defect() -> bool {
         on("fit-gap-as-defect")
+    }
+
+    /// Every definite spline joint gap at a fit read as the lane's
+    /// frontier, whatever its size (`decision::fit_gap_within_allowance`;
+    /// its row is `fitted_arm_rows`' far-gap row).
+    pub(in crate::pcurves) fn every_fit_gap_is_fit_gap() -> bool {
+        on("every-fit-gap-is-fit-gap")
     }
 }
 
@@ -1412,9 +1441,10 @@ pub(super) fn derive_chart_foot<T: AtRestPolicy>(
 /// A chart foot [`derive_chart_foot`] measured, in `T`: Newton's
 /// `f64`, so each coordinate enters as a computed value.
 pub(super) fn computed_foot<T: Real>(foot: geom_core::Point2<f64>) -> Point2<T> {
-    // from_computed: owed(an-admitted-fit-is-a-pcurve-arm-of-its-own) — computed_foot:
+    // from_computed: owed(from-computed-claims-a-zero-tangent-at-a-dual) — computed_foot:
     //   a measured chart foot a candidate iso line is built on, checked as the whole candidate at
-    //   the probe: the same class as the admitted fit's own arm
+    //   the probe; the iso line is no fit, so the fit arm does not hold it, and at a dual the
+    //   foot enters with a zero tangent
     foot.map(T::from_computed)
 }
 

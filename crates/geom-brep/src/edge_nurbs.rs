@@ -3328,7 +3328,7 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
 /// **Two consumers, one producer.** [`plane_nurbs_limbs`] certifies the
 /// image as part of the plane × NURBS edge certificate at ADOPT time;
 /// [`crate::FittedLane::general_image`] hands the same image to its door,
-/// [`crate::PcurveCache::certify_general`], wherever its miss asks for no
+/// [`crate::PcurveCache::admit_fit`], wherever its miss asks for no
 /// finer rung, and the pcurve mint stores the admitted
 /// [`crate::Pcurve::General`] row. They are the same bits, so
 /// there the row the edge certificate read is the row the body stores.

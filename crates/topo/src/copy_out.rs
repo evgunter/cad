@@ -262,7 +262,8 @@ where
         base.resolve_vertex_point(start, crate::live::Proven)
     };
     let (start, end) = (point(record.he_plus), point(record.he_minus));
-    let spec = MapScalar::crossed_to(curve, &ValueChannel);
+    let spec = MapScalar::crossed_to(curve, &ValueChannel)
+        .map_err(|error| CopyOutError::Edge { edge, error })?;
     let stated = curve
         .description()
         .resting_pair()

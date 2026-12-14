@@ -70,11 +70,12 @@
 //! rebuilt, or refuses ([`TessellateError::FoldedTriangle`]). A side
 //! this face and a face across both make is split where the patches join
 //! (`crate::join`); the lane reads nothing about the faces across.
-//! A **fitted** (rung-3) chart image still refuses typed on every chart:
-//! the chord pass has no certified UV chord-step bound for a fitted image (the
-//! boundary-tightening contract in `crate::chords`), and its first
-//! genuine consumer is the edge×NURBS-face boolean layer (the cut-loft
-//! unit).
+//! A **fitted** chart image (`Pcurve::Fitted`) meshes on a spline chart
+//! as a stated net does, read through the net its door admitted
+//! (`Pcurve::net`): the chord pass bounds its UV speed off that net, and
+//! the points it walks are the drawn fit's, each within the fit's
+//! certified envelope of the boundary it stands for. On every other chart
+//! it refuses typed, as a stated net does.
 //!
 //! # The lattice metric
 //!
@@ -3047,8 +3048,8 @@ pub(crate) fn every_loop(lift: &FaceLift<f64>) -> impl Iterator<Item = &Lift<f64
 /// — [`singular_row_shape`]; a spline chart's collapsed side is then
 /// walked through its vertex, [`SidePoints::along`]).
 /// `nurbs_chart` widens the accepted image forms to `IsoLine`,
-/// `IsoArc` and `General`; `Fitted` refuses typed on every chart
-/// (module docs). It is the SPLINE-chart flag, not a `Surface::Nurbs`
+/// `IsoArc`, `General` and `Fitted` (a fit read through its held net,
+/// module docs). It is the SPLINE-chart flag, not a `Surface::Nurbs`
 /// test: the caller sets it from [`ChartRow::Spline`], which an
 /// approximating surface takes too (it meshes on its fit, and the fit
 /// is a NURBS chart), so every "NURBS chart" below means "NURBS or
@@ -3118,7 +3119,7 @@ fn loop_polygon(
         // at rest, the harmonic form with zero trigonometric channels
         // owns that image. A fit read beside its deck element is read at
         // its stored point plus the element's translation.
-        match image.form() {
+        match image.stored_form() {
             Pcurve::Harmonic { .. } => {}
             // The spiric's two images are closed forms of the
             // carrier's own parameter on every chart it lives on,

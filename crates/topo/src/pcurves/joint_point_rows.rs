@@ -220,7 +220,7 @@ fn a_stored_corner_is_the_neighbours_stored_value_moved_between_the_decks() {
             // A row as the lift moves it by `k` periods.
             let lifted = |stored: LiftedRow<$t>, k: i32| {
                 let image = deck(k)
-                    .apply(stored.image.form(), &surface, periods)
+                    .apply(stored.image.stored_form(), &surface, periods)
                     .unwrap();
                 let mut moved = stored.moved_for_tests(deck(k));
                 moved.image = geom_brep::LiftedImage::from(image);
