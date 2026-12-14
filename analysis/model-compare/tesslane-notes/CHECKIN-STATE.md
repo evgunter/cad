@@ -1296,3 +1296,13 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Rounds on the 114 faces (main): 106 none; 8 in rows built to take them. POLE MAP: 80 face runs with curved angle-holding edges: 38 none, 33 fold rounds + mesh, 9 REFUSE (1e-7 from pole, delta 0.05/0.02/0.005). Cause untraced.
 - Lane asked 23:37Z (now): pole-map first-fold corners by kind (one refusing, one cured; count over 42); what the x100 correction corrects; does x100 1e-9deg still take its round under CLEAR_DIV; then slivers. NOTE: lane says my priority-next messages of 23:21Z/23:27Z never reached it -> use priority NOW for the lane.
 - Addendum 39 (ac5e689352) to both. Next addendum = 40.
+
+## 2026-12-14 23:48Z — after compaction 
+- Reading list re-read from main 14916f859e: no drift vs 59ab8e8b0a.
+- PR 9312: FULL review dispatched 23:45Z, session_01BJC3B4pZKxfjHweoQDEDET (claude-fable-5-2), brief tesslane/review-brief-lens @ edd6e294ed1 (branch cut from the PR head by accident of FETCH_HEAD; harmless, never merges). Frozen head 2eaba27a073c.
+- Fork 12: A and B answered 39 (yes); pole-map trace in (not other-axis shape); x100 trace in. v8 = ev12/JOINT-ForEv-v8-2350Z.md, sent as addendum 40 (problem @ 6d58be1cdf). Record @ 2229f865f1. Lane asked (priority now) for two re-counts. README draft v7 diff saved (four words in).
+- Diagram pushed: analysis/tesslane/one-division-diagram @ 4fdc14515bf, analysis/tesslane/one-division-diagram/division.png.
+- Nightly red (3 nights) at eps 1E-06: mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks ("pinned to refuse at ε 1e-6: Ok"). Local Opus subagent fixing on tesslane/cone-apex-row-builds-at-1e-6 (worktree wt-cone-apex-row). I open the PR.
+- PR 9299 head 232429d94ac (main merged in); fix pass still running; slow-set red on a5b5a3c = inherited prose census (already annotated).
+- d9_mesh_goldens tilted reds: not in nightly at default eps on df8b29aa7bb; reviewer of 9312 asked to run them (claim 11).
+- Use origin/main, never FETCH_HEAD, in cad-full.
