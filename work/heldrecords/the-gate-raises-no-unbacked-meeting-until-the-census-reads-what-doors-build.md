@@ -315,3 +315,26 @@ grafted as a cavity has its two edges on two vertices sharing one point
 key, so it is no tie. Handed only its vertex-on-edge record, it
 finishes at `Tier3Prime` with its wedges unread (both of PR 8844's
 reviewers reproduced it).
+
+## 2026-12-08 — the verdict-log class, resolved but for three leaves (`heldrecords/census-log`)
+
+The census's decisions in a node's verdict log are handled on main
+(`a-census-run-at-a-door-moves-a-nodes-verdict-log-diagnoses-and-witness-replay-parity`):
+the gate's census confirms run as checks, and its curve-pair meetings
+are read off the log (ledger row F54). **The flip must run its census
+under `k_stats::checking` as well**, beside `confirm_only`; outside it
+the census's decisions are choices and the diagnosis rows move to
+`Parted` again (measured: `resolve_piece_ladder`, `m4_pr4_resolve`,
+`diagnosis_corpus_is_golden`, `tier3_tests`).
+
+Of that class's eleven rows, four still move under variant (ii) with
+the census a check, at default ε and 1e-12, none of them the log.
+`shell8_r1_probes::r1_the_roles_read_is_per_hollow_solid` pins a count
+of reads the census search raises (base and head alike). Three belong
+to the in-band curved escalations above: the plate's narrow
+`hole_r` leaf (`docm9_range`, and `witness_premises_rows`' members
+row) and the pad's bore at `Sym<Interval>` escalate
+`curve_pair_pose_one_curve` over their box (the hole's two arcs on one
+circle, the margin's enclosure across the zero bound), so the leaf
+refuses and the drive runs out of depth. The diagnosis rows no longer
+move to `Parted`.
