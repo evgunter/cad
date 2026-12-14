@@ -269,3 +269,4 @@ interval-transcendentals/src/arith.rs	test	1	oracle
 tools/tess-meter/tests/derivations.rs	test	1	oracle
 crates/geom-brep/src/curve_pair/far_graze_rows.rs	test	2	oracle
 crates/topo/src/splitting/section_loops.rs	test	2	oracle
+crates/editor-core/tests/a_stated_bound_is_a_size_that_builds.rs	test	1	oracle
