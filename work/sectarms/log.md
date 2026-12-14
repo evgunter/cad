@@ -1352,3 +1352,17 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - the osculating build: stage 2 running;
   - the enclosure unit: PR 9281 in its fix pass;
   - PR 7537: in its fix pass.
+
+## 2026-12-14 — Stage 2: PR 9282 open; review dispatched; P0 flush-rim lane dispatched
+
+- **PR 9282** (`sectarms/sweep-hessian-from-nets`, head `2094586592`), hosted CI green.
+- **What it does:**
+  - new `geom_core::spline::cell_jet`, built on the existing `Raised` reading;
+  - `ssi::node::jet` is the one door, and every wide-parameter `ders` reader moved onto it.
+- **Results:**
+  - the Hessian width no longer grows with translation (7.93e-7 from the origin out to 100 km; main 0.054 → 6.7e9);
+  - cells are slightly fewer and node rows faster;
+  - `review_loops` and the carry rows spend 10–20 % more in the sweep.
+- **`NODE_BOX_SPLITS` = 1** now passes every row. The constant is kept, and a new item is filed (P3).
+- **Fable full review dispatched** (`review-9282.md`, `rev9282/`); subscribed to the PR.
+- **P0 lane dispatched** for `a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc` (`lane-wallregion.md`, `sectarms/flush-rim-carried`).
