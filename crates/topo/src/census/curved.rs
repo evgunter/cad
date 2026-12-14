@@ -612,7 +612,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// lanes' vectors. Where the meeting refuses, its escalations are the
 /// node's undecided reading, which the subdivision driver refines; where
 /// it decides, they were superseded by its decision.
-pub(super) fn meet_unlogged<T: Decide>(
+pub(super) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
@@ -1829,7 +1829,7 @@ mod tests {
     /// files re-exports under another name: no census file spells it.
     #[test]
     fn the_census_reaches_meet_only_through_its_wrapper() {
-        use test_utils::source::{cfg_test_extents, code_only, repo_root};
+        use test_utils::source::{code_only, repo_root, test_only_extents};
         let root = repo_root(env!("CARGO_MANIFEST_DIR"));
         let dir = root.join("crates/topo/src/census");
         let mut files = vec![root.join("crates/topo/src/census.rs")];
@@ -1841,8 +1841,9 @@ mod tests {
         );
         let mut spelled = Vec::new();
         for path in &files {
-            let mut code = code_only(&std::fs::read_to_string(path).expect("a readable source"));
-            for extent in cfg_test_extents(&code.clone()) {
+            let text = std::fs::read_to_string(path).expect("a readable source");
+            let mut code = code_only(&text);
+            for extent in test_only_extents(&text) {
                 code.replace_range(extent.clone(), &" ".repeat(extent.len()));
             }
             let name = path.strip_prefix(&root).unwrap().display().to_string();
