@@ -73,7 +73,7 @@
 //! |---|---|---|
 //! | `Line` | `LINE` (unit `VECTOR`) | yes, identity |
 //! | `Circle` | `CIRCLE` | yes, identity |
-//! | `Ellipse` | `ELLIPSE` | yes, identity |
+//! | `Ellipse` | `ELLIPSE` | yes, identity, for one held at its centre; one held on its arc is written about its derived centre, so the file's curve stands off the kernel's by that centre's rounding at the semi-axes' scale (about `u·a`): `ELLIPSE` is placed at a centre and nowhere else, the format's limit |
 //! | `Spiric` | `B_SPLINE_CURVE_WITH_KNOTS` (export-only cubic interpolant) | **no — the one approximation**: AP214 has no entity for a bicircular quartic, so the arm fits a cubic through the carrier's own `v` samples and the header states the bound it met; past the node cap it refuses typed |
 //! | `Nurbs` | `B_SPLINE_CURVE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_CURVE` complex instance when any weight ≠ 1 | yes, structure for structure |
 //!

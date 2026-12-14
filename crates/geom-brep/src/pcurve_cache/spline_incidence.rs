@@ -268,7 +268,7 @@ fn read_samples_as<T: Decide<Value = T>>(
         }
     }
     match pending {
-        None => Ok(Incidence::On(None)),
+        None => Ok(Incidence::On),
         Some(cause) => Err(incidence_escalated(cause)),
     }
 }

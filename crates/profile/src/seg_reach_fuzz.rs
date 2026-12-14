@@ -710,7 +710,13 @@ fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
         (pt(v), arc(s2)),
         (pt(s2.ends()[1]), Segment::Line),
     ]);
-    let Ok(segs) = crate::validate::build_loop_segs(&lp, 0, Consistency::Decide, band) else {
+    let Ok(segs) = crate::validate::build_loop_segs(
+        lp.vertices(),
+        lp.segments(),
+        0,
+        Consistency::Decide,
+        band,
+    ) else {
         return Judged::Unbuilt;
     };
     match crate::validate::judge_pair(&[segs], (0, 0), (0, 1), band) {

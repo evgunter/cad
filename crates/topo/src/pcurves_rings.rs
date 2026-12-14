@@ -162,7 +162,7 @@ pub enum RingPlacementError {
     OuterEmpty,
     /// A ring is one vertex (`LoopBoundary::Empty`): it has no edge, so
     /// no lift and no place in the chart, and it bounds no region of the
-    /// face. Tier 2 admits one at rest, as a lone vertex inside a face.
+    /// face. Tier 2 refuses one at rest (`ScaffoldingEmptyLoop`).
     RingEmpty {
         /// The ring.
         ring: LoopKey,

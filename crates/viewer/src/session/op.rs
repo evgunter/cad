@@ -642,7 +642,8 @@ pub enum SessionOp {
     /// The id is a fresh random one
     /// ([`pncad::workspace::random_document_id`]), never derived from
     /// the name, so two documents created under one name are two parts
-    /// to every store. A blank name refuses [`Refusal::EmptyName`];
+    /// to every store. A blank name refuses [`Refusal::EmptyName`],
+    /// and one that is not one file's name [`Refusal::NotAFileName`];
     /// an OS entropy source that refuses answers
     /// [`Refusal::Workspace`] carrying
     /// `WorkspaceError::RandomnessUnavailable`. Either refusal leaves
@@ -654,9 +655,9 @@ pub enum SessionOp {
     /// no-resolver semantics until it is saved). Refused mid-gesture
     /// by the table ([`SessionOp::permitted_during_value_gesture`]).
     NewDocument {
-        /// The name typed at the New form. It decides no identity, and
-        /// nothing past this door keeps it yet
-        /// (`work/vseam/a-new-documents-typed-name-is-kept-nowhere`).
+        /// The name typed at the New form. It decides no identity: the
+        /// session keeps it ([`crate::session::Backing::Named`]) as the
+        /// document's name until a save gives it a file.
         name: String,
     },
     /// Insert one profile node, drawn on its own plane — New profile's
@@ -2545,10 +2546,9 @@ impl OpOutcome {
 /// evaluation its picked face does not survive loses its only door
 /// under the pointer still holding it: no release operation is
 /// emitted, the gesture stays open with no pointer behind it, and
-/// [`Refusal::GestureInFlight`] — *"finish the drag first"* — then
-/// answers every operation that moves the document, naming a remedy
-/// with nothing behind it. A cancel door is that remedy, and its
-/// absence is what made the refusal dishonest.
+/// [`Refusal::GestureInFlight`] then answers every operation that
+/// moves the document. A cancel door is the remedy it names, and a
+/// refusal naming no door would name a remedy with nothing behind it.
 ///
 /// **A door is drawn while its gesture is in flight, and only then**:
 /// the toolbar is where a cancel goes, and a cancel with nothing to

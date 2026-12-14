@@ -2,11 +2,14 @@
 id: a-sections-two-arcs-seamed-a-quarter-turn-apart-are-two-statements-a-rounding-apart
 kind: issue
 title: A section's two arcs, each seamed near its own middle, are stated a quarter turn apart through a turn that rounds at f64, so they are two statements an ulp apart and no certificate may read them as one conic: a cone cut out through a cap refuses on its cut cap
-status: open
+status: closed
+closed: 2026-12-13
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [two-conics-are-compared-through-three-doors, 7605]
+branch: conic/quarter-turn
+pr: 9138
 ---
 
 
