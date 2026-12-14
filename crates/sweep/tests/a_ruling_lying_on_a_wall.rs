@@ -811,7 +811,10 @@ fn a_half_rods_rim_across_a_rods_wall_moves_with_its_flat_face() {
 /// first rod first escalate on the sector reading's `conic_bend` first,
 /// and the other three keep the `CurvedPierceUnsupported` frontier: the
 /// walk's clear reading decides zero there, a decided reading the band
-/// does not cut, which is the frontier's and not an escalation. At 200
+/// does not cut, which is the frontier's and not an escalation. At ε
+/// 1e-12 those three escalate on the meeting instead: the walk reads the
+/// rims' level at a point of the first `1.5525e-12` from the second, the
+/// in-plane distance the stored numbers state there, inside the band. At 200
 /// the ops escalate in band too, the first rod first on a vertex's side
 /// of a face (`bool_vertex_face_side`), the second on the meeting, the
 /// transverse arm's swing (`curve_pair_pose_swing`). None reads the
@@ -900,6 +903,11 @@ fn two_rims_the_band_reads_coplanar_are_one_curve_only_within_it() {
                 let coincidence = |c| BooleanDecision::Coincidence(c, DeclarationRead::Moot);
                 match (k as u32, first) {
                     (80, true) => escalated(&res, coincidence(Coincide::SectorSide), "conic_bend"),
+                    // At ε 1e-12 the coplanar walk reads a's rim at a point
+                    // 1.5525e-12 from b's, clear inside the band: in band.
+                    (80, false) if tol.eps() == 1e-12 => {
+                        meeting(&res, "curve_pair_coplanar_sub_side");
+                    }
                     // The walk's clear reading decides zero there: main's frontier.
                     (80, false) => assert!(
                         matches!(res, Err(BooleanError::CurvedPierceUnsupported { .. })),
