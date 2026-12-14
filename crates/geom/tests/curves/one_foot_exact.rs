@@ -6,6 +6,8 @@
 //! `ONE_FOOT_MUTANT` naming a site of `geom::one_foot::MUTANT_SITES`, the
 //! row each site names in its doc goes red.
 
+#![allow(clippy::unwrap_used, clippy::panic)]
+
 use geom::one_foot::{FootSearch, search};
 use geom::{Curve3, NurbsCurve3};
 use geom_core::spline::KnotVector;
@@ -294,7 +296,10 @@ fn a_held_end_is_claimed_only_where_the_exact_residual_points_out_at_f64() {
                     let off = exact_off(case, (lo, lo));
                     let lever = held_lever(&carrier, q, lo);
                     let metres = off * carrier.speed_hi_between_at(lo, lo + off);
-                    if !(metres <= steep_allowance(lever)) {
+                    if metres
+                        .partial_cmp(&steep_allowance(lever))
+                        .is_none_or(core::cmp::Ordering::is_gt)
+                    {
                         failed.push(format!(
                             "{} held from {lo:e}: the exact root {metres:e} m inside, lever {lever:e}",
                             case.name

@@ -3994,12 +3994,10 @@ impl<T: Decide> CarriedComponent<T> {
                 .map_or(f64::NAN, geom_core::bracket_mid)
         };
         let ascending = place(self.span.0) <= place(self.span.1);
-        let hold = (!self.closed()).then(|| {
-            if ascending {
-                (self.span.0, self.span.1)
-            } else {
-                (self.span.1, self.span.0)
-            }
+        let hold = (!self.closed()).then_some(if ascending {
+            (self.span.0, self.span.1)
+        } else {
+            (self.span.1, self.span.0)
         });
         // A section site holds only a band: the session box stands for the
         // run's `R` until a `Tol` reaches it.
