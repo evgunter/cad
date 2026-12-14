@@ -1730,7 +1730,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Round 7, the closing round** (brief `cdf980266f5`), dispatched: the draft "no" text for the diff (DL5.2 twice, "Float rounding" once), for the three to sign or amend.
 - **ONEROUND told** on its log: 9001 and 9203 rest on the same standard.
 
-## 2026-12-14 17:50Z — [ev] 9181 ruled "no" and merged; follow-on rows filed
+## 2026-12-14 17:43Z — [ev] 9181 ruled "no" and merged; follow-on rows filed
 
 - **Rounds 7 and 8 (closing).**
   - Round 7: all three amended the draft "no" text.
