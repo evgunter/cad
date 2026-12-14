@@ -478,7 +478,7 @@ fn settle_reach(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
-mod tests {
+mod translation_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;
     use geom_core::{Bounds, Interval, Point3, Tol, Vec3};

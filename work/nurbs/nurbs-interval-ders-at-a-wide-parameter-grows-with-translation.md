@@ -96,7 +96,7 @@ box), and `sweep::critical::along_line` and `node_frame`. `ssi::node::Jets`
 no longer holds an interval net. On the osculating pair's box a
 sixty-fourth of the chart wide, `φ`'s Hessian entry read 0.054 wide at
 the origin, 70 at 10 m and 6.7e9 at 100 km through `ders`; it reads
-7.9e-7 at all four (`ssi::node::tests`).
+7.9e-7 at all four (`ssi::node::translation_rows`).
 
 Re-grep (`\.ders(`, `ders_in_span(`, `\.eval(` on an `Interval` net in
 `crates/*/src`): every `ders` call left passes a point parameter. One
