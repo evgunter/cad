@@ -258,7 +258,7 @@ fn held_lever(carrier: &Curve3<f64>, q: Point3<f64>, t: f64) -> f64 {
         let gp = d2.dot(q - c) - d1.dot(d1);
         let s = -gp / d1.dot(d1);
         if s > 0.0 {
-            (reads.far + (q - c).norm()) / s
+            ((reads.far)(t, t) + (q - c).norm()) / s
         } else {
             f64::NAN
         }

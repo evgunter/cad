@@ -218,10 +218,10 @@ pub struct Reads<'a, V: Real> {
     /// A bound on the carrier's speed over every parameter between two
     /// places, NaN where there is none.
     pub speed_hi: &'a dyn Fn(f64, f64) -> f64,
-    /// The largest coordinate magnitude of the carrier's hull, read from
-    /// above (its cover's world box): the scale its points' rounding is
-    /// relative to ([`steep`]).
-    pub far: f64,
+    /// The largest coordinate magnitude of the carrier's hull over the
+    /// parameters between two places, read from above: the scale its
+    /// points' rounding is relative to ([`steep`]).
+    pub far: &'a dyn Fn(f64, f64) -> f64,
 }
 
 /// **`f` handed the reads of `carrier`** ([`Reads`]): its jet and speed
@@ -233,7 +233,18 @@ pub fn with_reads<V: Decide<Value = V>, R>(
 ) -> R {
     let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
-    let far = carrier.cover().map_or(f64::INFINITY, |c| {
+    let inf_norm = |p: Point3<V>| {
+        [p.x, p.y, p.z]
+            .into_iter()
+            .map(|x| {
+                x.structure_bracket()
+                    .map_or(f64::INFINITY, |(l, h)| l.abs().max(h.abs()))
+            })
+            .fold(0.0, f64::max)
+    };
+    // The whole carrier's cover where it has one; a line's, which has
+    // none, is its two points and the length between them.
+    let whole = carrier.cover().ok().map(|c| {
         let (lo, hi) = c.box_in(&crate::cover::BoxAxes::World);
         [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
             .into_iter()
@@ -243,11 +254,17 @@ pub fn with_reads<V: Decide<Value = V>, R>(
             })
             .fold(0.0, f64::max)
     });
+    let far = |a: f64, b: f64| {
+        whole.unwrap_or_else(|| {
+            inf_norm(carrier.eval_at(a)).max(inf_norm(carrier.eval_at(b)))
+                + (b - a).abs() * speed_hi(a.min(b), a.max(b))
+        })
+    };
     let jet = |s: f64| carrier.jet_at(s);
     f(&Reads {
         jet: &jet,
         speed_hi: &speed_hi,
-        far,
+        far: &far,
     })
 }
 
@@ -500,7 +517,8 @@ fn posed<V: Decide<Value = V>>(
         let (c, _, _) = (reads.jet)(x);
         mid((q - c).norm())
     };
-    let lever = |a: f64, b: f64| reads.far + gap(a).max(gap(b)) + (b - a) * (reads.speed_hi)(a, b);
+    let lever =
+        |a: f64, b: f64| (reads.far)(a, b) + gap(a).max(gap(b)) + (b - a) * (reads.speed_hi)(a, b);
     // `|g′| ÷ |C′|²` at a place, NaN where the slope rises (a farthest
     // point) or reads no number.
     let slope = |x: f64| {
