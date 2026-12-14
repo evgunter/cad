@@ -3056,7 +3056,7 @@ fn an_arc_held_edges_plane_reads_a_line_against_it() {
                 },
             );
             let line = SurfaceCurve::u_line(&chart, geom_core::Point2::new(0.0, 0.0)).unwrap();
-            edge.under(&line, (0.0, 4.0), false, band())
+            edge.under(&line.carrier(), (0.0, 4.0), false, band())
         };
         let lies = under(f.p, f.n, f.d);
         assert!(

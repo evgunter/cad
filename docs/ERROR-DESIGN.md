@@ -351,12 +351,15 @@ verbatim per E8); no leaf is certified at `Interval` alone.
   answered by a reading definite over the leaf. A reader that tries
   sufficient readings in turn owns its attempts: an attempt, abandoned
   or answering, leaves no step and no escalation on the node, and the
-  reader records its answer once. That is sound on two conditions,
-  each held by the reader's door: an attempt answers only from signs
-  definite over the leaf, so it is by itself a proof of the answer at
-  every member; and the recorded answer is all the reader hands its
-  caller, so what the build does next depends on nothing an attempt
-  read. An escalation on a node's log means
+  reader records its answer once. That is sound on two conditions: an
+  attempt answers only from readings definite over the leaf, each
+  asked as the question it is (DESIGN [verdicts]), so it is by itself
+  a proof of the answer at every member; and the recorded answer is
+  all the reader hands its caller, so what the build does next depends
+  on nothing an attempt read. The readings hold the first, and the
+  door checks it: an answering attempt's frame holds no escalation,
+  and one there is a kernel defect. The door's signature holds the
+  second. An escalation on a node's log means
   a question ended unanswered, and the leaf bisects; an assertion's
   undecided bound is the assertion's report (E10).
 - **No-flips v1 (adopted round 3; Ev's proposal)**: a leaf
@@ -448,8 +451,8 @@ non-touching pair has images at strictly positive distance. (2) is
 the interval distance test. (1) is a local certificate:
 - a strongly monotone projection within one face;
 - departure to opposite sides across a shared edge or vertex;
-- second order where two faces, or a face's two edges, leave a shared
-  edge or vertex along one tangent ray.
+- second order where two cells, faces or edges, leave a shared edge or
+  vertex along a common tangent direction (the body's tangency).
 
 A face on an analytic carrier is injective by its kind; a torus needs
 R > r decided first. A pair that is neither certified nor separated

@@ -572,7 +572,8 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
                     },
                 ),
                 StoreRefusal::Desync => fault(door, MeetFault::Desync),
-                StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => fault(
+                StoreRefusal::Unadmitted(Unadmitted::Outside { .. })
+                | StoreRefusal::Unbracketed(None) => fault(
                     door,
                     MeetFault::Contradiction {
                         readings: StoreRefusal::UNHELD,
