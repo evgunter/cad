@@ -968,3 +968,20 @@ and are asked. Addendum 38 (problem branch @ 5aabb1aed3) asks both
 whether it reopens the scope, the bracket, and what the tracker row
 should say. The lane was interrupted at 23:31Z to do the clearance
 trace and run first.
+
+## Addendum 38 answered: the scope is not reopened (2026-12-14 23:32Z)
+
+Both replies beside this file (`…-add38-A.md`, `…-add38-B.md`).
+Neither changes its position. Both: the count does not reopen the
+scope; the text claims nothing on the other axis and every one of
+those faces meshes today. What the rounds still owed could change:
+A, a fold round today on those faces makes the tracker row a defect
+with witnesses and a line to Ev, and more rounds under run-wide than
+on main would be a send-back; B, only a face that refuses for that
+reason would reopen the scope, and none does. Each gave a bracket for
+"What was not measured" (to be assembled when the rounds are in) and
+content for the other-axis tracker row: rows read no edge; the 27
+out-of-step edges as candidates, spindle ones first; the 4 edges with
+chord points and no row in their span; that the arm is not "the same
+code with the axes swapped" and goes back to Ev; B's computation as a
+claim to test with its cell.
