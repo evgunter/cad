@@ -273,9 +273,10 @@ pub(crate) trait Partner {
     fn uv(state: &Self::State) -> (f64, f64);
 }
 
-/// `φ`'s partial along `u` (`along_u`) or `v` over the window `w`, on
-/// the wall's derivative box there: `n·S_d`, `n` the partner's gradient
-/// over the window (the plane's unit normal).
+/// `φ`'s partial along `u` (`along_u`) or `v` over the window `w`:
+/// `n·S_d`, `n` the partner's gradient over the window (the plane's unit
+/// normal), read off the wall's derivative box there and met with its
+/// projection ratio by ratio ([`NurbsBoxes::projected_partial`]).
 /// The pass's, the side arm's and the chart tube's one reading of it
 /// ([`super::enclose::ChartPhi::partial`]).
 pub(crate) fn plane_partial<T: CertifiedBounds>(
@@ -286,7 +287,10 @@ pub(crate) fn plane_partial<T: CertifiedBounds>(
 ) -> Interval {
     count_window();
     let b = boxes.deriv_box(w, along_u);
-    n[0] * b.x + n[1] * b.y + n[2] * b.z
+    super::enclose::meet_sound(
+        n[0] * b.x + n[1] * b.y + n[2] * b.z,
+        boxes.projected_partial(w, n, along_u),
+    )
 }
 
 #[cfg(any(test, feature = "test-support"))]

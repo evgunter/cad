@@ -171,15 +171,10 @@ impl Box3 {
     /// both sides are certified, and the certified side where only one
     /// is: each sound reading of an axis bounds it alone.
     pub(crate) fn meet_sound(self, o: Self) -> Self {
-        let side = |a: Interval, b: Interval| match (a.is_certified(), b.is_certified()) {
-            (true, true) => a.meet(b),
-            (false, true) => b,
-            _ => a,
-        };
         Self {
-            x: side(self.x, o.x),
-            y: side(self.y, o.y),
-            z: side(self.z, o.z),
+            x: meet_sound(self.x, o.x),
+            y: meet_sound(self.y, o.y),
+            z: meet_sound(self.z, o.z),
         }
     }
 
@@ -954,8 +949,38 @@ impl ChartPhi<'_> {
         boxes: &NurbsBoxes<'_, T>,
         w: Option<UvWindow>,
     ) -> Interval {
-        let b = w.map_or_else(refused_box, |w| boxes.rect_box(w));
-        self.0.value(self.0.framed(b))
+        w.map_or_else(Interval::refused, |w| {
+            self.over_image(boxes, w, boxes.rect_box(w))
+        })
+    }
+
+    /// `φ` over the window `w`, `image` an enclosure of the wall's points
+    /// there: `f` over `image`, met with the mean-value form about `w`'s
+    /// middle, `φ(m) + φ_u·(u − u_m) + φ_v·(v − v_m)`, its partials read
+    /// over `w` ([`ChartPhi::partial`]). The direct reading's width is
+    /// first order in `w` with the slope of `S` per coordinate; the
+    /// mean-value form's is first order with `φ`'s own slope, and second
+    /// order where that slope vanishes (beside a node or a touch).
+    pub(crate) fn over_image<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: UvWindow,
+        image: Box3,
+    ) -> Interval {
+        let direct = self.0.value(self.0.framed(image));
+        let (u0, u1, v0, v1) = (w.u.start(), w.u.end(), w.v.start(), w.v.end());
+        if u0 == u1 && v0 == v1 {
+            return direct;
+        }
+        let (um, vm) = (geom::mid_param(u0, u1), geom::mid_param(v0, v1));
+        let Some(mid) = UvWindow::new(um, um, vm, vm) else {
+            return direct;
+        };
+        let at_mid = self.0.value(self.0.framed(boxes.rect_box(mid)));
+        let mean = at_mid
+            + self.partial(boxes, Some(w), true) * offsets(u0, um, u1)
+            + self.partial(boxes, Some(w), false) * offsets(v0, vm, v1);
+        meet_sound(direct, mean)
     }
 
     /// `∇f` over the window `w` of the wall, in world coordinates: the
@@ -1631,6 +1656,17 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         .unwrap_or_else(TransverseReadings::refused)
     }
 
+    /// An enclosure of `n·S_u` (`along_u`) or `n·S_v` over the
+    /// rectangle, projected ratio by ratio
+    /// ([`NurbsBoxes::transverse_readings`] along that axis): the
+    /// cancellation in `n·S_d` that a box of `S_d` per coordinate loses
+    /// is kept.
+    pub(crate) fn projected_partial(&self, w: UvWindow, n: [Interval; 3], along_u: bool) -> Interval {
+        let (one, zero) = (Interval::point(1.0), Interval::point(0.0));
+        let (ex, ey) = if along_u { (one, zero) } else { (zero, one) };
+        self.transverse_readings(w, n, ex, ey).along
+    }
+
     /// `read` over every nonempty span cell the rectangle touches,
     /// `join`ed across cells. With `cut` (the axes `read` reads), each
     /// cell's net is also cut to the rectangle ([`CellNet::cut`]) and
@@ -1756,14 +1792,6 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         let c = self.enclosed_point(win, um, vm);
         let du = self.cell_deriv_box(w, true);
         let dv = self.cell_deriv_box(w, false);
-        // The window's offsets from its midpoint, each end's difference
-        // rounded outward: `um` is itself rounded, and `±(u1 − u0)/2`
-        // formed in `f64` can fall short of an end by an ulp, which
-        // leaves `S` at the window's own corner outside its box.
-        let offsets = |lo: f64, mid: f64, hi: f64| {
-            let mid = Interval::point(mid);
-            Interval::hull(Interval::point(lo) - mid, Interval::point(hi) - mid)
-        };
         let ru = offsets(u0, um, u1);
         let rv = offsets(v0, vm, v1);
         Box3 {
@@ -2268,6 +2296,25 @@ fn translate(
             .collect(),
     };
     Some((c, h))
+}
+
+/// Two enclosures of one value met where both are certified, and the
+/// certified one where only one is: each sound reading bounds the value
+/// alone.
+pub(crate) fn meet_sound(a: Interval, b: Interval) -> Interval {
+    match (a.is_certified(), b.is_certified()) {
+        (true, true) => a.meet(b),
+        (false, true) => b,
+        _ => a,
+    }
+}
+
+/// The offsets of `[lo, hi]`'s points from `mid`, each end's difference
+/// rounded outward: `mid` is itself rounded, and `±(hi − lo)/2` formed
+/// in `f64` can fall short of an end by an ulp.
+fn offsets(lo: f64, mid: f64, hi: f64) -> Interval {
+    let mid = Interval::point(mid);
+    Interval::hull(Interval::point(lo) - mid, Interval::point(hi) - mid)
 }
 
 /// The box every reading over a window that names no region answers.
@@ -3510,6 +3557,50 @@ pub(super) mod tests {
                 hi - lo
             );
         }
+    }
+
+    /// **`φ` over a small window at its own critical point is about its
+    /// range there.** The dome `y = −4·s(1−s)·t(1−t)` against the plane
+    /// `0.6·x + 0.8·y = 0`: `∇φ` vanishes at `(⅛, ½)`, where `φ` varies by
+    /// about `h²` over a window `h` wide. `f` over the wall's box there is
+    /// first order in `h`; the mean-value form about the window's middle
+    /// is second order.
+    #[test]
+    fn phi_at_its_critical_point_reads_its_range() {
+        let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+            .expect("clamped quadratic");
+        let control = (0..9u8)
+            .map(|n| {
+                let y = if n == 4 { -1.0 } else { 0.0 };
+                Point3::new(f64::from(n / 3) / 2.0, y, f64::from(n % 3) / 2.0)
+            })
+            .collect();
+        let dome = NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).expect("the dome");
+        let boxes = NurbsBoxes::new(&dome);
+        let form = plane_form(Vec3::new(0.6, 0.8, 0.0));
+        let phi = |p: Point3<f64>| 0.6 * p.x + 0.8 * p.y;
+        let h = 1.0 / 256.0;
+        let at = (0.125, 0.5);
+        let w = win((at.0 - h / 2.0, at.0 + h / 2.0, at.1 - h / 2.0, at.1 + h / 2.0));
+        let read = ChartPhi(&form).over(&boxes, Some(w));
+        let n = 16;
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for i in 0..=n {
+            for j in 0..=n {
+                let u = at.0 - h / 2.0 + h * f64::from(i) / f64::from(n);
+                let v = at.1 - h / 2.0 + h * f64::from(j) / f64::from(n);
+                let f = phi(dome.eval(u, v));
+                assert!(
+                    read.lo() - 1e-15 <= f && f <= read.hi() + 1e-15,
+                    "φ({u}, {v}) = {f} outside [{}, {}]",
+                    read.lo(),
+                    read.hi()
+                );
+                (lo, hi) = (lo.min(f), hi.max(f));
+            }
+        }
+        let ratio = read.width() / (hi - lo);
+        assert!(ratio <= 8.0, "φ reads {ratio}× its sampled range {}", hi - lo);
     }
 
     /// **The derivative box over a window is never wider than the whole

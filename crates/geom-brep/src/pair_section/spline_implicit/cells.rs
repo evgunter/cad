@@ -29,7 +29,7 @@ use super::super::{
 };
 use super::Bracketed;
 use crate::descent::{Descent, Stop, Work};
-use crate::ssi::enclose::{Box3, NurbsBoxes};
+use crate::ssi::enclose::{Box3, ChartPhi, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::{SsiBranch, SsiTube};
 
@@ -185,16 +185,18 @@ impl<'a> Reader<'a> {
         (reader, witness)
     }
 
-    /// Whether the partner's form, in metres over `image`, lies wholly
-    /// past the band: no point of `image` stands within the band's
-    /// escalation of the partner. The form's own `f` is read, the band
+    /// Whether the partner's form, in metres over the window `uv` whose
+    /// points `image` encloses, lies wholly past the band: no point of
+    /// the wall there stands within the band's escalation of the partner.
+    /// The form's own `f` is read ([`ChartPhi::over_image`]), the band
     /// padded by its lift (`ImplicitForm::plus_lift`'s rule for a
     /// distance). A refused enclosure, or a lift that is no number,
     /// clears nothing.
-    fn clears(&self, image: Box3) -> bool {
+    fn clears(&self, uv: UvWindow, image: Box3) -> bool {
         let form = self.partner.form;
         let q = form.framed(image);
-        let metres = form.floor_metres(form.value(q), q);
+        let f = ChartPhi(form).over_image(&self.boxes, uv, image);
+        let metres = form.floor_metres(f, q);
         let cut = self.escalate + form.lift().abs().hi();
         metres.is_certified() && (metres.lo() > cut || metres.hi() < -cut)
     }
@@ -202,17 +204,26 @@ impl<'a> Reader<'a> {
     /// An enclosure of `rect`'s image on the wall, met with `within`, an
     /// enclosure of a rectangle holding it.
     fn enclosed(&self, rect: UvRect, within: Option<Box3>) -> Result<Box3, CarryError> {
+        Ok(self.enclosed_over(rect, within)?.1)
+    }
+
+    /// [`Self::enclosed`], with `rect`'s window.
+    fn enclosed_over(
+        &self,
+        rect: UvRect,
+        within: Option<Box3>,
+    ) -> Result<(UvWindow, Box3), CarryError> {
         let uv = rect
             .window()
             .ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
         let image = self.boxes.rect_box(uv);
-        Ok(within.map_or(image, |w| image.meet_enclosure(w)))
+        Ok((uv, within.map_or(image, |w| image.meet_enclosure(w))))
     }
 
     /// [`Self::enclosed`], `None` where the image is cleared.
     fn image(&self, rect: UvRect, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
-        let image = self.enclosed(rect, within)?;
-        Ok((!self.clears(image)).then_some(image))
+        let (uv, image) = self.enclosed_over(rect, within)?;
+        Ok((!self.clears(uv, image)).then_some(image))
     }
 
     /// A carrier point near `b` in the farthest-point sense, by index,
