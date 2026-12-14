@@ -1203,3 +1203,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-14 22:44Z — B yes on 24; lane item 6 (probe 6c92398101) relayed as addendum 25 (04ead35053). Next addendum = 26.
 - Waiting: A's yes on 24 (README draft v2) + both on 25; lane: count fix -> split-equator cell (report) -> full candidate (report). PR 9312 head 2eaba27a07 (lane pushing; runs cancelled by pushes). PR 9299 fix pass running.
 - Unit's row list gains: same bytes with faces met in another order.
+
+## 2026-12-14 22:45Z — README draft v2 AGREED by both (re-read clause 2 when the end-line clause is filled). For Ev now ev12/JOINT-ForEv-v4-2245Z.md (short-chords item added; show both at addendum 26 with the lane's next report).
+- Fork 12 now waits ONLY on the lane: count fix + floors -> split-equator cell -> full candidate at that n -> near-threshold slivers etc. Then: fill brackets (designers yes), commit README on tesslane/ev-one-division, fork-log row first half, PR body, open [ev] PR, subscribe.
+- Unit's row list: visit-order bytes row; notched pipe row (meshes + nine ends not laid); pole-guard cell both means; #678's body under the division; memo key holds the run's division; twisted-ring run not claimed.
