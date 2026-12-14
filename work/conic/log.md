@@ -1083,3 +1083,13 @@
     - Notes go on the GREEN, PCERT, QUAD, SPLITDOOR and TESSLIE logs for the rows the lanes noted there.
     - The PR-9159 second-reviewer row is the last commit. Its blind coding (byte 200) is excluded from the tally by rule 6(e), because the outage interrupted one review.
   - Lane archived (41.79 USD at archive).
+  - **Hosted CI on 53e223f4b1** (the merged head): one red each in two jobs.
+    - The kernel job's speed gate reads two rows this diff touches just over the 0.25 s bar, on a runner at 0.80x the median: `the_focal_section_envelope_dominates_its_residual_on_both_instances` (0.29 s) and `a_copy_pushed_through_a_tangent_joint_crosses` (0.26 s). Both move to the slow set.
+    - The football 1e-12 row is main's.
+    - The slow set has five reds, each main's with an open row:
+      - the window oracle's `…_is_pinned_red` (CPAIR's stale pin);
+      - its fuzz body at a random seed, GREEN's `main-red-the-window-oracle-fuzzer-reads-recedes-contradicted-at-seven-of-32-seeds-at-eps-1e-12`, with Circle draws that this PR does not touch;
+      - `the_boolean_reads_a_grazing_vertex_against_its_section` at ψ 3° δ +0.900ε (`ClassificationInvariant`), GREEN's `main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`;
+      - `a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`, 13 of 21 building, TESSLIE's P1, with the count unchanged by this PR;
+      - the torus read-square row, GREEN's `…de72f1dfce`.
+    - The rest is green: lint, app, mesh, closure, corrupt input, python, demos at both ε, sym, tools and step export.
