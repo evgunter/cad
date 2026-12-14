@@ -1493,3 +1493,8 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Class, noted for ONEROUND and CONIC:** 9001's `Interval` question and 9203's foot rest on the same standard. If Ev says no here, they move with it.
 - **The arm unit's census** is on draft 9245. All three choices the unit made were taken, and the build was given the go at 05:50Z.
 - **9209's last run** was cancelled at its merge; that commit was comment-only, and the merge note says so. Its lane is archived.
+
+### 2026-12-14 06:18Z — `[ev]` 9244 merged by Ev
+
+- Ev merged the CLAUDE.md paragraph (`996debbc9f0`) without a comment: ratified text states a principle, and a detail in it is the current means.
+- From here, every brief and every `[ev]` sentence this program writes follows it: the principle first, with each detail marked as its means. 9181's two sentences were already rewritten that way.
