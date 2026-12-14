@@ -2572,3 +2572,14 @@ To tell Ev: subtract nodes now publish their tools' contact rows.
 - **Gates:** hosted green except the `gate ok` slow set, red on one row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`. It is red on main and held by an open GREEN row. demo-tour 28/28.
 - **Filed by H:** the 5e-9 slab volume move reproduces on main 9d7ab2580, so H filed it as GREEN P1 `main-red-two-slab-rows-pin-a-volume-the-union-no-longer-reads` (GREEN's to assign). Also filed SPLICE P2 `a-handed-fold-step-records-no-section-rows`.
 - **Review:** dispatched a FULL dual review, both reviewers Opus. R1 is session_01BJC3B5DaueQZSoFr2Hn8jg and R2 is session_01BJC3B1oz1cxN8qyRmTC4uu, both briefed on the PR's seven claims and Ev's condition.
+
+2026-12-14 23:22Z — **9310 R2 (Opus): APPROVE-WITH-FIXES.**
+- **MAJOR M-a:** the handed kept side is inert. Only `used_on_every_moved_face`'s `unreachable!` reads it; the kept record comes from GluedClasses' Link. Mutant M1 survives every gate. So the re-worded DM4 means-clause states something that builds nothing, which R2 calls the "weird information flow" Ev excludes.
+- **Minors:**
+  - m-b: restated one-carrier rows carry the relation opposite to the judged row they cite (step SameOriented ↔ judged SameOpposite), and nothing states or pins that.
+  - m-c: a subtract publishes contact between tools that lies wholly outside its result (Ev to be told).
+  - m-d: mutants M3 (handed guard parting) and M4 (handed junction row) survive too.
+  - m-e: the junction rim and touch stay two-form, with no row filed.
+- **Style:** S1 the Tangent arms are duplicated; S2 parallel side tables; S3 "a margin-bearing decision has a row" held by convention; S4 the nary.rs:9 doc is stale.
+- **Main-reds:** `revalue_boss_union_apart_to_its_parting`'s GREEN row has a stale count, and `a_holed_cylinder_wall_drops…` overflows its stack with no open row holding it.
+Waiting for R1.
