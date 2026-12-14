@@ -2552,3 +2552,13 @@ Gates include demo-tour and topo's slow gates. H opens its PRs but does not merg
 2026-12-14 18:40Z — **Lane H stopped before building.**
 - **Decision 1 fails Ev's condition.** `one_description_per_class` wears members after the judgements and before step 1 (nary.rs:827-833), so judgement (0, 1) is not step 1 wherever the two members share a carrier. Reuse would need an "unworn only" special case. Opened **[ev] PR 9292**: drop the step-1 sentence from DM4. Options A drop (recommended), B the special case, C judge worn members (information flow). The reuse row is parked on 9292, and I'm subscribed to it.
 - **Decision 2 can only be partly one form.** The one-carrier use needs ONEDOOR's P1 (re-keying `SameCarrier` through lineage, a new channel). The tool-material record path has no deciding reading. Ruled for H: PR 1 builds (a) kept member, (b) junction, (c) rows restated for every class and (e) one rim guard. (d) section door: try it; drop to a P2 row if it hits `restated_rows`' unreachable. The one-carrier use stays restated. H may re-word DM4's "today …" means-clause to match.
+
+2026-12-14 19:30Z — **Lane H on decision 2:** built (a), (b) (margin only; a rim with no touch would change the build) and (c) and (e). (d) is filed as P2 `a-handed-fold-step-records-no-section-rows`. Gates so far: topo ci 5174/5174, editor-core ci 3372/3372, sweep n-ary rows 85/85. The two `live::tests` reds are main's (GREEN rows).
+
+**Conflict:** with (c), `review_subtract_bodies_a::every_order_of_the_tools_decides_and_records_alike` goes red. In "holes sharing faces", a cut step now restates a tool–tool one-carrier row, and publishes it only in tool orders where the walls meet.
+
+**Ruled option (1):** a subtract publishes every tool–tool judged row whole, as a union does. Grounds:
+- DM4 (REFERENCES.md:211) says the subtract fold is order-free in the tools;
+- the held-back rule is only `publishes_judged`'s code doc, not ratified text;
+- (2) and (3) would be special cases.
+To tell Ev: subtract nodes now publish their tools' contact rows.
