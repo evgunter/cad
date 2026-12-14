@@ -58,7 +58,8 @@ Line numbers are as of `b173f9a63a`.
   - The only open item naming the implicit enclosure's mean-value form,
     `secttorus/tilted-plane-torus-rung-three-arm-is-unretired`, says it
     of the torus arm, which is right; no item needed correcting.
-- **Site 6 is a question, not built.** The torus and cone gradient
+- **Site 6: measured, not taken: no binding row; a Hessian enclosure
+  would be new code.** The torus and cone gradient
   boxes (`implicit_gradient_enclosure`, read by `graph_margin`, limb
   3's two-point graph quantity) are first order in the box's width,
   but their slope constant is several times the gradient's own.
@@ -83,9 +84,6 @@ Line numbers are as of `b173f9a63a`.
   - No open item's row binds on it today. The item that named it,
     `secttorus/the-torus-doors-tube-straddles-transverse-poses-at-a-coarse-band`,
     is answered by limb 3's halving (PR 7776) and sits in review.
-  - So taking it means new enclosure code (the quartic's and the
-    elevation's second derivatives over a box) with no row to move;
-    leaving it keeps the halving paying for the width.
 
 ## Done when
 
