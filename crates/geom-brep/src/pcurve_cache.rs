@@ -1719,41 +1719,53 @@ impl<T: SpanLocate> Pcurve<T> {
     /// **This image read on a parameter `k` times its carrier's**:
     /// `q(s) = p(s/k)`, for a line carrier whose image direction a map
     /// squared and whose parameter it stretched by `k`
-    /// (`topo::transform`'s stretch). Exact where the image is affine in
-    /// its parameter, which every image a line carries is:
+    /// (`topo::transform`'s stretch). The image is restated, its locus
+    /// kept:
     ///
     /// - a [`Pcurve::Harmonic`] channel with no period (a constant
     ///   angle, or a free channel with no `cos`/`sin` term) has its rate
     ///   divided by `k`;
     /// - a [`Pcurve::IsoLine`] has its rate divided by `k`; the line it
-    ///   holds and its origin along it are chart values, kept.
+    ///   holds and its origin along it are chart values, kept;
+    /// - a [`Pcurve::General`] net has its knots multiplied by `k`
+    ///   ([`NurbsCurve2::knots_scaled`]), its control net and weights
+    ///   kept.
     ///
-    /// `None` for every other image (one with a period, an arc's, a
-    /// spiric's, a focal section's, a projected or a 2-D NURBS image):
-    /// no line carries one, and a map that met one would refuse it
-    /// rather than drift it off its parameter.
-    #[must_use]
-    pub fn stretched(&self, k: T) -> Option<Self> {
+    /// Each restatement rounds once, by the product or quotient it
+    /// forms. It restates a stated image; it does not decide what a
+    /// stored row may carry ([`PcurveCache::stretched`] does).
+    ///
+    /// # Errors
+    ///
+    /// [`Unstretched`]: the image is no affine image of its parameter
+    /// (one with a period, an arc's, a spiric's, a focal section's, a
+    /// projected one), it is a [`Pcurve::Fitted`] fit, which nothing
+    /// maps, or its scaled knots collapse.
+    pub fn stretched(&self, k: T) -> Result<Self, Unstretched> {
         let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
         let channel = |c: &Channel<T>| match *c {
-            Channel::Angle { phase, winding: 0 } => Some(Channel::Angle { phase, winding: 0 }),
-            Channel::Angle { .. } => None,
+            Channel::Angle { phase, winding: 0 } => Ok(Channel::Angle { phase, winding: 0 }),
             Channel::Free { c, a, b, l } if zero(a) && zero(b) => {
-                Some(Channel::Free { c, a, b, l: l / k })
+                Ok(Channel::Free { c, a, b, l: l / k })
             }
-            Channel::Free { .. } => None,
+            Channel::Angle { .. } | Channel::Free { .. } => Err(Unstretched::NotAffine),
         };
         match self {
-            Pcurve::Harmonic { u, v } => Some(Pcurve::Harmonic {
+            Pcurve::Harmonic { u, v } => Ok(Pcurve::Harmonic {
                 u: channel(u)?,
                 v: channel(v)?,
             }),
-            Pcurve::IsoLine { line, at0, rate } => Some(Pcurve::IsoLine {
+            Pcurve::IsoLine { line, at0, rate } => Ok(Pcurve::IsoLine {
                 line: *line,
                 at0: *at0,
                 rate: *rate / k,
             }),
-            _ => None,
+            Pcurve::General(image) => image
+                .knots_scaled(k)
+                .map(|image| Pcurve::General(Arc::new(image)))
+                .map_err(|_| Unstretched::KnotsCollapse),
+            Pcurve::Fitted(_) => Err(Unstretched::Fit),
+            _ => Err(Unstretched::NotAffine),
         }
     }
 
@@ -6361,22 +6373,62 @@ impl<T: Real> ChartImage<T> {
 }
 
 impl<T: SpanLocate> PcurveCache<T> {
-    /// **This row on a carrier whose parameter a map stretched by `k`**
-    /// ([`Pcurve::stretched`]): its image read on the new parameter and
-    /// its span scaled by `k`, so the row and its edge share one span. Its
-    /// certificate states distances, which the map keeps, and is carried;
-    /// its support, read at the old parameter, is dropped, so a door
-    /// asking its checks derives them. `None` where the image cannot be
-    /// read on a stretched parameter.
-    #[must_use]
-    pub fn stretched(&self, k: T) -> Option<Self> {
-        Some(Self {
+    /// **This row on a carrier whose parameter a map stretched by `k`**,
+    /// and the one statement of what such a row may carry.
+    ///
+    /// - A row whose image is closed-form is restated
+    ///   ([`Pcurve::stretched`]): its image read on the new parameter, its
+    ///   span scaled by `k` so the row and its edge share one span. Its
+    ///   certificate states distances, which the map keeps, and is
+    ///   carried; its support, read at the old parameter, is dropped, so a
+    ///   door asking its checks derives them.
+    /// - **A row whose image is a net ([`Pcurve::General`],
+    ///   [`Pcurve::Fitted`]) is not carried**: it is a fit or a derivation
+    ///   on its carrier, and nothing maps one. The holder drops it, and
+    ///   the door that takes the moved body derives it again on the moved
+    ///   carrier.
+    ///
+    /// # Errors
+    ///
+    /// [`Unstretched`] for a closed-form image that cannot be restated:
+    /// one no line carries.
+    pub fn stretched(&self, k: T) -> Result<RowStretch<T>, Unstretched> {
+        if matches!(self.pcurve, Pcurve::General(_) | Pcurve::Fitted(_)) {
+            return Ok(RowStretch::NotCarried);
+        }
+        Ok(RowStretch::Carried(Self {
             pcurve: self.pcurve.stretched(k)?,
             param_start: self.param_start * k,
             param_end: self.param_end * k,
             certified: Self::kept(&self.certified),
-        })
+        }))
     }
+}
+
+/// What a stored row is on a carrier whose parameter a map stretched
+/// ([`PcurveCache::stretched`]).
+#[derive(Clone, Debug)]
+pub enum RowStretch<T: Real> {
+    /// The row restated on the new parameter, its certificate carried.
+    Carried(PcurveCache<T>),
+    /// A net row, which nothing maps: drop it and derive it again.
+    NotCarried,
+}
+
+/// **Why a chart image is not restated on a stretched parameter**
+/// ([`Pcurve::stretched`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unstretched {
+    /// The image is not affine in its parameter (one with a period, an
+    /// arc's, a spiric's, a focal section's, a projected one): no line
+    /// carries one.
+    NotAffine,
+    /// The image is a [`Pcurve::Fitted`] fit, which nothing maps.
+    Fit,
+    /// The image is a net whose knots, multiplied by `k`, no longer form
+    /// a knot vector: two adjacent breakpoints rounded onto one value
+    /// ([`NurbsCurve2::knots_scaled`]). A limit of the representation.
+    KnotsCollapse,
 }
 
 impl<T: Real> PcurveCache<T> {
@@ -19563,7 +19615,7 @@ mod row_support_rows {
 
 /// A chart image read on a stretched parameter ([`Pcurve::stretched`]).
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod stretched_rows {
     use super::{Channel, Pcurve};
 
@@ -19613,7 +19665,11 @@ mod stretched_rows {
             },
             v: Channel::constant(0.5),
         };
-        assert!(periodic.stretched(k).is_none(), "a winding angle");
+        assert_eq!(
+            periodic.stretched(k).err(),
+            Some(super::Unstretched::NotAffine),
+            "a winding angle"
+        );
         let conic = Pcurve::Harmonic {
             u: Channel::fixed_angle(0.0),
             v: Channel::Free {
@@ -19623,6 +19679,107 @@ mod stretched_rows {
                 l: 0.0,
             },
         };
-        assert!(conic.stretched(k).is_none(), "a cos term");
+        assert_eq!(
+            conic.stretched(k).err(),
+            Some(super::Unstretched::NotAffine),
+            "a cos term"
+        );
+    }
+
+    /// **A stated net is restated on the stretched parameter, a fit is
+    /// not**: a `General` image, a quadratic with an interior knot on
+    /// `[0.25, 3]`, stretched by `k` has its knots multiplied by `k`
+    /// bit for bit, its control net and weights kept bit for bit, and its
+    /// domain's ends `(lo·k, hi·k)`, so a row whose span was the old
+    /// domain still spans the new one exactly once both are scaled. It
+    /// reads at `k·t` the point it read at `t`, to rounding. The same net
+    /// as a `Fitted` image answers `Unstretched::Fit`: nothing maps a fit.
+    /// A net whose knots collapse under `k` answers
+    /// `Unstretched::KnotsCollapse`. Red under
+    /// the stretch skipping the knot scale (the image then reads
+    /// `p(k·t)`, off by about `(k − 1)·t·|p'|`, far past rounding at this
+    /// `k`), and under it mapping a fit.
+    #[test]
+    fn a_stated_net_is_restated_and_a_fit_is_not() {
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+        use std::sync::Arc;
+        let net = NurbsCurve2::new(
+            KnotVector::clamped(vec![0.25, 0.25, 0.25, 1.3, 3.0, 3.0, 3.0], 2).unwrap(),
+            vec![
+                Point2::new(0.0, 0.0),
+                Point2::new(40.0, 90.0),
+                Point2::new(70.0, -20.0),
+                Point2::new(100.0, 50.0),
+            ],
+            vec![1.0, 0.8, 1.2, 1.0],
+        )
+        .unwrap();
+        for k in [
+            1.0 + 20.0 * f64::EPSILON,
+            1.0 - 14.0 * f64::EPSILON,
+            1.0 + 1.0 / 1024.0,
+        ] {
+            let Ok(Pcurve::General(moved)) = Pcurve::General(Arc::new(net.clone())).stretched(k)
+            else {
+                panic!("k = {k}: a General image is restated");
+            };
+            let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            let scaled: Vec<f64> = net.knot_values().values().iter().map(|x| x * k).collect();
+            assert_eq!(
+                bits(moved.knot_values().values()),
+                bits(&scaled),
+                "k = {k}: each knot is the old one times k"
+            );
+            let (lo, hi) = net.knot_values().domain();
+            let (nlo, nhi) = moved.knot_values().domain();
+            assert_eq!(
+                (nlo.to_bits(), nhi.to_bits()),
+                ((lo * k).to_bits(), (hi * k).to_bits()),
+                "k = {k}: the domain's ends are the old ends times k, as a row's span is"
+            );
+            let net_bits = |c: &NurbsCurve2<f64>| -> Vec<[u64; 2]> {
+                c.control()
+                    .iter()
+                    .map(|p| [p.x.to_bits(), p.y.to_bits()])
+                    .collect()
+            };
+            assert_eq!(
+                net_bits(&moved),
+                net_bits(&net),
+                "k = {k}: the control net is kept"
+            );
+            for i in 0..=16 {
+                let t = lo + (hi - lo) * f64::from(i) / 16.0;
+                let (p, q) = (net.eval(t), moved.eval((t * k).clamp(nlo, nhi)));
+                let off = (p.x - q.x).abs().max((p.y - q.y).abs());
+                assert!(off <= 1e3 * f64::EPSILON, "k = {k}, t = {t}: {off:e}");
+            }
+            assert!(
+                Pcurve::Fitted(Arc::new(net.clone())).stretched(k).err()
+                    == Some(super::Unstretched::Fit),
+                "k = {k}: a fit is not mapped"
+            );
+        }
+        // `2 − 2ε` and `2 − ε` are neighbours, and both times `1 + ε`
+        // round to `2`: the stated net cannot be restated.
+        let e = f64::EPSILON;
+        let close = NurbsCurve2::new(
+            KnotVector::clamped(vec![0.0, 0.0, 2.0 - 2.0 * e, 2.0 - e, 3.0, 3.0], 1).unwrap(),
+            vec![
+                Point2::new(0.0, 0.0),
+                Point2::new(1.0, 0.0),
+                Point2::new(1.0, 1.0),
+                Point2::new(2.0, 1.0),
+            ],
+            vec![1.0; 4],
+        )
+        .unwrap();
+        assert_eq!(
+            Pcurve::General(Arc::new(close)).stretched(1.0 + e).err(),
+            Some(super::Unstretched::KnotsCollapse),
+            "a net whose knots collapse when stretched is not restated"
+        );
     }
 }
