@@ -1023,3 +1023,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - A round 8 (on addendum 9; ev12/A-round8-2132Z.md): identity EXISTS for ruling-joined vertices: (1) vertex u read once from the u-holding edge; (2) chord point k of n placed in chart u from those ends (equal counts and power-of-two ratios agree bitwise). Cut stands with these as means; fallback only if uncovered source pairs on ci. One-division = larger question, not here. SPLIT ON MEANS with B (one division at source). Both reject a tolerance. Record commit on wt-fork12.
 - Lane list now: 1 trace a–k · 2 regressed control · 3 digest rows · 3b identities arm (A's) · 4 one-division arm (B's; schedule.rs feasibility first).
 - NEXT: when both have answered addendum 10 → ROUND 9: each shown the other's round 8 (both halves) + whatever traces are in.
+
+## 21:34Z
+- PR 9312 CI on 22197447bf: python suite red at clippy (pncad-py): lens.rs:349 `!(length > 0.0)` neg_cmp_op_on_partial_ord — the lane's own; told it (fix in next push). No PR comment posted.
+- B round 8 second half (ev12/B-round8b-2133Z.md): the count supports NEITHER scope yet (seam guard hid nearly all torus/sphere faces; walked faces unlogged); needs the lifted-guard run with walked faces logged and r 0.1 c 0.95 in controls; regressed control = "rim" undefined (interior coaxial line; 3 explanations to trace); withdraws digest pins as evidence; if something must go to Ev today: one-rim sentence scoped to torus, removal as signed, two-rim face a row — would rather wait. Rows to file: digest rows that do not pin; r 0.1 c 0.95 vs seam guard.
+- Lane told the additions (regressed control traces + two re-runs; c 0.95 guard check; items 3b/4 with seam guard lifted, walked faces logged).
+- Waiting: A on addendum 10 → then round 9.
