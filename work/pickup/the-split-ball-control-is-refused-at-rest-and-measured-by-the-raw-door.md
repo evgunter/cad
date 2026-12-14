@@ -8,6 +8,7 @@ priority: P1
 cost: E
 closed: 2026-12-14
 branch: pickup/split-ball-control
+pr: 9296
 ---
 
 
@@ -68,7 +69,7 @@ passes while the failure stands (the pin holds it); with the
 this branch merges, the same failure is the closing assertion of
 `every_sphere_face_flip_is_refused_and_named` at any seed.
 
-## Closed (2026-12-14, PICKUP)
+## Closed (2026-12-14, PR 9296)
 
 Traced: the finish refuses the split ball for check 12 alone, one `MergeableFacesAtRest` at the single edge the merge glues (`3v1`). The double cover is refused for `SeamRegionOvercovered`, and the merge glues nothing there. So this was the hand-split-fixture class (check 12 refusing as intended), not a wrong refusal, as the row foresaw.
 
