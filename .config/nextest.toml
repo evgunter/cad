@@ -35,7 +35,7 @@ failure-output = "immediate-final"
 #  413.8 s  topo revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
 #  462.1 s  topo revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
 # What refuses a face narrower than the band, its narrow bodies in three poses at both scalars (this box, opt 1, ε 1e-9, alone):
-#    3.0 s  topo narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_the_budget
+#    3.0 s  topo narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance
 # The second-order arm's witnesses, each body asked at the door in the
 # program's four poses (this box, opt 1):
 #   14.2 s  sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
@@ -1377,7 +1377,7 @@ not (
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose))) |
-  (binary_id(topo) & test(=narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_the_budget)) |
+  (binary_id(topo) & test(=narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance)) |
   (binary_id(topo) & (test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope) | test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval))) |
   (binary_id(topo) & (test(=pcurves::staleness_posture::no_production_code_in_any_crate_calls_the_minting_pass) | test(=finish::tests::no_at_rest_policy_impl_writes_its_own_finish_or_leaf) | test(=source_walk::tests::every_construction_door_is_a_crate_private_body_method) | test(=source_walk::tests::the_door_walk_reads_the_real_surface))) |
   (binary_id(sweep::all) & test(=completion_refuses_a_stale_row::a_fill_matches_the_whole_derivation)) |

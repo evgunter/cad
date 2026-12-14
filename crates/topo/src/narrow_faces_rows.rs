@@ -149,46 +149,39 @@ macro_rules! narrow_faces_at {
                 matches!(&got, Ok(Embedding::Crosses(c)) if c.distance <= band().zero()),
                 "{what}: a dip ε/2 over its base crosses it by their distance: {got:?}"
             );
-            // A dip to `3ε` and to `0.7Kε`, in the band: no reading
-            // decides the pair, and it spends the pair budget.
+            // A dip to `3ε` and to `0.7Kε`, in the band: the part ask
+            // beside the shared edge names the dip's edge within the band
+            // of the base, before the walk.
             for w in [3.0 * tol().eps(), 0.7 * k] {
                 let got = asked!($t, dip_to_the_base(w), pose, 4_096);
                 assert!(
                     matches!(
                         &got,
-                        Ok(Embedding::Refused(EngineRefusal::Budget {
-                            stop: crate::clearance::CellBudget::Pairs { .. },
-                            ..
-                        }))
+                        Ok(Embedding::Refused(EngineRefusal::Sliver { near: Some(part), .. }))
+                            if part.length.1 < k
                     ),
-                    "{what}: a dip {w:e} over its base refuses on the pair budget: {got:?}"
+                    "{what}: a dip {w:e} over its base refuses as a part in the band: {got:?}"
                 );
             }
         }
     }};
 }
 
-/// **A face narrower than the band is refused by tier 3, by a distance,
-/// or on the pair budget**, at both scalars, as built, turned and
-/// mirrored:
+/// **A face narrower than the band is refused by tier 3 or by a
+/// distance**, at both scalars, as built, turned and mirrored:
 /// - a spike whose far ends are `ε/2` apart, joined by no edge, opening
 ///   into a box ([`spike_into_a_box`]): tier 3 reads a lamina wedge;
 /// - a face whose cap dips to `ε/2` over its base ([`dip_to_the_base`]):
 ///   the door reads the base's wall and the dip's within the band, and
 ///   says they cross;
-/// - the same dip to `3ε` and to `0.7Kε`, in the band: no reading decides
-///   the pair, which runs on to the pair budget (asked at 4096 pairs).
-///   At the door's 65 536 pairs it refuses the same way: measured, not
-///   pinned, because the row takes about three minutes there. That was
-///   once for both dips in these three poses at both scalars (2026-12-13),
-///   and again for dips `3ε` and `0.5Kε` deep, built, turned `0.3` rad in
-///   plane and moved, and mirrored, turned `−1.1` rad and moved (the
-///   review's probe, 2026-12-13).
+/// - the same dip to `3ε` and to `0.7Kε`, in the band: the part ask
+///   beside the shared edge (`clearance::part_distance`) names the dip's
+///   edge, found within the band of the base, before the walk.
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).
 #[test]
-fn a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_the_budget() {
+fn a_face_narrower_than_the_band_is_refused_by_tier_3_or_a_distance() {
     narrow_faces_at!(f64, "f64");
     narrow_faces_at!(geom_core::interval::Interval, "Interval");
 }
