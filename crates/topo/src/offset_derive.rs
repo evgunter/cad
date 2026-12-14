@@ -1152,11 +1152,14 @@ pub fn section_near<T: Decide>(
 /// The caller hands the topology a view of that geometry, never a lever
 /// it made of it.
 ///
-/// The spline lane's reading in the band (the crossing table's window, or
-/// the storing door's check, at a touch or a carrier within the band of
-/// the plane) is [`CornerVerdict::Undecided`]: the band cannot tell it
-/// from a graze, and a reader decides on it as one. Only the analytic
-/// arm's escalation is the outer `Err`.
+/// Every escalation of the spline lane is [`CornerVerdict::Undecided`]:
+/// a reading in the band at a tangency (a touch, a carrier within the
+/// band of the plane), an end window beside a root found elsewhere (which
+/// root the corner takes is not read), and the storing door's band
+/// readings of a transverse root (its residual, its bracket's sign, its
+/// slope). None of them is a root the kernel read as the corner's and
+/// admitted, so a reader of a vertex's root takes it as fixing nothing
+/// there. Only the analytic arm's escalation is the outer `Err`.
 ///
 /// # Errors
 ///

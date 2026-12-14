@@ -2501,9 +2501,11 @@ enum Rooted {
 /// answers, and the first escalation refuses only where none does.
 ///
 /// **Every verdict ends.** A definite no-root and a decided graze say the
-/// surface does not fix the vertex along that carrier, and so does a
-/// reading in the band at a tangency (`CornerVerdict::Undecided`), which
-/// the band cannot tell from a graze and which fixes the vertex no better.
+/// surface does not fix the vertex along that carrier, and so does the
+/// spline lane's escalation (`CornerVerdict::Undecided`: a tangency's band
+/// reading, an end window beside a found root, or the storing door's band
+/// readings of a transverse root), which fixes it at no root the kernel
+/// read and admitted.
 /// A vertex left free is footed from its printed point and read at ε on
 /// every incident carrier; where a free vertex is a corner of a plane
 /// face (the tangent third face among them), the at-rest gate's check 3
@@ -2590,9 +2592,9 @@ enum RootRead {
     /// not solve this root, or its reading did not run to an answer or
     /// keep the crossing it found.
     Unsupported(String),
-    /// A definite no-root, a decided graze, or a reading the band cannot
-    /// tell from a graze (`CornerVerdict::Undecided`): the vertex is free
-    /// of it. Nothing of the undecided reading is admitted or used as a
+    /// A definite no-root, a decided graze, or the spline lane's escalation
+    /// (`CornerVerdict::Undecided`, `topo::root_along`'s three kinds): the
+    /// vertex is free of it. Nothing of the undecided reading is admitted or used as a
     /// value; it says only that this construction does not fix the vertex.
     Decided,
     /// A reading in the band.
@@ -2615,9 +2617,10 @@ fn root_read(
         Ok(Err(verdict @ (C::Unread { .. } | C::Unstored { .. }))) => {
             RootRead::Unsupported(format!("{}: {verdict}", at()))
         }
-        // A reading in the band at a tangency fixes the vertex no better
-        // than a decided graze: the root there is square-root-conditioned
-        // on the gap the band cannot read.
+        // The spline lane's escalation (`root_along`'s three kinds: a
+        // tangency's band reading, an end window beside a found root, the
+        // door's band readings of a transverse root) fixes the vertex at
+        // no root the kernel read and admitted, so it fixes nothing.
         Ok(Err(C::NoRoot | C::Graze { .. } | C::Undecided { .. })) => RootRead::Decided,
         Err(source) => RootRead::Unsettled(source),
     }
@@ -2910,6 +2913,58 @@ mod tests {
         );
     }
 
+    /// **A transverse root beside an end window frees the vertex**: a cubic
+    /// crossing the plane `z = 0` transversally near `x = 0.13`, its far
+    /// end 3ε off the plane. The end window sits in the band's gap beside
+    /// the found root, so which root the corner takes is not read: the
+    /// spline lane escalates, and the import takes it as fixing nothing
+    /// (`topo::root_along`'s second kind). The same crossing with the end
+    /// half a unit off, or 3ε on the other side, is the root.
+    ///
+    /// Mutant: the spline lane's escalation left an escalation (the first
+    /// reads unsettled).
+    #[test]
+    fn a_transverse_root_beside_an_end_window_frees_the_vertex() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let cubic = |end: f64| {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+            let z = [-0.1, 0.2, 0.2, end];
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    (0..4u8)
+                        .map(|i| Point3::new(f64::from(i) / 3.0, 0.0, z[usize::from(i)]))
+                        .collect(),
+                    vec![geom_core::Real::one(); 4],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let read = |end: f64| {
+            let c = cubic(end);
+            root_read(
+                root_on(&plane, &c, c.eval(0.2), (&c, (0.0, 1.0)), band),
+                || "here".to_owned(),
+            )
+        };
+        assert!(
+            matches!(read(3.0 * eps), RootRead::Decided),
+            "the end 3ε off: the vertex is free: {:?}",
+            read(3.0 * eps)
+        );
+        for end in [0.5, -3.0 * eps] {
+            let got = read(end);
+            assert!(
+                matches!(got, RootRead::At(p) if p.z.abs() <= eps),
+                "the end at {end:e}: the transverse crossing is the root: {got:?}"
+            );
+        }
+    }
+
     /// **A construction's root answer is read by what it is**: a kernel
     /// fault fails loud, a limit of the reading (an unread stretch, a
     /// crossing the door could not keep) decides nothing, a reading in the
@@ -2960,7 +3015,7 @@ mod tests {
         );
         assert!(
             matches!(read(C::Undecided { source: diag }), RootRead::Decided),
-            "a reading in the band at a tangency fixes the vertex no better than a graze"
+            "the spline lane's escalation fixes the vertex at no root"
         );
         assert!(
             matches!(root_read(Err(diag), at), RootRead::Unsettled(_)),
