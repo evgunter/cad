@@ -1440,9 +1440,7 @@ pub(crate) fn rim_image<T: Decide>(
     rim: Rim<T>,
     band: Band,
 ) -> Option<geom_brep::SideImage<T>> {
-    body.get_surface(body.get_face(face)?.surface)
-        .ok()?
-        .spline_chart()?;
+    body.face_surface(face).ok()?.spline_chart()?;
     let mut riding = None;
     for member in body.face(face)?.boundary() {
         let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
