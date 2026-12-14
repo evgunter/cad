@@ -598,3 +598,19 @@ Usage, per `get_session` at each phase's end:
 - I read the source delta. It is the review's own fix list, so there is no second review; it merges on its gate. What moved: no body that built before refuses; the band helper at `Interval` 1e-12 refuses as the shared row's in-band finding rather than "does not certify"; the sheath row's on-row checks go from 100 to 52 because each rim is certified once.
 - `gate ok` is red on one slow row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, main's own (`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`), annotated on the PR at merge.
 - Filed: `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f` on GREEN (P1; the lane found two `sweep` slow rows red on main with no open row), and `a-duals-skipped-measured-step-refuses-as-the-general-lane` here (P4, site 3's naming residue). The unit's row is closed in this commit.
+
+### 2026-12-14 06:32Z — 9176 state-synced
+
+- The head `5364339ce` merges 9147's final head (`4f4c808c5`). The merge resolution keeps both sides in `cross.rs`: 9147's `decide_bracket` beside the unit's `Shared` fold. The last commit is a tracker note.
+- Hosted run on that head: `gate ok` and `closure` both succeed, with no red row. The lane's local `ci` profile of geom-brep, topo and sweep passed 11,072, and every mutant is red: M5 in four rows, the bound beside a refused side in three, and M7 and M8 in the ruled row.
+- I read the delta since the review's fix list: items 1–9 at `236884ea1`, items 10–12 at `7a3fd5cda`, and the merge. All of it is the review's own fix list, so there is no second review.
+- **Measured on the final base:** a joined meeting is read at its end's point alone, as the brief kept it. Over the `ci` run, six joined proposed readings reach the reader, all steep and all agreeing with the end. No shallow joined bracket reaches it on a built fixture. Noted on 9147's P2 design row `a-joined-shallow-bracket-wholly-inside-the-face-refuses`, whose answer the leg's reader takes too.
+- The unit's row is closed in this commit. The rows it filed stay open:
+  - `a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone` (P1), which is PR 9241, stacked on this one;
+  - the departure row (P2);
+  - the Interval stretch row;
+  - the halving-count row;
+  - the next-crossing row.
+- **Usage**, as the harness reports it:
+  - implementer and fix passes, Opus 5.5: 196,987 output tokens, $29.47;
+  - review, Fable 5.2: 76,605 output tokens, $13.16.
