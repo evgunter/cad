@@ -2,11 +2,13 @@
 id: node-names-carry-their-digest
 kind: issue
 title: every mention of a node carries its digest after its label, five times in one pane
-status: dispatched
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: E
 branch: ux/inspector
+closed: 2026-12-14
+pr: 9151
 ---
 
 ## Finding
