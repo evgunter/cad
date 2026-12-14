@@ -959,10 +959,22 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - 20:57Z (clock) FORK 12 round 5: B in (ev12/B-round5-2056Z.md): WITHDRAWS strike -> KEEP removal (any-node wording), rim sentence as signed, thin two-rim face a row; back to strike only if single-rim columns mesh the body without removal (1(a)). A and B now SPLIT (A: cut rims at each other's points + strike if M-f' meshes). ROUND 6 dispatched to both (round6-for-{A,B}.md @eb8630b9c3). Lane also asked ('next'): which two nodes were taken out in M-f (B predicts v 135°, u −45°/−315°); M-f' may be done by Body::split_edge on the rims. Recorded on analysis branch.
 - 20:57Z (clock) 20:57Z trigger fired (old prompt; everything in it already handled). Next check-in armed 21:20Z (trig_01H2ooRMAJXb4tauhA4Qt7Gy).
 
-## 21:07Z (after a compaction; orchestration-model, both protocols, designer.md, reviewer-style-lane re-read from main 933ef3af2c; no change to them since 20:30Z)
+## ~21:00Z (stamps in this entry and in my 21:05Z lane messages were guessed; date -u read 21:02Z at its end) (after a compaction; orchestration-model, both protocols, designer.md, reviewer-style-lane re-read from main 933ef3af2c; no change to them since 20:30Z)
 - Fork 12 round 6: BOTH in (ev12/{A,B}-round6-2058Z.md; analysis branch 3bfc5bc043). They MEET conditionally: if M-f′ meshes with removal off → A's state (rims cut alike + columns + strike), after a COUNT of the cut over the ci set (+ pole map, M-h arms); Ev asked once. If M-f′ refuses either way → one-rim sentence, removal turns on single-rim runs (keep if either single-rim choice needs removal at tube 0.1). If meshes only with removal → B's round-5 state.
 - Lane order sent 21:05Z: 0 push probe (4th ask) · 1 M-f′ · 2 count (only if M-f′ meshes off) · 3 M-h · 4 single-rim runs only if M-f′ refuses.
 - Chord-cut lane told 21:05Z: second cut in chords::tighten under discussion, not decided; push now.
 - PR 8777 second implementer cost NOW READABLE (session idle): 11.71 USD (11.70647628), 102,137 output tokens, Opus 5.5 (last_served claude-opus-5-5). The merged log entry says "missing": APPEND a one-line log correction on the next state-sync (PR 9299's), never edit the old entry. Session archived 21:07Z.
 - PR 9299 lane still RUNNING (summary "mesh re-count at 446/541"); final report not in.
 - Design-fork protocol hash on main now: 01b2fbcb3f (re-check at row time). Second-reviewer protocol: f8f4ecb124.
+- Probe branch tesslane/lattice-node-out-probe exists @ 120c58f7d3e4 (21:02Z).
+
+## 21:05Z
+- PR 9299 dual review DISPATCHED on frozen 94984909c17. Draw byte 95 → FF (branch analysis/second-reviewer/tesslane-mesh-boundary @ wt-sr-boundary). R1 session_01BJC3B2hRPY7nKhy2JVQ9ZM, R2 session_01BJC3B4UpRU1MNS9ugNR4mL, both Fable 5.2. Brief: boundary/review-brief.md = briefs/PR-9299-review-brief.md @ fe46e9418ff on tesslane/review-brief-boundary (wt-brief-boundary). Protocol f8f4ecb124.
+- OWED to both reviewers, one identical message: the implementer's final report verbatim when it arrives (choices where the clause did not decide, mutation table, re-count).
+- Correction to my summary: slotmap is a DEV-dependency in mesh and stl; only num-bigint is a new non-dev dep of mesh.
+- Throwaway refs to list at hand-back: tesslane/review-brief-boundary.
+
+## 21:07Z
+- M-f′ IN (ev12/lane-M-fprime-2103Z.md): all 24 runs mesh, removal off and signed, no rounds → case (a). Addendum 7 @ cec59141d9; round 7 to both designers @ 4173922d70 (each shown the other's round 6; asked to pre-register what the count must show + For Ev with blanks). Lane: next = the count (general rims-alike cut over ci set + pole map), then M-h; single-rim runs dropped; 20:46Z message never reached it (late items only, parked).
+- PR 9299 implementer report IN (boundary/impl-report-2103Z.md + addendum). Forwarded to both reviewers as briefs/PR-9299-implementer-report.md @ ab5f7a29f15 (identical messages). Lane told: frozen until fix pass; snowman row → slow filter at fix pass.
+- 9299 report items for adjudication: oracle not written; (+,+,−) stack fails; own Iv/Dy reason (Expansion preconditions: degree-16 predicates under/overflow); tour 84 not 96; mesh-suite re-count partial (11,970 meshes, 1 refused = bored ball in join::tests::every_lane_reads_the_pieces_of_its_split at δ 1e9); wild run not completed; cost 17–19 µs/tri.
