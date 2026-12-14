@@ -1191,3 +1191,17 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - Ten ranked sites, each with a stronger reading already in the tree. Top: `rect_box` never met with the restricted net hull (512× at a dome's apex), order-0 φ over interior cells, and `sweep_pair`'s world-axis exclusion.
   - Two stale tracker rows.
   - I proposed a separate unit and await Ev.
+
+## 2026-12-14 — PR 8958 merged; PR 9242 brought up to date with main
+
+- **Re-review of the 8958 delta: MERGEABLE.** The re-batching is sound; about 135 probes found no wrong verdict, and every exit is fail-loud.
+- **The text MINORs, fixed by me** in `6a78eb1863`:
+  - two row docs now name what turns them red, or say no mutant does;
+  - the weak-node row points at its item;
+  - the held-bound cost uses the re-review's measured figures;
+  - the closed item's "row lands" line is corrected;
+  - the PR body's NOTE 2 now says `Unread`, not `Budget`.
+- **Merged** as `7a2969ce97` (a docs-only commit on a green head); unsubscribed.
+- **PR 9242:** merged main into it; two conflicts resolved.
+  - C5 sentence: 8958's "reads as accounted … halves no further" is kept, with the region "centred on it, up to a share of its piece".
+  - Fork log: kept both rows, 9223's and 9242's.
