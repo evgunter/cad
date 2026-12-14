@@ -258,9 +258,8 @@ impl<T: Real> Statement<T> {
 
 impl<T: Real> Statement<T> {
     /// The semi-axis vectors `a·û` and `b·v̂`, `v̂` crossed as the
-    /// evaluator crosses it ([`super::Conic::semi_axis_vectors`] reads
-    /// them: one expression, the same bits as `û·a` and `v̂·b` read off the
-    /// conic).
+    /// evaluator crosses it: the same bits as `û·a` and `v̂·b` read off the
+    /// conic's [`super::Conic::plane_basis`].
     pub(super) fn axes(&self) -> (Vec3<T>, Vec3<T>) {
         (
             self.at.u_ref() * self.semi.0.get(),
