@@ -177,7 +177,10 @@ fn fourth_holds(
     let (sbu, sbv) = kb.semi_axes();
     let w: [Exact; 3] = core::array::from_fn(|i| a_centre[i].add(&b_centre[i].neg()));
     let vector = |v: Vec3<f64>, s: f64| [v.x, v.y, v.z].map(|c| Exact::product(c, s));
-    let (a1, a2) = (vector(ka.plane_basis().0, sau), vector(ka.plane_basis().1, sav));
+    let (a1, a2) = (
+        vector(ka.plane_basis().0, sau),
+        vector(ka.plane_basis().1, sav),
+    );
     let parts = [kb.plane_basis().0, kb.plane_basis().1].map(|axis| {
         (
             dot(&w, axis).value(),

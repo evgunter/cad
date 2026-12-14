@@ -607,9 +607,14 @@ mod tests {
                 Point3::new(0.0, 60.0, 80.0),
             ] {
                 let sizes = (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0));
-                let held =
-                    Curve3::ellipse_anchored_at(at, Vec3::unit_z(), Vec3::unit_x(), sizes, (c0, s0))
-                        .unwrap();
+                let held = Curve3::ellipse_anchored_at(
+                    at,
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                    sizes,
+                    (c0, s0),
+                )
+                .unwrap();
                 let k = held.conic().unwrap();
                 let rho = resolution(&held, -1e-6, 1e-6).unwrap();
                 assert!(rho <= eps_over_k, "x {x:e} at {at:?}: held ρ {rho:e}");
@@ -635,7 +640,10 @@ mod tests {
                 }
             }
         }
-        assert_eq!(centre_resolved, 4, "the centre-held twin resolves at x = 1e4 alone");
+        assert_eq!(
+            centre_resolved, 4,
+            "the centre-held twin resolves at x = 1e4 alone"
+        );
     }
 
     /// **A cylinder's tilted section resolves its anchor's branch
@@ -708,4 +716,3 @@ mod tests {
         }
     }
 }
-

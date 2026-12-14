@@ -162,10 +162,7 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
                     wrong.push(format!("{tag}: reads otherwise: {e:?}: {text}"));
                 }
             }
-            other => wrong.push(format!(
-                "{tag}: want SquareToAxis, got {:?}",
-                other.err()
-            )),
+            other => wrong.push(format!("{tag}: want SquareToAxis, got {:?}", other.err())),
         }
         for moved in [0.0, CLEARLY_TILTED, -CLEARLY_TILTED] {
             if let Err(e) = cut(moved, d) {
@@ -672,16 +669,16 @@ fn a_section_end_reads_the_same_wherever_the_part_sits() {
             let d = d * eps;
             match cut(d) {
                 Ok(_) if edge => {}
-                Err(SplitError::Reduce(topo::splitting::SplitReduceError::SliverVertex { .. }))
-                    if !edge => {}
+                Err(SplitError::Reduce(topo::splitting::SplitReduceError::SliverVertex {
+                    ..
+                })) if !edge => {}
                 Err(SplitError::Join(
                     e @ JoinError::SectionEndEscalated {
                         reading: SectionEndReading::OnPlane,
                         ..
                     },
                 )) if edge
-                    && e
-                        .render(geom_brep::recourse::Reading::Build)
+                    && e.render(geom_brep::recourse::Reading::Build)
                         .ends_with(ON_PLANE_LEVER) => {}
                 other => wrong.push(format!("x0 {x0} d {d:e}: {:?}", other.err())),
             }
