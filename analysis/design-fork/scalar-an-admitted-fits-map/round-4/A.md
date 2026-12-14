@@ -1,6 +1,6 @@
 # Designer A: round 4, as delivered (2026-12-14, about 01:47Z)
 
-Shown report B's round 3 by label (`~/.local/share/cad-work/scalar-fork-map-round4/report-B.md`), with the same four questions. Harness usage is read from the task notification when it lands.
+Shown report B's round 3 by label (`~/.local/share/cad-work/scalar-fork-map-round4/report-B.md`), with the same four questions. Harness usage for the round (the task notification): 261,620 tokens, 53 tool uses, 767 s.
 
 ## Round 4: answers to the coordinator
 

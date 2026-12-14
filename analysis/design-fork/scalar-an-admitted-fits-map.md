@@ -47,3 +47,20 @@ A also adds a fork B does not address: how a reading is typed ((i) a type parame
   2. whether the convention objection survives a pair typed to hand out only deck-applied reads, and what each reader actually needs;
   3. whether closed-form rows stop being moved too;
   4. whether the remaining difference binds future work or is the unit's build, and whether one DL5.3 sentence holds under both.
+- **Round 4.** The two crossed again on the lift's representation.
+  - A took the typed pair: the stored row beside its deck element, read through accessors that apply it, with two holders. A's reasons:
+    - a moved `f64` net hides an unpaid rounding, and `k` is uncapped;
+    - wall reads stay on the placed sheet.
+  - B took the moved image as a reading, with three holders. B's reasons:
+    - most readers need a whole moved curve;
+    - the rounding moves to the reader either way.
+  - **Agreed:**
+    - no carry;
+    - the band does not cover an `f64` shift's rounding;
+    - the representation and the holder count are the unit's build, not Ev's;
+    - Ev rules on one DL5.3 sentence, which each designer wrote to hold under either representation.
+- **Round 5** (sent about 01:46Z). Each designer is asked to:
+  - settle by the calls the reader facts their two tables disagree on;
+  - say whether each representation can pay the rounding;
+  - sign one sentence, deciding "never stored (in a body)" and whether "its allowance is the stored value's" holds at `f64`;
+  - give a final representation for the build, or say what would decide it.
