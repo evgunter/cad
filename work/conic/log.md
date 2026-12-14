@@ -977,3 +977,11 @@
     - `read_in_as` goes through `is_undirected`, or is filed; editor-core's own spelling is filed on its program.
     - The width bound is stated as proven, not as the fixture's 6r. Line and T2 rows are added.
   - **The C6 wording:** C6's letter is a carrier's combinatorial structure. The parting is that clause's *principle* applied to a direction's zero test, which is my ruling's reading, and the OVOID rows will say so. The question to Ev, filed on OVOID, stands.
+  - 2026-12-14, 07:56Z — (CONIC orchestrator) **Wind-down: the user asks for no new units; started units land, then CONIC goes back to `ready`. 9167's second delta read is APPROVE-WITH-FIXES.**
+    - **Wind-down.** Weekly usage is low, so no new unit is dispatched. Units in flight land: 9152, 9238, 9159, 9165, 9167 and 9222. 9160 stays held: its row is parked on ONEROUND's threading row, and that row is itself parked. Then `program.md` goes to `ready`.
+    - **9167, second delta read** at 4e64eea8 (probes conic/review-9167 aef194fe1; the reviewer is archived).
+      - MAJOR-1: the `PastReach` refusal renders 77–81 words against the 75-word standard. The `validate.rs` arm and `PAST_REACH_RECOURSE` say the same fact twice. Hosted "closure tests" is red on it.
+      - NOTE-1: main's `conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band` reads Miss on 2 true roots (seed 0x4edbb3d7e4308b81, effort 1), the same on origin/main d950dab7. It is already filed on GERM's row `a-circle-of-radius-1500-certifies-miss-on-two-true-roots-at-eps-1e-12`, so the lane files nothing and names that row in the PR body.
+      - NOTE-3: the net row's allowance is 2× the first-order bound, and the factor is unexplained at the site. Q1: `meridian_rows` re-declares `STORED_FRAME_REACH`. Q6: the 12 lost answers are unpinned.
+      - Claims (a)–(f) hold. The 12 lost answers are sound refusals (the exact oracle finds no crossing for any of them). The other hosted reds are main's (the `on_carrier` seed census, the window-oracle pin).
+      - The final small pass is sent: MAJOR-1, NOTE-3, Q1 if cheap, NOTE-1 cited, Q6 as one line on the P2 row. Then my read and the merge.
