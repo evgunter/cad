@@ -1799,6 +1799,7 @@ mod order_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod axis_rows {
     use geom::Curve3;
     use geom_core::interval::Interval;

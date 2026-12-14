@@ -1020,9 +1020,7 @@ fn a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar() {
         }
         let beside = Point3::new(o + 1e-3 * o.max(1.0), -o, o + 4.0);
         assert!(!c.equidistant(beside), "{o:e}: a hair off the axis");
-        let t = c
-            .nearest(beside, 0.3)
-            .expect("a nearest parameter off the axis");
+        let t = c.nearest(beside, 0.3).unwrap();
         assert!(t.abs() < 1e-12, "{o:e}: the point's angle, 0: {t}");
     }
     let e = ellipse(2.0, 1.0);
