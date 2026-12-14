@@ -68,3 +68,7 @@ Times above are the session messages' queue times where a designer's answer is q
 ### Round 4 answer (file `…-round4-A.md`, 20:34Z)
 
 A signs both amendments. **The designers agree after four rounds**: the rim sentence (B's amended wording of A's round 2 text); strike the removal paragraph when, with columns aligned, no face needs removal for its outcome at any δ run; else the any-node wording (budget gone), or the signed wording if the any-node one is measured to cost an outcome. The whole answer is conditional on the implementer's measurements, which both asked for and neither has seen.
+
+## Measurements relayed (2026-12-14T20:44Z)
+
+- Addenda 2 and 3 (M-a, M-b) committed on `analysis/tesslane/fork12-problem` @ 370824b7cd and sent to A and B in one identical message at priority now. M-a: the count predicate holds on 129 of 130 cells; the exception is r 0.02 c 0.95 (7 chords, 7 columns, refuses). M-b: with columns on the rim's chord points all ten cells mesh at five δ, removal on and off, no round on any face. Asked each: does the recommendation stand, change or fall; is a further measurement needed. `For Ev` not to be rewritten until M-d and M-h are in.
