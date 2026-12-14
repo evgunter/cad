@@ -616,3 +616,29 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
 - The one `For Ev` gains A's "its faces keep their own columns and
   chords, as today".
 - Copies: `…-add23-A.md`, `…-add23-B.md`.
+
+## Addendum 24: B yes; the lane's item 6; addendum 25 sent (recorded 22:44Z, 2026-12-14)
+
+- **B on addendum 24:** yes as written, all nine points and the
+  `For Ev` line; asks that "nothing in the division depends on the
+  order faces or rims are visited" be pinned by a row in the unit (the
+  same bytes with the faces met in another order). A's answer pending.
+- **Lane, probe 6c92398101 (its words, unchecked):** the laid-once read
+  is built on the winding read's own resolution
+  (`cert::rounding_allowance`; 1.785e-15 m at unit scale), the
+  largest existing resolution that touches such a triangle; the CDT
+  keeps points one ulp apart as two vertices. Sliver cells (end 1e-3°,
+  1e-6°, 1e-9° before a division point): laid, mesh, no round, bytes
+  identical at ε 1e-9, 1e-6, 1e-12; the ε rule's bytes move with ε.
+  Notched pipe under own-face end lines: refuses with every end laid,
+  meshes with the read (9 imported ends dropped). Full candidate over
+  the ci set and pole map, STILL at the lattice-only count: no outcome
+  better or worse; rounds rise on the spindle face only (0 → 2); pole
+  map 39 / 9; 53 ends between the read's threshold and a sixteenth of
+  a step, all laid, all mesh.
+- **Addendum 25** (problem branch 04ead35053): that report, with two
+  things to look at (the 53 short pieces; the pipe meshing by the
+  read's drop).
+- **To the lane:** count from rims' sides and floors first; then the
+  split-inner-equator cell; then the full candidate at that n.
+- Copies: `…-add24-B.md`, `…-item6-lane.md`.
