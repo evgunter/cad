@@ -6,7 +6,7 @@
 
 ## What you are reviewing
 
-**PR 8634, `embed/contact-depth`**, at the frozen head `39f4dd1b99ea4a6c57d36434f481dc57ce59fdcf` (`git fetch origin embed/contact-depth embed/no-run-gate && git checkout --detach 39f4dd1b99`). It is stacked on `embed/no-run-gate` (PR 8537, which has its own review later), and its base is that branch's head `72682e4ba2c4f6c06ff97c19bad0bc8ba8b5a1d2`. Review `git diff 72682e4ba2...39f4dd1b99` only. That diff covers:
+**PR 8634, `embed/contact-depth`**, at the frozen head `39f4dd1b99ea4a6c57d36434f481dc57ce59fdcf` (`git fetch origin embed/contact-depth embed/no-run-gate && git checkout --detach 39f4dd1b99`). It is stacked on `embed/no-run-gate` (PR 8537, which has its own review later), and its base is that branch's head `72682e4ba29b3c3939e1f4e16b8a8f2413825452`. Review `git diff 72682e4ba2...39f4dd1b99` only. That diff covers:
 - `crates/topo/src/injective.rs` (about 2,200 lines changed);
 - `crates/topo/src/clearance.rs` (the new refusal `EngineRefusal::TangentContact`) and `crates/topo/src/shell.rs`;
 - `crates/topo/src/order_two.rs` and `lib.rs`: the shared `depth_within`, which came in from `embed/order-two-depth`. Main now carries its own copy through PR 9110 (the corner unit, which reads the proof's tangency); the two differ at a speed that is not positive (the body's merge note). Review this branch's copy and its callers here;
