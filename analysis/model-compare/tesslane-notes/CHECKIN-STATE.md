@@ -1082,3 +1082,17 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - A on the supplement (ev12/A-round11b-2148Z.md): WITHDRAWS clearance-with-column-kept; proposes E-drop (point dropped on the rim AND as a line of the faces it bounds; exact, no ε, no sliver; gap ≤ 1+clearance steps it says). Count phrase: "anything in its run asks, rims and lattices alike". Rimless clause in.
 - Lane told E-drop as a third switch state (+ report gaps, dropped lines).
 - ROUND 12 dispatched (problem branch @ 0e30965e74): ONE composite sentence (yes / fewest words), end rule fixed before the run, one rule for (d), lens cut argument each way.
+
+## 21:51Z (clock)
+- Lane R3 (ev12/lane-R3-2149Z.md), cut probe: seam guard LIFTED → both regressed controls mesh at every δ, no round, removal off/signed/wide alike; guarded they refuse (both faces were "seam-kept"). δ row's body meshes with removal OFF. → nothing measured needs the removal under the cut probe with the guard lifted. Addendum 13 @ c103345b6b to both designers (fold into round 12). Lane told: skip R4, go to the arm; say whether R3 could be memo-served.
+- PR 9312 slow set red read: prose census = main's (2nd PR comment 7715051127); `chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks` = the lane's own (told).
+
+## 21:52Z (clock)
+- B round 12 (ev12/B-round12-2150Z.md): COMPOSITE = YES as written. End rule: gap under E-drop = h+d where the face ends at the rim's end, up to 2h where the face runs past it (cap 50.6° at risk); ε is whole only if slivers mesh; pre-fixed: signs E-drop if no worse than ε anywhere and no extra rounds where it dropped; signs ε if E-drop fails where o>0 AND slivers mesh; both clean → E-drop. Adds the wide-gap cell (lane told). (d): one rule written (A's (i)(ii)(iii) + rounds; triangle condition dropped). (e): NO chord has a line inside its span after a lens cut; joining the point as a line breaks the guarantee one rim over (needs the closure both withdrew).
+- Waiting: A round 12 (+ both on addendum 13).
+
+## 21:53Z (clock)
+- A round 12 (ev12/A-round12-2151Z.md): composite YES; MOVES TO ε (line-dropped → 2-step gap in the usual case); withdraws the lens-cut conflict; (d) = (i)+(ii) conditions, nodes/rounds/triangles reported. B on addendum 13 (ev12/B-round12b-2150Z.md): regressions were the seam guard; strike provisional; R4 off the least set.
+- STATE: ONE SENTENCE (composite, both yes); lens cut agreed (division first, cut after; chord-cut lane's count still wanted: feet on division rims, feet within ε of a division point); end rule → expect both on ε (round 13 closes); (d) expect A's wording.
+- ROUND 13 dispatched (problem branch @ 23e3fae9bd): close the two crossings + each For Ev IN FULL with brackets.
+- NEXT after round 13: draft the [ev] PR (README edits on a branch stacked on tesslane/ev-rim-chord-fold) while the arm runs; open it only when the arm's results fill the brackets.
