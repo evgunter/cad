@@ -3583,7 +3583,7 @@ mod foot_rows {
             panic!("a line's foot")
         };
         assert!(
-            (f - Point3::new(0.5, 0.0, 0.0)).norm() == 0.0,
+            f.equals_exactly(Point3::new(0.5, 0.0, 0.0)),
             "a line's projection: {f:?}"
         );
         let ellipse = Curve3::Ellipse(geom::Ellipse::new(
