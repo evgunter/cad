@@ -2548,3 +2548,7 @@ I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tie
 - `splice/handed-verdict-one-form` first (decision 2);
 - then `splice/fold-step-one-is-its-judgement` (decision 1), with Ev's condition binding: a new channel or special case means stop and report.
 Gates include demo-tour and topo's slow gates. H opens its PRs but does not merge them; I review and merge.
+
+2026-12-14 18:40Z — **Lane H stopped before building.**
+- **Decision 1 fails Ev's condition.** `one_description_per_class` wears members after the judgements and before step 1 (nary.rs:827-833), so judgement (0, 1) is not step 1 wherever the two members share a carrier. Reuse would need an "unworn only" special case. Opened **[ev] PR 9292**: drop the step-1 sentence from DM4. Options A drop (recommended), B the special case, C judge worn members (information flow). The reuse row is parked on 9292, and I'm subscribed to it.
+- **Decision 2 can only be partly one form.** The one-carrier use needs ONEDOOR's P1 (re-keying `SameCarrier` through lineage, a new channel). The tool-material record path has no deciding reading. Ruled for H: PR 1 builds (a) kept member, (b) junction, (c) rows restated for every class and (e) one rim guard. (d) section door: try it; drop to a P2 row if it hits `restated_rows`' unreachable. The one-carrier use stays restated. H may re-word DM4's "today …" means-clause to match.
