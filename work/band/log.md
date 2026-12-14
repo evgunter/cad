@@ -1577,3 +1577,11 @@ Both arms returned NOT-MERGEABLE on cc4635bb4c.
 - The MINORs from round 1 are confirmed fixed, and the round-1 ruling holds.
 
 Fix pass 3 was sent to the lane with the union. A further confirming re-review on the same arms will follow on its head.
+
+## 2026-12-14 — PR 8994 fix pass 3 confirmed; one pre-existing MAJOR; fix pass 4 sent
+
+Both arms re-reviewed 9bd3450a7d. Every fix-pass-3 claim is confirmed: the record carry via `Fate::Substituted`, the structural side rule (`reaches_line` gone), keys, and the typed `Foot`. R1 returned NOT-MERGEABLE and R2 MERGEABLE-WITH-NITS.
+- **MAJOR (found by one reviewer, pre-existing since the first build).** The cap fuse kills a cap that holds a ring, which gives a defect-class `Op{FaceHasRings}`. Union operand order or an unrelated hole decides it, the same class as MAJOR B. I checked `kfmrh`'s ring-free precondition by inspection.
+- **`Held` deadlock (found by both reviewers).** Three bodies in a row with seams on both touch lines never build.
+
+Fix pass 4 was sent with the union. CI's only reds remain the three work/green rows.
