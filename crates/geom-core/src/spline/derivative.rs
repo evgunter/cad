@@ -1675,11 +1675,11 @@ impl<T: Real> CellFirstQuotients<T> {
     }
 }
 
-/// One axis's quotient pieces at [`Interval`](crate::interval::Interval),
+/// One axis's quotient pieces at [`Interval`],
 /// as [`CellFirstQuotients::cut_pieces`] hands them back.
-pub type IntervalPieces = Vec<QuotientPiece<crate::interval::Interval, 3>>;
+pub type IntervalPieces = Vec<QuotientPiece<Interval, 3>>;
 
-impl CellFirstQuotients<crate::interval::Interval> {
+impl CellFirstQuotients<Interval> {
     /// The quotients on the part of the block over `[a, b]` along each
     /// axis given a cut, the block spanning `[s0, s1]` along it: every
     /// line of every numerator and weight power restricted to the cut by
@@ -1737,10 +1737,7 @@ impl CellFirstQuotients<crate::interval::Interval> {
         &self,
         cuts: (Option<AxisCut>, Option<AxisCut>),
         (want_u, want_v): (bool, bool),
-    ) -> (
-        Option<Raised<crate::interval::Interval, 3>>,
-        Option<Raised<crate::interval::Interval, 3>>,
-    ) {
+    ) -> (Option<Raised<Interval, 3>>, Option<Raised<Interval, 3>>) {
         if !(want_u || want_v) {
             return (None, None);
         }
@@ -1756,10 +1753,10 @@ impl CellFirstQuotients<crate::interval::Interval> {
 /// to the same cuts, which `S_u` and `S_v` share
 /// (`Homogeneous::first_raised`), so a caller restricts it once.
 fn restricted_over(
-    q: &Raised<crate::interval::Interval, 3>,
+    q: &Raised<Interval, 3>,
     cuts: (Option<AxisCut>, Option<AxisCut>),
-    denom: &Grid<crate::interval::Interval, 1>,
-) -> Raised<crate::interval::Interval, 3> {
+    denom: &Grid<Interval, 1>,
+) -> Raised<Interval, 3> {
     Raised {
         numer: q.numer.restricted(cuts),
         denom: denom.clone(),
@@ -1770,7 +1767,7 @@ fn restricted_over(
 /// `(a, b)` of it to keep.
 pub type AxisCut = ((f64, f64), (f64, f64));
 
-impl<const D: usize> Grid<crate::interval::Interval, D> {
+impl<const D: usize> Grid<Interval, D> {
     /// The grid restricted along each axis given a cut.
     fn restricted(&self, (u, v): (Option<AxisCut>, Option<AxisCut>)) -> Self {
         let g = u.map_or_else(|| self.clone(), |c| self.restricted_along(true, c));
@@ -1976,7 +1973,7 @@ pub fn stretch_pieces<T: Real>(
 ///   `∂_dd(N/W³) = (N_dd·W² − 6·N_d·W_d·W − 3·N·W_dd·W + 12·N·W_d²)/W⁵`,
 ///   `N = A·(A_u×A_v) + c·M̃` for the block's frame `c`.
 ///
-/// Read at [`Interval`](crate::interval::Interval) on the part of the
+/// Read at [`Interval`] on the part of the
 /// block a cut keeps ([`Self::area_on`], [`Self::flux_second_on`]).
 #[derive(Clone, Debug)]
 pub struct CellMeasureQuotients<T> {
@@ -2055,7 +2052,7 @@ pub fn cell_measure_quotients<T: Real>(
     })
 }
 
-impl CellMeasureQuotients<crate::interval::Interval> {
+impl CellMeasureQuotients<Interval> {
     /// The area element and its slopes on the part of the block over
     /// `[a, b]` along each axis given a cut, one piece each: every
     /// numerator and weight power restricted as
@@ -2065,7 +2062,7 @@ impl CellMeasureQuotients<crate::interval::Interval> {
     pub fn area_on(
         &self,
         cuts: (Option<AxisCut>, Option<AxisCut>),
-    ) -> Option<AreaSlopes<crate::interval::Interval>> {
+    ) -> Option<AreaSlopes<Interval>> {
         let w4 = self.slope_u.denom.restricted(cuts);
         Some(AreaSlopes {
             area: piece_on(&self.area, cuts, &self.area.denom.restricted(cuts))?,
@@ -2080,10 +2077,7 @@ impl CellMeasureQuotients<crate::interval::Interval> {
     pub fn flux_second_on(
         &self,
         cuts: (Option<AxisCut>, Option<AxisCut>),
-    ) -> Option<(
-        QuotientPiece<crate::interval::Interval, 1>,
-        QuotientPiece<crate::interval::Interval, 1>,
-    )> {
+    ) -> Option<(QuotientPiece<Interval, 1>, QuotientPiece<Interval, 1>)> {
         let w5 = self.flux_uu.denom.restricted(cuts);
         Some((
             piece_on(&self.flux_uu, cuts, &w5)?,
@@ -2095,10 +2089,10 @@ impl CellMeasureQuotients<crate::interval::Interval> {
 /// `q`'s numerator restricted to `cuts`, as one piece over `denom`, the
 /// weight power restricted to the same cuts.
 fn piece_on<const D: usize>(
-    q: &Raised<crate::interval::Interval, D>,
+    q: &Raised<Interval, D>,
     cuts: (Option<AxisCut>, Option<AxisCut>),
-    denom: &Grid<crate::interval::Interval, 1>,
-) -> Option<QuotientPiece<crate::interval::Interval, D>> {
+    denom: &Grid<Interval, 1>,
+) -> Option<QuotientPiece<Interval, D>> {
     QuotientPiece::new(
         q.numer.restricted(cuts).arrays(),
         denom.c.iter().map(|w| w.0[0]).collect(),
