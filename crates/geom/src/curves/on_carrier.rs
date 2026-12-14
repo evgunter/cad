@@ -49,7 +49,9 @@
 //! point of the whole carrier ([`Foot::nearest`]), except a point on a
 //! circle's axis: every point of the circle is nearest, the parameter is
 //! chosen (an enclosure's middle, the seed at a point scalar), the gap is
-//! read there, and `Foot::nearest` is `None`. On an ellipse, a
+//! read there, and `Foot::nearest` is `None`, as [`Curve3::nearest`] is
+//! ([`Curve3::equidistant`]: a reader asking which point is nearest
+//! reads the one distance every point is at). On an ellipse, a
 //! spiric oval and a spline it is a polished stationary point, which may
 //! be a far branch's (a spline's hairpin, or a seed on the wrong side): a
 //! reading that rests on the foot being nearest — that the point lies off
@@ -512,16 +514,31 @@ impl<T: Decide> Curve3<T> {
     /// **The parameter of `q`'s nearest point of the whole carrier**,
     /// where the kind makes the foot that point: [`Self::param_near`] on
     /// the kinds it is nearest on (a line, a circle), `None` on every
-    /// other kind. For a point on a circle's axis it is not
-    /// [`Foot::nearest`] (which is `None` there): every parameter is
-    /// nearest, and this reads `near` at a point scalar and a whole turn
-    /// about it at an enclosure, so its readers see the two lanes apart
-    /// there.
+    /// other kind, and `None` where every point of the carrier is equally
+    /// near `q` ([`Self::equidistant`]), as [`Foot::nearest`] is: no
+    /// parameter is nearer than another, so none is named, at any scalar.
     pub fn nearest(&self, q: Point3<T>, near: T) -> Option<T> {
-        if !self.foot_is_nearest() {
+        if !self.foot_is_nearest() || self.equidistant(q) {
             return None;
         }
         self.param_near(q, near)
+    }
+
+    /// **Whether every point of the carrier is equally near `q`**: `q`
+    /// lies on a circle's axis, its direction about the centre holding no
+    /// length apart from zero (exactly zero at a point scalar; at an
+    /// enclosure, a box that reaches the axis, whose points' distances
+    /// from the circle's points differ by at most the box's width). There
+    /// the angle is undefined and no point is nearer than another, and
+    /// one distance is every point's: [`Self::clearance`], which
+    /// [`Self::distance_within`] reads for any arc. `false` on every
+    /// other kind: a line's foot is always its projection, and an
+    /// ellipse's, a spiric's and a spline's are not nearest.
+    pub fn equidistant(&self, q: Point3<T>) -> bool {
+        self.foot_is_nearest()
+            && self
+                .azimuth(q)
+                .is_some_and(|a| !geom_core::structure_nonzero(a.length()))
     }
 
     /// **`q`'s foot on the whole carrier** (module docs): [`Self::foot_within`]
@@ -582,15 +599,10 @@ impl<T: Decide> Curve3<T> {
         };
         if self.foot_is_nearest() {
             // `gap` is `|q − C(t)|`, an upper bound on the distance at any
-            // parameter, so where the point's angle is undefined (its
-            // direction about the centre holds zero length: exactly zero
-            // at a point scalar, a window of a whole turn at an enclosure)
-            // a parameter is chosen and the gap read there, at every
+            // parameter, so where the point's angle is undefined a
+            // parameter is chosen and the gap read there, at every
             // scalar. What is lost is the claim: `Foot::nearest` is `None`.
-            if self
-                .azimuth(q)
-                .is_some_and(|a| !geom_core::structure_nonzero(a.length()))
-            {
+            if self.equidistant(q) {
                 return Foot {
                     chosen: true,
                     ..self.foot_at(q, at_a_point(seed))

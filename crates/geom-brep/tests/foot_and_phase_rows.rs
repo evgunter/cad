@@ -60,7 +60,8 @@ fn a_phase_on_the_window_cut_records_no_escalation() {
 }
 
 /// The chart's circle foot is the point's angle, on `[from, from + τ]`,
-/// and a point on the axis reads `from`.
+/// and a point on the axis, where every point of the circle is nearest,
+/// reads none.
 #[test]
 fn a_circle_foot_is_its_angle_on_the_turn_at_from() {
     let c = Point3::new(0.3, -0.2, 0.1);
@@ -81,7 +82,7 @@ fn a_circle_foot_is_its_angle_on_the_turn_at_from() {
         let on_axis = Point3::new(0.3, -0.2, 5.0);
         assert_eq!(
             geom_brep::chart_singularity::foot(&k, on_axis, from),
-            Some(from),
+            None,
             "{from}: on the axis"
         );
     }
