@@ -9052,18 +9052,6 @@ fn door<P: Clone + crate::ProfilePayload, T>(
             });
         }
     }
-    // D10 `[placement.spaces]`, on EVERY arm: a node placed into the
-    // space of what is built from it reads itself, through a space read
-    // by name (`Doc::reader_cycle`). The document before is walked only
-    // when the one after holds such a loop, so an edit is refused for the
-    // loop it makes, not for one a loaded file already held.
-    if let Some(at) = new.reader_cycle()
-        && doc.reader_cycle().is_none()
-    {
-        return Err(EditError::ReadsItsReader {
-            at: spoken_before_else_after(doc, &new, at),
-        });
-    }
     // D10 `[repetition]`, on EVERY arm: a reader repeats inside one
     // binder. An edit that leaves a reader of two binders' indices
     // refuses, naming the first in id order that the document before did
@@ -9182,6 +9170,21 @@ fn door<P: Clone + crate::ProfilePayload, T>(
                 });
             }
         }
+    }
+    // D10 `[placement.spaces]`, on EVERY arm: a node placed into the
+    // space of what is built from it reads itself, through a space read
+    // by name (`Doc::reader_cycle`), a loop the reads alone do not close
+    // (a loop they close is the refusals' above, or evaluation's). The
+    // document before is walked only when the one after holds such a
+    // loop, so an edit is refused for the loop it makes, not for one a
+    // loaded file already held.
+    if let Some(at) = new.reader_cycle()
+        && new.read_cycle().is_none()
+        && doc.reader_cycle().is_none()
+    {
+        return Err(EditError::ReadsItsReader {
+            at: spoken_before_else_after(doc, &new, at),
+        });
     }
     Ok((new, wrote, reported))
 }
