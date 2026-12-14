@@ -279,15 +279,11 @@ impl<T: Real> Statement<T> {
     /// difference and each offset to its constant, so two stored points
     /// read as stored and no constant is rounded alone.
     ///
-    /// **Two circles are read by their loci, not their seams**
-    /// ([`Self::circle_gap`]): a circle's locus is its centre, axis and
-    /// radius, and its seam only its parameterization, so no `Q` between
-    /// two seams is read, whose cosine and sine would round at a generic
-    /// turn.
+    /// **Two round statements are read by their loci, not their seams**
+    /// ([`Self::round_gap`]): a circle's locus, or an ellipse's of equal
+    /// semi-axes, is its constant, axis and radius, and its seam only its
+    /// parameterization, so no `Q` between two seams is read.
     pub(super) fn gap(&self, other: &Self) -> T {
-        if self.circle && other.circle {
-            return self.circle_gap(other);
-        }
         let between = self.at.origin() - other.at.origin();
         let offsets = match (self.constant_offset(), other.constant_offset()) {
             (None, None) => None,
@@ -295,28 +291,40 @@ impl<T: Real> Statement<T> {
             (None, Some(f)) => Some(Vec3::zero() - f),
             (Some(e), Some(f)) => Some(e - f),
         };
-        let constants = offsets.map_or(between, |o| between + o);
-        constants.norm() + frame_gap(self, other).max(frame_gap(other, self))
+        let constants = offsets.map_or(between, |o| between + o).norm();
+        if self.round() && other.round() {
+            return constants + self.round_gap(other);
+        }
+        constants + frame_gap(self, other).max(frame_gap(other, self))
     }
 
-    /// **Two circles' gap from their loci alone**:
-    /// `|c₁ − c₂| + √((r₁ − r₂)² + r₁·r₂·t²)`, `t = min(|n̂₁ − n̂₂|,
-    /// |n̂₁ + n̂₂|)` the chord between the two normals, either sense. It is
-    /// the gap's `‖L₁ − L₂·Q‖` for the pairing that matches a line `d̂`
-    /// both planes hold: with `L₁ = r₁·[d̂, ê₁]` and `L₂·Q = r₂·[d̂, ê₂]`,
-    /// `ê₁` and `ê₂` the unit directions across `d̂` in each plane, the
-    /// difference's columns `(r₁ − r₂)·d̂` and `r₁·ê₁ − r₂·ê₂` are square,
-    /// so its norm is the larger column, and
-    /// `|r₁·ê₁ − r₂·ê₂|² = (r₁ − r₂)² + r₁·r₂·|ê₁ − ê₂|²` with
-    /// `|ê₁ − ê₂| = t`. So a circle and the ellipse of its radius twice
-    /// read one gap but for rounding, and no seam is read. Every term is
-    /// the same in either order, to the bit.
-    fn circle_gap(&self, other: &Self) -> T {
+    /// **Whether the statement is a circle as a point set**: its two
+    /// stored semi-axes one value ([`Real::same_value`]), a circle's
+    /// radius twice included. Its locus is then its constant, its axis
+    /// and its radius, whatever its kind, placement or seam.
+    fn round(&self) -> bool {
+        self.semi.0.get().same_value(self.semi.1.get())
+    }
+
+    /// **Two round statements' `‖L₁ − L₂·Q‖` from their loci alone**:
+    /// `√((r₁ − r₂)² + r₁·r₂·t²)`, `t = min(|n̂₁ − n̂₂|, |n̂₁ + n̂₂|)` the
+    /// chord between the two normals, either sense. It is the norm for the
+    /// pairing that matches a line `d̂` both planes hold: with
+    /// `L₁ = r₁·[d̂, ê₁]` and `L₂·Q = r₂·[d̂, ê₂]`, the difference's columns
+    /// `(r₁ − r₂)·d̂` and `r₁·ê₁ − r₂·ê₂` are square, so its norm is the
+    /// larger column, `|r₁·ê₁ − r₂·ê₂|² = (r₁ − r₂)² + r₁·r₂·t²`. No seam
+    /// is read: a `Q` between two seams at a generic turn rounds its
+    /// cosine and sine, about `5e-16·r`. The plain sum
+    /// `|r₁ − r₂| + max(r₁, r₂)·t` was rejected: it reads past the `Q`
+    /// arm's quadrature (`a_circle_reads_as_an_equal_ellipse_does` went
+    /// red). Every term is the same in either order, to the bit.
+    fn round_gap(&self, other: &Self) -> T {
+        // A size enclosure may reach below zero; `r₁·r₂` under the root
+        // must not.
         let (r1, r2) = (self.semi.0.get().abs(), other.semi.0.get().abs());
         let (n1, n2) = (self.at.axis(), other.at.axis());
         let t = (n1 - n2).norm().min((n1 + n2).norm());
-        (self.at.origin() - other.at.origin()).norm()
-            + ((r1 - r2).powi(2) + r1 * r2 * t.powi(2)).sqrt()
+        ((r1 - r2).powi(2) + r1 * r2 * t.powi(2)).sqrt()
     }
 }
 
@@ -611,7 +619,7 @@ mod tests {
     /// frame and a quarter turned) and held on its arc, about a near and a
     /// far centre, in an axis-aligned and a tilted frame, radius `1` to
     /// `1e12`. Every one the door reads one is asserted. Two circles' gap
-    /// reads no seam at all ([`Statement::circle_gap`]), so two seams of
+    /// reads no seam at all ([`Statement::round_gap`]), so two seams of
     /// one circle read zero however they turn (the row above). Against
     /// an ellipse, exactness needs one `|û|²` and one `L·Lᵀ`, which the
     /// partners here reach by exact permutations and negations, where the
@@ -648,6 +656,47 @@ mod tests {
             }
         }
         assert!(pairs >= 40, "the sweep met {pairs} exact pairs");
+    }
+
+    /// **Two circles whose stored normals are a rounding apart read the
+    /// tilt between them**: one centre, one radius, the two normals one
+    /// direction squared from two lengths of it, which round apart. Their gap is `r·|n̂₁ − n̂₂|`, the true tilt of the two
+    /// stored loci (about `1e-16·r`), so a band reading it at a large
+    /// enough radius reads two: at `r = 1e8` it passes `1e-8`, the
+    /// escalation edge at `ε = 1e-9`. Red where the gap stops reading the
+    /// normals (a reading from the centres and the radii alone reads 0).
+    #[test]
+    fn a_circle_and_its_re_squared_normal_twin_read_the_tilt() {
+        let o = Point3::new(1.0, 2.0, 3.0);
+        // The same direction stored twice, squared from two lengths of
+        // it: the two stored axes a rounding apart.
+        let twin = (1..40).find_map(|k: i32| {
+            let n = Vec3::new(0.3, -0.4, 0.86 + f64::from(k) * 1e-3);
+            let n1 = Frame::new(o, n, Vec3::unit_x()).axis();
+            let n2 = Frame::new(o, n * 3.0, Vec3::unit_x()).axis();
+            (n1.x != n2.x || n1.y != n2.y || n1.z != n2.z).then_some((n1, n2))
+        });
+        let Some((n1, n2)) = twin else {
+            panic!("no direction here squares to two stored axes");
+        };
+        let t = (n1 - n2).norm();
+        for r in [1.0, 1e8] {
+            let c = |n: Vec3<f64>| Circle::new(Frame::new(o, n, Vec3::unit_x()), size(r));
+            let (a, b) = (c(n1), c(n2));
+            let gap = a.pairing_gap(&b);
+            assert_eq!(gap.to_bits(), b.pairing_gap(&a).to_bits(), "order");
+            assert!(
+                (gap / (r * t) - 1.0).abs() < 1e-9,
+                "r = {r:e}: the gap {gap:e} is the tilt {:e}",
+                r * t
+            );
+        }
+        let far = Circle::new(Frame::new(o, n1, Vec3::unit_x()), size(1e8))
+            .pairing_gap(&Circle::new(Frame::new(o, n2, Vec3::unit_x()), size(1e8)));
+        assert!(
+            far > 1e-8,
+            "at r = 1e8 the tilt passes the escalation edge: {far:e}"
+        );
     }
 
     /// **An enclosure wider than a point decides nothing**: the same

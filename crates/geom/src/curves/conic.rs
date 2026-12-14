@@ -460,6 +460,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// is taken, so the gap does not depend on the order of the pair; it
     /// is the same to the bit either way round.
     ///
+    /// **Two round conics are the exception** (two circles, or an ellipse
+    /// of equal semi-axes against either): their `‖L_e − L_f·Q‖` is read
+    /// from their radii and the chord between their normals alone, with no
+    /// `Q` between their seams, whose cosine and sine would round at a
+    /// generic turn; it is the norm for the pairing through a line both
+    /// planes hold.
+    ///
     /// The gap is stated as computed, with no charge: a reader that
     /// decides it against a band, where its rounding is not inside the
     /// run's admission, charges it there. A degenerate side (a zero
