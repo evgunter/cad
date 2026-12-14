@@ -240,3 +240,24 @@ Round 13 (problem branch @ 23e3fae9bd), to both at once: each shown the other's 
 ### Round 14 dispatched: the ε end rule against ratified text (2026-12-14T21:56Z)
 
 Drafting the README edit, the orchestrator read the agreed end rule against `docs/DESIGN.md` D4 `[tolerance.chordal]` ("The mesh layer never reads ε for sizing … an ε flip can never move emitted coordinates with δ held fixed"), `[mesh.sizing]`'s count bullet ("no ε is read") and the winding section's "No ε is read. The mesh stays a function of (body, δ)". Under the ε end rule whether a chord point is laid depends on ε with δ fixed. One designer had said in round 10 that DESIGN's rule for a new reader of ε was unread. Put to both as a premise check, the same text (problem branch @ e2200fe50b, `round14.md`): whether the reading is right and whose words the rule is; the end rule as a final state with that text in view (the ε rule with the three sentences changed; a rule reading no ε, the end serving within the fold read's own resolution, which one of them had named as the floor; every point laid and the existing reads left to refuse); what the sliver cells must show; the lines of each `For Ev` this changes. The implementer builds the no-ε states into the end-rule switch and re-runs each at two ε with δ fixed.
+
+## B on addendum 14 (received 2026-12-14T21:54Z; recorded 22:01Z)
+
+Full text: `tesslane-which-folds-give-up-a-lattice-node-round13b-B.md`.
+
+- Cell (i) bears out the guard as cause; no fold on the v 180° rim.
+- Cell (ii)'s fold is not a line inside a rim chord's span: it is a rim's
+  end vertex with no lattice line through it, inside the span of a
+  lattice row's edge (B's arithmetic, nothing run). The cut probe meshed
+  the cell because it imported that end vertex and made it a column.
+- **Prediction fixed before the arm reports:** under one division the
+  two-rim body at tube 0.05 refuses again at c 0.8, and probably c 0.85;
+  the tube-0.1 two-rim cells and all one-rim cells mesh.
+- If it holds: the guarantee is true and not sufficient; the fuller rule
+  is "the run's lines are the division's points and its rims' ends",
+  ends shared across the run, which brings back an identity for two ends
+  within a rounding of each other and short pieces on every rim of the
+  run. B does not rewrite the sentence on a prediction.
+- Relayed to A word for word as `round14-supplement-for-A.md` on the
+  problem branch, with four questions folded into round 14. The lane was
+  asked for the two cells and the ends-shared variant.
