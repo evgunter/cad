@@ -7881,6 +7881,109 @@ fn present_plane<'a>(
             _ => Presentation::Sectors(sectors),
         })
     };
+    // **A straight corner**: two line edges on one stored line as one
+    // value ([`one_stored_line`]), leaving their common vertex `vtx` in
+    // opposite directions, with one of them shared. No corner: the face
+    // near `vtx` is the half-plane on the face side of the line, read as
+    // one side over the two edges. `None` where the two are not so
+    // decided by the stored carriers (read as a corner's two pieces), or
+    // the pair shares neither.
+    //
+    // The frame is `e2`'s vector from `vtx` and its toward-face normal,
+    // `x` running back along `e1` below zero; the cell's reach stays
+    // short of both far ends (`SELF_INTERSECTION_SPAN`), so the side
+    // lies on the two edges. Where both are shared it is their side. Where
+    // one is, the side runs past the shared edge onto the other
+    // ([`Zero::Past`]), read only against a partner whose zero is on the
+    // shared cell ([`past_read`]).
+    let straight = |e1: usize, e2: usize, vtx: VertexKey| {
+        let (r1, r2) = (b.edges.get(e1)?, b.edges.get(e2)?);
+        let opposed = self::End::of(r1, vtx)? != self::End::of(r2, vtx)?;
+        let one_way = match (r1.stated.as_ref(), r2.stated.as_ref(), &r1.arc, &r2.arc) {
+            (Some(Curve3::Line(a)), Some(Curve3::Line(c)), ..) => a.dir.is_exactly(c.dir),
+            (_, _, Some((Curve3::Line(a), _)), Some((Curve3::Line(c), _))) => {
+                one_vector(a.dir.get(), c.dir.get())
+            }
+            _ => return None,
+        };
+        if !(one_stored_line(r1, r2) && opposed == one_way) {
+            return None;
+        }
+        let (z1, z2) = (near_edges.contains(&e1), near_edges.contains(&e2));
+        if !(z1 || z2) {
+            return None;
+        }
+        let read = || -> Result<Presentation<'a>, Unpresented> {
+            if piece.local.vertices.iter().any(|&w| w != vtx) {
+                return Err(Unpresented::Local(None));
+            }
+            let TwoEdges {
+                o,
+                to1,
+                to2: a,
+                n2: bv,
+                on1: (v1, w1),
+                on2: (v2, w2),
+                ..
+            } = two_edges(e1, e2, vtx)?;
+            let len2 = a[0].powi(2) + a[1].powi(2);
+            let (len, len1) = (len2.sqrt(), (to1[0].powi(2) + to1[1].powi(2)).sqrt());
+            let d = [cell_u - o.x, cell_v - o.y];
+            let x = (d[0] * a[0] + d[1] * a[1]) / len2;
+            let y = (d[0] * bv[0] + d[1] * bv[1]) / len2;
+            if !(x.is_certified() && y.is_certified()) {
+                return Err(Unpresented::Local(None));
+            }
+            if y.hi() <= 0.0 {
+                return Ok(Presentation::Vacuous);
+            }
+            if !(positive((at(1.0) - x) * len, SELF_INTERSECTION_SPAN)
+                && positive(x * len + len1, SELF_INTERSECTION_SPAN))
+            {
+                return Err(Unpresented::Local(None));
+            }
+            // The side's parameters on a shared edge's carrier: `x` on
+            // `e2`'s coordinate, and on `e1`'s, which runs from `vtx` the
+            // other way, `−x·|e2| / |e1|`.
+            let on = |e: usize| {
+                if e == e2 {
+                    Along::over(piece.surface, b, e2, false, || {
+                        segment_params(v2, w2, (x.lo(), x.hi()))
+                    })
+                } else {
+                    let s = -x * len / len1;
+                    Along::over(piece.surface, b, e1, false, || {
+                        segment_params(v1, w1, (s.lo(), s.hi()))
+                    })
+                }
+            };
+            let zero = match (z1, z2) {
+                (true, true) => Zero::Side(
+                    Side::YLo,
+                    Along {
+                        on_edges: true,
+                        ..Along::of(piece.surface, b, &[e1, e2])
+                    },
+                ),
+                (true, false) => Zero::Past(Side::YLo, on(e1)),
+                _ => Zero::Past(Side::YLo, on(e2)),
+            };
+            Ok(Presentation::Of(Box::new(Presented {
+                surface: piece.surface,
+                map: Map::Affine {
+                    o: [o.x, o.y],
+                    a,
+                    b: bv,
+                },
+                x: (x.lo(), x.hi()),
+                y: (0.0, y.hi()),
+                zero,
+                corner: false,
+                cache: Cache::default(),
+            })))
+        };
+        Some(read())
+    };
     let meet = |e: usize, f: usize| {
         let (r, s) = (b.edges.get(e)?, b.edges.get(f)?);
         r.ends.iter().find(|v| s.ends.contains(v)).copied()
@@ -7894,7 +7997,7 @@ fn present_plane<'a>(
             near_edges.contains(&e1),
             near_edges.contains(&e2),
         ) {
-            (Some(vtx), _, _) => pieces(e1, e2, vtx),
+            (Some(vtx), _, _) => straight(e1, e2, vtx).unwrap_or_else(|| pieces(e1, e2, vtx)),
             (None, true, true) => Err(Unpresented::Local(None)),
             (None, false, true) => along(e2, Some(e1)),
             (None, _, false) => along(e1, Some(e2)),
@@ -19382,6 +19485,20 @@ fn planes_through(
             Some((Psi::Linear { n, q }, through(&[r])))
         };
         let lines = lines?;
+        // A chain of line edges on one line, each meeting the next at a
+        // vertex: the line through them, read as one shared edge is. It
+        // lists each rim on the first's stored line as one value
+        // ([`one_stored_line`]), and holds any other to the band.
+        if let ([first, rest @ ..], [r0, ..]) = (lines.as_slice(), rims.as_slice())
+            && !rest.is_empty()
+            && rest.iter().all(|(_, e)| one_line(first.1, *e))
+            && chained(&rims)
+        {
+            let (psi, _) = about(*first, r0)?;
+            let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
+                rims.iter().partition(|s| one_stored_line(r0, s));
+            return Some((psi, banded_on(through(&exact), &other)));
+        }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
                 // The first shared vertex, however many
@@ -19463,6 +19580,51 @@ fn stated_parallel(r: &Rim, s: &Rim) -> bool {
         }
         _ => false,
     }
+}
+
+/// **Whether two line edges are on one stored line as one value**: a
+/// point-scalar body's stated lines one origin and one direction or its
+/// negation as numbers, or, held as enclosures, both lifts' origins and
+/// directions one value ([`one_value`]). A separator built through one
+/// then vanishes on the other for every member.
+fn one_stored_line(r: &Rim, s: &Rim) -> bool {
+    match (r.stated.as_ref(), s.stated.as_ref()) {
+        (Some(Curve3::Line(a)), Some(Curve3::Line(b))) => {
+            let bits = |p: Point3<f64>| [p.x, p.y, p.z].map(f64::to_bits);
+            bits(a.origin) == bits(b.origin)
+                && (a.dir.is_exactly(b.dir) || a.dir.is_exactly(-b.dir))
+        }
+        _ => match (r.arc.as_ref(), s.arc.as_ref()) {
+            (Some((Curve3::Line(a), _)), Some((Curve3::Line(b), _))) => {
+                let point = |p: Point3<Interval>| Vec3::new(p.x, p.y, p.z);
+                one_vector(point(a.origin), point(b.origin)) && one_line(a.dir.get(), b.dir.get())
+            }
+            _ => false,
+        },
+    }
+}
+
+/// **Whether rims meet end to end into one chain**: each reached from
+/// the first through a common end.
+fn chained(rims: &[&Rim]) -> bool {
+    let mut reached = vec![false; rims.len()];
+    let Some(first) = reached.first_mut() else {
+        return false;
+    };
+    *first = true;
+    let mut grew = true;
+    while grew {
+        grew = false;
+        for i in 0..rims.len() {
+            if !reached[i]
+                && (0..rims.len()).any(|j| reached[j] && rims[j].ends.iter().any(|v| rims[i].ends.contains(v)))
+            {
+                reached[i] = true;
+                grew = true;
+            }
+        }
+    }
+    reached.iter().all(|&r| r)
 }
 
 /// **Whether two directions' enclosures may hold one line**: each
