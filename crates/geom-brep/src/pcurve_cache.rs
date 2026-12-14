@@ -9280,44 +9280,37 @@ fn channel_jet<T: Real>(ch: Channel<T>, t: T) -> [T; 3] {
 }
 
 /// **The focal-section envelope on a cone, read about the vertex**
-/// ([`focal_section_envelope`]'s cone arm). With `E = t − t0`, `v_V` the
-/// slant at the vertex, `A` any length, `c` any radial and `e`, `q` the
-/// image's own (from `β`), Kepler's identities put
-/// `A·(1 − e·cos E)·ρ̂(u(t))` at
-/// `A·(1 − e)·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`, so, exactly, with
-/// `g = A·(1 − e) − c`:
+/// ([`focal_section_envelope`]'s cone arm). With `E = t − t0`, `A` any
+/// length and `e`, `q` the image's own (from `β`), Kepler's identities
+/// put `A·(1 − e·cos E)·ρ̂(u(t))` at
+/// `A·(1 − e)·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`, so, exactly,
+/// `Ŝ(P(t)) = H(t) + R(t)·ρ̂(u(t))` with
 ///
-/// `Ŝ(P(t)) − C(t) = (H(t) − C(t)) + R(t)·ρ̂(u(t)) − g·(ρ̂(u(t)) − d0)`,
-///
-/// - `H = apex + n̂·cos α·v(t) + c·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`,
-/// - `R = sin α·v(t) − c + A·e·(cos E − 1)`.
+/// - `H = apex + n̂·cos α·v(t) + A·(1 − e)·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`,
+/// - `R = sin α·v(t) − A·(1 − e) + A·e·(cos E − 1)`.
 ///
 /// `H − C` (`C` read from the point the carrier stores,
 /// [`geom::Position::height`]) is a first-degree vector function of
 /// `t` and `R` a scalar one, each bounded over the span about its
 /// middle ([`first_degree_sup_vec`], [`first_degree_sup`]): beside the
 /// vertex every term is at the arc's own scale, however far the
-/// section's centre lies. A free slant's `l·t` is not first-degree: its
-/// slope is taken out of the jets and `l·s` charged over the window, at
-/// `(|cos α| + |sin α|)·|l|·w`. `g` is charged at the chord
-/// `|ρ̂(u(t)) − d0| ≤ min(2, |ν|)` of the azimuth's turn `ν` from the
-/// vertex, which is monotone in `E` with `ν(0) = 0`, so its largest
-/// `|ν|` over a span is at an end. Near a parabola the turn over a
-/// short span is large (`ν ≈ E·√(2/(1 − e))`).
+/// section's centre lies. A free slant's `l·t` is not first-degree: the
+/// jets read `l·sin s` for its `l·s` over the window, and the
+/// difference is charged at `(|cos α| + |sin α|)·|l|·w`.
 ///
-/// The identity holds for every `A` and `c`, so each choice is a bound,
-/// and the envelope is the least of three:
+/// The identity holds for every `A`, so the envelope is the less of
+/// two:
 ///
-/// - the image's own `A = sin α·v_V/(1 − e)` with `c = sin α·v_V`,
-///   which leaves no `g`: the image's radius is the carrier's own
-///   slant, so what remains is its azimuth's miss, and the image's own
-///   `β`, rounded, is read once;
-/// - the slant's mean over the vertex and its opposite (times
-///   `sin α`; on a section `v = v₀·(1 − e·cos E)`, so the two average
-///   `v₀`), read with no division, so it holds where the image's
-///   `1 − e` is no section's, with `c = sin α·v_V`;
-/// - the same `A` with `c = A·(1 − e)`, which leaves no `g` either:
-///   a slant moved at the vertex is read in `R` alone.
+/// - the image's own, `A = sin α·v_V/(1 − e)` (`v_V` the slant at the
+///   vertex), whose `A·(1 − e)` is the vertex's own radial: near a
+///   parabola the azimuth turns `≈ E·√(2/(1 − e))` over a short span,
+///   and the image's `β`, rounded, would otherwise be read once in
+///   `H − C` and again in `R`;
+/// - the slant's mean over the vertex and its opposite, times `sin α`
+///   (on a section `v = v₀·(1 − e·cos E)`, so the two average `v₀`),
+///   read with no division, so it holds where the image's `1 − e` is
+///   no section's: a slant moved at the vertex is then read in `R`
+///   alone.
 ///
 /// `drift` is the sense drift at the azimuth's lever `A`.
 fn focal_cone_vertex_envelope<T: Real>(
@@ -9348,16 +9341,14 @@ fn focal_cone_vertex_envelope<T: Real>(
     let bent = T::zero() - two * (phi * half).sin().powi(2);
     let cos_less_one = [bent, T::zero() - sp, T::zero() - cp];
     let sin_e = [sp, cp, T::zero() - sp];
-    // A free slant's `l·t` is no first-degree function: its value at
-    // `m` is, and the `l·s` it adds over the window is charged apart.
+    // A free slant's `l·t` is no first-degree function: the jets read
+    // `l·sin s` for its `l·s`, and the difference, under `|l|·w`, is
+    // charged apart.
     let slope = match v {
         Channel::Free { l, .. } => l,
         _ => T::zero(),
     };
-    let vj = {
-        let j = channel_jet(v, m);
-        [j[0], j[1] - slope, j[2]]
-    };
+    let vj = channel_jet(v, m);
     let position = conic.position();
     let height = |e: Vec3<T>| position.height(apex, e).jet_at(m);
     let (gx, gy, gz) = (
@@ -9365,13 +9356,8 @@ fn focal_cone_vertex_envelope<T: Real>(
         height(Vec3::unit_y()),
         height(Vec3::unit_z()),
     );
-    // The azimuth's turn from the vertex at the span's ends.
-    let turn = |s: T| focal_section_azimuth(T::zero(), beta, one, s - t0);
-    let chord = turn(s0).abs().max(turn(s1).abs()).min(two);
-    // With `c` the vertex radial `H` carries, `R` takes
-    // `A·(1 − e) − c` more and the rest is `(A·(1 − e) − c)·(ρ̂ − d0)`.
-    let bound = |big_a: T, c: T| {
-        let gap = big_a * short - c;
+    let bound = |big_a: T| {
+        let c = big_a * short;
         let h = |i: usize| {
             let at_vertex = if i == 0 { d0 * c } else { d0 * T::zero() };
             n * (cos_a * vj[i])
@@ -9385,19 +9371,12 @@ fn focal_cone_vertex_envelope<T: Real>(
             let at_vertex = if i == 0 { c } else { T::zero() };
             sin_a * vj[i] - at_vertex + big_a * ecc * cos_less_one[i]
         };
-        first_degree_sup_vec(miss, w)
-            + first_degree_sup([rem(0), rem(1), rem(2)], w)
-            + gap.abs() * chord
-            + drift(big_a)
+        first_degree_sup_vec(miss, w) + first_degree_sup([rem(0), rem(1), rem(2)], w) + drift(big_a)
     };
-    // The three splits the doc names; the identity holds for any `A`
-    // and `c`, so each is a bound.
+    // The identity holds for any `A`, so each is a bound.
     let own = vertex / short;
     let mean = sin_a * (v_v + v.at(t0 + T::pi())) * half;
-    bound(own, vertex)
-        .min(bound(mean, vertex))
-        .min(bound(mean, mean * short))
-        + (cos_a.abs() + sin_a.abs()) * slope.abs() * w
+    bound(own).min(bound(mean)) + (cos_a.abs() + sin_a.abs()) * slope.abs() * w
 }
 
 /// **A spiric image's copies of its carrier's three scalars**, decided
