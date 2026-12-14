@@ -2,11 +2,12 @@
 id: an-approximating-faces-certificate-sits-on-its-slot-and-is-read-by-its-support
 kind: issue
 title: an approximating face's certificate sits on its slot and the finish reads it by its support
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: H
 refs: [9095]
+branch: boxfinish/approx-slot
 ---
 
 

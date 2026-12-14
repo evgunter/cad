@@ -220,7 +220,7 @@ fn a_bar_a_size_edit_puts_inside_a_concave_fill_vanishes_on_the_blends_verdict()
                 f.error
             );
         };
-        // The diagnosis names the node's first turn in decision order:
+        // The diagnosis names the branch's turn, its first choice turned:
         // the bar's rim on the end face beside the cut-off stops reading
         // clear of the sliver's region, which the blend reads before any
         // face clearance, under either verb.

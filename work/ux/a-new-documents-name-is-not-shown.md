@@ -2,10 +2,11 @@
 id: a-new-documents-name-is-not-shown
 kind: issue
 title: the name typed into New… is not shown; the toolbar says untitled until the document is saved
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P2
 cost: E
+branch: ux/chrome-tail
 ---
 
 ## Finding

@@ -519,9 +519,10 @@ fn an_undecided_place_beside_an_off_carrier_is_off() {
 
 /// **A point on a circle's axis is off its span with no place read.**
 /// Every parameter of the carrier is its foot, and the one
-/// [`geom::Curve3::foot`] finds is the seed itself: the point's direction
-/// in the circle's plane is exactly zero, and [`geom::Azimuth::near`]
-/// reads a zero direction as its reference. So a seed past the span puts
+/// [`geom::Curve3::foot`] reads is chosen, the seed itself: the point's
+/// direction in the circle's plane is exactly zero, and
+/// [`geom::Azimuth::near`] reads a zero direction as its reference. The
+/// foot claims no nearest parameter. So a seed past the span puts
 /// the foot past it, where a place read would decide a cut from an exact
 /// zero, and a move off the axis would flip it (boss_union's span
 /// branch, where a disc's three-arc rim puts the centroid of three of
@@ -542,8 +543,16 @@ fn a_point_on_a_circles_axis_is_off_with_no_place_read() {
         Vec3::new(p(1.0), p(0.0), p(0.0)),
     );
     let centre = Point3::new(p(0.0), p(0.0), p(1.0));
-    let foot = c.foot(centre, p(4.0 * PI / 3.0)).nearest().unwrap().0;
-    assert_eq!(foot, 4.0 * PI / 3.0, "an axis point's foot is its seed");
+    let foot = c.foot(centre, p(4.0 * PI / 3.0));
+    assert!(
+        foot.nearest().is_none(),
+        "an axis point's foot claims no nearest parameter"
+    );
+    assert_eq!(
+        foot.seed().0,
+        4.0 * PI / 3.0,
+        "an axis point's foot is its seed"
+    );
     for (t0, t1) in [(2.0 * PI / 3.0, 4.0 * PI / 3.0), (PI, 5.0 * PI / 3.0)] {
         let span = Span::new(&c, (p(t0), p(t1)));
         let mid = 0.5 * (t0 + t1);
