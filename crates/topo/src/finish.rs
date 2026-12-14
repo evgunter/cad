@@ -228,10 +228,11 @@ impl<T: AtRestPolicy> Arrivals<T> {
 
 impl<T: AtRestPolicy> fmt::Debug for Arrivals<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { by_solid, kept: _ } = self;
         f.debug_struct("Arrivals")
-            .field("by_solid", &self.by_solid)
+            .field("by_solid", by_solid)
             .field("carries", &self.carries())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -617,7 +618,12 @@ impl<T: AtRestPolicy> CensusedLeaf<T> {
 impl<T: AtRestPolicy> fmt::Debug for CensusedLeaf<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Finished { rows, findings, .. } => f
+            Self::Finished {
+                leaf: _,
+                body: _,
+                rows,
+                findings,
+            } => f
                 .debug_struct("CensusedLeaf::Finished")
                 .field("rows", &rows.len())
                 .field("findings", findings)

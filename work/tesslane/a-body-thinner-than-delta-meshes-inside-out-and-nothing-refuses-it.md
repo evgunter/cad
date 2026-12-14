@@ -2,10 +2,11 @@
 id: a-body-thinner-than-delta-meshes-inside-out-and-nothing-refuses-it
 kind: issue
 title: A body thinner than δ meshes as one sheet counted twice: tessellate returns Ok with a mesh of zero or negative signed volume, check_volume's bound is vacuous there, and the export gate reverses every facet
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
-cost: M
+cost: H
+branch: tesslane/mesh-boundary-read
 ---
 
 
