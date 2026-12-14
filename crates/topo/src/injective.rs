@@ -17594,7 +17594,7 @@ fn through_read(v: VertexKey, against: Option<&Presented<'_>>) -> bool {
 /// shown to cross"). One cell holds two stations whose points stand past
 /// the band on opposite sides of the other face's carrier, its signed
 /// distance read in closed form ([`implicit_of`]); the straight path
-/// between them in the cell's chart lies in the cell and is placed
+/// between them in the cell's chart lies in the cell, which is placed
 /// inside its own face; the path's pieces not decided past the band,
 /// which hold every point where it can meet that carrier, are placed in
 /// the other face's chart and inside the other face, so off what the two
@@ -17613,9 +17613,9 @@ pub(crate) fn shown_to_cross(
 }
 
 /// [`shown_to_cross`] with `x`'s cell holding the path and `y`'s face
-/// crossed; `x_is_b` is which side of the pair `x` is. The path read is
-/// the shortest between two stations decided on opposite sides that is
-/// placed inside its own face.
+/// crossed; `x_is_b` is which side of the pair `x` is. `x`'s cell is
+/// placed inside its face, so every path in it is; the path read is the
+/// shortest between two stations decided on opposite sides.
 fn passes(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -17655,7 +17655,8 @@ fn passes(
         .filter_map(|&st| side(st).map(|(up, d)| (st, up, d)))
         .collect();
     let about_u = geom::mid_param(y.u.0, y.u.1);
-    let mut pairs: Vec<_> = read
+    let length = |p: (f64, f64), q: (f64, f64)| (q.0 - p.0).abs() + (q.1 - p.1).abs();
+    let ((p, dp), (q, dq)) = read
         .iter()
         .filter(|r| r.1)
         .flat_map(|&(p, _, dp)| {
@@ -17663,31 +17664,25 @@ fn passes(
                 .filter(|r| !r.1)
                 .map(move |&(q, _, dq)| ((p, dp), (q, dq)))
         })
-        .collect();
-    let length = |p: (f64, f64), q: (f64, f64)| (q.0 - p.0).abs() + (q.1 - p.1).abs();
-    pairs.sort_by(|l, r| length(l.0.0, l.1.0).total_cmp(&length(r.0.0, r.1.0)));
-    for ((p, dp), (q, dq)) in pairs {
-        let path = ((p.0.min(q.0), p.0.max(q.0)), (p.1.min(q.1), p.1.max(q.1)));
-        if !inside(x_is_b, path.0, path.1) {
-            continue;
-        }
-        let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
-        let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
-            .ok()
-            .flatten()?;
-        let (a, b) = (along(s0), along(s1));
-        let enc = x
-            .surface
-            .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
-        let at = chart_placement(y.surface, enc, about_u)?;
-        return inside(!x_is_b, at.0, at.1).then_some(crate::clearance::SideChange {
-            faces: (x.face, y.face),
-            path: [p, q],
-            sides: [dp, dq],
-            at,
-        });
+        .min_by(|l, r| length(l.0.0, l.1.0).total_cmp(&length(r.0.0, r.1.0)))?;
+    if !inside(x_is_b, u, v) {
+        return None;
     }
-    None
+    let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
+        .ok()
+        .flatten()?;
+    let (a, b) = (along(s0), along(s1));
+    let enc = x
+        .surface
+        .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+    let at = chart_placement(y.surface, enc, about_u)?;
+    inside(!x_is_b, at.0, at.1).then_some(crate::clearance::SideChange {
+        faces: (x.face, y.face),
+        path: [p, q],
+        sides: [dp, dq],
+        at,
+    })
 }
 
 /// **Where the path `ends.0 → ends.1` of `x`'s chart can meet `psi`'s
