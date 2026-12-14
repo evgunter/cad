@@ -2,13 +2,14 @@
 id: the-join-reads-a-spline-implicit-section
 kind: unit
 title: The join reads a NURBS x implicit section: open components carried, chart pads in metres, GermLane::PlaneWall retired for a NURBS wall
-status: review
+status: closed
 opened: 2026-11-02
 priority: P0
 cost: H
 refs: [point-containments-ray-test-has-no-spline-arm, a-two-edge-trim-loop-on-a-spline-face-has-no-volume-lane]
-branch: sectarms/join-spline-edge-in-face
-pr: 8993
+closed: 2026-12-14
+branch: sectarms/join-retire-plane-wall
+pr: PRNUM
 ---
 
 
@@ -105,3 +106,38 @@ What is left here: the NURBS wall's `GermLane::PlaneWall`/`WallPlane`
 (`topo/src/boolean/join.rs`), and the 1e-12 row, which stops at the
 chord's image
 (`a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
+
+## Closed (2026-12-14, `sectarms/join-retire-plane-wall`)
+
+Measured on main at `76f6484f` with an env-gated probe on the join's
+lane dispatch (uncommitted), over `sweep`'s spline rows (the lofted
+wall, lens, saddle, lofted cylinder, census, spline-spiric, degree-1
+loft, loft body, sheath and mirror files) at ε 1e-9, 1e-6 and 1e-12:
+no NURBS wall reaches `GermLane::PlaneWall`/`WallPlane`. `kind_arm`
+arms a plane only against the analytic walls `meeting::PLANE_WALLS`
+names, and a plane × spline pair inside a face of each operand rides
+`GermLane::Carried` (since `sectarms/join-reads-spline-implicit`).
+What still took the kind dispatch for a NURBS wall was a germ along a
+*curved* edge of one solid inside the other's face:
+`germ_branch` sent a curved edge to its own plane, and a plane × spline
+pair has no plane lane on either side, so the join refused with
+`CurvedBooleanUnsupported { kind: Nurbs }`. Eight segments, all in
+`spline_subtract_intersect_census`: the lofted cylinder stacked on a
+brick (both unions) and in a brick sharing its bottom or both caps
+(O∪B, B∩O, B∖O); the census reads the witness ε, so the three rows
+agree.
+
+`germ_branch` now sends every edge germ of a plane × spline pair to its
+foot's component, as it sends a straight one, so no NURBS × plane germ
+reaches the kind dispatch. Those runs now stop where the loft prism's
+flush runs already stopped: the section runs along a side of the
+wall's rectangle and mints no carrier
+(`GermSectionUnbuilt { why: Carry(Unminted(WallRegion)) }`), filed as
+`a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc` and
+pinned by
+`a_lofted_cylinder_flush_on_a_brick_reads_its_rim_on_the_carried_section`.
+The union across the lofted walls stays pinned by
+`a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`.
+Its 1e-12 stop at the chord's image is
+`a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`.
+

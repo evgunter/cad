@@ -3401,6 +3401,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     use geom::SurfaceKind::{Cone, Plane, Torus};
+    let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
     match (locus_a.edge(), locus_b.edge()) {
         (Some(_), Some(_)) => return Ok(SectionPick::Only),
         // A germ along an edge of one solid inside the other's face lies
@@ -3408,8 +3409,11 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
         // rides its own plane (the edge-plane lane); a straight one has
         // no plane, and on a pair the join carries it rides the component
         // its site's foot lies on (a parallel pair's seam lying on the
-        // other wall is one of the pair's rulings). Any other rides its
-        // edge's own curve, or refuses where the join reads it.
+        // other wall is one of the pair's rulings). A plane and a spline
+        // wall have no plane lane on either side, a plane holding the
+        // edge lying in its plane and a spline wall cut by none, so every
+        // edge germ of theirs rides its foot's component. Any other rides
+        // its edge's own curve, or refuses where the join reads it.
         (Some(edge), None) | (None, Some(edge)) => {
             let body = if locus_a.edge().is_some() {
                 body_a
@@ -3425,7 +3429,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
                 .carrier()
                 .as_line()
                 .is_some();
-            if !straight
+            if !(straight || plane_spline(kind(body_a, face_a), kind(body_b, face_b)))
                 || !rides_carried(sections, (body_a, face_a), (body_b, face_b))?
                 || tangent_along_a_ruling(sections, (body_a, face_a), (body_b, face_b))
             {
@@ -3448,7 +3452,6 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
             }),
         };
     }
-    let kind = |body: &Body<T>, f: FaceKey| keyed_surface(body, f).1.kind();
     match (kind(body_a, face_a), kind(body_b, face_b)) {
         (Plane, Torus) | (Torus, Plane) => {}
         (Plane, Cone) | (Cone, Plane) => {
@@ -3492,6 +3495,13 @@ fn tangent_along_a_ruling<T: crate::props::AtRestPolicy>(
                 .iter()
                 .all(|c| c.carrier.unminted() == Some(geom_brep::NoCarrier::Tangent))
     })
+}
+
+/// Whether kinds `a` and `b` are a plane and a spline wall, either way
+/// round.
+fn plane_spline(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind::{Approx, Nurbs, Plane};
+    matches!((a, b), (Plane, Nurbs | Approx) | (Nurbs | Approx, Plane))
 }
 
 /// **The line of a plane×cone pair's apex line pair a germ rides**
