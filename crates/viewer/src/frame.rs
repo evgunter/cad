@@ -3385,7 +3385,8 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// nothing of**, and `None` when it drew every one.
 ///
 /// A profile is drawn from its validated value at the display
-/// tolerance, and what empties it is a point the flattener cannot
+/// tolerance, or where it failed from the loops its evaluation kept,
+/// and what empties it is a point the flattener cannot
 /// compute — a vertex's own position, an arc's frame, or a point along
 /// an arc (`crate::sketch::committed`) — a fact about the document at
 /// this tolerance, so the subject is the document and the tone

@@ -1,5 +1,5 @@
-//! **A leg's section side of a searched crossing is read at every
-//! candidate** ([`OnSurface::meet`]).
+//! **A leg's section side of a searched crossing is read for every point
+//! within its reach** ([`OnSurface::meet`]).
 //!
 //! Most rows put a spline edge across a cylinder generator's plane
 //! shallowly beside the cylinder's axis, the bound of the generator's
@@ -11,8 +11,11 @@
 //! sphere's great-circle arc passing its pole, across a meridian's plane.
 //!
 //! A crossing's `f64` bracket is two adjacent scalars where it is steep
-//! and the band's, a stretch, where it is shallow, so the rows hold
-//! their crossings at 45° ([`STEEP`]) unless a stretch is their subject.
+//! and the band's where it is shallow, `2Kε ÷ sine` long; its reach is
+//! the edge's length over it, and the section side is decided at both
+//! bounds of the reach ([`geom_core::solved::decide_reaching_signed`]):
+//! where they disagree the meeting is the straddle
+//! ([`MeetRefusal::Straddle`]).
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -21,7 +24,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Dual64, Interval, Point2, Point3, Sign, Vec3};
 
 use super::on_surface::{Charted, CoSurface, MeetRefusal, Met, OnEdge, OnSurface, SurfaceCurve};
-use crate::curve_face::{CrossWhy, Door, Each, Place};
+use crate::curve_face::{Door, Each, Place};
 use crate::keys::SurfaceKey;
 
 pub(super) fn band() -> Band {
@@ -62,7 +65,7 @@ fn edge(at: f64, x0: f64, s: f64) -> NurbsCurve3<f64> {
 const STEEP: f64 = 1.0;
 
 /// A crossing at a sine of `10⁻³`: its `f64` bracket is the band's,
-/// `2Kε ÷ sine` long, held as a stretch.
+/// `2Kε ÷ sine` long.
 const SHALLOW: f64 = 1e-3;
 
 /// [`OnSurface::meet`] of the edge with the generator at azimuth `0`,
@@ -137,10 +140,10 @@ fn sides_on(
         "the ring composite proposes the crossing: {:?}",
         m.place
     );
-    let read = |p| generator.section_of(p, ROW, band()).unwrap();
+    let read = |p| generator.section_of(p, None, ROW, band()).unwrap();
     let each = match m
         .place
-        .decide_each(|t| generator.section_of(carrier.eval(t), ROW, band()))
+        .decide_each(|t| generator.section_of(carrier.eval(t), None, ROW, band()))
     {
         Each::One(side) => Each::One(side.unwrap()),
         Each::Every(sides) => Each::Every(sides.into_iter().map(Result::unwrap).collect()),
@@ -149,28 +152,9 @@ fn sides_on(
     (m.place.decide(|_, p| read(p)), each)
 }
 
-/// The door a reading left its one meeting unread with over the
-/// meeting's candidates ([`crate::roots::Unsettled::Reach`]), if it did.
-pub(super) fn reach<T: geom_core::Real>(got: &Result<Met<T>, MeetRefusal<T>>) -> Option<Door> {
-    let Err(MeetRefusal::Windows { found, windows, .. }) = got else {
-        return None;
-    };
-    match (&found[..], &windows[..]) {
-        (
-            [],
-            [
-                crate::curve_face::Undecided {
-                    why:
-                        CrossWhy::Method {
-                            door,
-                            fault: super::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
-                        },
-                    ..
-                },
-            ],
-        ) => Some(*door),
-        _ => None,
-    }
+/// Whether a reading straddled its meeting's reach.
+pub(super) fn straddled<T: geom_core::Real>(got: &Result<Met<T>, MeetRefusal<T>>) -> bool {
+    matches!(got, Err(MeetRefusal::Straddle(d)) if d.predicate == Some(ROW))
 }
 
 /// A reading of one meeting or none, at `0.35` on the edge and at
@@ -190,7 +174,7 @@ fn kept<T: geom_core::Real<Value = f64>>(
                 panic!("{label}: an inside meeting: {one:?}");
             };
             assert!(
-                (t - 0.35).abs() < 1e-15 && (one.point.x - x0).abs() < 1e-15,
+                (t - 0.35).abs() < 1e-15 && (one.at.into_parts().0.x - x0).abs() < 1e-15,
                 "{label}: at the candidate: {one:?}"
             );
             Some(one.sided)
@@ -199,17 +183,18 @@ fn kept<T: geom_core::Real<Value = f64>>(
     }
 }
 
-/// **A shallow crossing's `f64` bracket is a stretch, and its meeting is
-/// left unread over its candidates** ([`crate::roots::Unsettled::Reach`]).
-/// At a sine of `10⁻³` the ring composite holds the crossing in the
-/// band's bracket, `2Kε ÷ sine` long, which no few scalars cover
-/// ([`Place::decide_each`]'s `Each::Stretch`), however far the crossing
-/// stands from the axis: the candidate alone reads `3e-7` on the
-/// generator's half, or on the mirror half, and a reader of it would keep
-/// or drop the meeting. A dual reads its base's bracket. Mutant: a
-/// stretch read at the candidate.
+/// **A shallow crossing's side is decided where its reach clears the
+/// bound, and straddles where it does not.** At a sine of `10⁻³` the ring
+/// composite holds the crossing in the band's bracket, `2Kε ÷ sine` long,
+/// and the reach is the edge's length over it, about `2e-5`: a crossing
+/// `3e-7` from the axis reads on the generator's half, or the mirror's,
+/// at its candidate alone, and straddles the axis within its reach; one
+/// `10⁻⁴` off is kept sided, or dropped. The `f64` bracket is no few
+/// scalars ([`Place::decide_each`]'s `Each::Stretch`). A dual reads its
+/// base's bracket. Mutant: the section read at the candidate alone keeps
+/// or drops the near crossings.
 #[test]
-fn a_shallow_crossings_stretch_is_unread_at_f64() {
+fn a_shallow_crossing_is_decided_where_its_reach_clears_the_bound() {
     let at = 0.0;
     for (x0, alone_reads) in [(3e-7, Sign::Positive), (-3e-7, Sign::Negative)] {
         let net = edge(at, x0, SHALLOW);
@@ -217,18 +202,19 @@ fn a_shallow_crossings_stretch_is_unread_at_f64() {
         assert_eq!(alone, alone_reads, "x0 {x0:e}: the candidate alone");
         assert!(
             matches!(each, Each::Stretch),
-            "x0 {x0:e}: the band's bracket is a stretch: {each:?}"
+            "x0 {x0:e}: the band's bracket is no few scalars: {each:?}"
         );
-        for (label, got) in [
-            ("f64", reach(&met(&net, at, |x| x))),
-            ("Dual64", reach(&met(&net, at, dual))),
-        ] {
-            assert_eq!(
-                got,
-                Some(Door::SplineComposite),
-                "x0 {x0:e}, {label}: the meeting is unread over its candidates"
-            );
-        }
+        assert!(straddled(&met(&net, at, |x| x)), "x0 {x0:e}, f64");
+        assert!(straddled(&met(&net, at, dual)), "x0 {x0:e}, Dual64");
+    }
+    for (x0, want) in [(1e-4, Some(true)), (-1e-4, None)] {
+        let net = edge(at, x0, SHALLOW);
+        assert_eq!(one("clear, f64", &met(&net, at, |x| x)), want, "x0 {x0:e}");
+        assert_eq!(
+            one("clear, Dual64", &met(&net, at, dual)),
+            want,
+            "x0 {x0:e}"
+        );
     }
 }
 
@@ -249,19 +235,19 @@ pub(super) fn far_edge(x_lo: f64) -> NurbsCurve3<f64> {
     NurbsCurve3::new(kv, vec![a, b], vec![1.0; 2]).unwrap()
 }
 
-/// **Candidates on two sides of the section's bound are unread at `f64`
-/// and at a dual** ([`crate::roots::Unsettled::Reach`]). A steep crossing
-/// over `[10⁹, 10⁹ + 1]` ([`far_edge`]) is bracketed by two adjacent
-/// scalars `2.4e-7` apart along `x`, across the cylinder's axis: the
-/// lower one, the candidate, reads the generator's mirror half
-/// (`Negative`), the upper one its own (`Positive`). The candidate alone
-/// drops the meeting; each end alone gives one answer, so a reader of
-/// either end alone keeps or drops it and is red here. With the lower
-/// scalar on the axis instead, the bound beside one half, the meeting is
-/// kept unsided, as a lone `Zero` is. A dual reads its base's bracket,
-/// its tangents in no decision.
+/// **Candidates on two sides of the section's bound straddle it, at
+/// `f64` and at a dual**, and so does the bound beside one side. A steep
+/// crossing over `[10⁹, 10⁹ + 1]` ([`far_edge`]) is bracketed by two
+/// adjacent scalars `2.4e-7` apart along `x`, across the cylinder's
+/// axis: the lower one, the candidate, reads the generator's mirror half
+/// (`Negative`), the upper one its own (`Positive`), and the reach, the
+/// edge's length over the bracket, covers both. The candidate alone
+/// drops the meeting, and is red here. With the lower scalar on the axis
+/// instead, the reach still reaches the generator's half: a straddle,
+/// not a lone `Zero`. A dual reads its base's bracket, its tangents in
+/// no decision.
 #[test]
-fn candidates_on_two_sides_of_the_generators_bound_refuse() {
+fn candidates_on_two_sides_of_the_generators_bound_straddle() {
     let at = 1e9;
     let net = far_edge(-1.19e-7);
     let (alone, each) = sides(&net, at);
@@ -274,39 +260,32 @@ fn candidates_on_two_sides_of_the_generators_bound_refuse() {
         matches!(each, Each::Every(ref s) if s[..] == [Sign::Negative, Sign::Positive]),
         "the two scalars of the bracket stand on the two halves: {each:?}"
     );
-    for (label, got) in [
-        ("f64", reach(&met(&net, at, |x| x))),
-        ("Dual64", reach(&met(&net, at, dual))),
-    ] {
-        assert_eq!(
-            got,
-            Some(Door::SplineComposite),
-            "{label}: the meeting is unread over the ring composite's candidates"
-        );
-    }
     let beside = far_edge(0.0);
     let (_, each) = sides(&beside, at);
     assert!(
         matches!(each, Each::Every(ref s) if s[..] == [Sign::Zero, Sign::Positive]),
         "the lower scalar on the axis, the upper on the generator's half: {each:?}"
     );
-    assert_eq!(one("beside, f64", &met(&beside, at, |x| x)), Some(false));
-    assert_eq!(one("beside, Dual64", &met(&beside, at, dual)), Some(false));
+    for (label, net) in [("two halves", &net), ("beside", &beside)] {
+        assert!(straddled(&met(net, at, |x| x)), "{label}, f64");
+        assert!(straddled(&met(net, at, dual)), "{label}, Dual64");
+    }
 }
 
-/// **At `Interval` a composite crossing is a stretch, however far from
-/// the bound.** Its bracket's ends are point enclosures the scalar
-/// orders, and their middle is an enclosure neither end orders
-/// ([`Place::decide_each`]): every steep crossing of these rows is left
-/// unread over its candidates, 300 zero bands clear of the axis or on it
+/// **At `Interval` a composite crossing is read again**: its bracket's
+/// ends are point enclosures a few ulps apart, no few scalars
+/// ([`Place::decide_each`]), and its reach is the edge's length over
+/// them. A steep crossing `3e-7` on the generator's half is kept sided,
+/// one on the mirror half dropped, and one within the zero band of the
+/// axis, its reach and all, kept unsided, as at `f64`
 /// (`work/scalar/an-interval-crossings-bracket-is-a-stretch-at-every-reader-of-every-candidate.md`).
 #[test]
-fn an_interval_crossing_is_a_stretch_however_far_from_the_bound() {
-    for x0 in [3e-7, -3e-7, 0.5e-9] {
+fn an_interval_crossing_is_read_by_its_reach() {
+    for (x0, want) in [(3e-7, Some(true)), (-3e-7, None), (0.5e-9, Some(false))] {
         assert_eq!(
-            reach(&met(&edge(0.0, x0, STEEP), 0.0, point)),
-            Some(Door::SplineComposite),
-            "x0 {x0:e}: a stretch"
+            one("Interval", &met(&edge(0.0, x0, STEEP), 0.0, point)),
+            want,
+            "x0 {x0:e}"
         );
     }
 }
@@ -384,8 +363,7 @@ fn polar_arc(at: f64, x0: f64, tilt: f64) -> NurbsCurve3<f64> {
 /// pole. Tilted `0.7` out of the meridian's plane, its candidates read
 /// alike: a crossing `3e-7` on the meridian's half is kept, one on the
 /// mirror half dropped, at `f64` and a dual. Tilted `10⁻³`, its `f64`
-/// bracket is the band's, a stretch, and the meeting is left unread over
-/// its candidates.
+/// bracket is the band's, and its reach straddles the pole.
 #[test]
 fn a_great_circle_beside_a_spheres_pole_reads_every_candidate() {
     for (x0, sided) in [(3e-7, Some(true)), (-3e-7, None)] {
@@ -408,12 +386,11 @@ fn a_great_circle_beside_a_spheres_pole_reads_every_candidate() {
     });
     assert!(
         matches!(each, Each::Stretch),
-        "shallow: a stretch: {each:?}"
+        "shallow: no few scalars: {each:?}"
     );
-    assert_eq!(
-        reach(&polar_met(&arc, 0.0, |x| x)),
-        Some(Door::SplineComposite),
-        "shallow: unread over its candidates"
+    assert!(
+        straddled(&polar_met(&arc, 0.0, |x| x)),
+        "shallow: the reach straddles the pole"
     );
 }
 

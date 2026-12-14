@@ -142,7 +142,7 @@ fn whole_conic_principal<T: Real>(
     if he.next != first || crate::chord_join::lone_site_placeholder(he.start, end, curve) {
         return None;
     }
-    curve.carrier().conic().map(geom::Conic::u_ref)
+    curve.carrier().conic().map(|k| k.plane_basis().0)
 }
 
 /// Why a loop's role could not be read.

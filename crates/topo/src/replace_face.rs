@@ -8604,8 +8604,8 @@ mod cone_v_range_rows {
     ) -> [(f64, f64); 2] {
         let (a, b) = e.semi_axes();
         let anchor = e.point_at(0.0);
-        let p = Expansion::dot(arr(e.u_ref()), arr(axis)).scaled(a);
-        let q = Expansion::dot(arr(e.v_ref()), arr(axis)).scaled(b);
+        let p = Expansion::dot(arr(e.plane_basis().0), arr(axis)).scaled(a);
+        let q = Expansion::dot(arr(e.plane_basis().1), arr(axis)).scaled(b);
         let mut h = Expansion::difference_dot(
             [anchor.x, anchor.y, anchor.z],
             [apex.x, apex.y, apex.z],

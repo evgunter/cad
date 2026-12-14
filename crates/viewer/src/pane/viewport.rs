@@ -98,15 +98,42 @@ fn push_points(lane: &mut marks::LegLane, points: &[pncad::geom_core::Point3<f64
 /// depend on the camera it is choosing.
 fn drawn_extent(
     scene: &[[f32; 3]],
-    profiles: &marks::LegLane,
+    profiles: &CommittedLanes,
     preview: &marks::LegLane,
 ) -> Option<bvh::Aabb> {
     crate::narrowing::drawn_box(
         scene
             .iter()
-            .chain(profiles.corners())
+            .chain(profiles.profiles.corners())
+            .chain(profiles.stand_ins.corners())
             .chain(preview.corners()),
     )
+}
+
+/// **A failing place that is a point** ([`CommittedLanes::lit_points`]):
+/// the plane it is drawn on, the point, and the heading its cross is
+/// turned to — the chain's own where it is a cut loop's tip, as the edit
+/// preview's refused tip is, else `x`.
+pub(crate) type LitPoint = (pncad::profile::SketchPlane<f64>, [f64; 2], [f64; 2]);
+
+/// **The lanes the committed outlines are drawn in**
+/// ([`push_committed`]): the profiles that validated and the datums,
+/// the failed profiles standing in as the loops they wrote
+/// (`sketch::StandIn`), and the place on those loops each failure
+/// names.
+#[derive(Debug, Default)]
+pub(crate) struct CommittedLanes {
+    /// The validated profiles' loops, and the datums' origins.
+    pub(crate) profiles: marks::LegLane,
+    /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
+    pub(crate) stand_ins: marks::LegLane,
+    /// Their failing places, in the site's lane ([`marks::EdgeOverlay::site`]).
+    pub(crate) lit: marks::LegLane,
+    /// Their failing places that are a point (where a loop refused by
+    /// its replay or its resolve stops: `sketch::StandIn::points`), each
+    /// on the plane it is drawn on: marked by a cross once the camera is
+    /// settled, at [`sketch::TIP_MARK_PX`] on screen ([`LitPoint`]).
+    pub(crate) lit_points: Vec<LitPoint>,
 }
 
 /// What a frame's camera half takes: the camera it starts from, what
@@ -116,13 +143,18 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) camera: &'a Camera,
     /// The scene's drawn corners ([`crate::scene::SceneMesh::positions`]).
     pub(crate) scene: &'a [[f32; 3]],
-    /// The committed profiles' lane ([`push_committed`]).
-    pub(crate) profiles: marks::LegLane,
+    /// The committed outlines' lanes ([`push_committed`]).
+    pub(crate) profiles: CommittedLanes,
     /// The datums shown, drawn at their size on screen once the camera
     /// is settled ([`push_committed`]).
     pub(crate) datums: &'a [sketch::ShownDatum],
     /// The doors' previews.
     pub(crate) previews: &'a Previews,
+    /// Whether the edit door's preview is drawn in place of its node's
+    /// committed drawing ([`DisplayView::previewed_node`]). Where it is
+    /// not, nothing in the editor waits and the document's drawing is
+    /// the picture: the preview draws its step marks and no loop.
+    pub(crate) edit_in_place: bool,
     /// What the doors' fillet steps construct.
     pub(crate) constructions: &'a Constructions,
     /// Whether a fit is owed this frame.
@@ -145,6 +177,10 @@ pub(crate) struct FramedCamera {
     pub(crate) events: camera::Folded,
     /// The committed profiles' segments.
     pub(crate) profiles: Vec<[f32; 3]>,
+    /// The failed profiles' segments ([`CommittedLanes::stand_ins`]).
+    pub(crate) stand_ins: Vec<[f32; 3]>,
+    /// Their failing places' segments ([`CommittedLanes::lit`]).
+    pub(crate) lit: Vec<[f32; 3]>,
     /// The previews' loops, then their step marks and the split
     /// tool's plane.
     pub(crate) preview: Vec<[f32; 3]>,
@@ -172,6 +208,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         mut profiles,
         datums,
         previews,
+        edit_in_place,
         constructions,
         fit,
         input: map,
@@ -179,7 +216,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         events,
     } = frame;
     let mut preview = marks::LegLane::default();
-    push_previews(&mut preview, previews);
+    push_previews(&mut preview, previews, edit_in_place);
     let fit = viewport.aspect().filter(|_| fit).map(|aspect| {
         let op = CameraOp::Frame {
             extent: drawn_extent(scene, &profiles, &preview),
@@ -195,17 +232,25 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     // what says why.
     let view = view_of(&events.camera, viewport).ok();
     let mut steps = marks::LegLane::default();
-    push_previews_marks(&mut steps, previews, view);
+    // A refused tip a failed profile's lit point already marks is marked
+    // once, by the lit cross: the preview's gives way to it.
+    let lit: Vec<_> = (profiles.lit_points.iter())
+        .map(|(plane, at, _)| plane.to_world(pncad::geom_core::Point2::from_array(*at)))
+        .collect();
+    push_previews_marks(&mut steps, previews, view, &lit);
     // Outside the fit, for the step marks' reason and one of its own:
     // a carrier is a whole circle, and one large enough to fillet
     // against would frame everything else as a speck.
     let mut construction = marks::LegLane::default();
     push_constructions(&mut construction, constructions, view);
-    push_datums(&mut profiles, datums, view);
+    push_datums(&mut profiles.profiles, datums, view);
+    push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
     FramedCamera {
         fit,
         events,
-        profiles: profiles.into_segments(),
+        profiles: profiles.profiles.into_segments(),
+        stand_ins: profiles.stand_ins.into_segments(),
+        lit: profiles.lit.into_segments(),
         preview: [preview.into_segments(), steps.into_segments()].concat(),
         construction: construction.into_segments(),
         view,
@@ -249,13 +294,13 @@ fn push_step_marks(
     lane: &mut marks::LegLane,
     drawn: &sketch::ProfilePreview,
     view: Option<screen::View>,
+    lit: &[pncad::geom_core::Point3<f64>],
 ) {
     let plane = drawn.plane;
     for polyline in &drawn.loops {
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
-            sketch::LoopEnd::Refused(cut) if cut.closes => polyline.vertices.first().copied(),
-            sketch::LoopEnd::Refused(_) => polyline.vertices.last().copied(),
+            sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
             sketch::LoopEnd::Closed | sketch::LoopEnd::Unfinished(_) => None,
         };
         for &at in &polyline.vertices {
@@ -268,9 +313,12 @@ fn push_step_marks(
                 continue;
             };
             if refused_tip == Some(at) {
-                let at_offset = offsets(here, [dx, dy], tick);
-                push_segment(lane, &plane, at_offset(-0.5, -0.5), at_offset(0.5, 0.5));
-                push_segment(lane, &plane, at_offset(-0.5, 0.5), at_offset(0.5, -0.5));
+                let marked = (lit.iter()).any(|p| {
+                    (p.x - world.x).abs() + (p.y - world.y).abs() + (p.z - world.z).abs() <= 1.0e-12
+                });
+                if !marked {
+                    push_stop_cross(lane, &plane, here, [dx, dy], tick);
+                }
                 continue;
             }
             push_heading_mark(lane, &plane, here, [dx, dy], tick);
@@ -322,7 +370,7 @@ fn push_heading_mark(
 /// drawn once the frame's camera is settled ([`frame_camera`]), and only
 /// its origin joins this lane, as a point a fit frames.
 pub(crate) fn push_committed(
-    lane: &mut marks::LegLane,
+    lanes: &mut CommittedLanes,
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     chord: f64,
@@ -331,13 +379,17 @@ pub(crate) fn push_committed(
     let committed = sketch::committed(doc, evaluation, chord, display.previewed_node());
     let mut datums = Vec::new();
     for profile in &committed.drawn {
-        if profile.datum {
-            if let Some(datum) = sketch::shown_datum(profile, display) {
-                lane.point(datum.origin);
-                datums.push(datum);
+        let mark = match &profile.kind {
+            sketch::OutlineDrawing::Datum => {
+                if let Some(datum) = sketch::shown_datum(profile, display) {
+                    lanes.profiles.point(datum.origin);
+                    datums.push(datum);
+                }
+                continue;
             }
-            continue;
-        }
+            sketch::OutlineDrawing::Profile => None,
+            sketch::OutlineDrawing::StandIn(mark) => Some(mark),
+        };
         let polylines: Vec<_> = profile
             .loops
             .iter()
@@ -347,11 +399,79 @@ pub(crate) fn push_committed(
         else {
             continue;
         };
+        let lane = match mark {
+            Some(mark) => {
+                let plane = sketch::carried_plane(
+                    profile.plane,
+                    display.outline_map(profile.frame, profile.copy),
+                );
+                for polyline in &mark.lit {
+                    match polyline[..] {
+                        // A place with no leg is marked once the
+                        // camera is settled, at its size on screen.
+                        [at] => {
+                            // A point the fit frames now; its cross is
+                            // sized once the camera is settled.
+                            lanes
+                                .stand_ins
+                                .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
+                            // Turned to the chain's heading at the tip it
+                            // marks, as the preview's cross there is.
+                            let heading = (profile.loops.iter())
+                                .find_map(|lp| {
+                                    let tip = lp.cut_tip(lp.end.closes())?;
+                                    (lp.points[tip] == at)
+                                        .then(|| heading(&lp.points, tip, lp.end.closes()))?
+                                })
+                                .unwrap_or([1.0, 0.0]);
+                            lanes.lit_points.push((plane, at, heading));
+                        }
+                        _ => {
+                            let world: Vec<_> = (polyline.iter())
+                                .map(|&at| plane.to_world(pncad::geom_core::Point2::from_array(at)))
+                                .collect();
+                            push_points(&mut lanes.lit, &world);
+                        }
+                    }
+                }
+                &mut lanes.stand_ins
+            }
+            None => &mut lanes.profiles,
+        };
         for polyline in shown.iter() {
             push_points(lane, polyline);
         }
     }
     (committed.undrawn.len(), datums)
+}
+
+/// **Each failing place that is a point, marked as a cross** at
+/// [`sketch::TIP_MARK_PX`] on screen, on the plane it is drawn on; none
+/// without a view.
+fn push_lit_points(lane: &mut marks::LegLane, points: &[LitPoint], view: Option<screen::View>) {
+    for (plane, here, heading) in points {
+        let world = plane.to_world(pncad::geom_core::Point2::from_array(*here));
+        lane.point(world);
+        let Some(tick) = view.and_then(|view| view.screen_metres_at(world, TIP_MARK_PX)) else {
+            continue;
+        };
+        push_stop_cross(lane, plane, *here, *heading, tick);
+    }
+}
+
+/// **The cross a place where a loop stops is marked with**, `tick`
+/// across, turned to `heading`: the edit preview's refused tip and a
+/// failed profile's lit point alike.
+fn push_stop_cross(
+    lane: &mut marks::LegLane,
+    plane: &pncad::profile::SketchPlane<f64>,
+    here: [f64; 2],
+    heading: [f64; 2],
+    tick: f64,
+) {
+    let at_offset = offsets(here, heading, tick);
+    push_segment(lane, plane, at_offset(-0.5, -0.5), at_offset(0.5, 0.5));
+    push_segment(lane, plane, at_offset(-0.5, 0.5), at_offset(0.5, -0.5));
 }
 
 /// **The shown datums at their size on screen** ([`sketch::ShownDatum::sized`]),
@@ -850,9 +970,15 @@ fn drawn_previews(previews: &Previews) -> impl Iterator<Item = &sketch::ProfileP
 /// is not in the document (`EdgeOverlay::preview`). A loop whose replay
 /// refused a step draws the prefix before it, and one that replayed
 /// but does not VALIDATE draws whole: both are cases where looking at
-/// it is the whole point.
-pub(crate) fn push_previews(lane: &mut marks::LegLane, previews: &Previews) {
-    for drawn in drawn_previews(previews) {
+/// it is the whole point. The edit door's preview draws only while it
+/// stands `edit_in_place` ([`CameraFrame::edit_in_place`]): otherwise
+/// its node is drawn as the document has it.
+pub(crate) fn push_previews(lane: &mut marks::LegLane, previews: &Previews, edit_in_place: bool) {
+    let loops = ProfileDoors {
+        create: previews.create.as_ref(),
+        edit: previews.edit.as_ref().filter(|_| edit_in_place),
+    };
+    for drawn in (loops.into_array().into_iter()).filter_map(|p| p?.as_ref().ok()) {
         push_preview(lane, drawn);
     }
 }
@@ -863,9 +989,10 @@ pub(crate) fn push_previews_marks(
     lane: &mut marks::LegLane,
     previews: &Previews,
     view: Option<screen::View>,
+    lit: &[pncad::geom_core::Point3<f64>],
 ) {
     for drawn in drawn_previews(previews) {
-        push_step_marks(lane, drawn, view);
+        push_step_marks(lane, drawn, view, lit);
     }
 }
 
@@ -953,6 +1080,14 @@ mod composed {
             self.edges.profiles = profiles;
             self.edges.preview = preview;
             self.edges.construction = construction;
+            self
+        }
+
+        /// Add the failed profiles' lanes: the loops they wrote, and
+        /// the place on them each failure names ([`super::CommittedLanes`]).
+        pub(crate) fn with_stand_ins(mut self, loops: Vec<[f32; 3]>, lit: Vec<[f32; 3]>) -> Self {
+            self.edges.stand_ins = loops;
+            self.edges.site.extend(lit);
             self
         }
 
@@ -1525,6 +1660,7 @@ impl ViewerBehavior<'_> {
             profiles,
             datums: &datums,
             previews: self.profile_previews,
+            edit_in_place: self.unseen_display.previewed_node().is_some(),
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
             input: &self.input,
@@ -1718,7 +1854,9 @@ impl ViewerBehavior<'_> {
             .map(|refused| frame::Spelled::in_landed(refused, landed));
         let mut construction = framed.construction;
         construction.extend(self.revolve_axes_lane(&display));
-        let marks = composed.with_lanes(framed.profiles, framed.preview, construction);
+        let marks = composed
+            .with_lanes(framed.profiles, framed.preview, construction)
+            .with_stand_ins(framed.stand_ins, framed.lit);
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -2331,8 +2469,8 @@ impl ViewerBehavior<'_> {
     /// door's profile is not a node while it is composed, and comes to
     /// rest when its add is accepted (`Drafts::accepted`), so it has
     /// nothing to leave out.
-    fn committed_lane(&mut self) -> (marks::LegLane, Vec<sketch::ShownDatum>) {
-        let mut profiles = marks::LegLane::default();
+    fn committed_lane(&mut self) -> (CommittedLanes, Vec<sketch::ShownDatum>) {
+        let mut profiles = CommittedLanes::default();
         let mut datums = Vec::new();
         if let Some((doc, evaluation)) = self.session.landed_pair() {
             (self.viewport_reads.profiles_undrawn, datums) = push_committed(
@@ -2364,9 +2502,9 @@ mod tests {
     use eframe::egui;
 
     use super::{
-        RayQuestion, configure_input, cursor_news, drawn_extent, drawn_index, egui_buttons,
-        frame_camera, land, pointer_events, push_committed, push_loop, push_preview, push_previews,
-        push_segment, push_step_marks, ray_asked_at, viewer_button,
+        CommittedLanes, RayQuestion, configure_input, cursor_news, drawn_extent, drawn_index,
+        egui_buttons, frame_camera, land, pointer_events, push_committed, push_loop, push_preview,
+        push_previews, push_segment, push_step_marks, ray_asked_at, viewer_button,
     };
     use crate::camera::{self, Camera, CameraOp, fold_recorded};
     use crate::display::DisplayView;
@@ -4008,14 +4146,15 @@ mod tests {
     #[test]
     fn the_drawn_extent_is_the_loops_and_the_scene_and_not_the_step_marks() {
         let nothing = marks::LegLane::default();
-        assert_eq!(drawn_extent(&[], &nothing, &nothing), None);
+        let no_outline = CommittedLanes::default();
+        assert_eq!(drawn_extent(&[], &no_outline, &nothing), None);
 
         let drawn = chain(Vec::new());
         let mut loops = marks::LegLane::default();
         push_preview(&mut loops, &drawn);
         let mut steps = marks::LegLane::default();
-        push_step_marks(&mut steps, &drawn, Some(a_view()));
-        let extent = drawn_extent(&[], &nothing, &loops).expect("the chain draws");
+        push_step_marks(&mut steps, &drawn, Some(a_view()), &[]);
+        let extent = drawn_extent(&[], &no_outline, &loops).expect("the chain draws");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
         for [x, y] in drawn.loops.iter().flat_map(|l| l.points.iter().copied()) {
             lo = [lo[0].min(x), lo[1].min(y)];
@@ -4037,7 +4176,7 @@ mod tests {
         );
 
         let scene = [[0.5, 0.5, 0.5], [2.0, 2.0, 2.0], [1.0, 1.0, 1.0]];
-        let joined = drawn_extent(&scene, &nothing, &loops).expect("both draw");
+        let joined = drawn_extent(&scene, &no_outline, &loops).expect("both draw");
         assert!(
             near(joined.min_x, lo[0]) && joined.max_x == 2.0 && joined.max_z == 2.0,
             "the scene's box joins the loops': {joined:?}"
@@ -4051,6 +4190,10 @@ mod tests {
         let mut point = marks::LegLane::default();
         push_loop(&mut point, &pncad::profile::SketchPlane::xy(), &lone);
         assert!(point.segments().is_empty(), "one vertex is no leg");
+        let point = CommittedLanes {
+            profiles: point,
+            ..CommittedLanes::default()
+        };
         let at = drawn_extent(&[], &point, &nothing).expect("the vertex frames");
         assert!(
             near(at.min_x, 0.02) && near(at.max_y, -0.03) && at.min_x == at.max_x,
@@ -4090,9 +4233,10 @@ mod tests {
         let framed = frame_camera(super::CameraFrame {
             camera: &far,
             scene: &[],
-            profiles: marks::LegLane::default(),
+            profiles: CommittedLanes::default(),
             datums: &[],
             previews: &previews,
+            edit_in_place: true,
             constructions: &super::Constructions::default(),
             fit: true,
             input: &map,
@@ -4135,6 +4279,7 @@ mod tests {
                 crate::screen::view_of(&fit.camera, viewport)
                     .expect("the fitted camera has a view"),
             ),
+            &[],
         );
         assert_eq!(
             framed.preview,
@@ -4184,7 +4329,7 @@ mod tests {
     fn painted_preview(drawn: &ProfilePreview) -> Vec<[[f64; 2]; 2]> {
         let mut lane = marks::LegLane::default();
         push_preview(&mut lane, drawn);
-        push_step_marks(&mut lane, drawn, Some(a_view()));
+        push_step_marks(&mut lane, drawn, Some(a_view()), &[]);
         lane.segments()
             .chunks_exact(2)
             .map(|pair| pair_2d([pair[0], pair[1]]))
@@ -4514,9 +4659,10 @@ mod tests {
             frame_camera(super::CameraFrame {
                 camera: &camera,
                 scene: &[],
-                profiles: marks::LegLane::default(),
+                profiles: CommittedLanes::default(),
                 datums: &[],
                 previews: &previews,
+                edit_in_place: true,
                 constructions,
                 fit: false,
                 input: &map,
@@ -4565,9 +4711,10 @@ mod tests {
             frame_camera(super::CameraFrame {
                 camera: &camera,
                 scene: &[],
-                profiles: marks::LegLane::default(),
+                profiles: CommittedLanes::default(),
                 datums: &[],
                 previews: &previews,
+                edit_in_place: true,
                 constructions,
                 fit: true,
                 input: &map,
@@ -4591,7 +4738,7 @@ mod tests {
         super::push_constructions(&mut lane, &constructions, None);
         let built = lane.extent().expect("constructed");
         let mut kept = marks::LegLane::default();
-        super::push_previews(&mut kept, &previews);
+        super::push_previews(&mut kept, &previews, true);
         let kept = kept.extent().expect("kept");
         assert!(
             built.max_x > kept.max_x + 0.5 && built.min_y < kept.min_y - 0.5,
@@ -5028,20 +5175,21 @@ mod tests {
                 create: None,
                 edit: Some(preview.clone()),
             };
-            let edited = drafts.edited_in_place(previews.edit.as_ref());
-            let mut committed = marks::LegLane::default();
+            let edited = drafts.edited_in_place(previews.edit.as_ref(), &doc, Some(&doc));
+            let mut committed = CommittedLanes::default();
             let display = DisplayView::none()
                 .previewing(edited.map(|node| crate::display::PreviewedProfile::of(node, None)));
             let (undrawn, _) = push_committed(&mut committed, &doc, &evaluation, chord, &display);
+            let committed = committed.profiles;
             assert_eq!(undrawn, 0, "the square draws when it is drawn at all");
             let mut drawn = marks::LegLane::default();
-            push_previews(&mut drawn, &previews);
+            push_previews(&mut drawn, &previews, true);
             (preview, segments(&committed), segments(&drawn))
         };
 
-        let mut control = marks::LegLane::default();
+        let mut control = CommittedLanes::default();
         push_committed(&mut control, &doc, &evaluation, chord, &DisplayView::none());
-        let control = segments(&control);
+        let control = segments(&control.profiles);
         assert!(
             joins(&control, [0.0, 0.0], [side, 0.0]),
             "the control: the square is painted when nothing edits it: {control:?}"
@@ -5333,9 +5481,11 @@ mod tests {
         /// The legs the viewport's outline lane draws under `view`.
         fn lane(session: &DocSession, view: &DisplayView) -> Vec<[[f32; 3]; 2]> {
             let (doc, eval) = session.landed_pair().expect("the bench lands");
-            let mut lane = crate::marks::LegLane::default();
-            push_committed(&mut lane, doc, eval, chord(), view);
-            lane.segments()
+            let mut lanes = super::CommittedLanes::default();
+            push_committed(&mut lanes, doc, eval, chord(), view);
+            lanes
+                .profiles
+                .segments()
                 .chunks_exact(2)
                 .map(|pair| [pair[0], pair[1]])
                 .collect()
