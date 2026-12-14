@@ -1376,14 +1376,15 @@ impl TrimmedFace<'_> {
         let fk = self.fk;
         if std::env::var_os("LANE_DUMP_POLY").is_some() && rounds.folds == 0 && rounds.removals == 0 && rounds.corrections == 0 {
             for (i, p) in self.polygon.points.iter().enumerate() {
-                eprintln!("POLY {fk:?} i {i} id B{} u {:.4} v {:.4} side_edge {:?} urad {:e}", p.2, p.0.to_degrees(), p.1.to_degrees(), self.polygon.edges[i], p.0);
+                eprintln!("POLY [{}] {fk:?} i {i} id B{} u {:.4} v {:.4} side_edge {:?} urad {:e}", crate::lane_probe::label(), p.2, p.0.to_degrees(), p.1.to_degrees(), self.polygon.edges[i], p.0);
             }
             let mut us: Vec<f64> = candidates.points.iter().map(|c| c.0.to_degrees()).collect();
             us.sort_by(f64::total_cmp); us.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-            eprintln!("COLS {fk:?} {:?}", us.iter().map(|u| format!("{u:.4}")).collect::<Vec<_>>());
+            eprintln!("COLS [{}] {fk:?} {:?}", crate::lane_probe::label(), us.iter().map(|u| format!("{u:.4}")).collect::<Vec<_>>());
             let mut vs: Vec<f64> = candidates.points.iter().map(|c| c.1.to_degrees()).collect();
             vs.sort_by(f64::total_cmp); vs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
-            eprintln!("ROWS {fk:?} {:?}", vs.iter().map(|u| format!("{u:.4}")).collect::<Vec<_>>());
+            if std::env::var_os("LANE_DUMP_NODES").is_some() { let mut ps: Vec<String> = candidates.points.iter().map(|c| format!("({:.4},{:.4})", c.0.to_degrees(), c.1.to_degrees())).collect(); ps.sort(); eprintln!("NODES [{}] {fk:?} {}", crate::lane_probe::label(), ps.join(" ")); }
+            eprintln!("ROWS [{}] {fk:?} {:?}", crate::lane_probe::label(), vs.iter().map(|u| format!("{u:.4}")).collect::<Vec<_>>());
         }
         if std::env::var_os("LANE_RIMCHECK").is_some() && rounds.removals == 1 && rounds.folds == 0 && !CHECKED.with(|c| c.replace(true)) {
             self.rim_check();
@@ -2026,6 +2027,12 @@ impl TrimmedFace<'_> {
                         }
                     }
                 }
+                if crate::correction::fires(verdict) && std::env::var_os("LANE_DUMP_CORR").is_some() {
+                    let tag = |k: usize| match ids[k] { PatchVertex::Shared(i) => format!("B{i}"), _ => "I".to_string() };
+                    eprintln!("CORRTRI [{}] {:?} bound/δ={:.4} corners {} at {:?}", crate::lane_probe::label(), self.fk, bound / tol.delta,
+                        (0..3).map(|k| format!("{}({:.4}°,{:.4}°)", tag(k), uv[k][0].to_degrees(), uv[k][1].to_degrees())).collect::<Vec<_>>().join(" "),
+                        correction_point().map(|(u, v)| (u.to_degrees(), v.to_degrees())));
+                }
                 if crate::correction::fires(verdict)
                     && let Some(at) = correction_point()
                 {
@@ -2056,7 +2063,7 @@ impl TrimmedFace<'_> {
                             format!("{tag}({:.3}°,{:.3}°)", u.to_degrees(), v.to_degrees())
                         })
                         .collect();
-                    eprintln!("FOLD {:?} {}", self.fk, d.join(" "));
+                    eprintln!("FOLD [{}] {:?} {}", crate::lane_probe::label(), self.fk, d.join(" "));
                 }
                 let nodes: Vec<usize> = slots
                     .iter()
