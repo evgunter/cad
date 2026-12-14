@@ -1468,3 +1468,73 @@ fn polynomials_about_two_phases_do_not_combine() {
     let other = stated_exactly(Held::Arc { phase: (0.0, 1.0) }, &[((1, 0), 1.0)]);
     let _ = one.sum(&other);
 }
+
+/// **A trough beside an arc-held ellipse's anchor reads at its own size**
+/// ([`ConicPoly::extent_rounded`]): the ellipse of semi-axes `(a, 0.6a)`
+/// held at its vertex `S`, and the height from `c = S + δ·u` (`δ` formed
+/// by Sterbenz) along `−u`, whose trough is `δ` at the vertex, the arc
+/// curving away from `c`. Over a metre of arc about the vertex, on a
+/// symmetric window and on windows holding it off their middle, the
+/// extent's least lies at or below `δ` and short of it by no more than
+/// `1.5e-15` m, at every size to the edge certificate's limit; at
+/// `Interval` (`a = 1e4`) its enclosure's lower end likewise. A crest read
+/// through the whole swing's chain charges `u·a` here instead.
+#[test]
+fn a_trough_beside_an_anchor_reads_at_its_own_size() {
+    use geom_core::{Bounds, Interval, Real};
+    let s = Point3::new(0.25, -0.5, 0.125);
+    let (z, x) = (Vec3::unit_z(), Vec3::unit_x());
+    for a in [1.0e2, 1.0e4, 1.0e6, 1.7e6] {
+        let semi = (
+            geom_core::Size::fixture(a),
+            geom_core::Size::fixture(0.6 * a),
+        );
+        let curve = Curve3::ellipse_anchored(s, z, x, semi).unwrap();
+        let k = curve.conic().unwrap();
+        let c = Point3::new(s.x + 1.0e-3, s.y, s.z);
+        let delta = c.x - s.x;
+        let height = k.height_along(c, -x);
+        let w = 1.0 / (0.6 * a);
+        for (f0, f1) in [(-1.0, 1.0), (-0.3, 1.0), (-0.011, 1.0), (-1.0, 0.37)] {
+            let window = crate::curves::boxes::ArcWindow::new(f0 * w, f1 * w);
+            let (lo, _) = height.extent_rounded(&window);
+            let least = lo.lower_end();
+            let what = format!("a = {a:e} over ({f0}, {f1})");
+            assert!(
+                least <= delta,
+                "{what}: {least:e} past the trough {delta:e}"
+            );
+            assert!(
+                delta - least <= 1.5e-15,
+                "{what}: {least:e} short of {delta:e}"
+            );
+        }
+    }
+    let i = Interval::from_f64;
+    let a = 1.0e4;
+    let semi = (
+        geom_core::Size::fixture(i(a)),
+        geom_core::Size::fixture(i(0.6 * a)),
+    );
+    let si = Point3::new(i(s.x), i(s.y), i(s.z));
+    let curve = Curve3::ellipse_anchored(si, Vec3::unit_z(), Vec3::unit_x(), semi).unwrap();
+    let k = curve.conic().unwrap();
+    let cx = s.x + 1.0e-3;
+    let delta = cx - s.x;
+    let height = k.height_along(Point3::new(i(cx), i(s.y), i(s.z)), -Vec3::unit_x());
+    let w = 1.0 / (0.6 * a);
+    for (f0, f1) in [(-1.0, 1.0), (-0.3, 1.0)] {
+        let window = crate::curves::boxes::ArcWindow::new(i(f0 * w), i(f1 * w));
+        let (lo, _) = height.extent_rounded(&window);
+        let least = lo.lower_end().lo();
+        let what = format!("Interval, a = 1e4 over ({f0}, {f1})");
+        assert!(
+            least <= delta,
+            "{what}: {least:e} past the trough {delta:e}"
+        );
+        assert!(
+            delta - least <= 1.5e-15,
+            "{what}: {least:e} short of {delta:e}"
+        );
+    }
+}
