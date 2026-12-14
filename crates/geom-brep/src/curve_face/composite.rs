@@ -189,3 +189,6 @@ mod enclosure_rows;
 
 #[cfg(test)]
 mod review_r2_rows;
+
+#[cfg(test)]
+mod end_window_rows;

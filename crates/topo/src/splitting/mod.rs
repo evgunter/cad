@@ -62,6 +62,7 @@
 //! scratch clone.
 
 mod classify;
+pub(crate) use classify::window_at_an_end;
 pub mod containment;
 pub(crate) mod finish;
 mod insert;

@@ -406,14 +406,25 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             set_aside_unless(&windows, |w| match (read, w.why) {
                 // A root in band of the edge's end, the window's centre:
                 // no meeting off the leg's own section of its plane, or
-                // past the leg's own end.
+                // past the leg's own end. The ring composite's window is
+                // the end's run, which stands for a root in band of the
+                // end only where it sits at that end throughout.
                 (
                     Read::EdgeOverLeg,
                     CrossWhy::Method {
+                        door,
                         fault: MeetFault::Escalated(_),
-                        ..
                     },
                 ) => {
+                    if matches!(door, geom_brep::curve_face::Door::SplineComposite)
+                        && !crate::splitting::window_at_an_end(
+                            &geom_brep::curve_pair::Span::new(&edge.carrier, (edge.t0, edge.t1)),
+                            w,
+                            band,
+                        )
+                    {
+                        return Ok(false);
+                    }
                     let y = edge.at(geom::mid_param(w.window.0, w.window.1));
                     Ok(off_leg(y.map(T::without_tangent)) || !on_leg(y)?)
                 }

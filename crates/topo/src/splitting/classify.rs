@@ -673,7 +673,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
 /// centre none inside the span or past it, and those that place at an
 /// end all at the same one. A stretch that reaches inside the span, or
 /// from one end to the other, is a meeting the record does not read.
-fn window_at_an_end<T: Decide>(
+pub(crate) fn window_at_an_end<T: Decide>(
     span: &Span<'_, T>,
     w: &geom_brep::curve_face::Undecided<T, CrossWhy>,
     band: Band,
@@ -1379,5 +1379,144 @@ mod torn_rows {
             &[&named, ROW_FOUR, OPERATORS_KEEP_LINKS],
             |b| crate::census::face_reach_toward(b, face, band, plane.normal),
         );
+    }
+}
+
+/// **A ring composite's refusal at an end is read as the end's meeting
+/// only where it sits at the end**: review r1's `ulp-start torus`
+/// carrier, a straight cubic `LEN` long crossing a ring of 100 × 0.1 at
+/// the sine `10⁻²`, read from every float step about `t = 0.37` with its
+/// start's vertex recorded. Its crossing stands where geom-brep's exact
+/// oracle pins it (`curve_face::composite::end_window_rows`'s `ROOT`),
+/// 2.4 bands inside every such span at `2·10⁻¹³`.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod end_window_rows {
+    use geom::{NurbsCurve3, Surface};
+    use geom_brep::curve_face::{CrossWhy, Door, Undecided, cross};
+    use geom_brep::curve_pair::{MeetFault, Span};
+    use geom_brep::roots::Unsettled;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// geom-brep's exact oracle's root, closed on adjacent `f64`s.
+    const ROOT: (f64, f64) = (0.370_000_000_009_704_34, 0.370_000_000_009_704_4);
+    const LEN: f64 = 0.05;
+
+    fn unit(v: Vec3<f64>) -> Vec3<f64> {
+        v * (1.0 / v.norm())
+    }
+
+    fn thin_ring() -> (geom::Curve3<f64>, Surface<f64>) {
+        let (major, minor, sin, t_star) = (100.0, 0.1, 1e-2, 0.37);
+        let q = Point3::new(0.13, -0.27, 0.41);
+        let d = unit(Vec3::new(0.61, 0.33, -0.2));
+        let side = unit(d.cross(Vec3::new(0.1, 0.9, 0.3)));
+        let n = unit(d * sin + side * (1.0f64 - sin * sin).sqrt());
+        let across = unit(n.cross(Vec3::unit_z()));
+        let ring = Surface::Torus {
+            frame: geom::Frame::new(q - n * (major + minor), across, n),
+            ring: geom::RingTorus::fixture(major, minor, Tol::witness()),
+        };
+        let (a, b) = (q - d * (t_star * LEN), q + d * ((1.0 - t_star) * LEN));
+        let control = (0..=3)
+            .map(|i| a + (b - a) * (f64::from(i) / 3.0))
+            .collect();
+        let net = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap(),
+            control,
+            vec![1.0; 4],
+        )
+        .unwrap();
+        (geom::Curve3::Nurbs(std::sync::Arc::new(net)), ring)
+    }
+
+    fn steps() -> impl Iterator<Item = f64> {
+        let mut t = 0.37f64;
+        for _ in 0..40 {
+            t = t.next_down();
+        }
+        (0..80).map(move |_| {
+            let here = t;
+            t = t.next_up();
+            here
+        })
+    }
+
+    /// **The crossing inside the span is read or refused typed, never
+    /// dropped as the start's meeting.** Where `cross` refuses, `edge_roots`
+    /// answers the ring composite's refusal, a crossing inside the span,
+    /// or the start's meeting only where the oracle's root lies within the
+    /// band of the start. With nothing refused (the crossing found, or the
+    /// start's own meeting), the record reads as the walk answered: at
+    /// `10⁻⁹` the root stands `5·10⁻⁴` bands from every start, the start's
+    /// meeting. Red where a refused end's window is the end alone.
+    #[test]
+    fn a_crossing_bands_inside_a_refused_start_is_never_read_as_the_starts() {
+        let (carrier, ring) = thin_ring();
+        for zero in [1e-9, 1e-12, 2e-13] {
+            let band = Band::linear_at(Tol::witness(), zero).unwrap();
+            let (mut refused, mut at_start) = (0, 0);
+            for t0 in steps() {
+                let answer = super::edge_roots(&carrier, (t0, 1.0), &ring, (true, false), band);
+                if let Ok(Ok((roots, true))) = &answer
+                    && roots.is_empty()
+                {
+                    at_start += 1;
+                }
+                if cross(&Span::new(&carrier, (t0, 1.0)), &ring, band).is_ok() {
+                    continue;
+                }
+                refused += 1;
+                let within = (ROOT.0 - t0) * LEN <= zero;
+                match answer {
+                    Err(CrossWhy::Method {
+                        door: Door::SplineComposite,
+                        ..
+                    }) => {}
+                    Ok(Ok((roots, end))) if !roots.is_empty() || (end && within) => {}
+                    other => panic!(
+                        "ε {zero:e}, start {t0}: the crossing {ROOT:?} inside the span is \
+                         answered {other:?}"
+                    ),
+                }
+            }
+            if zero == 1e-9 {
+                assert_eq!(at_start, 80, "ε {zero:e}: the start's meeting, read");
+            }
+            if zero == 2e-13 {
+                assert!(
+                    refused >= 3,
+                    "ε {zero:e}: {refused} refusals, the row's mode"
+                );
+            }
+        }
+    }
+
+    /// **`window_at_an_end` reads a composite window by its ends and
+    /// centre**: one within the band of the start is the start's; one
+    /// that runs from the start past the band's escalation, over the
+    /// crossing 2.4 bands inside, is not. (The walk's run at the sine
+    /// `10⁻²` runs about a thousand bands.)
+    #[test]
+    fn a_composite_window_is_the_ends_only_where_it_sits_at_the_end() {
+        let (carrier, _) = thin_ring();
+        let zero = 2e-13;
+        let band = Band::linear_at(Tol::witness(), zero).unwrap();
+        let t0 = 0.37;
+        let span = Span::new(&carrier, (t0, 1.0));
+        let window = |hi| Undecided {
+            window: (t0, hi),
+            why: CrossWhy::Method {
+                door: Door::SplineComposite,
+                fault: MeetFault::Unsettled(Unsettled::Tangency),
+            },
+        };
+        let at_end = |hi| super::window_at_an_end(&span, &window(hi), band);
+        assert!(at_end(t0), "the start alone");
+        assert!(at_end(t0 + 0.5 * zero / LEN), "half a band from the start");
+        let run = t0 + 30.0 * zero / LEN;
+        assert!(ROOT.1 < run, "the run holds the root");
+        assert!(!at_end(run), "a run thirty bands long");
     }
 }
