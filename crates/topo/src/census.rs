@@ -23297,28 +23297,41 @@ mod same_solid_tangent_lines {
     }
 
     /// A unit cylinder holding a bore of radius 1 − δ tangent to it from
-    /// inside, δ three escalation bands: κ_rel = δ / (1 − δ) reads in
-    /// band, and the pass escalates on the second order and finds
-    /// nothing. The bore's two line edges lie in band of the cylinder's
-    /// carrier, so whether each lies in it escalates too
-    /// ([`sweep_edge_in_curved_face`]). Red when the pass reads the
-    /// residue into a touch.
+    /// inside: κ_rel = δ / (1 − δ), read over the two walls' meet
+    /// (`crates/topo/README.md`, tier 3′), which is the whole bore, where
+    /// the walls part by up to 2δ. At δ three escalation bands the
+    /// second order is definite, so the pass reads a touch in one solid,
+    /// whose cusp edges the body does not have: a defect. At δ one band
+    /// it is in band and the pass escalates, never reading the residue
+    /// into a touch. The bore's two line edges lie in band of the
+    /// cylinder's carrier, so whether each lies in it escalates too
+    /// ([`sweep_edge_in_curved_face`]).
     #[test]
-    fn a_near_equal_bore_in_one_solid_escalates_on_its_second_order() {
-        let d = 3.0 * Band::linear(Tol::witness()).unwrap().escalate();
-        let (errors, said) = walls(
-            (frame(0.0, 1.0, 1.0), true, 0.5),
-            (frame(d, 1.0 - d, 1.0), false, 0.3),
-            true,
-        );
+    fn a_near_equal_bore_in_one_solid_reads_its_second_order_over_the_walls_meet() {
+        let escalate = Band::linear(Tol::witness()).unwrap().escalate();
+        let bore = |d: f64| {
+            walls(
+                (frame(0.0, 1.0, 1.0), true, 0.5),
+                (frame(d, 1.0 - d, 1.0), false, 0.3),
+                true,
+            )
+        };
+        let (errors, said) = bore(3.0 * escalate);
         assert_eq!(
             said,
             [
                 "escalated pm_census_ef_curved_residual",
                 "escalated pm_census_ef_curved_residual",
-                "escalated contact_tangent_second_order"
+                "cusp edges missing"
             ],
-            "δ = {d}: {errors:?}"
+            "δ three bands: {errors:?}"
+        );
+        let (errors, said) = bore(escalate);
+        assert!(
+            !said.is_empty()
+                && said.iter().all(|s| s.starts_with("escalated "))
+                && !said.iter().any(|s| s.contains("cusp")),
+            "δ one band: the residue escalates and reads no touch: {said:?} {errors:?}"
         );
     }
 }
