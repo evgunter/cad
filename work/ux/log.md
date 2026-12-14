@@ -2374,6 +2374,26 @@ Class findings:
 Next: my read of round 4. The reviewer's red rows are the falsifiers
 for both MAJORs, so no fresh delta unless round 4 reaches beyond them.
 
+## 2026-12-14 — Ev answers on 9149 and 9154
+
+- **9149** (`a-part-with-no-product-is-offered-then-fails`). Ev
+  approved decisions 1 and 3–6, and asked what "the line" in decision 2
+  is. I answered on the PR: one standing entry of text in the part's
+  toolbar, beside `checks:`, which the red fault badge replaces only
+  when the product is broken. I reworded the README paragraph, the
+  row and the PR body in place (f2d552eef5). It waits for his read of
+  that answer. The `[ev]` stays on.
+- **9154** (`a-loft-between-a-rectangle-and-a-circle-refuses`). Ev
+  doesn't love the circle clause as a special case beside decision 2.
+  His idea is several explicit ways to state correspondence ("match
+  vertices" and "cut at the points facing that loop's vertices",
+  probably more), and dropping the implicit pairing because it works
+  only for equal vertex counts. The fork's arm and labels were
+  re-dispatched to weigh it, on one brief carrying his comment
+  verbatim (`analysis/design-fork/a-loft-between-a-rectangle-and-a-circle-refuses`
+  has the record). The PR will be updated in place with what they
+  converge on.
+
 ## 2026-12-14 — 9164 merged
 
 PR 9164 (ux/draw-on-datum) merges at 95759eef43. Review record:
