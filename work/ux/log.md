@@ -2048,3 +2048,15 @@ They are filed on GREEN's slate as
 (P1, E), via tracker PR 9232. Both rows are in the slow set, so no
 per-PR gate draws them. That is how they went red without a holding
 row.
+
+The lane then found that open(moved) ≥ whole(moved) fails at the open
+replay's last step. A geometric refusal raised there, such as a cusp
+doubling over its leg, can be settled by the written row next. The
+pinned repair: 4 built to 6, which the plain open count greyed.
+
+Ruling, approved: `open_prefix` counts a geometric refusal raised at
+its last step as taken. Lattice refusals stay decided. The bound holds
+again. Its price is one more disclosed let-through class in (b): 2 of
+the reviewer's 55,309 moves, both a `line to` doubling back as the
+last row before the written row. The reviewer's classifier gains
+exactly that class, with a static witness pinned for it.
