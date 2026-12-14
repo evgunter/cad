@@ -124,7 +124,7 @@ use crate::errors::{BoundaryEdit, EvalReason, StlRefusal, UnmirroredSelect, Vali
 use pncad::analysis::range::Step as RangeStep;
 use pncad::analysis::{
     AnalysisPolicyError, BudgetKind, DifferenceKind, DriveRefusal, McRefusal, MeasureUnavailable,
-    ParamBoxError, RangeRefusal, RefusalReason, SeedError, Unproven,
+    ParamBoxError, RangeRefusal, RefusalReason, SeedError, SpanRefusal, Unproven,
 };
 use pncad::document::{
     AtRestEvidence, AttrKind, Axis3, BoundEnd, CheckEvidence, ChecksError, Coord, DimensionError,
@@ -1731,6 +1731,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::ResultInvalid => "result_invalid",
         BooleanErrorKind::UnrepresentableResult => "unrepresentable_result",
         BooleanErrorKind::GraftRecertify => "graft_recertify",
+        BooleanErrorKind::KnownRowUncertified => "known_row_uncertified",
         BooleanErrorKind::Pieces => "pieces",
         BooleanErrorKind::Revert => "revert",
         BooleanErrorKind::EdgeInFace => "edge_in_face",
@@ -2151,7 +2152,14 @@ pub fn trace_step_fault_tag(fault: &pncad::document::TraceStepFault) -> &'static
 pub fn param_box_error_tag(err: &ParamBoxError) -> &'static str {
     match err {
         ParamBoxError::UnknownParam { .. } => "unknown_param",
-        ParamBoxError::AxisUnrepresentable { .. } => "axis_unrepresentable",
+        ParamBoxError::AxisUnbound {
+            why: SpanRefusal::Unrepresentable,
+            ..
+        } => "axis_unrepresentable",
+        ParamBoxError::AxisUnbound {
+            why: SpanRefusal::NeedsSession,
+            ..
+        } => "axis_needs_session",
         ParamBoxError::SymbolsOverABox => "symbols_over_a_box",
     }
 }
@@ -2164,6 +2172,7 @@ pub fn seed_error_tag(err: &SeedError) -> &'static str {
         SeedError::CountVar { .. } => "count_param",
         SeedError::SeedOnNonFreeVar { .. } => "seed_on_non_free_var",
         SeedError::TangentUnrepresentable { .. } => "tangent_unrepresentable",
+        SeedError::SlotUnrepresentable { .. } => "slot_unrepresentable",
     }
 }
 /// The stable tag for a mate-solve refusal. Each arm is
@@ -2749,12 +2758,9 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
 pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
     match err {
         TessellateError::InvalidChordalTolerance { .. } => "invalid_chordal_tolerance",
-        TessellateError::UnsupportedSurface { .. } => "unsupported_surface",
         TessellateError::UnsupportedNurbsFace { .. } => "unsupported_nurbs_face",
         TessellateError::UnsupportedCurve { .. } => "unsupported_curve",
-        TessellateError::NullScaffoldEdge { .. } => "null_scaffold_edge",
         TessellateError::DomainUnread { .. } => "domain_unread",
-        TessellateError::EmptyLoop { .. } => "empty_loop",
         TessellateError::MissingEntity { .. } => "missing_entity",
         TessellateError::ResolutionOverflow { .. } => "resolution_overflow",
         TessellateError::StepNotPositive { .. } => "step_not_positive",

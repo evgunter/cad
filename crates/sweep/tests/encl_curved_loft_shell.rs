@@ -14,7 +14,8 @@
 //!
 //! A cap moved alone moves the cap's corners along the slanted seams:
 //! each corner is the moved plane's root along its seam, and each rim
-//! the moved plane's section of its wall. The straight prism's seams
+//! the moved plane's section of its wall, which is the wall's own row
+//! at the plane's new level, stated as that iso. The straight prism's seams
 //! are parallel to the cap normal, so its moved rim lands on an interior
 //! row of each wall.
 
@@ -107,8 +108,8 @@ fn the_shelled_lofts_wall_seams_derive_where_its_fits_certify() {
 
 /// An INWARD cap offset of the curved loft derives its rims: each is
 /// the moved plane's section of its wall — an interior row, minted
-/// exactly, stated as the cap and wall's `Intersection` with the
-/// sketch's record dropped — and each corner is the moved plane's root
+/// exactly, stated as the wall's iso with the sketch's record dropped —
+/// and each corner is the moved plane's root
 /// along its slanted seam, so it slides along the seam rather than
 /// along the cap normal.
 #[test]
@@ -116,18 +117,14 @@ fn the_curved_lofts_cap_moves_its_corners_along_the_slanted_seams() {
     let body = twisted_loft(0.3);
     let walls = nurbs_walls(&body);
     let cap = top_cap(&body);
+    // A wall's row: the seams are its columns.
     let rims = |b: &Body<f64>| {
         b.edges()
             .filter_map(|(_, e)| {
                 b.get_curve_geom(e.curve)
                     .and_then(topo::CurveGeom::certified)
             })
-            .filter(|c| {
-                matches!(
-                    c.description(),
-                    geom_brep::EdgeDescription::Intersection { .. }
-                )
-            })
+            .filter(|c| iso_of(b, c).is_some_and(|(_, line)| line.axis == geom_brep::ChartAxis::V))
             .count()
     };
     assert_eq!(
@@ -141,7 +138,7 @@ fn the_curved_lofts_cap_moves_its_corners_along_the_slanted_seams() {
     assert_eq!(
         rims(&moved),
         4,
-        "the moved cap's rims are its sections of the walls"
+        "the moved cap's rims are its sections of the walls, each the wall's row"
     );
     let declared = moved
         .edges()
@@ -449,8 +446,8 @@ fn vase() -> Body<f64> {
 /// A cap moved alone meets
 /// its rims instead, and moves: the skin's weights are constant along
 /// the stacking, so the moved plane's section of each wall is the
-/// wall's row at `v = |d|/2`, exact structure, and each rim is minted as
-/// the moved cap and wall's `Intersection` on that row. The loft's
+/// wall's row at `v = |d|/2`, exact structure, and each rim is stated as
+/// that row, the wall's iso. The loft's
 /// radius along a seam is `1 + 1.2·v(1 − v)` at height `2v`, so the
 /// rims are circles of radius 1.02925 at `z = 0.05`. The moved cap is a
 /// plane bounded by rational spline rims, and it measures: the certified
@@ -531,13 +528,17 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
         else {
             panic!("{edge:?} carries a certified curve");
         };
-        let geom_brep::EdgeDescription::Intersection { pair, .. } = curve.description() else {
+        let Some((wall, line)) = iso_of(&alone, curve) else {
             continue;
         };
+        if line.axis != geom_brep::ChartAxis::V {
+            continue;
+        }
         rims += 1;
-        let wall = pair
-            .other(cap_surface)
-            .unwrap_or_else(|| panic!("the rim {edge:?} is not the moved cap's: {pair:?}"));
+        assert!(
+            (line.value - row).abs() < 1e-9,
+            "the rim {edge:?} is its wall's row v = {row}: {line:?}"
+        );
         assert!(
             walls
                 .iter()
@@ -848,9 +849,9 @@ fn at_interval_the_prism_moves_by_the_shortcut_and_a_slanted_rim_refuses_by_name
 /// certified `Approx` (`common::approx::box_with_approx_cap`; no public
 /// door builds a fitted face bounded by planes) has one side wall moved:
 /// the side's edge with the fitted cap is derived as the moved plane's
-/// section of the fit, stored as their `Intersection` with the plane
-/// first and a spline carrier, and the body passes tier 3: its plane ×
-/// NURBS certificate reads the cap as its fit, and its volume takes the
+/// section of the fit, which is the fit's own column at the plane's
+/// level (the fit's columns are level in `x`), stated as that iso, and
+/// the body passes tier 3: its volume takes the
 /// cap's bicubic trimmed region through the composite arm and holds the
 /// moved box's.
 ///
@@ -880,6 +881,12 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
         .expect("the side moves against the fitted cap");
     let new_side = moved.get_face(side).expect("the side survives").surface;
     assert_ne!(new_side, side_key, "the side wears its moved plane");
+    let on_side = |c: &geom_brep::EdgeCurve<f64>| {
+        let (t0, t1) = c.params();
+        [t0, t1]
+            .iter()
+            .all(|&t| (c.carrier().eval(t).x - (2.0 - THICKNESS)).abs() < 1e-9)
+    };
     let sections: Vec<_> = moved
         .edges()
         .filter_map(|(_, e)| {
@@ -887,13 +894,7 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
                 .get_curve_geom(e.curve)
                 .and_then(topo::CurveGeom::certified)
         })
-        .filter(|c| {
-            matches!(
-                *c.description(),
-                geom_brep::EdgeDescription::Intersection { pair, .. }
-                    if pair == geom_brep::SurfacePair::new(new_side, cap_key)
-            )
-        })
+        .filter(|c| on_side(c) && (c.mid_point().z - 1.0).abs() < 1e-9)
         .collect();
     assert_eq!(
         sections.len(),
@@ -902,8 +903,11 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
     );
     let section = sections[0];
     assert!(
-        matches!(section.carrier(), geom::Curve3::Nurbs(_)),
-        "the section's carrier is the plane × fit trace"
+        matches!(iso_of(&moved, section), Some((key, line))
+            if key == cap_key && line.axis == geom_brep::ChartAxis::U)
+            && matches!(section.carrier(), geom::Curve3::Nurbs(_)),
+        "the section is the fit's column, its iso: {:?}",
+        section.description()
     );
     let (t0, t1) = section.params();
     for t in [t0, 0.5 * (t0 + t1), t1] {
@@ -944,9 +948,9 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
         "the moved box's volume bracket widened to ± {}",
         props.enclosure.volume_pad
     );
-    // The cap is presented along the section's General row against the
-    // moved side, and at the section's ends by its iso rows' line corners
-    // against the sides they share: the moved box is embedded.
+    // The cap is presented along its iso rows, its corners the meets of
+    // their lines, against the sides they share: the moved box is
+    // embedded.
     let report = topo::clearance::embedded(
         &at_rest.geometric(),
         faces,
@@ -965,11 +969,11 @@ fn a_moved_plane_meets_a_fitted_cap_along_their_certified_section() {
 
 /// **A moved plane's section with a held fit follows the plane.** The
 /// box with the fitted cap has a side moved once, giving the side's edge
-/// with the cap as the pair `{moved side, cap}`; that edge is re-stated
-/// through the certified door (the same locus, naming the surfaces in
-/// the other order, which the pair does not record), and the side moved
-/// again. The re-derived edge is the section of the newly moved plane and
-/// the held fit.
+/// with the cap as the fit's column at the plane's level; that edge is
+/// re-stated through the certified door as the pair `{cap, moved side}`
+/// (the same locus), and the side moved again. The re-derived edge is
+/// the section of the newly moved plane and the held fit, the fit's
+/// column at the new level, whatever the edge was stated as before.
 #[test]
 fn a_moved_planes_section_with_a_held_fit_follows_the_plane() {
     use crate::common::approx::box_with_approx_cap;
@@ -987,26 +991,28 @@ fn a_moved_planes_section_with_a_held_fit_follows_the_plane() {
         })
         .map(|(k, _)| k)
         .expect("the box has an x = 2 side");
-    let section_of = |body: &topo::Body<f64>, s1, s2| {
-        body.edges()
-            .find(|(_, e)| {
-                body.get_curve_geom(e.curve)
-                    .and_then(topo::CurveGeom::certified)
-                    .is_some_and(|c| {
-                        matches!(
-                            *c.description(),
-                            EdgeDescription::Intersection { pair, .. }
-                                if pair == geom_brep::SurfacePair::new(s1, s2)
-                        )
-                    })
-            })
-            .map(|(k, _)| k)
+    // The cap's edge lying at `x`, and whether it is the fit's column.
+    let at_x = |body: &topo::Body<f64>, x: f64| {
+        body.edges().find_map(|(k, e)| {
+            let c = body
+                .get_curve_geom(e.curve)
+                .and_then(topo::CurveGeom::certified)?;
+            let (t0, t1) = c.params();
+            [t0, t1]
+                .iter()
+                .all(|&t| {
+                    let p = c.carrier().eval(t);
+                    (p.x - x).abs() < 1e-9 && (p.z - 1.0).abs() < 1e-9
+                })
+                .then(|| (k, iso_of(body, c).is_some_and(|(key, _)| key == cap_key)))
+        })
     };
     let step = -0.5 * THICKNESS;
     topo::replace_face_offset(&mut body, side, step, Tol::witness())
         .expect("the side moves against the fitted cap");
     let once = body.get_face(side).expect("the side survives").surface;
-    let edge = section_of(&body, once, cap_key).expect("the side's section");
+    let (edge, iso) = at_x(&body, 2.0 + step).expect("the side's edge with the cap");
+    assert!(iso, "the side's edge is the fit's column");
     let curve = body
         .get_curve_geom(body.get_edge(edge).unwrap().curve)
         .and_then(topo::CurveGeom::certified)
@@ -1023,24 +1029,26 @@ fn a_moved_planes_section_with_a_held_fit_follows_the_plane() {
     };
     body.set_edge_curve(edge, swapped, Tol::witness())
         .expect("the re-statement certifies");
-    assert_eq!(
-        section_of(&body, cap_key, once),
-        Some(edge),
-        "the re-stated edge is the same pair"
+    assert!(
+        matches!(
+            certified_curve(&body, edge).description(),
+            EdgeDescription::Intersection { pair, .. } if *pair == SurfacePair::new(once, cap_key)
+        ),
+        "the re-stated edge is the pair"
     );
     topo::replace_face_offset(&mut body, side, step, Tol::witness()).expect("the side moves again");
-    let twice = body.get_face(side).expect("the side survives").surface;
     assert_eq!(
-        section_of(&body, twice, cap_key),
-        Some(edge),
-        "the re-derived section is the moved plane's with the held fit"
+        at_x(&body, 2.0 + 2.0 * step),
+        Some((edge, true)),
+        "the re-derived edge is the held fit's column at the twice-moved plane"
     );
 }
 
 /// **A moved fitted cap stands its corners on the held sides.** The
 /// unit box's cap is swapped for a NURBS patch over `[-1, 3]²` at
 /// `z = 1`, wider than the face, and moved by `d`: its offset is a fit,
-/// its four edges are each side plane's section with the fit, and each
+/// its four edges are each side plane's section with the fit, the fit's
+/// own interior row or column there (stated as that iso), and each
 /// corner is the neighbouring side's root along each of the two
 /// sections meeting it (the fit is not rooted along the box's vertical
 /// lines). The closed form is the moved box: every corner at
@@ -1050,10 +1058,8 @@ fn a_moved_planes_section_with_a_held_fit_follows_the_plane() {
 /// domain, the curve the root is isolated over — not the old edge's
 /// parameters read on it, which extrapolate past the section's ends.
 ///
-/// Tier 3 passes every phase it reaches and refuses the cap's volume
-/// alone, where the edges' spans are a sub-range of their sections'
-/// domains (`work/quad/a-fitted-cap-cut-by-planes-has-a-sub-range-trim-image.md`);
-/// the volume `4 (1 + d)` is not taken yet.
+/// Tier 3 passes, the cap's loop a rectangle of its fit's coordinate
+/// lines, and the volume holds `4 (1 + d)`.
 #[test]
 fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
     use crate::common::approx::{top_face, unit_box};
@@ -1117,19 +1123,13 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
                     .and_then(topo::CurveGeom::certified)
             })
             .filter(|c| {
-                matches!(
-                    *c.description(),
-                    geom_brep::EdgeDescription::Intersection { pair, .. }
-                        if pair.other(cap_key).is_some_and(|side| matches!(
-                            body.get_surface(side),
-                            Ok(geom::Surface::Plane { .. })
-                        ))
-                ) && matches!(c.carrier(), geom::Curve3::Nurbs(_))
+                iso_of(&body, c).is_some_and(|(key, _)| key == cap_key)
+                    && matches!(c.carrier(), geom::Curve3::Nurbs(_))
             })
             .count();
         assert_eq!(
             sections, 4,
-            "d = {d}: each cap edge is a plane side's section of the fit"
+            "d = {d}: each cap edge is a plane side's section of the fit, the fit's iso"
         );
         let mut corners = Vec::new();
         for (_, v) in body.vertices() {
@@ -1163,22 +1163,23 @@ fn a_moved_fitted_cap_stands_its_corners_on_the_held_sides() {
                 );
             }
         }
-        let refusals = topo::test_support::validate_completed(&body, Tol::witness())
-            .expect_err("the fitted cap's quadrature is not built");
+        let at_rest = topo::finish(topo::Built::of(body), Tol::witness())
+            .unwrap_or_else(|e| panic!("d = {d}: the moved box passes tier 3: {e:?}"));
+        let props = topo::mass_properties(
+            &at_rest,
+            Tol::witness(),
+            topo::test_support::pinned_resolution(Tol::witness()),
+        )
+        .expect("the moved box has a volume");
+        // The box `2 × 2 × (1 + d)`, its cap a fit of the plane within ε
+        // over an area under 4 m².
+        let truth = 4.0 * (1.0 + d);
+        let slack = props.enclosure.volume_pad + 4.0 * eps;
         assert!(
-            matches!(
-                refusals.as_slice(),
-                [topo::ValidationError::VolumeUncomputable {
-                    source: topo::MassPropsError::Face {
-                        face,
-                        source: geom_brep::PropsError::QuadratureUnsupported { what },
-                        ..
-                    },
-                    ..
-                }] if *face == cap
-                    && what.starts_with("a General trim image whose carrier interval is not its own knot domain")
-            ),
-            "d = {d}: expected only the fitted cap's quadrature refusal, got {refusals:?}"
+            (props.enclosure.volume - truth).abs() <= slack,
+            "d = {d}: the moved box's volume {} ± {} misses {truth}",
+            props.enclosure.volume,
+            props.enclosure.volume_pad
         );
     }
 }
@@ -1343,7 +1344,28 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
 /// cap edge its `IsoLine` image on the patch's chart.
 fn spline_capped_box() -> (Body<f64>, FaceKey) {
     use crate::common::approx::{box_with_spline_cap, planar_patch};
-    box_with_spline_cap(geom::Surface::Nurbs(std::sync::Arc::new(planar_patch(1.0))))
+    box_with_spline_cap(crate::common::approx::plain(geom::Surface::Nurbs(
+        std::sync::Arc::new(planar_patch(1.0)),
+    )))
+}
+
+/// The spline chart an edge is a row or column of, and the line: a
+/// `Chart` edge on a NURBS or fitted surface whose image is an `IsoLine`.
+fn iso_of(
+    body: &Body<f64>,
+    c: &geom_brep::EdgeCurve<f64>,
+) -> Option<(geom_brep::SurfaceKey, geom_brep::ChartLine<f64>)> {
+    let geom_brep::EdgeDescription::Chart(chart) = c.description() else {
+        return None;
+    };
+    let geom_brep::Pcurve::IsoLine { line, .. } = chart.pcurve else {
+        return None;
+    };
+    matches!(
+        body.get_surface(chart.surface),
+        Ok(geom::Surface::Nurbs(_) | geom::Surface::Approx(_))
+    )
+    .then_some((chart.surface, line))
 }
 
 /// The certified curve `edge` of `body` carries.
@@ -1451,8 +1473,9 @@ fn a_moved_spline_caps_edges_are_each_images_own_row() {
 /// tilted about the cap's edge, so the edge still lies on it but the
 /// cap's normal does not. That edge is a row of the cap's fit, and the
 /// row moved with the fit would leave the tilted plane; it plans as the
-/// section of the new fit with the plane instead, stated as their
-/// `Intersection` on the tilted plane and the moved cap.
+/// section of the new fit with the plane instead, which is the fit's
+/// own column where the tilted plane meets the flat fit (every column of
+/// it is level in the tilted normal), stated as that iso.
 #[test]
 fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
     use geom_brep::EdgeDescriptionSpec;
@@ -1474,21 +1497,20 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
     let normal = Vec3::new(tilt.cos(), 0.0, -tilt.sin());
     // Lifts RechartStrandsDescriptions: only the cap's edge with this
     // side is planned, and it lies on the tilted plane.
-    let tilted = body
-        .set_face_surface_unvouched_for_tests(
-            side,
-            topo::construction::FaceSurface::New {
-                surface: geom::Surface::Plane {
-                    frame: geom::Frame::new(
-                        geom_core::Point3::new(2.0, 0.0, 1.0),
-                        normal,
-                        Vec3::new(0.0, 1.0, 0.0),
-                    ),
-                },
-                sense: true,
+    body.set_face_surface_unvouched_for_tests(
+        side,
+        topo::construction::FaceSurface::New {
+            surface: geom::Surface::Plane {
+                frame: geom::Frame::new(
+                    geom_core::Point3::new(2.0, 0.0, 1.0),
+                    normal,
+                    Vec3::new(0.0, 1.0, 0.0),
+                ),
             },
-        )
-        .expect("the attach-layer door accepts a live face");
+            sense: true,
+        },
+    )
+    .expect("the attach-layer door accepts a live face");
     let on_tilted =
         |p: geom_core::Point3<f64>| (p - geom_core::Point3::new(2.0, 0.0, 1.0)).dot(normal);
     let mut sections = 0;
@@ -1510,10 +1532,13 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
         assert!(
             matches!(
                 spec.description,
-                EdgeDescriptionSpec::Intersection { pair, .. }
-                    if pair == geom_brep::SurfacePair::new(tilted, cap_key)
+                EdgeDescriptionSpec::Chart {
+                    surface,
+                    image: Some(geom_brep::Pcurve::IsoLine { .. }),
+                    ..
+                } if surface == cap_key
             ),
-            "the tilted side's edge is its section with the fit, got {:?}",
+            "the tilted side's edge is its section with the fit, the fit's iso, got {:?}",
             spec.description
         );
         let (s0, s1) = (spec.param_start, spec.param_end);

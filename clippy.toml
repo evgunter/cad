@@ -31,8 +31,15 @@ disallowed-methods = [
     { path = "geom::Circle::frame", reason = "a circle's centre frame: read where the circle is through its readings" },
     { path = "geom::Ellipse::frame", reason = "an ellipse's centre frame, derived where it is held on its arc: read where it is through its readings" },
     { path = "geom::Curve3::frame", reason = "a carrier's centre frame: read where a conic is through its readings" },
+    { path = "geom::Conic::plane", reason = "a conic's stored point, its centre on every circle and centre-held ellipse: read where the conic is through its readings" },
     { path = "geom::Conic::unit_in_plane", reason = "a point's unit coordinates about the conic's centre, derived where an ellipse is held on its arc" },
     { path = "geom::Curve3::circle_at", reason = "a circle rebuilt on a frame the caller restates: map the conic's own placement instead" },
+    # The doors of a conic's centre as a datum (`geom::Centre`): a
+    # reporter into a centre-form format or a mint of a new entity's
+    # datum reads them, and no decision does. Their production uses are
+    # held apart from the reads above (`scripts/gates/conic-centre-datum.counts`).
+    { path = "geom::Centre::axis_line", reason = "a conic's centre is a datum no decision reads: only a reporter into a centre-form format or a mint of a new entity's datum (a surface about the conic's axis, a section loop's turning axis) takes its axis line" },
+    { path = "geom::Centre::coordinates", reason = "a conic's centre is a datum no decision reads: only a reporter into a centre-form format or a mint of a new entity's datum takes its coordinates" },
     { path = "geom::cover::Cover::arc", reason = "an arc's cover on a frame the caller restates: a carrier's is Curve3::cover_over" },
     # The frame mints that square raw directions with no decision. Production
     # holds a carrier's frame (Frame::with_origin, Frame::placed, RigidMotion::rolled)
@@ -46,6 +53,19 @@ disallowed-methods = [
     # RigidMotion::squared_about_stated about an axis the caller holds.
     { path = "geom_core::RigidMotion::squared", reason = "a frame squared from raw directions with no decision: decide it (RigidMotion::from_axis_and_reference, from_aim_and_reference), or state it about an axis held as a UnitVec3 (RigidMotion::squared_about_stated)" },
     { path = "geom_core::RigidMotion::squared_about", reason = "the interval squaring, which drops the stated-point read at an enclosure scalar: RigidMotion::squared_about_stated, or a decided mint (from_aim_and_reference)" },
+    # A place read off a value (geom-core's README, DL5.2's place row; the
+    # `Bounds` ledger's `anchor_place` entry in geom-core's real.rs): the slide
+    # that reads one and its door's constructor. A production site says why
+    # what it builds is the same set at every place it could have been, in an
+    # `#[expect(…, reason = "anchor_place: …")]`. The lint job's unforced
+    # gating clippy reds a use in a scope that carries no such expect of its
+    # own (the forced runs after it do not, since they report every use as a
+    # warning). It does not see a use inside a function or statement that
+    # already carries one for another listed path, nor an arm under
+    # `cfg(not(feature = …))`, which its `--all-features` pass never
+    # compiles; and examples and `demos/tour` deny nothing.
+    { path = "geom_brep::surface_anchored_at", reason = "reads a place off a value: admitted only where the result is the same set at every place it could have been (DL5.2's place row)" },
+    { path = "geom_brep::AnchorPlace::new", reason = "the door through which the slide reads a place off a value: minted only by a scalar's at-rest policy (the Bounds ledger's anchor_place entry)" },
     # THE SYSTEM LIBM (D9). std's inexact float functions call the
     # platform's libm, whose last ulp differs between platforms and glibc
     # versions; the kernel's transcendentals are the pure-Rust `libm`

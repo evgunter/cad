@@ -76,12 +76,11 @@ pub use pick::{
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]
 pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
-pub(crate) use vdiff::record_in;
 pub use vdiff::{
-    Difference, FirstTurn, FlipSet, NodeVerdictDelta, NodeVerdicts, Parting, Path, RunStatus,
-    SummaryDelta, SummaryDiff, SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow,
-    VerdictSummary, VerdictVector, VerdictVectorKey, diff_summaries, diff_verdicts,
-    first_difference, first_turn, verdict_summary,
+    Comparison, FirstDifference, FirstTurn, FlipSet, NodeComparison, NodeVerdictDelta,
+    NodeVerdicts, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta, SummaryDiff,
+    SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary, VerdictVector,
+    VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts, verdict_summary,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1629,20 +1628,19 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
         })
     }
 
-    /// The first node on the path, in id order, whose two
-    /// runs part at a mark ([`vdiff::Parting::Mark`]). A parting of any
-    /// other kind names nothing (N5).
+    /// The first node on the path, in id order, whose two runs' branch
+    /// parts at a mark ([`vdiff::Parting::Mark`]). A parting of any other
+    /// kind, or among the checks, names nothing (N5).
     fn parted<T: topo::AtRestPolicy + Decide>(
         &self,
         new: RunCtx<'_, T>,
         path: &BTreeSet<RecipeNodeId>,
     ) -> Option<Diagnosis> {
         path.iter().find_map(|&node| {
-            let (old, now) = (
-                vdiff::path_in(self.ctx.eval, node)?,
-                vdiff::path_in(new.eval, node)?,
-            );
-            let (site, step) = first_turn(old, now).mark()?;
+            let (site, step) = compare_at(self.ctx.eval, new.eval, node)
+                .records?
+                .branch
+                .mark()?;
             Some(Diagnosis::Parted { node, site, step })
         })
     }

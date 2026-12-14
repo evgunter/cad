@@ -240,7 +240,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "MeasureRefUnreadable/NodePoisoned",
     "MeasureUnsupported",
     "MissingInput",
-    "ParamBox/AxisUnrepresentable",
+    "ParamBox/AxisUnbound/Unrepresentable",
     "ParamBox/UnknownParam",
     // wire-refusals-short-of-the-shape-guard (closed with WIRE: docs/doc-ledger/wire-leaves-the-tracker.md)
     "ShellLaneUnsupported",
@@ -749,7 +749,11 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `ParamBoxError`'s arms, for the `ParamBox/` rows.
-    const PARAM_BOX_ERROR: ParamBoxError = [UnknownParam, AxisUnrepresentable, SymbolsOverABox];
+    const PARAM_BOX_ERROR: ParamBoxError = [
+        UnknownParam,
+        AxisUnbound,
+        SymbolsOverABox,
+    ];
 }
 
 test_utils::f6_variants! {
@@ -759,7 +763,13 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `SeedError`'s arms, for the `Seed/` rows.
-    const SEED_ERROR: SeedError = [UnknownVar, CountVar, SeedOnNonFreeVar, TangentUnrepresentable];
+    const SEED_ERROR: SeedError = [
+        UnknownVar,
+        CountVar,
+        SeedOnNonFreeVar,
+        TangentUnrepresentable,
+        SlotUnrepresentable,
+    ];
 }
 
 test_utils::f6_variants! {
@@ -5382,14 +5392,29 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "AxisUnrepresentable",
-            ParamBoxError::AxisUnrepresentable {
+            "AxisUnbound/Unrepresentable",
+            ParamBoxError::AxisUnbound {
                 param: editor_core::SpokenVar::new(
                     editor_core::VarId::new(0, tagged(7)),
                     Some(VarName::from_static("width")),
                 ),
+                scalar: "Interval".to_owned(),
                 lo: 1.0,
                 hi: 0.0,
+                why: editor_core::analysis::SpanRefusal::Unrepresentable,
+            },
+        ),
+        (
+            "AxisUnbound/NeedsSession",
+            ParamBoxError::AxisUnbound {
+                param: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("width")),
+                ),
+                scalar: "Sym<Interval>".to_owned(),
+                lo: -1.0,
+                hi: 1.0,
+                why: editor_core::analysis::SpanRefusal::NeedsSession,
             },
         ),
         ("SymbolsOverABox", ParamBoxError::SymbolsOverABox),
@@ -5429,6 +5454,17 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     editor_core::VarId::new(0, tagged(7)),
                     Some(VarName::from_static("width")),
                 ),
+            },
+        ),
+        (
+            "SlotUnrepresentable",
+            SeedError::SlotUnrepresentable {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("width")),
+                ),
+                slot: 2,
+                slots: 2,
             },
         ),
     ];

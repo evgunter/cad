@@ -34,7 +34,7 @@ const CHART_READ: f64 = 1e-9;
 /// The plate section `[hole, 1] × [0, 1]` with its corner at the hole's
 /// bottom rim rounded at `r`, revolved about `y` by `turn`: the rounded
 /// corner sweeps a band of the torus `(hole + r, r)`.
-fn revolved_band(hole: f64, r: f64, turn: Revolution<f64>) -> Body<f64> {
+fn revolved_band(hole: f64, r: f64, turn: Revolution<f64>) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(hole, r), -(PI / 8.0).tan()),
         (Point2::new(hole + r, 0.0), 0.0),
@@ -52,7 +52,6 @@ fn revolved_band(hole: f64, r: f64, turn: Revolution<f64>) -> Body<f64> {
     revolve(&vp, axis, turn, Tol::witness())
         .expect("the section revolves")
         .body
-        .into_body()
 }
 
 /// A point's torus chart coordinates `(u, v)`, each in `(−π, π]`.
@@ -192,7 +191,7 @@ fn read_band(body: &Body<f64>, mesh: &mesh::Mesh) -> BandReading {
 /// most `max(1, nv/m)` row gaps, `nv` the band's rows and `m` the fewest
 /// chords on one of its meridians: a meridian chord spans `nv/m` gaps,
 /// and the triangles beside it reach no further (measured).
-fn assert_band(what: &str, body: &Body<f64>, delta: f64) -> BandReading {
+fn assert_band(what: &str, body: &topo::AtRestBody<f64>, delta: f64) -> BandReading {
     let mesh = mesh::tessellate(body, delta, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta}: the band meshes: {e:?}"));
     assert_eq!(

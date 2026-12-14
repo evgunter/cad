@@ -96,8 +96,8 @@ mod a_crossings_path_cut_in_is_made_only_where_its_closing_is_total;
 mod a_curve_off_its_face_at_a_build_is_the_kernels;
 #[path = "a_curved_keel_in_the_plane.rs"]
 mod a_curved_keel_in_the_plane;
-#[path = "a_curved_keel_on_the_floor_refuses_its_slit_form.rs"]
-mod a_curved_keel_on_the_floor_refuses_its_slit_form;
+#[path = "a_curved_keel_on_the_floor_builds_its_slit_form.rs"]
+mod a_curved_keel_on_the_floor_builds_its_slit_form;
 #[path = "a_cut_by_a_curved_seat_refuses_its_material.rs"]
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
@@ -150,6 +150,8 @@ mod a_minted_vertex_on_a_curved_face;
 mod a_mirrored_loft_placement_is_no_sketch_plane;
 #[path = "a_move_through_a_neighbour_inverts_the_body.rs"]
 mod a_move_through_a_neighbour_inverts_the_body;
+#[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
+mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
@@ -280,6 +282,8 @@ mod an_annular_tube_through_a_plate;
 mod an_apex_lying_in_a_partners_face;
 #[path = "an_approximated_face_is_embedded_as_its_fit.rs"]
 mod an_approximated_face_is_embedded_as_its_fit;
+#[path = "an_approximating_faces_certificate_is_read_by_its_support.rs"]
+mod an_approximating_faces_certificate_is_read_by_its_support;
 #[path = "an_arc_loft_seams_its_rational_wall_at_every_spacing.rs"]
 mod an_arc_loft_seams_its_rational_wall_at_every_spacing;
 #[path = "an_arc_off_a_plane_or_cylinder_face_ends_as_its_incidence_read.rs"]
@@ -567,6 +571,8 @@ mod verbs_shell;
 
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
+#[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]
+mod a_regulated_arm_holds_what_predicate_3_decided;
 #[path = "a_thin_tube_cut_by_a_brick_meshes.rs"]
 mod a_thin_tube_cut_by_a_brick_meshes;
 #[path = "a_thin_wall_bounds_the_band.rs"]

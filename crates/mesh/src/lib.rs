@@ -153,13 +153,12 @@
 //! inside is split there (`crate::join`). After it, each such side is
 //! two triangles traversing it in opposite directions, `check_mesh`'s
 //! rule: one used past twice, or twice the same way, is a lane's or the
-//! join's own bug and panics, in every profile; one used fewer times is
-//! read in debug builds only, since an open body, which `tessellate`
-//! does not re-validate, makes it too. Either, at a tie one face holds
-//! whose two chains are not one chain bitwise, refuses typed
-//! (`TessellateError::TieChainsApart`). The fewer-uses arm and the
-//! per-patch census are `#[cfg(debug_assertions)]`, which cargo's
-//! release default would drop — so whether a release build carries them
+//! join's own bug and panics, in every profile; so is one used fewer
+//! times, since the body is finished and so closed. Either, at a tie one
+//! face holds whose two chains are not one chain bitwise, refuses typed
+//! (`TessellateError::TieChainsApart`). The per-patch census is
+//! `#[cfg(debug_assertions)]`, which cargo's
+//! release default would drop — so whether a release build carries it
 //! is a manifest setting, and the root `Cargo.toml` currently sets
 //! `debug-assertions = true` for `[profile.release]` (a pre-publish
 //! posture, on `DESIGN.md`'s *Before publishing* list).

@@ -38,6 +38,9 @@ use crate::widgets::{CANCEL, commit_row, count_field, door, form_door};
 /// off a picture that can change under it.
 pub(crate) const MIN_PART_INSTANCE: i64 = 0;
 
+/// The name field a Place that shares its source asks with.
+pub(crate) const PLACE_SHARE_FIELD: &str = "place-share-name";
+
 /// **What a projection does to the picture**, said on the panel
 /// before the click: the projected member is read alone, a body of its
 /// own drawn where it stands in the pattern, and the pattern draws the
@@ -166,15 +169,40 @@ fn boolean_pick_called(tool: &BooleanTool, i: usize) -> String {
 pub(crate) fn boolean_family_picks(
     tool: &BooleanTool,
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-) -> Vec<(usize, String, Vec<Vec<i64>>)> {
+) -> Vec<MemberRow> {
     tool.family_picks()
         .into_iter()
         .map(|(i, family)| {
             let members = crate::world::members_of(doc, family).unwrap_or_default();
-            (i, boolean_pick_called(tool, i), members)
+            MemberRow {
+                pick: i,
+                called: boolean_pick_called(tool, i),
+                members,
+                widens: tool.widens(i),
+            }
         })
         .collect()
 }
+
+/// **One member row's matter.**
+pub(crate) struct MemberRow {
+    /// The pick's index in the tool.
+    pub(crate) pick: usize,
+    /// What the row calls the pick.
+    pub(crate) called: String,
+    /// The family's members, by their index values.
+    pub(crate) members: Vec<Vec<i64>>,
+    /// Whether the row offers "every member" back
+    /// ([`crate::combine::BooleanTool::widens`]).
+    pub(crate) widens: bool,
+}
+
+/// **What a member row's click chose**: the pick, and one member by its
+/// index values, or every member (`None`).
+pub(crate) type MemberChoice = (usize, Option<Vec<i64>>);
+
+/// The words of the member row's way back to the family whole.
+pub(crate) const EVERY_MEMBER: &str = "every member";
 
 /// **The most members a member row offers as one button each**: a
 /// larger family is offered as a member number and one read button,
@@ -184,36 +212,48 @@ pub(crate) const MEMBER_BUTTONS: usize = 8;
 /// **One row per pick reading a family**, offering its members by the
 /// indices a read of each spells (`[1]`): one button per member up to
 /// [`MEMBER_BUTTONS`], else the member's number among `members` (from
-/// zero, held in the row's own memory) and a button reading it. The
-/// answer is the pick and the member a click chose, which it then reads
-/// alone.
+/// zero, held in the row's own memory) and a button reading it; and
+/// where the row widens ([`MemberRow::widens`]), an [`EVERY_MEMBER`]
+/// button LAST, after every control that was there before it: it
+/// arrives on the frame after a member is clicked, so ahead of them it
+/// would slide the button just clicked from under the pointer. The
+/// answer is the pick and what a click chose, which it then reads.
 pub(crate) fn member_rows(
     ui: &mut egui::Ui,
-    waiting: impl IntoIterator<Item = (usize, String, Vec<Vec<i64>>)>,
-) -> Option<(usize, Vec<i64>)> {
+    waiting: impl IntoIterator<Item = MemberRow>,
+) -> Option<MemberChoice> {
     let mut chosen = None;
-    for (i, said, members) in waiting {
+    for MemberRow {
+        pick,
+        called,
+        members,
+        widens,
+    } in waiting
+    {
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{said}: read member"));
+            ui.label(format!("{called}: read member"));
             if members.len() <= MEMBER_BUTTONS {
-                for at in members {
-                    if ui.button(crate::seats::member_said(&at)).clicked() {
-                        chosen = Some((i, at));
+                for at in &members {
+                    if ui.button(crate::seats::member_said(at)).clicked() {
+                        chosen = Some((pick, Some(at.clone())));
                     }
                 }
-                return;
+            } else {
+                let id = ui.id().with(("member row", pick));
+                let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
+                ui.add(count_field(&mut position).range(0..=members.len() - 1));
+                ui.data_mut(|d| d.insert_temp(id, position));
+                ui.label(format!("of {}", members.len()));
+                if let Some(at) = members.get(position)
+                    && ui
+                        .button(format!("read {}", crate::seats::member_said(at)))
+                        .clicked()
+                {
+                    chosen = Some((pick, Some(at.clone())));
+                }
             }
-            let id = ui.id().with(("member row", i));
-            let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
-            ui.add(count_field(&mut position).range(0..=members.len() - 1));
-            ui.data_mut(|d| d.insert_temp(id, position));
-            ui.label(format!("of {}", members.len()));
-            if let Some(at) = members.get(position)
-                && ui
-                    .button(format!("read {}", crate::seats::member_said(at)))
-                    .clicked()
-            {
-                chosen = Some((i, at.clone()));
+            if widens && ui.button(EVERY_MEMBER).clicked() {
+                chosen = Some((pick, None));
             }
         });
     }
@@ -511,7 +551,8 @@ pub(crate) fn mate_offset_row(
 
 /// **The "Add part" chooser's window**, as wide as the pane its door
 /// is drawn in (`opener`) and never under
-/// [`crate::widgets::message_floor`].
+/// [`crate::widgets::message_floor`], and kept inside `room`, the
+/// floating windows' place below the toolbar.
 ///
 /// The width is given rather than left to egui's own default for a
 /// window, because it is what every sentence in the chooser wraps at:
@@ -524,11 +565,12 @@ pub(crate) fn mate_offset_row(
 /// there — so a chooser reopened after the pane narrowed would keep
 /// the old width. Pinning also follows a pane resized while the
 /// chooser is open.
-fn part_window(opener: &egui::Ui) -> egui::Window<'static> {
+fn part_window(opener: &egui::Ui, room: egui::Rect) -> egui::Window<'static> {
     let width = opener
         .available_width()
         .max(crate::widgets::message_floor(opener));
-    egui::Window::new("Add part")
+    crate::app::Floating::AddPart
+        .window(room)
         .collapsible(false)
         .resizable(false)
         .min_width(width)
@@ -710,8 +752,27 @@ pub(crate) const NEW_PROFILE_ON_FACE_DOOR: &str = "New profile on a face…";
 /// The form's latch for the face the profile is drawn on, on its chart.
 pub(crate) const ON_THE_FACE: &str = "on";
 
+/// What the `on` latch is, on its hover.
+const ON_THE_FACE_HOVER: &str = "the planar face the new profile is drawn on";
+
 /// The form's optional latch for a face the profile traces.
-pub(crate) const TRACE_FACE: &str = "trace";
+pub(crate) const TRACE_FACE: &str = "trace (optional)";
+
+/// What the `trace` latch is, on its hover.
+const TRACE_FACE_HOVER: &str = "a second face: the new profile's loop starts along the line where \
+     it crosses the face drawn on";
+
+/// What the profile-on-a-face form says while a curved face is
+/// selected, which it does not latch (`Drafts::selection_landed`).
+pub(crate) const CURVED_FACE_PICKED: &str =
+    "the face picked is curved: a profile is drawn on a flat face";
+
+/// What the profile-on-a-face form says when it opens on a selected
+/// flat face, which it latches as the face drawn on.
+pub(crate) const SELECTED_FACE_LATCHED: &str = "drawing on the selected face";
+
+/// What a latch button says on its hover while no face is selected.
+const PICK_A_FACE_FIRST: &str = "click a face in the viewport first";
 
 /// What the button that lets the form's face to trace go says.
 pub(crate) const TRACE_NOTHING: &str = "trace nothing";
@@ -724,6 +785,17 @@ const MAX_TRACE_CROSSING: u32 = 4;
 /// What a traced path's latch button says: it takes the viewport's face
 /// pick.
 pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
+
+/// **What the selection is, where it is a pick and not a face** — the
+/// profile-on-a-face form's word for a pick it cannot draw on: a click
+/// near a face's boundary picks its edge.
+fn not_a_face(selection: &Selection) -> Option<&'static str> {
+    match selection {
+        Selection::Edge(_) => Some("an edge"),
+        Selection::Vertex(_) => Some("a vertex"),
+        Selection::None | Selection::Node(_) | Selection::Variable(_) | Selection::Face(_) => None,
+    }
+}
 
 /// **What the placement editor says of a new mate row with a seat
 /// still empty** ([`PlacementEditor::incomplete`]): the bundle leaves it
@@ -1475,7 +1547,11 @@ impl ViewerBehavior<'_> {
                     let Some(text) = edited.name_text_mut() else {
                         return;
                     };
-                    let field = ui.add(egui::TextEdit::singleline(text).desired_width(120.0));
+                    let field = crate::widgets::door_field(
+                        ui,
+                        egui::TextEdit::singleline(text).desired_width(120.0),
+                        egui::Id::new(PLACE_SHARE_FIELD),
+                    );
                     let entered =
                         field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     let name = pncad::document::VarName::new(text.trim());
@@ -1652,7 +1728,7 @@ impl ViewerBehavior<'_> {
         // window draws: the chooser stays open, and no early return may
         // sit between this take and the put-back below.
         if let Some(chooser) = self.part_chooser.take() {
-            part_window(ui).show(ui.ctx(), |ui| {
+            part_window(ui, self.floating_room).show(ui.ctx(), |ui| {
                 self.creation_label_row(ui, INSTANCE_NOUN);
                 chosen = part_listing(ui, &self.theme, &chooser);
                 ui.horizontal(|ui| {
@@ -1782,8 +1858,28 @@ impl ViewerBehavior<'_> {
     /// with its commit ([`crate::drafts::Drafts::accepted`]) or its
     /// Cancel.
     pub(crate) fn profile_on_face_ui(&mut self, ui: &mut egui::Ui) {
+        let was_open = self.drafts.on_face_open;
         if !form_door(ui, NEW_PROFILE_ON_FACE_DOOR, &mut self.drafts.on_face_open) {
             return;
+        }
+        // A face selected as the form opens is the face it draws on,
+        // and the form says so; a face selected later is latched where
+        // the selection lands (`Drafts::selection_landed`).
+        if !was_open
+            && let Selection::Face(face) = self.session.selection()
+            && self.drafts.latch_on_face(
+                face,
+                self.session.doc(),
+                self.session
+                    .evaluation_arc()
+                    .map(|evaluation| &**evaluation),
+            )
+        {
+            self.notices.push(frame::Message::new(
+                frame::Subject::Document,
+                SELECTED_FACE_LATCHED.to_owned(),
+                frame::Retold::Again,
+            ));
         }
         self.profile_drawn.create = true;
         self.trace_rows(ui);
@@ -1815,31 +1911,61 @@ impl ViewerBehavior<'_> {
     /// button, the face to trace let go on its own ([`TRACE_NOTHING`]);
     /// and, while a face to trace is latched, the trace the two show or
     /// its own refusal, and the trace's branches.
+    ///
+    /// **A face clicked while the form is open is the face drawn on**, as
+    /// a tool takes its picks from the viewport: each flat face selected
+    /// re-points the `on` latch (`Drafts::selection_landed`), and its
+    /// button re-points it to the selection. A curved face is not
+    /// latched and says so; a pick that is not a face says so while
+    /// nothing is latched ([`not_a_face`]).
     fn trace_rows(&mut self, ui: &mut egui::Ui) {
         let picked = match self.session.selection() {
             Selection::Face(face) => Some(face.clone()),
             _ => None,
         };
-        let speaker = frame::landed_speaker(self.session.landed_pair());
         let doc = self.session.doc();
+        let speaker = frame::landed_speaker(self.session.landed_pair());
         for (label, plane) in [(ON_THE_FACE, true), (TRACE_FACE, false)] {
-            ui.horizontal(|ui| {
-                ui.label(label);
-                let held = if plane {
-                    &mut self.drafts.on_face
+            ui.horizontal_wrapped(|ui| {
+                ui.label(label).on_hover_text(if plane {
+                    ON_THE_FACE_HOVER
                 } else {
-                    &mut self.drafts.trace_face
-                };
-                // Said as the sketch-face row beside it says its face.
-                ui.weak(crate::drafts::latch_said(held.as_ref(), speaker));
+                    TRACE_FACE_HOVER
+                });
                 if ui
                     .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
+                    .on_disabled_hover_text(PICK_A_FACE_FIRST)
                     .clicked()
                     && let Some(face) = &picked
                 {
-                    crate::drafts::latch(held, doc, face);
+                    if plane {
+                        self.drafts.latch_on_face(
+                            face,
+                            doc,
+                            self.session
+                                .evaluation_arc()
+                                .map(|evaluation| &**evaluation),
+                        );
+                    } else {
+                        self.drafts.latch_trace(face, doc);
+                    }
                 }
+                let held = if plane {
+                    &self.drafts.on_face
+                } else {
+                    &self.drafts.trace_face
+                };
+                // After the button, so a long name wraps rather than
+                // pushing the button out of the pane.
+                ui.label(crate::drafts::latch_said(held.as_ref(), speaker));
             });
+        }
+        if picked.is_some() && picked == self.drafts.on_face_curved {
+            crate::widgets::message(ui, CURVED_FACE_PICKED);
+        } else if self.drafts.on_face.is_none()
+            && let Some(what) = not_a_face(self.session.selection())
+        {
+            crate::widgets::message(ui, format!("{what} is picked: pick a face"));
         }
         if self.drafts.trace_face.is_none() {
             return;
@@ -1850,15 +1976,19 @@ impl ViewerBehavior<'_> {
             return;
         }
         match self.drafts.trace_shown.as_ref().map(|shown| &shown.read) {
-            Some(Ok(marks)) => {
-                crate::widgets::message(
-                    ui,
+            Some(Ok(trace)) => {
+                let (read, refused) = (trace.marks.marks.len(), trace.marks.refused);
+                // The points are drawn on the plane the form's profile
+                // stands on; with none, they are read and drawn nowhere.
+                let said = if trace.plane.is_some() {
+                    format!("the trace: {read} points drawn, {refused} rays refused")
+                } else {
                     format!(
-                        "the trace: {} points drawn, {} rays refused",
-                        marks.marks.len(),
-                        marks.refused
-                    ),
-                );
+                        "the trace: {read} points read and none drawn, {refused} rays refused: \
+                         a profile on this face does not evaluate, so it has no plane to draw them on"
+                    )
+                };
+                crate::widgets::message(ui, said);
             }
             Some(Err(fault)) => {
                 // A latched face whose node failed, or waits on one that
@@ -2057,7 +2187,7 @@ impl ViewerBehavior<'_> {
         }
         let waiting = boolean_family_picks(&tool, self.session.committed_doc());
         if let Some((pick, at)) = member_rows(ui, waiting) {
-            self.tools.choose_member(pick, at);
+            self.tools.choose_members(pick, at);
         }
         let Some(tool) = self.tools.boolean() else {
             return;
@@ -2854,8 +2984,77 @@ mod tests {
                 !drawn.contains("[9]"),
                 "a large family is not one button per member: {drawn}"
             );
-            assert_eq!(chosen, Some((0, want)), "{count} members: {drawn}");
+            assert_eq!(chosen, Some((0, Some(want))), "{count} members: {drawn}");
         }
+    }
+
+    /// **A narrowed read at a seat taking every member is offered every
+    /// member back**, and a click answers the pick with no member; a read
+    /// still whole is offered none.
+    #[test]
+    fn a_narrowed_member_row_offers_every_member_back() {
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("members-widen", tol);
+        let (doc, row) = crate::test_support::row_of_copies(
+            &doc,
+            block,
+            2,
+            (pncad::document::TargetAxis::X, 0.1),
+            tol,
+        );
+        let mut tool = BooleanTool::new();
+        tool.pick(&doc, row);
+        let whole = painted_after_clicking("[1]", |ui| {
+            let _ = super::member_rows(ui, super::boolean_family_picks(&tool, &doc));
+        });
+        assert!(
+            !whole.contains(super::EVERY_MEMBER),
+            "a read still whole has nothing to widen: {whole}"
+        );
+        tool.choose_member(0, vec![1]);
+        let mut chosen = None;
+        let drawn = painted_after_clicking(super::EVERY_MEMBER, |ui| {
+            if let Some(choice) = super::member_rows(ui, super::boolean_family_picks(&tool, &doc)) {
+                chosen = Some(choice);
+            }
+        });
+        assert_eq!(chosen, Some((0, None)), "{drawn}");
+    }
+
+    /// **A member clicked stays under the pointer**: the click narrows
+    /// the read, so the row gains [`super::EVERY_MEMBER`] on the next
+    /// frame, and that button arrives after the member buttons, which
+    /// keep their places.
+    #[test]
+    fn a_member_clicked_does_not_move_from_under_the_pointer() {
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("members-still", tol);
+        let (doc, row) = crate::test_support::row_of_copies(
+            &doc,
+            block,
+            3,
+            (pncad::document::TargetAxis::X, 0.1),
+            tol,
+        );
+        let mut tool = BooleanTool::new();
+        tool.pick(&doc, row);
+        let mut painted_every = false;
+        let [before, clicked, after] = crate::pane::headless::rects_around_clicking("[0]", |ui| {
+            let waiting = super::boolean_family_picks(&tool, &doc);
+            painted_every |= waiting.iter().any(|row| row.widens);
+            if let Some((pick, at)) = super::member_rows(ui, waiting) {
+                tool.choose_members(pick, at);
+            }
+        });
+        assert!(
+            painted_every,
+            "the click narrowed the read, so the row widens"
+        );
+        assert_eq!(clicked, before, "on the frame clicked");
+        assert_eq!(
+            after, before,
+            "and on the frame after, with every member offered"
+        );
     }
 
     /// The part form paints the index field with its numbering
@@ -3040,9 +3239,10 @@ mod layout_tests {
         let painted = landed_after(frames.len(), |ui| {
             if let Some(Some(width)) = frames.get(frame) {
                 ui.allocate_ui(egui::vec2(*width, 800.0), |opener| {
-                    let shown = part_window(opener).show(opener.ctx(), |ui| {
-                        crate::widgets::message(ui, sentence);
-                    });
+                    let shown =
+                        part_window(opener, opener.ctx().content_rect()).show(opener.ctx(), |ui| {
+                            crate::widgets::message(ui, sentence);
+                        });
                     let drawn = shown.map_or(f32::NAN, |shown| shown.response.rect.width());
                     widths.borrow_mut().push((*width, drawn));
                 });

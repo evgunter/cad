@@ -166,8 +166,12 @@ pub(crate) fn validated_props(
         Ok(()),
         "{label}: validate_geometric"
     );
-    let m = mesh::tessellate(body, 1e-3 * want.cbrt(), tol)
-        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3 * want.cbrt(),
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
