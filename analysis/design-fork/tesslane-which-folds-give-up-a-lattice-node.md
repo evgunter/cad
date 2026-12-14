@@ -501,3 +501,24 @@ Full texts, each with its `For Ev` in full and bracketed:
   B: about a tenth overall or a face more than doubling). I apply the
   stricter of each.
 - Both: the memo key must hold the run's division (a row for the unit).
+
+## Addendum 19 answered; addendum 20 sent (recorded 2026-12-14T22:30Z)
+
+Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
+
+- **Agreed:** n is the turn over the finest step asked by every lattice
+  and every side of every rim's edge; a floor is a count on its own rim
+  alone and its extra points are treated as that rim's ends; the arm's
+  triangle figures and the cones' "saving" are the lattice-only defect.
+- **Differ on which of two ends serves:** A: identity first (an end's u
+  read from the u-holding edge through it), then the lesser key. B: the
+  least coordinate among them. I joined them as identity first, then
+  the least coordinate, and asked both.
+- **Differ on the spindle-sheet face** (corrections 0 → 2): A holds it
+  back until traced (round 7's threshold); B reads it inside its bounds.
+- `addendum-20-for-{A,B}.md`: one assembled text (B's "strictly
+  between two neighbouring lines"; the (c)|(b) bracket; A's floor
+  clause; B's "laid once" clause) for yes or the fewest words; the
+  means paragraph; the spindle rule fixed before the trace; whether the
+  two `For Ev` can go as they stand. Each shown the other's two
+  messages whole.
