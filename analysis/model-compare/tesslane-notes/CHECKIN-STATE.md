@@ -1242,3 +1242,13 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Addendum 30 answered by both, DIFFERENTLY (ev12/A-add30-2311Z.md, B-add30-2311Z.md; on the record). A: principle on either axis, rim = curved in space, limit stated in today's means, count meridian-rim faces. B: scope definition+principle to the turn about the axis, drop undivided-run sentence and "one case not claimed", nothing more measured.
 - Addendum 31 (571074f1df) sent to both 23:20Z: each shown the other whole; three questions; README present tense / no status. Next addendum = 32.
 - Lane still owes the four held items + count of u-holding edges (straight/curved; do curved ones fold today).
+
+## 2026-12-14 23:20Z — fork 12: BOTH DESIGNERS ON THE SCOPED RULE (turn about the axis of revolution). A moved to B's definition+principle; they differ only in the closing sentence.
+- Addendum 32 (a23d768359) sent to both for YES: assembled paragraph (B's shorter closing sentence), count clause "the columns of each lattice of that run, are counted once", clearance pointer "round the axis its rims run round, the two divide the turn as one", For Ev edits (Decision asked; Terms rim/columns; "What was not measured" paragraph; "one case not claimed" struck; Finer meshes filled; tracker row meridian). Next addendum = 33.
+- README draft v6 applied in wt-ev-one-division (UNCOMMITTED; ev12/README-draft-v6.diff). Not-divided-run sentence is OUT.
+- Lane held item 1 IN (ev12/lane-held1-triangles-2313Z.md): vs today's main +0.63% (298,141 -> 300,021); lattice cone +4.83%, walked cone +9.43%, lattice cyl +2.72%, walked cyl +0.27%, spindle +0.28%, sphere +0.06%, torus +0.09%; largest face 4,604 -> 5,424; two cone faces 2 -> 4 (ratio exactly 2.0); none MORE than doubling. Inside both bounds (my reading; put to designers).
+- Lane scaled slivers (ev12/lane-slivers-scaled-2312Z.md): x1e3 / +1e6 refuse OutsideSessionBox at eps 1e-9; ran x100 and +500: all mesh, bytes identical at 3 eps; ONE correction round on outer face 8v1 at x100, 1e-9deg, delta 0.1, all three eps (untraced). Corner dots not done.
+- Lane told 23:18Z: no v arm; held 2, 3, 4; then count of angle-holding edges (straight/curved; curved ones folding on main?); then x100 round, corner dots, tilted cylinder.
+- PR 9312: slow-set red on 2eaba27a07 is INHERITED (pncad-py prose census on geom one_foot.rs FootUnsettled; filed on main as work/green/main-red-the-prose-census-reads-foot-unsettled-rendering-its-why-through-debug.md). Commented on the PR 23:17Z. Other jobs were still running.
+- Check-in at 23:16Z done (no Ev comments; all five lane/designer sessions running). Next armed 00:02Z (trig_01LcMJsBccxovaJpYi6pEuAq).
+- Local subagent drafting boundary/row-draft-PR-9299.md (background).
