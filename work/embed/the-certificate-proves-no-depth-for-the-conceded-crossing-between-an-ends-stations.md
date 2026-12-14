@@ -2,13 +2,16 @@
 id: the-certificate-proves-no-depth-for-the-conceded-crossing-between-an-ends-stations
 kind: issue
 title: the certificate proves no depth for the conceded crossing between an end's stations
-status: open
+status: closed
 opened: 2026-12-06
 priority: P2
 cost: M
 rides_with: no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question
 design: true
 refs: [8533]
+pr: 8634
+branch: embed/contact-depth
+closed: 2026-12-14
 ---
 
 

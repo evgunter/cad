@@ -63,3 +63,18 @@ Dropping it carries three things a cold lane must take with it:
   "is narrowed, not premised, to faces whose lines run along the ray by
   no more than the band over their reach". That sentence goes with the
   guard.
+
+## 2026-12-14: the narrowing is dropped (`embed/contact-depth`, PR 8634)
+
+The second-order unit's fix pass removes `opening`'s guard
+(`is_zero(off · reach, band)`, a rate multiplied by a length and
+decided at the band), as both its reviewers asked: the contract reads
+no rate multiplied by a length. The one-sided opening is now its
+excess's sign over the bridge alone. The two rows listed above as what
+it refused are restated to read:
+`crease_rows::a_crossing_on_a_chart_skewed_along_the_ray_is_not_read_apart`'s
+skewed control, and the long-reach row, renamed
+`crease_rows::a_face_leaning_along_the_ray_over_a_long_reach_is_read_by_its_bridge`.
+`crease_rows::a_crossing_bridged_by_the_steeper_side_is_not_read_apart`
+is the bridge's witness past where the guard stood. The fix this row
+asks for is that change.

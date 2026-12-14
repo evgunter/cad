@@ -39,12 +39,29 @@ pair, not a body the engine builds:
   (`clearance::part_distance`) refuse the pair first.
 - **A curvature changing sign along the contact**: only the presented
   row; no swept or revolved body was built with an inflecting contact.
-- **A tie whose edges cross**: not built. The tie body the engine
-  builds, `a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn`
+- **A tie whose edges cross.** What bounds a tie's slope before this
+  reading is tier 3's: it keeps a tie wherever the sine between the two
+  edges, levered at the shorter extent, is not decided past the band
+  (`tied`, `crates/topo/src/tied_vertex.rs:106-114`, site
+  `tied_vertex_ray`), and reads the parting only as a sagitta at that
+  lever decided positive (`read_tie`, `:350-355`, `tied_vertex_parting`).
+  So a kept tie may leave at a slope up to about `Kε/arm` with a relative
+  curvature just past `2Kε/arm²`, a depth up to `Kε/4`, `2.5ε` at
+  `K = 10`, which the depth refuses. At `arm` of a metre that is an angle
+  of about `10⁻⁸` against a radius of about `5·10⁷ m`: no fixture body
+  holds it. The review's attempt on the tie body the engine builds
+  (`review_a_tie_whose_rim_is_pushed_through_the_wall`, on
+  `embed/contact-depth-review-a95759`) pushed the cylinder `δ` through
+  the brick's wall: the boolean's own band refuses the pushed tie before
+  the certificate is asked. The tie body itself,
+  `a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn`
   (`crates/sweep/tests/`), is a valid tie; its pair is parted and the
   whole body refuses at its horn, which no reading of this unit reads.
 - **The cusp**: no body in the census population reaches `cusp`
   (0 fires at default ε and 1e-12).
+- **An end at a corner point** (`corner_depth`): as the end's side, the
+  corner's vertex is classed `End` only where the faces leave within the
+  band, so its depth past ε needs the same sub-micrometre reach.
 - **The lens node**: the pencil's bodies (`a_nodes_lens_is_parted_by_its_pencil`)
   are valid; no crossing lens was built.
 

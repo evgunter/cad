@@ -1281,11 +1281,22 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    " leave {} along one tangent ray, and at a point of it they curve no one \
-                     way across it or could cross deeper than the band beside it; the radius \
-                     of their relative curvature there is {radius:e} m",
+                    " leave {} along one tangent ray, and at a point of it ",
                     shared.payload()
-                )
+                )?;
+                if radius.is_finite() {
+                    write!(
+                        f,
+                        "they could cross beside it deeper than ε, their relative curvature's \
+                         radius there {radius:e} m"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "their relative curvature across it is not one sign, so its radius \
+                         there is unbounded"
+                    )
+                }
             }
             Self::CollapsedChart { face, side, vertex } => {
                 write!(f, "the chart of face {face:?} of ")?;

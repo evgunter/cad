@@ -895,12 +895,15 @@ fn cavity_refusal_said(
             arm.name()
         )
         .into(),
-        R::TangentContact { radius, .. } => format!(
+        R::TangentContact { radius, .. } if radius.is_finite() => format!(
             "two walls leave what they share along one tangent ray and, at a point of it, could \
-             cross beside it deeper than the band; the radius of their relative curvature there \
-             is {radius:e} m"
+             cross beside it deeper than ε; the radius of their relative curvature there is \
+             {radius:e} m"
         )
         .into(),
+        R::TangentContact { .. } => "two walls leave what they share along one tangent ray, and \
+            at a point of it their relative curvature across it is not one sign"
+            .into(),
         R::CollapsedChart { .. } => "a wall's chart collapses a side to a point".into(),
         R::TurnContradicted { .. } => {
             "two walls leave an edge they share the other way than the validity check read \
