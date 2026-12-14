@@ -282,11 +282,123 @@ fn painted(
             egui::Shape::Callback(callback) => Some(callback.rect),
             _ => None,
         });
+    let landed = landed_in(&output.shapes);
+    let mut textures = output.textures_delta;
+    let spelled = tags_in_plain_view(ctx, &landed);
+    if !spelled.is_empty() {
+        // Emptied first: a delta dropped unapplied panics again.
+        textures.clear();
+        panic!("a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}");
+    }
     Painted {
-        landed: landed_in(&output.shapes),
+        landed,
         viewport,
         shapes: output.shapes,
-        textures: output.textures_delta,
+        textures,
+    }
+}
+
+/// **Every painted run that spells a tag outside a hover** (GUI-DESIGN
+/// G4): a node's tag (twelve hex digits, a word of their own) or a
+/// variable's or a space's id (`#<ordinal>:<hex>`). A run inside a
+/// tooltip's area is a hover, where the tag belongs. Checked on every
+/// frame the harness paints, so every driven test is a probe of it;
+/// a site this check cannot yet hold is in [`KNOWN_TAG_SITES`], by the
+/// row that owns it.
+pub(crate) fn tags_in_plain_view(ctx: &egui::Context, landed: &[Landed]) -> Vec<String> {
+    let hovers: Vec<egui::Rect> = ctx.memory(|memory| {
+        memory
+            .layer_ids()
+            .filter(|layer| layer.order == egui::Order::Tooltip)
+            .filter(|layer| memory.areas().is_visible(layer))
+            .filter_map(|layer| memory.area_rect(layer.id))
+            .collect()
+    });
+    landed
+        .iter()
+        .filter(|run| run.visible().is_some())
+        .filter(|run| {
+            !hovers
+                .iter()
+                .any(|hover| hover.expand(1.0).contains_rect(run.allocated))
+        })
+        .filter(|run| spells_a_tag(&run.text))
+        .filter(|run| {
+            !KNOWN_TAG_SITES
+                .iter()
+                .any(|(_, site)| run.text.contains(site))
+        })
+        .map(|run| run.text.clone())
+        .collect()
+}
+
+/// **The sites [`tags_in_plain_view`] does not yet hold**, each a
+/// fragment of the words around the tag and the row whose work it is:
+/// a known, counted exception rather than a silent one.
+const KNOWN_TAG_SITES: [(&str, &str); 0] = [];
+
+/// Whether `text` holds a node's tag or a variable's id as words.
+fn spells_a_tag(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut at = 0;
+    while at < bytes.len() {
+        // `#<digits>:<hex>` — a variable's or a space's id.
+        if bytes[at] == b'#' {
+            let digits = bytes[at + 1..]
+                .iter()
+                .take_while(|b| b.is_ascii_digit())
+                .count();
+            let colon = at + 1 + digits;
+            if digits > 0
+                && bytes.get(colon) == Some(&b':')
+                && bytes.get(colon + 1).is_some_and(|&b| hex(b))
+            {
+                return true;
+            }
+        }
+        // Twelve hex digits standing as a word — a node's tag.
+        if hex(bytes[at]) && (at == 0 || !word(bytes[at - 1])) {
+            let run = bytes[at..].iter().take_while(|&&b| hex(b)).count();
+            let after = bytes.get(at + run).copied();
+            if run == 12 && after.is_none_or(|b| !word(b)) {
+                return true;
+            }
+            at += run.max(1);
+            continue;
+        }
+        at += 1;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tag_tests {
+    use super::spells_a_tag;
+
+    #[test]
+    fn a_tag_or_an_id_in_words_is_found_and_numbers_are_not() {
+        for spelled in [
+            "node 000000000003 is not live",
+            "Extrude 3fa9c1d2a0b1",
+            "\"base\" (3fa9c1d2a0b1)",
+            "target x = #16:ee5d0123",
+            "the space #18:0a",
+        ] {
+            assert!(spells_a_tag(spelled), "{spelled}");
+        }
+        for plain in [
+            "10 mm",
+            "0.003 m",
+            "member 1: Extrude",
+            "1234567890123",
+            "#1 of 3",
+            "abcdef",
+            "deadbeefcafe0",
+        ] {
+            assert!(!spells_a_tag(plain), "{plain}");
+        }
     }
 }
 
