@@ -7932,6 +7932,9 @@ fn present_plane<'a>(
         if !(z1 || z2) {
             return None;
         }
+        if std::env::var("TMP_STRAIGHT").is_ok() {
+            eprintln!("TMP_STRAIGHTARM face={:?} vtx={vtx:?} shared={z1}{z2}", piece.face);
+        }
         let read = || -> Result<Presentation<'a>, Unpresented> {
             if piece.local.vertices.iter().any(|&w| w != vtx) {
                 return Err(Unpresented::Local(None));
