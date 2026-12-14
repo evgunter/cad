@@ -1722,3 +1722,158 @@ fn a_crossing_the_composite_reads_as_the_edges_end_carries_its_arc() {
         );
     }
 }
+
+/// DELTA PROBE (claim 2): every landing of a shallow edge running along
+/// the ruling, its model crossing `tail` metres short of its end
+/// (negative: past it, on the continuation), read against the exact
+/// crossing at height `0.8`, `0.5` along the leg: the reach handed on
+/// covers the distance from the landing's point to the model's crossing,
+/// and no corner is read on the side the model's crossing contradicts.
+#[test]
+fn r2_delta_an_end_scan_against_the_exact_crossing() {
+    let truth = wall(0.0, 0.8);
+    let mut short = Vec::new();
+    let mut wrong = Vec::new();
+    let mut classes = std::collections::BTreeMap::<String, usize>::new();
+    for band in [b(), Band::new(1e-12, 1e-11).unwrap(), Band::new(1e-6, 1e-5).unwrap()] {
+        for s in [1e-3, 1e-4, 1e-5, 1e-2, 0.3] {
+            for k in -60..=60 {
+                if k == 0 {
+                    continue;
+                }
+                // The end's distance off the plane, from a hundredth of the
+                // band's zero to a hundred escalations, either side.
+                let off = band.zero() * 10f64.powf(f64::from(k).abs() / 12.0 - 2.0);
+                let tail = f64::from(k).signum() * off / s;
+                if tail.abs() > 0.4 {
+                    continue;
+                }
+                let spline = along_ruling_spline(7, s, tail);
+                let region = cylinder(vec![spline.clone()]);
+                let leg = region
+                    .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+                    .expect("the leg builds");
+                let got = crate::region::landings(&region, &spline, &leg, band);
+                let class = match &got {
+                    Ok(l) => format!("{} landing(s)", l.len()),
+                    Err(crate::ray_walk::RayFault::InBand(_)) => "in band".into(),
+                    Err(crate::ray_walk::RayFault::Graze) => "graze".into(),
+                    Err(crate::ray_walk::RayFault::Blocked(_)) => "blocked".into(),
+                    Err(_) => "other".into(),
+                };
+                *classes
+                    .entry(format!("{:e} {class} {}", band.zero(), if tail > 0.0 { "short" } else { "past" }))
+                    .or_default() += 1;
+                let Ok(got) = got else { continue };
+                if got.is_empty() && tail > 0.0 && off > band.escalate() * 2.0 {
+                    wrong.push(format!("band {:e} sine {s:e} tail {tail:e}: no landing, the model crosses", band.zero()));
+                }
+                for (at, _, _) in &got {
+                    let (y, reach) = at.into_parts();
+                    let apart = (y - truth).norm();
+                    if reach.unwrap_or(0.0) + band.zero() < apart {
+                        short.push(format!(
+                            "band {:e} sine {s:e} tail {tail:e}: reach {reach:?} short of {apart:e}",
+                            band.zero()
+                        ));
+                    }
+                    if tail <= 0.0 {
+                        continue;
+                    }
+                    // Corners about the model's crossing: the model is
+                    // short of one past it and past one before it.
+                    for share in [0.1, 0.5, 0.9, -0.5, -2.0, 2.0] {
+                        let corner = 0.5 + share * tail;
+                        if (share * tail).abs() < 2.0 * band.escalate() {
+                            continue;
+                        }
+                        let mut bounded = region
+                            .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+                            .expect("the leg builds");
+                        bounded.end = Some(crate::region::End {
+                            place: corner,
+                            row: RuledFaceRegion::<f64>::AT,
+                            open: false,
+                        });
+                        let read = bounded.values().place(y, reach, RuledFaceRegion::<f64>::AT, band);
+                        let model_short = share > 0.0;
+                        match read {
+                            Ok(Some(_)) if !model_short => wrong.push(format!(
+                                "band {:e} sine {s:e} tail {tail:e} share {share}: read short, the model past",
+                                band.zero()
+                            )),
+                            Ok(None) if model_short => wrong.push(format!(
+                                "band {:e} sine {s:e} tail {tail:e} share {share}: read past, the model short",
+                                band.zero()
+                            )),
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("R2D classes: {classes:#?}");
+    println!("R2D short reaches: {} {:#?}", short.len(), &short[..short.len().min(12)]);
+    println!("R2D wrong sides: {} {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+    assert!(short.is_empty() && wrong.is_empty());
+}
+
+/// DELTA PROBE (claim 5): the body's count. A sine-`1e-3` crossing `0.3`
+/// clear of the axis, its edge's span end scanned over 40,000 steps of
+/// `1e-9` from the crossing on.
+#[test]
+fn r2_delta_the_span_end_scan_counts() {
+    let whole = straight_spline(7, 0.0, 0.3, 1e-3);
+    let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+    let mut texts = std::collections::BTreeSet::new();
+    for k in 0..40_000u32 {
+        let t1 = 0.35 + f64::from(k) * 1e-9;
+        let spline = edge(7, whole.carrier.clone(), (0.0, t1), true);
+        let region = cylinder(vec![spline.clone()]);
+        let leg = region
+            .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+            .expect("the leg builds");
+        let class = match crate::region::landings(&region, &spline, &leg, b()) {
+            Ok(l) if l.is_empty() => "none",
+            Ok(_) => "landing",
+            Err(crate::ray_walk::RayFault::InBand(_)) => "in band",
+            Err(crate::ray_walk::RayFault::Graze) => "graze",
+            Err(crate::ray_walk::RayFault::Blocked(RegionRefusal::CrossingUnread { .. })) => {
+                "blocked: crossing unread"
+            }
+            Err(crate::ray_walk::RayFault::Blocked(other)) => {
+                texts.insert(format!("{other:?}"));
+                "blocked: other"
+            }
+            Err(_) => "other",
+        };
+        *counts.entry(class).or_default() += 1;
+    }
+    println!("R2D scan: {counts:?} {texts:?}");
+}
+
+/// DELTA ROW (kills the mutant that reads a joined end's section side at
+/// the end's point alone): a shallow crossing `10⁻⁶` on the mirror half of
+/// the ruling's plane, its edge ending `8e-6` on, on the ruling's own
+/// half and within the band's zero of the plane. The meeting is the
+/// end's, joined by its run; the model's crossing is none of the
+/// ruling's. Read with the run's reach the section straddles the axis.
+#[test]
+fn r2_delta_a_joined_ends_section_side_is_read_with_its_reach() {
+    let spline = crossing_at(7, -1e-6, 1e-4, 1.0 - 4e-6);
+    let region = cylinder(vec![spline.clone()]);
+    let leg = region
+        .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+        .expect("the leg builds");
+    let got = crate::region::landings(&region, &spline, &leg, b());
+    println!("R2D joined section: {got:?}");
+    assert!(
+        matches!(
+            &got,
+            Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
+                if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
+        ),
+        "{got:?}"
+    );
+}
