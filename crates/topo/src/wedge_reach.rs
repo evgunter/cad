@@ -260,13 +260,8 @@ impl<'a, T: Decide> WedgeReach<'a, T> {
     /// run from an arc of it does not get one here. **A face that
     /// spans the closed curve the edge lies on** (a disc on its rim, a
     /// cap, a tilted cut) has every station on that curve and reads a
-    /// rounding here: the embedding question raises that run, where it
-    /// reads it (`injective::Facts::of`, by [`spanned`]), and that is
-    /// the one place the raise is made
-    /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
-    /// The extent the embedding question levers a pair's parting at is
-    /// the lesser of the two faces' runs. Not the reach above, which is
-    /// the farther face's, from the edge's middle.
+    /// rounding here. The embedding question reads no run, so nothing
+    /// raises it there.
     ///
     /// # Panics
     ///

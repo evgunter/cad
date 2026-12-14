@@ -734,19 +734,10 @@ struct Tie {
 }
 
 impl Facts {
-    /// `face`'s facts off `kept`, each length crossed onto this lane
-    /// ([`Lever::certified`]; a length that does not cross is not kept,
-    /// so its reading decides nothing), over the face's lifted `edges`
-    /// and `vertices`.
-    ///
-    /// **A face that spans the curve one of its edges lies on** (a disc
-    /// on its rim, a cap, a tilted cut) has its stations on that curve,
-    /// so tier 3's run from them is a rounding; its run is then at least
-    /// the curve's distance from its own centre line, and the greater of
-    /// the two lower bounds is kept ([`Self::raised`], the one place that
-    /// raise is made): in tier 3 it would be decided at the body's
-    /// scalar, where a symbolic scalar's checks freeze
-    /// (`work/embed/a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3.md`).
+    /// `face`'s facts off `kept`: the classes of its lifted `edges`, its
+    /// singular vertices, and the ties tier 3 keeps at its `vertices`,
+    /// each tie's ray and parting crossed onto this lane. No length of
+    /// the face is kept: the question levers nothing at a run.
     pub(crate) fn of<T: geom_core::CertifiedBounds>(
         kept: &crate::Tier3Facts<T>,
         face: FaceKey,
