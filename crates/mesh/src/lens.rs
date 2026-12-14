@@ -12,15 +12,17 @@
 //!    read (`crate::validate::folded`, a tie read as a fold);
 //! 2. **`P`'s foot `F` on the chord's arc is strictly inside the arc**:
 //!    the foot is found by the arc's parameter ([`feet`]) and clamped to
-//!    the arc's span, so a foot at or past an end is that end exactly,
-//!    and a foot within the rounding of an end's position (the triangle's
-//!    coordinate scale, `crate::cert::rounding_allowance`) is that end: a
-//!    rim whose points stand square to the other rim's ends is not cut by
-//!    a rounding of where the foot lands;
-//! 3. **`P` is on the face's side of the arc at the foot**, past the same
-//!    rounding: `(P − F)·(n(F) × T(F))` exceeds the allowance, with `n`
-//!    the face's outward normal and `T` the arc's tangent in the loop's
-//!    order;
+//!    the arc's span, so a foot at or past an end is that end exactly.
+//!    A foot that rounding moves a hair inside an end belongs to a point
+//!    on that end's normal to the arc, which the fold read (1) finds on
+//!    the face's side of the chord by the chord's own angle, far past the
+//!    triangle's rounding: a rim whose points stand square to another
+//!    rim's chord ends is not cut by where the foot rounds;
+//! 3. **`P` is on the face's side of the arc at the foot**, past the
+//!    rounding: `(P − F)·(n(F) × T(F))` exceeds the rounding allowance at
+//!    the triangle's coordinate scale (`crate::cert::rounding_allowance`),
+//!    with `n` the face's outward normal and `T` the arc's tangent in the
+//!    loop's order;
 //! 4. **`P` is nearer its foot than the chord's sagitta** ([`sagitta`]),
 //!    the arc's greatest distance from the chord.
 //!
@@ -356,9 +358,6 @@ fn in_lens(
     let tri = [a, b, p];
     let allowance = crate::cert::rounding_allowance(crate::cert::coordinate_scale(tri));
     let foot = chain.carrier.eval(t);
-    if (foot - a).norm() <= allowance || (foot - b).norm() <= allowance {
-        return false;
-    }
     let outward =
         |q: Point3<f64>| geom_brep::implicit_outward_normal(face.surface, face.sense, q).vec();
     let tangent = chain.carrier.deriv(t);

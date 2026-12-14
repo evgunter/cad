@@ -355,3 +355,60 @@ fn the_lens_budget_refuses_typed_when_it_is_spent() {
         "the disc's {rounds} rounds mesh"
     );
 }
+
+/// **The read's side condition decides a point beyond the arc.** On the
+/// unit disc plate's top face, one rim chord a quarter turn wide: the
+/// point under the arc's middle at half the sagitta inside the arc stands
+/// in the chord's lens; the point half the sagitta outside the arc, past
+/// the chord and nearer its foot than the sagitta, meets every condition
+/// but the face's side of the arc, and does not.
+#[test]
+fn a_point_beyond_the_arc_stands_in_no_lens() {
+    let body = plate(vec![circle(0.0, 0.0, 1.0, 1.0)], 0.1);
+    let routes = crate::tessellate::Routes::witness(&body);
+    let faces = super::faces_read(&body, &routes).expect("the faces read");
+    let (face, ek, forward, curve) = faces
+        .iter()
+        .find_map(|face| {
+            face.walk.iter().find_map(|&(ek, forward)| {
+                let curve = crate::boundary::edge_curve(&body, ek).expect("a certified edge");
+                curve
+                    .carrier()
+                    .is_curved()
+                    .then_some((face, ek, forward, curve))
+            })
+        })
+        .expect("a face with a rim");
+    let (t0, t1) = curve.params();
+    let quarter = 0.25 * core::f64::consts::TAU;
+    let ends = crate::chords::edge_ends(&body, ek).expect("the rim's ends");
+    let carrier = curve.carrier();
+    let chain = super::Chain::new(
+        carrier,
+        ends,
+        vec![t0, t0 + quarter, t1],
+        (carrier.eval(t0), carrier.eval(t1)),
+    );
+    let foot = carrier.eval(t0 + 0.5 * quarter);
+    let centre = geom_core::Point3::new(0.0, 0.0, foot.z);
+    let sag = super::sagitta(&chain, 0);
+    assert!(
+        (sag - (1.0 - (0.5 * quarter).cos())).abs() < 1e-15,
+        "the quarter chord's sagitta {sag}"
+    );
+    let at = |r: f64| centre + (foot - centre) * r;
+    let read = |p| {
+        let feet = super::feet(&chain, p);
+        assert_eq!(feet.len(), 1, "one foot, inside the first chord: {feet:?}");
+        assert_eq!(feet[0].0, 0, "the foot's chord");
+        super::in_lens(face, &chain, 0, forward, p, feet[0].1)
+    };
+    assert!(
+        read(at(1.0 - 0.5 * sag)),
+        "the point inside the arc stands in the lens"
+    );
+    assert!(
+        !read(at(1.0 + 0.5 * sag)),
+        "the point beyond the arc stands in no lens"
+    );
+}
