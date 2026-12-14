@@ -818,7 +818,7 @@ fn running_with<T: Decide>(
 /// ([`argmin_decided`], free of nothing): two left in contention refuse,
 /// a decided tie as [`SectionVerdict::BranchesTied`] and an in-band pair
 /// on its margin.
-fn nearest<T: Decide>(
+fn nearest<T: geom::StoresFoot>(
     candidates: Vec<Curve3<T>>,
     old: &Curve3<T>,
     (t0, t1): (T, T),
@@ -828,7 +828,10 @@ fn nearest<T: Decide>(
     // The distance at the foot ([`Curve3::foot`]): the unit-coordinate
     // angle alone reads an ellipse's point up to `(1 + a/b)` times
     // farther off. A carrier with no closed-form parameter is refused.
-    let reach = |c: &Curve3<T>| c.param_near(mid, T::zero()).map(|t| c.foot(mid, t).gap());
+    let reach = |c: &Curve3<T>| {
+        c.param_near(mid, T::zero())
+            .map(|t| c.foot(mid, t, band).gap())
+    };
     let mut reached = Vec::with_capacity(candidates.len());
     for c in candidates {
         let Some(r) = reach(&c) else {
@@ -868,7 +871,7 @@ fn nearest<T: Decide>(
 /// torus doors take both bounds ([`geom_brep::LeverBounds`]) and act only
 /// where they agree. A coaxial cone × cylinder's circles are the value's,
 /// its pose read at `region`'s ball from the apex.
-pub(crate) fn section_closed<T: Decide>(
+pub(crate) fn section_closed<T: geom::StoresFoot>(
     new: &Surface<T>,
     held: &Surface<T>,
     (old, span): (&Curve3<T>, (T, T)),
@@ -1049,7 +1052,7 @@ pub(crate) struct SectionIso<T: Real> {
 /// section's own. `lane` is asked only for a spline pair, so a scalar
 /// that holds none refuses only there, in the caller's words.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn section_of<'w, 's, T: Decide, E, L: SectionLaneOf<T>>(
+pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
     (b, slot_b): (&'s Surface<T>, WallSlot<'w, 's>),
@@ -1115,7 +1118,7 @@ pub(crate) fn section_of<'w, 's, T: Decide, E, L: SectionLaneOf<T>>(
 /// # Errors
 ///
 /// An escalated reading at `band`.
-pub fn section_near<T: Decide>(
+pub fn section_near<T: geom::StoresFoot>(
     lane: Option<impl crate::SectionLaneOf<T>>,
     (a, b): (&Surface<T>, &Surface<T>),
     seed: (&Curve3<T>, (T, T)),
