@@ -9,7 +9,7 @@
 //! meetings it decided are exact outside its windows, and it says
 //! nothing inside them. Each window is the pose's or the method's own
 //! ([`super::pose::PoseRefusal`]'s rung list, [`Walked`]); one that
-//! misses the span is dropped, overlapping ones are one ([`merged`]), and
+//! misses the span is dropped, overlapping ones are one ([`merged_tracked`]), and
 //! no found meeting lies in one.
 
 use geom_core::k_stats::decide;
@@ -1493,7 +1493,7 @@ fn line_patch_method<T: Decide>(
 /// each window held to the span where it meets it ([`super::on_span`],
 /// at every turn); a found meeting the band cannot read outside a window
 /// is taken into it, so no found meeting lies in one; then windows that
-/// overlap or touch within the band are one ([`merged`]).
+/// overlap or touch within the band are one ([`merged_tracked`]).
 pub(super) fn finish<T: Decide>(
     span: &Span<'_, T>,
     pose: Pose<T>,
