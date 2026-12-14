@@ -49,12 +49,12 @@ use pncad::document::{
     ValuePayload, WrittenLoopFault, resolve_written_loops,
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
-use pncad::profile::path::program::{FilletConstruction, replay_drawn};
+use pncad::profile::path::program::{FilletConstruction, replay_drawn_recording};
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, PathErrorKind,
     PathNoCornerReason, Piece, PieceRole, ProfileError, ReplayError, ReplayErrorKind,
     ReplayStructure, Settles, SketchPlane, SpecForms, Step, StepForm, Target, TargetKind, TipState,
-    Verb, arc_specs_at, chain_shape, replay, replay_open, replay_open_recording, replay_recording,
+    Verb, arc_specs_at, chain_shape, replay, replay_open, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -1019,14 +1019,15 @@ pub fn trace_preview(marks: &pncad::trace::TraceMarks, plane: SketchPlane<f64>) 
     let loops = marks
         .marks
         .iter()
-        .map(|m| PreviewLoop {
-            points: vec![
-                [m.at.x - m.tangent.x * tick, m.at.y - m.tangent.y * tick],
-                [m.at.x + m.tangent.x * tick, m.at.y + m.tangent.y * tick],
-            ],
-            vertices: vec![0],
-            end: LoopEnd::Unfinished(None),
-            legs: None,
+        .map(|m| {
+            PreviewLoop::unmapped(
+                vec![
+                    [m.at.x - m.tangent.x * tick, m.at.y - m.tangent.y * tick],
+                    [m.at.x + m.tangent.x * tick, m.at.y + m.tangent.y * tick],
+                ],
+                vec![0],
+                LoopEnd::Unfinished(None),
+            )
         })
         .collect();
     ProfilePreview {
@@ -1071,11 +1072,33 @@ pub struct PreviewLoop {
     /// steps this loop draws, so the map is this drawing's and no
     /// other's. `None` where no replay of them maps every leg drawn,
     /// and for a drawing that is no authored chain (a trace's marks, a
-    /// committed profile in its canonical order).
-    pub legs: Option<Vec<usize>>,
+    /// committed profile in its canonical order). Private: only the
+    /// preview's own replay sets it ([`PreviewLoop::legs`] reads it).
+    legs: Option<Vec<usize>>,
 }
 
 impl PreviewLoop {
+    /// **A drawn loop no step drew**: a trace's marks, a datum's
+    /// square, a committed profile in its canonical order — its legs
+    /// map to no authored step.
+    #[must_use]
+    pub fn unmapped(points: Vec<[f64; 2]>, vertices: Vec<usize>, end: LoopEnd) -> Self {
+        Self {
+            points,
+            vertices,
+            end,
+            legs: None,
+        }
+    }
+
+    /// **Which authored step drew each leg** — leg `k` runs from vertex
+    /// `k` to the next — off the record of the replay of the very steps
+    /// this loop draws; `None` where it has no such record.
+    #[must_use]
+    pub fn legs(&self) -> Option<&[usize]> {
+        self.legs.as_deref()
+    }
+
     /// **The loop as drawn on `plane`**: its points in world
     /// coordinates, the first repeated last where the loop closes
     /// ([`LoopEnd::closes`]) and has a leg to close — a loop of one
@@ -1623,8 +1646,8 @@ pub fn preview(
 
 /// **[`preview`], and what the loops' fillet steps construct**, both
 /// out of the one replay of each loop
-/// ([`pncad::profile::path::program::replay_drawn`]) whose refusal the
-/// preview carries.
+/// ([`pncad::profile::path::program::replay_drawn_recording`]) whose
+/// refusal the preview carries and whose record maps its legs.
 ///
 /// The construction is drawn whether or not the preview is: a fillet
 /// step whose fit refuses leaves what it was handed, and a chain
@@ -1641,7 +1664,7 @@ pub fn drawn(
     };
     let (replays, built): (Vec<_>, Vec<_>) = resolved
         .iter()
-        .map(|steps| replay_drawn(steps, tol))
+        .map(|steps| replay_drawn_recording(steps, tol))
         .unzip();
     let refused_corners = replays
         .iter()
@@ -1734,7 +1757,7 @@ fn written_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Result<Vec<Vec<Step<f64>
 fn preview_replayed(
     plane: SketchPlane<f64>,
     resolved: &[Vec<Step<f64>>],
-    replays: Vec<Result<ConstructedLoop<f64>, ReplayError<f64>>>,
+    replays: Vec<Recorded>,
     tol: Tol,
     chord: f64,
 ) -> Result<ProfilePreview, PreviewError> {
@@ -1744,31 +1767,31 @@ fn preview_replayed(
     // undrawable loops' alike, so the one said is chosen over all.
     let mut refusals: Vec<PreviewError> = Vec::new();
     let mut undrawn: Option<PreviewError> = None;
-    // How many of each loop's steps its drawing was replayed from: the
-    // steps whose legs it draws ([`PreviewLoop::legs`]).
-    let mut spans: Vec<usize> = Vec::with_capacity(resolved.len());
+    // Which of each loop's steps drew its legs, read off the record of
+    // the replay its drawing is ([`PreviewLoop::legs`]).
+    let mut owners: Vec<Vec<usize>> = Vec::with_capacity(resolved.len());
     for (index, (steps, replayed)) in resolved.iter().zip(replays).enumerate() {
-        let error = match replayed {
-            Ok(replayed) => {
+        let (error, close) = match rung(steps, replayed, tol) {
+            Rung::Closed(replayed, structure) => {
                 loops.push(replayed);
                 ends.push(LoopEnd::Closed);
-                spans.push(steps.len());
+                owners.push(leg_owners(&structure, steps.len()));
                 continue;
             }
-            Err(error) => error,
+            Rung::Provisional(Closed {
+                replayed,
+                structure,
+                ..
+            }) => {
+                loops.push(replayed);
+                ends.push(LoopEnd::Unfinished(None));
+                owners.push(leg_owners(&structure, steps.len()));
+                continue;
+            }
+            Rung::Refused { error, close } => (error, close),
         };
         let refused = refusal(index, &error);
         let unfinished = refused.is_unfinished();
-        let close = match unfinished.then(|| replay_provisionally_closed(steps, tol)) {
-            Some(Ok(Closed { replayed, .. })) => {
-                loops.push(replayed);
-                ends.push(LoopEnd::Unfinished(None));
-                spans.push(steps.len());
-                continue;
-            }
-            Some(Err(close)) => Some(close),
-            None => None,
-        };
         let drawn = prefix_loop(steps, error.raised_at(), tol).map(|prefix| {
             let own_close = prefix.closes && prefix.steps == steps.len();
             let said = match &close {
@@ -1789,16 +1812,17 @@ fn preview_replayed(
             } else {
                 LoopEnd::Refused(cut)
             };
-            (prefix.replayed, end, prefix.steps)
+            let legs = leg_owners(&prefix.structure, prefix.steps);
+            (prefix.replayed, end, legs)
         });
         match drawn {
-            Some((replayed, end, span)) => {
+            Some((replayed, end, legs)) => {
                 if end.refusal().is_some() {
                     refusals.push(refused);
                 }
                 loops.push(replayed);
                 ends.push(end);
-                spans.push(span);
+                owners.push(legs);
             }
             None => {
                 undrawn.get_or_insert_with(|| refused.clone());
@@ -1833,7 +1857,8 @@ fn preview_replayed(
             } else {
                 vertices.len().saturating_sub(1)
             };
-            let legs = legs_of(&resolved[loop_][..spans[loop_]], drawn_legs, tol);
+            let legs =
+                Some(std::mem::take(&mut owners[loop_])).filter(|legs| legs.len() == drawn_legs);
             Ok(PreviewLoop {
                 points,
                 vertices,
@@ -1859,39 +1884,67 @@ fn preview_replayed(
     })
 }
 
-/// **Which authored step drew each of `drawn_legs` legs** of a loop
-/// drawn from `steps` ([`PreviewLoop::legs`]): read off the replay's
-/// own record of the step that owns each piece (`ReplayStructure::pieces`),
-/// so a fillet's arc and the sides it trims are their own step's legs,
-/// and a circle's two halves are both its one step's.
-///
-/// The steps closed are read from their replay; a chain the author has
-/// not closed from its replay under the provisional close, whose own
-/// leg belongs to no step and is dropped, as [`drawn`] draws none; and
-/// a chain that takes no close yet (one ending on a pending fillet) from
-/// its replay as an open path. A record of any other number of legs than
-/// the drawing has is none: it describes another drawing.
-fn legs_of(steps: &[Step<f64>], drawn_legs: usize, tol: Tol) -> Option<Vec<usize>> {
-    let structure = match replay_recording(steps, tol) {
-        Ok((_, structure)) => structure,
-        Err(_) => match replay_provisionally_closed(steps, tol) {
-            Ok(closed) => closed.structure,
-            Err(_) => replay_open_recording(steps, tol).ok()?.1,
-        },
-    };
-    let legs: Vec<usize> = structure
+/// **Which authored step drew each piece** a replay recorded
+/// (`ReplayStructure::pieces`), for the first `steps` steps — the
+/// provisional close's own leg belongs to no step and is dropped, as
+/// [`drawn`] draws none — so a fillet's arc and the sides it trims are
+/// their own step's legs, and a circle's two halves are both its one
+/// step's. [`PreviewLoop::legs`] keeps it only where it maps as many
+/// legs as the drawing has.
+fn leg_owners(structure: &ReplayStructure, steps: usize) -> Vec<usize> {
+    structure
         .pieces
         .iter()
         .map(|piece| piece.step)
-        .filter(|&step| step < steps.len())
-        .collect();
-    (legs.len() == drawn_legs).then_some(legs)
+        .filter(|&step| step < steps)
+        .collect()
+}
+
+/// A loop's replay with its record: what [`drawn`] replays each loop
+/// to, and the first rung of the [`rung`] ladder.
+type Recorded = Result<(ConstructedLoop<f64>, ReplayStructure), ReplayError<f64>>;
+
+/// **Where a loop lands on the first two rungs of the preview's
+/// ladder** — closed as written, or else, for a chain the author has
+/// not finished, drawn whole under the provisional close — or refused,
+/// with the close's own refusal where one was asked. The one ladder:
+/// [`drawn`] draws from it and [`replayable_prefix`] counts by it.
+enum Rung {
+    /// The loop closes as written.
+    Closed(ConstructedLoop<f64>, ReplayStructure),
+    /// An unfinished chain, drawn whole under the provisional close.
+    Provisional(Closed),
+    /// The replay refused, and so did the provisional close where the
+    /// refusal is that the chain is unfinished.
+    Refused {
+        error: ReplayError<f64>,
+        close: Option<ReplayError<f64>>,
+    },
+}
+
+/// The rung `steps`, replayed to `replayed`, land on ([`Rung`]).
+fn rung(steps: &[Step<f64>], replayed: Recorded, tol: Tol) -> Rung {
+    let error = match replayed {
+        Ok((replayed, structure)) => return Rung::Closed(replayed, structure),
+        Err(error) => error,
+    };
+    if !refusal(0, &error).is_unfinished() {
+        return Rung::Refused { error, close: None };
+    }
+    match replay_provisionally_closed(steps, tol) {
+        Ok(closed) => Rung::Provisional(closed),
+        Err(close) => Rung::Refused {
+            error,
+            close: Some(close),
+        },
+    }
 }
 
 /// **Each loop's leg map as the preview of `loops` draws it**
 /// ([`PreviewLoop::legs`]), one per loop; all `None` where the preview
-/// refuses.
-pub fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<usize>>> {
+/// refuses. The tests' reading: the app reads a drawing's own map.
+#[cfg(test)]
+pub(crate) fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<usize>>> {
     match preview(SketchPlane::xy(), loops, tol, LEG_MAP_CHORD) {
         Ok(drawn) => drawn.loops.into_iter().map(|lp| lp.legs).collect(),
         Err(_) => vec![None; loops.len()],
@@ -1900,6 +1953,7 @@ pub fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<usize>>> 
 
 /// The chord [`leg_steps`] previews at: which step drew a leg does not
 /// depend on how finely its arcs are drawn.
+#[cfg(test)]
 const LEG_MAP_CHORD: f64 = 1.0e-4;
 
 /// **The step a point of a drawn loop is on**: the leg holding the
@@ -1909,7 +1963,7 @@ const LEG_MAP_CHORD: f64 = 1.0e-4;
 #[must_use]
 pub fn step_of_segment(drawn: &PreviewLoop, segment: usize) -> Option<usize> {
     let leg = drawn.vertices.iter().rposition(|&at| at <= segment)?;
-    drawn.legs.as_ref()?.get(leg).copied()
+    drawn.legs()?.get(leg).copied()
 }
 
 /// **The points of leg `leg` of `drawn`**: from its vertex to the
@@ -1938,7 +1992,7 @@ pub fn leg_points(drawn: &PreviewLoop, leg: usize) -> Vec<[f64; 2]> {
 /// ([`PreviewLoop::legs`]): a drawing with none numbers no step.
 #[must_use]
 pub fn step_points(steps: &[Step<f64>], drawn: &PreviewLoop) -> Vec<(usize, [f64; 2])> {
-    let Some(legs) = drawn.legs.as_deref() else {
+    let Some(legs) = drawn.legs() else {
         return Vec::new();
     };
     let count = drawn.vertices.len();
@@ -2031,6 +2085,7 @@ struct Closed {
 /// author's own steps close it, and how many of them it holds.
 struct Prefix {
     replayed: ConstructedLoop<f64>,
+    structure: ReplayStructure,
     closes: bool,
     steps: usize,
 }
@@ -2086,16 +2141,17 @@ fn prefix_loop(steps: &[Step<f64>], stop: usize, tol: Tol) -> Option<Prefix> {
     let start = loop_start(steps);
     (1..=stop.min(steps.len())).rev().find_map(|end| {
         let prefix = &steps[..end];
-        let drawn = |replayed, closes| Prefix {
+        let drawn = |(replayed, structure), closes| Prefix {
             replayed,
+            structure,
             closes,
             steps: end,
         };
-        replay(prefix, tol)
+        replay_recording(prefix, tol)
             .ok()
             .or_else(|| {
                 let closed = closed_on_start(prefix, start?)?;
-                replay(&closed, tol).ok()
+                replay_recording(&closed, tol).ok()
             })
             .map(|replayed| drawn(replayed, true))
             .or_else(|| drew_only_its_leg(prefix, tol).map(|replayed| drawn(replayed, false)))
@@ -2153,7 +2209,10 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
 /// the namer's answer and not this module's. A close that resolves a
 /// pending fillet fills that fillet's pieces beside its leg, and one
 /// that closes on a seam fillet retrims the first piece.
-fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f64>> {
+fn drew_only_its_leg(
+    prefix: &[Step<f64>],
+    tol: Tol,
+) -> Option<(ConstructedLoop<f64>, ReplayStructure)> {
     let Closed {
         replayed,
         structure,
@@ -2181,7 +2240,7 @@ fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f
         Settles::Retrim(_) => false,
     });
     let drew_it = structure.owned(close).count() == 1;
-    (fills_only_its_leg && drew_it).then_some(replayed)
+    (fills_only_its_leg && drew_it).then_some((replayed, structure))
 }
 
 /// **One committed outline, flattened for drawing**: a profile, or a
@@ -2392,18 +2451,15 @@ fn datum_drawing(
     };
     let frame = datum.frame();
     let h = 1.0;
-    let open = |points: Vec<[f64; 2]>| PreviewLoop {
-        vertices: (0..points.len()).collect(),
-        points,
-        end: LoopEnd::Unfinished(None),
-        legs: None,
+    let open = |points: Vec<[f64; 2]>| {
+        let vertices = (0..points.len()).collect();
+        PreviewLoop::unmapped(points, vertices, LoopEnd::Unfinished(None))
     };
-    let square = PreviewLoop {
-        points: vec![[-h, -h], [h, -h], [h, h], [-h, h]],
-        vertices: vec![0, 1, 2, 3],
-        end: LoopEnd::Closed,
-        legs: None,
-    };
+    let square = PreviewLoop::unmapped(
+        vec![[-h, -h], [h, -h], [h, h], [-h, h]],
+        vec![0, 1, 2, 3],
+        LoopEnd::Closed,
+    );
     Some(CommittedProfile {
         node,
         plane: SketchPlane::from_frame(*frame),
@@ -2785,12 +2841,8 @@ fn drawing(
                 pncad::profile::SegmentKind::Line { .. } => None,
                 pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
             });
-            flatten(lp.vertices(), arcs, chord).map(|(points, vertices)| PreviewLoop {
-                points,
-                vertices,
-                end: LoopEnd::Closed,
-                legs: None,
-            })
+            flatten(lp.vertices(), arcs, chord)
+                .map(|(points, vertices)| PreviewLoop::unmapped(points, vertices, LoopEnd::Closed))
         })
         .collect::<Result<Vec<_>, usize>>();
     Some(
@@ -2880,21 +2932,22 @@ pub fn open_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
 /// replayable prefix: all of them for a loop that closes, or a chain
 /// the provisional close draws whole (one the author has not finished
 /// is not refused for that), else the place of the step the replay or
-/// that close refuses, as the preview draws it ([`drawn`]). A geometric
+/// that close refuses: the preview's own ladder ([`Rung`]). A geometric
 /// refusal counts as a step order the lattice refuses does.
 #[must_use]
 pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
     #[cfg(test)]
     PREFIX_REPLAYS.with(|count| count.set(count.get() + 1));
-    let Err(error) = replay(steps, tol) else {
-        return steps.len();
-    };
-    if !refusal(0, &error).is_unfinished() {
-        return error.step().min(steps.len());
-    }
-    match replay_provisionally_closed(steps, tol) {
-        Ok(_) => steps.len(),
-        Err(close) => close.step().min(steps.len()),
+    match rung(steps, replay_recording(steps, tol), tol) {
+        Rung::Closed(..) | Rung::Provisional(_) => steps.len(),
+        Rung::Refused {
+            close: Some(refused),
+            ..
+        }
+        | Rung::Refused {
+            error: refused,
+            close: None,
+        } => refused.step().min(steps.len()),
     }
 }
 
@@ -4114,11 +4167,6 @@ mod tests {
             match (&drawn, &legs[0]) {
                 (Ok(d), Some(owners)) => {
                     let lp = &d.loops[0];
-                    let legs_drawn = if lp.end.closes() {
-                        lp.vertices.len()
-                    } else {
-                        lp.vertices.len() - 1
-                    };
                     let verbs: Vec<String> = owners
                         .iter()
                         .map(|&s| format!("{s}:{:?}", steps[s].verb()))
@@ -4128,16 +4176,10 @@ mod tests {
                         _ => None,
                     });
                     println!(
-                        "{name}: end {:?}, {legs_drawn} legs, owners {verbs:?}; vertex 0 at {:?}, the `at` at {first:?}",
+                        "{name}: end {:?}, owners {verbs:?}; vertex 0 at {:?}, the `at` at {first:?}",
                         lp.end.closes(),
                         lp.points[0]
                     );
-                    if owners.len() != legs_drawn {
-                        bad.push(format!(
-                            "{name}: {} owners for {legs_drawn} legs",
-                            owners.len()
-                        ));
-                    }
                 }
                 (Ok(_), None) => bad.push(format!("{name}: drawn but unmapped")),
                 (Err(e), _) => bad.push(format!("{name}: preview refused {e}")),
@@ -4763,12 +4805,11 @@ mod tests {
 
     /// A drawn loop over three points, ending as asked.
     fn drawn_loop(end: LoopEnd) -> PreviewLoop {
-        PreviewLoop {
-            points: vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
-            vertices: vec![0, 1, 2],
+        PreviewLoop::unmapped(
+            vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
+            vec![0, 1, 2],
             end,
-            legs: None,
-        }
+        )
     }
 
     /// A preview over one loop, `closed` and `invalid` as planted —

@@ -1328,17 +1328,10 @@ pub(crate) fn step_rows_ui(
     steps: &mut [StepRow],
     rows: &mut RowsFocus,
 ) -> Option<RowEdit> {
-    // The row edits are COLLECTED during the loop and answered after
-    // it: a list cannot be reordered or shortened while it is being
-    // iterated.
-    let mut remove: Option<usize> = None;
-    let mut moved: Option<(usize, usize)> = None;
-    // A verb chosen in a row's menu, applied after the loop for the
-    // same reason the moves are: the probe that decides which verbs a
-    // menu may offer reads the WHOLE list, and it cannot borrow it
-    // while a row holds a mutable slice of it.
-    let mut reverb: Option<(usize, Verb, Option<TipState>)> = None;
-    let mut insert: Option<usize> = None;
+    // The frame's one row edit, answered after the loop (a list cannot
+    // be reordered or shortened while it is being iterated); the first
+    // gesture of the frame is the one answered.
+    let mut edit: Option<RowEdit> = None;
     // Each row's step's place in the program; a blank row's is the
     // place its step would take.
     let places: Vec<usize> = steps
@@ -1387,7 +1380,7 @@ pub(crate) fn step_rows_ui(
     // counted: the whole path, or the rows before one shown as written
     // ([`move_refused`]).
     let judged_rows = &listed[..written_at];
-    let built: fn(&[Step<f64>], Tol) -> usize = if written_at == steps.len() {
+    let built: Built = if written_at == steps.len() {
         sketch::replayable_prefix
     } else {
         sketch::open_prefix
@@ -1519,7 +1512,14 @@ pub(crate) fn step_rows_ui(
                                         let choice =
                                             choice.on_hover_text(sketch::verb_hover(option));
                                         if choice.clicked() && Some(option) != verb {
-                                            reverb = Some((index, option, state));
+                                            edit = edit.take().or_else(|| {
+                                                Some(reverb(
+                                                    (index, option, state),
+                                                    (&viewed, places[index], blank),
+                                                    within,
+                                                    tol,
+                                                ))
+                                            });
                                         }
                                     }
                                 }
@@ -1563,79 +1563,16 @@ pub(crate) fn step_rows_ui(
             let closes = !blank
                 && tips.get((place + 1).min(viewed.len())).copied().flatten()
                     == Some(TipState::Closed);
-            egui::Popup::menu(&handle)
-                .id(egui::Id::new((salt, "step_menu", index)))
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| {
-                    let act = |ui: &mut egui::Ui, label: &str, blocked: Option<&str>| {
-                        let button = ui.add_enabled(blocked.is_none(), egui::Button::new(label));
-                        let clicked = match blocked {
-                            None => button.clicked(),
-                            Some(why) => button.on_disabled_hover_text(why).clicked(),
-                        };
-                        if clicked {
-                            ui.close();
-                        }
-                        clicked
-                    };
-                    let after = match (closes, index) {
-                        (false, _) => None,
-                        (true, 0) => Some(STEP_IS_THE_LOOP),
-                        (true, _) => Some(STEP_CLOSES),
-                    };
-                    if act(ui, INSERT_AFTER, after) {
-                        insert = Some(index + 1);
-                    }
-                    if act(ui, REMOVE_STEP, None) {
-                        remove = Some(index);
-                    }
-                    let earlier = match index {
-                        0 => Some(STEP_IS_FIRST.to_owned()),
-                        _ => move_refusal(index, index - 1),
-                    };
-                    if act(ui, MOVE_EARLIER, earlier.as_deref()) {
-                        moved = Some((index, index - 1));
-                    }
-                    let later = match index == last {
-                        true => Some(STEP_IS_LAST.to_owned()),
-                        false => move_refusal(index, index + 1),
-                    };
-                    if act(ui, MOVE_LATER, later.as_deref()) {
-                        moved = Some((index, index + 1));
-                    }
-                    // A step's values' doors, whether a value drew a field
-                    // or the marker of a value with no reading (whose
-                    // repair is its unit door); a step with no values
-                    // says nothing of doors.
-                    if values || (written && args.written_doors(place)) {
-                        ui.separator();
-                        if !args.doors(ui, place) {
-                            ui.weak(NO_DOORS);
-                        }
-                    }
-                });
-            // A handle dropped on this row moves its step here; a row the
-            // drag is over draws where it would land.
-            if let Some(from) = row.dnd_hover_payload::<RowDrag>()
-                && from.list == list
-                && from.index != index
-                && move_refusal(from.index, index).is_none()
-            {
-                let y = if from.index < index {
-                    row.rect.bottom()
-                } else {
-                    row.rect.top()
-                };
-                ui.painter()
-                    .hline(row.rect.x_range(), y, ui.visuals().selection.stroke);
-            }
-            if let Some(from) = row.dnd_release_payload::<RowDrag>()
-                && from.list == list
-                && from.index != index
-                && move_refusal(from.index, index).is_none()
-            {
-                moved = Some((from.index, index));
-            }
+            let doors = values || (written && args.written_doors(place));
+            let menu = step_menu_ui(
+                &handle,
+                egui::Id::new((salt, "step_menu", index)),
+                (index, last, closes),
+                &move_refusal,
+                doors.then_some((&mut *args, place)),
+            );
+            let dropped = row_drop_ui(ui, &row, (list, index), &move_refusal);
+            edit = edit.take().or(menu).or(dropped);
             if row.contains_pointer() && !blank {
                 hovered = Some(place);
             }
@@ -1663,27 +1600,122 @@ pub(crate) fn step_rows_ui(
             }
         })
         .inner;
-    let replace = reverb.map(|(index, verb, state)| {
-        // The steps either side of the row's own: a blank row's step
-        // goes in between, a step row's is replaced.
-        let place = places[index].min(viewed.len());
-        let after = (place + usize::from(!steps[index].is_blank())).min(viewed.len());
-        RowEdit::Replace {
-            index,
-            step: sketch::placed_step(
-                verb,
-                state,
-                (&viewed[..place], &viewed[after..]),
-                within,
-                tol,
-            ),
-        }
-    });
-    replace
-        .or(remove.map(RowEdit::Remove))
-        .or(insert.map(RowEdit::Blank))
-        .or(moved.map(|(from, to)| RowEdit::Move(from, to)))
-        .or(whole)
+    edit.or(whole)
+}
+
+/// **The step a verb picked in row `index`'s menu makes**: a fresh
+/// step of `verb` at `state`, its numbers placed between the steps
+/// either side of the row's own ([`sketch::placed_step`]) — a blank
+/// row's step goes in between `viewed`'s, a step row's is replaced.
+fn reverb(
+    (index, verb, state): (usize, Verb, Option<TipState>),
+    (viewed, place, blank): (&[Step<f64>], usize, bool),
+    within: Option<[[f64; 2]; 2]>,
+    tol: Tol,
+) -> RowEdit {
+    let place = place.min(viewed.len());
+    let after = (place + usize::from(!blank)).min(viewed.len());
+    RowEdit::Replace {
+        index,
+        step: sketch::placed_step(
+            verb,
+            state,
+            (&viewed[..place], &viewed[after..]),
+            within,
+            tol,
+        ),
+    }
+}
+
+/// **Row `index`'s handle menu** (of rows up to `last`), the edit
+/// picked in it: insert a step after (not after a step that `closes`
+/// the loop), remove it, move it a place earlier or later (greyed with
+/// `move_refusal`'s why), and, where `doors` names the doors' row,
+/// its fields' doors ([`ArgDoors::doors`]).
+fn step_menu_ui(
+    handle: &egui::Response,
+    id: egui::Id,
+    (index, last, closes): (usize, usize, bool),
+    move_refusal: &dyn Fn(usize, usize) -> Option<String>,
+    doors: Option<(&mut dyn ArgDoors, usize)>,
+) -> Option<RowEdit> {
+    egui::Popup::menu(handle)
+        .id(id)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            let act = |ui: &mut egui::Ui, label: &str, blocked: Option<&str>| {
+                let button = ui.add_enabled(blocked.is_none(), egui::Button::new(label));
+                let clicked = match blocked {
+                    None => button.clicked(),
+                    Some(why) => button.on_disabled_hover_text(why).clicked(),
+                };
+                if clicked {
+                    ui.close();
+                }
+                clicked
+            };
+            let after = match (closes, index) {
+                (false, _) => None,
+                (true, 0) => Some(STEP_IS_THE_LOOP),
+                (true, _) => Some(STEP_CLOSES),
+            };
+            let earlier = match index {
+                0 => Some(STEP_IS_FIRST.to_owned()),
+                _ => move_refusal(index, index - 1),
+            };
+            let later = match index == last {
+                true => Some(STEP_IS_LAST.to_owned()),
+                false => move_refusal(index, index + 1),
+            };
+            let edit = [
+                act(ui, INSERT_AFTER, after).then_some(RowEdit::Blank(index + 1)),
+                act(ui, REMOVE_STEP, None).then_some(RowEdit::Remove(index)),
+                act(ui, MOVE_EARLIER, earlier.as_deref()).then(|| RowEdit::Move(index, index - 1)),
+                act(ui, MOVE_LATER, later.as_deref()).then(|| RowEdit::Move(index, index + 1)),
+            ]
+            .into_iter()
+            .flatten()
+            .next();
+            // A step's values' doors, whether a value drew a field or the
+            // marker of a value with no reading (whose repair is its unit
+            // door); a step with no values says nothing of doors.
+            if let Some((args, place)) = doors {
+                ui.separator();
+                if !args.doors(ui, place) {
+                    ui.weak(NO_DOORS);
+                }
+            }
+            edit
+        })
+        .and_then(|shown| shown.inner)
+}
+
+/// **A handle dropped on `row`** (row `index` of the list `list`): the
+/// move of its step here, unless `move_refusal` greys it. A row the
+/// drag is over draws where the step would land.
+fn row_drop_ui(
+    ui: &egui::Ui,
+    row: &egui::Response,
+    (list, index): (egui::Id, usize),
+    move_refusal: &dyn Fn(usize, usize) -> Option<String>,
+) -> Option<RowEdit> {
+    let live = |from: &RowDrag| {
+        from.list == list && from.index != index && move_refusal(from.index, index).is_none()
+    };
+    if let Some(from) = row.dnd_hover_payload::<RowDrag>()
+        && live(&from)
+    {
+        let y = if from.index < index {
+            row.rect.bottom()
+        } else {
+            row.rect.top()
+        };
+        ui.painter()
+            .hline(row.rect.x_range(), y, ui.visuals().selection.stroke);
+    }
+    row.dnd_release_payload::<RowDrag>()
+        .filter(|from| live(from))
+        .map(|from| RowEdit::Move(from.index, index))
 }
 
 /// **Which step the list is about**, beside the list itself: in, a
@@ -1698,6 +1730,10 @@ pub(crate) struct RowsFocus {
     /// The held step, else the step whose row the pointer is over.
     pub(crate) lit: Option<usize>,
 }
+
+/// How many of a list's steps replay before one is refused
+/// ([`sketch::replayable_prefix`], [`sketch::open_prefix`]).
+type Built = fn(&[Step<f64>], Tol) -> usize;
 
 /// **Why moving row `from` to stand at row `to` of `rows` is refused**
 /// — `rows` a step per step row and `None` for a blank one, `built`
@@ -1723,7 +1759,7 @@ pub(crate) struct RowsFocus {
 fn move_refused(
     rows: &[Option<Step<f64>>],
     (from, to): (usize, usize),
-    (now, built): (usize, fn(&[Step<f64>], Tol) -> usize),
+    (now, built): (usize, Built),
     tol: Tol,
 ) -> Option<String> {
     if from >= rows.len() || to >= rows.len() || rows[from].is_none() {
@@ -2333,9 +2369,9 @@ mod tests {
     /// list already has a refusal of that kind**: row 5's fillet dragged onto
     /// row 3 stands straight after row 2's, so step 3 is refused
     /// (`fillet` at `Open`) while step 9's old refusal stays where it
-    /// was. The move adds a refusal; it shares only its (verb, tip
-    /// state) pair with the one the list had, so the check lets it
-    /// through.
+    /// was. The move adds a refusal that shares only its (verb, tip
+    /// state) pair with the one the list had; the check judges where
+    /// the list first breaks, so it greys the move.
     #[test]
     fn a_move_adding_a_refusal_of_the_same_kind_is_refused() {
         let mut steps = filleted_chain();
@@ -2766,12 +2802,11 @@ mod tests {
     fn an_open_and_invalid_preview_says_the_open_chain_quietly() {
         let planted = Ok(ProfilePreview {
             plane: SketchPlane::xy(),
-            loops: vec![PreviewLoop {
-                points: vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
-                vertices: vec![0, 1, 2],
-                end: LoopEnd::Unfinished(None),
-                legs: None,
-            }],
+            loops: vec![PreviewLoop::unmapped(
+                vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
+                vec![0, 1, 2],
+                LoopEnd::Unfinished(None),
+            )],
             invalid: Some(ProfileError::PlaneNotFinite),
         });
         let (painted, voices) = drawn(&planted);
@@ -5214,7 +5249,12 @@ mod tests {
         // step, and only validation, which the preview reports as
         // `invalid`, refuses it. A move into a crossing is never greyed.
         let bow_tie = steps(&lists[4]);
-        let drawn = sketch::preview(SketchPlane::xy(), &[bow_tie.clone()], tol, 1.0e-4);
+        let drawn = sketch::preview(
+            SketchPlane::xy(),
+            std::slice::from_ref(&bow_tie),
+            tol,
+            1.0e-4,
+        );
         eprintln!(
             "bow-tie: prefix {} of {}, invalid {:?}",
             sketch::replayable_prefix(&bow_tie, tol),

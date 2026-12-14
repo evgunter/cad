@@ -1713,7 +1713,8 @@ impl ViewerBehavior<'_> {
     /// replay's record of which step drew each leg, so the number at a
     /// point is the one its row carries and the refusals use.
     ///
-    /// A loop the record does not map — a refused chain's prefix, or a
+    /// A refused chain is numbered over the prefix it draws, from that
+    /// prefix's own replay. A loop the record does not map — one with a
     /// step that lowers against the pen, whose row is shown as written —
     /// is neither numbered nor lit, and a click on it opens no row. The
     /// steps are drawn on the edited drawing's own plane: a profile also
@@ -1749,7 +1750,7 @@ impl ViewerBehavior<'_> {
         let painter = ui.painter_at(rect);
         let lit = self.drafts.step_lit;
         for (index, (polyline, steps)) in drawn.loops.iter().zip(&loops).enumerate() {
-            let Some(owners) = polyline.legs.as_deref() else {
+            let Some(owners) = polyline.legs() else {
                 continue;
             };
             // Numbers sharing a place on the pane are said once, together.
@@ -3505,12 +3506,11 @@ mod tests {
     #[test]
     fn an_authored_loop_with_one_far_corner_draws_its_other_legs() {
         let plane = pncad::profile::SketchPlane::xy();
-        let polyline = PreviewLoop {
-            points: vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
-            vertices: vec![0, 1, 2, 3],
-            end: sketch::LoopEnd::Closed,
-            legs: None,
-        };
+        let polyline = PreviewLoop::unmapped(
+            vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
+            vec![0, 1, 2, 3],
+            sketch::LoopEnd::Closed,
+        );
         let mut lane = marks::LegLane::default();
         push_loop(&mut lane, &plane, &polyline);
         assert_eq!(lane.undrawn(), 2, "the two legs that reach the far corner");
@@ -3570,12 +3570,11 @@ mod tests {
             "the scene's box joins the loops': {joined:?}"
         );
 
-        let lone = PreviewLoop {
-            points: vec![[0.02, -0.03]],
-            vertices: vec![0],
-            end: sketch::LoopEnd::Unfinished(None),
-            legs: None,
-        };
+        let lone = PreviewLoop::unmapped(
+            vec![[0.02, -0.03]],
+            vec![0],
+            sketch::LoopEnd::Unfinished(None),
+        );
         let mut point = marks::LegLane::default();
         push_loop(&mut point, &pncad::profile::SketchPlane::xy(), &lone);
         assert!(point.segments().is_empty(), "one vertex is no leg");

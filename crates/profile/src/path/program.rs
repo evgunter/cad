@@ -3290,6 +3290,9 @@ pub fn replay_recording<T: ArcCarrierScalar>(
 /// What a replay answers.
 type Replaying<T> = Result<ConstructedLoop<T>, ReplayError<T>>;
 
+/// What a recording replay answers: the loop and its structure record.
+type Recorded<T> = Result<(ConstructedLoop<T>, ReplayStructure), ReplayError<T>>;
+
 /// **[`replay`], drawing its construction**: the replay's own result,
 /// and each fillet step's construction as far as the replay reached it
 /// ([`FilletConstruction`]) — a refused step's included, carrying what
@@ -3299,9 +3302,21 @@ pub fn replay_drawn<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     tol: Tol,
 ) -> (Replaying<T>, Vec<FilletConstruction<T>>) {
+    let (replayed, built) = replay_drawn_recording(steps, tol);
+    (replayed.map(|(loop_, _)| loop_), built)
+}
+
+/// **[`replay_drawn`] keeping the structure record** [`replay_recording`]
+/// keeps: the one walk draws its construction and records its choices,
+/// so a reader that wants both (which step drew which piece, and what
+/// each fillet was handed) replays once.
+pub fn replay_drawn_recording<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    tol: Tol,
+) -> (Recorded<T>, Vec<FilletConstruction<T>>) {
     let drawing = Drawing::default();
     let replayed = drive::<T, ClosedLoop<T>>(steps, tol, Guide::drawing(drawing.clone()))
-        .map(|closed| closed.loop_);
+        .map(|closed| (closed.loop_, closed.structure));
     (replayed, drawing.take())
 }
 

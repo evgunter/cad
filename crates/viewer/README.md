@@ -150,8 +150,15 @@ remove it, move it a place earlier or later, and each field's doors.
 A move is greyed, with why, exactly when the moved path would build
 fewer of its steps than the path does: a move that repairs an order is
 offered, and one past the path's first refused step cannot be judged
-and is offered too. A move touching a row shown as written, or any row
-after one, is left to the draft's own refusal. Each step's number
+and is offered too. Moves are judged one at a time, so a reorder that
+passes through a worse order on its way to a better one is greyed at
+that move; remove the step and insert it where it goes instead. A row
+shown as written has no step of its own to replay (its lowered form
+depends on the pen of the rows before it), so a move before one is
+judged over those rows alone, as an open path, and a move touching it,
+or any row after it, is left to the draft's own refusal: a move that
+breaks only what the written row decides, such as a fillet whose
+arrival it binds, is offered. Each step's number
 is drawn in the viewport at its own point; clicking a segment of the
 edited profile opens that step's row with the keyboard in its first
 field, and the step being edited, or the row under the pointer, is
