@@ -104,7 +104,14 @@ pub(crate) fn seats_row(
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     ops: &mut Vec<SessionOp>,
 ) -> Option<(usize, SplitHalf)> {
-    picks_line_ui(ui, &seat_line(seats, by), on_screen, theme, ops);
+    picks_line_ui(
+        ui,
+        ("seats", 0),
+        &seat_line(seats, by),
+        on_screen,
+        theme,
+        ops,
+    );
     half_rows(
         ui,
         (0..2)
@@ -247,20 +254,34 @@ pub(crate) fn mate_picks_row(
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     ops: &mut Vec<SessionOp>,
 ) {
-    picks_line_ui(ui, &tool.line(row, by), on_screen, theme, ops);
+    picks_line_ui(
+        ui,
+        ("mate", row),
+        &tool.line(row, by),
+        on_screen,
+        theme,
+        ops,
+    );
 }
 
 /// **A held-picks line, drawn**: a sentence in the advisory voice,
 /// each node it names a link, a node `on_screen` does not hold in
 /// words with its tag on hover (G4); a click on a link selects.
+///
+/// A hold block of its own (`pane::hold`), keyed by `key`: a line that
+/// wraps or unwraps as its picks are renamed moves no row under the
+/// pointer.
 pub(crate) fn picks_line_ui(
     ui: &mut egui::Ui,
+    key: (&'static str, usize),
     line: &Sentence,
     on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
     theme: &Theme,
     ops: &mut Vec<SessionOp>,
 ) {
-    let followed = crate::widgets::sentence(ui, line, on_screen, Some((theme, Tone::Advisory)));
+    let followed = super::hold::block(ui, ("tool_picks", key), |ui| {
+        crate::widgets::sentence(ui, line, on_screen, Some((theme, Tone::Advisory)))
+    });
     ops.extend(followed.map(SessionOp::Follow));
 }
 
@@ -1181,6 +1202,7 @@ impl ViewerBehavior<'_> {
         crate::widgets::message(ui, ToolKind::Assertion.says(&prompt));
         picks_line_ui(
             ui,
+            ("line", 0),
             &tool.line(frame::landed_speaker(self.session.landed_pair())),
             self.session.doc(),
             &self.theme,
@@ -1234,10 +1256,13 @@ impl ViewerBehavior<'_> {
         self.drafts.sync_placement_door(tool.door());
         let by = frame::landed_speaker(self.session.landed_pair());
         let mut edited = tool.clone();
-        crate::widgets::message(
-            ui,
-            ToolKind::Place.says(&tool.prompt(self.session.committed_doc())),
-        );
+        // What it is doing changes as it is used: a hold block of its own.
+        super::hold::block(ui, "tool_prompt", |ui| {
+            crate::widgets::message(
+                ui,
+                ToolKind::Place.says(&tool.prompt(self.session.committed_doc())),
+            )
+        });
         let waiting = tool
             .awaiting_half()
             .map(|split| (0, crate::tree::spelled(split)));
@@ -1500,9 +1525,10 @@ impl ViewerBehavior<'_> {
         };
         let said = match &held {
             crate::placement::HeldDraft::Quiet => None,
-            crate::placement::HeldDraft::Refused(refusal) => {
-                Some((pending(refusal.said(Speaker::TAG, None)), Tone::Actionable))
-            }
+            crate::placement::HeldDraft::Refused(refusal) => Some((
+                pending(refusal.said(Speaker::of(self.session.doc()), None)),
+                Tone::Actionable,
+            )),
             crate::placement::HeldDraft::WaitsUnwritten => Some((
                 pending(Sentence::from(
                     "the change waits for the picture to answer the document, and writes no bundle yet: the copy is drawn where the document stands it",
@@ -1516,15 +1542,19 @@ impl ViewerBehavior<'_> {
                 Tone::Advisory,
             )),
         };
-        if let Some((sentence, tone)) = said {
-            let followed = crate::widgets::sentence(
-                ui,
-                &sentence,
-                self.session.doc(),
-                Some((&self.theme, tone)),
-            );
-            self.ops.extend(followed.map(SessionOp::Follow));
-        }
+        // A hold block of its own: it arrives and leaves as the draft is
+        // held, over the controls under it.
+        let followed = super::hold::block(ui, "tool_pending", |ui| {
+            said.and_then(|(sentence, tone)| {
+                crate::widgets::sentence(
+                    ui,
+                    &sentence,
+                    self.session.doc(),
+                    Some((&self.theme, tone)),
+                )
+            })
+        });
+        self.ops.extend(followed.map(SessionOp::Follow));
         // Cancel first on its line, so the discard arriving beside it
         // moves no control.
         let (cancel, discard) = ui
@@ -2276,6 +2306,7 @@ impl ViewerBehavior<'_> {
         );
         picks_line_ui(
             ui,
+            ("line", 0),
             &tool.line(frame::landed_speaker(self.session.landed_pair())),
             self.session.doc(),
             &self.theme,
@@ -2321,7 +2352,14 @@ impl ViewerBehavior<'_> {
                     })
                 });
         crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
-        picks_line_ui(ui, &line, self.session.doc(), &self.theme, self.ops);
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &line,
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
         if self.tool_commit_row(ui, ToolKind::Loft, held, work)
             && let Some(open) = self.tools.loft_mut()
         {
@@ -2351,7 +2389,14 @@ impl ViewerBehavior<'_> {
             &self.theme,
             Tone::Advisory,
         );
-        picks_line_ui(ui, &line, self.session.doc(), &self.theme, self.ops);
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &line,
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
         if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
             && let Some(tool) = self.tools.shell_mut()
         {
@@ -2369,6 +2414,7 @@ impl ViewerBehavior<'_> {
         crate::widgets::message(ui, ToolKind::Split.says(&SPLIT_PICKS));
         picks_line_ui(
             ui,
+            ("line", 0),
             &tool.line(frame::landed_speaker(self.session.landed_pair())),
             self.session.doc(),
             &self.theme,
@@ -2405,6 +2451,7 @@ impl ViewerBehavior<'_> {
         );
         picks_line_ui(
             ui,
+            ("line", 0),
             &tool.line(by),
             self.session.doc(),
             &self.theme,
@@ -2432,6 +2479,7 @@ impl ViewerBehavior<'_> {
         );
         picks_line_ui(
             ui,
+            ("line", 0),
             &tool.line(frame::landed_speaker(self.session.landed_pair())),
             self.session.doc(),
             &self.theme,

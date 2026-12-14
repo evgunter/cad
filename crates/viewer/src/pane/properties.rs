@@ -6,7 +6,7 @@
 use eframe::egui;
 use pncad::document::{
     Axis3, BoundShape, Claim, Dimension, Doc, Evaluation, Frame, HeldNodes, MateRef, Node,
-    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, VarId, VarName,
+    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -80,13 +80,14 @@ impl ViewerBehavior<'_> {
     /// bar's (`pane::create`), and the document's variables are their
     /// own pane ([`Self::variables_pane_ui`]).
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
-        self.open_tool_ui(ui);
-        // What is said about the selection, between the tool form and
-        // its rows, after the room the hold reserves (`pane::hold`): each
-        // part a block of its own, so a pointer on one is held when
-        // another above it arrives or leaves. First the selection's
-        // name and verdict, then its status, then its Delete.
+        // The room the hold reserves (`pane::hold`) heads the pane: the
+        // open tool's lines that change are blocks of their own, as
+        // what is said about the selection is, so a pointer on one is
+        // held when another above it arrives, leaves or wraps.
         super::hold::reserved(ui);
+        self.open_tool_ui(ui);
+        // First the selection's name and verdict, then its status, then
+        // its Delete.
         let standing = self.session.standing();
         super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
         // Under the node's name, above everything that edits it: what
@@ -1078,7 +1079,13 @@ impl ViewerBehavior<'_> {
                     if row.structural {
                         after.push("structural".to_owned());
                     }
-                    let room = left_after(ui, &after) - crate::widgets::doors_width(ui);
+                    // A range state's cell is budgeted while a reading
+                    // stands for the field, so the field gives it room
+                    // and the doors stay where they stand.
+                    let states = usize::from(self.has_range_reading(node, row));
+                    let room = left_after(ui, &after)
+                        - crate::widgets::doors_width(ui)
+                        - states as f32 * range_cell_width(ui);
                     let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
                     // At the row's right edge, so every row's doors stand
                     // in one column and none moves as its field's text
@@ -1573,6 +1580,10 @@ impl ViewerBehavior<'_> {
                 *self.notation,
             );
             self.ops.extend(clicked.map(SessionOp::Follow));
+        });
+        // The stop, a door, in a block of its own under the readings: a
+        // reading that grows above it is taken up by the hold.
+        super::hold::block(ui, ("readings_stop", node, row.slot), |ui| {
             if proving && stop_link(ui) {
                 self.ops.push(SessionOp::StopRange);
             }
@@ -1580,40 +1591,48 @@ impl ViewerBehavior<'_> {
     }
 
     /// **A used `range…` door's state, on its row** (`proven 5…20 mm`):
-    /// the reading's first line, `tag` ahead of it for a component, the
-    /// rest of the reading on its hover, and its stop beside it while it
-    /// proves. Nothing while no run was taken for the field.
+    /// the reading's first line, `tag` ahead of it for a component, in a
+    /// cell of fixed width ([`range_cell_width`]) on one line, cut short
+    /// where it is longer, the whole reading on its hover; beside it a
+    /// slot of fixed width that holds the run's stop while it proves.
+    /// Nothing the run writes changes the row's height or moves its
+    /// doors: the cell is the same size whatever it says. Nothing while
+    /// no run was taken for the field.
     fn range_state_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, tag: &str) {
         let target = RangeTarget::Slot {
             node,
             slot: row.slot,
         };
         let (lines, proving) = self.range_lines(&target);
-        let Some((first, rest)) = lines.split_first() else {
+        let Some(first) = lines.first() else {
             return;
         };
-        // Right to left: the stop stands rightmost, nearest the doors.
-        if proving && stop_link(ui) {
-            self.ops.push(SessionOp::StopRange);
-        }
-        let state = if tag.is_empty() {
-            first.clone()
-        } else {
-            pncad::document::sentence!(format_args!("{tag} "), first)
-        };
-        let (response, followed) = crate::widgets::sentence_drawn(
-            ui,
-            &state,
-            self.session.doc(),
-            Some((&self.theme, Tone::Advisory)),
+        let height = ui.spacing().interact_size.y;
+        // Right to left: the stop's slot stands rightmost, nearest the
+        // doors, drawn empty once the run has stopped.
+        let stop_width = text_width(ui, STOP, egui::TextStyle::Body);
+        ui.allocate_ui_with_layout(
+            egui::vec2(stop_width, height),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(stop_width);
+                if proving && stop_link(ui) {
+                    self.ops.push(SessionOp::StopRange);
+                }
+            },
         );
-        if !rest.is_empty() {
-            let detail: Vec<String> = rest.iter().map(crate::tree::said).collect();
-            response.on_hover_text(detail.join("\n"));
-        }
-        self.ops.extend(followed.map(SessionOp::Follow));
+        let state = if tag.is_empty() {
+            crate::tree::said(first)
+        } else {
+            format!("{tag} {}", crate::tree::said(first))
+        };
+        let detail: Vec<String> = lines.iter().map(crate::tree::said).collect();
+        let cell = ui.add_sized(
+            egui::vec2(RANGE_STATE_WIDTH, height),
+            egui::Label::new(crate::app::toned(state, &self.theme, Tone::Advisory)).truncate(),
+        );
+        let _ = cell.on_hover_text(detail.join("\n"));
     }
-
     /// **The offer a typed value earns** (D10), on its row's doors
     /// line: `same value as`, then one menu per row on offer — `▾`
     /// alone for a row drawn without a tag. The menu lists each existing
@@ -1812,6 +1831,17 @@ impl ViewerBehavior<'_> {
     /// **The session's `range?` reading for `target`**: its lines, and
     /// whether the run is still proving. No lines while no run was taken
     /// for that field, or the document changed since.
+    /// Whether a `range?` reading stands for `row`'s field.
+    fn has_range_reading(&self, node: RecipeNodeId, row: &SlotRow) -> bool {
+        let target = RangeTarget::Slot {
+            node,
+            slot: row.slot,
+        };
+        self.session
+            .range()
+            .is_some_and(|reading| reading.target == target)
+    }
+
     fn range_lines(&self, target: &RangeTarget) -> (Vec<Sentence>, bool) {
         self.session
             .range()
@@ -2268,7 +2298,14 @@ pub(crate) fn standing_verdict(
     said: &HeldNodes,
     on_screen: &Doc<ProfileProgram>,
 ) -> Option<Selection> {
-    let by = crate::frame::landed_speaker(landed).or_held(said);
+    // With nothing landed, the document on screen says its nodes: a node
+    // it holds is never "not in this document".
+    let by = landed
+        .map_or_else(
+            || Speaker::of(on_screen),
+            |landed| crate::frame::landed_speaker(Some(landed)),
+        )
+        .or_held(said);
     let followed = standing.said(asked, by).and_then(|line| {
         crate::widgets::sentence(ui, &line, on_screen, Some((theme, Tone::Advisory)))
     });
@@ -2925,7 +2962,7 @@ fn range_control(
 /// **The stop under a proving `range?` run**: it keeps what the run has
 /// proven. Answers whether it was clicked.
 fn stop_link(ui: &mut egui::Ui) -> bool {
-    crate::widgets::message_link(ui, "stop")
+    crate::widgets::message_link(ui, STOP)
         .on_hover_text(STOP_HOVER)
         .clicked()
 }
@@ -2933,6 +2970,22 @@ fn stop_link(ui: &mut egui::Ui) -> bool {
 /// **The body's toggle**: answers whether it was changed.
 fn body_toggle(ui: &mut egui::Ui, on: &mut bool) -> bool {
     ui.checkbox(on, "shown in viewport").changed()
+}
+
+/// What stops a `range?` run that is proving.
+const STOP: &str = "stop";
+
+/// **The width of a range state's cell on its row**
+/// ([`ViewerBehavior::range_state_ui`]): fixed, so a state arriving or
+/// changing moves nothing on the row.
+const RANGE_STATE_WIDTH: f32 = 120.0;
+
+/// **The room a range state takes on its row**, its stop's slot and the
+/// spacing before each included.
+fn range_cell_width(ui: &egui::Ui) -> f32 {
+    2.0 * ui.spacing().item_spacing.x
+        + RANGE_STATE_WIDTH
+        + text_width(ui, STOP, egui::TextStyle::Body)
 }
 
 /// **Where a slot's `range?` reading is drawn**: on its row, where the
@@ -4014,6 +4067,27 @@ mod verdict_tests {
         drawn_keeping(standing, landed, &HeldNodes::default())
     }
 
+    /// What [`standing_verdict`] painted for `standing` with nothing
+    /// landed, `on_screen` the document shown.
+    fn drawn_on(standing: &Standing, on_screen: &Doc<ProfileProgram>) -> String {
+        let (painted, _) = landed_voiced(&Theme::DEFAULT, |ui, theme| {
+            standing_verdict(
+                ui,
+                theme,
+                standing,
+                None,
+                None,
+                &HeldNodes::default(),
+                on_screen,
+            );
+        });
+        painted
+            .iter()
+            .map(|run| run.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     /// What [`standing_verdict`] painted for `standing` over `landed`,
     /// with `said` kept of the selection's nodes.
     fn drawn_keeping(
@@ -4061,8 +4135,7 @@ mod verdict_tests {
             &pncad::document::EvalOptions::default(),
             tol,
         );
-        // With nothing landed, no document speaks the block: it is words,
-        // its tag on hover (G4).
+        // A block no document holds is words, its tag on hover (G4).
         let by_tag = "a node not in this document".to_owned();
         let name = StableName {
             kind: EntityKind::Face,
@@ -4106,11 +4179,19 @@ mod verdict_tests {
                 said.contains("base block") && !said.contains(&by_tag),
                 "the {arm} verdict says the block by its label over the landed document: {said}"
             );
+            // Nothing landed: the document on screen says the block,
+            // by its label — it is in that document.
+            let shown = drawn_on(standing, &doc);
+            assert!(
+                shown.contains("base block") && !shown.contains(&by_tag),
+                "the {arm} verdict says the block by its label with nothing landed: {shown}"
+            );
+            // Nor in that one: words, its tag on hover.
             let (untied, _) = drawn(standing);
             let said = &find_opening(&untied, opening).text;
             assert!(
                 said.contains(&by_tag) && !said.contains("base block"),
-                "the {arm} verdict says the block in words with nothing landed: {said}"
+                "the {arm} verdict says a block no document holds in words: {said}"
             );
         }
 
