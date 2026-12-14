@@ -8,6 +8,7 @@ priority: P1
 cost: H
 refs: [9208, 9223, 9209, a-trim-side-is-read-clear-of-the-fitted-image-not-of-the-boundary-it-stands-for]
 branch: scalar/an-admitted-fit-is-a-pcurve-arm-of-its-own
+pr: 9245
 ---
 
 Asked on `[ev]` PR 9208, which edits PCURVE-UNIFY U2 and the lanes sentence of `crates/geom-brep/README.md`. The two designers of the mint's-fit fork agreed on it at "likely" (`work/scalar/log.md`, 2026-12-13 22:05Z).
