@@ -417,7 +417,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                     },
                 ) => {
                     if matches!(door, geom_brep::curve_face::Door::SplineComposite)
-                        && !crate::splitting::window_at_an_end(
+                        && !geom_brep::curve_face::window_at_an_end(
                             &geom_brep::curve_pair::Span::new(&edge.carrier, (edge.t0, edge.t1)),
                             w,
                             band,

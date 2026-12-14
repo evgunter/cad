@@ -645,7 +645,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
         Err(refusal) => {
             let span = Span::new(carrier, params);
             let at_an_end = |w: &geom_brep::curve_face::Undecided<T, CrossWhy>| {
-                window_at_an_end(&span, w, band)
+                geom_brep::curve_face::window_at_an_end(&span, w, band)
             };
             if recorded && refusal.windows.iter().all(&at_an_end) {
                 return read(refusal.found, true);
@@ -661,46 +661,6 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
             Err(why)
         }
     }
-}
-
-/// **Whether a crossing window is the recorded end's** ([`edge_roots`]):
-/// a placement window, a root in band of an end or two roots in band of
-/// each other, whose centre the span reads at an end or in band of one.
-/// The plane-crossing door's windows are a band's reach about a root, so
-/// their centre places them. The ring composite's are stretches, which
-/// can run from an end into the span or be the whole span, so each of
-/// its windows must be read about one end throughout: its ends and
-/// centre none inside the span or past it, and those that place at an
-/// end all at the same one. A stretch that reaches inside the span, or
-/// from one end to the other, is a meeting the record does not read.
-pub(crate) fn window_at_an_end<T: Decide>(
-    span: &Span<'_, T>,
-    w: &geom_brep::curve_face::Undecided<T, CrossWhy>,
-    band: Band,
-) -> bool {
-    use geom_brep::curve_face::Door;
-    use geom_brep::curve_pair::Place;
-    let CrossWhy::Method { door, fault } = w.why else {
-        return false;
-    };
-    if !matches!(
-        fault,
-        MeetFault::Escalated(_) | MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency)
-    ) {
-        return false;
-    }
-    let centre = geom::mid_param(w.window.0, w.window.1);
-    let read: &[T] = match door {
-        Door::PlaneCrossing => &[centre],
-        Door::SplineComposite => &[w.window.0, centre, w.window.1],
-        _ => return false,
-    };
-    let mut end = None;
-    read.iter().all(|&t| match span.place_param(t, band) {
-        Ok(Place::Inside | Place::Past) => false,
-        Ok(Place::End(which)) => *end.get_or_insert(which) == which,
-        Err(_) => true,
-    })
 }
 
 #[cfg(test)]
@@ -790,8 +750,9 @@ mod tests {
     }
 
     /// **A composite window is the recorded end's only when it is read
-    /// about that end throughout** ([`super::window_at_an_end`]). On a unit
-    /// segment, a tangency window reaching from before the start to
+    /// about that end throughout**
+    /// ([`geom_brep::curve_face::window_at_an_end`]). On a unit segment, a
+    /// tangency window reaching from before the start to
     /// `0.6` has its centre at the start: the plane-crossing door's
     /// window, a band's reach about a root, is the start's, but the
     /// composite's, a stretch, reaches inside the span and is not. A
@@ -799,7 +760,7 @@ mod tests {
     /// one from end to end is neither end's.
     #[test]
     fn a_composite_stretch_into_the_span_is_no_ends_window() {
-        use geom_brep::curve_face::{Door, Undecided};
+        use geom_brep::curve_face::{Door, Undecided, window_at_an_end};
         let carrier = geom::Curve3::Line(geom::Line {
             origin: Point3::origin(),
             dir: geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)),
@@ -807,7 +768,7 @@ mod tests {
         let span = Span::new(&carrier, (0.0, 1.0));
         let band = Band::linear(geom_core::Tol::witness()).unwrap();
         let at = |door, window| {
-            super::window_at_an_end(
+            window_at_an_end(
                 &span,
                 &Undecided {
                     window,
@@ -1393,9 +1354,8 @@ mod torn_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod end_window_rows {
     use geom::{NurbsCurve3, Surface};
-    use geom_brep::curve_face::{CrossWhy, Door, Undecided, cross};
-    use geom_brep::curve_pair::{MeetFault, Span};
-    use geom_brep::roots::Unsettled;
+    use geom_brep::curve_face::{CrossWhy, Door, cross};
+    use geom_brep::curve_pair::Span;
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
@@ -1491,32 +1451,5 @@ mod end_window_rows {
                 );
             }
         }
-    }
-
-    /// **`window_at_an_end` reads a composite window by its ends and
-    /// centre**: one within the band of the start is the start's; one
-    /// that runs from the start past the band's escalation, over the
-    /// crossing 2.4 bands inside, is not. (The walk's run at the sine
-    /// `10⁻²` runs about a thousand bands.)
-    #[test]
-    fn a_composite_window_is_the_ends_only_where_it_sits_at_the_end() {
-        let (carrier, _) = thin_ring();
-        let zero = 2e-13;
-        let band = Band::linear_at(Tol::witness(), zero).unwrap();
-        let t0 = 0.37;
-        let span = Span::new(&carrier, (t0, 1.0));
-        let window = |hi| Undecided {
-            window: (t0, hi),
-            why: CrossWhy::Method {
-                door: Door::SplineComposite,
-                fault: MeetFault::Unsettled(Unsettled::Tangency),
-            },
-        };
-        let at_end = |hi| super::window_at_an_end(&span, &window(hi), band);
-        assert!(at_end(t0), "the start alone");
-        assert!(at_end(t0 + 0.5 * zero / LEN), "half a band from the start");
-        let run = t0 + 30.0 * zero / LEN;
-        assert!(ROOT.1 < run, "the run holds the root");
-        assert!(!at_end(run), "a run thirty bands long");
     }
 }

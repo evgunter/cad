@@ -1204,6 +1204,45 @@ impl<T: Decide> Walked<T> {
     }
 }
 
+/// **Whether a crossing window is an end's**, for a reader that holds
+/// that end's own record of the meeting: a placement window, a root in
+/// band of an end or two roots in band of each other, whose centre the
+/// span reads at an end or in band of one. The plane-crossing door's
+/// windows are a band's reach about a root, so their centre places them.
+/// The ring composite's are stretches, which can run from an end into
+/// the span or be the whole span, so each of its windows must be read
+/// about one end throughout: its ends and centre none inside the span or
+/// past it, and those that place at an end all at the same one. A
+/// stretch that reaches inside the span, or from one end to the other,
+/// holds a meeting no end's record reads.
+pub fn window_at_an_end<T: Decide>(
+    span: &Span<'_, T>,
+    w: &Undecided<T, CrossWhy>,
+    band: Band,
+) -> bool {
+    let CrossWhy::Method { door, fault } = w.why else {
+        return false;
+    };
+    if !matches!(
+        fault,
+        MeetFault::Escalated(_) | MeetFault::Unsettled(Unsettled::Tangency)
+    ) {
+        return false;
+    }
+    let centre = geom::mid_param(w.window.0, w.window.1);
+    let read: &[T] = match door {
+        Door::PlaneCrossing => &[centre],
+        Door::SplineComposite => &[w.window.0, centre, w.window.1],
+        _ => return false,
+    };
+    let mut end = None;
+    read.iter().all(|&t| match span.place_param(t, band) {
+        Ok(Standing::Inside | Standing::Past) => false,
+        Ok(Standing::End(which)) => *end.get_or_insert(which) == which,
+        Err(_) => true,
+    })
+}
+
 /// **The pose, then the door's one method** ([`super::cross()`]).
 ///
 /// Every root is placed by the span's end rule ([`place`]): a root a run
