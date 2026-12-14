@@ -72,3 +72,7 @@ A signs both amendments. **The designers agree after four rounds**: the rim sent
 ## Measurements relayed (2026-12-14T20:44Z)
 
 - Addenda 2 and 3 (M-a, M-b) committed on `analysis/tesslane/fork12-problem` @ 370824b7cd and sent to A and B in one identical message at priority now. M-a: the count predicate holds on 129 of 130 cells; the exception is r 0.02 c 0.95 (7 chords, 7 columns, refuses). M-b: with columns on the rim's chord points all ten cells mesh at five δ, removal on and off, no round on any face. Asked each: does the recommendation stand, change or fall; is a further measurement needed. `For Ev` not to be rewritten until M-d and M-h are in.
+
+### Answers on M-a and M-b (files `…-MaMb-A.md`, `…-MaMb-B.md`, both queued 20:45Z)
+
+Both: **the recommendation stands, the README sentence is unchanged, the stated cause is corrected.** The cause is a lattice node at an azimuth inside a rim chord's span and past that chord's line; a count mismatch is the usual way to get one, and on a thin tube (r 0.02) a window that overhangs the rim's ends by 4° does it with equal counts. Each computed this from the lane's numbers; neither ran anything. B withdraws "where the counts are equal nothing folds at any thickness". Both ask for: the corrected predicate over the 130 cells on main; thinner tubes on main and under the hack. B also asks for an overhang longer than one column step, and the odd cell on the row's own commit. No position moved against the other's.
