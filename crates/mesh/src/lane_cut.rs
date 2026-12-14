@@ -137,7 +137,7 @@ pub(crate) fn cut(
                     nonmono += 1;
                     continue;
                 }
-                let us_a: Vec<f64> = ts_a.iter().map(|&t| u_at(&a.pcurve, t)).collect();
+                let mut us_a: Vec<f64> = ts_a.iter().map(|&t| u_at(&a.pcurve, t)).collect();
                 let mut add: Vec<f64> = Vec::new();
                 for b in rims {
                     if b.v == a.v || b.ek == a.ek {
@@ -165,6 +165,7 @@ pub(crate) fn cut(
                         }
                         if reuse { reused += 1 } else { bisected += 1 }
                         add.push(t);
+                        us_a.push(u_at(&a.pcurve, t));
                     }
                 }
                 if add.is_empty() {
