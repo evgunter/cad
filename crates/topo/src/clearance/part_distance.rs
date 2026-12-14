@@ -743,31 +743,34 @@ pub(super) fn distance_to_face(
 
 /// **Whether the face of `mine` has a point certified more than the band
 /// from the face of `other`**: its boundary's vertices and edge middles,
-/// then the centre stations of cells of its own window decided
-/// [`CellRegion::Inside`] (points certainly on it), each read as a part
-/// ([`distance_to_face`]) until one clears. A station of a cell not
-/// decided inside is never a witness.
+/// then stations of cells of its own window that its point door places
+/// [`FaceContainment::In`] (points certainly on it), each read as a part
+/// ([`distance_to_face`]) until one clears.
 ///
-/// **The search is best-first**, from the cells standing farthest from
-/// the face's boundary, which holds what the two faces share: a cell's
-/// depth is the distance in model space, in metres, from the middle of
-/// its enclosure to the nearest of the boundary's samples (its vertices
-/// and seven points along each edge that is not a seam), the widest
-/// first among equals. A witness has to stand off what is shared by the
-/// band, and its cell has to clear the rest of the trim to be decided
-/// inside, so the deepest cells are tried first; measured from the
-/// shared vertices alone, a cap whose rim is all it shares would be
-/// searched along the rim, where no cell is decided inside, before its
-/// pole. A cell decided [`CellRegion::Outside`] holds none of the
-/// face and is dropped. A cell is halved across its wider side while its
-/// enclosure is wider than the band (`past_the_band` of its diameter):
-/// an undecided one, and one decided inside whose station did not clear
-/// but whose every point may still stand past the band (the station's
-/// distance plus the cell's diameter, its every point's distance from
-/// above, past the band). The search stops at a station that clears,
-/// with no cell above the band's scale left (no point found: the face
-/// is read as lying within the band of the other), or at
-/// [`WITNESS_CELLS`] cells read; the last two refuse.
+/// **The search climbs toward the face's farthest point, and drops what
+/// can hold no witness**: a cell is read in order of how far from the
+/// other face its nearest station on the face was found (the found
+/// distance's high end, the cell's own once read, else its parent's),
+/// greatest first and the widest among equals, so the search halves
+/// toward where the face stands off the other. Every point of a cell
+/// stands from the other face no farther than its station's distance
+/// read from above plus the cell's width, so that sum, taken least
+/// along the cell's ancestry, bounds from above any witness the cell
+/// holds. A cell its region
+/// decides [`CellRegion::Outside`] holds none of the face and is dropped
+/// unread; a capped cell, which the region never decides, is read by its
+/// station like any other. A cell whose bound
+/// is not past the band holds no witness and is dropped; one whose
+/// enclosure is wider than the band (`past_the_band` of its diameter)
+/// is halved across its wider side, its halves bounded by it; a cell no
+/// wider is read once and not halved. No sample of the boundary and no
+/// whole-cell decision orders the search, so a cap capped at its pole,
+/// whose cells the region never decides, is searched by its stations
+/// like any other face.
+///
+/// The search stops at a station that clears, with no cell left (no
+/// point found: the face is read as lying within the band of the other),
+/// or at [`WITNESS_CELLS`] cells read; the last two refuse.
 fn a_point_clear_of(
     mine: (&Keyed<Interval>, &FaceRead<'_>),
     shared: &[Point3<Interval>],
@@ -805,74 +808,73 @@ fn a_point_clear_of(
     {
         return true;
     }
-    // Then points away from the boundary, which a face whose boundary
+    // Then stations away from the boundary, which a face whose boundary
     // lies wholly within the band of the other (a cap on a rim it
-    // shares) needs: the centre stations of cells of the face's own
-    // window its region decides inside, best-first.
-    let mut samples: Vec<Point3<Interval>> = mine.vertices.values().copied().collect();
-    for part in mine.edges.values().filter(|part| !part.seam) {
-        if let Some((carrier, span)) = &part.arc {
-            let (t0, t1) = (lo_signed(span.0), hi(span.1));
-            for k in 1..8 {
-                let t = t0 + (t1 - t0) * f64::from(k) / 8.0;
-                // from_f64: concrete — a parameter place the reading chose, an exact f64
-                samples.push(carrier.eval(Interval::from_f64(t)));
-            }
-        }
-    }
-    let depth = |p: &Point3<Interval>| {
-        let p = mid(p);
-        samples
-            .iter()
-            .map(|q| (p - mid(q)).norm())
-            .fold(f64::INFINITY, f64::min)
-    };
-    let key = |cell: &Cell| (depth(&cell.enc), width(&cell.enc));
-    let mut live = vec![(key(&mine_w.root), mine_w.root)];
+    // shares) needs, climbing toward its farthest point.
+    // (how far its nearest station on the face was found, its bound, its
+    // width, the cell)
+    let mut live = vec![(0.0_f64, f64::MAX, width(&mine_w.root.enc), mine_w.root)];
     let mut read = 0;
     while let Some(k) = live
         .iter()
         .enumerate()
-        .max_by(|(_, (a, _)), (_, (b, _))| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .max_by(|(_, a), (_, b)| a.0.total_cmp(&b.0).then(a.2.total_cmp(&b.2)))
         .map(|(k, _)| k)
     {
         if read >= WITNESS_CELLS {
             return false;
         }
         read += 1;
-        let (_, cell) = live.swap_remove(k);
-        let wide = past_the_band(width(&cell.enc), band);
-        let halve = match region.ask(mine_w, cell) {
-            CellRegion::Outside => false,
-            CellRegion::Undecided => wide,
-            CellRegion::Inside => {
-                let (cu, cv) = centre(cell.u, cell.v);
-                match clears(mine_w.surface.point_jet(cu, cv).point, region) {
-                    Read::Clear => return true,
-                    Read::InBand(length) => {
-                        wide && past_the_band(hi(length) + width(&cell.enc), band)
-                    }
-                    Read::Undecided => wide,
-                }
-            }
-        };
-        if !halve {
+        let (far, bound, w, cell) = live.swap_remove(k);
+        let placed = region.ask(mine_w, cell);
+        if placed == CellRegion::Outside {
             continue;
         }
-        let (u, v) = (cell.u, cell.v);
-        let halves = if u.1 - u.0 >= v.1 - v.0 {
-            let m = geom::mid_param(u.0, u.1);
-            (m > u.0 && m < u.1).then_some([((u.0, m), v), ((m, u.1), v)])
-        } else {
-            let m = geom::mid_param(v.0, v.1);
-            (m > v.0 && m < v.1).then_some([(u, (v.0, m)), (u, (m, v.1))])
+        let uv = centre(cell.u, cell.v);
+        let station = mine_w.surface.point_jet(uv.0, uv.1).point;
+        let on = placed == CellRegion::Inside
+            || matches!(region.station(mine_w, uv), Some(FaceContainment::In));
+        let (far, bound) = match clears(station, region) {
+            Read::Clear if on => return true,
+            Read::InBand(length) => (if on { hi(length) } else { far }, bound.min(hi(length) + w)),
+            Read::Clear | Read::Undecided => (far, bound),
         };
-        for (u, v) in halves.into_iter().flatten() {
+        if !past_the_band(bound, band) || !past_the_band(w, band) {
+            continue;
+        }
+        for (u, v) in across_its_longer_side(mine_w.surface, cell.u, cell.v)
+            .into_iter()
+            .flatten()
+        {
             let cell = (mine_w.cell_on)(u, v);
-            live.push((key(&cell), cell));
+            live.push((far, bound, width(&cell.enc), cell));
         }
     }
     false
+}
+
+/// **The two halves of the cell `u` × `v` of `surface`, across its side
+/// longer in model space**: the two half-chords across `u` through the
+/// cell's middle against the two across `v` (two, so a whole turn's side
+/// is not read as its closed chord's nothing), so that a cell at a pole,
+/// whose `u` side the pole shrinks to nothing, is halved toward the pole.
+/// `None` where the longer side's middle is one of its ends.
+fn across_its_longer_side(
+    surface: &geom::Surface<Interval>,
+    u: (f64, f64),
+    v: (f64, f64),
+) -> Option<[((f64, f64), (f64, f64)); 2]> {
+    let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
+    let at = |a: f64, b: f64| surface.point_jet(a, b).point;
+    let chord = |p: Point3<Interval>, q: Point3<Interval>| hi(separation(&p, &q));
+    let mid = at(um, vm);
+    let across_u = chord(at(u.0, vm), mid) + chord(mid, at(u.1, vm));
+    let across_v = chord(at(um, v.0), mid) + chord(mid, at(um, v.1));
+    if across_u >= across_v {
+        (um > u.0 && um < u.1).then_some([((u.0, um), v), ((um, u.1), v)])
+    } else {
+        (vm > v.0 && vm < v.1).then_some([(u, (v.0, vm)), (u, (vm, v.1))])
+    }
 }
 
 /// **The two asks of the pair of windows `x` and `y`**, which share `sh`
