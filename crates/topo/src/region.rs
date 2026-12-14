@@ -2066,6 +2066,30 @@ mod tests {
             "the window is decided off the leg, a point of it being on it"
         );
     }
+
+    /// R2 PROBE: a circle leg whose radius and a crossing's reach both
+    /// stand within the band's zero.
+    #[test]
+    fn r2_probe_a_point_sized_circle_leg_with_a_reach() {
+        let geom::Curve3::Circle(circle) = geom::Curve3::circle(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(3e-10),
+            Vec3::new(1.0, 0.0, 0.0),
+        ) else {
+            panic!("a circle")
+        };
+        let round = Leg {
+            course: Places::Round(circle),
+            end: None,
+        };
+        let y = Point3::new(0.0, 3e-10, 0.0);
+        println!("R2 tiny: alone {:?}", round.place(y, None, AT, b()));
+        println!(
+            "R2 tiny: with a reach {:?}",
+            round.place(y, Some(2e-10), AT, b())
+        );
+    }
 }
 
 /// [`RegionRefusal::refusal`] as each variant's image in the point-in-solid
