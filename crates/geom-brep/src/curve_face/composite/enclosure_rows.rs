@@ -702,7 +702,7 @@ fn a_span_end_on_the_surface_is_its_own_bracket() {
     let span = Span::new(&carrier, (0.0, 1.0));
     let walked = super::method(&span, &ground(), band());
     assert!(
-        matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t))] if *t == 1.0),
+        matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t, _))] if *t == 1.0),
         "the end is the meeting: {:?}",
         walked.held
     );
@@ -735,7 +735,7 @@ fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
     let walked = super::method(&span, &fx.surface, fixed);
     assert!(
         walked.windows.is_empty()
-            && matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t))] if *t == start),
+            && matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t, _))] if *t == start),
         "the start is the meeting: {:?} {:?}",
         walked.held,
         walked.windows

@@ -140,10 +140,10 @@ fn sides_on(
         "the ring composite proposes the crossing: {:?}",
         m.place
     );
-    let read = |p| generator.section_of(p, ROW, band()).unwrap();
+    let read = |p| generator.section_of(p, None, ROW, band()).unwrap();
     let each = match m
         .place
-        .decide_each(|t| generator.section_of(carrier.eval(t), ROW, band()))
+        .decide_each(|t| generator.section_of(carrier.eval(t), None, ROW, band()))
     {
         Each::One(side) => Each::One(side.unwrap()),
         Each::Every(sides) => Each::Every(sides.into_iter().map(Result::unwrap).collect()),

@@ -186,6 +186,16 @@ impl<T: Real> Held<T> {
         }
     }
 
+    /// How far along the carrier another candidate could stand from the
+    /// proposed one: the bracket's length, `None` for a span end proved the
+    /// root itself.
+    pub(crate) fn reach(&self) -> Option<T> {
+        match self {
+            Self::Composite(bracket) => bracket.reach(),
+            Self::Bisected(_) | Self::Advance(_) => Some(self.along().arc),
+        }
+    }
+
     /// The reach along the carrier ([`Along`]).
     pub(super) fn along(&self) -> Along<T> {
         match self {
@@ -210,12 +220,6 @@ impl<T: Decide> Along<T> {
     /// The parameters that hold every candidate, ascending.
     pub(crate) const fn over(self) -> (T, T) {
         self.over
-    }
-
-    /// The carrier's length over the bracket, an upper bound on how far
-    /// along it another candidate's point lies.
-    pub(crate) const fn arc(self) -> T {
-        self.arc
     }
 
     /// Two roots' reaches, for a reading between their points.
@@ -519,7 +523,7 @@ impl<T: Decide> Proposal<T> {
 
     /// As [`Self::stated_within`], a span end that is its own meeting.
     pub(crate) fn stated_at(carrier: &geom::Curve3<T>, t: T) -> Self {
-        Self::stated_within(carrier, t, super::composite::Bracket::End(t))
+        Self::stated_within(carrier, t, super::composite::Bracket::End(t, None))
     }
 
     /// This proposal with another candidate, its bracket kept: the
@@ -624,6 +628,27 @@ impl<T: Real> Place<T> {
         match self {
             Self::Solved { point, .. } => value_point(*point),
             Self::Proposed(found) => found.point(),
+        }
+    }
+
+    /// **The one reading of which places have a reach**: a searched
+    /// root's bracket ([`Along`]); a root in closed form has none.
+    #[must_use]
+    pub(crate) fn along(&self) -> Option<Along<T>> {
+        match self {
+            Self::Solved { .. } => None,
+            Self::Proposed(found) => Some(found.along()),
+        }
+    }
+
+    /// How far along the carrier another candidate could stand from this
+    /// place, in metres at `T`: [`Self::along`]'s arc, `None` for a root
+    /// in closed form or a span end proved the root itself.
+    #[must_use]
+    pub(crate) fn reach(&self) -> Option<T> {
+        match self {
+            Self::Solved { .. } => None,
+            Self::Proposed(found) => found.held.reach(),
         }
     }
 
@@ -955,10 +980,7 @@ pub fn own_place<T: Decide>(
     let tangency = MeetFault::Unsettled(Unsettled::Tangency);
     // A searched root's reach: its standing is decided for every
     // candidate, as `place` decides it (`clear_of_ends`).
-    let stated = match *place {
-        Place::Solved { .. } => None,
-        Place::Proposed(found) => Some(found.along()),
-    };
+    let stated = place.along();
     let about = {
         let reach = super::escalation_reach(span, band);
         let (lo, hi) = stated.map_or((t, t), Along::over);

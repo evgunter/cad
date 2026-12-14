@@ -153,7 +153,7 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
     );
     both(
         "zero against a sign",
-        0.5 * zero,
+        2.0 * escalate + 0.5 * zero,
         Some(2.0 * escalate),
         Err(true),
     );
@@ -175,6 +175,26 @@ fn a_signed_length_is_decided_where_both_bounds_agree() {
         None,
         Ok(Sign::Negative),
     );
+}
+
+/// **A bound in band beside a sign across zero is the straddle**, at
+/// two bands: a value `2e-5 − 5e-9` with a reach of `2e-5` reads its
+/// lower bound `−5e-9`, in the gap of `(1e-9, 1e-8)` and decided at
+/// `(1e-12, 1e-11)`, and its upper `4e-5`; no tighter tolerance decides
+/// the two alike, so both bands answer the straddle, its margin the
+/// hull. A bound in band beside one on its own side of zero stays in
+/// band. Mutant: the class chosen from the first bound in band alone.
+#[test]
+fn a_bound_in_band_across_zero_from_the_other_is_the_straddle() {
+    for band in [band(), Band::new(1e-12, 1e-11).expect("a band")] {
+        let got = decide_reaching_signed("solved_row", 2e-5 - 5e-9, Some(2e-5), band);
+        assert!(
+            matches!(got, Err(Unreached::Straddle(d)) if d.predicate == Some("solved_row")),
+            "band {band:?}: {got:?}"
+        );
+    }
+    let near = decide_reaching_signed("solved_row", 1e-8, Some(4e-9), band());
+    assert!(matches!(near, Err(Unreached::InBand(_))), "{near:?}");
 }
 
 /// The bands a band-taking reader is handed: the escalation moved out by

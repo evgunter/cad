@@ -8564,16 +8564,16 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             {
                                 poles.push((v, q));
                             } else if meridian
-                                .section_of(q, "bool_sphere_cut_half", band)
-                                .map_err(esc)?
+                                .section_of(q, None, "bool_sphere_cut_half", band)
+                                .map_err(|e| esc(e.diag()))?
                                 != Sign::Negative
                             {
                                 return Err(uncertified());
                             }
                         }
                         if meridian
-                            .section_of(carrier.mid_point(t0, t1), "bool_sphere_cut_half", band)
-                            .map_err(esc)?
+                            .section_of(carrier.mid_point(t0, t1), None, "bool_sphere_cut_half", band)
+                            .map_err(|e| esc(e.diag()))?
                             != Sign::Negative
                         {
                             return Err(uncertified());
@@ -8656,8 +8656,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     )? == Sign::Zero;
                     if !at_pole
                         && meridian
-                            .section_of(p, "bool_sphere_cut_half", band)
-                            .map_err(esc)?
+                            .section_of(p, None, "bool_sphere_cut_half", band)
+                            .map_err(|e| esc(e.diag()))?
                             != Sign::Positive
                     {
                         continue;

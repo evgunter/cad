@@ -40,6 +40,8 @@
 //! a caller hands [`Charted::record`] are one record's stays the
 //! caller's: each reads both off one face.
 
+use std::borrow::Cow;
+
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
 use geom_core::solved::{Unreached, decide_reaching_signed};
@@ -978,37 +980,22 @@ impl<T: Decide> SurfaceCurve<T> {
     }
 
     /// **Whether `y`, a point of this curve's plane on the surface, lies
-    /// on this curve's own section of it**, on `row`: `Positive` on it,
-    /// `Negative` on another curve of the plane, `Zero` where the reading
-    /// cannot tell them apart (the axis, a torus's top or bottom circle).
-    /// The point is read through the chart's channels: its azimuth or tube
-    /// direction along the curve's, and on a cone its nappe on its height
-    /// first. A cone's apex lies on every generator: a point there is the
-    /// curve's (`Positive`).
+    /// on this curve's own section of it, as every point within `reach` of
+    /// `y` does** (metres; `None` for `y` alone), on `row`: `Positive` on
+    /// it, `Negative` on another curve of the plane, `Zero` where the
+    /// reading cannot tell them apart (the axis, a torus's top or bottom
+    /// circle). The point is read through the chart's channels: its
+    /// azimuth or tube direction along the curve's, and on a cone its nappe
+    /// on its height first. A cone's apex lies on every generator: a point
+    /// there is the curve's (`Positive`). Each margin it reads (a distance
+    /// from a centre, a component along a unit, a height) moves by at most
+    /// the reach between two points, so each is decided with the reach as
+    /// its allowance ([`decide_reaching_signed`]).
     ///
     /// # Errors
     ///
-    /// A reading in band.
+    /// [`Unreached`]: a reading in band, or the straddle.
     pub fn section_of(
-        &self,
-        y: Point3<T>,
-        row: &'static str,
-        band: Band,
-    ) -> Result<Sign, Indeterminate> {
-        self.section_reaching(y, None, row, band)
-            .map_err(|(Unreached::InBand(diag) | Unreached::Straddle(diag))| diag)
-    }
-
-    /// **[`Self::section_of`] for every point within `reach` of `y`**
-    /// (metres; `None` for `y` alone): each margin it reads (a distance
-    /// from a centre, a component along a unit, a height) moves by at
-    /// most the reach between two such points, so each is decided with
-    /// the reach as its allowance ([`decide_reaching_signed`]).
-    ///
-    /// # Errors
-    ///
-    /// [`Unreached`]: a bound in band, or the straddle.
-    fn section_reaching(
         &self,
         y: Point3<T>,
         reach: Option<T>,
@@ -1227,16 +1214,54 @@ pub enum CoSurface<T: Real> {
     Roots(Vec<Meeting<T>>),
 }
 
-/// **The one site a meeting's reach is made** ([`Reached`]): a searched
-/// crossing's is the edge's length over the bracket its door proved
-/// holds it ([`crate::curve_face::Proposal::along`]); a closed-form root
-/// has none.
-fn reach_of<T: Decide>(place: &crate::curve_face::Place<T>) -> Option<T> {
+/// What [`OnSurface::meet`] keeps of a reading's meetings: those on
+/// both sections, and a window over each whose reach no cover bounds.
+type Kept<T> = (
+    Vec<CoMeeting<T>>,
+    Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
+);
+
+/// **The one site a meeting's reach is made** ([`Reached`]), on the read
+/// carrier over its span `(t0, t1)`. A meeting its place stands for is
+/// that place's ([`crate::curve_face::Place::reach`]): a searched
+/// crossing's bracket length, none for a root in closed form or an end
+/// proved the root. An end a run joins roots to (`joined`, the end's
+/// parameter and point) may stand anywhere on the run: its reach is the
+/// farthest any point of the run's cover lies from the end's point
+/// ([`geom::Curve3::cover_over`]), the run running from the end to the
+/// place's bracket, or over the whole span where it joins several roots,
+/// the others' parameters not carried.
+///
+/// # Errors
+///
+/// The run's window, where the carrier has no cover over it.
+fn reach_of<T: Decide>(
+    place: &crate::curve_face::Place<T>,
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    joined: Option<(T, Point3<T>, bool)>,
+) -> Result<Option<T>, (T, T)> {
     use crate::curve_face::Place;
-    match place {
-        Place::Solved { .. } => None,
-        Place::Proposed(found) => Some(found.along().arc()),
-    }
+    let Some((at, point, several)) = joined else {
+        return Ok(place.reach());
+    };
+    let (lo, hi) = if several {
+        (t0.min(t1), t0.max(t1))
+    } else {
+        let (lo, hi) = match place {
+            Place::Solved { t, .. } => (*t, *t),
+            Place::Proposed(found) => {
+                let (lo, hi) = found.along().over();
+                (lo.min(found.iterate()), hi.max(found.iterate()))
+            }
+        };
+        (lo.min(at), hi.max(at))
+    };
+    let (centre, radius) = carrier
+        .cover_over(geom::cover::ParamWindow::new(lo, hi))
+        .map_err(|_| (lo, hi))?
+        .ball();
+    Ok(Some((point - centre).norm() + radius))
 }
 
 impl<'a, T: Decide> OnSurface<'a, T> {
@@ -1423,12 +1448,14 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         let read = direction(curve.family(), self.carrier.kind());
         // The read span's ends: a meeting an end holds by its run is at
         // that end's point.
-        let (reading, ends) = match read {
+        let (reading, ends, read_carrier, read_span) = match read {
             Read::EdgeOverLeg => (
                 self.across(curve, band),
                 super::Span::new(self.carrier, self.span)
                     .ends()
                     .collect::<Vec<_>>(),
+                Cow::Borrowed(self.carrier),
+                self.span,
             ),
             Read::LegOverEdge => {
                 let (span, endless) = span();
@@ -1438,40 +1465,63 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 } else {
                     super::Span::new(&carrier, span).ends().collect()
                 };
-                (self.under(&carrier, span, endless, band), ends)
+                (
+                    self.under(&carrier, span, endless, band),
+                    ends,
+                    Cow::Owned(carrier),
+                    span,
+                )
             }
         };
+        let read_carrier: &Curve3<T> = &read_carrier;
         // A region's reading decides on its meetings (which side a point
         // stands, how many crossings a leg holds) and stores none: a
         // meeting's section is decided through the place's door
         // ([`crate::curve_face::Place::decide`]) for every point within
         // its reach, and what it hands on is on the value channel. A
         // spline edge's proposed crossing holds no `T`.
-        let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
+        let keep = |meetings: Vec<Meeting<T>>| -> Result<Kept<T>, MeetRefusal<T>> {
+            use crate::curve_face::{CrossWhy, Undecided};
             let section = self.section();
             let mut out = Vec::new();
+            let mut windows = Vec::new();
             for m in meetings {
                 let section_at = |point, reach| match read {
-                    Read::EdgeOverLeg => curve.section_reaching(point, reach, row, band),
+                    Read::EdgeOverLeg => curve.section_of(point, reach, row, band),
                     Read::LegOverEdge => section.of_its_own(point, reach, row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is
                 // the span's; any other is read at its point for every point
                 // within its reach.
-                let joined_at = match m.on_span {
-                    OnSpan::Joined { end, .. } => Some(
+                let joined = match m.on_span {
+                    OnSpan::Joined { end, several, .. } => Some(
                         ends.get(usize::from(end == SpanEnd::Stop))
-                            .map(|&(_, point)| point)
+                            .map(|&(at, point)| (at, point, several))
                             .ok_or(MeetRefusal::Unsolved)?,
                     ),
                     OnSpan::Inside | OnSpan::End(_) => None,
                 };
-                let reach = match joined_at {
-                    Some(_) => None,
-                    None => reach_of(&m.place),
+                let joined_at = joined.map(|(_, point, _)| point);
+                let reach = match reach_of(&m.place, read_carrier, read_span, joined) {
+                    Ok(reach) => reach,
+                    // A run with no cover bounds no reach: a window over it.
+                    Err(window) => {
+                        windows.push(Undecided {
+                            window,
+                            why: CrossWhy::Method {
+                                door: crate::curve_face::route(
+                                    read_carrier.kind(),
+                                    geom::SurfaceKind::Plane,
+                                )
+                                .door,
+                                fault: super::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
+                            },
+                        });
+                        continue;
+                    }
                 };
                 let side = match joined_at {
-                    Some(point) => section_at(point, None),
+                    Some(point) => section_at(point, reach),
                     None => m.place.decide(|_, point| section_at(point, reach)),
                 };
                 let sided = match side {
@@ -1512,17 +1562,28 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     sided,
                 });
             }
-            Ok(out)
+            Ok((out, windows))
         };
         match reading {
             Ok(CoSurface::InPlane) => Ok(Met::InPlane),
             Ok(CoSurface::Touch) => Ok(Met::Touch),
-            Ok(CoSurface::Roots(meetings)) => Ok(Met::Meets(keep(meetings)?)),
-            Err(AcrossRefusal::Windows(refusal)) => Err(MeetRefusal::Windows {
-                read,
-                found: keep(refusal.found)?,
-                windows: refusal.windows,
-            }),
+            Ok(CoSurface::Roots(meetings)) => match keep(meetings)? {
+                (found, unread) if unread.is_empty() => Ok(Met::Meets(found)),
+                (found, unread) => Err(MeetRefusal::Windows {
+                    read,
+                    found,
+                    windows: unread,
+                }),
+            },
+            Err(AcrossRefusal::Windows(refusal)) => {
+                let (found, mut unread) = keep(refusal.found)?;
+                unread.extend(refusal.windows);
+                Err(MeetRefusal::Windows {
+                    read,
+                    found,
+                    windows: unread,
+                })
+            }
             Err(AcrossRefusal::OffRecord { edge, curve }) => {
                 Err(MeetRefusal::OffRecord { edge, curve })
             }
@@ -2017,7 +2078,7 @@ mod tests {
     fn a_cone_generator_reads_its_own_half_generator() {
         let cone = cone();
         let g = SurfaceCurve::ruling(&on(&cone), Point2::new(0.0, 2.0), true, true).unwrap();
-        let read = |p: Point3<f64>| g.section_of(p, ROW, b()).unwrap();
+        let read = |p: Point3<f64>| g.section_of(p, None, ROW, b()).unwrap();
         assert_eq!(read(Point3::new(1.0, 0.0, 1.0)), Sign::Positive, "its own");
         assert_eq!(
             read(Point3::new(-1.0, 0.0, -1.0)),
@@ -2060,7 +2121,7 @@ mod tests {
             .iter()
             .map(|m| {
                 let p = m.place.point();
-                (p.x, meridian.section_of(p, ROW, b()).unwrap())
+                (p.x, meridian.section_of(p, None, ROW, b()).unwrap())
             })
             .collect();
         sides.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -2285,7 +2346,7 @@ mod tests {
         assert!((xs[0] + 0.75f64.sqrt()).abs() < 1e-12 && (xs[1] - 0.75f64.sqrt()).abs() < 1e-12);
         for m in &roots {
             assert_eq!(
-                line.section_of(m.place.point(), ROW, b()).unwrap(),
+                line.section_of(m.place.point(), None, ROW, b()).unwrap(),
                 Sign::Positive
             );
         }
