@@ -738,6 +738,7 @@ test_utils::f6_variants! {
         OfferIsNamed,
         ConstantRefused,
         EmptyName,
+        NotAFileName,
         WrongNodeKind,
         PickedMember,
         NotABodyRead,
@@ -1774,6 +1775,48 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
     assert!(
         matches!(carried, SlotValue::Continuous(v) if v.is_nan()),
         "the continuous arm answered {carried:?} instead of carrying its value to the literal door"
+    );
+}
+
+/// **A count slot's typed `0`, through the door the panel now sends
+/// it by** (`pane::properties::slot_doors`: a lone zero goes through the
+/// text door as `0`): the member read's index, a structural `Count`
+/// slot, is answered the same by `SetSlotExpression "0"` as by the
+/// number door's `SetSlot Count(0)` it replaced — the same refusal or
+/// the same document. Red if routing a count's zero through the text
+/// door changed what the person is told or what is written.
+#[test]
+fn a_count_slots_zero_is_answered_alike_by_both_doors() {
+    let tol = Tol::witness();
+    let (doc, _extrude, member) = literal_and_pattern_doc(tol);
+    let mut by_number = DocSession::inline(doc.clone(), tol);
+    let number = by_number.perform(SessionOp::SetSlot {
+        node: member,
+        slot: INDEX,
+        value: SlotValue::Count(0),
+    });
+    let mut by_text = DocSession::inline(doc, tol);
+    let text = by_text.perform(SessionOp::SetSlotExpression {
+        node: member,
+        slot: INDEX,
+        text: "0".to_owned(),
+    });
+    assert_eq!(
+        format!("{:?}", number.refusal),
+        format!("{:?}", text.refusal),
+        "the two doors answer a count's zero alike"
+    );
+    assert_eq!(number.committed.len(), text.committed.len());
+    let index = |session: &DocSession| {
+        props::slot_rows(session.committed_doc(), member)
+            .into_iter()
+            .find(|row| row.slot == INDEX)
+            .map(|row| format!("{:?} {:?}", row.value, row.driver))
+    };
+    assert_eq!(
+        index(&by_number),
+        index(&by_text),
+        "and leave the same index"
     );
 }
 

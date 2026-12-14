@@ -78,7 +78,7 @@ pub use pick::{
 pub use pick::{Answer, FaceAnswer, Met, answer_of, posed_in_box, ray_triangle_from};
 pub use vdiff::{
     Comparison, FirstDifference, FirstTurn, FlipSet, NodeComparison, NodeVerdictDelta,
-    NodeVerdicts, Parting, Path, RecordStep, RunStatus, SummaryDelta, SummaryDiff,
+    NodeVerdicts, PartedAt, Parting, Path, RecordStep, RunStatus, SummaryDelta, SummaryDiff,
     SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary, VerdictVector,
     VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts, verdict_summary,
 };

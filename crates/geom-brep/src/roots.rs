@@ -184,7 +184,9 @@ pub enum Unsettled {
     /// or the bracket's length has no bound
     /// ([`geom_core::solved::Unadmitted::Unbounded`]: a carrier whose
     /// speed has no bound). At `f64` the bracket is a float step or a
-    /// few; at an enclosure scalar it spans the members' crossings.
+    /// few for a steep crossing, and for a ring composite's shallow one
+    /// about twice the band over the sine, which can reach an end or a
+    /// boundary; at an enclosure scalar it spans the members' crossings.
     Reach,
 }
 

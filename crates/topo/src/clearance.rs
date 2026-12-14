@@ -2629,7 +2629,7 @@ where
                         (pair.a.u.0.min(pair.b.u.0), pair.a.u.1.max(pair.b.u.1)),
                         (pair.a.v.0.min(pair.b.v.0), pair.a.v.1.max(pair.b.v.1)),
                     );
-                    if injective::monotone(&x.surface, hull.0, hull.1, band) {
+                    if injective::monotone(&x.surface, hull.0, hull.1) {
                         Outcome::Certified { corner: false }
                     } else {
                         Outcome::Split {
@@ -8703,8 +8703,11 @@ mod trv_rows {
         };
         for axis in 0..3 {
             let carrier = refusal(&|b| {
-                let Some(crate::SurfaceSlot::Described(Surface::Plane { frame, .. })) =
-                    b.surfaces.values_mut().next()
+                let Some(Surface::Plane { frame, .. }) = b
+                    .surfaces
+                    .values_mut()
+                    .next()
+                    .and_then(crate::SurfaceSlot::plain_mut_for_tests)
                 else {
                     panic!("a brick's faces are planes");
                 };
