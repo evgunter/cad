@@ -1,6 +1,6 @@
 # Designer A: round 3, as delivered (2026-12-14, about 01:37Z)
 
-Shown report B's round 2 by label (`~/.local/share/cad-work/scalar-fork-map-round3/report-B.md`), and asked what a value in `Admits` asserts, whether a lifted copy is a new value, and whether the open seam P1 changes what is sound today. Harness usage is read from the task notification when it lands.
+Shown report B's round 2 by label (`~/.local/share/cad-work/scalar-fork-map-round3/report-B.md`), and asked what a value in `Admits` asserts, whether a lifted copy is a new value, and whether the open seam P1 changes what is sound today. Harness usage for the round (the task notification): 200,426 tokens, 30 tool uses, 410 s.
 
 ## Round 3: the question beneath
 

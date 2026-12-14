@@ -30,3 +30,20 @@ Both reports are verbatim in `round-1/A.md` and `round-1/B.md`.
 - A makes the result a reading, never admitted. A argues the moved net lies outside the knot rectangle the check holds an image to.
 
 A also adds a fork B does not address: how a reading is typed ((i) a type parameter, or (ii) typed refusals in one type).
+
+## Reconciliation
+
+- **Round 2** (about 01:25–01:30Z): the reports crossed. A moved to a typed whole-period carry and to typed refusals in one `Pcurve`. B withdrew its carry, made a sheet-moved fit a reading, and took a type parameter.
+- **Round 3** (sent about 01:32Z): each was asked what a value held in `Admits` asserts, whether a lifted copy is a new value at all, and whether the open seam P1 changes what is sound today.
+  - Both now hold: no carry.
+    - A rests this on C4's history: `[ev]` PR 5142 retired "a whole-period renaming of a certified image is the same row and certifies".
+    - It also rests on DL5.2: "cannot have the `T` without its check".
+  - Still split on how a lift holds a fit:
+    - A keeps the moved image, typed as a reading, with three holders.
+    - B moves no net at all: the lift holds the admitted row beside its deck element, and readers apply the integer. B wants two holders.
+  - The DL5.3 sentence differs only in its lift clause.
+- **Round 4** (sent about 01:40Z) asks four questions:
+  1. whether a moved `f64` net is a sound reading, given the shift's rounding against the row's band;
+  2. whether the convention objection survives a pair typed to hand out only deck-applied reads, and what each reader actually needs;
+  3. whether closed-form rows stop being moved too;
+  4. whether the remaining difference binds future work or is the unit's build, and whether one DL5.3 sentence holds under both.
