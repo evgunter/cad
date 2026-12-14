@@ -1,0 +1,22 @@
+# PR 9150, third delta on 41056c7275: R1's report, as delivered (2026-12-14T06:06:15Z, by send_message)
+
+# Third delta read r1 of PR 9150 at `41056c7275` (over `8aae2c2c7`)
+
+**Verdict: APPROVE.** E1 is resolved: the row is green, its new reference is right, and the bound holds against my independent oracle. No wrong answer: the door sweep's output is byte-identical to `8aae2c2c7`'s (189 refusal → answer and all 9,931 head answers, 0 flagged). Hosted CI not consulted. Three notes, none blocking.
+
+## Notes
+- **f1. `exact_q::sin_cos` is not for "the finite f64 x itself"** (`exact_q.rs:124-127`): it has no argument reduction, so `x = 1e5` did not return in 4 minutes (I killed it). For |x| ≤ 100 it is right to 2⁻¹⁵⁸ (below). The rows hand it half-angles, so nothing is wrong today; the doc over-promises. DEMONSTRATED. sure.
+- **f2. e3 is closed at f64, `Interval` and duals, and still open at `Sym` and the recording scalar.** `one_placement` (`polynomial.rs`, `!x.same_value(x) || x.same_value(y)` on `without_tangent()`): `Sym::without_tangent` stays a `Sym` and `Probe::without_tangent` is `self`, and both answer `same_value` `false` by their own impl (`sym.rs:5419`, `k_stats.rs:2333`), so there the phase comparison is skipped and two phases combine silently. BY-INSPECTION. sure.
+- **f3. An arc-held extent is at the arc's scale only for the seam-vertex phase (1, 0).** At a = 1e9, a window 2e-9 wide at the anchor: bound 1.3e-15 m (median) at phase (1, 0); **4e-7 to 5.5e-7 m at (−1, 0), (0, ±1)** whatever the window. Sound (it is the evaluator's own offsets cancelling at u there, as `point_at` does), and older than this PR; but "back to the arc's scale" is true of one phase in four. DEMONSTRATED (`EXT` lines). sure.
+
+## The claims
+1. **E1.** (a) **HOLDS for the row's arguments**: `sin_cos` against mpmath at 80 digits, 14 arguments from 1e-300 to 100 including α = 1.5706963267948966: worst error 2⁻¹⁵⁸ (f1 for large x). (b) **HOLDS**: the row passes on this head (also `a_cone_sections_form_stays_within_its_bound`); the failing pose against my oracle is unchanged, cone form 0.965 of bound on the value, 0.998 on derivatives, height 0.987, wall 0.196. (c) BY-INSPECTION, likely: the f64 form charges each of `cos α`, `sin α` an ulp itself, and an `Interval` reader forms its own enclosure; I found no reader that takes the f64 bound as covering the enclosure's width. Not exercised.
+2. **HOLDS.** Skewed frames (leans 0, 16, 28, 32u, six shapes, four holdings, a 1 to 1e9, 1,360 conics × 6 directions including the frame's own axis, `u_ref`, `v_ref`): worst value 0.999999999984 of bound, worst derivative 0.99999999999992 (1.8460699028065155e-17 against 1.846069902806657e-17). Never over. The margin is the `rounding_charge(apart)` and the stated pair's own bound, as the lane says. I do not know what "E265 n3" names; if it is a pose outside this set it is UNTESTED.
+3. **Sound.** `extent_rounded` against exact extremes (crest and trough placed analytically, mp): 37,422 windows, half-width 1e-9 to 3.1, crests at and beside both ends (offsets 0.9w, −0.99w), centre-held, circle and the four phases, a 1e-2 to 1e9: worst 0.42 of bound on a narrow window, 0.23 on a wide one. Arc scale: f3.
+4. E2: doc and rename not re-read (UNTESTED: `sed -n '/pub fn split_second/,/^    }/p' crates/geom/src/curves/conic/polynomial.rs`). e3: f2. e4, d5: UNTESTED (`ls work/conic/`; the body's figures).
+5. **HOLDS**, BY-INSPECTION. `same_locus`, `restates` (`conic/locus.rs`) and `pairing_gap` read `statement()` only; `locus.rs` has no `height_along`, `ConicPoly`, `position()` or `along` read. The merge's hand hunks are `conic.rs` and two gate count files, each side's decrease kept.
+6. `review_4781_touch_pairs_every_op` is **green at ε 1e-12** on this head. I did not audit its five checks or re-derive a volume: confirmed as run, not as independently judged.
+- Door sweep: identical to `8aae2c2c7` (`cmp`), so 14 lost, 189 gained, 0 flagged stand.
+
+## Ran / not run
+Fresh container: head rebuilt. `geom` dump (b/a 0.3 and 1) → extent and skew oracles; door sweep + judge; the E1 row, its pose's oracle, the `sin_cos` probe; one sweep row at 1e-12. Not run: any full suite, `Interval` oracles, mutants on this head, the census, the other re-pinned sweep rows. Style lane not re-exercised beyond f1 (Q5) and f2 (Q7). Probes, outputs and this report: `conic/review-9150-r1` at `4fb0eb56`, `analysis/review-9150-r1/delta3/`. Nothing pushed to the PR's branch.

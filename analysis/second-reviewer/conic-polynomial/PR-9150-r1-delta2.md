@@ -1,0 +1,33 @@
+# PR 9150, second delta on 8aae2c2c7: R1's report, as delivered (2026-12-14T00:49:38Z, by send_message)
+
+# Second delta read r1 of PR 9150 at `8aae2c2c7` (over `bef9fe6965`)
+
+**Verdict: NOT-MERGEABLE as it stands, for one reason: the PR's own row `ellipse_lane_rows::an_ellipses_form_stays_within_its_bound_on_every_chart` is red on this head, the PR's second fix pass made it red, and I could not decide in the time whether the bound or the row is wrong (E1).** Everything else I checked is APPROVE: no wrong answer, D1 fixed at the door, the four survivors killed, `extent_rounded` sound.
+
+## Findings
+
+**E1 (MAJOR until decided) — the ellipse-bound red is the PR's, from the second fix pass, not from the D1 refold.** DEMONSTRATED: `cargo nextest run -p geom-brep --profile ci --ignore-default-filter -E 'test(an_ellipses_form_stays_within_its_bound_on_every_chart)'`: **PASS at `686f510837`, FAIL at `bef9fe6965`, FAIL at `8aae2c2c7`**, same message each time ("α 1.5706963267948966, the section near the parabola … charge 8.7727e-2"). It is a slow-set row, so my first delta (fast suite only) missed it; that miss is mine. The pose is a centre-held ellipse of semi-axes 7.07e6 and 5.0e9 m whose centre stands 5e9 m off (far past any box), against the flat cone.
+- **Against my oracle it is not an under-cover.** Stored numbers exact, true sine and cosine of θ and of α at 70 digits (`delta2/out/parabola.txt`, kind `K` in `oracle_geom.py`): the cone form's `jet_at` at 256 angles is within **0.965** of its bound on the value (worst at θ = π/2: 8.4675e-12 against 8.7728e-12, which times `per` is the row's 8.77e-2) and 0.998 on the derivatives; the height alone 0.987, the wall alone 0.196.
+- **But the margin is 3.5%, and the row's reference is stricter than mine**: it reads the scalar's `(cos θ, sin θ)` as exact and requires the bound at every corner of the `cc`, `ss` enclosures. I did not trace which of those exceeds the 3.5%.
+- Cause of the thin margin, by inspection: since `c065e92ae` the height's pair is charged its measured distance from the stated pair (`apart`) with nothing over it, and here that term is nearly the whole bound (the same shape as r1's claim 11: 0.9999999999999987). A first-order bound with no margin cannot absorb any second reference. Whether the row's corners are owed is the lane's to decide; **if the row's reference is right, this is an under-cover and a blocker; by the truth I measured, it is not.** Confidence: sure on the bisect and on my oracle's numbers; unsure which side is wrong.
+
+**E2 (MINOR) — D1 is fixed where `c20 − c02` is formed exactly, and is otherwise the coefficients' own rounding.** Door, axis-aligned round arc-held conics (mp oracle): roots back to **2e-17 to 1.3e-15 m at a = 30 and 1e3** (answered at ε 1e-6 at 1e3). On a generic frame the split's first degree at the anchor still reads 0.173339 at a = 1e6, −1.83 at 1e8, −63.8 at 1e9 (true `F` 0.1734); against the exact `F₁` that is 0.25 of its bound (1.62 against 6.44 at 1e8). So the fold is now right and sound, and what remains is `c20`, `c02`'s formation rounding (u·a²) carried into the constant by folding `A` there. My D1 named the summation order as the cause: that was half of it; the other half is inherent to splitting off a pure second harmonic. `polynomial.rs`'s "nothing is re-based" should say the constant carries `A`. sure.
+
+**Notes.**
+- e3. `one_placement` (`polynomial.rs:407-408`): `!says || …` skips the phase comparison at a scalar where `same_value(p, p)` is false, so there two phases still combine silently. likely.
+- e4. The surviving `extent_rounded` mutant (wide window's misjudge charge): a crest misread a few ulps outside a ≥ half-turn window moves the extreme by `A·δ²/2`, second order; wide windows sit at ≤ 0.23 of their bound in my sweep. Cheap to leave on a filed row; not needed before merge. likely.
+
+## The claims
+1. **Rows hold and red on the old fold**: mutant `d1-old-fold` KILLED by `the_first_degrees_constant_about_an_anchor_is_the_stored_points_own`; `an_arc_held_round_ellipses_roots_land_at_the_truths` green. D1 probe re-run: E2.
+2. **17 → 14 reproduced** (189 refusal → answer). `judge_gained.py`, doubles parsed exactly: **0 flagged among the 189, and 0 among all 9,931 head answers.** Cause of the remaining 13: confirmed as the u·a² class, with one correction: it is over-charge only where the subtraction is exact; on generic frames the error is real, a quarter of the bound (E2). Zero-lane meter, ρ 1500, sphere: centre-held 7.03e-9 and arc-held 8.90e-9 against main's 8.22e-9.
+3. **HOLDS.** `mutants_d2.py` on this head: rest's bounds dropped, turn sups 1 about an anchor, anchor extremes' coefficient bounds dropped, the chain's ops dropped: all four KILLED by `each_charge_covers_what_its_coefficients_bounds_admit`.
+4. **Sound.** `extent_rounded` against exact extremes over the window (crest and trough placed analytically), 20,412 windows of half-width 1e-9 to 3.1, crests at and beside the ends, a 1e-2 to 1e9, all holdings: worst 0.68 (narrow), 0.23 (wide). Mutants: wide `all` dropped KILLED (`a_heights_extent_holds_its_window_within_its_bound`), wide misjudge charge SURVIVES as stated (e4).
+5. d4: `same_value` and the `should_panic` row exist (e3). d3: the row now names the independent residual. Q7: `COMPENSATED` is a named constant (`polynomial.rs:41`). d5: UNTESTED (the body's figures against my 23.2 u·a; `gh api repos/evgunter/cad/pulls/9150 --jq .body`).
+6. **HOLDS.** `92bd459e4` is a clean merge: `git show --cc` has no conflict hunk, so no pin was resolved by hand there.
+- Split and extremes on this head against the oracle (112 conics): first degree within 0.261 of its bound, `rest` ≥ the true sup, extremes within 0.72.
+
+## Style
+Exercised Q3 and Q5 only. Q5: "nothing is re-based" (E2). Q3: the new D1 row cannot see E2's generic-frame case; it need not, the bound holds there, but the row's name claims the stored point's own value. unsure.
+
+## Ran / not run
+Fresh container again: head rebuilt; base door output is r1's stored one. Ran: `geom` dump + split/extent oracles; door sweep + judge + zero-lane oracle; seven mutants; the bisect; the failing pose's oracle. Not run: any full suite; ε 1e-12; `Interval`; the census; the other three hosted reds (the two slow rows are main's by my earlier base run and the lane's; `a_section_ends_own_rounding_is_a_kernel_limitation` I did not look at: `CAD_TOLERANCE_EPS=1e-12 cargo nextest run -p sweep --profile ci -E 'test(a_section_ends_own_rounding_is_a_kernel_limitation)'` on head and on `origin/main`). Probes, outputs and this report: `conic/review-9150-r1` at `f63091a56`, `analysis/review-9150-r1/delta2/`. Nothing pushed to the PR's branch; the frozen head untouched.

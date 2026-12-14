@@ -1,0 +1,47 @@
+# PR 9150, delta on bef9fe6965: R1's report, as delivered (2026-12-13T23:58:35Z, by send_message)
+
+# Delta read r1 of PR 9150 at `bef9fe6965` (over `c05cdcbfb4`)
+
+**Verdict: APPROVE-WITH-FIXES.** No wrong answer: all 188 refusal → answer cases, and all 9,927 answers the head gives in the sweep, pass the oracle judge. One regression the fix pass introduced must be fixed first (D1). Hosted CI not consulted, as instructed.
+
+## Findings
+
+**D1 (MAJOR: PR 7523's "never a re-based copy", and the unit's own measured gain, lost in the zero lane; no row sees it) — `split_second`'s exact fold re-bases the first degree's constant.** `polynomial.rs:748-749`: `c00 + m − c20·kc² − c02·ks² − c11·kc·ks` is summed left to right, so `c00` (the stored point's own squared distance) is absorbed into `m ~ a²` and the a²-sized terms then cancel. DEMONSTRATED twice:
+- `geom` dump (`geom_review_probe.rs`, `FIRST` lines): arc-held (1, 0), a = b, a sphere 0.42 m beside the anchor, the split's first degree read AT the anchor, true value 0.1734 m²: 0.1734 at a ≤ 1e4 (bound 1.6e-7 at 1e4), **0.173218 at 1e6 (bound 1.6e-3), −2 at 1e8, −128 at 1e9**. On `c05cdcbfb4` that constant was `c00` itself.
+- door (`ZERO` section of `brep_review_probe.rs`, mp oracle, same poses as r1's m3): arc-held roots now lie **2.6e-14 to 1.1e-13 m off at a = 30 and 2.6e-11 to 1.6e-9 m at a = 1e3**; at `c05cdcbfb4` they were 1e-17 to 1e-15; base is 8e-14 to 2e-8. The anchor posing's gain is gone to within 3–10× of main.
+The bound is sound (it carries the loss), so nothing is certified wrongly; the loss shows as refusals (13 of the 17 remaining lost answers are arc-held) and as text that is now false: `polynomial.rs:724-726` "so nothing is re-based", and the body's "at a = 30 and 1e3 roots land 1e-17 to 1e-15 m from the truth". For a unit phase the constant is `c00 − ((c20 − c02)/2)·(kc² − ks²)`, small terms only. Confidence: sure on both measurements; the cause is read, not mutated, likely.
+
+**D2 (MINOR) — four of the six "equivalent" survivors are not equivalent; each has a separating polynomial the rows' own machinery can build (exact coefficients with a stated bound).** BY-INSPECTION, arithmetic below; I did not re-run the table.
+- *split: rest's coefficient bounds dropped.* Centre-held, `c11 = 0 ± δ`, all else zero. True `F = δ·κσ`, sup δ/2. `F₁` is zero with zero bounds (`δ11·|kc·ks| = 0`), mutant `rest = 0`: it states `|F| ≤ 0`. "The same bounds reach F₁'s constant via m" is false for `c11` about a centre, and covers only half of `c20`, `c02` (`δ/2` of a true `δ`). sure.
+- *turn sups read 1 about an anchor (r2).* Phase (1, 0), `c20 = 1` alone, window (π − 0.01, π + 0.01), order 2: exact `|F″(π)| = 4`, mutant majorant ≈ `2·w² + 2·1·1 = 2`. Also `noise()`: a bound `e` on `c20` moves `F(π)` by `4e`, the mutant charges `e`. sure.
+- *anchor extremes: coefficients' bounds dropped.* Phase (1, 0), `p = 1 ± 1e-3`, `q = h = 0`: the trough is `−2p`, off by 2e-3; the mutant's bound is the chain's few u. sure.
+- *anchor extremes: the chain's ops dropped.* Exact coefficients with zero bounds and a generic `(p, q)`: the mutant's bound is the final sum's rounding alone while `offset_crests`' hypot, products and quotient round. likely (I did not trace how much the last sum's charge hides).
+- *height: constant uncharged; stated pair's own bound dropped.* The argument as written is wrong (where `h` cancels against the pair, the sum's rounding is `u·|small|`, not ≥ `u·|h|`); what covers `u·|h|` there is the pair's and the sines' charges. Empirically no pose separates: `|value − exact| / (bound − that charge)` ≤ 0.42 and 0.46 over 23,490 height jets (three frames, a 1e-2 to 1e9, b/a 1e-3 to 2.5), and 0.99999999998 on skewed frames (`EQUIV` lines of `oracle_geom.py`). Accept as unkillable in practice, not as equivalent. likely.
+
+**Notes.**
+- d3. `topo` `slit.rs:2346` reads `conic_quadric_noise` as before (no hunk touches it: predates the PR, sure). The filed row (`work/conic/off-by-a-points-…`) records the missing witness only; it does not say the arm takes that noise as covering an independent `implicit_residual`, and this PR changed what that noise is. Partly filed. sure.
+- d4. `one_placement` (`polynomial.rs`, `matches!((Arc{..}, Arc{..}))`) passes two arc-held polynomials of different phases. likely.
+- d5. `Position::height`'s bound on my set: centre-held mean 7.3 u·a, max 12.7; arc-held mean 5.9, max 23.2 (the body says max 15.2). sure.
+- d6. `extent_rounded` charges the whole turn's extremes' bound to a window's ends (noted as about to be replaced).
+
+## The claims
+
+1. Items of "Second fix pass": **1 rows** answered (new lower-side rows; table not re-run by me, see 2). **2a** answered and sound, with D1. **2b** answered. **3a** answered (confirmed, 5). **3b** answered, exact at any phase, with D1. **3c** partly (d3). **4** answered. **5** answered: the schedule names `geom::curves::conic::polynomial` (lines 83-98). **6** partly: ρ 1500 = 1.48e-8, 1.15–3.24× and 2.63 u·a are right; the roots sentence and `polynomial.rs:726` are false on this head (D1). **7** the three rows exist; **7c** see 8. **8** UNTESTED by me (`cargo nextest run -p sweep --profile ci --ignore-default-filter -E 'test(a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds)'` on `4a7c2e654`).
+2. **FALLS for 4 of 6 arguments** (D2). The 51/45 counts are UNTESTED: `python3 analysis/review-9150-r1/probes/mutants.py <tree> <out>` needs its patterns re-cut for the rewritten code.
+3. **Sound.** Against the mp oracle, re-cut for the new fold (112 conics, all four phases and centre): the split's first degree within 0.257 of its bound (45,360 points), `rest` ≥ the true remainder sup everywhere (ratio ≤ 1.0000), `extremes_rounded` within 0.72 (was 0.16: tighter, still sound). **Door sweep reproduced exactly: 44 → 17 answer → refusal, 188 refusal → answer, none answer → other answer.** `judge_gained.py` against `exact::truth`: of the 188, **0 flagged** (none in band, no `Miss` on an in-span true root, every in-span count right, every root within ε + 16ρu of a true one); of all 9,927 head answers, 0 flagged. 6 of the 188 are new or changed since `c05cdcbfb4`. Zero-lane meter at ρ 1500, sphere: centre-held 7.16e-9 (main 8.22e-9), arc-held 1.01e-8.
+4. **HOLDS.** Skews 0, 16, 28, 32u, six shapes, four holdings, a 1 to 1e9, f64: worst `|value − exact| / bound` 0.99999999998 on the value, 0.9999999999999 on the derivatives (tight, never over). Generic frames: ≤ 0.34. The reason for not re-posing (the census row going red) is UNTESTED: it needs the re-posing written.
+5. **Confirmed with my own exact-parsing oracle** (r2's `jets_oracle.py` is not on `conic/review-9150-r2` at 9d9bf4569, so I could not re-run that script): b/a = 1e-3, every holding including phase (1, 0), a 1e-2 to 1e9, 73,710 points × 4 derivatives: 0 misses, worst 0.36.
+6. `split_second` exact at any phase: HOLDS (3), with D1. `noise()` documented as a meter: BY-INSPECTION. **`half_angle_rounded` is sound**: 15,015 coefficient sets, five anchors, a to 1e9: every `a₀…a₈` within 0.33 of its bound. `off_by_a_point`: d3.
+7. Every first-degree reading goes through `first()` / `first_rounded()` (read: `at, pair, slope, swing, extremes, extremes_rounded, extent, extent_rounded, crest, roots, roots_from`). Production callers by inspection stay inside the asserts (`split_second` and `quartic_about` on degree-two forms only). Fast suite on this head, default ε, my probes mounted: 8660 / 8660 (the lane's 8655 plus my 5), so no production caller trips an assert there.
+8. **HOLDS by the row's own oracle**: `an_in_band_cone_section…` and `a_needle_cones_far_section…` green at ε 1e-12; the first runs `covers` against its high-precision distance. At `c05cdcbfb4` the f64 envelope was 9.53e-13 over a sampled residual of 6.34e-13, so a certificate under ε is not suspect. I did not recompute the envelope independently.
+9. Schedule: yes. tsv: `polynomial.rs` 24, `implicit.rs` 50, `conic_quadric.rs` 2, `polynomial_rows.rs` 8 as the body says (the gate itself not re-run locally: my probes add sites). Figures: right (1). Filed rows: exist; accuracy read by title only.
+
+## Style (new code)
+Exercised Q1, Q3, Q5, Q7. Q8 not: I read the delta of `polynomial.rs`, not the file again, and **did not read the 966 new lines of `polynomial_rows.rs`**.
+- Q5: `polynomial.rs:724-726`, D1. sure.
+- Q1: `first()` / `first_rounded()`, `half_angle_about` / `half_angle_rounded`, `extremes` / `extremes_rounded`, `extent` / `extent_rounded`: each reading now has a bare and a bounded spelling, and the bare one is what the bit-pinned readers call. likely.
+- Q3: the survivor arguments (D2) are measurements ("no row's deviation reaches") standing as equivalence proofs; each owes a constructed row or the word "unkilled". sure.
+- Q7: `compensated` writes `256u²` as `rounding_charge(rounding_charge(x))`; the constant's meaning is in the nesting. `one_placement`: d4. unsure.
+
+## Ran / not run
+Fresh container: rebuilt the head only; base door output is r1's stored one. `geom` dump → `oracle_geom.py` (stride 7 full checks; stride 3 split and extremes; skew leans 0/16/28/32; b/a 1e-3 jets; `HALFR`). Door sweep + `judge_gained.py` + `oracle_brep.py`. Three rows at ε 1e-12. Not run: the mutant table; ε 1e-12 and 1e-6 suites; the `sweep` row on base; `Interval` oracles on this head; the census. Probes, outputs and this report: `conic/review-9150-r1` at `0daa224a5`, `analysis/review-9150-r1/delta/`. Nothing pushed to the PR's branch.
