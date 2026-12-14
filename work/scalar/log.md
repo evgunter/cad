@@ -1755,3 +1755,10 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1) gains its ruled scope: the trim wiring, the refusal-zone count before landing, and `meet` near parallel.
   - The session-box row is narrowed to `posed` and `slope_lever`, and the local-residual row is noted.
   - CONIC is not told separately: 9001 is ONEROUND's, and its log note stands.
+
+## 2026-12-14 17:52Z — designer prompt: Ev's questions are probes (PR 9287, merged by Ev)
+
+- Opened at 17:44Z as `[ev]` PR 9287, after Ev's concern on 9181. It adds one paragraph to `docs/prompts/designer.md` §2: "Ev's questions probe the reasons; they are not a lean". A designer changes its answer only on an argument or a fact it can state without the question, and names it.
+- Ev merged it at 17:48:00Z (`d65f19d6078`) without comment.
+- State-sync PR 9286 merged at 17:51Z (`673f1ccc4e1`).
+- 9181's blind check stays offered on 9181 (comment 7708335498). It runs only if Ev asks.
