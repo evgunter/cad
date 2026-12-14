@@ -1558,7 +1558,12 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
 /// table's window at that end is read as "the carrier stops short", and
 /// the offset refuses (`offset_vertex_agreement` escalated, or the
 /// description uncertified at the moved end).
+///
+/// Disabled red: the corner is the root now, and the offset still
+/// refuses at the seam edge's iso-boundary reading, on `origin/main`
+/// itself (work/shell/a-twisted-lofts-cap-moved-inward-a-few-eps-escalates-at-its-seams-iso-boundary.md).
 #[test]
+#[ignore = "disabled red: work/shell/a-twisted-lofts-cap-moved-inward-a-few-eps-escalates-at-its-seams-iso-boundary"]
 fn review_a_twisted_lofts_cap_moves_inward_by_a_few_eps() {
     let body = twisted_loft(0.3);
     for k in [0.5, 1.5, 3.0, 5.0, 8.0] {

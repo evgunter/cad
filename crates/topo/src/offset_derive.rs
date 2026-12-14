@@ -1716,7 +1716,15 @@ fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
 ///   band of it everywhere: no root along it
 ///   ([`CornerVerdict::Unsupported`]);
 /// - any other unread stretch away from the ends is
-///   [`CornerVerdict::Unread`].
+///   [`CornerVerdict::Unread`];
+/// - a window at an end that the end rule left over one root a search
+///   found and closed carries that root
+///   ([`geom_brep::curve_face::BesideEnd`]), stored through the door
+///   like any found meeting: the end rule asks whether the meeting is
+///   the end's, and the corner asks for the root;
+/// - a window at an end that carries nothing is the end's own reading,
+///   which the corner decides at ε as a short root, or, beside a root
+///   read elsewhere, leaves which root the corner takes unread.
 ///
 /// A spline carrier's pose is never decided ahead of the composite's
 /// pieces, so a pose other than isolated meetings or none is a fault.
@@ -1730,7 +1738,7 @@ pub(crate) fn plane_spline_root(
     seed: f64,
     band: Band,
 ) -> Result<Result<SplineRoot<f64>, CornerVerdict<f64>>, Indeterminate> {
-    use geom_brep::curve_face::{CrossWhy, Meeting, Pose, Undecided, cross};
+    use geom_brep::curve_face::{CrossWhy, Pose, Undecided, cross};
     use geom_brep::curve_pair::MeetFault;
     let Surface::Plane { frame } = *plane else {
         return Ok(Err(CornerVerdict::Unsupported {
@@ -1740,16 +1748,16 @@ pub(crate) fn plane_spline_root(
     let carrier = Curve3::Nurbs(std::sync::Arc::clone(spline));
     let domain = spline.knot_values().domain();
     let span = geom_brep::curve_pair::Span::new(&carrier, domain);
-    let (found, windows) = match cross(&span, plane, band) {
+    let (found, windows, beside) = match cross(&span, plane, band) {
         Ok(read) => match read.pose {
-            Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new()),
+            Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new(), Vec::new()),
             Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_) => {
                 return Ok(Err(CornerVerdict::Fault {
                     what: "a spline carrier's pose was decided ahead of the composite's pieces",
                 }));
             }
         },
-        Err(refusal) => (refusal.found, refusal.windows),
+        Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
     };
     // A window read by what it is, where nothing reads past it.
     let by_kind = |why: CrossWhy| match (why.fault(), why.diag()) {
@@ -1776,17 +1784,37 @@ pub(crate) fn plane_spline_root(
     if let Some(inner) = windows.iter().find(|w| !at_start(w) && !at_end(w)) {
         return by_kind(inner.why);
     }
+    // Every window left reaches one end. One the end rule left over a
+    // root a search found and closed carries that root: whether the
+    // meeting is the end's is not the corner's question, the root is.
+    let carries = |w: &Undecided<f64, CrossWhy>| {
+        beside.iter().any(|b| {
+            let (lo, hi) = b.window();
+            lo.to_bits() == w.window.0.to_bits() && hi.to_bits() == w.window.1.to_bits()
+        })
+    };
     let off = |v: f64| (seed - v).abs();
-    if let Some(nearest) = found.iter().min_by(|a, b| {
-        let at = |m: &Meeting<f64>| off(m.place.value());
-        at(a).total_cmp(&at(b))
-    }) {
-        // Meetings read beside an unread end: which the corner takes is
-        // not read.
-        if let Some(end) = windows.first() {
+    // The roots read, each with where it lies: the found meetings and the
+    // carried ones.
+    let roots: Vec<(f64, usize)> = found
+        .iter()
+        .map(|m| m.place.value())
+        .chain(beside.iter().map(geom_brep::curve_face::BesideEnd::value))
+        .enumerate()
+        .map(|(k, v)| (v, k))
+        .collect();
+    if let Some(end) = windows.iter().find(|w| !carries(w)) {
+        // A root read beside an end the reading left open: which the
+        // corner takes is not read.
+        if !roots.is_empty() {
             return by_kind(end.why);
         }
-        return Ok(match nearest.place.stored(&span, plane, band) {
+    } else if let Some(&(_, k)) = roots.iter().min_by(|a, b| off(a.0).total_cmp(&off(b.0))) {
+        let stored = match found.get(k) {
+            Some(m) => m.place.stored(&span, plane, band),
+            None => beside[k - found.len()].stored(&span, plane, band),
+        };
+        return Ok(match stored {
             Ok(stored) => Ok(SplineRoot::At(stored)),
             Err(why) => match (why.fault(), why.diag()) {
                 (Some(what), _) => Err(CornerVerdict::Fault { what }),
