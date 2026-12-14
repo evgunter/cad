@@ -7581,6 +7581,22 @@ fn present_plane<'a>(
             on1: (v1, w1),
             on2: (v2, w2),
         } = two_edges(e1, e2, vtx)?;
+        if std::env::var("TMP_STRAIGHT").is_ok() {
+            let dir = |e: usize| match b.edges.get(e).and_then(|r| r.arc.as_ref()) {
+                Some((Curve3::Line(l), _)) => Some(l.dir.get()),
+                _ => None,
+            };
+            if let (Some(d1), Some(d2)) = (dir(e1), dir(e2))
+                && one_line(d1, d2)
+            {
+                eprintln!(
+                    "TMP_STRAIGHT face={:?} vtx={vtx:?} shared_edges={:?}{:?}",
+                    piece.face,
+                    near_edges.contains(&e1),
+                    near_edges.contains(&e2)
+                );
+            }
+        }
         let length = |w: [Interval; 2]| (w[0].powi(2) + w[1].powi(2)).sqrt();
         let unit = |w: [Interval; 2]| {
             let l = length(w);

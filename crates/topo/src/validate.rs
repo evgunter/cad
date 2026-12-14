@@ -11988,14 +11988,18 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             return Err(read.refused);
         }
         let bar = Bar::of_gate(records.is_empty(), &read);
-        Ok(Self {
+        let finished = Self {
             body,
             records,
             bar,
             sign: std::sync::Arc::new(sign),
             facts: std::sync::Arc::new(facts),
             held: None,
-        })
+        };
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(&finished.geometric(), linear_band(tol)?, "validate");
+        }
+        Ok(finished)
     }
 
     /// **A `⊔`'s tier 3, carried from its arrivals**
@@ -12112,15 +12116,19 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                 recorded.rows.len()
             );
         }
+        let finished = Self {
+            body,
+            records,
+            bar,
+            sign: std::sync::Arc::new(sign),
+            facts: std::sync::Arc::new(facts),
+            held: None,
+        };
+        if std::env::var_os("TMP_GATE").is_some() {
+            crate::clearance::tmp_gate(&finished.geometric(), band, "assembled");
+        }
         Ok(crate::finish::Censused {
-            body: Self {
-                body,
-                records,
-                bar,
-                sign: std::sync::Arc::new(sign),
-                facts: std::sync::Arc::new(facts),
-                held: None,
-            },
+            body: finished,
             rows: recorded.rows,
             findings: recorded.findings,
         })
