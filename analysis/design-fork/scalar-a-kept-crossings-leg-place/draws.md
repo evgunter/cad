@@ -11,3 +11,7 @@
   - C: Fable 5.2 (model `fable`), agent `af4804322acea6575`.
   Each writes to its own directory under `~/.local/share/cad-work/scalar-fork-leg-r1/` and is forbidden the others' directories, `analysis/`, and the lane's item file (which sketches fixes).
 - Correction: the dispatch was at about 02:45Z (the clock read 02:46:18Z just after), not 02:48Z.
+- **First reports.**
+  - C delivered (agent's own write): 161,475 tokens, 24 tool uses, 249 s.
+  - A delivered: 248,257 tokens, 45 tool uses, 625 s. The harness refused A's file write ("subagents should return findings as text"), so the orchestrator saved A's report, as returned, to `A/report.md`.
+  - B: pending.
