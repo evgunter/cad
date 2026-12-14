@@ -401,7 +401,7 @@ pub use editor_core::{Carry, Citing, Piece, Pieces};
 // version constant to carry either.
 pub use editor_core::{
     NonFiniteSite, OutputFault, PersistError, REGENERATE_RECOURSE, SectionIdBreak,
-    SelectionBodyFault, SnapshotError, load, save,
+    SelectionBodyFault, SnapshotError, load, load_refusal_said, save,
 };
 
 // A refusal's two renderings: under its stage word (`Display`), and as

@@ -2036,18 +2036,11 @@ pub enum EvalError {
 impl crate::spoken::Say for EvalError {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
-        // Each variable as `<noun> <name>` where the speaker's document
-        // names it, a mention; else `<noun> <id>` as one run, which a
-        // reader says in words of its own (by tag, the words always said).
+        // Each variable as `<noun> <name>`, or `<noun> <id>` as one run
+        // ([`crate::Speaker::var_as`]).
         let named = |f: &mut crate::Sentence, noun: &'static str, var: VarId| {
-            let held = by.held_var(var);
-            if held.name().is_some() {
-                write!(f, "{noun} ")?;
-                f.var(by.var(&held))
-            } else {
-                f.by_tag(crate::ByTag::Var(noun, var));
-                Ok(())
-            }
+            f.append(by.var_as(noun, var));
+            Ok::<(), core::fmt::Error>(())
         };
         match self {
             Self::UnresolvedVar { var: read } => {
