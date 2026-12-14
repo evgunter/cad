@@ -2667,9 +2667,9 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                pncad::document::Said(&crate::tree::PickedName::face(face), by)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
+                )
             })
             .collect();
         (unassigned, from_ray, spoken, news)

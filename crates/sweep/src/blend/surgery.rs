@@ -4337,9 +4337,9 @@ pub(super) fn split_param_in_span<T: Decide + Bounds>(
     let sc = certified_curve(body, seam)?;
     let (st0, st1) = sc.params();
     // THE PERIOD GUARD (function docs). The stored window's turn is the
-    // edge certificate's ([`geom_brep::CertifiedTurn`]), decided at
-    // certification's band: a window short of a turn proceeds, and a
-    // whole turn refuses typed rather than cutting blind.
+    // edge's ([`geom_brep::SpanTurn`]), decided at its mint's band: a
+    // window short of a turn proceeds, and a whole turn refuses typed
+    // rather than cutting blind.
     //
     // A period is a CIRCLE's or an ELLIPSE's: a line carrier (a plane
     // end face's straight rim) has no branch to alias by, and its window
@@ -6370,13 +6370,14 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             band,
         )
         // The section IS a row of both charts; what can fail is the
-        // admission's reading of it at this scalar, a capability of the
-        // certificate rather than a contradiction of the carve, so it
-        // refuses at the requested link as an unbuilt geometry.
+        // pick's reading of it at this scalar, a capability of the
+        // reading rather than a contradiction of the carve, so it
+        // refuses at the requested link as an unbuilt geometry. The
+        // row's certificate checks the pick where the edge is described.
         .ok_or_else(|| {
             unbuilt_geometry(
                 EntityId::Edge(link),
-                "a junction's section does not certify as the shared row of its two bands",
+                "a junction's section is not read as a row of both its bands at this tolerance",
             )
         })?;
         EdgeDescriptionSpec::Intersection { pair, selector }

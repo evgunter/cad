@@ -92,7 +92,7 @@ use geom_core::k_stats::decide;
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Rounded, Sign};
 
-use crate::piece::{Taylor, sign_change};
+use crate::piece::{Side, Taylor, sign_change};
 use crate::quartic::depressed_quartic_roots;
 use crate::roots::{RootFault, RootRefusal, Roots, Unsettled, touch_or_tangency};
 
@@ -566,6 +566,10 @@ pub(crate) const SPLITS: [geom_core::Lit; 9] = [
 /// The row a metered root's own slope is read under
 /// ([`Rounded::divisor`]), which picks its lever's arm ([`RootSlack`]).
 const ROOT_SLOPE_ROOM: &str = "root_slack_slope_room";
+/// The residual's sign at a halving of a conic's root's bracket, proved.
+const BISECTED_SIDE: &str = "half_angle_bisected_side";
+/// `G′`'s sign at a halving towards a touch's turn, proved.
+const TURN_SLOPE: &str = "half_angle_turn_slope";
 
 /// **The certified real roots of a trigonometric polynomial `F(θ)` of
 /// degree `N ≤ MAX_DEGREE` over the whole turn about the arc's midpoint,
@@ -725,20 +729,21 @@ pub fn half_angle_roots_past<T: Decide>(
     )
 }
 
-/// **The bracket a root was bisected to** ([`ReadPast::brackets`]): the
-/// two scalars the bisection closed on, on a piece the walk showed `F`
-/// monotone on (so the piece holds one root), with the residual's sign
-/// one way at the first and the other way, or zero, at the second
+/// **The bracket a root was bisected to** ([`ReadPast::brackets`], and
+/// a ring composite's crossing, `curve_face::composite::Bracket`): the
+/// two scalars the bisection closed on, on a stretch its walk showed
+/// holds one root, with the residual's sign proved one way at the first
+/// and the other way, or zero, at the second
 /// ([`crate::piece::sign_change`]), read on the scalars the root is
-/// reported at. At `f64` they are adjacent; at an enclosure scalar each
-/// is the hull of the parameters the residual's sign was not decided at,
-/// so the two together hold every member's root. The root reported is
-/// one of them (at an enclosure scalar, their hull).
+/// reported at. At `f64` they are adjacent; at an enclosure scalar each is a parameter the
+/// residual's sign is proved at, so the two together hold every member's
+/// root. The root reported is one of them, or between them.
 ///
-/// Only the walk makes one: that the piece is monotone is the walk's
+/// Only a walk makes one: that the stretch holds one root is the walk's
 /// own proof, which a reader of the bracket cannot make again, so a
 /// bracket is never a pair of numbers a caller states. What a reader can
-/// read again is the residual's sign at its two ends.
+/// read again is the residual's sign at its two ends, at the scalars it
+/// was proved at.
 #[derive(Clone, Copy, Debug)]
 pub struct Bisected<T> {
     lo: T,
@@ -780,6 +785,17 @@ impl<T: Real> Bisected<T> {
     /// carrier of top speed `speed_hi`.
     #[cfg(test)]
     pub(crate) const fn stated(lo: T, hi: T, speed_hi: T) -> Self {
+        Self { lo, hi, speed_hi }
+    }
+}
+
+impl<T: Decide> Bisected<T> {
+    /// **The bracket a walk closes on `(l, r)`**, a stretch it showed
+    /// holds one root, `side` the residual's proved side at a parameter
+    /// ([`crate::piece::sign_change`]), the carrier at most `speed_hi`
+    /// fast over it.
+    pub(crate) fn closed(side: &impl Fn(T) -> Side, (l, r): (T, T), speed_hi: T) -> Self {
+        let (lo, hi) = sign_change(side, (l, r));
         Self { lo, hi, speed_hi }
     }
 }
@@ -995,7 +1011,15 @@ fn subdivision<T: Decide>(
             // from its harmonics: the two share their zero set, and near a
             // graze `|F′|` is small enough that the harmonics' rounding
             // moves `F`'s sign change along the arc by more than the band.
-            let close = |l: T, r: T| sign_change(residual, l, r);
+            let close = |l: T, r: T| {
+                let side =
+                    |t: T| geom_core::k_stats::prove(BISECTED_SIDE, Margin::sign_of(residual(t)));
+                let start = match side(l) {
+                    Ok(s @ (Sign::Positive | Sign::Negative)) => s,
+                    _ => sl,
+                };
+                sign_change(&|t| Side::of(side(t), start), (l, r))
+            };
             let (lo, hi) = close(l, r);
             // A root is reported on the copy of the turn nearest the arc's
             // midpoint, and a turn is `2π` only to rounding: the residual
@@ -1075,7 +1099,15 @@ fn subdivision<T: Decide>(
                 && slope_past_its_bound(l) == Some(Sign::Negative)
                 && slope_past_its_bound(r) == Some(Sign::Positive)
             {
-                let (lo, hi) = sign_change(&slope, l, r);
+                let (lo, hi) = sign_change(
+                    &|t| {
+                        Side::of(
+                            geom_core::k_stats::prove(TURN_SLOPE, Margin::sign_of(slope(t))),
+                            Sign::Negative,
+                        )
+                    },
+                    (l, r),
+                );
                 let at = (lo + hi) / two;
                 if matches!(
                     decide(rows.side(), Margin::of(residual(at)), band),

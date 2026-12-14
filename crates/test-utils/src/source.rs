@@ -2440,7 +2440,7 @@ fn read_references(files: &[(String, String)], all_test: bool) -> References {
         let bare = code_only(text);
         let code = code_and_literals(text);
         let in_test_file = all_test || mounted.iter().any(|dir| under_module(rel, dir));
-        let extents = cfg_test_extents(&bare);
+        let extents = test_only_extents(text);
         for (name, at) in referenced_names(&bare, &code) {
             let line_no = line(text, at);
             let site = format!("{rel}:{line_no}");
@@ -2480,27 +2480,74 @@ pub fn after_visibility(item: &str) -> &str {
     after
 }
 
-/// The byte ranges of the test-only items in a blanked view: those
-/// under `#[cfg(test)]` or `#[cfg(any(test, …))]` (a test-support
-/// feature beside `test`).
+/// The byte ranges of the test-only items in `text` (offsets valid in
+/// its blanked views too, [`code_only`]): those under a `#[cfg(…)]`
+/// that holds in no build without `test` or a test-only feature
+/// ([`test_only_cfg`]). `#[cfg(any(test, feature = "test-support"))]`
+/// is test-only; `#[cfg(any(test, feature = "app"))]` is not, since the
+/// app build compiles it.
 #[must_use]
-pub fn cfg_test_extents(bare: &str) -> Vec<std::ops::Range<usize>> {
+pub fn test_only_extents(text: &str) -> Vec<std::ops::Range<usize>> {
     const ATTR: &str = "#[cfg(";
+    let bare = code_only(text);
+    let code = code_and_literals(text);
     let mut out = Vec::new();
     let mut at = 0usize;
     while let Some(hit) = bare[at..].find(ATTR) {
         let start = at + hit;
         at = start + ATTR.len();
-        let rest = bare[at..].trim_start();
-        let test_only = rest.starts_with("test)") || {
-            rest.strip_prefix("any(")
-                .is_some_and(|inner| inner.trim_start().starts_with("test"))
+        let open = start + ATTR.len() - 1;
+        let Some(close) = balanced_end(&bare, open) else {
+            continue;
         };
-        if test_only && let Some(extent) = attributed_extent(bare, start) {
+        if test_only_cfg(&code[open + 1..close])
+            && let Some(extent) = attributed_extent(&bare, start)
+        {
             out.push(extent);
         }
     }
     out
+}
+
+/// **Whether a cfg predicate holds in no build without `test` or a
+/// test-only feature** (`test-support`, or a name ending `-testing`, the
+/// shapes `scripts/gates/test-features-dev-only.sh` keeps off shipped
+/// edges): `test`; `all(…)` with such a part; `any(…)` of nothing else.
+#[must_use]
+pub fn test_only_cfg(predicate: &str) -> bool {
+    let predicate = predicate.trim();
+    let inner = |head: &str| {
+        predicate
+            .strip_prefix(head)
+            .map(str::trim_start)
+            .and_then(|rest| rest.strip_prefix('('))
+            .and_then(|rest| rest.strip_suffix(')'))
+            .map(|args| {
+                top_level_split(args, ',')
+                    .into_iter()
+                    .map(|r| &args[r])
+                    .collect::<Vec<_>>()
+            })
+    };
+    if predicate == "test" {
+        return true;
+    }
+    if let Some(parts) = inner("all") {
+        return parts.iter().any(|part| test_only_cfg(part));
+    }
+    if let Some(parts) = inner("any") {
+        let parts: Vec<_> = parts
+            .into_iter()
+            .filter(|part| !part.trim().is_empty())
+            .collect();
+        return !parts.is_empty() && parts.iter().all(|part| test_only_cfg(part));
+    }
+    predicate
+        .strip_prefix("feature")
+        .map(str::trim_start)
+        .and_then(|rest| rest.strip_prefix('='))
+        .and_then(|rest| plain_string_literal(rest.trim()))
+        .is_some_and(|name| name == "test-support" || name.ends_with("-testing"))
 }
 
 /// The module paths (`<rel>` without `.rs`) that a test-only `mod
@@ -2530,7 +2577,7 @@ fn test_mounted(files: &[(String, String)]) -> Vec<String> {
         } else {
             join(&dir, &stem)
         };
-        for extent in cfg_test_extents(&bare) {
+        for extent in test_only_extents(text) {
             // Past the item's attributes, reading a `#[path]` among them.
             let mut item = extent.start;
             let mut path = None;
@@ -2572,11 +2619,29 @@ fn under_module(rel: &str, module: &str) -> bool {
 /// **Where production code under `src` names one of `words`**: each
 /// whole-word occurrence in code — comments and literals blanked ([`code_only`]) —
 /// outside a file a test-only `mod` mounts and outside a `#[cfg(test)]`
-/// or `#[cfg(any(test, …))]` item ([`cfg_test_extents`]), as
+/// or other test-only item ([`test_only_extents`]), as
 /// `<rel>:<line>`, `rel` relative to `src`. A guard that a name is
 /// reached only by tests reads this over every crate's `src/`.
 #[must_use]
 pub fn production_sites(src: &std::path::Path, words: &[&str]) -> Vec<String> {
+    production_hits(src, words, code_only, true)
+}
+
+/// **Where production code under `src` writes one of `literals`**, each
+/// spelled with its quotes (`"\"Escape\""`): [`production_sites`] over
+/// the view that keeps literals ([`code_and_literals`]) rather than the
+/// one that blanks them, for a key or a name taken by its spelling.
+#[must_use]
+pub fn production_literal_sites(src: &std::path::Path, literals: &[&str]) -> Vec<String> {
+    production_hits(src, literals, code_and_literals, false)
+}
+
+fn production_hits(
+    src: &std::path::Path,
+    needles: &[&str],
+    view: fn(&str) -> String,
+    whole_word: bool,
+) -> Vec<String> {
     let files: Vec<(String, String)> = rust_sources(src)
         .into_iter()
         .map(|path| {
@@ -2590,9 +2655,9 @@ pub fn production_sites(src: &std::path::Path, words: &[&str]) -> Vec<String> {
             (rel, text)
         })
         .collect();
-    let spelled = |text: &str| words.iter().any(|word| text.contains(word));
+    let spelled = |text: &str| needles.iter().any(|needle| text.contains(needle));
     // Blanking every file is the cost; a tree that spells none of the
-    // words anywhere has no site to read.
+    // needles anywhere has no site to read.
     if !files.iter().any(|(_, text)| spelled(text)) {
         return Vec::new();
     }
@@ -2602,11 +2667,13 @@ pub fn production_sites(src: &std::path::Path, words: &[&str]) -> Vec<String> {
         if !spelled(text) || mounted.iter().any(|dir| under_module(rel, dir)) {
             continue;
         }
-        let bare = code_only(text);
-        let extents = cfg_test_extents(&bare);
-        for word in words {
-            for (at, _) in bare.match_indices(word) {
-                if word_at(&bare, at, word) && !extents.iter().any(|e| e.contains(&at)) {
+        let seen = view(text);
+        let extents = test_only_extents(text);
+        for needle in needles {
+            for (at, _) in seen.match_indices(needle) {
+                if (!whole_word || word_at(&seen, at, needle))
+                    && !extents.iter().any(|e| e.contains(&at))
+                {
                     out.push(format!("{rel}:{}", line(text, at)));
                 }
             }
@@ -3142,6 +3209,75 @@ mod tests {
         file_module_decls, item_body, keeping, top_level_split, where_at,
     };
 
+    /// A cfg is test-only exactly when it holds in no build without
+    /// `test` or a test-only feature.
+    #[test]
+    fn a_cfg_is_test_only_when_no_shipped_build_compiles_it() {
+        for test_only in [
+            "test",
+            "all(test, feature = \"app\")",
+            "any(test, feature = \"test-support\")",
+            "any(test, feature = \"test-support\", feature = \"sweep-testing\")",
+            "any(test, feature = \"read-pins-testing\")",
+        ] {
+            assert!(super::test_only_cfg(test_only), "{test_only}");
+        }
+        for shipped in [
+            "feature = \"app\"",
+            "any(test, feature = \"app\")",
+            "not(test)",
+            "all(not(test), feature = \"app\")",
+            "target_family = \"wasm\"",
+        ] {
+            assert!(!super::test_only_cfg(shipped), "{shipped}");
+        }
+    }
+
+    /// The brief's three plants, and
+    /// the nested shapes the tree spells, read at the extents.
+    #[test]
+    fn planted_cfgs_are_classified_at_the_extents() {
+        let cases: &[(&str, bool)] = &[
+            ("any(test, feature = \"app\")", false),
+            ("all(test, feature = \"x\")", true),
+            ("not(test)", false),
+            (
+                "all(any(test, feature = \"test-support\"), not(target_family = \"wasm\"))",
+                true,
+            ),
+            (
+                "any(debug_assertions, test, feature = \"test-support\")",
+                false,
+            ),
+            (
+                "any(feature = \"sym-profile-testing\", feature = \"sym-revalue-testing\")",
+                true,
+            ),
+            ("feature = \"sweep-testing\"", true),
+            ("all(shared_generics, not(test))", false),
+            ("any(all(test, unix), feature = \"test-support\")", true),
+            ("any(all(unix, not(test)), test)", false),
+            ("all()", false),
+        ];
+        for (predicate, test_only) in cases {
+            let text = format!("#[cfg({predicate})]\nfn planted() {{ x(); }}\n");
+            let extents = super::test_only_extents(&text);
+            assert_eq!(!extents.is_empty(), *test_only, "{predicate}");
+        }
+    }
+
+    /// The extents follow the rule: an `any(test, feature = "app")`
+    /// item is production code.
+    #[test]
+    fn an_item_the_app_build_compiles_is_not_a_test_extent() {
+        let text = "#[cfg(any(test, feature = \"app\"))]\nfn shipped() {}\n\
+                    #[cfg(any(test, feature = \"test-support\"))]\nfn fixture() {}\n";
+        let extents = super::test_only_extents(text);
+        let named: Vec<&str> = extents.iter().map(|extent| &text[extent.clone()]).collect();
+        assert_eq!(named.len(), 1, "{named:?}");
+        assert!(named[0].contains("fixture"), "{named:?}");
+    }
+
     /// An item is read past ANY visibility, and a word that only starts
     /// with `pub` is not one; a test-only mount is found at each.
     #[test]
@@ -3175,8 +3311,9 @@ mod tests {
         }
     }
 
-    /// A production site is read; a test-mounted file, a `cfg(test)`
-    /// item, a comment, a literal and a longer identifier are not.
+    /// A production site is read, an item the app build compiles among
+    /// them; a test-mounted file, a `cfg(test)` or test-support item, a
+    /// comment, a literal and a longer identifier are not.
     #[test]
     fn production_sites_reads_only_production_code() {
         let dir = std::env::temp_dir().join(format!("production_sites_{}", std::process::id()));
@@ -3186,14 +3323,15 @@ mod tests {
             dir.join("lib.rs"),
             "mod a;\n#[cfg(test)]\nmod rows;\nfn f() { mint(); mint_more(); }\n\
              // mint()\nfn g() { let _ = \"mint()\"; }\n\
-             #[cfg(any(test, feature = \"t\"))]\nfn h() { mint(); }\n",
+             #[cfg(any(test, feature = \"test-support\"))]\nfn h() { mint(); }\n\
+             #[cfg(any(test, feature = \"app\"))]\nfn shipped() { mint(); }\n",
         )
         .unwrap();
         std::fs::write(dir.join("a.rs"), "fn k() {\n    mint();\n}\n").unwrap();
         std::fs::write(dir.join("rows.rs"), "fn t() { mint(); }\n").unwrap();
         let sites = super::production_sites(&dir, &["mint"]);
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(sites, ["a.rs:2", "lib.rs:4"]);
+        assert_eq!(sites, ["a.rs:2", "lib.rs:4", "lib.rs:10"]);
     }
 
     /// The keyword, not the letters: an identifier that contains

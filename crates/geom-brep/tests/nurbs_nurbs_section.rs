@@ -334,7 +334,7 @@ fn a_near_tangent_pair_refuses_at_the_seed() {
 fn fit(base: NurbsSurface<f64>, d: f64) -> NurbsSurface<f64> {
     let s = approx_offset_surface_at(std::sync::Arc::new(base), d, eps(), band())
         .expect("the offset fit certifies");
-    s.spline_chart().expect("a fit has a spline chart").clone()
+    s.fit().clone()
 }
 
 /// **Two fits crossing at a crease.** Two planar walls meeting at a right

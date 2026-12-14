@@ -1421,15 +1421,18 @@ fn violated_at<T: editor_core::EvalScalar>(
 /// **At the symbolic scalar over `Interval` the two definitions key
 /// apart**, so the redefined gap's bodies are built again and no prior
 /// pair is offered to the guard. Red where a value's key at the symbolic
-/// scalar stops holding its expression.
+/// scalar stops holding its expression. The three runs are one session's
+/// (a span of width binds at the pair only inside one).
 #[test]
 fn a_gap_redefined_at_the_symbolic_scalar_is_its_own_verdict() {
-    let (assertion, [_, fresh, served], agreed) = redefined::<geom_core::Sym<geom_core::Interval>>(
-        (0.0, 0.5),
-        linear_and_square(0.5),
-        ClearanceBounds::AtLeast(5.0),
-        false,
-    );
+    let (assertion, [_, fresh, served], agreed) = fixture::in_session(|| {
+        redefined::<geom_core::Sym<geom_core::Interval>>(
+            (0.0, 0.5),
+            linear_and_square(0.5),
+            ClearanceBounds::AtLeast(5.0),
+            false,
+        )
+    });
     assert!(!agreed, "at the symbolic scalar a key holds its expression");
     assert_eq!(
         report_of(&served, assertion).verdict(),

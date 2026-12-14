@@ -292,13 +292,16 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     // names, which are keyed by the `⊔` that gathered them.
     let assertion = finding.carried_assertion().map(|carried| match carried {
         CarriedAssertion::Claim(quieting) => Offer::commit(
-            format!("Assert {}", quieting.said(by)),
+            format!("Assert {}", crate::tree::said(&quieting.said(by))),
             SessionOp::AssertQuieting {
                 quieting: quieting.clone(),
             },
         ),
         CarriedAssertion::Pair(pair) => Offer::Lead(Lead::AssertGap {
-            label: format!("Assert a negative Gap between {}…", pair.said(by)),
+            label: format!(
+                "Assert a negative Gap between {}…",
+                crate::tree::said(&pair.said(by))
+            ),
             pair: Box::new(pair.clone()),
         }),
     });
@@ -357,7 +360,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                     add(
                         format!(
                             "Add {} to the product",
-                            pncad::document::sentence!(by.node(node))
+                            crate::tree::said(&pncad::document::sentence!(by.node(node)))
                         ),
                         node,
                     )
@@ -372,7 +375,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 add(
                     format!(
                         "Move {} into the world",
-                        pncad::document::sentence!(by.node(node))
+                        crate::tree::said(&pncad::document::sentence!(by.node(node)))
                     ),
                     node,
                 )
@@ -665,6 +668,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::OfferIsNamed(_)
         | Refusal::ConstantRefused { .. }
         | Refusal::EmptyName
+        | Refusal::NotAFileName(_)
         | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }

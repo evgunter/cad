@@ -7,7 +7,7 @@
 //! and the shared [`crate::sector_face`] walk names the constructor
 //! itself for its curved arms.
 //!
-//! Ten doors, one flip. By key: [`face_outward_normal`] answers for
+//! Nine doors, one flip. By key: [`face_outward_normal`] answers for
 //! a PLANE, where the normal does not depend on where you stand
 //! ([`face_plane`] answers it with the plane's origin beside it, and
 //! [`face_carrier_desc`] with every carrier the `Rest` ladder compares,
@@ -17,8 +17,7 @@
 //! [`face_outward_normal_at_foot`] answers at the FOOT of a point on
 //! the face's carrier, the point on or off it, and
 //! [`spline_outward_normal_at`] answers on a spline face at the CHART
-//! POINT its caller placed a point at, on the value channel, as
-//! [`spline_pierce_normal`] does at the build's scalar through its lane.
+//! POINT its caller placed a point at, on the value channel.
 //! By value, for a caller that has already resolved the face and must
 //! not discard a failed lookup: [`plane_outward_normal`] takes the
 //! [`Face`] and its plane's chart normal, [`chart_outward_normal`]
@@ -26,7 +25,7 @@
 //! [`surface_outward_normal`] takes a carrier, a point on it and the
 //! bit, for a reader that holds no face. The planar and by-value doors
 //! spell the fold through [`OutwardNormal::from_chart`], the type's only
-//! constructor; the two spline doors hand the bit to `geom_brep`'s chart
+//! constructor; the spline door hands the bit to `geom_brep`'s chart
 //! point reading, which folds it there
 //! ([`geom_brep::chart_point_normal_at`]). What the guard row below
 //! reads is narrower than either: this file is the only one under
@@ -691,9 +690,7 @@ pub(crate) enum FootNormalError {
 /// **`uv` is a place, so the normal is the value channel's**
 /// (`geom-core`'s README, DL5.2's place row and DL5.3): the chart is
 /// read on its value view and the normal comes back at `T::Value`,
-/// which a reader decides a side by and cannot enter as a `T`. A reader
-/// that builds on the normal at the build's own scalar holds that
-/// scalar's lane ([`spline_pierce_normal`]).
+/// which a reader decides a side by and cannot enter as a `T`.
 ///
 /// An `Approx` face's chart is its fit ([`geom::Surface::spline_chart`]),
 /// so this door would read the fit; the boolean admits no `Approx`
@@ -735,73 +732,10 @@ pub(crate) fn spline_outward_normal_at<T: Decide>(
     })
 }
 
-/// Why [`spline_pierce_normal`] could not answer.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum PierceNormalRefusal {
-    /// The build's scalar holds no NURBS lane, so it reads no normal at
-    /// a place: a tangent-transport scalar.
-    NoLane,
-    /// The lane read none ([`SplineNormalError`]).
-    Read(SplineNormalError),
-}
-
-/// **[`spline_outward_normal_at`] at the build's own scalar, read by
-/// the build's lane**: the normal a pierce of a spline face builds its
-/// germs on. `lane` is the holder the pass asked its scalar for
-/// (`AtRestPolicy::nurbs_lane`), and the lane it holds is the one
-/// reader of the chart point `uv`
-/// ([`geom_brep::NurbsLaneOf::chart_point_normal`]): no caller supplies
-/// a reader. A scalar that holds a lane certifies, so it carries no
-/// tangent ([`geom_core::Certifies`]), and the normal read at a place
-/// claims none; a dual's holder is empty, so a dual build holds no such
-/// normal, and is refused before the face is read.
-///
-/// **An interim**
-/// (`work/scalar/a-dual-pierces-a-spline-face-on-the-value-channel.md`):
-/// the normal's readers decide and never read its tangent, so it
-/// belongs on the value channel as [`spline_outward_normal_at`]'s is;
-/// this door and the lane's method go when they are retyped.
-///
-/// # Errors
-///
-/// [`PierceNormalRefusal::NoLane`] for a scalar with no lane, before
-/// anything else; otherwise [`spline_outward_normal_at`]'s.
-///
-/// # Panics
-///
-/// As [`spline_outward_normal_at`].
-pub(crate) fn spline_pierce_normal<T: Decide>(
-    lane: Option<impl geom_brep::NurbsLaneOf<T>>,
-    body: &Body<T>,
-    face: FaceKey,
-    uv: (f64, f64),
-    p: Point3<T>,
-    band: Band,
-) -> Result<OutwardNormal<T>, PierceNormalRefusal> {
-    let lane = lane.ok_or(PierceNormalRefusal::NoLane)?;
-    let read = || {
-        let (surface, sense) = charted(body, face)?;
-        let chart = surface.spline_chart().ok_or(SplineNormalError::NotSpline)?;
-        placed_normal(chart, p, band, |reach| {
-            geom_brep::NurbsLaneOf::chart_point_normal(
-                lane,
-                chart,
-                sense,
-                uv,
-                p,
-                reach,
-                PIERCE_NORMAL_ON_SPLINE,
-                band,
-            )
-        })
-    };
-    read().map_err(PierceNormalRefusal::Read)
-}
-
 /// The site a spline face's chart point is decided onto its point by.
 const PIERCE_NORMAL_ON_SPLINE: &str = "bool_pierce_normal_on_spline";
 
-/// `face`'s surface and sense, for the two spline doors.
+/// `face`'s surface and sense, for the spline door.
 fn charted<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -1484,8 +1418,9 @@ mod tests {
     /// gone is not a red: the claim is that no fold stands unnamed.
     ///
     /// Exempt: the constructor's own home (`geom-brep/src/enters.rs`),
-    /// and every `#[cfg(test)]` or `#[cfg(any(test, …))]` item (a
-    /// `test-support` feature beside `test`), whose rows and helpers spell a flip
+    /// and every test-only item (`test_utils::source::test_only_extents`:
+    /// a cfg that holds in no build without `test` or a test-only
+    /// feature), whose rows and helpers spell a flip
     /// by hand on purpose and reach no material verdict a user sees.
     /// This file's doors are read like any other file's, so a fold in
     /// one of them is a hit.
@@ -1548,7 +1483,7 @@ mod tests {
                 let mut code = test_utils::source::code_only(&text);
                 // Blanked in place: the extents nest, so their offsets
                 // must survive one another.
-                for extent in test_utils::source::cfg_test_extents(&code) {
+                for extent in test_utils::source::test_only_extents(&text) {
                     let blank = " ".repeat(extent.len());
                     code.replace_range(extent, &blank);
                 }
@@ -1796,67 +1731,6 @@ mod tests {
         }
     }
 
-    /// **No caller hands the pierce door a reader**: what reads the
-    /// chart point in [`super::spline_pierce_normal`] is the lane its
-    /// holder holds, so its signature takes the holder
-    /// (`Option<impl geom_brep::NurbsLaneOf<T>>`) and no callback, and
-    /// the helper that does take one (`placed_normal`) has no
-    /// visibility and is named in this file alone. A door that took the
-    /// reading as a closure compiled at a dual with a chart point
-    /// entered by `from_computed` (PR 8165's review, hosted run
-    /// 47309529600). The door is crate-private, so a `compile_fail`
-    /// doctest cannot name it and would fail for that reason alone
-    /// (`E0603`); this row reads the signature. Its control is the
-    /// reviewed signature itself, which the same reading reds on.
-    #[test]
-    fn no_caller_hands_the_pierce_door_a_reader() {
-        // The signature of `fn name` in `code`, its parameter list.
-        fn signature<'a>(code: &'a str, name: &str) -> &'a str {
-            let at = code
-                .find(&format!("fn {name}<"))
-                .unwrap_or_else(|| panic!("no fn {name}"));
-            let rest = &code[at..];
-            &rest[..rest.find(" {\n").expect("a body")]
-        }
-        let takes_a_reader = |sig: &str| sig.contains("impl Fn") || sig.contains("dyn Fn");
-        let own = test_utils::source::code_only(include_str!("face_normal.rs"));
-        let sig = signature(&own, "spline_pierce_normal");
-        assert!(
-            sig.contains("lane: Option<impl geom_brep::NurbsLaneOf<T>>"),
-            "the door takes the lane's holder: {sig}"
-        );
-        assert!(!takes_a_reader(sig), "the door takes a reader: {sig}");
-        let reviewed = "fn spline_pierce_normal<T: Decide>(\n    body: &Body<T>,\n    \
-                        read: impl FnOnce(&geom::NurbsSurface<T>, bool) -> u8,\n) -> u8 {\n";
-        assert!(
-            takes_a_reader(signature(reviewed, "spline_pierce_normal")),
-            "the control: the reviewed signature is read as taking a reader"
-        );
-        let helper: Vec<&str> = own
-            .lines()
-            .filter(|l| l.contains("fn placed_normal"))
-            .collect();
-        assert_eq!(
-            helper,
-            ["fn placed_normal<S: Decide>("],
-            "the helper that takes a reader has no visibility"
-        );
-        let home = crate::source_walk::src_root().join("face_normal.rs");
-        let elsewhere: Vec<std::path::PathBuf> = crate::source_walk::crate_sources()
-            .into_iter()
-            .filter(|path| {
-                path != &home
-                    && test_utils::source::code_only(&std::fs::read_to_string(path).unwrap())
-                        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-                        .any(|word| word == "placed_normal")
-            })
-            .collect();
-        assert!(
-            elsewhere.is_empty(),
-            "placed_normal is named in {elsewhere:?}"
-        );
-    }
-
     /// **At a dual a spline face's placed normal is the `f64` build's,
     /// bit for bit, and its refusals are the `f64` build's.** The dual
     /// body's chart, its vertex and the point each carry the tangent
@@ -1865,8 +1739,7 @@ mod tests {
     /// The point is read on the chart, off it and in the band's gap, in
     /// either sense. Red where a reading takes a number with its tangent
     /// folded in (it then moves by hundreds), or the value view is not
-    /// the base build's bits. The lane's door at `f64` reads the same
-    /// normal at the build's scalar.
+    /// the base build's bits.
     #[test]
     fn at_a_dual_a_placed_spline_normal_is_the_f64_builds() {
         use geom_core::{Dual64, lift::Stated};
@@ -1907,31 +1780,6 @@ mod tests {
                     Err(super::SplineNormalError::At(NormalAtError::Escalated { .. })) => "in band",
                     Err(_) => "refused",
                 });
-                let lane = <f64 as crate::props::AtRestPolicy>::nurbs_lane().unwrap();
-                let through_the_lane =
-                    super::spline_pierce_normal(Some(lane), &body, face, uv, q, band())
-                        .map(|n| n.vec())
-                        .map_err(|e| match e {
-                            super::PierceNormalRefusal::Read(e) => e,
-                            super::PierceNormalRefusal::NoLane => panic!("a lane was handed"),
-                        });
-                let unheld = super::spline_pierce_normal(
-                    None::<geom_brep::NurbsLane<f64>>,
-                    &body,
-                    face,
-                    uv,
-                    q,
-                    band(),
-                );
-                assert!(
-                    matches!(unheld, Err(super::PierceNormalRefusal::NoLane)),
-                    "an empty holder reads nothing"
-                );
-                assert_eq!(
-                    format!("{:?}", through_the_lane.map(bits)),
-                    format!("{:?}", at_f64.map(bits)),
-                    "sense {sense}, lift {lift}: the lane's door"
-                );
             }
         }
         assert_eq!(

@@ -2,11 +2,14 @@
 id: the-properties-pane-offers-what-does-nothing
 kind: issue
 title: Properties offers acts that produce nothing: Extrude/Revolve on a loopless profile, Discard with nothing pending, no parameters above the loop editor, the node named three times
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: E
 refs: [the-properties-pane-buries-the-selection]
+branch: ux/inspector
+closed: 2026-12-14
+pr: 9151
 ---
 
 
