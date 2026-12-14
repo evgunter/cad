@@ -1555,3 +1555,15 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - **Style.** The style findings are taken where cheap.
   - **The ruling.** Both reviewers read the one-link-per-crescent ruling as sound.
   (BAND orchestrator)
+
+## 2026-12-14 — PR 8994 fix pass 2 in; confirming re-review dispatched
+
+The lane's fix pass 2 is at head cc4635bb4c. Its outcomes:
+- MAJOR 1 (record consumption) is fixed: the support's fate names every live piece, and a two-rods-one-plate pin covers both request orders.
+- MAJOR 2 (seam placement) is fixed rather than refused: the foot search crosses same-surface seams, and the annulus is a flood fill.
+- The MINORs are fixed or filed as rows.
+- Style is done, except that a contact's defect site still names a cell, because EntityId has no contact variant.
+
+CI at cc4635bb4c is red only on `test (kernel)`. Its three failures are exactly the main-red rows filed in work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md; I checked that against the job log.
+
+MAJOR 2 is new code, a flood fill, so I am running a confirming re-review on the fix head. It uses the same arms under SECOND-REVIEWER-PROTOCOL rule 3: R1 on the same model as round 1, and R2 on the same model as round 1. The briefs are identical and run off the round-1 union, kept privately at ~/.local/share/cad-work/band-8994-rereview/union.md.
