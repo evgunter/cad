@@ -12,7 +12,8 @@ not what it says.
   program closes; what is worth referencing later gets a note in
   `docs/doc-ledger/`
 - [Ev profile](ev-profile.md) — differential-geometry fluent; define
-  CAD jargon, don't simplify the math; probes fudged invariants
+  CAD jargon, don't simplify the math; probes fudged invariants;
+  how an `[ev]` PR body reads; a sketch where one is quicker
 - [Git workflow](git-workflow.md) — the hazards CLAUDE.md's merge-only
   rules leave out: stacked branches, unprotected main, identifiers
   that stay off GitHub

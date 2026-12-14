@@ -21,3 +21,11 @@ with only the context needed to make it and the alternative you
 rejected. Evidence, corrected numbers, filed defects and tracker state
 go in the program's `log.md` behind one pointer — in the PR body they
 bury the question.
+
+**A sketch where a sketch is quicker (Ev, PR 8761, 2026-12-14).** When
+a PR body, a question or a report describes a geometric situation, or
+anything else a picture would explain faster than the words do,
+consider adding a quick diagram, said to be a sketch if it is one.
+Text that reads well as text stays text. Today an image reaches a PR
+as a file on a branch that never merges, embedded by its raw URL at
+that commit.
