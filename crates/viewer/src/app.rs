@@ -10394,6 +10394,181 @@ mod properties_pane_tests {
         );
     }
 
+    /// `fillets` oversized fillets (anchored at their edges) and `docked`
+    /// extrudes of no length (no site, so docked), drawn in `window`:
+    /// every painted run with its rect, the failures' titles, and the
+    /// names the overflow line would say them by.
+    fn review3_mix(
+        window: egui::Vec2,
+        fillets: usize,
+        docked: usize,
+    ) -> (Vec<(String, egui::Rect)>, Vec<(String, String, String)>) {
+        let mut driven = Driven::in_window(
+            Vec::new(),
+            |app| {
+                let tol = pncad::tolerance::witness();
+                let mut doc = app.session.committed_doc().clone();
+                for _ in 0..docked {
+                    doc = crate::test_support::edited(
+                        &doc,
+                        pncad::document::DocEdit::InsertNode {
+                            node: Box::new(Node::Extrude {
+                                profile: startup_node(0).into(),
+                                distance: crate::test_support::len(0.0),
+                            }),
+                            fresh: Vec::new(),
+                        },
+                        tol,
+                    )
+                    .0;
+                }
+                app.session = crate::session::DocSession::inline(doc, tol);
+                app.session.pump();
+            },
+            window,
+        );
+        driven.settle();
+        let laterals: Vec<_> = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .filter(|name| format!("{name:?}").contains("LateralEdge"))
+                .take(fillets)
+                .collect()
+        };
+        assert_eq!(laterals.len(), fillets, "the premise: the plate's laterals");
+        for lateral in laterals {
+            driven.perform(SessionOp::AddFillet {
+                target: extrude(),
+                radius: crate::test_support::len(10.0),
+                selection: vec![lateral],
+            });
+        }
+        driven.settle();
+        let painted = driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        let notation = driven.app.session.notation();
+        let mut failures = Vec::new();
+        for id in doc.ids() {
+            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+                driven.app.session.node_row(id).map(|row| row.status)
+            {
+                failures.push((
+                    failure.title.to_string(),
+                    failure.headline(notation).to_string(),
+                    crate::tree::spelled(&doc.spoken(id)),
+                ));
+            }
+        }
+        assert_eq!(
+            failures.len(),
+            fillets + docked,
+            "the premise: the failures"
+        );
+        (painted, failures)
+    }
+
+    /// **From one failure to eight, docked and anchored mixed, in three
+    /// windows**: every failure has its callout (its title and headline
+    /// painted once each, inside the window) or is one of the "and N
+    /// more failures:" the overflow line counts; no two callouts' words,
+    /// nor the overflow line's, are painted over one another.
+    #[test]
+    fn review3_every_mix_of_callouts_is_drawn_apart_or_named_in_the_overflow_line() {
+        let mut broken = Vec::new();
+        for window in [WINDOW, egui::vec2(1000.0, 600.0), egui::vec2(800.0, 500.0)] {
+            for (fillets, docked) in [
+                (1, 0),
+                (0, 1),
+                (1, 1),
+                (2, 1),
+                (0, 3),
+                (4, 0),
+                (2, 3),
+                (4, 2),
+                (3, 4),
+                (4, 4),
+            ] {
+                let at = format!("{window:?} {fillets} anchored + {docked} docked");
+                let (painted, failures) = review3_mix(window, fillets, docked);
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+                let mut words: Vec<(String, egui::Rect)> = Vec::new();
+                let mut callouts = 0;
+                for (title, headline, _) in &failures {
+                    let titles: Vec<_> = painted.iter().filter(|(run, _)| run == title).collect();
+                    let headlines: Vec<_> =
+                        painted.iter().filter(|(run, _)| run == headline).collect();
+                    // Identical headlines (two extrudes of no length) are
+                    // counted over all the failures that say them.
+                    let same = failures.iter().filter(|(_, h, _)| h == headline).count();
+                    if titles.len() > 1 || headlines.len() > same {
+                        broken.push(format!(
+                            "{at}: {title:?} painted {} times, its headline {} of {same}",
+                            titles.len(),
+                            headlines.len()
+                        ));
+                    }
+                    if let Some(drawn) = titles.first() {
+                        callouts += 1;
+                        if !screen.contains_rect(drawn.1) {
+                            broken.push(format!("{at}: {title:?} at {:?} off the window", drawn.1));
+                        }
+                        words.push((*drawn).clone());
+                    }
+                }
+                for (headline, rect) in painted
+                    .iter()
+                    .filter(|(run, _)| failures.iter().any(|(_, h, _)| h == run))
+                {
+                    if !words.iter().any(|(_, r)| r == rect) {
+                        words.push((headline.clone(), *rect));
+                    }
+                }
+                let more = failures.len() - callouts;
+                let overflow = format!(
+                    "and {more} more failure{}:",
+                    if more == 1 { "" } else { "s" }
+                );
+                let said = painted
+                    .iter()
+                    .find(|(run, _)| run.starts_with("and ") && run.contains(" more failure"));
+                match (more, said) {
+                    (0, None) => {}
+                    (0, Some(line)) => broken.push(format!(
+                        "{at}: every failure has a callout, and an overflow line is said: {line:?}"
+                    )),
+                    (_, None) => broken.push(format!(
+                        "{at}: {more} failures have no callout and no overflow line counts them"
+                    )),
+                    (_, Some(line)) => {
+                        if line.0 != overflow {
+                            broken.push(format!(
+                                "{at}: {more} failures have no callout; said {:?}",
+                                line.0
+                            ));
+                        }
+                        if !screen.contains_rect(line.1) {
+                            broken.push(format!(
+                                "{at}: the overflow line at {:?} is off the window",
+                                line.1
+                            ));
+                        }
+                        words.push(line.clone());
+                    }
+                }
+                for (i, (a, ra)) in words.iter().enumerate() {
+                    for (b, rb) in &words[i + 1..] {
+                        if ra.shrink(1.0).intersects(rb.shrink(1.0)) {
+                            broken.push(format!("{at}: {a:?} at {ra:?} over {b:?} at {rb:?}"));
+                        }
+                    }
+                }
+                println!("{at}: {callouts} callouts, {more} in the overflow line");
+            }
+        }
+        assert!(broken.is_empty(), "{}", broken.join("\n"));
+    }
+
     /// A failure's site is drawn under the marks
     /// of a pick, so a picked site edge reads as picked.
     #[test]
