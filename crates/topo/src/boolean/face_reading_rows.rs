@@ -1171,8 +1171,8 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
 ///
 /// Two that agree are the answer; two that differ are none, and the
 /// joined end refuses over the candidates
-/// ([`geom_brep::roots::Unsettled::Reach`]), whichever comes first; a
-/// refusal at any scalar is the reading's own; a stretch has none.
+/// ([`geom_brep::roots::Unsettled::Reach`]); a refusal at any scalar is
+/// the reading's own, whatever the others read; a stretch has none.
 ///
 /// Mutant: the first scalar's reading taken for all, the two that
 /// differ answer.
@@ -1211,6 +1211,13 @@ fn a_joined_ends_root_answers_only_where_every_candidate_reads_alike() {
         walk(Each::Every(vec![vertex, Err("a fault")])),
         Some(Err("a fault"))
     ));
+    assert!(
+        matches!(
+            walk(Each::Every(vec![vertex, inside, refused])),
+            Some(Ok(Err(_)))
+        ),
+        "a refusal after two answers that differ is the reading's"
+    );
     assert!(walk(Each::Stretch).is_none(), "a stretch is not read");
     assert!(
         walk(Each::Every(Vec::new())).is_none(),

@@ -301,9 +301,9 @@ fn standing_controls(
 /// `rg 'refusable_button\('` lists, and they spelled the same three
 /// lines until they were one call. The caller keeps what a click
 /// MEANS, because they push different things. A control of another
-/// shape obeys the rule in its own body: the Properties pane's unit
-/// picker is a combo over up to three components and composes the
-/// same two hooks itself (`ViewerBehavior::slot_unit_ui`).
+/// shape obeys the rule in its own body: a value's unit door is a
+/// submenu over up to three components and composes the same two hooks
+/// itself (`widgets::doors_list`).
 pub(crate) fn refusable_button(
     ui: &mut egui::Ui,
     label: impl Into<egui::WidgetText>,
@@ -583,16 +583,15 @@ pub(crate) fn apply_polarity(ctx: &egui::Context, polarity: Polarity) {
 ///
 /// They are named here rather than spelled at each use so the rule has
 /// somewhere to be written down: **a glyph added to this list must
-/// exist in that stack.** `×` is Latin-1 and lives in Ubuntu-Light;
-/// `⬆`, `⬇` and `»` are in the emoji fonts and Ubuntu-Light
-/// respectively.
-pub(crate) const GLYPH_REMOVE: &str = "×";
-/// Move a list row earlier — see [`GLYPH_REMOVE`] for the font rule.
-pub(crate) const GLYPH_UP: &str = "⬆";
-/// Move a list row later — see [`GLYPH_REMOVE`] for the font rule.
-pub(crate) const GLYPH_DOWN: &str = "⬇";
+/// exist in that stack**, which the graph pane's
+/// `every_glyph_the_graph_draws_is_in_the_bundled_fonts` checks. `☰`
+/// and `»` are in the emoji-icon font and Ubuntu-Light respectively.
+///
+/// A step row's handle: drag it to move the step, click it for the
+/// row's menu (`pane::profile`'s `step_rows_ui`).
+pub(crate) const GLYPH_HANDLE: &str = "☰";
 /// The world badge: marks a body the world places, on its recipe graph
-/// box — see [`GLYPH_REMOVE`].
+/// box — see [`GLYPH_HANDLE`].
 pub(crate) const GLYPH_WORLD: &str = "»";
 
 /// One docked pane.
@@ -10568,12 +10567,25 @@ mod properties_pane_tests {
         driven.hovered(at);
         driven.app.perform_batch(vec![SessionOp::Undo]);
         let painted = driven.settled(quiescent, Some(at));
+        // The sentence arrives above the pointer at the top of the
+        // pane's scroll, the selection's header pinned over it, so the
+        // hold scrolls it under that header until the pointer leaves;
+        // the button that only a copy in the product offers is the
+        // premise.
         assert!(
-            painted.iter().any(|(run, _)| run == "in the product"),
+            painted
+                .iter()
+                .any(|(run, _)| run == TAKE_OUT_OF_THE_PRODUCT),
             "premise: the copy is back in the product: {painted:?}"
         );
         let painted = driven.hovered(at);
         let after = Driven::only(&painted, TAKE_OUT_OF_THE_PRODUCT);
+        driven.hovered(egui::pos2(400.0, 600.0));
+        let painted = driven.hovered(egui::pos2(400.0, 600.0));
+        assert!(
+            painted.iter().any(|(run, _)| run == "in the product"),
+            "once the pointer leaves, the sentence is in view: {painted:?}"
+        );
         assert!(
             (after.y - at.y).abs() < 1.0,
             "the button under the pointer stays put: {at:?} then {after:?}"
@@ -11111,7 +11123,8 @@ mod properties_pane_tests {
     /// *Breaks if* `remove` opens the editor as the placement stands
     /// (`PlacementEditor::edit` for `PlacementEditor::edit_striking`), strikes
     /// another mate than the one beside its button, or a pick on the
-    /// copy lists no mate.
+    /// copy lists no mate. The strike lands in the click's frames, so the
+    /// mate left unstruck is the other one.
     #[test]
     fn a_mates_remove_opens_the_editor_with_that_mate_struck() {
         use crate::pane::properties::REMOVE_CONSTRAINT;
@@ -11135,15 +11148,17 @@ mod properties_pane_tests {
                 .tools
                 .placement()
                 .expect("`remove` opens the placement editor");
-            let struck: Vec<_> = editor
+            // The strike is offered live: struck while it lands, gone
+            // once landed. Either way the other mate is the one left.
+            let live: Vec<_> = editor
                 .rows()
                 .iter()
-                .filter(|row| row.struck())
+                .filter(|row| !row.struck())
                 .map(|row| row.loaded())
                 .collect();
             assert_eq!(
-                struck,
-                [Some(mates[nth].id)],
+                live,
+                [Some(mates[1 - nth].id)],
                 "remove button {nth} strikes its own mate and no other"
             );
         }
@@ -14914,8 +14929,8 @@ mod properties_pane_tests {
             for (name, edit_of) in [
                 ("remove heading row 1", crate::drafts::RowEdit::Remove(1)),
                 (
-                    "swap trace row 2 up with 1",
-                    crate::drafts::RowEdit::Swap(1, 2),
+                    "move row 1 down past the trace run",
+                    crate::drafts::RowEdit::Move(1, 2),
                 ),
                 (
                     "remove the trace run row 2",
@@ -15969,6 +15984,13 @@ mod properties_pane_tests {
             }
         }
 
+        /// Open the first step row's menu, where its values' doors are.
+        fn open_first_row_menu(driven: &mut Driven) {
+            let painted = driven.quiet();
+            driven.click_at(nth(&painted, |run| run == crate::app::GLYPH_HANDLE, 0));
+            driven.quiet();
+        }
+
         /// Where the `nth` run `wanted` accepts was painted.
         fn nth(
             painted: &[(String, egui::Rect)],
@@ -16087,8 +16109,8 @@ mod properties_pane_tests {
         /// turn: Ev's ordinary `w / 2`, and three long ones from the
         /// review of PR 8174. On every held step row of the startup
         /// plate — the `line_to` points and the circle's centre and
-        /// radius — every field's head and value, and every unit picker,
-        /// is painted inside the pane. `w / 2` is said whole. A head
+        /// radius — every field's head and value is painted inside the
+        /// pane. `w / 2` is said whole. A head
         /// cut short with `…` begins its line: a field whose equation
         /// does not fit what is left of a line starts the next one
         /// (`widgets::FieldRoom::Wrapping`).
@@ -16104,11 +16126,6 @@ mod properties_pane_tests {
         /// the pane's edge.
         #[test]
         fn every_held_row_fits_the_pane_and_an_ordinary_expression_is_said_whole() {
-            let units: Vec<&str> = crate::props::unit_options(pncad::document::Dimension::Length)
-                .iter()
-                .map(|unit| unit.symbol())
-                .chain(["computed", "mixed"])
-                .collect();
             let sum = |term: &str, n: usize| vec![term; n].join(" + ");
             let expressions = [
                 "w / 2".to_owned(),
@@ -16177,22 +16194,7 @@ mod properties_pane_tests {
                                     );
                                 }
                             }
-                            // A point's `y` and the circle's `radius`
-                            // end their argument group: the unit picker
-                            // follows their value.
                             if *head == "y = " || *head == "radius = " {
-                                let picker = view.get(i + 2).unwrap_or_else(|| {
-                                    panic!("{at}: `{head}` has its picker after it: {texts:?}")
-                                });
-                                assert!(
-                                    units.contains(&picker.text.as_str()) && inside(picker),
-                                    "{at}: `{head}` {} is followed by its unit picker, inside \
-                                     the pane: `{}` {:?} against {:?}",
-                                    value.text,
-                                    picker.text,
-                                    picker.rows,
-                                    picker.clip
-                                );
                                 seen.push(format!("{head}{}", value.text));
                             }
                         }
@@ -16286,10 +16288,16 @@ mod properties_pane_tests {
         fn hold_step_two(driven: &mut Driven) -> crate::marks::EditedStep {
             let painted = driven.quiet();
             // Row 2's first field: the run after the first `x =` head
-            // that follows the row number `2`.
+            // that follows the row number `2` — the one beside a verb,
+            // not the viewport's number at the step's vertex.
             let row = painted
-                .iter()
-                .position(|(run, _)| run == "2")
+                .windows(2)
+                .position(|pair| {
+                    pair[0].0 == "2"
+                        && pncad::profile::Verb::ALL
+                            .iter()
+                            .any(|&verb| pair[1].0 == crate::sketch::verb_phrase(verb))
+                })
                 .expect("the outline's row 2 is painted");
             let label = row
                 + painted[row..]
@@ -16499,14 +16507,16 @@ mod properties_pane_tests {
             driven.quiet();
         }
 
-        /// The step-number run `n` of the loop's rows: the leftmost run
-        /// reading exactly `n`, which names a row however its fields
-        /// read (a field holding refused text is not an `x =` run).
+        /// The step-number run `n` of the loop's rows: the run reading
+        /// exactly `n` just after a row's handle, which names a row
+        /// however its fields read (a field holding refused text is not
+        /// an `x =` run) and is not the viewport's number at the step's
+        /// point.
         fn row_number(painted: &[(String, egui::Rect)], n: &str) -> egui::Pos2 {
             painted
-                .iter()
-                .filter(|(run, _)| run == n)
-                .min_by(|(_, a), (_, b)| a.left().total_cmp(&b.left()))
+                .windows(2)
+                .find(|pair| pair[0].0 == crate::app::GLYPH_HANDLE && pair[1].0 == n)
+                .map(|pair| &pair[1])
                 .map(|(_, rect)| rect.center())
                 .unwrap_or_else(|| panic!("row {n}'s number: {painted:?}"))
         }
@@ -16549,7 +16559,7 @@ mod properties_pane_tests {
             let before = row_number(&painted, "1");
             let next = row_number(&painted, "2");
             assert!(
-                before.y < at.y && at.y < next.y,
+                (before.y - at.y).abs() < (next.y - before.y) / 2.0 && at.y < next.y,
                 "premise: the pointer is on row 1: {before:?} {at:?} {next:?}"
             );
             let mut ys = Vec::new();
@@ -16585,11 +16595,11 @@ mod properties_pane_tests {
             );
         }
 
-        /// **A refusal arriving above a row's doors moves no door**: the
-        /// pointer rests on row 0's `range` line (the committed slot's doors, drawn under the
-        /// row's fields) while `5 inches`, typed into row 0's `x`, is
-        /// entered: the refused sentence arrives under the fields, ABOVE
-        /// the pointer. Red if the doors line moves under the pointer.
+        /// **A refusal arriving above the next row's handle moves no
+        /// handle**: the pointer rests on row 1's handle (its doors open
+        /// from it) while `5 inches`, typed into row 0's `x`, is entered:
+        /// the refused sentence arrives under row 0, ABOVE the pointer.
+        /// Red if the handle moves under the pointer.
         #[test]
         fn a_refusal_arriving_above_the_rows_doors_moves_no_door() {
             let mut driven = with_w();
@@ -16598,10 +16608,10 @@ mod properties_pane_tests {
             let door_under = |painted: &[(String, egui::Rect)]| -> egui::Pos2 {
                 painted
                     .iter()
-                    .filter(|(run, r)| run == "range" && r.center().y > field.y)
+                    .filter(|(run, r)| run == crate::app::GLYPH_HANDLE && r.top() > field.y)
                     .map(|(_, r)| r.center())
                     .min_by(|a, b| a.y.total_cmp(&b.y))
-                    .unwrap_or_else(|| panic!("row 0's range line: {painted:?}"))
+                    .unwrap_or_else(|| panic!("row 1's handle: {painted:?}"))
             };
             let door = door_under(&painted);
             let key = |key, modifiers| egui::Event::Key {
@@ -16638,7 +16648,7 @@ mod properties_pane_tests {
             assert!(said, "premise: the refusal is said");
             assert!(
                 ys.iter().all(|y| (y - before.y).abs() < 1.0),
-                "the doors line under the pointer stays put: {before:?} then {ys:?}"
+                "the handle under the pointer stays put: {before:?} then {ys:?}"
             );
         }
 
@@ -17299,8 +17309,13 @@ mod properties_pane_tests {
             // The new-variable form, whose field also says `name`, is
             // behind its door, so every `name` counted is a row's door.
             let named = |painted: &[(String, egui::Rect)]| {
-                painted.iter().filter(|(run, _)| run == "name").count()
+                painted
+                    .iter()
+                    .filter(|(run, _)| run == crate::widgets::NAME_DOOR)
+                    .count()
             };
+            // The doors are in the anchor row's menu.
+            open_first_row_menu(&mut driven);
             let untouched = named(&driven.quiet());
             assert!(
                 untouched > 0,
@@ -17317,19 +17332,21 @@ mod properties_pane_tests {
                     (0, 3),
                     Step::LineTo(Target::Point(pncad::geom_core::Point2::new(0.0, 0.05))),
                 );
-            assert_eq!(
-                named(&driven.quiet()),
-                0,
-                "held edits hold every row's naming door"
+            let held = driven.quiet();
+            assert!(
+                held.iter()
+                    .any(|(run, _)| run == crate::widgets::RANGE_DOOR),
+                "the menu is still open: {held:?}"
             );
+            assert_eq!(named(&held), 0, "held edits hold every row's naming door");
         }
 
         /// **A unit change and a `range?` made at the editor's field
         /// are the slot row's own operations.** The anchor's x is
-        /// re-noted in millimetres first, so its point's one picker
-        /// reads `mixed`; picking centimetres there writes both
-        /// coordinates (`SetSlotUnit`), and the row's x range button
-        /// starts a run for that slot (`ProveRange`).
+        /// re-noted in millimetres first, so its point's coordinates
+        /// disagree; picking centimetres at the unit door in the row's
+        /// menu writes both (`SetSlotUnit`), and the menu's first
+        /// `range…`, the x's, starts a run for that slot (`ProveRange`).
         #[test]
         fn a_unit_change_and_a_range_run_at_the_field_reach_the_slot_ops() {
             let x = outline(0, StepArg::PointX);
@@ -17342,8 +17359,9 @@ mod properties_pane_tests {
                 },
                 SessionOp::Select(Selection::Node(profile())),
             ]);
-            driven.quiet();
-            driven.click("mixed");
+            // The unit and range doors are in the anchor row's menu.
+            open_first_row_menu(&mut driven);
+            driven.click(crate::widgets::UNIT_DOOR);
             driven.click("cm");
             driven.settle();
             for slot in [x, y] {
@@ -17354,16 +17372,11 @@ mod properties_pane_tests {
                     slot.label()
                 );
             }
-            // The viewport's orientation triad labels its axes `x`, `y`
-            // and `z` in its lower-left corner; the rows are in the pane.
-            let painted: Vec<_> = driven
-                .quiet()
-                .into_iter()
-                .filter(|(_, rect)| rect.center().x > 120.0)
-                .collect();
-            // The row's range buttons are tagged by field: the first
-            // `x` run that is a button alone is the anchor's.
-            let at = nth(&painted, |run| run == "x", 0);
+            // The menu lists each field's doors under its tag: the first
+            // `range…` is the anchor's x.
+            open_first_row_menu(&mut driven);
+            let painted = driven.quiet();
+            let at = nth(&painted, |run| run == crate::widgets::RANGE_DOOR, 0);
             driven.click_at(at);
             driven.settle();
             assert_eq!(
@@ -17599,8 +17612,11 @@ mod properties_pane_tests {
             let mut driven = with_w();
             // Insert a leg after the anchor: its row is the draft's own.
             let painted = driven.quiet();
-            let plus = nth(&painted, |run| run == "+", 0);
-            driven.click_at(plus);
+            let handle = nth(&painted, |run| run == crate::app::GLYPH_HANDLE, 0);
+            driven.click_at(handle);
+            let painted = driven.quiet();
+            let insert = nth(&painted, |run| run == crate::pane::profile::INSERT_AFTER, 0);
+            driven.click_at(insert);
             driven.quiet();
             // The inserted row's x is the second `x =` run.
             let x = |driven: &Driven| match held_step(driven, 1) {
@@ -19269,6 +19285,267 @@ mod properties_pane_tests {
         )
     }
 
+    /// **A row shown as written that holds a slot serves that slot's
+    /// doors, as a plain row does.** The profile runs `start at`, a
+    /// heading, `line to` the point along it whose x is 10 mm (`at_x`,
+    /// a step the editor holds as written: it lowers against the pen),
+    /// then three legs. From row 2's handle menu, each door opens what it
+    /// opens on a plain row: `range…` its prover line and its stop,
+    /// `name…` the Name field and its cancel, and `unit` the units its
+    /// value can be written in. Row 3, a plain leg, is the control.
+    #[test]
+    fn a_row_shown_as_written_offers_the_doors_of_its_slot() {
+        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
+            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let fresh = || {
+            let (mut driven, profile) = with_profile_added(vec![
+                SessionOp::DeleteNode { node: placement() },
+                SessionOp::DeleteNode { node: extrude() },
+                SessionOp::DeleteNode {
+                    node: startup_node(0),
+                },
+                SessionOp::AddProfile {
+                    loops: vec![chain.clone()],
+                },
+            ]);
+            driven.quiet();
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            driven
+        };
+        let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
+            painted.into_iter().map(|(run, _)| run).collect()
+        };
+        // Row `nth`'s handle menu opened, then each of `path` clicked in
+        // turn: what the pane paints after, less what it painted before.
+        let through = |nth: usize, path: &[&str]| -> Vec<String> {
+            let mut driven = fresh();
+            let before = runs(driven.quiet());
+            let painted = driven.quiet();
+            let handle = painted
+                .iter()
+                .filter(|(run, _)| run == crate::app::GLYPH_HANDLE)
+                .nth(nth)
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("handle {nth}: {painted:?}"));
+            driven.click_at(handle);
+            driven.quiet();
+            for &item in path {
+                let painted = driven.quiet();
+                let at = painted
+                    .iter()
+                    .find(|(run, _)| run == item)
+                    .map(|(_, rect)| rect.center())
+                    .unwrap_or_else(|| panic!("row {nth} offers {item}: {painted:?}"));
+                driven.click_at(at);
+                driven.quiet();
+            }
+            runs(driven.quiet())
+                .into_iter()
+                .filter(|run| !before.contains(run))
+                .collect()
+        };
+        let written_shown = runs(fresh().quiet());
+        assert!(
+            written_shown
+                .iter()
+                .any(|run| run.contains("line to") && run.contains("x")),
+            "premise: row 2 is shown as written: {written_shown:?}"
+        );
+        for nth in [3, 2] {
+            let range = through(nth, &[crate::widgets::RANGE_DOOR]);
+            assert!(
+                range.iter().any(|run| run.contains("target x")),
+                "row {nth}'s range… opens its prover line: {range:?}"
+            );
+            let name = through(nth, &[crate::widgets::NAME_DOOR]);
+            assert!(
+                name.iter().any(|run| run == "Name") && name.iter().any(|run| run == "cancel"),
+                "row {nth}'s name… opens the Name field and its cancel: {name:?}"
+            );
+            let unit = through(nth, &[crate::widgets::UNIT_DOOR]);
+            assert!(
+                unit.iter().any(|run| run == "mm") && unit.iter().any(|run| run == "in"),
+                "row {nth}'s unit opens the units it can be written in: {unit:?}"
+            );
+        }
+        // The written row's prover does not finish at once: on the frame
+        // after `range…` is clicked its stop is drawn, and clicked it
+        // ends the proving.
+        let mut driven = fresh();
+        let painted = driven.quiet();
+        let handle = painted
+            .iter()
+            .filter(|(run, _)| run == crate::app::GLYPH_HANDLE)
+            .nth(2)
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| panic!("handle 2: {painted:?}"));
+        driven.click_at(handle);
+        let painted = driven.quiet();
+        let range = Driven::only(&painted, crate::widgets::RANGE_DOOR);
+        driven.click_at(range);
+        let proving = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        let stop = proving
+            .iter()
+            .find(|(run, _)| run == "stop")
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| panic!("row 2's range… draws its stop while proving: {proving:?}"));
+        driven.click_at(stop);
+        let stopped = runs(driven.quiet());
+        assert!(
+            !stopped.iter().any(|run| run == "stop")
+                && stopped.iter().any(|run| run.contains("stopped after")),
+            "row 2's stop, clicked, ends the proving where it stood: {stopped:?}"
+        );
+    }
+
+    /// **delta-5 review (claim 2): each door a row shown as written
+    /// offers opens, as it does on a plain row.** The profile of
+    /// [`a_row_shown_as_written_offers_the_doors_of_its_slot`]: row 2 is
+    /// `line to` the point at x = 10 mm (shown as written), row 3 a
+    /// plain leg. On each, the handle menu's `range…` and `name…` are
+    /// clicked, and what the pane paints afterwards is compared with
+    /// what it painted before: the plain row's door opens something
+    /// (new runs), and so must the written row's. Red where the written
+    /// row's door is offered and clicked yet nothing opens.
+    #[test]
+    fn reviewer5_each_door_of_a_row_shown_as_written_opens_as_a_plain_rows_does() {
+        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
+            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let fresh = || {
+            let (mut driven, _) = with_profile_added(vec![
+                SessionOp::DeleteNode { node: placement() },
+                SessionOp::DeleteNode { node: extrude() },
+                SessionOp::DeleteNode {
+                    node: startup_node(0),
+                },
+                SessionOp::AddProfile {
+                    loops: vec![chain.clone()],
+                },
+            ]);
+            driven.quiet();
+            driven
+        };
+        let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
+            painted.into_iter().map(|(run, _)| run).collect()
+        };
+        // What opening row `nth`'s `door` from its handle menu adds to
+        // the pane: the runs painted after, less those painted before.
+        let opened = |nth: usize, door: &str| -> Vec<String> {
+            let mut driven = fresh();
+            let before = runs(driven.quiet());
+            let painted = driven.quiet();
+            let handle = painted
+                .iter()
+                .filter(|(run, _)| run == crate::app::GLYPH_HANDLE)
+                .nth(nth)
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("handle {nth}: {painted:?}"));
+            driven.click_at(handle);
+            driven.quiet();
+            let painted = driven.quiet();
+            let at = painted
+                .iter()
+                .find(|(run, _)| run == door)
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("row {nth}'s menu offers {door}: {painted:?}"));
+            driven.click_at(at);
+            driven.quiet();
+            let after = runs(driven.quiet());
+            after
+                .into_iter()
+                .filter(|run| !before.contains(run))
+                .collect()
+        };
+        let mut bad = Vec::new();
+        for door in [crate::widgets::RANGE_DOOR, crate::widgets::NAME_DOOR] {
+            let plain = opened(3, door);
+            let written = opened(2, door);
+            eprintln!("{door}: plain row adds {plain:?}; written row adds {written:?}");
+            assert!(
+                !plain.is_empty(),
+                "control: the plain row's {door} opens something"
+            );
+            if written.is_empty() {
+                bad.push(door);
+            }
+        }
+        assert!(
+            bad.is_empty(),
+            "a row shown as written offers these doors, and clicked they open nothing: {bad:?}"
+        );
+    }
+
+    /// **an offer can stand under a held
+    /// profile row.** The lane says no profile field produces an offer,
+    /// so no driven test exercises the `("offers", node, slots)` block.
+    /// But the slot door is the session's, not the editor's: a
+    /// `SetSlot` at one of the profile's own slots (the API, which the
+    /// GUI is a thin client over) to a value another of its slots
+    /// holds opens an offer, and the editor, open on that profile with
+    /// its draft untouched, draws the offers line under the row. The
+    /// square runs (0,0) → (10,0) → (10,20) → (0,20) → start; row 3's
+    /// y is set to 20 mm, the value row 2's y already holds.
+    #[test]
+    fn a_slot_set_through_the_session_opens_an_offer_under_the_held_row() {
+        use pncad::document::StepArg;
+        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let (mut driven, profile) = with_profile_added(vec![
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile { loops: vec![chain] },
+        ]);
+        driven.quiet();
+        let slot = SlotId::Profile {
+            loop_: 0,
+            step: 3,
+            arg: StepArg::TargetY,
+        };
+        driven.perform(SessionOp::SetSlot {
+            node: profile,
+            slot,
+            value: crate::props::SlotValue::Continuous(0.02),
+        });
+        driven.settle();
+        assert!(
+            !driven.app.session.offered(profile, slot).is_empty(),
+            "premise: the session offers row 2's y to row 3's"
+        );
+        let shown: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+        assert!(
+            shown
+                .iter()
+                .any(|run| run.contains(crate::pane::properties::OFFERED)),
+            "the held row draws the offers line its hold block keys: {shown:?}"
+        );
+    }
+
     /// The plate fixture with `ops` performed and settled, and the
     /// last node it then holds: the profile the ops added.
     fn with_profile_added(ops: Vec<SessionOp>) -> (Driven, RecipeNodeId) {
@@ -19282,6 +19559,492 @@ mod properties_pane_tests {
             .last()
             .expect("the profile was added");
         (driven, profile)
+    }
+
+    /// **A click on a side of the profile being edited opens that
+    /// side's step**: the rectangle path's bottom, right and left sides
+    /// are its steps 1, 2 and 4 (the last the close), and each click
+    /// puts the keyboard in a field of that step's row — the row the
+    /// editor then lights, and the picture with it. Each step's number
+    /// is drawn at the vertex it ends on; and a pointer over a row
+    /// lights that row's step. A click that only selects the profile
+    /// opens no row.
+    #[test]
+    fn a_click_on_a_side_of_the_edited_profile_opens_its_step() {
+        let (mut driven, profile) = with_profile_added(vec![
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile {
+                loops: vec![crate::test_support::rectangle_loop(
+                    [0.010, 0.010],
+                    0.040,
+                    0.020,
+                )],
+            },
+        ]);
+        // A click that selects the profile is read on its own frame, when
+        // no editor holds it yet: it opens no row then or on any frame
+        // after, when the editor has opened.
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Select(Selection::None)]);
+        driven.quiet();
+        driven.click_at(window_pos_of(&driven, [0.030, 0.010, 0.0]));
+        driven.quiet();
+        driven.quiet();
+        assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+        assert_eq!(
+            driven.app.drafts.step_lit, None,
+            "the selecting click opens no row on a later frame"
+        );
+        for (world, step) in [
+            ([0.030, 0.010, 0.0], 1),
+            ([0.050, 0.020, 0.0], 2),
+            ([0.010, 0.020, 0.0], 4),
+        ] {
+            driven.click_at(window_pos_of(&driven, world));
+            driven.quiet();
+            assert_eq!(
+                driven.app.session.selection(),
+                &Selection::Node(profile),
+                "the click keeps the profile selected"
+            );
+            assert_eq!(
+                driven.app.drafts.step_lit,
+                Some((0, step)),
+                "a click on {world:?} holds step {step}'s row"
+            );
+        }
+        let painted = driven.quiet();
+        for (corner, number) in [
+            ([0.050, 0.010, 0.0], "1"),
+            ([0.050, 0.030, 0.0], "2"),
+            ([0.010, 0.030, 0.0], "3"),
+        ] {
+            let at = window_pos_of(&driven, corner);
+            assert!(
+                painted
+                    .iter()
+                    .any(|(run, rect)| run == number && rect.center().distance(at) < 24.0),
+                "step {number} is numbered at {corner:?}"
+            );
+        }
+        // Off the fields, a pointer over a row lights its step.
+        driven.ctx.memory_mut(|memory| {
+            if let Some(id) = memory.focused() {
+                memory.surrender_focus(id);
+            }
+        });
+        let painted = driven.quiet();
+        let row = painted
+            .iter()
+            .filter(|(run, _)| run == crate::sketch::verb_phrase(pncad::profile::Verb::LineTo))
+            .nth(2)
+            .map(|(_, rect)| rect.center())
+            .expect("the third `line to` row is painted");
+        driven.hovered(row);
+        assert_eq!(
+            driven.app.drafts.step_lit,
+            Some((0, 3)),
+            "the hovered row's step"
+        );
+    }
+
+    /// a 2 mm square drawn on the plate's
+    /// top cap; a click at the middle of each side holds that side's
+    /// step, on the face's own plane.
+    #[test]
+    fn a_click_on_a_side_of_a_profile_on_a_face_holds_its_step() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let top = crate::session::FaceSelection {
+            node: extrude(),
+            ..cap_of(pncad::prelude::CapEnd::End)
+        };
+        driven.app.perform_batch(vec![draw_op(&top)]);
+        driven.settle();
+        let profile = driven.the_one(
+            |node| matches!(node, pncad::document::Node::Profile(program) if program.on.is_some()),
+        );
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(profile))]);
+        driven.quiet();
+        driven.quiet();
+        let tol = driven.app.session.tol();
+        let loops = driven
+            .app
+            .drafts
+            .door_loops(driven.app.session.doc(), tol)
+            .expect("the editor maps the face's profile")
+            .loops;
+        let display = driven.app.display_view();
+        let plane = driven
+            .app
+            .edited_plane(profile, &display)
+            .expect("the profile stands on a plane");
+        let drawn = crate::sketch::preview(plane, &loops, tol, 1.0e-6).expect("draws");
+        let legs = crate::sketch::leg_steps(&loops, tol);
+        let mut bad = Vec::new();
+        for (index, (lp, owners)) in drawn.loops.iter().zip(&legs).enumerate() {
+            let owners = owners.as_ref().expect("mapped");
+            println!("face loop {index}: {:?} owners {owners:?}", loops[index]);
+            for (leg, &owner) in owners.iter().enumerate() {
+                let points = crate::sketch::leg_points(lp, leg);
+                let (a, b) = (points[0], points[points.len() - 1]);
+                // A quarter along: the plate's hole rim passes the
+                // sides' middles, and an edge wins a tie.
+                let mid = pncad::geom_core::Point2::new(
+                    a[0] + (b[0] - a[0]) / 4.0,
+                    a[1] + (b[1] - a[1]) / 4.0,
+                );
+                let world = plane.to_world(mid);
+                if driven.app.session.selection() != &Selection::Node(profile) {
+                    driven
+                        .app
+                        .perform_batch(vec![SessionOp::Select(Selection::Node(profile))]);
+                    driven.quiet();
+                    driven.quiet();
+                }
+                driven.click_at(window_pos_of(&driven, [world.x, world.y, world.z]));
+                driven.quiet();
+                let lit = driven.app.drafts.step_lit;
+                println!(
+                    "face: leg {leg} owner {owner} at {world:?}: lit {lit:?}, selection {:?}",
+                    driven.app.session.selection()
+                );
+                if lit != Some((index, owner)) {
+                    bad.push(format!("leg {leg} drawn by step {owner}, held {lit:?}"));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// over a rounded square (its
+    /// fillets and seam close), a far-end fillet, a lone circle and a
+    /// lone rectangle, a click at the middle of each drawn leg holds the
+    /// row of the step that drew it, and each step's number is painted
+    /// near its own point.
+    #[test]
+    fn a_click_on_each_leg_holds_its_owner_and_numbers_stand_at_their_points() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        use pncad::geom_core::{Point2, Tol};
+        use pncad::profile::{SketchPlane, Step, Target};
+        let p = |x: f64, y: f64| Point2::new(x, y);
+        let side = |x: f64, y: f64, theta: f64| {
+            [
+                Step::At(p(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: 0.006 },
+            ]
+        };
+        let mut rounded: Vec<Step<f64>> = [
+            side(0.03, 0.0, 0.0),
+            side(0.06, 0.02, FRAC_PI_2),
+            side(0.03, 0.04, PI),
+            side(0.0, 0.02, -FRAC_PI_2),
+        ]
+        .concat();
+        rounded.push(Step::CloseTo);
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            ("rounded square", rounded),
+            (
+                "far end",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Toward { dx: 1.0, dy: 0.0 },
+                    Step::Fillet { radius: 0.01 },
+                    Step::Toward { dx: 0.0, dy: 1.0 },
+                    Step::FarEndTo(p(0.04, 0.04)),
+                    Step::LineTo(Target::Point(p(0.0, 0.04))),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "circle",
+                vec![Step::Circle {
+                    centre: p(0.03, 0.02),
+                    radius: 0.015,
+                }],
+            ),
+            (
+                "rectangle",
+                vec![Step::Rectangle {
+                    centre: p(0.03, 0.02),
+                    width: 0.04,
+                    height: 0.02,
+                }],
+            ),
+        ];
+        let tol = Tol::witness();
+        let mut bad = Vec::new();
+        for (name, steps) in cases {
+            let program = crate::sketch::path_program(
+                &steps,
+                pncad::geom_core::Notation::CANONICAL,
+                &|_, _| None,
+            )
+            .expect("lowers");
+            let (mut driven, profile) = with_profile_added(vec![
+                SessionOp::DeleteNode { node: placement() },
+                SessionOp::DeleteNode { node: extrude() },
+                SessionOp::DeleteNode {
+                    node: startup_node(0),
+                },
+                SessionOp::AddProfile {
+                    loops: vec![program],
+                },
+            ]);
+            driven.quiet();
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            let drawn = crate::sketch::preview(
+                SketchPlane::xy(),
+                std::slice::from_ref(&steps),
+                tol,
+                1.0e-5,
+            )
+            .expect("draws");
+            let lp = &drawn.loops[0];
+            let owners = crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0]
+                .clone()
+                .expect("mapped");
+            let painted = driven.quiet();
+            for (step, at) in crate::sketch::step_points(&steps, lp) {
+                let at = window_pos_of(&driven, [at[0], at[1], 0.0]);
+                let near: Vec<&String> = painted
+                    .iter()
+                    .filter(|(run, rect)| {
+                        rect.center().distance(at) < 40.0
+                            && run.split(", ").any(|n| n == step.to_string())
+                    })
+                    .map(|(run, _)| run)
+                    .collect();
+                println!("{name}: step {step} at {at:?}: {near:?}");
+                if near.is_empty() {
+                    bad.push(format!("{name}: step {step} is not numbered at {at:?}"));
+                }
+            }
+            for (leg, &owner) in owners.iter().enumerate() {
+                let points = crate::sketch::leg_points(lp, leg);
+                let lengths: Vec<f64> = points
+                    .windows(2)
+                    .map(|w| ((w[1][0] - w[0][0]).powi(2) + (w[1][1] - w[0][1]).powi(2)).sqrt())
+                    .collect();
+                let total: f64 = lengths.iter().sum();
+                let mut run = 0.0;
+                let mut mid = points[0];
+                for (w, len) in points.windows(2).zip(&lengths) {
+                    if run + len >= total / 2.0 {
+                        let t = if *len > 0.0 {
+                            (total / 2.0 - run) / len
+                        } else {
+                            0.0
+                        };
+                        mid = [
+                            w[0][0] + t * (w[1][0] - w[0][0]),
+                            w[0][1] + t * (w[1][1] - w[0][1]),
+                        ];
+                        break;
+                    }
+                    run += len;
+                }
+                driven.click_at(window_pos_of(&driven, [mid[0], mid[1], 0.0]));
+                driven.quiet();
+                let lit = driven.app.drafts.step_lit;
+                println!("{name}: leg {leg} (owner {owner}) at {mid:?}: lit {lit:?}");
+                if lit != Some((0, owner)) {
+                    bad.push(format!(
+                        "{name}: leg {leg} at {mid:?} drawn by step {owner}, held {lit:?}"
+                    ));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// a click at the middle
+    /// of each drawn leg of a lone circle, a lone rectangle, a far-end
+    /// row, an arc of each target and sweep form and a fillet holds the
+    /// row of the step that drew it AND puts the keyboard in a number
+    /// field (a focused `DragValue` keeps a `TextEdit` state under its
+    /// own id): not a selectable "centre" / "far end" label, not an
+    /// arc's mode combo.
+    #[test]
+    fn a_click_on_each_leg_puts_the_keyboard_in_a_field_of_its_row() {
+        use core::f64::consts::PI;
+        use pncad::geom_core::{Point2, Tol};
+        use pncad::profile::{ArcData, ArcSide, ArcSweep, SketchPlane, Step, Target};
+        let p = |x: f64, y: f64| Point2::new(x, y);
+        let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
+        let up = Target::Point(p(0.04, 0.04));
+        let arced = |spec: ArcData<f64>| {
+            vec![
+                Step::At(p(0.0, 0.0)),
+                lt(0.04, 0.0),
+                Step::ArcTo(spec),
+                lt(0.0, 0.04),
+                Step::LineTo(Target::Start),
+            ]
+        };
+        // The forms a heading and a radius settle, from a bound angle.
+        let directed = |spec: ArcData<f64>| {
+            vec![
+                Step::At(p(0.0, 0.0)),
+                Step::Angle(0.0),
+                Step::ArcTo(spec),
+                Step::LineTo(Target::Start),
+            ]
+        };
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            (
+                "circle",
+                vec![Step::Circle {
+                    centre: p(0.03, 0.02),
+                    radius: 0.015,
+                }],
+            ),
+            (
+                "rectangle",
+                vec![Step::Rectangle {
+                    centre: p(0.03, 0.02),
+                    width: 0.04,
+                    height: 0.02,
+                }],
+            ),
+            (
+                "far end",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Toward { dx: 1.0, dy: 0.0 },
+                    Step::Fillet { radius: 0.01 },
+                    Step::Toward { dx: 0.0, dy: 1.0 },
+                    Step::FarEndTo(p(0.04, 0.04)),
+                    lt(0.0, 0.04),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            ("arc bulge", arced(ArcData::Bulge { target: up, b: 0.5 })),
+            (
+                "arc via",
+                arced(ArcData::Via {
+                    q: p(0.05, 0.02),
+                    target: up,
+                }),
+            ),
+            (
+                "arc centre",
+                arced(ArcData::Center {
+                    c: p(0.02, 0.02),
+                    winding: ArcSweep::Ccw,
+                    target: up,
+                }),
+            ),
+            (
+                "arc sweep",
+                directed(ArcData::Sweep {
+                    r: 0.02,
+                    side: ArcSide::Left,
+                    angle: PI,
+                }),
+            ),
+            (
+                "arc length",
+                directed(ArcData::ArcLen {
+                    r: 0.02,
+                    side: ArcSide::Left,
+                    len: PI * 0.02,
+                }),
+            ),
+        ];
+        let tol = Tol::witness();
+        let mut bad = Vec::new();
+        for (name, steps) in cases {
+            let Ok(program) = crate::sketch::path_program(
+                &steps,
+                pncad::geom_core::Notation::CANONICAL,
+                &|_, _| None,
+            ) else {
+                bad.push(format!("{name}: does not lower"));
+                continue;
+            };
+            let drawn = match crate::sketch::preview(
+                SketchPlane::xy(),
+                std::slice::from_ref(&steps),
+                tol,
+                1.0e-5,
+            ) {
+                Ok(drawn) => drawn,
+                Err(refused) => {
+                    bad.push(format!("{name}: does not draw: {refused:?}"));
+                    continue;
+                }
+            };
+            let (mut driven, profile) = with_profile_added(vec![
+                SessionOp::DeleteNode { node: placement() },
+                SessionOp::DeleteNode { node: extrude() },
+                SessionOp::DeleteNode {
+                    node: startup_node(0),
+                },
+                SessionOp::AddProfile {
+                    loops: vec![program],
+                },
+            ]);
+            driven.quiet();
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            let lp = &drawn.loops[0];
+            let Some(owners) =
+                crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0].clone()
+            else {
+                bad.push(format!("{name}: unmapped"));
+                continue;
+            };
+            for (leg, &owner) in owners.iter().enumerate() {
+                // A close onto the start has no number: its verb holds
+                // the keyboard.
+                if matches!(steps[owner], Step::LineTo(Target::Start) | Step::CloseTo) {
+                    continue;
+                }
+                let points = crate::sketch::leg_points(lp, leg);
+                let mid = points[points.len() / 2];
+                let mid = if points.len() == 2 {
+                    [
+                        (points[0][0] + points[1][0]) / 2.0,
+                        (points[0][1] + points[1][1]) / 2.0,
+                    ]
+                } else {
+                    mid
+                };
+                // Off the editor first, so each click starts from no focus.
+                driven.click_at(Driven::ELSEWHERE);
+                driven.quiet();
+                driven.click_at(window_pos_of(&driven, [mid[0], mid[1], 0.0]));
+                driven.quiet();
+                let lit = driven.app.drafts.step_lit;
+                let focused = driven.ctx.memory(egui::Memory::focused);
+                let field = focused.is_some_and(|id| {
+                    egui::text_edit::TextEditState::load(&driven.ctx, id).is_some()
+                });
+                println!(
+                    "{name}: leg {leg} (step {owner}, {:?}) at {mid:?}: lit {lit:?}, focus {focused:?}, a field {field}",
+                    steps[owner].verb()
+                );
+                if lit != Some((0, owner)) {
+                    bad.push(format!(
+                        "{name}: leg {leg} drawn by step {owner}, held {lit:?}"
+                    ));
+                }
+                if !field {
+                    bad.push(format!(
+                        "{name}: leg {leg} (step {owner}): the keyboard is not in a field ({focused:?})"
+                    ));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 
     /// **A lone profile is picked by its drawn outline**, by a real

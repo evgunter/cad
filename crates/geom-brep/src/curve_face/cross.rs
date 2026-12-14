@@ -793,6 +793,57 @@ impl<T: Decide> Place<T> {
     }
 }
 
+/// **What every candidate of a place reads**, folded
+/// ([`Each::shared`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Shared<A, E> {
+    /// Every candidate read this one answer.
+    Agreed(A),
+    /// A candidate's reading refused: the first refusal, in the order the
+    /// scalars were read, whatever the others read.
+    Refused(E),
+    /// Every candidate read an answer, and they are not all one: each
+    /// distinct answer once, in the order first read.
+    Differ(Vec<A>),
+    /// No few scalars cover the candidates ([`Each::Stretch`]), or there
+    /// were none: no reading is every candidate's.
+    Stretch,
+}
+
+impl<R> Each<R> {
+    /// **The answer every candidate shares**, `answer` telling a reading
+    /// that answers (`Ok`) from one that refuses (`Err`): a root in
+    /// closed form answers at its one parameter, and a searched one
+    /// where every scalar of its bracket answers alike. A refusal at any
+    /// scalar is the place's; answers that differ, and a stretch, are
+    /// no answer, which the reader refuses over the candidates or reads
+    /// as its own class of reading
+    /// ([`crate::roots::Unsettled::Reach`]).
+    pub fn shared<A: PartialEq, E>(self, answer: impl Fn(R) -> Result<A, E>) -> Shared<A, E> {
+        let readings = match self {
+            Self::One(read) => vec![read],
+            Self::Every(reads) => reads,
+            Self::Stretch => return Shared::Stretch,
+        };
+        let mut answers: Vec<A> = Vec::new();
+        for read in readings {
+            match answer(read) {
+                Ok(a) => {
+                    if !answers.contains(&a) {
+                        answers.push(a);
+                    }
+                }
+                Err(refused) => return Shared::Refused(refused),
+            }
+        }
+        match answers.len() {
+            0 => Shared::Stretch,
+            1 => answers.pop().map_or(Shared::Stretch, Shared::Agreed),
+            _ => Shared::Differ(answers),
+        }
+    }
+}
+
 /// **What a meeting is** ([`Meeting`]).
 #[derive(Clone, Copy, Debug)]
 pub enum MeetingKind<T> {

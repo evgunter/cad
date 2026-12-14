@@ -1,20 +1,21 @@
 //! **The conic × quadric root door**: the certified crossings of a
 //! CIRCLE or ELLIPSE carrier with a sphere, a cylinder wall or a cone. It
-//! reads the residual's harmonics from their one home and hands them to
+//! reads the residual as the polynomial along the conic from its one home
+//! and hands it to
 //! one of the shared root cores ([`super::circle_roots`]), whose answer
 //! it gives. Its one root reading of its own is a cone's carrier through
 //! the apex ("Through the apex" below), which the cores cannot certify
 //! and which it reads in closed form before them.
 //!
-//! # The residual is a degree-2 trigonometric polynomial
+//! # The residual is a polynomial of degree two along the conic
 //!
-//! With `C(θ) = C₀ + a·û cos θ + b·v̂ sin θ` (`θ` the eccentric anomaly,
-//! a circle's angle when `a = b = ρ`) and either surface written as the
+//! With the conic's position `C(θ) = S + U·κ(θ) + V·σ(θ)` about the point
+//! it stores ([`geom::Position`]) and either surface written as the
 //! quadric `(|⊥(p − o)|² − r²)/2r` (`⊥` the identity on a sphere, the
-//! projection off the axis on a wall), `⊥(C(θ) − o)` is a first harmonic
-//! in `θ`, so the linearized residual is EXACTLY
-//! `c₀ + c₁ cos θ + s₁ sin θ + c₂ cos 2θ + s₂ sin 2θ` metres
-//! (`crate::ConicHarmonics`). On a sphere or a wall the noise
+//! projection off the axis on a wall), `⊥(C(θ) − o)` is of degree one in
+//! `(κ, σ)`, so the linearized residual is EXACTLY a polynomial of degree
+//! two in them, in metres (`crate::ConicForm`), each value read with the
+//! bound that holds at its point. On a sphere or a wall the noise
 //! meter's floor on `|F|` per metre of residual is therefore `1`, an
 //! identity rather than a neighbourhood bound; a cone's `F` is in its
 //! own units, and its floor is read from the geometry ("Against a cone"
@@ -25,13 +26,14 @@
 //!
 //! # Two arms, by the second harmonic
 //!
-//! `curve_face_pose_second_harmonic` decides `A₂ = |(c₂, s₂)|`, the
-//! second harmonic's amplitude in `F`'s units: metres on a sphere or a
-//! wall, where `F` is the residual, and `Q/R` on a cone.
+//! `curve_face_pose_second_harmonic` decides `A₂`, the second harmonic's
+//! amplitude in `F`'s units ([`geom::ConicPoly::split_second`]): metres
+//! on a sphere or a wall, where `F` is the residual, and `Q/R` on a cone.
 //!
 //! - **The first-harmonic arm — `A₂` in the zero band**: the residual is
-//!   a first harmonic to within `A₂`, which is charged to both extremes'
-//!   noise, and the pose decides it on its exact extremes (the
+//!   of degree one to within its second harmonic, whose bound over the
+//!   turn is charged to both extremes' noise, and the pose decides it on
+//!   its exact extremes (the
 //!   `curve_face_pose_*` rows; the roots' slack is the method's
 //!   `conic_quadric_first_root_slack`). The arm is
 //!   REQUIRED, for two poses the ladder cannot answer truthfully: a
@@ -63,8 +65,8 @@
 //!     (`crate::CircleSphereHarmonic::frame_error`). Every circle
 //!     whose axis passes through the sphere's centre has a constant
 //!     residual, and lies ON the sphere when it is zero.
-//! - **The ladder — `A₂` definite, or in the band's gap**: the five
-//!   harmonics go to the shared half-angle ladder under the
+//! - **The ladder — `A₂` definite, or in the band's gap**: the polynomial
+//!   goes to the shared half-angle ladder under the
 //!   `conic_quadric_*` ladder rows. The carrier's speed `|C′|` lies
 //!   in `[b, a]`, which the ladder's frame carries as such, so its root
 //!   variable is `τ = 2b·tan(φ/2)`; its lever is that variable's own
@@ -92,7 +94,7 @@
 //! `h` a first harmonic, so `Q` is of degree two along a conic, and its
 //! zero set is the DOUBLE cone the residual states. The door reads
 //! `F = Q/R`, `R` the carrier's reach from the apex
-//! ([`crate::conic_cone_harmonics`]), by the wall's two arms under
+//! ([`crate::conic_cone_form`]), by the wall's two arms under
 //! the same rows and the [`ConicQuadricRefusal::Cone`] arm.
 //! `F` is not the residual, and every reading takes that into account:
 //!
@@ -159,8 +161,8 @@
 //!   (`conic_quadric_cone_deflated_clear`), bracketed by a definite change
 //!   of the cone's residual (`conic_quadric_cone_deflated_side`), and metered
 //!   (`conic_quadric_cone_root_slack`): `|F|` at the root over a lower bound
-//!   on `|F′|` across the whole bracket, `|F′(θ)| − 2·noise − w(ρ₁ + 4ρ₂)` with
-//!   `ρₖ` the harmonics' amplitudes, at the carrier's top speed. The
+//!   on `|F′|` across the whole bracket, `|F′(θ)|` less its bound and
+//!   `w·sup|F″|` over the bracket, at the carrier's top speed. The
 //!   arms' meter (`RootSlack`) decides the same arc under the
 //!   same row, its slope read on a window about the root inside the
 //!   subdivision; this one reads it on its own bracket, which needs no
@@ -179,12 +181,12 @@ use super::circle_roots::{CircleRoots, DoorRefusal};
 use super::cross::Walked;
 use crate::curve_pair::MeetFault;
 use crate::half_angle::half_angle_roots_past;
-use crate::half_angle::{DegreeTwo, HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
+use crate::half_angle::{HalfAngleFrame, HalfAngleRows, LadderForm, RootSlack, SubdivisionFrame};
 #[cfg(test)]
 use crate::roots::OnCarrier;
 use crate::roots::{Roots, Unsettled};
+use geom_core::Indeterminate;
 use geom_core::k_stats::decide;
-use geom_core::{Indeterminate, rounding_charge};
 
 #[cfg(test)]
 mod circle_sphere_rows;
@@ -402,7 +404,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 Walked::of_walk(
                     (t0, t1),
                     half_angle_roots_past(
-                        &DegreeTwo::new(h.c0, h.c1, h.s1, h.c2, h.s2),
+                        &LadderForm::Poly(&h.f),
                         |theta| crate::implicit_residual(surface, conic.point_at(theta)),
                         frame,
                         &LADDER_ROWS,
@@ -434,11 +436,11 @@ pub(super) fn conic_quadric_method<T: Decide>(
 }
 
 /// A conic against a sphere or a wall, read for the door's two arms: its
-/// harmonics, the quadric as
+/// form along it, the quadric as
 /// [`crate::conic_quadric_residual`] reads it, and the ladder's frame,
-/// which carries the harmonics' noise.
+/// which carries the form's whole-turn noise for the ladder's meter.
 pub(super) struct QuadricLadder<'a, T: Decide> {
-    pub(super) h: crate::ConicHarmonics<T>,
+    pub(super) h: crate::ConicForm<T>,
     quadric: (geom_core::Point3<T>, Option<geom_core::UnitVec3<T>>, T),
     pub(super) frame: HalfAngleFrame<'a, T>,
 }
@@ -454,28 +456,22 @@ pub(super) fn quadric_ladder<T: Decide>(
         geom::Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             (
-                crate::conic_sphere_harmonics(conic, center, radius.get()),
+                crate::conic_sphere_form(conic, center, radius.get()),
                 (center, None, radius.get()),
             )
         }
         geom::Surface::Cylinder { frame, radius, .. } => {
             let (origin, axis) = (frame.origin(), frame.axis_unit());
             (
-                crate::conic_cylinder_harmonics(
-                    conic,
-                    geom::Line { origin, dir: axis },
-                    radius.get(),
-                ),
+                crate::conic_cylinder_form(conic, geom::Line { origin, dir: axis }, radius.get()),
                 (origin, Some(axis), radius.get()),
             )
         }
         _ => return None,
     };
-    // The harmonics' rounding, in residual metres: the term bound is in
-    // m², before the `2r` division. It is a charge on the residual's
-    // evaluation (`geom_core::SHORT_CHAIN_ULPS`), so it covers the
-    // arm's readings together — `c₀ ∓ A₁` and the `A₂` it charges.
-    let noise = rounding_charge(h.terms) / h.per;
+    // The form's whole-turn rounding, in residual metres: the ladder's
+    // noise meter reads it; the subdivision reads each value's own bound.
+    let noise = h.f.noise();
     let frame = ladder_frame(conic, (t0, t1), noise, h.floor);
     Some(QuadricLadder { h, quadric, frame })
 }
@@ -485,7 +481,7 @@ pub(super) fn quadric_ladder<T: Decide>(
 const LADDER_ROOT_SLACK: &str = "conic_quadric_sub_root_slack";
 
 /// The ladder's frame for a conic: `F`'s ceiling on `|F|` per metre of
-/// residual is `1` on every kind ([`crate::ConicHarmonics::floor`]),
+/// residual is `1` on every kind ([`crate::ConicForm::floor`]),
 /// its floor the door's `floor`.
 fn ladder_frame<T: Decide>(
     conic: &dyn geom::Conic<T>,
@@ -516,11 +512,11 @@ const CONE_APEX: &str = "conic_quadric_cone_apex";
 
 /// The cone's quadric form `F = Q/R` along `conic` (module docs,
 /// "Against a cone").
-pub(super) fn cone_harmonics<T: Decide>(
+pub(super) fn cone_form<T: Decide>(
     conic: &dyn geom::Conic<T>,
     (apex, axis, half_angle): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T),
-) -> crate::ConicHarmonics<T> {
-    crate::conic_cone_harmonics(
+) -> crate::ConicForm<T> {
+    crate::conic_cone_form(
         conic,
         geom::Line {
             origin: apex,
@@ -531,9 +527,9 @@ pub(super) fn cone_harmonics<T: Decide>(
 }
 
 /// The rounding of a cone's form `F = Q/R` as the door evaluates it, in
-/// `F`'s units: the term bound's charge, over `R`.
-pub(super) fn cone_noise<T: Decide>(h: &crate::ConicHarmonics<T>) -> T {
-    rounding_charge(h.terms) / h.per
+/// `F`'s units, at any angle ([`geom::ConicPoly::noise`]).
+pub(super) fn cone_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
+    h.f.noise()
 }
 
 /// The ladder against a CONE (module docs, "Against a cone"): the
@@ -546,7 +542,7 @@ fn cone_ladder<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Walked<T>, &'static str> {
-    let h = cone_harmonics(conic, (apex, axis, half_angle));
+    let h = cone_form(conic, (apex, axis, half_angle));
     let noise = cone_noise(&h);
     let placed = |theta: T| {
         crate::conic_cone_residual(
@@ -562,7 +558,7 @@ fn cone_ladder<T: Decide>(
     Walked::of_walk(
         (t0, t1),
         half_angle_roots_past(
-            &DegreeTwo::new(h.c0, h.c1, h.s1, h.c2, h.s2),
+            &LadderForm::Poly(&h.f),
             |theta| crate::implicit_residual(surface, conic.point_at(theta)),
             ladder_frame(conic, (t0, t1), noise, h.floor),
             &LADDER_ROWS,
@@ -584,17 +580,27 @@ const CONE_DEFLATED_CLEAR: &str = "conic_quadric_cone_deflated_clear";
 
 /// The deflated form about the apex's anomaly `θ_a` (module docs,
 /// "Through the apex"): `G = k + R cos(φ − β)`, as `(k, R, (R cos β,
-/// R sin β), G(0))`.
-fn deflated<T: Decide>(h: &crate::ConicHarmonics<T>, theta_a: T) -> (T, T, (T, T), T) {
-    let two = T::from_f64(2.0);
-    let (sa, ca) = theta_a.sin_cos();
-    let (s2a, c2a) = (two * theta_a).sin_cos();
-    let c1 = h.c1 * ca + h.s1 * sa;
-    let (c2, s2) = (h.c2 * c2a + h.s2 * s2a, h.s2 * c2a - h.c2 * s2a);
-    let k = c1 + two * c2;
-    let (rc, rs) = (two * c2, two * s2);
-    let r = (rc.powi(2) + rs.powi(2)).sqrt();
-    (k, r, (rc, rs), k + rc)
+/// R sin β), G(0))`. Read off the form's half-angle coefficients about
+/// `θ_a` ([`geom::ConicPoly::half_angle_about`]): with `F`'s double root
+/// there, `F·(1 + t²)² = −2t²·((k + R cos β) + 2R sin β·t + (k − R cos β)·t²)`.
+/// Last, a bound on the distance of `|k| − R` from the exact form's, read
+/// off the coefficients' own bounds ([`geom::ConicPoly::half_angle_rounded`]).
+fn deflated<T: Decide>(h: &crate::ConicForm<T>, theta_a: T) -> (T, T, (T, T), T, T) {
+    let a = h.f.half_angle_rounded(theta_a);
+    let zero = Rounded::exact(T::zero());
+    let k = (zero - (a[2] + a[4])).div_exact(T::from_f64(4.0));
+    let (rc, rs) = (
+        (a[4] - a[2]).div_exact(T::from_f64(4.0)),
+        (zero - a[3]).div_exact(T::from_f64(4.0)),
+    );
+    let r = rc.hypot(rs);
+    (
+        k.value,
+        r.value,
+        (rc.value, rs.value),
+        k.value + rc.value,
+        k.error + r.error,
+    )
 }
 
 /// **The apex's spread** (module docs, "Through the apex"), in radians
@@ -603,27 +609,21 @@ fn deflated<T: Decide>(h: &crate::ConicHarmonics<T>, theta_a: T) -> (T, T, (T, T
 /// geometry, `δ²/per` and `2δ·speed/per` at the point's distance `δ`
 /// from the apex, its own rounding carried, not off the rounded
 /// coefficients, whose noise a square root would amplify past any band.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(super) fn apex_spread<T: Decide>(
     conic: &dyn geom::Conic<T>,
     (apex, _, _): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T),
-    h: &crate::ConicHarmonics<T>,
+    h: &crate::ConicForm<T>,
     theta_a: T,
 ) -> T {
     let two = T::from_f64(2.0);
     let off_apex = conic.point_at(theta_a) - apex;
-    let delta = off_apex.norm()
-        + geom_core::running::direction_rounding(
-            (conic.frame().origin() - apex).norm() + conic.speed_hi(),
-        );
+    // The point is formed at the carrier's reach from the apex, `per`.
+    let delta = off_apex.norm() + geom_core::running::direction_rounding(h.per);
     let (e0, e1) = (
         delta.powi(2) / h.per,
         two * delta * conic.speed_hi() / h.per,
     );
-    let (_, r, _, g0) = deflated(h, theta_a);
+    let (_, r, _, g0, _) = deflated(h, theta_a);
     apex_spread_bound((e0, e1), g0.abs(), r)
 }
 
@@ -677,19 +677,18 @@ fn deflated_roots<T: Decide>(
     apex: super::pose::Singular<T>,
     band: Band,
 ) -> Result<CircleRoots<T>, Unsettled> {
-    let h = cone_harmonics(conic, (apex.point, axis, half_angle));
-    let noise = cone_noise(&h);
+    let h = cone_form(conic, (apex.point, axis, half_angle));
     let two = T::from_f64(2.0);
     let mid = geom::mid_param(t0, t1);
     let near_mid = |theta: T| geom::conic_period().near(theta, mid);
     let theta_a = apex.at;
     let spread_phi = apex.spread.1 - theta_a;
-    let (k, r, (rc, rs), _) = deflated(&h, theta_a);
+    let (k, r, (rc, rs), _, rounding) = deflated(&h, theta_a);
     let beta = rs.atan2(rc);
     // `G`'s own roots: none where `|k| − R` is definite, two where it is
     // definitely negative, a tangency between.
     let depth = k.abs() - r;
-    match decide(CONE_DEFLATED_DEPTH, Margin::of(depth - noise), band) {
+    match decide(CONE_DEFLATED_DEPTH, Margin::of(depth - rounding), band) {
         Ok(Sign::Positive) => return Ok(CircleRoots::Miss),
         Ok(Sign::Negative) => {}
         Ok(Sign::Zero) | Err(_) => return Err(Unsettled::Tangency),
@@ -699,10 +698,9 @@ fn deflated_roots<T: Decide>(
     // over `±w` about it (`w` sixty-four escalation bands of arc), the one
     // root of `F` there by the deflation's count, and metered: the true
     // root lies in the bracket, where `|F′|` is at least its value at the
-    // root, less its rounding (`2·noise`, the derivative's coefficients
-    // at most twice `F`'s) and `w` times `F″`'s bound (`|F″| ≤ ρ₁ + 4ρ₂`,
-    // the harmonics' amplitudes), so it lies within `(|F| + noise)/that`
-    // of the root,
+    // root, less its bound read there, and `w` times `F″`'s bound over the
+    // bracket ([`geom::ConicPoly::derivative_over`]), so it lies within
+    // `(|F| + its bound)/that` of the root,
     // at the carrier's top speed an arc that must be definitely in the
     // band (`conic_quadric_cone_root_slack`, the arms' quantity with a
     // whole-bracket slope bound in place of their window's). A shallow
@@ -719,10 +717,8 @@ fn deflated_roots<T: Decide>(
             theta,
         )
     };
-    let f = |theta: T| deflated_reading(&h, noise, theta).0;
-    let slope = |theta: T| deflated_reading(&h, noise, theta).1;
-    let bend = (h.c1.powi(2) + h.s1.powi(2)).sqrt()
-        + T::from_f64(4.0) * (h.c2.powi(2) + h.s2.powi(2)).sqrt();
+    let f = |theta: T| h.f.jet_at(theta)[0];
+    let slope = |theta: T| h.f.jet_at(theta)[1];
     let mut found = [theta_a; 2];
     for (slot, phi) in [beta + spin, beta - spin].into_iter().enumerate() {
         let theta = near_mid(theta_a + phi);
@@ -742,6 +738,7 @@ fn deflated_roots<T: Decide>(
             (Some(a), Some(b)) if a != b => {}
             _ => return Err(Unsettled::Tangency),
         }
+        let bend = h.f.derivative_over(2, (theta - width, theta + width));
         let slack = cone_root_slack(f(theta), slope(theta), width * bend, conic.speed_hi());
         match decide(CONE_ROOT_SLACK, Margin::of(slack), band) {
             Ok(Sign::Zero) => found[slot] = theta,
@@ -762,30 +759,6 @@ fn deflated_roots<T: Decide>(
         Ok(Sign::Zero | Sign::Negative) | Err(_) => return Err(Unsettled::Tangency),
     }
     Ok(Roots::<T, 2>::all(found).widen())
-}
-
-/// **`F` and `F′` at `theta` off the rounded harmonics**, each with its
-/// rounding: `F` within `noise`, the bound on the harmonics' error
-/// everywhere, and `F′` within twice it, the derivative's coefficients
-/// being at most twice `F`'s (the second harmonic's turn).
-fn deflated_reading<T: Decide>(
-    h: &crate::ConicHarmonics<T>,
-    noise: T,
-    theta: T,
-) -> (Rounded<T>, Rounded<T>) {
-    let two = T::from_f64(2.0);
-    let (s, c) = theta.sin_cos();
-    let (s2, c2) = (two * theta).sin_cos();
-    (
-        Rounded {
-            value: h.c0 + h.c1 * c + h.s1 * s + h.c2 * c2 + h.s2 * s2,
-            error: noise,
-        },
-        Rounded {
-            value: h.s1 * c - h.c1 * s + two * (h.s2 * c2 - h.c2 * s2),
-            error: two * noise,
-        },
-    )
 }
 
 /// The side a residual reads past its own rounding
