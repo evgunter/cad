@@ -114,7 +114,9 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     // the ellipse centred at the box's corner with `L = 400`, whose hull
     // passes the session box. A span reads its foot with the box standing
     // for `R` (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`),
-    // so that foot poses shallow and the reading escalates over its reach.
+    // so that foot poses shallow, its lever `L ÷ s` past the box (`L`
+    // at least the hull's `‖·‖∞`, past `10³` m; `s` about 1 at a point a
+    // few `Kε` off the carrier), and the reading escalates over its reach.
     assert_eq!(
         answered, 928,
         "of the 1024 reads, {answered} answered, not 928"
@@ -213,7 +215,9 @@ fn a_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     // `L` here putting the ellipse's far centre, and so its hull, past
     // the session box. A span reads its foot with the box standing for `R`
     // (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`),
-    // so that foot poses shallow and the reading escalates over its reach;
+    // so that foot poses shallow, its lever `L ÷ s` past the box (`L`
+    // at least the hull's `‖·‖∞`, past `10³` m; `s` about 1 at a point a
+    // few `Kε` off the carrier), and the reading escalates over its reach;
     // the level's rounding up to `R` is read again once `R` reaches it.
     assert_eq!(
         answered, 384,
