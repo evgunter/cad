@@ -226,8 +226,10 @@ fn without(
 /// line above the cutter, an edge–edge record per pair. With every record
 /// the gate finishes it and its tie reading names the three as one
 /// class. With any one pair's record dropped, the other two still group
-/// the three, and the gate refuses naming the pair no record states
-/// (`EdgeUnrecordedPair`).
+/// the three, and the finish refuses naming the pair no record states:
+/// tier 3′ hands the gate the two edges' coincidence, and with no
+/// edge–edge record of it the gate refuses that pair
+/// (`UnrecordedContact`) before any tie is read.
 #[test]
 fn a_class_of_tied_edges_needs_a_record_for_every_pair() {
     let line = |d| wedge((0.0, 0.0), d, (0.5, 1.5));
@@ -290,8 +292,14 @@ fn a_class_of_tied_edges_needs_a_record_for_every_pair() {
             panic!("dropping ({a:?}, {b:?}) leaves a tie no record states, and the gate passed");
         };
         assert!(
-            format!("{refusal:?}").contains("EdgeUnrecordedPair"),
-            "dropping ({a:?}, {b:?}): {refusal:?}"
+            refusal.as_slice().iter().any(|f| matches!(
+                f,
+                crate::ValidationError::UnrecordedContact {
+                    contact: crate::CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                    ..
+                } if (*x, *y) == (a, b) || (*x, *y) == (b, a)
+            )),
+            "dropping ({a:?}, {b:?}) refuses that pair unrecorded: {refusal:?}"
         );
     }
 }
@@ -301,8 +309,9 @@ fn a_class_of_tied_edges_needs_a_record_for_every_pair() {
 /// other wedges, all three joined into one solid by a block below the
 /// touches: its face `y = 0` holds both touch lines. With both lines'
 /// records the gate finishes it; with the second line's dropped, the
-/// first line's tie still reads as shared, and the gate finds the second
-/// line, a meeting no tie states, at `x = 1` (`BoundaryMeetsItself`).
+/// first line's tie still reads as shared, and the finish refuses the
+/// second line, a coincidence no record states, at `x = 1`
+/// (`UnrecordedContact`, before the embedding question is asked).
 #[test]
 fn a_recorded_edge_tie_is_shared_and_only_there() {
     let base = wedge((0.0, 0.0), (0.0, 90.0), (0.5, 1.5));
@@ -341,7 +350,11 @@ fn a_recorded_edge_tie_is_shared_and_only_there() {
     match refused {
         Err(refusal) => {
             let at_second = refusal.as_slice().iter().any(|f| match f {
-                crate::ValidationError::BoundaryMeetsItself { witness, .. } => witness
+                crate::ValidationError::UnrecordedContact {
+                    contact: crate::CensusContact::EdgeEdgeOverlap { .. },
+                    witness,
+                    ..
+                } => witness
                     .trim_start_matches('(')
                     .split(',')
                     .next()
@@ -351,7 +364,7 @@ fn a_recorded_edge_tie_is_shared_and_only_there() {
             });
             assert!(
                 at_second,
-                "the second line, untied, crosses at x = 1: {refusal:?}"
+                "the second line, unrecorded, refuses at x = 1: {refusal:?}"
             );
         }
         Ok(_) => panic!("the second line's meeting is stated by no tie, and the gate passed"),
