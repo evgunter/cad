@@ -32,7 +32,7 @@ fn kind(s: &Surface<f64>) -> &'static str {
 fn log(line: &str) {
     let Some(p) = std::env::var_os("LANE_CUT_LOG") else { return };
     let test = std::env::var("NEXTEST_TEST_NAME").unwrap_or_else(|_| "?".into());
-    let label = crate::lane_probe::LABEL.with(|l| l.borrow().clone());
+    let label = crate::lane_probe::label();
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap();
     f.write_all(format!("{test}\t{label}\t{line}\n").as_bytes()).unwrap();
 }

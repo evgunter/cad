@@ -289,7 +289,8 @@ mod chart_table;
 mod chords;
 mod correction;
 mod join;
-pub(crate) mod lane_probe;
+#[doc(hidden)]
+pub mod lane_probe;
 mod lane_cut;
 // The per-face patch memo behind `tessellate_with`: its key, stated
 // per lane, and its eviction rule. Public for the memo type and the

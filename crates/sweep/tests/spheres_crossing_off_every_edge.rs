@@ -921,6 +921,7 @@ fn lane_pole_map() {
             let built = body(out);
             for delta in deltas {
                 let label = format!("{off:e} from the pole, {op}, δ {delta:e}");
+                mesh::lane_probe::set_label(&label);
                 let drawn = mesh::tessellate(&built, delta, tol);
                 let res = match drawn {
                     Ok(m) => {

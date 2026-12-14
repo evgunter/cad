@@ -17,7 +17,6 @@ pub(crate) struct Face {
 }
 
 thread_local! {
-    pub(crate) static LABEL: RefCell<String> = RefCell::new(String::new());
     pub(crate) static CUR: RefCell<Face> = RefCell::new(Face::default());
 }
 
@@ -54,11 +53,15 @@ pub(crate) fn flush(line: &str) {
         face.barred_fold_centre,
         face.nu,
         face.rims,
-        LABEL.with(|l| l.borrow().clone()), face.win, face.rimpts, face.colnote
+        label(), face.win, face.rimpts, face.colnote
     );
     f.write_all(line.as_bytes()).unwrap();
 }
 
+pub static LABEL_G: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 pub fn set_label(l: &str) {
-    LABEL.with(|x| *x.borrow_mut() = l.to_string());
+    *LABEL_G.lock().unwrap() = l.to_string();
+}
+pub fn label() -> String {
+    LABEL_G.lock().unwrap().clone()
 }

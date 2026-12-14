@@ -814,8 +814,9 @@ pub(crate) fn tessellate_trimmed(
                 us.dedup_by(|a, b| (*a - *b).abs() <= 1e-9 * a.abs().max(1.0));
                 let near_cols = before_dedup - us.len();
                 let note = |what: &str| crate::lane_probe::with(|f| f.colnote = what.to_string());
-                if seam { note("seam-kept"); None }
-                else if us.is_empty() { note("no-rim-kept"); None }
+                if seam && std::env::var_os("LANE_NOGUARD_SEAM").is_none() { note("seam-kept"); None }
+                else if us.is_empty() && std::env::var_os("LANE_NOGUARD_NORIM").is_none() { note("no-rim-kept"); None }
+                else if us.is_empty() { note("no-rim-empty"); Some(us) }
                 else {
                     #[allow(clippy::cast_precision_loss)]
                     let h = (u1 - u0) / nu as f64;
