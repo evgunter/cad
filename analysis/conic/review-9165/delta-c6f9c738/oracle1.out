@@ -1,0 +1,55 @@
+cases 600
+far_long_rel   arc a<1e3    worst     0.003024 rel          0 case 275 
+far_long_rel   arc a<1e5    worst     0.001876 rel          0 case 205 
+far_long_rel   arc a>=1e5   worst    0.0009986 rel          0 case 76 
+far_long_rel   ctr a<1e3    worst    0.0003059 rel          0 case 179 
+far_long_rel   ctr a<1e5    worst    0.0001628 rel          0 case 169 
+far_long_rel   ctr a>=1e5   worst     6.176e-7 rel          0 case 421 
+far_under      arc a<1e3    worst   -9.843e-19 rel  -1.98e-15 case 453 
+far_under      arc a<1e5    worst   -6.141e-18 rel  -3.05e-15 case 38 
+far_under      arc a>=1e5   worst   -2.028e-18 rel  -1.85e-15 case 559 
+far_under      ctr a<1e3    worst   -2.052e-17 rel  -5.47e-15 case 136 
+far_under      ctr a<1e5    worst   -1.611e-12 rel  -1.14e-13 case 481 
+far_under      ctr a>=1e5   worst   -2.256e-10 rel  -1.42e-13 case 523 
+near_over      arc a<1e3    worst   -7.165e-19 rel  -4.48e-13 case 453 
+near_over      arc a<1e5    worst   -1.044e-17 rel  -3.39e-14 case 38 
+near_over      arc a>=1e5   worst   -3.845e-18 rel  -5.91e-15 case 559 
+near_over      ctr a<1e3    worst    -8.27e-18 rel       -1.0 case 590 
+near_over      ctr a<1e5    worst   -4.898e-14 rel       -1.0 case 176 
+near_over      ctr a>=1e5   worst   -1.132e-12 rel       -1.0 case 180 
+near_short     arc a<1e3    worst    1.228e-11 rel          0 case 509 truth 0.342819 a 844.9
+near_short     arc a<1e5    worst    3.066e-10 rel          0 case 461 truth 69.3372 a 6.195e+4
+near_short     arc a>=1e5   worst     4.351e-9 rel          0 case 251 truth 1.19315e+6 a 7.803e+5
+near_short     ctr a<1e3    worst    2.997e-12 rel          0 case 475 truth 1371.97 a 938.0
+near_short     ctr a<1e5    worst    5.436e-10 rel          0 case 160 truth 2.60767e-9 a 8.933e+4
+near_short     ctr a>=1e5   worst      5.17e-9 rel          0 case 418 truth 0.00318518 a 1.26e+6
+rho_hi_under   arc a<1e3    worst   -5.861e-19 rel          0 case 453 
+rho_hi_under   arc a<1e5    worst   -3.341e-18 rel          0 case 38 
+rho_hi_under   arc a>=1e5   worst   -1.812e-18 rel          0 case 559 
+rho_hi_under   ctr a<1e3    worst   -1.201e-17 rel          0 case 136 
+rho_hi_under   ctr a<1e5    worst   -1.135e-12 rel          0 case 481 
+rho_hi_under   ctr a>=1e5   worst   -1.291e-10 rel          0 case 458 
+rho_lo_over    arc a<1e3    worst   -6.717e-19 rel          0 case 453 
+rho_lo_over    arc a<1e5    worst   -5.122e-18 rel          0 case 38 
+rho_lo_over    arc a>=1e5   worst   -1.484e-18 rel          0 case 559 
+rho_lo_over    ctr a<1e3    worst   -6.933e-18 rel          0 case 590 
+rho_lo_over    ctr a<1e5    worst   -4.804e-14 rel          0 case 176 
+rho_lo_over    ctr a>=1e5   worst    -5.66e-13 rel          0 case 180 
+rho_lo_short   arc a<1e3    worst    1.228e-11 rel          0 case 509 truth 0.342819
+rho_lo_short   arc a<1e5    worst    3.138e-10 rel          0 case 461 truth 69.3372
+rho_lo_short   arc a>=1e5   worst      4.59e-9 rel          0 case 251 truth 1.05979e+6
+rho_lo_short   ctr a<1e3    worst    2.997e-12 rel          0 case 475 truth 1371.97
+rho_lo_short   ctr a<1e5    worst    5.158e-10 rel          0 case 102 truth 0.00289523
+rho_lo_short   ctr a>=1e5   worst     4.937e-9 rel          0 case 418 truth 0.00318518
+seg_over       arc a<1e3    worst   -1.777e-34 rel          0 case 150 truth 1.77657e-34 got 0.0 a 0.5577
+seg_over       arc a<1e5    worst   -3.029e-32 rel          0 case 277 truth 3.02853e-32 got 0.0 a 1329.0
+seg_over       arc a>=1e5   worst   -1.988e-30 rel          0 case 559 truth 1.98847e-30 got 0.0 a 5.675e+5
+seg_over       ctr a<1e3    worst   -1.453e-36 rel          0 case 386 truth 1.45331e-36 got 0.0 a 281.4
+seg_over       ctr a<1e5    worst   -4.189e-32 rel          0 case 373 truth 4.18897e-32 got 0.0 a 3.523e+4
+seg_over       ctr a>=1e5   worst    -9.23e-30 rel          0 case 421 truth 9.23028e-30 got 0.0 a 1.296e+6
+seg_short      arc a<1e3    worst    4.752e-12 rel          0 case 509 truth 0.214146 got 0.214146 a 844.9
+seg_short      arc a<1e5    worst    3.166e-10 rel          0 case 461 truth 69.3365 got 69.3365 a 6.195e+4
+seg_short      arc a>=1e5   worst     4.296e-9 rel          0 case 236 truth 220197.0 got 220197.0 a 1.008e+6
+seg_short      ctr a<1e3    worst     3.25e-12 rel          0 case 475 truth 1370.99 got 1370.99 a 938.0
+seg_short      ctr a<1e5    worst    4.108e-10 rel          0 case 125 truth 0.275783 got 0.275783 a 7.833e+4
+seg_short      ctr a>=1e5   worst     1.099e-8 rel          0 case 418 truth 0.00318518 got 0.00318517 a 1.26e+6

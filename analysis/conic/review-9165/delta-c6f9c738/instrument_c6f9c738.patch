@@ -1,0 +1,127 @@
+diff --git a/crates/sweep/src/blend/open/end_face.rs b/crates/sweep/src/blend/open/end_face.rs
+index 1f4519dc..c5f6e053 100644
+--- a/crates/sweep/src/blend/open/end_face.rs
++++ b/crates/sweep/src/blend/open/end_face.rs
+@@ -441,7 +441,13 @@ impl<T: Bounds> SectionFrame<T> {
+                 .scaled(origin + dir.get() * ta - center)
+                 .max(self.scaled(origin + dir.get() * tb - center)),
+             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
+-                Some(k) => self.scaled_over(k, (ta, tb), center).1,
++                Some(k) => {
++                    let new = self.scaled_over(k, (ta, tb), center).1;
++                    let old = self.scaled(k.frame().origin() - center) + k.speed_hi() / self.minor();
++                    let (o, n) = ((self.minor() * (T::one() - old)).lo(), (self.minor() * (T::one() - new)).lo());
++                    crate::blend::surgery::review_log(&format!("DEPTH old {o:e} new {n:e}"), (o > 0.0) != (n > 0.0) || n < o - 1e-9, || format!("{carrier:?} win {:?} center {center:?} section {:?} {:?} {:?}", (ta.lo(), tb.lo()), self.conic().semi_axes(), self.conic().u_ref(), self.conic().v_ref()));
++                    new
++                }
+                 None => unreachable!("a circle or an ellipse is a conic"),
+             },
+             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => return None,
+@@ -469,7 +475,13 @@ impl<T: Bounds> SectionFrame<T> {
+                 ((a.0 + ex * s).powi(2) + (a.1 + ey * s).powi(2)).sqrt()
+             }
+             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
+-                Some(k) => self.scaled_over(k, (ta, tb), center).0,
++                Some(k) => {
++                    let new = self.scaled_over(k, (ta, tb), center).0;
++                    let old = self.scaled(k.frame().origin() - center) - k.speed_hi() / self.minor();
++                    let (o, n) = ((self.minor() * (old - T::one())).lo(), (self.minor() * (new - T::one())).lo());
++                    crate::blend::surgery::review_log(&format!("OUTSIDE old {o:e} new {n:e}"), (o > 0.0) != (n > 0.0) || n < o - 1e-9, || format!("{carrier:?} win {:?} center {center:?} section {:?} {:?} {:?}", (ta.lo(), tb.lo()), self.conic().semi_axes(), self.conic().u_ref(), self.conic().v_ref()));
++                    new
++                }
+                 None => unreachable!("a circle or an ellipse is a conic"),
+             },
+             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => return None,
+@@ -663,6 +675,29 @@ fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Op
+         let (low, high) = piece_along(y, window, origin, n.cross(dir.get()).normalize())?;
+         Some(low.max(T::zero() - high))
+     };
++    {
++        let new = match (a.0.conic(), b.0.conic()) {
++            (Some(k), None) => conic_off_segment(k, a.1, b),
++            (None, Some(k)) => conic_off_segment(k, b.1, a),
++            _ => None,
++        };
++        if let Some(new) = new {
++            let round = |c: &Curve3<T>| c.conic().map(|k| (k.frame().origin(), k.speed_hi(), k.speed_lo()));
++            let about = |(o, outer, inner): (Point3<T>, T, T), (carrier, window): Piece<'_, T>| {
++                let (near, far) = crate::blend::surgery::old_piece_distance(carrier, window, o)?;
++                Some((near - outer).max(inner - far))
++            };
++            let old = match (round(a.0), round(b.0)) {
++                (Some(ra), None) => about(ra, b),
++                (None, Some(rb)) => about(rb, a),
++                _ => None,
++            };
++            if let Some(old) = old {
++                let (o, nn) = (old.lo(), new.lo());
++                crate::blend::surgery::review_log(&format!("APART old {o:e} new {nn:e}"), (o > 0.0) != (nn > 0.0) || nn < o - 1e-9, || format!("A {:?} win {:?} B {:?} win {:?}", a.0, (a.1.0.lo(), a.1.1.lo()), b.0, (b.1.0.lo(), b.1.1.lo())));
++            }
++        }
++    }
+     match (a.0.conic(), b.0.conic()) {
+         (Some(_), Some(_)) => rounds_apart(a, b),
+         (Some(k), None) => conic_off_segment(k, a.1, b),
+@@ -1377,6 +1412,8 @@ const REACHES_OUT: TestSite = TestSite::new(
+ mod line_meter_fuzz;
+ #[cfg(test)]
+ mod poly_rows;
++#[cfg(test)]
++mod review_probe;
+ 
+ #[cfg(test)]
+ mod tests {
+diff --git a/crates/sweep/src/blend/surgery.rs b/crates/sweep/src/blend/surgery.rs
+index 17840a1e..3f76bdf9 100644
+--- a/crates/sweep/src/blend/surgery.rs
++++ b/crates/sweep/src/blend/surgery.rs
+@@ -2605,7 +2605,48 @@ pub(super) fn piece_distance<T: Decide + Bounds>(
+             line.distance_within(c, (ta.min(tb), ta.max(tb))),
+             (line.at(ta) - c).norm().max((line.at(tb) - c).norm()),
+         )),
+-        Curve3::Ellipse(ref e) => Some(e.position().distance_over(c, (ta, tb))),
++        Curve3::Ellipse(ref e) => {
++            let (lo, hi) = e.position().distance_over(c, (ta, tb));
++            #[allow(clippy::disallowed_methods)]
++            let (d, major) = ((e.frame().origin() - c).norm(), geom::Conic::speed_hi(e));
++            let (on, of) = ((d - major).max(T::zero()), d + major);
++            review_log(&format!("PD near old {:e} new {:e} far old {:e} new {:e}", on.lo(), lo.lo(), of.hi(), hi.hi()), false, String::new);
++            Some((lo, hi))
++        }
++        _ => carrier.as_circle().map(|k| k.arc_distance((ta, tb), c)),
++    }
++}
++
++/// REVIEW instrumentation.
++pub(super) fn review_log(line: &str, geometry: bool, geo: impl FnOnce() -> String) {
++    use std::io::Write;
++    let Ok(path) = std::env::var("REVIEW_LOG") else { return };
++    let name = std::thread::current().name().unwrap_or("?").to_string();
++    let mut text = format!("{line} @{name}\n");
++    if geometry {
++        text += &format!("GEO {} @{name}\n", geo());
++    }
++    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
++        let _ = f.write_all(text.as_bytes());
++    }
++}
++
++/// REVIEW: the base's piece_distance.
++#[allow(clippy::disallowed_methods)]
++pub(super) fn old_piece_distance<T: Decide + Bounds>(
++    carrier: &Curve3<T>,
++    (ta, tb): (T, T),
++    c: Point3<T>,
++) -> Option<(T, T)> {
++    match *carrier {
++        Curve3::Line(ref line) => Some((
++            line.distance_within(c, (ta.min(tb), ta.max(tb))),
++            (line.at(ta) - c).norm().max((line.at(tb) - c).norm()),
++        )),
++        Curve3::Ellipse(ref e) => {
++            let (d, major) = ((e.frame().origin() - c).norm(), geom::Conic::speed_hi(e));
++            Some(((d - major).max(T::zero()), d + major))
++        }
+         _ => carrier.as_circle().map(|k| k.arc_distance((ta, tb), c)),
+     }
+ }
