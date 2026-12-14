@@ -1375,6 +1375,11 @@ fn certify_pair(x: &Piece<'_>, y: &Piece<'_>, near: &Near, band: Band) -> Outcom
 /// The pair's certificate, each face's poses read from the walk's store
 /// for the ask ([`FacePoses`]); its rows' door, with fresh stores, is
 /// `certify_pair`.
+thread_local! {
+    /// MEASUREMENT ONLY: the last pair's presentations ([`first_order`]).
+    pub(crate) static TMP_LAST: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
 pub(crate) fn certify_pair_in(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -5766,6 +5771,34 @@ fn present_chart_in<'a>(
         }
     }
     let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y));
+    // MEASUREMENT ONLY: row A's shape, a shared edge's end at a rectangle
+    // corner the cell's lines make, read where no vertex is near.
+    let tmp_a_ends: Vec<VertexKey> = if std::env::var_os("TMP_A").is_some() && near_vertices.is_empty() {
+        near_edges.iter().filter_map(|&i| b.edges.get(i)).flat_map(|e| e.ends).collect()
+    } else {
+        Vec::new()
+    };
+    let tmp_a_corners = rect_corners(piece.surface, b, sheet, &tmp_a_ends, (x, y));
+    // A looser reading: a shared edge's end at a chart corner whose two
+    // lines each meet the rectangle's side within 1e-13 of it, an
+    // enclosure across the side included.
+    let tmp_a_loose: Vec<(VertexKey, f64, f64)> = {
+        let cc = chart_corners(b);
+        tmp_a_ends
+            .iter()
+            .filter_map(|v| {
+                let [p, q] = cc.get(v)?;
+                let gap = |iso: Iso| {
+                    let (lo, hi) = iso.held.of((x, y));
+                    let at = if periodic(piece.surface, iso.held) { wrap(iso.at, geom::mid_param(lo, hi)) } else { iso.at };
+                    let d = |s: f64| if at.lo() <= s && s <= at.hi() { 0.0 } else { (at.lo() - s).abs().min((at.hi() - s).abs()) };
+                    d(lo).min(d(hi))
+                };
+                Some((*v, gap(p.2), gap(q.2)))
+            })
+            .filter(|(_, a, b)| *a <= 1e-13 && *b <= 1e-13)
+            .collect()
+    };
     // A side lies on its edges only where they cover it without the
     // run-on past a vertex ([`run_on`]), whose far bound is the other
     // line's enclosure, off the edge's span.
@@ -5781,14 +5814,26 @@ fn present_chart_in<'a>(
             })
         })
     };
-    let zero = match zero_of(
-        piece.surface,
-        b,
-        &merged,
-        near_edges,
-        near_vertices,
-        &at_corners,
-    ) {
+    let tmp_z = zero_of(piece.surface, b, &merged, near_edges, near_vertices, &at_corners);
+    if matches!(tmp_z, Ok(Zero::None)) && !tmp_a_loose.is_empty() {
+        eprintln!(
+            "TMP_A2 zero None, a shared edge's end near a corner: face {:?} kind {} ends {:?} rect {:?} clips {:?} strict {}",
+            piece.face,
+            match piece.surface { Surface::Torus { .. } => "torus", Surface::Plane { .. } => "plane", Surface::Nurbs(_) => "nurbs", _ => "other" },
+            tmp_a_loose, (x, y), merged.iter().map(|c| (c.side, c.open)).collect::<Vec<_>>(), !tmp_a_corners.is_empty(),
+        );
+    }
+    if matches!(tmp_z, Ok(Zero::None)) && !tmp_a_corners.is_empty() {
+        eprintln!(
+            "TMP_A zero None at a shared edge's end on a corner: face {:?} kind {} corners {:?} rect {:?} clips {:?}",
+            piece.face,
+            match piece.surface { Surface::Torus { .. } => "torus", Surface::Plane { .. } => "plane", Surface::Nurbs(_) => "nurbs", _ => "other" },
+            tmp_a_corners.iter().map(|c| (c.vertex, c.sides)).collect::<Vec<_>>(),
+            (x, y),
+            merged.iter().map(|c| c.side).collect::<Vec<_>>(),
+        );
+    }
+    let zero = match tmp_z {
         Ok(Zero::Side(side, a)) if a.vertex.is_none() => {
             let held = side.axis();
             let clip = merged.iter().find(|c| c.side == side);
@@ -17491,6 +17536,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
         // A ring: `R − r` was decided past the band where the torus was
         // minted ([`geom::RingTorus::of`]), and every lift keeps it so.
         Surface::Torus { frame, ring } => {
+            if std::env::var_os("TMP_NOTORUS").is_some() {
+                return None;
+            }
             let (c, axis) = (frame.origin(), frame.axis_unit());
             Implicit::Torus {
                 c,
@@ -17636,6 +17684,41 @@ fn first_order(
     let (sx, sy) = (Poses::of(faces.0), Poses::of(faces.1));
     let px = present(x, &ex, &near.vertices, band, &sx);
     let py = present(y, &ey, &near.vertices, band, &sy);
+    // MEASUREMENT ONLY: the presentations the pair was last read under.
+    if std::env::var_os("TMP_B").is_some() {
+        let show = |p: &Piece<'_>, r: &Result<Presentation<'_>, Unpresented>| -> String {
+            let kind = match p.surface {
+                Surface::Torus { .. } => "torus",
+                Surface::Plane { .. } => "plane",
+                _ => "other",
+            };
+            let body = match r {
+                Err(e) => format!("Err({e:?})"),
+                Ok(pr) => match pr {
+                    Presentation::Vacuous => "Vacuous".into(),
+                    Presentation::Of(q) => format!("Of[x {:?} y {:?} zero {:?} corner {} map {:?}]", q.x, q.y, q.zero, q.corner, q.map),
+                    Presentation::Pair(a, b) => format!("Pair[x {:?} y {:?} zero {:?} | x {:?} y {:?} zero {:?}]", a.x, a.y, a.zero, b.x, b.y, b.zero),
+                    Presentation::Sectors(v) => format!("Sectors[{}]", v.len()),
+                },
+            };
+            format!(
+                "{:?} {kind} cell u {:?} v {:?} carrier {} : {body}",
+                p.face,
+                p.u,
+                p.v,
+                implicit_of(p, band).is_some()
+            )
+        };
+        let line = format!(
+            "near edges {:?} vertices {:?} classes {:?}\n    X {}\n    Y {}",
+            near.cell(x.boundary),
+            near.vertices,
+            ex.iter().filter_map(|&i| x.boundary.edges.get(i)).map(|e| (e.key, class_of(x, e.key))).collect::<Vec<_>>(),
+            show(x, &px),
+            show(y, &py)
+        );
+        TMP_LAST.with(|l| *l.borrow_mut() = line);
+    }
     for (p, face, side) in [(&px, x.face, Which::First), (&py, y.face, Which::Second)] {
         if let Err(Unpresented::Collapsed(v)) = p {
             return Outcome::Refuse(EngineRefusal::CollapsedChart {
@@ -17713,6 +17796,43 @@ fn first_order(
                 })
             };
             let pieces = other.pieces();
+            if std::env::var_os("TMP_B").is_some() {
+                let r: Vec<String> = pieces
+                    .iter()
+                    .map(|p| {
+                        let raw = sign_on(&psi, None, p, None, band);
+                        let pr = match raw {
+                            Some(Departs::At(_, rate)) => format!(
+                                " rate {rate:?} lipschitz {:?} extent {:?} parts {}",
+                                psi.lipschitz(),
+                                extent,
+                                parts([rate], &psi, extent, band)
+                            ),
+                            _ => String::new(),
+                        };
+                        let cz = match &p.zero {
+                            Zero::Curve(side, c) => {
+                                let rate = rate_on(&psi, p, side.axis(), p.x, p.y) * at((*side).into());
+                                let q = rate / (psi.gradient_norm() * p.leaving(*side).norm());
+                                format!(
+                                    " curve: psi {:?} is_zero {} band.zero {:e} run {} past {} departs {:?} of {q:?}",
+                                    c.psi(&psi),
+                                    c.psi(&psi).is_some_and(|v| is_zero(v, band)),
+                                    band.zero(),
+                                    c.run.is_some(),
+                                    c.past.is_some(),
+                                    departing(q),
+                                )
+                            }
+                            z => format!(" zero {z:?}"),
+                        };
+                        format!("{raw:?}{pr}{cz}")
+                    })
+                    .collect();
+                TMP_LAST.with(|l| {
+                    l.borrow_mut().push_str(&format!("\n    carrier of {:?} on the other: {r:?}", sep.face));
+                });
+            }
             let Some(reads) = each_piece(&pieces, signed) else {
                 continue;
             };

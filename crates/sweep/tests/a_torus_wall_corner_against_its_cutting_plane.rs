@@ -387,3 +387,19 @@ fn the_fat_rings_narrow_bar_notch_is_embedded_in_every_pose() {
         assert!(matches!(v, Embedding::Embedded), "{what}: {v:?}");
     }
 }
+
+/// MEASUREMENT ONLY: the fat ring's wide bar differences' verdicts,
+/// printed, never asserted.
+#[test]
+fn tmp_probe_fat_ring_verdicts() {
+    for bar_first in [false, true] {
+        for (pose, body) in poses(&notched::<f64>(bar_first)) {
+            let what = format!("bar_first {bar_first} {pose} f64");
+            eprintln!("TMP_V {what}: {:?}", verdict(&what, &body));
+        }
+        for (pose, body) in poses(&notched::<Interval>(bar_first)) {
+            let what = format!("bar_first {bar_first} {pose} Interval");
+            eprintln!("TMP_V {what}: {:?}", verdict(&what, &body));
+        }
+    }
+}

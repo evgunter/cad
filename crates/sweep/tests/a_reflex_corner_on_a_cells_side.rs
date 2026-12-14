@@ -546,3 +546,26 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         at_interval(&["T − P"], PLANE_TORUS, unmirrored_or_tight),
     );
 }
+
+/// MEASUREMENT ONLY: every verdict of the seam's and the bar's ops at
+/// `Interval`, printed, never asserted.
+#[test]
+fn tmp_probe_interval_verdicts() {
+    let mut all: Vec<(String, Vec<(&str, AtRestBody<Interval>)>)> = Vec::new();
+    if std::env::var_os("TMP_SEAM").is_some() {
+        for turn in [core::f64::consts::FRAC_PI_4, 0.7, 0.9] {
+            all.push((format!("seam {turn}"), coaxial_ops::<Interval>(turn)));
+        }
+    }
+    if std::env::var_os("TMP_BAR").is_some() {
+        all.push(("bar".into(), bar_ops::<Interval>()));
+    }
+    for (witness, ops) in all {
+        for (op, body) in &ops {
+            for (pose, body) in poses(body) {
+                let what = format!("{witness}, {op}, {pose}");
+                eprintln!("TMP_V {what}: {:?}", verdict(&what, &body));
+            }
+        }
+    }
+}
