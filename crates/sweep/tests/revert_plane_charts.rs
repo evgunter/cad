@@ -37,7 +37,7 @@ use geom_brep::{
     PcurveCertifyError, PcurveCheck,
 };
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point2, Point3, Vec2, Vec3};
+use geom_core::{Band, Point2, Point3, Vec3};
 use topo::construction::{FaceSurface, MevSite};
 use topo::{Body, EdgeKey, HalfEdgeKey, ValidationError};
 
@@ -433,12 +433,13 @@ fn a_signed_zero_lands_in_the_mirrored_image_and_never_in_its_certificate() {
         geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
-    let image = Pcurve::free_harmonic(
-        Point2::new(0.0, 0.0),
-        Vec2::new(1.0, 0.0),
-        Vec2::new(0.0, 1.0),
-        Vec2::new(0.0, 0.0),
-    );
+    // A conic's plane image is its heights along the chart's axes, so
+    // the circle's is minted, not written as free harmonics.
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let band = Band::linear(geom_core::Tol::witness()).unwrap();
+    let image = geom_brep::chart_pcurve(&circle, &plane, band).unwrap();
     let body = plane_face_with(image, circle, 0.0, core::f64::consts::PI);
     let reverted = body.revert().unwrap();
     let m = only_curve(&reverted);
