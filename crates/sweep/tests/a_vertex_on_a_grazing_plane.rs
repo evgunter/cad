@@ -148,37 +148,31 @@ fn assert_reads(label: &str, got: f64, want: f64, sine: f64) {
 
 #[test]
 fn the_split_reads_a_grazing_vertex_against_its_section() {
-    // Pinned red at main's pad at the default ε and at 1e-12 while
+    // Pinned red where it stops. At 1e-12 a quadrature pad passes its
+    // ceiling at φ 0.9 ψ 3° on the plane, while
     // `work/quad/two-volume-pads-pass-their-ceilings-at-the-default-eps`
-    // stays open: the split below reads a quadrature pad over its ceiling
-    // (at φ 0.9 ψ 30° at the default ε, at φ 0.9 ψ atan 0.1 at 1e-12).
+    // stays open. At the default ε and at 1e-6 every pad clears and the ψ 3°
+    // split at `+0.9ε` refuses, the straddle of
+    // `work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`.
     let eps = tol().eps();
-    let (stops_at, says): (&[f64], &[&str]) = match eps {
-        1e-9 => (
-            &[1e-9],
-            &[
-                "φ 0.9 ψ 30° on the plane: the quadrature's pads 6.2296817",
-                "+ 5.0149312",
-                "pass 4.000000000000001e-6",
-            ],
-        ),
+    let (stops_at, what, says): (&[f64], &str, &[&str]) = match eps {
         1e-12 => (
             &[1e-12],
+            "the split's quadrature pad",
             &[
-                "φ 0.9 ψ atan 0.1 on the plane: the quadrature's pads 6.0887178",
-                "+ 4.8795113",
+                "φ 0.9 ψ 3° on the plane: the quadrature's pads 7.9306903",
+                "+ 5.0786429",
                 "pass 4e-9",
             ],
         ),
-        _ => (&[], &[]),
+        1e-9 | 1e-6 => (
+            &[1e-9, 1e-6],
+            "the ψ 3° straddle",
+            &["φ 0.9 ψ 3° δ +0.900ε: refused: 2 section ends found no partner"],
+        ),
+        _ => (&[], "", &[]),
     };
-    test_utils::pinned_red::row(
-        eps,
-        stops_at,
-        "the split's quadrature pad",
-        says,
-        the_split_reads_a_grazing_vertex,
-    );
+    test_utils::pinned_red::row(eps, stops_at, what, says, the_split_reads_a_grazing_vertex);
 }
 
 /// The row [`the_split_reads_a_grazing_vertex_against_its_section`] runs.

@@ -186,6 +186,39 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
         })
     }
 
+    /// **This, as an instance `through` carries it**: every piece at
+    /// every depth, and each member's, is a part's piece entered through
+    /// `through` ([`super::Piece::through`]). The part's census is its
+    /// own door's, keyed by a node of the part's document, so none rides
+    /// in: what it decided is carried as the part's findings
+    /// ([`Self::findings`]).
+    pub(crate) fn through_part(&self, through: crate::RecipeNodeId) -> Self {
+        Self {
+            census: None,
+            pieces: self.pieces.as_ref().map(|pieces| {
+                Arc::new(super::Pieces {
+                    by: pieces.by,
+                    pieces: pieces
+                        .pieces
+                        .iter()
+                        .map(|piece| super::Piece {
+                            through: Some(through),
+                            carry: piece.carry.through_part(through),
+                            ..piece.clone()
+                        })
+                        .collect(),
+                })
+            }),
+            members: self.members.as_ref().map(|members| {
+                members
+                    .iter()
+                    .map(|member| member.through_part(through))
+                    .collect()
+            }),
+            ..self.clone()
+        }
+    }
+
     /// **Its body's contact records as this value cites them**: `held`,
     /// the records the value's body holds, each backed as [`Citing`]
     /// says.
@@ -295,6 +328,24 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
         node: crate::node::RecipeNodeId,
     ) -> Option<&Arc<crate::product::Census<T>>> {
         self.census.as_ref().filter(|census| census.node == node)
+    }
+
+    /// **`node`'s door has closed with `record`**: its census and the
+    /// censuses its pieces hold at the same door
+    /// ([`crate::product::Census::nested`]) are handed the record their
+    /// gathers read ([`crate::product::Census::door_closed`]). A census
+    /// at another door holds that door's record already.
+    pub(crate) fn door_closed(
+        &self,
+        node: crate::node::RecipeNodeId,
+        record: &Arc<geom_core::sym::NodeRecord>,
+    ) {
+        if let Some(census) = self.census_at(node) {
+            census.door_closed(record);
+            for nested in census.nested() {
+                nested.door_closed(record);
+            }
+        }
     }
 
     /// **Body `i`'s carry** ([`Self::members`]): a family's member's

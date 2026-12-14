@@ -118,7 +118,7 @@ fn an_image_no_mint_held_to_a_line_holds_none() {
 #[test]
 fn a_harmonic_holds_a_coordinate_line_only_by_structure() {
     use geom_brep::Channel;
-    fn at<T: Decide + Bounds>(scalar: &str) {
+    fn at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(scalar: &str) {
         let c = |x: f64| T::from_f64(x);
         let line = |p: &Pcurve<T>| {
             p.coordinate_line()
@@ -430,7 +430,7 @@ fn a_map_that_leaves_its_charts_domain_in_band_is_gated() {
 /// `u = t ∈ [0, stop]` of the unit chart (whose metric is the identity,
 /// so a chart gap is that many metres): its certificate's envelope, or
 /// the refusal.
-fn envelope_of<T: Decide + Bounds>(
+fn envelope_of<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     (from, to): (f64, f64),
     stop: f64,
 ) -> Result<f64, PcurveCertifyError> {
@@ -457,7 +457,7 @@ fn envelope_of<T: Decide + Bounds>(
 /// envelope's fold of a line carrier's reach).
 #[test]
 fn a_map_past_its_carrier_in_band_is_in_the_envelope() {
-    fn at<T: Decide + Bounds>(scalar: &str) {
+    fn at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(scalar: &str) {
         let delta = 0.5 * crate::shared::tol::eps();
         let envelope = envelope_of::<T>((0.0, 1.0), 1.0 - delta)
             .unwrap_or_else(|e| panic!("{scalar}: the row certifies in band: {e:?}"));
@@ -484,7 +484,7 @@ fn a_map_past_its_carrier_in_band_is_in_the_envelope() {
 /// Red under [`Period::moved`] adding `k·(hi − lo)` to every value.
 #[test]
 fn a_period_moved_seam_column_is_its_other_end() {
-    fn at<T: Decide + Bounds>(scalar: &str) {
+    fn at<T: Decide + Bounds + geom_core::CertifiedEnclosure>(scalar: &str) {
         let f = T::from_f64;
         for (lo, hi) in [(0.3, 1.7), (0.4, 1.7), (0.6, 1.7), (0.7, 3.1)] {
             let period = Period::of_domain(f(lo), f(hi));

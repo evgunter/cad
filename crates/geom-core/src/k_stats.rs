@@ -1111,7 +1111,20 @@ pub fn choose<T: Decide, A: MarginTerms>(
     margin: Margin<T, A>,
     ledger_row: &'static str,
 ) -> Pick {
-    match unlogged(ledger_row, || classify(name, margin, Band::least())).map(|d| d.sign) {
+    choose_at(name, margin, ledger_row, Band::least())
+}
+
+/// [`choose`] on a band the caller names: an order that has always been
+/// read on another band than the least (`geom-brep`'s
+/// `chart_singularity` order of two distances, F53, on
+/// [`Band::enclosure_sign`]) keeps it, and reads through the one door.
+pub fn choose_at<T: Decide, A: MarginTerms>(
+    name: &'static str,
+    margin: Margin<T, A>,
+    ledger_row: &'static str,
+    band: Band,
+) -> Pick {
+    match unlogged(ledger_row, || classify(name, margin, band)).map(|d| d.sign) {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,
@@ -1918,6 +1931,22 @@ pub fn detached<R>(work: impl FnOnce() -> R) -> (R, Detached) {
     )
 }
 
+/// **A trial run whose every per-node record is dropped**: `work` framed
+/// by [`detached`] (verdicts, escalations, marks and samples) and by
+/// [`crate::sym::trial`] (the symbolic node state, its mints under a
+/// scope of their own named by `words`, and the per-decision logs), and
+/// all of it dropped on the way out. The one door for a run whose
+/// decisions are not the node's: one frame for every record a node
+/// carries, so a record added to the node later is framed here, or
+/// missed in one place only.
+pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    crate::sym::trial(words, || {
+        let (out, recorded) = detached(work);
+        drop(recorded);
+        out
+    })
+}
+
 /// **Appends a detached run's recording to this thread's open frame and
 /// installed sink**, in the order the calls are made.
 ///
@@ -2369,7 +2398,7 @@ impl Real for Probe {
 
     const NAME: &'static str = "telemetry probe";
 
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = C;
 
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
@@ -2559,11 +2588,11 @@ impl crate::real::CertifiedEnclosure for Probe {
         crate::real::CertifiedEnclosure::certified_bracket(self.0)
     }
 
-    fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + core::fmt::Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
     }
 
@@ -2799,7 +2828,7 @@ mod tests {
                 Ok(Sign::Positive)
             );
             let inside = unlogged_but_escalations(
-                "F49",
+                "F54",
                 || {
                     assert_eq!(open_frames(), 2, "the scope runs under a frame of its own");
                     (

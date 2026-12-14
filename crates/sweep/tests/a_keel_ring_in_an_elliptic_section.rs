@@ -126,12 +126,7 @@ fn a_keel_ring_nests_inside_an_elliptic_section() {
                 Ok(()),
                 "{what}: tier 3′"
             );
-            let got = topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished("the measured body", topo::Body::clone(b), tol()),
-                tol(),
-            )
-            .volume;
+            let got = topo::test_support::pinned_volume("the measured body", b, tol()).volume;
             assert!(
                 (got - volume).abs() < 1e-9 * volume,
                 "{what}: volume {got}, closed form {volume}"
@@ -238,12 +233,7 @@ fn a_keel_ring_on_an_island_in_a_hole_nests_on_the_island() {
                     Ok(()),
                     "{what}: tier 3′"
                 );
-                let got = topo::test_support::pinned_volume(
-                    "the measured body",
-                    &topo::test_support::finished("the measured body", topo::Body::clone(b), tol()),
-                    tol(),
-                )
-                .volume;
+                let got = topo::test_support::pinned_volume("the measured body", b, tol()).volume;
                 assert!(
                     (got - volume).abs() < 1e-9 * volume,
                     "{what}: volume {got}, closed form {volume}"

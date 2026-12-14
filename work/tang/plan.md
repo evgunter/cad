@@ -194,3 +194,26 @@ The sitting's P1 slate is done, apart from two design rows held for the Fable re
   - First, the rim-through-a-node fork with designers, once Fable is back.
   - Then the P2 tail by the board's order. The circle residues filed by 7987 sit there; weigh them together, since they share `glue.rs` and the crossing layer.
 - **Load:** 14/30 at hand-back.
+
+## Hand-back, 2026-12-10 (the sitting of 2026-12-09 to 2026-12-10)
+
+The sitting's P1 slate is done. The log has the record; the outcome:
+
+- **Designed with Ev.**
+  - [ev] 8818: a rim through a node is read as its vertex star.
+  - [ev] 8848: a seam along the partner's trace is *on*, folds, and names its germ by its edge.
+  - Both forks ran with Fable designers; their rows are in `docs/DESIGN-FORK-LOG.md`.
+- **Built and merged.** Each merged after its reviews:
+  - U2d, the node reads its star (8825);
+  - U2e, the class as extruded, seams at the node (8839);
+  - U2f, the seam along the trace (8905).
+- **Closed.**
+  - `a-rim-through-a-node-whose-cap-the-partner-wall-crosses-is-unbuilt`.
+  - The edges-in-one-sector row.
+  - The seam-along-trace row.
+  - The umbrella `pinch-carrying-machinery-valence-4`: what is left of it sits on its own rows, P2 and P3, listed under its *Remaining*.
+- **Experiments.** Second-reviewer rows PR-8825 (FF), PR-8839 (FO) and PR-8905 (FF) are recorded. A second review ran only on 8839, the one unit whose first review raised a MAJOR.
+- **Next sitting.**
+  - TANG has no P0 or P1 left.
+  - Next is the P2 tail, by the board's order. The pinch residues (sweep-order refusals, two caps off the station) and the circle residues from 7987 sit there.
+- **Load:** 11/30 at hand-back.

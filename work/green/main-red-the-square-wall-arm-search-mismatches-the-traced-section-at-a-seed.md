@@ -41,6 +41,19 @@ Another seed red on main (2026-12-06, HELDRECORDS PR 8490's slow-set probe): `CA
 
 And `CAD_FUZZ_SEED=0x088376cc453692c7` (2026-12-06, PR 8490's second slow-set probe): two mismatches, replayed red on main `4840536970`.
 
+Two more seeds red on main `9007f10902` (2026-12-10, EMBEDCONE PR 8930's off-ε probes, hosted `probe.yml` on main's tree), each "a strip crossing at a tube circle's top":
+- `CAD_FUZZ_SEED=0xaa756c8b4e20b212` at the default ε, one mismatch (run 48719476136);
+- `CAD_FUZZ_SEED=0xb9a4b26bb70552d4` at ε 1e-6, two mismatches (run 48719327298).
+
+The row also failed on 4 of 6 hosted probes of PR 8930's head and its mutants, each with a different seed. None of them touch `section_cert`.
+
+## Another seed (2026-12-10, EMBEDCORNER `embedcorner/coincident-tie-to-gate`)
+
+`CAD_FUZZ_SEED=0x3ad1cfa02915fbcd CAD_FUZZ_EFFORT=1` reports one
+mismatch. It was drawn by a hosted probe of the branch, and it replays
+red at the default ε on the branch and on its merge base, main
+`8782f8fe8f`, alike. The branch does not touch the section certificate.
+
 ## 2026-12-08 — another seed (`heldrecords/census-log`, PR 8751's gate)
 
 On this PR's gate (the PR edits `crates/topo/src/boolean/mod.rs`;

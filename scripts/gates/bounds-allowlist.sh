@@ -214,10 +214,11 @@
 # invisible too. `geom-core/src/dual.rs` writes, in the multi-line
 # `where` spelling rustfmt converges on and rendered here on one line,
 #
-#     impl<T> Bounds for Dual<T> where Self: Real, T: Bounds
+#     impl<T, D> Bounds for Dual<T, D> where Self: Real, T: Bounds
 #
-# and, because `impl<T: KinkJacobian> Real for Dual<T>`, that is
-# semantically `impl<T: Bounds + KinkJacobian> Bounds for Dual<T>` — a
+# and, because `impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D>`,
+# that is semantically `impl<T: Bounds + KinkJacobian> Bounds for Dual<T>`
+# at each tangent `D` — a
 # compound bound in a file this allowlist does not name. Written in the
 # equivalent form it FIRES (planted below, so the evasion is a pinned
 # fact rather than a claim). On the RULE's own words the impl is fine:
@@ -489,8 +490,8 @@ BOUNDS_ALLOWLIST=(
   # layer's touch reading (SPLICE 8039: the off-face reading's one walk
   # is carrier_touch's, `Walk`, and its `off_face` is the face reading's
   # window reader; the edge prune stays in carrier_touch, which names the
-  # splitting engine's distance floor at its base pin,
-  # `engine-leaves.counts`): `off_face` and `Walk`, the subdivision
+  # splitting engine's distance floor at its base count,
+  # `engine-leaves.sh`): `off_face` and `Walk`, the subdivision
   # driver (a piece's half-length bracket stops the bisection at the
   # tangency floor), and `edge_clear_of_ball`, which prunes a boundary
   # edge by its certified box against the touch's ball before deciding a
@@ -904,7 +905,14 @@ BOUNDS_ALLOWLIST=(
   # `corner_at`'s own mint, and its body only delegated to
   # `corner_independence`, which takes `Decide` alone, so it read no
   # bracket of its own; no bound was added.
-  'crates/sweep/src/blend/battery.rs 22 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  # 22 -> 21: `support_coaxiality` reads the margin its refusal carries
+  # off `classify_reported`'s report instead of `measured`, so it takes
+  # `Decide` alone; no bound was added.
+  # 21 -> 20: `mixed_corner_square` decides `E`'s tilt through
+  # `cap_departure` (`classify_reported`, `Decide` alone) and carries
+  # that report, instead of asking `cap_transverse` for an ellipse it
+  # only refused on; no bound was added.
+  'crates/sweep/src/blend/battery.rs 20 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # build.rs 5 -> 3 (ONEHOME, finished-body doors): `fillet_edges` and
   # `chamfer_edges` take the scalar's finished body (`F: FinishedBody`),
   # so their `T: Decide + Bounds` is now `F::Scalar: Bounds` in a
@@ -1056,8 +1064,15 @@ BOUNDS_ALLOWLIST=(
   #   of `CapSliver::inside_point` or `ring_inside`, which only `sure`
   #   decides, so it inherits that door's disposition and no other.
   # 9 -> 10: `feet_in_order` is `shared_rims_clear`'s decision split
-  # out so a junction's feet meter decides through it too; it decides
-  # only through `classify`, as that meter did.
+  # out so a junction's feet meter decides through it too.
+  # 10 -> 9: `feet_in_order` decides through `classify_reported` and
+  # carries its report on the refusal, so it takes `Decide` alone and
+  # holds no bound; no bound was added.
+  # 9 -> 10: `rounds_apart` is `apart`'s two-conic arm split out, so
+  # `apart`'s segment arm can read the conic's polynomial while two
+  # conics wait on the three-doors door; it reads no bracket itself
+  # (its reads are `piece_distance`'s), and its result is `apart`'s, so
+  # it inherits `apart`'s disposition above and no other.
   'crates/sweep/src/blend/open/end_face.rs 10 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # junction.rs new at 2: the junction's moves left `surgery.rs`'s
   # mixed rim for their own file when the open band took them too.
@@ -1087,11 +1102,13 @@ BOUNDS_ALLOWLIST=(
   # C2 as ratified on PR 5652 (limbs 1 and 2 owed by every carrier)
   # adds `limb2_offset_sup`, limb 2's one reader for every carrier
   # (a closed form through its enclosing net), at that limb's bound.
-  # 14 -> 15: `RowAtRest`, the stored row's certification at rest as a
-  # certify half. Its `run` restates the clause the trait declares
+  # 14 -> 15: `RowAtRest`, a chart row's certification as a certify
+  # half. Its `run` restates the clause the trait declares
   # (`geom_core::CertifyHalf`, the 2026-12-03 entry) and reads no
-  # bracket: it hands its arguments to `PcurveCache::recertify` with the
-  # fitted door.
+  # bracket: it dispatches on the row door (`RowDoor`: a stored row at
+  # rest, the closed-form door, the stated image's door, `restated`, and
+  # a held record kept by a move) and hands each its arguments, through
+  # `PcurveCache::through_the_door`.
   'crates/geom-brep/src/pcurve_cache.rs 15 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review; 2026-12-03 (PR 8100), a certify half at the clause its trait declares (RowAtRest)'
   # The fitted lane's door value, beside the bodies it holds:
   # `FittedLane::certified`'s block (`Decide + CertifiedBounds`) is the
@@ -1109,7 +1126,11 @@ BOUNDS_ALLOWLIST=(
   # at its domain middle and read no bracket, and its callers in
   # `ssi.rs` now take `Curve3::mid_point`, the witness pin's own point.
   # The seam is unmoved: the branch certificate keeps its bounds.
-  'crates/geom-brep/src/ssi/certify.rs 20 M6-2, the SSI rung-3 certificate; its two-chart tube (probe_tube_pair, pair_tube_chain) at the same bound; its limbs 1-2 alone (incidence_limbs), which certify_branch now calls, at the same bound; limb 2s hold of the image to its chart knot rectangle (chart_domain_limb), read by limb 2 and by the fitted pcurve door, at the same bound'
+  # 20 -> 18: the accounting's reader of a tube's boxes, `tube_boxes`
+  # (`Decide + Bounds + CertifiedEnclosure`, two occurrences), reads at
+  # `f64` alone, as each of its callers does; the ℝ³ chain's builder
+  # keeps its bound, now on `CoverBase`'s block. The seam is unmoved.
+  'crates/geom-brep/src/ssi/certify.rs 18 M6-2, the SSI rung-3 certificate; its two-chart tube (probe_tube_pair, pair_tube_chain) at the same bound; its limbs 1-2 alone (incidence_limbs), which certify_branch now calls, at the same bound; limb 2s hold of the image to its chart knot rectangle (chart_domain_limb), read by limb 2 and by the fitted pcurve door, at the same bound'
   # M7-8, the declare-and-check edge lane.
   # 6 -> 8: the edge lane's door value (`NurbsLane`) gained a second
   # body, `analytic_rung3` (`Decide + Bounds + CertifiedEnclosure`, two
@@ -1128,7 +1149,7 @@ BOUNDS_ALLOWLIST=(
   # alone, at the analytic limbs' bound. 6 -> 8: `stages`, the reader's
   # body run detached so that only its answer is logged, is `read`'s own
   # bound split off it (one seam, no new reader).
-  'crates/geom-brep/src/within_band.rs 8 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs'
+  'crates/geom-brep/src/within_band.rs 10 PR 7898 (2026-11-30), the within-band reader at limb 2s bound, bounded on certifying scalars with both bracket doors; necessity in geom-core real.rs; PR 8924 (2026-12-11) adds edge_operand, the edge certificates entry to the same reader at the face locus, whose two bounds are reads own'
   'crates/geom-brep/src/within_band/rows.rs 2 PR 7898 (2026-11-30), the within-band rows reading limb 2 alone at the readers bound'
   'crates/geom-brep/src/edge_nurbs.rs 24 M7-8, the declare-and-check edge lane; the rung-3 tube body at M6-2; its NURBS x NURBS twin (nurbs_pair_limbs) at the same bound; its incidence alone for OnPair (plane_nurbs_incidence) at the same bound; C2 2026-10-24 (PR 5652), the analytic limbs for every carrier kind at the same bound; the pcurve mint'"'"'s image of every carrier on a spline chart (general_chart_image) at chart_image'"'"'s bound, PR 6532 under the M7-8 / C2 precedent, retroactive Ev review; the lane'"'"'s curved-partner twin (curved_nurbs_limbs) and the body the two share (residual_nurbs_limbs) at plane_nurbs_limbs'"'"'s bound, 2026-11-12 under the M7-8 / C2 precedent, retroactive Ev review; the tangent witness limb 2 and touch (tangent_witness_limb, tangent_touch_limb) at the analytic limbs bound, 2026-11-29 under the C2 precedent (C7), retroactive Ev review; necessity in geom-core real.rs'
   # M7-8's 2026-09-02 amendment, the lane's split as a BOUND: the one
@@ -1155,7 +1176,13 @@ BOUNDS_ALLOWLIST=(
   # (`StoresCrossing for Sym<T>`), which names the lane's bound to call
   # `NurbsLane::admit_stored`; that function reads the candidate's bracket
   # midpoint inside the lane's own block and adds no bound.
-  'crates/geom-brep/src/certify.rs 7 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound'
+  # certify.rs 7 -> 9: the edge door's two certify halves, `EdgeChecks`
+  # (the checks over a minted edge) and `AtRest` (the edge at rest). Each
+  # `run` restates the clause the trait declares (`geom_core::CertifyHalf`,
+  # the 2026-12-03 entry) to name `NurbsLane::certified`, and reads no
+  # bracket: it hands its arguments to the engine or to
+  # `EdgeCurve::recertify_stated`.
+  'crates/geom-brep/src/certify.rs 9 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound; 2026-12-03 (PR 8100), the edge doors certify halves at the clause their trait declares (EdgeChecks, AtRest)'
   # 2026-12-03 (Ev's ruling on `[ev]` PR 8100; `geom-core` README DL5.3):
   # a certify half's `run` is declared `where T: Certifies +
   # CertifiedBounds`, once on the trait and once on the symbolic tier's
@@ -1165,10 +1192,6 @@ BOUNDS_ALLOWLIST=(
   # own file at its own pin; the trait's clause, not the impl's, is what
   # stops the call at a dual.
   'crates/geom-core/src/certify_half.rs 2 2026-12-03 (PR 8100), the certify half: the clause on CertifyHalf::run and the symbolic tiers forwarding of a half at the same clause'
-  # 2026-10-25, the edge door split as a BOUND (PR 5689): the certifying
-  # scalars' edge door bodies their policies run, at the certifying
-  # doors' own bound, and nothing else in the file.
-  'crates/topo/src/policy_lane.rs 2 2026-10-25, the edge door split as a BOUND; the certifying door bodies'
   # M9-2 PR-1, the chart-region overlap predicate.
   'crates/topo/src/chart_region.rs 28 M9-2 PR-1, the chart-region overlap predicate; the region door value `RegionLane::certified` and its wiring row at the same bound'
   # 2026-08-29, the advisory-check registry. Its bound is the same

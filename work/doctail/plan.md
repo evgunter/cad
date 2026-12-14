@@ -27,7 +27,7 @@ held:
 - `maintenance-net-keeps-an-undrawn-piece-strand-a-later-edit-redrew`
   is parked on `a-reshapings-values-strand-what-a-value-edit-would-not`.
 
-Deferred: `no-docedit-splices-a-deleted-node`. The splice policy is Ev's.
+`no-docedit-splices-a-deleted-node` closed on 2026-12-12: DM6 as narrowed on PR 6353 rules the splice policy.
 
 ## Review posture
 

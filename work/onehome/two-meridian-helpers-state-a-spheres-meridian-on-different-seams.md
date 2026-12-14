@@ -2,7 +2,9 @@
 id: two-meridian-helpers-state-a-spheres-meridian-on-different-seams
 kind: issue
 title: Two meridian helpers state a sphere's meridian on different seams, one through a bare (radial, axis) pair
-status: open
+status: review
+pr: 8873
+branch: onehome/one-spelling-chores
 opened: 2026-11-30
 priority: P2
 cost: C

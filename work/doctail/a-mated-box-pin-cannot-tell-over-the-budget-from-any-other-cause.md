@@ -2,10 +2,12 @@
 id: a-mated-box-pin-cannot-tell-over-the-budget-from-any-other-cause
 kind: issue
 title: The mated-box tangency pin cannot tell over-the-budget from any other cause: swept_along drops the tier's OverTheBudget reason
-status: open
+status: closed
 opened: 2026-11-23
 priority: P3
 cost: E
+branch: sym/lowterms
+closed: 2026-12-11
 ---
 
 
@@ -22,3 +24,15 @@ Two doc NITs from the same review:
 ## Done when
 
 `swept_along` carries its reason out (an enum, or a `Result` holding the tier's refusal) into what the door reports, and the mated-box pin asserts the budget cause specifically, so it reds for any other cause and flips when the coincide budget row lands.
+
+## 2026-12-10 — the pin is gone (`sym/lowterms`)
+
+The mated-box row proves on `sym/lowterms` (lowest terms, the door at
+512 terms), so its pinned-red stop is replaced by the plain assertion
+(`intent_s6_e_traced_on_a_face.rs`). No pin is left to misread a cause;
+whether `swept_along` should carry the tier's reason is moot for this
+row. Close when `sym/lowterms` merges.
+
+## Closed
+
+Closed 2026-12-11 by PR 8960 (`sym/lowterms`), merged.

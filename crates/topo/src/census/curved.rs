@@ -15,7 +15,7 @@
 //! one reading of two carrier spans' meetings, places a meeting on both
 //! interiors (C5, `crates/geom-brep/README.md`); the census reads it
 //! through [`meet_unlogged`], its verdicts off the log and a refusal's
-//! escalations on it (ledger row F49). A closed edge whose
+//! escalations on it (ledger row F54). A closed edge whose
 //! vertex is conventional reads as a span with no ends. A meeting at an
 //! end of either edge is not one, and a refusal past the band's own
 //! escalation is pushed typed on both edges. Tier 3′'s pass 5′ sweeps
@@ -97,7 +97,7 @@ pub(super) fn decided_as<T: Decide>(
 /// its span (a span within the band, or a bound that is poison — which
 /// certification refuses to mint, so the refusal guards a door closed
 /// upstream today); or
-/// whose least speed meters no length over its span (a spline's
+/// whose least speed over its span meters no length there (a spline's
 /// control-net floor can be zero: a single-span rational arc whose
 /// derivative net turns past a right angle has none, so such an edge
 /// refuses here whole).
@@ -117,8 +117,13 @@ fn read<T: Decide>(
         return None;
     };
     let carrier = curve.carrier().clone();
-    let (lo, hi) = geom::carrier_speed::speed_range(&carrier);
     let span = curve.params();
+    let hi = geom::carrier_speed::speed_range(&carrier).1;
+    // The floor over the span itself: a conic's speed about the span,
+    // never below its global floor, so a short arc on a steep ellipse's
+    // flank meters at its own speed and not the minor semi-axis; every
+    // other kind's whole-carrier floor, as `speed_range`'s.
+    let lo = geom::carrier_speed::speed_between(&carrier, span.0, span.1).0;
     let span_reach = Margin::metered_sup((span.1 - span.0).abs(), hi);
     if decided_as("pm_census_curved_speed_hi", span_reach, band, errors)? != Sign::Positive {
         refuse(edge, crate::validate::EdgeTangentUnread::NoReach, errors);
@@ -143,7 +148,12 @@ fn read<T: Decide>(
 /// holds no touch the reading would have found; `true` where it places
 /// `q` on the span or refuses, or for an edge with no certified curve,
 /// leaving the question to the reading.
-pub(super) fn may_rest_on<T: Decide>(body: &Body<T>, e: EdgeKey, q: Point3<T>, band: Band) -> bool {
+pub(super) fn may_rest_on<T: geom::StoresFoot>(
+    body: &Body<T>,
+    e: EdgeKey,
+    q: Point3<T>,
+    band: Band,
+) -> bool {
     let Some(curve) = body.edge(e).and_then(crate::live::EdgeView::certified) else {
         return true;
     };
@@ -156,7 +166,7 @@ pub(super) fn may_rest_on<T: Decide>(body: &Body<T>, e: EdgeKey, q: Point3<T>, b
 
 /// Whether `q` lies on `e`'s interior (module docs). `None` where a
 /// decision escalated or the edge is not read (pushed).
-pub(super) fn on_curved_interior<T: Decide>(
+pub(super) fn on_curved_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -168,7 +178,7 @@ pub(super) fn on_curved_interior<T: Decide>(
 
 /// [`on_curved_interior`], keeping the reading: `Some(Some(margin))` on
 /// the interior, by the margin its gap decided Zero on; `Some(None)` not.
-pub(super) fn on_curved_interior_reading<T: Decide>(
+pub(super) fn on_curved_interior_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -185,7 +195,7 @@ pub(super) fn on_curved_interior_reading<T: Decide>(
 /// reading. A refusal is pushed typed: an escalation as itself, a
 /// spline's walk past its budget or a spline with no speed bound as the
 /// edge's.
-fn on_interior_reading<T: Decide>(
+fn on_interior_reading<T: geom::StoresFoot>(
     body: &Body<T>,
     r: &Read<T>,
     q: Point3<T>,
@@ -209,7 +219,7 @@ fn on_interior_reading<T: Decide>(
 /// curved edge's interior; `None` where a decision escalated or the edge
 /// is not read (pushed). Its caller reads a straight edge's departure off
 /// the snapshot's chord first, so a straight edge never reaches it.
-pub(super) fn tangent_on_interior<T: Decide>(
+pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -275,7 +285,7 @@ impl<T: Real> EdgeTangent<T> {
 /// (`DESIGN.md` `[topology.tiers]`). `Some(None)` where `q`
 /// is not on a curve's interior; `None` where a decision escalated or
 /// the edge is not read (pushed, [`edge_tangent_refusal`]).
-pub(super) fn edge_tangent_at<T: Decide>(
+pub(super) fn edge_tangent_at<T: geom::StoresFoot>(
     body: &Body<T>,
     e: EdgeKey,
     q: Point3<T>,
@@ -321,7 +331,7 @@ pub(super) fn edge_tangent_refusal(refused: &[ValidationError]) -> crate::link::
 }
 
 /// [`on_interior_reading`], keeping the parameter `q`'s foot is at.
-fn on_interior_at<T: Decide>(
+fn on_interior_at<T: geom::StoresFoot>(
     body: &Body<T>,
     r: &Read<T>,
     q: Point3<T>,
@@ -539,7 +549,7 @@ pub(crate) struct Interior<T: Real> {
 /// ([`Span::contact`]), its interior or its own end. An edge that does not
 /// read, or a contact the band leaves undecided, is a side not read there
 /// (`Err`), for the caller's ladder to rank.
-pub(super) fn run_ends<T: Decide>(
+pub(super) fn run_ends<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
@@ -596,7 +606,7 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// **Two spans' meetings as the census reads them**, the census's one
 /// door to [`geom_brep::curve_pair::meet`]: its verdicts held off the
 /// node's verdict log and its escalations forwarded to it (ledger row
-/// F49 in `docs/predicate-dimension-audit.md`). The meeting's walk and
+/// F54 in `docs/predicate-dimension-audit.md`). The meeting's walk and
 /// pose take another route at a scalar whose sums are enclosures than at
 /// the `f64` witness, so its route's verdicts logged would part the two
 /// lanes' vectors. Where the meeting refuses, its escalations are the
@@ -608,7 +618,7 @@ pub(super) fn meet_unlogged<T: Decide>(
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     geom_core::k_stats::unlogged_but_escalations(
-        "F49",
+        "F54",
         || geom_brep::curve_pair::meet(a, b, band),
         Result::is_err,
     )
@@ -618,7 +628,7 @@ pub(super) fn meet_unlogged<T: Decide>(
 /// `b`'s interiors**: pass 5′'s reading (`census::sweep_curved_edge_edge`),
 /// a curved edge–edge record's confirm, and [`super::curved_overlap`]. `Some(None)` where none is placed;
 /// `None` where a decision escalated or an edge is not read (pushed).
-pub(super) fn interiors_meeting<T: Decide>(
+pub(super) fn interiors_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
@@ -633,7 +643,7 @@ pub(super) fn interiors_meeting<T: Decide>(
 /// The first meeting [`meet_unlogged`] places on both
 /// interiors, a decided one standing whatever refusal followed it; a
 /// refusal with none such pushed typed on both edges.
-fn interior_meeting<T: Decide>(
+fn interior_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     ra: &Read<T>,
     rb: &Read<T>,
@@ -1692,7 +1702,7 @@ mod tests {
     }
 
     /// **The census reads two curved edges' meeting off the log, alike
-    /// at `f64` and at `Interval`** (ledger row F49): on two quarters of
+    /// at `f64` and at `Interval`** (ledger row F54): on two quarters of
     /// one circle sharing an end, each lane's reading records no
     /// `curve_pair` verdict, where `curve_pair::meet` on the same spans
     /// records some.
@@ -1744,7 +1754,7 @@ mod tests {
     }
 
     /// **An undecided meeting reaches the node's log as an escalation**
-    /// (ledger row F49): the in-band triple contact of an ellipse and its
+    /// (ledger row F54): the in-band triple contact of an ellipse and its
     /// osculating circle
     /// (`a_meeting_of_two_curves_that_are_not_one_is_no_overlap`), read
     /// as `census::curved_overlap` reads it for ∖'s unjoined coincidence,
@@ -1807,7 +1817,7 @@ mod tests {
     }
 
     /// **The census reaches `curve_pair::meet` only through
-    /// [`super::meet_unlogged`]** (ledger row F49): outside its test
+    /// [`super::meet_unlogged`]** (ledger row F54): outside its test
     /// items, no census source spells `curve_pair::meet` but the
     /// wrapper's own body, imports `meet` or `*` from `curve_pair`, or
     /// renames `curve_pair` (`curve_pair as cp`, under which `cp::meet`

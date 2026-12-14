@@ -46,3 +46,25 @@ the half-period mark and stays as narrow as `t`. The pins in
 `coincidence_door` were flipped to `certifies_at_interval` there. What is
 left of this row is moving the scenes into `corpus::documents()`, which
 needs every lane green.
+
+## Vetted (2026-12-09)
+
+Still open, on `origin/main` at f1ad5e4675. The pins flipped:
+`crates/editor-core/tests/coincidence_door.rs` calls
+`certifies_at_interval` on `shaft_and_bearing`, its `one_radius` and
+`boss_tangent_by_value`. But `certifies_at_interval` admits an
+escalation off the default ε ("at `1e-12` a crossing's chart residual"),
+so the scenes are not green at every lane and every ε, and the
+registry's bar (`corpus::documents`) is not met. Moving them waits on
+that escalation.
+
+Two notes for whoever picks this up:
+- `crates/editor-core/tests/corpus/mod.rs`'s doc on
+  `stage6_beside_the_registry` still says these unions "escalate at
+  `Interval`", which is stale at the default ε.
+- That doc keeps `with_a_ball` and `rounded_mouth` beside the registry
+  "by choice" although they meet the bar: `coincidence_door.rs` pins
+  them at every ε, and membership would spend the whole registry battery
+  on every PR that selects editor-core. The same reasoning may apply to
+  these three once they meet the bar, in which case this row closes
+  rather than moves them.

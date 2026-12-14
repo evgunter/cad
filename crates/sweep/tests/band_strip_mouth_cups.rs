@@ -430,41 +430,40 @@ fn cups_on_both_supports_beside_a_cap_cup_and_beside_a_convex_band_go() {
     }
 }
 
+/// The depth of the cups a hair from the trimline: between the fillet
+/// arc's `5·10⁻⁸` stand-off and the chamfer chord's `1e-4` where the
+/// inside cup's far side lies, and thirty tolerances tall at ε 1e-6, so
+/// its walls stand well clear of the face-extent certificate's
+/// escalation edge (10ε).
+const SHALLOW: f64 = 3e-5;
+
 /// **A mouth a hair across the trimline crosses, and one a hair inside
 /// goes where the band takes it**, on both sides: `1e-4` past the
 /// trimline, and centred on it, the ring refuses `RingClearance`
 /// measured under both verbs. Touching it from inside, the strip reads
 /// the ring neither way, so the screen meters it
-/// (`FaceClearanceUncertified`). `1e-4` inside it a cup `2·10⁻⁵` deep
+/// (`FaceClearanceUncertified`). `1e-4` inside it a cup [`SHALLOW`] deep
 /// goes under the chamfer, whose chord stands `1e-4` off the support
 /// there, at `ΔV = ∓(A·L − π·a²·h)`; under the fillet, whose arc is
 /// tangent to the support at the trimline and stands `5·10⁻⁸` off it
 /// there, its floor crosses the band surface, measured.
 #[test]
 fn a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes() {
-    // Pinned red at 1e-6: the fixture's own boolean returns no finished
-    // body, before any blend runs
-    // (`work/band/a-cups-fixture-boolean-is-unfinished-at-eps-1e-6.md`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-6],
-        "the cups a hair across the trimline",
-        &[
-            "the fixture's boolean builds, got the Boolean's result is not a finished body",
-            "a face's area could not be certified positive at this tolerance",
-        ],
-        a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes_row,
-    );
-}
-
-/// The row [`a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes`] runs, under its pin.
-fn a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes_row() {
+    let eps = geom_core::Tol::witness().eps();
+    if 10.0 * eps > SHALLOW / 2.0 {
+        test_utils::vacuity::stood_down(
+            "ε over 1.5e-6",
+            "the cups' walls, SHALLOW tall, come within twice the face-extent certificate's \
+             escalation edge (10ε), so the fixture's boolean is not this row's to read",
+        );
+        return;
+    }
     let (_, x, a, _) = CUP;
     for side in Side::BOTH {
         for verb in VERBS {
             let what = format!("{side:?} across the trimline");
             for c in [(D - a + 1e-4, x), (D, x)] {
-                let (body, e, _, _) = side.cup(c, a, 1e-5, verb);
+                let (body, e, _, _) = side.cup(c, a, SHALLOW, verb);
                 let err = refusal(verb, &body, &[e], &what);
                 assert!(
                     matches!(err, BlendError::RingClearance { bounded: false, .. }),
@@ -472,7 +471,7 @@ fn a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes_row() {
                 );
             }
             let what = format!("{side:?} touching the trimline");
-            let (body, e, _, _) = side.cup((D - a, x), a, 1e-5, verb);
+            let (body, e, _, _) = side.cup((D - a, x), a, SHALLOW, verb);
             let err = refusal(verb, &body, &[e], &what);
             assert!(
                 matches!(err, BlendError::FaceClearanceUncertified { .. }),
@@ -480,7 +479,7 @@ fn a_cups_mouth_a_hair_across_the_trimline_crosses_and_one_inside_goes_row() {
                  screen meters it, got {err:?}"
             );
             let what = format!("{side:?} inside the trimline");
-            let (body, e, cups, dv) = side.cup((D - a - 1e-4, x), a, 2e-5, verb);
+            let (body, e, cups, dv) = side.cup((D - a - 1e-4, x), a, SHALLOW, verb);
             match verb {
                 Verb::Chamfer => {
                     assert_taken(verb, &body, &[e], D, (&cups, 1, 0), (dv, 1.0), &what)

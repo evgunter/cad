@@ -146,6 +146,8 @@ macro_rules! nurbs_project {
                         #[allow(clippy::cast_precision_loss)]
                         let frac = j as f64 / (PROJECT_SEEDS_PER_SPAN - 1) as f64;
                         let t = u0 + (u1 - u0) * frac;
+                        // from_computed: owed(project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual) — project_seed:
+                        //   a sweep's place under a bound that admits a dual
                         let d = span.eval_in_span(T::from_computed(t)) - p;
                         let d2 = mid(d.dot(d));
                         // Strict `<`: first minimum wins, NaN never does.
@@ -200,6 +202,8 @@ macro_rules! nurbs_project {
                     let Some(span) = self.span_at(t) else {
                         break;
                     };
+                    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
+                    //   Newton's iterate or the stagnation foot, the foot project returns
                     let (c, c1, c2) = span.ders_in_span(T::from_computed(t));
                     let d = c - p;
                     // The iteration reads structure through the
@@ -233,6 +237,8 @@ macro_rules! nurbs_project {
                         let Some(span) = self.span_at(tn) else {
                             break;
                         };
+                        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
+                        //   Newton's iterate or the stagnation foot, the foot project returns
                         let c = span.eval_in_span(T::from_computed(tn));
                         let d = c - p;
                         let dist = d.norm();

@@ -39,6 +39,17 @@
 //! answered by [`PreviewError::Unflattenable`], and it exists because
 //! this module is the one place that turns a loop into coordinates.
 //!
+//! # What the document's profiles draw
+//!
+//! [`committed`] draws each profile of the landed evaluation: its
+//! validated value, or for a profile that failed the loops the
+//! evaluation kept beside its refusal (`Evaluation::written`), standing
+//! in for it with the place its refusal names lit ([`StandIn`]). It
+//! never replays a committed program itself: the editor's [`preview`]
+//! is the one replay here, of what the editor holds, and the prefix of
+//! a refused loop both draw is the profile layer's one answer
+//! (`profile::path::prefix::drawable_prefix`).
+//!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
@@ -46,15 +57,18 @@ use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
     SpokenNode, StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
-    ValuePayload, WrittenLoopFault, resolve_written_loops,
+    ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
-use pncad::profile::path::program::{FilletConstruction, replay_drawn};
+use pncad::profile::path::prefix::{
+    Closed, Recorded, drawable_prefix_by, replay_provisionally_closed_by,
+};
+use pncad::profile::path::program::{FilletConstruction, replay_drawn_recording};
 use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, PathErrorKind,
-    PathNoCornerReason, Piece, PieceRole, ProfileError, ReplayError, ReplayErrorKind,
-    ReplayStructure, Settles, SketchPlane, SpecForms, Step, StepForm, Target, TargetKind, TipState,
-    Verb, arc_specs_at, chain_shape, replay, replay_recording,
+    PathNoCornerReason, ProfileError, ReplayError, ReplayErrorKind, ReplayStructure, SketchPlane,
+    SpecForms, Step, Target, TargetKind, TipState, Verb, arc_specs_at, replay, replay_open,
+    replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -580,6 +594,21 @@ impl HeldStep {
         rows: &[(StepArg, crate::props::SlotRow)],
         notation: Notation,
     ) -> String {
+        let verb = self.verb().map_or("", verb_phrase);
+        format!("{verb}{}", self.words_after_verb(doc, rows, notation))
+    }
+
+    /// **[`Self::words`] after its verb** — what follows the verb's
+    /// phrase, so a row that knows the tip its step is written at says
+    /// the verb by [`step_phrase`] there. The whole of the words for a
+    /// step with no verb ([`Self::verb`]: a run along the trace).
+    #[must_use]
+    pub fn words_after_verb(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        rows: &[(StepArg, crate::props::SlotRow)],
+        notation: Notation,
+    ) -> String {
         let mut said = match &self.0 {
             LoopProgram::Chain(steps) => match steps.as_slice() {
                 [ProgramStep::AlongTrace { sense }] => format!(
@@ -590,7 +619,7 @@ impl HeldStep {
                     }
                 ),
                 [step] => {
-                    let mut said = self.shape().verb().to_string();
+                    let mut said = String::new();
                     for target in step_targets(step) {
                         if let Some(words) = trace_target_words(target) {
                             said.push_str(&format!(" {words}"));
@@ -600,7 +629,7 @@ impl HeldStep {
                 }
                 _ => unreachable!("a held step is a one-step program"),
             },
-            _ => self.shape().verb().to_string(),
+            _ => String::new(),
         };
         for (arg, formula) in self.args() {
             let label = arg.label();
@@ -609,7 +638,7 @@ impl HeldStep {
                     crate::props::slot_equation(row, Some(label), notation).to_string()
                 }
                 None => {
-                    let written = doc.unparse(&formula);
+                    let written = crate::props::shown_formula(doc, &formula);
                     let literal = formula.literal_value().is_some();
                     crate::props::Equation {
                         name: Some(label),
@@ -804,6 +833,39 @@ pub fn written_program(
     written
 }
 
+/// **The edit that declares a cusp at a profile loop's junction**
+/// ([`pncad::document::FailureLever::DeclareCusp`]): the committed
+/// program with `.cusp()` written before step `step` of loop `loop_`,
+/// every other step kept in place. `None` where `profile` is no profile
+/// node, the loop is no chain, or `step` opens no interior junction.
+pub fn declare_cusp(
+    doc: &Doc<ProfileProgram>,
+    profile: RecipeNodeId,
+    loop_: u32,
+    step: usize,
+) -> Option<crate::session::SessionOp> {
+    let Some(Node::Profile(program)) = doc.node(profile) else {
+        return None;
+    };
+    let base = written_program(doc, program);
+    let mut loops = base.loops.clone();
+    let mut ids = base.kept_in_place();
+    let LoopProgram::Chain(steps) = loops.get_mut(loop_ as usize)? else {
+        return None;
+    };
+    if step == 0 || step >= steps.len() {
+        return None;
+    }
+    steps.insert(step, ProgramStep::Cusp);
+    ids.get_mut(loop_ as usize)?.insert(step, None);
+    Some(crate::session::SessionOp::EditProfile {
+        node: profile,
+        base,
+        loops,
+        ids,
+    })
+}
+
 /// **Whether `loops` under `ids` is `base` itself** — every step kept
 /// in place and the program bit-equal to `base`, blind to notation: a
 /// `DocEdit::SetProgram` of them would write nothing. `base` is the
@@ -984,12 +1046,13 @@ const TRACE_TICK: f64 = 0.02;
 /// on the origin), metres: a millimetre.
 const TRACE_TICK_FLOOR: f64 = 1.0e-3;
 
-/// **A face's trace, drawn on the profile's plane**: each point of it
-/// [`pncad::trace::sketch_trace`] read, as a short leg along the
-/// trace's tangent there, headed with the trace. Display only: no
-/// verdict, and nothing reads the points back.
+/// **A face's trace, drawn on `plane`** — the plane the form's profile
+/// is drawn on, in whose coordinates [`pncad::trace::sketch_trace`]
+/// read each point ([`crate::session::SketchTrace::plane`]): each point
+/// as a short leg along the trace's tangent there, headed with the
+/// trace. Display only: no verdict, and nothing reads the points back.
 #[must_use]
-pub fn trace_preview(marks: &pncad::trace::TraceMarks) -> ProfilePreview {
+pub fn trace_preview(marks: &pncad::trace::TraceMarks, plane: SketchPlane<f64>) -> ProfilePreview {
     let span = marks
         .marks
         .iter()
@@ -1003,17 +1066,19 @@ pub fn trace_preview(marks: &pncad::trace::TraceMarks) -> ProfilePreview {
     let loops = marks
         .marks
         .iter()
-        .map(|m| PreviewLoop {
-            points: vec![
-                [m.at.x - m.tangent.x * tick, m.at.y - m.tangent.y * tick],
-                [m.at.x + m.tangent.x * tick, m.at.y + m.tangent.y * tick],
-            ],
-            vertices: vec![0],
-            end: LoopEnd::Unfinished(None),
+        .map(|m| {
+            PreviewLoop::unmapped(
+                vec![
+                    [m.at.x - m.tangent.x * tick, m.at.y - m.tangent.y * tick],
+                    [m.at.x + m.tangent.x * tick, m.at.y + m.tangent.y * tick],
+                ],
+                vec![0],
+                LoopEnd::Unfinished(None),
+            )
         })
         .collect();
     ProfilePreview {
-        plane: profile_plane(),
+        plane,
         loops,
         invalid: None,
     }
@@ -1049,9 +1114,52 @@ pub struct PreviewLoop {
     pub vertices: Vec<usize>,
     /// How the authored chain ends.
     pub end: LoopEnd,
+    /// **Which authored step drew each leg** — leg `k` runs from vertex
+    /// `k` to the next — read off the record of the replay of the very
+    /// steps this loop draws, so the map is this drawing's and no
+    /// other's. `None` where no replay of them maps every leg drawn,
+    /// and for a drawing that is no authored chain (a trace's marks, a
+    /// committed profile in its canonical order). Private: only the
+    /// preview's own replay sets it ([`PreviewLoop::legs`] reads it).
+    legs: Option<Vec<usize>>,
 }
 
 impl PreviewLoop {
+    /// **Where a loop cut short stops**, as an index into
+    /// [`Self::points`]: the last vertex drawn, or the start where the
+    /// drawn steps close; `None` for a loop with no vertex. The one
+    /// answer the edit preview's refused tip and a failed profile's
+    /// lit place read.
+    #[must_use]
+    pub fn cut_tip(&self, closes: bool) -> Option<usize> {
+        if closes {
+            self.vertices.first().copied()
+        } else {
+            self.vertices.last().copied()
+        }
+    }
+
+    /// **A drawn loop no step drew**: a trace's marks, a datum's
+    /// square, a committed profile in its canonical order — its legs
+    /// map to no authored step.
+    #[must_use]
+    pub fn unmapped(points: Vec<[f64; 2]>, vertices: Vec<usize>, end: LoopEnd) -> Self {
+        Self {
+            points,
+            vertices,
+            end,
+            legs: None,
+        }
+    }
+
+    /// **Which authored step drew each leg** — leg `k` runs from vertex
+    /// `k` to the next — off the record of the replay of the very steps
+    /// this loop draws; `None` where it has no such record.
+    #[must_use]
+    pub fn legs(&self) -> Option<&[usize]> {
+        self.legs.as_deref()
+    }
+
     /// **The loop as drawn on `plane`**: its points in world
     /// coordinates, the first repeated last where the loop closes
     /// ([`LoopEnd::closes`]) and has a leg to close — a loop of one
@@ -1088,7 +1196,7 @@ pub enum LoopEnd {
     ///
     /// `None` when the whole chain is drawn under the provisional
     /// close; a cut, over the prefix a refused step would draw
-    /// ([`prefix_loop`]), when the close is refused ([`preview`] says
+    /// ([`drawable_prefix_by`]), when the close is refused ([`preview`] says
     /// which refusal it carries).
     Unfinished(Option<Cut>),
     /// **Refused**: replay refused a step the author wrote, and the cut
@@ -1199,9 +1307,10 @@ pub struct ProfilePreview {
     /// one.** A profile that replays but does not validate (loops
     /// that cross, a hole that is not inside its outer) has geometry,
     /// and refusing to draw it would hide exactly the shape somebody
-    /// needs to look at to see what is wrong with it. The commit door
-    /// still refuses it; this only declines to make that refusal a
-    /// blank pane.
+    /// needs to look at to see what is wrong with it. The edit door
+    /// takes it all the same (DESIGN `[recipe.doors]`: values can make
+    /// it valid), and once it lands the document's evaluation is what
+    /// says it failed.
     ///
     /// Always `None` while any loop is unfinished or refused
     /// ([`LoopEnd::is_whole`]): validation is a verdict on a profile,
@@ -1220,10 +1329,13 @@ impl ProfilePreview {
         self.loops.iter().any(|drawn| drawn.end.is_unfinished())
     }
 
-    /// **What this drawn preview holds the commit for**, when it holds
-    /// it — the one partition of the value that both the sentence a
-    /// surface draws ([`PreviewHold`]'s `Display`) and its salience
-    /// ([`PreviewHold::tone`]) are read from.
+    /// **What is wrong with this drawn preview**, when something is —
+    /// the one partition of the value that both the sentence a surface
+    /// draws ([`PreviewHold`]'s `Display`) and its salience
+    /// ([`PreviewHold::tone`]) are read from. The edit door judges
+    /// only what no values make valid (DESIGN `[recipe.doors]`), so an
+    /// unfinished chain waits, and a change it takes lands whatever
+    /// this says and shows its failure in the document.
     ///
     /// A refused loop is asked FIRST, the first one in authoring
     /// order: a step somebody wrote does not work, which outranks a
@@ -1243,11 +1355,16 @@ impl ProfilePreview {
     pub fn hold(&self) -> Option<PreviewHold<'_>> {
         if let Some(refused) = self.loops.iter().find_map(|drawn| drawn.end.refusal()) {
             Some(PreviewHold::Refusal(refused))
-        } else if let Some(open) = self.loops.iter().find(|drawn| drawn.end.is_unfinished()) {
+        } else if let Some((at, open)) = self
+            .loops
+            .iter()
+            .enumerate()
+            .find(|(_, drawn)| drawn.end.is_unfinished())
+        {
             Some(
                 open.end
                     .unfinished_refusal()
-                    .map_or(PreviewHold::OpenChain, PreviewHold::Unfinished),
+                    .map_or(PreviewHold::OpenChain(at), PreviewHold::Unfinished),
             )
         } else {
             self.invalid.as_ref().map(PreviewHold::Invalid)
@@ -1255,7 +1372,7 @@ impl ProfilePreview {
     }
 }
 
-/// **Why a drawn preview holds the commit** — [`ProfilePreview::hold`]'s
+/// **What is wrong with a drawn preview** — [`ProfilePreview::hold`]'s
 /// answer, carrying its own sentence (`Display`) and its own tone.
 #[derive(Clone, Copy, Debug)]
 pub enum PreviewHold<'a> {
@@ -1264,8 +1381,8 @@ pub enum PreviewHold<'a> {
     /// is written; what it is not yet is a loop, and the commit door
     /// refuses a program that does not close. Its sentence says which
     /// of the two this is, rather than leaving a disabled button with
-    /// a lattice refusal beside it.
-    OpenChain,
+    /// a lattice refusal beside it. The loop's index.
+    OpenChain(usize),
     /// What is drawn of a loop is the prefix before a written step's
     /// refusal ([`LoopEnd::Refused`]), and the sentence is that
     /// refusal's own.
@@ -1290,12 +1407,12 @@ impl PreviewHold<'_> {
     /// unfinished chain that could not be drawn. [`Self::Refusal`] is
     /// the refusal's own tone. [`Self::Invalid`] is
     /// [`Tone::Actionable`]: the loops cross, or a hole is not inside
-    /// its outer, and the commit door refuses the profile until the
-    /// reader moves a step they wrote.
+    /// its outer, and the profile fails until the reader moves a step
+    /// they wrote.
     #[must_use]
     pub fn tone(&self) -> Tone {
         match self {
-            Self::OpenChain | Self::Unfinished(_) => Tone::Advisory,
+            Self::OpenChain(_) | Self::Unfinished(_) => Tone::Advisory,
             Self::Refusal(refused) => refused.tone(),
             Self::Invalid(_) => Tone::Actionable,
         }
@@ -1311,12 +1428,33 @@ impl core::fmt::Display for PreviewHold<'_> {
 impl Tell for PreviewHold<'_> {
     fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::OpenChain => {
-                f.write_str("the chain does not close yet — its last step has to target the start")
-            }
+            Self::OpenChain(loop_) => not_closed(f, *loop_, None),
             Self::Refusal(refused) | Self::Unfinished(refused) => refused.tell(notation, f),
             Self::Invalid(invalid) => write!(f, "does not validate: {invalid}"),
         }
+    }
+}
+
+/// **What a loop that does not close says**, in the editor's words: the
+/// row, and the end its target picker names ([`START_LABEL`]). The one
+/// sentence for it, whether the preview drew the chain or could not.
+/// `state` is the tip the program ended at, where it is known: a loop
+/// that has no rows yet is told to get them.
+fn not_closed(
+    f: &mut core::fmt::Formatter<'_>,
+    loop_: usize,
+    state: Option<TipState>,
+) -> core::fmt::Result {
+    if state == Some(TipState::Entry) {
+        write!(
+            f,
+            "loop {loop_} is not closed: it has no rows yet, and its last row has to end at {START_LABEL:?}"
+        )
+    } else {
+        write!(
+            f,
+            "loop {loop_} is not closed: its last row has to end at {START_LABEL:?}"
+        )
     }
 }
 
@@ -1394,9 +1532,10 @@ pub enum PreviewError {
 
 // The preview's sentence is about the step the author is looking at,
 // so both halves of the (state, verb) pair are named in the author's
-// vocabulary: the verb through `profile::Verb`'s own `Display` — the
-// same word the row's combo shows, so a verb cannot be picked under
-// one name and refused under another — and the state through
+// vocabulary: the verb by the viewer's phrase for it at that tip
+// ([`step_phrase`]) — the same words the row's menu shows, so a verb
+// cannot be picked under one name and refused under another — and the
+// state through
 // [`tip_state_words`], in the sentence the form's pickers grey a
 // refused choice with ([`not_well_typed`]). `profile`'s `ReplayError`
 // renders the same pair as the table's COORDINATE and says there why
@@ -1411,7 +1550,14 @@ impl Tell for PreviewError {
     fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Lowering(error) => write!(f, "{error}"),
-            Self::Resolve { slot, source } => write!(f, "{}: {source}", slot.label()),
+            // The evaluator's refusal as the viewer writes a sentence:
+            // its variables never by id (G4).
+            Self::Resolve { slot, source } => {
+                let source = crate::tree::said(
+                    &pncad::document::Said(source, pncad::document::Speaker::TAG).sentence(),
+                );
+                write!(f, "{}: {source}", slot.label())
+            }
             Self::Transition {
                 loop_,
                 step,
@@ -1421,14 +1567,9 @@ impl Tell for PreviewError {
                 Some(verb) => write!(
                     f,
                     "loop {loop_} step {step}: {}",
-                    not_well_typed(verb, *state)
+                    not_well_typed(step_phrase(*verb, Some(*state)), *state)
                 ),
-                None => write!(
-                    f,
-                    "loop {loop_} never closes — it ends with the tip {}, and the last verb \
-                     has to target the start",
-                    tip_state_words(*state)
-                ),
+                None => not_closed(f, *loop_, Some(*state)),
             },
             Self::Unflattenable { loop_, vertex } => write!(
                 f,
@@ -1538,14 +1679,14 @@ impl PreviewError {
 ///   pending fillet against its leg — is what closing there would
 ///   draw, and no step written says otherwise. When the close is
 ///   refused, the chain is drawn as the prefix a refused step would be
-///   ([`prefix_loop`]) and carries why. That is the close's own
+///   ([`drawable_prefix_by`]) and carries why. That is the close's own
 ///   refusal when it is refused on its geometry and names what stops
 ///   it: a pending fillet with no corner, a close of no length. It is
 ///   the end-of-program refusal naming the tip when the close is
 ///   ill-typed there (an unclosable tip), or when the author's own last
 ///   leg closes the loop and only its spelling is unfinished.
 /// - A chain **refused** at step `k` is drawn as the longest prefix
-///   whose drawing its own steps fix ([`prefix_loop`]) and ends
+///   whose drawing its own steps fix ([`drawable_prefix_by`]) and ends
 ///   [`LoopEnd::Refused`] carrying the refusal.
 ///
 /// # Errors
@@ -1577,8 +1718,8 @@ pub fn preview(
 
 /// **[`preview`], and what the loops' fillet steps construct**, both
 /// out of the one replay of each loop
-/// ([`pncad::profile::path::program::replay_drawn`]) whose refusal the
-/// preview carries.
+/// ([`pncad::profile::path::program::replay_drawn_recording`]) whose
+/// refusal the preview carries and whose record maps its legs.
 ///
 /// The construction is drawn whether or not the preview is: a fillet
 /// step whose fit refuses leaves what it was handed, and a chain
@@ -1595,7 +1736,7 @@ pub fn drawn(
     };
     let (replays, built): (Vec<_>, Vec<_>) = resolved
         .iter()
-        .map(|steps| replay_drawn(steps, tol))
+        .map(|steps| replay_drawn_recording(steps, tol))
         .unzip();
     let refused_corners = replays
         .iter()
@@ -1688,7 +1829,7 @@ fn written_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Result<Vec<Vec<Step<f64>
 fn preview_replayed(
     plane: SketchPlane<f64>,
     resolved: &[Vec<Step<f64>>],
-    replays: Vec<Result<ConstructedLoop<f64>, ReplayError<f64>>>,
+    replays: Vec<Recorded>,
     tol: Tol,
     chord: f64,
 ) -> Result<ProfilePreview, PreviewError> {
@@ -1698,55 +1839,63 @@ fn preview_replayed(
     // undrawable loops' alike, so the one said is chosen over all.
     let mut refusals: Vec<PreviewError> = Vec::new();
     let mut undrawn: Option<PreviewError> = None;
+    // Which of each loop's steps drew its legs, read off the record of
+    // the replay its drawing is ([`PreviewLoop::legs`]).
+    let mut owners: Vec<Vec<usize>> = Vec::with_capacity(resolved.len());
     for (index, (steps, replayed)) in resolved.iter().zip(replays).enumerate() {
-        let error = match replayed {
-            Ok(replayed) => {
+        let (error, close) = match rung(steps, replayed, tol) {
+            Rung::Closed(replayed, structure) => {
                 loops.push(replayed);
                 ends.push(LoopEnd::Closed);
+                owners.push(leg_owners(&structure, steps.len()));
                 continue;
             }
-            Err(error) => error,
+            Rung::Provisional(Closed {
+                replayed,
+                structure,
+                ..
+            }) => {
+                loops.push(replayed);
+                ends.push(LoopEnd::Unfinished(None));
+                owners.push(leg_owners(&structure, steps.len()));
+                continue;
+            }
+            Rung::Refused { error, close } => (error, close),
         };
         let refused = refusal(index, &error);
         let unfinished = refused.is_unfinished();
-        let close = match unfinished.then(|| replay_provisionally_closed(steps, tol)) {
-            Some(Ok(Closed { replayed, .. })) => {
-                loops.push(replayed);
-                ends.push(LoopEnd::Unfinished(None));
-                continue;
-            }
-            Some(Err(close)) => Some(close),
-            None => None,
-        };
-        let drawn = prefix_loop(steps, error.raised_at(), tol).map(|prefix| {
-            let own_close = prefix.closes && prefix.steps == steps.len();
-            let said = match &close {
-                Some(
-                    close @ ReplayError {
-                        kind: ReplayErrorKind::Path(_),
-                        ..
-                    },
-                ) if !own_close => refusal(index, close),
-                Some(_) | None => refused.clone(),
-            };
-            let cut = Cut {
-                refusal: said,
-                closes: prefix.closes,
-            };
-            let end = if unfinished {
-                LoopEnd::Unfinished(Some(cut))
-            } else {
-                LoopEnd::Refused(cut)
-            };
-            (prefix.replayed, end)
-        });
+        let drawn =
+            drawable_prefix_by(steps, error.raised_at(), tol, &counted_recording).map(|prefix| {
+                let own_close = prefix.closes && prefix.steps == steps.len();
+                let said = match &close {
+                    Some(
+                        close @ ReplayError {
+                            kind: ReplayErrorKind::Path(_),
+                            ..
+                        },
+                    ) if !own_close => refusal(index, close),
+                    Some(_) | None => refused.clone(),
+                };
+                let cut = Cut {
+                    refusal: said,
+                    closes: prefix.closes,
+                };
+                let end = if unfinished {
+                    LoopEnd::Unfinished(Some(cut))
+                } else {
+                    LoopEnd::Refused(cut)
+                };
+                let legs = leg_owners(&prefix.structure, prefix.steps);
+                (prefix.replayed, end, legs)
+            });
         match drawn {
-            Some((replayed, end)) => {
+            Some((replayed, end, legs)) => {
                 if end.refusal().is_some() {
                     refusals.push(refused);
                 }
                 loops.push(replayed);
                 ends.push(end);
+                owners.push(legs);
             }
             None => {
                 undrawn.get_or_insert_with(|| refused.clone());
@@ -1766,10 +1915,9 @@ fn preview_replayed(
         .zip(ends)
         .enumerate()
         .map(|(loop_, (lp, end))| {
-            let lp = lp.as_loop();
             let arcs = lp.segments().iter().map(|s| match *s {
-                pncad::profile::Segment::Line => None,
-                pncad::profile::Segment::Arc(arc) => Some(arc),
+                pncad::profile::ConstructedSegment::Line { .. } => None,
+                pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
             });
             let (points, vertices) = flatten(lp.vertices(), arcs, chord).map_err(|vertex| {
                 refusals
@@ -1777,10 +1925,18 @@ fn preview_replayed(
                     .cloned()
                     .unwrap_or(PreviewError::Unflattenable { loop_, vertex })
             })?;
+            let drawn_legs = if end.closes() {
+                vertices.len()
+            } else {
+                vertices.len().saturating_sub(1)
+            };
+            let legs =
+                Some(std::mem::take(&mut owners[loop_])).filter(|legs| legs.len() == drawn_legs);
             Ok(PreviewLoop {
                 points,
                 vertices,
                 end,
+                legs,
             })
         })
         .collect::<Result<Vec<_>, PreviewError>>()?;
@@ -1801,230 +1957,142 @@ fn preview_replayed(
     })
 }
 
-/// **`steps` replayed under the provisional close** — the straight
-/// leg to the start this module appends to draw a chain that does not
-/// close, and never records — and the replay's record of which step
-/// drew which piece.
-///
-/// The close is `line_to Start`, re-spelled the way the lattice spells
-/// the same leg for each refusal whose turn is zero at tolerance, one
-/// declaration per kind, until it replays: `continue_to` where it may
-/// run straight on from the last leg (`JunctionTurnWithinTolerance`),
-/// and a start declared tangent where it may arrive continuing the
-/// entry's first side (`SeamTurnWithinTolerance`). A close that does
-/// both takes both. Each re-spelling is checked by the replay, so a
-/// real angle over a short leg that the declared spelling does not fit
-/// still refuses in `line_to Start`'s words. Only a decided zero turn
-/// is re-spelled: an escalation is the kernel declining to say whether
-/// the close runs straight on, and another spelling that happens to
-/// replay is not an answer to that. Any other refusal is said in
-/// `line_to Start`'s words.
-fn replay_provisionally_closed(steps: &[Step<f64>], tol: Tol) -> Result<Closed, ReplayError<f64>> {
-    let closed_by = |straight_on: bool, seam_declared: bool| {
-        let start = if seam_declared {
-            Target::StartArriving
-        } else {
-            Target::Start
-        };
-        let mut closed = Vec::with_capacity(steps.len() + 1);
-        closed.extend_from_slice(steps);
-        closed.push(if straight_on {
-            Step::ContinueTo(start)
-        } else {
-            Step::LineTo(start)
-        });
-        replay_recording(&closed, tol).map(|(replayed, structure)| Closed {
-            replayed,
-            structure,
-            steps: closed,
-        })
+/// **Which authored step drew each piece** a replay recorded
+/// (`ReplayStructure::pieces`), for the first `steps` steps — the
+/// provisional close's own leg belongs to no step and is dropped, as
+/// [`drawn`] draws none — so a fillet's arc and the sides it trims are
+/// their own step's legs, and a circle's two halves are both its one
+/// step's. [`PreviewLoop::legs`] keeps it only where it maps as many
+/// legs as the drawing has.
+fn leg_owners(structure: &ReplayStructure, steps: usize) -> Vec<usize> {
+    structure
+        .pieces
+        .iter()
+        .map(|piece| piece.step)
+        .filter(|&step| step < steps)
+        .collect()
+}
+
+/// **Where a loop lands on the first two rungs of the preview's
+/// ladder** — closed as written, or else, for a chain the author has
+/// not finished, drawn whole under the provisional close — or refused,
+/// with the close's own refusal where one was asked. The one ladder:
+/// [`drawn`] draws from it and [`replayable_prefix`] counts by it.
+enum Rung {
+    /// The loop closes as written.
+    Closed(ConstructedLoop<f64>, ReplayStructure),
+    /// An unfinished chain, drawn whole under the provisional close.
+    Provisional(Closed),
+    /// The replay refused, and so did the provisional close where the
+    /// refusal is that the chain is unfinished.
+    Refused {
+        error: ReplayError<f64>,
+        close: Option<ReplayError<f64>>,
+    },
+}
+
+/// The rung `steps`, replayed to `replayed`, land on ([`Rung`]).
+fn rung(steps: &[Step<f64>], replayed: Recorded, tol: Tol) -> Rung {
+    let error = match replayed {
+        Ok((replayed, structure)) => return Rung::Closed(replayed, structure),
+        Err(error) => error,
     };
-    let first = match closed_by(false, false) {
-        Ok(replayed) => return Ok(replayed),
-        Err(refused) => refused,
-    };
-    let kind_of = |refused: &ReplayError<f64>| match &refused.kind {
-        ReplayErrorKind::Path(source) => Some(source.kind()),
-        ReplayErrorKind::Transition { .. } => None,
-    };
-    let (mut straight_on, mut seam_declared) = (false, false);
-    let mut kind = kind_of(&first);
-    loop {
-        match kind {
-            Some(PathErrorKind::JunctionTurnWithinTolerance) if !straight_on => straight_on = true,
-            Some(PathErrorKind::SeamTurnWithinTolerance) if !seam_declared => seam_declared = true,
-            _ => return Err(first),
-        }
-        match closed_by(straight_on, seam_declared) {
-            Ok(replayed) => return Ok(replayed),
-            Err(next) => kind = kind_of(&next),
-        }
+    if !refusal(0, &error).is_unfinished() {
+        return Rung::Refused { error, close: None };
     }
-}
-
-/// **A chain [`replay_provisionally_closed`] closed**: its replay, the
-/// replay's record, and the steps it replayed, the close among them.
-struct Closed {
-    replayed: ConstructedLoop<f64>,
-    structure: ReplayStructure,
-    steps: Vec<Step<f64>>,
-}
-
-/// **A prefix [`prefix_loop`] draws**: its replay, whether the
-/// author's own steps close it, and how many of them it holds.
-struct Prefix {
-    replayed: ConstructedLoop<f64>,
-    closes: bool,
-    steps: usize,
-}
-
-/// **Where the loop starts**: the position its entry binds — `at`,
-/// alone or after a direction, or the anchor of a fused entry's
-/// incoming arc (the one form the lattice admits there, `center` at a
-/// point). The kernel seeds its start from the same field and exposes
-/// no seed, so this reads the entry the lattice reads; a later `at`
-/// binds an arrival anchor, never the start.
-fn loop_start(steps: &[Step<f64>]) -> Option<Point2<f64>> {
-    match steps {
-        [Step::At(start), ..] | [Step::Angle(_) | Step::Toward { .. }, Step::At(start), ..] => {
-            Some(*start)
-        }
-        [
-            Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. },
-            ..,
-        ] => match spec.target() {
-            Some(Target::Point(start)) => Some(*start),
-            _ => None,
+    match replay_provisionally_closed(steps, tol) {
+        Ok(closed) => Rung::Provisional(closed),
+        Err(close) => Rung::Refused {
+            error,
+            close: Some(close),
         },
-        _ => None,
     }
 }
 
-/// **The loop drawn for a chain refused at step `stop`**, or ending
-/// there on a tip whose close is refused: the replay of the longest
-/// prefix `steps[..j]`, `j <= stop`, whose drawing those steps alone
-/// fix.
-///
-/// Each prefix is read three ways, and the first that replays is the
-/// answer:
-///
-/// 1. **as written** — a chain that closed and then went on;
-/// 2. **closed on its start** ([`closed_on_start`]) — a last leg that
-///    lands exactly on the start point is the close in all but
-///    spelling, and a provisional close from there would be a leg of
-///    length zero. The start is [`loop_start`]'s;
-/// 3. **under the provisional close**, accepted only when the close
-///    drew nothing but its own undrawn leg ([`drew_only_its_leg`]).
-///    A close that did more completed something the author left
-///    pending and then went on to write — a `fillet` whose arrival
-///    carrier the later steps bind — and would draw it resolved
-///    against a carrier nobody wrote.
-///
-/// Walked back one step at a time because the tip a refusal leaves can
-/// be one no close may leave: a fused step's arc arrival is refused by
-/// the binder that completes it, and the prefix up to that binder ends
-/// on an arrival no `line_to` completes. `stop` is the step that raised
-/// the refusal ([`ReplayError::raised_at`]), which the replay reached.
-fn prefix_loop(steps: &[Step<f64>], stop: usize, tol: Tol) -> Option<Prefix> {
-    let start = loop_start(steps);
-    (1..=stop.min(steps.len())).rev().find_map(|end| {
-        let prefix = &steps[..end];
-        let drawn = |replayed, closes| Prefix {
-            replayed,
-            closes,
-            steps: end,
+/// **Each loop's leg map as the preview of `loops` draws it**
+/// ([`PreviewLoop::legs`]), one per loop; all `None` where the preview
+/// refuses. The tests' reading: the app reads a drawing's own map.
+#[cfg(test)]
+pub(crate) fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<usize>>> {
+    match preview(SketchPlane::xy(), loops, tol, LEG_MAP_CHORD) {
+        Ok(drawn) => drawn.loops.into_iter().map(|lp| lp.legs).collect(),
+        Err(_) => vec![None; loops.len()],
+    }
+}
+
+/// The chord [`leg_steps`] previews at: which step drew a leg does not
+/// depend on how finely its arcs are drawn.
+#[cfg(test)]
+const LEG_MAP_CHORD: f64 = 1.0e-4;
+
+/// **The step a point of a drawn loop is on**: the leg holding the
+/// polyline segment that starts at point `segment` of `drawn`
+/// ([`PreviewLoop::points`]), read through its own leg map
+/// ([`PreviewLoop::legs`]); `None` where it has none.
+#[must_use]
+pub fn step_of_segment(drawn: &PreviewLoop, segment: usize) -> Option<usize> {
+    let leg = drawn.vertices.iter().rposition(|&at| at <= segment)?;
+    drawn.legs()?.get(leg).copied()
+}
+
+/// **The points of leg `leg` of `drawn`**: from its vertex to the
+/// next, or back to the first for the leg that closes the loop.
+#[must_use]
+pub fn leg_points(drawn: &PreviewLoop, leg: usize) -> Vec<[f64; 2]> {
+    let Some(&from) = drawn.vertices.get(leg) else {
+        return Vec::new();
+    };
+    match drawn.vertices.get(leg + 1) {
+        Some(&to) => drawn.points[from..=to].to_vec(),
+        None => drawn.points[from..]
+            .iter()
+            .chain(drawn.points.first())
+            .copied()
+            .collect(),
+    }
+}
+
+/// **Each step's own point on its drawn loop**, the place its number is
+/// drawn: where a step that draws legs ends (the end of its last leg),
+/// the point an `at` binds, and for a step that binds only a heading
+/// or a joint (`head at angle`, `continue smoothly`, …) the tip it acts
+/// at — the point of the step before it. A step before any point is
+/// bound has none. Read through the drawing's own leg map
+/// ([`PreviewLoop::legs`]): a drawing with none numbers no step.
+#[must_use]
+pub fn step_points(steps: &[Step<f64>], drawn: &PreviewLoop) -> Vec<(usize, [f64; 2])> {
+    let Some(legs) = drawn.legs() else {
+        return Vec::new();
+    };
+    let count = drawn.vertices.len();
+    let mut tip: Option<[f64; 2]> = None;
+    let mut out = Vec::with_capacity(steps.len());
+    for (place, step) in steps.iter().enumerate() {
+        let last_leg = legs.iter().rposition(|&owner| owner == place);
+        tip = match (last_leg, step) {
+            (Some(leg), _) if count > 0 => Some(drawn.points[drawn.vertices[(leg + 1) % count]]),
+            (_, Step::At(point)) => Some([point.x, point.y]),
+            _ => tip,
         };
-        replay(prefix, tol)
-            .ok()
-            .or_else(|| {
-                let closed = closed_on_start(prefix, start?)?;
-                replay(&closed, tol).ok()
-            })
-            .map(|replayed| drawn(replayed, true))
-            .or_else(|| drew_only_its_leg(prefix, tol).map(|replayed| drawn(replayed, false)))
-    })
-}
-
-/// `prefix` with its last step retargeted from the point `start` to
-/// [`Target::Start`] — the same leg, spelled as the close — when that
-/// step's own end is a target equal to `start`.
-fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<f64>>> {
-    let (last, before) = prefix.split_last()?;
-    let mut last = *last;
-    let target = match &mut last {
-        Step::LineTo(target) | Step::ContinueTo(target) | Step::TangentArcTo(target) => target,
-        Step::ArcTo(spec)
-        | Step::FilletArc { spec, .. }
-        | Step::ArcFilletArc { spec2: spec, .. } => spec_target_mut(spec)?,
-        // No target the step ends on: a binder, a leg by length, a
-        // pending fillet, a fused step whose spec is its INCOMING arc,
-        // a close, a complete loop; or one with no `Start` spelling, a
-        // far-end anchor. `arc_onto`'s target is landed by the director
-        // after it, so retargeting it alone closes nothing.
-        Step::ArcOnto(_)
-        | Step::At(_)
-        | Step::Angle(_)
-        | Step::Toward { .. }
-        | Step::Tangent
-        | Step::Cusp
-        | Step::Turn(_)
-        | Step::Line(_)
-        | Step::Fillet { .. }
-        | Step::ArcFillet { .. }
-        | Step::FarEndTo(_)
-        | Step::CloseTo
-        | Step::Circle { .. }
-        | Step::CircleSplit { .. }
-        | Step::Rectangle { .. } => return None,
-    };
-    let Target::Point(at) = *target else {
-        return None;
-    };
-    if !at.equals_exactly(start) {
-        return None;
+        if let Some(point) = tip {
+            out.push((place, point));
+        }
     }
-    *target = Target::Start;
-    let mut closed = before.to_vec();
-    closed.push(last);
-    Some(closed)
+    out
 }
 
-/// `prefix` replayed under the provisional close, when the close
-/// fills nothing but its own leg and drew it — read off the walk's
-/// schedule of the closed chain and the replay's record of the pieces
-/// the close owns, so what counts as "completing something pending" is
-/// the namer's answer and not this module's. A close that resolves a
-/// pending fillet fills that fillet's pieces beside its leg, and one
-/// that closes on a seam fillet retrims the first piece.
-fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f64>> {
-    let Closed {
-        replayed,
-        structure,
-        steps,
-    } = replay_provisionally_closed(prefix, tol).ok()?;
-    let close = prefix.len();
-    let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
-    // The replay walked these steps and lowered them, so the walk
-    // admits them.
-    let schedule = chain_shape(&forms)
-        .unwrap_or_else(|fault| {
-            unreachable!(
-                "the walk refuses a provisionally closed chain its replay drew ({fault:?}): \
-                 the replay fills the walk's schedule"
-            )
-        })
-        .schedule;
-    let its_leg = Piece {
-        step: close,
-        role: PieceRole::Leg,
-    };
-    let fills_only_its_leg = schedule.step(close).iter().all(|item| match item.settles {
-        Settles::Fill(piece) => piece == its_leg,
-        Settles::Joint { .. } => true,
-        Settles::Retrim(_) => false,
-    });
-    let drew_it = structure.owned(close).count() == 1;
-    (fills_only_its_leg && drew_it).then_some(replayed)
+/// [`replay_recording`] counted ([`counted`]): the replay every
+/// spelling of the provisional close is run through, so the perf test
+/// counts the close's replays with the rest.
+fn counted_recording(steps: &[Step<f64>], tol: Tol) -> Recorded {
+    counted(|| replay_recording(steps, tol))
+}
+
+/// **`steps` replayed under the provisional close**
+/// ([`pncad::profile::path::prefix::replay_provisionally_closed`]),
+/// each spelling counted.
+fn replay_provisionally_closed(steps: &[Step<f64>], tol: Tol) -> Result<Closed, ReplayError<f64>> {
+    replay_provisionally_closed_by(steps, tol, &counted_recording)
 }
 
 /// **One committed outline, flattened for drawing**: a profile, or a
@@ -2040,13 +2108,16 @@ pub struct CommittedProfile {
     /// shows its space ([`committed`]).
     pub plane: SketchPlane<f64>,
     /// One polyline per loop, in the value's canonical order (outer
-    /// first). A profile's every one ends `LoopEnd::Closed`: a validated
-    /// profile has no open chain. A datum's square closes and its two
-    /// axes do not ([`DATUM_HALF`]).
+    /// first). A validated profile's every one ends `LoopEnd::Closed`:
+    /// it has no open chain. A stand-in's loops are in the order its
+    /// refusal counts them, a loop cut short drawn open, and a loop with
+    /// nothing drawn left out ([`StandIn`]). A datum's square closes and
+    /// its two axes do not, all at a unit half side ([`ShownDatum`]).
     pub loops: Vec<PreviewLoop>,
-    /// Whether this is a datum's square rather than a profile's loops:
-    /// what a pick of it is ([`crate::pickindex::PickedKind::Datum`]).
-    pub datum: bool,
+    /// **What it draws** ([`OutlineDrawing`]): a profile's validated
+    /// loops, a failed profile's stand-in, or a datum's square — what a
+    /// pick of it is, and what each reader does with it.
+    pub kind: OutlineDrawing,
     /// The picture this drawing is in — the space of the node's own, or
     /// the one a copy showing it is drawn in, or a free profile's own:
     /// what its display frame and a space's hide are read off
@@ -2061,6 +2132,19 @@ pub struct CommittedProfile {
     pub copy: Option<RecipeNodeId>,
 }
 
+/// **What a committed outline draws** ([`CommittedProfile::kind`]).
+#[derive(Clone, Debug)]
+pub enum OutlineDrawing {
+    /// A profile's validated loops.
+    Profile,
+    /// A failed profile, standing in as the loops it wrote ([`StandIn`]).
+    StandIn(StandIn),
+    /// A datum's square (D10 `[placement.datums]`), its loops at a unit
+    /// half side ([`ShownDatum`]): a pick of it is
+    /// [`crate::pickindex::PickedKind::Datum`].
+    Datum,
+}
+
 /// **What the landed evaluation's profiles came to as drawings**: the
 /// ones that flattened, and the ones that did not.
 ///
@@ -2071,25 +2155,25 @@ pub struct CommittedProfile {
 pub struct CommittedProfiles {
     /// One per profile node drawn, in document order.
     pub drawn: Vec<CommittedProfile>,
-    /// The profile nodes whose validated value has a point the
-    /// flattener cannot draw ([`PreviewError::Unflattenable`]'s case),
-    /// in document order. Drawn not at all rather than with that leg
+    /// The profile nodes whose validated value, or whose kept loops
+    /// where it failed, have a point the flattener cannot draw
+    /// ([`PreviewError::Unflattenable`]'s case), in document order. Drawn not at all rather than with that leg
     /// missing: a loop drawn without one of its legs is a shape the
     /// document does not have.
     pub undrawn: Vec<RecipeNodeId>,
 }
 
-/// **Every profile the landed evaluation validated**, flattened at
-/// `chord` — the picture of a committed profile, drawn from the same
-/// value the features built on it consume.
+/// **Every profile of the landed evaluation**, flattened at `chord` —
+/// the picture of a committed profile, drawn from the same value the
+/// features built on it consume, or where it failed from the loops the
+/// evaluation kept beside its refusal.
 ///
 /// Walks the document's live nodes in order. The NODE says it is a
 /// profile and the EVALUATION says what it came to: a profile node
-/// whose evaluation refused, or
-/// one this evaluation never reached, has no value and draws nothing —
-/// the tree's badge is what says why, and drawing the program's replay
-/// in its place would put a shape on screen the document does not
-/// have.
+/// whose resolve, replay or validation refused is drawn as the loops
+/// the evaluation kept beside its refusal ([`StandIn`]), never a replay
+/// of the program here; one with no value and no loops kept (poisoned,
+/// or never reached) draws nothing, and the tree's badge says why.
 ///
 /// `except` is the profile the editor is EDITING, if any: the editor draws
 /// its own replay of the node in the preview lane, and a loop drawn
@@ -2206,16 +2290,25 @@ fn shown_placings(
         .collect()
 }
 
-/// **Half the side of the square a datum is drawn as**, metres: a
-/// display aid's size, not the document's.
-pub const DATUM_HALF: f64 = 0.01;
+/// **Half the side of the square a datum is drawn as, in PIXELS**, at
+/// its origin's depth: a display aid's size, the screen's and not the
+/// document's, for [`TIP_MARK_PX`]'s reason — a datum sized in metres is
+/// a speck beside a large part and swamps a small one.
+pub const DATUM_HALF_PX: f64 = 36.0;
+
+/// **Half the side of a datum's square where no view sizes it**, metres:
+/// what a reader with no camera ([`crate::display::DisplayView::screen`]
+/// unset) draws and measures it at, so a datum is never invisible for
+/// want of a view.
+pub const DATUM_HALF_UNSEEN: f64 = 0.01;
 
 /// **A datum's picture** (D10 `[placement.datums]`), a display aid in
 /// its space: its xy plane as a square about its origin, its x and y
-/// axes across it, drawn on the plane its frame is, so the pick index
-/// measures a cursor against the same outline. `None` for a node with
-/// no datum value; [`committed`] asks it of a datum
-/// ([`crate::world::outline_kind`]).
+/// axes across it, drawn on the plane its frame is, at a half side of
+/// one metre — the unit [`ShownDatum::sized`] scales to
+/// [`DATUM_HALF_PX`] on screen, for the viewport and the pick index
+/// alike. `None` for a node with no datum value; [`committed`] asks it
+/// of a datum ([`crate::world::outline_kind`]).
 fn datum_drawing(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
@@ -2225,17 +2318,16 @@ fn datum_drawing(
         return None;
     };
     let frame = datum.frame();
-    let h = DATUM_HALF;
-    let open = |points: Vec<[f64; 2]>| PreviewLoop {
-        vertices: (0..points.len()).collect(),
-        points,
-        end: LoopEnd::Unfinished(None),
+    let h = 1.0;
+    let open = |points: Vec<[f64; 2]>| {
+        let vertices = (0..points.len()).collect();
+        PreviewLoop::unmapped(points, vertices, LoopEnd::Unfinished(None))
     };
-    let square = PreviewLoop {
-        points: vec![[-h, -h], [h, -h], [h, h], [-h, h]],
-        vertices: vec![0, 1, 2, 3],
-        end: LoopEnd::Closed,
-    };
+    let square = PreviewLoop::unmapped(
+        vec![[-h, -h], [h, -h], [h, h], [-h, h]],
+        vec![0, 1, 2, 3],
+        LoopEnd::Closed,
+    );
     Some(CommittedProfile {
         node,
         plane: SketchPlane::from_frame(*frame),
@@ -2244,23 +2336,400 @@ fn datum_drawing(
             open(vec![[0.0, 0.0], [h, 0.0]]),
             open(vec![[0.0, 0.0], [0.0, h]]),
         ],
-        datum: true,
+        kind: OutlineDrawing::Datum,
         frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
         copy: None,
     })
 }
 
-/// `node`'s drawing: `None` for a node with no validated profile
-/// value, `Err` for one whose loops cannot be flattened; [`committed`]
-/// asks it of a profile ([`crate::world::outline_kind`]).
+/// **A datum's drawing as the picture shows it, before it is sized**:
+/// its loops and its z axis in world coordinates at a unit half side,
+/// carried as `display` carries its space ([`shown_datum`]), and its
+/// origin carried the same way. A display map is rigid, so the carried
+/// drawing is still the unit one about the carried origin.
+#[derive(Clone, Debug)]
+pub struct ShownDatum {
+    /// The datum's origin, where the picture shows it.
+    pub origin: Point3<f64>,
+    /// The square, the x and y axes, and the z axis standing off the
+    /// plane, at a unit half side about [`ShownDatum::origin`].
+    pub unit: Vec<Vec<Point3<f64>>>,
+}
+
+impl ShownDatum {
+    /// **The drawing at [`DATUM_HALF_PX`] on screen**: every point
+    /// scaled about the origin by what that many pixels measure at the
+    /// origin's depth ([`crate::screen::View::screen_metres_at`]); at
+    /// [`DATUM_HALF_UNSEEN`] without a view, or where the view lends the
+    /// origin no length.
+    pub fn sized(&self, view: Option<crate::screen::View>) -> Vec<Vec<Point3<f64>>> {
+        let half = view
+            .and_then(|view| view.screen_metres_at(self.origin, DATUM_HALF_PX))
+            .unwrap_or(DATUM_HALF_UNSEEN);
+        let at = self.origin;
+        self.unit
+            .iter()
+            .map(|lp| lp.iter().map(|&p| at + (p - at) * half).collect())
+            .collect()
+    }
+}
+
+/// **A datum's drawing as `display` shows it** ([`ShownDatum`]), or
+/// `None` where `display` hides it. `drawing` is a datum's
+/// [`CommittedProfile`]; its z axis is drawn twice its half side.
+pub fn shown_datum(
+    drawing: &CommittedProfile,
+    display: &crate::display::DisplayView,
+) -> Option<ShownDatum> {
+    let frame = drawing.plane.frame();
+    let origin = frame.origin();
+    let mut unit: Vec<Vec<Point3<f64>>> = drawing
+        .loops
+        .iter()
+        .map(|lp| lp.drawn_on(&drawing.plane))
+        .collect();
+    unit.push(vec![origin, origin + frame.w().get() * 2.0]);
+    let shown = |polylines: &[Vec<Point3<f64>>]| {
+        display
+            .outline(drawing.node, drawing.frame, drawing.copy, polylines)
+            .map(std::borrow::Cow::into_owned)
+    };
+    let origin = *shown(&[vec![origin]])?.first()?.first()?;
+    Some(ShownDatum {
+        origin,
+        unit: shown(&unit)?,
+    })
+}
+
+/// **A revolve's axis as the picture shows it** — a display aid drawn
+/// while the revolve or the profile it reads is the selection
+/// ([`revolve_axes`]): the axis the node's `axis` output answers, on the
+/// profile's plane where each drawing of the profile stands, spanning
+/// the profile's extent along it, and the way the revolve turns about it.
+#[derive(Clone, Debug)]
+pub struct RevolveAxis {
+    /// The axis's two ends, world: tail, then head along its direction.
+    pub ends: [Point3<f64>; 2],
+    /// The profile's plane's normal there, world: square to the axis.
+    pub normal: pncad::geom_core::Vec3<f64>,
+    /// Whether the revolve turns right-handed about the axis's
+    /// direction: the sign of its angle as it evaluates (the kernel
+    /// turns a positive angle right-handed, `sweep::revolve`),
+    /// right-handed where the angle has no one value.
+    pub right_handed: bool,
+}
+
+/// How long a revolve axis's dash is, in PIXELS; its gaps and its dot
+/// are fractions of it ([`RevolveAxis::polylines`]).
+pub const AXIS_DASH_PX: f64 = 14.0;
+
+/// The radius of the arrow drawn around a revolve axis, in PIXELS.
+pub const AXIS_TURN_PX: f64 = 9.0;
+
+/// The most dashes a revolve axis is drawn with: past it, zoomed in on
+/// a long axis, the dashes lengthen instead of multiplying.
+pub const AXIS_DASHES_MAX: u32 = 256;
+
+/// **An arrowhead's two barbs at `tip`**, `size` long, pointing along
+/// the unit `along` and spread across the unit `across`: the one
+/// arrowhead every display aid draws — a step's heading mark, a revolve
+/// axis's head and its turn.
+pub(crate) fn arrowhead(
+    tip: Point3<f64>,
+    along: pncad::geom_core::Vec3<f64>,
+    across: pncad::geom_core::Vec3<f64>,
+    size: f64,
+) -> [[Point3<f64>; 2]; 2] {
+    [1.0, -1.0].map(|side| {
+        [
+            tip,
+            tip - along * (0.8 * size) + across * (side * 0.45 * size),
+        ]
+    })
+}
+
+impl RevolveAxis {
+    /// **The drawing's polylines, sized against `view`**: the axis as a
+    /// dash-dot line with an arrowhead at its head, and three quarters
+    /// of a circle about its head with an arrowhead the way the revolve
+    /// turns. Empty without a view, or where the view lends the axis no
+    /// length.
+    pub fn polylines(&self, view: Option<crate::screen::View>) -> Vec<Vec<Point3<f64>>> {
+        let [tail, head] = self.ends;
+        let (d, length) = (head - tail).direction_and_length();
+        let Some(px) = view.and_then(|view| view.screen_metres_at(head, 1.0)) else {
+            return Vec::new();
+        };
+        if !(length.is_finite() && length > 0.0) {
+            return Vec::new();
+        }
+        let (n, _) = self.normal.direction_and_length();
+        let p = n.cross(d);
+        let mut out = Vec::new();
+        // Dash, gap, dot, gap, along the axis from its tail, at most
+        // `AXIS_DASHES_MAX` periods of it.
+        let dash = AXIS_DASH_PX * px;
+        let period = dash * (1.0 + 0.3 + 0.12 + 0.3);
+        let stretch = (length / (period * f64::from(AXIS_DASHES_MAX))).max(1.0);
+        let (dash, period) = (dash * stretch, period * stretch);
+        let (gap, dot) = (dash * 0.3, dash * 0.12);
+        for k in 0..AXIS_DASHES_MAX {
+            let t = period * f64::from(k);
+            if t >= length {
+                break;
+            }
+            let end = (t + dash).min(length);
+            out.push(vec![tail + d * t, tail + d * end]);
+            let dot_at = end + gap;
+            if dot_at < length {
+                out.push(vec![
+                    tail + d * dot_at,
+                    tail + d * (dot_at + dot).min(length),
+                ]);
+            }
+        }
+        out.extend(arrowhead(head, d, p, AXIS_DASH_PX * px * 0.75).map(Vec::from));
+        // The turn: right-handed about `d` runs from `p` toward `n`.
+        let r = AXIS_TURN_PX * px;
+        let sense = if self.right_handed { 1.0 } else { -1.0 };
+        let at = |theta: f64| {
+            let (sin, cos) = pncad::geom_core::Real::sin_cos(theta);
+            head + (p * cos + n * sin) * r
+        };
+        let sweep = 1.5 * std::f64::consts::PI;
+        let legs = 24;
+        out.push(
+            (0..=legs)
+                .map(|k| at(sense * sweep * f64::from(k) / f64::from(legs)))
+                .collect(),
+        );
+        let theta = sense * sweep;
+        let end = at(theta);
+        let (sin, cos) = pncad::geom_core::Real::sin_cos(theta);
+        let tangent = (p * -sin + n * cos) * sense;
+        let radial = p * cos + n * sin;
+        out.extend(arrowhead(end, tangent, radial, r * 0.75).map(Vec::from));
+        out
+    }
+}
+
+/// **The revolve axes drawn while `selected` is the selection**: the
+/// selected revolve's, or, for a selected profile, each revolve's that
+/// reads it — one per place the picture draws the profile
+/// ([`committed`]'s drawings of it), as `display` shows the profile's
+/// outline there ([`crate::display::DisplayView::outline`]: none where it
+/// is hidden, carried where it is moved). The axis is the revolve's `axis` output,
+/// read against `evaluation` ([`editor_core::eval::bound_pose`]); a
+/// revolve whose axis has no value draws nothing, which a revolve over
+/// a failed profile is: it is poisoned, and answers no axis, while its
+/// profile stands in as the loops it wrote.
+pub fn revolve_axes(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    selected: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+    tol: Tol,
+) -> Vec<RevolveAxis> {
+    let revolves: Vec<RecipeNodeId> = match doc.node(selected) {
+        Some(Node::Revolve { .. }) => vec![selected],
+        Some(Node::Profile(_)) => {
+            let Some(read) = doc.output(selected, 0) else {
+                return Vec::new();
+            };
+            doc.ids()
+                .into_iter()
+                .filter(|&id| {
+                    matches!(doc.node(id), Some(Node::Revolve { profile, .. }) if *profile == read)
+                })
+                .collect()
+        }
+        _ => return Vec::new(),
+    };
+    revolves
+        .into_iter()
+        .flat_map(|revolve| revolve_axis(doc, evaluation, revolve, display, chord, tol))
+        .collect()
+}
+
+/// [`revolve_axes`]' drawings of one revolve's axis.
+fn revolve_axis(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    revolve: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+    tol: Tol,
+) -> Vec<RevolveAxis> {
+    use pncad::document::pose::PoseValue;
+    let read = || -> Option<_> {
+        let node = doc.node(revolve)?;
+        let Node::Revolve { profile, .. } = node else {
+            return None;
+        };
+        let (profile, _) = doc.defined_by(*profile)?;
+        // The revolve's one axis-kind output.
+        let port = node.outputs().iter().position(|port| {
+            port.kind == pncad::document::PortKind::Of(pncad::document::VarKind::Axis)
+        })?;
+        let axis = doc.output(revolve, u8::try_from(port).ok()?)?;
+        let PoseValue::Axis(line) = editor_core::eval::bound_pose(
+            doc,
+            evaluation,
+            pncad::document::OperandSlot::Axis,
+            axis,
+            tol,
+        )
+        .ok()?
+        else {
+            return None;
+        };
+        Some((profile, line))
+    };
+    let Some((profile, line)) = read() else {
+        return Vec::new();
+    };
+    let right_handed = revolve_angle(doc, revolve).is_none_or(|angle| angle >= 0.0);
+    let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
+        return Vec::new();
+    };
+    // The axis and the drawing both stand in the profile's space, the
+    // drawing on the frame the profile is drawn on ([`drawn_plane`]).
+    let (foot, dir) = (line.foot(), line.dir().get());
+    // The span of the profile's points along the axis, and a margin.
+    let (lo, hi) = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| lp.points.iter().copied())
+        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+            (lo.min(t), hi.max(t))
+        });
+    if lo > hi {
+        return Vec::new();
+    }
+    let margin = 0.15 * (hi - lo);
+    let [tail, head] = [foot + dir * (lo - margin), foot + dir * (hi + margin)];
+    // The tail, the head, and the tail stood off along the plane's
+    // normal: three points each drawing carries as it carries the
+    // profile's outline, the normal read back off the carried pair.
+    let marked = [vec![tail, head, tail + drawn.plane.normal().get()]];
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    shown_placings(doc, evaluation, &shown, doc.node_space(profile))
+        .into_iter()
+        .filter_map(|(space, copy, placing)| {
+            let placed = marked.clone().map(|lp| {
+                lp.into_iter()
+                    .map(|p| placing.transform_point(p))
+                    .collect::<Vec<_>>()
+            });
+            let key = crate::display::FrameKey::drawn(space, profile);
+            let carried = display.outline(profile, key, copy, &placed)?;
+            let [tail, head, off] = carried.first()?[..] else {
+                return None;
+            };
+            Some(RevolveAxis {
+                ends: [tail, head],
+                normal: off - tail,
+                right_handed,
+            })
+        })
+        .collect()
+}
+
+/// **A revolve's angle as it evaluates** under the document's
+/// variables ([`crate::props::formula_row`]), radians; `None` where it
+/// has no one value.
+fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
+    let expr = doc.slot_expansion(revolve, SlotId::RevolveAngle)?;
+    let row = crate::props::formula_row(doc, SlotId::RevolveAngle, String::new(), &expr);
+    match row.value.ok()?.one()? {
+        crate::props::SlotValue::Continuous(angle) => Some(angle),
+        crate::props::SlotValue::Count(_) => None,
+    }
+}
+
+/// **The plane a profile's loops stand on in its space**: its own `xy`
+/// ([`profile_plane`]) carried by the frame it is drawn on, where it is
+/// drawn on one (a face's chart, a datum:
+/// [`editor_core::eval::ProfileValue::drawn_frame`]); `Err` for a
+/// frame that does not compose.
+fn on_its_frame(
+    profile: &editor_core::eval::ProfileValue<f64>,
+) -> Result<SketchPlane<f64>, pncad::geom_core::RigidMotionError> {
+    framed(*profile.validated.plane(), profile.drawn_frame())
+}
+
+/// **`plane` carried by the frame a profile is drawn on**, where it is
+/// drawn on one: the one composition [`on_its_frame`] and
+/// [`written_plane`] read.
+fn framed(
+    plane: SketchPlane<f64>,
+    frame: Option<&pncad::geom_core::RigidMotion<f64>>,
+) -> Result<SketchPlane<f64>, pncad::geom_core::RigidMotionError> {
+    frame.map_or(Ok(plane), |frame| {
+        frame.compose(plane.frame()).map(SketchPlane::from_frame)
+    })
+}
+
+/// **The plane `node`'s loops are drawn on in its space**
+/// ([`on_its_frame`]), which an edit preview of it is drawn on too. A
+/// free profile stands on its own `xy` ([`profile_plane`]) whatever its
+/// value says; a profile drawn on a frame stands where its value puts
+/// it, or where it failed where the evaluation kept the loops it wrote
+/// ([`written_plane`]), and with neither — its frame refused, or no run
+/// of it landed — on no plane anything here can name: `None`, so
+/// nothing is drawn rather than a drawing on its space's `xy`, off its
+/// face.
+pub fn drawn_plane(
+    doc: &Doc<ProfileProgram>,
+    evaluation: Option<&Evaluation<f64>>,
+    node: RecipeNodeId,
+) -> Option<SketchPlane<f64>> {
+    let value = evaluation
+        .and_then(|evaluation| evaluation.value(node))
+        .and_then(|value| match &value.payload {
+            ValuePayload::Profile(profile) => Some(profile),
+            _ => None,
+        });
+    let written = evaluation.and_then(|evaluation| evaluation.written(node));
+    match (value, written) {
+        (Some(profile), _) => on_its_frame(profile).ok(),
+        (None, Some(written)) => written_plane(written).ok(),
+        (None, None) => crate::world::is_free_profile(doc, node).then(profile_plane),
+    }
+}
+
+/// **The plane a failed profile's kept loops stand on in its space**:
+/// its own `xy` carried by the frame it was drawn on, where it was drawn
+/// on one ([`WrittenLoops::frame`]); `Err` for a frame that does not
+/// compose.
+fn written_plane(
+    written: &WrittenLoops,
+) -> Result<SketchPlane<f64>, pncad::geom_core::RigidMotionError> {
+    framed(profile_plane(), written.frame.as_ref())
+}
+
+/// `node`'s drawing: its validated loops, or for a profile that failed
+/// the loops it wrote standing in for it ([`stand_in_drawing`]); `None`
+/// for a node with neither, `Err` for one whose loops cannot be
+/// flattened. [`committed`] asks it of a profile
+/// ([`crate::world::outline_kind`]).
 fn drawing(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     chord: f64,
     node: RecipeNodeId,
 ) -> Option<Result<CommittedProfile, ()>> {
-    let ValuePayload::Profile(profile) = &evaluation.value(node)?.payload else {
+    let Some(value) = evaluation.value(node) else {
+        let written = evaluation.written(node)?;
+        return stand_in_drawing(doc, node, written, chord);
+    };
+    let ValuePayload::Profile(profile) = &value.payload else {
         return None;
+    };
+    let Ok(plane) = on_its_frame(profile) else {
+        return Some(Err(()));
     };
     let loops = profile
         .validated
@@ -2271,25 +2740,206 @@ fn drawing(
                 pncad::profile::SegmentKind::Line { .. } => None,
                 pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
             });
-            flatten(lp.vertices(), arcs, chord).map(|(points, vertices)| PreviewLoop {
-                points,
-                vertices,
-                end: LoopEnd::Closed,
-            })
+            flatten(lp.vertices(), arcs, chord)
+                .map(|(points, vertices)| PreviewLoop::unmapped(points, vertices, LoopEnd::Closed))
         })
         .collect::<Result<Vec<_>, usize>>();
     Some(
         loops
             .map(|loops| CommittedProfile {
                 node,
-                plane: *profile.validated.plane(),
+                plane,
                 loops,
-                datum: false,
+                kind: OutlineDrawing::Profile,
                 frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
                 copy: None,
             })
             .map_err(|_| ()),
     )
+}
+
+/// **A failed profile's stand-in mark** ([`OutlineDrawing::StandIn`]):
+/// the drawing is the loops the profile wrote, as far as they got
+/// ([`WrittenLoops`]), and `lit` is the place its refusal names on them
+/// ([`WrittenLoops::named`]).
+#[derive(Clone, Debug, Default)]
+pub struct StandIn {
+    /// The failing place, as polylines in the frame of the drawing's
+    /// [`PreviewLoop::points`]: each segment the refusal names, each
+    /// whole loop it names, and where a loop refused by its replay or
+    /// its resolve stops, a point ([`PreviewLoop::cut_tip`] of what it
+    /// drew, or its anchor where it drew none: [`StandIn::points`]).
+    /// Empty where the refusal names no place the loops draw.
+    pub lit: Vec<Vec<[f64; 2]>>,
+    /// Every arc of the loops drawn, on the same frame: what bounds the
+    /// drawing's reach from above beside its points
+    /// (`crate::display`'s free-move box).
+    pub arcs: Vec<Arc2<f64>>,
+}
+
+impl StandIn {
+    /// **The lit places that are a point** — a loop refused before any
+    /// leg, or one that did not resolve, lit where it is — on the frame
+    /// of the drawing's [`PreviewLoop::points`]. Part of what the stand-in
+    /// draws: every reader of its drawing (the pick, the fit, the
+    /// free-move box) reads these beside its loops, since a stand-in may
+    /// be nothing else.
+    pub fn points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        (self.lit.iter()).filter_map(|lit| match lit[..] {
+            [point] => Some(point),
+            _ => None,
+        })
+    }
+
+    /// **Where the failure's callout stands**: the point halfway along
+    /// the first lit polyline by length (its one point, where it is
+    /// one), on `plane`; `None` where nothing is lit.
+    #[must_use]
+    pub fn site_on(&self, plane: &SketchPlane<f64>) -> Option<Point3<f64>> {
+        let first = self.lit.first()?;
+        let leg = |pair: &[[f64; 2]]| libm::hypot(pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
+        let half = first.windows(2).map(leg).sum::<f64>() / 2.0;
+        let mut run = 0.0;
+        let mut at = *first.first()?;
+        for pair in first.windows(2) {
+            let length = leg(pair);
+            if run + length >= half && length > 0.0 {
+                let t = (half - run) / length;
+                at = [
+                    pair[0][0] + t * (pair[1][0] - pair[0][0]),
+                    pair[0][1] + t * (pair[1][1] - pair[0][1]),
+                ];
+                break;
+            }
+            run += length;
+        }
+        Some(plane.to_world(Point2::from_array(at)))
+    }
+}
+
+/// **A failed profile drawn as the loops it wrote** (README, the
+/// stand-in paragraph): on the frame they were written on, each whole
+/// loop closed, each loop its replay refused as the prefix before the
+/// refused step, and the place the refusal names lit ([`StandIn`]).
+/// `None` where no loop draws and nothing is lit; `Err` for loops that
+/// cannot be flattened, or a frame that does not compose.
+fn stand_in_drawing(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    written: &WrittenLoops,
+    chord: f64,
+) -> Option<Result<CommittedProfile, ()>> {
+    let (loops, mark) = match stand_in_loops(written, chord) {
+        Ok(drawn) => drawn,
+        Err(()) => return Some(Err(())),
+    };
+    if loops.iter().all(|lp| lp.points.is_empty()) && mark.lit.is_empty() {
+        return None;
+    }
+    let loops = (loops.into_iter())
+        .filter(|lp| !lp.points.is_empty())
+        .collect();
+    let Ok(plane) = written_plane(written) else {
+        return Some(Err(()));
+    };
+    Some(Ok(CommittedProfile {
+        node,
+        plane,
+        loops,
+        kind: OutlineDrawing::StandIn(mark),
+        frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
+        copy: None,
+    }))
+}
+
+/// The loops a failed profile wrote, flattened at `chord`, one per
+/// loop of [`WrittenLoops::loops`] (empty where nothing of it draws), and
+/// its mark: the place its refusal names on them, and their arcs.
+fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop>, StandIn), ()> {
+    let mut loops = Vec::with_capacity(written.loops.len());
+    let mut arcs = Vec::new();
+    // Where each loop that drew no leg is, by its index.
+    let mut anchors = Vec::with_capacity(written.loops.len());
+    for lp in &written.loops {
+        let (drawn, end, anchor) = match lp {
+            WrittenLoop::Closed(lp) => (Some(lp), LoopEnd::Closed, None),
+            WrittenLoop::Cut { drawn, anchor } => (
+                drawn.as_ref().map(|prefix| &prefix.replayed),
+                // A prefix that closes by its own steps is drawn closed;
+                // one under the provisional close is drawn open, the
+                // close being nobody's leg.
+                if drawn.as_ref().is_some_and(|prefix| prefix.closes) {
+                    LoopEnd::Closed
+                } else {
+                    LoopEnd::Unfinished(None)
+                },
+                *anchor,
+            ),
+            WrittenLoop::Unresolved { anchor } => (None, LoopEnd::Unfinished(None), *anchor),
+        };
+        let (points, vertices) = match drawn {
+            Some(lp) => {
+                let carried = lp.segments().iter().map(|s| match *s {
+                    pncad::profile::ConstructedSegment::Line { .. } => None,
+                    pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
+                });
+                arcs.extend(carried.clone().flatten());
+                flatten(lp.vertices(), carried, chord).map_err(|_| ())?
+            }
+            None => (Vec::new(), Vec::new()),
+        };
+        anchors.push(anchor.filter(|_| points.is_empty()));
+        loops.push(PreviewLoop::unmapped(points, vertices, end));
+    }
+    let lit = lit_place(&loops, &anchors, &written.named);
+    Ok((loops, StandIn { lit, arcs }))
+}
+
+/// **The places a refusal names, on the loops a failed profile wrote**
+/// ([`StandIn::lit`]): `loops` indexed as the refusal counts them, and
+/// `anchors` where each that drew nothing is.
+fn lit_place(
+    loops: &[PreviewLoop],
+    anchors: &[Option<Point2<f64>>],
+    named: &[WrittenPlace],
+) -> Vec<Vec<[f64; 2]>> {
+    // Segment `at` of loop `lp`: its points from its vertex to the
+    // next, the closing segment back to the first point.
+    let segment = |lp: &PreviewLoop, at: usize| -> Option<Vec<[f64; 2]>> {
+        let start = *lp.vertices.get(at)?;
+        let mut out = match lp.vertices.get(at + 1) {
+            Some(&end) => lp.points.get(start..=end)?.to_vec(),
+            None => lp.points.get(start..)?.to_vec(),
+        };
+        if at + 1 == lp.vertices.len() && lp.end.closes() {
+            out.extend(lp.points.first());
+        }
+        Some(out)
+    };
+    let mut lit: Vec<Vec<[f64; 2]>> = (named.iter())
+        .filter_map(|place| match *place {
+            WrittenPlace::Segment(at) => segment(loops.get(at.loop_index)?, at.segment_index),
+            WrittenPlace::Loop(at) => {
+                let lp = loops.get(at)?;
+                let mut out = lp.points.clone();
+                if lp.end.closes() {
+                    out.extend(lp.points.first());
+                }
+                Some(out)
+            }
+            // Where a refused loop stops, as its edit preview marks it
+            // ([`PreviewLoop::cut_tip`]): the tip of what it drew, else
+            // the place it is.
+            WrittenPlace::Stop(at) => {
+                let lp = loops.get(at)?;
+                (lp.cut_tip(lp.end.closes()).map(|tip| lp.points[tip]))
+                    .or_else(|| anchors.get(at).copied().flatten().map(|p| p.to_array()))
+                    .map(|tip| vec![tip])
+            }
+        })
+        .collect();
+    lit.retain(|polyline| !polyline.is_empty());
+    lit
 }
 
 /// **A lattice tip state in words.**
@@ -2333,6 +2983,125 @@ pub fn not_well_typed(choice: impl core::fmt::Display, state: TipState) -> Strin
     )
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Replays run on this thread by [`replayable_prefix`] and
+    /// [`open_prefix`], the provisional close's included (each spelling
+    /// it tries is one), read by the perf test.
+    pub(crate) static PREFIX_REPLAYS: core::cell::Cell<usize> =
+        const { core::cell::Cell::new(0) };
+    /// calls of [`tip_state_at`] on this thread.
+    pub(crate) static TIP_REPLAYS: core::cell::Cell<usize> =
+        const { core::cell::Cell::new(0) };
+}
+
+/// One replay the move check runs, counted for the perf test.
+fn counted<R>(replay: impl FnOnce() -> R) -> R {
+    #[cfg(test)]
+    PREFIX_REPLAYS.with(|count| count.set(count.get() + 1));
+    replay()
+}
+
+/// **How many of `steps` an open replay decides** —
+/// [`replayable_prefix`] for steps that are not the whole path: the
+/// rows before one shown as written, which the path goes on past. No
+/// close is asked of them, provisional or written: a step is counted
+/// when the replay takes it, and a path that only stops short of a leg
+/// end is not refused for that (the one unfinished test,
+/// [`PreviewError::is_unfinished`]).
+///
+/// **Never less than what the whole path through these steps builds.**
+/// A refusal raised before the last step is the whole path's too; a
+/// step pending on the rows after them (a fillet whose arrival they
+/// end) and a geometric refusal the last step raises (which the next
+/// step can settle: a cusp's leg) are counted taken. So what the rows
+/// after them decide, it cannot see.
+#[must_use]
+pub fn open_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
+    match counted(|| replay_open(steps, tol)) {
+        Ok(_) => steps.len(),
+        Err(error) if refusal(0, &error).is_unfinished() => steps.len(),
+        // A geometric refusal the last step raises may be the open end's
+        // own: the step after it can settle it (a cusp's leg, which the
+        // next leg takes off the one it doubled back over). Undecided
+        // here, so counted taken.
+        Err(error)
+            if matches!(error.kind, ReplayErrorKind::Path(_))
+                && error.raised_at() + 1 >= steps.len() =>
+        {
+            steps.len()
+        }
+        Err(error) => error.step().min(steps.len()),
+    }
+}
+
+/// **How many of `steps` replay before one is refused** — the
+/// replayable prefix: all of them for a loop that closes, or a chain
+/// the provisional close draws whole (one the author has not finished
+/// is not refused for that), else the place of the step the replay or
+/// that close refuses: the preview's own ladder ([`Rung`]). A geometric
+/// refusal counts as a step order the lattice refuses does.
+#[must_use]
+pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
+    match rung(steps, counted(|| replay_recording(steps, tol)), tol) {
+        Rung::Closed(..) | Rung::Provisional(_) => steps.len(),
+        Rung::Refused {
+            close: Some(refused),
+            ..
+        }
+        | Rung::Refused {
+            error: refused,
+            close: None,
+        } => refused.step().min(steps.len()),
+    }
+}
+
+/// **The phrase a person reads for a path verb**: the menu, the rows
+/// and the viewer's refusals all name a verb through this match, so a
+/// verb cannot be offered under one name and refused under another. It
+/// is exhaustive, so a verb the kernel's table gains does not compile
+/// here until it has a phrase. The kernel's own `Display` is the
+/// method name, for API readers.
+pub fn verb_phrase(verb: Verb) -> &'static str {
+    match verb {
+        Verb::At => "at point",
+        Verb::Angle => "head at angle",
+        Verb::Toward => "head toward",
+        Verb::Tangent => "continue smoothly",
+        Verb::Cusp => "turn back (cusp)",
+        Verb::Turn => "turn by",
+        Verb::Line => "line of length",
+        Verb::LineTo => "line to",
+        Verb::ContinueTo => "continue straight to",
+        Verb::ArcTo => "arc",
+        Verb::TangentArcTo => "tangent arc to",
+        Verb::ArcOnto => "arc onto",
+        Verb::Fillet => "fillet corner",
+        Verb::FilletArc => "fillet corner onto arc",
+        Verb::ArcFillet => "arc, then fillet corner",
+        Verb::ArcFilletArc => "arc, fillet corner, arc",
+        Verb::FarEndTo => "end fillet side at",
+        Verb::CloseTo => "close with the fillet",
+        Verb::Circle => "circle",
+        Verb::CircleSplit => "split circle",
+        Verb::Rectangle => "rectangle",
+    }
+}
+
+/// **The phrase for a step of `verb` written at a tip in `state`** —
+/// [`verb_phrase`], except where one verb does different things at
+/// different tips and a phrase true of one would be false of another:
+/// `at` starts the chain at the entry ("start at") and anchors a side
+/// a fillet opened everywhere else ("anchor side at"). Where the tip is
+/// not known (a row past one shown as written), the verb's own phrase.
+pub fn step_phrase(verb: Verb, state: Option<TipState>) -> &'static str {
+    match (verb, state) {
+        (Verb::At, Some(TipState::Entry)) => "start at",
+        (Verb::At, Some(_)) => "anchor side at",
+        (verb, _) => verb_phrase(verb),
+    }
+}
+
 /// **A verb on hover**: what it does ([`Verb::meaning`]), then which
 /// tips it follows ([`verb_follows`]) — one line each, the same two
 /// lines wherever a verb is offered.
@@ -2345,7 +3114,11 @@ pub fn verb_hover(verb: Verb) -> String {
 /// ([`verb_hover`]), so a greyed-out choice still says what it is
 /// and what would take it.
 pub fn refused_verb_hover(verb: Verb, state: TipState) -> String {
-    format!("{}\n{}", not_well_typed(verb, state), verb_hover(verb))
+    format!(
+        "{}\n{}",
+        not_well_typed(step_phrase(verb, Some(state)), state),
+        verb_hover(verb)
+    )
 }
 
 /// **The tip states `verb` follows, as one sentence**: every state the
@@ -2379,6 +3152,8 @@ pub fn verb_follows(verb: Verb) -> String {
 /// is already showing it. A prefix that closes answers
 /// [`TipState::Closed`].
 pub fn tip_state_at(steps: &[Step<f64>], at: usize, tol: Tol) -> Option<TipState> {
+    #[cfg(test)]
+    TIP_REPLAYS.with(|count| count.set(count.get() + 1));
     let prefix = &steps[..at];
     // Each step is lifted ALONE, so what is asked is only whether its
     // literals are numbers — a complete-loop verb inside a chain is
@@ -2462,6 +3237,593 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
     step
 }
 
+/// **The size a step is placed at where nothing is drawn**: a round
+/// centimetre, a fifth of the frame an empty viewport shows.
+pub const NOTHING_DRAWN: f64 = 0.01;
+
+/// **The share of what is already there a created value is sized at**:
+/// an extrude's depth of its profile's longer side, a blend's size of
+/// the body's shortest edge, a step's corner of the legs beside it — a
+/// quarter, small enough to sit inside what it is measured on, large
+/// enough to see.
+pub const SCALED_SHARE: f64 = 0.25;
+
+/// **The box `boxes` span together**, `[min, max]`; `None` for none.
+pub fn span(boxes: impl IntoIterator<Item = [[f64; 2]; 2]>) -> Option<[[f64; 2]; 2]> {
+    boxes.into_iter().reduce(|[lo, hi], [a, b]| {
+        [
+            [lo[0].min(a[0]), lo[1].min(a[1])],
+            [hi[0].max(b[0]), hi[1].max(b[1])],
+        ]
+    })
+}
+
+/// **A box's longer side**, where it is a positive, finite length.
+pub fn longer_side([lo, hi]: [[f64; 2]; 2]) -> Option<f64> {
+    Some((hi[0] - lo[0]).max(hi[1] - lo[1])).filter(|side| side.is_finite() && *side > 0.0)
+}
+
+/// **A step of `verb` placed where its row stands**, between the steps
+/// `before` and `after` it in its loop: [`fresh_step_at`]'s step, its
+/// numbers set by what is drawn around it ([`placed`]).
+#[must_use]
+pub fn placed_step(
+    verb: Verb,
+    state: Option<TipState>,
+    around: (&[Step<f64>], &[Step<f64>]),
+    within: Option<[[f64; 2]; 2]>,
+    tol: Tol,
+) -> Step<f64> {
+    placed(fresh_step_at(verb, state), around, within, tol)
+}
+
+/// **`shape` with its numbers placed where its row stands**, between
+/// the steps `before` and `after` it in its loop — its verb, arc modes
+/// and target forms kept, every number set by what is drawn around it
+/// rather than a fixed number that may double back:
+///
+/// - A point it runs to: off the middle of the leg it splits, bent out
+///   of the loop by a quarter of that leg, where a step follows it; at
+///   the open end of a chain, a quarter turn left off the leg it ends
+///   and as long (along `+x` off a lone `at`), so legs picked one after
+///   another draw a square — the last of them closing on the start,
+///   [`Target::Start`], where it lands there. A `continue_to` runs on
+///   along the heading, the one ray it may land on.
+/// - A chain's first `at`, and a complete loop: on the origin, or the
+///   middle of `within` (the profile's drawn extent).
+/// - A length, a radius, a corner: the leg it sits on, or the loop's or
+///   the profile's size, by [`SCALED_SHARE`] where it has to fit beside
+///   the legs.
+/// - A direction (`angle`, `toward`, `turn`): along the leg the row
+///   splits, so the step after it still runs along it; off an open
+///   end, the way a placed leg would aim. A side or a bulge: to the
+///   left.
+///
+/// Each placing is previewed in the loop, and the first that adds no
+/// refusal to it is the one written: bent the other way (into a
+/// concave notch's mouth rather than across it), aimed ahead or right,
+/// then smaller, by a half and a tenth. Some steps no placing makes
+/// valid where they are put, and they are written at the first placing
+/// with their row showing the refusal like any other written step's:
+/// a step that leaves the tip where the step after it has no row (a
+/// fillet's open arrival before a leg — the verb is refused, not a
+/// number); a joint declared where the joint is not one (`tangent` or
+/// `cusp` at a square corner); and the compound fillets (`fillet_arc`,
+/// `arc_fillet_arc`), whose arcs are placed at one mode's numbers and
+/// whose fillet the corner beside them may leave no room for. Where nothing is drawn at all, sizes are
+/// [`NOTHING_DRAWN`].
+#[must_use]
+pub fn placed(
+    shape: Step<f64>,
+    (before, after): (&[Step<f64>], &[Step<f64>]),
+    within: Option<[[f64; 2]; 2]>,
+    tol: Tol,
+) -> Step<f64> {
+    let site = Site::of(before, after, within, tol);
+    let chord = 0.01 * site.room;
+    let standing = |row: Option<Step<f64>>| {
+        let steps: Vec<Step<f64>> = before
+            .iter()
+            .copied()
+            .chain(row)
+            .chain(after.iter().copied())
+            .collect();
+        Standing::of(&steps, tol, chord)
+    };
+    let first = site.place(shape, Placing::FIRST);
+    // A step that leaves the tip where the step after it has no row —
+    // a fillet's open arrival before a leg, say — is refused by its
+    // verb, which no number moves: it is written as first placed.
+    let mut through: Vec<Step<f64>> = before.to_vec();
+    through.push(first);
+    let typed = after.first().is_none_or(|next| {
+        admits_at(tip_state_at(&through, through.len(), tol), next.verb()).is_ok()
+    });
+    if !typed {
+        return first;
+    }
+    let without = standing(None);
+    Placing::all()
+        .map(|placing| site.place(shape, placing))
+        .find(|&step| {
+            let with = standing(Some(step));
+            with == Standing::Clean || with <= without
+        })
+        .unwrap_or(first)
+}
+
+/// **`now` re-placed where its form moved from `was`'s** — a target
+/// switched from the start to a point, an arc switched to another mode
+/// — at [`placed`]'s numbers for the parts whose form moved, every
+/// other number kept as it was written. `None` where no form moved.
+#[must_use]
+pub fn replaced(
+    was: &Step<f64>,
+    now: &Step<f64>,
+    around: (&[Step<f64>], &[Step<f64>]),
+    within: Option<[[f64; 2]; 2]>,
+    tol: Tol,
+) -> Option<Step<f64>> {
+    let parts = |step: &Step<f64>| -> [Option<(ArcMode, Option<TargetKind>)>; 3] {
+        let spec = |spec: &ArcData<f64>| Some((spec.mode(), spec.target().map(Target::kind)));
+        let target = |at: &Target<f64>| Some((ArcMode::Radius, Some(at.kind())));
+        match step {
+            Step::LineTo(at)
+            | Step::ContinueTo(at)
+            | Step::TangentArcTo(at)
+            | Step::ArcOnto(at) => [target(at), None, None],
+            Step::ArcTo(arc)
+            | Step::FilletArc { spec: arc, .. }
+            | Step::ArcFillet { spec: arc, .. } => [None, spec(arc), None],
+            Step::ArcFilletArc {
+                spec: arc, spec2, ..
+            } => [None, spec(arc), spec(spec2)],
+            Step::At(_)
+            | Step::Angle(_)
+            | Step::Toward { .. }
+            | Step::Tangent
+            | Step::Cusp
+            | Step::Turn(_)
+            | Step::Line(_)
+            | Step::FarEndTo(_)
+            | Step::Fillet { .. }
+            | Step::CloseTo
+            | Step::Circle { .. }
+            | Step::CircleSplit { .. }
+            | Step::Rectangle { .. } => [None, None, None],
+        }
+    };
+    let (from, to) = (parts(was), parts(now));
+    if from == to {
+        return None;
+    }
+    let mut placed = placed(*now, around, within, tol);
+    // The parts whose form held keep what was written in them.
+    match (&mut placed, now) {
+        (Step::FilletArc { radius, spec }, Step::FilletArc { radius: r, spec: s })
+        | (Step::ArcFillet { spec, radius }, Step::ArcFillet { spec: s, radius: r }) => {
+            *radius = *r;
+            if from[1] == to[1] {
+                *spec = *s;
+            }
+        }
+        (
+            Step::ArcFilletArc {
+                spec,
+                radius,
+                spec2,
+            },
+            Step::ArcFilletArc {
+                spec: s,
+                radius: r,
+                spec2: s2,
+            },
+        ) => {
+            *radius = *r;
+            if from[1] == to[1] {
+                *spec = *s;
+            }
+            if from[2] == to[2] {
+                *spec2 = *s2;
+            }
+        }
+        _ => {}
+    }
+    Some(placed)
+}
+
+/// **How a loop stands under its preview**, worst last: what a placing
+/// may not make worse ([`placed`]). A chain that has not closed yet,
+/// or whose provisional close cannot be had, is still being written,
+/// and stands clean.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Standing {
+    Clean,
+    Invalid,
+    Refused,
+}
+
+impl Standing {
+    fn of(steps: &[Step<f64>], tol: Tol, chord: f64) -> Self {
+        match preview(profile_plane(), &[steps.to_vec()], tol, chord) {
+            Err(error) if error.is_unfinished() => Self::Clean,
+            Err(_) => Self::Refused,
+            Ok(drawn) => match drawn.hold() {
+                None | Some(PreviewHold::OpenChain(_) | PreviewHold::Unfinished(_)) => Self::Clean,
+                Some(PreviewHold::Invalid(_)) => Self::Invalid,
+                Some(PreviewHold::Refusal(_)) => Self::Refused,
+            },
+        }
+    }
+}
+
+/// **Which way a placed leg leaves the pen at a chain's open end**,
+/// against the heading there.
+#[derive(Clone, Copy, Debug)]
+enum Aim {
+    Left,
+    Ahead,
+    Right,
+}
+
+/// **One way of placing a step's numbers** ([`placed`]): where an
+/// open-ended leg heads, which side a bend or an arc takes, the share
+/// of the room it takes, and whether a point that lands on the chain's
+/// start is written as the start.
+#[derive(Clone, Copy, Debug)]
+struct Placing {
+    aim: Aim,
+    /// `1.0` out of the loop (left), `-1.0` into it (right).
+    side: f64,
+    share: f64,
+    snap: bool,
+}
+
+impl Placing {
+    const FIRST: Self = Self {
+        aim: Aim::Left,
+        side: 1.0,
+        share: 1.0,
+        snap: true,
+    };
+
+    /// Every placing, in the order they are tried: the first, then the
+    /// other side, the other aims, smaller by a half and a tenth, and
+    /// last the first with a point on the start left a point.
+    fn all() -> impl Iterator<Item = Self> {
+        [1.0, 0.5, 0.1]
+            .into_iter()
+            .flat_map(|share| {
+                [Aim::Left, Aim::Ahead, Aim::Right]
+                    .into_iter()
+                    .flat_map(move |aim| {
+                        [1.0, -1.0].into_iter().map(move |side| Self {
+                            aim,
+                            side,
+                            share,
+                            snap: true,
+                        })
+                    })
+            })
+            .chain([Self {
+                snap: false,
+                ..Self::FIRST
+            }])
+    }
+}
+
+/// **What is drawn around a row** ([`placed`]): where the chain before
+/// it ends and heads, where the leg after it ends, where the chain
+/// starts, which way the loop winds, and how much room there is.
+struct Site {
+    /// The end of the chain before the row, if it draws one.
+    pen: Option<[f64; 2]>,
+    /// The direction a leg leaves the pen along, unit length.
+    heading: Option<[f64; 2]>,
+    /// The end of the leg after the row: the first step after it that
+    /// moves the pen, or the chain's start where the loop closes first.
+    next: Option<[f64; 2]>,
+    /// Where the chain starts, once it has a point.
+    start: Option<[f64; 2]>,
+    /// The length of the chain's last leg before the row.
+    last_leg: Option<f64>,
+    /// Whether the loop drawn without the row winds counter-clockwise.
+    ccw: bool,
+    /// Where a loop with nothing before it is placed.
+    centre: [f64; 2],
+    /// The size of what is drawn: the loop's own, else the profile's,
+    /// else [`NOTHING_DRAWN`] — a length that sits inside it.
+    room: f64,
+}
+
+impl Site {
+    fn of(
+        before: &[Step<f64>],
+        after: &[Step<f64>],
+        within: Option<[[f64; 2]; 2]>,
+        tol: Tol,
+    ) -> Self {
+        let pen = |steps: &[Step<f64>]| {
+            pncad::profile::path::program::pen(steps, None, tol)
+                .ok()
+                .flatten()
+                .map(|tip| ([tip.at.x, tip.at.y], tip.heading))
+        };
+        let here = pen(before);
+        let start = (1..=before.len()).find_map(|k| pen(&before[..k]).map(|(at, _)| at));
+        // The steps after the row up to the first that moves the pen: a
+        // turn, a direction, a fillet's open arrival or a declaration
+        // draws no leg, and splitting at it would place a step on its
+        // own end.
+        let next = (1..=after.len()).find_map(|k| {
+            let through: Vec<Step<f64>> = before.iter().chain(&after[..k]).copied().collect();
+            match pen(&through) {
+                Some((at, _)) if Some(at) != here.map(|(here, _)| here) => Some(Some(at)),
+                Some(_) => None,
+                None => replay(&through, tol).is_ok().then_some(start),
+            }
+        });
+        // The loop's leg ends without the row, for which way it winds
+        // and how much room it takes.
+        let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
+        let points: Vec<[f64; 2]> = (1..=whole.len())
+            .filter_map(|k| pen(&whole[..k]).map(|(at, _)| at))
+            .collect();
+        let area: f64 = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+            .sum();
+        let room = span(points.iter().map(|&at| [at, at]))
+            .and_then(longer_side)
+            .map(|side| 0.5 * side)
+            .or_else(|| within.and_then(longer_side).map(|side| SCALED_SHARE * side))
+            .unwrap_or(NOTHING_DRAWN);
+        let centre = within.map_or([0.0, 0.0], |[lo, hi]| {
+            [
+                pncad::geom::mid_param(lo[0], hi[0]),
+                pncad::geom::mid_param(lo[1], hi[1]),
+            ]
+        });
+        // The chain's last leg, from the leg end before the pen's.
+        let last_leg = (1..before.len())
+            .rev()
+            .find_map(|k| pen(&before[..k]))
+            .zip(here)
+            .map(|((from, _), (to, _))| libm::hypot(to[0] - from[0], to[1] - from[1]))
+            .filter(|length| length.is_finite() && *length > 0.0);
+        Self {
+            last_leg,
+            pen: here.map(|(at, _)| at),
+            heading: here
+                .and_then(|(_, heading)| heading)
+                .and_then(|ray| unit([ray.get().x, ray.get().y])),
+            next: next.flatten(),
+            start,
+            ccw: area >= 0.0,
+            centre,
+            room,
+        }
+    }
+
+    /// `shape`, its numbers set by `placing`.
+    fn place(&self, shape: Step<f64>, placing: Placing) -> Step<f64> {
+        let mut step = shape;
+        let size = placing.share * self.size();
+        let left = placing.side > 0.0;
+        let side = if left { ArcSide::Left } else { ArcSide::Right };
+        let ahead = matches!(step, Step::ContinueTo(_));
+        let target = self.target(placing, ahead);
+        let point = |at: &mut Target<f64>| {
+            if let Target::Point(p) = at {
+                *at = match self.start {
+                    Some(start)
+                        if placing.snap
+                            && libm::hypot(target[0] - start[0], target[1] - start[1])
+                                <= 1.0e-9 * self.room =>
+                    {
+                        Target::Start
+                    }
+                    _ => {
+                        *p = Point2::from_array(target);
+                        *at
+                    }
+                };
+            }
+        };
+        let spec = |spec: &mut ArcData<f64>| match spec {
+            ArcData::Radius { r, side: s } => {
+                *r = size;
+                *s = side;
+            }
+            ArcData::Sweep { r, side: s, .. } => {
+                *r = size;
+                *s = side;
+            }
+            ArcData::ArcLen { r, len, side: s } => {
+                *r = size;
+                *len = size;
+                *s = side;
+            }
+            ArcData::Bulge { target: at, b } => {
+                point(at);
+                *b = placing.side * b.abs();
+            }
+            ArcData::Via { q, target: at } => {
+                point(at);
+                *q = Point2::from_array(self.bulge(target, placing.side));
+            }
+            ArcData::Center {
+                c,
+                target: at,
+                winding,
+            } => {
+                point(at);
+                let [x, y] = self.pen();
+                *c = Point2::new(
+                    pncad::geom::mid_param(x, target[0]),
+                    pncad::geom::mid_param(y, target[1]),
+                );
+                *winding = if left { ArcSweep::Ccw } else { ArcSweep::Cw };
+            }
+        };
+        let corner = placing.share * self.corner();
+        // The way a direction-binding step points: along the leg it
+        // splits, so the step after it still runs along it; off an
+        // open end, where the placed leg would aim.
+        let toward = self.toward(placing);
+        match &mut step {
+            Step::At(at) => *at = Point2::from_array(self.centre),
+            Step::Angle(theta) => {
+                *theta = pncad::geom::Azimuth::of(toward[1], toward[0]).near(0.0);
+            }
+            Step::Toward { dx, dy } => {
+                *dx = toward[0];
+                *dy = toward[1];
+            }
+            Step::Turn(angle) => {
+                *angle = match (self.split(), self.heading) {
+                    (Some(_), Some(h)) => pncad::geom::Azimuth::of(
+                        h[0] * toward[1] - h[1] * toward[0],
+                        h[0] * toward[0] + h[1] * toward[1],
+                    )
+                    .near(0.0),
+                    _ => placing.side * core::f64::consts::FRAC_PI_2,
+                };
+            }
+            Step::Line(len) => *len = size,
+            Step::LineTo(at)
+            | Step::ContinueTo(at)
+            | Step::TangentArcTo(at)
+            | Step::ArcOnto(at) => {
+                point(at);
+            }
+            Step::FarEndTo(at) => *at = Point2::from_array(target),
+            Step::ArcTo(arc) => spec(arc),
+            Step::Fillet { radius } => *radius = corner,
+            Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
+                *radius = corner;
+                spec(arc);
+            }
+            Step::ArcFilletArc {
+                spec: arc,
+                radius,
+                spec2,
+            } => {
+                *radius = corner;
+                spec(arc);
+                spec(spec2);
+            }
+            Step::Circle { centre, radius } | Step::CircleSplit { centre, radius, .. } => {
+                *centre = Point2::from_array(self.centre);
+                *radius = 0.5 * placing.share * self.room;
+            }
+            Step::Rectangle {
+                centre,
+                width,
+                height,
+            } => {
+                *centre = Point2::from_array(self.centre);
+                *width = placing.share * self.room;
+                *height = placing.share * self.room;
+            }
+            // No number of its own to place.
+            Step::Tangent | Step::Cusp | Step::CloseTo => {}
+        }
+        step
+    }
+
+    /// **The unit direction a direction-binding step binds**: the leg
+    /// the row splits, else the way `placing` aims off the open end.
+    fn toward(&self, placing: Placing) -> [f64; 2] {
+        if let Some((_, leg, length)) = self.split() {
+            return [leg[0] / length, leg[1] / length];
+        }
+        let pen = self.pen();
+        let at = self.target(placing, false);
+        unit([at[0] - pen[0], at[1] - pen[1]]).unwrap_or([1.0, 0.0])
+    }
+
+    /// Where the step starts: the chain's end, else where a loop starts.
+    fn pen(&self) -> [f64; 2] {
+        self.pen.unwrap_or(self.centre)
+    }
+
+    /// The leg the row splits, where a step follows it.
+    fn split(&self) -> Option<([f64; 2], [f64; 2], f64)> {
+        let (pen, next) = (self.pen?, self.next?);
+        let leg = [next[0] - pen[0], next[1] - pen[1]];
+        let length = libm::hypot(leg[0], leg[1]);
+        (length.is_finite() && length > 0.0).then_some((pen, leg, length))
+    }
+
+    /// **The length a step sits at**: half the leg it splits, else the
+    /// room around it.
+    fn size(&self) -> f64 {
+        self.split()
+            .map_or(self.room, |(_, _, length)| 0.5 * length)
+    }
+
+    /// **A fillet's radius at the row**: [`SCALED_SHARE`] of the length
+    /// a step sits at there ([`Self::size`]), or of the leg the corner
+    /// ends, whichever is shorter, so it fits the legs beside it.
+    fn corner(&self) -> f64 {
+        SCALED_SHARE
+            * self
+                .last_leg
+                .map_or(self.size(), |leg| leg.min(self.size()))
+    }
+
+    /// **The point a step runs to** ([`placed`]) — along the heading,
+    /// `ahead`, for a step that may land only on its ray.
+    fn target(&self, placing: Placing, ahead: bool) -> [f64; 2] {
+        let pen = self.pen();
+        let heading = self.heading.unwrap_or([0.0, -1.0]);
+        if let Some((pen, leg, length)) = self.split() {
+            if ahead {
+                let reach = 0.5 * placing.share * length;
+                return [pen[0] + reach * heading[0], pen[1] + reach * heading[1]];
+            }
+            // Outward is right of the way a counter-clockwise loop runs.
+            let out = if self.ccw {
+                [leg[1], -leg[0]]
+            } else {
+                [-leg[1], leg[0]]
+            };
+            let bend = placing.side * SCALED_SHARE * placing.share;
+            return [
+                pen[0] + 0.5 * leg[0] + bend * out[0],
+                pen[1] + 0.5 * leg[1] + bend * out[1],
+            ];
+        }
+        let [dx, dy] = match (ahead, placing.aim) {
+            (true, _) | (false, Aim::Ahead) => heading,
+            (false, Aim::Left) => [-heading[1], heading[0]],
+            (false, Aim::Right) => [heading[1], -heading[0]],
+        };
+        let reach = placing.share * self.last_leg.unwrap_or(self.room);
+        [pen[0] + reach * dx, pen[1] + reach * dy]
+    }
+
+    /// **A point on the way to `to`** for an arc through one: off the
+    /// chord's middle, to its left (`side` positive) or right.
+    fn bulge(&self, to: [f64; 2], side: f64) -> [f64; 2] {
+        let pen = self.pen();
+        let chord = [to[0] - pen[0], to[1] - pen[1]];
+        let bend = side * SCALED_SHARE;
+        [
+            pen[0] + 0.5 * chord[0] - bend * chord[1],
+            pen[1] + 0.5 * chord[1] + bend * chord[0],
+        ]
+    }
+}
+
+/// `v` scaled to unit length; `None` for a zero or non-finite one.
+fn unit([x, y]: [f64; 2]) -> Option<[f64; 2]> {
+    let length = libm::hypot(x, y);
+    (length.is_finite() && length > 0.0).then(|| [x / length, y / length])
+}
+
 /// The first form `forms` admits, as a spec: its mode's starting
 /// numbers ([`fresh_arc`]) at its first admitted target form.
 pub fn fresh_spec(forms: &SpecForms) -> Option<ArcData<f64>> {
@@ -2474,20 +3836,15 @@ pub fn fresh_spec(forms: &SpecForms) -> Option<ArcData<f64>> {
 /// well-typed (mode, target) pair when one exists.
 pub fn fresh_arc_in(mode: ArcMode, forms: &SpecForms) -> ArcData<f64> {
     let mut spec = fresh_arc(mode);
-    if let (Some(kind), Some(target)) = (forms.targets(mode).next(), spec_target_mut(&mut spec)) {
+    if let (Some(kind), Some(target)) = (forms.targets(mode).next(), spec.target_mut()) {
         *target = fresh_target(kind);
     }
     spec
 }
 
-fn spec_target_mut(spec: &mut ArcData<f64>) -> Option<&mut Target<f64>> {
-    match spec {
-        ArcData::Bulge { target, .. }
-        | ArcData::Via { target, .. }
-        | ArcData::Center { target, .. } => Some(target),
-        ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
-    }
-}
+/// What the editor's target picker calls [`TargetKind::Start`]: the
+/// end that closes a loop.
+pub const START_LABEL: &str = "Start (close)";
 
 /// One replay refusal as this module's own, naming the loop it came
 /// from.
@@ -2730,6 +4087,647 @@ mod tests {
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
 
+    /// **Every leg the preview draws is mapped to a step**
+    /// ([`super::leg_steps`]), over thirteen loop kinds: the fillet
+    /// family, the far end, the seam close and the whole-loop carriers.
+    /// Each loop's owners and where its vertex 0 sits beside its `at`
+    /// point are printed, for a reader checking the numbers by eye.
+    #[test]
+    fn leg_steps_map_every_drawn_leg_of_every_kind() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let tol = Tol::witness();
+        let p = |x: f64, y: f64| Point2::new(x * 0.01, y * 0.01);
+        let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
+        let fillet = |r: f64| Step::Fillet { radius: r * 0.01 };
+        let up = Step::Toward { dx: 0.0, dy: 1.0 };
+        let east = Step::Toward { dx: 1.0, dy: 0.0 };
+        let side = |x: f64, y: f64, theta: f64| {
+            [
+                Step::At(Point2::new(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: 0.004 },
+            ]
+        };
+        let mut rounded: Vec<Step<f64>> = [
+            side(0.01, 0.0, 0.0),
+            side(0.02, 0.01, FRAC_PI_2),
+            side(0.01, 0.02, PI),
+            side(0.0, 0.01, -FRAC_PI_2),
+        ]
+        .concat();
+        rounded.push(Step::CloseTo);
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            ("rounded square, seam close", rounded),
+            (
+                "far end",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    east,
+                    fillet(0.5),
+                    up,
+                    Step::FarEndTo(p(2.0, 2.0)),
+                    lt(0.0, 2.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "far end, exact fit",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    east,
+                    fillet(2.0),
+                    up,
+                    Step::FarEndTo(p(2.0, 2.0)),
+                    lt(0.0, 2.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "rides on",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 10.0)),
+                    Step::Angle(FRAC_PI_2),
+                    Step::Line(0.03),
+                    lt(0.0, 13.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "line_to arrival",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 5.0)),
+                    lt(10.0, 10.0),
+                    lt(0.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "two fillets",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 5.0)),
+                    Step::Angle(FRAC_PI_2),
+                    fillet(1.0),
+                    Step::At(p(0.0, 10.0)),
+                    Step::Angle(PI),
+                    Step::Line(0.01),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "fused arrival, exact fit",
+                vec![
+                    Step::At(p(0.0, 2.0)),
+                    lt(0.0, 0.0),
+                    Step::Toward { dx: 2.0, dy: 0.0 },
+                    Step::FilletArc {
+                        radius: 0.01,
+                        spec: ArcData::Center {
+                            c: p(0.0, 0.0),
+                            winding: pncad::profile::ArcSweep::Ccw,
+                            target: Target::Start,
+                        },
+                    },
+                ],
+            ),
+            (
+                "arc leg, fillet",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::ArcTo(ArcData::Bulge {
+                        target: Target::Point(p(10.0, 0.0)),
+                        b: 0.2,
+                    }),
+                    fillet(1.0),
+                    up,
+                    Step::FarEndTo(p(12.0, 10.0)),
+                    lt(0.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "seam",
+                vec![
+                    Step::At(p(4.0, 0.0)),
+                    lt(10.0, 0.0),
+                    lt(10.0, 10.0),
+                    lt(5.0, 5.0),
+                    fillet(1.0),
+                    Step::CloseTo,
+                ],
+            ),
+            (
+                "continue",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    lt(10.0, 0.0),
+                    Step::ContinueTo(Target::Point(p(20.0, 0.0))),
+                    lt(20.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "fused entry",
+                test_support::fused_entry_then(Step::LineTo(Target::Start)),
+            ),
+            (
+                "circle split",
+                vec![Step::CircleSplit {
+                    centre: p(0.0, 0.0),
+                    radius: 0.01,
+                    n: 5,
+                    phase: 0.3,
+                }],
+            ),
+            (
+                "rectangle",
+                vec![Step::Rectangle {
+                    centre: p(0.0, 0.0),
+                    width: 0.02,
+                    height: 0.01,
+                }],
+            ),
+        ];
+        let mut bad = Vec::new();
+        for (name, steps) in cases {
+            let drawn = previewed(vec![steps.clone()]);
+            let legs = super::leg_steps(std::slice::from_ref(&steps), tol);
+            match (&drawn, &legs[0]) {
+                (Ok(d), Some(owners)) => {
+                    let lp = &d.loops[0];
+                    let verbs: Vec<String> = owners
+                        .iter()
+                        .map(|&s| format!("{s}:{:?}", steps[s].verb()))
+                        .collect();
+                    let first = steps.first().and_then(|s| match s {
+                        Step::At(at) => Some([at.x, at.y]),
+                        _ => None,
+                    });
+                    println!(
+                        "{name}: end {:?}, owners {verbs:?}; vertex 0 at {:?}, the `at` at {first:?}",
+                        lp.end.closes(),
+                        lp.points[0]
+                    );
+                }
+                (Ok(_), None) => bad.push(format!("{name}: drawn but unmapped")),
+                (Err(e), _) => bad.push(format!("{name}: preview refused {e}")),
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// every step's number is at its own
+    /// point. For each kind: a step that draws legs is numbered at the
+    /// end of its last leg; an `at` that draws none at the point it
+    /// binds; each step at most once; and no point carries more than
+    /// three numbers. Prints the labels for the report.
+    #[test]
+    fn step_points_of_every_kind() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let tol = Tol::witness();
+        let p = |x: f64, y: f64| Point2::new(x * 0.01, y * 0.01);
+        let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
+        let fillet = |r: f64| Step::Fillet { radius: r * 0.01 };
+        let up = Step::Toward { dx: 0.0, dy: 1.0 };
+        let east = Step::Toward { dx: 1.0, dy: 0.0 };
+        let side = |x: f64, y: f64, theta: f64| {
+            [
+                Step::At(Point2::new(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: 0.004 },
+            ]
+        };
+        let mut rounded: Vec<Step<f64>> = [
+            side(0.01, 0.0, 0.0),
+            side(0.02, 0.01, FRAC_PI_2),
+            side(0.01, 0.02, PI),
+            side(0.0, 0.01, -FRAC_PI_2),
+        ]
+        .concat();
+        rounded.push(Step::CloseTo);
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            ("rounded square, seam close", rounded),
+            (
+                "far end",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    east,
+                    fillet(0.5),
+                    up,
+                    Step::FarEndTo(p(2.0, 2.0)),
+                    lt(0.0, 2.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "far end, exact fit",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    east,
+                    fillet(2.0),
+                    up,
+                    Step::FarEndTo(p(2.0, 2.0)),
+                    lt(0.0, 2.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "rides on",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 10.0)),
+                    Step::Angle(FRAC_PI_2),
+                    Step::Line(0.03),
+                    lt(0.0, 13.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "line_to arrival",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 5.0)),
+                    lt(10.0, 10.0),
+                    lt(0.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "two fillets",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 5.0)),
+                    Step::Angle(FRAC_PI_2),
+                    fillet(1.0),
+                    Step::At(p(0.0, 10.0)),
+                    Step::Angle(PI),
+                    Step::Line(0.01),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "fused arrival, exact fit",
+                vec![
+                    Step::At(p(0.0, 2.0)),
+                    lt(0.0, 0.0),
+                    Step::Toward { dx: 2.0, dy: 0.0 },
+                    Step::FilletArc {
+                        radius: 0.01,
+                        spec: ArcData::Center {
+                            c: p(0.0, 0.0),
+                            winding: pncad::profile::ArcSweep::Ccw,
+                            target: Target::Start,
+                        },
+                    },
+                ],
+            ),
+            (
+                "arc leg, fillet",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::ArcTo(ArcData::Bulge {
+                        target: Target::Point(p(10.0, 0.0)),
+                        b: 0.2,
+                    }),
+                    fillet(1.0),
+                    up,
+                    Step::FarEndTo(p(12.0, 10.0)),
+                    lt(0.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "seam",
+                vec![
+                    Step::At(p(4.0, 0.0)),
+                    lt(10.0, 0.0),
+                    lt(10.0, 10.0),
+                    lt(5.0, 5.0),
+                    fillet(1.0),
+                    Step::CloseTo,
+                ],
+            ),
+            (
+                "continue",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    lt(10.0, 0.0),
+                    Step::ContinueTo(Target::Point(p(20.0, 0.0))),
+                    lt(20.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "fused entry",
+                test_support::fused_entry_then(Step::LineTo(Target::Start)),
+            ),
+            (
+                "circle split",
+                vec![Step::CircleSplit {
+                    centre: p(0.0, 0.0),
+                    radius: 0.01,
+                    n: 5,
+                    phase: 0.3,
+                }],
+            ),
+            (
+                "rectangle",
+                vec![Step::Rectangle {
+                    centre: p(0.0, 0.0),
+                    width: 0.02,
+                    height: 0.01,
+                }],
+            ),
+        ];
+        let mut cases = cases;
+        cases.push((
+            "circle",
+            vec![Step::Circle {
+                centre: p(0.0, 0.0),
+                radius: 0.01,
+            }],
+        ));
+        cases.push((
+            "unfinished square",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                lt(1.0, 0.0),
+                lt(1.0, 1.0),
+                lt(0.0, 1.0),
+            ],
+        ));
+        cases.push((
+            "unfinished, trailing fillet",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                lt(1.0, 0.0),
+                lt(1.0, 1.0),
+                fillet(0.2),
+            ],
+        ));
+        let mut bad = Vec::new();
+        for (name, steps) in cases {
+            let Ok(drawn) = previewed(vec![steps.clone()]) else {
+                bad.push(format!("{name}: does not draw"));
+                continue;
+            };
+            let legs = super::leg_steps(std::slice::from_ref(&steps), tol);
+            let Some(owners) = legs[0].as_deref() else {
+                bad.push(format!("{name}: unmapped"));
+                continue;
+            };
+            let lp = &drawn.loops[0];
+            let points = super::step_points(&steps, lp);
+            let mut labels: Vec<([f64; 2], Vec<usize>)> = Vec::new();
+            for &(step, at) in &points {
+                match labels.iter_mut().find(|(place, _)| {
+                    ((place[0] - at[0]).powi(2) + (place[1] - at[1]).powi(2)).sqrt() < 1e-6
+                }) {
+                    Some((_, said)) => said.push(step),
+                    None => labels.push((at, vec![step])),
+                }
+            }
+            println!("{name}: owners {owners:?}; labels {labels:?}");
+            for (step, at) in &points {
+                if points.iter().filter(|(s, _)| s == step).count() != 1 {
+                    bad.push(format!("{name}: step {step} numbered twice"));
+                }
+                if let Some(leg) = owners.iter().rposition(|o| o == step) {
+                    let end = *super::leg_points(lp, leg).last().expect("a leg has points");
+                    if end != *at {
+                        bad.push(format!(
+                            "{name}: step {step} at {at:?}, its last leg ends at {end:?}"
+                        ));
+                    }
+                } else if let Step::At(bound) = steps[*step]
+                    && [bound.x, bound.y] != *at
+                {
+                    bad.push(format!("{name}: `at` {step} at {at:?}, binds {bound:?}"));
+                }
+            }
+            for (at, said) in &labels {
+                if said.len() >= 3 {
+                    println!(
+                        "{name}: {} numbers on one point {at:?}: {said:?}",
+                        said.len()
+                    );
+                }
+                if said.len() > 3 {
+                    bad.push(format!("{name}: {said:?} pile on {at:?}"));
+                }
+            }
+            let unnumbered: Vec<usize> = (0..steps.len())
+                .filter(|s| !points.iter().any(|(each, _)| each == s))
+                .collect();
+            if !unnumbered.is_empty() {
+                println!("{name}: unnumbered {unnumbered:?}");
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// **Each drawn leg is the step that drew it** ([`super::leg_steps`]):
+    /// a closed square's four legs are steps 1 to 4 (step 0 is its `at`,
+    /// which draws none); the same chain left open draws only its
+    /// authored legs, steps 1 and 2; a circle's two halves are both its
+    /// one step; and a point on an arc's flattening is on the arc's
+    /// step ([`super::step_of_segment`]), not on the next leg's.
+    #[test]
+    fn each_drawn_leg_is_the_step_that_drew_it() {
+        let tol = Tol::witness();
+        let open = test_support::two_legs(0.0, 0.0);
+        let circle = Step::Circle {
+            centre: Point2::new(0.0, 0.0),
+            radius: 0.01,
+        };
+        let arc = vec![
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::ArcTo(ArcData::Bulge {
+                target: Target::Point(Point2::new(0.02, 0.0)),
+                b: 0.5,
+            }),
+            Step::LineTo(Target::Start),
+        ];
+        let loops = vec![test_support::square_path(), open, vec![circle], arc.clone()];
+        let legs = super::leg_steps(&loops, tol);
+        assert_eq!(
+            legs,
+            vec![
+                Some(vec![1, 2, 3, 4]),
+                Some(vec![1, 2]),
+                Some(vec![0, 0]),
+                Some(vec![1, 2]),
+            ],
+        );
+        let drawn = previewed(vec![arc]).expect("the arc and its chord draw");
+        let lp = &drawn.loops[0];
+        assert!(lp.legs.is_some(), "the arc loop is mapped");
+        assert!(
+            lp.vertices[1] > 1,
+            "the arc is flattened into several segments"
+        );
+        for segment in 0..lp.vertices[1] {
+            assert_eq!(super::step_of_segment(lp, segment), Some(1), "{segment}");
+        }
+        assert_eq!(super::step_of_segment(lp, lp.vertices[1]), Some(2));
+    }
+
+    /// **Every verb has its own phrase, and it is neither the method
+    /// name nor the variant identifier** — over `Verb::ALL`, so a verb
+    /// the table gains arrives checked (the match itself makes it
+    /// compile only with a phrase). Two verbs sharing a phrase would
+    /// make the menu and a refusal ambiguous about which step they
+    /// name; a phrase equal to the method name is the code the editor
+    /// stopped showing. `continue_to` and `circle`s are words a person
+    /// says too, so only a phrase that SPELLS a method (an underscore,
+    /// or the bare `at`/`to`) is held against.
+    #[test]
+    fn every_verb_has_its_own_phrase_and_none_is_code() {
+        let mut said: Vec<(&str, Verb)> = Vec::new();
+        for &verb in Verb::ALL {
+            let phrase = super::verb_phrase(verb);
+            assert_ne!(phrase, format!("{verb:?}"), "{verb:?} says its identifier");
+            let method = verb.to_string();
+            assert!(
+                !(phrase == method && (method.contains('_') || method.len() <= 2)),
+                "{verb:?} says its method name {method:?}"
+            );
+            assert!(
+                !phrase.contains('_'),
+                "{verb:?} says {phrase:?}, which is code"
+            );
+            if let Some((_, other)) = said.iter().find(|(each, _)| *each == phrase) {
+                panic!("{verb:?} and {other:?} both say {phrase:?}");
+            }
+            said.push((phrase, verb));
+        }
+    }
+
+    /// **Legs picked one after another at a chain's open end draw a
+    /// square**: off a lone `at` on the origin the first runs along `+x`
+    /// for [`super::NOTHING_DRAWN`], each after it turns a quarter left
+    /// off the leg before and runs as long, and the fourth, landing on
+    /// the start, closes on it: the loop previews whole and valid.
+    #[test]
+    fn line_to_rows_picked_at_the_open_end_draw_a_square() {
+        let tol = Tol::witness();
+        let mut steps = vec![super::placed_step(Verb::At, None, (&[], &[]), None, tol)];
+        let s = super::NOTHING_DRAWN;
+        for want in [[s, 0.0], [s, s], [0.0, s]] {
+            let step = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, tol);
+            let Step::LineTo(Target::Point(at)) = step else {
+                panic!("a line_to to a point: {step:?}")
+            };
+            assert!(
+                (at.x - want[0]).abs() < 1e-12 && (at.y - want[1]).abs() < 1e-12,
+                "after {} steps the leg runs to {want:?}, not ({}, {})",
+                steps.len(),
+                at.x,
+                at.y
+            );
+            steps.push(step);
+        }
+        let last = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, tol);
+        assert!(
+            matches!(last, Step::LineTo(Target::Start)),
+            "the fourth closes on the start: {last:?}"
+        );
+        steps.push(last);
+        let drawn = super::preview(super::profile_plane(), &[steps], tol, 1.0e-4)
+            .expect("the square previews");
+        assert!(
+            drawn.hold().is_none(),
+            "whole and valid: {:?}",
+            drawn.hold().map(|h| h.to_string())
+        );
+    }
+
+    /// **Every verb the lattice admits at a row is placed so the loop
+    /// gains no refusal**, at an empty loop's entry, after a lone `at`,
+    /// at a chain's open end, between two legs of a closed square, and
+    /// before a turn that draws no leg — except where the step after
+    /// the row has no row at the tip the verb leaves (a fillet's open
+    /// arrival before a leg: the verb, not a number, is refused), and
+    /// the cases listed, whose geometry no placing gives
+    /// ([`super::placed`]'s doc).
+    #[test]
+    fn every_admitted_verb_is_placed_without_a_new_refusal() {
+        use super::Standing;
+        let tol = Tol::witness();
+        let square = test_support::square_path();
+        let turned = [
+            Step::At(Point2::new(0.0, 0.0)),
+            line_to(0.01, 0.0),
+            Step::Turn(core::f64::consts::FRAC_PI_2),
+            Step::Line(0.01),
+            Step::LineTo(Target::Start),
+        ];
+        type Site<'a> = (&'a str, &'a [Step<f64>], &'a [Step<f64>]);
+        let sites: [Site<'_>; 5] = [
+            ("an empty loop", &[], &[]),
+            ("after a lone at", &square[..1], &[]),
+            ("an open end", &square[..3], &[]),
+            ("between legs", &square[..2], &square[2..]),
+            ("before a turn", &turned[..2], &turned[2..]),
+        ];
+        // A joint declared at a square corner is not the joint there,
+        // whatever the numbers; the compound fillets' arcs are placed
+        // at one mode's numbers, which the corner beside them leaves
+        // no room for.
+        let known = |site: &str, verb: Verb| {
+            matches!(
+                (site, verb),
+                ("between legs" | "before a turn", Verb::Tangent | Verb::Cusp)
+                    | (_, Verb::FilletArc | Verb::ArcFilletArc)
+            )
+        };
+        let mut refused = Vec::new();
+        for (name, before, after) in sites {
+            let state = super::tip_state_at(before, before.len(), tol);
+            let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
+            let without = Standing::of(&whole, tol, 1.0e-4);
+            for &verb in Verb::ALL {
+                if super::admits_at(state, verb).is_err() || known(name, verb) {
+                    continue;
+                }
+                let step = super::placed_step(verb, state, (before, after), None, tol);
+                let with: Vec<Step<f64>> = before
+                    .iter()
+                    .copied()
+                    .chain([step])
+                    .chain(after.iter().copied())
+                    .collect();
+                let typed = after.first().is_none_or(|next| {
+                    let left = super::tip_state_at(&with, before.len() + 1, tol);
+                    super::admits_at(left, next.verb()).is_ok()
+                });
+                let standing = Standing::of(&with, tol, 1.0e-4);
+                if typed && standing != Standing::Clean && standing > without {
+                    refused.push(format!("{name}: {verb} as {step:?} ({standing:?})"));
+                }
+            }
+        }
+        assert!(
+            refused.is_empty(),
+            "placed with a new refusal:\n{}",
+            refused.join("\n")
+        );
+    }
+
     /// **Every verb's hover is its meaning, then the states it
     /// follows** — two lines, the second naming each state the table
     /// gives the verb a row at, in [`super::tip_state_words`]'s
@@ -2903,11 +4901,11 @@ mod tests {
 
     /// A drawn loop over three points, ending as asked.
     fn drawn_loop(end: LoopEnd) -> PreviewLoop {
-        PreviewLoop {
-            points: vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
-            vertices: vec![0, 1, 2],
+        PreviewLoop::unmapped(
+            vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
+            vec![0, 1, 2],
             end,
-        }
+        )
     }
 
     /// A preview over one loop, `closed` and `invalid` as planted —
@@ -2933,11 +4931,11 @@ mod tests {
     fn a_drawn_previews_hold_is_read_off_one_partition() {
         let open_and_invalid = planted(false, Some(ProfileError::PlaneNotFinite));
         let hold = open_and_invalid.hold();
-        assert!(matches!(hold, Some(PreviewHold::OpenChain)), "{hold:?}");
+        assert!(matches!(hold, Some(PreviewHold::OpenChain(_))), "{hold:?}");
         assert_eq!(hold.map(|hold| hold.tone()), Some(Tone::Advisory));
 
         let open = planted(false, None);
-        assert!(matches!(open.hold(), Some(PreviewHold::OpenChain)));
+        assert!(matches!(open.hold(), Some(PreviewHold::OpenChain(_))));
         assert_eq!(open.hold().map(|hold| hold.tone()), Some(Tone::Advisory));
 
         let invalid = planted(true, Some(ProfileError::PlaneNotFinite));
@@ -3023,6 +5021,49 @@ mod tests {
         super::preview(SketchPlane::xy(), &loops, Tol::witness(), 1.0e-4)
     }
 
+    /// **A slot closing on an undeclared tangent seam is refused there,
+    /// and one whose seam is declared closes with its closing arc drawn
+    /// as an arc**: `tangent_arc_to(Start)` at a tangent seam draws the
+    /// prefix; `tangent_arc_to(StartArriving)` closes, the closing cap
+    /// reaching x = 15 mm.
+    #[test]
+    fn a_slot_closes_with_its_arc_only_where_its_seam_is_declared() {
+        let p = Point2::new;
+        let pt = |x, y| Target::Point(p(x, y));
+        let typed = vec![
+            Step::At(p(0.020, 0.015)),
+            Step::LineTo(pt(0.040, 0.015)),
+            Step::Tangent,
+            Step::TangentArcTo(pt(0.040, 0.025)),
+            Step::Line(0.020),
+            Step::Tangent,
+            Step::TangentArcTo(Target::Start),
+        ];
+        let span = |loops: Vec<Vec<Step<f64>>>| {
+            previewed(loops).map(|drawn| {
+                let xs = drawn.loops[0].points.iter().map(|at| at[0]);
+                (
+                    xs.clone().fold(f64::INFINITY, f64::min),
+                    xs.fold(f64::NEG_INFINITY, f64::max),
+                    format!("{:?}", drawn.loops[0].end),
+                    drawn.invalid.is_some(),
+                )
+            })
+        };
+        let mut declared = typed.clone();
+        declared[6] = Step::TangentArcTo(Target::StartArriving);
+        let typed = span(vec![typed]).expect("the typed slot previews");
+        assert!(
+            typed.2.starts_with("Refused"),
+            "the issue's slot does not close: its close is refused, and the prefix is drawn: {typed:?}"
+        );
+        let declared = span(vec![declared]).expect("the declared slot previews");
+        assert!(
+            declared.2 == "Closed" && declared.0 < 0.0155,
+            "a slot whose seam is declared closes, its closing cap drawn to x = 15 mm: {declared:?}"
+        );
+    }
+
     /// A drawn loop's own vertices, as points.
     fn vertex_points(drawn: &PreviewLoop) -> Vec<[f64; 2]> {
         drawn.vertices.iter().map(|&at| drawn.points[at]).collect()
@@ -3070,7 +5111,7 @@ mod tests {
         );
         assert!(!only.end.closes(), "the provisional close is not drawn");
         assert!(drawn.invalid.is_none(), "a refused loop is not validated");
-        let hold = drawn.hold().expect("a refused loop holds the commit");
+        let hold = drawn.hold().expect("a refused loop says its refusal");
         assert!(matches!(hold, PreviewHold::Refusal(_)), "{hold:?}");
         assert_eq!(
             hold.to_string(),
@@ -3087,7 +5128,7 @@ mod tests {
     /// neither prefix ending on that arrival can be closed, so the walk
     /// back ends before the fused step.
     ///
-    /// Red if [`super::prefix_loop`] tries only `steps[..k]`: the
+    /// Red if [`super::drawable_prefix_by`] tries only `steps[..k]`: the
     /// preview is then an `Err` and draws nothing.
     #[test]
     fn a_fused_step_refused_at_its_binder_draws_the_chain_before_it() {
@@ -3223,16 +5264,9 @@ mod tests {
         }
     }
 
-    /// **A path whose last corner is a fillet closes from the form.**
-    /// The rounded square from mid-side anchors, each corner a
-    /// `fillet`, the last one closed by `to Start (close)`: the form
-    /// admits every step at the tip it lands on, and the preview draws
-    /// the loop closed and valid, all four corners rounded.
-    ///
-    /// Red if the table drops `to Start (close)` after a fillet, or if
-    /// the seam fillet stops closing or validating.
-    #[test]
-    fn a_final_fillet_closes_from_the_form() {
+    /// The rounded square from mid-side anchors: each side an `at`, an
+    /// `angle` and a `fillet`, the last closed by `to(Start)`.
+    fn rounded_square() -> Vec<Step<f64>> {
         use core::f64::consts::{FRAC_PI_2, PI};
         let side = |x: f64, y: f64, theta: f64| {
             [
@@ -3249,6 +5283,70 @@ mod tests {
         ]
         .concat();
         steps.push(Step::CloseTo);
+        steps
+    }
+
+    /// **A phrase is true of its step**: on the rounded square only the
+    /// first `at` starts the chain; the three after a fillet anchor the
+    /// side it opened ([`super::step_phrase`]), and so does the `at` of
+    /// a fused entry, which binds no start.
+    #[test]
+    fn only_the_entrys_at_says_it_starts() {
+        let tol = Tol::witness();
+        let phrases = |steps: &[Step<f64>]| -> Vec<&'static str> {
+            (0..steps.len())
+                .filter(|&at| matches!(steps[at], Step::At(_)))
+                .map(|at| super::step_phrase(Verb::At, super::tip_state_at(steps, at, tol)))
+                .collect()
+        };
+        assert_eq!(
+            phrases(&rounded_square()),
+            [
+                "start at",
+                "anchor side at",
+                "anchor side at",
+                "anchor side at"
+            ]
+        );
+        assert_eq!(
+            phrases(&test_support::fused_entry_then(line_to(0.01, 0.003))),
+            ["anchor side at"]
+        );
+    }
+
+    /// **Each step's number stands at its own point**
+    /// ([`super::step_points`]): on the rounded square every step has
+    /// one, each `at` at the point it binds (not where a seam fillet
+    /// trims the start), each `angle` and `fillet` at the point before
+    /// them.
+    #[test]
+    fn each_step_is_numbered_at_its_own_point() {
+        let steps = rounded_square();
+        let drawn = previewed(vec![steps.clone()]).expect("draws");
+        let points = super::step_points(&steps, &drawn.loops[0]);
+        assert_eq!(
+            points.iter().map(|(step, _)| *step).collect::<Vec<_>>(),
+            (0..steps.len()).collect::<Vec<_>>(),
+            "every step is numbered once, in order"
+        );
+        for (step, point) in &points {
+            if let Step::At(at) = steps[*step] {
+                assert_eq!(*point, [at.x, at.y], "step {step} stands where it binds");
+            }
+        }
+    }
+
+    /// **A path whose last corner is a fillet closes from the form.**
+    /// The rounded square from mid-side anchors, each corner a
+    /// `fillet`, the last one closed by `to(Start)`: the form
+    /// admits every step at the tip it lands on, and the preview draws
+    /// the loop closed and valid, all four corners rounded.
+    ///
+    /// Red if the table drops `to(Start)` after a fillet, or if
+    /// the seam fillet stops closing or validating.
+    #[test]
+    fn a_final_fillet_closes_from_the_form() {
+        let steps = rounded_square();
         for (at, step) in steps.iter().enumerate() {
             let state = super::tip_state_at(&steps, at, Tol::witness());
             assert!(
@@ -3335,7 +5433,7 @@ mod tests {
         };
         assert_eq!(
             said(vec![two_legs(0.0, 0.1), unclosable.clone()]),
-            Some(PreviewHold::OpenChain.to_string())
+            Some(PreviewHold::OpenChain(0).to_string())
         );
         let named = PreviewError::Transition {
             loop_: 0,
@@ -3550,7 +5648,7 @@ mod tests {
                 assert_eq!(got.len(), vertices.len(), "{steps:?}: {got:?}");
                 for (got, want) in got.iter().zip(&vertices) {
                     assert!(
-                        (got[0] - want[0]).hypot(got[1] - want[1]) < 1.0e-12,
+                        libm::hypot(got[0] - want[0], got[1] - want[1]) < 1.0e-12,
                         "{steps:?}: {got:?}"
                     );
                 }
@@ -3669,5 +5767,222 @@ mod tests {
             None,
             "a separation whose component overflows has no direction"
         );
+    }
+
+    /// **every mapped leg lies on
+    /// its own step's geometry**, on a closed loop, an unfinished chain,
+    /// a pending fillet, and each way a refused chain's prefix is drawn
+    /// (under the provisional close, closed then gone on, closed on its
+    /// start), with lines, fillets and a bulge arc. The oracle is the
+    /// geometry, not the replay's record: a `line to`'s leg runs on the
+    /// segment from the corner before it to its target; a fillet's leg
+    /// is an arc within its radius of the corner it rounds; an arc's
+    /// leg is an arc off its chord. A loop with no map clicks to no
+    /// step and numbers none.
+    #[test]
+    fn every_mapped_leg_lies_on_its_own_steps_geometry() {
+        let p = Point2::new;
+        let at = Step::At(p(0.0, 0.0));
+        let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
+        let f = Step::Fillet { radius: 0.004 };
+        let close = Step::LineTo(Target::Start);
+        let arc = Step::ArcTo(ArcData::Bulge {
+            target: Target::Point(p(0.03, 0.02)),
+            b: 0.5,
+        });
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let side = |x: f64, y: f64, theta: f64, r: f64| {
+            [
+                Step::At(p(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: r },
+            ]
+        };
+        let sides = |radii: [f64; 4]| -> Vec<Step<f64>> {
+            [
+                side(0.01, 0.0, 0.0, radii[0]),
+                side(0.02, 0.01, FRAC_PI_2, radii[1]),
+                side(0.01, 0.02, PI, radii[2]),
+                side(0.0, 0.01, -FRAC_PI_2, radii[3]),
+            ]
+            .concat()
+        };
+        let with = |mut steps: Vec<Step<f64>>, more: &[Step<f64>]| {
+            steps.extend_from_slice(more);
+            steps
+        };
+        let square = sides([0.004; 4]);
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            (
+                "rounded square, closed",
+                with(square.clone(), &[Step::CloseTo]),
+            ),
+            ("rounded square, pending its last fillet", square.clone()),
+            (
+                "rounded square, its last side unfilleted",
+                square[..11].to_vec(),
+            ),
+            ("rounded square, three sides", square[..9].to_vec()),
+            (
+                "rounded square, a fillet too big",
+                with(sides([0.004, 0.004, 1.0, 0.004]), &[Step::CloseTo]),
+            ),
+            (
+                "rounded square, a fillet after a fillet",
+                with(
+                    square[..9].to_vec(),
+                    &[Step::Fillet { radius: 0.004 }, Step::CloseTo],
+                ),
+            ),
+            (
+                "rounded square, refused by a leg after its close",
+                with(square.clone(), &[Step::CloseTo, lt(0.01, 0.01)]),
+            ),
+            (
+                "closed then went on",
+                vec![
+                    at,
+                    lt(0.03, 0.0),
+                    lt(0.03, 0.02),
+                    lt(0.0, 0.02),
+                    close,
+                    lt(0.01, 0.01),
+                ],
+            ),
+            (
+                "lands on its start",
+                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), lt(0.0, 0.0)],
+            ),
+            (
+                "lands on its start, then a zero leg",
+                vec![
+                    at,
+                    lt(0.03, 0.0),
+                    lt(0.03, 0.02),
+                    lt(0.0, 0.0),
+                    lt(0.0, 0.0),
+                ],
+            ),
+            (
+                "unfinished lines, a zero leg",
+                vec![at, lt(0.03, 0.0), lt(0.03, 0.0), lt(0.0, 0.02)],
+            ),
+            (
+                "an arc, unfinished",
+                vec![at, lt(0.03, 0.0), arc, lt(0.0, 0.02)],
+            ),
+            (
+                "an arc, refused after",
+                vec![at, lt(0.03, 0.0), arc, lt(0.03, 0.02), close],
+            ),
+            (
+                "a pending fillet after lines",
+                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), f],
+            ),
+        ];
+        let off_segment = |m: [f64; 2], a: Point2<f64>, b: Point2<f64>| -> f64 {
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let len2 = dx * dx + dy * dy;
+            let t = if len2 == 0.0 {
+                0.0
+            } else {
+                (((m[0] - a.x) * dx + (m[1] - a.y) * dy) / len2).clamp(0.0, 1.0)
+            };
+            ((m[0] - a.x - t * dx).powi(2) + (m[1] - a.y - t * dy).powi(2)).sqrt()
+        };
+        let mut bad = Vec::new();
+        let mut unmapped = Vec::new();
+        for (name, steps) in cases {
+            let drawn = match previewed(vec![steps.clone()]) {
+                Ok(drawn) => drawn,
+                Err(refused) => {
+                    unmapped.push(format!("{name}: draws nothing ({refused:?})"));
+                    continue;
+                }
+            };
+            let lp = &drawn.loops[0];
+            // The corner the chain stands on after each step.
+            let mut corners = Vec::with_capacity(steps.len());
+            for step in &steps {
+                let before = corners.last().copied().unwrap_or(p(0.0, 0.0));
+                corners.push(match step {
+                    Step::At(q) => *q,
+                    Step::LineTo(Target::Point(q)) => *q,
+                    Step::LineTo(Target::Start) => p(0.0, 0.0),
+                    Step::ArcTo(ArcData::Bulge {
+                        target: Target::Point(q),
+                        ..
+                    }) => *q,
+                    _ => before,
+                });
+            }
+            let Some(legs) = lp.legs.clone() else {
+                let clicks: Vec<Option<usize>> = (0..lp.points.len())
+                    .map(|segment| super::step_of_segment(lp, segment))
+                    .collect();
+                if clicks.iter().any(Option::is_some) || !super::step_points(&steps, lp).is_empty()
+                {
+                    bad.push(format!("{name}: unmapped, yet clicks {clicks:?}"));
+                }
+                unmapped.push(format!("{name}: no map ({:?})", lp.end));
+                continue;
+            };
+            eprintln!("{name}: legs {legs:?}, closes {:?}", lp.end.closes());
+            for (leg, &owner) in legs.iter().enumerate() {
+                let points = super::leg_points(lp, leg);
+                let mid = if points.len() == 2 {
+                    [
+                        (points[0][0] + points[1][0]) / 2.0,
+                        (points[0][1] + points[1][1]) / 2.0,
+                    ]
+                } else {
+                    points[points.len() / 2]
+                };
+                let prev = corners[owner.saturating_sub(1)];
+                // A side `at P, angle θ, fillet` owns legs on the line
+                // through P along θ, and the arc it rounds; the side is
+                // the `at` and heading last bound at or before the owner.
+                let side_line = |m: [f64; 2]| -> Option<f64> {
+                    let anchor = steps[..=owner].iter().rev().find_map(|step| match step {
+                        Step::At(q) => Some(*q),
+                        _ => None,
+                    })?;
+                    let theta = steps[..=owner].iter().rev().find_map(|step| match step {
+                        Step::Angle(theta) => Some(*theta),
+                        _ => None,
+                    })?;
+                    Some(((m[0] - anchor.x) * theta.sin() - (m[1] - anchor.y) * theta.cos()).abs())
+                };
+                let fine = match steps[owner] {
+                    Step::LineTo(_) => {
+                        points.len() == 2 && off_segment(mid, prev, corners[owner]) < 1e-9
+                    }
+                    // A fillet's arc starts where its own side ends.
+                    Step::Fillet { .. } | Step::CloseTo if points.len() > 2 => {
+                        side_line(points[0]).is_some_and(|off| off < 1e-9)
+                    }
+                    Step::At(_) | Step::Angle(_) | Step::Fillet { .. } => {
+                        points.len() == 2 && side_line(mid).is_some_and(|off| off < 1e-9)
+                    }
+                    Step::ArcTo(_) => {
+                        points.len() > 2 && off_segment(mid, prev, corners[owner]) > 1e-6
+                    }
+                    _ => false,
+                };
+                // Every segment of the leg clicks to the owner.
+                let first = lp.vertices[leg];
+                let clicks_owner = (first..first + points.len() - 1)
+                    .all(|segment| super::step_of_segment(lp, segment) == Some(owner));
+                if !fine || !clicks_owner {
+                    bad.push(format!(
+                        "{name}: leg {leg} ({} points, mid {mid:?}) is said to be step {owner}, {:?}",
+                        points.len(),
+                        steps[owner]
+                    ));
+                }
+            }
+        }
+        eprintln!("unmapped: {unmapped:#?}");
+        assert!(bad.is_empty(), "{bad:#?}");
     }
 }

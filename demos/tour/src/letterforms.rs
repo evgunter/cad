@@ -46,6 +46,8 @@ fn letter<S: Scalar>(
     extrude(
         &validated(SketchPlane::from_frame(frame), vec![outline], tol).expect("letterform profile"),
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(depth),
             side: ExtrudeSide::Along,
         },

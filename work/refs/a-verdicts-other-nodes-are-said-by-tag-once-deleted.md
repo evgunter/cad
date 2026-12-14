@@ -2,10 +2,10 @@
 id: a-verdicts-other-nodes-are-said-by-tag-once-deleted
 kind: issue
 title: A selection verdict's diagnosis names nodes the selection does not keep, and says them by tag once deleted
-status: parked
+status: open
 opened: 2026-10-06
 priority: P3
-blocked_on: [no-docedit-splices-a-deleted-node]
+cost: M
 ---
 
 
@@ -82,3 +82,14 @@ What can is keeping the nodes a verdict on the selection *can* name:
   through `pncad::select`, and a join of two `HeldNodes`.
 
 Moved from WIRETAIL to REFS on 2026-11-20, by `git mv`, when WIRETAIL merged into REFS: WIRETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one REFS carries.
+
+## Opened (2026-12-12, DOCTAIL orchestrator)
+
+The trigger fired: the viewer session's delete now splices by
+continuation (`editor_core::continuation::splice`, called from
+`crates/viewer/src/session.rs`; DM6 as narrowed on PR 6353), so a delete
+can re-point a live minter's input and the case above is reachable. The
+Reachability section's first bullet (delete is a cascade) predates that;
+read the fix against the continuation delete. DOCTAIL's
+`no-docedit-splices-a-deleted-node` is closed. `cost: M` is the
+orchestrator's estimate from the fix described above.
