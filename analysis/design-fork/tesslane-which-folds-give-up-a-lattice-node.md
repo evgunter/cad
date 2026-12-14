@@ -454,3 +454,19 @@ Full text: `…-corrected-cells-lane.md` (received 22:26Z; lane's figures).
   in the means) for yes or the fewest words; the face across the rim;
   ends meeting as lines; the removal; what the ci run under (c) must
   show; each `For Ev` in full with brackets.
+
+## The ci set at the corrected count, plain and under (c) (recorded 2026-12-14T22:28Z)
+
+Full text: `…-ci-corrected-lane.md` (received 22:28Z; lane's figures).
+
+- Plain arm: no face's outcome changes; 4 moved pins, 1 memo row, the
+  duplicate-position row still red; rounds rise on two meshings; pole
+  map identical; triangles within about 1 % by kind, cones down; 60
+  rims get fewer chords than their own sizing asked because the arm
+  took n from lattices alone; 104 origin mismatches unchanged.
+- Under (c): one more red, the notched pipe at δ 0.005,
+  `UnresolvedWinding` on two corners 2.2e-16 apart (the π/2 pair: an
+  end laid as a line beside another rim's end one ulp off).
+- Sent to both, identical, as `addendum-19.md`: does the end rule
+  cover two ends; what a rim asks when a floor set its count; the two
+  meshings whose rounds rise.
