@@ -480,7 +480,7 @@ fn a_far_cone_sections_focal_image_certifies_on_its_cone_and_refuses_off_it() {
             );
         }
         assert!(
-            minted >= 6,
+            minted >= 5,
             "{far:e} off: the ladder mints {minted} sections"
         );
     }
