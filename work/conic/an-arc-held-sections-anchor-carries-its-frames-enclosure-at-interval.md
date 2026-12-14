@@ -4,6 +4,7 @@ kind: issue
 title: At Interval a cylinder section held on its arc carries its principal frame's enclosure into its anchor and the parameters read from it
 status: open
 opened: 2026-12-13
+priority: P2
 ---
 
 
@@ -61,3 +62,7 @@ past ε. The read parameter's width (about `4e-13`, above) times the
 section's speed accounts for it. That makes it a loss of the `Interval`
 lane, sound and terminal, where the truth is on the pin. The rows stay red
 until this item narrows the parameter.
+
+**Witnesses, pinned (PR 9159).** The two rows above pin this refusal at ε
+1e-12 at `Interval` (`split_section_rings::the_anchors_interval_loss`),
+and red if the split builds there. Un-pin them when this item lands.
