@@ -46,6 +46,47 @@ Line numbers are as of `b173f9a63a`.
 
 **Not in this unit.** The sweep's own slope and Hessian (PR 9242's parts 1 and 2) are built under `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`. Second-derivative nets exist (`geom_core::spline::cell_second_quotients`, `patch_bound::PatchCell::{s_uu,s_uv,s_vv}`), but before PR 9242 only `mesh::nurbs_cert`, `offset_meters` and `dihedral` read them.
 
+## Sites 6 and 7
+
+- **Site 7 is fixed.** The cylinder arm of `implicit_enclosure` meets
+  its direct form with the mean-value form about the box's centre, as
+  the torus and cone arms do (`ssi/enclose.rs`, `Radial`). A refused
+  side of the meet leaves the other.
+  - A cylinder tilted to `(1, 2, 3)`, over a box of half-width 1e-2:
+    1.66× its sampled range on main, within 1.1× met.
+  - The row is `a_tilted_cylinders_form_over_a_box_is_about_its_range`.
+  - The only open item naming the implicit enclosure's mean-value form,
+    `secttorus/tilted-plane-torus-rung-three-arm-is-unretired`, says it
+    of the torus arm, which is right; no item needed correcting.
+- **Site 6 is a question, not built.** The torus and cone gradient
+  boxes (`implicit_gradient_enclosure`, read by `graph_margin`, limb
+  3's two-point graph quantity) are first order in the box's width,
+  but their slope constant is several times the gradient's own.
+  Measured as width per `2h`, the enclosure against the sampled range,
+  `h` from 1e-1 to 1e-3 (the ratio is constant in `h` below 1e-2):
+
+  | pose | ∂x | ∂y | ∂z |
+  |---|---|---|---|
+  | torus `R 1, r 0.3`, outer equator `(1.3, 0, 0)` | 11.8 / 3.10 | 0.78 / 0.77 | 4.9 / 3.33 |
+  | the same torus, `(0.7, 0.7, 0.3)` | 11.4 / 3.34 | 11.4 / 3.34 | 6.6 / 3.05 |
+  | the same torus, inner `(0, −0.7, 0)` | 1.44 / 1.44 | 10.5 / 2.91 | 6.2 / 3.34 |
+  | cone `α 0.5`, on `x` at `z 1` | 3.2 / 0.001 | 1.61 / 1.61 | 3.2 / 0 |
+  | the same cone, oblique at `z 1` | 2.96 / 1.80 | 3.41 / 1.35 | 3.2 / 0 |
+  | the same cone, on `x` at `z 0.3` | 10.8 / 0.008 | 5.39 / 5.39 | 10.8 / 0 |
+
+  - The cone's `∂z` is constant on the surface's level sets and its
+    `∂x` flat along `x`, yet each reads about `3/z` per unit width.
+  - The tree holds no tighter reading to meet these with: neither form
+    has a Hessian enclosure (the sphere and cylinder read `J·q` off a
+    constant `Hessian`), and the mean-value form of the gradient needs
+    exactly that.
+  - No open item's row binds on it today. The item that named it,
+    `secttorus/the-torus-doors-tube-straddles-transverse-poses-at-a-coarse-band`,
+    is answered by limb 3's halving (PR 7776) and sits in review.
+  - So taking it means new enclosure code (the quartic's and the
+    elevation's second derivatives over a box) with no row to move;
+    leaving it keeps the halving paying for the width.
+
 ## Done when
 
 - Sites 1–7 read the stronger enclosure, met with today's where both are sound, each through one shared reading rather than a copy per site.
