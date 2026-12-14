@@ -2126,10 +2126,18 @@ impl DocSession {
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
     /// each box wearing its node's row ([`Self::tree_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {
+        self.recipe_graph_sharing(&[])
+    }
+
+    /// [`Self::recipe_graph`], each node among `built` wearing the row
+    /// the frame already built and dressed for it ([`Self::failed_rows`]),
+    /// as it is: the rest are built and dressed here.
+    pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, TreeRow)]) -> RecipeGraph {
         let (doc, run) = self.rows_pair();
         let evaluation = run.map(|run| &*run.evaluation);
-        let mut graph = RecipeGraph::of(doc, evaluation, self.part_files());
-        self.dress(run, graph.rows_mut());
+        let mut graph = RecipeGraph::sharing(doc, evaluation, self.part_files(), built);
+        let shared = |row: &TreeRow| built.iter().any(|(id, _)| *id == row.id);
+        self.dress(run, graph.rows_mut().filter(|row| !shared(row)));
         graph
     }
 

@@ -261,7 +261,6 @@ fn standing_controls(
     ui: &mut egui::Ui,
     slot: &mut Option<Standing>,
     theme: &Theme,
-    notation: crate::props::Notation,
     offered: &mut Vec<SessionOp>,
 ) {
     let Some(standing) = slot.as_ref() else {
@@ -270,8 +269,7 @@ fn standing_controls(
     ui.separator();
     let offers =
         crate::recourse::offers(crate::recourse::Failure::Refused(&standing.refusal)).drawn;
-    if let Some(crate::widgets::Taken::Op(op)) =
-        crate::widgets::offer_controls(ui, &offers, theme, notation, false)
+    if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(ui, &offers, theme)
     {
         offered.push(op);
     }
@@ -2396,13 +2394,9 @@ impl ViewerApp {
                                 );
                                 ops.extend(said.map(SessionOp::Follow));
                             });
-                            if let Some(offer) = crate::widgets::offer_controls(
-                                ui,
-                                &row.offers,
-                                &self.theme,
-                                self.session.notation(),
-                                false,
-                            ) {
+                            if let Some(offer) =
+                                crate::widgets::offer_controls(ui, &row.offers, &self.theme)
+                            {
                                 taken = Some(offer);
                             }
                             for (label, select) in row.cells {
@@ -2888,13 +2882,9 @@ impl ViewerApp {
                 .and_then(|current| current.gather_refusal())
             {
                 let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(
-                    ui,
-                    &offers,
-                    &self.theme,
-                    self.session.notation(),
-                    false,
-                ) {
+                if let Some(crate::widgets::Taken::Op(op)) =
+                    crate::widgets::offer_controls(ui, &offers, &self.theme)
+                {
                     self.offered.push(op);
                 }
             }
@@ -2936,13 +2926,9 @@ impl ViewerApp {
                 // `widgets::message`.
                 crate::widgets::message(ui, CANCELED_LINE);
                 let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(
-                    ui,
-                    &offers,
-                    &self.theme,
-                    self.session.notation(),
-                    false,
-                ) {
+                if let Some(crate::widgets::Taken::Op(op)) =
+                    crate::widgets::offer_controls(ui, &offers, &self.theme)
+                {
                     ops.push(op);
                 }
                 if indexing {
@@ -2976,20 +2962,8 @@ impl ViewerApp {
         }
         // The choices a refused save or offer left standing, each
         // until it is answered or dismissed.
-        standing_controls(
-            ui,
-            &mut self.standing_save,
-            &self.theme,
-            self.session.notation(),
-            &mut self.offered,
-        );
-        standing_controls(
-            ui,
-            &mut self.standing_offer,
-            &self.theme,
-            self.session.notation(),
-            &mut self.offered,
-        );
+        standing_controls(ui, &mut self.standing_save, &self.theme, &mut self.offered);
+        standing_controls(ui, &mut self.standing_offer, &self.theme, &mut self.offered);
         // The at-rest badge, when the session took one
         // (`DocSession::at_rest`): the verification verdict
         // living past the commit.
@@ -10361,10 +10335,17 @@ mod properties_pane_tests {
             (1, 1),
             "the callout paints the failure value's title and headline once each: {painted:?}"
         );
+        // The plate has a hole, a ring a larger blend can swallow and a
+        // smaller one cross, so the size stated is the one the door
+        // built: "… builds", never a range.
         let bound = painted
             .iter()
-            .filter(|(run, _)| run.starts_with("under "))
+            .filter(|(run, _)| run.ends_with(" builds"))
             .count();
+        assert!(
+            !painted.iter().any(|(run, _)| run.starts_with("under ")),
+            "a ringed plate's refusal states no range: {painted:?}"
+        );
         assert_eq!(
             bound, 2,
             "the bound is said beside the callout's lead and beside the field, and nowhere \
@@ -10500,15 +10481,19 @@ mod properties_pane_tests {
         );
     }
 
+    /// Each failure's title, headline, and the name the overflow line
+    /// says it by.
+    type Said = Vec<(String, String, String)>;
+
     /// `fillets` oversized fillets (anchored at their edges) and `docked`
     /// extrudes of no length (no site, so docked), drawn in `window`:
     /// every painted run with its rect, the failures' titles, and the
     /// names the overflow line would say them by.
-    fn review3_mix(
+    fn callouts_mixed(
         window: egui::Vec2,
         fillets: usize,
         docked: usize,
-    ) -> (Vec<(String, egui::Rect)>, Vec<(String, String, String)>) {
+    ) -> (Vec<(String, egui::Rect)>, Said) {
         let mut driven = Driven::in_window(
             Vec::new(),
             |app| {
@@ -10580,7 +10565,7 @@ mod properties_pane_tests {
     /// more failures:" the overflow line counts; no two callouts' words,
     /// nor the overflow line's, are painted over one another.
     #[test]
-    fn review3_every_mix_of_callouts_is_drawn_apart_or_named_in_the_overflow_line() {
+    fn every_mix_of_callouts_is_drawn_apart_or_named_in_the_overflow_line() {
         let mut broken = Vec::new();
         for window in [WINDOW, egui::vec2(1000.0, 600.0), egui::vec2(800.0, 500.0)] {
             for (fillets, docked) in [
@@ -10596,7 +10581,7 @@ mod properties_pane_tests {
                 (4, 4),
             ] {
                 let at = format!("{window:?} {fillets} anchored + {docked} docked");
-                let (painted, failures) = review3_mix(window, fillets, docked);
+                let (painted, failures) = callouts_mixed(window, fillets, docked);
                 let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
                 let mut words: Vec<(String, egui::Rect)> = Vec::new();
                 let mut callouts = 0;

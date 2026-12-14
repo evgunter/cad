@@ -5738,8 +5738,6 @@ pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
-    notation: crate::props::Notation,
-    with_bounds: bool,
 ) -> Option<Taken> {
     let mut taken = None;
     let (controls, words): (Vec<_>, Vec<_>) =
@@ -5748,13 +5746,6 @@ pub(crate) fn offer_controls(
         ui.horizontal_wrapped(|ui| {
             for offer in controls {
                 taken = taken.take().or(offer_control(ui, offer, theme));
-                if let Some(bound) = offer.bound(notation).filter(|_| with_bounds) {
-                    ui.label(crate::app::voiced(
-                        egui::RichText::new(bound).strong(),
-                        theme,
-                        crate::frame::Tone::Actionable,
-                    ));
-                }
             }
         });
     }

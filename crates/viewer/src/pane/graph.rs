@@ -308,8 +308,18 @@ pub(crate) fn around(
 /// **The session's recipe graph and its selection's neighbourhood**,
 /// a variable's readers read off the document the graph is drawn from
 /// ([`DocSession::graph_doc`]), so the marks agree with the arrows.
+#[cfg(test)]
 pub(crate) fn graph_around(session: &DocSession) -> (RecipeGraph, Around) {
-    let graph = session.recipe_graph();
+    graph_around_sharing(session, &[])
+}
+
+/// [`graph_around`], the boxes of `built` wearing the rows the frame
+/// already built ([`DocSession::recipe_graph_sharing`]).
+pub(crate) fn graph_around_sharing(
+    session: &DocSession,
+    built: &[(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
+) -> (RecipeGraph, Around) {
+    let graph = session.recipe_graph_sharing(built);
     let around = around(&graph, session.selection(), |var| {
         session.graph_doc().var_readers(var)
     });
@@ -808,7 +818,7 @@ impl ViewerBehavior<'_> {
     /// and the ops its clicks name.
     /// Answers the height the graph wants ([`GraphClicks::wanted`]).
     pub(crate) fn graph_ui(&mut self, ui: &mut egui::Ui) -> f32 {
-        let (graph, around) = graph_around(self.session);
+        let (graph, around) = graph_around_sharing(self.session, self.failed_rows);
         let clicks = draw_graph(
             ui,
             &graph,

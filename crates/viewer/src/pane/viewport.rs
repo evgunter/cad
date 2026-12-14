@@ -439,6 +439,22 @@ const CALLOUT_UNMEASURED: egui::Vec2 = egui::vec2(CALLOUT_WIDTH, 120.0);
 /// The label of the control that puts a callout away.
 const PUT_AWAY: &str = "×";
 
+/// **Whether the segment `leader` passes through `rect`**, read at
+/// points a pixel or two apart along it: a leader is a few hundred
+/// points long at most, and a callout tens of points across.
+fn crosses(leader: [egui::Pos2; 2], rect: egui::Rect) -> bool {
+    let [from, to] = leader;
+    let steps = ((to - from).length() / 2.0).ceil().max(1.0);
+    // Leader lengths are a few hundred points, so the count is small.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let steps = steps as usize;
+    (0..=steps).any(|k| {
+        #[allow(clippy::cast_precision_loss)]
+        let t = k as f32 / steps as f32;
+        rect.contains(from + (to - from) * t)
+    })
+}
+
 /// **What a callout asks of the layout** ([`place_callouts`]): its
 /// measured size, and the point on the picture it stands over, `None`
 /// for one docked at the viewport's top edge.
@@ -500,13 +516,28 @@ fn place_callouts(
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let mut placed = vec![None; wanted.len()];
+    // The leaders drawn so far, each from its anchor to its callout: a
+    // callout placed later stands off them as it stands off a callout.
+    let mut leaders: Vec<[egui::Pos2; 2]> = Vec::new();
     for i in order {
         let want = desired[i];
+        let anchor = wanted[i].anchor;
         let free = |r: &egui::Rect, taken: &[egui::Rect]| {
             room.contains_rect(*r)
                 && !taken
                     .iter()
                     .any(|t| t.expand(CALLOUT_GAP / 2.0).intersects(r.shrink(0.5)))
+                && !leaders
+                    .iter()
+                    .any(|leader| crosses(*leader, r.expand(CALLOUT_GAP / 2.0)))
+                // Its own leader passes under no rect taken but its own
+                // anchor's square, where it starts.
+                && anchor.is_none_or(|at| {
+                    taken
+                        .iter()
+                        .filter(|t| !t.contains(at))
+                        .all(|t| !crosses([at, r.clamp(at)], *t))
+                })
         };
         // Beside every rect taken, on each of its four sides, from the
         // place wanted and from each of those once more: two moves reach
@@ -557,6 +588,9 @@ fn place_callouts(
             });
         if let Some(best) = best {
             taken.push(best);
+            if let Some(at) = anchor {
+                leaders.push([at, best.clamp(at)]);
+            }
             placed[i] = Some(best);
         }
     }
@@ -1874,7 +1908,12 @@ impl ViewerBehavior<'_> {
             let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
                 continue;
             };
-            let line = failure.line(notation).to_string();
+            // The failure's identity, the same in every notation: a
+            // callout put away stays away when the reader changes units,
+            // and comes back when the failure itself changes.
+            let line = failure
+                .line(pncad::geom_core::Notation::CANONICAL)
+                .to_string();
             let put_away = egui::Id::new(("failure callout put away", *node));
             if ctx.data(|data| data.get_temp::<String>(put_away)) == Some(line.clone()) {
                 continue;
@@ -1984,13 +2023,25 @@ impl ViewerBehavior<'_> {
                                 None,
                             )
                             .or(followed);
-                            let taken = crate::widgets::offer_controls(
-                                ui,
-                                &row.offers,
-                                &theme,
-                                notation,
-                                true,
-                            );
+                            // Each offer on a line of its own, its bound
+                            // beside it: one arriving ahead of another moves
+                            // it down, never sideways under a resting
+                            // pointer.
+                            let mut taken = None;
+                            for offer in &row.offers {
+                                ui.horizontal(|ui| {
+                                    taken = taken
+                                        .take()
+                                        .or(crate::widgets::offer_control(ui, offer, &theme));
+                                    if let Some(bound) = offer.bound(notation) {
+                                        ui.label(crate::app::voiced(
+                                            egui::RichText::new(bound).strong(),
+                                            &theme,
+                                            crate::frame::Tone::Actionable,
+                                        ));
+                                    }
+                                });
+                            }
                             (followed, taken, close)
                         })
                         .inner
