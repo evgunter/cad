@@ -598,3 +598,21 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
   draft README diff, with the six clauses that are the orchestrator's
   assembly numbered for yes or fewest words.
 - Copies: `…-add22-A.md`, `…-add22-B.md`.
+
+## Addendum 23 answered; addendum 24 sent (recorded 22:43Z, 2026-12-14)
+
+- Both read the draft README diff. Agreed as written: the rim
+  definition's place; the lens-order sentence. A: tie-break detail out
+  of the README (the unit's docs); two phrases on the count bullet;
+  "at a step no coarser than this schedule's"; origin means left to
+  the code, the undivided run and its consequence stated; "capped by".
+  B: "interior chord points"; origin as a property (chosen from the
+  body, never visit order), offsets "the fold read can tell apart",
+  "its faces keep their own columns"; the no-such-rim sentence moved
+  to the paragraph's end; "floor" and "fold read" defined in
+  parentheses; an optional pointer in the clearance bullet.
+- Addendum 24 (problem branch 1e17a69906) merges them in nine points
+  and carries the second draft; each shown the other's reply.
+- The one `For Ev` gains A's "its faces keep their own columns and
+  chords, as today".
+- Copies: `…-add23-A.md`, `…-add23-B.md`.
