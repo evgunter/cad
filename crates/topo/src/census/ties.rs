@@ -1,0 +1,619 @@
+//! **Tier 3′'s facts on a solid's ties** (`[topology.tiers]`, the
+//! finished body): each confirmed record between two cells of one solid,
+//! read where it lies, kept for the injectivity question to read as it
+//! reads a shared vertex or edge, and the sides at every tied point. A
+//! kind the question has no reading for refuses, naming it.
+
+use geom_core::Band;
+
+use super::{edge_geo, edge_is_line};
+use crate::body::Body;
+use crate::boolean::{ContactKind, ContactRecords};
+use crate::entity::{EdgeKey, VertexKey};
+use crate::rest_facts::{RecordTies, SpanTie};
+use crate::validate::{UnreadTie, ValidationError};
+
+/// **What the gate read of a body's ties inside its solids**: the ties
+/// the question reads, each record it cannot read with its solid, cells
+/// and why, and each tied point whose sides refuse.
+#[derive(Debug, Default)]
+pub(crate) struct SelfTies {
+    pub(crate) ties: RecordTies,
+    pub(crate) unread: Vec<(crate::SolidKey, [crate::Cell; 2], UnreadTie)>,
+    /// The sides reading's findings at the tied points
+    /// ([`ValidationError::BoundaryCrossesItself`] and its undecided
+    /// twin), each naming its solid.
+    pub(crate) sides: Vec<ValidationError>,
+}
+
+/// **The ties inside each solid of `body`**, read on records the gate
+/// has confirmed. `held` says the census held some record on its
+/// citation: every record inside a solid then refuses as held, since
+/// which one the census held is not named
+/// ([`super::confirm_only::Confirmation::no_lane`]).
+///
+/// - **Two vertices** a record ties are one shared vertex, as two on
+///   one point key are; at each such point the census reads the solid's
+///   whole link for one material ([`super::sweep_self_touch_points`]),
+///   the reading the discovery direction makes at a self-touch, and a
+///   point whose sides cross or do not read refuses there.
+/// - **Two line edges** a record ties, whose ends are one vertex, one
+///   point key or two vertices a record ties, at both ends, are one
+///   shared edge: the segment. Their wedges' sides are read where the
+///   gate confirmed the record (`confirm_edge_edge`, `Reading::Sides`).
+///   Edges tied pairwise are named by one class, and every pair of a
+///   class must be a record of its own: a pair no record states is no
+///   tie ([`UnreadTie::EdgeUnrecordedPair`]).
+/// - **A vertex** a record ties to a point inside a line edge is one
+///   shared vertex with that point: the question cuts the edge's rim
+///   there on each of its faces (`clearance::PointTies::cuts`). The
+///   census reads the solid's whole link at the point, the edge's wedge
+///   with the vertex's cone, for one material, as at two tied vertices.
+///   An edge that is no line between two planar faces refuses
+///   ([`UnreadTie::VertexEdgeOffPlanes`]), and so does one tied end to end
+///   to another ([`UnreadTie::VertexTiedEdge`]).
+/// - **A vertex** a record ties to a point inside a planar face is one
+///   shared vertex with that point: the question reads the face punctured
+///   there (`clearance::PointTies::punctures`), and the census reads the
+///   solid's whole link at the point, the face's disc with the vertex's
+///   cone, for one material. A curved face refuses
+///   ([`UnreadTie::VertexCurvedFace`]).
+/// - Every other kind refuses, named ([`UnreadTie`]).
+pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    held: bool,
+    band: Band,
+) -> SelfTies {
+    let mut out = SelfTies::default();
+    let own: Vec<_> = records
+        .rows()
+        .iter()
+        .filter_map(|row| {
+            let [a, b] = row.record.cells();
+            let solid = super::census_cell_solid(body, a)?;
+            (super::census_cell_solid(body, b) == Some(solid)).then_some((solid, row))
+        })
+        .collect();
+    let pairs: Vec<[VertexKey; 2]> = own
+        .iter()
+        .filter_map(|(_, row)| match row.record.kind() {
+            ContactKind::VertexVertex(a, b) => Some([a, b]),
+            _ => None,
+        })
+        .collect();
+    // Each vertex a confirmed record ties inside an edge: a span end.
+    let resting: Vec<(VertexKey, EdgeKey)> = own
+        .iter()
+        .filter_map(|(_, row)| match row.record.kind() {
+            ContactKind::VertexEdge(v, e) => Some((v, e)),
+            _ => None,
+        })
+        .collect();
+    let mut links: Vec<Link> = Vec::new();
+    let mut spans = Vec::new();
+    let mut on_edges = Vec::new();
+    // The records that tie a vertex at a point: the sides reading's.
+    let mut pointwise = Vec::new();
+    for &(solid, row) in &own {
+        let record = row.record;
+        let unread = |kind| Some((solid, record.cells(), kind));
+        let refused = if held {
+            unread(UnreadTie::Held)
+        } else {
+            match record.kind() {
+                ContactKind::VertexVertex(a, b) => {
+                    out.ties.vertices.push([a, b]);
+                    pointwise.push(row.clone());
+                    None
+                }
+                ContactKind::EdgeEdge(a, b) => match end_to_end(body, (a, b), &pairs, band) {
+                    Ok(reversed) => {
+                        links.push(Link {
+                            edges: [a, b],
+                            reversed,
+                            solid,
+                        });
+                        None
+                    }
+                    Err(UnreadTie::EdgeSpan) => match span_ends(body, (a, b), &pairs, &resting) {
+                        Ok(ends) => {
+                            spans.push((
+                                solid,
+                                record.cells(),
+                                SpanTie {
+                                    edges: [a, b],
+                                    ends,
+                                },
+                            ));
+                            None
+                        }
+                        Err(kind) => unread(kind),
+                    },
+                    Err(kind) => unread(kind),
+                },
+                ContactKind::VertexEdge(v, e) => {
+                    if line_between_planes(body, e) {
+                        on_edges.push((solid, record.cells(), v, e));
+                        pointwise.push(row.clone());
+                        None
+                    } else {
+                        unread(UnreadTie::VertexEdgeOffPlanes)
+                    }
+                }
+                ContactKind::VertexFace(v, f) => {
+                    if planar(body, f) {
+                        out.ties.on_faces.push((v, f));
+                        pointwise.push(row.clone());
+                        None
+                    } else {
+                        unread(UnreadTie::VertexCurvedFace)
+                    }
+                }
+                ContactKind::EdgeFace(..) => unread(UnreadTie::EdgeFace),
+                ContactKind::FaceFace(..) => unread(UnreadTie::FaceFace),
+            }
+        };
+        out.unread.extend(refused);
+    }
+    for (class, solid) in edge_classes(&links) {
+        match unrecorded_pair(&class, &links) {
+            Some([a, b]) => out.unread.push((
+                solid,
+                [crate::Cell::Edge(a), crate::Cell::Edge(b)],
+                UnreadTie::EdgeUnrecordedPair,
+            )),
+            None => out.ties.edges.push(class),
+        }
+    }
+    // An edge the question reads as one with another is cut on neither,
+    // and tied along a span to none.
+    let whole = |e: EdgeKey| out.ties.edges.iter().flatten().any(|&(t, _)| t == e);
+    for (solid, cells, span) in spans {
+        if span.edges.iter().any(|&e| whole(e)) {
+            out.unread
+                .push((solid, cells, UnreadTie::EdgeSpanOnTiedEdge));
+        } else {
+            out.ties.spans.push(span);
+        }
+    }
+    for (solid, cells, v, e) in on_edges {
+        if out.ties.edges.iter().flatten().any(|&(t, _)| t == e) {
+            out.unread.push((solid, cells, UnreadTie::VertexTiedEdge));
+        } else {
+            out.ties.on_edges.push((v, e));
+        }
+    }
+    // The sides at every tied point are read, held or not: where a
+    // record is held, it refuses `Held` above and the reading takes none
+    // of the records, so the point keys are still read.
+    out.sides = tied_point_sides(body, &pointwise.into_iter().collect(), band);
+    out
+}
+
+/// **The sides at every tied point of `body`** (`[topology.tiers]`: tier
+/// 3′ reads the sides at every tie, point keys included): each point
+/// where two vertices of one solid share a point key, or a record of
+/// `records` ties a vertex to another or to an edge, read over the
+/// solid's whole link there for one material
+/// ([`super::sweep_self_touch_points`]). Nothing is read, and no snapshot
+/// is taken, where no point is tied.
+fn tied_point_sides<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    records: &ContactRecords,
+    band: Band,
+) -> Vec<ValidationError> {
+    let mut on_key: std::collections::BTreeMap<_, usize> = std::collections::BTreeMap::new();
+    for (v, vertex) in body.vertices() {
+        if let Some(s) = super::census_entity_solid(body, crate::entity::EntityId::Vertex(v)) {
+            *on_key.entry((s, vertex.point)).or_default() += 1;
+        }
+    }
+    if records.is_empty() && on_key.values().all(|&n| n < 2) {
+        return Vec::new();
+    }
+    let geo = super::snapshot(body);
+    let declared = super::Declared::index(&geo, records);
+    let mut errors = Vec::new();
+    super::sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
+    errors
+}
+
+/// **Whether `e` is a line between planar faces**: the edge the question
+/// cuts at a vertex resting inside it, where each piece is read off its
+/// carrier and span alone (`clearance::boundary_of`).
+fn line_between_planes<T: crate::props::AtRestPolicy>(body: &Body<T>, e: EdgeKey) -> bool {
+    edge_is_line(body, e)
+        && body.edges.get(e).is_some_and(|edge| {
+            [edge.he_plus, edge.he_minus]
+                .iter()
+                .all(|&he| body.face_of_half_edge(he).is_some_and(|f| planar(body, f)))
+        })
+}
+
+/// **Whether `f` lies on a plane**: the face the question punctures at a
+/// vertex resting inside it, and each face of an edge it cuts. The one
+/// spelling tier 3′ and the question (`clearance::boundary_of`) read; the
+/// census's own `planar_face` reads its snapshot's plane, built per run.
+pub(crate) fn planar<T: geom_core::Real>(body: &Body<T>, f: crate::FaceKey) -> bool {
+    body.face(f)
+        .is_some_and(|f| matches!(f.surface(), Ok(geom::Surface::Plane { .. })))
+}
+
+/// **The two vertices that end the span two line edges share** along part
+/// of one line, each named by a record or a key, never by where it lies:
+/// an end of `a` and an end of `b` that are one vertex, one point key or
+/// tied by a vertex–vertex record (`pairs`), or an end of one that a
+/// confirmed vertex–edge record (`resting`) ties inside the other. Two
+/// collinear segments that overlap share a span with two ends, each an
+/// end of one or both, so the named ends are those two.
+///
+/// # Errors
+///
+/// [`UnreadTie::EdgeSpanOffPlanes`] where either edge is no line between
+/// two planar faces, [`UnreadTie::EdgeSpanEndUnrecorded`] where fewer
+/// than two ends are named, and [`UnreadTie::EdgeSpan`] where more are.
+fn span_ends<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    pairs: &[[VertexKey; 2]],
+    resting: &[(VertexKey, EdgeKey)],
+) -> Result<[VertexKey; 2], UnreadTie> {
+    if !line_between_planes(body, a) || !line_between_planes(body, b) {
+        return Err(UnreadTie::EdgeSpanOffPlanes);
+    }
+    let ends = |e| <[VertexKey; 2]>::from(crate::query::edge_ends(body, e));
+    let one = |v, w| one_point(body, pairs, v, w);
+    let (ea, eb) = (ends(a), ends(b));
+    let mut named: Vec<VertexKey> = Vec::new();
+    for v in ea {
+        if eb.iter().any(|&w| one(v, w)) || resting.contains(&(v, b)) {
+            named.push(v);
+        }
+    }
+    for w in eb {
+        if resting.contains(&(w, a)) {
+            named.push(w);
+        }
+    }
+    match named[..] {
+        [x, y] => Ok([x, y]),
+        [_, _, _, ..] => Err(UnreadTie::EdgeSpan),
+        _ => Err(UnreadTie::EdgeSpanEndUnrecorded),
+    }
+}
+
+/// **Whether two vertices are one point to the question**: one vertex,
+/// one point key, or two vertices a vertex–vertex record ties (`pairs`).
+fn one_point<T: geom_core::Real>(
+    body: &Body<T>,
+    pairs: &[[VertexKey; 2]],
+    v: VertexKey,
+    w: VertexKey,
+) -> bool {
+    v == w
+        || body.vertices.get(v).map(|x| x.point) == body.vertices.get(w).map(|x| x.point)
+        || pairs.contains(&[v, w])
+        || pairs.contains(&[w, v])
+}
+
+/// Two line edges a record ties end to end, whether the second runs the
+/// other way, and the record's solid.
+struct Link {
+    edges: [EdgeKey; 2],
+    reversed: bool,
+    solid: crate::SolidKey,
+}
+
+/// **Whether two edges lie end to end on one segment**: both are line
+/// edges, and each end of one is an end of the other, one vertex, one
+/// point key, or two vertices a record ties (`pairs`); `true` where the
+/// second runs from the first's end to its start.
+///
+/// # Errors
+///
+/// [`UnreadTie::EdgeCurve`] where either edge is curved,
+/// [`UnreadTie::EdgeCrossing`] for two lines that cross at a point, and
+/// [`UnreadTie::EdgeSpan`] for two lines not end to end on one segment.
+fn end_to_end<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    pairs: &[[VertexKey; 2]],
+    band: Band,
+) -> Result<bool, UnreadTie> {
+    let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
+    let (Some(ga), Some(gb)) = (line(a), line(b)) else {
+        return Err(UnreadTie::EdgeCurve);
+    };
+    let one = |v, w| one_point(body, pairs, v, w);
+    if one(ga.v0, gb.v0) && one(ga.v1, gb.v1) {
+        Ok(false)
+    } else if one(ga.v0, gb.v1) && one(ga.v1, gb.v0) {
+        Ok(true)
+    } else {
+        let mut errors = Vec::new();
+        Err(match super::ee_meeting(&ga, &gb, band, &mut errors) {
+            Some(Some(super::Meeting::Cross(_))) => UnreadTie::EdgeCrossing,
+            Some(Some(super::Meeting::Overlap(..))) => UnreadTie::EdgeSpan,
+            Some(None) | None => UnreadTie::EdgeMeetingUnread,
+        })
+    }
+}
+
+/// **The edges the links tie into one segment**, each class with its
+/// solid and each edge's sense against its least edge (`true` where it
+/// runs the other way), the least first. The one spelling of an edge
+/// class: [`RecordTies::edges`] holds these, and the question's naming
+/// reads them (`clearance::PointTies::of_tied`).
+fn edge_classes(links: &[Link]) -> Vec<(Vec<(EdgeKey, bool)>, crate::SolidKey)> {
+    let mut classes: Vec<(std::collections::BTreeMap<EdgeKey, bool>, crate::SolidKey)> = Vec::new();
+    for &Link {
+        edges: [a, b],
+        reversed,
+        solid,
+    } in links
+    {
+        let find = |classes: &[(std::collections::BTreeMap<EdgeKey, bool>, _)], e| {
+            classes.iter().position(|(c, _)| c.contains_key(&e))
+        };
+        match (find(&classes, a), find(&classes, b)) {
+            (Some(i), Some(j)) if i == j => {}
+            (Some(i), Some(j)) => {
+                // `b` against `a`'s class: its sense there, and every edge
+                // of its own class turned with it.
+                let turn = classes[i].0[&a] ^ reversed ^ classes[j].0[&b];
+                let (moved, _) = classes.remove(j);
+                let i = if j < i { i - 1 } else { i };
+                classes[i]
+                    .0
+                    .extend(moved.into_iter().map(|(e, o)| (e, o ^ turn)));
+            }
+            (Some(i), None) => {
+                let o = classes[i].0[&a] ^ reversed;
+                classes[i].0.insert(b, o);
+            }
+            (None, Some(j)) => {
+                let o = classes[j].0[&b] ^ reversed;
+                classes[j].0.insert(a, o);
+            }
+            (None, None) => {
+                classes.push(([(a, false), (b, reversed)].into_iter().collect(), solid))
+            }
+        }
+    }
+    classes
+        .into_iter()
+        .map(|(c, solid)| {
+            let least = c.first_key_value().is_some_and(|(_, &o)| o);
+            (c.into_iter().map(|(e, o)| (e, o ^ least)).collect(), solid)
+        })
+        .collect()
+}
+
+/// **A pair of one class's edges no link states**, if any: the class
+/// names its edges as one only where every pair of them is a record of
+/// its own, whose sides the gate read where it confirmed it.
+fn unrecorded_pair(class: &[(EdgeKey, bool)], links: &[Link]) -> Option<[EdgeKey; 2]> {
+    class.iter().enumerate().find_map(|(i, &(a, _))| {
+        class[i + 1..].iter().find_map(|&(b, _)| {
+            (!links.iter().any(|l| l.edges == [a, b] || l.edges == [b, a])).then_some([a, b])
+        })
+    })
+}
+
+#[cfg(test)]
+mod kind_rows {
+    #![allow(clippy::expect_used, clippy::panic)]
+
+    use super::self_ties;
+    use crate::boolean::{Contact, ContactRecords};
+    use crate::coincidence::{Backing, Cited, Cites};
+    use crate::validate::UnreadTie;
+    use crate::{Body, Cell};
+    use geom_core::{Band, Point3, Tol};
+
+    /// **Each kind a record inside one solid names is read or refused,
+    /// named**: on the unit cube, a record of two of its corners is a
+    /// vertex tie, one of a corner and a line edge a tie inside the edge,
+    /// and one of a corner and a face a tie inside the face; one of two
+    /// edges that do not meet refuses `EdgeMeetingUnread`, and two
+    /// crossing at a point `EdgeCrossing`; an edge on a face and two faces
+    /// each refuse naming its kind; on a drum, a vertex on its other rim, a
+    /// circle, refuses `VertexEdgeOffPlanes`; two lines bounding a
+    /// cylinder sheet refuse `EdgeSpanOffPlanes`; and where the
+    /// census held a record on its citation, every record refuses
+    /// `Held`. The records are not confirmed here: this reads only what
+    /// the gate does with a confirmed one.
+    #[test]
+    fn each_kind_inside_a_solid_is_read_or_refused_named() {
+        let body: Body<f64> = crate::test_support::mapped_cube(Point3::new, Tol::witness());
+        let band = Band::linear(Tol::witness()).expect("the witness tolerance has a band");
+        let at = |p: [f64; 3]| {
+            body.vertex_points()
+                .find(|(_, q)| q.equals_exactly(Point3::from_array(p)))
+                .map(|(v, _)| v)
+                .expect("a corner of the cube")
+        };
+        let (o, x, xy, xyz) = (
+            at([0.0, 0.0, 0.0]),
+            at([1.0, 0.0, 0.0]),
+            at([1.0, 1.0, 0.0]),
+            at([1.0, 1.0, 1.0]),
+        );
+        let edge = |a, b| {
+            body.edges()
+                .map(|(k, _)| k)
+                .find(|&k| {
+                    let (s, e) = crate::query::edge_ends(&body, k);
+                    (s, e) == (a, b) || (s, e) == (b, a)
+                })
+                .expect("an edge of the cube")
+        };
+        let face_off = |v| {
+            body.faces()
+                .map(|(k, _)| k)
+                .find(|&f| {
+                    !crate::boolean::records::incident(&body, [Cell::Vertex(v), Cell::Face(f)])
+                })
+                .expect("a face off the corner")
+        };
+        let (ox, top) = (edge(o, x), edge(xy, xyz));
+        let far = face_off(o);
+        let records_on = |body: &Body<f64>, pairs: &[(Cell, Cell)]| {
+            let mut out = ContactRecords::default();
+            for &(a, b) in pairs {
+                let contact = Contact::new(body, a, b).expect("two cells apart");
+                out.push(Cited::new(contact, Cites::one(Backing::Decided(0))));
+            }
+            out
+        };
+        let records = |pairs: &[_]| records_on(&body, pairs);
+        // Each row: the record's cells, the refusal, and the ties it reads
+        // (two vertices, a vertex inside an edge, a vertex inside a face).
+        let rows = [
+            (Cell::Vertex(o), Cell::Vertex(xyz), None, (1, 0, 0)),
+            (
+                Cell::Edge(ox),
+                Cell::Edge(top),
+                Some(UnreadTie::EdgeMeetingUnread),
+                (0, 0, 0),
+            ),
+            (Cell::Vertex(xyz), Cell::Edge(ox), None, (0, 1, 0)),
+            (Cell::Vertex(o), Cell::Face(far), None, (0, 0, 1)),
+            (
+                Cell::Edge(ox),
+                Cell::Face(far),
+                Some(UnreadTie::EdgeFace),
+                (0, 0, 0),
+            ),
+        ];
+        for (a, b, want, ties) in rows {
+            let read = self_ties(&body, &records(&[(a, b)]), false, band);
+            let got = read.unread.first().map(|&(_, _, kind)| kind);
+            assert_eq!(got, want, "{a:?} against {b:?}: {read:?}");
+            assert_eq!(
+                (
+                    read.ties.vertices.len(),
+                    read.ties.on_edges.len(),
+                    read.ties.on_faces.len()
+                ),
+                ties,
+                "{a:?} against {b:?}: the ties it reads: {read:?}"
+            );
+        }
+        let drum: Body<f64> =
+            crate::test_support_fixtures::seamless_drum::<f64>(0.8125, 1.0, Tol::witness());
+        let rims: Vec<_> = drum.edges().map(|(k, _)| k).collect();
+        let ends = |e| <[_; 2]>::from(crate::query::edge_ends(&drum, e));
+        let (on_rim, high) = rims
+            .iter()
+            .flat_map(|&e| rims.iter().map(move |&f| (e, f)))
+            .find_map(|(e, f)| {
+                let [s, _] = ends(e);
+                (!ends(f).contains(&s)).then_some((s, f))
+            })
+            .expect("a vertex of one rim off the other");
+        let curved = records_on(&drum, &[(Cell::Vertex(on_rim), Cell::Edge(high))]);
+        // Two lines bounding a curved face: a cylinder sheet's two rulings.
+        let mut sheet = Body::<f64>::new();
+        crate::test_support_fixtures::cyl_wall_sheet(
+            &mut sheet,
+            crate::test_support_fixtures::CylFrame::canonical(1.0),
+            (0.2, 1.4),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        let rulings: Vec<_> = sheet
+            .edges()
+            .map(|(e, _)| e)
+            .filter(|&e| super::edge_is_line(&sheet, e))
+            .collect();
+        let [r0, r1] = rulings[..] else {
+            panic!("a cylinder sheet has two rulings: {rulings:?}");
+        };
+        assert_eq!(
+            super::span_ends(&sheet, (r0, r1), &[], &[]),
+            Err(UnreadTie::EdgeSpanOffPlanes),
+            "two lines on a curved face"
+        );
+        let read = self_ties(&drum, &curved, false, band);
+        assert_eq!(
+            read.unread.first().map(|&(_, _, kind)| kind),
+            Some(UnreadTie::VertexEdgeOffPlanes),
+            "a vertex on a circle: {read:?}"
+        );
+        let faces: Vec<_> = body.faces().map(|(k, _)| k).collect();
+        let opposite = faces
+            .iter()
+            .flat_map(|&f| faces.iter().map(move |&g| (f, g)))
+            .find(|&(f, g)| f != g && Contact::new(&body, Cell::Face(f), Cell::Face(g)).is_ok())
+            .expect("two faces apart");
+        let read = self_ties(
+            &body,
+            &records(&[(Cell::Face(opposite.0), Cell::Face(opposite.1))]),
+            false,
+            band,
+        );
+        assert_eq!(
+            read.unread.first().map(|&(_, _, kind)| kind),
+            Some(UnreadTie::FaceFace),
+            "two faces: {read:?}"
+        );
+        // A bowtie prism: its bottom edges from (0, 0) to (2, 2) and from
+        // (2, 0) to (0, 1) cross at (2/3, 2/3).
+        let twisted: Body<f64> = crate::test_support::prism::<f64>(
+            &[(0.0, 0.0), (2.0, 2.0), (2.0, 0.0), (0.0, 1.0)],
+            1.0,
+            Tol::witness(),
+        )
+        .body;
+        let bottom = |p: [f64; 3], q: [f64; 3]| {
+            let at = |c: [f64; 3]| {
+                twisted
+                    .vertex_points()
+                    .find(|(_, x)| x.equals_exactly(Point3::from_array(c)))
+                    .map(|(v, _)| v)
+                    .expect("a bottom corner of the bowtie")
+            };
+            let (a, b) = (at(p), at(q));
+            twisted
+                .edges()
+                .map(|(k, _)| k)
+                .find(|&k| {
+                    let (s, e) = crate::query::edge_ends(&twisted, k);
+                    (s, e) == (a, b) || (s, e) == (b, a)
+                })
+                .expect("a bottom edge of the bowtie")
+        };
+        let (diagonal, anti) = (
+            bottom([0.0, 0.0, 0.0], [2.0, 2.0, 0.0]),
+            bottom([2.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+        );
+        let mut crossing = ContactRecords::default();
+        crossing.push(Cited::new(
+            Contact::new(&twisted, Cell::Edge(diagonal), Cell::Edge(anti))
+                .expect("two edges apart"),
+            Cites::one(Backing::Decided(0)),
+        ));
+        let read = self_ties(&twisted, &crossing, false, band);
+        assert_eq!(
+            read.unread.first().map(|&(_, _, kind)| kind),
+            Some(UnreadTie::EdgeCrossing),
+            "two edges crossing at a point: {read:?}"
+        );
+        let held = self_ties(
+            &body,
+            &records(&[(Cell::Vertex(o), Cell::Vertex(xyz))]),
+            true,
+            band,
+        );
+        assert!(
+            held.ties.vertices.is_empty()
+                && held
+                    .unread
+                    .iter()
+                    .all(|&(_, _, kind)| kind == UnreadTie::Held),
+            "a held record is no tie: {held:?}"
+        );
+    }
+}

@@ -1122,35 +1122,14 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             band,
             T::region_lane(),
         )
-        .map_err(|refusal| {
-            // A record the carve carried onto a merged face (another
-            // contact's touch on an edge step 6 merged across) that the
-            // carry cannot read there is the contact's, typed.
-            let rehomed_by = |record: u32| {
-                let row = topo::FinishedBody::records(operand)
-                    .rows()
-                    .get(record as usize)?;
-                contact_carves.iter().find_map(|carve| {
-                    carve
-                        .substitutions()
-                        .iter()
-                        .any(|(dead, _)| row.record.cells().contains(dead))
-                        .then(|| carve.contact())
-                })
-            };
-            match refusal {
-                topo::CarryRefusal::Unread { record, .. } => match rehomed_by(record) {
-                    Some(contact) => BlendError::ContactUnbuilt {
-                        contact,
-                        why: super::ContactUnbuilt::Held,
-                    },
-                    None => BlendError::Carry { refusal },
-                },
-                refusal => BlendError::Carry { refusal },
-            }
-        })?;
-    let body = T::finish(topo::Built::of(body).recording(carried), tol)
-        .map_err(|findings| BlendError::NotFinished { findings })?;
+        .map_err(|refusal| BlendError::Carry { refusal })?;
+    let body = T::finish(
+        topo::Built::of(body)
+            .recording(carried)
+            .built_from([operand]),
+        tol,
+    )
+    .map_err(|findings| BlendError::NotFinished { findings })?;
     Ok(Blended {
         body,
         shells,

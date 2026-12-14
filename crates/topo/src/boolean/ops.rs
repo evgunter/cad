@@ -956,6 +956,10 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let door_from = std::time::Instant::now();
     let glue = Glue {
         clones,
+        operands: [a, b]
+            .into_iter()
+            .filter_map(crate::FinishedBody::operand)
+            .collect(),
         ..Glue::of(inputs, given)
     };
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
@@ -1423,6 +1427,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let body = gate(
         finished,
         &Held::of((&contacts, &coincidences), decls),
+        &decls.operands,
         band,
         tol,
     )?;
@@ -7268,6 +7273,7 @@ impl<'a> Held<'a> {
 pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     body: Body<T>,
     held: &Held<'_>,
+    operands: &[crate::FinishedOperand<T>],
     band: Band,
     tol: Tol,
 ) -> Result<T::Finished, BooleanError> {
@@ -7312,7 +7318,12 @@ pub(super) fn gate<T: Decide + Bounds + AtRestPolicy>(
     let from = std::time::Instant::now();
     #[cfg(any(test, feature = "test-support"))]
     let kinds = refused_faces::kinds(&body);
-    let finished = T::finish(crate::Built::of(body).recording(held.contacts.clone()), tol);
+    let finished = T::finish(
+        crate::Built::of(body)
+            .recording(held.contacts.clone())
+            .handed(operands.iter().cloned()),
+        tol,
+    );
     #[cfg(any(test, feature = "test-support"))]
     if let Err(findings) = &finished {
         refused_faces::note(&kinds, findings.as_slice());
@@ -9211,6 +9222,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
             let body = gate(
                 body,
                 &Held::of((&contacts, &coincidences), decls),
+                &decls.operands,
                 band,
                 tol,
             )?;
@@ -9574,6 +9586,7 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
     let body = gate(
         body,
         &Held::of((&contacts, &coincidences), decls),
+        &decls.operands,
         band,
         tol,
     )?;
@@ -9994,7 +10007,7 @@ mod tests {
         );
         let band = Band::linear(tol).unwrap();
         let Err(BooleanError::ResultInvalid { findings: errors }) =
-            gate(raw.clone(), &Held::nothing(), band, tol)
+            gate(raw.clone(), &Held::nothing(), &[], band, tol)
         else {
             panic!("the raw box's chords are scaffolds at rest");
         };
@@ -10012,7 +10025,7 @@ mod tests {
         let described =
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
         assert_eq!(
-            gate(described, &Held::nothing(), band, tol)
+            gate(described, &Held::nothing(), &[], band, tol)
                 .map(|_| ())
                 .map_err(|e| e.render(geom_brep::recourse::Reading::Build)),
             Ok(()),
@@ -10029,7 +10042,7 @@ mod tests {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let Err(BooleanError::ResultInvalid { findings: errors }) =
-            gate(body, &Held::nothing(), band, tol)
+            gate(body, &Held::nothing(), &[], band, tol)
         else {
             panic!("{what}: the result gate refuses it");
         };
@@ -10124,7 +10137,7 @@ mod tests {
             .params();
         let split = body.split_edge(edge, (t0 + t1) * 0.5, tol).unwrap().vertex;
         let Err(BooleanError::ResultInvalid { findings }) =
-            gate(body.clone(), &Held::nothing(), band, tol)
+            gate(body.clone(), &Held::nothing(), &[], band, tol)
         else {
             panic!("a split vertex is no output's");
         };
@@ -10136,7 +10149,7 @@ mod tests {
             .join_edges(band, tol)
             .expect("the split edge joins back");
         assert_eq!(joins.len(), 1, "the split vertex, joined");
-        gate(body, &Held::nothing(), band, tol).expect("the joined box passes");
+        gate(body, &Held::nothing(), &[], band, tol).expect("the joined box passes");
     }
 
     /// An operand's own scaffold never reaches the door: the undescribed

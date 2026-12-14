@@ -6466,6 +6466,14 @@ impl<T: Real> PcurveCache<T> {
     }
 }
 
+impl<T: Real> PcurveCache<T> {
+    /// MEASUREMENT ONLY: the gate's carry is neutralised on this merge (no row reads as another's).
+    #[must_use]
+    pub fn same_as(&self, _other: &Self) -> bool {
+        false
+    }
+}
+
 impl<T: Real> PcurveCertificate<T> {
     /// Whether `other` is this certificate: every field, each scalar by
     /// [`Real::same_value`].
