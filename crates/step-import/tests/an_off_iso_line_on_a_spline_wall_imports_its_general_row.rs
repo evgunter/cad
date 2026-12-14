@@ -341,6 +341,13 @@ fn a_jogged_diagonal_keeps_its_general_row() {
         }
         moved = topo::transform_rigid(&moved, &motion)
             .unwrap_or_else(|e| panic!("step {n}: a step that squares nothing moves it: {e:?}"));
+        // A step that squares nothing maps every row and drops none, so
+        // the finished door owes no completion for it.
+        assert_eq!(
+            general_lines(&moved).len(),
+            1,
+            "step {n}: a step that squares nothing keeps the diagonal's row"
+        );
     }
     panic!("no step of 400 squares the diagonal");
 }
