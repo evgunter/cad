@@ -558,8 +558,10 @@ fn triangulate_chart(
     // normal is oriented BY the outer walk (#284), so the area is
     // positive and the flip false, unless the face's width is near its
     // coordinates' own spacing (its reach times 2⁻⁵²), where the
-    // projection's rounding can undo it; every such face measured went on
-    // to refuse `BoundaryBoundsNoRegion`. The sign read stays: it makes
+    // projection's rounding can undo it. Such a loop that reads no area is
+    // not flipped, and its face refuses `BoundaryBoundsNoRegion`; one that
+    // reads clockwise is flipped, and its face can come back `Ok`, its
+    // triangles wound by the flip. The sign read stays: it makes
     // that claim checkable rather than assumed, and a replayed chart (the
     // #111 stored chart, the fill and pinch rows) may carry any frame. A
     // loop that reads no area is not flipped.

@@ -126,7 +126,10 @@ fn nudged(x: f64, k: usize) -> f64 {
 
 /// `count` polygons of 1 to 12 points, each coordinate of random sign
 /// and fraction with its exponent uniform over −1074..=1023: spans of
-/// every width, a few in a hundred landing near the loss threshold. A
+/// every width. Some land near the loss threshold, where a threshold
+/// set too high reads none for an area above the doc's bound; none here
+/// is read wrong by one set too low, which the written-out
+/// `the_loss_threshold_reads_no_wrong_sign_and_no_needless_none` holds. A
 /// fixed seed, as a fixture's name: the polygons are too many to write
 /// out, and each is read against the oracle, not against a stored
 /// answer.
@@ -157,13 +160,13 @@ fn scattered(count: usize) -> Vec<(String, Vec<[f64; 2]>)> {
 }
 
 /// **Every family reads as the doc says**, against the sign the
-/// coordinates' own bits give in big integers. A written-down
-/// enumeration, no seed: side counts about the expansion's compress
-/// boundary (every 32 points), retraced loops exact and an ulp off,
-/// collinear runs an ulp off their line far from the origin, tiny
-/// circles far out, mixed magnitudes inside the span, subnormal
-/// coordinates, and spans just inside and past `2⁹⁶¹`. Each polygon is
-/// also read reversed. Red where a sign is read that the area does not
+/// coordinates' own bits give in big integers. Families written down:
+/// side counts about the expansion's compress boundary (every 32
+/// points), retraced loops exact and an ulp off, collinear runs an ulp
+/// off their line far from the origin, tiny circles far out, mixed
+/// magnitudes inside the span, subnormal coordinates, and spans just
+/// inside and past `2⁹⁶¹`; and 2000 seeded polygons whose coordinates
+/// span every width ([`scattered`]). Each polygon is also read reversed. Red where a sign is read that the area does not
 /// have, or none for an area the doc's bound does not admit.
 #[test]
 fn every_family_reads_its_exact_sign_or_the_docs_none() {
