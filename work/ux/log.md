@@ -2644,3 +2644,25 @@ Class finding (adjudicated in round 3, recorded here for the class):
 read off a model ("falls as the size grows, by construction") was false
 on the first body that met a far vertex only at mid sizes. A door that
 tells a person a number tells one it tried.
+
+## 2026-12-14 — 9272 opened; FULL review on Opus dispatched
+
+The part-product lane opened PR 9272 (head a2cbb55e9f, based on 9149's
+branch) with its gate green.
+- Decision 2 was built as written, in its own commit (b6648b6927),
+  since Ev had not replied.
+- Decision 1 needed no code: the lane swept every product writer.
+- One departure: `ProductInvalid` is not wrapped in "open the part",
+  because each gate finding already ends in its own recourse and a
+  second one breaks `every_node_refusal_renders_within_the_budget`.
+- Filed: `work/doctail/a-part-product-read-refusal-carries-the-parts-recourse-unframed.md`.
+
+The FULL review runs on Opus, as the dispatch entry gave. Its claims
+cover:
+- the sweep's blind spots;
+- the chooser over a folder with corrupt, broken-product and same-id
+  files;
+- label collisions;
+- the ProductInvalid departure;
+- the toolbar entry's width moving things under a resting pointer;
+- whether the rows can go red.
