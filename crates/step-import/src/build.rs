@@ -2480,7 +2480,9 @@ enum Rooted {
     /// A definite root: the vertex.
     At(Point3<f64>),
     /// No construction fixes the vertex here: none was asked, or one read
-    /// a definite no-root or a decided graze. The vertex is free.
+    /// a definite no-root, a decided graze, or a reading in the band at a
+    /// tangency, which fixes the vertex no better than a graze. The vertex
+    /// is free.
     Unfixed,
     /// Every construction asked answered that it does not solve this
     /// root (a surface with no normal where it is sought among them): the
@@ -2499,7 +2501,15 @@ enum Rooted {
 /// answers, and the first escalation refuses only where none does.
 ///
 /// **Every verdict ends.** A definite no-root and a decided graze say the
-/// surface does not fix the vertex along that carrier. An unsupported
+/// surface does not fix the vertex along that carrier, and so does a
+/// reading in the band at a tangency (`CornerVerdict::Undecided`), which
+/// the band cannot tell from a graze and which fixes the vertex no better.
+/// A vertex left free is footed from its printed point and read at ε on
+/// every incident carrier; where a free vertex is a corner of a plane
+/// face (the tangent third face among them), the at-rest gate's check 3
+/// reads it on that plane (`topo::validate_geometric`, planar-face
+/// corners, `ValidationError::PlanarFaceResidual`; its row is `topo`'s
+/// `tier3_tests::offset_plane_at_rest_fails_planar_residuals`). An unsupported
 /// root (among them a surface with no normal where the root is sought: a
 /// spline surface has no implicit form to read one from) says nothing:
 /// where every construction
@@ -2580,7 +2590,10 @@ enum RootRead {
     /// not solve this root, or its reading did not run to an answer or
     /// keep the crossing it found.
     Unsupported(String),
-    /// A definite no-root or a decided graze: the vertex is free of it.
+    /// A definite no-root, a decided graze, or a reading the band cannot
+    /// tell from a graze (`CornerVerdict::Undecided`): the vertex is free
+    /// of it. Nothing of the undecided reading is admitted or used as a
+    /// value; it says only that this construction does not fix the vertex.
     Decided,
     /// A reading in the band.
     Unsettled(geom_core::Indeterminate),
@@ -2602,8 +2615,11 @@ fn root_read(
         Ok(Err(verdict @ (C::Unread { .. } | C::Unstored { .. }))) => {
             RootRead::Unsupported(format!("{}: {verdict}", at()))
         }
-        Ok(Err(C::NoRoot | C::Graze { .. })) => RootRead::Decided,
-        Ok(Err(C::Undecided { source })) | Err(source) => RootRead::Unsettled(source),
+        // A reading in the band at a tangency fixes the vertex no better
+        // than a decided graze: the root there is square-root-conditioned
+        // on the gap the band cannot read.
+        Ok(Err(C::NoRoot | C::Graze { .. } | C::Undecided { .. })) => RootRead::Decided,
+        Err(source) => RootRead::Unsettled(source),
     }
 }
 
@@ -2837,11 +2853,11 @@ mod tests {
     /// **A construction's root answer is read by what it is**: a kernel
     /// fault fails loud, a limit of the reading (an unread stretch, a
     /// crossing the door could not keep) decides nothing, a reading in the
-    /// band is unsettled, and only a definite no-root or a graze is
-    /// decided.
+    /// band at a tangency is decided as not fixing the vertex, like a
+    /// graze, and an escalation of the construction is unsettled.
     ///
     /// Mutants: a fault read as decided or unsupported; `Unread` or
-    /// `Unstored` read as decided.
+    /// `Unstored` read as decided; `Undecided` read as unsettled.
     #[test]
     fn a_root_answer_is_read_by_what_it_is() {
         use geom_brep::curve_face::{CrossWhy, Door, StoreRefusal};
@@ -2883,8 +2899,8 @@ mod tests {
             "a definite no-root"
         );
         assert!(
-            matches!(read(C::Undecided { source: diag }), RootRead::Unsettled(_)),
-            "a reading in the band is unsettled"
+            matches!(read(C::Undecided { source: diag }), RootRead::Decided),
+            "a reading in the band at a tangency fixes the vertex no better than a graze"
         );
         assert!(
             matches!(root_read(Err(diag), at), RootRead::Unsettled(_)),
