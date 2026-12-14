@@ -89,13 +89,13 @@
 //! transported corner, read per carrier kind: an analytic carrier's
 //! closed-form inverse anchored at the endpoint's old parameter
 //! (`Curve3::param_near` — line, circle, ellipse, spiric), and a spline
-//! carrier's Newton foot from the same anchor
+//! carrier's one foot from the same anchor (`geom::one_foot`)
 //! (`geom_brep::SplineFoot::carrier_foot`, read off
 //! [`crate::AtRestPolicy::spline_foot`]). What refuses is
 //! [`ReplaceFaceError::VertexDisagreement`] (the point the read names
 //! is not the corner), [`ReplaceFaceError::ReanchorPastCarrierEnd`] (the
 //! corner lies past the carrier's end),
-//! [`ReplaceFaceError::ReanchorInconclusive`] (Newton did not converge)
+//! [`ReplaceFaceError::ReanchorInconclusive`] (the foot proved no enclosure, or was not admitted)
 //! and [`ReplaceFaceError::NurbsLaneUnsupported`] (the scalar holds no
 //! spline foot, or no section lane for a spline edge's section or root).
 //!
@@ -660,15 +660,16 @@ pub enum ReplaceFaceError<T: Real> {
         /// The offset distance, as given.
         offset: T,
     },
-    /// A spline carrier's foot-point Newton did not converge from the
-    /// moved endpoint's old parameter. No foot is offered in its place.
+    /// A spline carrier's foot of the moved endpoint, searched from its
+    /// old parameter, proved no enclosure or was not admitted
+    /// ([`geom::one_foot`]). No foot is offered in its place.
     ///
     /// Standing ([`Self::refusal`]): row 1(b), a reading that did not settle: kept as unsettled.
     ReanchorInconclusive {
         /// The edge whose carrier the foot was sought on.
         edge: EdgeKey,
-        /// The projection's own refusal, verbatim.
-        error: geom::ProjectionInconclusive,
+        /// The foot's own refusal, verbatim.
+        error: geom::one_foot::FootUnsettled,
     },
     /// An edge ending at a moved vertex rides a spline carrier, and the
     /// scalar the door ran at holds no spline foot to read its foot
@@ -3522,7 +3523,7 @@ fn edge_side_keys<T: Real>(
 /// surfaces, so it is their section. Anywhere else the edge is the
 /// section of the two MOVED surfaces through C5, seeded by the old
 /// carrier for branch and sense ([`derive_edge`]).
-fn plan_between_moved<'w, 's, T: Decide>(
+fn plan_between_moved<'w, 's, T: geom::StoresFoot>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
     (curve, region): (
         &geom_brep::EdgeCurve<T>,
@@ -3722,7 +3723,7 @@ fn untilted<T: Real>(
 /// under-determined the old edge, as the must-carry rule reads the
 /// section ([`crate::offset_restate::re_ask_on_pair`]).
 /// Its ends are its corners', read once those are solved.
-fn derive_edge<'w, 's, T: Decide>(
+fn derive_edge<'w, 's, T: geom::StoresFoot>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
     (old, description, (t0, t1)): (&Curve3<T>, &EdgeDescription<T>, (T, T)),
     region: Result<geom_brep::Reach<T>, ReplaceFaceError<T>>,
@@ -4175,6 +4176,9 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
     spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
 ) -> Result<Vec<Reanchored<T>>, ReplaceFaceError<T>> {
     let moved = corners.moved_points();
+    // The run's R, which a spline foot is posed against
+    // (`geom::one_foot`).
+    let run_r = tol.rounding_reach();
     let on_boundary: std::collections::BTreeSet<EdgeKey> = boundary.iter().copied().collect();
     let solved = &corners.solved;
     let mut out = Vec::new();
@@ -4303,22 +4307,21 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             let t_new = match root {
                 Some(t) => t,
                 None => {
-                    let (t_new, clamped_at) = match &carrier {
+                    let (t_new, clamped_at, along) = match &carrier {
                         Curve3::Nurbs(spline) => {
                             let foot =
                                 spline_foot.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
                                     edge,
                                     scalar: T::NAME,
                                 })?;
-                            let (t, at) =
-                                carrier_foot(foot.carrier_foot(spline, point, t_old), spline)
-                                    .map_err(|error| ReplaceFaceError::ReanchorInconclusive {
-                                        edge,
-                                        error,
-                                    })?;
-                            let (lo, hi) = spline.domain();
-                            let clamped = at == lo || at == hi;
-                            (t, clamped.then_some(at))
+                            let found = carrier_foot(
+                                foot.carrier_foot(spline, point, t_old, band, run_r),
+                                spline,
+                            )
+                            .map_err(|error| {
+                                ReplaceFaceError::ReanchorInconclusive { edge, error }
+                            })?;
+                            (found.t, found.clamped, found.along)
                         }
                         // An edge is read on its clamped view, a spline.
                         Curve3::Periodic(_) => {
@@ -4335,12 +4338,18 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                                 unreachable!("`param_near` inverts every analytic kind")
                             }),
                             None,
+                            0.0,
                         ),
                     };
                     let on = carrier.eval(t_new);
                     corner_beyond_range(vertex, [(on, point)])?;
                     let gap = on.distance(point);
-                    if !gap_within_eps(gap, tol, band)? {
+                    let along = if geom::one_foot::mutant("gap-along-zero") {
+                        0.0
+                    } else {
+                        along
+                    };
+                    if !gap_within_eps_along(gap, along, tol, band)? {
                         let Some(end) = clamped_at else {
                             return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                         };
@@ -4351,12 +4360,12 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                             unreachable!("only the spline foot clamps")
                         };
                         let foot_of = |t: T| {
-                            foot.carrier_foot(spline, carrier.eval(t), t)
-                                .map(|p| p.t)
-                                .map_err(|error| ReplaceFaceError::ReanchorInconclusive {
-                                    edge,
-                                    error,
-                                })
+                            carrier_foot(
+                                foot.carrier_foot(spline, carrier.eval(t), t, band, run_r),
+                                spline,
+                            )
+                            .map(|p| p.place)
+                            .map_err(|error| ReplaceFaceError::ReanchorInconclusive { edge, error })
                         };
                         let (own, far) = (foot_of(t_old)?, foot_of(t_other)?);
                         return Err(if (end - far).abs() < (end - own).abs() {
@@ -4562,20 +4571,7 @@ pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_c
     geom_brep::edge_extent_inf(carrier, t0, t1)
 }
 
-/// **Whether the distance `gap`, in metres, is within ε**
-/// (`offset_vertex_agreement`): two points that should be one corner, a
-/// corner and the edge read at it, or a carrier's end and the surface
-/// it stands in for a root on. The module's one read of ε: a corner is
-/// held to it on every surface.
-///
-/// The margin `ε − gap` is decided at the band (ε, K·ε), so a gap up to
-/// 2ε reads coincident, one past ε + K·ε does not, and one between the
-/// two escalates by the predicate's name.
-fn gap_within_eps<T: Decide>(gap: T, tol: Tol, band: Band) -> Result<bool, ReplaceFaceError<T>> {
-    gap_within_eps_along(gap, 0.0, tol, band)
-}
-
-/// [`gap_within_eps`] of a gap read as an `f64` bound: `ε − gap`, the
+/// [`gap_within_eps_along`] of a gap read as an `f64` bound: `ε − gap`, the
 /// gap the margin's subtracted bound ([`Margin::less`]). A gap that is no
 /// number reads no sign, as [`decided`] keeps a margin that is not finite.
 fn bound_within_eps<T: Decide>(
@@ -4593,7 +4589,7 @@ fn bound_within_eps<T: Decide>(
         })
 }
 
-/// [`gap_within_eps`]'s sign test, the file's one spelling of it: the
+/// [`gap_within_eps_along`]'s sign test, the file's one spelling of it: the
 /// margin `ε − gap` decided negative is a gap past ε.
 fn past_eps(d: &Decided) -> bool {
     d.sign == Sign::Negative
@@ -4702,7 +4698,7 @@ fn corner_apart<T: Decide>(
 /// candidate within `along` of it** (metres; a stored crossing's reach):
 /// within where `gap + along` is, past where `gap − along` is, and
 /// otherwise a straddle of the two readings under
-/// [`GAP_WITHIN_EPS`]. With no reach it is [`gap_within_eps`]'s reading.
+/// [`GAP_WITHIN_EPS`]. With no reach it is [`gap_within_eps_along`]'s reading.
 ///
 /// # Errors
 ///
@@ -4746,8 +4742,17 @@ fn within_eps_along<T: Decide>(
     ))
 }
 
-/// [`within_eps_along`] for a re-anchor's gap: [`gap_within_eps`]'s
-/// reading of a gap whose point stands anywhere within `along` of the one
+/// **Whether the distance `gap`, in metres, is within ε**
+/// (`offset_vertex_agreement`): two points that should be one corner, a
+/// corner and the edge read at it, or a carrier's end and the surface
+/// it stands in for a root on. The module's one read of ε: a corner is
+/// held to it on every surface.
+///
+/// The margin `ε − gap` is decided at the band (ε, K·ε), so a gap up to
+/// 2ε reads coincident, one past ε + K·ε does not, and one between the
+/// two escalates by the predicate's name.
+///
+/// [`within_eps_along`] for a re-anchor's gap: that reading of a gap whose point stands anywhere within `along` of the one
 /// it was read at, the one form every solved value with a reach is held
 /// to ε by (a corner's crossing, a carrier's foot).
 ///
@@ -4763,10 +4768,10 @@ fn gap_within_eps_along<T: Decide>(
     within_eps_along(gap, along, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })
 }
 
-/// [`gap_within_eps`]'s predicate name.
+/// [`gap_within_eps_along`]'s predicate name.
 const GAP_WITHIN_EPS: &str = "offset_vertex_agreement";
 
-/// [`gap_within_eps`]'s margin, `ε − gap`: negative where `gap` is past ε.
+/// [`gap_within_eps_along`]'s margin, `ε − gap`: negative where `gap` is past ε.
 fn gap_within_eps_margin<T: Decide>(gap: T, tol: Tol) -> Margin<T> {
     Margin::of(eps_of::<T>(tol) - gap)
 }
@@ -4777,27 +4782,52 @@ fn eps_of<T: Decide>(tol: Tol) -> T {
 }
 
 /// The parameter of `point`'s foot on the spline `carrier`, nearest
-/// `seed`, in `T` and as the lane measured it: Newton's `f64`, so it
-/// enters as a computed value, except where the domain clamp stopped it
-/// at an end, where it is the carrier's held end knot (the value
-/// `corner_of_root`'s short root enters too).
+/// `seed`, as the lane found it ([`geom_brep::SplineFootAt`]): the
+/// admitted foot with how far along another candidate its check admits
+/// could lie, or, where the residual points out of the domain at an end,
+/// the carrier's held end knot (the value `corner_of_root`'s short root
+/// enters too) and which end, with nothing to reach. With the place the
+/// foot stands at, an `f64` a clamp's end reading compares.
 fn carrier_foot<T: Decide>(
-    foot: Result<geom::Projection3<T>, geom::ProjectionInconclusive>,
+    foot: Result<geom_brep::SplineFootAt<T>, geom::one_foot::FootUnsettled>,
     carrier: &NurbsCurve3<T>,
-) -> Result<(T, f64), geom::ProjectionInconclusive> {
-    let foot = foot?;
+) -> Result<CarrierFoot<T>, geom::one_foot::FootUnsettled> {
+    use geom::one_foot::HeldEnd;
     let ((lo, hi), (held_lo, held_hi)) = (carrier.domain(), carrier.knot_values().domain());
-    let at = if foot.t == lo {
-        held_lo
-    } else if foot.t == hi {
-        held_hi
-    } else {
-        // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — carrier_foot:
-        //   a re-anchored end, stored; its check is gap within ε in the caller, not on within the
-        //   band
-        T::from_computed(foot.t)
-    };
-    Ok((at, foot.t))
+    Ok(match foot? {
+        geom_brep::SplineFootAt::Admitted { t, along } => CarrierFoot {
+            t,
+            along,
+            clamped: None,
+            place: t
+                .structure_bracket()
+                .map_or(f64::NAN, geom_core::bracket_mid),
+        },
+        geom_brep::SplineFootAt::End(HeldEnd::Lo) => CarrierFoot {
+            t: held_lo,
+            along: 0.0,
+            clamped: Some(lo),
+            place: lo,
+        },
+        geom_brep::SplineFootAt::End(HeldEnd::Hi) => CarrierFoot {
+            t: held_hi,
+            along: 0.0,
+            clamped: Some(hi),
+            place: hi,
+        },
+    })
+}
+
+/// [`carrier_foot`]'s reading.
+struct CarrierFoot<T> {
+    /// The stored parameter.
+    t: T,
+    /// How far along, in metres, another candidate could lie.
+    along: f64,
+    /// The domain end the foot stands at, where it does.
+    clamped: Option<f64>,
+    /// The place the foot stands at, compared and never stored.
+    place: f64,
 }
 
 /// **A corner's root along the spline carrier of `edge`**, nearest
@@ -5313,6 +5343,9 @@ fn read_ends<T: Decide>(
     spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
 ) -> Result<(), ReplaceFaceError<T>> {
     let edge = plan.edge;
+    // The run's R, which a spline foot is posed against
+    // (`geom::one_foot`).
+    let run_r = tol.rounding_reach();
     let at = |v: VertexKey| {
         moved
             .get(&v)
@@ -5322,6 +5355,8 @@ fn read_ends<T: Decide>(
     let (p_start, p_end) = (at(plan.start), at(plan.end));
     let carrier = &plan.spec.carrier;
     let span = plan.spec.param_end - plan.spec.param_start;
+    // How far along another candidate each end's foot admits could lie.
+    let mut alongs = (0.0, 0.0);
     let (t0, t1) = match carrier {
         Curve3::Nurbs(spline) => {
             let lane = spline_foot.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
@@ -5330,11 +5365,13 @@ fn read_ends<T: Decide>(
             })?;
             let (lo, hi) = seeds.unwrap_or_else(|| spline.knot_values().domain());
             let foot = |p, seed| {
-                carrier_foot(lane.carrier_foot(spline, p, seed), spline)
-                    .map(|(t, _)| t)
+                carrier_foot(lane.carrier_foot(spline, p, seed, band, run_r), spline)
+                    .map(|found| (found.t, found.along))
                     .map_err(|error| ReplaceFaceError::ReanchorInconclusive { edge, error })
             };
-            (foot(p_start, lo)?, foot(p_end, hi)?)
+            let ((t0, r0), (t1, r1)) = (foot(p_start, lo)?, foot(p_end, hi)?);
+            alongs = (r0, r1);
+            (t0, t1)
         }
         c => {
             let inverse = |p, near| {
@@ -5362,6 +5399,16 @@ fn read_ends<T: Decide>(
     {
         let (vertex, ..) = ends[at];
         return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
+    }
+    // Within ε at the admitted feet: and at every candidate their checks
+    // admit, or the reading escalates.
+    for (((vertex, ..), gap), along) in ends.iter().zip(gaps).zip([alongs.0, alongs.1]) {
+        if along > 0.0 && !gap_within_eps_along(gap, along, tol, band)? {
+            return Err(ReplaceFaceError::VertexDisagreement {
+                vertex: *vertex,
+                gap,
+            });
+        }
     }
     plan.spec.param_start = t0;
     plan.spec.param_end = t1;
@@ -7721,7 +7768,9 @@ mod from_computed_rows {
 
     /// A carrier foot enters as a computed value: the lane's foot of a
     /// point the parameter moves along a spline segment at `Sym<f64>`
-    /// does not re-value to the parameter `p0` measured.
+    /// does not re-value to the parameter `p0` measured, and neither does
+    /// the residual its admission reads at the candidate (a steep foot's
+    /// bracket is read at `f64` as real numbers, and logs no decision).
     #[test]
     fn a_carrier_foot_enters_as_computed() {
         let found = revalued([-0.25, -0.25 + 1.0e-3], |_, x| {
@@ -7736,18 +7785,25 @@ mod from_computed_rows {
             .unwrap();
             let point = Point3::new(x, S::from_f64(0.125), S::zero());
             let foot = geom_brep::SplineFoot::certified();
-            let (t, _) = carrier_foot(
-                foot.carrier_foot(&segment, point, S::from_f64(0.5)),
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let found = carrier_foot(
+                foot.carrier_foot(
+                    &segment,
+                    point,
+                    S::from_f64(0.5),
+                    band,
+                    geom_core::tolerance::SESSION_BOX_EXTENT,
+                ),
                 &segment,
             )
             .unwrap();
-            vec![t]
+            vec![found.t]
         });
         assert_eq!(
             found,
             Revalued {
                 kept: 0,
-                opaque: 1,
+                opaque: 2,
                 laundered: 0,
             }
         );
@@ -7774,12 +7830,19 @@ mod from_computed_rows {
             .unwrap();
             let point = Point3::new(S::from_f64(5.0), S::from_f64(0.125), S::zero());
             let foot = geom_brep::SplineFoot::certified();
-            let (t, _) = carrier_foot(
-                foot.carrier_foot(&segment, point, S::from_f64(0.5)),
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let found = carrier_foot(
+                foot.carrier_foot(
+                    &segment,
+                    point,
+                    S::from_f64(0.5),
+                    band,
+                    geom_core::tolerance::SESSION_BOX_EXTENT,
+                ),
                 &segment,
             )
             .unwrap();
-            vec![t]
+            vec![found.t]
         });
         assert_eq!(
             found,

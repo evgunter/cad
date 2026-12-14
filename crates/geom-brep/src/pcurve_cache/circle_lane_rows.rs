@@ -9,9 +9,7 @@
 //!
 //! Built with `PCERT_RADIAL_PAIR_MUTANT` naming `circle-incidence`
 //! (the incidence term dropped on these charts), the rows standing a
-//! measured distance off the chart refuse, and so does the search; naming
-//! `form-uncharged` (the form's coefficients' rounding uncharged), the
-//! thin-torus rows and the search refuse at `f64`.
+//! measured distance off the chart refuse, and so does the search.
 
 use core::f64::consts::TAU;
 
@@ -626,7 +624,7 @@ fn least_magnitude(x: Interval) -> f64 {
 /// from `1e-2` to `1e-4`, standing `1e-12` to `1e-9` off, the reviewers'
 /// probes on PR 6485), near-horn tori, needle and flat cones near their
 /// apex, a sphere's tilted circle and a cylinder's tilted rim, each
-/// placed far from the origin too. Red under `form-uncharged`.
+/// placed far from the origin too.
 #[test]
 fn the_form_bound_covers_the_form_enclosed_at_interval() {
     let f = Interval::from_f64;
@@ -708,8 +706,6 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
         let Some(bound) = crate::implicit::conic_form_sup(&surface, conic) else {
             unreachable!("the rows' charts have a form along a conic")
         };
-        let bound =
-            super::mutants::form_uncharged(bound.harmonics).unwrap_or_else(|| bound.bound());
         let (carrier_i, surface_i) = (
             carrier.map_scalar(geom_core::lift::Stated(f)),
             surface.map_scalar(geom_core::lift::Stated(&f)),
@@ -1076,7 +1072,7 @@ fn a_lane_choices_azimuth_refusal_ends_not_yet() {
 /// read over a random arc that may cross the azimuth window's cut or
 /// make a whole turn. Wherever check 4 reads the envelope, its `f64` and
 /// `Interval` envelopes cover the densely sampled residual. Red under
-/// `form-uncharged` and `circle-incidence`.
+/// `circle-incidence`.
 #[test]
 fn a_circles_projected_envelope_covers_its_residual() {
     let mut s = fuzz::start("pcurve_cache::circle_lane_rows::search");
@@ -1635,77 +1631,68 @@ fn a_foreign_stored_row_never_ends_not_yet() {
     }
 }
 
-/// Whether [`crate::implicit::conic_torus_harmonics`]' stored
-/// coefficients of `conic` against the torus `(at, axis, big, small)`
-/// lie within `rounding_charge(terms)`, in sum, of the exact ones of the
-/// stored inputs. The torus: `(|w|² + R² − r²)² − 4R²(|w|² − (w·â)²)`,
-/// `w = C − o`.
+/// **The point a conic carrier stores, and the phase it is stored at**:
+/// an ellipse held on its arc, its anchor and `(cos θ₀, sin θ₀)`; any
+/// other conic, its centre and `(0, 0)`. Read off the carrier's data, so
+/// the oracle sums `q` from what the conic stores, not from its derived
+/// centre.
+fn stored_point(carrier: &Curve3<f64>) -> (Point3<f64>, (f64, f64)) {
+    use geom::{CurveDatum, DatumValue};
+    let datum = |d| carrier.data().named(d);
+    match (datum(CurveDatum::Anchor), datum(CurveDatum::Phase)) {
+        (Some(DatumValue::Point(p)), Some(DatumValue::Direction(d))) => (p, (d.x, d.y)),
+        _ => match datum(CurveDatum::Center) {
+            Some(DatumValue::Point(p)) => (p, (0.0, 0.0)),
+            _ => unreachable!("a conic stores its centre or its anchor"),
+        },
+    }
+}
+
+/// Whether [`crate::implicit::conic_torus_form`]'s values of `conic`
+/// against the torus `(at, axis, big, small)` hold the exact form within
+/// their own bounds ([`torus_form_tightness`] at most one).
 fn torus_coefficients_within(
-    conic: &dyn geom::Conic<f64>,
+    carrier: &Curve3<f64>,
     at: Point3<f64>,
     axis: Vec3<f64>,
     big: f64,
     small: f64,
 ) -> bool {
-    let (excess, h) = torus_coefficients_excess(conic, at, axis, big, small);
-    excess.le(&crate::exact_q::Q::of(geom_core::rounding_charge(h.terms)))
+    torus_form_tightness(carrier, at, axis, big, small) <= 1.0
 }
 
-/// The exact excess, in sum, of [`crate::implicit::conic_torus_harmonics`]'
-/// stored coefficients over the exact ones of the stored inputs, and the
-/// harmonics themselves ([`torus_coefficients_within`]).
-fn torus_coefficients_excess(
-    conic: &dyn geom::Conic<f64>,
+/// **How much of its own bound a torus form's value spends**, the most
+/// over 64 parameters round the turn: the exact distance of
+/// [`crate::implicit::conic_torus_form`]'s value from the exact
+/// `(|q|² + R² − r²)² − 4R²(|q|² − (q·â)²)` of the stored inputs, over
+/// the bound the value carries ([`geom::ConicPoly::value_at`]). `q` is
+/// summed from the point the carrier stores ([`stored_point`]) with the
+/// placement's `(κ, σ)` at the scalar's own `θ`, `κ = −2·sin²(θ/2) +
+/// (1 − cos θ₀)` and `σ = sin θ − sin θ₀`, each sine read as exact,
+/// `v = n × u` exactly.
+fn torus_form_tightness(
+    carrier: &Curve3<f64>,
     at: Point3<f64>,
     axis: Vec3<f64>,
     big: f64,
     small: f64,
-) -> (crate::exact_q::Q, crate::implicit::ConicTorusHarmonics<f64>) {
+) -> f64 {
     use crate::exact_q::Q;
-    let (two, half) = (Q::of(2.0), Q::of(0.5));
+    let Some(conic) = carrier.conic() else {
+        unreachable!("a conic row")
+    };
     let frame = conic.frame();
     let (a, b) = conic.semi_axes();
-    let (o, c) = (
-        q3(at - Point3::origin()),
-        q3(frame.origin() - Point3::origin()),
-    );
-    let d = q_sub(&c, &o);
+    let (stored, (c0, s0)) = stored_point(carrier);
+    let d = q_sub(&q3(stored - Point3::origin()), &q3(at - Point3::origin()));
     let (uq, ax) = (q3(frame.u_ref()), q3(axis));
     let vq = q_cross(&q3(frame.axis()), &uq);
     let (aq, bq) = (Q::of(a), Q::of(b));
-    let z = || Q::of(0.0);
-    let aa = aq.mul(&aq).mul(&q_dot(&uq, &uq));
-    let bb = bq.mul(&bq).mul(&q_dot(&vq, &vq));
-    let sq = (
-        [
-            q_dot(&d, &d).add(&aa.add(&bb).mul(&half)),
-            two.mul(&aq).mul(&q_dot(&d, &uq)),
-            aa.sub(&bb).mul(&half),
-            z(),
-            z(),
-        ],
-        [
-            z(),
-            two.mul(&bq).mul(&q_dot(&d, &vq)),
-            aq.mul(&bq).mul(&q_dot(&uq, &vq)),
-            z(),
-            z(),
-        ],
-    );
-    let hq = (
-        [q_dot(&d, &ax), aq.mul(&q_dot(&uq, &ax)), z(), z(), z()],
-        [z(), bq.mul(&q_dot(&vq, &ax)), z(), z(), z()],
-    );
     let (bigq, tube) = (Q::of(big), Q::of(small));
-    let mut pq = sq.clone();
-    pq.0[0] = pq.0[0].add(&bigq.mul(&bigq).sub(&tube.mul(&tube)));
-    let (pp, hh) = (q_trig_product(&pq, &pq), q_trig_product(&hq, &hq));
-    let four_rr = Q::of(4.0).mul(&bigq).mul(&bigq);
-    let exact: Vec<Q> = (0..5)
-        .map(|j| pp.0[j].sub(&four_rr.mul(&sq.0[j].sub(&hh.0[j]))))
-        .chain((0..5).map(|j| pp.1[j].sub(&four_rr.mul(&sq.1[j].sub(&hh.1[j])))))
-        .collect();
-    let h = crate::implicit::conic_torus_harmonics(
+    let rr = bigq.mul(&bigq);
+    let k = rr.sub(&tube.mul(&tube));
+    let four_rr = Q::of(4.0).mul(&rr);
+    let h = crate::implicit::conic_torus_form(
         conic,
         geom::Line {
             origin: at,
@@ -1714,22 +1701,36 @@ fn torus_coefficients_excess(
         big,
         small,
     );
-    let stored: Vec<f64> = h.cos.iter().chain(h.sin.iter()).copied().collect();
-    let excess = stored
-        .iter()
-        .zip(&exact)
-        .fold(Q::of(0.0), |sum, (&x, e)| sum.add(&Q::of(x).sub(e).abs()));
-    (excess, h)
+    (0..64)
+        .map(|i| {
+            let t = f64::from(i) * TAU / 64.0;
+            let half = Q::of(geom_core::Real::sin(0.5 * t));
+            let kappa = Q::of(-2.0)
+                .mul(&half)
+                .mul(&half)
+                .add(&Q::of(1.0).sub(&Q::of(c0)));
+            let sigma = Q::of(geom_core::Real::sin(t)).sub(&Q::of(s0));
+            let q: Q3 = core::array::from_fn(|i| {
+                d[i].add(&aq.mul(&uq[i]).mul(&kappa))
+                    .add(&bq.mul(&vq[i]).mul(&sigma))
+            });
+            let (sq, hq) = (q_dot(&q, &q), q_dot(&q, &ax));
+            let p = sq.add(&k);
+            let exact = p.mul(&p).sub(&four_rr.mul(&sq.sub(&hq.mul(&hq))));
+            let got = h.f.value_at(t);
+            Q::of(got.value).sub(&exact).abs().ratio(&Q::of(got.error))
+        })
+        .fold(0.0, f64::max)
 }
 
-/// **A fat torus's charge is linear in its radii's rounding.** Draw 367
+/// **A fat torus's form is charged its radii's rounding.** Draw 367
 /// of [`the_other_charts_circle_coefficients_stay_within_their_charge`]
 /// at `CAD_FUZZ_SEED=0xbb6048d2e37fd735`: a circle of radius 0.055 near
 /// the axis of a torus with `R` 605.5 and `r` 589.1. `R² − r²`, about
-/// 19613, cancels about 18 to 1, and `p₀ = |w|² + R² − r²` carries the
-/// rounding of `R²` and `r²` into `p ⊗ p` once. Charged at
-/// `|p|·(|S| + R² + r²)`, the excess is 0.048 of the charge. The window
-/// `[1/32, 1]` fails a charge three times looser.
+/// 19613, cancels about 18 to 1, and the form's constant carries the
+/// rounding of `R²` and `r²` into its square once. The values hold the
+/// exact form within their bounds and spend 0.30 of them at most; the
+/// window `[1/8, 1]` fails a charge three times looser.
 #[test]
 fn a_fat_toruss_coefficients_charge_its_radii_whole() {
     let carrier = Curve3::circle(
@@ -1738,29 +1739,25 @@ fn a_fat_toruss_coefficients_charge_its_radii_whole() {
         geom_core::Size::fixture(0.05530282542288743),
         Vec3::new(0.6935363963776837, -0.0645562489373641, 0.7175233498797051),
     );
-    let Some(conic) = carrier.conic() else {
-        unreachable!("a circle")
-    };
-    let (excess, h) = torus_coefficients_excess(
-        conic,
+    let tight = torus_form_tightness(
+        &carrier,
         Point3::new(0.3, -0.7, 0.2),
         Vec3::new(0.7503459161728594, -0.6135055041311948, 0.24615442812072436),
         605.5159837781142,
         589.0976035691452,
     );
-    let tight = excess.ratio(&crate::exact_q::Q::of(geom_core::rounding_charge(h.terms)));
     assert!(
-        (1.0 / 32.0..=1.0).contains(&tight),
-        "the fat torus's coefficients' exact excess is {tight} of their charge"
+        (1.0 / 8.0..=1.0).contains(&tight),
+        "the fat torus's form spends {tight} of its bound"
     );
 }
 
-/// **A thin torus's charge is its coefficients' scale, squared.** A
-/// circle of radius 10, centred 10 m from the centre of a torus of `R` 10
-/// and `r` 0.01 and tilted to its axis. `R² − r²` cancels nothing, and
-/// `|p|` is `|S| + R² + r²` to within `2r²`, so the charge is that
-/// square. The excess is 0.065 of it, and the window `[1/32, 1]` fails a
-/// charge three times looser.
+/// **A thin torus's form is charged its scale.** A circle of radius 10,
+/// centred 10 m from the centre of a torus of `R` 10 and `r` 0.01 and
+/// tilted to its axis. `R² − r²` cancels nothing, and the form's terms
+/// are of `(|S| + R²)²`'s size. The values hold the exact form within
+/// their bounds and spend 0.044 of them at most; the window `[1/32, 1]`
+/// fails a charge three times looser.
 #[test]
 fn a_thin_toruss_coefficients_charge_their_scale() {
     let (at, axis) = (Point3::new(0.3, -0.7, 0.2), Vec3::new(0.48, 0.6, 0.64));
@@ -1772,14 +1769,10 @@ fn a_thin_toruss_coefficients_charge_their_scale() {
         geom_core::Size::fixture(10.0),
         radial.cross(n).normalize(),
     );
-    let Some(conic) = carrier.conic() else {
-        unreachable!("a circle")
-    };
-    let (excess, h) = torus_coefficients_excess(conic, at, axis, 10.0, 0.01);
-    let tight = excess.ratio(&crate::exact_q::Q::of(geom_core::rounding_charge(h.terms)));
+    let tight = torus_form_tightness(&carrier, at, axis, 10.0, 0.01);
     assert!(
         (1.0 / 32.0..=1.0).contains(&tight),
-        "the thin torus's coefficients' exact excess is {tight} of their charge"
+        "the thin torus's form spends {tight} of its bound"
     );
 }
 
@@ -1813,11 +1806,9 @@ fn a_ring_a_float_from_fat_keeps_its_floor() {
 /// tori (`r/R` up to 0.1), ordinary ones and fat ones (`r/R` from 0.9 to
 /// within 1e-5 of one), against circles and ellipses placed near the axis
 /// (within `0.2R` of it), along the axis (anywhere on it) and on the core
-/// circle (within `r` of it), near and far from the origin: the exact
-/// excess of the stored coefficients is within `rounding_charge(terms)`.
-/// A scratch sweep of 6000 such draws, measured once on 2026-11-10 and
-/// not kept, put the excess at most 0.48 of the charge in every family;
-/// this row guards only that each draw is within.
+/// circle (within `r` of it), near and far from the origin, each
+/// ellipse also held on its arc at its vertex: the form's values hold the
+/// exact form within their own bounds ([`torus_form_tightness`]).
 #[test]
 fn the_torus_charge_holds_on_every_family() {
     let mut s = fuzz::start("pcurve_cache::circle_lane_rows::torus_families");
@@ -1880,13 +1871,28 @@ fn the_torus_charge_holds_on_every_family() {
             };
             c
         };
-        let Some(conic) = carrier.conic() else {
-            unreachable!("draw {i}: a conic")
-        };
         assert!(
-            torus_coefficients_within(conic, at, axis, big, small),
-            "draw {i} ({family} torus, conic {place}): the coefficients' exact excess is over their charge"
+            torus_coefficients_within(&carrier, at, axis, big, small),
+            "draw {i} ({family} torus, conic {place}): the form's value is off the exact one past its bound"
         );
+        // An ellipse's twin held on its arc at its vertex, its form read
+        // about the anchor ([`stored_point`]).
+        if let Curve3::Ellipse(e) = &carrier {
+            let (a, b) = geom::Conic::semi_axes(e);
+            let vertex = carrier.eval(0.0);
+            let Ok(twin) = Curve3::ellipse_anchored(
+                vertex,
+                n,
+                vertex - centre,
+                (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
+            ) else {
+                continue;
+            };
+            assert!(
+                torus_coefficients_within(&twin, at, axis, big, small),
+                "draw {i} ({family} torus, conic {place}, held on its arc): the form's value is off the exact one past its bound"
+            );
+        }
     }
     assert!(
         2 * refused < ellipses,
@@ -1918,36 +1924,6 @@ fn q_cross(x: &Q3, y: &Q3) -> Q3 {
     ]
 }
 
-/// The exact `trig_product` of two degree-two series, truncated at
-/// degree four as `implicit`'s is.
-fn q_trig_product(
-    a: &([crate::exact_q::Q; 5], [crate::exact_q::Q; 5]),
-    b: &([crate::exact_q::Q; 5], [crate::exact_q::Q; 5]),
-) -> ([crate::exact_q::Q; 5], [crate::exact_q::Q; 5]) {
-    use crate::exact_q::Q;
-    let half = Q::of(0.5);
-    let mut cos: [Q; 5] = core::array::from_fn(|_| Q::of(0.0));
-    let mut sin: [Q; 5] = core::array::from_fn(|_| Q::of(0.0));
-    for k in 0..5 {
-        for m in 0..5 - k {
-            let cc = a.0[k].mul(&b.0[m]).mul(&half);
-            let ss = a.1[k].mul(&b.1[m]).mul(&half);
-            let cs = a.0[k].mul(&b.1[m]).mul(&half);
-            let sc = a.1[k].mul(&b.0[m]).mul(&half);
-            let (sum, diff) = (k + m, k.abs_diff(m));
-            cos[sum] = cos[sum].add(&cc).sub(&ss);
-            cos[diff] = cos[diff].add(&cc).add(&ss);
-            sin[sum] = sin[sum].add(&cs).add(&sc);
-            match m.cmp(&k) {
-                core::cmp::Ordering::Greater => sin[diff] = sin[diff].add(&cs).sub(&sc),
-                core::cmp::Ordering::Less => sin[diff] = sin[diff].add(&sc).sub(&cs),
-                core::cmp::Ordering::Equal => {}
-            }
-        }
-    }
-    (cos, sin)
-}
-
 /// **A sphere's, a wall's and a torus's circle coefficients stay within
 /// their charge**, exactly (the cone's row above, for the other three
 /// charts the circle lane reads; the delta verifier asked on PR 6485
@@ -1955,12 +1931,10 @@ fn q_trig_product(
 /// draw places the chart at the origin or up to `1e5` off it, at a
 /// scale `1e-3` to `1e3`, and a circle of any normal (a third of them
 /// the chart's axis) up to `3e3` scales along the axis and up to two
-/// off it; the torus's tube ratio runs from `1e-4` to `1 − 1e-5`. The
-/// stored coefficients (times their `per` on the quadrics) differ from
-/// the exact ones of the stored inputs by at most
-/// `rounding_charge(terms)` in sum. Unlike the cone's, these `terms`
-/// carry `|C₀ − o|²` and the reach squared whole, which dominate every
-/// cross term the projection's rounding enters at.
+/// off it; the torus's tube ratio runs from `1e-4` to `1 − 1e-5`. Each
+/// form's values (times their `per` on the quadrics) hold the exact form
+/// of the stored inputs within their own bounds at 64 parameters round
+/// the turn ([`other_charts_within`]).
 #[test]
 fn the_other_charts_circle_coefficients_stay_within_their_charge() {
     let mut s = fuzz::start("pcurve_cache::circle_lane_rows::other_coefficients");
@@ -1987,12 +1961,9 @@ fn the_other_charts_circle_coefficients_stay_within_their_charge() {
             geom_core::Size::fixture(radius),
             u,
         );
-        let Some(conic) = carrier.conic() else {
-            unreachable!("a circle")
-        };
         let r = scale * s.log_uniform(0.1, 3.0);
         let small = r * s.log_uniform(1e-4, 0.99999);
-        let [sphere, wall, torus] = other_charts_within(conic, at, axis, r, small);
+        let [sphere, wall, torus] = other_charts_within(&carrier, at, axis, r, small);
         for (what, within) in [("sphere", sphere), ("cylinder", wall), ("torus", torus)] {
             assert!(
                 within,
@@ -2002,18 +1973,20 @@ fn the_other_charts_circle_coefficients_stay_within_their_charge() {
     }
 }
 
-/// Whether a conic's exact coefficient excess is within its charge on
+/// Whether a conic's form holds the exact form within its own bounds on
 /// the sphere `(at, r)`, the wall `(at, axis, r)` and the torus
-/// `(at, axis, r, small)`, in that order: the stored coefficients
-/// (times their `per` on the quadrics) differ from the exact ones of the
-/// stored inputs by at most `rounding_charge(terms)` in sum.
+/// `(at, axis, r, small)`, in that order ([`form_values_within`],
+/// [`torus_coefficients_within`]).
 pub(super) fn other_charts_within(
-    conic: &dyn geom::Conic<f64>,
+    carrier: &Curve3<f64>,
     at: Point3<f64>,
     axis: Vec3<f64>,
     r: f64,
     small: f64,
 ) -> [bool; 3] {
+    let Some(conic) = carrier.conic() else {
+        unreachable!("a conic row")
+    };
     use crate::exact_q::Q;
     let mut within = [false; 3];
     let frame = conic.frame();
@@ -2062,6 +2035,6 @@ pub(super) fn other_charts_within(
         })
         .0;
     }
-    within[2] = torus_coefficients_within(conic, at, axis, r, small);
+    within[2] = torus_coefficients_within(carrier, at, axis, r, small);
     within
 }

@@ -3186,7 +3186,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
 /// a spiric, or a spline holding no certificate, a site off the
 /// component, a departure across it or of the split's datum, and an arc
 /// that would cross the seat.
-fn carried_chord_spec<T: Decide>(
+fn carried_chord_spec<T: geom::StoresFoot>(
     body: &mut Body<T>,
     band: Band,
     face: FaceKey,

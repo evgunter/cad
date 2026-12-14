@@ -394,7 +394,9 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 ///
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
-pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
+pub trait ScalarLanes:
+    Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
+{
     /// **Whether this scalar's signs are rounded readings**: `true` where
     /// a value is one float computed in rounded arithmetic and read as a
     /// real number (DESIGN `[simple.conditioned]`): `f64`, the probe,

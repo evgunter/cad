@@ -1057,7 +1057,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
-fn no_unjoined_coincidence<T: Decide + Bounds>(
+fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
@@ -6826,7 +6826,7 @@ fn met_at_the_door(
 /// The carry's placement confirmed the landing by this same reading at
 /// `band`, and refused it `Unread` wherever the reading escalated, so a
 /// vertex on an edge the door reads otherwise is a kernel defect.
-fn minted_meeting<T: Decide>(
+fn minted_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     at: [Cell; 2],
     band: Band,

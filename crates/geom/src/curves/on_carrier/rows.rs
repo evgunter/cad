@@ -77,14 +77,15 @@ fn name<T>(r: Result<OnCarrier<T>, CarrierRefusal>) -> &'static str {
 
 /// **Every kind reads a point by its distance**: half a zero band off
 /// the carrier is on it, thirty bands off is off it, read at the foot
-/// found from a seed a whole radian away. A thin ellipse (`a/b = 1000`)
-/// is the case the unit-coordinate angle alone gets wrong.
+/// found from a seed a whole radian away. A thin ellipse (`a/b = 999`,
+/// inside the session box) is the case the unit-coordinate angle alone
+/// gets wrong.
 #[test]
 fn a_point_is_on_or_off_every_carrier_by_its_distance() {
     for (c, t) in [
         (circle(), 0.7),
         (ellipse(2.0, 1.0), 0.7),
-        (ellipse(1e3, 1.0), 0.9),
+        (ellipse(999.0, 1.0), 0.9),
         (ellipse(1.0, 1e-2), 2.1),
         (spiric(), 0.8),
         (spline(), 0.3),
@@ -142,7 +143,7 @@ fn a_thin_ellipses_foot_reads_the_distance_not_its_unit_image() {
     let c = ellipse(1e3, 1.0);
     let t = 0.9;
     let q = c.eval(t) + normal(&c, t) * ZERO;
-    let foot = c.foot(q, 0.0);
+    let foot = c.foot(q, 0.0, band());
     assert!(foot.gap() < 1.5 * ZERO, "{}", foot.gap());
     assert!((foot.seed() - t).abs() < 1e-6, "{}", foot.seed());
     assert!(foot.point().equals_exactly(q));
@@ -183,7 +184,7 @@ fn a_closed_splines_point_across_its_seam_reads_on_through_the_walk() {
     ));
     for (t, seed) in [(0.99, 0.0), (0.01, 1.0)] {
         let q = c.eval(t);
-        let foot = c.foot(q, seed);
+        let foot = c.foot(q, seed, band());
         assert!(
             foot.gap() > ZERO,
             "t {t} from {seed}: the foot polishes from its seed alone, held at its end: \
@@ -302,7 +303,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     let (c, p) = hairpin(0.2);
     let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
-    let (foot, rec) = detached(|| ci.foot(boxed(p, 0.1), seed));
+    let (foot, rec) = detached(|| ci.foot(boxed(p, 0.1), seed, band()));
     assert!(
         foot.seed().lo() > 0.5,
         "the tie keeps the seed's branch: {:?}",
@@ -312,7 +313,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == "curve_foot_polish"),
+            .any(|e| e.predicate() == "curve_foot_nearer"),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -384,16 +385,70 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
     );
 }
 
+/// **A carrier past the session box poses its foot against the box, on
+/// a path that holds only a band**: the thin ellipse of `a = 1000` about
+/// (0.2, −0.1, 0.4) reaches 1000.2 m from the origin, so its hull's
+/// largest coordinate alone passes the box `Curve3::on_carrier` stands in
+/// for the run's rounding reach `R` with, and its foot is posed shallow
+/// (`geom::one_foot`'s `steep`). A shallow bracket's ends are decided past
+/// the band, so its reach is about twice the escalation along the
+/// carrier, and a point half a zero off reads not `On` but the straddle
+/// of its gap and reach against the lower bound. The answer is
+/// conservative, not wrong: posed against the run's `R` (about 5e6 m at
+/// the default ε) the foot is steep and the point is `On`. `R` is owed to
+/// this path (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
+#[test]
+fn a_carrier_past_the_box_reads_a_point_on_it_conservatively() {
+    let c = ellipse(1e3, 1.0);
+    let t = 0.9;
+    let q = c.eval(t) + normal(&c, t) * (0.5 * ZERO);
+    let got = c.on_carrier(q, t + 1.0, band());
+    assert!(
+        matches!(
+            got,
+            Err(CarrierRefusal::Escalated(CarrierEscalation::Straddle(_)))
+        ),
+        "past the box, half a zero off: {got:?}"
+    );
+}
+
+/// **A seed no search admitted certifies no parameter**: on the thin
+/// ellipse past the box, a point exactly at a held interval's lower end
+/// is posed shallow there, its residual reads in the band's zero, so the
+/// held end is neither claimed nor bracketed and the foot is the seed,
+/// admitted by nothing. Its gap reads zero, and that is refused
+/// (`curve_carrier_unadmitted`) rather than read `On`. Red under
+/// `ONE_FOOT_MUTANT=seed-admitted`.
+#[test]
+fn a_seed_no_search_admitted_certifies_no_parameter() {
+    let c = ellipse(1e3, 1.0);
+    let (lo, hi) = (0.9, 1.4);
+    let q = c.eval(lo);
+    let foot = c.foot_within(q, (lo, hi), lo, band());
+    assert!(
+        foot.unsettled().is_some(),
+        "the seed is unsettled: {foot:?}"
+    );
+    let got = foot.on_carrier(band());
+    assert!(
+        matches!(&got, Err(CarrierRefusal::Escalated(e)) if e.diag().predicate == Some("curve_carrier_unadmitted")),
+        "{got:?}"
+    );
+}
+
 /// **Below the band's zero, `On` certifies the point and not the
 /// branch**. A hairpin whose branches lie 1e-10 apart, inside the 1e-9
 /// zero, reads `On` at the seed's branch (`t = 0.92`, the reversed
-/// tangent): at `Interval` with nothing logged, on a ±1e-10 box whose
-/// two branches' gaps tie, and at `f64` too, since the foot polishes from
-/// its seed alone and its gap there is in the zero. Both are true of the
-/// point: it lies within the band of the carrier at either parameter. A reader of the
-/// branch (a tangent) rests on the boundary being embedded at the band,
-/// which the at-rest gate certifies (`DESIGN.md` `[topology.tiers]`),
-/// not on `On`.
+/// tangent): at `Interval` on a ±1e-10 box, and at `f64` too, since the
+/// foot is searched from its seed alone and its gap there, with the
+/// reach its admission carries, is in the zero. Both are true of the
+/// point: it lies within the band of the carrier at either parameter. A
+/// reader of the branch (a tangent) rests on the boundary being embedded
+/// at the band, which the at-rest gate certifies (`DESIGN.md`
+/// `[topology.tiers]`), not on `On`. Red at `Interval` where the seed's
+/// foot's reach grows past what its gap leaves of the zero (the walk's
+/// kept piece then reads the other branch), or where the search leaves
+/// the seed's branch.
 #[test]
 fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval() {
     use geom_core::{Bounds, Interval, Real};
@@ -402,7 +457,7 @@ fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval()
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.5),
-        "On's t is the seed's branch below the band: {on:?}"
+        "On's t is the seed's branch below the band at Interval: {on:?}"
     );
     assert!(
         matches!(c.on_carrier(p, 0.92, band()), Ok(OnCarrier::On { t, .. }) if t > 0.5),
@@ -446,7 +501,7 @@ fn a_splines_point_reads_on_at_its_own_branch_from_any_seed() {
     ));
     let p = c.eval(0.35);
     for seed in [0.0, 0.3, 0.5, 1.0] {
-        let read = c.foot(p, seed).on_carrier(band());
+        let read = c.foot(p, seed, band()).on_carrier(band());
         assert!(
             matches!(read, Ok(OnCarrier::On { t, .. }) if (t - 0.35).abs() < 1e-6),
             "seed {seed}: on at the point's own branch: {read:?}"
@@ -570,6 +625,17 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
             "a cell's own `seed()`, not a foot's",
         ),
         (
+            "geom/src/curves/one_foot/exact_rows.rs",
+            3,
+            "the one foot's exact rows, which read the foot a dual stores against its base's",
+        ),
+        (
+            "geom/src/curves/one_foot/rows.rs",
+            4,
+            "the one foot's rows, which read the admitted foot a dual stores against its \
+             base's",
+        ),
+        (
             "viewer/src/placement.rs",
             1,
             "a field number's own `seed()` (`props::FieldNumber`, the text a keyboard \
@@ -674,7 +740,7 @@ fn measure_spline_foot_misses() {
             for s in 0..21 {
                 total += 1;
                 let clock = std::time::Instant::now();
-                let gap = c.foot(p, f64::from(s) / 20.0).gap();
+                let gap = c.foot(p, f64::from(s) / 20.0, band()).gap();
                 spent += clock.elapsed();
                 if gap > 1e-6 {
                     misses += 1;
@@ -846,7 +912,7 @@ fn a_foot_over_an_interval_is_no_farther_than_its_ends() {
         -0.980_066_577_841_241_6,
         -1.697_525_107_621_187_7,
     );
-    let foot = c.foot_within(q, span, span.1);
+    let foot = c.foot_within(q, span, span.1, band());
     let ends = [span.0, span.1].map(|t| (q - c.eval(t)).norm());
     assert!(
         foot.gap() <= ends[0].min(ends[1]),
@@ -886,7 +952,7 @@ fn periodic_loop() -> (Curve3<f64>, (f64, f64)) {
 fn a_periodic_cubics_whole_carrier_foot_runs_on_past_its_turn() {
     let (c, (u0, u1)) = periodic_loop();
     let t = u1 + 0.1 * (u1 - u0);
-    let foot = c.foot(c.eval(t), t);
+    let foot = c.foot(c.eval(t), t, band());
     assert!(
         foot.gap() < ZERO,
         "on the carrier past the turn: {:e}",
@@ -909,7 +975,7 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
     let (c, (u0, u1)) = periodic_loop();
     let at = |f: f64| u0 + f * (u1 - u0);
     let span = (at(0.1), at(0.3));
-    let t = c.foot_within(c.eval(at(0.6)), span, at(0.2)).seed();
+    let t = c.foot_within(c.eval(at(0.6)), span, at(0.2), band()).seed();
     assert!(
         (span.0..=span.1).contains(&t),
         "the foot is held to the span: {t} in {span:?}"
@@ -956,11 +1022,11 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
         logged(&at_f64)
     );
     assert!(
-        c.foot(centre, 0.3).nearest().is_none(),
+        c.foot(centre, 0.3, band()).nearest().is_none(),
         "no nearest claim at f64"
     );
     let r = 1e-3;
-    let foot = ci.foot(boxed(centre, r), Interval::from_f64(0.3));
+    let foot = ci.foot(boxed(centre, r), Interval::from_f64(0.3), band());
     assert!(foot.nearest().is_none(), "no nearest claim over a wide box");
     let t = foot.seed();
     assert_eq!(t.lo(), t.hi(), "the chosen parameter is a point: {t:?}");

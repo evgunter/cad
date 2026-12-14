@@ -315,7 +315,7 @@ fn feet<T: Decide>(
 /// `q` read on `a` at each of `ta` and on `b` at each of `tb`: on a span
 /// where one parameter puts it there; off it where every one decides it
 /// off; held otherwise.
-fn read_both<T: Decide>(
+fn read_both<T: geom::StoresFoot>(
     (a, ta): (&Span<'_, T>, &[T]),
     (b, tb): (&Span<'_, T>, &[T]),
     q: Point3<T>,
@@ -337,14 +337,14 @@ fn read_both<T: Decide>(
 
 /// The feet of `q` on `r`'s carrier ([`feet`]'s seeds, each polished to
 /// its foot by [`Curve3::foot`]), one each.
-fn polished_feet<T: Decide>(
+fn polished_feet<T: geom::StoresFoot>(
     r: &Read<'_, '_, T>,
     q: Point3<T>,
     band: Band,
 ) -> Result<Vec<T>, geom_core::bisect::Exhausted> {
     let mut out: Vec<T> = Vec::new();
     for seed in feet(r, q, band)? {
-        let t = r.curve().foot(q, seed).seed();
+        let t = r.curve().foot(q, seed, band).seed();
         if !out.iter().any(|&u| same(u, t)) {
             out.push(t);
         }
@@ -470,7 +470,7 @@ fn at_end<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> (T, super::PlaceRe
 /// `pa` and `pb` (module docs): each parameter at its span's end snapped
 /// to that end with its place ([`at_end`]), the window about the pair
 /// ([`window`]), and the pair read as a pair ([`Found::read_pair`]).
-fn read_polished<T: Decide>(
+fn read_polished<T: geom::StoresFoot>(
     found: &mut Found<T>,
     (ra, pa): (&Read<'_, '_, T>, Piece<T>),
     (rb, pb): (&Read<'_, '_, T>, Piece<T>),
@@ -597,7 +597,7 @@ fn pieces_apart<T: Decide>(
 /// **The witness points** (module docs): each span's middle, and the
 /// points halfway between each of its ends and the feet on it of the
 /// other span's ends.
-fn witnesses<T: Decide>(
+fn witnesses<T: geom::StoresFoot>(
     ra: &Read<'_, '_, T>,
     rb: &Read<'_, '_, T>,
     band: Band,
@@ -634,7 +634,7 @@ fn floor<T: Decide>(a: &Read<'_, '_, T>, b: &Read<'_, '_, T>, band: Band) -> T {
 /// [`MeetRefusal`] carrying the meetings found: [`MeetFault::Escalated`]
 /// where a point read stayed in the band, [`Unsettled::Exhausted`] past
 /// the piece budget.
-pub(super) fn meet<T: Decide>(
+pub(super) fn meet<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,

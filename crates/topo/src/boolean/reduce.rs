@@ -4305,7 +4305,7 @@ type OnRim = Option<(FaceContainment, MarginDiag)>;
 /// # Errors
 ///
 /// The boundary pre-pass's; inside, [`crate::contain::BeyondReach`].
-fn meeting_on_rim<T: Decide>(
+fn meeting_on_rim<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     m: &geom_brep::curve_face::spline_face::ChartMeeting<T>,
@@ -4509,7 +4509,7 @@ fn disagree() -> BooleanError {
 /// [`BooleanError::ClassificationInvariant`] where the meeting reading
 /// faults, a vertex's edges do not resolve, or the edge found bounds
 /// `face`.
-fn twin_edge<T: Decide>(
+fn twin_edge<T: geom::StoresFoot>(
     y: &Body<T>,
     (x_is, face, edge_key): (Operand, FaceKey, EdgeKey),
     swept: &geom_brep::curve_pair::Span<'_, T>,
@@ -5061,7 +5061,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
 /// passes on the way decided on `circle` ([`geom::Curve3::on_carrier`]).
 /// `to` itself is not decided: the caller paired it with an end of an
 /// arc on that circle.
-fn arc_chain_reaches<T: Decide>(
+fn arc_chain_reaches<T: geom::StoresFoot>(
     y: &Body<T>,
     from: VertexKey,
     to: VertexKey,
@@ -5137,7 +5137,7 @@ fn circle_refusal(
 /// close (D2 row 4): a torn curve is not an uncertified one. `y` is a
 /// working copy an end placement may just have split an edge of, whose
 /// links hold by [`crate::live::OPERATORS_KEEP_LINKS`].
-fn boundary_meets_circle_only_at<T: Decide>(
+fn boundary_meets_circle_only_at<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     circle: &geom::Circle<T>,
