@@ -900,13 +900,20 @@ fn driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
     driver.settle().expect("settles");
     let before = tally(&shot(&driver));
     println!("site {site:?} selected {selected:?}; before (sites, picks, flanked) {before:?}");
-    let label = (driver.session().tree_rows().iter())
+    // The recipe graph's node for it: rows may share a label (every
+    // profile's is "Profile"), so the painting is the one in its row's
+    // place among the rows spelled alike.
+    let rows = driver.session().tree_rows();
+    let label = (rows.iter())
         .find(|row| row.id == profile)
         .map(|row| viewer::tree::spelled(&row.spoken))
         .expect("the profile has a row");
-    // The recipe graph's node for it, the one painting of its name alone.
+    let nth = (rows.iter())
+        .take_while(|row| row.id != profile)
+        .filter(|row| viewer::tree::spelled(&row.spoken) == label)
+        .count();
     driver
-        .click(&label, 0)
+        .click(&label, nth)
         .expect("the profile's node is on screen");
     driver.settle().expect("settles");
     println!("selection: {:?}", driver.session().selection());
