@@ -1164,22 +1164,17 @@ impl<T: Real> LoopArc<T> {
     }
 }
 
-/// **The point a conic's plane stands at**: the point it stores, which
-/// lies in its plane exactly. On an ellipse held on its arc that is its
-/// anchor, read as stored; on a conic held at its centre, its stored
-/// frame's origin. `None` for a carrier that is no conic. The gated
-/// `Conic::plane` is the one home of that reading: whichever of it and
-/// this lands second reads it there.
+/// **A conic's plane, as the conic states it** ([`Conic::plane`]): the
+/// point it stores (its centre, or the anchor of an ellipse held on its
+/// arc), which lies in the plane exactly, and its stored unit normal. The
+/// one gated read of it here, for the section arc's plane and the boolean
+/// join's edge plane.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the conic's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
-pub(crate) fn stored_point<T: Real>(carrier: &geom::Curve3<T>) -> Option<Point3<T>> {
-    carrier.conic()?;
-    match carrier.data().named(geom::CurveDatum::Anchor) {
-        Some(geom::DatumValue::Point(anchor)) => Some(anchor),
-        _ => carrier.frame().map(|frame| frame.origin()),
-    }
+pub(crate) fn conic_plane<T: Real>(conic: &dyn Conic<T>) -> (Point3<T>, Vec3<T>) {
+    conic.plane()
 }
 
 impl<T: Decide> LoopArc<T> {
@@ -1191,14 +1186,13 @@ impl<T: Decide> LoopArc<T> {
     /// loops its own lies on. `None` for a ruling or a crest. A conic's
     /// plane stands at the point the conic stores (its centre, or the
     /// anchor of an ellipse held on its arc), which lies in it exactly,
-    /// with its stored axis and seam ([`stored_point`]).
+    /// with its stored axis and seam ([`conic_plane`]).
     fn plane(&self) -> Option<SectionArc<T>> {
         match self {
             Self::Conic(c) => Some(SectionArc {
                 plane: {
                     let conic = c.conic();
-                    let at = stored_point(&c.carrier)
-                        .unwrap_or_else(|| unreachable!("a conic stores its centre or an anchor"));
+                    let (at, _) = conic_plane(conic);
                     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         at,
                         conic.axis_unit(),

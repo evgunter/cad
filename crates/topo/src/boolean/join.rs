@@ -1479,15 +1479,11 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             }
             // The edge's plane at the point its conic stores, which lies
             // in it exactly.
-            let origin = crate::ring_path::stored_point(&along.carrier)
-                .unwrap_or_else(|| unreachable!("a conic stores its centre or an anchor"));
+            let (origin, normal) = crate::ring_path::conic_plane(conic);
             Ok(GermLane::EdgePlane {
                 on: along.on,
                 root: along.root,
-                plane: (
-                    origin,
-                    germ_normal(germ_reach(&red.a)?, origin, conic.axis())?,
-                ),
+                plane: (origin, germ_normal(germ_reach(&red.a)?, origin, normal)?),
             })
         };
         let lane = if let Some(k) = carried {
