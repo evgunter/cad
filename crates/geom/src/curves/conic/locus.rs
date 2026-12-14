@@ -674,7 +674,7 @@ mod tests {
             let n = Vec3::new(0.3, -0.4, 0.86 + f64::from(k) * 1e-3);
             let n1 = Frame::new(o, n, Vec3::unit_x()).axis();
             let n2 = Frame::new(o, n * 3.0, Vec3::unit_x()).axis();
-            (n1.x != n2.x || n1.y != n2.y || n1.z != n2.z).then_some((n1, n2))
+            (!n1.equals_exactly(n2)).then_some((n1, n2))
         });
         let Some((n1, n2)) = twin else {
             panic!("no direction here squares to two stored axes");
