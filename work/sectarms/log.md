@@ -1465,3 +1465,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-14 ~22:05Z: P0 re-gate lane dispatched (Opus, regate/), stacked on 9303 as `sectarms/flush-regate`; told to settle route (a) reach the join vs (b) decide in the fallback from ratified text first, and hand back for a designer fork if the text does not settle it. Load ~10.
 
 - 2026-12-14 ~22:20Z: PR 9288 fix pass pushed at ebdacbe674 (CI green): site 10 point + tangent met through one helper; site 9 dropped (measured, not taken); sites 2/3/4/9 recorded; false P3 item removed. Delta re-review dispatched (Fable, rerev9288/). PR 9281: main merged, hull swapped onto `point_over` (`net_hull` gone) at e63035bcd4; one row re-aimed (a shallow dome now declines InBand at 1e-6/1e-12, by finding 1's rule). Lane told to skip the local closure build unless the hosted job dies again.
+
+- 2026-12-14 ~22:57Z: PR 9281 at e63035bcd4 (main merged + hull swap): hosted CI all green, closure tests included — the earlier closure deaths are settled as runner shutdowns. Awaiting the lane's ε runs, then delta re-review.
