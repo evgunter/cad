@@ -2314,3 +2314,22 @@ It closes `a-mate-reads-as-unpicked-once-it-lands`. Filed along the
 way:
 - `a-copy-moved-into-a-bodys-space-lands-inside-it` (design);
 - `a-seat-kept-as-written-is-never-checked-for-loss` (P3).
+
+## 2026-12-14 — 9164 merges main after 9161; a racy row from 9161
+
+ux/draw-on-datum merged main twice: 9151, then 9161 (head 258c4a7e1;
+merge ref green). The 9151 conflicts were resolved onto main's
+inspector.
+
+**Class finding.** A viewer row that clicks a control which exists
+only while a background seam is mid-run races that seam. The row is
+`a_row_shown_as_written_offers_the_doors_of_its_slot`, in its last
+block: the range… stop. On main the proving lasts about 6 frames,
+and on this branch 4–5, varying from run to run. 9164's lazier
+`read_loop` makes each replay cheaper, so the stop is sometimes gone
+by the time `click_at`'s press lands.
+
+The rule: such a row must hold "still running" by construction, with
+a seam that does not finish on its own, never by counting frames. It
+is the only such row today; the grep was for `"stop"` in the viewer
+tests. The fix rides 9164 as a test-only commit after its gate.
