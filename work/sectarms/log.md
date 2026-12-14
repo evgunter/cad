@@ -1131,3 +1131,16 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - Also: the pins discard the volume and its oracle check; nine pins are avoidable at a finer resolution; the ball's 1e-12 stop is unpinned; three moved pins go unstated in the body; the README contradicts itself on the cap (with `TRIM_IMAGE_SPANS` to add to the scalar item); `OffWall` is now read where a stretch is unsettled; a Hermite doc is wrong.
   - M-built's fix holds; the bodies are right against closed forms.
   - Fourth Opus fix pass dispatched with brief `fix-7537-r4.md`.
+
+## 2026-12-14 — osculating fork: designer B's first report
+
+- **B's recommendation** (likely): fix the reading one level below the sweep, in three changes.
+  1. A second-derivative box from the cut net.
+  2. A second-order ∇φ in `ChartPhi::partial`.
+  3. Isolate a critical point at the cell's own scale, at any depth.
+  - Changes 2 and 3 delete the floor clusters and the survivor cap, and C5's floor sentence is rewritten.
+  - That sentence has no ratification of its own (`b0c7504d4c`), but it changes what the clause decides, so it goes to Ev.
+- **Measured:** with a tight Hessian, changes 2 and 3 list the node in 47 cells (0.4 s), and the 16 sweep rows pass on today's jets.
+- **New stop:** the whole door then stops at `Pinched { ssi_tube_transversality }`, which is untraced.
+- Waiting for A before any reconciliation; nothing shown across lanes.
+- **PR 8958:** because B's route would delete the survivor cap, I told its fix pass to skip the bounded arrival-order attempt and take the fallback (file, pin, state the limit).
