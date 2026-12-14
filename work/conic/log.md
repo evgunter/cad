@@ -883,3 +883,11 @@
     - The direction is read as a point, which is sound for the lower end because |h·m|/‖m‖ ≤ ‖h‖ for any m. A row at `Interval` holds it.
   - The moved signs are 46 calls (30 distinct), not 6. All go from not-clear to clear, each below the exact value. Class: a lane's count of moved verdicts is taken from an instrumented log over every call, not from the rows it watched.
   - Same reviewer reads the Interval fix as a short delta, after E3 goes to polynomial.
+- 2026-12-14, 04:03Z — (CONIC orchestrator) **9157 three-doors merged; 9238 chart-focal reported, review dispatched.**
+  - PR 9157 merged at 6cfcd28ae8. Its state-sync and the class entries are on its own branch (`work/conic/log.md`, 04:05Z). The merge of main into its head resolved without conflict, and a local `cargo check --workspace --all-targets` on the merged head was clean before the merge.
+  - 9144 (poly-topo) now owes a conversion to the gated `Conic::plane()` in its small pass, since 9157 landed first (ruled 2026-12-13).
+  - PR 9238 (`conic/chart-focal`, stacked on 9152): a cone section's focal image and its envelope lemma are read from the point the section stores.
+    - The near-parabolic arcs certify to a = 4.2e8 at ε 1e-12, where the base refused from 4.2e4. The one refusal left, at 4.2e9, is a true miss of the stored image (1.29e-12 m).
+    - Over 58 rows no envelope falls below the exact oracle. `FLAT_IMAGE_ULPS` falls from 104 to 32.
+    - PCERT's `the-cone-sections-image-is-built-from-its-derived-centre` closes at merge.
+    - Tier: single FULL review (Fable), as set at dispatch. The lemma is new and decides certification.
