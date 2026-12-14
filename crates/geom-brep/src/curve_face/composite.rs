@@ -192,3 +192,11 @@ mod review_r2_rows;
 
 #[cfg(test)]
 mod end_window_rows;
+
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "test fixtures state their frames raw (clippy.toml, the frame mints)"
+)]
+pub mod test_support_end_window;

@@ -17,7 +17,7 @@ workspace = true
 # that row by construction; `strum::EnumIter` where a roster row walks
 # an enum), and constructors and oracles no production path takes. The
 # gated items are `grep -rn 'feature = "test-support"' src`.
-test-support = ["dep:strum", "geom/test-support", "geom-core/test-support"]
+test-support = ["dep:strum", "dep:num-bigint", "geom/test-support", "geom-core/test-support"]
 # Forwards geom-core's K-telemetry recording scalar so the
 # workspace-wide `--features probe` lane builds uniformly. See geom-core's manifest
 # for why Probe is opt-in (it is a `Real` instantiation, so it
@@ -34,8 +34,10 @@ read-pins-testing = []
 [dependencies]
 # D9: the kernel's transcendentals are the pure-Rust libm (clippy.toml's system-libm entries).
 libm = { workspace = true }
-# Optional: `test-support` above.
+# Optional: `test-support` above (the exact oracle's rationals for
+# `curve_face::composite::test_support_end_window`).
 strum = { version = "0.28", features = ["derive"], optional = true }
+num-bigint = { workspace = true, optional = true }
 geom-core = { path = "../geom-core" }
 geom = { path = "../geom" }
 # The geometry-arena key types live here (typed slotmap keys): the
