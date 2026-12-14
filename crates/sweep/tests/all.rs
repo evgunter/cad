@@ -64,6 +64,8 @@ mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
 #[path = "a_blend_leaves_a_smooth_edge_as_it_is.rs"]
 mod a_blend_leaves_a_smooth_edge_as_it_is;
+#[path = "review_line_contact_probes.rs"]
+mod review_line_contact_probes;
 #[path = "a_blend_names_a_line_contact_as_its_site.rs"]
 mod a_blend_names_a_line_contact_as_its_site;
 #[path = "a_blend_reads_the_wedge_through_the_one_fold.rs"]
