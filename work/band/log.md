@@ -1657,3 +1657,5 @@ Fix pass 4 was sent with the union. CI's only reds remain the three work/green r
   - N3: `Escalated` vs `Foot` near a foot depending on form. Typed and disclosed; accepted.
 
   Merging once CI on a1e0f51f53 is green.
+
+- 2026-12-14 — PR 9300 merged (9230ceb206) after CI on a1e0f51f53. The unequal-length Ends P1 is closed by it. BAND's remaining P1s are both blocked outside BAND: `a-contact-fillet-merging-across-another-contacts-cylinder-edge-refuses` waits on a census lane confirming a cylinder edge tangent along another cylinder's face (the HELDRECORDS record), and `a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance` is parked on EMBEDGATE. So BAND is handed back: status `ready`. Residue from this stint: the same-key escalation P3, the seam-runner row (`RunsOnASeam`), and the off-target union rows filed under SECT.
