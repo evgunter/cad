@@ -1160,8 +1160,9 @@ touch arm takes. A node, or a touch beside components with ends, is
 read whole with the decided points handed in, as a section the sweep
 finds closing about an excluded point is when every critical point is
 decided: each point's Krawczyk box, the widest the operator proves holds
-its one zero of `∇φ`, is a region seeding skips and accounting reads,
-and a march ends on entering a node's box. The node is listed with its
+its one zero of `∇φ`, is a region whose cells the sweep reads as
+accounted by the point and halves no further, seeding skips and
+accounting reads, and a march ends on entering a node's box. The node is listed with its
 point (its enclosure within the band, else `spline_node_box`), the
 wall's normal, the two null lines of `φ`'s Hessian carried to the wall's
 tangent plane and the sector side, each read off the Hessian enclosure
