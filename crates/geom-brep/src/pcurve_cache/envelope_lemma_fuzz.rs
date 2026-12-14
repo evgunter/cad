@@ -2142,64 +2142,6 @@ fn focal_span(s: &mut fuzz::Rng) -> (f64, f64) {
     }
 }
 
-/// **A rigorous floor under a cone focal image's true miss** over
-/// `span`: at 129 stations and narrowed toward the two largest, the distance of the chart's point at the
-/// image from the carrier's, each evaluated at `Interval` from the
-/// stored doubles, its lower end. The azimuth reads Kepler's relation
-/// re-posed, `1 − β·cos E = (1 − β) + 2β·sin²(E/2)`, and the slant and
-/// the carrier read through their anchor's offsets, so no enclosure
-/// carries a cancellation's width (a plain `f64` sample near a parabola
-/// is off by about `u/(1 − β)` of the slant, and judges nothing there).
-/// The true sup is at least the largest station's.
-fn cone_truth_floor(
-    image: &FocalImage<f64>,
-    carrier: &Curve3<f64>,
-    surface: &Surface<f64>,
-    (t0, t1): (f64, f64),
-) -> f64 {
-    let iv = Interval::from_f64;
-    let embed = geom_core::lift::Embed;
-    let chart: Surface<Interval> = surface.map_scalar(embed);
-    let curve: Curve3<Interval> = carrier.map_scalar(embed);
-    let Channel::Along(slant) = image.second else {
-        unreachable!("a cone section's slant is its height")
-    };
-    let slant = slant.map_scalar(&embed);
-    let beta = iv(image.beta);
-    let at = |t: f64| {
-        let e = iv(t) - iv(image.t0);
-        let (se, _) = e.sin_cos();
-        let (sh, _) = (e * iv(0.5)).sin_cos();
-        let lead = (beta * se).atan2((iv(1.0) - beta) + beta * sh * sh * iv(2.0));
-        let u = iv(image.u0) + iv(image.sense) * (e + lead * iv(2.0));
-        let point = chart.eval(u, slant.at(iv(t)));
-        geom_core::Bounds::lo((point - curve.eval(iv(t))).norm())
-    };
-    let stations: Vec<f64> = (0..=128)
-        .map(|i| t0 + (t1 - t0) * f64::from(i) / 128.0)
-        .collect();
-    let floors: Vec<f64> = stations.iter().map(|&t| at(t)).collect();
-    let mut best = floors.iter().copied().fold(0.0, f64::max);
-    // Each of the two largest stations' neighbourhoods narrowed by
-    // thirds toward its peak; every point read is a floor.
-    let mut order: Vec<usize> = (0..floors.len()).collect();
-    order.sort_by(|&i, &j| floors[j].total_cmp(&floors[i]));
-    for &i in order.iter().take(2) {
-        let (mut lo, mut hi) = (stations[i.saturating_sub(1)], stations[(i + 1).min(128)]);
-        for _ in 0..40 {
-            let (m1, m2) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-            let (d1, d2) = (at(m1), at(m2));
-            best = best.max(d1).max(d2);
-            if d1 < d2 {
-                lo = m1;
-            } else {
-                hi = m2;
-            }
-        }
-    }
-    best
-}
-
 /// **The arc's own scale** over `span`: the largest distance of the
 /// carrier from the chart's origin (a cone's apex, a torus's centre)
 /// and from the world's, at least `1`, over 65 stations. A tolerance
@@ -2363,7 +2305,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             (sampled_sup(&stored, &surface, &carrier, t0, t1), false)
         } else {
             (
-                cone_truth_floor(&stored_image, &carrier, &surface, (t0, t1)),
+                super::focal_oracle::cone_truth_floor(&stored_image, &carrier, &surface, (t0, t1)),
                 true,
             )
         };
@@ -2915,7 +2857,7 @@ mod focal_section_term_rows {
 }
 
 /// One near-parabolic section's focal image judged against the rigorous
-/// floor under its true miss ([`cone_truth_floor`]): the lemma's
+/// floor under its true miss ([`cone_truth_floor`](super::focal_oracle::cone_truth_floor)): the lemma's
 /// envelope stands at or above it, and the lane certifies nothing whose
 /// floor stands past the band.
 fn judge_near_parabola(
@@ -2925,7 +2867,7 @@ fn judge_near_parabola(
     image: FocalImage<f64>,
     span: (f64, f64),
 ) {
-    let floor = cone_truth_floor(&image, carrier, cone, span);
+    let floor = super::focal_oracle::cone_truth_floor(&image, carrier, cone, span);
     let stored = Pcurve::FocalSection(image);
     let v_sup = stored.chart_box(span.0, span.1).v_reach();
     let envelope = focal_section_envelope(&image, carrier, cone, v_sup, span);
@@ -3038,7 +2980,7 @@ fn review_section(
 ///   the generator, the apex at the origin or `1`, `30`, `1e3` off,
 ///   spans of `0.05` to `5` over the smaller semi-axis.
 ///
-/// Each judged by [`cone_truth_floor`] (`Interval` on the stored
+/// Each judged by [`cone_truth_floor`](super::focal_oracle::cone_truth_floor) (`Interval` on the stored
 /// doubles, so its doubles are read exactly): the envelope at or above
 /// it, no certificate past ε.
 #[test]

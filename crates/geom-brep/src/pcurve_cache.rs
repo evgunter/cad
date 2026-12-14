@@ -15450,6 +15450,8 @@ pub(crate) use stated::{EdgeSpan, StatedDoor};
 mod channel_moves;
 #[cfg(test)]
 mod envelope_lemma_fuzz;
+#[cfg(any(test, feature = "test-support"))]
+pub mod focal_oracle;
 
 /// The rows' door to the channel-taking checks: a harmonic image's two
 /// channels, or a panic naming the row that handed something else.

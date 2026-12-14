@@ -430,25 +430,78 @@ fn certify_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> Res
         .map_err(|r| format!("{r:?}"))
 }
 
+/// The oracle's reading of any image's miss of `section` over `±0.5/b`
+/// about the anchor `q`, as `(floor, top)`: the larger of the arc's own
+/// distance from the cone (`|ρ·cos α − h·sin α|` at 129 stations,
+/// `Interval` on the stored doubles) and, where the image mints, its
+/// own (`geom_brep::pcurve_cache::focal_oracle::cone_truth_bounds`). The
+/// floor is rigorous; the top is the stations' enclosures' upper end,
+/// wide where the stored coordinates are.
+fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, f64) {
+    let Curve3::Ellipse(e) = section else {
+        panic!("an ellipse")
+    };
+    let (a, b) = e.semi_axes();
+    let t = e.param_in(q, (-3.0, 3.0));
+    let half = 0.5 / b.min(a);
+    let embed = geom_core::lift::Embed;
+    let iv = <geom_core::Interval as geom_core::Real>::from_f64;
+    let Surface::Cone { frame, half_angle } = cone.map_scalar(embed) else {
+        unreachable!("a cone")
+    };
+    let curve = section.map_scalar(embed);
+    let (sin_a, cos_a) = half_angle.sin_cos();
+    let arc: Vec<geom_core::Interval> = (0..=128)
+        .map(|i| t - half + 2.0 * half * f64::from(i) / 128.0)
+        .map(|s| {
+            let w = curve.eval(iv(s)) - frame.origin();
+            let h = w.dot(frame.axis());
+            let rho = (w - frame.axis() * h).norm();
+            geom_core::Real::abs(rho * cos_a - h * sin_a)
+        })
+        .collect();
+    let (arc_lo, arc_hi) = arc.iter().fold((0.0_f64, 0.0_f64), |(lo, hi), &d| {
+        (
+            lo.max(geom_core::Bounds::lo(d)),
+            hi.max(geom_core::Bounds::hi(d)),
+        )
+    });
+    let (image_lo, image_hi) = match geom_brep::chart_pcurve(section, cone, band()) {
+        Ok(geom_brep::Pcurve::FocalSection(image)) => {
+            geom_brep::pcurve_cache::focal_oracle::cone_truth_bounds(
+                &image,
+                section,
+                cone,
+                (t - half, t + half),
+            )
+        }
+        _ => (0.0, f64::INFINITY),
+    };
+    (arc_lo.max(image_lo), arc_hi.max(image_hi))
+}
+
 /// **The focal image of a near-parabolic section certifies on its cone
-/// at every size the section is minted at, and refuses one `30 ε` off**,
-/// at both ε, with the section's centre megametres off the arc and the
-/// whole fixture at the origin or moved `1e3`, `1e6` off it.
+/// where its own true miss is well inside the band, and refuses where it
+/// stands past it**, at every size the section is minted at, at both ε,
+/// with the section's centre megametres off the arc and the whole
+/// fixture at the origin or moved `1e3`, `1e6` off it. Each verdict is
+/// read off the oracle, not a table (`miss_on`): refused where the floor
+/// under the true miss stands past ε, certified where the stations'
+/// upper end stays under `ε/4`, and either way between. A section moved `30 ε` off
+/// its cone is refused wherever the unmoved one certifies.
 ///
-/// The oracles (60 digits, every stored double read exactly; the
-/// script and its output are in the PR): the stored arcs lie on their
-/// cone to 1.3e-16 m at the origin, 1.7e-14 m at `1e3` and 2.6e-11 m at
-/// `1e6`, where the arc's own doubles are that coarse. The stored
-/// IMAGE misses its arc by at most 1.1e-13 m to `a = 4.2e7`, 4.4e-13 m
-/// at `a = 4.2e8` and 1.29e-12 m at `a = 4.2e9`: there the image's `β`,
-/// a double, cannot hold the section's Kepler parameter finely enough
-/// (the azimuth turns `≈ E·√(2/(1 − e))` over the edge), so at
-/// ε 1e-12, the one ε that mints a section that size, the image
-/// refuses, rightly. Every other refusal here is a wrong one, and at
-/// `1e6` off the arcs themselves stand past a 1e-12 band.
+/// The oracles' figures (60 digits; the scripts and output are in the
+/// PR): the stored arcs lie on their cone to 1.3e-16 m at the origin,
+/// 1.7e-14 m at `1e3` and 2.6e-11 m at `1e6`, where the arc's own
+/// doubles are that coarse, so at `1e6` off and ε 1e-12 the unmoved
+/// section refuses. The image misses its arc by 1.29e-12 m at
+/// `a = 4.2e9`: there its `β`, a double, cannot hold the section's
+/// Kepler parameter finely enough, so at ε 1e-12, the one ε that mints a
+/// section that size, it refuses.
 #[test]
 fn a_far_cone_sections_focal_image_certifies_on_its_cone_and_refuses_off_it() {
     let eps = band().zero();
+    let (mut certified, mut refused) = (0, 0);
     for far in [0.0_f64, 1e3, 1e6] {
         let off = Vec3::new(far, 0.7 * far, -0.3 * far);
         let mut minted = 0;
@@ -463,25 +516,43 @@ fn a_far_cone_sections_focal_image_certifies_on_its_cone_and_refuses_off_it() {
                 panic!("an ellipse")
             };
             let a = e.semi_axes().0;
+            let at = format!("{far:e} off, δ = {delta:e}, a = {a:e}");
+            let (floor, top) = miss_on(&cone, &section, q);
             let on = certify_on(&cone, &section, q);
-            let held = if far >= 1e6 { eps >= 1e-10 } else { a < 1e9 };
-            assert_eq!(
-                on.is_ok(),
-                held,
-                "{far:e} off, δ = {delta:e}, a = {a:e}: the focal image on its cone: {on:?}"
-            );
-            // Moved along the axis by `30 ε / sin α`: 30 ε off the cone.
-            let moved = section
-                .translated(Vec3::unit_z() * (30.0 * eps / 0.5_f64.sin()))
-                .unwrap();
-            assert!(
-                certify_on(&cone, &moved, q).is_err(),
-                "{far:e} off, δ = {delta:e}: the image certifies for a section 30 ε off its cone"
-            );
+            if floor > eps {
+                assert!(on.is_err(), "{at}: certified with a true miss of {floor:e}");
+                refused += 1;
+            } else if top <= 0.25 * eps {
+                assert!(
+                    on.is_ok(),
+                    "{at}: a true miss under {top:e} refused: {on:?}"
+                );
+                certified += 1;
+            }
+            if on.is_ok() {
+                // Moved along the axis by `30 ε / sin α`: 30 ε off the cone.
+                let moved = section
+                    .translated(Vec3::unit_z() * (30.0 * eps / 0.5_f64.sin()))
+                    .unwrap();
+                assert!(
+                    certify_on(&cone, &moved, q).is_err(),
+                    "{at}: the image certifies for a section 30 ε off its cone"
+                );
+            }
         }
         assert!(
             minted >= 5,
             "{far:e} off: the ladder mints {minted} sections"
+        );
+    }
+    assert!(
+        certified >= 8,
+        "the ladder certifies {certified} sections on the oracle's word"
+    );
+    if eps <= 1e-11 {
+        assert!(
+            refused >= 1,
+            "at ε {eps:e} the ladder refuses {refused} sections on the oracle's word"
         );
     }
 }

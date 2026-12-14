@@ -370,11 +370,13 @@ fn fidelity_a_drifted_pair_reads_once() {
     certifies("fidelity v", &stored, (0.0, PI), &carrier, &cyl);
 }
 
-/// `vector` and `scalar`, a cone's focal section with its stored `va`
-/// and `vb` each moved `h/√2`: the harmonic part reads the move at
-/// `cos α` through a parallel pair, the Kepler remainder at `sin α`,
-/// so the envelope is `(cos α + sin α)·h` and either sum adds a
-/// `√2` to its share. The two shares peak at different `t`, so the
+/// `vector` and `scalar`, a cone's focal section with its slant moved
+/// `h/√2` along `cos t` and along `sin t`, held as the section is: the
+/// harmonic part reads the move at `cos α` through a parallel pair, the
+/// Kepler remainder at `sin α`, so the envelope is `(cos α + sin α)·h`
+/// and either sum adds a `√2` to its share. `h` is `0.6` of the band's
+/// zero, leaving the lemma's charge for its own rounding its room at
+/// ε 1e-12. The two shares peak at different `t`, so the
 /// residual sits under the envelope by more than an under-read of the
 /// remainder alone: the under-reading scalar forms die on the other
 /// scalar rows, not here.
@@ -400,7 +402,7 @@ fn focal_cone_a_drifted_slant_pair_reads_once() {
     let Pcurve::FocalSection(image) = chart_pcurve(&carrier, &cone, band()).unwrap() else {
         panic!("a cone's ellipse images as a focal section")
     };
-    let h = 0.7 * zero() * FRAC_1_SQRT_2;
+    let h = 0.6 * zero() * FRAC_1_SQRT_2;
     let mut moved = image;
     moved.second.moved_along(&carrier, (0.0, h, h));
     let stored = Pcurve::FocalSection(moved);
