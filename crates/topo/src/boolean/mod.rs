@@ -1577,7 +1577,7 @@ pub struct GlueVerdict<T: Real = f64> {
 /// margin**, which a fold step handed the decision builds by: a
 /// one-carrier pair's kept side and a coaxial circle's parting radius.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct GlueReading<T: Real> {
+pub(in crate::boolean) struct GlueReading<T: Real> {
     /// The side whose record a one-carrier glue leaves its moved faces
     /// on ([`glue::GlueCensus`]).
     pub(in crate::boolean) kept: Option<Operand>,
@@ -1617,7 +1617,7 @@ impl<T: Real> GlueVerdict<T> {
     /// operands. The n-ary door ([`nary`]) gives it on each accumulation
     /// face whose lineage holds the judged face, read through the lineage
     /// it advances itself.
-    pub(crate) fn decision(&self) -> GivenDecision<T> {
+    pub(in crate::boolean) fn decision(&self) -> GivenDecision<T> {
         let read = self.reading.kept.map(|kept| OneCarrierRead {
             margin: self.margin,
             kept,
@@ -1645,7 +1645,7 @@ impl<T: Real> GlueVerdict<T> {
     /// a tangency with the locus `loci` holds for its pair, or at one
     /// point where `points` holds the pair, each with what `readings`
     /// holds of its pair.
-    pub(crate) fn of_rows(
+    pub(in crate::boolean) fn of_rows(
         rows: &[crate::Coincidence],
         loci: &std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
         points: &[(FaceKey, FaceKey)],
@@ -1682,7 +1682,7 @@ impl<T: Real> GlueVerdict<T> {
 /// which a fold step places against its pieces' faces, deciding nothing
 /// of the carriers.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum GivenDecision<T: Real> {
+pub(in crate::boolean) enum GivenDecision<T: Real> {
     /// One carrier, senses opposed.
     Rest {
         /// The deciding reading; none for a record's meaning.
@@ -1723,7 +1723,7 @@ pub(crate) enum GivenDecision<T: Real> {
 /// it**: the margin it was decided on and the side the reading kept, in
 /// the operands of the operation it is given to.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct OneCarrierRead {
+pub(in crate::boolean) struct OneCarrierRead {
     /// The margin the face-pair door decided it on.
     pub(in crate::boolean) margin: MarginDiag,
     /// The side whose record its moved faces are left on.
@@ -1756,7 +1756,7 @@ impl<T: Real> GivenDecision<T> {
     }
 
     /// The margin the decision was made on; none for a record's meaning.
-    pub(crate) fn margin(&self) -> Option<MarginDiag> {
+    pub(in crate::boolean) fn margin(&self) -> Option<MarginDiag> {
         match self {
             Self::Rest { read } | Self::Continuation { read } => read.map(|r| r.margin),
             Self::Tangent { margin, .. }
@@ -1984,7 +1984,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
 
     /// The decision a given pair carries; none for a pair the operation
     /// decided.
-    pub(crate) fn given(&self) -> Option<GivenDecision<T>> {
+    pub(in crate::boolean) fn given(&self) -> Option<GivenDecision<T>> {
         match self.origin {
             Origin::Given(decision) => Some(decision),
             _ => None,
@@ -2017,7 +2017,7 @@ impl<T: geom_brep::ScalarLanes> GluedPair<T> {
     }
 
     /// A pair a fold step was given on `decision`.
-    pub(crate) fn given_as(a: FaceKey, b: FaceKey, decision: GivenDecision<T>) -> Self {
+    pub(in crate::boolean) fn given_as(a: FaceKey, b: FaceKey, decision: GivenDecision<T>) -> Self {
         Self {
             a,
             b,
@@ -2424,7 +2424,7 @@ pub(crate) struct VerifiedGlue<T: geom_brep::ScalarLanes> {
     /// was decided along ([`GlueVerdict`]).
     pub(crate) loci: std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
     /// What each glued pair's deciding reading held ([`GlueVerdict`]).
-    pub(crate) readings: std::collections::BTreeMap<(FaceKey, FaceKey), GlueReading<T>>,
+    pub(in crate::boolean) readings: std::collections::BTreeMap<(FaceKey, FaceKey), GlueReading<T>>,
     /// The one-carrier pairs a margin decided, one row each in
     /// declaration order: a declaration's verification is a value
     /// decision, so its glue is recorded like any other
@@ -3134,7 +3134,8 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
         std::collections::BTreeMap<(FaceKey, FaceKey), crate::rim_wedge::Locus<T>>,
     /// What each glued pair's deciding reading held, by its pair in
     /// operand keys ([`GlueVerdict::of_rows`]).
-    pub(crate) glue_readings: std::collections::BTreeMap<(FaceKey, FaceKey), GlueReading<T>>,
+    pub(in crate::boolean) glue_readings:
+        std::collections::BTreeMap<(FaceKey, FaceKey), GlueReading<T>>,
     /// Each pair of pierces one ring serves, decided one point
     /// ([`RingTie`]).
     pub(crate) ring_ties: Vec<RingTie>,
