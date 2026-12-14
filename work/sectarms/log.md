@@ -1258,3 +1258,15 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - The three running lanes (fix4, join2, osc1) all wrote files in the last 30 minutes, so all are alive.
 - Load is down to about 4, so I dispatched the enclosure-tightening unit to an Opus lane (`lane-enc.md`). It works site groups as separate PRs, starting with `rect_box` met with the net hull, and keeps out of the sweep, which is PR 9266's.
 - The next check is at 13:19 UTC.
+
+## 2026-12-14 — PR 9266 fix pass back; delta re-review dispatched
+
+- **Head `8ec14b6b2a`, hosted CI green.** Every review finding is answered:
+  - region-inside-piece row (red under the mutant);
+  - near-side decline pinned and filed (`a-node-within-a-floor-cell-of-a-side-or-crease-declines`, P3);
+  - stale doc fixed;
+  - body corrected (no time regression; the mutant named right);
+  - `Isolated::Unsettled` split out, and the settled rule spelled once;
+  - slow-set moves;
+  - three probe rows added.
+- **Re-review.** The `node.rs` refactor touches `decide` and `node_box`, so a focused Fable delta re-review is dispatched (`rereview-9266.md`).
