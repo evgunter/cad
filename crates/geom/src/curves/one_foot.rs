@@ -27,6 +27,13 @@
 //!   along the carrier as its reach: every candidate the bracket holds
 //!   lies within that length of the admitted one, and the root does.
 //!
+//! **What reaches a node's verdict log** is the admission alone. The
+//! search's decisions are its scalar's route, a proof at one scalar and a
+//! pose at the other, so the two lanes would log rows the other cannot
+//! have; they are held off the log, and a search that shows no foot
+//! forwards its escalations, on which the caller's refusal rests (ledger
+//! row F55 in `docs/predicate-dimension-audit.md`).
+//!
 //! The bracket proves a root, not that it is the only one: a bracket
 //! about a hairpin's two feet holds both, and a reader decides for every
 //! candidate within the reach or refuses ([`geom_core::solved::Reach`]).
@@ -355,10 +362,23 @@ pub fn search<V: Decide<Value = V>>(
     if !t.is_finite() {
         return FootSearch::Unproved { last: t };
     }
-    match V::WITNESS {
-        geom_core::Witness::Exact => proved(reads, q, t, hold),
-        geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
-    }
+    // The bracket is the scalar's route: proved at a scalar whose
+    // comparisons are proofs, posed at `f64`. Its verdicts stay off the
+    // node's log and only the admission's reach it; where no foot is shown
+    // the refusal rests on its escalations, which reach it (ledger row F55).
+    geom_core::k_stats::unlogged_but_escalations(
+        "F55",
+        || match V::WITNESS {
+            geom_core::Witness::Exact => proved(reads, q, t, hold),
+            geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
+        },
+        |found| {
+            matches!(
+                found,
+                FootSearch::Unproved { .. } | FootSearch::Farthest { .. }
+            )
+        },
+    )
 }
 
 /// The residual `g` at a place, at `V`.
