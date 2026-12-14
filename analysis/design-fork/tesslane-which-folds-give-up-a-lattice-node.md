@@ -685,3 +685,27 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
   (floor points run-wide or not; the face-scale clustering on faces
   with rims of different radii).
 - Copy: `…-cellA-lane.md`.
+
+## Addendum 26 answered: run-wide closed; addendum 27 sent (recorded 22:55Z, 2026-12-14)
+
+- **Both:** the clause is run-wide and the one cell is enough; a
+  floor's points are run-wide as ends are; the schedule clause as
+  re-worded; the short-chords item.
+- **B:** asks for the one fold round on 1v11 under run-wide to be
+  traced (corners by kind, against 1v11's lines) before the result is
+  called clean; "(one fold round, cured)" in the `For Ev` until then.
+  Its send-back list: new fold rounds, cost concentrated in one kind of
+  run, laid-once sites where both points were laid, route_disagree, the
+  spindle face.
+- **A:** the plain arm's fold on this cell is a third shape the
+  principle does not name (a rim's end inside another rim's chord
+  span, boundary points only); adds "or inside a rim chord's span" to
+  the principle and a third line to "Why". Reads the lane's floors as
+  built on the rim's own faces only, short of the text. Its send-back
+  list: runs with many ends, short pieces made by imports,
+  route_disagree, any rim under-chorded, the spindle face.
+- **Addendum 27** (problem branch 35ab577853): the closed list; A's
+  four words to B for yes or fewest words.
+- **To the lane:** floors run-wide; the 1v11 trace; the cost figures
+  both lists ask.
+- Copies: `…-add26-A.md`, `…-add26-B.md`.
