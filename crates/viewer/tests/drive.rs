@@ -114,7 +114,11 @@ mod driven {
         driver.settle().expect("settles");
         let pick = |driver: &mut Driver, add: Option<usize>, verb: &str| {
             if let Some(after) = add {
-                driver.click("+", after).expect("a blank row added");
+                driver.click("☰", after).expect("the row's menu");
+                driver.settle().expect("settles");
+                driver
+                    .click("Insert step after", 0)
+                    .expect("a blank row added");
                 driver.settle().expect("settles");
             }
             driver
@@ -124,8 +128,8 @@ mod driven {
             driver.click(verb, 0).expect("the verb picked");
             driver.settle().expect("settles");
         };
-        pick(&mut driver, None, "at");
-        pick(&mut driver, Some(0), "arc_to");
+        pick(&mut driver, None, "start at");
+        pick(&mut driver, Some(0), "arc");
         driver.click("0.5", 0).expect("the arc's bulge");
         driver.type_text("1").expect("typed");
         driver
@@ -134,7 +138,7 @@ mod driven {
         driver.settle().expect("settles");
         // The line is placed a quarter turn off the arc's end and as
         // long as its chord, which is the start: it closes on it.
-        pick(&mut driver, Some(1), "line_to");
+        pick(&mut driver, Some(1), "line to");
         assert!(
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"
@@ -640,10 +644,13 @@ mod inspector_holds {
         (run.allocated, run.visible())
     }
 
-    /// **A refusal arriving in a profile row moves no range door under
-    /// the pointer** (`pane::hold`, PR 9033).
+    /// **A refusal arriving in a profile row moves no control under the
+    /// pointer** (`pane::hold`, PR 9033): the row's refused sentence
+    /// arrives under the row, above the loop's `Clear`, where the
+    /// pointer rests. The row's doors open from its handle, so no door
+    /// line stands under it.
     #[test]
-    fn a_refusal_in_a_profile_row_moves_no_range_door_under_the_pointer() {
+    fn a_refusal_in_a_profile_row_moves_no_control_under_the_pointer() {
         let mut d = empty("rev-d-hold-profile", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add rectangle loop");
         let width = right_of(&d, "width = ");
@@ -663,19 +670,83 @@ mod inspector_holds {
             },
         )
         .expect("select all");
-        // The pointer on the range line's `height` door, under the row.
-        let door = d.find("height", 0).expect("the range line's height door");
-        d.move_to(door);
+        // The pointer on the loop's `Clear`, under the row.
+        let clear = d.find("Clear", 0).expect("the loop's Clear");
+        d.move_to(clear);
         d.settle().expect("settles");
-        let before = d.find("height", 0).expect("still there");
+        let before = d.find("Clear", 0).expect("still there");
         d.type_text("zz").expect("types");
         d.key(egui::Key::Enter, egui::Modifiers::NONE)
             .expect("commits");
-        let after = d.find("height", 0).expect("the door, after");
+        assert!(
+            d.dump().contains("zz"),
+            "premise: the refused text stands\n{}",
+            d.dump()
+        );
+        let after = d.find("Clear", 0).expect("the Clear, after");
         assert!(
             (after.y - before.y).abs() <= 1.0,
-            "the door under the pointer stayed put: {before:?} -> {after:?}\n{}",
+            "the control under the pointer stayed put: {before:?} -> {after:?}\n{}",
             d.dump()
+        );
+    }
+
+    /// **the re-rested hold drive can go
+    /// red.** [`a_refusal_in_a_profile_row_moves_no_control_under_the_pointer`]
+    /// checks only that `Clear` stays put and that `zz` stands; it
+    /// passes as well if no sentence ever arrives between the row and
+    /// `Clear`. Here the same refusal is committed twice: once with the
+    /// pointer on the row's own `width = ` label (above what arrives,
+    /// so nothing is held), where `Clear` must move down — the sentence
+    /// arrives between them — and once with the pointer on `Clear`,
+    /// where it must not.
+    #[test]
+    fn the_profile_row_refusal_arrives_above_clear_and_is_held_only_under_the_pointer() {
+        let shift = |rest_on: &str| -> f32 {
+            let mut d = empty("rev6-hold-profile", egui::vec2(1400.0, 900.0));
+            profile_with(&mut d, "Add rectangle loop");
+            let width = right_of(&d, "width = ");
+            let rest = d.find(rest_on, 0).expect("the resting place");
+            d.click_at(
+                width,
+                egui::PointerButton::Primary,
+                egui::Modifiers::default(),
+                1,
+            )
+            .expect("the width field");
+            d.key(
+                egui::Key::A,
+                egui::Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                },
+            )
+            .expect("select all");
+            d.move_to(rest);
+            d.settle().expect("settles");
+            let before = d.find("Clear", 0).expect("the loop's Clear");
+            d.type_text("zz").expect("types");
+            d.key(egui::Key::Enter, egui::Modifiers::NONE)
+                .expect("commits");
+            assert!(d.dump().contains("zz"), "premise: {}", d.dump());
+            let after = d.find("Clear", 0).expect("the Clear, after");
+            eprintln!(
+                "rest on {rest_on}: Clear {before:?} -> {after:?}\n{}",
+                d.dump()
+            );
+            after.y - before.y
+        };
+        let unheld = shift("width = ");
+        assert!(
+            unheld > 1.0,
+            "control: with the pointer above it, Clear moves down as the row's \
+             sentence arrives between them (moved {unheld})"
+        );
+        let held = shift("Clear");
+        assert!(
+            held.abs() <= 1.0,
+            "with the pointer on it, Clear stays put (moved {held})"
         );
     }
 
