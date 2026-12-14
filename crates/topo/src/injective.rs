@@ -57705,9 +57705,11 @@ mod crease_rows {
     }
 
     /// Whether `d` refuses naming a radius within a millionth of 1, the
-    /// circle's.
+    /// circle's, past what the tilt turns it: a circle tilted by `t` off
+    /// the ray reads its bend `O(t²)` off, and `t² = 4ζ` at
+    /// [`twice_the_zero`].
     fn refuses_at_unit_radius(d: Depth) -> bool {
-        matches!(d, Depth::Refuse(r) if (r - 1.0).abs() < 1e-6)
+        matches!(d, Depth::Refuse(r) if (r - 1.0).abs() < 1e-6 + 8.0 * band().zero())
     }
 
     /// **A crease's curve is read by its bend's sign and its depth**: the
@@ -57730,12 +57732,16 @@ mod crease_rows {
     }
 
     /// **The curve leaves the vertex along the ray**: the same circle, its
-    /// tangent turned `10⁻³` toward `+y`, which tier 3's tie says it is not.
-    /// Red if the curve's slope at the vertex is not read.
+    /// tangent turned `10⁻³` toward `+y`, which tier 3's tie says it is not,
+    /// or twice the tilt whose depth is twice the band's zero where that is
+    /// more (at ε 10⁻⁶ a turn of `10⁻³` over a unit circle concedes a depth
+    /// of `5·10⁻⁷`, within ε, and is read). Red if the curve's slope at the
+    /// vertex is not read.
     #[test]
     fn a_curve_leaving_off_the_ray_is_not_read_apart() {
+        let tilt = 1e-3_f64.max(2.0 * twice_the_zero());
         assert!(
-            !read(CAP, WALL, 1.0, 1.0, 1e-3, 1.0, 1.0, false),
+            !read(CAP, WALL, 1.0, 1.0, tilt, 1.0, 1.0, false),
             "leaves off the ray"
         );
     }
@@ -58543,13 +58549,18 @@ mod crease_rows {
     /// its sign. Skewed, an excess of half that shift under zero on the
     /// projection refuses, though read raw it is over zero and would
     /// read; half the shift over zero reads. Red if the lean is read off
-    /// the raw leaving direction.
+    /// the raw leaving direction. Below about `1e-10` the shift (`6e-18` at
+    /// ε `1e-12`) is inside the enclosures' width, which no reading decides,
+    /// so the skewed half is asked only where the shift clears `1e-14`.
     #[test]
     fn a_skewed_corners_lean_is_read_square_to_the_ray() {
         let k = 0.5 * band().zero() / 1e-4;
         let shift = 0.5 * k * k / 2.0;
         assert!(at_threshold(0.0, 1e-13), "square: just over, reads");
         assert!(!at_threshold(0.0, -1e-13), "square: just under, refused");
+        if shift < 1e-14 {
+            return;
+        }
         assert!(
             !at_threshold(k, -0.5 * shift),
             "skewed: under on the projection, over raw: refused"
