@@ -1910,24 +1910,7 @@ fn tied_apart(
         return false;
     };
     let has = |p: &Piece<'_>, e: EdgeKey| p.boundary.index(e).is_some();
-    let Some((tie, toward)) = x
-        .boundary
-        .facts
-        .as_ref()
-        .and_then(|f| f.ties.get(&v))
-        .into_iter()
-        .flatten()
-        .find_map(|t| {
-            let [a, b] = t.edges;
-            if has(x, a) && has(y, b) {
-                Some((t, Sign::Positive))
-            } else if has(x, b) && has(y, a) {
-                Some((t, Sign::Negative))
-            } else {
-                None
-            }
-        })
-    else {
+    let Some((tie, toward)) = tie_between(x.boundary, v, |e| has(x, e), |e| has(y, e)) else {
         return false;
     };
     let Some(&q) = x.boundary.vertices.get(&v) else {
@@ -10815,7 +10798,9 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
 /// ends, and a line reading that admits it, as the other edge's far end
 /// or as the line's own ([`far_corner`]), reads the other edge from the
 /// vertex by [`leaves_line`], which does not place it strictly off the
-/// line it comes back to.
+/// line it comes back to, or, at a plane's tied end, by [`lens_leaves`]
+/// from that end alone, whose run never comes back to the line within
+/// `R` (its far end's argument).
 /// Keeping a shared `other` off is not needed for soundness — it would
 /// only be left off the zero, which costs a certificate, never a wrong
 /// one — and keeps such cells to the readings they had.
@@ -12487,18 +12472,15 @@ fn present_line_corner<'a>(
         }
         let (_, n, _) = rect_jet(surface, walked.x, walked.y);
         let far = far_end(e, c.vertex).ok_or(Unpresented::Local(None))?;
-        let end = |vertex, point| LensVertex {
-            vertex,
-            point,
-            line: e.key,
+        let end = |vertex, point| {
+            LensVertex::tied(b, vertex, point, e.key, o.key).ok_or(Unpresented::Local(None))
         };
         lens_leaves(
-            piece,
             o,
             &walked,
             h,
             (n, sigma),
-            [end(c.vertex, point(vm)), end(far, point(vm_far))],
+            &[end(c.vertex, point(vm))?, end(far, point(vm_far))?],
             band,
         )?;
     } else {
@@ -12553,7 +12535,9 @@ fn present_line_corner<'a>(
 /// `y = 0`, the face's side `y > 0`. `R` is the cell's affine hull
 /// widened to hold the vertex and the line; the other edge's chart curve
 /// `h` leaves the vertex into `y > 0` and stays there within `R`
-/// ([`leaves_line`]), its far end with it if that is in `R`; every other
+/// ([`leaves_line`]; at a horn, tied by tier 3 along the line's own ray,
+/// [`lens_leaves`] from that one end), its far end with it if that is in
+/// `R`; every other
 /// edge in reach is a wall decided at `y > 0` wherever it is in `R`
 /// ([`walls_read`]); and every vertex in reach is the corner's or that
 /// far end ([`far_end`]). So `R`'s part below the line and the line's
@@ -12596,6 +12580,8 @@ fn present_plane_corner<'a>(
     };
     let a = [q[0] - p[0], q[1] - p[1]];
     let bv = toward_face(a, b.orientation());
+    // The direction across the line toward the face, in space.
+    let n = u_ref * bv[0] + v_ref * bv[1];
     let len2 = a[0].powi(2) + a[1].powi(2);
     let lin = |w: [Interval; 2]| {
         [
@@ -12639,22 +12625,13 @@ fn present_plane_corner<'a>(
         let point = [at(vx), at(0.0)];
         let wk = b.edges.get(w)?.key;
         lens_leaves(
-            piece,
             o,
             &reach,
             &h.in_frame(p, lin),
-            (u_ref * bv[0] + v_ref * bv[1], 1.0),
-            [
-                LensVertex {
-                    vertex: c.vertex,
-                    point,
-                    line: e.key,
-                },
-                LensVertex {
-                    vertex: f,
-                    point,
-                    line: wk,
-                },
+            (n, 1.0),
+            &[
+                LensVertex::tied(b, c.vertex, point, e.key, o.key)?,
+                LensVertex::tied(b, f, point, wk, o.key)?,
             ],
             band,
         )
@@ -12692,37 +12669,53 @@ fn present_plane_corner<'a>(
         ))
     })?;
     let x = reach.x;
-    // A plane's chart has no copies.
-    leaves_line(
-        c.vertex,
-        &reach,
-        false,
-        &h.in_frame(p, lin),
-        (span.0.lo(), span.1.hi()),
-        End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
-        (Axis::V, 1.0),
-        Some(if vertex_first {
-            Sign::Positive
-        } else {
-            Sign::Negative
-        }),
-        [at(vx), at(0.0)],
-        band,
-    )?;
-    if let Some(f) = &second {
-        let path = f.path.in_frame(p, lin);
-        f.leaves(
+    // `O` from `V`, and `O′` from `V′` where `R` holds it. A horn, its
+    // curve leaving along `E`'s own ray and tied there by tier 3, is read
+    // from that tie at its one end as a lens is at its two
+    // ([`lens_leaves`]); any other corner at its order of contact
+    // ([`leaves_line`]; a plane's chart has no copies).
+    let horn = |rim: &Rim, path: &ChartCurve, vertex, x: f64| {
+        LensVertex::tied(b, vertex, [at(x), at(0.0)], e.key, rim.key)
+            .map(|end| lens_leaves(rim, &reach, path, (n, 1.0), &[end], band))
+    };
+    let h = h.in_frame(p, lin);
+    match horn(o, &h, c.vertex, vx) {
+        Some(read) => read?,
+        None => leaves_line(
+            c.vertex,
             &reach,
-            &path,
+            false,
+            &h,
+            (span.0.lo(), span.1.hi()),
+            End::of(o, c.vertex).ok_or(Unpresented::Local(None))?,
             (Axis::V, 1.0),
             Some(if vertex_first {
-                Sign::Negative
-            } else {
                 Sign::Positive
+            } else {
+                Sign::Negative
             }),
-            [at(1.0 - vx), at(0.0)],
+            [at(vx), at(0.0)],
             band,
-        )?;
+        )?,
+    }
+    if let Some(f) = &second {
+        let path = f.path.in_frame(p, lin);
+        let rim = b.edges.get(f.other).ok_or(Unpresented::Local(None))?;
+        match horn(rim, &path, f.vertex, 1.0 - vx) {
+            Some(read) => read?,
+            None => f.leaves(
+                &reach,
+                &path,
+                (Axis::V, 1.0),
+                Some(if vertex_first {
+                    Sign::Negative
+                } else {
+                    Sign::Positive
+                }),
+                [at(1.0 - vx), at(0.0)],
+                band,
+            )?,
+        }
     }
     // Any path is read in the affine frame ([`ChartCurve::in_frame`]).
     let above = |h: &ChartCurve, span| {
@@ -13760,9 +13753,10 @@ fn piece_images(h: &ChartCurve, span: (f64, f64)) -> Vec<PieceImage> {
 
 /// **The end of a corner's other edge `o` that is not its vertex `v`**
 /// (`v` itself for a closed edge; `None` where `v` is no end of `o`):
-/// admitted in reach by each corner reading that decides `o` strictly on
-/// the read edge's face side over its whole length there
-/// ([`present_corner`], step 1).
+/// admitted in reach by each corner reading that decides `o` on the read
+/// edge's face side over its whole length there ([`present_corner`], step
+/// 1): strictly, or from a tied end past the band at its far end
+/// ([`lens_leaves`]).
 fn far_end(o: &Rim, v: VertexKey) -> Option<VertexKey> {
     Some(End::of(o, v)?.pick((o.ends[1], o.ends[0])))
 }
@@ -13818,9 +13812,11 @@ impl FarCorner {
 /// end `V′` is read as a second corner ([`far_corner`]), `R` as
 /// `rect(true)` builds it, holding `V′` too, the edges admitted `E`, `O`
 /// and the edge `O′` leaving `V′`, and the vertices `V`, `F`, `V′` and
-/// `O′`'s far end `F′`. Each corner then reads `O` (and `O′`) by
-/// [`leaves_line`] from its end, which puts `F` (and `F′`) strictly on
-/// the face's side if it is in `R`. With neither, `Local`.
+/// `O′`'s far end `F′`. Each corner then reads `O` (and `O′`) from its
+/// end: by [`leaves_line`], or at a plane's horn tied there by
+/// [`lens_leaves`]. Either puts `F` (and `F′`) strictly on the face's side
+/// if it is in `R`; for [`lens_leaves`] that is its far end's argument.
+/// With neither, `Local`.
 #[allow(clippy::type_complexity)]
 fn corner_reach<'a, T>(
     piece: &Piece<'a>,
@@ -13855,7 +13851,8 @@ fn corner_reach<'a, T>(
 /// goes through from both ends at once if the edge `O′` leaving `E`'s far
 /// end `V′` is read as `O` is: leaving `V′` strictly into `E`'s face side
 /// and staying there wherever the reading walks it ([`leaves_line`] from
-/// `V′`), its far end with it. Then `D` and the line's continuation past
+/// `V′`, or [`lens_leaves`] where a plane's horn is tied there), its far
+/// end with it. Then `D` and the line's continuation past
 /// either end hold no boundary, and near `V′` too the face is the part of
 /// a small disc between `E` and `O′`, which `D` does not meet. `O′` is any
 /// edge [`wall_paths`] reads as one path, straight or curved.
@@ -14042,21 +14039,69 @@ fn leaves_line(
     }
 }
 
-/// **One end of a lens as its reader hands it to [`lens_leaves`]**: the
-/// vertex, its point in the reach's frame, and the straight edge the
-/// curve is tied to there.
+/// **The tie tier 3 kept at `v` between an edge `first` holds and an
+/// edge `second` holds** ([`Facts::ties`]), in either stored order: the
+/// tie, and `Positive` where it is stored `first`'s edge first,
+/// `Negative` where `second`'s is.
+fn tie_between(
+    b: &Boundary,
+    v: VertexKey,
+    first: impl Fn(EdgeKey) -> bool,
+    second: impl Fn(EdgeKey) -> bool,
+) -> Option<(&Tie, Sign)> {
+    b.facts.as_ref()?.ties.get(&v)?.iter().find_map(|t| {
+        let [a, c] = t.edges;
+        if first(a) && second(c) {
+            Some((t, Sign::Positive))
+        } else if first(c) && second(a) {
+            Some((t, Sign::Negative))
+        } else {
+            None
+        }
+    })
+}
+
+/// **One tied end of a lens or a horn as its reader hands it to
+/// [`lens_leaves`]**: the vertex, its point in the reach's frame, and
+/// tier 3's tie there between the straight edge and the curve, with the
+/// side its parting puts the curve past the straight edge (`past`, `±1`:
+/// the tie stored straight edge first or curve first).
 #[derive(Clone, Copy, Debug)]
 struct LensVertex {
     vertex: VertexKey,
     point: [Interval; 2],
-    line: EdgeKey,
+    tie: Tie,
+    past: f64,
 }
 
-/// **A lens's curve `O`, decided onto its straight side's face side at
-/// second order from both ends** (step 1 of [`present_corner`], for a
-/// lens: [`present_line_corner`] and [`lens_graph`] on a cylinder's
-/// parallel, [`present_plane_corner`] on a plane's line): `ends` the two
-/// vertices ([`LensVertex`]), `n` the direction across the straight
+impl LensVertex {
+    /// The end at `vertex` where tier 3 kept a tie between the straight
+    /// edge `line` and the curve `curve` ([`tie_between`]); `None` where
+    /// it kept none, which no reading of the end reads past.
+    fn tied(
+        b: &Boundary,
+        vertex: VertexKey,
+        point: [Interval; 2],
+        line: EdgeKey,
+        curve: EdgeKey,
+    ) -> Option<Self> {
+        let (&tie, stored) = tie_between(b, vertex, |k| k == line, |k| k == curve)?;
+        Some(Self {
+            vertex,
+            point,
+            tie,
+            past: if stored == Sign::Positive { 1.0 } else { -1.0 },
+        })
+    }
+}
+
+/// **A tied curve `O`, decided onto its straight side's face side at
+/// second order from each tied end in reach** (step 1 of
+/// [`present_corner`]: for a lens from both ends, [`present_line_corner`]
+/// and [`lens_graph`] on a cylinder's parallel, [`present_plane_corner`]
+/// on a plane's line; for a plane's horn from its one end in reach,
+/// [`present_plane_corner`]): `ends` those vertices ([`LensVertex`]), `n`
+/// the direction across the straight
 /// side, `face` (`±1`) the side of it along `n` the face is on, `h` the
 /// curve's chart curve in `reach`'s frame, `reach` the domain the reading
 /// walks (`R` and the cell).
@@ -14074,22 +14119,33 @@ struct LensVertex {
 /// its sagitta at the tie's arm past the band ([`lens_bends`]). By
 /// Taylor's theorem each piece stands on the face's side of the straight
 /// side, but within the conceded first-order terms. Every other piece of
-/// `O`, on every copy by whole turns, misses `reach` (the middle), so the
-/// boundary there is the straight side and the two pieces.
+/// `O`, on every copy by whole turns, misses `reach` (a lens's middle, a
+/// horn's rest), so the boundary there is the straight side and the
+/// pieces read.
+///
+/// **A far end in `R`** ([`corner_reach`], [`far_end`]). Where a run
+/// reaches `O`'s far end `F`, the run is the whole of `O`, at least the
+/// tie's arm long: the arm is the shorter side's extent from below. Past
+/// the arm the bend has passed the band: `H` there stands above the
+/// conceded first-order terms by at least the sagitta decided past the
+/// band, and it only grows beyond it while `H″` stays toward the face. So
+/// `F` lies off the straight side, strictly on the face's side, and no run
+/// from a tied end comes back to the straight side within `R`.
 ///
 /// The tie is tier 3's, between `O` and the straight edge at `W`
 /// ([`Tie`]), and it must put `O` past that edge toward the face along
 /// its whole parting: the direction is the fact's, never chosen from the
-/// edges. The lever is the tie's arm, never the cell's. No tie at either
-/// vertex, or anything not decided, is `Local`: a smaller cell decides
-/// nothing more, but no in-band refusal is read off a cell.
+/// edges. On a plane face both edges lie in its plane, so their whole
+/// parting is in it too and is the horn's part. The lever is the tie's
+/// arm, never the cell's. An end with no tie is never handed here
+/// ([`LensVertex::tied`]). Anything not decided is `Local`: a smaller cell
+/// decides nothing more, but no in-band refusal is read off a cell.
 fn lens_leaves(
-    piece: &Piece<'_>,
     o: &Rim,
     reach: &Presented<'_>,
     h: &ChartCurve,
     (n, face): (Vec3<Interval>, f64),
-    ends: [LensVertex; 2],
+    ends: &[LensVertex],
     band: Band,
 ) -> Result<(), Unpresented> {
     let unread = || Unpresented::Local(None);
@@ -14101,35 +14157,23 @@ fn lens_leaves(
         Map::Affine { .. } => return Err(unread()),
     };
     let speed = reach.speeds();
-    let legs = ends.map(
-        |LensVertex {
-             vertex: w, point, ..
-         }| {
-            let end = End::of(o, w)?;
-            let start = h.at(at(end.pick(span)));
-            let k = turns_to(periodic, start, point);
-            on_vertex(shifted(start, k), point, speed, band).then_some((end, k))
-        },
-    );
-    let [Some(lv), Some(lw)] = legs else {
-        return Err(unread());
-    };
-    let runs = lens_runs(h, span, [lv, lw], periodic, (reach.x, reach.y)).ok_or_else(unread)?;
-    let facts = piece.boundary.facts.as_ref().ok_or_else(unread)?;
-    let mut read = Vec::with_capacity(2);
-    for ((LensVertex { vertex, line, .. }, (end, _)), t) in ends.into_iter().zip([lv, lw]).zip(runs)
-    {
-        let (tie, past) = facts
-            .ties
-            .get(&vertex)
-            .into_iter()
-            .flatten()
-            .find_map(|t| match t.edges {
-                [a, b] if a == line && b == o.key => Some((t, 1.0)),
-                [a, b] if a == o.key && b == line => Some((t, -1.0)),
-                _ => None,
-            })
-            .ok_or_else(unread)?;
+    let legs = ends
+        .iter()
+        .map(
+            |&LensVertex {
+                 vertex: w, point, ..
+             }| {
+                let end = End::of(o, w)?;
+                let start = h.at(at(end.pick(span)));
+                let k = turns_to(periodic, start, point);
+                on_vertex(shifted(start, k), point, speed, band).then_some((end, k))
+            },
+        )
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(unread)?;
+    let runs = lens_runs(h, span, &legs, periodic, (reach.x, reach.y)).ok_or_else(unread)?;
+    let mut read = Vec::with_capacity(ends.len());
+    for ((&LensVertex { tie, past, .. }, &(end, _)), t) in ends.iter().zip(&legs).zip(runs) {
         read.push(LensEnd {
             t,
             leaving: carrier.deriv(at(end.pick(span))) * at(end.away()),
@@ -14142,7 +14186,8 @@ fn lens_leaves(
         .ok_or_else(unread)
 }
 
-/// **One end of a lens's curve, as [`lens_parts`] reads it**: the
+/// **One tied end of a lens's or a horn's curve, as [`lens_parts`]
+/// reads it**: the
 /// parameters of the piece leaving the vertex ([`lens_runs`]), the
 /// curve's rate there pointing away from the vertex, the direction
 /// tier 3's tie puts the curve past the straight edge (its whole
@@ -14156,8 +14201,8 @@ struct LensEnd {
     arm: Lever<Interval>,
 }
 
-/// **Whether a lens's curve stands off its straight side toward the face
-/// at every end** ([`lens_leaves`]'s core): at each end the fact's
+/// **Whether a lens's or a horn's curve stands off its straight side
+/// toward the face at every tied end** ([`lens_leaves`]'s core): at each end the fact's
 /// direction is decided toward the face along `n` (`face`, `±1`), and the
 /// piece bends that way past the band ([`lens_bends`]).
 fn lens_parts(
@@ -14223,47 +14268,42 @@ fn lens_graph(
     let (_, n, _) = rect_jet(piece.surface, r.0, r.1);
     // The roles swap here: the read edge `e` is the curve, the corner's
     // other edge `o` the parallel it is tied to at both ends.
-    let end = |vertex, point| LensVertex {
-        vertex,
-        point,
-        line: o.key,
-    };
+    let end = |vertex, point| LensVertex::tied(b, vertex, point, o.key, e.key);
     lens_leaves(
-        piece,
         e,
         &reach,
         &h,
         (n, sigma),
-        [end(th.corner.vertex, vertex), end(far, point)],
+        &[end(th.corner.vertex, vertex)?, end(far, point)?],
         band,
     )
     .ok()
 }
 
-/// **The pieces of a lens's other edge leaving each of its two vertices
-/// inside `r`** ([`lens_leaves`]): over [`PIECES`] pieces of `span`,
+/// **The pieces of a tied curve leaving each of its tied vertices in
+/// reach inside `r`** ([`lens_leaves`]; a lens's two, a horn's one): over [`PIECES`] pieces of `span`,
 /// on each copy by whole turns of `h` that can meet `r`, the run of
 /// consecutive pieces from each end `(end, k)` (on the copy `k` turns
 /// through its vertex) that meet `r`, and every other piece on every
 /// copy missing `r`. Each run's parameters, from its vertex through its
 /// last piece; never the hull of the edge's parameters in `r`, which on a
 /// lens whose ends are one point is the whole edge. `None` where a piece
-/// outside the two runs meets `r`, a run is empty, or the two runs meet:
+/// outside the runs meets `r`, a run is empty, or two runs meet:
 /// a curve wholly in `r` has no middle out of it, and its two runs would
 /// each be the whole curve (`a_lens_curve_wholly_in_r_gives_no_runs`).
 ///
 /// It is not [`walk_from_vertex`], though both find a run of pieces from
 /// a vertex meeting `r` with every other piece missing it: that walk
 /// reads one end, halves a piece it cannot tell, and decides each
-/// piece's rise as it goes; this one reads two ends' runs over whole
+/// piece's rise as it goes; this one reads each end's run over whole
 /// pieces, decided after, so the bend is enclosed over each run whole.
 fn lens_runs(
     h: &ChartCurve,
     span: (f64, f64),
-    ends: [(End, [f64; 2]); 2],
+    ends: &[(End, [f64; 2])],
     periodic: [bool; 2],
     r: ((f64, f64), (f64, f64)),
-) -> Option<[Interval; 2]> {
+) -> Option<Vec<Interval>> {
     let pieces = pieces_of(span, PIECES);
     let reach = reach_of(pieces.iter().map(|&t| h.at(t)));
     let lifts = copies(periodic, reach, r)?;
@@ -14280,7 +14320,7 @@ fn lens_runs(
             .take_while(|&i| meets(k, pieces[i]))
             .collect()
     };
-    let held = ends.map(run);
+    let held: Vec<Vec<usize>> = ends.iter().copied().map(run).collect();
     if held.iter().any(Vec::is_empty) {
         return None;
     }
@@ -14299,18 +14339,21 @@ fn lens_runs(
             }
         }
     }
-    let params = |(end, _): (End, [f64; 2]), run: &Vec<usize>| -> Option<Interval> {
+    let params = |&(end, _): &(End, [f64; 2]), run: &Vec<usize>| -> Option<Interval> {
         let far = pieces[*run.last()?];
         Some(match end {
             End::Start => Interval::from_bounds(span.0, far.hi()),
             End::Finish => Interval::from_bounds(far.lo(), span.1),
         })
     };
-    Some([params(ends[0], &held[0])?, params(ends[1], &held[1])?])
+    ends.iter()
+        .zip(&held)
+        .map(|(e, run)| params(e, run))
+        .collect()
 }
 
-/// **One piece of a lens's other edge bent off its parallel toward the
-/// face** ([`lens_leaves`]), the pure core: over the parameters `t` the
+/// **One piece of a lens's or a horn's curve bent off its straight side
+/// toward the face** ([`lens_leaves`]), the pure core: over the parameters `t` the
 /// carrier's height along `n`, `H = n̂·C`, has its rate at the vertex
 /// (`leaving`, the carrier's derivative there) not decided off the face
 /// (`face`, `±1`) at the tie's `arm`, and its relative curvature
@@ -58292,7 +58335,7 @@ mod lens_reading_rows {
         // leaving the origin along +u, the face toward −v. `R` reaches
         // past the widest point (t = π/2) but not the bottom (0, −2).
         let r = ((-1.2, 1.2), (-1.05, 0.05));
-        let runs = lens_runs(&hoop(1.0), (0.0, TURN), ENDS, [false; 2], r).unwrap();
+        let runs = lens_runs(&hoop(1.0), (0.0, TURN), &ENDS, [false; 2], r).unwrap();
         assert!(
             runs[0].hi() > FRAC_PI_2,
             "the run passes the widest point: {runs:?}"
@@ -58334,7 +58377,142 @@ mod lens_reading_rows {
     #[test]
     fn a_lens_curve_wholly_in_r_gives_no_runs() {
         let r = ((-1.2, 1.2), (-0.3, 0.05));
-        assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
+        assert!(lens_runs(&hoop(0.1), (0.0, TURN), &ENDS, [false; 2], r).is_none());
+    }
+
+    /// The plane `z = 0`, its chart `(x, y)`.
+    fn xy_plane() -> &'static Surface<Interval> {
+        Box::leak(Box::new(Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                v3(0.0, 0.0, 1.0),
+                v3(1.0, 0.0, 0.0),
+            ),
+        }))
+    }
+
+    /// The point `(x, y)` of `z = 0`.
+    fn xy((x, y): (f64, f64)) -> Point3<Interval> {
+        Point3::new(iv0(x), iv0(y), iv0(0.0))
+    }
+
+    /// The edge of key `k` with `ends` on the carrier and span `arc`, its
+    /// one use running with the carrier where `plus`.
+    fn rim(
+        k: u64,
+        ends: [u64; 2],
+        arc: (Curve3<Interval>, (Interval, Interval)),
+        plus: bool,
+    ) -> Rim {
+        use super::margin_rows::key;
+        Rim {
+            key: key(k),
+            arc: Some(arc),
+            stated: None,
+            ends: ends.map(key),
+            uses: vec![Use {
+                plus,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        }
+    }
+
+    /// The line from `a` to `b` on `z = 0`, with its span.
+    fn segment(a: (f64, f64), b: (f64, f64)) -> (Curve3<Interval>, (Interval, Interval)) {
+        let (dir, len) = geom_core::UnitVec3::chord(xy(b) - xy(a));
+        (Curve3::line(xy(a), dir), (iv0(0.0), len))
+    }
+
+    /// The circle of radius `r` on `z = 0` through `from` at `t = 0`,
+    /// centred at `centre`, leaving `from` along `normal·ẑ × (from −
+    /// centre)` (`normal` `±1`). Started at `t = 0`, its rate across its
+    /// tangent there is zero as stored, not a rounding of `cos(−π/2)`.
+    fn circle_from(centre: (f64, f64), from: (f64, f64), r: f64, normal: f64) -> Curve3<Interval> {
+        let out = Vec3::new((from.0 - centre.0) / r, (from.1 - centre.1) / r, 0.0);
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(centre.0, centre.1, 0.0),
+                Vec3::new(0.0, 0.0, normal),
+                out,
+            ),
+            geom_core::Size::fixture(r),
+        ))
+        .map_scalar(geom_core::lift::Embed)
+    }
+
+    /// Tier 3's tie between the edges keyed `edges`, along `±x` (`ray`),
+    /// the second parted past the first along `+y·parting`, at `arm`.
+    fn tie(edges: [u64; 2], ray: f64, parting: f64, arm: f64) -> Tie {
+        Tie {
+            edges: edges.map(super::margin_rows::key),
+            ray: v3(ray, 0.0, 0.0),
+            parting_dir: v3(0.0, parting, 0.0),
+            arm: fixture_lever(iv0(arm)),
+        }
+    }
+
+    /// The cell `u × v` of a face on [`xy_plane`] bounded by `edges` at
+    /// `vertices`, tier 3's `ties` kept at theirs.
+    fn plane_piece(
+        edges: Vec<Rim>,
+        vertices: &[(u64, (f64, f64))],
+        ties: Vec<(u64, Tie)>,
+        (u, v): ((f64, f64), (f64, f64)),
+    ) -> Piece<'static> {
+        use super::margin_rows::key;
+        let mut kept: BTreeMap<VertexKey, Vec<Tie>> = BTreeMap::new();
+        for (k, t) in ties {
+            kept.entry(key(k)).or_default().push(t);
+        }
+        let boundary: &'static Boundary = Box::leak(Box::new(Boundary {
+            sense: true,
+            edges,
+            vertices: vertices.iter().map(|&(k, x)| (key(k), xy(x))).collect(),
+            extent: None,
+            unmet: None,
+            corners: Vec::new(),
+            loops: [None; 2],
+            closes: false,
+            outer: None,
+            facts: Some(Facts {
+                ties: kept,
+                ..Facts::default()
+            }),
+        }));
+        Piece {
+            face: FaceKey::default(),
+            surface: xy_plane(),
+            whole: false,
+            boundary,
+            u,
+            v,
+            local: Box::leak(Box::default()),
+            ball: Ball::holding(xy((0.0, 0.0)), xy((0.0, 0.0))),
+        }
+    }
+
+    /// `piece` read by [`present_plane_corner`] at the corner of its edges
+    /// `read` (the line) and `other` at `vertex`: the presentation's `y`
+    /// span, and whether its zero is its `y = 0` side.
+    fn plane_corner(
+        piece: &Piece<'static>,
+        vertex: u64,
+        [read, other]: [usize; 2],
+    ) -> Result<((f64, f64), bool), Unpresented> {
+        let corner = Corner {
+            vertex: super::margin_rows::key(vertex),
+            read,
+            other,
+            on: OnShared::Read,
+            lens: false,
+        };
+        let h = plane_curve(piece.surface, &piece.boundary.edges[other], band()).unwrap();
+        match present_plane_corner(piece, corner, h, band())? {
+            Presentation::Of(r) => Ok((r.y, matches!(r.zero, Zero::Side(Side::YLo, _)))),
+            _ => Err(Unpresented::Local(None)),
+        }
     }
 
     /// The lens of the unit circle centred `(0, 1)` on the plane `z = 0`
@@ -58345,68 +58523,27 @@ mod lens_reading_rows {
     /// the edges' order (red if it does not).
     fn plane_lens(arm: f64, at: (f64, f64)) -> bool {
         use super::margin_rows::key;
-        let surface = Surface::Plane {
-            frame: geom::Frame::new(
-                Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
-                v3(0.0, 0.0, 1.0),
-                v3(1.0, 0.0, 0.0),
-            ),
-        };
-        let o = Rim {
-            key: key(2),
-            arc: Some((circle(1.0), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0)))),
-            stated: None,
-            ends: [key(11), key(12)],
-            uses: vec![Use {
-                plus: true,
-                image: None,
-                iso: None,
-                curve: None,
-            }],
-        };
-        let h = plane_curve(&surface, &o, band()).unwrap();
+        let o = rim(
+            2,
+            [11, 12],
+            (circle(1.0), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0))),
+            true,
+        );
         // Each tie as tier 3 may store it: the line first at `V`, the
         // curve first at `F`, its parting then the line's past the curve.
-        let tie = |edges: [u64; 2], ray: f64, parting: f64| Tie {
-            edges: edges.map(key),
-            ray: v3(ray, 0.0, 0.0),
-            parting_dir: v3(0.0, parting, 0.0),
-            arm: fixture_lever(iv0(arm)),
-        };
-        let origin = Point3::new(iv0(0.0), iv0(0.0), iv0(0.0));
-        let boundary = Boundary {
-            sense: true,
-            edges: vec![o],
-            vertices: [(key(11), origin), (key(12), origin)].into_iter().collect(),
-            extent: None,
-            unmet: None,
-            corners: Vec::new(),
-            loops: [None; 2],
-            closes: false,
-            outer: None,
-            facts: Some(Facts {
-                ties: [
-                    (key(11), vec![tie([1, 2], 1.0, 1.0)]),
-                    (key(12), vec![tie([2, 3], -1.0, -1.0)]),
-                ]
-                .into_iter()
-                .collect(),
-                ..Facts::default()
-            }),
-        };
-        let local = Local::default();
-        let piece = Piece {
-            face: FaceKey::default(),
-            surface: &surface,
-            whole: false,
-            boundary: &boundary,
-            u: (-0.1, 0.1),
-            v: (0.0, 0.1),
-            local: &local,
-            ball: Ball::holding(origin, origin),
-        };
+        let piece = plane_piece(
+            vec![o],
+            &[(11, (0.0, 0.0)), (12, (0.0, 0.0))],
+            vec![
+                (11, tie([1, 2], 1.0, 1.0, arm)),
+                (12, tie([2, 3], -1.0, -1.0, arm)),
+            ],
+            ((-0.1, 0.1), (0.0, 0.1)),
+        );
+        let (b, o) = (piece.boundary, &piece.boundary.edges[0]);
+        let h = plane_curve(piece.surface, o, band()).unwrap();
         let reach = Presented {
-            surface: &surface,
+            surface: piece.surface,
             map: Map::Chart,
             x: (-0.3, 0.3),
             y: (-0.05, 0.2),
@@ -58415,27 +58552,13 @@ mod lens_reading_rows {
             cache: Cache::default(),
         };
         let point = |(x, y): (f64, f64)| [iv0(x), iv0(y)];
-        lens_leaves(
-            &piece,
-            &boundary.edges[0],
-            &reach,
-            &h,
-            (v3(0.0, 1.0, 0.0), 1.0),
-            [
-                LensVertex {
-                    vertex: key(11),
-                    point: point(at),
-                    line: key(1),
-                },
-                LensVertex {
-                    vertex: key(12),
-                    point: point((0.0, 0.0)),
-                    line: key(3),
-                },
-            ],
-            band(),
-        )
-        .is_ok()
+        let ends = [
+            LensVertex::tied(b, key(11), point(at), key(1), key(2)),
+            LensVertex::tied(b, key(12), point((0.0, 0.0)), key(3), key(2)),
+        ];
+        // Both ties are found, in either stored order.
+        let [v, f] = ends.map(Option::unwrap);
+        lens_leaves(o, &reach, &h, (v3(0.0, 1.0, 0.0), 1.0), &[v, f], band()).is_ok()
     }
 
     /// **The lever is the tie's arm, as [`lens_leaves`] takes it**: the
@@ -58479,70 +58602,24 @@ mod lens_reading_rows {
     /// radius ½ from `V` round to `F`, both at the origin, and `W` the
     /// line out of `F` to `far`. Read at `V`, `E` the read edge.
     fn chord(far: (f64, f64)) -> Option<(VertexKey, usize)> {
-        let surface = Surface::Plane {
-            frame: geom::Frame::new(
-                Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
-                v3(0.0, 0.0, 1.0),
-                v3(1.0, 0.0, 0.0),
-            ),
-        };
-        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
-        let rim = |k: u64, ends: [u64; 2], arc| Rim {
-            key: super::margin_rows::key(k),
-            arc: Some(arc),
-            stated: None,
-            ends: ends.map(super::margin_rows::key),
-            uses: vec![Use {
-                plus: true,
-                image: None,
-                iso: None,
-                curve: None,
-            }],
-        };
-        let segment = |a: (f64, f64), b: (f64, f64)| {
-            let (dir, len) = geom_core::UnitVec3::chord(p(b) - p(a));
-            (Curve3::line(p(a), dir), (iv0(0.0), len))
-        };
         let edges = vec![
-            rim(1, [10, 11], segment((-1.0, 0.0), (0.0, 0.0))),
+            rim(1, [10, 11], segment((-1.0, 0.0), (0.0, 0.0)), true),
             rim(
                 2,
                 [11, 12],
                 (circle(0.5), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0))),
+                true,
             ),
-            rim(3, [12, 13], segment((0.0, 0.0), far)),
+            rim(3, [12, 13], segment((0.0, 0.0), far), true),
         ];
-        let boundary = Boundary {
-            sense: true,
-            edges,
-            vertices: [
-                (10, (-1.0, 0.0)),
-                (11, (0.0, 0.0)),
-                (12, (0.0, 0.0)),
-                (13, far),
-            ]
-            .into_iter()
-            .map(|(k, x)| (super::margin_rows::key(k), p(x)))
-            .collect(),
-            extent: None,
-            unmet: None,
-            corners: Vec::new(),
-            loops: [None; 2],
-            closes: false,
-            outer: None,
-            facts: None,
-        };
-        let local = Local::default();
-        let piece = Piece {
-            face: FaceKey::default(),
-            surface: &surface,
-            whole: false,
-            boundary: &boundary,
-            u: (-0.1, 0.1),
-            v: (0.0, 0.1),
-            local: &local,
-            ball: Ball::holding(p((0.0, 0.0)), p((0.0, 0.0))),
-        };
+        let vertices = [
+            (10, (-1.0, 0.0)),
+            (11, (0.0, 0.0)),
+            (12, (0.0, 0.0)),
+            (13, far),
+        ];
+        let piece = plane_piece(edges, &vertices, Vec::new(), ((-0.1, 0.1), (0.0, 0.1)));
+        let boundary = piece.boundary;
         let corner = Corner {
             vertex: super::margin_rows::key(11),
             read: 0,
@@ -58575,6 +58652,157 @@ mod lens_reading_rows {
         assert!(chord((-0.5, 0.0)).is_none(), "back over E");
     }
 
+    /// A plane horn on `z = 0`: the line `E` from `V` at the origin to
+    /// `(1, 0)`, and the circle of radius a half tangent to it at `V`,
+    /// `O`, leaving `V` along `E`'s own ray and bending toward
+    /// `+y·bend`. The face is taken above the line, between the two where
+    /// `bend` is `+1`. The cell holds `V` and `O`'s first twentieth.
+    /// Tier 3's tie at `V` is stored in the edges' order `order`, with
+    /// its parting along `+y·parting`; none where `parting` is zero. Read
+    /// by [`present_plane_corner`] from `E` ([`plane_corner`]).
+    fn plane_horn(
+        order: [u64; 2],
+        bend: f64,
+        parting: f64,
+    ) -> Result<((f64, f64), bool), Unpresented> {
+        let arc = (
+            circle_from((0.0, 0.5 * bend), (0.0, 0.0), 0.5, bend),
+            (iv0(0.0), iv0(1.0)),
+        );
+        // The loop runs out along `E` and back along `O`, the face on its left.
+        let edges = vec![
+            rim(1, [11, 13], segment((0.0, 0.0), (1.0, 0.0)), true),
+            rim(2, [11, 12], arc, false),
+        ];
+        let far = (0.5 * 1.0_f64.sin(), 0.5 * bend * (1.0 - 1.0_f64.cos()));
+        let ties = if parting == 0.0 {
+            Vec::new()
+        } else {
+            vec![(11, tie(order, 1.0, parting, 0.5))]
+        };
+        let piece = plane_piece(
+            edges,
+            &[(11, (0.0, 0.0)), (12, far), (13, (1.0, 0.0))],
+            ties,
+            ((-0.01, 0.05), (-0.01, 0.01)),
+        );
+        plane_corner(&piece, 11, [0, 1])
+    }
+
+    /// A plane horn at the far end `V′` of a short line: on `z = 0`, `E`
+    /// from `V` at the origin to `V′ = (0.04, 0)`; `O′` the circle of
+    /// radius a half tangent to `E` at `V′`, leaving it back along `E`'s
+    /// own ray and bending toward `+y`, to `P` just above `V`; and `O` the
+    /// circle of radius a half leaving `V` along `+y`, square to `E`, to
+    /// `P`. The cell holds the whole face, so `E` is read from `V` with
+    /// `V′` as its second corner. Tier 3's tie at `V′` where `tied`, and
+    /// at `V` a tie of `E` and an edge of no corner here where `foreign`.
+    /// Read by [`present_plane_corner`] from `E` at `V`.
+    fn plane_horn_far(tied: bool, foreign: bool) -> Result<((f64, f64), bool), Unpresented> {
+        let (o_far, o) = (
+            circle_from((0.04, 0.5), (0.04, 0.0), 0.5, -1.0),
+            circle_from((0.5, 0.0), (0.0, 0.0), 0.5, -1.0),
+        );
+        // The two circles meet at `P`, `t′` along `O′` and `s` along `O`,
+        // solved to the last place.
+        let (t, s) = (0.080_080_428_380_766_98, 0.003_204_729_816_409_846);
+        let top = (2.567_571_101_563_803_6e-6, 0.001_602_362_165_413_429);
+        for (curve, at) in [(&o_far, t), (&o, s)] {
+            let gap = (curve.eval(iv0(at)) - xy(top)).norm();
+            assert!(gap.hi() < 1e-15, "the circles meet at P: {gap:?} off it");
+        }
+        let edges = vec![
+            rim(1, [11, 12], segment((0.0, 0.0), (0.04, 0.0)), true),
+            rim(2, [12, 13], (o_far, (iv0(0.0), iv0(t))), true),
+            rim(3, [11, 13], (o, (iv0(0.0), iv0(s))), false),
+        ];
+        let mut ties = Vec::new();
+        if tied {
+            ties.push((12, tie([1, 2], -1.0, 1.0, 0.04)));
+        }
+        if foreign {
+            ties.push((11, tie([1, 9], 1.0, 1.0, 0.04)));
+        }
+        let piece = plane_piece(
+            edges,
+            &[(11, (0.0, 0.0)), (12, (0.04, 0.0)), (13, top)],
+            ties,
+            ((-0.01, 0.05), (-0.01, 0.01)),
+        );
+        plane_corner(&piece, 11, [0, 2])
+    }
+
+    /// **A horn at the line's far end is read from its tie as the near
+    /// end's is** ([`present_plane_corner`]'s second corner): tied, the
+    /// cell holding the whole face is presented on the line's face side;
+    /// with no tie kept it is not. Red if the far end's horn is read only
+    /// by [`leaves_line`].
+    #[test]
+    fn a_plane_horn_at_the_lines_far_end_is_read_from_its_tie() {
+        let read = plane_horn_far(true, false);
+        assert!(
+            matches!(read, Ok(((y, _), true)) if y == 0.0),
+            "tied: the line's face side, the line its zero: {read:?}"
+        );
+        assert_eq!(
+            plane_horn_far(false, false).err(),
+            Some(Unpresented::Local(None)),
+            "no tie kept"
+        );
+    }
+
+    /// **A corner is a horn only by a tie of its own two edges**: at `V`,
+    /// where `O` leaves square to `E` and [`leaves_line`] reads it, a tie
+    /// tier 3 kept there between `E` and an edge of no corner here leaves
+    /// that reading as it is. Red if any tie at the vertex sends the
+    /// corner to [`lens_leaves`], which refuses `O`.
+    #[test]
+    fn a_tie_of_another_pair_at_the_vertex_leaves_the_corner_to_its_order_of_contact() {
+        let read = plane_horn_far(true, true);
+        assert!(
+            matches!(read, Ok(((y, _), true)) if y == 0.0),
+            "a tie of E and another edge at V: {read:?}"
+        );
+    }
+
+    /// **A plane horn is read from its line at its one tied end**
+    /// ([`present_plane_corner`] through [`lens_leaves`]): tied with the
+    /// parting toward the face, in either order of the edges, the cell is
+    /// presented as its part on the line's face side, the line its zero.
+    /// It is not read where the tie parts it away from the face, where the
+    /// arc bends away and its tie says so, or where no tie is kept: a
+    /// horn's curve leaves along the line's own ray, so no first-order rate
+    /// tells its side. Red if the horn is not read from its tie, the tie's
+    /// direction is not the fact's, or a horn is read with no tie.
+    #[test]
+    fn a_plane_horn_is_read_from_its_line_at_its_one_tied_end() {
+        for order in [[1, 2], [2, 1]] {
+            // The tie's parting puts its second edge past its first.
+            let toward = if order == [1, 2] { 1.0 } else { -1.0 };
+            let read = plane_horn(order, 1.0, toward);
+            assert!(
+                matches!(read, Ok(((y, _), true)) if y == 0.0),
+                "tied toward the face, order {order:?}: the line's face side, \
+                 the line its zero: {read:?}"
+            );
+            assert_eq!(
+                plane_horn(order, 1.0, -toward).err(),
+                Some(Unpresented::Local(None)),
+                "tied away from the face, order {order:?}"
+            );
+            assert_eq!(
+                plane_horn(order, -1.0, -toward).err(),
+                Some(Unpresented::Local(None)),
+                "bending away from the face, tied so, order {order:?}"
+            );
+        }
+        assert_eq!(
+            plane_horn([1, 2], 1.0, 0.0).err(),
+            Some(Unpresented::Local(None)),
+            "no tie kept"
+        );
+    }
+
     /// The chart curve `u = sin t`, `v = −h·(1 − cos t)` over a turn: a
     /// loop leaving the origin along `+u` and back to it, its middle at
     /// `(0, −2h)`.
@@ -58594,8 +58822,18 @@ mod lens_reading_rows {
     #[test]
     fn a_lens_curves_middle_missing_r_gives_a_run_at_each_end() {
         let r = ((-0.2, 0.2), (-0.15, 0.05));
-        let runs = lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).unwrap();
+        let runs = lens_runs(&hoop(0.1), (0.0, TURN), &ENDS, [false; 2], r).unwrap();
         assert!(runs[0].hi() < 1.0 && runs[1].lo() > TURN - 1.0, "{runs:?}");
+    }
+
+    /// **A horn's rest misses `R`**: read from its one end, the loop's
+    /// pieces back at the origin, which the run from its start does not
+    /// hold, come back into `R`. Red if a piece outside the runs meeting
+    /// `R` is let through where there is one end.
+    #[test]
+    fn a_horns_rest_coming_back_into_r_is_not_read() {
+        let r = ((-0.2, 0.2), (-0.15, 0.05));
+        assert!(lens_runs(&hoop(0.1), (0.0, TURN), &ENDS[..1], [false; 2], r).is_none());
     }
 
     /// **Every other piece misses `R`**: `R` reaches the loop's middle,
@@ -58604,7 +58842,7 @@ mod lens_reading_rows {
     #[test]
     fn a_lens_curves_middle_coming_back_into_r_is_not_read() {
         let r = ((-0.2, 0.2), (-0.25, 0.05));
-        assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
+        assert!(lens_runs(&hoop(0.1), (0.0, TURN), &ENDS, [false; 2], r).is_none());
     }
 }
 
