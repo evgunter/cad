@@ -68,6 +68,13 @@ at least in its text, so that the principle underneath is stated. Propose
 that clarification explicitly, as you would a design fork. Do not write your
 own guess at the principle into ratified text.
 
+**Ev's questions probe the reasons; they are not a lean** (Ev, PR 9181).
+When a round relays Ev's questions, Ev is testing whether the reasons for
+an answer hold, not signalling which answer Ev prefers. Change your answer
+only on an argument or a fact you can state without reference to the
+question, and name it. Where your reasons survive the question, hold your
+answer and say why.
+
 ## 3. Understand the semantics
 
 Before designing, work out what the thing *means*: what each type, invariant

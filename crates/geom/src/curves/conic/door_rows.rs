@@ -2,10 +2,8 @@
 //! beside the point the conic stores, on both placements and at both
 //! scalars: a far-centred ellipse held on its arc (the centre a
 //! megametre off, where any reading formed from it is off by about
-//! `u·a`, `1e-7` m), the same ellipse re-seamed a quarter turn, and
+//! `u·a`, `1e-7` m), the same arc held at a general phase, and
 //! conics held at their centres.
-
-use core::f64::consts::FRAC_PI_2;
 
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
@@ -14,6 +12,18 @@ use crate::Curve3;
 
 const A: f64 = 1e9;
 const B: f64 = 3e8;
+
+/// The far ellipse held at the arc point `far()` holds, at the general
+/// anomaly `phase` (radians) from its major direction.
+fn far_at(phase: f64) -> Ellipse<f64> {
+    let e = far();
+    let (s0, c0) = phase.sin_cos();
+    Ellipse::anchored_at(
+        Frame::new(e.at.origin(), e.axis(), e.plane_basis().0),
+        (geom_core::Size::fixture(A), geom_core::Size::fixture(B)),
+        (c0, s0),
+    )
+}
 
 /// The far ellipse of the arc-held ladder's numbers.
 fn far() -> Ellipse<f64> {
@@ -54,8 +64,7 @@ fn beside(e: &Ellipse<f64>, phi: f64) -> Point3<f64> {
     let (s, (c0, s0)) = stored(e);
     let (u, v) = (e.at.u_ref(), e.at.v_ref());
     let (a, b) = e.semi_axes();
-    // `cos(θ₀ + φ) − cos θ₀` and `sin(θ₀ + φ) − sin θ₀`, `θ₀` a quarter
-    // turn's multiple.
+    // `cos(θ₀ + φ) − cos θ₀` and `sin(θ₀ + φ) − sin θ₀`.
     let (sp, k) = (phi.sin(), -2.0 * (0.5 * phi).sin().powi(2));
     let (ku, kv) = (c0 * k - s0 * sp, s0 * k + c0 * sp);
     s + (u * (a * ku) + v * (b * kv))
@@ -90,7 +99,7 @@ fn a_points_height_over_the_plane_is_read_from_the_stored_point() {
     let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
     let ki = ei.conic().unwrap();
     for h in [1e-12, -3e-11, 0.0] {
-        let p = s + e.v_ref() * 0.3 + e.axis() * h;
+        let p = s + e.plane_basis().1 * 0.3 + e.axis() * h;
         let want = (p - s).dot(e.axis());
         let got = e.height_of(p);
         assert!(
@@ -125,14 +134,14 @@ fn a_foreign_points_level_is_read_from_the_stored_point() {
         let (a, b) = k.semi_axes();
         a.min(b)
     };
-    for e in [far(), far().seamed_near(FRAC_PI_2)] {
+    for e in [far(), far_at(2.3)] {
         let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
         let ki = ei.conic().unwrap();
         let (_, (c0, s0)) = stored(&e);
         let theta0 = s0.atan2(c0);
         for phi in [1e-9, -1e-8, 3e-6] {
             let q = beside(&e, phi);
-            let tan = e.derivative_at(theta0 + phi).normalize();
+            let tan = e.derivative_at(phi).normalize();
             let out = tan.cross(e.axis());
             for d in [1e-9, -2e-10, 0.0] {
                 let p = q + out * d;
@@ -174,7 +183,7 @@ fn a_foreign_points_level_is_read_from_the_stored_point() {
 #[test]
 fn the_height_along_a_direction_is_read_about_the_stored_point() {
     let n = Vec3::new(0.3, -0.5, 0.81).normalize();
-    for e in [far(), far().seamed_near(FRAC_PI_2)] {
+    for e in [far(), far_at(2.3)] {
         let (s, (c0, s0)) = stored(&e);
         let theta0 = s0.atan2(c0);
         let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
@@ -182,29 +191,18 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
         let o = s + Vec3::new(0.2, 0.1, -0.3);
         for phi in [1e-9, -4e-7] {
             let want = (beside(&e, phi) - o).dot(n);
-            let r = e.height_along(o, n).running_at(theta0 + phi);
+            let got = e.height_along(o, n).at(phi);
+            // The pair turned off a vertex rounds at `u` of the semi-axis,
+            // read `|φ|` along: `u` of the chord from the anchor.
+            let chord = (beside(&e, phi) - s).norm();
             assert!(
-                r.value == e.height_along(o, n).at(theta0 + phi)
-                    && (r.value - want).abs()
-                        <= r.error * 4.0 + 1e-14 + 2.0 * f64::EPSILON * A * theta0.abs(),
-                "φ {phi:e}: the running height {r:?} is the height and bounds its rounding"
-            );
-            let got = e.height_along(o, n).at(theta0 + phi);
-            // A quarter turn from the seam the parameter itself carries
-            // the turn: `θ₀ + φ` rounds at `u·|θ₀|` radians, so a point
-            // beside the anchor holds to `2u·A·|θ₀|` metres, the semi-axis's
-            // rounding and not its own. That is what this tolerance admits
-            // (3.5e-7 m at `A = 1e9`): the re-seamed ellipse is read to the
-            // general anchor's unit, not to the arc's scale.
-            let turned = 2.0 * f64::EPSILON * A * theta0.abs();
-            assert!(
-                (got - want).abs() <= 1e-14 + turned,
+                (got - want).abs() <= 1e-14 + 4.0 * f64::EPSILON * chord,
                 "φ {phi:e}: height {got:e}, want {want:e}"
             );
         }
-        // The crest along the seam's direction stands at the seam's
-        // vertex, which is the anchor or a quarter turn from it.
-        let u = e.u_ref();
+        // The crest along the principal direction stands at its vertex,
+        // the parameter `−θ₀` from the anchor.
+        let u = e.plane_basis().0;
         let crest = (beside(&e, -theta0) - o).dot(u);
         let (lo, hi) = e.height_along(o, u).extremes();
         assert!(
@@ -226,23 +224,19 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
         // falling or rising as the slope reads, the other far round.
         let phi1 = 0.3 / B;
         let at = beside(&e, phi1);
-        let tan = e.derivative_at(theta0 + phi1).normalize();
+        let tan = e.derivative_at(phi1).normalize();
         for level in [0.0, 1e-6, -2e-9] {
             let roots = e.height_along(at, tan).roots(level);
             let near = roots
                 .into_iter()
-                .min_by(|x, y| {
-                    (x - theta0 - phi1)
-                        .abs()
-                        .total_cmp(&(y - theta0 - phi1).abs())
-                })
+                .min_by(|x, y| (x - phi1).abs().total_cmp(&(y - phi1).abs()))
                 .unwrap();
             assert!(
                 (-core::f64::consts::PI..=core::f64::consts::PI).contains(&near),
                 "level {level:e}: {near} within half a turn of the seam"
             );
-            let want = theta0 + phi1 + level / e.speed_at(theta0 + phi1);
-            let tol = 1e-12 * (phi1 + level.abs() / B) + 4.0 * f64::EPSILON * theta0.abs();
+            let want = phi1 + level / e.speed_at(phi1);
+            let tol = 1e-12 * (phi1 + level.abs() / B);
             assert!(
                 (near - want).abs() <= tol,
                 "level {level:e}: root {near:e}, want {want:e}"
@@ -286,14 +280,14 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
 }
 
 /// **A measurement, not a gate**: an arc-held ellipse's roots at a touch
-/// on `Interval`, posed about the anchor (as [`Height::roots`] reads them)
+/// on `Interval`, posed about the anchor (as [`ConicPoly::roots`] reads them)
 /// beside the centre's posing of the same numbers. Prints each
 /// enclosure's middle offset from the touch and its width. Run with
 /// `cargo nextest run -p geom --run-ignored only an_arc_held_touchs_roots_at_interval --no-capture`.
 #[test]
 #[ignore = "a measurement: prints the touch's root enclosures"]
 fn an_arc_held_touchs_roots_at_interval() {
-    use super::{Height, anchored_roots, centred_roots};
+    use super::{ConicPoly, anchored_roots, centred_roots};
     let e = far();
     let ki = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
     let ki = ki.conic().unwrap();
@@ -302,14 +296,15 @@ fn an_arc_held_touchs_roots_at_interval() {
         let out = e.derivative_at(phi).normalize().cross(e.axis());
         for by in [0.0, -1e-12, 1e-12, -1e-9] {
             let o = q + out * by;
-            let h: Height<Interval> = ki.height_along(lift(o), lift_v(out));
+            let h: ConicPoly<Interval> = ki.height_along(lift(o), lift_v(out));
+            let (h_at, h_p, h_q) = h.first();
             let anchored = anchored_roots(
-                h.at,
-                h.p,
-                h.q,
+                h_at,
+                h_p,
+                h_q,
                 (Interval::from_f64(1.0), Interval::from_f64(0.0)),
             );
-            let centred = centred_roots(h.at - h.p, h.p, h.q);
+            let centred = centred_roots(h_at - h_p, h_p, h_q);
             let show = |r: [Interval; 2]| {
                 r.map(|x| {
                     format!(
@@ -359,7 +354,7 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
         );
         let at_vertex = centred.point_at(0.0);
         for sign in [-1.0, 1.0] {
-            let n = e.u_ref() * sign;
+            let n = e.plane_basis().0 * sign;
             let roots = e.height_along(s, n).roots(0.0);
             assert!(
                 roots.iter().all(|r| wrap(*r).abs() <= 1e-12),
@@ -387,4 +382,93 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
             );
         }
     }
+}
+
+/// **Two roots placed symmetric about the anchor read tight at
+/// `Interval`, whatever the sign of the slope there.** Along the
+/// anchor's own `u_ref` an arc-held ellipse's height crests at the anchor,
+/// so the slope `Q` its roots are posed on is zero there, and an
+/// enclosure of the direction leaves it straddling zero. Offset by
+/// `a·(1 − cos 1)`, the height is `a·(cos θ − cos 1)`: roots at `θ = ±1`,
+/// falling then rising. `Q`'s sign is a choice of conditioning (ledger
+/// row F49). Red where the two sides' hull is taken
+/// (a `w` straddling zero, each root's enclosure most of the turn): the
+/// frustum's tilted base cut reads its section arc against the base rim
+/// there and refused on `curve_pair_pose_root_gap`.
+#[test]
+fn roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero() {
+    let e = Ellipse::anchored(
+        Point3::new(-0.6312, 0.5646, -0.5317),
+        Vec3::new(0.43186238438518, 0.8253356149096, 0.36375266832672).normalize(),
+        Vec3::new(-0.6312514969513, 0.5646424733950, -0.5316958010320),
+        geom_core::Size::fixture(0.8723),
+        geom_core::Size::fixture(0.6876),
+    );
+    let (s, _) = stored(&e);
+    let a = e.semi_axes().0;
+    let u = e.plane_basis().0;
+    let o = s - u * (a * (1.0 - 1f64.cos()));
+    let ki = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+    let ki = ki.conic().unwrap();
+    let wide = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
+    let n = Vec3::new(wide(u.x), wide(u.y), wide(u.z));
+    let h = ki.height_along(lift(o), n);
+    let [falling, rising] = h.roots(Interval::from_f64(0.0));
+    for (what, root, want) in [("falling", falling, 1.0), ("rising", rising, -1.0)] {
+        assert!(
+            holds(root, want, 1e-12),
+            "the {what} root {root:?}, want {want} to within the enclosure"
+        );
+    }
+}
+
+/// **A straddling slope's roots enclose every member's, label for
+/// label** (ledger row F49). For a spread of `(h, p)` and a slope
+/// enclosure `±d·|p|` across zero, the roots read at `Interval` from
+/// that enclosure hold the `f64` roots of members of it on both sides of
+/// zero and at it, falling with falling and rising with rising. Red if
+/// the side chosen at a tie drops a member's root: the choice is sound
+/// only because either side solves the same pair.
+#[test]
+fn a_straddling_slope_encloses_every_members_roots() {
+    use super::anchored_roots;
+    let pt = Interval::from_f64;
+    let one = (1.0f64, 0.0f64);
+    let cases: [(f64, f64); 8] = [
+        (1.0 - 1f64.cos(), 1.0),
+        (1e-6, 1.0),
+        (1e-12, 1.0),
+        (1.9, 1.0),
+        (1.999_999, 1.0),
+        (-0.3, -1.0),
+        (0.2, 3e8),
+        (1e-9, 1e9),
+    ];
+    let mut missed = Vec::new();
+    for (h, p) in cases {
+        for d in [1e-16, 1e-12, 1e-9, 1e-6, 1e-3] {
+            let dq = d * p.abs();
+            let read = anchored_roots(
+                pt(h),
+                pt(p),
+                Interval::from_bounds(-dq, dq),
+                (pt(1.0), pt(0.0)),
+            );
+            for frac in [-1.0, -0.5, 0.0, 1.0 / 3.0, 1.0] {
+                let q = frac * dq;
+                let member = anchored_roots(h, p, q, one);
+                for k in 0..2 {
+                    let (lo, hi, t) = (read[k].lo(), read[k].hi(), member[k]);
+                    let slack = 1e-12 * (1.0 + t.abs());
+                    if !(lo - slack <= t && t <= hi + slack) {
+                        missed.push(format!(
+                            "h {h:e} p {p:e} d {d:e} q {q:+e} root[{k}] {t:+.15e} \
+                             not in [{lo:+.15e}, {hi:+.15e}]"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(missed.is_empty(), "not enclosed:\n{}", missed.join("\n"));
 }

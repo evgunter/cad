@@ -29,7 +29,8 @@
 //! Common to every lane:
 //! - δ (the chordal tolerance; every lane's step and the certificates'
 //!   bar derive from it) and the ambient tolerance's ε and k (the lanes'
-//!   `Eps` and the chart lane's band derive from those);
+//!   `Eps`, the planar lane's frame band and the chart lane's band
+//!   derive from those);
 //! - the surface's KIND (the dispatch reads it);
 //! - for each loop in face order (outer, then rings), for each edge in
 //!   walk order: its traversal direction, its certified carrier
@@ -820,26 +821,6 @@ impl FaceInputs {
             })
             .unwrap_or_default();
         for (lk, _, _) in face.loops() {
-            // A lone-vertex ring is a fact of the face: it bounds no area
-            // (`topo`'s `FaceView::area_loops`) and the chart lane reads
-            // past it, but the planar lane walks every loop and refuses it
-            // (`boundary::loop_half_edges`, `EmptyLoop`). So the key neither
-            // refuses on it (the wall would refuse through the memo and
-            // mesh through `tessellate`) nor skips it (a ringed plane face
-            // would share its ring-free twin's entry and be served where
-            // `tessellate` refuses): it folds the loop as one with no
-            // edges, at its slot in face order. No cycle has no edges, so
-            // that marker names this loop's kind and nothing else, and its
-            // vertex is not folded because no lane reads more of the ring
-            // than that it is there: each lane's answer is a function of
-            // the face's other inputs and of which loops are rings.
-            if matches!(
-                body.get_loop(lk).map(|l| &l.boundary),
-                Some(topo::LoopBoundary::Empty { .. })
-            ) {
-                loops.push(Vec::new());
-                continue;
-            }
             let walk = loop_half_edges(body, lk, fk)?;
             let mut edges = Vec::with_capacity(walk.len());
             for (hek, ek, forward) in walk {
@@ -1160,31 +1141,42 @@ impl KeyWriter {
         }
     }
 
+    /// A chart image's channel, kind first: an angle's phase and
+    /// windings, a free channel's four coefficients, a conic's height
+    /// by its jet at the parameter zero (the first-degree function it
+    /// names). An angle winding once and a free channel of slope 1 are
+    /// different rows, so they key apart.
+    fn channel(&mut self, channel: Channel<f64>) {
+        match channel {
+            Channel::Angle { phase, winding } => {
+                self.u8(0);
+                self.f64(phase);
+                for byte in winding.to_le_bytes() {
+                    self.u8(byte);
+                }
+            }
+            Channel::Free { c, a, b, l } => {
+                self.u8(1);
+                for x in [c, a, b, l] {
+                    self.f64(x);
+                }
+            }
+            Channel::Along(f) => {
+                self.u8(2);
+                for d in &f.jet_at(0.0)[..3] {
+                    self.f64(d.value);
+                }
+            }
+        }
+    }
+
     fn pcurve(&mut self, p: &Pcurve<f64>) {
         match p {
             Pcurve::Harmonic { u, v } => {
-                // Channel by channel, kind first: an angle's phase and
-                // windings, a free channel's four coefficients. An angle
-                // winding once and a free channel of slope 1 are
-                // different rows, so they key apart.
+                // Channel by channel (`channel`).
                 self.u8(0);
                 for channel in [*u, *v] {
-                    match channel {
-                        Channel::Angle { phase, winding } => {
-                            self.u8(0);
-                            self.f64(phase);
-                            for byte in winding.to_le_bytes() {
-                                self.u8(byte);
-                            }
-                        }
-                        Channel::Free { c, a, b, l } => {
-                            self.u8(1);
-                            self.f64(c);
-                            self.f64(a);
-                            self.f64(b);
-                            self.f64(l);
-                        }
-                    }
+                    self.channel(channel);
                 }
             }
             Pcurve::Fitted(c) => {
@@ -1262,17 +1254,16 @@ impl KeyWriter {
             Pcurve::FocalSection(FocalImage {
                 u0,
                 t0,
-                v0,
-                va,
-                vb,
-                vl,
+                second,
                 beta,
                 sense,
             }) => {
                 self.u8(6);
-                for x in [u0, t0, v0, va, vb, vl, beta, sense] {
+                for x in [u0, t0, beta, sense] {
                     self.f64(*x);
                 }
+                // The second channel as the harmonic image keys one.
+                self.channel(*second);
             }
             Pcurve::Projected(image) => {
                 self.u8(7);

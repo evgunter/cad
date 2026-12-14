@@ -559,19 +559,18 @@ mod recorded {
     /// three rims**: one per cycle the carve does not replace whole —
     /// its outer cycle and each ring — of each distinct host AND mate
     /// support (`support_boundary_clearance`), at that cycle's least
-    /// margin. The boss's
-    /// wall is two half-cylinder faces and each of its circles two
-    /// half arcs, so:
+    /// margin. A full revolve sweeps each profile segment in one band,
+    /// so the boss's wall is one cylinder face and each of its circles
+    /// one closed edge:
     ///
     /// - base rim: no ring; the base disc's outer cycle is the rim
-    ///   itself; each wall half carries its top arc, `1 − 0.1` above
-    ///   the trim — two readings of `0.9`;
+    ///   itself; the wall carries its top circle, `1 − 0.1` above the
+    ///   trim — one reading of `0.9`;
     /// - top outer rim (a hostless annulus): the dome rim is the host's
-    ///   ring, `0.4` inside the trim circle of radius `0.9`; each wall
-    ///   half carries its bottom arc at `0.9` — three readings;
-    /// - dome rim (a ladder): the host's outer cycle is the two halves
-    ///   of the outer rim, one reading; the dome's own edges all meet
-    ///   the rim. The dome is a sphere of radius `0.5` centred on the
+    ///   ring, `0.4` inside the trim circle of radius `0.9`; the wall
+    ///   carries its bottom circle at `0.9` — two readings;
+    /// - dome rim (a ladder): the host's outer cycle is the outer rim,
+    ///   one reading; the dome's own edges all meet the rim. The dome is a sphere of radius `0.5` centred on the
     ///   top plane, so the concave rim's ball sits `0.1` above the plane
     ///   and `0.6` from that centre: the trim radius is `√(0.6² − 0.1²)
     ///   = √0.35`, the reading `1 − √0.35`.
@@ -608,25 +607,25 @@ mod recorded {
         let counts: Vec<usize> = readings.iter().map(Vec::len).collect();
         assert_eq!(
             counts,
-            [2, 3, 1],
+            [1, 2, 1],
             "decisions per carve: base, top outer, dome rim"
         );
         let near =
             |got: &[f64], want: &[f64]| got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-12);
         assert!(
-            near(&readings[0], &[0.9, 0.9]),
-            "base rim: each wall half's top arc, 0.9 above the trim: {:?}",
+            near(&readings[0], &[0.9]),
+            "base rim: the wall's top circle, 0.9 above the trim: {:?}",
             readings[0]
         );
         assert!(
-            near(&readings[1], &[0.4, 0.9, 0.9]),
-            "top outer rim: the dome-rim ring inside the trim, then each wall half's bottom arc: {:?}",
+            near(&readings[1], &[0.4, 0.9]),
+            "top outer rim: the dome-rim ring inside the trim, then the wall's bottom circle: {:?}",
             readings[1]
         );
         let dome = 1.0 - 0.35f64.sqrt();
         assert!(
             near(&readings[2], &[dome]),
-            "dome rim: the outer cycle's two halves, 1 − √0.35 off the trim: {:?}",
+            "dome rim: the outer cycle, 1 − √0.35 off the trim: {:?}",
             readings[2]
         );
     }

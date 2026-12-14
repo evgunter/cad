@@ -2,7 +2,8 @@
 id: a-circle-lane-search-draws-a-hyperbola-section-and-panics-in-its-fixture
 kind: issue
 title: The circle-lane envelope search draws a cone section that is a hyperbola on some seeds and panics in its fixture
-status: open
+status: closed
+closed: 2026-12-09
 opened: 2026-11-21
 priority: P2
 cost: C
@@ -40,3 +41,21 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 - `a_circles_projected_envelope_covers_its_residual`, `CAD_FUZZ_SEED=0xd8ecb7ce953180d3` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
 
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.
+
+## Closed
+
+2026-12-09, fixed on main by `6de94a57c6` (2026-11-23, "circle_lane: the
+cone arm's drawn tilt stays under π/2 − α"). The fixture's draw in
+`a_circles_projected_envelope_covers_its_residual`
+(`crates/geom-brep/src/pcurve_cache/circle_lane_rows.rs`, the cone arm,
+about line 1136) now caps the tilt at nine tenths of the generators'
+`π/2 − α`, so the drawn plane always cuts the nappe in an ellipse and
+`cone_section_circle`'s `None` arm is not reached: the draw this row asked
+to bound is bounded.
+
+The 2026-12-05 note's 1e-6 reds on this row's two seeds are not this
+panic: the cap predates that replay, and the test's 1e-6 red is
+`work/green/main-red-eight-slow-rows-red-at-1e-6-on-main-c9cc651d9c.md`'s.
+PCERT's `circle-lane-fuzz-draws-a-cone-section-that-is-no-ellipse` is this
+row's twin, filed a day earlier on another seed, and is fixed by the same
+commit.

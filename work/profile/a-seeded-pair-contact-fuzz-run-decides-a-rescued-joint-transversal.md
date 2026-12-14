@@ -46,3 +46,14 @@ passed. (WIRE orchestrator)
 > — reproduce with `CAD_FUZZ_SEED=0x9d0258ee65da0008 CAD_FUZZ_EFFORT=1`
 
 Replayed locally on that head: it fails the same way at the default ε, at 1e-6 and at 1e-12. Replayed on main `f21ca495` at the default ε: the same pair, the same verdict.
+
+## Another seed (2026-12-08)
+
+`test (kernel)` on PR 8791 (monomorphisation anchors in verbs; no `profile` change), run 48244255032, the 1e-12 pass (`seg.rs:3389`):
+
+> rescued, and the joint decided Transversal on path_junction_turn:
+> prev (473.4649475594664, −465.1210358002934) → (−135.26011138421282, −41.92283781984594),
+> next (−135.26011138421282, −41.92283781984594) → (−930.215982923919, 510.7468565799449)
+> — reproduce with `CAD_FUZZ_SEED=0x072928dddd536373 CAD_FUZZ_EFFORT=1`
+
+Not replayed by that lane.

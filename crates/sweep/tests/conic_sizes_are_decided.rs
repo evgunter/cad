@@ -37,6 +37,7 @@ use topo::{Body, FaceKey, ReplaceFaceError};
 #[test]
 fn a_blend_of_infinite_size_is_refused_at_the_door() {
     use geom_core::SizeRefusal;
+    use sweep::blend::BlendSizeRefusal;
     let t = Tol::witness();
     let made = keyed::lantern(t);
     let body = finished("the lantern", made.body.clone(), t);
@@ -46,7 +47,7 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
         matches!(
             f.error,
             BlendError::Size {
-                refusal: SizeRefusal::Unbounded { .. }
+                refusal: BlendSizeRefusal::Size(SizeRefusal::Unbounded { .. })
             }
         ),
         "fillet: {f:?}"
@@ -56,7 +57,7 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
         matches!(
             c.error,
             BlendError::Size {
-                refusal: SizeRefusal::Unbounded { .. }
+                refusal: BlendSizeRefusal::Size(SizeRefusal::Unbounded { .. })
             }
         ),
         "chamfer: {c:?}"
@@ -213,7 +214,7 @@ fn a_spine_on_the_axis_reaches_predicate_3() {
     let got = sweep::blend::battery::spine_regularity(
         record.band.spine(),
         tube,
-        (topo::EdgeKey::default(), band),
+        (sweep::blend::Meet::Edge(topo::EdgeKey::default()), band),
     );
     assert!(
         matches!(got, Err(BlendError::SpineIrregular { .. })),
@@ -256,7 +257,10 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
         Vec3::new(1.0, 0.0, 0.0),
         1.0,
     );
-    match record.mint(None, Band::linear(Tol::witness()).unwrap()) {
+    let regulated = record
+        .ruled()
+        .expect("a chamfer's band asks predicate 3 nothing");
+    match regulated.mint() {
         Err(Unminted::Size(refused)) => {
             assert_eq!(refused.size, ArmSize::Trim);
             // A trim radius is the kernel's number, not the request's:
@@ -287,7 +291,7 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
 /// coaxial, feet an eighth turn off the axis); the bare record refuses
 /// at the post-battery mint, typed, as computed.
 ///
-/// Mutant (M12): the frustum arm of `ArmRecord::mint` clamping its
+/// Mutant (M12): the frustum arm of `Regulated::mint` clamping its
 /// angle into the range before the mint holds a cone at both poses, and
 /// both reads fail. (A mint through `HalfAngle::fixture` panics here
 /// instead; one that skips the mint does not compile, the surface
@@ -306,7 +310,10 @@ fn a_frustum_along_or_across_its_axis_is_no_cone() {
     )
     .expect("the sheet's frame mints");
     let frustum = |normal: Vec3<f64>| {
-        chamfer_frustum(&sheet, Vec3::new(0.0, 1.0, 0.0), normal, normal, 0.25).mint(None, band)
+        chamfer_frustum(&sheet, Vec3::new(0.0, 1.0, 0.0), normal, normal, 0.25)
+            .ruled()
+            .expect("a chamfer's band asks predicate 3 nothing")
+            .mint()
     };
     match frustum(Vec3::new(1.0, 0.0, 0.0)) {
         Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Zero { angle })) => {

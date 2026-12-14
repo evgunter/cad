@@ -61,3 +61,44 @@ same union passes tier 3′ on a face–face record. Without the post the
 ball and the brick are two solids and the pole's record passes. Pinned
 at `sweep/tests/a_ball_resting_at_a_point_builds_its_closed_forms.rs`,
 `a_crossing_beside_a_touch_at_the_pole_builds_and_its_pinch_is_unread_at_rest`.
+
+## 2026-12-10 — a rim through one node touching itself (TANG U2d, review 1 of PR 8825, m4)
+
+A self-touch with no seam at it reads the same way. A unit rod about
+`z` ended by a plane whose rim passes `+x̂` alone, its tangent there
+turned in the walls' tangent plane (`rim_star_nodes::turned_end` at
+`(b, c) = (−0.3, −1.2)`), less a unit rod about `y` over `y ≥ 0`, or
+less a rod about `y` kept above `z = −1.5y`, the end first: one solid,
+tier 3 passes; at `+x̂` two vertices (valence 3 and 4) on one point key,
+one `VertexVertex` record naming them; at `−x̂` one vertex of valence
+4. `validate_pseudomanifold` on the result's own records answers only
+
+```text
+BoundaryCrossesItselfUndecided { witness: "(1.0, …, …)", why: Curved(Unreadable) }
+```
+
+as built and re-posed. With the rim's tangent along `ŷ` (`c = 0`) the
+same cells pass 3′. Pinned as found in
+`crates/sweep/tests/rim_star_nodes.rs`,
+`a_rim_through_one_node_touching_itself_is_unread_at_tier_3_prime`. The
+reverse (rod ∖ end) is two solids, valence 2 and 3 on one key, at the
+cross-solid frontier
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+
+## Two more poses: a rim at a node beside a seam (TANG U2e, 2026-12-10)
+
+With a seam at a node beside a rim built (branch `tang/pinch-u2e-seam`),
+two self-touches the seams-off pose reads at tier 3′ answer exactly the
+two findings above, at `±x̂`, in both operand orders, as built and
+re-posed, every rod as extruded:
+
+- a mouth cut at `z = y/2` (a slab less a unit rod about `z`) united
+  with a unit rod about `y` through: one solid touching itself at both
+  nodes, two valence-2 vertices (off the seams' edges) on one point key
+  per node and their vertex–vertex record;
+- the foot on a slab at `z = 2y` less a unit rod about `y` over `y ≥ 0`:
+  the same at both nodes.
+
+With the seams off the nodes the first passes tier 3′, and the second
+has no vertex left at either node. Pinned in
+`sweep/tests/rim_star_nodes.rs`, `unread_at_seams`.

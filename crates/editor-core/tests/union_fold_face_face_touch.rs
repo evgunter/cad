@@ -473,10 +473,9 @@ fn a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line_row() {
 /// stored frame read as its polar enclosure
 /// (`geom_core::test_support::at_the_frame_cost_band`); mutant A (PR
 /// 7131's body) builds back 300 again, and turns this pin red. It read
-/// 1.536e-12 until the wall's face anchor was read at a point
-/// (`geom_brep::surface_anchored_at`); the anchor read whole, or
-/// `geom_core::Real::chosen_point` keeping the enclosure, puts it back
-/// out of the window.
+/// 1.536e-12 until the wall's face anchor was read at a place of itself
+/// (`geom_brep::surface_anchored_at`); the anchor read whole puts it
+/// back out of the window.
 const FAR_OFF_FRAME_COST: [f64; 1] = [300.0];
 
 /// Asserts the union of `members` refuses as [`FAR_OFF_FRAME_COST`] pins.

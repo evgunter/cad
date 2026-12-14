@@ -562,9 +562,10 @@ impl Arm {
     /// directions is parallel and perpendicular at once, and a verdict
     /// would be the band's, not the geometry's. A chart asks this
     /// before its pole verdict and refuses such an arm
-    /// (`mate::value::Chart::read_as`); a reader of a datum's chart asks
-    /// it and decides nothing over such an arm, where the turn moves no
-    /// point it reads past the band (`mate::value::DatumChart::decided`).
+    /// (`mate::value::Chart::read_as`); a reader of a datum's chart or of
+    /// a face's asks it and decides nothing over such an arm, where the
+    /// turn moves no point it reads past the band
+    /// (`mate::value::DatumChart::decided`, `mate::value::FaceChart::decided`).
     ///
     /// # Errors
     ///

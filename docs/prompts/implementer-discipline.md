@@ -276,4 +276,6 @@ at the time; drop it, or `#[ignore]` it with its run command. The same holds
 for a one-shot comparison artefact once its comparison has been taken.
 
 **No silent skips.** A bare `return` at some ε reports green having asserted
-nothing; use `test_utils::loud_skip_marker!` so the absence shows in the log.
+nothing. A row that runs and cannot enter its mode says so from inside with
+`test_utils::vacuity::stood_down`; a binary whose rows did not compile carries
+`test_utils::loud_skip_marker!`.
