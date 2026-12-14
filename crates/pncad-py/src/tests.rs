@@ -4784,6 +4784,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join_partners_tied",
             "join_undecided",
             "junction_end_unread",
+            "known_row_uncertified",
             "line_material_unread",
             "line_wedges",
             "lineage_row",
@@ -6604,7 +6605,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "transform_error_tag",
-        values: &["corrupt", "null_scaffold"],
+        values: &["corrupt", "null_scaffold", "unrestated"],
         delegates: &[],
     },
     TagEntry {

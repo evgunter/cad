@@ -588,8 +588,9 @@ fn a_carrier_domain_the_door_refuses_refuses_as_the_domain_door() {
             geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
         );
         let mint_refuses = |name: &str, carrier: &Curve3<f64>| {
+            let chart = geom::Surface::Nurbs(std::sync::Arc::new(wall.clone()));
             let mint =
-                FittedLane::<f64>::certified().general_image(carrier, (lo, hi), &wall, band());
+                FittedLane::<f64>::certified().general_image(carrier, (lo, hi), &chart, band());
             let Err(PcurveCertifyError::CarrierDomain(r)) = mint else {
                 panic!(
                     "[{lo:e}, {hi:e}] {name}: the mint must refuse as the domain door: {mint:?}"

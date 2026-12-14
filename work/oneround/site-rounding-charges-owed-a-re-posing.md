@@ -80,6 +80,24 @@ re-posing that empties a file lowers or drops its row in the same change.
   section value (`sectcone`, the section certificate's cone-pair unit).
   The re-posing is the cone sweep's: a distance form for the cone's
   clearance, the ruling's quadratic read in a frame at its foot.
+- `geom::curves::conic::polynomial` (`re-pose,far-centre`; the one
+  polynomial along a conic, PR 9150): the running bounds a coefficient
+  carries from its formation (`Position::height`'s compensated constant
+  and its pair, `Position::squared_distance`'s dots), the evaluation's
+  (`ConicPoly::jet_at`, `half_angle_rounded`), the first degree's
+  (`extremes_rounded`'s swing and sum, and about an anchor a short
+  chain's charge of the swing at the phase's reach), and
+  `split_second`'s amplitude: each a squared or cancelling form's
+  rounding, carried, owed the distance form (a degree-two reading
+  posed as a distance about the point it is decided at). Its
+  whole-turn readings' slack (`ConicPoly::noise`, read by
+  `range_over_turn`, `derivative_bound` and `sup` over harmonics
+  re-expanded about the centre) is a `far-centre` charge, below.
+- `geom::curves::conic` (`far-centre`): beside `running_point` (below),
+  the running offsets and sines (`running_offsets`, `running_sin_cos`,
+  `transcendental`'s ulp per sine), which the polynomial's jets read;
+  `transcendental`'s ulp is the libm's own and owes nothing, the offsets'
+  differences wait with `running_point`.
 - `geom_brep::curve_pair::pose` and `pose::window`
   (`pose`'s sites are the gate's row for it; its line router's two
   world-origin mints are scheduled by
@@ -173,8 +191,12 @@ re-posing that empties a file lowers or drops its row in the same change.
   semi-axes; `pose`'s row is `re-pose,far-centre`),
   `geom_brep::implicit::sample_rounding`'s point term `|C₀| + speed_hi`
   (a conic point summed from its stored centre and semi-axes; the row is
-  `re-pose,far-centre`), and `geom::curves::conic`'s `running_point`
-  (the same evaluation, `Rounded`).
+  `re-pose,far-centre`), `geom::curves::conic`'s `running_point`
+  (the same evaluation, `Rounded`), and `geom::curves::conic::polynomial`'s
+  whole-turn slack (`ConicPoly::noise` over the harmonics `harmonics()`
+  re-expands about the centre, read by `range_over_turn`,
+  `derivative_bound`, `sup` and every whole-turn reader in `geom_brep`;
+  `work/conic/` holds that reading's own row).
 - `geom_brep::ssi::compensated` (`exact-arith`) and
   `editor-core::test_support` (`fixture`): not charges.
 - `geom_core::one_line`'s charge (inside geom-core): its precision arm is

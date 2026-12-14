@@ -40,7 +40,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Decide, Interval, Point3, Vec3};
 
 use super::spline_door_rows::band;
-use super::{LaneGap, Pcurve, PcurveCache, PcurveCertifyError, minted_refusal};
+use super::{LaneGap, PcurveCertifyError};
 use crate::FittedLane;
 use crate::carrier_image::IMAGE_DEGREE;
 use crate::recourse::Reading;
@@ -144,8 +144,8 @@ fn flat_wall() -> NurbsSurface<f64> {
 /// What the mint does with `carrier` on `wall` over `span` at `T`: the
 /// image `general_image_lane` derives, and its certificate's refusal as
 /// the mint ends it ([`minted_refusal`]).
-struct Minted<T: geom_core::Real> {
-    image: NurbsCurve2<T>,
+struct Minted {
+    image: NurbsCurve2<f64>,
     certified: Result<(), PcurveCertifyError>,
 }
 
@@ -169,33 +169,18 @@ fn mint<T: geom_core::Certifies>(
     carrier: &Curve3<f64>,
     span: (f64, f64),
     wall: &NurbsSurface<f64>,
-) -> Minted<T> {
+) -> Minted {
     let lift = |x: f64| T::from_f64(x);
     let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
     let wall = wall.map_scalar(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let image = lane
-        .general_image(&carrier, (t0, t1), &wall, band())
+        .fit(&carrier, (t0, t1), &wall, band())
         .unwrap_or_else(|e| panic!("the producer images the carrier at {}: {e:?}", T::NAME));
     let surface = Surface::Nurbs(Arc::new(wall));
-    let certified = PcurveCache::certify_general(
-        Arc::new(image.clone()),
-        t0,
-        t1,
-        &carrier,
-        &surface,
-        band(),
-        Some(lane),
-    )
-    .map(|_| ())
-    .map_err(|e| {
-        minted_refusal(
-            e,
-            &Pcurve::General(Arc::new(image.clone())),
-            &carrier,
-            &surface,
-        )
-    });
+    let certified = lane
+        .general_image(&carrier, (t0, t1), &surface, band())
+        .map(|_| ());
     Minted { image, certified }
 }
 
@@ -209,7 +194,7 @@ const CLOSED_FORM_CHAIN: usize = 11;
 /// anywhere else its refusal ends the lane's gap, "not yet"
 /// ([`LaneGap::Image`], or the same check escalated in band), never a
 /// tolerance offer.
-fn bends_and_refines<T: Decide>(name: &str, minted: &Minted<T>, chain: usize, certifies: bool) {
+fn bends_and_refines<T: Decide>(name: &str, minted: &Minted, chain: usize, certifies: bool) {
     if let Err(got) = &minted.certified {
         let ending = got.ending(Reading::Build);
         assert!(
@@ -246,7 +231,7 @@ fn bends_and_refines<T: Decide>(name: &str, minted: &Minted<T>, chain: usize, ce
 
 fn the_bending_carriers_refine<T: geom_core::Certifies>(lane: FittedLane<T>) {
     // A one-span quadratic's chain at the image's degree: one cubic span.
-    bends_and_refines(
+    bends_and_refines::<T>(
         "the ring's spline arc",
         &mint::<T>(lane, &ring_arc(), (0.0, 1.0), &ring_wall()),
         IMAGE_DEGREE + 1,
@@ -256,7 +241,7 @@ fn the_bending_carriers_refine<T: geom_core::Certifies>(lane: FittedLane<T>) {
     // stretched chart
     // (`a-climbed-general-image-on-a-stretched-chart-reads-its-hull-wide-at-fine-eps`),
     // which ends the lane's gap.
-    bends_and_refines(
+    bends_and_refines::<T>(
         "a line on the uneven wall",
         &mint::<T>(lane, &uneven_line(), (0.0, 1.2), &uneven_wall()),
         CLOSED_FORM_CHAIN,
@@ -311,7 +296,7 @@ fn straight_feet_keep_their_chain<T: geom_core::Certifies>(lane: FittedLane<T>) 
         geom::stated_direction(Vec3::new(0.6, 0.0, 0.8)),
     );
     let image = lane
-        .general_image(
+        .fit(
             &off.map_scalar(geom_core::lift::Stated(|x: f64| T::from_f64(x))),
             (T::from_f64(0.0), T::from_f64(1.0)),
             &flat_wall().map_scalar(|x: f64| T::from_f64(x)),
@@ -345,7 +330,7 @@ fn straight_feet_keep_their_chain_at_interval() {
 fn chain_miss(carrier: &Curve3<f64>, l: f64, wall: &NurbsSurface<f64>) -> f64 {
     let wide = geom_core::Band::new(1e3, 2e3).unwrap();
     let image = FittedLane::<f64>::certified()
-        .general_image(carrier, (0.0, l), wall, wide)
+        .fit(carrier, (0.0, l), wall, wide)
         .unwrap();
     assert_eq!(
         image.control().len(),
@@ -396,7 +381,7 @@ fn the_threshold_is_the_images_share<T: geom_core::Certifies>(lane: FittedLane<T
         let l = uneven_line_at(r * share);
         let lift = |x: f64| T::from_f64(x);
         let image = lane
-            .general_image(
+            .fit(
                 &uneven_line().map_scalar(geom_core::lift::Stated(lift)),
                 (lift(0.0), lift(l)),
                 &uneven_wall().map_scalar(lift),
@@ -445,7 +430,7 @@ fn a_miss_beside_a_standoff_takes_a_knot<T: geom_core::Certifies>(lane: FittedLa
     );
     let lift = |x: f64| T::from_f64(x);
     let image = lane
-        .general_image(
+        .fit(
             &off.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(l)),
             &uneven_wall().map_scalar(lift),
@@ -540,7 +525,7 @@ fn the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on() {
         ("to the seam", circle(1.0), (-1.0, 0.0), (None, Some(1.0))),
     ] {
         let image = lane
-            .general_image(&carrier, span, &wall, band())
+            .fit(&carrier, span, &wall, band())
             .unwrap_or_else(|e| panic!("{what}: the arc is imaged: {e:?}"));
         let gap = image_gap(&carrier, span, &wall, &image);
         assert!(
@@ -558,7 +543,7 @@ fn the_foot_path_reads_a_closed_walls_seam_from_the_side_it_runs_on() {
     // Across the seam at the arc's middle, where the entry has two chart
     // points, and off its middle, where the path meets the side.
     for span in [(-0.5, 0.5), (-0.2, 0.4), (-0.4, 0.2)] {
-        let across = lane.general_image(&circle(1.0), span, &wall, band());
+        let across = lane.fit(&circle(1.0), span, &wall, band());
         assert!(
             matches!(
                 across,
@@ -604,7 +589,7 @@ fn the_foot_path_stays_on_the_sheet_its_carrier_lies_on() {
          start and at {jumps} of its points"
     );
     let image = FittedLane::<f64>::certified()
-        .general_image(&carrier, (0.0, 1.0), &wall, band())
+        .fit(&carrier, (0.0, 1.0), &wall, band())
         .unwrap_or_else(|e| panic!("the carrier is imaged: {e:?}"));
     let miss = image_gap(&carrier, (0.0, 1.0), &wall, &image);
     let lowest = (0..=64)
@@ -897,7 +882,7 @@ fn a_periodic_carriers_image_is_on_its_own_knots() {
     // periodic carrier, which is the pcurve door's gap and not the
     // image's.
     let minted = FittedLane::<f64>::certified()
-        .general_image(&carrier, span, &wall, band())
+        .fit(&carrier, span, &wall, band())
         .unwrap_or_else(|e| panic!("the mint images the carrier: {e:?}"));
     let knots: Vec<u64> = minted
         .knot_values()
@@ -1020,13 +1005,9 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
         let apart = (0..=64)
             .map(|i| {
                 let t = span.0 + (span.1 - span.0) * f64::from(i) / 64.0;
-                let (p, q) = (at_f64.eval(t), at_interval.eval(lift(t)));
-                let at = |x: Interval| {
-                    use geom_core::Bounds;
-                    0.5 * (x.lo() + x.hi())
-                };
+                let (p, q) = (at_f64.eval(t), at_interval.eval(t));
                 let on = |p: geom_core::Point2<f64>| wall.eval(p.x, p.y);
-                on(p).distance(on(geom_core::Point2::new(at(q.x), at(q.y))))
+                on(p).distance(on(q))
             })
             .fold(0.0, f64::max);
         assert!(
@@ -1119,7 +1100,7 @@ fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band() {
             t < 0.0 && t >= -short,
             "refused where the carrier passes the seam by more than the band: t = {t:e}"
         );
-        let minted = FittedLane::<f64>::certified().general_image(&circle, span, &wall, band());
+        let minted = FittedLane::<f64>::certified().fit(&circle, span, &wall, band());
         assert!(
             matches!(
                 minted,
@@ -1154,7 +1135,7 @@ fn the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut() {
         let points: Vec<Point3<f64>> = (0..=1024).map(|i| at(f64::from(i) / 1024.0)).collect();
         let carrier = Curve3::Nurbs(Arc::new(NurbsCurve3::interpolate(&points, 3).unwrap()));
         let image = FittedLane::<f64>::certified()
-            .general_image(&carrier, (0.0, 1.0), &wall, band())
+            .fit(&carrier, (0.0, 1.0), &wall, band())
             .unwrap_or_else(|e| panic!("{dense} cuts: the carrier is imaged: {e:?}"));
         let miss = image_gap(&carrier, (0.0, 1.0), &wall, &image);
         let lowest = (0..=64)
@@ -1960,7 +1941,7 @@ fn every_lane_carries_where_an_image_stopped() {
         _ => false,
     };
     for (case, (carrier, span, wall)) in [off, ambiguous, crossing].into_iter().enumerate() {
-        let minted = FittedLane::<f64>::certified().general_image(&carrier, span, &wall, band());
+        let minted = FittedLane::<f64>::certified().fit(&carrier, span, &wall, band());
         let Err(PcurveCertifyError::WallImage(stop)) = minted else {
             panic!("case {case}, the mint: {minted:?}")
         };

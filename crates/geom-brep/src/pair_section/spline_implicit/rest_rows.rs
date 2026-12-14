@@ -668,15 +668,7 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
     };
     let lane = crate::FittedLane::<f64>::certified();
     let certify = |carrier: &Curve3<f64>, image: geom::NurbsCurve2<f64>| {
-        crate::PcurveCache::certify_general(
-            std::sync::Arc::new(image),
-            span.0,
-            span.1,
-            carrier,
-            &wall,
-            band(),
-            Some(lane),
-        )
+        crate::PcurveCache::certify_general(image, span.0, span.1, carrier, &wall, band(), lane)
     };
     // The arc's own chart points on the wall's plane: `u = (x + 1)/2`,
     // `v = z/2`, past the rim where the arc is.
@@ -710,8 +702,7 @@ fn a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified() {
     };
     let minted = |d: f64| {
         let carrier = arc(d);
-        lane.general_image(&carrier, span, chart(&wall), band())
-            .and_then(|image| certify(&carrier, image))
+        lane.general_image(&carrier, span, &wall, band())
     };
     // The followed image's deepest dip is 30 ε: check 4 cuts every piece
     // past the rim in half sixteen times, and a wider dip is more of them.

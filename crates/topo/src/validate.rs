@@ -2657,7 +2657,8 @@ pub enum ValidationError {
     /// A finished body an isometry could not move
     /// ([`crate::FinishedBody::moved`]): the data map met a state the
     /// gate refuses (a reference that does not resolve, a null scaffold,
-    /// a pending surface), which a finished body never holds.
+    /// a pending surface), which a finished body never holds, or an
+    /// image it cannot restate ([`crate::TransformError::Unrestated`]).
     Unmovable {
         /// What the map met, as a clause.
         found: &'static str,
@@ -4748,6 +4749,13 @@ pub(crate) fn classify_point_in_solid(
                 kind.word()
             )
             .into(),
+            NOT_YET_ENDING.into(),
+            Ok(Refusal::Limit),
+        ),
+        S::SplineCrossingUnread { .. } => (
+            "a test ray from a point the check read crossed a spline edge of a curved face \
+             where the kernel could not tell which side of the edge it passes"
+                .into(),
             NOT_YET_ENDING.into(),
             Ok(Refusal::Limit),
         ),
@@ -12234,9 +12242,9 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     ///
     /// [`crate::MoveError::Map`] where the data map refuses.
     /// [`crate::MoveError::NotFinished`] holding the session-box finding,
-    /// or the band's where the tolerance forms none; under a reflection,
-    /// beside completion's refusal of a row the image derives again
-    /// ([`crate::mirror`] drops the rows).
+    /// or the band's where the tolerance forms none, beside completion's
+    /// refusal of a row the image derives again: a reflection's rows
+    /// ([`crate::mirror`] drops them) and a stretched line's net rows.
     pub fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, crate::MoveError>
     where
         T: crate::props::AtRestPolicy,

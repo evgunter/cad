@@ -189,8 +189,16 @@ fn a_traced_pair_branchs_certificate_is_rests_bit_for_bit() {
         ("the upright", &s2, at.pcurve_b.as_ref().expect("its image")),
     ] {
         let minted = geom_brep::FittedLane::<f64>::certified()
-            .general_image(&at.carrier, at.params, wall, band())
+            .general_image(
+                &at.carrier,
+                at.params,
+                &geom::Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                band(),
+            )
             .unwrap_or_else(|e| panic!("{name}: the mint images the carrier: {e:?}"));
+        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
+            panic!("{name}: the mint's row is a general image");
+        };
         let (t0, t1) = at.params;
         let apart = (0..=64)
             .map(|i| {

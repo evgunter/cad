@@ -2558,7 +2558,11 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             sections.region_for(&fa.surface, &fb.surface),
             T::ssi_lane(),
             band,
-            super::spline_known::shared((a, fa.face, &fa.surface), (b, fb.face, &fb.surface), band),
+            super::spline_known::shared(
+                (a, fa.face, &fa.surface),
+                (b, fb.face, &fb.surface),
+                band,
+            )?,
         ),
     };
     let torn = core::cell::RefCell::new(None);
@@ -8396,7 +8400,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         crate::region::RegionRefusal::Escalated(diag) => esc(diag),
                         crate::region::RegionRefusal::RayExhausted
                         | crate::region::RegionRefusal::WoundPastPeriod
-                        | crate::region::RegionRefusal::Unreadable(_) => unread(),
+                        | crate::region::RegionRefusal::Unreadable(_)
+                        | crate::region::RegionRefusal::CrossingUnread { .. } => unread(),
                     };
                     match (
                         region.contains(lo, band).map_err(read_region)?,

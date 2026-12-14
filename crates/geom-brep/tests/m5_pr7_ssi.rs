@@ -4895,8 +4895,16 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
         };
         let traced = branch.pcurve_b.as_ref().expect("the wall's image");
         let minted = geom_brep::FittedLane::<f64>::certified()
-            .general_image(&branch.carrier, branch.params, &wall, band())
+            .general_image(
+                &branch.carrier,
+                branch.params,
+                &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                band(),
+            )
             .unwrap_or_else(|e| panic!("{what}: the mint images the carrier: {e:?}"));
+        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
+            panic!("{what}: the mint's row is a general image");
+        };
         let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
             c.knot_values()
                 .runs()
@@ -4906,7 +4914,7 @@ fn a_traced_arcs_certificate_is_rests_bit_for_bit() {
                 .collect()
         };
         assert!(
-            bits(traced) == bits(&minted),
+            bits(traced) == bits(minted),
             "{what}: the image the trace certified is the image the mint derives"
         );
         let rest = geom_brep::plane_nurbs_limbs(
@@ -4967,8 +4975,16 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
         };
         let traced = branch.pcurve_b.as_ref().expect("the wall's image");
         let minted = geom_brep::FittedLane::<f64>::certified()
-            .general_image(&branch.carrier, branch.params, &wall, band())
+            .general_image(
+                &branch.carrier,
+                branch.params,
+                &Surface::Nurbs(std::sync::Arc::new(wall.clone())),
+                band(),
+            )
             .unwrap_or_else(|e| panic!("d = {d}: the mint images the loop: {e:?}"));
+        let geom_brep::Pcurve::General(minted) = minted.pcurve() else {
+            panic!("d = {d}: the mint's row is a general image");
+        };
         let bits = |c: &geom::NurbsCurve2<f64>| -> Vec<u64> {
             c.knot_values()
                 .runs()
@@ -4978,7 +4994,7 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
                 .collect()
         };
         assert!(
-            bits(traced) == bits(&minted),
+            bits(traced) == bits(minted),
             "d = {d}: the image the trace certified is the image the mint derives ({} and {} \
              control points)",
             traced.control().len(),

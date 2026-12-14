@@ -547,10 +547,9 @@ fn an_interior_column_intersection_mints_a_general_image() {
     }
     // ---- The certificate, at the door the mint pass uses. ----
     let (carrier, t0, t1) = seam_carrier(&body, he);
-    let cache = geom_brep::PcurveCache::certify_general(
-        std::sync::Arc::clone(image),
-        t0,
-        t1,
+    let cache = geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(std::sync::Arc::clone(image)),
+        (t0, t1),
         &carrier,
         &Surface::Nurbs(Arc::new(chart.clone())),
         band(),
@@ -1298,10 +1297,9 @@ fn a_rim_run_back_on_a_decimal_symmetric_rows_own_knots_is_general() {
         Ok(Pcurve::General(image)) => image,
         other => panic!("the rim falls through to the General image: {other:?}"),
     };
-    geom_brep::PcurveCache::certify_general(
-        image,
-        t0,
-        t1,
+    geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(image),
+        (t0, t1),
         &carrier,
         &Surface::Nurbs(Arc::new(chart)),
         band(),

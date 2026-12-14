@@ -92,7 +92,7 @@ use geom_core::k_stats::decide;
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Rounded, Sign};
 
-use crate::piece::{Taylor, sign_change};
+use crate::piece::{Side, Taylor, sign_change};
 use crate::quartic::depressed_quartic_roots;
 use crate::roots::{RootFault, RootRefusal, Roots, Unsettled, touch_or_tangency};
 
@@ -253,12 +253,16 @@ pub struct SubdivisionFrame<T> {
 
 /// **What [`certified_subdivision`] reads `F` from.**
 #[derive(Clone, Copy)]
-pub enum Terms<'a, T> {
+pub enum Terms<'a, T: geom_core::Real> {
     /// Its harmonics, the true `F` to within the frame's `noise`: each
     /// Taylor term is read off them and charged its share
     /// ([`TrigPoly::taylor_at`]), and `|F⁗|` is bounded by their
     /// amplitudes ([`TrigPoly::fourth_bound`]).
     Harmonics(&'a TrigPoly<T>),
+    /// The polynomial along the conic ([`geom::ConicPoly`]): each Taylor
+    /// term read at the point with the bound that holds there, and
+    /// `|F⁗|` bounded by its coefficients ([`geom::ConicPoly::fourth_bound`]).
+    Poly(&'a geom::ConicPoly<T>),
     /// `F` read at the carrier point, with no harmonics ([`Local`]).
     Local(Local<'a, T>),
 }
@@ -357,6 +361,65 @@ pub struct Touch<T> {
     pub spread: T,
 }
 
+/// **What the ladder reads its quartic from**: a degree-two polynomial
+/// along the conic, whose half-angle coefficients it forms about each
+/// candidate anchor ([`geom::ConicPoly::half_angle_about`]), or a
+/// residual's harmonics, rotated to the anchor.
+#[derive(Clone, Copy)]
+pub enum LadderForm<'a, T: geom_core::Real> {
+    /// The polynomial along the conic, of degree at most two.
+    Poly(&'a geom::ConicPoly<T>),
+    /// Harmonics of degree two.
+    Harmonics(DegreeTwo<T>),
+}
+
+impl<T: geom_core::Real> LadderForm<'_, T> {
+    /// A bound on `|F|` over the turn.
+    fn amplitude(&self) -> T {
+        match self {
+            Self::Poly(f) => f.sup(),
+            Self::Harmonics(h) => {
+                let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
+                h.c0.abs() + hypot(h.c1, h.s1) + hypot(h.c2, h.s2)
+            }
+        }
+    }
+
+    /// `F·(1 + t²)²` in `t = tan((θ − anchor)/2)`, low coefficient first.
+    fn quartic_about(&self, anchor: T) -> [T; 5] {
+        match self {
+            Self::Poly(f) => {
+                let a = f.half_angle_about(anchor);
+                // A polynomial of degree below two is lifted to two by
+                // the `(1 + t²)` it was formed without.
+                match f.degree() {
+                    0 => [a[0], T::zero(), T::from_f64(2.0) * a[0], T::zero(), a[0]],
+                    1 => [a[0], a[1], a[0] + a[2], a[1], a[2]],
+                    2 => [a[0], a[1], a[2], a[3], a[4]],
+                    d => unreachable!("a quartic ladder read off a polynomial of degree {d}"),
+                }
+            }
+            Self::Harmonics(h) => {
+                let two = T::from_f64(2.0);
+                let (four, six) = (T::from_f64(4.0), T::from_f64(6.0));
+                let DegreeTwo { c0, c1, s1, c2, s2 } = *h;
+                // The first harmonic rotates by `θₐ`, the second by `2θₐ`.
+                let (sa, ca) = anchor.sin_cos();
+                let (s2a, c2a) = (two * anchor).sin_cos();
+                let (c1, s1) = (c1 * ca + s1 * sa, s1 * ca - c1 * sa);
+                let (c2, s2) = (c2 * c2a + s2 * s2a, s2 * c2a - c2 * s2a);
+                [
+                    c0 + c1 + c2,
+                    two * s1 + four * s2,
+                    two * c0 - six * c2,
+                    two * s1 - four * s2,
+                    c0 - c1 + c2,
+                ]
+            }
+        }
+    }
+}
+
 /// Where [`half_angle_roots_past`] works: the subdivision's frame (`walk`)
 /// and its local reading of `F` where the door has one (`jet`),
 /// the carrier's least speed `|C′|` (a circle's radius; an ellipse's
@@ -397,7 +460,7 @@ const POLE_CANDIDATES: u32 = 32;
 /// decides the roots in the residual's own metres.
 #[allow(clippy::too_many_lines)] // the anchor search and the quartic, one walk
 fn ladder_roots<T: Decide>(
-    f: &DegreeTwo<T>,
+    f: &LadderForm<'_, T>,
     residual: &impl Fn(T) -> T,
     frame: &HalfAngleFrame<'_, T>,
     rows: &HalfAngleRows,
@@ -409,7 +472,6 @@ fn ladder_roots<T: Decide>(
         lever,
         ..
     } = *frame;
-    let DegreeTwo { c0, c1, s1, c2, s2 } = *f;
     // **The noise meter** (module docs, "The harmonics' noise"): where
     // the harmonics' evaluation error, `noise / f_per_metre` metres, is
     // definitely past the band's escalation threshold, the ladder does
@@ -426,9 +488,7 @@ fn ladder_roots<T: Decide>(
     }
     let two = T::from_f64(2.0);
     let four = T::from_f64(4.0);
-    let six = T::from_f64(6.0);
-    let hypot = |x: T, y: T| (x.powi(2) + y.powi(2)).sqrt();
-    let amplitude = c0.abs() + hypot(c1, s1) + hypot(c2, s2);
+    let amplitude = f.amplitude();
     let mid = (t0 + t1) / two;
     // An arc length that must be a LOWER bound (the root variable, the
     // conditioning margin) is metered at `speed_lo`; one that must be an
@@ -462,20 +522,9 @@ fn ladder_roots<T: Decide>(
             Ok(_) => {}
             Err(kept) => return kept.into(),
         }
-        // The harmonics about the anchor: the first rotates by `θₐ`, the
-        // second by `2θₐ`.
-        let (sa, ca) = anchor.sin_cos();
-        let (s2a, c2a) = (two * anchor).sin_cos();
-        let (c1, s1) = (c1 * ca + s1 * sa, s1 * ca - c1 * sa);
-        let (c2, s2) = (c2 * c2a + s2 * s2a, s2 * c2a - c2 * s2a);
-        // `F·(1 + t²)²` in `t = tan(φ/2)`, low coefficient first.
-        let a = [
-            c0 + c1 + c2,
-            two * s1 + four * s2,
-            two * c0 - six * c2,
-            two * s1 - four * s2,
-            c0 - c1 + c2,
-        ];
+        // `F·(1 + t²)²` in `t = tan(φ/2)`, low coefficient first,
+        // formed about the anchor.
+        let a = f.quartic_about(anchor);
         let lead = a[4];
         // A pole conditioned past the floor goes on; one at or under it
         // passes.
@@ -566,6 +615,10 @@ pub(crate) const SPLITS: [geom_core::Lit; 9] = [
 /// The row a metered root's own slope is read under
 /// ([`Rounded::divisor`]), which picks its lever's arm ([`RootSlack`]).
 const ROOT_SLOPE_ROOM: &str = "root_slack_slope_room";
+/// The residual's sign at a halving of a conic's root's bracket, proved.
+const BISECTED_SIDE: &str = "half_angle_bisected_side";
+/// `G′`'s sign at a halving towards a touch's turn, proved.
+const TURN_SLOPE: &str = "half_angle_turn_slope";
 
 /// **The certified real roots of a trigonometric polynomial `F(θ)` of
 /// degree `N ≤ MAX_DEGREE` over the whole turn about the arc's midpoint,
@@ -706,7 +759,7 @@ pub fn certified_subdivision_past<T: Decide>(
 /// [`RootRefusal::Escalated`], the ladder's in-band sign, and what
 /// [`certified_subdivision_past`] refuses for the turn as a whole.
 pub fn half_angle_roots_past<T: Decide>(
-    f: &DegreeTwo<T>,
+    f: &LadderForm<'_, T>,
     residual: impl Fn(T) -> T,
     frame: HalfAngleFrame<'_, T>,
     rows: &HalfAngleRows,
@@ -714,9 +767,17 @@ pub fn half_angle_roots_past<T: Decide>(
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     ladder_roots(f, &residual, &frame, rows, band)?;
-    let poly = f.poly();
+    let poly;
+    let terms = match (frame.jet, f) {
+        (Some(local), _) => Terms::Local(local),
+        (None, LadderForm::Poly(f)) => Terms::Poly(f),
+        (None, LadderForm::Harmonics(h)) => {
+            poly = h.poly();
+            Terms::Harmonics(&poly)
+        }
+    };
     certified_subdivision_past(
-        frame.jet.map_or(Terms::Harmonics(&poly), Terms::Local),
+        terms,
         &residual,
         &frame.walk,
         rows.verify(),
@@ -725,20 +786,21 @@ pub fn half_angle_roots_past<T: Decide>(
     )
 }
 
-/// **The bracket a root was bisected to** ([`ReadPast::brackets`]): the
-/// two scalars the bisection closed on, on a piece the walk showed `F`
-/// monotone on (so the piece holds one root), with the residual's sign
-/// one way at the first and the other way, or zero, at the second
+/// **The bracket a root was bisected to** ([`ReadPast::brackets`], and
+/// a ring composite's crossing, `curve_face::composite::Bracket`): the
+/// two scalars the bisection closed on, on a stretch its walk showed
+/// holds one root, with the residual's sign proved one way at the first
+/// and the other way, or zero, at the second
 /// ([`crate::piece::sign_change`]), read on the scalars the root is
-/// reported at. At `f64` they are adjacent; at an enclosure scalar each
-/// is the hull of the parameters the residual's sign was not decided at,
-/// so the two together hold every member's root. The root reported is
-/// one of them (at an enclosure scalar, their hull).
+/// reported at. At `f64` they are adjacent; at an enclosure scalar each is a parameter the
+/// residual's sign is proved at, so the two together hold every member's
+/// root. The root reported is one of them, or between them.
 ///
-/// Only the walk makes one: that the piece is monotone is the walk's
+/// Only a walk makes one: that the stretch holds one root is the walk's
 /// own proof, which a reader of the bracket cannot make again, so a
 /// bracket is never a pair of numbers a caller states. What a reader can
-/// read again is the residual's sign at its two ends.
+/// read again is the residual's sign at its two ends, at the scalars it
+/// was proved at.
 #[derive(Clone, Copy, Debug)]
 pub struct Bisected<T> {
     lo: T,
@@ -780,6 +842,17 @@ impl<T: Real> Bisected<T> {
     /// carrier of top speed `speed_hi`.
     #[cfg(test)]
     pub(crate) const fn stated(lo: T, hi: T, speed_hi: T) -> Self {
+        Self { lo, hi, speed_hi }
+    }
+}
+
+impl<T: Decide> Bisected<T> {
+    /// **The bracket a walk closes on `(l, r)`**, a stretch it showed
+    /// holds one root, `side` the residual's proved side at a parameter
+    /// ([`crate::piece::sign_change`]), the carrier at most `speed_hi`
+    /// fast over it.
+    pub(crate) fn closed(side: &impl Fn(T) -> Side, (l, r): (T, T), speed_hi: T) -> Self {
+        let (lo, hi) = sign_change(side, (l, r));
         Self { lo, hi, speed_hi }
     }
 }
@@ -900,6 +973,7 @@ fn subdivision<T: Decide>(
     let two = T::from_f64(2.0);
     let (degree, fourth_hi) = match terms {
         Terms::Harmonics(f) => (f.degree.min(4), f.fourth_bound(noise)),
+        Terms::Poly(f) => (f.degree(), f.fourth_bound()),
         Terms::Local(local) => (local.degree, local.fourth),
     };
     let n_deg = usize::from(degree);
@@ -910,6 +984,7 @@ fn subdivision<T: Decide>(
         match terms {
             Terms::Local(local) => (local.at)(t),
             Terms::Harmonics(f) => f.taylor_at(t, noise),
+            Terms::Poly(f) => f.jet_at(t),
         }
     };
     let definitely_as = |row, m: T| matches!(decide(row, Margin::of(m), band), Ok(Sign::Positive));
@@ -995,7 +1070,15 @@ fn subdivision<T: Decide>(
             // from its harmonics: the two share their zero set, and near a
             // graze `|F′|` is small enough that the harmonics' rounding
             // moves `F`'s sign change along the arc by more than the band.
-            let close = |l: T, r: T| sign_change(residual, l, r);
+            let close = |l: T, r: T| {
+                let side =
+                    |t: T| geom_core::k_stats::prove(BISECTED_SIDE, Margin::sign_of(residual(t)));
+                let start = match side(l) {
+                    Ok(s @ (Sign::Positive | Sign::Negative)) => s,
+                    _ => sl,
+                };
+                sign_change(&|t| Side::of(side(t), start), (l, r))
+            };
             let (lo, hi) = close(l, r);
             // A root is reported on the copy of the turn nearest the arc's
             // midpoint, and a turn is `2π` only to rounding: the residual
@@ -1075,7 +1158,15 @@ fn subdivision<T: Decide>(
                 && slope_past_its_bound(l) == Some(Sign::Negative)
                 && slope_past_its_bound(r) == Some(Sign::Positive)
             {
-                let (lo, hi) = sign_change(&slope, l, r);
+                let (lo, hi) = sign_change(
+                    &|t| {
+                        Side::of(
+                            geom_core::k_stats::prove(TURN_SLOPE, Margin::sign_of(slope(t))),
+                            Sign::Negative,
+                        )
+                    },
+                    (l, r),
+                );
                 let at = (lo + hi) / two;
                 if matches!(
                     decide(rows.side(), Margin::of(residual(at)), band),

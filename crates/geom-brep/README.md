@@ -1239,8 +1239,9 @@ touch arm takes. A node, or a touch beside components with ends, is
 read whole with the decided points handed in, as a section the sweep
 finds closing about an excluded point is when every critical point is
 decided: each point's Krawczyk box, the widest the operator proves holds
-its one zero of `∇φ`, is a region seeding skips and accounting reads,
-and a march ends on entering a node's box. The node is listed with its
+its one zero of `∇φ`, is a region whose cells the sweep reads as
+accounted by the point and halves no further, seeding skips and
+accounting reads, and a march ends on entering a node's box. The node is listed with its
 point (its enclosure within the band, else `spline_node_box`), the
 wall's normal, the two null lines of `φ`'s Hessian carried to the wall's
 tangent plane and the sector side, each read off the Hessian enclosure
@@ -1522,23 +1523,23 @@ proposal's other candidates. A proposal becomes a stored
 `T` through one door, each scalar's own side of it
 (`curve_face::StoresCrossing`, `Place::stored`): where the scalar
 certifies, the candidate is admitted by its check, its point read ON
-the surface within the band's zero, a conic's bisected root and a
-line's crossing of a chart only inside the bracket their search proved
-holds the crossing; at a dual the value the
+the surface within the band's zero, and only inside the bracket its
+search proved holds the crossing; at a dual the value the
 base scalar's side admitted is kept, bit for bit, and the tangent is
 the one the equation the root solves determines, `−(∂F/∂p)/F′` for a residual `F` along the carrier;
 a line's crossing of a spline chart at a dual is not built and refuses
 typed as such (`StoreRefusal::NotBuilt`). The storing door hands the
 parameter back with what bounds its other candidates
-(`curve_face::Stored`, `curve_face::Candidates`). The ring composite
-states how far along the carrier another candidate its check would
-admit lies (`curve_face::Along`), and its crossing is admitted with
-that reach (`geom_core::solved::Reach`), a reach with no finite bound
-refusing at the door; at a dual the reach the base scalar's side
-stated when it admitted the value is kept beside the lifted value. A conic's bisected root and a line's crossing of a
-spline chart are admitted only inside the bracket their search closed
-on (`half_angle::Bisected`, `curve_face::line_patch::Advance`), and
-that bracket's length is their reach. A searched crossing is placed on
+(`curve_face::Stored`, `curve_face::Candidates`). A searched crossing
+is admitted only inside the bracket its search closed on: the ring
+composite's about the metred residual's sign change
+(`curve_face::composite::Bracket`), a conic's bisected root's
+(`half_angle::Bisected`), a line's crossing of a spline chart's
+(`curve_face::line_patch::Advance`). That bracket's length along the
+carrier is its reach (`curve_face::Along`, `geom_core::solved::Reach`),
+a reach with no finite bound refusing at the door; at a dual the reach
+the base scalar's side stated when it admitted the value is kept beside
+the lifted value. A searched crossing is placed on
 its span
 (`curve_face::cross`, `curve_face::own_place`) and in a face's trim (the
 face reading's containment) for every candidate within the reach, or

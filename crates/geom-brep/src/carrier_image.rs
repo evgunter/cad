@@ -473,7 +473,10 @@ fn mid<T: Decide + Bounds>(x: T) -> f64 {
 }
 
 /// **The image of `carrier` on `wall`** (module docs), on the carrier's
-/// certificate span ([`crate::carrier_net::carrier_span`]).
+/// certificate span ([`crate::carrier_net::carrier_span`]). It is `f64`:
+/// a proposal, which its consumer enters at its own scalar through the
+/// net entry ([`geom_core::solved::admit_net`]) under the certificate
+/// that admits it.
 ///
 /// # Errors
 ///
@@ -483,12 +486,14 @@ pub(crate) fn carrier_image<T>(
     params: (T, T),
     wall: &NurbsSurface<T>,
     band: Band,
-) -> Result<NurbsCurve2<T>, ImageRefusal>
+) -> Result<NurbsCurve2<f64>, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
     let (image, (t0, t1)) = on_unit(carrier, params, wall, band)?;
-    crate::edge_nurbs::on_carrier_domain(&image, t0, t1).map_err(|e| domain_refusal(t0, t1, &e))
+    image
+        .on_domain(t0, t1)
+        .map_err(|e| domain_refusal(t0, t1, &e))
 }
 
 /// **The images of `carrier` on two walls**, each [`carrier_image`]'s
@@ -503,7 +508,7 @@ pub(crate) fn carrier_images<T>(
     params: (T, T),
     (a, b): (&NurbsSurface<T>, &NurbsSurface<T>),
     band: Band,
-) -> Result<(NurbsCurve2<T>, NurbsCurve2<T>), ImageRefusal>
+) -> Result<(NurbsCurve2<f64>, NurbsCurve2<f64>), ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
@@ -511,9 +516,7 @@ where
     let (pb, _) = on_unit(carrier, params, b, band)?;
     let both = NurbsCurve2::refine_to_union([&pa, &pb]).map_err(|_| ImageRefusal::Fit)?;
     let [pa, pb] = <[_; 2]>::try_from(both).map_err(|_| ImageRefusal::Fit)?;
-    let lift = |p| {
-        crate::edge_nurbs::on_carrier_domain(&p, t0, t1).map_err(|e| domain_refusal(t0, t1, &e))
-    };
+    let lift = |p: NurbsCurve2<f64>| p.on_domain(t0, t1).map_err(|e| domain_refusal(t0, t1, &e));
     Ok((lift(pa)?, lift(pb)?))
 }
 
