@@ -2,10 +2,11 @@
 id: escape-does-not-close-the-checks-window
 kind: issue
 title: Escape does not close the Checks window
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P3
 cost: E
+branch: ux/chrome-tail
 ---
 
 ## Finding
