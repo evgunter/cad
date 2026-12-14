@@ -695,16 +695,15 @@ pub(crate) enum Runs {
     Unknown,
 }
 
-/// **An escalation minted by a reading that has nothing to decide on**:
-/// the kernel holds no value of the quantity `name` reads, so no band
-/// decides it. Its margin reads invalid and it is never terminal.
-pub(crate) const fn unread(name: &'static str, band: Band) -> Indeterminate {
-    Indeterminate {
-        margin: MarginDiag::INVALID,
-        terminal_sliver: false,
-        band,
-        predicate: Some(name),
-    }
+/// **An escalation of a reading that has nothing to decide on**: the
+/// kernel holds no value of the quantity `name` reads, so its margin is
+/// unreadable. It is taken back from the funnel door, which records it
+/// on the frame's log as it records any unreadable margin; an unreadable
+/// margin never classifies positive.
+pub(crate) fn unread(name: &'static str, band: Band) -> Indeterminate {
+    crate::dihedral::decide_positive(name, Margin::of(f64::NAN), band)
+        .err()
+        .unwrap_or_else(|| unreachable!("an unreadable margin never classifies positive"))
 }
 
 /// `jet`, gated where its normal is defined and well-conditioned: past
