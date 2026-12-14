@@ -1811,3 +1811,42 @@ adds a kernel replay entry and reshapes the row editor, so believing it
 takes more than reading it. The delta costs no latency: 9161 carries
 ux/inspector commits and waits for 9151 anyway. Its tests go to
 `ux/profile-rows-reviewer-tests-5`.
+
+## 2026-12-14 — 9151 delta 3 adjudicated; round 4
+
+Delta review 3 of PR 9151 (Opus, cloud) at b95bf57720 found two MAJORs:
+- **A: a tag in plain view through a NESTED `EvalError`.**
+  `DefinitionRefused` and its siblings write `{source}` through Display.
+  `SlotFault` is spoken by `Speaker::TAG` with no document, so a named
+  variable reads "an unnamed variable".
+- **B: the profile-on-a-face form is outside the hold.** Its latch line
+  and trace line are in no block, and other tool forms likely have the
+  same gap.
+
+Should-fix C, the painted-run check's blind spots:
+- it reads only visible runs;
+- it runs only in app frames;
+- it excludes hovers by rect;
+- its pattern misses the FullId and Debug forms.
+
+Held:
+- holder-outlives-node under every holder, with undo and redo;
+- the range state;
+- the main merge;
+- the check as a real net (a revert turned it red).
+
+The review's tests are on `ux/inspector-reviewer-tests-4` (e283bf6249,
+four red).
+
+Round 4 was sent. It also asks the lane to merge main again, which now
+has 9146's rewrite of the pattern drive.
+
+Class findings:
+- **A sentence that nests another value's Display flattens it.** A
+  nested source is composed as a sentence, never formatted. The fix
+  for one error kind (EvalError as a Say value) left its nested
+  sources as Display, a half-fix.
+- **Every form's changing line is a block.** The hold binds every open
+  tool form, not only the inspector's own rows.
+- **A class door reads only what its harness paints.** Run it wherever
+  text is painted (headless pane tests too), and over clipped runs.
