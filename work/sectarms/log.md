@@ -1237,3 +1237,18 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - **Weak-node item:** closed here (all nine walls decided).
 - **Open question:** a mutant that drops "region holds the contracted box" survives every row.
 - **Fable full review dispatched** (`review-9266.md`); subscribed to the PR.
+
+## 2026-12-14 — PR 9266 reviewed: APPROVE-WITH-FIXES; fix pass dispatched
+
+- **Review:** about 90 probe walls checked at all three ε. Every verdict was either the truth or a loud decline, so no soundness defect was found.
+- **MINORs:**
+  - no row guards "the region lies inside its piece" (a mutant survives);
+  - a node within a floor cell of a side or crease now declines `Floor` where main listed it (loud, and agrees with C5);
+  - one stale row doc citing the cap.
+- **NOTEs:**
+  - the time regression does not reproduce;
+  - the body names the surviving mutant wrongly (it is the existence test);
+  - `Isolated::Unproved` mislabels "proved but still narrowing";
+  - `NoZero`/`Empty` have no distinct reader;
+  - the slow set holds rows that now run under 0.25 s.
+- **Fix pass sent to the stage-1 lane:** rows for MINOR 1 and 2, an item for MINOR 2, doc and body corrections, the `Isolated` naming, the slow-set moves and three cheap probe rows.
