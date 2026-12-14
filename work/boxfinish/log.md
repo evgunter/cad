@@ -4242,3 +4242,13 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
 - **`same_content`:** each name now has one meaning.
   - The curve's by-value compares are renamed `same_values`, matching the surfaces' by-value compares named in PR 9197.
   - `Surface::same_content_by` is renamed `shares_content_by` and keeps its address semantics. Otherwise `Curve3::same_content_by` (by value) and the surface's (by address) would share a name, and pcurve_cache and locus_certificate call them side by side.
+
+## 2026-12-14 06:52 UTC: PR 9097, Ev's second round answered
+
+- **Ev's answers so far:** decision 1 "probably this is good"; decision 3 "if it's sound it's probably good"; kinds 1 and 2 "sounds good"; kind 3 unclear. On the `[verdicts]` sentence, Ev recalled answering "yes of course" to the same question elsewhere.
+- **My answers, in one comment:**
+  - Drop and keep fail on two different rays the door cannot tell apart: an answer proved before the undecided reading, and an answer resting on a pick at it.
+  - Kind 3, concretely: the walk reads every feature before counting, and the fix reads each feature as the count reaches it.
+  - The "yes of course" was PR 9184 (EMBED's crossing-by-change-of-side paragraph). That is a neighbouring question, not this one: it reads two distances past the band, while this sentence says within the band is itself decided.
+  - Why decision 3 is sound.
+- **Waiting on:** Ev's yes or no on the sentence (decision 2), which gates kind 1. Kinds 2 and 3 are built after PR 8457.
