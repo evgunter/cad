@@ -82,3 +82,30 @@ Line numbers are as of `b173f9a63a`.
   - The row is `a_tilted_arcs_path_over_a_window_reads_about_its_range`.
 - **Site 10's `Path::tangent` is closed.** There is no cover of a
   conic's derivative to meet it with, and `cover_over` covers points.
+
+## Sites 2 and 4: measured, not taken
+
+Both were built: site 2 as `φ` over a window met with the mean-value form about its middle, and site 4 as `plane_partial` met with its ratio-by-ratio projection. They were built on PR 9281's met box, with the mean-value form read only where the first-order and met boxes did not decide. They were measured against the rows of the items site 2 was meant to bind, and not taken: **cost 2–4×, no verdict moved.**
+
+- `a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency`: its row `node_rows::a_node_the_reading_cannot_account_for_reads_as_a_tangency` still refuses as before (67 s on 9281's branch, 71 s with sites 2+4).
+- `the-spline-sweeps-cell-budget-is-per-piece` and `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc` are the regularity sweep's. It reads `φ` per cell on the wall's box directly (`spline_implicit/sweep.rs`), not through `ChartPhi::over`, so sites 2 and 4 do not reach them. The sweep's own slope and Hessian are out of this unit.
+- Cost, debug, one row per process, PR 9281's branch against sites 2+4 on it:
+
+  | row | 9281 | +2+4 |
+  |---|---|---|
+  | `node_rows::a_node_lists_its_lines_side_and_four_arcs` | 15 s | 56 s |
+  | `node_rows::a_loop_through_a_node_names_both_its_ends` | 99 s | 298 s |
+  | the six `carry_rows` | 225 s | 521 s |
+
+- The two sites compound, measured on the four-arcs row with each switched off in one binary:
+
+  | variant | time |
+  |---|---|
+  | both | 63.6 s |
+  | without site 4 | 33.5 s |
+  | without site 2 | 26.2 s |
+  | neither | 24.0 s |
+
+  The mean-value form reads two partials per cell the boxes leave undecided, and site 4 makes each partial dearer.
+- Those undecided cells straddle the section, where the mean-value form cannot decide either, so reading it lazily does not recover the cost.
+- What would make them worth taking is a reader whose verdict the order-0 reading costs. The mean-value form would then be confined to that reader, or to cells beside a critical point of `φ`.
