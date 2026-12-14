@@ -443,7 +443,13 @@ fn a_signed_zero_lands_in_the_mirrored_image_and_never_in_its_certificate() {
     let body = plane_face_with(image, circle, 0.0, core::f64::consts::PI);
     let reverted = body.revert().unwrap();
     let m = only_curve(&reverted);
-    let img = format!("{:?}", image_of(&m));
+    // The circle's `v` height is `0·cos t + 1·sin t`: mirrored, its
+    // `cos` coefficient is `−0.0` (the stored polynomial's `Debug`
+    // elides its numbers, so its rates are read).
+    let Pcurve::Harmonic { v, .. } = image_of(&m) else {
+        panic!("a circle's plane image is harmonic")
+    };
+    let img = format!("{:?}", v.rates());
     assert!(
         img.contains("-0.0"),
         "the mirrored image carries signed zeros: {img}"
