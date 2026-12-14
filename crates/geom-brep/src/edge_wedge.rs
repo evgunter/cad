@@ -298,7 +298,7 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
 
     /// The two faces at `station`, each read by its kind
     /// ([`FaceJet`]): a spline face at the station's chart parameters on
-    /// its image ([`crate::chart_station_jet`]), where its normal is
+    /// its image ([`crate::dihedral_side::chart_station_jet`]), where its normal is
     /// defined and continuous, `reach` folding the arc to an irregular
     /// point.
     fn faces_at(
