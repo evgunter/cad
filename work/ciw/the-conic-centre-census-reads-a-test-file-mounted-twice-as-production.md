@@ -1,19 +1,22 @@
 ---
 id: the-conic-centre-census-reads-a-test-file-mounted-twice-as-production
 kind: issue
-title: The conic-centre census counts a cfg(test) file mounted twice as a production frame mint
+title: The conic-centre census can count a cfg(test) file compiled twice as a production frame mint in a local incremental run
 status: open
+priority: P3
 opened: 2026-12-13
 ---
 
 
-`scripts/conic_centre_census.py` (`census`) holds a read as production where its span is reported at least twice by a `lib` or `bin` target. `crates/topo/src/revolved_notch_bodies/rows.rs` is a `#[cfg(test)]` file (`lib.rs` mounts `revolved_notch_bodies` under `cfg(test)`) that is mounted twice, by `revolved_notch_bodies/at_f64.rs` and `at_interval.rs` (`mod rows;` in each), so the lib test harness alone reports its one `geom::Frame::new` (line 357, `let frame = |origin, axis, u| geom::Frame::new(...)`) twice, and the census reads it as a production frame mint pinned at 0:
+A latent hole in the instrument; hosted CI is not affected.
+
+`scripts/conic_centre_census.py` (`census`) holds a read as production where its span is reported at least twice by a `lib` or `bin` target. A `#[cfg(test)]` module compiled twice inside one harness meets that rule whenever rustc does not dedupe the span: `crates/topo/src/revolved_notch_bodies/rows.rs` is mounted by both `at_f64.rs` and `at_interval.rs` (`mod rows;` in each), and `region.rs`'s `fixture_turns!` expands once per scalar. In a local run with incremental compilation the census reads 55 frame mints in `topo` and reds:
 
 ```
 crates/topo/src/revolved_notch_bodies/rows.rs geom::Frame::new: 1 production use(s) of a frame mint, pinned at 0
 ERROR: a frame mint is used in production where its pins do not hold it
 ```
 
-Reproduced on a clean `origin/main` at 3220734c9 with `cargo clippy -p topo --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods | python3 scripts/conic_centre_census.py --check`. Every PR whose diff selects `topo` for the lint job's clippy scope reds on it (found by PR 9150, `conic/polynomial`, which edits `crates/topo/src/boolean/slit.rs`).
+With `CARGO_INCREMENTAL=0`, which hosted CI sets, it reads 52 and passes: PR 9150's hosted lint job (which selects `topo`) was green, as were PR 9139's at dcbf8ccece and PR 9143's (run 49080271200). Reproduced locally on `origin/main` at 3220734c9 with `cargo clippy -p topo --all-targets --all-features --message-format=json -- -D warnings --force-warn clippy::disallowed_methods | python3 scripts/conic_centre_census.py --check` (incremental). Cause traced by the reviewer of PR 9150's stacked centre lane.
 
-The census's "two reports" proxy for "compiled by the library target" does not hold for a file mounted twice under one target. A fix keys a span by the target's `test` profile (a production read is reported by a target whose `profile.test` is false) rather than by a count, or counts distinct targets rather than reports.
+The census's "two reports" proxy for "compiled by the library target" does not hold for a file compiled twice under one target. A fix keys a span by its target's `test` profile (a production read is reported by a target whose `profile.test` is false) rather than by a count of reports, or counts distinct targets rather than reports.

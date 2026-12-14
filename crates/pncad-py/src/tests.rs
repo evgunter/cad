@@ -549,7 +549,7 @@ fn a_clearance_seat_and_its_third_state_are_stable() {
     let said = refusal.to_string();
     assert!(crate::errors::reads_as_prose(&said), "{said}");
     // The recourse is IN the refusal: it names the lane that answers.
-    assert!(said.contains("interval lane"), "{said}");
+    assert!(said.contains("certify it at Sym<Interval>"), "{said}");
 }
 
 /// LIB-B-MEASURES: an assertion's three relations, and the symbols a
@@ -4784,6 +4784,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join_partners_tied",
             "join_undecided",
             "junction_end_unread",
+            "known_row_uncertified",
             "line_material_unread",
             "line_wedges",
             "lineage_row",
@@ -5751,6 +5752,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "param_box_error_tag",
         values: &[
+            "axis_needs_session",
             "axis_unrepresentable",
             "symbols_over_a_box",
             "unknown_param",

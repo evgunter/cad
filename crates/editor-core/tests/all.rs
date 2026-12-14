@@ -77,6 +77,8 @@ mod a_dual_is_bound_to_its_build_of_record;
 mod a_dual_stores_a_searched_crossing_as_its_record_does;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
+#[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
+mod a_gather_records_its_gate_once_at_every_taker;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
@@ -333,10 +335,14 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_gather_taker_census.rs"]
+mod review_gather_taker_census;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
 #[path = "takeover_door.rs"]
 mod takeover_door;
+#[path = "the_comparison_reads_its_checks_before_the_branch_parts.rs"]
+mod the_comparison_reads_its_checks_before_the_branch_parts;
 #[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
 mod the_lanes_record_alike_at_the_nominal_interval;
 
@@ -872,6 +878,8 @@ mod a_mirror_is_a_construction;
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
+#[path = "a_zero_budget_is_the_rules_off_baseline.rs"]
+mod a_zero_budget_is_the_rules_off_baseline;
 #[path = "datum_carriage.rs"]
 mod datum_carriage;
 #[path = "datum_review_a.rs"]
@@ -1002,6 +1010,8 @@ mod member_read_shapes;
 mod review_binders_a;
 #[path = "review_datum_b.rs"]
 mod review_datum_b;
+#[path = "review_named_span_rows.rs"]
+mod review_named_span_rows;
 #[path = "review_s5b_r2_probes.rs"]
 mod review_s5b_r2_probes;
 #[path = "review_subtract_bodies.rs"]

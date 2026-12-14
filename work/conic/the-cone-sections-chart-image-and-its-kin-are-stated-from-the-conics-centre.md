@@ -2,13 +2,14 @@
 id: the-cone-sections-chart-image-and-its-kin-are-stated-from-the-conics-centre
 kind: issue
 title: The cone section's chart image and its kin are stated from the conic's centre
-status: parked
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: H
 parent: one-stored-form-waits-on-the-readers-of-a-conics-centre
 refs: [7510, 7258]
 blocked_on: [the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre]
+branch: conic/chart-image
 ---
 
 

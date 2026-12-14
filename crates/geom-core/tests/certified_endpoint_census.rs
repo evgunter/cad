@@ -681,17 +681,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-core/src/interval.rs",
-        58,
-        24,
-        "the type's own body. The 24 that ask are the two refusal doors (`certified_bracket`, \
+        56,
+        22,
+        "the type's own body. The 22 that ask are the two refusal doors (`certified_bracket`, \
          `sign_within`, 2 each), the directed helpers `certified_hi`, `div_down`, `div_up` \
          and `add_up` (1 each), `stated_point`'s 2 (a frame's stated entries, taken as \
          points only where the reading is certified and its ends are one bit pattern), \
          `meet_readings`' 8 (the four ends it meets, and the four \
          its disjointness defect names), which refuses an uncertified reading by name before \
          reading either, `is_finite_enclosure`'s 2 (its own ends, behind its ask), \
-         `chosen_point`'s 2 (a middle point taken only of a certified finite enclosure, the \
-         value itself kept otherwise) and `square_frame`'s 2 (each entry's middle, read only \
+         and `square_frame`'s 2 (each entry's middle, read only \
          once every entry `is_finite_enclosure`). The other 34 are not certification reads at all — blind spot 1: \
          they are the evaluation scalar's own implementation reads of the `DInterval` it wraps \
          (the `Bounds` forwarders, `repr_bits`, `copysign`, the kink selectors, the two \
@@ -857,8 +856,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        366,
-        141,
+        363,
+        142,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
@@ -881,7 +880,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          twin latitudes, and the boundary's joints, piece boxes and latitude lines, each \
          behind its own ask; the gate's four pole-latitude reads are a cost-only selection, \
          whose refusal reads the cell whole, and the pieces' two ends are parameter reads, \
-         as in (2)). The others are \
+         as in (2)), and a spline edge's chosen plane (`spline_plane`'s normal norm, its \
+         low end read behind its own ask, so a normal whose enclosure may hold zero is \
+         no plane). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \

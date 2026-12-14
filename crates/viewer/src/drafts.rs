@@ -22,14 +22,13 @@ use pncad::document::{
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
 use pncad::quantity::UnitDef;
-use pncad::trace::TraceMarks;
 
 use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
-use crate::session::{FaceSelection, Refusal, SessionOp, SketchTraceFault};
+use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
 use crate::tree::HeldPick;
 
@@ -133,6 +132,15 @@ pub(crate) struct Drafts {
     /// The face the profile traces, latched the same way: the form's
     /// optional pick, without which the profile traces nothing.
     pub(crate) trace_face: Option<HeldPick>,
+    /// The last face selected while the form was open that it did not
+    /// latch, being curved ([`Self::selection_landed`]): what the form
+    /// says while that face stays the selection.
+    pub(crate) on_face_curved: Option<FaceSelection>,
+    /// What the `on` latch held before the last selection re-pointed it
+    /// ([`Self::selection_landed`]): selecting a face to latch it as the
+    /// face to trace re-points `on` first, and the trace's button puts
+    /// it back ([`Self::latch_trace`]).
+    on_face_before: Option<Option<HeldPick>>,
     /// The trace's branches: which crossing, and which sense.
     pub(crate) trace_gesture: sketch::TraceGesture,
     /// The trace the two latches show, as last read against the landed
@@ -348,7 +356,13 @@ pub(crate) enum Change {
     /// A loop removed.
     RemoveLoop(usize),
     /// A loop added, starting as these steps.
-    AddLoop(Vec<Step<f64>>),
+    AddLoop {
+        /// The loop's steps.
+        steps: Vec<Step<f64>>,
+        /// What a radius among them reads instead of its number: the
+        /// named variable the last circle's radius reads.
+        radius: Option<Formula>,
+    },
 }
 
 /// **Where the profile editor's draft stands with the document** — the
@@ -785,6 +799,46 @@ impl ProfileEdit {
         Ok(())
     }
 
+    /// **The unit the author writes `arg`'s quantity in**: the unit
+    /// most of the profile's arguments of that quantity read in
+    /// ([`props::rendering_unit`], the one choice every reader makes),
+    /// the working `notation`'s on a tie or where none has the
+    /// quantity. A literal zero does not count. A profile whose numbers were typed in `mm` under a
+    /// notation of `m` takes a new loop's numbers in `mm` too, so one
+    /// loop does not read `0.015` beside `5`; one hole typed in `in`
+    /// does not turn the rest's `mm`. A row made in a field is written
+    /// in the notation the field showed it in, and does not read this.
+    pub(crate) fn authored_unit(&self, arg: StepArg, notation: Notation) -> Option<UnitDef> {
+        let dimension = arg.dimension();
+        let working = props::rendering_unit(dimension, None, notation)?;
+        let mut counts: Vec<(UnitDef, usize)> = Vec::new();
+        for (each, formula) in self.loops.iter().flatten().flat_map(HeldStep::args) {
+            // A zero reads the same in every unit, and says nothing
+            // of the one its author writes in.
+            if each.dimension() != dimension || formula.literal_value() == Some(0.0) {
+                continue;
+            }
+            let Some(unit) = props::rendering_unit(dimension, formula.display_unit(), notation)
+            else {
+                continue;
+            };
+            match counts.iter_mut().find(|(seen, _)| *seen == unit) {
+                Some((_, count)) => *count += 1,
+                None => counts.push((unit, 1)),
+            }
+        }
+        let most = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
+        let leading: Vec<UnitDef> = counts
+            .into_iter()
+            .filter(|(_, count)| *count == most)
+            .map(|(unit, _)| unit)
+            .collect();
+        Some(match leading.as_slice() {
+            [one] => *one,
+            _ => working,
+        })
+    }
+
     /// Apply a row edit to held loop `loop_`, and to what each of its
     /// rows was loaded as; a row it makes is written in `notation`.
     ///
@@ -858,8 +912,10 @@ impl ProfileEdit {
     }
 
     /// Append a loop of `steps`, every one a row the editor made,
-    /// written in `notation` — or, for no steps, a loop of one blank
-    /// row, which the person starts by picking its verb.
+    /// written in the author's unit ([`Self::authored_unit`]), else in
+    /// `notation` — or, for no steps, a loop of one blank row, which
+    /// the person starts by picking its verb. A radius among `steps`
+    /// is written as `radius` where that is given.
     ///
     /// # Errors
     ///
@@ -867,11 +923,19 @@ impl ProfileEdit {
     pub(crate) fn add_loop(
         &mut self,
         steps: Vec<Step<f64>>,
+        radius: Option<Formula>,
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
         let held = steps
             .into_iter()
-            .map(|step| HeldStep::fresh(step, notation, &|_| None))
+            .map(|step| -> Result<HeldStep, RecordedProgramError> {
+                let fresh =
+                    HeldStep::fresh(step, notation, &|arg| self.authored_unit(arg, notation))?;
+                Ok(radius
+                    .clone()
+                    .and_then(|radius| fresh.with_arg(StepArg::Radius, radius))
+                    .unwrap_or(fresh))
+            })
             .collect::<Result<Vec<_>, _>>()?;
         self.rows.push(if held.is_empty() {
             vec![Row::Blank]
@@ -1082,7 +1146,7 @@ impl ProfileEdit {
                 self.remove_loop(loop_);
                 Ok(())
             }
-            Change::AddLoop(steps) => self.add_loop(steps, notation),
+            Change::AddLoop { steps, radius } => self.add_loop(steps, radius, notation),
         }
     }
 
@@ -1363,6 +1427,8 @@ impl Default for Drafts {
             on_face_open: false,
             on_face: None,
             trace_face: None,
+            on_face_curved: None,
+            on_face_before: None,
             trace_gesture: sketch::TraceGesture::default(),
             trace_shown: None,
             pattern_kind: PatternLayoutChoice::Linear,
@@ -1901,6 +1967,8 @@ impl Drafts {
             placement_value_door: _,
             on_face: _,
             trace_face: _,
+            on_face_curved: _,
+            on_face_before: _,
             trace_shown: _,
             profile_edit: _,
             label_text: _,
@@ -2031,7 +2099,7 @@ impl Drafts {
         &mut self,
         (plane, face): (FaceSelection, FaceSelection),
         landed: Option<&Arc<Evaluation<f64>>>,
-        read: Result<TraceMarks, SketchTraceFault>,
+        read: Result<SketchTrace, SketchTraceFault>,
     ) {
         self.trace_shown = Some(TraceShown {
             plane,
@@ -2041,12 +2109,87 @@ impl Drafts {
         });
     }
 
+    /// **A pick landed while the profile-on-a-face form is open**: a
+    /// flat face picked is the face drawn on, latched over whatever the
+    /// form held, as a tool takes its picks from the viewport; a curved
+    /// face is not latched, and the form says so while it stays selected
+    /// ([`Self::on_face_curved`]). Only a `Select` is a pick: a link
+    /// followed to a face moves the selection and no latch, as it seats
+    /// nothing in an open tool. Read where the pick lands, not where the
+    /// form paints, so each new pick re-points the latch once; the
+    /// form's door latches the face selected when it opens
+    /// (`CreatePanel::profile_on_face_ui`).
+    pub(crate) fn selection_landed(
+        &mut self,
+        op: &SessionOp,
+        doc: &Doc<ProfileProgram>,
+        evaluation: Option<&Evaluation<f64>>,
+    ) {
+        if !self.on_face_open {
+            return;
+        }
+        let SessionOp::Select(crate::session::Selection::Face(face)) = op else {
+            return;
+        };
+        let before = self.on_face.clone();
+        if self.latch_on_face(face, doc, evaluation) {
+            self.on_face_before = Some(before);
+        }
+    }
+
+    /// **`face` latched as the face to trace**, by its button: the face
+    /// selected to latch it re-pointed `on` as it landed
+    /// ([`Self::selection_landed`]), so `on` gets back what it held; a
+    /// curved face selected to latch it was refused as the face drawn on
+    /// ([`Self::on_face_curved`]), and latched here it is a refusal no
+    /// longer.
+    pub(crate) fn latch_trace(&mut self, face: &FaceSelection, doc: &Doc<ProfileProgram>) {
+        if self
+            .on_face
+            .as_ref()
+            .is_some_and(|held| held.face() == face)
+            && let Some(before) = self.on_face_before.take()
+        {
+            self.on_face = before;
+        }
+        if self.on_face_curved.as_ref() == Some(face) {
+            self.on_face_curved = None;
+        }
+        latch(&mut self.trace_face, doc, face);
+    }
+
+    /// **`face` latched as the face drawn on**, where it is flat; a
+    /// curved face is remembered instead ([`Self::on_face_curved`]).
+    /// A face whose carrier does not read is latched: the form's own
+    /// read of it says why. Whether it latched.
+    pub(crate) fn latch_on_face(
+        &mut self,
+        face: &FaceSelection,
+        doc: &Doc<ProfileProgram>,
+        evaluation: Option<&Evaluation<f64>>,
+    ) -> bool {
+        let flat = evaluation.is_none_or(|evaluation| {
+            pncad::select::face_carrier_kind(evaluation, face.node, &face.name)
+                .map_or(true, |kind| kind == pncad::prelude::SurfaceKind::Plane)
+        });
+        if flat {
+            latch(&mut self.on_face, doc, face);
+            self.on_face_curved = None;
+            self.on_face_before = None;
+        } else {
+            self.on_face_curved = Some(face.clone());
+        }
+        flat
+    }
+
     /// **The profile-on-a-face form closes**, by its commit or its
     /// Cancel, and lets its face to trace go, with the trace it showed.
     pub(crate) fn close_on_face(&mut self) {
         self.on_face_open = false;
         self.trace_face = None;
         self.trace_shown = None;
+        self.on_face_curved = None;
+        self.on_face_before = None;
     }
 
     /// **Whether the profile-on-a-face form is open**, and so reads a
@@ -2087,49 +2230,260 @@ impl Drafts {
     }
 }
 
-/// **The steps a loop added in the profile editor starts as**, inside
-/// `within` — the existing loops' bounding box, `[min, max]` — or on
-/// the origin when the profile has none.
+/// **Where a loop added in the profile editor is put, and its size
+/// before placement**: the loops the preview drew, the radius of the
+/// last circle the author drew, and the length unit the author writes
+/// in, as its size in metres.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TemplateRoom<'d> {
+    /// Each drawn loop's polyline, in sketch-plane metres.
+    pub(crate) drawn: &'d [Vec<[f64; 2]>],
+    /// The radius of the last circle loop, where there is one.
+    pub(crate) like: Option<f64>,
+    /// The author's length unit, in metres: what the place and the size
+    /// are round numbers of.
+    pub(crate) unit: f64,
+}
+
+/// **The steps a loop added in the profile editor starts as**, and
+/// whether a circle took the radius of the last circle (`room.like`),
+/// so it is written as that circle's is.
 ///
-/// Inside a box, a template is centred in it and sized to the box's
-/// shorter side `m`: a circle of radius `m / 4`, a rectangle half the
-/// box's width and height. So a loop added to a profile anywhere
-/// starts inside it, clear of its outline, rather than across it. On
-/// no box, a circle of diameter [`sketch::NOTHING_DRAWN`] or a square
-/// of that side on the origin. The centre of the box is not always
-/// inside every loop (a central hole, a concave outline); the editor's
-/// door says so then.
+/// **A loop is put where it is valid**: inside the outer outline (the
+/// drawn loop of greatest area), clear of every other loop by half its
+/// own size, at the spot of a grid farthest from every drawn loop. The
+/// grid is a round number of the author's unit, so the centre reads as
+/// a number the author would type. A circle takes the last circle's
+/// radius where that fits there, else the largest round radius that
+/// does; a rectangle is half the outline's width and height, scaled
+/// down to fit. A size too small for the grid is the largest round
+/// number that fits. With nothing drawn, a circle of diameter
+/// [`sketch::NOTHING_DRAWN`] or a square of that side on the origin.
+///
+/// **A new loop never crosses one drawn**: with no room inside the
+/// outline, `None`, which the editor says rather than add a loop that
+/// fails the profile.
 ///
 /// A path starts as no steps: one row with no verb yet
 /// ([`ProfileEdit::add_loop`]), whose verb the person picks.
-pub(crate) fn template_steps(kind: ShapeKind, within: Option<[[f64; 2]; 2]>) -> Vec<Step<f64>> {
-    let (centre, side) = match within {
-        Some([lo, hi]) => (
-            Point2::new(
-                pncad::geom::mid_param(lo[0], hi[0]),
-                pncad::geom::mid_param(lo[1], hi[1]),
-            ),
-            Some([hi[0] - lo[0], hi[1] - lo[1]]),
-        ),
-        None => (Point2::origin(), None),
-    };
-    let short = side.map(|[w, h]| w.min(h));
-    match kind {
-        ShapeKind::Circle => vec![Step::Circle {
-            centre,
-            radius: short.map_or(0.5 * sketch::NOTHING_DRAWN, |m| 0.25 * m),
-        }],
-        ShapeKind::Rectangle => {
-            let [width, height] =
-                side.map_or([sketch::NOTHING_DRAWN; 2], |[w, h]| [0.5 * w, 0.5 * h]);
-            vec![Step::Rectangle {
-                centre,
-                width,
-                height,
-            }]
-        }
-        ShapeKind::Path => Vec::new(),
+pub(crate) fn template_steps(
+    kind: ShapeKind,
+    room: TemplateRoom<'_>,
+) -> Option<(Vec<Step<f64>>, bool)> {
+    if kind == ShapeKind::Path {
+        return Some((Vec::new(), false));
     }
+    let Some(outer) = room
+        .drawn
+        .iter()
+        .filter(|points| points.len() >= 3)
+        .max_by(|a, b| polygon_area(a).abs().total_cmp(&polygon_area(b).abs()))
+    else {
+        return Some((
+            match kind {
+                ShapeKind::Circle => vec![Step::Circle {
+                    centre: Point2::origin(),
+                    radius: 0.5 * sketch::NOTHING_DRAWN,
+                }],
+                _ => vec![Step::Rectangle {
+                    centre: Point2::origin(),
+                    width: sketch::NOTHING_DRAWN,
+                    height: sketch::NOTHING_DRAWN,
+                }],
+            },
+            false,
+        ));
+    };
+    let Some([lo, hi]) = sketch::span(outer.iter().map(|&at| [at, at])) else {
+        unreachable!("an outline of three points spans a box")
+    };
+    let [w, h] = [hi[0] - lo[0], hi[1] - lo[1]];
+    let step = round_step(w.min(h) / 16.0, room.unit);
+    let (spot, clear) = free_spot(outer, room.drawn, [lo, hi], step)?;
+    // What fits at the spot, a round number of `step` where one does.
+    let within = |room_for: f64| round_within(room_for, step, room.unit);
+    match kind {
+        ShapeKind::Circle => {
+            let wanted = room
+                .like
+                .unwrap_or_else(|| round_down(0.25 * w.min(h), step));
+            let fits = clear >= 1.5 * wanted;
+            let radius = if fits { wanted } else { within(clear / 1.5)? };
+            Some((
+                vec![Step::Circle {
+                    centre: spot,
+                    radius,
+                }],
+                fits && room.like.is_some(),
+            ))
+        }
+        _ => {
+            let (width, height) = (round_down(0.5 * w, step), round_down(0.5 * h, step));
+            let half_diagonal = 0.5 * length_of(width, height);
+            let scale = (clear / (1.5 * half_diagonal)).min(1.0);
+            let shrink = |side: f64| {
+                if scale < 1.0 {
+                    within(scale * side)
+                } else {
+                    Some(side)
+                }
+            };
+            Some((
+                vec![Step::Rectangle {
+                    centre: spot,
+                    width: shrink(width)?,
+                    height: shrink(height)?,
+                }],
+                false,
+            ))
+        }
+    }
+}
+
+/// **The grid spot inside `outer` and outside every other drawn loop
+/// that is farthest from all of them**, and that distance; the nearer
+/// to the box's centre of two equally clear. `None` where no spot of
+/// the grid is inside with room around it.
+fn free_spot(
+    outer: &[[f64; 2]],
+    drawn: &[Vec<[f64; 2]>],
+    [lo, hi]: [[f64; 2]; 2],
+    step: f64,
+) -> Option<(Point2<f64>, f64)> {
+    let centre = [
+        pncad::geom::mid_param(lo[0], hi[0]),
+        pncad::geom::mid_param(lo[1], hi[1]),
+    ];
+    let span = |from: f64, to: f64| {
+        let first = (from / step).ceil() as i64;
+        let last = (to / step).floor() as i64;
+        first..=last
+    };
+    // A loop spanning the outline's own box is the outline drawn again
+    // (the last preview's beside the rows' own), not a hole in it.
+    let size = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+    let holds_out = |other: &Vec<[f64; 2]>| {
+        sketch::span(other.iter().map(|&at| [at, at])).is_none_or(|[a, b]| {
+            [a[0] - lo[0], a[1] - lo[1], b[0] - hi[0], b[1] - hi[1]]
+                .iter()
+                .any(|gap| gap.abs() > 1e-6 * size)
+        })
+    };
+    let mut best: Option<([f64; 2], f64, f64)> = None;
+    for i in span(lo[0], hi[0]) {
+        for j in span(lo[1], hi[1]) {
+            let at = [i as f64 * step, j as f64 * step];
+            if !inside(outer, at)
+                || drawn
+                    .iter()
+                    .any(|other| holds_out(other) && inside(other, at))
+            {
+                continue;
+            }
+            let clear = drawn
+                .iter()
+                .map(|points| distance_to(points, at))
+                .fold(f64::INFINITY, f64::min);
+            let off = length_of(at[0] - centre[0], at[1] - centre[1]);
+            if best.is_none_or(|(_, was, was_off)| clear > was || (clear == was && off < was_off)) {
+                best = Some((at, clear, off));
+            }
+        }
+    }
+    best.filter(|(_, clear, _)| *clear > 0.0)
+        .map(|(at, clear, _)| (Point2::from_array(at), clear))
+}
+
+/// **A round grid step near `about`**, in metres: 1, 2 or 5 times a
+/// power of ten of `unit`, at most `about`.
+fn round_step(about: f64, unit: f64) -> f64 {
+    let in_unit = about / unit;
+    if !(in_unit.is_finite() && in_unit > 0.0) {
+        return unit;
+    }
+    let mut decade = 1.0;
+    while decade * 10.0 <= in_unit {
+        decade *= 10.0;
+    }
+    while decade > in_unit {
+        decade /= 10.0;
+    }
+    let mantissa = [5.0, 2.0, 1.0]
+        .into_iter()
+        .find(|&each| each * decade <= in_unit)
+        .unwrap_or(1.0);
+    mantissa * decade * unit
+}
+
+/// The length of `(dx, dy)`.
+fn length_of(dx: f64, dy: f64) -> f64 {
+    (dx.powi(2) + dy.powi(2)).sqrt()
+}
+
+/// `value` rounded down to a whole number of `step`s, at least one; a
+/// quotient a rounding short of whole counts as whole.
+fn round_down(value: f64, step: f64) -> f64 {
+    ((value / step + 1e-9).floor() * step).max(step)
+}
+
+/// **The largest round size at most `value`**: a whole number of
+/// `step`s where one fits, else 1, 2 or 5 times a power of ten of
+/// `unit` ([`round_step`]). `None` below a hundredth of `step`, a size
+/// too small to see beside the loops the grid was laid over: no room.
+fn round_within(value: f64, step: f64, unit: f64) -> Option<f64> {
+    if !(value.is_finite() && value >= 0.01 * step) {
+        return None;
+    }
+    Some(if value >= step {
+        round_down(value, step)
+    } else {
+        round_step(value, unit)
+    })
+}
+
+/// A closed polyline's signed area.
+fn polygon_area(points: &[[f64; 2]]) -> f64 {
+    let n = points.len();
+    0.5 * (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum::<f64>()
+}
+
+/// Whether `at` is inside the closed polyline `points` (even-odd).
+fn inside(points: &[[f64; 2]], at: [f64; 2]) -> bool {
+    let n = points.len();
+    let mut odd = false;
+    for i in 0..n {
+        let (a, b) = (points[i], points[(i + 1) % n]);
+        if (a[1] > at[1]) != (b[1] > at[1]) {
+            let x = a[0] + (at[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+            if at[0] < x {
+                odd = !odd;
+            }
+        }
+    }
+    odd
+}
+
+/// The distance from `at` to the closed polyline `points`.
+fn distance_to(points: &[[f64; 2]], at: [f64; 2]) -> f64 {
+    let n = points.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let length = dx.powi(2) + dy.powi(2);
+            let t = if length > 0.0 {
+                (((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / length).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            length_of(at[0] - a[0] - t * dx, at[1] - a[1] - t * dy)
+        })
+        .fold(f64::INFINITY, f64::min)
 }
 
 /// **The chain a traced profile starts as**, and the row the trace's
@@ -2158,7 +2512,7 @@ pub(crate) struct TraceShown {
     face: FaceSelection,
     against: Weak<Evaluation<f64>>,
     /// The trace's points, or why it shows none.
-    pub(crate) read: Result<TraceMarks, SketchTraceFault>,
+    pub(crate) read: Result<SketchTrace, SketchTraceFault>,
 }
 
 /// Why a creation form's commit did not produce an op.
@@ -2529,7 +2883,246 @@ mod tests {
         ));
     }
 
-    /// **Loops added as templates preview every one, holes included.**
+    fn rev_circle(cx: f64, cy: f64, r: f64) -> Vec<[f64; 2]> {
+        (0..64)
+            .map(|i| {
+                let t = f64::from(i) * core::f64::consts::TAU / 64.0;
+                [cx + r * t.cos(), cy + r * t.sin()]
+            })
+            .collect()
+    }
+
+    fn rev_rect(cx: f64, cy: f64, w: f64, h: f64) -> Vec<[f64; 2]> {
+        vec![
+            [cx - w / 2.0, cy - h / 2.0],
+            [cx + w / 2.0, cy - h / 2.0],
+            [cx + w / 2.0, cy + h / 2.0],
+            [cx - w / 2.0, cy + h / 2.0],
+        ]
+    }
+
+    /// distance from p to closed polyline
+    fn rev_dist(points: &[[f64; 2]], p: [f64; 2]) -> f64 {
+        super::distance_to(points, p)
+    }
+
+    /// The circle placed among `drawn`, `None` where there is no room.
+    fn rev_try_place(drawn: &[Vec<[f64; 2]>], like: Option<f64>) -> Option<(f64, f64, f64, bool)> {
+        let (steps, took) = super::template_steps(
+            ShapeKind::Circle,
+            super::TemplateRoom {
+                drawn,
+                like,
+                unit: 0.001,
+            },
+        )?;
+        let [Step::Circle { centre, radius }] = steps.as_slice() else {
+            panic!("{steps:?}")
+        };
+        Some((centre.x, centre.y, *radius, took))
+    }
+
+    fn rev_place(drawn: &[Vec<[f64; 2]>], like: Option<f64>) -> (f64, f64, f64, bool) {
+        let (steps, took) = super::template_steps(
+            ShapeKind::Circle,
+            super::TemplateRoom {
+                drawn,
+                like,
+                unit: 0.001,
+            },
+        )
+        .expect("room for a circle");
+        let [Step::Circle { centre, radius }] = steps.as_slice() else {
+            panic!("{steps:?}")
+        };
+        (centre.x, centre.y, *radius, took)
+    }
+
+    /// REVIEW: a tight ring: is the new circle clear of every loop?
+    #[test]
+    fn rev_a_tight_room_gets_a_circle_that_fits_or_none() {
+        let drawn = vec![
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_rect(0.0, 0.0, 0.076, 0.046),
+        ];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        let clear = drawn
+            .iter()
+            .map(|l| rev_dist(l, [x, y]))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            r < clear,
+            "circle at ({x}, {y}) r {r} crosses a loop {clear} away"
+        );
+        // No room at all: a hole filling the outline but for a gap
+        // narrower than any grid spot.
+        let full = vec![
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_rect(0.0, 0.0, 0.07998, 0.04998),
+        ];
+        let placed = rev_try_place(&full, None);
+        assert_eq!(placed, None, "no room: no circle");
+    }
+
+    /// **A loop added while the preview draws nothing is placed among
+    /// the last preview's loops and the rows' own shapes**, which draw
+    /// the outline and the hole twice: the copy of the outline is not a
+    /// hole, and the circle lands inside it, clear of the hole.
+    #[test]
+    fn a_loop_placed_among_the_outline_drawn_twice_lands_inside_it() {
+        let drawn = vec![
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_circle(0.0, 0.0, 0.012),
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_circle(0.0, 0.0, 0.012),
+        ];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        let clear = drawn
+            .iter()
+            .map(|l| rev_dist(l, [x, y]))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            super::inside(&drawn[0], [x, y]),
+            "inside the outline: ({x}, {y})"
+        );
+        assert!(
+            !super::inside(&drawn[1], [x, y]),
+            "outside the hole: ({x}, {y})"
+        );
+        assert!(r < clear, "clear: ({x}, {y}) r {r}, {clear} away");
+    }
+
+    /// REVIEW: an L-shaped outline: inside, clear.
+    #[test]
+    fn rev_an_l_outline_gets_a_circle_inside() {
+        let l = vec![
+            [0.0, 0.0],
+            [0.06, 0.0],
+            [0.06, 0.02],
+            [0.02, 0.02],
+            [0.02, 0.06],
+            [0.0, 0.06],
+        ];
+        let drawn = vec![l.clone()];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        assert!(super::inside(&l, [x, y]), "inside the L: ({x},{y})");
+        assert!(r < rev_dist(&l, [x, y]), "clear: ({x},{y}) r {r}");
+        // with a 4mm like
+        let (x, y, r, took) = rev_place(&drawn, Some(0.004));
+        assert!(
+            super::inside(&l, [x, y]) && r < rev_dist(&l, [x, y]),
+            "({x},{y}) r {r} {took}"
+        );
+    }
+
+    /// REVIEW: a circular outline with an off-centre hole.
+    #[test]
+    fn rev_a_round_outline_with_a_hole() {
+        let outer = rev_circle(0.0, 0.0, 0.03);
+        let hole = rev_circle(0.0, 0.0, 0.01);
+        let drawn = vec![outer.clone(), hole.clone()];
+        for like in [None, Some(0.004), Some(0.02)] {
+            let (x, y, r, took) = rev_place(&drawn, like);
+            let clear = drawn
+                .iter()
+                .map(|l| rev_dist(l, [x, y]))
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                super::inside(&outer, [x, y]) && !super::inside(&hole, [x, y]),
+                "{like:?} ({x},{y})"
+            );
+            assert!(
+                r < clear,
+                "{like:?}: ({x},{y}) r {r} clear {clear} took {took}"
+            );
+            eprintln!("round {like:?}: ({x},{y}) r {r} took {took}");
+        }
+    }
+
+    /// REVIEW: two outer boundaries side by side: inside the bigger, clear of the smaller.
+    #[test]
+    fn rev_two_outers() {
+        let big = rev_rect(-0.03, 0.0, 0.04, 0.04);
+        let small = rev_rect(0.03, 0.0, 0.03, 0.03);
+        let drawn = vec![small.clone(), big.clone()];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        assert!(super::inside(&big, [x, y]), "({x},{y})");
+        assert!(r < rev_dist(&big, [x, y]), "({x},{y}) r {r}");
+        eprintln!("two outers: ({x},{y}) r {r}");
+    }
+
+    /// REVIEW: the place written in mm reads as round mm.
+    #[test]
+    fn rev_grid_spots_are_round_in_the_unit_at_the_bits() {
+        let drawn = vec![rev_rect(0.0, 0.0, 0.08, 0.05), rev_circle(0.0, 0.0, 0.0125)];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        for v in [x, y, r] {
+            let shortest = format!("{}", v / 0.001);
+            eprintln!("{v} m -> {shortest} mm");
+        }
+    }
+
+    /// **A circle added to a plate with a hole lands inside the plate,
+    /// clear of the hole, at round millimetres**, with the radius of
+    /// the last circle; and with no circle to copy, at a radius that
+    /// fits there.
+    #[test]
+    fn a_new_circle_is_put_inside_the_outline_clear_of_the_others() {
+        let outline = vec![
+            [-0.04, -0.025],
+            [0.04, -0.025],
+            [0.04, 0.025],
+            [-0.04, 0.025],
+        ];
+        let hole: Vec<[f64; 2]> = (0..64)
+            .map(|i| {
+                let t = f64::from(i) * core::f64::consts::TAU / 64.0;
+                [0.0125 * t.cos(), 0.0125 * t.sin()]
+            })
+            .collect();
+        let drawn = vec![outline, hole];
+        for (like, took) in [(Some(0.0025), true), (None, false)] {
+            let (steps, copied) = super::template_steps(
+                ShapeKind::Circle,
+                super::TemplateRoom {
+                    drawn: &drawn,
+                    like,
+                    unit: 0.001,
+                },
+            )
+            .expect("room in the plate");
+            let [Step::Circle { centre, radius }] = steps.as_slice() else {
+                panic!("one circle: {steps:?}");
+            };
+            assert_eq!(
+                copied, took,
+                "{like:?}: whether the radius was the last circle's"
+            );
+            if let Some(like) = like {
+                assert_eq!(
+                    *radius, like,
+                    "the last circle's radius fits, so it is taken"
+                );
+            }
+            assert!(
+                centre.x.abs() + radius < 0.04 && centre.y.abs() + radius < 0.025,
+                "{like:?}: inside the plate: {centre:?} r {radius}"
+            );
+            assert!(
+                centre.x.hypot(centre.y) > 0.0125 + radius,
+                "{like:?}: clear of the hole: {centre:?} r {radius}"
+            );
+            let placed = like.map_or(*radius, |_| 0.0);
+            for value in [centre.x, centre.y, placed] {
+                let mm = value / 0.001;
+                assert!(
+                    (mm - mm.round()).abs() < 1e-9,
+                    "{like:?}: {value} is round in mm"
+                );
+            }
+        }
+    }
+
     /// A 40 × 20 mm rectangle with two circle templates moved apart:
     /// the preview draws three whole loops in description order, each
     /// hole's polyline on its own circle, and validation passes —
@@ -2545,7 +3138,15 @@ mod tests {
             height: 0.02,
         }]];
         for centre in holes {
-            let mut hole = super::template_steps(ShapeKind::Circle, None);
+            let (mut hole, _) = super::template_steps(
+                ShapeKind::Circle,
+                super::TemplateRoom {
+                    drawn: &[],
+                    like: None,
+                    unit: 1.0,
+                },
+            )
+            .expect("nothing drawn: room everywhere");
             if let [Step::Circle { centre: at, .. }] = hole.as_mut_slice() {
                 *at = Point2::from_array(centre);
             }

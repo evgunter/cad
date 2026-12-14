@@ -514,7 +514,7 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
     const READERS: &[(&str, usize, &str)] = &[
         (
             "geom/src/curves/on_carrier/rows.rs",
-            9,
+            10,
             "the foot's own rows",
         ),
         (
@@ -544,10 +544,11 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/curve_pair/span_rows.rs",
-            10,
+            11,
             "the held-end row reads that the foot over the span stopped exactly at an \
-             end, and the far-foot rows that it stopped at a stationary point inside the \
-             span: each the premise of the place it pins",
+             end, the far-foot rows that it stopped at a stationary point inside the \
+             span, and the axis-point row that the chosen parameter is the seed: each \
+             the premise of the place it pins",
         ),
         (
             "topo/src/boolean/edge_join.rs",
@@ -913,4 +914,64 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
         (span.0..=span.1).contains(&t),
         "the foot is held to the span: {t} in {span:?}"
     );
+}
+
+/// **A point on a circle's axis is read at a chosen parameter, alike at
+/// every scalar**: its angle is undefined, so the foot's parameter is
+/// chosen and its gap `|q − C(t)|` read there. At the centre, `f64` and a
+/// zero-width `Interval` box log the same `curve_carrier_gap` and
+/// `curve_carrier_clear`, and neither claims the parameter nearest. Over
+/// a wide box about the axis, the gap holds `|q − C(t)|` for each member
+/// at the chosen `t`. Red where the chosen foot keeps the nearest claim,
+/// and where the enclosure's whole turn is read as the parameter (its gap
+/// then holds zero and goes unlogged at the box lane).
+#[test]
+fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar() {
+    use geom_core::{Bounds, Interval, Real, k_stats::detached};
+    let c = circle();
+    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let centre = Point3::new(0.0, 0.0, 1.0);
+    let logged = |rec: &geom_core::k_stats::Detached| -> Vec<_> {
+        rec.recorded()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect()
+    };
+    let (point, at_f64) = detached(|| c.on_carrier(centre, 0.3, band()));
+    let (enclosed, at_box) =
+        detached(|| ci.on_carrier(boxed(centre, 0.0), Interval::from_f64(0.3), band()));
+    assert_eq!(name(point), "off", "the centre is off the circle at f64");
+    assert_eq!(
+        name(enclosed),
+        "off",
+        "the centre is off the circle at Interval"
+    );
+    assert_eq!(logged(&at_f64), logged(&at_box), "the two lanes log alike");
+    assert!(
+        logged(&at_f64)
+            .iter()
+            .any(|(p, _)| *p == "curve_carrier_gap"),
+        "the gap is logged: {:?}",
+        logged(&at_f64)
+    );
+    assert!(
+        c.foot(centre, 0.3).nearest().is_none(),
+        "no nearest claim at f64"
+    );
+    let r = 1e-3;
+    let foot = ci.foot(boxed(centre, r), Interval::from_f64(0.3));
+    assert!(foot.nearest().is_none(), "no nearest claim over a wide box");
+    let t = foot.seed();
+    assert_eq!(t.lo(), t.hi(), "the chosen parameter is a point: {t:?}");
+    let t = t.lo();
+    let gap = foot.gap();
+    let h = 0.5 * r;
+    for (dx, dy, dz) in [(h, 0.0, 0.0), (0.0, -h, h), (-h, h, -h), (0.0, 0.0, 0.0)] {
+        let member = (Point3::new(dx, dy, 1.0 + dz) - c.eval(t)).norm();
+        assert!(
+            gap.lo() <= member && member <= gap.hi(),
+            "the member ({dx}, {dy}, {dz}) at {member} lies in the gap {gap:?}"
+        );
+    }
 }

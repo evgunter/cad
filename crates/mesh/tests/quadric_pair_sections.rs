@@ -132,7 +132,7 @@ fn section_of(body: &topo::AtRestBody<f64>) -> Section {
                 geom_core::period::Within::Short
             };
             assert_eq!(
-                c.turn().map(geom_brep::CertifiedTurn::turn),
+                c.turn().map(geom_brep::SpanTurn::turn),
                 Some(want),
                 "a loop edge over ({t0}, {t1}) records its turn"
             );

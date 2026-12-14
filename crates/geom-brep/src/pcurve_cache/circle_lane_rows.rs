@@ -732,9 +732,10 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
 /// value times its `per`, against the exact rational
 /// `cos²α·|⊥q|² − sin²α·(q·â)²` of the stored inputs, `q = C(θ) − apex`
 /// summed from the stored centre with the scalar's own `(cos θ, sin θ)`
-/// read as exact (`v = n × u` exactly), each value at both ends of
-/// `cos²α`'s and `sin²α`'s enclosures. Returned with the widest bound
-/// read.
+/// read as exact (`v = n × u` exactly), and `cos²α`, `sin²α` of the
+/// stored half-angle itself (`exact_q::sin_cos`): an enclosure's ends
+/// would demand of the bound the enclosure's own width. Returned with
+/// the widest bound read.
 pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) -> (bool, f64) {
     use crate::exact_q::Q;
     let Surface::Cone {
@@ -774,8 +775,8 @@ pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) ->
     );
     let u = q3(frame.u_ref());
     let v = q_cross(&q3(frame.axis()), &u);
-    let (sin_a, cos_a) = Interval::from_f64(half_angle.get()).sin_cos();
-    let (cc, ss) = (cos_a * cos_a, sin_a * sin_a);
+    let (sin_a, cos_a) = crate::exact_q::sin_cos(half_angle.get());
+    let (cc, ss) = (cos_a.mul(&cos_a), sin_a.mul(&sin_a));
     form_values_within(&h, |c, s| {
         let q: Q3 = core::array::from_fn(|i| {
             d[i].add(&Q::of(a).mul(&u[i]).mul(&c))
@@ -783,11 +784,7 @@ pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) ->
         });
         let (w, hh) = (perp(&q), q_dot(&q, &ax));
         let (wall, height) = (q_dot(&w, &w), hh.mul(&hh));
-        [cc.lo(), cc.hi()]
-            .into_iter()
-            .flat_map(|x| [ss.lo(), ss.hi()].map(|y| (x, y)))
-            .map(|(x, y)| Q::of(x).mul(&wall).sub(&Q::of(y).mul(&height)))
-            .collect()
+        vec![cc.mul(&wall).sub(&ss.mul(&height))]
     })
 }
 
@@ -887,7 +884,8 @@ fn a_cone_sections_form_stays_within_its_bound() {
 
 /// The verifier's needle (the row above): its `f64` projected envelope
 /// covers its 50-digit distance from the cone, `2.7234227197864185e-12`
-/// m, and so does its `Interval` envelope.
+/// m, and so does its `Interval` envelope's upper end, the end the
+/// certificate reads.
 #[test]
 fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     let far = 1e5;
@@ -941,8 +939,10 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )
     .unwrap_or_else(|e| panic!("the envelope reads at Interval: {e:?}"));
+    // The certificate reads an enclosure's envelope by its upper end
+    // (`certifies_projected_at`); its lower end need not bound.
     assert!(
-        ti.total().lo() >= exact,
+        ti.total().hi() >= exact,
         "Interval envelope {:?} under the 50-digit distance {exact:e}",
         ti.total()
     );

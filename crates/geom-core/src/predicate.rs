@@ -2495,6 +2495,17 @@ impl MarginDiag {
         }
     }
 
+    /// **[`Self::worst`] over readings either of which may be absent**:
+    /// the one present, or the worst of both; `None` where neither is.
+    /// The fold a decision that notes its Zeros one by one keeps.
+    #[must_use]
+    pub fn worst_of(held: Option<Self>, other: Option<Self>) -> Option<Self> {
+        match (held, other) {
+            (Some(held), Some(other)) => Some(held.worst(other)),
+            (held, other) => held.or(other),
+        }
+    }
+
     /// **The larger of two misses**, each a reading of a distance (a
     /// quantity never below zero), as one reading of the larger quantity:
     /// the larger of two values, each within its reading, lies at or above

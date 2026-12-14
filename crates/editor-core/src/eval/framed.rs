@@ -182,8 +182,9 @@ impl<T: topo::AtRestPolicy> core::ops::Deref for Held<T> {
 impl<T: topo::AtRestPolicy> Held<T> {
     /// **The finished body**, as a door that takes finished operands
     /// takes it: the held one, or the leaf through the one taker door
-    /// ([`topo::take`]: its finish record relogged at `f64` and `Probe`,
-    /// tier 3 run and logged at the box scalars).
+    /// ([`topo::take`]: its finish record relogged at `f64` and `Probe`;
+    /// at the box scalars a sweep's leaf finished and logged, a `⊔`'s gate
+    /// run once per value and its record relogged at every take).
     ///
     /// # Errors
     ///

@@ -12,15 +12,15 @@
 //! degree at most four, about the same stored point. A height above a
 //! plane is of degree one ([`Position::height`]), a squared distance
 //! from a point or an axis of degree two ([`Position::squared_distance`]),
-//! and products of these (a cone's form, a torus's implicit) are formed
-//! by the reader with this type's sums and products. Each coefficient
+//! and a reader forms what it needs past these (a cone's form) with this
+//! type's sums and products, up to degree four. Each coefficient
 //! carries a first-order bound on its own rounding, so a value read at a
 //! parameter carries the bound that holds THERE ([`ConicPoly::jet_at`]),
 //! not one whole-turn noise.
 //!
 //! The polynomial states numbers: values and derivatives with their
-//! bound, a range over a window, a bound on its fourth derivative, the
-//! magnitude its rounding is metered against, its half-angle
+//! bound, a range over a window, a bound on its fourth derivative, a
+//! whole-turn meter of its rounding, its half-angle
 //! coefficients about an anchor the caller names, and at degree one its
 //! extremes and roots, posed by the placement's own rule. Every band,
 //! sign, meter and refusal is the caller's.
@@ -32,8 +32,14 @@ use super::{
     CREST_ROW, Held, anchored_roots, centred_roots, crest_roots, offset_crests, offset_extent,
     offsets, running_offsets, running_sin_cos,
 };
-use crate::azimuth::Azimuth;
+use crate::azimuth::{Azimuth, Quarter};
 use crate::curves::boxes::ArcWindow;
+
+/// **A compensated dot's second-order term, per unit of its products**:
+/// `Dot2`'s `γ²` over its few error-free steps (Ogita, Rump and Oishi),
+/// held by a short chain's charge squared, `(16u)² = 256u²`.
+const COMPENSATED: f64 = (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF)
+    * (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF);
 
 /// The highest degree a [`ConicPoly`] holds: a torus's implicit.
 pub const MAX_DEGREE: usize = 4;
@@ -104,22 +110,43 @@ impl<T: Real> Position<T> {
 
     /// **The conic's height along `n` from `o`**, `(P(θ) − o)·n`, of
     /// degree one: the stored point's height ([`crate::plane_offset`])
-    /// plus [`Self::along`]'s pair. `n` need not be unit; the frame is
-    /// read as square.
+    /// plus [`Self::along`]'s pair, bit for bit. `n` need not be unit.
+    ///
+    /// The constant is compensated ([`Real::difference_dot`]), so it is
+    /// charged a rounding of itself and its compensation's second-order
+    /// term ([`COMPENSATED`] of its products). [`Self::along`] reads the frame as square, which keeps
+    /// the pair's phase where the conic turns parallel to `n`'s plane;
+    /// each of the pair is charged its distance from the stated curve's,
+    /// `a·(u·n)` and `b·(v·n)` formed compensated, and that one's own
+    /// bound. So the bound holds of the curve the stored numbers state on
+    /// any admitted frame, and is the frame's own skew where it has one.
     #[must_use]
     pub fn height(&self, o: Point3<T>, n: Vec3<T>) -> ConicPoly<T> {
         let (p, q) = self.along(n);
         let (a, b) = self.semi;
-        let reach = n.norm();
+        let unit = T::from_f64(geom_core::UNIT_ROUNDOFF);
+        let products =
+            |x: Vec3<T>, y: Vec3<T>| (x.x * y.x).abs() + (x.y * y.y).abs() + (x.z * y.z).abs();
+        let compensated =
+            |value: T, products: T| unit * value.abs() + T::from_f64(COMPENSATED) * products;
+        let origin = [T::zero(); 3];
+        let stated = |plain: T, w: Vec3<T>, k: T| {
+            let dot = T::difference_dot([w.x, w.y, w.z], origin, [n.x, n.y, n.z]);
+            let value = k * dot;
+            let own = unit * value.abs() + k.abs() * compensated(dot, products(w, n));
+            let apart = (plain - value).abs();
+            exact(plain).with_charge(apart + rounding_charge(apart) + own)
+        };
+        let d = self.at - o;
+        let h = crate::frame::plane_offset(o, n, self.at);
         let mut c = ConicPoly::zero(self.held);
-        c.set(
-            0,
-            0,
-            crate::frame::plane_offset(o, n, self.at),
-            (self.at - o).norm() * reach,
-        );
-        c.set(1, 0, p, a.abs() * reach);
-        c.set(0, 1, q, b.abs() * reach);
+        c.c[0][0] = exact(h).with_charge(compensated(h, products(d, n)));
+        c.c[1][0] = stated(p, self.u, a);
+        c.c[0][1] = stated(q, self.v, b);
+        let reach = n.norm();
+        c.mag[0][0] = products(d, n);
+        c.mag[1][0] = a.abs() * reach;
+        c.mag[0][1] = b.abs() * reach;
         c.degree = 1;
         c
     }
@@ -314,13 +341,6 @@ impl<T: Real> ConicPoly<T> {
         }
     }
 
-    /// A coefficient formed from stored numbers by a short chain at the
-    /// magnitude `mag`, charged that chain's rounding.
-    fn set(&mut self, i: usize, j: usize, value: T, mag: T) {
-        self.c[i][j] = exact(value).with_charge(rounding_charge(mag));
-        self.mag[i][j] = mag;
-    }
-
     /// The degree, at most [`MAX_DEGREE`].
     #[must_use]
     pub fn degree(&self) -> u8 {
@@ -357,6 +377,7 @@ impl<T: Real> ConicPoly<T> {
     /// composition error, never an input's.
     #[must_use]
     pub fn product(&self, o: &Self) -> Self {
+        self.one_placement(o);
         let degree = self.degree + o.degree;
         if usize::from(degree) > MAX_DEGREE {
             unreachable!("a polynomial along a conic past degree four");
@@ -372,8 +393,37 @@ impl<T: Real> ConicPoly<T> {
         out
     }
 
+    /// Refuses two polynomials read about different placements: the
+    /// coefficients of `κ`, `σ` about a centre, and about anchors of two
+    /// phases, are of different functions, so combining them is a
+    /// reader's composition error. The phases are compared on their value
+    /// channel ([`Real::without_tangent`]), where a value scalar compares
+    /// bits ([`Real::same_value`]). A scalar whose value channel cannot say
+    /// two values are one (the symbolic tier, a recording scalar) carries
+    /// the phase its construction minted and no other: a phase is one of
+    /// a conic's stored numbers, never a reading, so two polynomials at
+    /// such a scalar differ in phase only by reading two conics, which the
+    /// placement's kind cannot tell either. (A polynomial carries its
+    /// placement, not its conic.)
+    fn one_placement(&self, o: &Self) {
+        let one = |x: T, y: T| {
+            let (x, y) = (x.without_tangent(), y.without_tangent());
+            !x.same_value(x) || x.same_value(y)
+        };
+        let same = match (self.held, o.held) {
+            (Held::Centre, Held::Centre) => true,
+            (Held::Arc { phase: p }, Held::Arc { phase: q }) => one(p.0, q.0) && one(p.1, q.1),
+            _ => false,
+        };
+        assert!(
+            same,
+            "two polynomials along a conic about different placements"
+        );
+    }
+
     /// The termwise combination of two polynomials along one conic.
     fn combine(&self, o: &Self, f: impl Fn(Rounded<T>, Rounded<T>) -> Rounded<T>) -> Self {
+        self.one_placement(o);
         let mut out = Self::zero(self.held);
         out.degree = self.degree.max(o.degree);
         for (i, j) in monomials(out.degree) {
@@ -479,6 +529,7 @@ impl<T: Real> ConicPoly<T> {
     /// its own small offsets.
     #[must_use]
     pub fn derivative_over(&self, order: usize, (t0, t1): (T, T)) -> T {
+        assert!(order <= 4, "a derivative of order {order} past the fourth");
         let half = T::from_f64(0.5);
         let m = (t0 + t1) * half;
         let w = (t1 - t0).abs() * half;
@@ -489,12 +540,12 @@ impl<T: Real> ConicPoly<T> {
         let sups = ((k.abs() + w).min(turn_k), (s.abs() + w).min(turn_s));
         // κ′, κ‴ are ∓sin; κ″ is −cos; σ′, σ‴ are ±cos; σ″ is −sin.
         let (rs, rc) = (cap(sin.abs() + w), cap(cos.abs() + w));
-        self.majorant(sups, [rs, rc, rs, rc])[order.min(4)].min(self.derivative_bound(order))
+        self.majorant(sups, [rs, rc, rs, rc])[order].min(self.derivative_bound(order))
     }
 
-    /// **The magnitude the coefficients' rounding is metered against**,
-    /// over the whole turn: each coefficient's formation magnitude at its
-    /// monomial's sup.
+    /// **The size of the terms the coefficients were formed from**, over
+    /// the whole turn: each coefficient's formation magnitude at its
+    /// monomial's sup. A scale for a reader; no bound here reads it.
     #[must_use]
     pub fn terms(&self) -> T {
         let (ks, ss) = turn_sups(self.held);
@@ -531,31 +582,42 @@ impl<T: Real> ConicPoly<T> {
     /// there: `(1 + t²)·κ` is `κ(anchor) − 2·sin(anchor)·t − (cos(anchor) +
     /// k_c)·t²` (and `σ` likewise), its constant the evaluator's own
     /// offset at the anchor, so nothing cancels beside the stored point.
-    /// Entries past `2n` are zero.
+    /// Entries past `2n` are zero. [`Self::half_angle_rounded`]'s values.
     #[must_use]
     pub fn half_angle_about(&self, anchor: T) -> [T; 2 * MAX_DEGREE + 1] {
-        let two = T::from_f64(2.0);
-        let (sa, ca) = anchor.sin_cos();
-        let (kc, ks) = match self.held {
-            Held::Centre => (T::zero(), T::zero()),
-            Held::Arc { phase } => phase,
-        };
-        let (k0, s0) = kappa_sigma(self.held, anchor);
+        self.half_angle_rounded(anchor).map(|a| a.value)
+    }
+
+    /// **[`Self::half_angle_about`] with a first-order bound on each
+    /// coefficient**: its distance from the exact polynomial's at the
+    /// exact `anchor`, the coefficients' bounds and every operation of
+    /// the expansion, each sine and cosine charged an ulp.
+    #[must_use]
+    pub fn half_angle_rounded(&self, anchor: T) -> [Rounded<T>; 2 * MAX_DEGREE + 1] {
         type P<X> = [X; 2 * MAX_DEGREE + 1];
-        let mul = |f: P<T>, g: P<T>| -> P<T> {
-            core::array::from_fn(|n| (0..=n).fold(T::zero(), |acc, k| acc + f[k] * g[n - k]))
+        let zero = exact(T::zero());
+        let (sa, ca) = running_sin_cos(anchor);
+        let (kc, ks) = match self.held {
+            Held::Centre => (zero, zero),
+            Held::Arc { phase } => (exact(phase.0), exact(phase.1)),
         };
-        let poly =
-            |x: [T; 3]| -> P<T> { core::array::from_fn(|n| if n < 3 { x[n] } else { T::zero() }) };
-        let kt = poly([k0, T::zero() - two * sa, T::zero() - (ca + kc)]);
-        let st = poly([s0, two * ca, T::zero() - (sa + ks)]);
-        let lift = poly([T::one(), T::zero(), T::one()]);
-        let unit = poly([T::one(), T::zero(), T::zero()]);
+        let (kj, sj) = kappa_sigma_jets(self.held, anchor);
+        let mul = |f: P<Rounded<T>>, g: P<Rounded<T>>| -> P<Rounded<T>> {
+            core::array::from_fn(|n| (0..=n).fold(zero, |acc, k| acc + f[k] * g[n - k]))
+        };
+        let poly = |x: [Rounded<T>; 3]| -> P<Rounded<T>> {
+            core::array::from_fn(|n| if n < 3 { x[n] } else { zero })
+        };
+        let kt = poly([kj[0], zero - sa.doubled(), zero - (ca + kc)]);
+        let st = poly([sj[0], ca.doubled(), zero - (sa + ks)]);
+        let one = exact(T::one());
+        let lift = poly([one, zero, one]);
+        let unit = poly([one, zero, zero]);
         let d = usize::from(self.degree);
-        let pow = |base: P<T>, e: usize| (0..e).fold(unit, |acc, _| mul(acc, base));
-        monomials(self.degree).fold([T::zero(); 2 * MAX_DEGREE + 1], |acc, (i, j)| {
+        let pow = |base: P<Rounded<T>>, e: usize| (0..e).fold(unit, |acc, _| mul(acc, base));
+        monomials(self.degree).fold([zero; 2 * MAX_DEGREE + 1], |acc, (i, j)| {
             let term = mul(mul(pow(kt, i), pow(st, j)), pow(lift, d - i - j));
-            core::array::from_fn(|n| acc[n] + self.c[i][j].value * term[n])
+            core::array::from_fn(|n| acc[n] + self.c[i][j] * term[n])
         })
     }
 
@@ -570,15 +632,26 @@ impl<T: Real> ConicPoly<T> {
         self
     }
 
-    /// **A bound on the distance of the computed `F` from the exact one
-    /// at any angle**: the coefficients' bounds at their monomials' sups,
-    /// and the evaluation's rounding charged against [`Self::terms`].
+    /// **The whole-turn meter of `F`'s rounding**: the coefficients'
+    /// bounds at their monomials' sups (each carries its own formation),
+    /// and a short chain's rounding charged against the coefficients'
+    /// values at those sups. A meter and the whole-turn readings' slack
+    /// ([`Self::range_over_turn`], [`Self::derivative_bound`]), not a
+    /// cover of a reading at a point: the bound [`Self::jet_at`] or
+    /// [`Self::half_angle_rounded`] carries is its own chain's, and can
+    /// stand past this one.
     #[must_use]
     pub fn noise(&self) -> T {
         let (ks, ss) = turn_sups(self.held);
-        monomials(self.degree).fold(rounding_charge(self.terms()), |acc, (i, j)| {
-            acc + self.c[i][j].error * ks.powi(i as i32) * ss.powi(j as i32)
-        })
+        let (errors, values) =
+            monomials(self.degree).fold((T::zero(), T::zero()), |(e, v), (i, j)| {
+                let sup = ks.powi(i as i32) * ss.powi(j as i32);
+                (
+                    e + self.c[i][j].error * sup,
+                    v + self.c[i][j].value.abs() * sup,
+                )
+            });
+        errors + rounding_charge(values)
     }
 
     /// **The polynomial's harmonics**: `F = Σₖ cos[k]·cos kθ + sin[k]·sin kθ`,
@@ -616,7 +689,7 @@ impl<T: Real> ConicPoly<T> {
 
     /// The harmonics' amplitudes `Aₖ = |(cos[k], sin[k])|`, `k ≥ 1`, and
     /// the constant.
-    fn amplitudes(&self) -> (T, [T; MAX_DEGREE + 1]) {
+    pub(super) fn amplitudes(&self) -> (T, [T; MAX_DEGREE + 1]) {
         let (cos, sin) = self.harmonics();
         let amp = core::array::from_fn(|k| {
             if k == 0 {
@@ -630,13 +703,14 @@ impl<T: Real> ConicPoly<T> {
 
     /// **The `(lo, hi)` of the exact `F` over the whole turn**: the
     /// constant less and plus every harmonic's amplitude, widened by
-    /// [`Self::noise`] and by the expansion's own rounding, charged at the
-    /// coefficients' magnitudes.
+    /// [`Self::noise`], whose chain charge covers the expansion's own
+    /// rounding (halvings and sums of the coefficients at their
+    /// magnitudes).
     #[must_use]
     pub fn range_over_turn(&self) -> (T, T) {
         let (c0, amp) = self.amplitudes();
         let swing = amp.iter().fold(T::zero(), |acc, &a| acc + a);
-        let slack = self.noise() + rounding_charge(self.terms());
+        let slack = self.noise();
         (c0 - swing - slack, c0 + swing + slack)
     }
 
@@ -646,9 +720,10 @@ impl<T: Real> ConicPoly<T> {
     /// degree `N`).
     #[must_use]
     pub fn derivative_bound(&self, n: usize) -> T {
+        assert!(n <= 4, "a derivative of order {n} past the fourth");
         let (c0, amp) = self.amplitudes();
-        let order = i32::try_from(n.min(4)).unwrap_or(4);
-        let slack = self.noise() + rounding_charge(self.terms());
+        let order = i32::try_from(n).unwrap_or(4);
+        let slack = self.noise();
         let top = T::integer(self.degree).powi(order);
         let base = if n == 0 { c0.abs() } else { T::zero() };
         amp.iter()
@@ -659,55 +734,82 @@ impl<T: Real> ConicPoly<T> {
     }
 
     /// **A degree-two polynomial split into its first degree and its
-    /// second harmonic**: `F = F₁ + A·(κ² − σ²)/2 + B·κσ`, `A = c₂₀ − c₀₂`,
-    /// `B = c₁₁`, with `F₁` of degree one about the same stored point. The
-    /// part `m·(κ² + σ²)`, `m = (c₂₀ + c₀₂)/2`, is first-degree exactly:
-    /// `m` about a centre, `−2m·(k_c·κ + k_s·σ)` about an anchor of phase
-    /// `k`, so nothing is re-based. Returned with the second harmonic's
-    /// amplitude `|(A/2, B/2)|` and a bound on the exact remainder's `|·|`
-    /// over the turn, the bounds of its own coefficients included.
+    /// second harmonic**: `F = F₁ + A·cos 2θ + (B/2)·sin 2θ`,
+    /// `A = (c₂₀ − c₀₂)/2`, `B = c₁₁`, with `F₁` of degree one about the
+    /// same stored point. With `κ = cos θ − k_c`, `σ = sin θ − k_s` (`k`
+    /// zero about a centre, the phase about an anchor), the quadratic
+    /// part's first degree is exactly
+    /// `κ·(−2k_c·c₂₀ − k_s·c₁₁) + σ·(−2k_s·c₀₂ − k_c·c₁₁)` and its constant
+    /// `−A·(k_c² − k_s²) − c₁₁·k_c·k_s + ((c₂₀ + c₀₂)/2)·(1 − |k|²)`, at any
+    /// phase, formed from small terms (the stored point's own constant
+    /// is never summed with the semi-axes' squares; it carries `A`'s
+    /// rounding, which on a frame not square to the bit is the semi-axes'
+    /// squares' formation, `u·a²`), so the remainder is the second
+    /// harmonic alone. Returned with that harmonic's amplitude `|(A, B/2)|` and a
+    /// bound on the exact remainder's `|·|` over the turn: the amplitude
+    /// with the bounds of `c₂₀ − c₀₂` and `c₁₁` and its own rounding. The
+    /// fold's rounding is in `F₁`'s coefficients' bounds.
     #[must_use]
     pub fn split_second(&self) -> (Self, T, T) {
-        let half = T::from_f64(0.5);
+        assert!(
+            self.degree <= 2,
+            "a second harmonic split off a polynomial of degree {}",
+            self.degree
+        );
         let two = T::from_f64(2.0);
         let c = |i: usize, j: usize| self.c[i][j];
-        let m = (c(2, 0) + c(0, 2)).div_exact(two);
-        let mut first = Self::zero(self.held);
-        first.degree = 1;
         let (k_c, k_s) = match self.held {
             Held::Centre => (T::zero(), T::zero()),
             Held::Arc { phase } => phase,
         };
-        let shift = |k: T| (m * exact(k)).doubled();
-        first.c[0][0] = match self.held {
-            Held::Centre => c(0, 0) + m,
-            Held::Arc { .. } => c(0, 0),
-        };
-        first.c[1][0] = c(1, 0) - shift(k_c);
-        first.c[0][1] = c(0, 1) - shift(k_s);
-        let m_mag = (self.mag[2][0] + self.mag[0][2]) * half;
-        first.mag[0][0] = self.mag[0][0] + m_mag;
-        first.mag[1][0] = self.mag[1][0] + two * m_mag * k_c.abs();
-        first.mag[0][1] = self.mag[0][1] + two * m_mag * k_s.abs();
-        let (a, b) = ((c(2, 0) - c(0, 2)).value * half, c(1, 1).value);
-        let amp = (a.powi(2) + (b * half).powi(2)).sqrt();
-        let (ks, ss) = turn_sups(self.held);
-        // About a centre the remainder is the second harmonic itself, of
-        // amplitude `amp`; about an anchor it is bounded term by term. The
-        // bounds of its coefficients the first degree does not carry
-        // (`c₂₀ − c₀₂` and `c₁₁`) are charged with it.
-        let errors = (c(2, 0).error + c(0, 2).error) * half * (ks.powi(2) + ss.powi(2))
-            + c(1, 1).error * ks * ss;
-        let rest = match self.held {
-            Held::Centre => amp,
-            Held::Arc { .. } => a.abs() * (ks.powi(2) + ss.powi(2)) * half + b.abs() * ks * ss,
-        } + errors;
-        (first, amp, rest)
+        let (kc, ks) = (exact(k_c), exact(k_s));
+        let m = (c(2, 0) + c(0, 2)).div_exact(two);
+        let mut first = Self::zero(self.held);
+        first.degree = 1;
+        // The constant from small terms only, `c₀₀` never summed with
+        // `m`: `m − c₂₀k_c² − c₀₂k_s² = −A·(k_c² − k_s²) + m·(1 − |k|²)`,
+        // whose last term is exactly zero at a unit phase.
+        let a = (c(2, 0) - c(0, 2)).div_exact(two);
+        let defect = exact(T::one()) - kc.square() - ks.square();
+        first.c[0][0] =
+            c(0, 0) - a * (kc.square() - ks.square()) - c(1, 1) * (kc * ks) + m * defect;
+        first.c[1][0] = c(1, 0) - (c(2, 0) * kc).doubled() - c(1, 1) * ks;
+        first.c[0][1] = c(0, 1) - (c(0, 2) * ks).doubled() - c(1, 1) * kc;
+        let mag = |i: usize, j: usize| self.mag[i][j];
+        let (ac, as_) = (k_c.abs(), k_s.abs());
+        first.mag[0][0] = mag(0, 0)
+            + (mag(2, 0) + mag(0, 2)) / two
+            + mag(2, 0) * ac.powi(2)
+            + mag(0, 2) * as_.powi(2)
+            + mag(1, 1) * ac * as_;
+        first.mag[1][0] = mag(1, 0) + two * mag(2, 0) * ac + mag(1, 1) * as_;
+        first.mag[0][1] = mag(0, 1) + two * mag(0, 2) * as_ + mag(1, 1) * ac;
+        let amp = (c(2, 0) - c(0, 2))
+            .div_exact(two)
+            .hypot(c(1, 1).div_exact(two));
+        let rest = amp.magnitude();
+        let rest = rest + T::from_f64(geom_core::UNIT_ROUNDOFF) * rest;
+        (first, amp.value, rest)
     }
 
-    /// The first-degree coefficients `(c₀, p, q)`.
+    /// The first-degree coefficients `(c₀, p, q)` ([`Self::first_rounded`]'s
+    /// values).
     pub(super) fn first(&self) -> (T, T, T) {
-        (self.c[0][0].value, self.c[1][0].value, self.c[0][1].value)
+        let [h, p, q] = self.first_rounded();
+        (h.value, p.value, q.value)
+    }
+
+    /// **The first-degree coefficients `[c₀, p, q]` with their bounds**:
+    /// the one door every first-degree reading reads them through, which
+    /// refuses a polynomial past degree one, whose further terms such a
+    /// reading would drop.
+    fn first_rounded(&self) -> [Rounded<T>; 3] {
+        assert!(
+            self.degree <= 1,
+            "a first-degree reading of a polynomial of degree {}",
+            self.degree
+        );
+        [self.c[0][0], self.c[1][0], self.c[0][1]]
     }
 }
 
@@ -772,24 +874,122 @@ impl<T: Real> ConicPoly<T> {
         }
     }
 
-    /// **[`Self::extremes`] with a first-order bound on each**: the bounds
-    /// of the three coefficients they are read from, and the reading's own
-    /// rounding at its magnitude (a hypotenuse and a sum about a centre;
-    /// about an anchor the offsets, each at most `1 + |k|` of the pair, and
-    /// [`offset_crests`]' few operations).
+    /// **[`Self::extremes`] with a first-order bound on each**: the
+    /// bounds of the three coefficients they are read from (the pair's at
+    /// the offsets' sups over the turn), and the reading's own rounding,
+    /// in running arithmetic: about a centre the swing's and the sum's,
+    /// about an anchor [`offset_crests`]' own operations, the distance of
+    /// the phase from unit (its crest form holds exactly of a unit phase)
+    /// and the sum's.
     #[must_use]
     pub fn extremes_rounded(&self) -> (Rounded<T>, Rounded<T>) {
-        let (lo, hi) = self.extremes();
-        let (h, p, q) = (self.c[0][0], self.c[1][0], self.c[0][1]);
-        let (ks, ss) = turn_sups(self.held);
-        let unit = T::from_f64(geom_core::UNIT_ROUNDOFF);
-        let ops = T::from_f64(8.0);
-        let error = h.error
-            + p.error * ks
-            + q.error * ss
-            + ops * unit * (h.value.abs() + self.swing() * (ks + ss));
-        let bounded = |value: T| exact(value).with_charge(error);
-        (bounded(lo), bounded(hi))
+        self.extremes_at(turn_sups(self.held))
+    }
+
+    /// [`Self::extremes_rounded`] with the coefficients' bounds read where
+    /// `|κ| ≤ ks` and `|σ| ≤ ss`: a crest the caller knows lies there.
+    fn extremes_at(&self, (ks, ss): (T, T)) -> (Rounded<T>, Rounded<T>) {
+        let [h, p, q] = self.first_rounded();
+        let inputs = h.error + p.error * ks + q.error * ss;
+        let (h, pv, qv) = (exact(h.value), p.value, q.value);
+        let (lo, hi) = match self.held {
+            Held::Centre => {
+                let swing = exact(pv).hypot(exact(qv));
+                (h - swing, h + swing)
+            }
+            Held::Arc { phase: (c0, s0) } => {
+                let (trough, crest) = offset_crests_rounded(pv, qv, (c0, s0));
+                let unit = Rounded::exact(T::one()) - exact(c0).square() - exact(s0).square();
+                let off = |x: Rounded<T>| x.with_charge(self.swing() * unit.magnitude());
+                (h + off(trough), h + off(crest))
+            }
+        };
+        (lo.with_charge(inputs), hi.with_charge(inputs))
+    }
+
+    /// **[`Self::extent`] with a first-order bound on each end**, read
+    /// over `window`: the coefficients' bounds at `κ`'s and `σ`'s sups
+    /// over the window, not the turn, so a window beside the stored point
+    /// carries its own small offsets' rounding; an end's own reading
+    /// (the jet's bound there, and [`Self::at`]'s distance from it); a
+    /// crest or trough inside it read where it stands.
+    ///
+    /// Short of half a turn the window holds at most one crest or trough,
+    /// and holds it where the slope ([`Self::slope`], which no position
+    /// enters) runs from one sign to the other across it; a sign misread
+    /// at an end is a crest at that end, where the end reads it. Wider,
+    /// the window's own test decides ([`ArcWindow::crest_outside`]),
+    /// which cancels to a few ulps of the swing, and is charged what a
+    /// misjudged one costs, an end read for a crest: a short chain's
+    /// charge of the swing.
+    ///
+    /// The trough and the crest are each read at their parameter: the
+    /// direction `(−p, −q)` or `(p, q)` (the crest about either placement,
+    /// the placement moving only the constant) turned back by the
+    /// window's middle, read through [`Azimuth::about`], and turned
+    /// forward. That copy is the one within half a turn of the middle,
+    /// and an extreme a window short of half a turn holds lies within a
+    /// quarter turn of it, clear of the read's cut. The height there is
+    /// read through [`Self::at`], so about an anchor its operands are the
+    /// evaluator's offsets there, not the whole swing. Its bound is the
+    /// jet's at that parameter ([`Self::jet_at`]) and [`Self::at`]'s
+    /// distance from it, plus the parameter's own error at second order:
+    /// the slope vanishes at an extreme, so `δθ` off it moves the height
+    /// by at most `swing·(1 − cos δθ) ≤ swing·δθ²/2`. `δθ` is read
+    /// off the slope there ([`Self::jet_at`]'s, with its bound), which
+    /// within a quarter turn of the extreme is `swing·sin δθ`, at least
+    /// `2·swing·|δθ|/π`. The coefficients' bounds hold the parameter
+    /// within that quarter turn while they stay within half the swing.
+    /// Past that, `δθ` is any half turn. With no swing, the middle stands
+    /// in for the parameter.
+    #[must_use]
+    pub fn extent_rounded(&self, window: &ArcWindow<T>) -> (Rounded<T>, Rounded<T>) {
+        let (ta, tb) = window.span();
+        let (t0, t1) = (ta.min(tb), ta.max(tb));
+        // A reading at `t`, charged `beyond` past its own.
+        let read = |t: T, beyond: T| {
+            let (v, j) = (self.at(t), self.jet_at(t)[0]);
+            exact(v).with_charge(j.error + (v - j.value).abs() + beyond)
+        };
+        let (r0, r1) = (read(t0, T::zero()), read(t1, T::zero()));
+        let (s0, s1) = (self.slope(t0), self.slope(t1));
+        let [_, p, q] = self.first_rounded();
+        let swing = self.swing();
+        let middle = crate::mid_param(t0, t1);
+        let (cm, sm) = (middle.cos(), middle.sin());
+        let extreme = |(y, x): (T, T)| {
+            let (along, across) = (x * cm + y * sm, y * cm - x * sm);
+            let theta = middle + Azimuth::of(across, along).about(Quarter(0));
+            let theta = Real::select_le_zero(swing, middle, theta);
+            // How far the extreme lies: within half a turn of it the slope
+            // is `swing·sin δθ` and `|sin δθ| ≥ 2|δθ|/π` short of a quarter
+            // turn, which the coefficients' bounds hold it to while they
+            // stay within half the swing; past that, any half turn.
+            let tiny = swing.max(T::from_f64(f64::MIN_POSITIVE));
+            let slope = self.jet_at(theta)[1];
+            let near = T::pi() * T::from_f64(0.5) * (slope.value.abs() + slope.error) / tiny;
+            let loose = (p.error + q.error) / tiny - T::from_f64(0.5);
+            let off = Real::select_le_zero(loose, near, T::pi()).min(T::pi());
+            read(theta, swing * off.powi(2) * T::from_f64(0.5))
+        };
+        let zero = T::zero();
+        let trough = extreme((zero - q.value, zero - p.value));
+        let crest = extreme((q.value, p.value));
+        let wider = r0.error.max(r1.error);
+        let ends = (
+            exact(r0.value.min(r1.value)).with_charge(wider),
+            exact(r0.value.max(r1.value)).with_charge(wider),
+        );
+        // Rising into a fall holds the crest; falling into a rise, the trough.
+        let hi = Rounded::select_le_zero((T::zero() - s0).max(s1), crest, ends.1);
+        let lo = Rounded::select_le_zero(s0.max(T::zero() - s1), trough, ends.0);
+        let (wide_lo, wide_hi) = self.extent(window);
+        let all = wider.max(crest.error).max(trough.error) + rounding_charge(self.swing());
+        let wide = (t1 - t0) - T::pi();
+        (
+            Rounded::select_le_zero(wide, lo, exact(wide_lo).with_charge(all)),
+            Rounded::select_le_zero(wide, hi, exact(wide_hi).with_charge(all)),
+        )
     }
 
     /// **The `(lo, hi)` of the height over `window`**: an end reads as
@@ -855,3 +1055,35 @@ impl<T: Decide> ConicPoly<T> {
         }
     }
 }
+
+/// [`offset_crests`] in running arithmetic, `p` and `q` and the phase
+/// exact: each value its own bit for bit, each bound its operations'.
+fn offset_crests_rounded<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) {
+    let (p, q, c0, s0) = (exact(p), exact(q), exact(c0), exact(s0));
+    let amp = p.hypot(q);
+    let k = p * c0 + q * s0;
+    let cross = p * s0 - q * c0;
+    let over = |k: Rounded<T>| {
+        let sum = amp + k;
+        let den = sum.value.max(T::from_f64(f64::MIN_POSITIVE));
+        let num = cross.square();
+        let ratio = num.value / den;
+        let ratio = Rounded {
+            value: ratio,
+            error: (num.error + ratio.abs() * sum.error) / den
+                + T::from_f64(geom_core::UNIT_ROUNDOFF) * ratio.abs(),
+        };
+        let pick = Rounded::select_le_zero(k.value, amp - k, ratio);
+        let cap = amp + k.abs();
+        Rounded {
+            value: pick.value.min(cap.value),
+            error: pick.error.max(cap.error),
+        }
+    };
+    (-over(-k), over(k))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
+#[path = "polynomial_rows.rs"]
+mod polynomial_rows;

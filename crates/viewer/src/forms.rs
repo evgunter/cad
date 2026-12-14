@@ -128,7 +128,7 @@ pub(crate) fn arc_mode_label(mode: ArcMode) -> &'static str {
 pub(crate) fn target_kind_label(kind: TargetKind) -> &'static str {
     match kind {
         TargetKind::Point => "point",
-        TargetKind::Start => "Start (close)",
+        TargetKind::Start => crate::sketch::START_LABEL,
         TargetKind::StartArriving => "Start, arriving tangent",
     }
 }

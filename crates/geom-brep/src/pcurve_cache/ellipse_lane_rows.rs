@@ -209,13 +209,7 @@ fn takes_the_general_lane(
 /// `b − zero` of the escalation band. A minor semi-axis inside the band
 /// takes the lane too, and ends at the meter, as on every lane.
 ///
-/// At ε 1e-12 the needle certifies at `f64` and its `Interval`
-/// certificate escalates `pcurve_envelope`, margin in `(1.0e-12,
-/// 1.05e-12]` (measured 1.023e-12 and 1.029e-12, on either nappe and
-/// span). Its cause is a bracket one: a frame built at Interval from
-/// bracket inputs, a rigid-motion claim (fork 274). Mutant F1X alone
-/// turns this pin red (nappe −1 certifies), and mutant A alone does not;
-/// nappe 1 certifies only under both. It certifies at ε 1e-9 and 1e-6.
+/// It certifies at every ε, at `f64` and at `Interval`, on both nappes.
 #[test]
 fn an_in_band_cone_section_certifies_through_the_projected_lane() {
     let cone = cone(0.5);
@@ -224,8 +218,7 @@ fn an_in_band_cone_section_certifies_through_the_projected_lane() {
         for span in [(0.3, 2.5), (-1.0, TAU - 1.0)] {
             let what = format!("nappe {sigma}, span {span:?}");
             takes_the_general_lane(&what, &needle, span, &cone, true);
-            // Both causes of the frame cost at ε 1e-12 (PR 7131).
-            certifies_projected_at(&what, &needle, span, &cone, Some((1.0e-12, 1.05e-12)));
+            certifies_projected_at(&what, &needle, span, &cone, None);
         }
         let thin = cone_needle(&cone, sigma, 1.2, (0.3, 0.5 * band().escalate(), 0.0), 0.0);
         let (image, image_i) = derived(&thin, (0.3, 2.5), &cone);

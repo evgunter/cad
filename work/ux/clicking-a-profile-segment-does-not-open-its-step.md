@@ -2,11 +2,12 @@
 id: clicking-a-profile-segment-does-not-open-its-step
 kind: issue
 title: clicking a segment of a profile in the viewport should take you to that step's row in the path editor
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: M
 refs: [focus-per-segment-is-no-longer-blocked-on-a-guess]
+branch: ux/profile-rows
 ---
 
 ## Request (Ev, in chat, 2026-12-10)

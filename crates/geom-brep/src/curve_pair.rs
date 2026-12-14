@@ -1097,4 +1097,6 @@ mod plane_rows;
 #[cfg(test)]
 mod span_rows;
 #[cfg(test)]
+mod thin_far_rows;
+#[cfg(test)]
 mod touch_spread_rows;

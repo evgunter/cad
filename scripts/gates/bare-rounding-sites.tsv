@@ -24,7 +24,7 @@ crates/geom-brep/src/chart_singularity.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	test	4	oracle
 crates/geom-brep/src/curve_face/circle_torus.rs	prod	3	re-pose
-crates/geom-brep/src/curve_face/conic_quadric.rs	prod	1	re-pose
+crates/geom-brep/src/curve_face/conic_quadric.rs	prod	2	re-pose
 crates/geom-brep/src/curve_face/conic_quadric/circle_sphere_rows.rs	test	3	oracle
 crates/geom-brep/src/curve_face/conic_quadric/cone_rows.rs	test	4	oracle
 crates/geom-brep/src/curve_face/conic_quadric/in_band_sweep.rs	test	1	oracle
@@ -37,13 +37,15 @@ crates/geom-brep/src/curve_face/pose.rs	prod	7	re-pose
 crates/geom-brep/src/curve_face/pose.rs	test	3	oracle
 crates/geom-brep/src/curve_face/window_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_pair/one_curve_rows.rs	test	2	oracle
-crates/geom-brep/src/curve_pair/pose.rs	prod	5	re-pose,far-centre
+crates/geom-brep/src/curve_pair/pose.rs	prod	6	re-pose,far-centre
+crates/geom-brep/src/curve_pair/pose.rs	test	1	oracle
+crates/geom-brep/src/curve_pair/pose/level_rows.rs	test	1	oracle
 crates/geom-brep/src/curve_pair/pose/window.rs	prod	2	re-pose
 crates/geom-brep/src/extent.rs	prod	1	re-pose
 crates/geom-brep/src/extent.rs	test	1	oracle
 crates/geom-brep/src/half_angle.rs	prod	1	re-pose
 crates/geom-brep/src/half_angle.rs	test	8	oracle
-crates/geom-brep/src/implicit.rs	prod	57	re-pose,far-centre
+crates/geom-brep/src/implicit.rs	prod	50	re-pose,far-centre
 crates/geom-brep/src/implicit.rs	test	12	oracle
 crates/geom-brep/src/intersect.rs	prod	8	re-pose
 crates/geom-brep/src/intersect.rs	test	1	oracle
@@ -122,10 +124,10 @@ crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
 crates/geom/src/cover/tests/held_arc_sweep.rs	test	5	oracle
 crates/geom/src/curves.rs	test	3	oracle
 crates/geom/src/curves/conic.rs	prod	12	far-centre
-crates/geom/src/curves/conic.rs	test	9	oracle
+crates/geom/src/curves/conic.rs	test	10	oracle
 crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
-crates/geom/src/curves/conic/polynomial.rs	prod	17	re-pose,far-centre
-crates/geom/src/curves/conic/polynomial_rows.rs	test	1	oracle
+crates/geom/src/curves/conic/polynomial.rs	prod	38	re-pose,far-centre
+crates/geom/src/curves/conic/polynomial_rows.rs	test	11	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
@@ -154,6 +156,7 @@ crates/profile/src/seg.rs	prod	6	far-centre
 crates/profile/src/seg.rs	test	2	oracle
 crates/profile/src/seg_reach_fuzz.rs	test	2	oracle
 crates/profile/src/sugar.rs	prod	1	re-pose
+crates/profile/tests/a_recorded_radial_points_at_its_own_vertex.rs	test	3	oracle
 crates/profile/tests/arc_fillet.rs	test	2	oracle
 crates/profile/tests/arc_read_back_sweep.rs	test	1	oracle
 crates/profile/tests/bool11_probes.rs	test	1	oracle
@@ -237,6 +240,7 @@ crates/topo/src/offset_axial.rs	test	1	oracle
 crates/topo/src/props.rs	prod	2	re-pose
 crates/topo/src/props.rs	test	2	oracle
 crates/topo/src/props/quad_lane.rs	test	1	oracle
+crates/topo/src/replace_face.rs	test	1	oracle
 crates/topo/src/ring_path.rs	prod	2	far-centre
 crates/topo/src/ring_path.rs	test	2	oracle
 crates/topo/src/ring_path/graze_rows.rs	test	4	oracle

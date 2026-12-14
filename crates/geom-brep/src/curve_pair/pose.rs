@@ -13,7 +13,7 @@
 //! - **The router** (two lines, and a line against a conic's plane).
 //!   Where the pair can meet is the overlap, length `L`, of the spans'
 //!   projections on the first line (for a conic, the line's span against
-//!   the conic's whole extent along the line, [`Height::extremes`]). The
+//!   the conic's whole extent along the line, [`ConicPoly::extremes`]). The
 //!   offset is the second line's distance from the overlap's middle point
 //!   on the first, or the line's height above the conic's plane there; it
 //!   moves at most `rate` per metre along the first line: `s` for two
@@ -80,7 +80,7 @@
 //!   (below).
 //! - **Two conics.** Each conic's height above the other's plane is a
 //!   first harmonic `c₀ + A·cos(θ − φ)` in its own angle, `A` its swing,
-//!   read through the conic from the point it stores ([`Height`]; the
+//!   read through the conic from the point it stores ([`ConicPoly`]; the
 //!   other's plane read at a point of the first's span by the other,
 //!   `Over`). **The parallel argument runs first, whatever the swing
 //!   reads**, as the router's does: where the height's extremes,
@@ -114,11 +114,12 @@
 //!   of their kinds' order (`closed`), so a coplanar pair of like kinds
 //!   is read from the first span. In one plane, **one reading decides
 //!   whether two conics are one curve**, whatever their kinds
-//!   (`curve_pair_pose_one_curve`, `one_curve_gap`): each conic is
-//!   `c + L·x` over the unit circle, `L = [a·û, b·v̂]`, and the centres'
-//!   gap plus `‖L₁ − L₂Q‖` for the best rotation `Q`, its rounding
-//!   charged, bounds how far a point of either lies from the other, a
-//!   tilt out of the plane included. Read zero is [`Pose::Coincident`]. Past it:
+//!   (`curve_pair_pose_one_curve`, the conic's
+//!   [`geom::Conic::pairing_gap`]): each conic is `c + L·x` over the unit
+//!   circle, `L = [a·û, b·v̂]`, and the constants' gap plus `‖L₁ − L₂Q‖`
+//!   for the best rotation `Q`, its rounding charged, bounds how far a
+//!   point of either lies from the other, a tilt out of the plane
+//!   included. Read zero is [`Pose::Coincident`]. Past it:
 //!   - **two circles**: their centres' distance `d`
 //!     (`curve_pair_pose_centres`). Zero is one centre, and the radii's gap
 //!     with `d` and the slant as its spread (`curve_pair_pose_radii`)
@@ -209,7 +210,7 @@
 //!
 //! - **The stretch.** A meeting needs `|R| ≤ √(R² + H²) ≤ e`, the band's
 //!   escalation: the arcs of `|R| ≤ e`, `φ₁ ≤ |θ − θ_hi| ≤ φ₂` about
-//!   `R`'s crest, their ends the roots of `R = ±e` ([`Height::roots`],
+//!   `R`'s crest, their ends the roots of `R = ±e` ([`ConicPoly::roots`],
 //!   posed per placement). Off them the pair
 //!   is past the escalation. Each root, and each touch, lies on one of
 //!   them, its stretch, read alone. An arc of half a turn or more is not
@@ -226,7 +227,7 @@
 //!   is read at the extreme: in the plane the residual between the
 //!   roots is no larger than at the extreme, so the run is one meeting,
 //!   and the touch keeps its angle's enclosure. Otherwise both roots are
-//!   read ([`Height::roots`] at zero): the zero set may part into
+//!   read ([`ConicPoly::roots`] at zero): the zero set may part into
 //!   two, one about each root, with the extreme between them past the
 //!   zero, and a slanted touch's roots are where `R` is zero and the
 //!   distance is the slant alone. Two roots read on one stretch are two
@@ -2016,67 +2017,25 @@ pub(super) fn one_curve<T: Decide>(
     )?)
 }
 
-/// **The one-curve reading's margin** (module docs): a bound on how far
-/// a point of either conic lies from the other, a tilt out of the plane
-/// included. Each conic is `c + L·x` over the unit circle's `x`, with
-/// `L = [a·û, b·v̂]`. For any orthogonal `Q`, pairing `c_e + L_e·x` with
-/// `c_f + L_f·Q·x` pairs every point of each with a point of the other
-/// within `|c_e − c_f| + ‖L_e − L_f·Q‖` ([`frame_gap`]). The stored order
-/// and signs of the semi-axes change `L` by an orthogonal factor, which
-/// `Q` absorbs. The gap read from either side is the same but for
-/// rounding, and the larger is taken, so the gap does not depend on the
-/// order of the pair.
+/// **The one-curve reading's margin** (module docs): the conics' bound
+/// on how far a point of either lies from the other, a tilt out of the
+/// plane included ([`Conic::pairing_gap`]), its rounding charged.
 ///
 /// **The gap carries the rounding its conics' stored semi-axes
 /// amplify**, so no reading of it is bare: carrier terms, which the run's
 /// admission rule (`geom_core::tolerance::admissible`) does not cover,
-/// read here on this chain's own derived count rather than
-/// [`crate::carrier_resolution`]'s fitted one. With `m` a conic's larger
-/// semi-axis magnitude, the computed
-/// semi-axis vectors are off by `√17·u·m` (`v̂ = n̂ × û` by `4u`), the
-/// computed `Q`'s columns are unit to within about `4.5u`, its
-/// products and the norms round by `4u·m` and `5u·g`, and a centre
-/// derived from an anchor (`anchor − u·(a·cos θ₀) − v·(b·sin θ₀)`) by
-/// `1.5u·m` past its coordinates' own rounding, which the admission rule
-/// covers: within `15.1u·(m_e + m_f) + 5u·g` of a gap the bound holds
-/// for, inside
-/// [`geom_core::rounding_charge`]`(m_e + m_f + g)`. A degenerate side (a zero
-/// semi-axis, or `a·b·a′·b′` underflowing) has no way up, and its gap
-/// is NaN: the reading escalates.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "two conics compared by their centres, a derived one charged at the semi-axes' scale with the frames' gap: owed the same-locus door (work/conic/two-conics-are-compared-through-three-doors.md)"
-)]
+/// read here on the chain's own derived count. With `m` a conic's larger
+/// semi-axis magnitude and `g` the gap, the computed semi-axis vectors
+/// are off by `√17·u·m` (`v̂ = n̂ × û` by `4u`), the computed `Q`'s
+/// columns are unit to within about `4.5u`, its products and the norms
+/// round by `4u·m` and `5u·g`, and an anchor's offset to its constant
+/// (`−û·(a·cos θ₀) − v̂·(b·sin θ₀)`) by `1.5u·m` past its coordinates'
+/// own rounding, which the admission rule covers: within
+/// `15.1u·(m_e + m_f) + 5u·g` of a gap the bound holds for, inside
+/// [`geom_core::rounding_charge`]`(m_e + m_f + g)`.
 pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
-    let reach = |k: &dyn Conic<T>| k.speed_hi();
-    let gap = (e.center() - f.center()).norm() + frame_gap(e, f).max(frame_gap(f, e));
-    gap + geom_core::rounding_charge(reach(e) + reach(f) + gap)
-}
-
-/// `‖L_e − L_f·Q‖`, the operator norm, for the `Q` that turns `f`'s
-/// frame the way up `e`'s is (the sign of `(a·b·n̂)_e · (a·b·n̂)_f`) and
-/// then by the rotation that best matches the two, which maximizes
-/// `tr(Qᵀ·L_fᵀ·L_e)`. The square is the larger eigenvalue of a Gram
-/// matrix, never negative, so its enclosure is clamped at zero: two
-/// coincident conics' `d1` and `d2` enclose zero, and their self-dots
-/// read as interval products reach below it.
-fn frame_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
-    let ((e1, e2), (f1, f2)) = (e.semi_axis_vectors(), f.semi_axis_vectors());
-    let up = e1.cross(e2).dot(f1.cross(f2));
-    let f2 = f2 * (up / up.abs());
-    let (x, y) = (f1.dot(e1) + f2.dot(e2), f2.dot(e1) - f1.dot(e2));
-    let h = (x.powi(2) + y.powi(2)).sqrt();
-    let (cos, sin) = (x / h, y / h);
-    let d1 = e1 - (f1 * cos + f2 * sin);
-    let d2 = e2 - (f2 * cos - f1 * sin);
-    let half = T::from_f64(0.5);
-    let (mid, off) = (
-        (d1.dot(d1) + d2.dot(d2)) * half,
-        (d1.dot(d1) - d2.dot(d2)) * half,
-    );
-    (mid + (off.powi(2) + d1.dot(d2).powi(2)).sqrt())
-        .max(T::from_f64(0.0))
-        .sqrt()
+    let gap = e.pairing_gap(f);
+    gap + geom_core::rounding_charge(e.speed_hi() + f.speed_hi() + gap)
 }
 
 /// `ka`'s height above `kb`'s plane, `(c0, cp, sp)` with the swing read
@@ -2362,10 +2321,8 @@ fn coplanar_ellipses<T: Decide>(
         f_per_metre_hi: ceiling,
         residual_reach: Some(reach),
     };
-    // Read exact, as the window reads it: the level divides by the squared
-    // semi-axes, which the admission rule does not cover, and is owed a
-    // re-posing as a length
-    // (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+    // Read exact, as the window reads it: its rounding read as a length
+    // fits the headroom within the rounding reach ([`Level`]).
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
         at: &jet,
@@ -2384,10 +2341,18 @@ fn coplanar_ellipses<T: Decide>(
 /// in `b`'s frame ([`Level::jet_at`]), never from its global harmonics.
 /// Posed about `b`'s centre those carry rounding of order `((|w| + R)/s)²`,
 /// `w` the centres' offset, `R` `a`'s size and `s` `b`'s smaller
-/// semi-axis, which at a far or thin pair reaches the band's zero. The
-/// local form drops the far centre's share, but not the thin pair's: its
-/// terms still divide by `A²` and `B²`, so its rounding as a length grows
-/// with `b`'s aspect, which the admission rule does not cover
+/// semi-axis, which at a far or thin pair reaches the band's zero.
+///
+/// **Its rounding read as a length fits the headroom**, so the jet is
+/// read exact (DESIGN `[simple.conditioned]`). Measured against the stored
+/// numbers (`level_rows`), `|F̂ − F|/|∇F|` is at most `3.2u·L`, `L` `b`'s
+/// larger semi-axis, held at its centre (the `−1` of its centre form);
+/// held on its arc, `5.8u·L` read away from its anchor and `0.2u·L` beside
+/// it. For `L` within the run's rounding reach `R`
+/// ([`geom_core::tolerance::Tolerance::rounding_reach`]) that is at most
+/// `0.36(K − 1)ε`, at any K. A reader turns `F` into a length through its
+/// gradient or through `D ≤ L·|F|`, which is loose by the factor that
+/// scales its rounding
 /// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
 /// A reading over a piece takes the jet at its middle and
 /// [`Level::fourth`] for Taylor's remainder, a bound that needs no
@@ -2431,18 +2396,30 @@ impl<T: Decide> Level<'_, T> {
 
     /// A bound on `|F⁗|` over every angle. Each of `X` and `Y` is
     /// `x₀ + ρ·cos(θ − φ)`, so `X²`'s first and second harmonics have
-    /// amplitudes `2|x₀|ρ` and `ρ²/2`, and `|(X²)⁗| ≤ 2|x₀|ρ + 8ρ²`. `x₀`
-    /// is `a`'s centre in `b`'s centre frame, read through the gated
-    /// [`Conic::center`] of each (a datum of the whole conic), its
-    /// magnitude raised by the derived centres' rounding at their
-    /// semi-axes' scale ([`geom_core::rounding_charge`] of the two larger
-    /// semi-axes). A sum of non-negative terms, raised past its roundings
-    /// ([`up`]): `|x₀|`'s eleven (the centres' difference three, its dot
-    /// five, the charge's two and its sum one), `ρ`'s fourteen (two dot
-    /// products, two squares, a sum, a root), each side's seven (the
-    /// square `A²` one, the two products by `|x₀|` and `ρ`, `ρ²`, its
-    /// factor eight, the sum and the quotient) and the sides' sum one:
-    /// 33.
+    /// amplitudes `2|x₀|ρ` and `ρ²/2`, and `|(X²)⁗| ≤ 2|x₀|ρ + 8ρ²`.
+    /// `x₀` lies between `X` at any two antipodal points of `a`, so `|x₀|`
+    /// is at most the larger `|X|` of a pair, and at most the lesser of
+    /// that over two pairs: parameters `0` and `π`, and `π/2` and `3π/2`,
+    /// each rounded, which leaves a pair antipodal to within a few units
+    /// of `θ`'s rounding and moves `X` by `ρ`, at most `a`'s greatest
+    /// speed, times that. Each `X` is
+    /// read by `b` from the point it stores ([`Conic::level_at`]'s
+    /// gradient, `2X/A²`) at `a`'s point, and raised past that point's
+    /// running bound ([`Conic::running_point`]) and the reading's own
+    /// rounding, a short chain on the point's offset from `b`'s stored
+    /// point, at most `|X| + |Y| + A + B + |H|`: one charge
+    /// ([`geom_core::rounding_charge`]) of twice that offset and the
+    /// speed. No centre is read.
+    /// A sum of non-negative terms, raised past its roundings ([`up`]):
+    /// `|x₀|`'s twelve (the product by `A²`, the charge's nine, its sum
+    /// with `|X|`, and `A²` again),
+    /// `ρ`'s fifteen (two dot products, two squares, a sum, a root, the sum
+    /// with its charge: the dot products cancel where `a`'s axis lies along
+    /// one of `b`'s, so their rounding is charged absolutely, at `a`'s
+    /// semi-axes' scale, [`geom_core::rounding_charge`]), each
+    /// side's seven (the square `A²` one, the two products by `|x₀|` and
+    /// `ρ`, `ρ²`, its factor eight, the sum and the quotient) and the
+    /// sides' sum one: 35.
     pub(super) fn fourth(&self) -> T {
         self.fourth
     }
@@ -2460,24 +2437,40 @@ pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
     x * T::from_f64(1.0 + f64::EPSILON * (N + 1) as f64)
 }
 
-/// [`Level`] of `kb` along `ka`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the fourth-derivative bound's x₀, a's centre in b's centre frame: two conics' centres, a datum of each whole conic, the derived one's rounding charged at the semi-axes' scale (work/conic/two-conics-are-compared-through-three-doors.md)"
-)]
+/// [`Level`] of `kb` along `ka`: two conics' readings from the points
+/// they store, no centre among them.
 pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>) -> Level<'k, T> {
     let (big_a, big_b) = kb.semi_axes();
     let (ub, vb) = (kb.u_ref(), kb.v_ref());
     let (ua, va) = (ka.u_ref() * ka.semi_axes().0, ka.v_ref() * ka.semi_axes().1);
     let squares = (big_a.powi(2), big_b.powi(2));
-    let d = ka.center() - kb.center();
-    // A derived centre rounds at its semi-axes' scale: charged on each
-    // `|x₀|` as `one_curve_gap` charges the same two centres.
-    let charge = geom_core::rounding_charge(ka.speed_hi() + kb.speed_hi());
-    let x0 = (d.dot(ub).abs() + charge, d.dot(vb).abs() + charge);
     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));
+    // `|X|` and `|Y|` at `a`'s point at `θ`, and the charge on both
+    // (`Level::fourth`).
+    let read = |theta: T| {
+        let [px, py, pz] = ka.running_point(theta);
+        let p = Point3::new(px.value, py.value, pz.value);
+        let (_, (gx, gy)) = kb.level_at(p);
+        let (x, y) = (gx.abs() * squares.0 / two, gy.abs() * squares.1 / two);
+        // The offset from `b`'s stored point, twice, and `a`'s greatest
+        // speed for the rounded quarter turns (`Level::fourth`).
+        let offset = x + y + big_a + big_b + kb.height_of(p).abs();
+        let terms = two * offset + ka.speed_hi();
+        let charge = px.error + py.error + pz.error + geom_core::rounding_charge(terms);
+        (x, y, charge)
+    };
+    let (half, quarter) = (T::pi(), T::pi() / two);
+    let [r0, r1, r2, r3] = [T::zero(), quarter, half, half + quarter].map(read);
+    let charge = r0.2.max(r1.2).max(r2.2).max(r3.2);
+    let x0 = (
+        r0.0.max(r2.0).min(r1.0.max(r3.0)) + charge,
+        r0.1.max(r2.1).min(r1.1.max(r3.1)) + charge,
+    );
+    // `ρ`'s dot products cancel where `a`'s axis lies along `b`'s: their
+    // rounding is absolute, at `a`'s semi-axes' scale.
+    let rho_charge = geom_core::rounding_charge(ka.speed_hi());
     let side = |axis: Vec3<T>, x0: T, square: T| {
-        let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt();
+        let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt() + rho_charge;
         (two * x0 * rho + eight * rho.powi(2)) / square
     };
     Level {
@@ -2485,7 +2478,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
         b: kb,
         axes: (ub, vb),
         squares,
-        fourth: up::<33, _>(side(ub, x0.0, squares.0) + side(vb, x0.1, squares.1)),
+        fourth: up::<35, _>(side(ub, x0.0, squares.0) + side(vb, x0.1, squares.1)),
     }
 }
 
@@ -2512,7 +2505,7 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
 /// its stored axes, and so does `RigidMotion::squared` (through
 /// `squared_as_stated`); `squared_about` squares at the scalar; the exact
 /// axis mints state orthonormal points. Both `belly_along` and the
-/// height's own reach `min(hi, −lo)` ([`Height::extremes`]) are evaluated
+/// height's own reach `min(hi, −lo)` ([`ConicPoly::extremes`]) are evaluated
 /// over that one box of frames, where they are one formula in ℝ, `A − |D|`
 /// of the conic the rotation states, so the two ranges share that value
 /// whatever their widths, and the meet holds it. That rests on every mint
@@ -2564,7 +2557,7 @@ struct Range<T: geom_core::Real> {
 
 /// Where a [`Range`]'s roots are read.
 enum RootsFrom<T: geom_core::Real> {
-    /// A conic's height ([`Height::roots`]), its zero at `level`.
+    /// A conic's height ([`ConicPoly::roots`]), its zero at `level`.
     Along { h: ConicPoly<T>, level: T },
     /// A harmonic solved in itself: how far each extreme has crossed
     /// zero over the swing, in the units the roots solve in (positive
@@ -2573,9 +2566,9 @@ enum RootsFrom<T: geom_core::Real> {
 }
 
 impl<T: Decide> Range<T> {
-    /// **A conic's height, less `level`** ([`Height::extremes`]), its
+    /// **A conic's height, less `level`** ([`ConicPoly::extremes`]), its
     /// extreme nearer zero read as `belly` ([`Conic::belly_along`] across
-    /// the plane at `level`), its crest at [`Height::crest`].
+    /// the plane at `level`), its crest at [`ConicPoly::crest`].
     fn along(h: ConicPoly<T>, level: T, belly: T) -> Self {
         let (lo, hi) = nearer_by_belly(own_extremes(&h, level), belly);
         Self {
@@ -2616,7 +2609,7 @@ impl<T: Decide> Range<T> {
 
     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
     /// conic's own posing for a height along it, from the extremes as read
-    /// here, the nearer through the belly ([`Height::roots_from`]), and
+    /// here, the nearer through the belly ([`ConicPoly::roots_from`]), and
     /// for a harmonic solved in itself read from the extreme that has crossed the less, to its
     /// own relative precision. Where it does not cross, the extreme
     /// nearer zero, twice.
@@ -2633,7 +2626,7 @@ impl<T: Decide> Range<T> {
 /// `ℓ` in radians (module docs, "Across planes"): how far from `theta`
 /// the arc about it runs on which `h` less `level`, a metre residual,
 /// stays within the band's escalation: the larger of `theta`'s angles to
-/// the nearer root of each of `level ± e` ([`Height::roots`]).
+/// the nearer root of each of `level ± e` ([`ConicPoly::roots`]).
 fn band_arc<T: Decide>(h: &ConicPoly<T>, level: T, theta: T, band: Band) -> T {
     let e = band.escalate_width().at::<T>();
     let nearest = |at: T| {
@@ -2867,15 +2860,19 @@ mod held_bound_rows {
         );
     }
 
-    /// **The one-curve gap holds two conics' true gap, its centres'
-    /// rounding charged**: an ellipse held on its arc at `a = 1e9` and the
-    /// same numbers held at its derived centre. They are two loci, apart by
-    /// the derived centre's rounding, which the uncharged reading cannot
-    /// see (both centres read the same bits). The truth, `|S − a·û − c′|`,
-    /// is formed exactly ([`geom_core::exact::Expansion`]), `S` the stored
-    /// anchor, `û` the stored seam and `c′` the centre the twin stores.
-    /// Red where the gap's `rounding_charge` is dropped (the review's N7),
-    /// which calls the two one curve on less than it can see.
+    /// **The one-curve gap holds two conics' true gap, and no more than
+    /// its rounding budget past it**: an ellipse held on its arc at
+    /// `a = 1e9` and the same numbers held at its derived centre `c′`.
+    /// They are two loci, apart by that centre's rounding. The gap forms
+    /// the constants' difference from the stored anchor `S`, the twin's
+    /// stored `c′` and the anchor's offset `a·û` to its constant
+    /// ([`Conic::pairing_gap`]), and the truth, `|S − a·û − c′|`, is
+    /// formed exactly ([`geom_core::exact::Expansion`]). The reading lies
+    /// within `[truth, truth + 2·rounding_charge(2a + truth)]`: the
+    /// uncharged chain is within one charge of the bound and the charge
+    /// is the other. Red where the charge is dropped (the review's N7,
+    /// which calls the two one curve on less than it can see), and where
+    /// the anchor's offset is dropped (the gap then reads `a` too far).
     #[test]
     fn the_one_curve_gap_holds_a_derived_centres_rounding() {
         use geom_core::exact::Expansion;
@@ -2911,9 +2908,10 @@ mod held_bound_rows {
                 .sqrt();
             worst = worst.max(gap);
             let read = one_curve_gap(ka, kb).max(one_curve_gap(kb, ka));
+            let budget = 2.0 * geom_core::rounding_charge(2.0 * a + gap);
             assert!(
-                read >= gap,
-                "a = {a:e}: the one-curve gap {read:e} under the true {gap:e}"
+                read >= gap && read <= gap + budget,
+                "a = {a:e}: the one-curve gap {read:e} outside [{gap:e}, + {budget:e}]"
             );
         }
         assert!(
@@ -2930,7 +2928,7 @@ mod held_bound_rows {
     /// the half-chord must be `2·asin √(belly/2A)`, the belly read exactly
     /// ([`Conic::belly_along`]), to `1e-14` of itself (the plane door's
     /// depths stand 2 and 20 escalations deep, which it decides). Read by
-    /// [`Height::roots`] from `c₀ ∓ A` it stood off by 3.8e-9 m at 1e3 and
+    /// [`ConicPoly::roots`] from `c₀ ∓ A` it stood off by 3.8e-9 m at 1e3 and
     /// 5.4e-4 m at 1e6 (the review's `probe_far_roots`, m2), red here.
     #[test]
     fn a_shallow_crossing_of_a_far_centred_conic_reads_its_roots_from_the_belly() {
@@ -3086,3 +3084,6 @@ mod one_line_rows {
         assert_eq!(one_line((a, la), (b, lb), band), Ok(false));
     }
 }
+
+#[cfg(test)]
+mod level_rows;

@@ -572,7 +572,7 @@ pub fn edge_carrier_kind<T: Real>(
 /// Where the live edge's curve key does not resolve (D2 row 4).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a reporter of an ellipse's centre frame (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
+    reason = "a reporter into a centre-form format: the public `Pose` of a conic edge is its centre's axis line"
 )]
 pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, ReadbackError> {
     match carrier_curve(body, edge)? {
@@ -583,30 +583,32 @@ pub fn edge_pose<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<Pose<T>, Read
             sense: true,
         }),
         ellipse @ Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) => {
-            let frame = the_ellipse.frame();
-            let (center, axis) = (frame.origin(), frame.axis());
+            let geom::Line { origin, dir } = the_ellipse.centre().axis_line();
             Ok(Pose {
-                origin: center,
-                axis,
+                origin,
+                axis: dir.get(),
                 u_ref: ellipse.major_frame().map(|f| f.major_dir),
+                sense: true,
+            })
+        }
+        Curve3::Circle(circle) => {
+            let geom::Line { origin, dir } = circle.centre().axis_line();
+            Ok(Pose {
+                origin,
+                axis: dir.get(),
+                u_ref: Some(circle.u_ref()),
                 sense: true,
             })
         }
         // The spiric's frame is a canonical one: the torus centre, its
         // axis and the cutting plane's normal — the frame the model
         // holds, answered as the pose.
-        curve @ (Curve3::Circle(_) | Curve3::Spiric { .. }) => {
-            let frame = curve
-                .frame()
-                .unwrap_or_else(|| unreachable!("a circle and a spiric have a frame"));
-            let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-            Ok(Pose {
-                origin: center,
-                axis,
-                u_ref: Some(u_ref),
-                sense: true,
-            })
-        }
+        Curve3::Spiric { frame, .. } => Ok(Pose {
+            origin: frame.origin(),
+            axis: frame.axis(),
+            u_ref: Some(frame.u_ref()),
+            sense: true,
+        }),
         Curve3::Nurbs(_) | Curve3::Periodic(_) => Err(ReadbackError::NoCanonicalFrame {
             carrier: "nurbs curve",
         }),

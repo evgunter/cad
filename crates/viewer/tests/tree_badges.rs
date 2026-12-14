@@ -757,6 +757,12 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
             "asks only `is_err()` and draws nothing; the node's row carries it",
         ),
         (
+            "drafts.rs",
+            "face_carrier_kind(",
+            "asks only whether a picked face is flat, to latch it; one that does not read is \
+             latched, and the form's own read of it says why",
+        ),
+        (
             "shelltool.rs",
             ".built(",
             "asks only `is_err()` and draws nothing, the blend tool's survival step over faces; the node's row carries it",
@@ -1671,6 +1677,12 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
             "app.rs",
             1,
             "a creation selects what it made, performed at once; never fed to a tool",
+        ),
+        (
+            "drafts.rs",
+            1,
+            "`Drafts::selection_landed` reads a picked face into the open \
+             profile-on-a-face form, as `Tools::feed` reads picks",
         ),
         ("frame.rs", 1, "`acts` reads the op: a select is an act"),
         (

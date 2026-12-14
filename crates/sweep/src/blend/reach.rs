@@ -3474,7 +3474,7 @@ pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
     }
     let (chains, _) =
         super::battery::split_at_decided_turns(req.body, super::chain::walk_chains(links), band)?;
-    let chains = super::battery::regulated(chains, true, band)
+    let chains = super::battery::regulated(chains, super::BlendKind::Fillet, band)
         .map_err(super::battery::NotRegulated::refusal)?;
     let chains = super::battery::minted(chains)?;
     band_reach(
