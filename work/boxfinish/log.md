@@ -4217,3 +4217,12 @@ Taken:
 - **Filed:** the curve/surface `same_content` naming mismatch, as P3 row `same-content-means-by-value-on-a-curve-and-by-address-on-a-surface`.
 - **Hosted run 49194012915:** green except main's filed reds (three 1e-12 sweep rows, and fan-mev in the slow set).
 - **Two-doors (PR 9104):** at the reset it carries the coupling notes from the 22:15Z entry.
+
+## 2026-12-14 03:00 UTC: one-home tails close (PR 9227)
+
+I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is green.
+
+- **The failure arm's predicate:** one private `drive::certifies(doc, node)` is now read by both `certifying_vector` and `classify_replay`'s failure arm.
+- **`same_content`:** each name now has one meaning.
+  - The curve's by-value compares are renamed `same_values`, matching the surfaces' by-value compares named in PR 9197.
+  - `Surface::same_content_by` is renamed `shares_content_by` and keeps its address semantics. Otherwise `Curve3::same_content_by` (by value) and the surface's (by address) would share a name, and pcurve_cache and locus_certificate call them side by side.
