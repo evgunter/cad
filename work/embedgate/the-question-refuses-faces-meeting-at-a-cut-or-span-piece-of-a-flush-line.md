@@ -20,8 +20,47 @@ They fail closed; nothing reads Ok unread. But they are valid bodies, prisms tou
 - `union_pinch_member_order` ×7;
 - `a_keel_on_the_floor_subtracts_as_a_slit::a_fate_corner_inside_an_edge_of_its_faces_division_builds`.
 
-Two causes are possible, and neither is confirmed:
-1. **A presentation across a cut.** A planar face whose rim is cut at a 180° vertex holds two collinear pieces, and its presentation (`partial_zero`'s clips, `Zero::along`) may not read a zero side across that vertex, so the second-order arm reads no zero along the piece. Two changes were tried and did not certify the shapes above: per-piece chart images interpolated on the line, and the outer walk restored with the pieces in loop order. Both were reverted.
-2. **A flush tie.** Where the two faces are of different edges tied along the span, `class_of` reads no class across the tie (PR 8650), so a flush pair refuses at first order by design: "a tangent tie refuses at first order, fail-closed". PR 8650 left 3 vertex-tie bodies refusing in the same way.
+The row's two candidate causes, a presentation across a 180° cut and PR 8650's "a tangent tie refuses at first order", are both ruled out by a dump of the failing pairs (below). The cause is a third: **the departure arm has no separator for two coplanar faces meeting across a span tie, where the shared line is cut at a 180° vertex**, and its cusp test misreads such a pair as a wedge-0/2π edge.
 
-The first step is to dump one failing pair's rims and presentations, and whether the failing class's two pieces carry the same interior names (a reviewer's note on PR 8750), and whether the failing class's two pieces carry the same interior names (a reviewer's note on PR 8750) (`three_prisms_flush_along_one_line_build_undeclared_in_every_member_order`, step 3, the shared piece) and see which of the two it is.
+### What the question sees
+
+Both witnesses were dumped at the refusing pair, at every cell the pair is split into, with `present`'s outcome and each `Local` return's line.
+
+**Departure**: `three_prisms_flush_along_one_line_build_undeclared_in_every_member_order`, step 3, the pair `3v1`/`15v1` at piece `2147484352v1`.
+- **Geometry.** The two faces are planes with the same normal (−0.866, 0.5, 0), on opposite sides of the contact line: a flush continuation.
+- **Rims.** Each face holds two collinear pieces of the line, `2147484352v1` (36v1–12v1) and `2147485761v1` (12v1–4v1), so both meet at the 180° cut vertex `12v1`. The pieces are owned by different edges, `33v1` on `3v1` and `36v1` on `15v1`. Their interior names match on both faces (B's step), and their uses are opposed (`plus` false on `3v1`, true on `15v1`).
+- **Class.** `class_of` is `None` for the piece, a span tie (`injective.rs:15079`), and not `End`. So the 8650 rule, which sends an `End` to the second-order arm, does not fire.
+- **Presentations.** Both faces are presented in every deep cell: `Ok`, one or two pieces, down to the cell floor (width 7.9e-4). The split never stops at a presentation, which rules out candidate 1.
+- **Where it fails.** Every refused cell holds `12v1` (or the cut `4v1`) on one face or both:
+  - **Both pieces shared** (near `[(3,3),(4,4)]`, vertex `12v1`). `planes_through` takes the two-line-edges arm and builds `n = d × e` (`injective.rs:16192`). The two edges are collinear, so `n` is zero, and ψ ≡ 0 parts nothing.
+  - **One piece shared** (near `[(3,3)]`), with the face's cell holding both pieces. The face is presented as its straight corner's two pieces (`present_plane`'s `pieces`, `injective.rs:6592`, `6910`). The piece across the unshared collinear edge has zero `Point(12v1)` (`vertex_shared`, `injective.rs:6612`). The bisector plane through the shared line (`about`, `injective.rs:16186`; `bisector`, `injective.rs:1449`) does part the two faces: their headings are opposed, so it is the plane square to both through the line. But it also vanishes along the collinear unshared edge, which that piece's zero does not name and `On` does not list, so `read_apart` cannot sign the piece strictly.
+  - **The one-shared-vertex arm** (`injective.rs:14790`) fails the same way: its plane through `12v1` holds the whole line.
+- **Result.** The pair splits at `12v1` to the cell floor and refuses as `Departure`.
+
+**SecondOrder**: `four_prisms_touching_along_one_line_build_one_body_in_every_member_order`, step 4, the pair `8v1`/`26v3` at piece `2147483904v1`.
+- **Geometry.** The prisms are over 0–50°, 90–140°, 180–230° and 270–320°. Face `8v1` (normal (0, 1, 0)) and its partner are coplanar on opposite sides of the line with opposed normals: the checkerboard touch.
+- **Class.** It is again `None` across the span tie.
+- **Where it fails.** At single-edge cells, `first_order` reaches the cusp reading, "where tier 3 read no class" (`injective.rs:14827`). `cusp` (`injective.rs:16748`) tests only that the two shared normals are opposed (`injective.rs:16761`). It does not test that the faces leave the edge on one side, so it reads this flat pair as a wedge-0/2π edge. `Outcome::Cusp` then splits to `CUSP_DEPTH` (10) and refuses as `SecondOrder` (`clearance.rs:2582`).
+- **What a fixed cusp test would hit.** The pair also holds three collinear shared pieces at the cuts `4v1`/`20v1`. There `planes_through` matches no arm (`injective.rs:16198`), so with `cusp` fixed it would refuse as the Departure witness does.
+
+On a manifold edge, opposed normals do mean a wedge of 0 or 2π. Across a tie between two edges, the faces can leave in opposite directions, so `cusp`'s premise does not hold.
+
+### The EdgeFace Departure refusals at shared vertices are a different class
+
+PR 8781's `a_prism_whose_face_holds_the_line_builds_in_every_member_order` (member order [2, 0, 3, 1], step 2, the pair `10v3`/`14v1` at `Vertex(10v1)`) was dumped on `embedgate/edge-face-ties` 8fcf841e1.
+- It fails in the **presentations**:
+  - `10v3` is `Structural` at `10v1`: four line edges end there, and `sectors` reads no two visits (`injective.rs:6880`).
+  - `14v1` is `Local`: the slit piece `2147484288v1` (uses ±) ends at `10v1`, where the face's own edges `27v1` and `28v1` run straight through.
+- No piece-key separator is involved. It is filed as `the-question-refuses-a-pair-at-a-slits-end-where-its-face-rim-runs-straight-through`. Only one of the four was dumped.
+
+## Next
+
+The fix is the departure arm's (`injective.rs`), in three parts. Each part is stated as what must read, and none is tried here:
+
+1. **A chain of collinear shared line edges is one line.** In `planes_through`, where every shared rim is a line edge on one line (two pieces meeting at a 180° cut, or more), build the `about` plane through that one line. Its `On` lists every rim of the chain and their ends. That replaces `d × e` at a straight cut and the `_ => None` for three or more.
+2. **A straight corner of collinear line edges presents as one side.** In `present_plane`, two line edges meeting at a vertex on one line are no corner. Read them as one `along` over the chain, its zero `Side` over every shared edge of the chain. Otherwise the separator of part 1 vanishes along an edge that a piece's zero does not name.
+3. **`cusp` fires only on a wedge.** Require the two faces to leave the shared edge on one side: their headings across it agree, and the normals are opposed. Equivalently, it does not fire across a tie whose faces own different edges (`class_of`'s "no edge in common"). This part alone turns the SecondOrder refusals into Departure ones, and parts 1–2 certify them.
+
+Parts 1 and 2 are EMBEDCHART's engine. Part 3 rests on this program's tie reading, since `class_of` is `None` across a span tie by PR 8650, but its site is the same arm.
+
+The pin for each part is one witness above, refused today and built after. The census check is the 15 piece-key refusals, which should all build. The 12 SecondOrder ones are expected to be the cusp, and the 3 Departure ones the cut separator. That split is inferred from one dump of each.
