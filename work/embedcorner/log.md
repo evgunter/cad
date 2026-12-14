@@ -2378,3 +2378,9 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 
 - PR 9069 (horn at one tied end) merged at `e2dc784775`, after a merge of main at `0e26ebcfb7` with green CI and one conflict in `present_plane_corner` (main's `Sign`-typed `line_away` passed into the horn branch's fallbacks). The census holds at 366/142, and topo passes 746/746 at the default ε and at 1e-6. There was no second-reviewer row. The lane closed EMBED's two rows it had filed, since 9110 fixed both. The unit row is closed here.
 - 9076's lane is told to merge main again, add the seam row and re-commit its row last.
+
+## 2026-12-14 08:00Z — 9076 second merge; no row owed; a re-measure queued
+
+- 9076's lane merged main a second time (`47c262c042`, taking in 9069 with no conflicts). It added the seam row at `16fd79ca03`, `injective::lens_reading_rows::a_horn_off_a_shared_line_is_read_from_its_tie_its_zero_named_by_the_share`, which drives 9069's horn cell through 9076's zero match. Locally: 727/727 at both ε, census 366/142 and 2/2. CI is running.
+- My dispatch asked it to re-commit a second-reviewer row, but 9076 had a single FULL review, so it is outside the population and records none. The error was mine and is corrected.
+- EMBED's 05:23Z note: `an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator` is unparked, since 9110 merged. Its 44 asks need re-measuring on main, where the fork expects them all `Embedded`. That goes to 9076's lane after its merge, since it holds EMBEDWALK's instrument locally.
