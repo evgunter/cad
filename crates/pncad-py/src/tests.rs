@@ -6609,7 +6609,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "transform_error_tag",
-        values: &["corrupt", "null_scaffold"],
+        values: &["corrupt", "null_scaffold", "unrestated"],
         delegates: &[],
     },
     TagEntry {

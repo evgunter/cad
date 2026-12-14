@@ -5478,21 +5478,47 @@ mod curved_carrier_rows {
         1e3 * (band().zero() / 1e-9).sqrt()
     }
 
-    /// **A rim the pose's meter refuses on a far-stored wall reads off by
-    /// one point**: the cut rod's rim, radius `0.2` about `(0.5, 0)`,
-    /// crosses the wall at two points, so a sampled point is decided off
-    /// it past the noise the meter measured. Red where
-    /// [`super::off_by_a_point`] is withdrawn (the rim then unread, as the
-    /// far-rod row's three refusals were).
+    /// **A rim crossing a far-stored wall is answered by the pose, and reads
+    /// off**: the cut rod's rim, radius `0.2` about `(0.5, 0)`, crosses the
+    /// wall at `θ = ±acos(−0.2)` (the tip moves them by its square). The
+    /// pose reads the wall's form along the rim from the rim's own stored
+    /// point, each coefficient bounded by its own operations, and the far
+    /// stored origin projects off the wall's exact axis without rounding,
+    /// so its noise meter does not refuse: the door certifies both
+    /// crossings within the band of the closed form, and `slit` reads the
+    /// rim off. A far-stored wall whose meter does refuse is the witness
+    /// [`super::off_by_a_point`] is owed
+    /// (`work/conic/off-by-a-points-meter-arm-has-no-witness-since-the-polynomials-bounds.md`).
     #[test]
-    fn a_rim_the_meter_refuses_on_a_far_stored_wall_reads_off_by_a_point() {
+    fn a_rim_crossing_a_far_stored_wall_is_answered_and_reads_off() {
         let tip = 0.2 * band().zero();
         let (wall, rim) = far_wall_and_rim(far(), Point3::new(0.5, 0.0, 0.3), 0.2, tip);
         assert!(
-            meter_refused(&rim, &wall),
-            "the pose refuses by its meter at {:e} m",
+            !meter_refused(&rim, &wall),
+            "the pose answers past its meter at {:e} m",
             far()
         );
+        let span =
+            geom_brep::curve_pair::Span::new(&rim, (-core::f64::consts::PI, core::f64::consts::PI));
+        let met = geom_brep::curve_face::cross(&span, &wall, band())
+            .unwrap_or_else(|e| panic!("the door answers, got {e:?}"));
+        let truth = (-0.2_f64).acos();
+        let mut roots: Vec<f64> = met
+            .meetings
+            .iter()
+            .map(|m| match m.place {
+                geom_brep::curve_face::Place::Solved { t, .. } => t,
+                geom_brep::curve_face::Place::Proposed(_) => panic!("a crossing in closed form"),
+            })
+            .collect();
+        roots.sort_by(f64::total_cmp);
+        assert_eq!(roots.len(), 2, "{roots:?}");
+        for (got, want) in roots.iter().zip([-truth, truth]) {
+            assert!(
+                (got - want).abs() * 0.2 <= band().zero(),
+                "a crossing {got} against the closed form {want}"
+            );
+        }
         let read = conic_or_line_on(&rim, (0.0, core::f64::consts::TAU), &wall, band()).unwrap();
         assert!(matches!(read, Placed::Off), "{read:?}");
     }

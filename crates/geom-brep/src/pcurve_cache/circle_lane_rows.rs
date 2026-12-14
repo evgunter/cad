@@ -727,20 +727,16 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
     }
 }
 
-/// The exact excess of a cone section's `f64` form coefficients
-/// (`implicit::conic_cone_harmonics`, times their `per`, both as stored)
-/// over the coefficients of the stored inputs: `Σ_k |f64_k − exact_k|`,
-/// each `exact_k` read at both ends of `cos²α`'s and `sin²α`'s
-/// enclosures, and the charge `rounding_charge(terms)` it must stay
-/// under. The `wall` and `height` coefficients are exact rationals of
-/// the stored apex, axis, centre, normal, reference and radius
-/// (`v = n × u` exactly); only `α`'s sine and cosine are enclosed. The
-/// sum bounds what the sup of the harmonics can lose to the
-/// coefficients' rounding.
-pub(super) fn cone_coefficient_excess(
-    surface: &Surface<f64>,
-    carrier: &Curve3<f64>,
-) -> (bool, f64) {
+/// **Whether a cone section's form holds the exact form within its own
+/// bound** at 64 parameters round the turn: `implicit::conic_cone_form`'s
+/// value times its `per`, against the exact rational
+/// `cos²α·|⊥q|² − sin²α·(q·â)²` of the stored inputs, `q = C(θ) − apex`
+/// summed from the stored centre with the scalar's own `(cos θ, sin θ)`
+/// read as exact (`v = n × u` exactly), and `cos²α`, `sin²α` of the
+/// stored half-angle itself (`exact_q::sin_cos`): an enclosure's ends
+/// would demand of the bound the enclosure's own width. Returned with
+/// the widest bound read.
+pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) -> (bool, f64) {
     use crate::exact_q::Q;
     let Surface::Cone {
         frame: carrier_frame,
@@ -754,7 +750,7 @@ pub(super) fn cone_coefficient_excess(
     let Some(conic) = carrier.conic() else {
         unreachable!("a circle row")
     };
-    let h = crate::implicit::conic_cone_harmonics(
+    let h = crate::implicit::conic_cone_form(
         conic,
         geom::Line {
             origin: apex,
@@ -764,82 +760,73 @@ pub(super) fn cone_coefficient_excess(
     );
     let frame = conic.frame();
     let (a, b) = conic.semi_axes();
-    let q = |v: Vec3<f64>| [Q::of(v.x), Q::of(v.y), Q::of(v.z)];
-    let dot = |x: &[Q; 3], y: &[Q; 3]| x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]));
-    let cross = |x: &[Q; 3], y: &[Q; 3]| {
-        [
-            x[1].mul(&y[2]).sub(&x[2].mul(&y[1])),
-            x[2].mul(&y[0]).sub(&x[0].mul(&y[2])),
-            x[0].mul(&y[1]).sub(&x[1].mul(&y[0])),
-        ]
-    };
-    let ax = q(axis);
-    let perp = |x: &[Q; 3]| {
-        let along = dot(&ax, x);
+    let ax = q3(axis);
+    let perp = |x: &Q3| {
+        let along = q_dot(&ax, x);
         [
             x[0].sub(&ax[0].mul(&along)),
             x[1].sub(&ax[1].mul(&along)),
             x[2].sub(&ax[2].mul(&along)),
         ]
     };
-    let (o, c) = (
-        q(apex - Point3::origin()),
-        q(frame.origin() - Point3::origin()),
+    let d = q_sub(
+        &q3(frame.origin() - Point3::origin()),
+        &q3(apex - Point3::origin()),
     );
-    let d = [c[0].sub(&o[0]), c[1].sub(&o[1]), c[2].sub(&o[2])];
-    let u = q(frame.u_ref());
-    let v = cross(&q(frame.axis()), &u);
-    let (e, up, vp) = (perp(&d), perp(&u), perp(&v));
-    let (a, b, two, half) = (Q::of(a), Q::of(b), Q::of(2.0), Q::of(0.5));
-    let (aa, bb) = (a.mul(&a).mul(&dot(&up, &up)), b.mul(&b).mul(&dot(&vp, &vp)));
-    let wall = [
-        dot(&e, &e).add(&aa.add(&bb).mul(&half)),
-        two.mul(&a).mul(&dot(&e, &up)),
-        two.mul(&b).mul(&dot(&e, &vp)),
-        aa.sub(&bb).mul(&half),
-        a.mul(&b).mul(&dot(&up, &vp)),
-    ];
-    let (h0, hu, hv) = (dot(&d, &ax), a.mul(&dot(&u, &ax)), b.mul(&dot(&v, &ax)));
-    let height = [
-        h0.mul(&h0).add(&hu.mul(&hu).add(&hv.mul(&hv)).mul(&half)),
-        two.mul(&h0).mul(&hu),
-        two.mul(&h0).mul(&hv),
-        hu.mul(&hu).sub(&hv.mul(&hv)).mul(&half),
-        hu.mul(&hv),
-    ];
-    let (sin_a, cos_a) = Interval::from_f64(half_angle.get()).sin_cos();
-    let (cc, ss) = (cos_a * cos_a, sin_a * sin_a);
-    let per = Q::of(h.per);
-    let stored = [h.c0, h.c1, h.s1, h.c2, h.s2];
-    let excess = (0..5).fold(Q::of(0.0), |sum, k| {
-        let at = Q::of(stored[k]).mul(&per);
-        let worst = [cc.lo(), cc.hi()]
-            .into_iter()
-            .flat_map(|x| [ss.lo(), ss.hi()].map(|y| (x, y)))
-            .map(|(x, y)| {
-                at.sub(&Q::of(x).mul(&wall[k]).sub(&Q::of(y).mul(&height[k])))
-                    .abs()
-            })
-            .fold(Q::of(0.0), Q::max);
-        sum.add(&worst)
-    });
-    let charge = geom_core::rounding_charge(h.terms);
-    (excess.le(&Q::of(charge)), charge)
+    let u = q3(frame.u_ref());
+    let v = q_cross(&q3(frame.axis()), &u);
+    let (sin_a, cos_a) = crate::exact_q::sin_cos(half_angle.get());
+    let (cc, ss) = (cos_a.mul(&cos_a), sin_a.mul(&sin_a));
+    form_values_within(&h, |c, s| {
+        let q: Q3 = core::array::from_fn(|i| {
+            d[i].add(&Q::of(a).mul(&u[i]).mul(&c))
+                .add(&Q::of(b).mul(&v[i]).mul(&s))
+        });
+        let (w, hh) = (perp(&q), q_dot(&q, &ax));
+        let (wall, height) = (q_dot(&w, &w), hh.mul(&hh));
+        vec![cc.mul(&wall).sub(&ss.mul(&height))]
+    })
 }
 
-/// **A cone section's form coefficients stay within their charge**,
-/// exactly: [`cone_coefficient_excess`] over the delta verifier's needle
+/// **Whether a form's values hold every exact value `exact` states at 64
+/// parameters round the turn, each within its own bound**: the value
+/// read at `θ` ([`geom::ConicPoly::value_at`]) times `per`, against
+/// `exact(cos θ, sin θ)` at the scalar's own sine and cosine, read as
+/// exact. Returned with the widest bound read, in the form's units.
+fn form_values_within(
+    form: &crate::ConicForm<f64>,
+    exact: impl Fn(crate::exact_q::Q, crate::exact_q::Q) -> Vec<crate::exact_q::Q>,
+) -> (bool, f64) {
+    use crate::exact_q::Q;
+    let mut widest = 0.0_f64;
+    let mut held = true;
+    for i in 0..64 {
+        let t = f64::from(i) * TAU / 64.0;
+        let (s, c) = geom_core::Real::sin_cos(t);
+        let got = form.f.value_at(t);
+        // The bound in the form's units, past the product's own rounding.
+        let bound = got.error * form.per * (1.0 + 1e-12);
+        widest = widest.max(bound);
+        let value = Q::of(got.value).mul(&Q::of(form.per));
+        held &= exact(Q::of(c), Q::of(s))
+            .iter()
+            .all(|e| value.sub(e).abs().le(&Q::of(bound)));
+    }
+    (held, widest)
+}
+
+/// **A cone section's form stays within its bound**, exactly:
+/// [`cone_form_within`] over the delta verifier's needle
 /// (`α 0.003`, a section at height 1 tilted `1e-7`, the apex `1e5` off
 /// the origin, whose 50-digit distance from the cone is `2.72e-12` m)
 /// and 600 draws of its coefficient search on PR 6485 (needle, wide and
 /// middling cones, the apex at the origin or up to `1e5` off it,
 /// sections at heights `1e-4` to `1e3` of either nappe, level or tilted
 /// up to `1e-2`; a draw tilted past a wide cone's opening is skipped).
-/// `curve_face::conic_quadric` reads these harmonics and charges, so the
-/// row is its too. Red under
-/// `cone-terms-unprojected`.
+/// `curve_face::conic_quadric` reads this form and its bounds, so the
+/// row is its too.
 #[test]
-fn a_cone_sections_coefficients_stay_within_their_charge() {
+fn a_cone_sections_form_stays_within_its_bound() {
     let mut rows: Vec<(String, Surface<f64>, Curve3<f64>)> = Vec::new();
     let needle = |far: f64, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64| Surface::Cone {
         frame: geom::Frame::new(
@@ -887,18 +874,18 @@ fn a_cone_sections_coefficients_stay_within_their_charge() {
         }
     }
     for (what, surface, carrier) in rows {
-        let (within, charge) = cone_coefficient_excess(&surface, &carrier);
+        let (within, charge) = cone_form_within(&surface, &carrier);
         assert!(
             within,
-            "{what}: the coefficients' exact excess is over their charge {charge:e}"
+            "{what}: the form is off the exact one past its bound (widest {charge:e})"
         );
     }
 }
 
 /// The verifier's needle (the row above): its `f64` projected envelope
 /// covers its 50-digit distance from the cone, `2.7234227197864185e-12`
-/// m, and so does its `Interval` envelope. Red under
-/// `cone-terms-unprojected`.
+/// m, and so does its `Interval` envelope's upper end, the end the
+/// certificate reads.
 #[test]
 fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     let far = 1e5;
@@ -952,8 +939,10 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )
     .unwrap_or_else(|e| panic!("the envelope reads at Interval: {e:?}"));
+    // The certificate reads an enclosure's envelope by its upper end
+    // (`certifies_projected_at`); its lower end need not bound.
     assert!(
-        ti.total().lo() >= exact,
+        ti.total().hi() >= exact,
         "Interval envelope {:?} under the 50-digit distance {exact:e}",
         ti.total()
     );
@@ -1928,15 +1917,6 @@ fn q_cross(x: &Q3, y: &Q3) -> Q3 {
     ]
 }
 
-/// `Σ_k |stored_k − exact_k| ≤ charge`, exactly.
-fn q_within(stored: &[f64], exact: &[crate::exact_q::Q], scale: f64, charge: f64) -> bool {
-    use crate::exact_q::Q;
-    let sum = stored.iter().zip(exact).fold(Q::of(0.0), |sum, (&x, e)| {
-        sum.add(&Q::of(x).mul(&Q::of(scale)).sub(e).abs())
-    });
-    sum.le(&Q::of(charge))
-}
-
 /// The exact `trig_product` of two degree-two series, truncated at
 /// degree four as `implicit`'s is.
 fn q_trig_product(
@@ -2034,7 +2014,6 @@ pub(super) fn other_charts_within(
     small: f64,
 ) -> [bool; 3] {
     use crate::exact_q::Q;
-    let (two, half) = (Q::of(2.0), Q::of(0.5));
     let mut within = [false; 3];
     let frame = conic.frame();
     let (a, b) = conic.semi_axes();
@@ -2060,18 +2039,8 @@ pub(super) fn other_charts_within(
                 x.clone()
             }
         };
-        let (e, up, vp) = (perp(&d), perp(&uq), perp(&vq));
-        let aa = aq.mul(&aq).mul(&q_dot(&up, &up));
-        let bb = bq.mul(&bq).mul(&q_dot(&vp, &vp));
-        let exact = [
-            q_dot(&e, &e).add(&aa.add(&bb).mul(&half)).sub(&rq.mul(&rq)),
-            two.mul(&aq).mul(&q_dot(&e, &up)),
-            two.mul(&bq).mul(&q_dot(&e, &vp)),
-            aa.sub(&bb).mul(&half),
-            aq.mul(&bq).mul(&q_dot(&up, &vp)),
-        ];
         let h = if wall {
-            crate::implicit::conic_cylinder_harmonics(
+            crate::implicit::conic_cylinder_form(
                 conic,
                 geom::Line {
                     origin: at,
@@ -2080,14 +2049,17 @@ pub(super) fn other_charts_within(
                 r,
             )
         } else {
-            crate::implicit::conic_sphere_harmonics(conic, at, r)
+            crate::implicit::conic_sphere_form(conic, at, r)
         };
-        within[slot] = q_within(
-            &[h.c0, h.c1, h.s1, h.c2, h.s2],
-            &exact,
-            h.per,
-            geom_core::rounding_charge(h.terms),
-        );
+        within[slot] = form_values_within(&h, |c, s| {
+            let q: Q3 = core::array::from_fn(|i| {
+                d[i].add(&aq.mul(&uq[i]).mul(&c))
+                    .add(&bq.mul(&vq[i]).mul(&s))
+            });
+            let w = perp(&q);
+            vec![q_dot(&w, &w).sub(&rq.mul(&rq))]
+        })
+        .0;
     }
     within[2] = torus_coefficients_within(conic, at, axis, r, small);
     within

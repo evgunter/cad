@@ -1754,6 +1754,7 @@ pub fn transform_error_tag(err: &TransformError) -> &'static str {
     match err {
         TransformError::NullScaffold { .. } => "null_scaffold",
         TransformError::Corrupt { .. } => "corrupt",
+        TransformError::Unrestated { .. } => "unrestated",
     }
 }
 

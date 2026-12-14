@@ -607,3 +607,19 @@ Usage, per `get_session` at each phase's end:
 - **`[ev]` 9223: approved, merged.** Ev asked whether mapping is unsound, and was told it is, by more than rounding. Ev also wants no fake zero tangents at a dual. That is the end state of `from-computed-claims-a-zero-tangent-at-a-dual` (P1), which takes the remaining duty: once the last of the 85 owed `from_computed` calls goes, the dual's `from_computed` comes off by type.
 - **Dispatched `an-admitted-fit-is-a-pcurve-arm-of-its-own`** (P1, H), stacked on 9209's head. It is coupled with 9225's fix pass, which moves "nothing maps a net row" onto the row type; each lane is told of the other.
   - **Tier: DUAL**, letter **H**, so a concurrent pair and a draw at the first review. It changes what `Pcurve` means across geom-brep, topo and mesh, and is hard to change later.
+
+### 2026-12-14 06:32Z — 9176 state-synced
+
+- The head `5364339ce` merges 9147's final head (`4f4c808c5`). The merge resolution keeps both sides in `cross.rs`: 9147's `decide_bracket` beside the unit's `Shared` fold. The last commit is a tracker note.
+- Hosted run on that head: `gate ok` and `closure` both succeed, with no red row. The lane's local `ci` profile of geom-brep, topo and sweep passed 11,072, and every mutant is red: M5 in four rows, the bound beside a refused side in three, and M7 and M8 in the ruled row.
+- I read the delta since the review's fix list: items 1–9 at `236884ea1`, items 10–12 at `7a3fd5cda`, and the merge. All of it is the review's own fix list, so there is no second review.
+- **Measured on the final base:** a joined meeting is read at its end's point alone, as the brief kept it. Over the `ci` run, six joined proposed readings reach the reader, all steep and all agreeing with the end. No shallow joined bracket reaches it on a built fixture. Noted on 9147's P2 design row `a-joined-shallow-bracket-wholly-inside-the-face-refuses`, whose answer the leg's reader takes too.
+- The unit's row is closed in this commit. The rows it filed stay open:
+  - `a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone` (P1), which is PR 9241, stacked on this one;
+  - the departure row (P2);
+  - the Interval stretch row;
+  - the halving-count row;
+  - the next-crossing row.
+- **Usage**, as the harness reports it:
+  - implementer and fix passes, Opus 5.5: 196,987 output tokens, $29.47;
+  - review, Fable 5.2: 76,605 output tokens, $13.16.
