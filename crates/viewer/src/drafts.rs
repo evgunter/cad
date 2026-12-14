@@ -2243,7 +2243,8 @@ impl Drafts {
                 FormKind::ProfileOnFace.label(),
                 FaceRole::DrawnOn.name()
             ),
-            Speaker::TAG.mention(&datum),
+            // As it was last spoken: the document holds it no longer.
+            Speaker::of(doc).mention(&datum),
             ") is no longer in the document as a datum; the form let it go"
         ))
     }
