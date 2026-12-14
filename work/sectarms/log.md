@@ -1335,3 +1335,20 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - a fuzz row and unit rows.
 - **Incident:** the 9281 reviewer deleted the shared top-level `scratchpad/target` while the 9283 reviewer was compiling in it. I told the 9283 reviewer to restart inside `rev9283/`.
 - **Lesson for future briefs:** say "your scratch dir is X; never write at the scratchpad top level".
+
+## 2026-12-14 — PR 9283 merged; join unit closed
+
+- **Review: APPROVE-WITH-FIXES.** It found no wrong body. The text fixes I made myself in `16f5942805`:
+  - `germ_section`'s doc now names the plane × spline edge route;
+  - the WallRegion item is re-banded **P0** (a loft stood on a box is everyday geometry, and bands are absolute);
+  - the closing section notes the new route has only ever refused, and first builds when the WallRegion item lands.
+- **Merged** as `1570d62a74` (doc-comment and tracker text on a green head); unsubscribed.
+- **Style notes left as they are:**
+  - `plane_spline` spells by kind what `Arm::SplineImplicit` already owns, a likely class with the conic-edge item;
+  - no topo-level `germ_branch` row.
+- **SECTARMS units now:**
+  - the join unit: closed;
+  - the WallRegion P0: next;
+  - the osculating build: stage 2 running;
+  - the enclosure unit: PR 9281 in its fix pass;
+  - PR 7537: in its fix pass.
