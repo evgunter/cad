@@ -34,7 +34,6 @@ crates/sweep/src/blend/junction.rs 2
 crates/sweep/src/blend/open/end_face.rs 7
 crates/sweep/src/blend/reach.rs 1
 crates/sweep/src/blend/surgery.rs 11
-crates/topo/src/boolean/join.rs 1
 crates/topo/src/boolean/ops.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chart_iso.rs 1
@@ -44,11 +43,9 @@ crates/topo/src/offset_axial.rs 6
 crates/topo/src/region.rs 3
 crates/topo/src/replace_face.rs 2
 crates/topo/src/rim_wedge.rs 3
-crates/topo/src/ring_path.rs 10
+crates/topo/src/ring_path.rs 8
 crates/topo/src/separating.rs 1
-crates/topo/src/shell.rs 1
 crates/topo/src/solid_contain.rs 2
-crates/topo/src/splitting/section_loops.rs 1
 crates/topo/src/stands.rs 2
 crates/topo/src/surface_group.rs 1
 crates/topo/src/test_support_fixtures.rs 2

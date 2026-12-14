@@ -50,4 +50,3 @@ crates/topo/src/ring_path.rs	parallel	1	turn
 crates/topo/src/sector_face.rs	azimuth_from	1	turn
 crates/topo/src/shell.rs	winds_once	1	turn
 crates/topo/src/shell.rs	chart_read	1	turn
-crates/topo/src/shell.rs	cut_counting	1	harmonic

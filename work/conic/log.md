@@ -936,6 +936,16 @@
   - PR 9150 merged at `1d8bb5ad07`. Its head, `83674f5c62`, carries the state-sync and then a merge of main: 180 commits, with conflicts in only two pins (`mutants::SITES` 59; `bare-rounding-sites.tsv`). Locally all 74 gate scripts and `cargo check --workspace --all-targets` were green. Its PR-9150 second-reviewer row is the last commit. The hosted run on that head is read at the next check-in; a red in it that is 9150's gets fixed on main first.
   - PRs 9152, 9165, 9167, 9144 and 9159 are retargeted from `conic/polynomial` to `main`. Each lane is told to merge main and re-take its census pins. 9238 stays on `conic/chart-image` until the 9152 merge lane's head is green.
   - **Class:** a stacked PR whose base moves under it conflicts with that base, and then hosted CI creates no run at all. A suite that was red therefore stays unseen (PR 9152: four test rows red on its fix heads, found 15 h later by the lane stacked on it). The PR-9152 row records the instance. Rule for this sitting: at each check-in, a stacked PR whose `mergeable_state` is `dirty` gets its base merged.
+- 2026-12-14, 07:45Z — (CONIC orchestrator) **poly-topo (PR 9144) merges after its small pass, on the orchestrator's read.**
+  - The review was a single FULL review: APPROVE on 0bb34f96c5 (2026-12-13 20:15Z), with items owed at its next base merge. The small pass took them all, at 354467198a:
+    - the merges of polynomial and then main, with the census pins re-taken;
+    - the plane read through the gated `Conic::plane()` in one scope, same bits;
+    - an F4 row that goes red under `roots(0)` (5.07e-13 to 2.03e-9 off);
+    - the depth-gap row renamed for what it pins, densified, with two mutants red;
+    - the two stale work rows corrected;
+    - the squared-distance sweep, with no hit.
+  - **Runs.** The fast set over the six crates on the base-merged head is green at default ε and 1e-6. At 1e-12 it has 3 reds, main's filed GREEN row. After the main merge the default run is 11958/11958. Clippy, all 74 gates and ruff pass. On 354467198a, hosted lint, the slow set, mesh and merge ref were green before the merge, and kernel ran during it.
+  - **The row closes.** The Centre callers go to the P2 reporters row, `path_resolution` to the Level row, and far conic nesting to its P3 row.
 - 2026-12-14, 07:00Z — (CONIC orchestrator) **axis-nearest (PR 9222) fix pass in; its delta read is dispatched.**
   - **The pass, at `4d9ad20564`.** Hosted CI is green on every job, the slow set included.
     - MAJOR-1 is disclosed and narrowed under C6, not re-decided. OVOID's row narrows, and the class is filed on OVOID (`a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame`, P2), with the C6 question for Ev if OVOID needs parity. A tilted answer-alike row is added.
@@ -967,3 +977,21 @@
     - `read_in_as` goes through `is_undirected`, or is filed; editor-core's own spelling is filed on its program.
     - The width bound is stated as proven, not as the fixture's 6r. Line and T2 rows are added.
   - **The C6 wording:** C6's letter is a carrier's combinatorial structure. The parting is that clause's *principle* applied to a direction's zero test, which is my ruling's reading, and the OVOID rows will say so. The question to Ev, filed on OVOID, stands.
+  - 2026-12-14, 07:56Z — (CONIC orchestrator) **Wind-down: the user asks for no new units; started units land, then CONIC goes back to `ready`. 9167's second delta read is APPROVE-WITH-FIXES.**
+    - **Wind-down.** Weekly usage is low, so no new unit is dispatched. Units in flight land: 9152, 9238, 9159, 9165, 9167 and 9222. 9160 stays held: its row is parked on ONEROUND's threading row, and that row is itself parked. Then `program.md` goes to `ready`.
+    - **9167, second delta read** at 4e64eea8 (probes conic/review-9167 aef194fe1; the reviewer is archived).
+      - MAJOR-1: the `PastReach` refusal renders 77–81 words against the 75-word standard. The `validate.rs` arm and `PAST_REACH_RECOURSE` say the same fact twice. Hosted "closure tests" is red on it.
+      - NOTE-1: main's `conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band` reads Miss on 2 true roots (seed 0x4edbb3d7e4308b81, effort 1), the same on origin/main d950dab7. It is already filed on GERM's row `a-circle-of-radius-1500-certifies-miss-on-two-true-roots-at-eps-1e-12`, so the lane files nothing and names that row in the PR body.
+      - NOTE-3: the net row's allowance is 2× the first-order bound, and the factor is unexplained at the site. Q1: `meridian_rows` re-declares `STORED_FRAME_REACH`. Q6: the 12 lost answers are unpinned.
+      - Claims (a)–(f) hold. The 12 lost answers are sound refusals (the exact oracle finds no crossing for any of them). The other hosted reds are main's (the `on_carrier` seed census, the window-oracle pin).
+      - The final small pass is sent: MAJOR-1, NOTE-3, Q1 if cheap, NOTE-1 cited, Q6 as one line on the P2 row. Then my read and the merge.
+- 2026-12-14, 08:30Z — (CONIC orchestrator) **axis-nearest (PR 9222) merges after its small pass, on the orchestrator's read.**
+  - **The small pass** (0b068d23e1) answers items 1–8 of 07:20Z:
+    - `is_undirected` tests each component with `structure_nonzero`, and forms no square. The two lanes now agree at ρ = 1e-300. At 5e-324 they still part, because the box rounds outward; that is filed as the OVOID class row's second member.
+    - Tier 3 reports `Unread::EveryPoint` as `Undecided::EveryPoint` (Unsettled), and no longer exempts it. Mutants E2, E3 and E4 are killed by rows; U1, U2 and L1 are red.
+    - `read_in_as` reads `is_undirected`. editor-core's mate test is filed on MSOLVE (P3).
+    - `Nearest::Every`'s clearance is documented as a one-sided bound that decides Off, never On. "C6" is worded as its principle applied to a direction's zero test, not its letter.
+    - The census is 0/57 again against 79e62f7, and 0 of 8,400 answer kinds moved against main.
+  - **My read:** the production delta is `azimuth.rs`, `on_carrier.rs`, `chart_singularity.rs` and `validate.rs`. Tier 3 now reporting EveryPoint makes validation stricter only where the edge's own certification already refuses.
+  - **Hosted CI** on 0b068d23e1: lint, slow set, closure, mesh, corrupt and app are green; the kernel run and gate ok are green too. Lane runs: the fast set over 6 crates (11,953 rows) is green at the default ε, with GREEN's three main reds at 1e-12; gates and clippy are clean.
+  - **State-sync:** the row closes. Notes are left on the OVOID, BAND, EXCH, MSOLVE and SHELL logs for the rows filed there.
