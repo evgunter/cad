@@ -5,8 +5,7 @@ title: Contact caps on one stored plane escalate at a reach-levered tilt that ma
 status: open
 opened: 2026-12-14
 priority: P3
-cost: S
-design: false
+cost: E
 ---
 
 
