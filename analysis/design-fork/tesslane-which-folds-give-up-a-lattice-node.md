@@ -88,3 +88,11 @@ Both: M-d selects **strike** on everything measured, pending the two-rim body; R
 ### M-e and M-f, and round 5 (2026-12-14T20:54Z)
 
 M-f as the implementer reports it: the two-rim body's inner face at r 0.1 c 0.85 refuses on main, under the signed removal, and under the columns hack with removal off, and meshes under the hack with the signed removal on (one round, two nodes); at r 0.05 nothing measured meshes it; the hack takes columns from both rims (7 and 9 points). That is the last term of the strike test, and it answers the way that keeps the removal, on a face where the hack's columns are not aligned with either rim alone. Round 5 dispatched to both at once (`round5-for-{A,B}.md` @ abf578a06b on the problem branch): each shown the other's answer on M-c and M-d and addenda 5 and 6; asked for the final state of the rim sentence, the removal paragraph and that face, what moved it, and whether it holds its own blocking list. Further measurements asked of the implementer are listed at the end of addendum 6.
+
+### Round 5 answers (files `…-round5-A.md` queued 20:55Z, `…-round5-B.md` queued 20:56Z)
+
+Both moved, apart. Both read M-f as the cause again (two rims chorded at different points admit no columns at both rims' chord ends). **A** widens the rule to the rims (each rim's chords cut at the other rims' points; the lattice through all of them), makes the two-rim face part of this fork, and strikes the removal if a body with rims cut alike meshes without it; takes B's shorter blocking list. **B withdraws strike**: rim sentence as signed, removal kept in the every-lattice-node wording as what clears a node another rim's chord still catches, the thin two-rim face a row and the rims agreeing a later fork; back to strike only if columns from either single rim mesh the body without removal. Both asked for the rims-cut-alike measurement (A blocking, B not); it went to the front of the implementer's list at 20:56Z.
+
+### Round 6 dispatched (2026-12-14T20:57Z)
+
+To both at once, `round6-for-{A,B}.md` @ eb8630b9c3: each shown the other's round 5; asked to compare the two final states on the merits for each result the rims-cut-alike body can give, and to give one text or state the split in two sentences.
