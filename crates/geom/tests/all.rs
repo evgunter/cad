@@ -132,6 +132,8 @@ mod curves_n1r2_lift_probes_interval;
 mod curves_nurbs_differential;
 #[path = "curves/nurbs_interval.rs"]
 mod curves_nurbs_interval;
+#[path = "curves/one_foot_exact.rs"]
+mod curves_one_foot_exact;
 #[path = "curves/param_near.rs"]
 mod curves_param_near;
 #[path = "curves/param_near_interval.rs"]
@@ -222,6 +224,8 @@ mod surfaces_stretch_sup;
 mod surfaces_value_views;
 
 test_utils::every_suite_file_is_aggregated!();
+#[path = "a_scaled_knot_vector_keeps_its_curve.rs"]
+mod a_scaled_knot_vector_keeps_its_curve;
 #[path = "curves/n3r2_c24_meter.rs"]
 mod curves_n3r2_c24_meter;
 #[path = "curves/n3r2_probes.rs"]

@@ -6,15 +6,15 @@
 //! edge is split at, an end an edge is re-anchored to) gets its `T` here,
 //! by the scalar's own side of the door:
 //!
-//! - **where the scalar certifies**, the candidate is admitted by its
+//! - **where the scalar certifies**, the candidate is admitted by the
+//!   solved-value door (`geom_core::solved::decide_admit`) inside the
+//!   enclosure its search proved (`geom_core::solved::Encloses`), by its
 //!   check: the carrier's point there reads ON the surface within the
-//!   band's zero (`geom_core::solved::decide_admit`). At an enclosure
-//!   scalar the admitted value is one number for the whole family. The
-//!   check states how far along the carrier another candidate it would
-//!   admit lies ([`super::Along`], as the searched door stated it), and
-//!   the door hands the admitted value back with that reach
-//!   (`geom_core::solved::Reach`); a reach with no finite bound admits
-//!   nothing. What the check admits, by the searched door:
+//!   band's zero. At an enclosure scalar the admitted value is one number
+//!   for the whole family. The door hands the admitted value back with
+//!   the enclosure's length along the carrier for its reach
+//!   (`geom_core::solved::Reach`); an enclosure with no finite bound
+//!   admits nothing. What the check admits, by the searched door:
 //!
 //!   - **the ring composite**: a parameter inside the bracket its walk
 //!     closed on about the metred residual's sign change
@@ -48,7 +48,7 @@
 //!     the line's length over it.
 //!
 //!   A parameter outside the bracket is no candidate of the root, however
-//!   its point reads ([`StoreRefusal::OutsideBracket`]).
+//!   its point reads (the door's `Unadmitted::Outside`).
 //! - **at a dual**, the proposal, the carrier and the surface are handed
 //!   on the value channel to the base scalar's own side, which admits or
 //!   refuses exactly as a build at the base would: the carrier and the
@@ -110,18 +110,6 @@ pub enum StoreRefusal {
     /// tangent is stored. The reading where it straddled; `None` where it
     /// was zero.
     FlatSlope(Option<geom_core::Indeterminate>),
-    /// The candidate lies outside the bracket its search proved holds the
-    /// crossing, so it is no candidate of this root, whatever its point
-    /// reads. The search proposes a parameter of its own bracket: a
-    /// kernel fault.
-    OutsideBracket {
-        /// The searched door.
-        door: Door,
-        /// The candidate.
-        candidate: f64,
-        /// The bracket, ascending.
-        bracket: (f64, f64),
-    },
     /// A conic's bisected bracket does not show the residual's sign
     /// change at this scalar: the residual read at its two ends is not
     /// proved of opposite sides. The reading where it straddled zero;
@@ -135,12 +123,51 @@ pub enum StoreRefusal {
 
 impl StoreRefusal {
     /// **The kernel fault's words where a search's own proposal is not
-    /// held by its own bracket** ([`Self::OutsideBracket`], or
+    /// held by its own bracket** (the door's [`Unadmitted::Outside`], or
     /// [`Self::Unbracketed`] with both ends read one side): the search
     /// and the door read one bracket, so every caller of the door spells
     /// the fault with these.
     pub const UNHELD: &'static str = "a crossing's proposal is not held by the bracket its search closed on: outside it, or \
          the bracket does not show the sign change it was closed on";
+
+    /// **The refusal's fault, where it is one**: a proposal the door was
+    /// handed against another span or surface, or one its own bracket
+    /// does not hold ([`Self::UNHELD`]). A kernel fault, never a reading
+    /// the band leaves undecided: a reader fails loud on it rather than
+    /// set it aside, as on [`super::CrossWhy::fault`].
+    #[must_use]
+    pub const fn fault(&self) -> Option<&'static str> {
+        match self {
+            Self::Desync => Some("a crossing's proposal stored against another span or surface"),
+            Self::Unadmitted(Unadmitted::Outside { .. }) | Self::Unbracketed(None) => {
+                Some(Self::UNHELD)
+            }
+            Self::Unadmitted(_)
+            | Self::NoFoot
+            | Self::NotBuilt { .. }
+            | Self::FlatSlope(_)
+            | Self::Unbracketed(Some(_)) => None,
+        }
+    }
+
+    /// **The refusal's diagnostics, where it was read in the band**: the
+    /// check's residual in the band's gap, a bracket's re-read sign that
+    /// straddles, or a slope whose enclosure straddles zero. `None` for a
+    /// refusal no margin reads.
+    #[must_use]
+    pub const fn diag(&self) -> Option<geom_core::Indeterminate> {
+        match self {
+            Self::Unadmitted(Unadmitted::Undecided(diag))
+            | Self::Unbracketed(Some(diag))
+            | Self::FlatSlope(Some(diag)) => Some(*diag),
+            Self::Unadmitted(_)
+            | Self::NoFoot
+            | Self::NotBuilt { .. }
+            | Self::FlatSlope(None)
+            | Self::Unbracketed(None)
+            | Self::Desync => None,
+        }
+    }
 
     /// What the door could not do, completing "the crossing could not be
     /// kept:".
@@ -152,6 +179,9 @@ impl StoreRefusal {
             }
             Self::Unadmitted(Unadmitted::Undecided(_)) => {
                 "the point found lies neither on the face nor off it at this tolerance".to_owned()
+            }
+            Self::Unadmitted(Unadmitted::Outside { .. }) => {
+                "the point found lies outside the stretch of the edge it was searched on".to_owned()
             }
             Self::Unadmitted(Unadmitted::Unbounded { .. }) => {
                 "the stretch of the edge the crossing was found on has no bound on its length"
@@ -166,9 +196,6 @@ impl StoreRefusal {
                  known"
                     .to_owned()
             }
-            Self::OutsideBracket { door, .. } => format!(
-                "the point {door:?} found lies outside the stretch of the edge it was searched on"
-            ),
             Self::Unbracketed(_) => {
                 "the edge is not shown to cross the face between the two points the search \
                  closed on"

@@ -4305,7 +4305,7 @@ type OnRim = Option<(FaceContainment, MarginDiag)>;
 /// # Errors
 ///
 /// The boundary pre-pass's; inside, [`crate::contain::BeyondReach`].
-fn meeting_on_rim<T: Decide>(
+fn meeting_on_rim<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     m: &geom_brep::curve_face::spline_face::ChartMeeting<T>,
@@ -4509,7 +4509,7 @@ fn disagree() -> BooleanError {
 /// [`BooleanError::ClassificationInvariant`] where the meeting reading
 /// faults, a vertex's edges do not resolve, or the edge found bounds
 /// `face`.
-fn twin_edge<T: Decide>(
+fn twin_edge<T: geom::StoresFoot>(
     y: &Body<T>,
     (x_is, face, edge_key): (Operand, FaceKey, EdgeKey),
     swept: &geom_brep::curve_pair::Span<'_, T>,
@@ -5061,7 +5061,7 @@ fn lying_on<T: Decide + crate::props::AtRestPolicy>(
 /// passes on the way decided on `circle` ([`geom::Curve3::on_carrier`]).
 /// `to` itself is not decided: the caller paired it with an end of an
 /// arc on that circle.
-fn arc_chain_reaches<T: Decide>(
+fn arc_chain_reaches<T: geom::StoresFoot>(
     y: &Body<T>,
     from: VertexKey,
     to: VertexKey,
@@ -5137,7 +5137,7 @@ fn circle_refusal(
 /// close (D2 row 4): a torn curve is not an uncertified one. `y` is a
 /// working copy an end placement may just have split an edge of, whose
 /// links hold by [`crate::live::OPERATORS_KEEP_LINKS`].
-fn boundary_meets_circle_only_at<T: Decide>(
+fn boundary_meets_circle_only_at<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     circle: &geom::Circle<T>,
@@ -5728,7 +5728,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
         | StoreRefusal::FlatSlope(Some(diag))
         | StoreRefusal::Unbracketed(Some(diag)) => refuse(escalated(diag)),
-        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+        StoreRefusal::Unadmitted(Unadmitted::Outside { .. }) | StoreRefusal::Unbracketed(None) => {
             Err(BooleanError::ClassificationInvariant {
                 what: StoreRefusal::UNHELD,
             })
@@ -6101,7 +6101,7 @@ fn crossing_unstored<T: geom_core::Real>(
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
             what: "a crossing's proposal was stored against another span or surface",
         }),
-        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+        StoreRefusal::Unadmitted(Unadmitted::Outside { .. }) | StoreRefusal::Unbracketed(None) => {
             Err(BooleanError::ClassificationInvariant {
                 what: StoreRefusal::UNHELD,
             })
@@ -9944,8 +9944,8 @@ mod spline_face_rows {
     /// band, is clear of the boundary. One whose box is three escalations
     /// long has the edge within its reach, and the reading escalates: no
     /// answer is every parameter's. The box of a walk at `f64` is some
-    /// `10⁻¹⁵` m, which no fixture brings to the band, so the reach is
-    /// stated through the solved door here.
+    /// `10⁻¹⁵` m, which no fixture brings to the band, so the box is
+    /// stated through the test's enclosure door here.
     ///
     /// Mutant: the meeting read with no reach, the long box reads clear.
     #[test]
@@ -9959,13 +9959,17 @@ mod spline_face_rows {
         let (u, off) = (0.2_f64, 2.0 * escalate);
         let point = Point3::new((u + off).cos(), (u + off).sin(), 0.5);
         let meeting = |along: f64| {
-            let (admitted, ()) =
-                decide_admit::<f64, ()>("spline_face_root_on", 0.5, band(), |_| Checked {
+            let (admitted, ()) = decide_admit::<f64, ()>(
+                "spline_face_root_on",
+                0.5,
+                &geom_core::test_support::enclosure((0.5, 0.5), along),
+                band(),
+                |_| Checked {
                     residual: geom_core::Margin::of(0.0),
-                    reach: along,
                     witness: (),
-                })
-                .unwrap();
+                },
+            )
+            .unwrap();
             let (t, reach) = admitted.into_parts();
             ChartMeeting {
                 t,
@@ -12303,6 +12307,51 @@ mod end_rule_rows {
         assert!(
             matches!(got, Ok(SpanVerdict::Pierce { t, .. }) if (t - along).abs() < zero),
             "{got:?}"
+        );
+    }
+}
+
+/// **A span-end window that carries its root is still a refusal to the
+/// lanes' readers**: the segment `(-1, 0, 0) → (0, 0, 0)` on `[0, 1]`
+/// against the plane `x = −3ε` holds one crossing three ε inside its end,
+/// whose chord to the end is in the band's gap. The crossing table's
+/// window there carries the root for a reader that asks for it (the
+/// corner's `plane_spline_root`), and [`inside_crossings`] reads what it
+/// always read: no crossing inside, and not every one.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod beside_end_rows {
+    #[test]
+    fn a_carried_end_window_reads_as_a_refusal_to_the_lanes() {
+        use geom::{Curve3, NurbsCurve3, Surface};
+        use geom_core::spline::KnotVector;
+        use geom_core::{Band, Point3, Tol, Vec3};
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let segment = NurbsCurve3::new(
+            geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+            vec![Point3::new(-1.0, 0.0, 0.0), Point3::origin()],
+            vec![geom_core::Real::one(); 2],
+        )
+        .unwrap();
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(segment));
+        let band = Band::linear(Tol::witness()).unwrap();
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(-3.0 * band.zero(), 0.0, 0.0),
+                Vec3::unit_x(),
+                Vec3::unit_y(),
+            ),
+        };
+        let span = geom_brep::curve_pair::Span::new(&carrier, (0.0, 1.0));
+        let answer = geom_brep::curve_face::cross(&span, &plane, band);
+        assert!(
+            matches!(&answer, Err(r) if r.beside_ends.len() == 1),
+            "the window carries the root: {answer:?}"
+        );
+        assert_eq!(
+            super::inside_crossings(&answer),
+            (0, false),
+            "the lanes' reader sees no crossing inside, and an incomplete answer"
         );
     }
 }

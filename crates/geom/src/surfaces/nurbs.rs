@@ -1983,11 +1983,7 @@ fn quotient_pieces(
             CellAxis::Span(span_u, surface.knots_u.values()),
             CellAxis::Span(span_v, surface.knots_v.values()),
         ),
-        CellBlock::Points {
-            points: &points,
-            weights: &weights,
-            origin: [origin.x, origin.y, origin.z].map(|x| Interval::from_bounds(x, x)),
-        },
+        CellBlock::points_about(&points, &weights, [origin.x, origin.y, origin.z]),
     )?;
     // The part of the span the meet keeps, `None` when it keeps the
     // whole span.
