@@ -189,6 +189,20 @@ fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
     }
 }
 
+/// A record of each of `pairs`, each decided, as a confirmed record is
+/// cited.
+fn decided(pairs: &[(crate::Cell, crate::Cell)]) -> crate::ContactRecords {
+    pairs
+        .iter()
+        .map(|&(a, b)| {
+            crate::Cited::new(
+                crate::Contact::of(a, b).expect("two cells apart"),
+                crate::Cites::decided(0),
+            )
+        })
+        .collect()
+}
+
 /// `body` finished again over `records`.
 fn refinished(
     body: &Body<f64>,
@@ -1384,19 +1398,11 @@ fn the_sides_of_a_partial_span_are_read_at_the_gate() {
                 (p, q) == (corners[0], far) || (p, q) == (far, corners[0])
             })
             .expect("the part's edge on the line");
-        let records: crate::ContactRecords = [
+        let records = decided(&[
             (crate::Cell::Edge(cube), crate::Cell::Edge(line)),
             (crate::Cell::Vertex(corners[0]), crate::Cell::Edge(cube)),
             (crate::Cell::Vertex(x1), crate::Cell::Edge(line)),
-        ]
-        .into_iter()
-        .map(|(a, b)| {
-            crate::Cited::new(
-                crate::Contact::of(a, b).expect("two cells apart"),
-                crate::Cites::decided(0),
-            )
-        })
-        .collect();
+        ]);
         let read = crate::census::confirm_only(&body, &records, band(), None);
         assert_eq!(
             !read.refused.is_empty(),
@@ -1438,17 +1444,7 @@ fn a_spans_ends_are_named_by_records_on_the_other_edge_or_by_a_key() {
             })
             .expect("an edge between the two")
     };
-    let records = |pairs: &[(crate::Cell, crate::Cell)]| -> crate::ContactRecords {
-        pairs
-            .iter()
-            .map(|&(a, b)| {
-                crate::Cited::new(
-                    crate::Contact::of(a, b).expect("two cells apart"),
-                    crate::Cites::decided(0),
-                )
-            })
-            .collect()
-    };
+    let records = decided;
     let low = |o: [f64; 3], len: f64| -> Part {
         (o, [len, 0.0, 0.0], [0.0, -0.3, -0.1], [0.0, -0.1, -0.3])
     };
@@ -1822,17 +1818,7 @@ fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
 /// and nothing refuses.
 #[test]
 fn the_sides_along_a_slit_are_read_at_the_gate() {
-    let records = |pairs: &[(crate::Cell, crate::Cell)]| -> crate::ContactRecords {
-        pairs
-            .iter()
-            .map(|&(a, b)| {
-                crate::Cited::new(
-                    crate::Contact::of(a, b).expect("two cells apart"),
-                    crate::Cites::decided(0),
-                )
-            })
-            .collect()
-    };
+    let records = decided;
     for (what, from, len) in [("partly over", 0.5, 0.5), ("rim to rim", 0.0, 1.0)] {
         for into in [true, false] {
             let z = if into { 1.0 } else { -1.0 };
@@ -2052,7 +2038,10 @@ fn a_slit_reads_as_its_records_say() {
     let partly = along([0.5, 0.5], [1.0, 1.0], 0.8);
     let rim_to_rim = along([0.0, 0.0], [1.0, 1.0], 1.0);
     let (end, corner) = ([0.7, 0.5, 0.0], [1.0, 1.0, 0.0]);
-    let rows: Vec<(&str, Vec<Part>, [f64; 3], Ties, Expect)> = vec![
+    /// What a row is, its parts, where the slit's edge ends, its ties and
+    /// what the question reads.
+    type Row = (&'static str, Vec<Part>, [f64; 3], Ties, Expect);
+    let rows: Vec<Row> = vec![
         ("inside", vec![inside], end, Ties::In, Embedded),
         (
             "inside, stated from its far end",
@@ -2357,19 +2346,11 @@ fn an_edge_across_a_notch_is_no_slit() {
             })
         })
         .expect("the prism's floor");
-    let records: crate::ContactRecords = [
+    let records = decided(&[
         (crate::Cell::Edge(edge), crate::Cell::Face(floor)),
         (crate::Cell::Vertex(start), crate::Cell::Face(floor)),
         (crate::Cell::Vertex(far), crate::Cell::Face(floor)),
-    ]
-    .into_iter()
-    .map(|(a, b)| {
-        crate::Cited::new(
-            crate::Contact::of(a, b).expect("two cells apart"),
-            crate::Cites::decided(0),
-        )
-    })
-    .collect();
+    ]);
     let read = crate::census::self_ties(&body, &records, false, band());
     assert!(
         read.ties.slits.is_empty()
