@@ -167,6 +167,22 @@ impl Box3 {
         }
     }
 
+    /// The componentwise meet of two enclosures of the same set where
+    /// both sides are certified, and the certified side where only one
+    /// is: each sound reading of an axis bounds it alone.
+    pub(crate) fn meet_sound(self, o: Self) -> Self {
+        let side = |a: Interval, b: Interval| match (a.is_certified(), b.is_certified()) {
+            (true, true) => a.meet(b),
+            (false, true) => b,
+            _ => a,
+        };
+        Self {
+            x: side(self.x, o.x),
+            y: side(self.y, o.y),
+            z: side(self.z, o.z),
+        }
+    }
+
     /// The componentwise intersection, or `self` where the two share no
     /// point or either side refused: a reach for what lies in both, which
     /// an empty meet has nothing of. Not a certified enclosure.
@@ -1297,6 +1313,9 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     /// The same knot values as `f64`s where every one is a point, for
     /// the midpoint's double-word reading ([`super::compensated`]).
     point_knots: OnceCell<Option<(Vec<f64>, Vec<f64>)>>,
+    /// The surface lifted to certification arithmetic, for
+    /// [`Self::net_hull`]'s restricted nets, on the first read.
+    lifted: OnceCell<NurbsSurface<Interval>>,
 }
 
 /// [`NurbsBoxes`]'s whole-cell nets, `v`-span count wide.
@@ -1350,6 +1369,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             nets: CellNets::over((surface.knots_u_f64_interim(), surface.knots_v_f64_interim())),
             knots: OnceCell::new(),
             point_knots: OnceCell::new(),
+            lifted: OnceCell::new(),
         }
     }
 
@@ -1362,6 +1382,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             nets: CellNets::over((&grid.ku, &grid.kv)),
             knots: OnceCell::new(),
             point_knots: OnceCell::new(),
+            lifted: OnceCell::new(),
         }
     }
 
@@ -1668,6 +1689,46 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         out
     }
 
+    /// A certified box for `S` over an arbitrary sub-rectangle: the
+    /// first-order box [`NurbsBoxes::first_order_box`] met with the hull
+    /// of the surface's net restricted to the rectangle
+    /// ([`NurbsBoxes::net_hull`]), each where it is certified.
+    ///
+    /// Both shrink with the rectangle below a span cell. The first-order
+    /// box reads its slope off the whole cells, so it stays
+    /// `|S_d|_cell · h` wide where the slope over the rectangle is far
+    /// smaller (beside a dome's apex); the restricted net converges to
+    /// the patch quadratically in `h`, and is the tighter there.
+    pub(crate) fn rect_box(&self, w: UvWindow) -> Box3 {
+        let first = self.first_order_box(w);
+        match self.net_hull(w) {
+            Some(hull) => first.meet_sound(hull),
+            None => first,
+        }
+    }
+
+    /// The hull of the surface's control net restricted to the
+    /// rectangle, clamped to the knot domains
+    /// ([`NurbsSurface::rect_net`], over the surface lifted to
+    /// certification arithmetic): the convex hull property of the
+    /// restricted piece. `None` where the restriction refuses.
+    pub(crate) fn net_hull(&self, w: UvWindow) -> Option<Box3> {
+        let w = self.clamped(w);
+        let lifted = self
+            .lifted
+            .get_or_init(|| self.surface.map_scalar(Interval::from_certified));
+        let span = |r: ParamRange| (r.start(), r.end());
+        lifted
+            .rect_net(span(w.u), span(w.v))?
+            .into_iter()
+            .map(|p| Box3 {
+                x: p.x,
+                y: p.y,
+                z: p.z,
+            })
+            .reduce(Box3::hull)
+    }
+
     /// A **first-order** certified box for `S` over an arbitrary
     /// sub-rectangle: `S(mid) ⊕ S_u·[−h_u, h_u] ⊕ S_v·[−h_v, h_v]`
     /// with the derivative boxes taken over the whole span cells the
@@ -1675,9 +1736,8 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     ///
     /// Sound by the mean value theorem componentwise, and — unlike a
     /// span cell's control hull — it **keeps shrinking below the span
-    /// cell**, which is what makes the exhaustiveness subdivision
-    /// terminate on a surface with few spans.
-    pub(crate) fn rect_box(&self, w: UvWindow) -> Box3 {
+    /// cell**.
+    fn first_order_box(&self, w: UvWindow) -> Box3 {
         let w = self.clamped(w);
         let (u0, u1, v0, v1) = (w.u.start(), w.u.end(), w.v.start(), w.v.end());
         let um = geom::mid_param(u0, u1);
@@ -3402,6 +3462,53 @@ pub(super) mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// **The point box over a small window beside a dome's apex is about
+    /// the surface's own range there.** The dome `y = −4·s(1−s)·t(1−t)`
+    /// at `h = 1/256`: the first-order box reads the whole cell's slope,
+    /// about `h` in `y`, where the true range at the apex is about
+    /// `h²/4`; the restricted net's hull is within a small factor of it.
+    /// At a generic point the box holds the sampled surface too.
+    #[test]
+    fn the_point_box_beside_a_domes_apex_is_its_ranges_width() {
+        let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
+            .expect("clamped quadratic");
+        let control = (0..9u8)
+            .map(|n| {
+                let y = if n == 4 { -1.0 } else { 0.0 };
+                Point3::new(f64::from(n / 3) / 2.0, y, f64::from(n % 3) / 2.0)
+            })
+            .collect();
+        let dome = NurbsSurface::new(k.clone(), k, control, vec![1.0; 9]).expect("the dome");
+        let boxes = NurbsBoxes::new(&dome);
+        let h = 1.0 / 256.0;
+        for (at, ceiling) in [((0.5, 0.5), 4.0), ((0.3, 0.6), 1.5)] {
+            let w = win((at.0 - h / 2.0, at.0 + h / 2.0, at.1 - h / 2.0, at.1 + h / 2.0));
+            let b = boxes.rect_box(w);
+            // `eval` rounds; the box encloses the exact surface.
+            let slack = b.pad(1e-15);
+            let n = 16;
+            let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+            for i in 0..=n {
+                for j in 0..=n {
+                    let u = at.0 - h / 2.0 + h * f64::from(i) / f64::from(n);
+                    let v = at.1 - h / 2.0 + h * f64::from(j) / f64::from(n);
+                    let p = dome.eval(u, v);
+                    assert!(
+                        slack.x.contains(p.x) && slack.y.contains(p.y) && slack.z.contains(p.z),
+                        "S({u}, {v}) = {p:?} outside {b:?}"
+                    );
+                    (lo, hi) = (lo.min(p.y), hi.max(p.y));
+                }
+            }
+            let ratio = b.y.width() / (hi - lo);
+            assert!(
+                ratio <= ceiling,
+                "at {at:?} the box's y side is {ratio}× the sampled range {}",
+                hi - lo
+            );
         }
     }
 
