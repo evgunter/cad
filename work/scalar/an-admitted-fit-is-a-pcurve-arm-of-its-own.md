@@ -7,8 +7,8 @@ opened: 2026-12-13
 priority: P1
 cost: H
 design: true
-blocked_on: [9208]
-refs: [the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t, a-trim-side-is-read-clear-of-the-fitted-image-not-of-the-boundary-it-stands-for]
+blocked_on: [the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t]
+refs: [9208, a-trim-side-is-read-clear-of-the-fitted-image-not-of-the-boundary-it-stands-for]
 ---
 
 Asked on `[ev]` PR 9208, which edits PCURVE-UNIFY U2 and the lanes sentence of `crates/geom-brep/README.md`. The two designers of the mint's-fit fork agreed on it at "likely" (`work/scalar/log.md`, 2026-12-13 22:05Z).
@@ -19,7 +19,7 @@ Asked on `[ev]` PR 9208, which edits PCURVE-UNIFY U2 and the lanes sentence of `
 
 DL5.3 says a variant holding a proposal holds it in `Real::Admits`, with no values at a dual. `T::Admits` has no user in `geom-brep` or `topo`. No reader can tell an admitted proposal from stated data, so DL5.2's rule for deciding on one (carry what its check bounded, or refuse as the lane's frontier) cannot be applied by kind.
 
-**If Ev rules yes, the unit is:**
+**Ev ruled yes** on PR 9208 (2026-12-14), having asked whether this is what the kernel does for surfaces: it is, `Surface::Approx` beside `Surface::Nurbs` one dimension down, except that a fitted pcurve is a proposal and so is held in `T::Admits`. The unit waits on the fit's admission at derivation (PR 9209), which it builds on. The question still open inside it is the map below. **The unit:**
 - `Pcurve::Fitted(T::Admits<Arc<NurbsCurve2<T>>>)`, made only by the fitted lane's fit-and-admit call.
 - `General` holds only stated nets, which `certify_stated_image` checks.
 - `certify_fitted` as it stands (an at-`T` door) goes.
