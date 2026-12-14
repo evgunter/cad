@@ -14,8 +14,7 @@ use geom_brep::sector_shape::{
 use geom_core::{Band, Decide, Decided, Real, Sign, SizedPass, UnitVec3, Vec3};
 
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
-use crate::live::proven;
+use crate::entity::{FaceKey, VertexKey};
 
 /// **The tips of an operand's slits and zero-area rings**, read from
 /// the operand at rest: each `(vertex, face)` where two distinct line
@@ -56,15 +55,7 @@ impl SlitTips {
                 crate::query::edge_ends(body, a),
                 crate::query::edge_ends(body, b),
             );
-            let faces = |e: EdgeKey| -> Vec<FaceKey> {
-                let plus = proven(&body.edges, e, EntityId::Edge).he_plus;
-                [Some(plus), body.mate(plus)]
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|h| body.face_of_half_edge(h))
-                    .collect()
-            };
-            let (fa, fb) = (faces(a), faces(b));
+            let (fa, fb) = (crate::edge_faces(body, a), crate::edge_faces(body, b));
             for v in [ea.0, ea.1] {
                 if v != eb.0 && v != eb.1 {
                     continue;
@@ -76,15 +67,7 @@ impl SlitTips {
         }
         let wraps = crate::validate::wrap_tips(body)
             .into_iter()
-            .map(|(v, he)| {
-                let face = body.face_of_half_edge(he).unwrap_or_else(|| {
-                    unreachable!(
-                        "{v:?}'s tip half {he:?} has no face: on a tier-1-valid body every \
-                         half-edge lies in a loop of a face"
-                    )
-                });
-                (v, face)
-            })
+            .map(|(v, he)| (v, body.face_of_linked(he)))
             .collect();
         Self { slits: tips, wraps }
     }

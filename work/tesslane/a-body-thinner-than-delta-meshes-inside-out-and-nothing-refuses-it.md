@@ -90,3 +90,7 @@ In every cell the mesh is closed (every directed edge once and its reverse once)
 The cause. The wall is 0.005 thick against a δ of 0.1, so the sphere face's chords can pass inside the cylinder face's, and each face can be within δ of its own surface and wound outward while the two cross; that would give this, and nobody has looked at the triangles, tested for self-intersection, or read which face carries the sign.
 
 It bears on what says a mesh has an inside (PR 8244) as the bored ball above does. First step for this family: measure whether the two faces' meshes cross at δ 1e-1, and from which δ down they stop.
+
+## Two volume rows that assert a measurement (2026-12-08)
+
+Found weighing `how-few-pieces-a-turn-the-angular-cap-can-allow`. `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit` bounds the mesh's volume above by the body's (`1 + 1e-9`), which is not a relation a body with a bore has: at 6 pieces a turn the bored ball at δ 3 encloses 1.105 of it (run 47922529184). `snowman::a_cap_thinner_than_delta_encloses_its_volume` asks for at least half, by its own doc a relation measured on its cells, and a cap of height 0.05 at δ 1 encloses 0.236 at 6. Both rows are rewritten to what this row's answer promises when it closes; until then each is a pin on one sizing.

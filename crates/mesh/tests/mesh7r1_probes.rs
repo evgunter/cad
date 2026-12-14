@@ -7,24 +7,19 @@
 //! pole mid-edge, so the traversed arc lies on TWO chart meridians
 //! (`u` and `u + π`). Props' sphere parse certifies the CARRIER (a
 //! great circle) and, since CERT-1, folds the pole into the extent, so
-//! the SHAPE door admits both faces of the body — while the walk's
-//! premise ("every boundary edge is an iso curve of the chart,
-//! traversed on one branch of it") does not hold for that edge. The
-//! row records what each lane says about it.
-//!
-//! **Since MESH-11 (issue 1571) a second door decides that half**:
-//! `props::require_one_chart_branch`, cited beside the shape door, so
-//! the body is refused typed before the walk. The half-cap row is
-//! re-aimed onto the SEAM rather than deleted — shape door yes, branch
-//! door no, on one face — because the seam is what this review found
-//! and it is still the thing worth pinning.
+//! the SHAPE door admits both faces of the body, though that edge does
+//! not lie on one branch of the chart: the branch door
+//! (`props::require_one_chart_branch`) refuses it. The rows pin the
+//! doors' verdicts as props' facts about the body (shape door yes,
+//! branch door no, on one face), and what the chart lane answers for
+//! it: the face's loop has no reading in one sheet of its chart, and
+//! `tessellate` refuses it at the lift's door (`DomainUnread`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
 use topo::construction::Construct;
 
-use common::witness_bodies::{keyway, minted, oblique_lens, pole_crossing_half_cap};
-use common::*;
+use common::witness_bodies::pole_crossing_half_cap;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::Tol;
@@ -45,8 +40,8 @@ fn door_verdict(body: &Body<f64>, fk: FaceKey) -> Result<(), geom_brep::props::P
 
 // R1-DOOR-ONLY-END
 
-/// **Reviewer's construction — does the door establish the walk's
-/// premise?** Records the door verdict on both faces, the tessellate
+/// **Reviewer's construction — the doors' verdicts and the chart lane's
+/// answer.** Records the door verdict on both faces, the tessellate
 /// outcome, `check_mesh` on any mesh, and `mass_properties` against
 /// the exact volume 4π/3.
 #[test]
@@ -92,7 +87,11 @@ fn a_pole_crossing_meridian_arc_passes_the_door_on_both_faces() {
 
 fn report_tessellate(name: &str, body: &Body<f64>, delta: f64, tol: Tol) {
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        mesh::tessellate(body, delta, tol)
+        mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            tol,
+        )
     }));
     let got = match outcome {
         Ok(got) => got,
@@ -386,73 +385,6 @@ fn three_rectangles_with_a_seam_sharing_a_pole_crossing_arc() {
     }
 }
 
-/// PR claim: splitting a RIM of the donut is fine on both sides.
-#[test]
-fn a_split_rim_donut_meshes_and_measures() {
-    let tol = Tol::witness();
-    let mut body = donut();
-    let rim = body
-        .edges()
-        .find(|(_, e)| {
-            let c = body.get_curve_geom(e.curve).unwrap().certified().unwrap();
-            matches!(c.carrier(), Curve3::Circle(k) if (k.radius() - 0.5).abs() > 1e-9)
-        })
-        .map(|(k, _)| k)
-        .expect("a major-circle rim");
-    let e = body.get_edge(rim).unwrap();
-    let (t0, t1) = body
-        .get_curve_geom(e.curve)
-        .unwrap()
-        .certified()
-        .unwrap()
-        .params();
-    body.split_edge(rim, t0 + 0.5 * (t1 - t0), tol).unwrap();
-    let m = mesh::tessellate(&body, 0.1, tol).expect("split-rim donut meshes");
-    mesh::validate::check_mesh(&m).expect("watertight");
-    // Raw door: the measured body is construction state whose joinable vertices tier 3 refuses (JoinableVertexAtRest).
-    let mp = topo::test_support::measure_unvalidated(
-        &body,
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    )
-    .expect("split-rim donut measures");
-    println!(
-        "PROBE split-rim donut: positions={} props={mp:?}",
-        m.positions.len()
-    );
-}
-
-/// The raw outcomes on the two witnesses, printed — run on a tree with
-/// the door removed (or on main) to record the pre-door behaviour.
-#[test]
-fn report_keyway_and_lens_raw_outcomes() {
-    let tol = Tol::witness();
-    for (name, (body, face)) in [("keyway", keyway()), ("lens", oblique_lens())] {
-        let got = mesh::tessellate(&body, 0.05, tol);
-        match &got {
-            Ok(m) => println!(
-                "PROBE {name} face {face:?}: Ok positions={} triangles/patch={:?} check_mesh={:?}",
-                m.positions.len(),
-                m.patches
-                    .iter()
-                    .map(|p| p.triangles.len())
-                    .collect::<Vec<_>>(),
-                mesh::validate::check_mesh(m)
-            ),
-            Err(e) => println!("PROBE {name} face {face:?}: Err({e:?})"),
-        }
-        // Raw door: the measured body is a body still carrying construction scaffolding, which tier 3 refuses (ScaffoldAtRest).
-        println!(
-            "PROBE {name} mass_properties: {:?}",
-            topo::test_support::measure_unvalidated(
-                &body,
-                tol,
-                topo::test_support::pinned_resolution(tol)
-            )
-        );
-    }
-}
-
 // R1-DOOR-ONLY-BEGIN
 /// `TessellateError::Band` reachability: run with
 /// `CAD_TOLERANCE_EPS` near `f64::MAX / K` to see which arm answers.
@@ -460,71 +392,14 @@ fn report_keyway_and_lens_raw_outcomes() {
 fn report_band_arm_under_the_runs_eps() {
     let tol = Tol::witness();
     println!("PROBE eps = {:e}", tol.eps());
-    let got = mesh::tessellate(&Body::<f64>::new(), 0.1, tol).map(|m| m.positions.len());
+    let got = mesh::tessellate(
+        &topo::test_support::finished("the body", Body::<f64>::new(), geom_core::Tol::witness()),
+        0.1,
+        tol,
+    )
+    .map(|m| m.positions.len());
     println!("PROBE empty body at this eps: {got:?}");
     let is_band = matches!(got, Err(TessellateError::Band { .. }));
     println!("PROBE band arm reached: {is_band}");
 }
 // R1-DOOR-ONLY-END
-
-/// **Issue 1571, closed at the door.** The half-cap's one meridian
-/// edge is a great-circle ARC that crosses the north pole mid-edge.
-/// The SHAPE door still admits both faces — props certifies the
-/// CARRIER (`props_meridian_great`) and folds the pole into the
-/// extent. What `mass_properties` answers is this body's own defect,
-/// and a different answer than it once was: both faces are bounded by
-/// the same two edges traversed opposite ways, so one parse handed
-/// them the same levels and their fluxes cancelled at 0.0 for a closed
-/// unit sphere (issue 1598). The closed form's interior-side premise
-/// now refuses the complement by name instead, while the three-face
-/// split of the same sphere measures the exact 4π/3 — the rows above
-/// print both. What has changed at the WALK is that
-/// the BRANCH door now stands beside the shape door in front of the
-/// walk: `props::require_one_chart_branch` refuses the traversed arc
-/// typed, at every δ, before a mesh is minted, so the walk no longer
-/// reads the pole's `u` through `mid_azimuth` and no
-/// `CertificateExceeded` — a refusal about the chord budget standing
-/// in for a refusal about the premise — is reachable here.
-///
-/// The refusal's own rows are
-/// `mesh/tests/mesh11_arc_branch.rs`; this one keeps the SEAM the
-/// review found — shape door yes, branch door no, on one face.
-#[test]
-fn a_pole_crossing_arc_is_refused_by_the_branch_door_not_the_shape_door() {
-    let (body, cap, rest) = pole_crossing_half_cap();
-    let body = minted(body);
-    let tol = Tol::witness();
-    assert_eq!(door_verdict(&body, cap), Ok(()));
-    assert_eq!(door_verdict(&body, rest), Ok(()));
-    // Issue 1598 is closed at the closed form's side reader, not at
-    // either door: the complement holds the south pole, which no face
-    // may hold inside it, so the face refuses by name and the body no
-    // longer answers 0.0 for a closed sphere.
-    // Raw door: the measured body is a body still carrying construction scaffolding, which tier 3 refuses (ScaffoldAtRest).
-    let mp = topo::test_support::measure_unvalidated(
-        &body,
-        tol,
-        topo::test_support::pinned_resolution(tol),
-    );
-    assert!(
-        matches!(
-            mp,
-            Err(topo::MassPropsError::Face {
-                face,
-                source: geom_brep::props::PropsError::SenseContradicted,
-            }) if face == rest
-        ),
-        "issue 1598: the complement refuses typed; got {mp:?}"
-    );
-    let got = mesh::tessellate(&body, 0.1, tol).map(|_| ());
-    assert!(
-        matches!(
-            got,
-            Err(TessellateError::UnsupportedCurvedShape {
-                source: geom_brep::props::PropsError::NotOneChartBranch { .. },
-                ..
-            })
-        ),
-        "issue 1571: the arc premise is verified at props and refused typed; got {got:?}"
-    );
-}

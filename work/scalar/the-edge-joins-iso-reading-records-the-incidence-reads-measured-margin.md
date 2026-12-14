@@ -2,11 +2,12 @@
 id: the-edge-joins-iso-reading-records-the-incidence-reads-measured-margin
 kind: issue
 title: The edge join's iso reading records the incidence read's measured margin, which a derivation that holds no read does not have
-status: open
+status: closed
 opened: 2026-12-03
 priority: P1
 parent: from-computed-claims-a-zero-tangent-at-a-dual
 cost: E
+closed: 2026-12-13
 ---
 
 
@@ -18,3 +19,7 @@ From the design fork ruled on `[ev]` PR 8100 (2026-12-03): the second of the two
 The incidence read is certification (`the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal`, point 2), so once the derive doors take the read as a certify half's witness and a dual holds none, a dual's `zero` is the class gates' alone, and `INVALID` where no gate decided Zero; what the join and the coincidence record do with that at a dual was not read.
 
 Asks (both designers): `IsoReading::zero` holds only the Zero the class gates decided, as an `Option`, with no `INVALID` placeholder; the incidence margin is not recorded by the join. Before changing it: who reads `ClassZero::margin` (the coincidence door, and whatever tells it to a person), and what a recorded coincidence says at `f64` where the family stood on the incidence read alone (a meridian or a parallel whose class gates decided nothing in band).
+
+## Closed by PR 9136 (2026-12-13)
+
+The edge join's iso reading (`IsoReading`) holds the Zero that the class gates decided, and no read's measured margin. Every derivation that reads a family passes a gate, the cylinder's cross-section included: its axial terms are now read on `pcurve_cylinder_chart_axial`'s class gate, as the cone's are. A tilt in the band refuses, and a tilt past it is an oblique section on no family. The review was single and FULL, on Opus 5.5 (a local agent: the cloud review session never started). Its fix list, the cylinder's gate among the items, was built at `9a2c67f05` and read by the orchestrator.

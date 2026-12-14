@@ -1,9 +1,8 @@
 //! **A chain's shape draws what its replay draws.** For every chain of
 //! the census corpus and a set of fillet arrangements (every fillet verb
-//! among the chains where every fit is `Positive`), the schedule
-//! `chain_shape` walks fills the replay record's pieces, in order, each
-//! at the step whose span holds it, and leaves out exactly those the
-//! fits leave undrawn (`chain_shape_random::filled`).
+//! among the chains where every fit is `Positive`), the replay leaves
+//! out of the schedule `chain_shape` walks exactly the pieces its fits
+//! leave undrawn (`chain_shape_random::filled`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::coverage_corpus;

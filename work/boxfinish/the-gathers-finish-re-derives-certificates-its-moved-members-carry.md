@@ -2,12 +2,13 @@
 id: the-gathers-finish-re-derives-certificates-its-moved-members-carry
 kind: unit
 title: The gather's finish re-derives from values the certificates its finished, moved members already carry: a product turned by a boxed joint refuses at plain Interval, and a member's volume is re-read at Sym
-status: review
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: H
 branch: boxfinish/gather-carries
 pr: 7723
+closed: 2026-12-13
 ---
 
 
@@ -84,3 +85,15 @@ Letter H, dual review (a concurrent pair): it changes what the at-rest
 gate derives for every product and pattern, and a certificate carried
 where its support was not kept is a false certificate.
 (BOXFINISH orchestrator)
+
+## Closed
+
+2026-12-13, by PR 7723. The gather's finish carries its finished
+members' verdicts; a mover leaves them unmoved; the handedness guard is
+a certified sign of the frame's determinant (`lo > 0`), which exists
+only because `RigidMotion::map_scalar` can mirror
+(`rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion`). Left
+open, each its own row: the moved ⊔ leaf finished again at `f64`
+(`a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker`),
+and a ⊔ under a union parting at a box on the census question
+(`a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`).

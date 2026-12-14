@@ -2,7 +2,8 @@
 id: a-flush-closed-rim-at-its-vertex-is-joined-reversed
 kind: issue
 title: A closed rim lying flush in a partner face, tangent inside its boundary at its one vertex, is refused at the join: joined there, the walled-off piece takes the copy's reversed half
-status: open
+status: closed
+closed: 2026-12-07
 opened: 2026-10-27
 priority: P2
 cost: M
@@ -62,3 +63,7 @@ an aligned flush rim is the first suspect. Once it is right,
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). TANGRIM holds the tangent curved rims and crescents; id and body unchanged. (CLEAVE orchestrator)
 
 Moved from TANGRIM to TANG on 2026-11-20, by `git mv`, when TANGRIM merged into TANG: TANGRIM held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TANG carries.
+
+## Closed (2026-12-07): by SPLICE's sense-free overlap
+
+Closed by SPLICE's `splice/sense-free-coplanar-overlap`, which carries `the-same-sense-coplanar-crescent-reads-its-overlap-off-the-bound-directions`. With the coplanar tops read overlapping off the rims' walls, whatever their senses, `stands_on` is deleted with `bool_rim_face_opposed` and its entries, and `closes_at_its_site` takes a closed rim at a boundary vertex of any planar face. `A ∪ B` and `B ∩ A` with `A`'s vertex at the touch build their closed form in one shell, `SOUND`, at rest and turned, `B`'s vertex at 0 or 1 (`a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit`). The reversal measured above does not arise.

@@ -6,9 +6,8 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: H
-blocked_on: [8277]
-refs: [7272, 7140]
-design: true
+blocked_on: [7272]
+refs: [8277, 7272, 7140]
 ---
 
 

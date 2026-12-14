@@ -316,10 +316,8 @@ where
     let said = saying(row)?;
     let band = Band::linear(tol).ok()?;
     let kinds = if said.poses {
-        said.pose_kinds(
-            &said.read(doc, &crate::eval::Results::of(&evaluation.nodes))?,
-            band,
-        )?
+        let whole = crate::eval::View::of_evaluation(evaluation);
+        said.pose_kinds(&said.read(doc, evaluation, &whole)?, band)?
     } else {
         [None, None]
     };
@@ -470,13 +468,14 @@ struct ReadCells<'e, T: topo::AtRestPolicy + Decide> {
 }
 
 impl Saying {
-    /// The row's entity cells read ([`ReadCells`]); `None` where a name
-    /// does not resolve or a frame refuses to read, which is no
-    /// assertion either.
+    /// The row's entity cells read ([`ReadCells`]), each name resolved
+    /// in `whole`, `evaluation`'s view; `None` where a name does not
+    /// resolve or a frame refuses to read, which is no assertion either.
     fn read<'e, P: crate::ProfilePayload, T: Decide + topo::AtRestPolicy>(
         &self,
         doc: &Doc<P>,
-        results: &'e crate::eval::Results<'_, T>,
+        evaluation: &'e Evaluation<T>,
+        whole: &crate::eval::View<'_, T>,
     ) -> Option<ReadCells<'e, T>> {
         let mut framed = Vec::with_capacity(2);
         for (i, cell) in self.cells.iter().enumerate() {
@@ -484,7 +483,7 @@ impl Saying {
                 continue;
             };
             let slot = crate::OperandSlot::Measured(self.verbs[0].kind(), u8::try_from(i).ok()?);
-            let at = crate::eval::resolve_name(doc, results, slot, *read, name, |error| {
+            let at = crate::eval::resolve_name(doc, whole, slot, *read, name, |error| {
                 crate::eval::NodeErrorKind::SelectResolve {
                     slot,
                     var: *read,
@@ -493,7 +492,7 @@ impl Saying {
                 }
             })
             .ok()?;
-            let body = crate::eval::reference_body(doc, results, slot, *read, at).ok()?;
+            let body = crate::eval::reference_body_in(doc, evaluation, slot, *read, at).ok()?;
             framed.push((body, at.1));
         }
         let computing = crate::eval::Framed::computing_among(framed.iter().map(|(f, _)| *f))?;
@@ -584,8 +583,8 @@ impl Saying {
         T: crate::mate::SolveScalar + topo::AtRestPolicy,
     {
         use crate::eval::measure::{Carrier, Pose};
-        let results = crate::eval::Results::of(&evaluation.nodes);
-        let read = self.read(doc, &results)?;
+        let whole = crate::eval::View::of_evaluation(evaluation);
+        let read = self.read(doc, evaluation, &whole)?;
         let tool = self.cells.iter().enumerate().find_map(|(i, c)| match c {
             RowCell::Tool(tool) => Some((i, *tool)),
             RowCell::Entity(..) => None,
@@ -607,7 +606,7 @@ impl Saying {
                     ends: Some([start, end]),
                     cell,
                 } => Carrier::Line {
-                    dir: read.computing.vec_in_space(dir),
+                    dir: read.computing.dir_in_space(dir),
                     ends: Some([start, end].map(|p| read.computing.point_in_space(p))),
                     cell,
                 },
@@ -617,8 +616,7 @@ impl Saying {
                 read: tool,
                 role: self.tool_role,
             };
-            let plane =
-                crate::eval::read_pose(P::evaluable(doc)?, &results, roled, env, tol).ok()?;
+            let plane = crate::eval::read_pose(P::evaluable(doc)?, &whole, roled, env, tol).ok()?;
             let plane = Carrier::Pose {
                 pose: Pose::of(&plane)?,
                 reach: None,
@@ -1099,14 +1097,36 @@ pub(crate) fn keyed_by(name: &StableName, read: VarId) -> Option<&StableName> {
 }
 
 /// **One copy, as a finding names it**: the placement's output
-/// variable, and which member of that placement's value it is (0 for a
-/// placement of one body).
+/// variable, which member of that placement's value it is (0 for a
+/// placement of one body), and the operation of this document it is
+/// found at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CopyRef {
-    /// The placement's output variable.
+    /// The placement's output variable: for a part's piece, the part's
+    /// read, spelled in the part's document.
     pub var: VarId,
     /// The output-body index within the placement's value.
     pub member: u32,
+    /// The operation the copy is found at, as its gather records it
+    /// ([`crate::product::GatheredCopy::node`]): the piece's own
+    /// operation, or for a part's piece the door that censused it.
+    pub node: crate::RecipeNodeId,
+    /// The instance a part's piece entered this document through;
+    /// `None` for a copy of this document
+    /// ([`crate::product::GatheredCopy::through`]).
+    pub through: Option<crate::RecipeNodeId>,
+}
+
+impl CopyRef {
+    /// **The instance a row or an overlap between `a` and `b` entered
+    /// through**, where it is between a part's pieces: either copy's
+    /// [`Self::through`]. Such a pair is spelled in the part's document,
+    /// so no assertion of this one is offered for it or matched to it.
+    /// The one test every reader of a part's pair asks.
+    #[must_use]
+    pub fn pair_through(a: Self, b: Self) -> Option<crate::RecipeNodeId> {
+        a.through.or(b.through)
+    }
 }
 
 /// **A face of a copy**, as the copy's own name table spells it, which
@@ -1485,6 +1505,8 @@ fn copy_ref<T: Decide + topo::AtRestPolicy>(copy: &GatheredCopy<T>) -> CopyRef {
     CopyRef {
         var: copy.var,
         member: copy.output,
+        node: copy.node,
+        through: copy.through,
     }
 }
 
@@ -1512,8 +1534,8 @@ impl LocalizeLane for geom_core::Probe {}
 
 impl LocalizeLane for geom_core::Interval {}
 
-impl<T> LocalizeLane for geom_core::Dual<T> where
-    geom_core::Dual<T>: Decide + AtRestPolicy + crate::mate::SolveScalar
+impl<T, D> LocalizeLane for geom_core::Dual<T, D> where
+    geom_core::Dual<T, D>: Decide + AtRestPolicy + crate::mate::SolveScalar
 {
 }
 
@@ -1671,12 +1693,9 @@ pub(crate) fn arrival_rows<T: geom_core::Real>(
     names: &NameTable,
     arrival_of: &dyn Fn(SolidKey) -> Option<u32>,
     read_of: &dyn Fn(u32) -> VarId,
-    rows: Vec<topo::Coincidence>,
+    rows: Vec<topo::OwnRow>,
 ) -> Vec<ArrivalRow> {
-    let named = |cell: topo::RowCell| {
-        let topo::RowCell::Result { cell } = cell else {
-            return None;
-        };
+    let named = |cell: topo::Cell| {
         let arrival = arrival_of(topo::census_cell_solid(body, cell)?)?;
         Some((arrival, arrival_cell(names, read_of(arrival), cell)?))
     };
@@ -1709,7 +1728,7 @@ pub(crate) fn copy_rows<T: Decide + topo::AtRestPolicy>(
     body: &Body<T>,
     names: &NameTable,
     copies: &[GatheredCopy<T>],
-    rows: Vec<topo::Coincidence>,
+    rows: Vec<topo::OwnRow>,
 ) -> Vec<AtRestRow> {
     let groups = copy_groups(copies);
     let rows = arrival_rows(
@@ -1886,7 +1905,6 @@ fn localize(
     let Some(components) = components(product, a, b, &result) else {
         return unlocalized(Unlocalized::Unnamed);
     };
-    let verdicts = quiet_verdicts(product, a, b, &components, &result, tol);
     // A quiet finding must not carry a verdict nothing checked: every
     // undecided verdict on the pair names faces of the component it
     // rides, which its containment check covered.
@@ -1920,6 +1938,25 @@ fn localize(
         let face = keyed_by(name, copy.var).unwrap_or(name).clone();
         Some(FaceSite { copy, face })
     };
+    // A pair of a part's pieces is spelled in the part's document: no
+    // assertion of this one quiets it, or is offered for it.
+    if CopyRef::pair_through(copy_ref(a), copy_ref(b)).is_some() {
+        return components
+            .iter()
+            .map(|component| {
+                let mut faces = component
+                    .sources
+                    .iter()
+                    .map(|&source| site(source))
+                    .collect::<Option<Vec<_>>>()?;
+                faces.sort();
+                faces.dedup();
+                Some(finding(Overlap::Bounded { faces }, None, None))
+            })
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_else(|| unlocalized(Unlocalized::Unnamed));
+    }
+    let verdicts = quiet_verdicts(product, a, b, &components, &result, tol);
     for (i, (component, verdict)) in components.iter().zip(verdicts).enumerate() {
         let Some(mut faces) = component
             .sources

@@ -441,4 +441,145 @@ fn at_contact_the_derivative_is_a_faces() {
         assert!(got.deriv.is_finite(), "{what}: derivative {}", got.deriv);
     }
     assert_eq!(on_face.deriv, 1.0, "the top face's normal is `+z`");
+    assert!(
+        (crossing.deriv - 1.0).abs() < 1e-12,
+        "the crossing's: either face's normal along the lift `(1, 0, 1)`, not {}",
+        crossing.deriv
+    );
+}
+
+/// **Through a tie the derivative is the total one**: segments through
+/// a ridge's, a block's and a turned ridge's material whose lowest
+/// offset is where two faces stand equally far, and through a saddle's
+/// where its top face and its strut do, each end moved along its own
+/// direction, at `Dual` against a central difference of the `f64`
+/// reading. A tie is a kink of the lower envelope, not a stationary
+/// point of either branch, so the tie's parameter moves with the ends.
+/// On the first two ridges the ruling's nearest point is the tie too.
+/// Red if the tie is read with its parameter held fixed (the ridge reads
+/// `0.5` or `0` for `0.25`), or the ruling's nearest point there is.
+#[test]
+fn through_a_tie_the_derivative_is_the_total_one() {
+    type D = Dual<f64>;
+    let b = band();
+    type Seg = (Point3<f64>, Vec3<f64>, Point3<f64>, Vec3<f64>);
+    // Each row: its name, the link at both scalars, the segment and a
+    // derivative by hand.
+    type Row = (&'static str, Link<f64>, Link<D>, Seg, Option<f64>);
+    let rows: Vec<Row> = vec![
+        (
+            "ridge, two planes",
+            edge(false, 0.0),
+            edge(false, 0.0),
+            (
+                pt(-1.0, 0.3, -0.2),
+                vv(1.0, 0.0, 0.0),
+                pt(-0.2, 0.3, -1.0),
+                vv(0.0, 0.0, 0.0),
+            ),
+            Some(0.25),
+        ),
+        (
+            "ridge, both ends",
+            edge(false, 0.0),
+            edge(false, 0.0),
+            (
+                pt(-1.0, 0.3, -0.2),
+                vv(0.2, -0.4, 0.7),
+                pt(-0.2, -0.3, -1.0),
+                vv(0.5, 0.1, -0.3),
+            ),
+            None,
+        ),
+        (
+            "ridge turned 30°",
+            edge(false, 30.0),
+            edge(false, 30.0),
+            (
+                pt(-0.9, 0.1, -0.2),
+                vv(0.3, 0.6, 0.1),
+                pt(-0.1, -0.4, -1.1),
+                vv(-0.2, 0.4, 0.5),
+            ),
+            None,
+        ),
+        (
+            "block, two of three planes",
+            corner(false, 1.0),
+            corner(false, 1.0),
+            (
+                pt(-1.0, -0.9, -0.2),
+                vv(1.0, 0.0, 0.5),
+                pt(-0.2, -0.9, -1.0),
+                vv(0.0, 0.3, 0.0),
+            ),
+            None,
+        ),
+        (
+            "saddle, top face and strut",
+            saddle(),
+            saddle(),
+            (
+                pt(-0.1, -0.1, -0.8),
+                vv(0.1, -0.2, 0.3),
+                pt(-0.8, -0.6, -0.1),
+                vv(0.2, 0.1, -0.1),
+            ),
+            None,
+        ),
+    ];
+    let mut bad = Vec::new();
+    for (what, link, dlink, (x0, d0, x1, d1), hand) in rows {
+        let at = |h: f64| {
+            link.lowest_on((x0 + d0 * h, x1 + d1 * h), b)
+                .unwrap_or_else(|why| panic!("{what}: refused at {h}: {why:?}"))
+        };
+        let dual = |q: Point3<f64>, d: Vec3<f64>| {
+            Point3::new(D::new(q.x, d.x), D::new(q.y, d.y), D::new(q.z, d.z))
+        };
+        let got = dlink
+            .lowest_on((dual(x0, d0), dual(x1, d1)), b)
+            .unwrap_or_else(|why| panic!("{what}: the dual refused: {why:?}"));
+        let step = 1e-6;
+        let fd = (at(step) - at(-step)) / (2.0 * step);
+        let value = at(0.0);
+        if value >= 0.0 {
+            bad.push(format!(
+                "{what}: the segment is not in the material ({value})"
+            ));
+        }
+        if (got.value - value).abs() > 1e-12 {
+            bad.push(format!("{what}: the dual reads {}, f64 {value}", got.value));
+        }
+        if (got.deriv - fd).abs() > 1e-6 {
+            bad.push(format!(
+                "{what}: derivative {}, central difference {fd}",
+                got.deriv
+            ));
+        }
+        if let Some(want) = hand
+            && (got.deriv - want).abs() > 1e-12
+        {
+            bad.push(format!("{what}: derivative {}, by hand {want}", got.deriv));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// **A grafted tangent keeps its value's bits, a `−0` too**: the graft
+/// [`Link::lowest_on`] puts a pair's or a piece's tangent onto a
+/// candidate's value, at `Dual` and at `f64`, onto `−0`, `+0` and a
+/// plain value. Red if a value's bits change (a `−0` read as `+0`), or
+/// the tangent is not `w`'s.
+#[test]
+fn a_grafted_tangent_keeps_its_values_bits() {
+    let w = Dual::new(0.3, -1.25);
+    let still_w = Dual::new(0.3, 0.0);
+    for base in [-0.0f64, 0.0, -0.1] {
+        let got = grafted(Dual::new(base, 0.0), w, still_w);
+        assert_eq!(got.value.to_bits(), base.to_bits(), "Dual onto {base:e}");
+        assert_eq!(got.deriv, -1.25, "w's tangent onto {base:e}");
+        let flat = grafted(base, 0.3, 0.3);
+        assert_eq!(flat.to_bits(), base.to_bits(), "f64 onto {base:e}");
+    }
 }

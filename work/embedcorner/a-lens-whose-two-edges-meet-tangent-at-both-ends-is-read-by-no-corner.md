@@ -2,10 +2,13 @@
 id: a-lens-whose-two-edges-meet-tangent-at-both-ends-is-read-by-no-corner
 kind: issue
 title: A plane face's lens, two edges meeting tangent at both ends with both vertices in one cell (a plane touching a bore's rim), is read by no corner, so the pair refuses Departure
-status: open
+status: closed
 opened: 2026-12-03
 priority: P0
 cost: M
+branch: embedcorner/lens-second-order
+closed: 2026-12-04
+pr: 8188
 ---
 
 
@@ -61,3 +64,23 @@ vertex 7v3 the two share alone: `Budget { Depth 40, 4v1, 7v1 }` after
 so nothing refuses before the floor. The row re-pins half 0 at that
 budget refusal. A reading of this lens, or a typing of it as unread at
 the vertex alone, would end the walk.
+
+## Closed (PR 8188)
+
+Traced on the arm's head (`embedcorner/lens-second-order-measure`, `TMP_LENS`).
+
+The lens is each face's at the touch point `P`, whose two copies (two vertex
+keys at one point) every cell near it holds:
+- **the bore wall's crescent**: rim parallel and section ellipse, both from `P`
+  round to `P`;
+- **the cap and the section plane**: each holds its curve from `P` round to `P`,
+  and the chord through `P` as two collinear edges.
+
+Each is now read at a corner, its curve decided onto the straight side's face
+side at second order from both ends (`lens_leaves`): on the cylinder from the
+parallel or from the curve, on a plane from the line run on through `P`. The
+lens solids are `Embedded`.
+
+Two other shapes on the same witnesses are filed:
+`two-faces-sharing-both-arcs-of-a-conic-through-a-touch-vertex-refuse-structural-at-once`
+and `a-closed-curve-touching-a-face-at-a-vertex-shared-alone-is-read-by-no-corner`.

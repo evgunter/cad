@@ -2,7 +2,8 @@
 id: main-red-the-tours-impeller-product-moved-off-its-bit-for-bit-pin
 kind: issue
 title: Main red at f2b488fa7: the tour's impeller product reads one ulp and another digest off its bit-for-bit pin
-status: open
+status: closed
+closed: 2026-12-10
 opened: 2026-12-02
 priority: P2
 cost: E
@@ -34,3 +35,7 @@ Which merge moved it was not bisected.
 
 Find the merge that moved the product, and decide whether the new
 reading is right: re-pin with its reason, or fix what moved it.
+
+## Closed
+
+The full suite does not run `demo-tour`; the nightly's `k-lint (release-default)` job does. On nightly 48236222323 (2026-12-09, job 148072555513), `demo-tour::all impeller::tests::the_impellers_product_is_the_hand_written_rings_bit_for_bit` PASS. That job's only red was `eps_regression::tour_runs_green_at_eps_1e_6`. The test passes because it is pinned red at the default ε at main's reading (`demos/tour/tests/impeller.rs:59-75`, commit `8f85dbf5bb`, PR 8086). Finding the merge, then re-pinning or fixing, is owned by the open row `work/germ/the-impellers-product-digest-moved-with-a-germ-merge-on-2026-12-02.md`. This row duplicates that one.

@@ -127,46 +127,15 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
             fields[4] = ("note", PyString::new(py, what).unbind().into_any());
             Ok(())
         }
-        T::UnsupportedCurvedDomain { max_distance, .. } => {
-            float(*max_distance).map(|v| fields[1] = ("value", v))
-        }
-        // The route's refusal is props' own, and its prose names the
-        // decision or the premise that failed (an escalated predicate, an
-        // incidence name); that sentence is the payload a caller can act
-        // on, so it rides as the note. The band arm's payload is
-        // the run's configuration failure, likewise a sentence.
-        T::UnsupportedCurvedShape { source, .. } => {
-            fields[4] = (
-                "note",
-                PyString::new(
-                    py,
-                    &source.render(pncad::geom_brep::recourse::Reading::AtRest),
-                )
-                .unbind()
-                .into_any(),
-            );
-            Ok(())
-        }
-        // The face is a key and does not cross; the KIND of surface it
-        // lies on is a word, and it is the part of the refusal a caller
-        // can sort by.
-        T::MeridianFreeCurvedFace { surface, .. } => {
-            fields[4] = (
-                "note",
-                PyString::new(py, surface.name()).unbind().into_any(),
-            );
-            Ok(())
-        }
-        // The same shape, for the same reason: the KIND is the sortable
-        // part of the refusal and the face key does not cross.
-        T::SingleColumnCurvedFace { surface, .. } => {
-            fields[4] = (
-                "note",
-                PyString::new(py, surface.name()).unbind().into_any(),
-            );
-            Ok(())
-        }
         T::Band { error } => {
+            fields[4] = (
+                "note",
+                PyString::new(py, &error.to_string()).unbind().into_any(),
+            );
+            Ok(())
+        }
+        // The axis and the door's reason, in words; the face is a key.
+        T::OuterLoopEnclosesNoArea { error, .. } => {
             fields[4] = (
                 "note",
                 PyString::new(py, &error.to_string()).unbind().into_any(),
@@ -187,17 +156,14 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
         }
         // The key-only arms: the offending entity is an arena key, so
         // there is nothing to project that a caller may hold.
-        T::UnsupportedSurface { .. }
-        | T::NullScaffoldEdge { .. }
-        | T::EmptyLoop { .. }
-        | T::Triangulation { .. }
+        T::Triangulation { .. }
         | T::SelfTouchingTrimLoop { .. }
         | T::PinchWedge { .. }
         | T::BoundaryBoundsNoRegion { .. }
+        | T::ChordedLoopsDoNotBoundFace { .. }
         | T::TrimLoopOrientation { .. }
         | T::FoldedTriangle { .. }
-        | T::WrapStripTurn { .. }
-        | T::LiftedColumnOff { .. } => Ok(()),
+        | T::TieChainsApart { .. } => Ok(()),
     };
     if let Err(failed) = projected {
         return failed;
@@ -516,7 +482,7 @@ impl Mesh {
 /// and the validators already set.
 pub(crate) fn tessellate(
     py: Python<'_>,
-    body: &pncad::topo::Body<f64>,
+    body: &pncad::topo::AtRestBody<f64>,
     chordal: &Length,
 ) -> PyResult<Mesh> {
     let tol = pncad::tolerance::Tol::witness();

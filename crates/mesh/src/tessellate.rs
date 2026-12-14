@@ -6,16 +6,16 @@ use std::collections::HashMap;
 use geom::Surface;
 use geom_core::k_stats::{self, Detached};
 use geom_core::{Band, Point3, Tol};
-use topo::{Body, FaceKey};
+use topo::{AtRestBody, Body, EdgeKey, FaceKey};
 
 use crate::budget;
 use crate::chords::{compute_chords, edge_ends};
-use crate::curved::{Shape, tessellate_curved};
 use crate::memo::{FaceInputs, FaceMemo, PatchKeys, PatchMemo, Placement};
 use crate::nurbs_cert::FaceBounds;
 use crate::planar::tessellate_planar;
 use crate::sizing::{Eps, SizingTols};
 use crate::types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};
+use crate::validate::EdgeUses;
 
 /// One corner of a face patch's triangle, named the way the lane that
 /// emitted it can name it.
@@ -32,7 +32,7 @@ use crate::types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};
 /// two are different id spaces (`DESIGN.md` D9, engineering convention
 /// 1: tagged, never in-band), so a local index cannot be read as a mesh
 /// id: that half of the class is foreclosed by the type.
-/// [`unpaired_chord_segment`]'s class is the OTHER half — two faces
+/// The join census's ([`joined`]) is the OTHER half — two faces
 /// emitting one chord point under different `Shared` ids — and nothing
 /// here forecloses it, which is why that census stays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,8 +73,8 @@ impl PatchVertex {
 }
 
 /// A triangle's corners as the patch holds them: reversed where the
-/// lane flips its chart's counter-clockwise order. The curved and trimmed
-/// lanes both emit through it.
+/// lane flips its chart's counter-clockwise order. The chart lane emits
+/// through it.
 #[derive(Clone, Copy)]
 pub(crate) struct Wound(pub(crate) bool);
 
@@ -90,7 +90,7 @@ impl Wound {
 /// Nothing in this value depends on another face, which is what the
 /// per-face memo and the parallel map over faces both need
 /// (`work/perf/plan.md` §5). The lanes are pure functions of their
-/// face and the shared prefix: the trimmed lane's `bounds:
+/// face and the shared prefix: the chart lane's `bounds:
 /// &FaceBounds` is a `FaceKey`-keyed certificate memo the chord pass
 /// has finished writing before any lane runs, and each lane reads only
 /// its own face's entry (`nurbs_cert::FaceBounds`).
@@ -133,7 +133,7 @@ impl Patch {
     /// arbitrary within that range and this is the smallest of them.
     ///
     /// It materialises a whole copy of the patch, so a caller that has
-    /// nothing to census must not call it (`curved`, `trimmed`).
+    /// nothing to census must not call it (`trimmed`).
     #[cfg(debug_assertions)]
     pub(crate) fn census_ids(&self, shared: &[Point3<f64>]) -> Vec<[u32; 3]> {
         #[allow(clippy::cast_possible_truncation)]
@@ -145,11 +145,9 @@ impl Patch {
     }
 }
 
-/// Tessellates a closed body into a watertight [`Mesh`] within the
+/// Tessellates a finished body into a watertight [`Mesh`] within the
 /// chordal tolerance `chordal` (δ, meters) of its exact surfaces —
-/// watertight as [`crate::validate::check_mesh`] reads it, which a body
-/// with two coincident edges between one vertex pair does not yet meet
-/// (`work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`).
+/// watertight as [`crate::validate::check_mesh`] reads it.
 ///
 /// δ is a per-call display/export parameter, deliberately not the
 /// kernel ε — see the crate docs for the distinction, the
@@ -157,29 +155,23 @@ impl Patch {
 /// determinism contract (byte-identical mesh for identical
 /// `(body, chordal)`).
 ///
-/// The input is expected to be a closed solid at rest (tier 2, with
-/// tier-3 geometry); tessellation does not re-validate — corrupt input
-/// surfaces as typed errors where cheaply detectable (dangling keys,
-/// pending faces, certificate failures) and is otherwise
-/// garbage-in/garbage-out on the mesh *values*.
-/// [`crate::validate::check_mesh`] is the backstop for that, and
-/// **this function does not call it**: it is available to a caller,
-/// and the acceptance suites run it, but nothing on this path does.
+/// The body is one the at-rest gate passed ([`AtRestBody`]): a closed
+/// solid at rest, every face described and every row stored, so
+/// tessellation does not re-validate it.
+/// [`crate::validate::check_mesh`] is not called on this path: it is
+/// available to a caller, and the acceptance suites run it.
 /// What this path does census is the sides two faces' patches can share:
 /// one that two patches both have inside is split in each
 /// (`crate::join`).
 ///
 /// # Errors
 ///
-/// [`TessellateError`] (closed enum): invalid δ, a pending face, NURBS
-/// faces outside the trimmed-NURBS
-/// inventory (illegal-rational / C⁰-creased — `nurbs_cert`), unsupported
-/// carriers, a curved face whose loops have no reading in one sheet of
-/// its chart, a curved face whose iso domain is not its own UV
-/// rectangle, empty loops, dangling keys, resolution
-/// overflow, certificate failure (a split's halves included), CDT
-/// insertion failure.
-pub fn tessellate(body: &Body<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
+/// [`TessellateError`] (closed enum): invalid δ, NURBS faces outside the
+/// chart lane's spline inventory (illegal-rational / C⁰-creased —
+/// `nurbs_cert`), unsupported carriers, a curved face whose loops have no
+/// reading in one sheet of its chart, dangling keys, resolution overflow,
+/// certificate failure (a split's halves included), CDT insertion failure.
+pub fn tessellate(body: &AtRestBody<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
 
@@ -213,14 +205,10 @@ pub struct Tessellation {
 /// every input the lane reads (`crate::memo`'s module docs state it
 /// per lane). What a hit does NOT run is the lane itself, its per-patch
 /// census and, with the `budget` feature, its recording; the cross-face
-/// census at the end runs either way. On a hit the route's doors and its
-/// split-side fact record nothing for the face (they are spliced only
-/// where the lane runs); a trimmed face's domain read, the route's or
-/// the face's own before its key is formed (`Route::ready`), is recorded
-/// on a hit as on a miss, since the read keys the patch as the lane's
-/// own read did.
-/// So a hit's stream is the chord pass's and each trimmed face's domain
-/// read.
+/// census at the end runs either way. A chart-lane face's domain read,
+/// made by the route (`route_of`), is recorded on a hit as on a miss,
+/// since the read keys the patch as the lane's own read did. So a hit's stream is the chord pass's and each chart-lane face's
+/// domain read.
 ///
 /// The memo's lifetime is the caller's: [`PatchMemo::end_picture`]
 /// after every picture is what keeps it one picture's size.
@@ -229,7 +217,7 @@ pub struct Tessellation {
 ///
 /// As [`tessellate`].
 pub fn tessellate_with(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: &mut PatchMemo,
@@ -244,300 +232,89 @@ pub(crate) enum Lane {
     /// `planar::tessellate_planar`: CDT of the boundary in a chart
     /// frame derived from the boundary itself.
     Planar,
-    /// `curved::tessellate_curved`: the iso-rectangle walk plus UV
-    /// grid on a swept analytic chart.
-    Curved,
-    /// `trimmed::tessellate_trimmed`: the chart lane, on every face
-    /// that is no iso-rectangle of its chart, on a ruled rectangle whose
-    /// straight side holds a point that the walk does not take, and on any
-    /// NURBS chart.
+    /// `trimmed::tessellate_trimmed`: the chart lane, on every face that
+    /// is not a plane. It reads the face's domain from its stored lift,
+    /// and walks a cylinder or cone face whose lift is two rows
+    /// (`trimmed::walkable`, `crate::ruled_walk`); every other face takes
+    /// the lattice.
     Trimmed,
-    /// The chart lane's walk (`crate::ruled_walk`), on a ruled rectangle
-    /// whose straight side holds a point and whose loop is the walk's
-    /// (`trimmed::walkable`): no lattice and no CDT, at δ.
-    Walked,
 }
 
-/// The dispatch.
+/// **The dispatch**: a plane is the planar lane's, and every other face
+/// the chart lane's, on its domain (`trimmed::face_domain`), read here so that a
+/// face whose loops have no reading in one sheet of its chart refuses at
+/// the lift's door and sizes nothing.
 ///
-/// Described NURBS faces route through the trimmed lane
-/// unconditionally (M7 — the flip of the historical first-arm
-/// refusal, whose record is on
-/// [`TessellateError::UnsupportedSurface`]): a NURBS face has no
-/// swept-rectangle chart, so the pcurve-driven walk is its only lane.
-/// Illegal-rational/C⁰ classes refuse
-/// [`TessellateError::UnsupportedNurbsFace`] there. An
-/// approximating surface meshes through the SAME lane, on its fit: the
-/// fit is the geometry, so the triangles it produces are the face's
-/// own. The certificate's bound is deliberately NOT folded into the
-/// mesh tolerance — widening `tol` by the fit's ε so the mesh
-/// certifies against the DESCRIPTION is a separate statement, and this
-/// pass makes the plain one.
-///
-/// **An analytic curved face is routed on its domain**, by the first of
-/// these facts that answers, each named by its predicate so a citation
-/// survives a fact inserted before it:
-///
-/// - **A ring** (`face.rings`): a face holding one is no rectangle, and
-///   is the trimmed lane's, which reads every loop of its domain.
-/// - **A pinch** ([`crate::walk::pinches`]): an outer loop that passes
-///   one point record at two distinct vertices — a slit's parted end, or
-///   both ends of a slit run the full height of a full turn. The curved
-///   lane's walk places each junction by inverting its POSITION through
-///   the chart, so two vertices at one position get one chart place, and
-///   which side of the slit each copy lies on is a fact of the loop's
-///   topology that no position carries. The trimmed lane places each
-///   vertex by its own stored chart image, so the face is that lane's,
-///   whether or not its domain is an iso rectangle (the full-height slit's
-///   is). The body states the two vertices one point by giving them one
-///   point record, so the route reads that and no distance.
-/// - **A non-iso chart image** ([`geom_brep::Pcurve::is_non_iso_form`]):
-///   a face whose outer loop stores a chart image of a form no iso line
-///   takes (a projected circle, a focal section, a spiric, a fitted or
-///   general spline) is no iso rectangle, and is the trimmed lane's. The
-///   form is what the mint chose when its class reading showed none of
-///   the chart's iso classes, so the route reads that stored fact and
-///   asks no door.
-/// - **The doors** ([`crate::curved::iso_rectangle_shape`]) route every
-///   other face. A face they certify an iso-parameter rectangle on one
-///   chart branch is the curved lane's, and carries their answer as a
-///   value ([`crate::curved::Rectangle`]), which is the only way into
-///   that lane. A face they decide is none — a notch, an arc through a
-///   pole — is the trimmed lane's only where that lane can read its
-///   domain (`topo::Body::face_lift`); where it cannot, the doors' own
-///   verdict is the refusal, with its recourse. A face the doors cannot
-///   decide, or whose stored data contradicts itself, refuses
-///   [`TessellateError::UnsupportedCurvedShape`] with their cause: no
-///   lane is taken because a door could not answer.
-/// - **A split straight side** ([`crate::walk::splits_a_straight_side`]):
-///   a rectangle the doors certify on a ruled chart (a cylinder or a
-///   cone) whose straight side holds a point between its ends — a ruling
-///   split into several edges, or a cone side run through its apex — is
-///   the trimmed lane's: the curved lane's theorem for a ruled face holds
-///   every triangle between two neighbouring rulings, and that point is a
-///   boundary point off its grid. The doors' [`crate::curved::Rectangle`]
-///   is dropped here unspent, so the token still means what it says (the
-///   doors certified a rectangle) and the curved lane is still reached
-///   through it alone; what the route adds is that the lane is handed
-///   only a ruled rectangle with bare sides, and the lane's own guard
-///   (`curved::SIDE_CHORD_POINT`) refuses one that reaches it otherwise.
+/// A described NURBS face and an approximating surface's fit are the
+/// chart lane's like any other non-planar face (M7); illegal-rational/C⁰ classes
+/// refuse [`TessellateError::UnsupportedNurbsFace`] there. The fit is the
+/// geometry, so the triangles it produces are the face's own. The
+/// certificate's bound is deliberately NOT folded into the mesh tolerance
+/// — widening `tol` by the fit's ε so the mesh certifies against the
+/// DESCRIPTION is a separate statement, and this pass makes the plain
+/// one.
 ///
 /// Read once per face per run, by [`Routes::of`], and handed to the
 /// chord pass, the sizing and the lanes, so no two of them can answer
-/// it differently.
-///
-/// The route reads a face's domain ([`read_domain`]) where the doors
-/// decided it no rectangle, since a domain the chart lane cannot read
-/// makes that face no lane's; every other trimmed face's is read at its
-/// turn ([`Route::ready`]). Answers the route and, where it read the
-/// domain, the K-funnel recording of that read apart from the doors': a
-/// memo hit records the domain read, which keys the patch as the lane's
-/// own read does, and not the doors', which ran in place of the lane's.
+/// it differently. Answers the route and, where it read the domain, the
+/// K-funnel recording of that read, which the fold splices at the face's
+/// turn on every run (a memo hit too: the read keys the patch as the
+/// lane's own read would).
 pub(crate) fn route_of(
     body: &Body<f64>,
     fk: FaceKey,
     surface: &Surface<f64>,
     band: Band,
-) -> Result<(Route, Option<Detached>), TessellateError> {
-    Ok(match *surface {
-        Surface::Nurbs(_) | Surface::Approx(_) => (Route::Trimmed(Trim::Structural), None),
-        Surface::Plane { .. } => (Route::Planar, None),
+) -> (Result<Route, TessellateError>, Option<Detached>) {
+    match *surface {
+        Surface::Plane { .. } => (Ok(Route::Planar), None),
         _ => {
-            let face = body
-                .get_face(fk)
-                .ok_or(TessellateError::MissingEntity { what: "face" })?;
-            if !face.rings.is_empty() || crate::walk::pinches(body, face.outer)? {
-                return Ok((Route::Trimmed(Trim::Structural), None));
-            }
-            let off_iso = crate::walk::loop_half_edges(body, face.outer, fk)?
-                .into_iter()
-                .any(|(hek, _, _)| {
-                    body.pcurve(hek)
-                        .is_some_and(|c| c.pcurve().is_non_iso_form())
-                });
-            if off_iso {
-                return Ok((Route::Trimmed(Trim::Structural), None));
-            }
-            match crate::curved::iso_rectangle_shape(body, fk, face.outer, surface, band)? {
-                Shape::Rectangle(rectangle) => {
-                    if crate::walk::splits_a_straight_side(body, fk, surface)? {
-                        // Fact 4: the token goes unspent; the walk takes the
-                        // face where its loop is the walk's.
-                        if crate::trimmed::walkable(body, fk, surface, band)? {
-                            (Route::Trimmed(Trim::Walked), None)
-                        } else {
-                            (Route::Trimmed(Trim::Structural), None)
-                        }
-                    } else {
-                        (Route::Curved(rectangle), None)
-                    }
-                }
-                Shape::NoRectangle(verdict) => {
-                    let (lift, read) =
-                        k_stats::detached(|| read_domain(body, fk, band, Some(verdict)));
-                    match lift {
-                        Ok(lift) => (Route::Trimmed(Trim::Read(lift)), Some(read)),
-                        Err(refusal) => {
-                            k_stats::splice(read);
-                            return Err(refusal);
-                        }
-                    }
-                }
-            }
+            let (lift, read) = k_stats::detached(|| crate::trimmed::face_domain(body, fk, band));
+            (lift.map(Route::Chart), Some(read))
         }
-    })
+    }
 }
 
-/// **A face's route**: its lane, with what the route knows of it. The
-/// curved lane runs on the doors' "rectangle" answer; the trimmed lane on
-/// the face's domain, which [`Route::ready`] reads at the face's turn.
+/// **A face's route**: its lane, and the chart lane's domain.
 pub(crate) enum Route {
     Planar,
-    Curved(crate::curved::Rectangle),
-    Trimmed(Trim),
-}
-
-/// A trimmed face's domain, as far as the route has it.
-pub(crate) enum Trim {
-    /// A fact of the face sends it to the trimmed lane before or past
-    /// the doors (a ring, a stored image of a non-iso form, a ruled
-    /// rectangle whose straight side holds a point, a spline chart); its
-    /// domain is read at its turn ([`Route::ready`]).
-    Structural,
-    /// The doors decided the face no rectangle, and the route read its
-    /// domain ([`route_of`]).
-    Read(topo::pcurves::FaceLift<f64>),
-    /// Fact 4 on a face the walk takes ([`Lane::Walked`]); its domain is
-    /// read at its turn.
-    Walked,
-}
-
-/// **The one read of a trimmed face's domain** (`trimmed::face_domain`),
-/// which the memo key folds and the lane triangulates, with what its
-/// miss answers. Where the doors decided the face no rectangle (their
-/// `verdict`), a domain stored with no image is the lane's refusal, and
-/// one whose loops have no reading in one sheet of the chart (an arc
-/// through a pole, a loop that winds it) is a face no lane takes: the
-/// doors' verdict, with its recourse, is the answer. Every other miss is
-/// the lane's refusal.
-fn read_domain(
-    body: &Body<f64>,
-    fk: FaceKey,
-    band: Band,
-    verdict: Option<geom_brep::props::PropsError>,
-) -> Result<topo::pcurves::FaceLift<f64>, TessellateError> {
-    crate::trimmed::face_domain(body, fk, band).map_err(|unread| match verdict {
-        Some(verdict)
-            if !matches!(
-                &unread,
-                TessellateError::DomainUnread { cause, .. }
-                    if matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))
-            ) =>
-        {
-            TessellateError::UnsupportedCurvedShape {
-                face: fk,
-                source: verdict,
-            }
-        }
-        _ => unread,
-    })
+    Chart(topo::pcurves::FaceLift<f64>),
 }
 
 impl Route {
-    /// **The route, ready to run**: a trimmed face's domain, read here
-    /// where the route did not read it ([`read_domain`]).
-    ///
-    /// # Errors
-    ///
-    /// The read's miss.
-    pub(crate) fn ready(
-        self,
-        body: &Body<f64>,
-        fk: FaceKey,
-        band: Band,
-    ) -> Result<Ready, TessellateError> {
-        Ok(match self {
-            Self::Planar => Ready::Planar,
-            Self::Curved(rectangle) => Ready::Curved(rectangle),
-            Self::Trimmed(Trim::Read(lift)) => Ready::Trimmed(lift),
-            Self::Trimmed(Trim::Structural) => Ready::Trimmed(read_domain(body, fk, band, None)?),
-            Self::Trimmed(Trim::Walked) => Ready::Walked(read_domain(body, fk, band, None)?),
-        })
-    }
-}
-
-/// A route with what its lane runs on: [`Route::ready`]'s answer.
-pub(crate) enum Ready {
-    Planar,
-    Curved(crate::curved::Rectangle),
-    Trimmed(topo::pcurves::FaceLift<f64>),
-    Walked(topo::pcurves::FaceLift<f64>),
-}
-
-impl Ready {
     /// The lane this runs.
-    fn lane(&self) -> Lane {
+    const fn lane(&self) -> Lane {
         match self {
             Self::Planar => Lane::Planar,
-            Self::Curved(_) => Lane::Curved,
-            Self::Trimmed(_) => Lane::Trimmed,
-            Self::Walked(_) => Lane::Walked,
+            Self::Chart(_) => Lane::Trimmed,
         }
     }
 
-    /// The trimmed lane's domain; `None` on the other lanes, which read
+    /// The chart lane's domain; `None` on the planar lane, which reads
     /// none.
-    fn domain(&self) -> Option<&topo::pcurves::FaceLift<f64>> {
+    const fn domain(&self) -> Option<&topo::pcurves::FaceLift<f64>> {
         match self {
-            Self::Trimmed(lift) | Self::Walked(lift) => Some(lift),
-            Self::Planar | Self::Curved(_) => None,
+            Self::Chart(lift) => Some(lift),
+            Self::Planar => None,
         }
     }
-}
-
-/// One face's entry in [`Routes`]: the lane it was routed to, or the
-/// route's refusal, which the run reports at that face's turn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Routed {
-    To(Lane),
-    Refused,
 }
 
 /// One face as [`Routes::of`] routed it: the face, its route or the
-/// route's refusal, and the K-funnel recordings the route made: the
-/// doors' and the split-side fact's (spliced where the lane runs), and
-/// the domain read's where the route read the domain (spliced on every
-/// run). On a ruled face with a split side the fact also asks whether the
-/// walk takes it (`trimmed::walkable`): one `chart_singularity_at_vertex`
-/// per singular point of the chart per vertex of the outer loop. The walk
-/// itself records nothing of its own. Pinned on a split-side body
-/// (`tests/route_rows.rs`, `a_split_side_body_records_the_walks_decisions`).
+/// route's refusal, and the K-funnel recording of its domain read.
 pub(crate) struct FaceRoute {
     pub(crate) face: FaceKey,
     pub(crate) route: Result<Route, TessellateError>,
-    pub(crate) asked: Detached,
     pub(crate) read: Option<Detached>,
 }
 
-/// **Every face's lane, read once per run** ([`route_of`]), in face-arena
-/// order, with the K-funnel recording each face's read made. The fold
-/// splices it in at that face's turn, before the face's own work: the
-/// doors' and the split-side fact's where the lane runs, the domain
-/// read's on a memo hit as well ([`FaceRoute`]).
+/// **Each face's lane as [`route_of`] decided it, read once per run**:
+/// `Some(lane)` for a face routed to a lane, `None` for one whose route
+/// refused, which is reported at its own turn in arena order and sizes
+/// nothing. The chord pass reads a face's lane here rather than deciding
+/// it again from the surface ([`Routes::lane`]).
 pub(crate) struct Routes {
-    faces: HashMap<FaceKey, Entry>,
-}
-
-/// One face's entry in [`Routes`]: its lane, a curved-lane face's
-/// carrying the doors' answer, which the chord rule reads beside the
-/// walk ([`Routes::rectangle`]), a trimmed face the walk takes or one it
-/// does not, or the route's refusal.
-enum Entry {
-    Planar,
-    Curved(crate::curved::Rectangle),
-    Trimmed,
-    Walked,
-    Refused,
+    lanes: HashMap<FaceKey, Option<Lane>>,
 }
 
 impl Routes {
@@ -546,61 +323,38 @@ impl Routes {
     pub(crate) fn of(body: &Body<f64>, band: Band) -> (Self, Vec<FaceRoute>) {
         let routed: Vec<_> = body
             .faces()
-            .map(|(face, _)| {
-                let (route, asked) = k_stats::detached(|| {
-                    face_surface(body, face).and_then(|surface| route_of(body, face, surface, band))
-                });
-                let (route, read) = match route {
-                    Ok((route, read)) => (Ok(route), read),
-                    Err(error) => (Err(error), None),
-                };
-                FaceRoute {
-                    face,
-                    route,
-                    asked,
-                    read,
+            .map(|(face, _)| match face_surface(body, face) {
+                Ok(surface) => {
+                    let (route, read) = route_of(body, face, surface, band);
+                    FaceRoute { face, route, read }
                 }
+                Err(error) => FaceRoute {
+                    face,
+                    route: Err(error),
+                    read: None,
+                },
             })
             .collect();
-        let faces = routed
+        let lanes = routed
             .iter()
-            .map(|r| {
-                let entry = match &r.route {
-                    Ok(Route::Planar) => Entry::Planar,
-                    Ok(Route::Curved(rectangle)) => Entry::Curved(rectangle.clone()),
-                    Ok(Route::Trimmed(Trim::Walked)) => Entry::Walked,
-                    Ok(Route::Trimmed(_)) => Entry::Trimmed,
-                    Err(_) => Entry::Refused,
-                };
-                (r.face, entry)
-            })
+            .map(|r| (r.face, r.route.as_ref().ok().map(Route::lane)))
             .collect();
-        (Self { faces }, routed)
+        (Self { lanes }, routed)
     }
 
-    /// Face `fk`'s doors' answer, where it routed to the curved lane.
-    pub(crate) fn rectangle(&self, fk: FaceKey) -> Option<&crate::curved::Rectangle> {
-        match self.faces.get(&fk) {
-            Some(Entry::Curved(rectangle)) => Some(rectangle),
-            _ => None,
-        }
-    }
-
-    /// Face `fk`'s entry.
+    /// Face `fk`'s lane this run: `Some` where its route chose one, so
+    /// that lane sizes its boundary, and `None` where its route refused.
     ///
     /// # Errors
     ///
-    /// [`TessellateError::MissingEntity`] for a face the table did not
-    /// route: a key no live face of the body holds.
-    pub(crate) fn lane(&self, fk: FaceKey) -> Result<Routed, TessellateError> {
-        match self.faces.get(&fk) {
-            Some(Entry::Planar) => Ok(Routed::To(Lane::Planar)),
-            Some(Entry::Curved(_)) => Ok(Routed::To(Lane::Curved)),
-            Some(Entry::Trimmed) => Ok(Routed::To(Lane::Trimmed)),
-            Some(Entry::Walked) => Ok(Routed::To(Lane::Walked)),
-            Some(Entry::Refused) => Ok(Routed::Refused),
-            None => Err(TessellateError::MissingEntity { what: "face" }),
-        }
+    /// [`TessellateError::MissingEntity`] (`"face"`) for a key this table
+    /// never routed: every face of the body is routed, so such a key is no
+    /// face of it, which the read this replaced refused the same way.
+    pub(crate) fn lane(&self, fk: FaceKey) -> Result<Option<Lane>, TessellateError> {
+        self.lanes
+            .get(&fk)
+            .copied()
+            .ok_or(TessellateError::MissingEntity { what: "face" })
     }
 
     /// The table alone, at the witness tolerance's band: what a unit
@@ -614,37 +368,21 @@ impl Routes {
         )
         .0
     }
-
-    /// This table with face `fk` routed to the chart lane, for a row
-    /// whose subject is what that lane does with a face the route hands
-    /// another.
-    #[cfg(test)]
-    pub(crate) fn with_trimmed(mut self, fk: FaceKey) -> Self {
-        self.faces.insert(fk, Entry::Trimmed);
-        self
-    }
-
-    /// This table with face `fk` routed to the curved lane on
-    /// `rectangle`, for a row whose subject is what that lane does with a
-    /// face the route would not hand it.
-    #[cfg(test)]
-    pub(crate) fn with_curved(mut self, fk: FaceKey, rectangle: crate::curved::Rectangle) -> Self {
-        self.faces.insert(fk, Entry::Curved(rectangle));
-        self
-    }
 }
 
 /// A face's surface ([`Body::face_surface`]), its misses named as the
 /// tessellator names them: the one door the tessellator reads a face's
-/// surface through, so a pending face is refused here and nowhere
-/// past it.
+/// surface through. A finished body has no pending face (tier 2 refuses
+/// one at rest).
 pub(crate) fn face_surface(
     body: &Body<f64>,
     fk: FaceKey,
 ) -> Result<&Surface<f64>, TessellateError> {
     body.face_surface(fk).map_err(|miss| match miss {
         topo::SurfaceMiss::Stale => TessellateError::MissingEntity { what: "face" },
-        topo::SurfaceMiss::Pending => TessellateError::UnsupportedSurface { face: fk },
+        topo::SurfaceMiss::Pending => {
+            unreachable!("a finished body's face {fk:?} has a pending surface")
+        }
     })
 }
 
@@ -680,23 +418,24 @@ struct FaceWork<'m> {
 /// The one implementation behind both doors: `memo` is `None` for
 /// [`tessellate`] and the path is then exactly the memo-free one.
 fn tessellate_impl(
-    body: &Body<f64>,
+    finished: &AtRestBody<f64>,
     chordal: f64,
     tol: Tol,
     memo: Option<&mut PatchMemo>,
 ) -> Result<(Mesh, PatchKeys), TessellateError> {
+    let body: &Body<f64> = finished;
     if !(chordal.is_finite() && chordal > 0.0) {
         return Err(TessellateError::InvalidChordalTolerance { value: chordal });
     }
     let ambient = tol;
     let eps = Eps::at(tol);
     // Props' decision band, built once at operation entry as
-    // `Band::linear` prescribes, and read by the route's doors and domain
-    // read, the walk's wrap strip and the trimmed lane's singular
-    // vertices (`SizingTols::band`). Eager on purpose: a run whose
-    // ε cannot form a band refuses every body alike, the all-planar
-    // ones included, rather than meshing until the first curved face
-    // (`TessellateError::Band` says why).
+    // `Band::linear` prescribes, and read by the route's domain read,
+    // the walk's apex, the chart lane's singular vertices and the
+    // planar lane's frame (`SizingTols::band`). Eager on purpose: a run
+    // whose ε cannot form a band refuses every body alike, the empty
+    // one included, rather than meshing until the first face that
+    // decides (`TessellateError::Band` says why).
     let band = Band::linear(tol).map_err(|error| TessellateError::Band { error })?;
 
     // Mesh vertex ids: topology vertices first, arena order (D9).
@@ -715,7 +454,7 @@ fn tessellate_impl(
     // Every face's route, read once, before anything sizes a face.
     let (routes, routed) = Routes::of(body, band);
     // Chord pass: per-edge polylines, computed once (crate docs);
-    // `chord_ts` is the matching parameter schedule (the trimmed lane
+    // `chord_ts` is the matching parameter schedule (the chart lane
     // evaluates pcurves on it — one derivation, both consumers).
     let chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
     // Every id a face can SHARE with another face is now minted:
@@ -782,9 +521,9 @@ fn tessellate_impl(
         eps,
         band,
     };
-    let (faces, recorded): (Vec<_>, Vec<_>) = routed
+    let (faces, reads): (Vec<_>, Vec<_>) = routed
         .into_iter()
-        .map(|r| ((r.face, r.route), (r.asked, r.read)))
+        .map(|r| ((r.face, r.route), r.read))
         .unzip();
     // The meter's arming as a value: a lane runs on a worker thread,
     // which nobody armed (`budget`'s module docs).
@@ -822,9 +561,7 @@ fn tessellate_impl(
                         Ok(surface) => surface,
                         Err(error) => return (None, Err(error)),
                     };
-                    // The trimmed lane's domain, read once and handed to
-                    // the memo key and the lane alike (`Route::ready`).
-                    let route = match route.and_then(|route| route.ready(body, fk, tol.band)) {
+                    let route = match route {
                         Ok(route) => route,
                         Err(error) => return (None, Err(error)),
                     };
@@ -839,30 +576,18 @@ fn tessellate_impl(
                     // projects valid boundaries below spade's
                     // coordinate domain.
                     let run = || match &route {
-                        Ready::Trimmed(lift) | Ready::Walked(lift) => {
-                            crate::trimmed::tessellate_trimmed(
-                                body,
-                                fk,
-                                surface,
-                                &chords,
-                                shared,
-                                &tol,
-                                &bounds,
-                                lift,
-                                crate::trimmed::BOUNDARY_CLEARANCE,
-                                lane == Lane::Walked,
-                            )
-                        }
-                        Ready::Planar => tessellate_planar(body, fk, &chords.ids, shared),
-                        Ready::Curved(rectangle) => tessellate_curved(
+                        Route::Chart(lift) => crate::trimmed::tessellate_trimmed(
                             body,
                             fk,
                             surface,
-                            rectangle,
-                            &chords.ids,
+                            &chords,
                             shared,
                             &tol,
+                            &bounds,
+                            lift,
+                            crate::trimmed::BOUNDARY_CLEARANCE,
                         ),
+                        Route::Planar => tessellate_planar(body, fk, &chords.ids, shared, tol.band),
                     };
                     let Some(memo) = reader else {
                         return (None, run().map(Placement::Lane));
@@ -939,7 +664,7 @@ fn tessellate_impl(
                 );
             };
             for w in b.points.windows(2) {
-                carried.push((crate::walk::edge_key(w[0], w[1]), holders));
+                carried.push((crate::boundary::edge_key(w[0], w[1]), holders));
             }
         }
         crate::join::census(&faces, &carried)
@@ -954,16 +679,12 @@ fn tessellate_impl(
     let mut pending: Vec<Option<FaceMemo>> = Vec::with_capacity(work.len());
     let mut split_at: Vec<usize> = Vec::new();
     let mut refusal = None;
-    for (face, (asked, read)) in work.into_iter().zip(recorded) {
+    for (face, read) in work.into_iter().zip(reads) {
         // Both channels, in arena order, up to AND INCLUDING the face
         // that refuses: the serial walk recorded whatever the refusing
         // face decided before it refused, and nothing after it. A face's
-        // route is read before its lane runs, so it is spliced first:
-        // its doors where the lane runs (a memo hit runs no lane), its
-        // domain read on every run (`tessellate_with`).
-        if !matches!(face.place, Ok(Placement::Memo { .. })) {
-            k_stats::splice(asked);
-        }
+        // domain is read by the route before its lane runs, so it is
+        // spliced first, on every run (`tessellate_with`).
         if let Some(read) = read {
             k_stats::splice(read);
         }
@@ -1055,13 +776,15 @@ fn tessellate_impl(
     // The one place patches become the mesh, its census after the split.
     #[allow(clippy::cast_possible_truncation)]
     let mesh = joined(
+        body,
         Mesh {
             positions,
             patches,
             boundaries,
         },
         shared_below as u32,
-    );
+        eps,
+    )?;
     Ok((mesh, keys))
 }
 
@@ -1071,18 +794,42 @@ fn tessellate_impl(
 /// below `shared_below`), so the census reads those sides and nothing
 /// else: its footprint is the cross-face question, where `check_mesh`
 /// reads every edge of every patch, overwhelmingly patch-interior ones,
-/// and re-checks winding and degeneracy, which are other rows' classes.
-/// It reads ids and counts, no tolerance.
+/// and re-checks degeneracy, which is another row's class.
 ///
-/// A side of more than two triangles per chord carrying it is an edge
-/// that is not manifold. The census split such a side in every patch that
-/// has it inside (two of its triangles on it) before they were placed
-/// (`crate::join::census`); a chord's side is used once by each face
-/// along it; and a face that uses a side past twice refused at the census
-/// (`TessellateError::Triangulation`). So one here is a lane's or the
-/// join's own bug, observable in this branch: it panics
-/// (`[failure.taxonomy]`, row 4).
-fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
+/// Each such side must be what `check_mesh` asks of every edge
+/// (`[mesh.ties]`): a side of exactly two triangles, which traverse it in
+/// opposite directions. The chord pass gives each edge of the body its
+/// own chord segments (`crate::chords`, the coincident-end floor); each
+/// face along an edge uses each of its segments once, and a seam's one
+/// face twice, once each way; the census split every side two patches
+/// had inside (`crate::join::census`); and a face that uses a side past
+/// twice refused there (`TessellateError::Triangulation`).
+///
+/// - **A side used past twice, or twice the same way**, is a lane's or
+///   the join's own bug, and panics in every profile
+///   (`[failure.taxonomy]`, row 4): no input shape makes it but the one
+///   below.
+/// - **A side used fewer times** is the same bug, or a face that emitted
+///   the segment under other ids or not at all (issue 897). The body is
+///   finished, so closed, and no input shape leaves a chord no second face
+///   uses: it panics in every profile too.
+/// - **Either, at a chain of a tie one face holds, its chains apart**
+///   ([`tie_chains_apart`]), refuses typed,
+///   [`TessellateError::TieChainsApart`], in every profile:
+///   the face holds two edges between one vertex pair whose chords lie
+///   on each other without being one chain bitwise, and reads a side of
+///   either from where the chains fall, which can give a triangle the
+///   other edge's ids. A triangle with a chain's segment as a side then
+///   puts the other chain's segment past twice; one that meets a chain
+///   only at its chord point leaves sides used once and nothing past
+///   twice. Chording a tie's edges alike
+///   is `[mesh.ties]`'s and not yet built.
+fn joined(
+    body: &Body<f64>,
+    mesh: Mesh,
+    shared_below: u32,
+    eps: Eps,
+) -> Result<Mesh, TessellateError> {
     let polylines: Vec<&[u32]> = mesh
         .boundaries
         .iter()
@@ -1093,37 +840,123 @@ fn joined(mesh: Mesh, shared_below: u32) -> Mesh {
         mesh.patches.iter().map(|p| p.triangles.as_slice()),
         shared_below,
     );
-    if let Some((side, uses)) = overused_side(&uses) {
+    if let Some((side, (n, balance))) = first_side(&uses, past_two_or_one_way) {
+        if let Some((face, edges)) = tie_chains_apart(body, &mesh, side, eps) {
+            return Err(TessellateError::TieChainsApart { face, edges });
+        }
         unreachable!(
-            "side {side:?} is an edge of {uses} triangles of faces {:?} after the join split \
-             every side two patches had inside, and each face uses a chord of its own \
-             boundary once",
+            "side {side:?} is an edge of {n} triangles of faces {:?} with direction balance \
+             {balance}, not two triangles traversing it in opposite directions, after the join \
+             split every side two patches had inside",
             faces_using(&mesh, side)
         );
     }
-    // D2 addendum row 5: a shared boundary the two adjacent faces failed
-    // to identify with each other leaves each side's copy short of two
-    // uses per chord, which `curved`'s per-patch re-derivation cannot see
-    // (issue 897). Debug builds re-derive it here, over the same counts.
-    #[cfg(debug_assertions)]
-    {
-        let bad = unpaired_chord_segment(&uses);
-        debug_assert!(
-            bad.is_none(),
-            "chord segment {:?} is an edge of {} face triangles, not two per chord \
-             carrying it. The census counts and cannot say why. Known causes: the faces meeting on that edge \
-             emitted the segment under different ids, or a face there emitted no \
+    if let Some((side, (n, _))) = first_side(&uses, short_of_two) {
+        if let Some((face, edges)) = tie_chains_apart(body, &mesh, side, eps) {
+            return Err(TessellateError::TieChainsApart { face, edges });
+        }
+        unreachable!(
+            "side {side:?} is an edge of {n} triangles of faces {:?}, not two, on a finished \
+             body. The census counts and cannot say why. Known causes: the faces meeting on \
+             that edge emitted the segment under different ids, or a face there emitted no \
              triangle along it (issue 897)",
-            bad.map(|(e, _)| e),
-            bad.map_or(0, |(_, n)| n)
+            faces_using(&mesh, side)
         );
     }
-    mesh
+    Ok(mesh)
+}
+
+/// A side used past twice, or twice the same way
+/// ([`EdgeUses::Past`], [`EdgeUses::OneWay`]).
+const fn past_two_or_one_way(n: usize, balance: i64) -> bool {
+    matches!(EdgeUses::of(n, balance), EdgeUses::Past | EdgeUses::OneWay)
+}
+
+/// A side used fewer than twice ([`EdgeUses::Short`]): a chord segment no
+/// triangle uses, or one triangle's alone.
+const fn short_of_two(n: usize, balance: i64) -> bool {
+    matches!(EdgeUses::of(n, balance), EdgeUses::Short)
+}
+
+/// The least side of [`side_uses`]' whose `(uses, balance)` is `bad`.
+fn first_side(
+    uses: &HashMap<(u32, u32), (usize, i64)>,
+    bad: fn(usize, i64) -> bool,
+) -> Option<((u32, u32), (usize, i64))> {
+    uses.iter()
+        .filter(|&(_, &(n, balance))| bad(n, balance))
+        .map(|(&side, &u)| (side, u))
+        .min()
+}
+
+/// **A tie one face holds whose chains are apart**, at a side the census
+/// refuses: `side` is a segment of one of two edges between one vertex
+/// pair that one face holds both of, or has an end at a chord point of
+/// one of them (an id of that edge alone), and their chains lie on each other to
+/// the run's ε band ([`Eps::dominates`] each gap), point for point,
+/// without being one chain bitwise. The tie is read from the chains,
+/// since a `Body` carries no contact records; two arcs of one circle
+/// between one vertex pair lie apart and are none. A refused side that
+/// meets the tie only at its end vertices, which other edges share, is
+/// no tie's. Read only where
+/// the census has already refused, so its cost is no meshing run's.
+fn tie_chains_apart(
+    body: &Body<f64>,
+    mesh: &Mesh,
+    side: (u32, u32),
+    eps: Eps,
+) -> Option<(FaceKey, [EdgeKey; 2])> {
+    let at = |ids: &[u32]| -> Vec<Point3<f64>> {
+        ids.iter().map(|&i| mesh.positions[i as usize]).collect()
+    };
+    let faces = |ek: EdgeKey| topo::readback::edge_sides(body, ek).ok().map(|s| s.faces());
+    let ends =
+        |b: &BoundaryPolyline| crate::boundary::edge_key(b.points[0], b.points[b.points.len() - 1]);
+    let on = |b: &BoundaryPolyline| {
+        let inner = &b.points[1..b.points.len() - 1];
+        inner.contains(&side.0)
+            || inner.contains(&side.1)
+            || b.points
+                .windows(2)
+                .any(|w| crate::boundary::edge_key(w[0], w[1]) == side)
+    };
+    for p in mesh.boundaries.iter().filter(|p| on(p)) {
+        let Some((f0, f1)) = faces(p.edge) else {
+            continue;
+        };
+        for q in mesh
+            .boundaries
+            .iter()
+            .filter(|q| q.edge != p.edge && q.points.len() == p.points.len() && ends(q) == ends(p))
+        {
+            let pp = at(&p.points);
+            let mut qp = at(&q.points);
+            if q.points[0] != p.points[0] {
+                qp.reverse();
+            }
+            let near = pp
+                .iter()
+                .zip(&qp)
+                .all(|(x, y)| eps.dominates((*x - *y).norm()));
+            let bitwise = pp.iter().zip(&qp).all(|(x, y)| {
+                [x.x, x.y, x.z].map(f64::to_bits) == [y.x, y.y, y.z].map(f64::to_bits)
+            });
+            if !near || bitwise {
+                continue;
+            }
+            if let Some((g0, g1)) = faces(q.edge)
+                && let Some(face) = [f0, f1].into_iter().find(|f| *f == g0 || *f == g1)
+            {
+                return Some((face, [p.edge, q.edge]));
+            }
+        }
+    }
+    None
 }
 
 /// **The triangle uses of every side between two shared ids**, across
-/// the patches, with the chords carrying each side as a segment: per
-/// side, `(chords, uses)`.
+/// the patches, every chord segment among them used or not: per side,
+/// `(uses, balance)`, as [`EdgeUses::of`] reads them.
 ///
 /// `shared_below` is the first id minted after the chord pass. Ids are
 /// minted topology-vertices-then-chords-then-per-face-grid (D9's
@@ -1136,41 +969,25 @@ fn side_uses<'a>(
     polylines: &[&[u32]],
     patches: impl IntoIterator<Item = &'a [[u32; 3]]>,
     shared_below: u32,
-) -> HashMap<(u32, u32), (usize, usize)> {
-    let mut uses: HashMap<(u32, u32), (usize, usize)> = HashMap::new();
+) -> HashMap<(u32, u32), (usize, i64)> {
+    let mut uses: HashMap<(u32, u32), (usize, i64)> = HashMap::new();
     for ids in polylines {
         for w in ids.windows(2) {
-            uses.entry(crate::walk::edge_key(w[0], w[1])).or_default().0 += 1;
+            uses.entry(crate::boundary::edge_key(w[0], w[1]))
+                .or_default();
         }
     }
     for &t in patches.into_iter().flatten() {
-        for (a, b) in crate::walk::sides(t) {
-            // `a < b` (`edge_key`): both ends are shared when `b` is.
-            if b < shared_below {
-                uses.entry((a, b)).or_default().1 += 1;
+        for (a, b) in crate::boundary::directed_sides(t) {
+            // Both ends are shared when the greater is.
+            if a.max(b) < shared_below {
+                let u = uses.entry(crate::boundary::edge_key(a, b)).or_default();
+                u.0 += 1;
+                u.1 += if a < b { 1 } else { -1 };
             }
         }
     }
     uses
-}
-
-/// **The least side used by more than two triangles per chord carrying
-/// it** (two where no chord carries it), with its use count.
-///
-/// A chord segment is a side of each face along its edge once, so two
-/// uses per chord; two coincident edges between one vertex pair (two
-/// solids touching along a line) are one id pair carried twice, which
-/// their four faces use four times. That body's mesh is the open
-/// question of
-/// `work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`,
-/// and this census leaves it as it was. Any other side is a triangle side
-/// inside a patch, two uses in all: past that, two patches both use it
-/// as an interior edge, or one patch uses it past its own two.
-fn overused_side(uses: &HashMap<(u32, u32), (usize, usize)>) -> Option<((u32, u32), usize)> {
-    uses.iter()
-        .filter(|&(_, &(chords, n))| crate::join::overused(n, chords))
-        .map(|(&side, &(_, n))| (side, n))
-        .min()
 }
 
 /// The faces whose patches hold a triangle with side `side`, in arena
@@ -1181,192 +998,10 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
         .filter(|p| {
             p.triangles
                 .iter()
-                .any(|&t| crate::walk::sides(t).contains(&(a, b)))
+                .any(|&t| crate::boundary::sides(t).contains(&(a, b)))
         })
         .map(|p| p.face)
         .collect()
-}
-
-/// The least chord segment used by fewer than two face triangles per
-/// chord carrying it, if any: the cross-face identification
-/// re-derivation (issue 897), on [`side_uses`]' counts.
-///
-/// Every edge of the body carries a chord polyline whose segments the
-/// two faces meeting on that edge both insert as CDT constraints, so
-/// each segment is a triangle edge twice per chord carrying it: once
-/// per side, or twice within one patch where a `Seam` edge is traversed
-/// both ways by the same face. A use past that is [`overused_side`]'s,
-/// a panic before this runs.
-///
-/// A count of 1 on a single chord is the class this guard exists for —
-/// the two sides emitted the segment under DIFFERENT ids, so neither
-/// copy pairs up. A face that emits no triangle along the segment leaves
-/// 1 (its neighbour's) or 0 too. The count cannot tell causes apart, so
-/// the report states the count, the expected two per chord, and the
-/// causes known — without claiming the list is complete.
-///
-/// **PRECONDITION: the body is CLOSED, and that is the caller's, not
-/// this census's.** [`tessellate`]'s contract says the input is a
-/// closed solid at rest and that it does not re-validate; it never
-/// calls `topo::validate_closed`. On an OPEN body — a tier-1-legal
-/// scaffolding strut, say, which `topo::validate` accepts and
-/// `validate_closed` rejects — a chord polyline exists that no face
-/// triangle can use twice, and this census reports it. That firing is
-/// a broken PRECONDITION, not the D2-row-5 kernel bug the assert is
-/// worded for. It stays a `debug_assert` on that basis: the
-/// precondition is documented at the door, an open body is already
-/// outside what `tessellate` promises anything about, and no shipped
-/// build is made to panic by it that was not already garbage-in.
-///
-/// **No closed body is known to reach it.** A closed body one of whose
-/// curved faces walks to a zero-width domain would emit nothing for
-/// that face and fire this census, and every such body measured is
-/// answered before it (`mesh/tests/loops_with_no_rim.rs`,
-/// `mesh/tests/the_one_face_ball.rs`): a rimless loop on one column
-/// refuses `SingleColumnCurvedFace` (the torus face bounded by one
-/// meridian circle,
-/// `a_rim_free_loop_on_a_chart_with_no_pole_refuses_single_column`), a
-/// slit on two coincident edges has no lift for the band's columns and
-/// refuses `DomainUnread`
-/// (`two_coincident_edges_have_no_lift_for_the_walk_to_read`), a slit face
-/// between the one-face ball's tips refuses `SingleColumnCurvedFace`
-/// (`a_slit_between_the_tips_is_not_the_strip`), a planar lamina bounded
-/// by two coincident edges refuses `BoundaryBoundsNoRegion`
-/// (`mesh/tests/faces_that_bound_no_region.rs`), and the one-face ball,
-/// its wrap edge whole or split, is placed as the wrap strip
-/// (`a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on`). A walk that put the strip's two
-/// sides on one column again is what this census would catch.
-///
-/// **The route is documented, not demonstrated, and the difference is
-/// recorded rather than glossed.** A reviewer's probe
-/// (`r2_mesh6_probes::r2_scaffold_strut_body_through_tessellate`)
-/// mints the strut body through the Euler doors and calls
-/// [`tessellate`] on it; the call refuses EARLIER and typed —
-/// `UnsupportedSurface`, because faces assembled that way carry no
-/// surface description — so the census is never reached and no open
-/// body is yet known to reach it. The probe is kept as the record of
-/// that attempt: it pins where the door actually stops, which is the
-/// honest state of the precondition claim.
-#[cfg(debug_assertions)]
-fn unpaired_chord_segment(
-    uses: &HashMap<(u32, u32), (usize, usize)>,
-) -> Option<((u32, u32), usize)> {
-    uses.iter()
-        .filter(|&(_, &(chords, n))| chords > 0 && n < 2 * chords)
-        .map(|(&side, &(_, n))| (side, n))
-        .min()
-}
-
-// GATED ON THE GUARD IT TESTS: every row here calls
-// `unpaired_chord_segment`, which
-// is `#[cfg(debug_assertions)]`, so with debug-assertions OFF the
-// subject does not exist and neither should the rows. Without this the
-// lib test target fails to COMPILE in that configuration.
-#[cfg(all(test, debug_assertions))]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
-    //! The cross-face identification census (issue 897), red first.
-    //!
-    //! The class is the one the per-patch re-derivation in `curved`
-    //! cannot see by construction: each patch is internally consistent
-    //! — every one of its own edges used at most twice — and the
-    //! failure is only visible when the two patches are read together.
-    //! The rows below build exactly that mesh.
-
-    use super::*;
-
-    fn unpaired(
-        poly: &[&[u32]],
-        patches: &[&[[u32; 3]]],
-        mark: u32,
-    ) -> Option<((u32, u32), usize)> {
-        unpaired_chord_segment(&side_uses(poly, patches.iter().copied(), mark))
-    }
-
-    /// Every edge use within one patch, so a row can show the patch is
-    /// internally clean while the pair of patches is not.
-    fn per_patch_max_use(tris: &[[u32; 3]]) -> usize {
-        let mut uses: HashMap<(u32, u32), usize> = HashMap::new();
-        for &t in tris {
-            for side in crate::walk::sides(t) {
-                *uses.entry(side).or_insert(0) += 1;
-            }
-        }
-        uses.values().copied().max().unwrap_or(0)
-    }
-
-    #[test]
-    fn a_shared_chord_segment_used_once_per_side_pairs_up() {
-        // Chord polyline 0-1-2 on the edge between two faces; each
-        // face emits both segments once. Ids 9+ are grid points.
-        let poly: [&[u32]; 1] = [&[0, 1, 2]];
-        let tris = [[0, 1, 9], [1, 2, 9], [1, 0, 10], [2, 1, 10]];
-        assert_eq!(
-            unpaired(&poly, &[&tris], 3),
-            None,
-            "two faces that identified the boundary leave every segment at two uses"
-        );
-    }
-
-    #[test]
-    fn two_coincident_chords_on_one_id_pair_pair_up_at_four_uses() {
-        // Two straight edges between vertices 0 and 1 (solids touching
-        // along a line): four faces, one use each. Three is a face that
-        // emitted nothing along it.
-        let poly: [&[u32]; 2] = [&[0, 1], &[0, 1]];
-        let tris = [[0, 1, 9], [1, 0, 10], [0, 1, 11], [1, 0, 12]];
-        assert_eq!(unpaired(&poly, &[&tris], 2), None);
-        assert_eq!(
-            unpaired(&poly, &[&tris[..3]], 2),
-            Some(((0, 1), 3)),
-            "a face missing along a doubled chord is caught"
-        );
-    }
-
-    #[test]
-    fn a_seam_edge_traversed_twice_by_one_face_pairs_up() {
-        // The full-2π case: ONE patch supplies both uses. The census
-        // counts uses, not sides, which is what makes this legal.
-        let poly: [&[u32]; 1] = [&[0, 1]];
-        let tris = [[0, 1, 9], [1, 0, 10]];
-        assert_eq!(unpaired(&poly, &[&tris], 2), None);
-    }
-
-    #[test]
-    fn a_boundary_the_second_face_renumbered_is_caught() {
-        // RED FIRST. The second face emits the same chord points under
-        // its own ids (3, 4, 5) instead of the shared 0, 1, 2 — the
-        // cross-face identification failure. Both patches stay
-        // internally consistent, so nothing per-patch can see it.
-        let a = [[0, 1, 9], [1, 2, 9]];
-        let b = [[4, 3, 10], [5, 4, 10]];
-        assert!(per_patch_max_use(&a) <= 2, "patch A is internally clean");
-        assert!(per_patch_max_use(&b) <= 2, "patch B is internally clean");
-        let poly: [&[u32]; 1] = [&[0, 1, 2]];
-        let bad = unpaired(&poly, &[&a, &b], 9);
-        assert!(
-            matches!(bad, Some((_, 1))),
-            "an unidentified shared boundary leaves each side's copy at ONE use, got {bad:?}"
-        );
-    }
-
-    #[test]
-    fn a_segment_no_face_emitted_at_all_is_caught() {
-        // The other side of `n != 2`: a hole rather than a mismatch.
-        let poly: [&[u32]; 1] = [&[0, 1]];
-        assert_eq!(unpaired(&poly, &[&[]], 2), Some(((0, 1), 0)));
-    }
-
-    #[test]
-    fn ids_at_or_above_the_mark_are_never_probed() {
-        // The mark is what keeps the scan an integer compare on grid
-        // edges. Below it the same pair IS probed and counted, so the
-        // two halves of the row differ only in the mark.
-        let poly: [&[u32]; 1] = [&[0, 1]];
-        let tris = [[0, 1, 9]];
-        assert_eq!(unpaired(&poly, &[&tris], 1), Some(((0, 1), 0)));
-        assert_eq!(unpaired(&poly, &[&tris], 2), Some(((0, 1), 1)));
-    }
 }
 
 // NOT GATED ON `debug_assertions`: the subject is the fold itself,
@@ -1471,19 +1106,122 @@ mod patch_tests {
         assert_eq!(patch.census_ids(&shared), vec![[2, 3, 4]]);
     }
 
+    #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
     mod side_census {
-        //! The side census where the patches join: a side of more than two
-        //! triangles per chord carrying it after the split panics, on every
-        //! profile.
+        //! The side census where the patches join: every side between two
+        //! shared ids is two triangles traversing it in opposite directions,
+        //! or the join panics, on every profile.
+        //!
+        //! Its cross-face half (issue 897) is the class the per-patch
+        //! re-derivation in `trimmed` cannot see by construction: each patch
+        //! is internally consistent — every one of its own edges used at most
+        //! twice — and the failure is only visible when the two patches are
+        //! read together. The rows below build exactly that mesh.
 
         use super::super::*;
 
-        fn overused(
+        fn unmatched(
             poly: &[&[u32]],
             patches: &[&[[u32; 3]]],
             mark: u32,
-        ) -> Option<((u32, u32), usize)> {
-            overused_side(&side_uses(poly, patches.iter().copied(), mark))
+        ) -> Option<((u32, u32), (usize, i64))> {
+            first_side(
+                &side_uses(poly, patches.iter().copied(), mark),
+                |n, balance| !matches!(EdgeUses::of(n, balance), EdgeUses::Paired),
+            )
+        }
+
+        /// Every edge use within one patch, so a row can show the patch is
+        /// internally clean while the pair of patches is not.
+        fn per_patch_max_use(tris: &[[u32; 3]]) -> usize {
+            let mut uses: HashMap<(u32, u32), usize> = HashMap::new();
+            for &t in tris {
+                for side in crate::boundary::sides(t) {
+                    *uses.entry(side).or_insert(0) += 1;
+                }
+            }
+            uses.values().copied().max().unwrap_or(0)
+        }
+
+        #[test]
+        fn a_shared_chord_segment_used_once_per_side_pairs_up() {
+            // Chord polyline 0-1-2 on the edge between two faces; each
+            // face emits both segments once. Ids 9+ are grid points.
+            let poly: [&[u32]; 1] = [&[0, 1, 2]];
+            let tris = [[0, 1, 9], [1, 2, 9], [1, 0, 10], [2, 1, 10]];
+            assert_eq!(
+                unmatched(&poly, &[&tris], 3),
+                None,
+                "two faces that identified the boundary leave every segment at two uses"
+            );
+        }
+
+        #[test]
+        fn two_coincident_edges_on_their_own_chord_points_pair_up() {
+            // Two edges between vertices 0 and 1, each chorded through a
+            // point of its own (2 and 3), each the edge of two faces: every
+            // segment is two triangles', one each way.
+            let poly: [&[u32]; 2] = [&[0, 2, 1], &[0, 3, 1]];
+            let tris = [
+                [0, 2, 9],
+                [2, 1, 9],
+                [2, 0, 10],
+                [1, 2, 10],
+                [0, 3, 11],
+                [3, 1, 11],
+                [3, 0, 12],
+                [1, 3, 12],
+            ];
+            assert_eq!(unmatched(&poly, &[&tris], 4), None);
+        }
+
+        #[test]
+        fn one_id_pair_carried_by_two_chords_is_an_edge_of_four_triangles() {
+            // Two edges between vertices 0 and 1 chorded to the one segment
+            // 0-1: its four faces use it four times, balanced, which
+            // `check_mesh` refuses as an edge that is not manifold.
+            let poly: [&[u32]; 2] = [&[0, 1], &[0, 1]];
+            let tris = [[0, 1, 9], [1, 0, 10], [0, 1, 11], [1, 0, 12]];
+            assert_eq!(unmatched(&poly, &[&tris], 2), Some(((0, 1), (4, 0))));
+        }
+
+        #[test]
+        fn two_uses_the_same_way_are_a_mismatched_winding() {
+            let poly: [&[u32]; 1] = [&[0, 1]];
+            let tris = [[0, 1, 9], [0, 1, 10]];
+            assert_eq!(unmatched(&poly, &[&tris], 2), Some(((0, 1), (2, 2))));
+        }
+
+        #[test]
+        fn a_seam_edge_traversed_twice_by_one_face_pairs_up() {
+            // The full-2π case: ONE patch supplies both uses, one each way.
+            let poly: [&[u32]; 1] = [&[0, 1]];
+            let tris = [[0, 1, 9], [1, 0, 10]];
+            assert_eq!(unmatched(&poly, &[&tris], 2), None);
+        }
+
+        #[test]
+        fn a_boundary_the_second_face_renumbered_is_caught() {
+            // The second face emits the same chord points under its own ids
+            // (3, 4, 5) instead of the shared 0, 1, 2 — the cross-face
+            // identification failure. Both patches stay internally
+            // consistent, so nothing per-patch can see it.
+            let a = [[0, 1, 9], [1, 2, 9]];
+            let b = [[4, 3, 10], [5, 4, 10]];
+            assert!(per_patch_max_use(&a) <= 2, "patch A is internally clean");
+            assert!(per_patch_max_use(&b) <= 2, "patch B is internally clean");
+            let poly: [&[u32]; 1] = [&[0, 1, 2]];
+            let bad = unmatched(&poly, &[&a, &b], 9);
+            assert!(
+                matches!(bad, Some((_, (1, _)))),
+                "an unidentified shared boundary leaves each side's copy at ONE use, got {bad:?}"
+            );
+        }
+
+        #[test]
+        fn a_segment_no_face_emitted_at_all_is_caught() {
+            let poly: [&[u32]; 1] = [&[0, 1]];
+            assert_eq!(unmatched(&poly, &[&[]], 2), Some(((0, 1), (0, 0))));
         }
 
         #[test]
@@ -1495,33 +1233,275 @@ mod patch_tests {
             let a = [[0, 1, 2], [0, 2, 3]];
             let b = [[2, 1, 0], [3, 2, 0]];
             let poly: [&[u32]; 1] = [&[0, 1, 2, 3]];
-            assert_eq!(overused(&poly, &[&a, &b], 4), Some(((0, 2), 4)));
+            assert_eq!(unmatched(&poly, &[&a, &b], 4), Some(((0, 2), (4, 0))));
             // With the second face on the other diagonal, every side is two
-            // triangles'.
+            // triangles', one each way.
             let c = [[3, 1, 0], [3, 2, 1]];
-            assert_eq!(overused(&poly, &[&a, &c], 4), None);
+            assert_eq!(unmatched(&poly, &[&a, &c], 4), None);
         }
 
         #[test]
-        fn two_coincident_chords_on_one_id_pair_are_not_overused_at_four_uses() {
-            let poly: [&[u32]; 2] = [&[0, 1], &[0, 1]];
-            let tris = [[0, 1, 9], [1, 0, 10], [0, 1, 11], [1, 0, 12]];
-            assert_eq!(overused(&poly, &[&tris], 2), None);
-            let five = [[0, 1, 9], [1, 0, 10], [0, 1, 11], [1, 0, 12], [0, 1, 13]];
-            assert_eq!(overused(&poly, &[&five], 2), Some(((0, 1), 5)));
+        fn a_side_with_a_private_end_is_never_counted() {
+            // Three triangles on 0-9 are one patch's own business at mark 9,
+            // and an overuse at mark 10. Below the mark the same pair IS
+            // counted, so the two halves differ only in the mark.
+            let tris = [[0, 9, 10], [9, 0, 11], [0, 9, 12]];
+            assert_eq!(unmatched(&[], &[&tris], 9), None);
+            assert_eq!(unmatched(&[], &[&tris], 10), Some(((0, 9), (3, 1))));
+        }
+
+        /// The walls' side of the box `[0, 4]² × [−1, 1]` less a V-trench along
+        /// x over `x ∈ [1.5, 2.5]`, split at `z = 0`, all placed by `pose`:
+        /// its section face holds the keel as a ring of two straight edges
+        /// between one vertex pair. Meshed at δ 0.1, with the ring's two
+        /// chains, the face holding both, and the mark below which ids are
+        /// shared.
+        fn keel_ring(
+            pose: &topo::test_support::meeting::Pose,
+        ) -> (AtRestBody<f64>, Mesh, [Vec<u32>; 2], FaceKey, u32) {
+            use topo::test_support::{
+                FaceGeometry, describe_as_intersections, finished, prism_ops, split_plane,
+            };
+            let tol = Tol::witness();
+            let prism = |profile: &[(f64, f64)], span, map: &dyn Fn(f64, f64, f64) -> [f64; 3]| {
+                let mut b = Body::<f64>::new();
+                prism_ops(
+                    &mut b,
+                    profile,
+                    span,
+                    |a, c, h| pose.at(map(a, c, h)),
+                    FaceGeometry::Certified,
+                    tol,
+                );
+                describe_as_intersections(&mut b, tol);
+                finished("a prism", b, tol)
+            };
+            let block = prism(
+                &[(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)],
+                (-1.0, 1.0),
+                &|x, y, z| [x, y, z],
+            );
+            let trench = prism(
+                &[(2.0, 0.0), (2.6, 2.0), (1.4, 2.0)],
+                (1.5, 2.5),
+                &|y, z, x| [x, y, z],
+            );
+            let Ok(topo::BooleanResult::Body(cut)) = topo::subtract(&block, &trench, tol) else {
+                panic!("the block less the trench");
+            };
+            let o = pose.at([0.0, 0.0, 0.0]);
+            let n = pose.at([0.0, 0.0, 1.0]) - o;
+            let r = topo::split(&cut.body, &split_plane(o, n, tol), tol).expect("the split");
+            let topo::SplitPart::Body(walls) = r.above else {
+                panic!("the walls' side is empty");
+            };
+            let body = walls;
+            let mesh = crate::tessellate(&body, 0.1, tol).expect("the ring meshes");
+            let ring: Vec<_> = mesh
+                .boundaries
+                .iter()
+                .filter(|p| {
+                    p.start_vertex != p.end_vertex
+                        && mesh.boundaries.iter().any(|q| {
+                            q.edge != p.edge
+                                && [q.start_vertex, q.end_vertex] == [p.end_vertex, p.start_vertex]
+                        })
+                })
+                .collect();
+            assert_eq!(ring.len(), 2, "the ring is two edges");
+            let faces = |ek| topo::readback::edge_sides(&body, ek).unwrap().faces();
+            let (f0, f1) = faces(ring[0].edge);
+            let (g0, g1) = faces(ring[1].edge);
+            let face = [f0, f1]
+                .into_iter()
+                .find(|f| *f == g0 || *f == g1)
+                .expect("one face holds both");
+            let shared_below = 1 + mesh
+                .boundaries
+                .iter()
+                .flat_map(|b| b.points.iter().copied())
+                .max()
+                .unwrap();
+            let chains = [ring[0].points.clone(), ring[1].points.clone()];
+            (body, mesh, chains, face, shared_below)
+        }
+
+        /// `mesh` with one triangle of the face holding both edges given
+        /// the second chain's middle point for the first's: a triangle that
+        /// takes the other edge's id. `on_segment` picks one with a segment
+        /// of the first chain as a side; otherwise one meeting the chain only
+        /// at that point.
+        fn crossed(
+            mut mesh: Mesh,
+            chains: &[Vec<u32>; 2],
+            face: FaceKey,
+            on_segment: bool,
+        ) -> Mesh {
+            let (from, to) = (chains[0][1], chains[1][1]);
+            let segment = |t: &[u32; 3]| {
+                crate::boundary::sides(*t).into_iter().any(|e| {
+                    chains[0]
+                        .windows(2)
+                        .any(|w| crate::boundary::edge_key(w[0], w[1]) == e)
+                })
+            };
+            let patch = mesh.patches.iter_mut().find(|p| p.face == face).unwrap();
+            let t = patch
+                .triangles
+                .iter_mut()
+                .find(|t| t.contains(&from) && segment(t) == on_segment)
+                .expect("the face has such a triangle on the chain's middle point");
+            *t = t.map(|i| if i == from { to } else { i });
+            mesh
+        }
+
+        /// The pose whose keel ring's two chains are apart: 6e-17, not one
+        /// chain bitwise.
+        fn apart() -> topo::test_support::meeting::Pose {
+            use topo::test_support::meeting::Pose;
+            let flip = Pose::turn("flipped", [1.0, 0.0, 0.0], core::f64::consts::PI, [0.0; 3]);
+            Pose::turn(
+                "flipped and turned",
+                [-2.0, 1.0, 1.0],
+                1.1,
+                [-0.4, 0.1, 0.3],
+            )
+            .after(&flip)
+        }
+
+        /// **A tie one face holds, its chains apart, refuses typed.** A
+        /// triangle of its face with one chain's segment as a side, given
+        /// the other chain's point, puts that chain's segment past twice:
+        /// refused `TieChainsApart` in every profile, not a panic, since
+        /// until a tie's edges are chorded alike the face reads the ring's
+        /// sides from where the chains fall.
+        #[test]
+        fn a_tie_whose_chains_are_apart_refuses_typed() {
+            let (body, mesh, chains, face, shared_below) = keel_ring(&apart());
+            let at = |i: u32| mesh.positions[i as usize];
+            assert!(
+                (at(chains[0][1]) - at(chains[1][1])).norm() > 0.0,
+                "the chains' middle points are apart"
+            );
+            let eps = Eps::at(Tol::witness());
+            let crossed = crossed(mesh.clone(), &chains, face, true);
+            assert!(
+                joined(&body, mesh, shared_below, eps).is_ok(),
+                "the ring joins"
+            );
+            assert!(
+                matches!(
+                    joined(&body, crossed, shared_below, eps),
+                    Err(TessellateError::TieChainsApart { face: f, .. }) if f == face
+                ),
+                "a crossed tie refuses typed"
+            );
+        }
+
+        /// **A crossing that meets the chain only at its point leaves sides
+        /// used once and none past twice**, which the short arm reads: it
+        /// refuses typed there too.
+        #[test]
+        fn a_tie_crossed_off_its_segments_refuses_typed() {
+            let (body, mesh, chains, face, shared_below) = keel_ring(&apart());
+            let crossed = crossed(mesh, &chains, face, false);
+            let polylines: Vec<&[u32]> = crossed
+                .boundaries
+                .iter()
+                .map(|b| b.points.as_slice())
+                .collect();
+            let uses = side_uses(
+                &polylines,
+                crossed.patches.iter().map(|p| p.triangles.as_slice()),
+                shared_below,
+            );
+            assert_eq!(
+                first_side(&uses, past_two_or_one_way),
+                None,
+                "no side past twice or one way: only the short arm reads it"
+            );
+            assert!(
+                matches!(
+                    joined(&body, crossed, shared_below, Eps::at(Tol::witness())),
+                    Err(TessellateError::TieChainsApart { face: f, .. }) if f == face
+                ),
+                "a tie crossed off its segments refuses typed"
+            );
+        }
+
+        /// **A refused side at a tie's vertex but on neither of its chains
+        /// is the mesher's bug**, even where the chains are apart: a
+        /// triangle at the ring's end, none of its sides a segment of the
+        /// ring and none of its corners a chord point of it, taken twice.
+        #[test]
+        #[should_panic(expected = "after the join split every side two patches had inside")]
+        fn a_side_off_a_ties_chains_panics_though_the_chains_are_apart() {
+            let (body, mut mesh, chains, _, shared_below) = keel_ring(&apart());
+            let on_a_chain = |(a, b): (u32, u32)| {
+                chains.iter().any(|c| {
+                    c.windows(2)
+                        .any(|w| crate::boundary::edge_key(w[0], w[1]) == (a, b))
+                })
+            };
+            let end = chains[0][0];
+            let (patch, t) = mesh
+                .patches
+                .iter()
+                .enumerate()
+                .find_map(|(i, p)| {
+                    p.triangles
+                        .iter()
+                        .find(|t| {
+                            t.contains(&end)
+                                && t.iter().filter(|&&v| v < shared_below).count() >= 2
+                                && !t
+                                    .iter()
+                                    .any(|v| chains.iter().any(|c| c[1..c.len() - 1].contains(v)))
+                                && !crate::boundary::sides(**t).into_iter().any(on_a_chain)
+                        })
+                        .map(|&t| (i, t))
+                })
+                .expect("a triangle at the ring's end off its chains");
+            mesh.patches[patch].triangles.push(t);
+            let _ = joined(&body, mesh, shared_below, Eps::at(Tol::witness()));
+        }
+
+        /// **At rest the same tie's chains are one chain bitwise, and a
+        /// triangle on the other edge's point is the mesher's bug.**
+        #[test]
+        #[should_panic(expected = "after the join split every side two patches had inside")]
+        fn a_tie_whose_chains_are_bitwise_one_panics() {
+            let (body, mesh, chains, face, shared_below) =
+                keel_ring(&topo::test_support::meeting::Pose::rest());
+            let at = |i: u32| mesh.positions[i as usize];
+            assert_eq!(
+                (at(chains[0][1]) - at(chains[1][1])).norm(),
+                0.0,
+                "the chains' middle points coincide"
+            );
+            let _ = joined(
+                &body,
+                crossed(mesh, &chains, face, true),
+                shared_below,
+                Eps::at(Tol::witness()),
+            );
         }
 
         /// **A body's own patches join; with one face's triangles copied
         /// into another patch, the join panics.** The cube's mesh as
         /// `tessellate` makes it, its patches handed to the join with a second
         /// copy of the first face's triangles in the second face's patch: each
-        /// side of those triangles is then a side of more triangles than its
-        /// chords allow, which no split left and no lane makes.
+        /// side of those triangles is then a side of more than two triangles,
+        /// which no split left and no lane makes.
         #[test]
         #[should_panic(expected = "after the join split every side two patches had inside")]
         fn a_mesh_whose_patches_overuse_a_side_does_not_join() {
             let tol = geom_core::Tol::witness();
-            let body = sweep::test_support::cube::<f64>(1.0, tol);
+            let body = sweep::test_support::finished(
+                "the cube",
+                sweep::test_support::cube::<f64>(1.0, tol),
+                tol,
+            );
             let mesh = crate::tessellate(&body, 0.1, tol).expect("the cube meshes");
             let shared_below = 1 + mesh
                 .boundaries
@@ -1532,21 +1512,13 @@ mod patch_tests {
             let mut overused = mesh.clone();
             let copy = overused.patches[0].triangles.clone();
             overused.patches[1].triangles.extend(copy);
-            let joined_own = joined(mesh, shared_below);
+            let joined_own =
+                joined(&body, mesh, shared_below, Eps::at(tol)).expect("the cube's patches join");
             assert!(
                 !joined_own.patches.is_empty(),
                 "the cube's own patches join"
             );
-            let _ = joined(overused, shared_below);
-        }
-
-        #[test]
-        fn a_side_with_a_private_end_is_never_counted() {
-            // Three triangles on 0-9 are one patch's own business at mark 9,
-            // and an overuse at mark 10.
-            let tris = [[0, 9, 1], [9, 0, 2], [0, 9, 3]];
-            assert_eq!(overused(&[], &[&tris], 9), None);
-            assert_eq!(overused(&[], &[&tris], 10), Some(((0, 9), 3)));
+            let _ = joined(&body, overused, shared_below, Eps::at(tol));
         }
     }
 }

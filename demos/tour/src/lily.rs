@@ -268,6 +268,8 @@ fn sketch_axis<S: Scalar>() -> RevolveAxis<S> {
 /// traversed window is always `[0, |turn|]` from `u_ref`.
 fn tube_arc<S: Scalar>(spec: ArcSpec, tube: f64, tol: Tol) -> (Body<S>, WedgeFrames<S>) {
     let sense = if spec.turn >= 0.0 { -1.0 } else { 1.0 };
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let revolved = tube_along_arc(
         axis_frame(
             spec.center.map(S::from_f64),
@@ -277,6 +279,8 @@ fn tube_arc<S: Scalar>(spec: ArcSpec, tube: f64, tol: Tol) -> (Body<S>, WedgeFra
         ),
         S::from_f64(spec.ring),
         TubeWindow::Arc {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             t0: S::from_f64(0.0),
             t1: S::from_f64(spec.turn.abs()),
         },
@@ -409,6 +413,8 @@ fn lantern<S: Scalar>(
     // flower axis (into the flower), u the in-plane radial — the
     // flower axis turned a quarter turn in the plant's own plane,
     // i.e. crossed with ŷ.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let plane = sketch_frame::<S>(
         attach.map(S::from_computed),
         dir.cross(Vec3::unit_y()).map(S::from_computed),
@@ -467,7 +473,11 @@ fn roll_the_mouth<S: Scalar>(
     roll: f64,
     tol: Tol,
 ) -> Body<S> {
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let at = attach.map(S::from_computed);
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let along = dir.map(S::from_computed);
     let depth = |e: EdgeKey| {
         let c = sharp
@@ -496,6 +506,8 @@ fn roll_the_mouth<S: Scalar>(
         1,
         "the lantern's mouth is one circle, one closed edge"
     );
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     fillet_edges(
         &finished("the sharp lantern", sharp.clone(), tol),
         &mouth,
@@ -579,6 +591,8 @@ fn corm<S: Scalar>(
 /// circle: a boolean operand's curved wall must be maximal-faced, and
 /// the split count is part of what the seam looks like.
 fn foot<S: Scalar>(z0: f64, z1: f64, r: f64, tol: Tol) -> Body<S> {
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let rim = pncad::profile::circle_split(p2(0.0, 0.0), S::from_f64(r), 3, S::from_f64(0.0), tol)
         .expect("the foot's three-arc rim authors");
     let plane = SketchPlane::xy_at(p3(0.0, 0.0, z0));
@@ -586,6 +600,8 @@ fn foot<S: Scalar>(z0: f64, z1: f64, r: f64, tol: Tol) -> Body<S> {
     extrude(
         &profile,
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(z1 - z0),
             side: ExtrudeSide::Along,
         },
@@ -754,7 +770,11 @@ fn bud<S: Scalar>(
         // is only perpendicular to the BUD's axis, not to this
         // segment's. All three share the ATTACHMENT: the tilt splays
         // their tips, not their bellies.
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames
+        //   and points a demo lifts into its scalar
         let attach = attach.map(S::from_computed);
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames
+        //   and points a demo lifts into its scalar
         let spine = axis_frame::<S>(
             attach,
             (dir * ct + l * st).map(S::from_computed),
@@ -772,6 +792,8 @@ fn bud<S: Scalar>(
                 ))
                 .expect("a turn of a finite frame is finite"),
         );
+        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+        //   program wrote or computed at f64, entered at the scene's scalar
         revolve(
             &validated(
                 plane,
@@ -1033,6 +1055,8 @@ fn leaf<S: Scalar>(
     let path = pncad::geom::NurbsCurve3::interpolate(&pts, 3).expect("the leaf spine interpolates");
     // The frame's inputs are computed in `f64`, so they enter `S` as
     // the computed values they are, and the frame is minted at `S`.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let place = sketch_frame::<S>(
         base.map(S::from_computed),
         u.map(S::from_computed),
@@ -1209,6 +1233,8 @@ fn blade_station<S: Scalar>(
     let vv = vk * ct - u * st;
     // The frame's inputs are computed in `f64`, so they enter `S` as
     // the computed values they are.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     (
         section.outline(tol),
         sketch_frame::<S>(
@@ -2026,6 +2052,8 @@ pub fn weld_circle<S: Scalar>(
 /// axis — the shape a tepal seam would be carved with.
 pub fn ball<S: Scalar>(c: Point3<f64>, r: f64, tol: Tol) -> Body<S> {
     // The xy plane turned a quarter turn about x̂: sketch `v` up ẑ.
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let plane = SketchPlane::from_frame(RigidMotion::turned(
         c.map(S::from_f64),
         UnitVec3::exact_x(),
@@ -2087,7 +2115,7 @@ fn wall<T, E: core::fmt::Debug>(
 /// the same ball turned a third and two thirds of a turn about the
 /// lantern's axis through its zone sphere's centre, subtracted in turn.
 /// Each seam's section is a circle tilted against the zone's chart.
-pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<Body<f64>, BooleanError> {
+pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, BooleanError> {
     let (zc, axis) = lantern
         .faces()
         .find_map(|(fk, _)| match lantern.face_surface(fk) {
@@ -2112,7 +2140,7 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<Body<f64>, Boolean
             .body
             .clone();
     }
-    Ok(body.into_body())
+    Ok(body)
 }
 
 /// The lily's frontier, run live: every shape the plant WANTED and the
@@ -2297,7 +2325,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    three seams are the same ball turned a third of a turn about the
     //    lantern's axis ([`seamed_lantern`]); the seam a third of a turn
     //    round misses the zone's seam meridian, so its section is a
-    //    ring of the zone's one face, and the trimmed lane meshes that
+    //    ring of the zone's one face, and the chart lane meshes that
     //    face's outer loop less the ring. The scene's lanterns do not
     //    carry the seams yet
     //    (`work/tesslane/the-lily-lanterns-can-take-their-three-tepal-seams.md`).
@@ -2324,7 +2352,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     let drawn = pncad::mesh::tessellate(&seamed, 2e-3, tol).unwrap_or_else(|e| {
         panic!(
             "the lantern carved with its three tepal seams refuses {e:?} — wall 7 was \
-             retired when the trimmed lane read a ringed sphere face; re-derive it \
+             retired when the chart lane read a ringed sphere face; re-derive it \
              before trusting it"
         )
     });
@@ -2374,15 +2402,23 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //
     //    The slit pass then asks one of the leaf's circle rim arcs, a
     //    planar cap's edge, whether it lies in the leaf's other NURBS
-    //    wall, which holds both the arc's vertices. Nothing records the
-    //    pair; the arc's place on a spline face is not read, so the union
-    //    refuses `EdgeInFace { gap: SplineFace }`
-    //    (`work/splice/an-unread-rider-related-only-by-its-own-vertices-refuses.md`).
+    //    wall, which holds both the arc's vertices. The curve × face
+    //    table's spline-face arm reads the arc meeting that wall's chart
+    //    at its ends alone, so it lies in no piece of the wall, and the
+    //    union is built. Its result gate then measures it, and refuses
+    //    the volume of a face whose rational chart's weights vary along
+    //    `v`, which the trimmed spline lane does not integrate:
+    //    `ResultInvalid { VolumeUncomputable { Face { QuadratureUnsupported } } }`
+    //    (`work/quad/a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane.md`).
     //    At 1e-6 it stops in the join instead. The minted torus × spline
-    //    section edge's uniqueness tube reads a graph margin whose lower
-    //    bound is exactly 0, and refuses `TubeStraddles`
-    //    (`work/ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero.md`),
-    //    though at 1e-6 wall 2 stops the probes before this one.
+    //    section edge's chart tube reads a transversality enclosure that
+    //    holds zero on four of its 28 windows at every rung, and escalates
+    //    (`Escalated { check: TransversalityTube }`,
+    //    `ssi_tube_transversality_straddle`): each window is a whole span
+    //    of the section's pcurve, which a rung's narrower pad never
+    //    narrows
+    //    (`work/ssiedge/the-chart-tube-never-narrows-a-window-below-its-pcurve-span.md`).
+    //    At 1e-6 wall 2 stops the probes before this one.
     //
     //    At 1e-12 the torus × spline section marches and the join mints
     //    its edge, whose at-rest certificate escalates on the leaf wall's
@@ -2432,17 +2468,26 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
                 _ => false,
             };
             match e {
-                // At the tour's own scalar the torus × spline section
-                // marches and is accounted, the pierce pass places its
-                // points, and the slit asks a rim arc of the leaf
-                // whether it lies in the leaf's other spline wall. The
-                // payload's keys name the join's working body, which the
-                // refusal hands back no view of, so the arc's and the
-                // wall's kinds cannot be read here, and the gap is the pin.
-                BooleanError::EdgeInFace {
-                    gap: pncad::topo::EdgeInFaceGap::SplineFace,
-                    ..
-                } => marches,
+                // At the tour's own scalar the union is built, and its
+                // result gate refuses a rational chart's volume. The
+                // finding's face key names the result, which the refusal
+                // hands back no view of, so the face's kind cannot be
+                // read here, and the lane's refusal is the pin.
+                BooleanError::ResultInvalid { findings } => {
+                    use pncad::geom_brep::PropsError;
+                    use pncad::prelude::{MassPropsError, ValidationError};
+                    marches
+                        && matches!(
+                            findings.as_slice(),
+                            [ValidationError::VolumeUncomputable {
+                                source: MassPropsError::Face {
+                                    source: PropsError::QuadratureUnsupported { what },
+                                    ..
+                                },
+                                ..
+                            }] if what.starts_with("a RATIONAL chart whose weights vary along v")
+                        )
+                }
                 // At 1e-12, the minted section edge's at-rest certificate
                 // on the leaf wall's image of the arc.
                 BooleanError::Join(join) => {

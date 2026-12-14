@@ -389,12 +389,13 @@ cases! {
     // tolerance; the tolerance it withdrew decides the loop count. On
     // either side the loops nearly meet at the far ruling. Past it, two
     // loops, the germ mint's march over them cannot prove one arc per
-    // tube there. Short of it, the figure-eight's lobes, the ruling sweep
+    // tube there: the tube's enclosure there holds zero and reaches past
+    // the band, which escalates. Short of it, the figure-eight's lobes, the ruling sweep
     // that counts them cannot bracket the two branch points a band either
     // side of the far ruling, and escalates on its discriminant
     // (`work/sectarms/the-ruling-sweep-cannot-bracket-branch-points-a-band-from-a-node.md`).
     transverse_frame_reach_past_tangency: "Coincidence(Section)", D, TRANSVERSE_FRAME_SITE,
-        Withdrawn(Because::MarchRefuses(TUBE_STRADDLES)) => transverse_frame(D);
+        Withdrawn(Because::MarchRefuses(TUBE_UNDECIDED)) => transverse_frame(D);
     transverse_frame_reach_short_of_tangency: "Coincidence(Section)", -D,
         TRANSVERSE_FRAME_SITE, Withdrawn(Because::Refuses("Coincidence(Section)")) =>
         transverse_frame(-D);
@@ -474,8 +475,10 @@ const CORNER_SITE: Door = Door::Site(
     "a corner's own readings are taken inside the vertex neighbourhood walk, where the arm \
      and the directions are set directly",
 );
-/// What the march's tube refusal says ([`geom_brep::SsiError::TubeStraddles`]).
-const TUBE_STRADDLES: &str = "the uniqueness tube's lower bound on the crossing angle";
+/// What the march's tube escalation says where its transversality
+/// enclosure is left undecided across the band
+/// ([`geom_brep::SsiError::tube_enclosure_undecided`]).
+const TUBE_UNDECIDED: &str = "limb 3 (uniqueness tube) is undecided";
 const TRANSVERSE_FRAME_SITE: Door = Door::Site(
     "the cylinder and sphere pose's far reach is read at the section door on the two \
      surfaces, set directly: a ball whose wall reaches the cylinder's far side within the band \
@@ -2166,6 +2169,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::OneRecordUncertified
         | BooleanErrorKind::Join
         | BooleanErrorKind::GraftRecertify
+        | BooleanErrorKind::KnownRowUncertified
         | BooleanErrorKind::Pieces
         | BooleanErrorKind::Revert
         | BooleanErrorKind::EdgeInFace
@@ -2174,7 +2178,9 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::CurvedFaceClosesAcrossSlit
         | BooleanErrorKind::CutOutlineUndecided
         | BooleanErrorKind::SlitFaceClosesMidSlit
-        | BooleanErrorKind::LineWedges => Vec::new(),
+        | BooleanErrorKind::LineWedges
+        // Its lever names no size: the class's gap is the input's.
+        | BooleanErrorKind::ClassUnheld => Vec::new(),
     }
 }
 
@@ -2572,8 +2578,8 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ("join.rs", "section", "BooleanDecision::Coincidence", 1),
     ("join.rs", "section", "Coincide::Section", 1),
     ("join.rs", "segment_arm", "Coincide::Section", 1),
-    ("join.rs", "stands_on", "Coincide::Sectors", 1),
     ("mod.rs", "coincidence", "BooleanDecision::Coincidence", 1),
+    ("mod.rs", "result_refused", "BooleanDecision::Census", 1),
     ("mod.rs", "unglued_corner", "Coincide::CornerBound", 1),
     ("mod.rs", "rim_unread", "Coincide::Rim", 1),
     (
@@ -2589,6 +2595,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("mod.rs", "decision_words", "BooleanDecision::ClosedDisc", 1),
+    ("mod.rs", "decision_words", "BooleanDecision::RiderPass", 1),
     ("mod.rs", "decision_words", "BooleanDecision::LineWedges", 1),
     (
         "mod.rs",
@@ -2725,12 +2732,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "planar_lane_rows.rs",
         "two_roots_within_the_band_of_each_other_on_the_face_refuse",
         "BooleanDecision::of_plane_coincidence",
-        1,
-    ),
-    (
-        "face_reading_rows.rs",
-        "a_spline_crossing_within_its_reach_of_the_trim_refuses",
-        "BooleanDecision::Containment",
         1,
     ),
     ("recl.rs", "recl_edges", "Coincide::EdgeOnEdge", 2),
@@ -2983,11 +2984,17 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         "BooleanDecision::PierceCurvature",
         1,
     ),
+    (
+        "sectors.rs",
+        "charge_clears",
+        "BooleanDecision::PierceCurvature",
+        1,
+    ),
     ("sectors.rs", "read_refusal", "Coincide::SectorSide", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorCurving", 1),
     ("sectors.rs", "read_refusal", "LeverArm::SectorSide", 1),
     ("sectors.rs", "runs_into", "Coincide::Sectors", 1),
-    ("sectors.rs", "first_order_overlap", "Coincide::Sectors", 1),
+    ("sectors.rs", "bounds_overlap", "Coincide::Sectors", 1),
     ("sectors.rs", "junction_bound_side", "Coincide::Rim", 1),
     ("sectors.rs", "junction_lump", "Coincide::Rim", 1),
     ("sectors.rs", "tangent_lump", "Coincide::TangentLocus", 1),
@@ -3012,8 +3019,9 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     ("slit.rs", "conic_or_line_on", "Coincide::EdgeOnPlane", 2),
     ("slit.rs", "coplanar_wall_inside", "Coincide::Sectors", 1),
-    ("slit.rs", "disc_loop", "BooleanDecision::of_normal", 1),
     ("slit.rs", "disc_loop", "BooleanDecision::ClosedDisc", 1),
+    ("slit.rs", "pass_into", "BooleanDecision::RiderPass", 1),
+    ("slit.rs", "normal_read", "BooleanDecision::of_normal", 1),
     (
         "slit.rs",
         "parting_order",
@@ -3030,7 +3038,6 @@ const SITES: &[(&str, &str, &str, usize)] = &[
     ),
     ("slit.rs", "spline_floor", "BooleanDecision::Containment", 1),
     ("slit.rs", "spline_floor", "BooleanDecision::of_normal", 1),
-    ("slit.rs", "walls_inside", "BooleanDecision::of_normal", 1),
     ("slit.rs", "walls_inside", "Coincide::Sectors", 1),
     (
         "standing_rows.rs",
@@ -3082,7 +3089,7 @@ const SITES: &[(&str, &str, &str, usize)] = &[
         1,
     ),
     ("vtxfac.rs", "read_site", "Coincide::Sectors", 1),
-    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 1),
+    ("vtxfac.rs", "mint_node", "Coincide::Sectors", 2),
     ("vtxfac.rs", "ring_struts", "Coincide::Sectors", 1),
     (
         "zip.rs",

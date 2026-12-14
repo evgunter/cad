@@ -215,14 +215,19 @@ fn grid() -> Vec<Point3<f64>> {
     out
 }
 
-/// Opposed normals, SHARED crescent: a bore (r 1 about (1, 0)) in a
+/// Opposed walls, SHARED crescent: a bore (r 1 about (1, 0)) in a
 /// 6 × 6 plate, touching a solid disc (r 2 about the origin) from inside,
-/// the disc's caps coplanar with the plate's. The pair glues `Tangent`,
-/// and every op refuses `Join`: at the line's end vertices the disc's cap
-/// sector (a coplanar lump) and its wall sector (a tangent lump) share the
-/// cap's circle edge as a bound, the vertex shape of
-/// `work/tang/a-dipping-round-refuses-at-a-run-boundary-on-its-coplanar-bottom-sector.md`.
-/// The same pair with a taller disc answers every op
+/// the disc's caps coplanar with the plate's and facing the same way. The
+/// pair glues `Tangent`, and at the line's end vertices the caps' sectors
+/// overlap in the crescent between the disc's rim and the bore's
+/// (`boolean::sectors` `bounds_overlap`). Every op answers at its closed
+/// form. `A ∩ B` is the disc less the bore, pinched along the line in
+/// the form main builds for a nested internal kiss, each operand's own
+/// edge on the line and an edge–edge record of the two, though its
+/// crescents are material: pinned as it stands, it turns when that row's
+/// typed refusal lands
+/// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
+/// The same pair with a taller disc answers every op too
 /// ([`p1_a_bore_inside_a_tall_disc_touching_its_wall`]).
 #[test]
 fn p1_a_bore_inside_a_disc_touching_its_wall() {
@@ -243,10 +248,7 @@ fn p1_a_bore_inside_a_disc_touching_its_wall() {
         [Some(36.0), Some(pi), Some(36.0 - 4.0 * pi), Some(3.0 * pi)],
         &grid(),
     );
-    assert!(
-        got.iter().all(|r| r.starts_with("REFUSED Join")),
-        "p1: the dip row's refusal at every op: {got:#?}"
-    );
+    all_answer("p1", &got);
 }
 
 /// [`p1_a_bore_inside_a_disc_touching_its_wall`] with the disc run past
@@ -552,7 +554,10 @@ fn p9_a_rod_seated_in_a_plates_bore() {
 /// the fat disc's ruling edge is too short for its height off the
 /// tangent plane to show. Every op answers at its closed form, tier 3
 /// clean, or refuses typed where [`sliver_refusal`] pins it, both
-/// operand orders; never `ClassificationInvariant`.
+/// operand orders; never `ClassificationInvariant`. `A ∖ B` refuses at
+/// its gate at the `h` of [`seams_unrecorded_at`], the two seam lines at
+/// the tangent ruling unrecorded (the heldrecords row cited at that
+/// arm), and finishes at tier 3′ wherever it builds.
 #[test]
 fn p10_the_sliver_family() {
     let pi = std::f64::consts::PI;
@@ -598,6 +603,17 @@ fn p10_the_sliver_family() {
                         pinned.is_none(),
                         "{row}: answered where {pinned:?} is pinned"
                     );
+                    if name == "A ∖ B" {
+                        assert!(
+                            !seams_unrecorded_at(h),
+                            "{row}: built where its seams are pinned unrecorded"
+                        );
+                        assert_eq!(
+                            r.body.bar(),
+                            topo::Bar::Tier3Prime,
+                            "{row}: the seam pair recorded and confirmed"
+                        );
+                    }
                 }
                 Ok(topo::BooleanResult::Empty) => panic!("WRONG BODY {row}: empty"),
                 Err(e) => {
@@ -612,14 +628,46 @@ fn p10_the_sliver_family() {
                         "{row}: {e_at}",
                         e_at = e.render(geom_brep::recourse::Reading::Build)
                     );
+                    // The difference leaves the fat disc's seam and the
+                    // bore's on one line through (2, 0) with no record,
+                    // so its gate refuses them at the `h` of
+                    // [`seams_unrecorded_at`]
+                    // (`work/heldrecords/a-sliver-disc-less-a-tangent-bore-leaves-its-two-seam-lines-unrecorded.md`).
+                    let seams_unrecorded = name == "A ∖ B"
+                        && seams_unrecorded_at(h)
+                        && matches!(&e, topo::BooleanError::ResultInvalid { findings }
+                        if !findings.as_slice().is_empty()
+                            && findings.as_slice().iter().all(|f| matches!(
+                                f,
+                                topo::ValidationError::UnrecordedContact {
+                                    contact: topo::CensusContact::EdgeEdgeOverlap { .. },
+                                    witness,
+                                    ..
+                                } if witness.starts_with("(2.0, 0.0, ")
+                            )));
                     assert!(
-                        matches!(pinned, Some(Sliver::Refuses(k)) if k == kind),
+                        seams_unrecorded || matches!(pinned, Some(Sliver::Refuses(k)) if k == kind),
                         "{row}: refused {kind:?} where {pinned:?} is pinned"
                     );
                 }
             }
         }
     }
+}
+
+/// **The `h` at which `A ∖ B` leaves its seam pair unrecorded** and
+/// refuses at its gate, per ε row as measured: elsewhere it records the
+/// pair and finishes at tier 3′, or refuses as [`sliver_refusal`] pins.
+fn seams_unrecorded_at(h: f64) -> bool {
+    let eps = tol().eps();
+    let at: &[f64] = if eps == 1e-6 {
+        &[1e-3, 1e-4, 3e-5]
+    } else if eps == 1e-12 {
+        &[1e-6]
+    } else {
+        &[3e-5, 1e-5, 3e-6, 1e-6]
+    };
+    at.contains(&h)
 }
 
 /// What a sliver-family row does other than answering.

@@ -2,7 +2,7 @@
 //! full revolve's ball is one face whose seam is its wrap edge, each pole
 //! that edge's tip (DESIGN `[topology]`, the seam clause). A boolean that
 //! keeps the seam keeps it in the remnant's loop, walked out and back; the
-//! trimmed lane reads that edge as the chart's cut, and the remnant meshes
+//! chart lane reads that edge as the chart's cut, and the remnant meshes
 //! closed, at the body's volume.
 //!
 //! Each row first asserts the shape is there, so it cannot pass on a body
@@ -47,7 +47,7 @@ fn a_sphere_remnant_walks_its_seam_twice(body: &Body<f64>) -> bool {
 /// `body` meshes at each δ, passes `check_mesh`, and encloses `volume`
 /// to within the mesh's deviation over its curved surface (`δ·area`,
 /// `area` that surface's, bounded above): a planar face meshes exactly.
-fn meshes_at_its_volume(what: &str, body: &Body<f64>, volume: f64, area: f64) {
+fn meshes_at_its_volume(what: &str, body: &topo::AtRestBody<f64>, volume: f64, area: f64) {
     assert!(
         a_sphere_remnant_walks_its_seam_twice(body),
         "{what}: a sphere remnant keeps its seam, walked both ways"

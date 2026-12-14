@@ -1,4 +1,5 @@
-//! **No constant stands below the line** (`sym::form`'s module docs):
+//! **No constant stands below the line** (`sym::form`'s module docs: a
+//! denominator's scale goes above it when its keys are minted):
 //! a quotient whose denominator is a constant is the numerator divided
 //! by it, over one, so a quotient of integers and the literal of the
 //! same number are one form. Each row is asked of the PLAIN form alone

@@ -45,8 +45,7 @@
 //!
 //! Every row runs ∪, ∩ and both differences in both operand orders, and
 //! each run is read through `differential::outcome` (tiers 2 and 3′, the
-//! certificate, the legal operand, the closed-form volume) and meshed;
-//! a mesh along the short arcs' pinch holds four triangles at an edge.
+//! certificate, the legal operand, the closed-form volume) and meshed.
 //! The ∩ of two solids meeting only in a face is empty. The puck runs
 //! its unions alone: its ∩ and differences refuse
 //! `FallbackExtentUnsupported` on the ring's torus, tangent to the puck's
@@ -777,26 +776,23 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
 ///
 /// The same crescent between faces aligned (a holed plate standing on
 /// `z = 0` beside the boss, its hole tangent inside the boss's rim)
-/// overlaps the operands. In the one-segment form the plate's top cuts
-/// the boss's wall at the hole's vertex, and the piece of wall between
-/// the two floors has every edge on the plate's boundary: its rims in
-/// the plate's top and floor, its wrap edge along the hole's wall. No
-/// witness reads that curved face's interior, and the boss's floor is
-/// flush with the plate's, so the join reads the floor rim's section
-/// loops at their seam (`boolean::join`'s `seam_germ_side`), its closed
-/// rim chords levered by their length. The unions build at their closed
-/// form, `SOUND`. The intersections refuse `MixedSeam` and the
-/// differences `EdgeUndescribed`, typed, past the join. The two-arc
-/// form refuses at the join, `UnpairedLooseEnds`.
+/// overlaps the operands, and the floors' sectors read it as they read
+/// it opposed: the hole's rim leaves the touch inside the boss's wall
+/// (`boolean::sectors` `bounds_overlap`). Every op builds its closed
+/// form in one shell, in both forms. ∩ is the crescent prism pinched
+/// along the ruling through the touch, in the form main builds for a
+/// nested internal kiss: each wall's own π seam on the ruling and an
+/// edge–edge record of the two, `SOUND`, and the mesher keeps the two
+/// seams apart, each on its own chord ids. Its crescents are material,
+/// so D1 tier 3 owes two coincident cusp edges there; the cells are
+/// pinned as they stand and turn when that row's typed refusal lands
+/// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
 #[test]
 fn a_boss_over_a_hole_by_pose() {
-    use Reads::{Loose, Sound};
     for pose in poses() {
         by_pose(pose, None);
     }
-    // The one segment form reads its section loops at the seam; the two
-    // arc form refuses at the join.
-    let aligned = |form: bool| {
+    for form in [true, false] {
         let boss = fin(
             "the boss",
             extruded(vec![rim(form, 0.0, 0.3, 0.0)], 0.0, 1.0),
@@ -806,24 +802,35 @@ fn a_boss_over_a_hole_by_pose() {
             extruded(vec![square(), rim(form, 0.2, 0.1, 0.0)], 0.0, 0.5),
         );
         let v = (PI * 0.09, (4.0 - PI * 0.01) * 0.5, PI * 0.04);
-        every_op_both_orders(&boss, &beside, v, tol())
-    };
-    for (op, r, want) in aligned(true) {
-        let row = format!("aligned, one segment: {op}");
-        match op {
-            "A ∪ B" | "B ∪ A" => reads_as(&row, r, want, Sound(1)),
-            "A ∩ B" | "B ∩ A" => assert!(
-                matches!(r, Err(BooleanError::MixedSeam { .. })),
-                "{row}: {r:?}"
-            ),
-            _ => assert!(
-                matches!(r, Err(BooleanError::EdgeUndescribed { .. })),
-                "{row}: {r:?}"
-            ),
+        let what = if form {
+            "aligned, one segment"
+        } else {
+            "aligned, two arcs"
+        };
+        // ∩ is the crescent prism, pinched along the ruling through the
+        // touch: each wall's own seam lies on it (TANG's nested internal
+        // kiss row; pinned as it stands), and the mesh keeps them apart.
+        let pinched = if form {
+            [1, 4, 0, 6, 2]
+        } else {
+            [1, 6, 0, 12, 6]
+        };
+        for (op, r, want) in every_op_both_orders(&boss, &beside, v, tol()) {
+            let row = format!("{what}: {op}");
+            if !op.contains('∩') {
+                holds(&row, r, want, VOLUME_PAD_BUDGET);
+                continue;
+            }
+            let Ok(BooleanResult::Body(b)) = &r else {
+                panic!("{row}: a body, got {:?}", r.as_ref().map(|_| ()));
+            };
+            assert_eq!(census(&b.body), pinched, "{row}: census");
+            let m =
+                mesh::tessellate(&b.body, 5e-3, tol()).unwrap_or_else(|e| panic!("{row}: {e:?}"));
+            assert_eq!(mesh::validate::check_mesh(&m), Ok(()), "{row}: the mesh");
+            let j = judged_within(r, Some(want), tol(), VOLUME_PAD_BUDGET);
+            assert!(j.line.starts_with("OK SOUND"), "{row}: {}", j.line);
         }
-    }
-    for (op, r, _) in aligned(false) {
-        reads_as(&format!("aligned, two arcs: {op}"), r, 0.0, Loose(4));
     }
 }
 
@@ -1058,13 +1065,11 @@ fn a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch() {
 /// orders, at rest and turned. Each cell builds its closed form in one
 /// shell (read through `differential::outcome`, unmeshed: the mesher's
 /// certificate on `B`'s wall is its own question), or meets one of
-/// two pinned limits:
+/// two pinned limits. `A ∪ B` and `B ∩ A` keep `A`'s top, flush in
+/// `B`'s, and with `A`'s vertex at the touch the join walls its rim off
+/// in `B`'s top at that vertex (`boolean::join`'s `closes_at_its_site`):
+/// those cells build, with no limit. The limits:
 ///
-/// - With `A`'s vertex at the touch, where the op reads the two tops
-///   facing one way and keeps `A`'s, the join does not take a rim lying
-///   flush in a face at its one vertex (`boolean::join`'s `stands_on`),
-///   and `A ∪ B` and `B ∩ A` refuse `SingleSiteSectionLoop`
-///   (`work/tang/a-flush-closed-rim-at-its-vertex-is-joined-reversed.md`).
 /// - Where a seam ruling lies on the tangent line, `A`'s with its
 ///   vertex at the touch (any other op) or `B`'s with its vertex there
 ///   (`B ∖ A`), the op may refuse `EdgeInFaceGap::Tangent` rather
@@ -1101,12 +1106,7 @@ fn a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit
             for (op, r, want) in every_op_both_orders(&a, &b, (va, vb, va), tol()) {
                 let row = format!("A's vertex at {a_az}, B's at {b_az}, {turn}: {op}");
                 if a_az == 0.0 && matches!(op, "A ∪ B" | "B ∩ A") {
-                    assert!(
-                        matches!(&r, Err(BooleanError::Join(j))
-                            if matches!(j.error(), JoinError::SingleSiteSectionLoop { count: 1 })),
-                        "{row}: {:?}",
-                        r.map(|_| ())
-                    );
+                    one_shell_or_gap_at(&row, r, want, false);
                 } else if a_az == 0.0 && b_az == 0.0 && op == "B ∖ A" {
                     sound_or_unread_self_touch(&row, r, want);
                 } else {
@@ -1469,16 +1469,15 @@ fn ellipse_rims(hole_cx: f64, poses: &[(&str, bool, f64, f64)], at_touch: Option
 /// line. Past the vertex at azimuth `θ` the boss's floor and the plate's
 /// top overlap in a crescent (`boolean::sectors` `sector_overlap`).
 ///
-/// ∩ is empty and both differences are `SOUND`. Each union builds one
-/// shell at the closed form, tier 2 and the certificate passing, and its
-/// point set reads right at the crescent and on either side of the
-/// shared arc. Tier 3′ fails `UnrecordedContact { EdgeEdgeOverlap }`
-/// alone: the rims lie on each other along the shared arc, and the
-/// records hold no edge–edge row for it
-/// (`work/heldrecords/a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair.md`).
+/// ∩ is empty and both differences are `SOUND`. Each union's rims lie on
+/// each other along the shared arc, so at each of its ends two rim edges
+/// leave the vertex along one circle: a coincidence, which tier 3 hands
+/// to the union's gate. The union records no edge–edge row for it
+/// (`work/heldrecords/a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair.md`),
+/// so the gate refuses it `UnrecordedContact { EdgeEdgeOverlap }`, and
+/// nothing else, naming the hole's shared arc against the boss's rim.
 #[test]
 fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
-    let band = geom_core::Band::linear(tol()).expect("the band");
     let boss_volume = PI * 0.09;
     for (theta, rho) in [(0.5f64, 0.1f64), (0.3, 0.2), (0.8, 0.15)] {
         let p = |a: f64| Point2::new(0.3 * a.cos(), 0.3 * a.sin());
@@ -1520,46 +1519,6 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
             + arc(c2, rho, theta, theta + sigma)
             + (q.x * start.y - q.y * start.x) / 2.0;
         let plate_volume = 2.0 - 0.5 * hole_area;
-        // A point of the crescent at `z = 0`, midway between the tighter
-        // arc and the boss's rim along azimuth `θ + 0.1`.
-        let (s, c) = (theta + 0.1).sin_cos();
-        let along = c * c2.x + s * c2.y;
-        let t_arc = along + (along * along - (c2.x * c2.x + c2.y * c2.y - rho * rho)).sqrt();
-        let t = 0.5 * (t_arc + 0.3);
-        let crescent = Point3::new(t * c, t * s, 0.0);
-        let points = [
-            ("in the crescent", crescent, true),
-            (
-                "over the crescent",
-                crescent + Vec3::new(0.0, 0.0, 1e-3),
-                true,
-            ),
-            (
-                "under the crescent",
-                crescent - Vec3::new(0.0, 0.0, 1e-3),
-                true,
-            ),
-            (
-                "in the hole under the shared arc",
-                Point3::new(0.295, 0.0, -1e-3),
-                false,
-            ),
-            (
-                "in the boss over the shared arc",
-                Point3::new(0.295, 0.0, 1e-3),
-                true,
-            ),
-            (
-                "in the plate past the shared arc",
-                Point3::new(0.305, 0.0, -1e-3),
-                true,
-            ),
-            (
-                "over the plate past the shared arc",
-                Point3::new(0.305, 0.0, 1e-3),
-                false,
-            ),
-        ];
         let holed = fin("the holed plate", extruded(vec![square(), hole], -0.5, 0.5));
         for boss_az in [0.0, theta, PI] {
             let boss = fin(
@@ -1575,46 +1534,21 @@ fn a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent() {
                     holds(&row, r, want, VOLUME_PAD_BUDGET);
                     continue;
                 }
-                let r = r.unwrap_or_else(|e| panic!("{row}: {e:?}"));
-                let b = r.body().unwrap_or_else(|| panic!("{row}: empty"));
-                assert_eq!(census(&b.body)[0], 1, "{row}: shells");
-                let t3p = topo::validate_pseudomanifold(&b.body, b.contacts(), tol());
+                let refused = r.map(drop);
                 assert!(
-                    t3p.as_ref().is_err_and(|es| !es.is_empty()
-                        && es.iter().all(|e| matches!(
-                            e,
-                            ValidationError::UnrecordedContact {
-                                contact: CensusContact::EdgeEdgeOverlap { .. },
-                                ..
-                            }
-                        ))),
-                    "{row}: tier 3′ {t3p:?}"
-                );
-                for (at, point, inside) in points {
-                    let got = topo::point_in_solid(&b.body, point, band, tol());
-                    assert!(
-                        matches!(
-                            (&got, inside),
-                            (Ok(topo::SolidContainment::In), true)
-                                | (Ok(topo::SolidContainment::Out), false)
-                        ),
-                        "{row}: {at} reads {got:?}"
-                    );
-                }
-                let v = topo::mass_properties(
-                    &b.body,
-                    tol(),
-                    topo::test_support::pinned_resolution(tol()),
-                )
-                .expect("the measured body")
-                .met()
-                .expect("the measured body")
-                .volume;
-                assert!((v - want).abs() < 1e-7, "{row}: volume {v} against {want}");
-                let line = outcome(Ok(r), want, tol());
-                assert!(
-                    line.starts_with("OK BAD t2=true t3p=false cert=true operand=true"),
-                    "{row}: {line}"
+                    matches!(
+                        &refused,
+                        Err(topo::BooleanError::ResultInvalid { findings })
+                            if !findings.as_slice().is_empty()
+                                && findings.as_slice().iter().all(|e| matches!(
+                                    e,
+                                    ValidationError::UnrecordedContact {
+                                        contact: CensusContact::EdgeEdgeOverlap { .. },
+                                        ..
+                                    }
+                                ))
+                    ),
+                    "{row}: {refused:?}"
                 );
             }
         }
@@ -1671,15 +1605,10 @@ fn refused_as(r: &Result<BooleanResult<f64>, BooleanError>) -> Option<Tip> {
 /// (tiers 2 and 3′, the certificate, the closed-form volume) in one
 /// shell, the pinned volume at the closed form. The boss's wall and the
 /// hole's meet along the run of short arcs, as do the floor over the
-/// hole and the plate's top, so its mesh holds four triangles at an
-/// edge only there: within `run.1` of `run.0`, the tip, on the plane
-/// `z = 0`. Every other edge is used twice, in opposite directions.
-fn united_at_the_run(
-    row: &str,
-    r: Result<BooleanResult<f64>, BooleanError>,
-    want: f64,
-    run: (Point3<f64>, f64),
-) {
+/// hole and the plate's top; the mesh keeps each edge there on its own
+/// ids, so `check_mesh` passes: every edge is used twice, in opposite
+/// directions.
+fn united_at_the_run(row: &str, r: Result<BooleanResult<f64>, BooleanError>, want: f64) {
     let b = r
         .as_ref()
         .ok()
@@ -1689,36 +1618,7 @@ fn united_at_the_run(
     let v = topo::test_support::pinned_volume(row, &b.body, tol()).volume;
     assert!((v - want).abs() < 1e-7, "{row}: volume {v} against {want}");
     let m = mesh::tessellate(&b.body, 5e-3, tol()).unwrap_or_else(|e| panic!("{row}: {e:?}"));
-    match mesh::validate::check_mesh(&m) {
-        Ok(()) | Err(mesh::validate::MeshError::NonManifoldEdge { .. }) => {}
-        Err(e) => panic!("{row}: mesh {e:?}"),
-    }
-    let mut uses = std::collections::BTreeMap::<(u32, u32), (u32, i64)>::new();
-    for t in m.patches.iter().flat_map(|p| &p.triangles) {
-        for k in 0..3 {
-            let (a, b) = (t[k], t[(k + 1) % 3]);
-            let e = uses.entry((a.min(b), a.max(b))).or_default();
-            e.0 += 1;
-            e.1 += if a < b { 1 } else { -1 };
-        }
-    }
-    let on_run = |i: u32| {
-        let p = m.positions[i as usize];
-        (p - run.0).norm() <= run.1
-    };
-    let mut pinched = 0;
-    for ((a, b), (count, balance)) in uses {
-        assert_eq!(balance, 0, "{row}: mesh edge ({a}, {b}) winds one way");
-        match count {
-            2 => {}
-            4 if on_run(a) && on_run(b) => pinched += 1,
-            _ => panic!(
-                "{row}: mesh edge {:?}–{:?} used {count} times",
-                m.positions[a as usize], m.positions[b as usize]
-            ),
-        }
-    }
-    assert!(pinched > 0, "{row}: no mesh edge along the run");
+    assert_eq!(mesh::validate::check_mesh(&m), Ok(()), "{row}: the mesh");
     let line = outcome(r, want, tol());
     assert!(line.starts_with("OK SOUND"), "{row}: {line}");
 }
@@ -1848,11 +1748,6 @@ fn short_arcs_at_a_crescents_tip() {
             continue;
         }
         assert_ne!(want_ab, Unprofiled, "{pose}: the profile validates");
-        let cut = boss_az
-            .iter()
-            .filter(|a| a.abs() < 1.0)
-            .fold(0.0, |m: f64, a| m.max(a.abs()));
-        let run = (Point3::new(0.3, 0.0, 0.0), 2.0 * 0.3 * cut);
         let boss = fin("the boss", extruded(vec![boss_rim], 0.0, 1.0));
         let holed = fin(
             "the holed plate",
@@ -1878,7 +1773,7 @@ fn short_arcs_at_a_crescents_tip() {
             match op {
                 "A ∩ B" | "B ∩ A" => reads_as(&row, r, want, Reads::Empty),
                 "A ∖ B" | "B ∖ A" => reads_as(&row, r, want, Reads::Sound(1)),
-                _ => united_at_the_run(&row, r, want, run),
+                _ => united_at_the_run(&row, r, want),
             }
         }
     }
@@ -2489,8 +2384,6 @@ fn short_arcs_at_a_turned_tip_at_the_finest_band() {
                 continue;
             }
             let (vb, vh) = (PI * rb * rb, 2.0 - 0.5 * PI * rh * rh);
-            let tip = Point3::new(at(cb).0 + rb * phi.cos(), at(cb).1 + rb * phi.sin(), 0.0);
-            let run = (tip, 2.0 * rb * kb * s);
             let boss = fin("the boss", extruded(vec![boss_rim], 0.0, 1.0));
             let holed = fin(
                 "the holed plate",
@@ -2511,7 +2404,7 @@ fn short_arcs_at_a_turned_tip_at_the_finest_band() {
                         assert!(t3.is_ok(), "{row}: tier 3 {t3:?}");
                         reads_as(&row, r, want, Reads::Undecided);
                     }
-                    _ => united_at_the_run(&row, r, want, run),
+                    _ => united_at_the_run(&row, r, want),
                 }
             }
         }

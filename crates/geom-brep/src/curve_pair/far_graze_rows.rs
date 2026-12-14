@@ -59,18 +59,14 @@ pub(crate) fn graze(rng: &mut test_utils::fuzz::Rng, far: f64, arc_held: bool) -
     let centre = crest - (u * (a * theta.cos()) + v * (b * theta.sin()));
     let outward = (u * (b * theta.cos()) + v * (a * theta.sin())).normalize();
     let conic = Curve3::Ellipse(if arc_held {
-        // Anchored at its seam vertex, then the seam turned a random
-        // quarter or half turn under the anchor, so the anchor's phase is
-        // any of the four vertices'.
-        let turn = rng.range(0.0, TAU);
-        geom::Ellipse::anchored(
-            centre + u * a,
-            axis,
-            u,
-            geom_core::Size::fixture(a),
-            geom_core::Size::fixture(b),
+        // Anchored at a random phase of its arc, its parameter's zero
+        // there.
+        let (s0, c0) = rng.range(0.0, TAU).sin_cos();
+        geom::Ellipse::anchored_at(
+            geom::Frame::new(centre + u * (a * c0) + v * (b * s0), axis, u),
+            (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
+            (c0, s0),
         )
-        .seamed_toward(turn.cos(), turn.sin())
     } else {
         geom::Ellipse::new(
             geom::Frame::new(centre, axis, u),

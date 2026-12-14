@@ -1,10 +1,7 @@
 //! **The iso-bounded witnesses no public construction mints**,
-//! assembled through the Euler doors — the one route the walk's own
-//! docs name as fronted by no certification. Shared by the integration
-//! suites (through the public `tessellate`) and by `curved`'s in-crate
-//! rows (through the walk itself), so the bodies both sides measure
-//! are one definition. Uses nothing from `mesh`, which is what lets
-//! one file compile in both.
+//! assembled through the Euler doors, the one route fronted by no
+//! certification. The integration suites mesh them through the public
+//! `tessellate`. Uses nothing from `mesh`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::{Curve3, Surface};
@@ -24,7 +21,7 @@ fn arc(circle: Curve3<f64>, t0: f64, t1: f64) -> EdgeCurveSpec<f64> {
 /// `body` with its chart images minted and certified
 /// (`topo::mint_pcurves`), as every door that finishes a body stores
 /// them: the Euler doors that assemble these witnesses store none, and
-/// the trimmed lane reads a face's domain from them.
+/// the chart lane reads a face's domain from them.
 #[allow(clippy::expect_used)]
 pub fn minted(mut body: Body<f64>) -> Body<f64> {
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the witness's images mint");
@@ -33,7 +30,7 @@ pub fn minted(mut body: Body<f64>) -> Body<f64> {
 
 /// **The keyway**: the unit cylinder about +Z carrying ONE face whose
 /// loop is the U-shaped iso domain below, and a second face (the
-/// complement, on the same surface) closing the two-manifold. Vertices
+/// complement, on the same surface) closing the cylinder. Vertices
 /// in `(u, v)`:
 ///
 /// ```text

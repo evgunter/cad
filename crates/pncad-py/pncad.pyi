@@ -547,21 +547,18 @@ class TessellateError(PncadError):
     """The tessellator refused a body.
 
     `variant` is the refusing arm's tag —
-    `invalid_chordal_tolerance`, `unsupported_surface`,
-    `unsupported_nurbs_face`, `unsupported_curve`,
-    `null_scaffold_edge`, `domain_unread`, `empty_loop`,
-    `missing_entity`, `resolution_overflow`, `step_not_positive`,
-    `certificate_exceeded`, `rounding_unresolved`, `triangulation`,
-    `self_touching_trim_loop`, `unresolved_winding`
-    or `unsupported_curved_domain`.
+    `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
+    `rounding_unresolved`, `triangulation`, `self_touching_trim_loop`
+    or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always
     present and `None` where inapplicable: `value` (the refused
     budget, the overflowed count, the refused step, the unabsorbed
-    rounding allowance, the curved domain's worst off-box distance
-    in metres, or an unresolved triangle's height over its longest
-    side), `bound` / `requested`
+    rounding allowance, or an unresolved triangle's height over its
+    longest side), `bound` / `requested`
     (a failed deviation certificate against the budget it was checked
     to; for `unresolved_winding`, `bound` is the rounding allowance the
     height does not exceed), and `note` (the arm's own prose about
@@ -616,7 +613,9 @@ class StepImportError(PncadError):
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
-    `instance`, `c0_knot_unsplit` or `tier_invalid` — or `wireframe`, which is not a refusal at all:
+    `instance`, `c0_knot_unsplit`, `class_unheld` (the merge a solid
+    ends with reads no record of a face class holding it whole) or
+    `tier_invalid` — or `wireframe`, which is not a refusal at all:
     the file parsed, to something this door does not adopt.
 
     `recognition_ambiguous` neither forwards nor withholds. The word
@@ -3525,13 +3524,13 @@ class NotDecided:
     def reason(self) -> str:
         """Why the side is undecided at its frontier: `"unfinished"`
         (the search still had work here when it stopped), `"stalled"`
-        (halvings past the proof's last move decided nothing),
-        `"flip_unfounded"` (the replay refused as a flip that names
-        nothing, or at the current value: never a difference), or the
+        (halvings past the proof's last move decided nothing), or the
         driver's own reason for the frontier interval: `"budget"`,
         `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
-        does not read the field, so no halving settles it),
-        `"bifurcation"` or `"infeasible"`."""
+        does not read the field, so no halving settles it), `"parted"`
+        (the replay's decisions part from the current build's with none
+        answered the other way), `"flip_crossing"` (a flip at the current
+        value: never a difference), `"bifurcation"` or `"infeasible"`."""
     @property
     def replays(self) -> Optional[int]:
         """The replays the search had taken, for `"unfinished"`: budget
@@ -3933,6 +3932,25 @@ class DocEdit:
         refuses `loft_section_count` (each section keeps its station;
         `set_loft_sections` adds or drops one), and a node carrying no
         list refuses `set_members_on_non_list`."""
+
+    @staticmethod
+    def set_drawn_on(
+        node: NodeId, frame: _Operand | None, traced: Sequence[_Operand] | None = None
+    ) -> DocEdit:
+        """Put a live profile on a frame, or take it off one: the frame
+        it is drawn on (a datum, or a `PoseDef` such as a face's chart)
+        and the faces it traces, written whole; `frame` `None` makes it
+        free. Every reader of the profile moves with it.
+        `DocEdit.set_param` at its `frame` slot re-points the frame alone.
+
+        Every check `Doc.insert` makes of a profile is remade of the
+        rewritten one: `slot_var_kind`, `would_cycle` for a frame that
+        reads the profile, `reads_its_reader` for one that reads it through
+        a space read by name, `profile_program_refused` for a step reading a
+        trace the new frame and list do not hold (any trace, drawn free).
+        A node that is no profile refuses
+        `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
+        with no frame."""
 
     @staticmethod
     def set_loft_sections(
@@ -6256,10 +6274,12 @@ class Ray:
     other, and rescaling the direction rescales them all by the same
     factor.
 
-    A non-finite component is legal input and fail-safe: it can only
-    LOSE constraints in the kernel's conservative slab test, so a
-    poisoned ray prunes nothing and the pick answers the typed miss
-    rather than silently skipping geometry."""
+    A non-finite component is legal input and fail-safe. A NaN in any
+    component makes the ray poison: the kernel's slab test reads it as
+    constraining no axis, so every box is a candidate and the pick
+    answers the typed miss rather than silently skipping geometry. An
+    infinite component is carried by the slab arithmetic like any
+    other bound, which stays conservative."""
 
     def __init__(
         self,

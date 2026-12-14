@@ -77,7 +77,7 @@ fn carries_the_kiss(what: &str, body: &Body<f64>, carried: &ContactRecords) {
     assert_eq!(
         validate_pseudomanifold(body, &ContactRecords::default(), tol()),
         Ok(()),
-        "{what}: withheld, the kiss reads off its shared key: ratified on PR 4793: the record is the lint's evidence, not the census's"
+        "{what}: withheld, the kiss reads off its shared key: ratified on PR 4793: a vertex kiss's record is the lint's evidence, not the census's (an edge–edge overlap's is the census's: Ev, PR 5967, decision 3)"
     );
 }
 

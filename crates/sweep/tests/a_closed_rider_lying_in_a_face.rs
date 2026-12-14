@@ -20,32 +20,38 @@
 //!   angular radius 0.4 about `y` on the sphere, both its cones going
 //!   into the ball: the keel as built, turned 0.3 about `x` and 1 about
 //!   `z`, the rim inside the `y > 0` lune, a closed circle there; turned
-//!   1.2 about `x`, the rim across both seam meridians, three arcs over
-//!   two lunes (the keel's own vertex one of their ends), each lune
-//!   divided. The same keel turned 1.2 about `x` in the ball revolved
-//!   about `y`, whose one sphere face wraps its seam meridian, holds the
-//!   rim off the seam. Where a rim's arc ends on a seam meridian the face
-//!   holds as its wrap edge (the poled ball's keel turned 1.2, the
-//!   revolved ball's turned 0.3), the end joins more than one vertex the
-//!   face's loop passes, and the parting refuses `Shared`.
-//! - **A rim whose vertex lies on a wrap edge refuses there.** The
+//!   1.2 about `x`, the rim across the face's seam meridian, two arcs
+//!   between the keel's own vertex and the crossing, the face divided.
+//!   The same keel turned 1.2 about `x` in the ball revolved about `y`,
+//!   whose one sphere face wraps its seam meridian, holds the rim off the
+//!   seam. Where a rim's arc ends on a seam meridian the face holds as
+//!   its wrap edge (the poled ball's keel turned 1.2, the revolved ball's
+//!   turned 0.3), the end joins at the pass of the face's loop on its
+//!   side, and the first arc leaves a slit that the later arc's reading
+//!   in the face reads through (`topo`'s `region::mark_slits`): two
+//!   edge–edge records, the face divided.
+//! - **A rim whose vertex lies on a wrap edge divides its face.** The
 //!   tube of radii 1 and 2 about `y` less the full revolve of the
 //!   triangle `(1, .5), (1.2, .7), (1.2, .3)`, its apex sweeping a closed
 //!   circle in the bore's cylinder; the solid torus of radii 3 and 1
 //!   about `y` less the full revolve of a triangle whose apex `(3, 1)`
 //!   sweeps the torus's top parallel; and the torus of radii 2 and 1 less
 //!   the puck `ρ ≤ 2.5`, `y ∈ [0, √3/2]`, whose top rim is the parallel
-//!   at tube angle `π/3`, the puck as built and turned 1 rad; and a
-//!   quarter turn of the top-parallel keel, an open arc. The rim's vertex
-//!   lies on the face's wrap edge: where the carried records put it on
-//!   the inside of that edge the parting refuses `EndOnBoundary`, and
-//!   where on the wrap edge's vertex, which the face's loop passes twice,
-//!   `Shared`.
-//! - **A closed rim in a face with a hole refuses at its ring's ties.**
-//!   The parting would leave the rim's two circles bounding one face, a
-//!   zero-area ring of two coincident circles tied at their vertex and
-//!   curving alike, which tier 3 refuses (`TiedVertexUnread {
-//!   CurveAlike }`).
+//!   at tube angle `π/3`, the puck as built and turned 1 rad. The rim's
+//!   vertex lies on the face's wrap edge, which the face's loop passes
+//!   twice: the rim runs once round the face from one pass to the other,
+//!   its start joined at the one and its end parted off at the other, and
+//!   the face divides. The bore and the top parallel build at their
+//!   Pappus volumes; the puck parts the torus into pieces touching along
+//!   the rim, whose curved faces the census does not read (`PartsTouch`).
+//!   A quarter turn of the top-parallel keel, an open arc from the wrap
+//!   edge, leaves a slit in the torus face, which is not measured
+//!   (`CurvedFace`).
+//! - **A closed rim in a face with a hole keeps its ring, recorded.**
+//!   The parting leaves the rim's two circles bounding one face, a
+//!   zero-area ring of two coincident circles leaving their vertex along
+//!   one circle: a coincidence, which tier 3 hands to the gate, and the
+//!   parting's edge–edge record of the two circles backs it there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, SQRT_2};
@@ -80,27 +86,6 @@ fn refuses(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, gap: &EdgeInFac
             other.map(drop)
         ),
     }
-}
-
-/// `r` refuses `ResultInvalid` with ties of edges that curve alike, and
-/// nothing else (`TiedVertexUnread { CurveAlike }`).
-fn refuses_at_its_ties(what: &str, r: Result<BooleanResult<f64>, BooleanError>) {
-    let got = r.map(drop);
-    assert!(
-        matches!(
-            &got,
-            Err(BooleanError::ResultInvalid { findings })
-                if !findings.as_slice().is_empty()
-                    && findings.as_slice().iter().all(|e| matches!(
-                        e,
-                        topo::ValidationError::TiedVertexUnread {
-                            cause: topo::TieRefused::CurveAlike,
-                            ..
-                        }
-                    ))
-        ),
-        "{what}: {got:?}, not the ring's ties alone"
-    );
 }
 
 /// `a ∖ b` builds one body at `volume` that passes tiers 1, 3 and 3′ on
@@ -232,60 +217,59 @@ fn a_rim_on_a_sphere_divides_its_face() {
         tol(),
     );
     let spun = finished("the spun ball", spun, tol());
-    // `None`: the rim's arc ends on the face's wrap edge, and the
-    // parting refuses `Shared`.
+    // Two records where the rim crosses the face's wrap edge: its own
+    // vertex and the crossing cut it into two arcs.
     for (what, ball, axis, angle, pairs) in [
-        ("the ball", &poled, Vec3::unit_x(), 0.0, Some(1)),
+        ("the ball", &poled, Vec3::unit_x(), 0.0, 1),
         (
             "the ball, the keel turned 0.3 about x",
             &poled,
             Vec3::unit_x(),
             0.3,
-            Some(1),
+            1,
         ),
         (
             "the ball, the keel turned 1 about z",
             &poled,
             Vec3::unit_z(),
             1.0,
-            Some(1),
+            1,
         ),
         (
             "the ball, the keel turned 1.2 about x",
             &poled,
             Vec3::unit_x(),
             1.2,
-            None,
+            2,
         ),
         (
             "the spun ball, the keel turned 1.2 about x",
             &spun,
             Vec3::unit_x(),
             1.2,
-            Some(1),
+            1,
         ),
         (
             "the spun ball, the keel turned 0.3 about x",
             &spun,
             Vec3::unit_x(),
             0.3,
-            None,
+            2,
         ),
     ] {
         let keel = turned("the keel", &keel, axis, angle);
-        match pairs {
-            Some(pairs) => divides(what, ball, &keel, volume, pairs),
-            None => refuses(what, ball, &keel, &EdgeInFaceGap::Shared),
-        }
+        divides(what, ball, &keel, volume, pairs);
     }
 }
 
-/// **A rim whose vertex lies on a wrap edge refuses there** (module
-/// docs): the bore, the torus's top parallel closed and a quarter turn
-/// of it, and the torus less a puck on a parallel as built, each
-/// `EndOnBoundary`; the puck turned, `Shared`.
+/// **A rim whose vertex lies on a wrap edge divides its face** (module
+/// docs): the bore and the torus's top parallel build, each the solid
+/// less the keel's Pappus volume with the rim's two arcs recorded; the
+/// torus less the puck, as built and turned, parts into pieces
+/// (`PartsTouch`); a quarter turn of the top-parallel keel leaves a slit
+/// (`CurvedFace`).
 #[test]
-fn a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there() {
+fn a_rim_whose_vertex_lies_on_a_wrap_edge_divides_its_face() {
     let tube = revolved(
         "the tube",
         &[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)],
@@ -296,11 +280,14 @@ fn a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there() {
         &[(1.0, 0.5), (1.2, 0.7), (1.2, 0.3)],
         Revolution::Full,
     );
-    refuses(
+    // The keel's area and its centroid's distance from the axis.
+    let pappus = |area: f64, x: f64| 2.0 * PI * x * area;
+    divides(
         "the tube less the keel",
         &tube,
         &keel,
-        &EdgeInFaceGap::EndOnBoundary,
+        3.0 * PI - pappus(0.04, 3.4 / 3.0),
+        1,
     );
     let torus = finished(
         "the torus",
@@ -312,18 +299,19 @@ fn a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there() {
         tol(),
     );
     let keel = [(3.0, 1.0), (2.8, 0.6), (3.2, 0.6)];
-    for (what, rev) in [
-        ("the full turn", Revolution::Full),
-        ("the quarter turn", Revolution::Partial(FRAC_PI_2)),
-    ] {
-        let ring = revolved(what, &keel, rev);
-        refuses(
-            &format!("the torus less {what}"),
-            &torus,
-            &ring,
-            &EdgeInFaceGap::EndOnBoundary,
-        );
-    }
+    divides(
+        "the torus less the full turn",
+        &torus,
+        &revolved("the full turn", &keel, Revolution::Full),
+        6.0 * PI * PI - pappus(0.08, 3.0),
+        1,
+    );
+    refuses(
+        "the torus less the quarter turn",
+        &torus,
+        &revolved("the quarter turn", &keel, Revolution::Partial(FRAC_PI_2)),
+        &EdgeInFaceGap::CurvedFace,
+    );
     let small = finished(
         "the small torus",
         revolved_about_y(
@@ -334,16 +322,13 @@ fn a_rim_whose_vertex_lies_on_a_wrap_edge_refuses_there() {
         tol(),
     );
     let puck = puck(2.5, 3f64.sqrt() / 2.0);
-    for (turn, gap) in [
-        (0.0, EdgeInFaceGap::EndOnBoundary),
-        (1.0, EdgeInFaceGap::Shared),
-    ] {
+    for turn in [0.0, 1.0] {
         let puck = turned("the puck", &puck, Vec3::unit_y(), turn);
         refuses(
             &format!("the torus less the puck, turned {turn}"),
             &small,
             &puck,
-            &gap,
+            &EdgeInFaceGap::PartsTouch,
         );
     }
 }
@@ -441,16 +426,18 @@ fn a_small_closed_rim_on_a_sphere_divides_its_face() {
     }
 }
 
-/// **A closed rim in a face with a hole refuses at its ring's ties**: the
-/// block bored by a pin of radius 0.2 through its top face, outside the
-/// rim's disc or at its centre, less the ring. The divided disc would
-/// take the face's rings inside it, which the parting does not move
+/// **A closed rim in a face with a hole keeps its zero-area ring,
+/// recorded**: the block bored by a pin of radius 0.2 through its top
+/// face, outside the rim's disc or at its centre, less the ring. The
+/// parting does not divide a face with rings
 /// (`work/heldrecords/a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring.md`),
-/// so the rim's two circles would bound the one face, a zero-area ring
-/// of it, tied at their vertex: tier 3 refuses the tie
-/// ([`refuses_at_its_ties`]).
+/// so the rim's two circles bound the one face, a zero-area ring of it,
+/// a coincidence at their vertex. The difference builds, passes tier 3
+/// and holds one edge–edge record, the circles'; it holds the bored
+/// block's volume less the ring's, which the pin does not meet. *Breaks
+/// if* tier 3 refuses the coincidence, or the gate passes it unrecorded.
 #[test]
-fn a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties() {
+fn a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded() {
     let block = finished(
         "the block",
         brick::<f64>((-2.0, 2.0), (0.0, 1.0), (-2.0, 2.0), tol()),
@@ -476,9 +463,34 @@ fn a_closed_rim_in_a_holed_plane_face_refuses_at_its_rings_ties() {
             Ok(BooleanResult::Body(b)) => finished("the bored block", b.body, tol()),
             other => panic!("the block bored {what}: {:?}", other.map(drop)),
         };
-        refuses_at_its_ties(
-            &format!("the block bored {what}, less the ring"),
-            subtract(&holed, &ring, tol()),
+        let what = format!("the block bored {what}, less the ring");
+        let Ok(BooleanResult::Body(cut)) = subtract(&holed, &ring, tol()) else {
+            panic!("{what}: builds");
+        };
+        assert_eq!(
+            topo::validate_geometric(&cut.body, tol()),
+            Ok(()),
+            "{what}: tier 3"
+        );
+        let pairs = cut
+            .contacts()
+            .kinds()
+            .filter(|k| matches!(k, topo::ContactKind::EdgeEdge(..)))
+            .count();
+        assert_eq!(
+            pairs,
+            1,
+            "{what}: the circles' one record, {:?}",
+            cut.contacts()
+        );
+        let vol = |b: &AtRestBody<f64>| {
+            topo::test_support::pinned_volume("the measured body", b, tol()).volume
+        };
+        let want = vol(&holed) - vol(&ring);
+        let got = vol(&cut.body);
+        assert!(
+            (got - want).abs() < 1e-9 * want,
+            "{what}: volume {got}, the bored block less the ring {want}"
         );
     }
 }

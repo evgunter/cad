@@ -112,7 +112,8 @@ fn verdict(body: &Body<f64>, rim: EdgeKey) -> Result<(), BlendError> {
     run_battery(
         &BlendRequest {
             body,
-            edges: vec![rim],
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(vec![rim]),
             size: geom_core::Size::fixture(0.05),
         },
         band(),
@@ -271,7 +272,8 @@ fn r1_a_three_arc_rim_carves_where_a_two_arc_rim_does() {
         run_battery(
             &BlendRequest {
                 body,
-                edges: arcs,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(arcs),
                 size: geom_core::Size::fixture(0.05),
             },
             band(),
@@ -505,7 +507,8 @@ fn r1_two_arc_tilted_rim_builds_at_zero_escalates_in_band_and_refuses_definitely
         run_battery(
             &BlendRequest {
                 body: &body,
-                edges: arcs,
+                records: &topo::ContactRecords::default(),
+                meets: sweep::blend::Meet::edges(arcs),
                 size: geom_core::Size::fixture(0.05),
             },
             band(),

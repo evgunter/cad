@@ -2,8 +2,8 @@
 id: the-departure-arm-refuses-valid-bodies-at-the-merged-gate
 kind: issue
 title: The departure arm refuses about 320 valid bodies at the at-rest gate on the merged head (edge and vertex)
-status: dispatched
-branch: embedchart/departure-planar-edge
+status: parked
+blocked_on: [a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure]
 opened: 2026-12-06
 priority: P0
 cost: H
@@ -111,3 +111,18 @@ only), none turns: they wait on
 ## Cause C landed (PR 8667, 2026-12-07)
 
 The rule from `## C read, 0 turned alone` is on main. It turns no test alone. Its reach shows once `embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` (19 tests) and the EMBEDWALK distance-walk section (2) land: re-measure this umbrella then. EMBEDCORNER still holds causes A, B and D.
+
+## Parked (2026-12-07)
+
+Parked on the EMBEDSMOOTH Seam row, which holds 19 of the 22 tests left after cause C. Re-measure this row when that row lands. The 2 tests that wait on EMBEDWALK's distance walk (`a-grazing-planes-bodies-run-the-distance-walk-to-the-depth-floor`, P2) are counted at that re-measure. Causes A, B and D are EMBEDCORNER's.
+
+## 2026-12-10: the seam rows read at second order (EMBEDSMOOTH)
+
+Its blocker `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`
+is built on `embedsmooth/tangent-seam`: a pair across a `Seam` that no
+first-order separator parts is read at second order. On the s6_d/s6_e
+bodies no reading refuses across a seam afterwards; the next exits are
+concave creases between a cylinder and a plane beside the seam's vertex,
+filed as
+`a-concave-crease-between-a-cylinder-and-a-plane-beside-a-seams-vertex-refuses-departure`.
+

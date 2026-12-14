@@ -135,7 +135,7 @@ fn a_rimless_lune_passes_the_door_and_measures() {
 /// neither pole — is neither a coaxial rim nor a great circle. The door
 /// classifies it a rim (`n·â` definite) and refuses its incidence: the
 /// circle's axis is not the sphere's. This is the
-/// `walk::iso_side_starts` qualification's face, refused on rim
+/// `topo::chart_iso::iso_side_starts` qualification's face, refused on rim
 /// structure before any walk could collapse it. The flux lane measures
 /// the same face — the cap the section bounds, split into two arcs —
 /// without a chart, at the cap's area `2πR·h` (`h = R − d`) and its

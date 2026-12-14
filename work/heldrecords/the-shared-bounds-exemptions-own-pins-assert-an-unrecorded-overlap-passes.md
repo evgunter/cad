@@ -2,11 +2,12 @@
 id: the-shared-bounds-exemptions-own-pins-assert-an-unrecorded-overlap-passes
 kind: issue
 title: Six rows pin the census's shared-bounds exemption, asserting a line overlap passes tier 3′ without its edge–edge record
-status: open
+status: closed
 opened: 2026-12-07
 priority: P1
 cost: E
 refs: [the-booleans-straight-slit-and-pinch-lanes-record-no-edge-edge-pair]
+closed: 2026-12-07
 ---
 
 Found by the `heldrecords/doubled-line` lane (PR 8679), running topo,
@@ -54,3 +55,15 @@ the PR that drops the exemption.
 ## 2026-12-07 — not a design question (HELDRECORDS orchestrator)
 
 Ev has ruled on this: on PR 5967 (decision 3, recorded in `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`), "`census.rs` `ee_collinear_lane`'s shared-bounds exemption retires, once the split and the Boolean's pinch and slit lanes emit those records". A pin that asserts the exemption's behaviour therefore goes with it. In HELDRECORDS step 3, each of these six rows is re-pinned to what holds with the exemption out: refusing typed, or reading the record where the body holds one. PR 4793's reasoning was superseded by that ruling. `design: true` is removed.
+
+## 2026-12-07 — closed by PR 8721 (`heldrecords/exemption-out`)
+
+The exemption is out, and the six pins invert. The census row reads
+the half's records. `tangent_edge_promoted` (and
+`interval::tier3prime_interval`) asserts through `assert_keyed` that,
+withheld, each edge–edge row's overlap refuses unrecorded and nothing
+else does. `a_pinch_without_its_edge_edge_row_refuses_unrecorded` and
+`touch_union`'s stripped records refuse exactly the union's
+`EdgeEdgeOverlap`. The PR 4793 messages now cite Ev's PR 5967
+decision 3 as superseding the shared-ends reading. PR 4793's vertex
+sentence stands, and so do the vertex-kiss messages.

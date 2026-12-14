@@ -236,7 +236,7 @@ fn seating_refusal_payload(e: &pncad::select::SeatingRefusal) {
 
 // The display/export crates carry topo entity keys.
 fn tessellate_payload(e: &TessellateError) {
-    if let TessellateError::UnsupportedSurface { face, .. } = e {
+    if let TessellateError::DomainUnread { face, .. } = e {
         named::<&FaceKey>(face);
     }
 }
@@ -322,8 +322,9 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<usize>(valence);
             "valence"
         }
-        UnbuiltEnd::DependentNormals { vertex } => {
+        UnbuiltEnd::DependentNormals { vertex, margin } => {
             named::<VertexKey>(vertex);
+            named::<Option<ClassifiedMargin>>(margin);
             "dependent_normals"
         }
         // Not a corner at all, and the one tag whose recourse names a
@@ -345,8 +346,9 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<VertexKey>(vertex);
             "foot_inside_a_face"
         }
-        UnbuiltEnd::FeetCross { edge } => {
+        UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
+            named::<ClassifiedMargin>(margin);
             "feet_cross"
         }
         UnbuiltEnd::RunOut {
@@ -372,9 +374,19 @@ fn blend_site_and_convexity_are_matchable(
     chain: Convexity,
 ) -> (&'static str, bool) {
     let where_it_broke = match site {
-        BlendSite::Link { edge } => {
+        BlendSite::Link {
+            meet: Meet::Edge(edge),
+            ..
+        } => {
             named::<EdgeKey>(edge);
             "link"
+        }
+        BlendSite::Link {
+            meet: Meet::Contact(contact),
+            ..
+        } => {
+            named::<pncad::topo::Contact>(contact);
+            "contact"
         }
         BlendSite::Joint { vertex } => {
             named::<VertexKey>(vertex);
@@ -389,10 +401,45 @@ fn blend_site_and_convexity_are_matchable(
     (where_it_broke, removes_material)
 }
 
+/// A definite blend refusal's margin, read whole: the `Sign` it decided
+/// is the branch a caller takes (a decided Zero is one a tighter
+/// tolerance passes).
+fn classified_margin_is_matchable(margin: ClassifiedMargin) -> &'static str {
+    let ClassifiedMargin {
+        predicate,
+        reading,
+        band,
+        sign,
+    } = margin;
+    named::<&'static str>(predicate);
+    named::<MarginDiag>(reading);
+    named::<Band>(band);
+    match sign {
+        Sign::Negative => "negative",
+        Sign::Zero => "zero",
+        Sign::Positive => "positive",
+    }
+}
+
+/// `SpineUnsupported`'s and `ChamferArmUnsupported`'s reason, and
+/// `KnifeEdge`'s.
+fn pair_miss_and_knife_refusal_are_matchable(
+    miss: PairMiss,
+    knife: KnifeRefusal,
+) -> (&'static str, f64) {
+    let why = match miss {
+        PairMiss::Kinds => "kinds",
+        PairMiss::NotCoaxial(margin) => classified_margin_is_matchable(margin),
+    };
+    let KnifeRefusal::NoRoom { radius } = knife;
+    (why, radius)
+}
+
 /// `BlendError::Escalated`'s decision: which question could not be
 /// taken, and so which lever the refusal hands its reader.
 fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
     match decision {
+        BlendDecision::Size => "size",
         BlendDecision::RadiusHeadroom => "radius_headroom",
         BlendDecision::FaceClearance => "face_clearance",
         BlendDecision::SpineRegularity => "spine_regularity",
@@ -405,6 +452,8 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
         BlendDecision::RingClearance => "ring_clearance",
+        BlendDecision::ContactCapRing => "contact_cap_ring",
+        BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
         BlendDecision::ContactArm => "contact_arm",
         BlendDecision::ContactWedge => "contact_wedge",
@@ -417,6 +466,15 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
+    }
+}
+
+/// `BlendError::Size`'s refusal: a number that is no size asks for a
+/// positive or finite one, a size the band decides zero for a larger one.
+fn blend_size_refusal_is_matchable(refusal: &BlendSizeRefusal) -> &'static str {
+    match refusal {
+        BlendSizeRefusal::Size(_) => "no_size",
+        BlendSizeRefusal::Band(_) => "under_the_band",
     }
 }
 
@@ -670,6 +728,42 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         "corner_independence"
     );
     assert_eq!(breach_is_matchable(Breach::Unwalked), "unwalked");
+    let band = Band::new(1e-9, 1e-6).expect("a band");
+    assert_eq!(
+        blend_size_refusal_is_matchable(&BlendSizeRefusal::Size(
+            pncad::geom_core::Size::given(0.0).expect_err("zero is no size")
+        )),
+        "no_size"
+    );
+    assert_eq!(
+        blend_size_refusal_is_matchable(&BlendSizeRefusal::Band(ClassifiedMargin {
+            predicate: "fillet3_size",
+            reading: MarginDiag::value(1e-12),
+            band,
+            sign: Sign::Zero,
+        })),
+        "under_the_band"
+    );
+    assert_eq!(
+        pair_miss_and_knife_refusal_are_matchable(
+            PairMiss::NotCoaxial(ClassifiedMargin {
+                predicate: "fillet3_support_coaxiality",
+                reading: MarginDiag::value(1e-3),
+                band,
+                sign: Sign::Positive,
+            }),
+            KnifeRefusal::NoRoom { radius: 0.5 },
+        ),
+        ("positive", 0.5)
+    );
+    assert_eq!(
+        pair_miss_and_knife_refusal_are_matchable(
+            PairMiss::Kinds,
+            KnifeRefusal::NoRoom { radius: 0.5 }
+        )
+        .0,
+        "kinds"
+    );
 
     // Declarable vs categorically undeclarable, off the same refusal.
     assert!(census_contact_is_matchable(
@@ -1164,7 +1258,11 @@ fn the_polygon_door_emits_the_raw_vertex_table() {
     assert_eq!(got.len(), want.len(), "one vertex per authored point");
     for (i, (g, pos)) in got.iter().zip(&want).enumerate() {
         assert_eq!((g.x, g.y), (pos.x, pos.y), "vertex {i}");
-        assert_eq!(format!("{:?}", loop_.segments()[i]), "Line", "segment {i}");
+        assert_eq!(
+            format!("{:?}", loop_.segments()[i].segment()),
+            "Line",
+            "segment {i}"
+        );
     }
     assert!(
         loop_.constructed_joints().is_empty(),
@@ -1462,7 +1560,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     // they cite: none, since one box touches nothing.
     let contacts = body.records();
     named::<ContactRecords>(contacts.clone());
-    named::<Vec<pncad::document::coincidence::Coincidence>>(coincidences.clone());
+    named::<Vec<pncad::document::coincidence::OwnRow>>(coincidences.clone());
     assert!(
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"
@@ -2475,9 +2573,8 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
         pncad::document::resolve_written_loops(std::slice::from_ref(&lifted), Tol::witness())
             .expect("literal arguments resolve")
             .remove(0);
-    let replayed = pncad::profile::replay(&steps, Tol::witness())
-        .expect("the lifted program replays")
-        .into_loop();
+    let replayed =
+        pncad::profile::replay(&steps, Tol::witness()).expect("the lifted program replays");
     assert_eq!(replayed.vertices().len(), authored.loop_.vertices().len());
     for (got, want) in replayed.vertices().iter().zip(authored.loop_.vertices()) {
         assert_eq!(got.x.to_bits(), want.x.to_bits());
@@ -7013,7 +7110,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 /// - **The witness/verdict/diff instrumentation** (`Branch*`,
 ///   `Summary*`, `Verdict*`, `Witness*`, `NodeVerdict*`, `FlipSet`,
 ///   `Diagnosis`, `UpstreamCause`, `GroupCutters`, `Implicated`,
-///   `DocDiff`, `NodeChange`, `diff_*`, `first_turn`,
+///   `DocDiff`, `NodeChange`, `diff_*`,
 ///   `verdict_summary`, `Epoch`,
 ///   `Tombstone`, `RecipeEditRef`): the editor's own re-evaluation
 ///   telemetry, not a modelling vocabulary. GUI-2 carried these
@@ -7171,7 +7268,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   of five whose payload could not be matched, while its siblings
 ///   carry a curated `HitTestError`, a prelude-curated
 ///   `TessellateError`, a `RecipeNodeId` and a `u32`.
-/// - **The analysis lane's INTERIOR residue** (`FlipEvidence`,
+/// - **The analysis lane's INTERIOR residue** (`FlipEvidence`, `Turn`,
 ///   `StructureFlip`, `AxisScalar`, `var_env_over`, `SeedScalar`,
 ///   `seed_env`, `std_deviation`, `sensitivities`,
 ///   `BindingViolation`; `ClearanceSeat`, which is how a clearance
@@ -7205,7 +7302,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 96] = [
+const NOT_CARRIED: [&str; 97] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7255,6 +7352,7 @@ const NOT_CARRIED: [&str; 96] = [
     "Rgba8",
     "RunStatus",
     "SeedScalar",
+    "Unseedable",
     "SlotPayload",
     "StructureFlip",
     "SummaryDelta",
@@ -7263,6 +7361,7 @@ const NOT_CARRIED: [&str; 96] = [
     "SummaryShift",
     "TieWitness",
     "Tombstone",
+    "Turn",
     "UpstreamCause",
     "VerdictFlip",
     "VerdictRow",
@@ -7282,7 +7381,6 @@ const NOT_CARRIED: [&str; 96] = [
     "enrich_appearance_loss",
     "enrich_appearance_loss_with_prior",
     "entity_name",
-    "first_turn",
     "from_value",
     "var_env_over",
     // The analysis's axis rule (VR8), which `analyzed_box` and the
@@ -7769,13 +7867,19 @@ fn the_root_readers_read_statements_not_lines() {
 ///   program's with it, and `CanonicalStructure::canonical_vertex`
 ///   reads it too. A modeller names vertices as authored, and the
 ///   document maps them.
+/// - `ErrorPlaces`, the segments and loops a profile refusal names
+///   (`ProfileError::places`): the document layer's record of the
+///   loops a failed profile wrote (`editor_core::WrittenLoops`) reads
+///   which to light off it. A modeller reads those loops' named
+///   places, never the refusal's index sets.
 ///
 /// The list is checked in both directions — a future interior root
 /// export is a finding, and a stale entry fails. It once held
 /// `RawLoop`, the minting tier, which left the shipped root surface
 /// behind that crate's `test-support` feature instead
 /// ([`code_without_cfg_gated`] is what makes the scan agree).
-const PROFILE_NOT_CARRIED: [&str; 6] = [
+const PROFILE_NOT_CARRIED: [&str; 7] = [
+    "ErrorPlaces",
     "PINNED_UNDER_GUIDANCE",
     "Pen",
     "decision_subject",

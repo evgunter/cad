@@ -216,7 +216,7 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
         };
         super::Carry {
             findings: Arc::new(findings),
-            ..self.carry.clone()
+            ..self.carry.through_part(through)
         }
     }
 }
@@ -1084,7 +1084,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             // with respect to them (AQ4 — v1 instantiation takes no
             // arguments), which the unseeded nested run states exactly:
             // every tangent it carries is zero.
-            seed: None,
+            seeding: crate::analysis::Seeding::default(),
             // Inherited, unlike the box and the seed: a symbolic run
             // binds EVERY variable a symbol (D10), a part's too, each
             // keyed by its own document as well as its id

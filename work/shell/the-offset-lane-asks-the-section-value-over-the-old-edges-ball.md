@@ -2,10 +2,12 @@
 id: the-offset-lane-asks-the-section-value-over-the-old-edges-ball
 kind: issue
 title: The offset lane asks the section value over the old edge's ball, which a large move leaves the moved section outside
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 refs: [the-section-value-decides-coaxial-cone-cylinder, the-offset-lane-reads-plane-cylinder-on-a-second-lever]
+closed: 2026-12-07
+pr: 8677
 ---
 
 
@@ -40,3 +42,13 @@ Two adjacent observations from the review, which bear on the region the lane han
 - The coaxial cone × cylinder circles take the sibling rule: a circle outside the region is dropped, and one that straddles it is cut.
 - The two sweep rows above stay green.
 - The pinning row is re-pinned to the sibling rule.
+
+## Closed (2026-12-07, PR 8677)
+
+`replace_face::derive_edge` hands the section value the old edge's ball, inflated by `2·(|r_a|+|r_b|)/sinθ` read at the old edge's middle (`moved_region`). This radius is a hit-rate heuristic, not a bound: soundness is carried by containment. `end_derived` (`read_ends → pair_over_its_span → inside_its_reading`) holds the new edge's own span cover inside the region its section was read over; otherwise it refuses with a typed `ReplaceFaceError::MovedEdgeOffRegion { cause: OffItsReading }`, or escalates in band. A tangent dihedral (`offset_moved_edge_dihedral`) refuses with `cause: TangentDihedral`. Only pairs whose arm reads the region are in scope (`geom_brep::pair_section::reads_region`, a census documented against its `region_of` sites).
+
+The coaxial cone×cylinder circles take the sibling rule: an `Outside` circle is dropped, whole circles are kept. The two sweep rows stay green.
+
+The per-pair argument that a dropped component never lets a wrong one win is written in PR 8677's body. The review checked it geometrically, including the bisector ellipses with both cylinders moved.
+
+The certified least dihedral sine over the edge, and the cylinder residual's under-read of the move, are P2 `a-moved-edges-region-reads-the-dihedral-at-one-point` (hit rate, not soundness).

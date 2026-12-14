@@ -663,6 +663,18 @@ geom_core::row_registry! {
         bend_straddle: "pm_census_wedge_bend_straddle",
     };
 
+    /// The parting's pass of a face's loops an edge ending at a vertex they
+    /// pass more than once leaves into (`boolean::slit::pass_into`).
+    pub(crate) const RIDER_PASS: WedgeNames = WedgeNames {
+        after_leaving: "bool_rider_pass_after_leaving",
+        before_arriving: "bool_rider_pass_before_arriving",
+        turn: "bool_rider_pass_turn",
+        straight: "bool_rider_pass_straight",
+        straddle: "bool_rider_pass_straddle",
+        bend: "bool_rider_pass_bend",
+        bend_straddle: "bool_rider_pass_bend_straddle",
+    };
+
     /// The cut's fate corners (`boolean::fate`, `boolean::overlap`).
     pub(crate) const FATE_CORNER: WedgeNames = WedgeNames {
         after_leaving: "bool_fate_corner_after_leaving",

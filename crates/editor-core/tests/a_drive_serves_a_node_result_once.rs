@@ -33,15 +33,35 @@ fn table() -> Arc<DriveMemo> {
 /// A document whose replays close decisions on the retry ladder: R2's
 /// rounded pad with its first leg spelled as an angle, at `scale`, as
 /// `a_nodes_result_at_the_symbolic_scalar_is_its_keys` spells it.
+///
+/// Read at [`RETRY_TERMS`]: with the normal form in lowest terms
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) nothing of
+/// the pad retries at the drive's default budget; at 64 terms its forms
+/// outgrow the budget and its drive retries 22 decisions (measured, the
+/// test profile).
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
     crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
 }
+
+/// The term budget the retrying fixture's drives run at ([`retrying`]).
+const RETRY_TERMS: usize = 64;
 
 /// R2's filleted bracket past the box it certifies whole, so a drive
 /// splits it: its assertion (node 87) keys alike over boxes whose
 /// records differ in what they were built over.
 fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
+}
+
+/// The bracket where an eight-leaf drive splits it, `5e3·ε`: with the
+/// normal form in lowest terms
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) the drive
+/// certifies [`bracket`]'s `1e3·ε` whole at its root box, where it used
+/// to split, and with its line×line fillets recording their radials it
+/// certifies `2e3·ε` and `3e3·ε` whole too (measured: one certified
+/// leaf at `2e3` and `3e3`, two at `5e3`, the test profile).
+fn bracket_split(tol: Tol) -> ProfileDoc {
+    crate::m10_7_r2_probes_interval::bracket(5.0e3 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities, with two
@@ -100,10 +120,19 @@ fn summed(v: &ParamBoxVerdict) -> SymCounts {
 fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
     // The pad's leaves are the costliest here, so three of them.
-    for (label, doc, max_leaves) in [
-        ("retrying", retrying(1.0e4, tol), 3),
-        ("registering", registering(tol), 8),
+    for (label, doc, (max_leaves, terms)) in [
+        ("retrying", retrying(1.0e4, tol), (3, RETRY_TERMS)),
+        (
+            "registering",
+            registering(tol),
+            (8, editor_core::drive::DEFAULT_SYM_MAX_TERMS),
+        ),
     ] {
+        let capped = |max_leaves, parallel, memo| {
+            let mut config = capped(max_leaves, parallel, memo);
+            config.symbolic.max_terms = terms;
+            config
+        };
         let reference = driven(&doc, capped(max_leaves, false, MemoDial::Off), tol);
         let leaves = reference.certified().len() + reference.refused().len();
         assert!(leaves > 1, "{label}: the drive has more than one leaf");
@@ -534,9 +563,20 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
     let tol = Tol::witness();
     let (doc, cut) = a_door_and_its_reader(tol);
     let (root, half, _) = root_and_half(&doc);
-    let store = Store::<Interval>::new(&doc, &opts_over(&root), None);
-    let first = store.serve(&doc, &root, tol);
-    let log = |ev: &Evaluation<Interval>| {
+    let shared = table();
+    let in_session = |on: &Arc<DriveMemo>, run: &dyn Fn() -> Evaluation<Sym<Interval>>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            on,
+            run,
+        )
+        .0
+    };
+    let store = Store::<Sym<Interval>>::new(&doc, &opts_over(&root), Some(shared.token()));
+    let first = in_session(&shared, &|| store.serve(&doc, &root, tol));
+    let log = |ev: &Evaluation<Sym<Interval>>| {
         let v = ev.value(cut).unwrap_or_else(|| {
             let failed: Vec<String> = ev
                 .order
@@ -551,8 +591,10 @@ fn a_doors_census_is_run_by_a_reader_in_every_leaf() {
         (v.verdicts.clone(), v.escalations.clone(), v.marks.clone())
     };
     assert!(!log(&first).0.is_empty(), "the cut decided");
-    let second = store.serve(&doc, &half, tol);
-    let fresh = evaluate::<Interval>(&doc, None, &CancelToken::new(), &opts_over(&half), tol);
+    let second = in_session(&shared, &|| store.serve(&doc, &half, tol));
+    let fresh = in_session(&table(), &|| {
+        evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
+    });
     assert!(
         second.reused > 0,
         "the second leaf was served what reads no h"
@@ -766,7 +808,7 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         5.0e-3,
     );
     for (label, doc) in [
-        ("bracket", bracket(tol)),
+        ("bracket", bracket_split(tol)),
         ("registering", registering(tol)),
         ("notch", refusing().0),
         ("row", row),
@@ -853,4 +895,140 @@ fn a_drive_served_some_nodes_and_computing_others_reads_as_one_with_no_store() {
         assert_eq!(off.refused(), mixed.refused(), "seed {seed}");
         assert_eq!(off.decisions(), mixed.decisions(), "seed {seed}: the total");
     }
+}
+
+/// A cylinder of radius `r`, fixed, and a boss drawn on its base
+/// tracing its wall (`intent_s6_c_trace`'s), extruded `h` deep, `h`
+/// over a box: `(doc, footprint, boss)`.
+fn a_traced_boss_over_its_depth() -> (
+    ProfileDoc,
+    editor_core::RecipeNodeId,
+    editor_core::RecipeNodeId,
+) {
+    use crate::intent_s6_c_trace as s6;
+    use editor_core::{
+        Dimension, Distribution, DocEdit, DrawnOn, Formula, FreeVar, LoopProgram, Node, Operand,
+        ProfileProgram, UnitSym, VarDecl, VarName,
+    };
+    let (doc, cylinder) = s6::cylinder(s6::RADIUS, None);
+    let (doc, _) = crate::fixture::step(
+        doc,
+        DocEdit::DeclareVar {
+            name: VarName::new("h").expect("a name"),
+            def: VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: s6::BOSS_H,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                // Narrow enough that every decision the boss's validation
+                // makes across it lands inside the band, as the trace's
+                // own box row has it.
+                distribution: Some(Distribution::Uniform {
+                    lo: -Tol::witness().eps() / 4096.0,
+                    hi: Tol::witness().eps() / 4096.0,
+                }),
+            }),
+        },
+    );
+    let wall = s6::face(&s6::eval(&doc), cylinder, geom::SurfaceKind::Cylinder);
+    let frame = editor_core::test_support::frame_on(
+        &doc,
+        &Operand::output(cylinder, 0),
+        &editor_core::Frame::IDENTITY,
+        Tol::witness(),
+    );
+    let (doc, footprint) = crate::fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(s6::boss_steps())],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame,
+                faces: vec![Operand::select(Operand::output(cylinder, 0), vec![wall])],
+            }),
+        }),
+    );
+    let (doc, boss) = crate::fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: footprint.into(),
+            distance: Formula::named(VarName::new("h").expect("a name"), Dimension::Length),
+        },
+    );
+    (doc, footprint, boss)
+}
+
+/// **A profile drawn on a face is served to a leaf that moves nothing
+/// it traces**: a boss traced on a cylinder's wall, over a box on its
+/// extrude's depth alone, run over the root box and then its half
+/// through one store, at `Sym<Interval>` in a session on one drive
+/// table (a fresh run on a table of its own). The second leaf is served
+/// the footprint, which reads no `h`, and its value and log are a fresh
+/// run's of that leaf; the boss, which reads `h`, is built again.
+///
+/// Mutant: the profile's traced faces dropped from its list of reads
+/// (`seen_reads` skipping `OperandSlot::Traced`) leaves the view its
+/// trace reads without the cylinder: the footprint refuses a missing
+/// input and the boss does not build.
+#[test]
+fn a_traced_profile_is_served_to_a_leaf_that_moves_only_its_extrudes_depth() {
+    let tol = Tol::witness();
+    let (doc, footprint, boss) = a_traced_boss_over_its_depth();
+    let (root, half, var) = root_and_half(&doc);
+    assert_eq!(
+        doc.var_named("h"),
+        Some(var),
+        "premise: the box varies the depth alone"
+    );
+    let shared = table();
+    let in_session = |on: &Arc<DriveMemo>, run: &dyn Fn() -> Evaluation<Sym<Interval>>| {
+        with_session_memo_retry(
+            budget(),
+            SymRules::shipped(),
+            SymRetry::kept_atom(),
+            on,
+            run,
+        )
+        .0
+    };
+    let store = Store::<Sym<Interval>>::new(&doc, &opts_over(&root), Some(shared.token()));
+    let first = in_session(&shared, &|| store.serve(&doc, &root, tol));
+    let second = in_session(&shared, &|| store.serve(&doc, &half, tol));
+    let fresh = in_session(&table(), &|| {
+        evaluate::<Sym<Interval>>(&doc, None, &CancelToken::new(), &opts_over(&half), tol)
+    });
+    for (label, ev) in [("first", &first), ("second", &second), ("fresh", &fresh)] {
+        assert!(
+            ev.node_error(footprint).is_none() && ev.node_error(boss).is_none(),
+            "{label}: the boss builds: {:?} {:?}",
+            ev.node_error(footprint).map(|e| e.kind.to_string()),
+            ev.node_error(boss).map(|e| e.kind.to_string()),
+        );
+    }
+    assert!(
+        Arc::ptr_eq(
+            &first.value(footprint).expect("built").verdicts,
+            &second.value(footprint).expect("built").verdicts
+        ),
+        "premise: the second leaf was served the first's footprint, which reads no h"
+    );
+    let held = |ev: &Evaluation<Sym<Interval>>, id| {
+        let v = ev.value(id).expect("built");
+        (
+            v.content_key,
+            v.naming_key,
+            v.verdicts.clone(),
+            v.escalations.clone(),
+            v.marks.clone(),
+        )
+    };
+    assert_eq!(
+        held(&second, footprint),
+        held(&fresh, footprint),
+        "the footprint, served leaf against fresh"
+    );
+    assert_eq!(
+        held(&second, boss),
+        held(&fresh, boss),
+        "the boss, built in the served leaf against fresh"
+    );
 }

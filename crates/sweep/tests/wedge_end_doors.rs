@@ -1076,7 +1076,7 @@ fn the_chamfer_refuses_a_cusp_or_slit_strut_typed_and_the_fillet_builds_it() {
         assert!(
             matches!(
                 refusal.error,
-                BlendError::ChamferArmUnsupported { edge, .. } if edge == strut
+                BlendError::ChamferArmUnsupported { meet: sweep::blend::Meet::Edge(edge), .. } if edge == strut
             ),
             "{name}: expected the chamfer's arm refusal on the strut, got {refusal:?}"
         );

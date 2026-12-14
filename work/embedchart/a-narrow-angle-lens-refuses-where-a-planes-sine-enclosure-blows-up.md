@@ -4,6 +4,8 @@ kind: issue
 title: At a narrow angle (θ = 0.35) two of the equal rods' difference's four lens solids refused SecondOrder: a plane's sine enclosure over a one-arc presentation read [0, 5.6e16]
 status: open
 opened: 2026-12-05
+priority: P3
+cost: E
 ---
 
 
