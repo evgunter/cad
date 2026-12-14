@@ -564,6 +564,43 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
     );
 }
 
+/// **A ring composite crossing's reach is at least the carrier's length
+/// over the bracket its walk closed on.** The carrier is the straight
+/// segment from `(0, 0, −0.75)` to `(1.2, 0, 0.75)`, whose speed is
+/// `|(1.2, 0, 1.5)|`, not one: the carrier's length over any parameter
+/// interval is that speed times its width, exactly. The stored reach is
+/// that length over the walk's bracket at least, and the speed bound the
+/// walk read keeps it within a few float steps above.
+///
+/// Mutants: the mint's length halved, or read without the carrier's
+/// speed (the reach falls under the arc).
+#[test]
+fn a_composite_crossings_reach_is_the_carriers_arc_over_its_bracket() {
+    let net = spline(1, &[0.0, 0.0, 1.0, 1.0], &[(0.0, -0.75), (1.2, 0.75)]);
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let speed = (1.2f64 * 1.2 + 1.5 * 1.5).sqrt();
+    let (_, bracket) = walked_crossing(&carrier);
+    let (lo, hi) = bracket.ends();
+    let arc = speed * (hi - lo);
+    assert!(arc > 0.0, "a crossing's bracket has width: {bracket:?}");
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let walked = crate::curve_face::cross(&span, &ground(), band()).unwrap();
+    let [meeting] = &walked.meetings[..] else {
+        panic!("one meeting: {walked:?}");
+    };
+    let Ok(stored) = meeting.place.stored(&span, &ground(), band()) else {
+        panic!("the door stores the search's own candidate");
+    };
+    let crate::curve_face::Candidates::Within(reach) = stored.into_parts().2 else {
+        panic!("a searched crossing is stored with its reach");
+    };
+    assert!(
+        arc * (1.0 - 1e-12) <= reach.along() && reach.along() <= 1.01 * arc,
+        "the reach {:e} is the carrier's length {arc:e} over [{lo}, {hi}]",
+        reach.along()
+    );
+}
+
 /// **One steep crossing is placed by the bracket its walk closed on.**
 /// On the line `z = 10⁻²·(t − t*)`, `t* = 1 − 2·10⁻⁸`, posed steep (its
 /// lever `L ÷ s` about a hundred against the box), three parameters each
@@ -577,7 +614,7 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
 /// its reach is a float step, so the crossing reads inside: `t*` stands
 /// twenty zero bands from the end, past its escalation. The other two
 /// parameters lie outside that bracket and are no candidates of the
-/// root: the door refuses them ([`crate::curve_face::StoreRefusal::OutsideBracket`]).
+/// root: the door refuses them (`geom_core::solved::Unadmitted::Outside`).
 /// The same crossing at the span's middle is inside.
 #[test]
 fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
@@ -637,12 +674,30 @@ fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
     let Place::Proposed(found) = meeting.place else {
         panic!("a searched crossing is proposed");
     };
-    for candidate in &candidates[1..] {
+    // The search's own candidate is stored with the bracket's length for
+    // its reach, and the scalars beside the bracket are no candidates.
+    let Ok(stored) = meeting.place.stored(&span, &ground(), band()) else {
+        panic!("the door stores the search's own candidate");
+    };
+    let crate::curve_face::Candidates::Within(reach) = stored.into_parts().2 else {
+        panic!("a searched crossing is stored with its reach");
+    };
+    let along = Held::Composite(bracket).along();
+    assert!(
+        reach.along().to_bits() == along.metres().to_bits(),
+        "the reach is the bracket's length: {} against {}",
+        reach.along(),
+        along.metres()
+    );
+    let beside = [lo.next_down(), hi.next_up()];
+    for candidate in candidates[1..].iter().chain(&beside) {
         let moved = Place::Proposed(found.moved_to(&carrier, *candidate));
         assert!(
             matches!(
                 moved.stored(&span, &ground(), band()),
-                Err(StoreRefusal::OutsideBracket { .. })
+                Err(StoreRefusal::Unadmitted(
+                    geom_core::solved::Unadmitted::Outside { .. }
+                ))
             ),
             "{candidate} lies outside the bracket: no candidate of the root"
         );
@@ -686,7 +741,7 @@ fn admissible_candidates_of_one_steep_crossing_place_one_way_or_refuse() {
 ///   decided past the band ([`super::Closing::Band`]): the bracket holds
 ///   `t*`, and with it as its reach the crossing reads inside. Two
 ///   parameters by the end lie outside it, and the door refuses them
-///   ([`crate::curve_face::StoreRefusal::OutsideBracket`]).
+///   (`geom_core::solved::Unadmitted::Outside`).
 #[test]
 fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
     use crate::curve_face::cross::place;
@@ -774,7 +829,9 @@ fn one_shallow_crossing_is_placed_by_its_band_bracket_or_joined_to_its_end() {
         assert!(
             matches!(
                 moved.stored(&span, &ground(), band()),
-                Err(StoreRefusal::OutsideBracket { .. })
+                Err(StoreRefusal::Unadmitted(
+                    geom_core::solved::Unadmitted::Outside { .. }
+                ))
             ),
             "{candidate} lies outside the bracket: no candidate of the root"
         );

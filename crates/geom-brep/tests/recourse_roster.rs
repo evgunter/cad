@@ -125,6 +125,11 @@ const CARRIERS: &[NameCarrier] = &[
     NameCarrier::Const("ROOT_ON"),
     NameCarrier::Const("STRETCH"),
     NameCarrier::Const("AT_CREASE"),
+    // The walk's band-wide bracket reading, decided under its constant.
+    NameCarrier::Const("BRACKET_BAND"),
+    // `curve_face::carrier_distance`'s wall frame, decided under its
+    // constant.
+    NameCarrier::Const("WALL_FRAME"),
     // The forwarders that hand on their callers' names, declared so
     // those names are read.
     NameCarrier::Call("frame_seam"),
