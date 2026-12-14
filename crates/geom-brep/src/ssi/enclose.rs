@@ -1680,7 +1680,12 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// ([`NurbsBoxes::transverse_readings`] along that axis): the
     /// cancellation in `n·S_d` that a box of `S_d` per coordinate loses
     /// is kept.
-    pub(crate) fn projected_partial(&self, w: UvWindow, n: [Interval; 3], along_u: bool) -> Interval {
+    pub(crate) fn projected_partial(
+        &self,
+        w: UvWindow,
+        n: [Interval; 3],
+        along_u: bool,
+    ) -> Interval {
         let (one, zero) = (Interval::point(1.0), Interval::point(0.0));
         let (ex, ey) = if along_u { (one, zero) } else { (zero, one) };
         self.transverse_readings(w, n, ex, ey).along
@@ -3628,7 +3633,12 @@ pub(super) mod tests {
         let phi = |p: Point3<f64>| 0.6 * p.x + 0.8 * p.y;
         let h = 1.0 / 256.0;
         let at = (0.125, 0.5);
-        let w = win((at.0 - h / 2.0, at.0 + h / 2.0, at.1 - h / 2.0, at.1 + h / 2.0));
+        let w = win((
+            at.0 - h / 2.0,
+            at.0 + h / 2.0,
+            at.1 - h / 2.0,
+            at.1 + h / 2.0,
+        ));
         let read = ChartPhi(&form).over(&boxes, Some(w));
         let n = 16;
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
@@ -3647,7 +3657,11 @@ pub(super) mod tests {
             }
         }
         let ratio = read.width() / (hi - lo);
-        assert!(ratio <= 8.0, "φ reads {ratio}× its sampled range {}", hi - lo);
+        assert!(
+            ratio <= 8.0,
+            "φ reads {ratio}× its sampled range {}",
+            hi - lo
+        );
     }
 
     /// **The derivative box over a window is never wider than the whole
