@@ -232,7 +232,7 @@ fn the_revolved_notch(a_width: f64, pose: Pose) -> Built {
         (
             "S",
             Surface::Cone {
-                frame: frame([0.0, 0.0, -t], z, x),
+                frame: frame([0.0, 0.0, -t - D2_OFF.with(std::cell::Cell::get)], z, x),
                 half_angle: geom::HalfAngle::fixture(T::from_f64((1.0 / t).atan())),
             },
             false,
@@ -514,4 +514,77 @@ fn the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses() 
     let verdict = ask(&body, &built.faces, &[]);
     let crosses = Reads::Crosses(["P", "stepR"]);
     assert!(crosses.holds(&verdict, &built.faces), "{what}: {verdict:?}");
+}
+
+thread_local! {
+    /// Reviewer delta-2 probe: how far under its stored rim the cone `S`
+    /// is set.
+    static D2_OFF: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// Reviewer delta-2 probe (embed/wedge-clears-review-1a7fe8-delta2): the
+/// notch with its flat cone `S` set `off` under the arc it shares with
+/// `P`, so `S`'s carrier crosses `P`'s inside both faces while the stored
+/// arc stays within ε of both. No pose of it may be told a crossing.
+#[test]
+fn the_revolved_notch_is_embedded_d2_probe_with_its_cone_stored_off() {
+    let eps = tol().eps();
+    let mut bad = Vec::new();
+    for off in [0.0, 0.8, -0.8] {
+        for pose in POSES {
+            D2_OFF.with(|c| c.set(off * eps));
+            let got = std::panic::catch_unwind(|| {
+                let built = the_revolved_notch(clear(), pose);
+                let names: BTreeMap<FaceKey, &str> =
+                    built.faces.iter().map(|(n, k)| (*k, *n)).collect();
+                let geometric = match crate::geometric(&built.body, tol()) {
+                    Ok(g) => g,
+                    Err(e) => {
+                        let mut s = format!("TIER3 {e:?}");
+                        s.truncate(140);
+                        return s;
+                    }
+                };
+                let word = |faces: Vec<FaceKey>| {
+                    let r = crate::clearance::embedded(
+                        &geometric,
+                        faces,
+                        Band::linear(tol()).unwrap(),
+                        budgets(),
+                    );
+                    let mut s = match &r.verdict {
+                        Embedding::Embedded => "Embedded".to_string(),
+                        Embedding::Crosses(c) => format!(
+                            "CROSSES {}/{} {c:?}",
+                            names[&c.faces().0],
+                            names[&c.faces().1]
+                        ),
+                        other => format!("{other:?}"),
+                    };
+                    s.truncate(300);
+                    format!("{s} [{} splits]", r.receipt.splits)
+                };
+                format!(
+                    "S,P {} | whole {}",
+                    word(vec![built.faces["S"], built.faces["P"]]),
+                    word(built.body.faces().map(|(k, _)| k).collect())
+                )
+            });
+            D2_OFF.with(|c| c.set(0.0));
+            let line = got.unwrap_or_else(|p| {
+                let mut text = p
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                    .unwrap_or_default();
+                text.truncate(150);
+                format!("NOBUILD {text}")
+            });
+            println!("[d2 notch] {SCALAR} off={off}eps {}: {line}", pose.name);
+            if line.contains("CROSSES") {
+                bad.push(format!("off={off}eps {}: {line}", pose.name));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{SCALAR}: the notch was told a crossing: {bad:#?}");
 }

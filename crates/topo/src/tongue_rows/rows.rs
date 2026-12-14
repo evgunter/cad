@@ -705,3 +705,211 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
         got.receipt
     );
 }
+
+// ------------------------------------------------------------------
+// Reviewer delta-2 probes (embed/wedge-clears-review-1a7fe8-delta2).
+
+/// A verdict as a short word, a side change with its whole witness.
+fn d2_word(r: &crate::clearance::EmbeddingReport, names: &BTreeMap<FaceKey, &str>) -> String {
+    let n = |k: &FaceKey| names.get(k).copied().unwrap_or("?");
+    let mut s = match &r.verdict {
+        Embedding::Embedded => "Embedded".to_string(),
+        Embedding::Crosses(Crossing::SideChange(c)) => format!(
+            "CROSSES-SIDECHANGE {}->{} path {:?} sides {:?} at {:?}",
+            n(&c.faces.0),
+            n(&c.faces.1),
+            c.path,
+            c.sides,
+            c.at
+        ),
+        Embedding::Crosses(other) => format!("CROSSES-COINCIDENCE {other:?}"),
+        Embedding::Refused(EngineRefusal::Uncertified { a, b, arm, .. }) => {
+            format!("Uncertified({},{},{arm:?})", n(a), n(b))
+        }
+        Embedding::Refused(EngineRefusal::Budget { stop, a, b }) => {
+            format!("Budget({},{},{stop:?})", n(a), n(b))
+        }
+        Embedding::Refused(other) => format!("{other:?}"),
+    };
+    s.truncate(330);
+    format!("{s} [{} splits]", r.receipt.splits)
+}
+
+fn d2_names(built: &Built) -> BTreeMap<FaceKey, &'static str> {
+    built.faces.iter().map(|(n, k)| (*k, *n)).collect()
+}
+
+/// Probe: the tongue with `T` from half a band to five bands over `A`
+/// crosses nowhere (`B` stands over `A` everywhere off `S`), so no pair
+/// of it may be told a change of side.
+#[test]
+fn d2_probe_no_tongue_is_told_a_change_of_side() {
+    let mut bad = Vec::new();
+    for h in [0.9, 5.0] {
+        for y0 in [1e-2] {
+            for xt in [1.05, 1.5] {
+                let got = std::panic::catch_unwind(|| {
+                    let built = the_tongue(h * band(), y0, 0.2, xt);
+                    let names = d2_names(&built);
+                    let geometric = crate::geometric(&built.body, tol()).ok()?;
+                    Some(
+                        [["A", "B"], ["B", "G"]]
+                            .map(|[a, b]| {
+                                let r = crate::clearance::embedded(
+                                    &geometric,
+                                    vec![built.faces[a], built.faces[b]],
+                                    Band::linear(tol()).unwrap(),
+                                    budgets(),
+                                );
+                                format!("{a},{b}: {}", d2_word(&r, &names))
+                            })
+                            .join(" | "),
+                    )
+                });
+                let line = match got {
+                    Ok(Some(l)) => l,
+                    Ok(None) => "TIER3".to_string(),
+                    Err(_) => "NOBUILD".to_string(),
+                };
+                println!("[d2 tongue] {SCALAR} h={h}band y0={y0} xt={xt}: {line}");
+                if line.contains("CROSSES") {
+                    bad.push(format!("h={h} y0={y0} xt={xt}: {line}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{SCALAR}: a tongue that crosses nowhere was told it crosses: {bad:#?}");
+}
+
+/// A wedge of two plane faces over `[0,1] × [0,1]`: `A` on `z = 0`, `B` on
+/// `z = t·y − delta`, so `B`'s carrier passes `delta` under the stored
+/// edge `S` (`y = z = 0`, the two faces' shared edge, on `A`) and crosses
+/// `A`'s carrier along `y = delta / t`, inside both faces. With `delta`
+/// under ε the stored edge is within ε of both carriers.
+fn d2_offset_wedge(w: f64, len: f64, t: f64, delta: f64, describe: bool, pose: Pose) -> Built {
+    let top = t * len - delta;
+    let corners: [(&'static str, P); 6] = [
+        ("S0", pose([0.0, 0.0, 0.0])),
+        ("S1", pose([w, 0.0, 0.0])),
+        ("A0", pose([0.0, len, 0.0])),
+        ("A1", pose([w, len, 0.0])),
+        ("B0", pose([0.0, len, top])),
+        ("B1", pose([w, len, top])),
+    ];
+    let faces: &Faces = &[
+        ("A", &["S0", "A0", "A1", "S1"]),
+        ("B", &["S0", "S1", "B1", "B0"]),
+        ("back", &["A0", "B0", "B1", "A1"]),
+        ("left", &["S0", "B0", "A0"]),
+        ("right", &["S1", "A1", "B1"]),
+    ];
+    let pos: BTreeMap<&str, P> = corners.iter().copied().collect();
+    let spec = |a: &str, b: &str| line(pt(pos[a]), pt(pos[b]));
+    let (mut built, _) = topology(&corners, faces, &spec);
+    plane_every_face(&mut built.body, tol());
+    let on_b = [
+        pose([0.0, 0.0, -delta]),
+        pose([w, 0.0, -delta]),
+        pose([w, len, top]),
+        pose([0.0, len, top]),
+    ]
+    .map(pt);
+    built
+        .body
+        .set_face_surface(
+            built.faces["B"],
+            crate::construction::FaceSurface::New {
+                surface: crate::test_support_fixtures::plane(&on_b, tol()),
+                sense: true,
+            },
+        )
+        .unwrap();
+    if describe {
+        describe_as_intersections(&mut built.body, tol());
+    }
+    built
+}
+
+/// Probe: a shallow wedge whose shared edge is stored `delta` off one
+/// carrier. Under ε it is the body the build brief names for the mutants
+/// "one side only past the band" and "a side read inside the band"; the
+/// head must tell it no crossing.
+#[test]
+fn d2_probe_a_shallow_wedge_with_its_edge_stored_under_eps_off() {
+    let eps = tol().eps();
+    let mut bad = Vec::new();
+    for (t, off, w, len, pi) in [1e-3, 1e-5, 1e-7].into_iter().flat_map(|t| {
+        [0.0, 0.8, -0.8, 3.0].into_iter().flat_map(move |off| {
+            [(1.0, 1.0), (1e-3, 10.0), (0.05, 0.3)]
+                .into_iter()
+                .flat_map(move |(w, len)| (0..3).map(move |pi| (t, off, w, len, pi)))
+        })
+    }) {
+        {
+            for describe in [true] {
+                let got = std::panic::catch_unwind(|| {
+                    let built = d2_offset_wedge(w, len, t, off * eps, describe, POSES[pi].1);
+                    let names = d2_names(&built);
+                    let geometric = match crate::geometric(&built.body, tol()) {
+                        Ok(g) => g,
+                        Err(e) => {
+                            let mut s = format!("TIER3 {e:?}");
+                            s.truncate(160);
+                            return s;
+                        }
+                    };
+                    let ask = |faces: Vec<FaceKey>| {
+                        crate::clearance::embedded(
+                            &geometric,
+                            faces,
+                            Band::linear(tol()).unwrap(),
+                            budgets(),
+                        )
+                    };
+                    format!(
+                        "pair {} | whole {}",
+                        d2_word(&ask(vec![built.faces["A"], built.faces["B"]]), &names),
+                        d2_word(&ask(built.body.faces().map(|(k, _)| k).collect()), &names)
+                    )
+                });
+                let line = got.unwrap_or_else(|p| {
+                    let mut text = p
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_owned()))
+                        .unwrap_or_default();
+                    text.truncate(150);
+                    format!("NOBUILD {text}")
+                });
+                println!(
+                    "[d2 wedge] {SCALAR} t={t:e} off={off}eps w={w} len={len} pose {pi} described={describe}: {line}"
+                );
+                if off.abs() <= 1.0 && line.contains("CROSSES") {
+                    bad.push(format!("t={t:e} off={off}eps w={w} len={len} pose {pi}: {line}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{SCALAR}: an edge stored under ε off was told a crossing: {bad:#?}");
+}
+
+/// Probe: the witnesses of the crossing rows' cheapest settings, to check
+/// by hand.
+#[test]
+fn d2_probe_the_crossing_witnesses() {
+    for (what, built) in [
+        ("through t=0.5 y0=0.2 xt=2.5", the_tongue_through(0.5, 0.2, 2.5, AS_BUILT)),
+        ("through t=1e-3 y0=1e-2 xt=1.05", the_tongue_through(1e-3, 1e-2, 1.05, AS_BUILT)),
+        ("dip t=5e-5 y0=1e-2 d=5e-2 g=5e-2", the_dipped_tongue(5e-5, 1e-2, 5e-2, 5e-2, AS_BUILT)),
+    ] {
+        let names = d2_names(&built);
+        let r = the_pair_asked(&built);
+        println!("[d2 witness] {SCALAR} {what}: {}", d2_word(&r, &names));
+        let g = crate::geometric(&built.body, tol()).unwrap();
+        for name in ["A", "B"] {
+            let s = built.body.face(built.faces[name]).unwrap().surface().unwrap().clone();
+            let _ = &g;
+            println!("[d2 witness] {SCALAR} {what}: face {name} surface {s:?}");
+        }
+    }
+}
