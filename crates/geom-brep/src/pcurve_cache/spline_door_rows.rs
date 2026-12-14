@@ -167,8 +167,16 @@ fn doors<T: geom_core::Certifies>(
         ),
         (
             "certify_general",
-            PcurveCache::certify_general(column_curve(), t0, t1, &carrier, &wall, b, Some(lane))
-                .map(|_| ()),
+            PcurveCache::certify_general(
+                std::sync::Arc::unwrap_or_clone(column_curve::<f64>()),
+                t0,
+                t1,
+                &carrier,
+                &wall,
+                b,
+                lane,
+            )
+            .map(|_| ()),
         ),
         (
             "certify_fitted",
@@ -305,10 +313,9 @@ fn at_a_dual_an_off_carrier_ends_off_the_chart_not_at_the_fitted_door() {
     type T = geom_core::Dual64;
     let (c, b) = (<T as geom_core::Real>::from_f64, band());
     let general = |place| {
-        PcurveCache::certify_general(
-            column_curve::<T>(),
-            c(0.0),
-            c(1.0),
+        PcurveCache::certify_stated_image(
+            &super::Pcurve::General(column_curve::<T>()),
+            (c(0.0), c(1.0)),
             &ruling::<T>(place),
             &ring::<T>(),
             b,
@@ -336,10 +343,9 @@ fn general_without_a_lane<T: Decide>(
     (t0, t1): (f64, f64),
     chart: &Surface<T>,
 ) -> Result<(), PcurveCertifyError> {
-    PcurveCache::certify_general(
-        image,
-        T::from_f64(t0),
-        T::from_f64(t1),
+    PcurveCache::certify_stated_image(
+        &super::Pcurve::General(image),
+        (T::from_f64(t0), T::from_f64(t1)),
         &ruling::<T>(Place::On),
         chart,
         band(),
@@ -516,13 +522,13 @@ fn an_analytic_chart_reads_the_carrier_before_the_fitted_lane() {
     };
     let general = |r| {
         PcurveCache::certify_general(
-            column_curve::<f64>(),
+            std::sync::Arc::unwrap_or_clone(column_curve::<f64>()),
             0.0,
             1.0,
             &line(r),
             &cylinder,
             b,
-            Some(FittedLane::certified()),
+            FittedLane::certified(),
         )
         .map(|_| ())
     };
@@ -691,10 +697,9 @@ mod a_dual_row_door_refuses_where_its_base_does {
             lane: Option<impl crate::FittedLaneOf<T>>,
         ) -> Result<(), PcurveCertifyError> {
             let c = T::from_f64;
-            PcurveCache::certify_general(
-                column_curve::<T>(),
-                c(0.0),
-                c(1.0),
+            PcurveCache::certify_stated_image(
+                &super::Pcurve::General(column_curve::<T>()),
+                (c(0.0), c(1.0)),
                 &ruling::<T>(Place::Off),
                 &ring::<T>(),
                 band(),

@@ -751,3 +751,28 @@ impl crate::solved::Encloses for Stated {
         self.length
     }
 }
+
+/// **A test's certificate for [`crate::solved::admit_net`]**: a bound a
+/// row states, standing for what a certificate would have measured. Only
+/// test builds compile it, so a production caller of the entry still has
+/// to return a certificate's own result.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TestCertificate {
+    bound: f64,
+}
+
+impl TestCertificate {
+    /// A certificate that bounded `bound`, as the row states it.
+    #[must_use]
+    pub const fn bounding(bound: f64) -> Self {
+        Self { bound }
+    }
+
+    /// The bound the row stated.
+    #[must_use]
+    pub const fn bound(self) -> f64 {
+        self.bound
+    }
+}
+
+impl crate::solved::net_certificate_roster::Listed for TestCertificate {}

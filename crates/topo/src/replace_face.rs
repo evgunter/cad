@@ -7580,7 +7580,7 @@ mod spline_corner {
             );
         }
         let diag = geom_core::k_stats::decide(
-            "row",
+            "offset_band_corner_row",
             geom_core::Margin::of(0.5e-9),
             Band::new(1e-10, 1e-9).unwrap(),
         )
@@ -8031,7 +8031,7 @@ mod corner_rows {
         let reach = |along: f64| {
             let held = geom_core::test_support::enclosure((0.5, 0.5), along);
             let (admitted, ()) =
-                decide_admit::<f64, ()>("corner_row", 0.5, &held, band, |_| Checked {
+                decide_admit::<f64, ()>("offset_corner_reach_row", 0.5, &held, band, |_| Checked {
                     residual: geom_core::Margin::of(0.0),
                     witness: (),
                 })

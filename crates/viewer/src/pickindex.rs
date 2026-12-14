@@ -475,10 +475,12 @@ impl Say for IdMapError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for IdMapError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -502,10 +504,12 @@ impl Say for PickIndexError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PickIndexError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -550,10 +554,12 @@ impl Say for UndrawnBody {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for UndrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3237,7 +3243,7 @@ impl pncad::document::Say for VertexNameFault {
         by: pncad::document::Speaker<'_>,
     ) -> core::fmt::Result {
         match self {
-            Self::Lookup(error) => write!(f, "{error}"),
+            Self::Lookup(error) => pncad::document::say!(f, Said(error, by)),
             Self::Unnamed(error) => pncad::document::say!(f, Said(error, by)),
         }
     }
@@ -3246,7 +3252,7 @@ impl pncad::document::Say for VertexNameFault {
 /// Its sentence, each node said by tag.
 impl core::fmt::Display for VertexNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, pncad::document::Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3289,10 +3295,12 @@ impl Say for PatchNameFault {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PatchNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3358,10 +3366,12 @@ impl Say for EdgeNameFault {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for EdgeNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3423,10 +3433,12 @@ impl Say for EdgeNamesRefused {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for EdgeNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3473,10 +3485,12 @@ impl Say for VertexNamesRefused {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for VertexNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3513,10 +3527,12 @@ impl Say for PickError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PickError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3566,8 +3582,8 @@ mod tests {
             assert_eq!(
                 copy.to_string(),
                 format!(
-                    "node 000000000007 is not drawn: {}",
-                    Said(&error, Speaker::TAG.about(node)).sentence()
+                    "a node not in this document is not drawn: {}",
+                    crate::tree::said(&Said(&error, Speaker::TAG.about(node)).sentence())
                 ),
                 "the copy's sentence for {error:?}"
             );
@@ -3614,14 +3630,16 @@ mod tests {
             badge.label(),
             format!(
                 "picture: {}",
-                Said(
-                    &UndrawnBody {
-                        node: copy,
-                        error: refusal
-                    },
-                    Speaker::of(&doc).within(&eval)
+                crate::tree::said(
+                    &Said(
+                        &UndrawnBody {
+                            node: copy,
+                            error: refusal
+                        },
+                        Speaker::of(&doc).within(&eval)
+                    )
+                    .sentence()
                 )
-                .sentence()
             ),
             "the copy, by name, in the build's own words"
         );
@@ -3654,7 +3672,10 @@ mod tests {
         );
         assert_eq!(
             PatchNameFault::Unnamed { id: 9, error }.to_string(),
-            format!("id 9, a drawn patch: {error}")
+            format!(
+                "id 9, a drawn patch: {}",
+                crate::tree::said(&Said(&error, Speaker::TAG).sentence())
+            )
         );
     }
 

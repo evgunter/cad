@@ -6930,7 +6930,7 @@ mod a_band_corner_names_its_face {
         let (body, vertex) = (prism.body, prism.top[0]);
         let (edge, _) = body.edges().next().unwrap();
         let source = geom_core::k_stats::decide(
-            "row",
+            "shell_band_corner_row",
             geom_core::Margin::of(0.5e-9),
             geom_core::Band::new(1e-10, 1e-9).unwrap(),
         )
