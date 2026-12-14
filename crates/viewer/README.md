@@ -3042,7 +3042,17 @@ chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
 the two seats); a loaded mate is re-seated by clicking its row first
-(`PlacementEditor::focus`). **Each change is offered live**: a pick seated, a kind or
+(`PlacementEditor::focus`), a seat at a time where the bundle wrote the
+side seat by seat: a frame's `Through` re-seated at one seat keeps its
+other seat as written (`placement::SeatHold`), read back under the
+row's sense and offset. A side the bundle wrote in another form, and
+both sides of a mate whose `on` it wrote turned over, are read whole: a
+pick on one seat of such a side empties its other seat. A loaded mate's
+row says what each seat reads as written (`placement::SeatReads`): an
+entity on a known body as a pick of it is said, an entity on an unknown
+body by its name, a datum or a variable by name, and a pose built of
+other reads by what it is built of (`the frame through … and …`); a side
+read whole is said whole under the side's name. **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one

@@ -11123,7 +11123,8 @@ mod properties_pane_tests {
     /// *Breaks if* `remove` opens the editor as the placement stands
     /// (`PlacementEditor::edit` for `PlacementEditor::edit_striking`), strikes
     /// another mate than the one beside its button, or a pick on the
-    /// copy lists no mate.
+    /// copy lists no mate. The strike lands in the click's frames, so the
+    /// mate left unstruck is the other one.
     #[test]
     fn a_mates_remove_opens_the_editor_with_that_mate_struck() {
         use crate::pane::properties::REMOVE_CONSTRAINT;
@@ -11147,15 +11148,17 @@ mod properties_pane_tests {
                 .tools
                 .placement()
                 .expect("`remove` opens the placement editor");
-            let struck: Vec<_> = editor
+            // The strike is offered live: struck while it lands, gone
+            // once landed. Either way the other mate is the one left.
+            let live: Vec<_> = editor
                 .rows()
                 .iter()
-                .filter(|row| row.struck())
+                .filter(|row| !row.struck())
                 .map(|row| row.loaded())
                 .collect();
             assert_eq!(
-                struck,
-                [Some(mates[nth].id)],
+                live,
+                [Some(mates[1 - nth].id)],
                 "remove button {nth} strikes its own mate and no other"
             );
         }

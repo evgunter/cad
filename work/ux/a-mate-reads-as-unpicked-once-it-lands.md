@@ -2,11 +2,13 @@
 id: a-mate-reads-as-unpicked-once-it-lands
 kind: issue
 title: a mate that has landed reads 'none picked' in Place, new picks open a second mate, and striking out the first removed the second
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 branch: ux/mate-picks
+closed: 2026-12-14
+pr: 9155
 ---
 
 
@@ -89,6 +91,24 @@ that evaluates to `NoResult`.
 
 A landed mate shows its picks (`on: … to: …`) and its state; the
 editor's rows are the document's mates, not a pending draft that
-reads empty. Striking a row acts on that row. Add part puts the copy
-into the space the author is working in (or the first pick decides
-it), so the space refusal does not arise on the first mate.
+reads empty. Striking a row acts on that row.
+
+Where Add part puts the copy, and the tie between the copy's face and
+the plate's once it stands inside the plate, are
+`a-copy-moved-into-a-bodys-space-lands-inside-it` (design).
+
+## Cause (ux/mate-picks)
+
+`PlacementEditor::reconcile`, run every frame, probed each seat through
+the accessor a pick is seated with, which rewrote a side as written
+(and a datum side) into an empty one. Every symptom above is that
+rewrite after a change that landed: mate 1 read `none picked` and held
+the draft; the next picks opened mate 2 (ratified: a row the landing
+wrote is not focused); the strike removed mate 1, and the mate left was
+renumbered and emptied; `Into` landed and the put-back mate was
+emptied. "Clicking the `mate 1` radio and picking again took the picks
+as a plain selection" is the same root: the focused row was an emptied
+loaded mate. Driven after the fix, `mate 1` then a pick on the copy
+re-seats mate 1's `on`; tested by
+`mate_kinds::a_landed_frame_mate_says_each_seat_and_each_side`, which
+focuses a reconciled loaded mate and re-seats one seat.
