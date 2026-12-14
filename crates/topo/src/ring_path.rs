@@ -1164,21 +1164,41 @@ impl<T: Real> LoopArc<T> {
     }
 }
 
+/// **A conic's plane, as the conic states it** ([`Conic::plane`]): the
+/// point it stores (its centre, or the anchor of an ellipse held on its
+/// arc), which lies in the plane exactly, and its stored unit normal. The
+/// one gated read of it here, for the section arc's plane and the boolean
+/// join's edge plane.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+pub(crate) fn conic_plane<T: Real>(conic: &dyn Conic<T>) -> (Point3<T>, Vec3<T>) {
+    conic.plane()
+}
+
 impl<T: Decide> LoopArc<T> {
     /// **A section arc's plane and its reading at a point of it**, for
     /// a conic or a spiric oval: the plane (a point of it and its unit
     /// normal), the arc's span, the least speed of its parameter (metres
     /// per radian: a conic's minor semi-axis, an oval's tube radius),
     /// which levers an in-span reading, and the side of its plane's two
-    /// loops its own lies on. `None` for a ruling or a crest.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// loops its own lies on. `None` for a ruling or a crest. A conic's
+    /// plane stands at the point the conic stores (its centre, or the
+    /// anchor of an ellipse held on its arc), which lies in it exactly,
+    /// with its stored axis and seam ([`conic_plane`]).
     fn plane(&self) -> Option<SectionArc<T>> {
         match self {
             Self::Conic(c) => Some(SectionArc {
-                plane: c.conic().frame(),
+                plane: {
+                    let conic = c.conic();
+                    let (at, _) = conic_plane(conic);
+                    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                        at,
+                        conic.axis_unit(),
+                        conic.u_ref(),
+                    ))
+                },
                 span: c.span,
                 speed: c.conic().speed_lo(),
                 own: c.own,
@@ -1280,27 +1300,23 @@ impl<T: Real> LoopSplit<T> {
     ///
     /// `None` for a section with no two loops, or a meridian section
     /// whose first loop is no circle.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     pub(crate) fn plane_torus(
         section: &geom_brep::PlaneTorusSection<T>,
         (centre, axis, major): (Point3<T>, Vec3<T>, T),
         n: Vec3<T>,
     ) -> Option<Self> {
         match section {
+            // The section mints its first loop on the split's positive
+            // side about the plane's own normal `n`, which both callers
+            // hand here: the first meridian circle centred along `n × a`,
+            // the first oval on the `a × n` side ([`geom_brep::PlaneTorusSection`]).
             geom_brep::PlaneTorusSection::MeridianCircles {
-                c1: geom::Curve3::Circle(the_circle @ geom::Circle { .. }),
+                c1: geom::Curve3::Circle(_),
                 ..
-            } => {
-                let frame = the_circle.frame();
-                let center = frame.origin();
-                Some(Self::Side {
-                    origin: centre,
-                    dir: (center - centre).normalize(),
-                })
-            }
+            } => Some(Self::Side {
+                origin: centre,
+                dir: n.cross(axis).normalize(),
+            }),
             geom_brep::PlaneTorusSection::SpiricOvals { .. } => Some(Self::Side {
                 origin: centre,
                 dir: axis.cross(n).normalize(),
@@ -1799,7 +1815,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     if arrival {
                         return Ok(Some(flip));
                     }
-                    let s = p.circle.axis().dot(p.circle.frame().origin() - origin) / across;
+                    let s = -p.circle.height_of(origin) / across;
                     let t = p.param(origin + dir.get() * s);
                     // The plane moved by δ moves the root by δ over the
                     // slope the ruling crosses it at, `|m̂·d̂|`.
@@ -1991,7 +2007,7 @@ fn pairs_parity<'a, P, A>(
 /// the pair. The one reading of a piece against a spline arc, a
 /// quadric's piece ([`path_parity`]) and a wall's ([`WallPath::parity`])
 /// alike.
-fn spline_flips<T: Decide>(
+fn spline_flips<T: geom::StoresFoot>(
     piece: PieceSpan<T>,
     arc: &SplineArc<T>,
     arrival: bool,
@@ -2060,7 +2076,7 @@ impl<T: Decide> Piece<T> {
 /// of the crossing reading, a shared run, or a meeting the reader could
 /// not settle ([`meet_refused`]). An escalation of the reader or of a
 /// crossing escalates.
-fn spline_crossings<T: Decide>(
+fn spline_crossings<T: geom::StoresFoot>(
     PieceSpan {
         curve,
         params,
@@ -2252,7 +2268,7 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
 /// rounding its stored semi-axes and far centre amplify.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "stored circle centres among the terms a path's readings are charged the spread of, while those readings read them (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     let mut points = Vec::with_capacity(3 * path.pieces.len() + arcs.len());
@@ -4241,6 +4257,111 @@ mod tests {
             }
         }
         assert!(asked > 1000, "{asked} paths");
+    }
+
+    /// **A plane×torus section's split puts its first loop positive**
+    /// ([`LoopSplit::plane_torus`]): planes through the torus's axis (two
+    /// meridian circles) and beside it (two spiric ovals), each with its
+    /// normal both ways round, the split read off the plane's own normal
+    /// as the join and the chord hand it. Every point of `c1` sampled
+    /// reads positive and every point of `c2` negative. Red where either
+    /// arm's convention is the other's.
+    #[test]
+    fn a_plane_torus_splits_first_loop_reads_positive() {
+        let frame = geom::Frame::new(
+            Point3::new(0.1, 0.2, -0.3),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let ring = geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness());
+        let torus = geom::Surface::Torus { frame, ring };
+        let (c, a) = (frame.origin(), frame.axis());
+        for (off, normal) in [
+            (0.0, Vec3::new(0.0, 0.0, 1.0)),
+            (0.0, Vec3::new(0.6, 0.0, -0.8)),
+            (0.4, Vec3::new(0.0, 0.0, 1.0)),
+            (0.4, Vec3::new(-0.6, 0.0, 0.8)),
+        ] {
+            for n in [normal, -normal] {
+                let u = a.cross(n);
+                let cut = geom::Surface::Plane {
+                    frame: geom::Frame::new(c + n * off, n, u),
+                };
+                let arm = geom_core::test_support::fixture_lever(3.0);
+                let section = geom_brep::plane_torus_section(&cut, &torus, arm, band()).unwrap();
+                let split = LoopSplit::plane_torus(&section, (c, a, 2.0), n).expect("two loops");
+                let (c1, c2) = match &section {
+                    geom_brep::PlaneTorusSection::MeridianCircles { c1, c2 }
+                    | geom_brep::PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => (c1, c2),
+                    other => panic!("off {off}, n {n:?}: {other:?}"),
+                };
+                for k in 0..16 {
+                    let t = f64::from(k) * core::f64::consts::TAU / 16.0;
+                    let (m1, m2) = (split.margin(c1.eval(t)), split.margin(c2.eval(t)));
+                    assert!(
+                        m1 > 0.1 && m2 < -0.1,
+                        "off {off}, n {n:?}, t {t}: c1 at {m1}, c2 at {m2}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **A section arc's plane stands at the point its conic stores**
+    /// ([`LoopArc::plane`]), so it is the conic's plane exactly at every
+    /// holding: an ellipse held on its arc (over a span beside the anchor
+    /// and one whose middle is a radian and more from it), the same
+    /// ellipse held at its centre, and a circle, at a tilted placement,
+    /// semi-axes up to the edge certificate's size limit. The oracle is
+    /// the plane's origin's exact height over the plane through the stored
+    /// point normal to the stored axis ([`Expansion::difference_dot`]),
+    /// and the plane's axis against the stored one, bit for bit. Red where
+    /// the plane is read at the derived centre (an arc-held ellipse's
+    /// origin 1e-13 m off at `a = 1e4`, 4e-11 m at `1.7e6`) or at the
+    /// arc's point at the span's middle (a rounding of that point at every
+    /// holding, a circle's 3e-10 m at `1.7e6`).
+    #[test]
+    fn a_section_arcs_plane_stands_at_the_point_its_conic_stores() {
+        use geom_core::exact::Expansion;
+        let stored = Point3::new(40.3, -7.1, 3.7);
+        let axis = Vec3::new(0.3, -0.7, 0.648_074_069_840_786);
+        let toward = Vec3::new(0.7, 0.3, 0.0);
+        for a in [1e2, 1e3, 1e4, 1e5, 1e6, 1.7e6] {
+            let (semi_u, semi_v) = (
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(0.6 * a),
+            );
+            let arc_held = geom::Curve3::ellipse_anchored(stored, axis, toward, (semi_u, semi_v))
+                .expect("an ellipse");
+            let frame = geom::Frame::new(stored, axis, toward);
+            let centre_held = geom::Curve3::Ellipse(geom::Ellipse::new(frame, semi_u, semi_v));
+            let circle = geom::Curve3::Circle(geom::Circle::new(frame, semi_u));
+            let near = (-3.0 / a, 2.0 / a);
+            let far = (1.0, 1.4);
+            for (name, carrier, span) in [
+                ("arc-held, beside its anchor", &arc_held, near),
+                ("arc-held, a radian on", &arc_held, far),
+                ("centre-held", &centre_held, far),
+                ("a circle", &circle, far),
+            ] {
+                let n = carrier.conic().expect("a conic").axis();
+                let arc = LoopArc::of(carrier, span).expect("a conic arc");
+                let plane = arc.plane().expect("a conic arc has a plane").plane;
+                let o = plane.origin();
+                let off = Expansion::difference_dot(
+                    [o.x, o.y, o.z],
+                    [stored.x, stored.y, stored.z],
+                    [n.x, n.y, n.z],
+                )
+                .estimate();
+                assert!(
+                    off == 0.0 && plane.axis().same_bits(n),
+                    "a = {a:e}, {name}: the plane's origin stands {off:e} off the conic's plane, \
+                     its axis {:?} against the stored {n:?}",
+                    plane.axis()
+                );
+            }
+        }
     }
 }
 

@@ -13,7 +13,7 @@
 //! - **The router** (two lines, and a line against a conic's plane).
 //!   Where the pair can meet is the overlap, length `L`, of the spans'
 //!   projections on the first line (for a conic, the line's span against
-//!   the conic's whole extent along the line, [`Height::extremes`]). The
+//!   the conic's whole extent along the line, [`ConicPoly::extremes`]). The
 //!   offset is the second line's distance from the overlap's middle point
 //!   on the first, or the line's height above the conic's plane there; it
 //!   moves at most `rate` per metre along the first line: `s` for two
@@ -80,7 +80,7 @@
 //!   (below).
 //! - **Two conics.** Each conic's height above the other's plane is a
 //!   first harmonic `c₀ + A·cos(θ − φ)` in its own angle, `A` its swing,
-//!   read through the conic from the point it stores ([`Height`]; the
+//!   read through the conic from the point it stores ([`ConicPoly`]; the
 //!   other's plane read at a point of the first's span by the other,
 //!   `Over`). **The parallel argument runs first, whatever the swing
 //!   reads**, as the router's does: where the height's extremes,
@@ -210,7 +210,7 @@
 //!
 //! - **The stretch.** A meeting needs `|R| ≤ √(R² + H²) ≤ e`, the band's
 //!   escalation: the arcs of `|R| ≤ e`, `φ₁ ≤ |θ − θ_hi| ≤ φ₂` about
-//!   `R`'s crest, their ends the roots of `R = ±e` ([`Height::roots`],
+//!   `R`'s crest, their ends the roots of `R = ±e` ([`ConicPoly::roots`],
 //!   posed per placement). Off them the pair
 //!   is past the escalation. Each root, and each touch, lies on one of
 //!   them, its stretch, read alone. An arc of half a turn or more is not
@@ -227,7 +227,7 @@
 //!   is read at the extreme: in the plane the residual between the
 //!   roots is no larger than at the extreme, so the run is one meeting,
 //!   and the touch keeps its angle's enclosure. Otherwise both roots are
-//!   read ([`Height::roots`] at zero): the zero set may part into
+//!   read ([`ConicPoly::roots`] at zero): the zero set may part into
 //!   two, one about each root, with the extreme between them past the
 //!   zero, and a slanted touch's roots are where `R` is zero and the
 //!   distance is the slant alone. Two roots read on one stretch are two
@@ -712,7 +712,7 @@ use crate::half_angle::{
 };
 use crate::ladder::read_identity;
 use crate::roots::{Roots, Unsettled};
-use geom::{Conic, Height};
+use geom::{Conic, ConicPoly};
 
 /// How two carriers read as one curve run: their parameters increase the
 /// same way along it, or opposite ways.
@@ -869,7 +869,7 @@ const COPLANAR_TOUCH: TouchRows = crate::rows::COPLANAR_TOUCH;
 /// # Errors
 ///
 /// [`PoseRefusal`], as its variants say.
-pub fn pose<T: Decide>(
+pub fn pose<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
@@ -882,7 +882,7 @@ pub fn pose<T: Decide>(
 }
 
 /// [`pose`] for a closed-form arm.
-pub(super) fn closed<T: Decide>(
+pub(super) fn closed<T: geom::StoresFoot>(
     arm: Arm,
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -993,28 +993,32 @@ fn clearance<T: Decide>(c: &Curve3<T>, q: Point3<T>) -> T {
 /// `q`'s foot on `s`'s carrier ([`Curve3::foot`]) seeded at the span's
 /// middle, as a seed ([`geom::Foot::seed`]): a candidate the pose reads
 /// on, not a certified parameter.
-fn foot<T: Decide>(s: &Span<'_, T>, q: Point3<T>) -> T {
+fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
     let (t0, t1) = s.params();
-    s.carrier().foot(q, geom::mid_param(t0, t1)).seed()
+    s.carrier().foot(q, geom::mid_param(t0, t1), band).seed()
 }
 
 /// **Each span's ends, read against the other** (module docs, "The
 /// spans' ends"): each end's point on its own carrier, with its foot on
 /// the other's.
-pub(super) fn end_candidates<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>) -> Vec<Candidate<T>> {
+pub(super) fn end_candidates<T: geom::StoresFoot>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Vec<Candidate<T>> {
     let mut out = Vec::with_capacity(4);
     for (ta, point) in a.ends() {
         out.push(Candidate {
             point,
             ta,
-            tb: foot(b, point),
+            tb: foot(b, point, band),
             bound: None,
         });
     }
     for (tb, point) in b.ends() {
         out.push(Candidate {
             point,
-            ta: foot(a, point),
+            ta: foot(a, point, band),
             tb,
             bound: None,
         });
@@ -1580,7 +1584,7 @@ fn line_line<T: Decide>(
 }
 
 /// A line `a` and a conic `b` (module docs).
-fn line_conic<T: Decide>(
+fn line_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     known: &[Candidate<T>],
@@ -1628,7 +1632,7 @@ fn line_conic<T: Decide>(
                 span_b: b,
                 a: Side::Line(line),
                 b: Side::Conic(&k),
-                start: (line.param(point), foot(b, point)),
+                start: (line.param(point), foot(b, point, band)),
                 reach: (e + height) / den.abs(),
                 clear: clearance(b.carrier(), point),
                 lever: arm,
@@ -1745,8 +1749,8 @@ fn line_conic<T: Decide>(
 /// through the conic from the point it stores ([`Conic::height_along`],
 /// its extremes and its roots likewise); `e` is the band's escalation.
 struct Slant<T: geom_core::Real> {
-    r: Height<T>,
-    h: Height<T>,
+    r: ConicPoly<T>,
+    h: ConicPoly<T>,
     /// `R`'s greatest's angle, `θ_hi`.
     at: T,
     e: T,
@@ -1882,7 +1886,7 @@ enum Coplanar {
 /// as much as the swing, and its roots with it
 /// (`work/conic/a-conics-belly-and-height-read-two-models-at-f64.md`).
 struct Over<T: geom_core::Real> {
-    h: Height<T>,
+    h: ConicPoly<T>,
     level: T,
     lo: T,
     hi: T,
@@ -1903,7 +1907,7 @@ impl<T: Decide> Over<T> {
 }
 
 /// Two conics, `a` the one parametrized in one plane (module docs).
-fn conic_conic<T: Decide>(
+fn conic_conic<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     coplanar: Coplanar,
@@ -1974,7 +1978,7 @@ fn conic_conic<T: Decide>(
     };
     let oriented = |k: &dyn Conic<T>| k.axis() * (k.semi_axes().0 * k.semi_axes().1);
     if one_curve(&ka, &kb, band)? {
-        let (foot_a, foot_b) = (|q| foot(a, q), |q| foot(b, q));
+        let (foot_a, foot_b) = (|q| foot(a, q, band), |q| foot(b, q, band));
         return Ok(Pose::Coincident {
             sense: sense(
                 oriented(&ka).normalize().dot(oriented(&kb).normalize()),
@@ -1989,7 +1993,7 @@ fn conic_conic<T: Decide>(
         Candidate {
             point,
             ta: theta,
-            tb: foot(b, point),
+            tb: foot(b, point, band),
             bound: None,
         }
     };
@@ -2043,7 +2047,7 @@ pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T 
 /// closest pair. `ka` is the conic the caller's across choice reads: the
 /// one that crosses the other's plane the less obliquely where that
 /// choice decides, and the first of the pair at a tie.
-fn transverse<T: Decide>(
+fn transverse<T: geom::StoresFoot>(
     (a, ka, kb, b): (&Span<'_, T>, &dyn Conic<T>, &dyn Conic<T>, &Span<'_, T>),
     h: &Over<T>,
     lever: Lever<T>,
@@ -2076,7 +2080,7 @@ fn transverse<T: Decide>(
             span_b: b,
             a: Side::Conic(ka),
             b: Side::Conic(kb),
-            start: (theta, foot(b, q)),
+            start: (theta, foot(b, q, band)),
             reach: ka.speed_hi() * arc,
             clear: clearance(b.carrier(), q),
             lever,
@@ -2505,7 +2509,7 @@ pub(super) fn level_ceiling<T: Decide>(small: T) -> (T, T) {
 /// its stored axes, and so does `RigidMotion::squared` (through
 /// `squared_as_stated`); `squared_about` squares at the scalar; the exact
 /// axis mints state orthonormal points. Both `belly_along` and the
-/// height's own reach `min(hi, −lo)` ([`Height::extremes`]) are evaluated
+/// height's own reach `min(hi, −lo)` ([`ConicPoly::extremes`]) are evaluated
 /// over that one box of frames, where they are one formula in ℝ, `A − |D|`
 /// of the conic the rotation states, so the two ranges share that value
 /// whatever their widths, and the meet holds it. That rests on every mint
@@ -2540,7 +2544,7 @@ pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
 /// reads another model ([`nearer_by_belly`]'s docs): a plane `30ε` off a
 /// section's own reads missed through the height and crossed far round
 /// through the belly.
-pub(crate) fn own_extremes<T: Decide>(h: &Height<T>, level: T) -> (T, T) {
+pub(crate) fn own_extremes<T: Decide>(h: &ConicPoly<T>, level: T) -> (T, T) {
     let (lo, hi) = h.extremes();
     (lo - level, hi - level)
 }
@@ -2557,8 +2561,8 @@ struct Range<T: geom_core::Real> {
 
 /// Where a [`Range`]'s roots are read.
 enum RootsFrom<T: geom_core::Real> {
-    /// A conic's height ([`Height::roots`]), its zero at `level`.
-    Along { h: Height<T>, level: T },
+    /// A conic's height ([`ConicPoly::roots`]), its zero at `level`.
+    Along { h: ConicPoly<T>, level: T },
     /// A harmonic solved in itself: how far each extreme has crossed
     /// zero over the swing, in the units the roots solve in (positive
     /// where it has crossed).
@@ -2566,10 +2570,10 @@ enum RootsFrom<T: geom_core::Real> {
 }
 
 impl<T: Decide> Range<T> {
-    /// **A conic's height, less `level`** ([`Height::extremes`]), its
+    /// **A conic's height, less `level`** ([`ConicPoly::extremes`]), its
     /// extreme nearer zero read as `belly` ([`Conic::belly_along`] across
-    /// the plane at `level`), its crest at [`Height::crest`].
-    fn along(h: Height<T>, level: T, belly: T) -> Self {
+    /// the plane at `level`), its crest at [`ConicPoly::crest`].
+    fn along(h: ConicPoly<T>, level: T, belly: T) -> Self {
         let (lo, hi) = nearer_by_belly(own_extremes(&h, level), belly);
         Self {
             lo,
@@ -2609,7 +2613,7 @@ impl<T: Decide> Range<T> {
 
     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
     /// conic's own posing for a height along it, from the extremes as read
-    /// here, the nearer through the belly ([`Height::roots_from`]), and
+    /// here, the nearer through the belly ([`ConicPoly::roots_from`]), and
     /// for a harmonic solved in itself read from the extreme that has crossed the less, to its
     /// own relative precision. Where it does not cross, the extreme
     /// nearer zero, twice.
@@ -2626,8 +2630,8 @@ impl<T: Decide> Range<T> {
 /// `ℓ` in radians (module docs, "Across planes"): how far from `theta`
 /// the arc about it runs on which `h` less `level`, a metre residual,
 /// stays within the band's escalation: the larger of `theta`'s angles to
-/// the nearer root of each of `level ± e` ([`Height::roots`]).
-fn band_arc<T: Decide>(h: &Height<T>, level: T, theta: T, band: Band) -> T {
+/// the nearer root of each of `level ± e` ([`ConicPoly::roots`]).
+fn band_arc<T: Decide>(h: &ConicPoly<T>, level: T, theta: T, band: Band) -> T {
     let e = band.escalate_width().at::<T>();
     let nearest = |at: T| {
         let [falling, rising] = h.roots(at);
@@ -2928,7 +2932,7 @@ mod held_bound_rows {
     /// the half-chord must be `2·asin √(belly/2A)`, the belly read exactly
     /// ([`Conic::belly_along`]), to `1e-14` of itself (the plane door's
     /// depths stand 2 and 20 escalations deep, which it decides). Read by
-    /// [`Height::roots`] from `c₀ ∓ A` it stood off by 3.8e-9 m at 1e3 and
+    /// [`ConicPoly::roots`] from `c₀ ∓ A` it stood off by 3.8e-9 m at 1e3 and
     /// 5.4e-4 m at 1e6 (the review's `probe_far_roots`, m2), red here.
     #[test]
     fn a_shallow_crossing_of_a_far_centred_conic_reads_its_roots_from_the_belly() {

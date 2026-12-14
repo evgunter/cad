@@ -73,9 +73,15 @@
 //! The cells are clustered and each cluster decided ([`critical`]): a
 //! touch or a node of value zero is decided Zero; anything else declines
 //! the sweep at [`Declined::Floor`], and a plane's pose falls to C3's
-//! whole reading.
+//! whole reading. A decided point's region holds `∇φ`'s one zero, the
+//! point, so every cell inside it is accounted by the point, whether it
+//! is reached above the floor or at it. Past [`REGULAR_SURVIVORS`]
+//! floor cells outside every region, the clusters held so far are
+//! decided, and the cells their regions cover leave the count; the
+//! clusters are decided again each time the count doubles, and past
+//! [`REGULAR_HELD`] the sweep declines.
 
-use std::cell::RefCell;
+use std::cell::{Cell, OnceCell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
 use geom_core::k_stats::decide;
@@ -83,7 +89,7 @@ use geom_core::{Band, Interval, Margin, Sign, Vec3};
 
 use crate::ssi::SsiError;
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
-use crate::ssi::exhaust::{REGULAR_SURVIVORS, SweepFloor, UvRect, sweep_chart_regular};
+use crate::ssi::exhaust::{SweepFloor, UvRect, sweep_chart_regular};
 use crate::ssi::residual::ImplicitForm;
 
 mod critical;
@@ -127,7 +133,8 @@ pub(super) enum Declined {
     /// excluded.
     Floor((f64, f64)),
     /// The shared recursion's cell budget ran out, or more cells reached
-    /// the floor than critical points are decided for.
+    /// the floor outside every decided point's region than
+    /// [`REGULAR_HELD`].
     Budget,
     /// A cell that is not regular, excluded on one side, and joined to
     /// the rectangle's boundary through no cell excluded on that side: a
@@ -239,7 +246,14 @@ pub(super) fn sweep(
         .filter(|_| cell.window().is_some())
     };
     let excluded = RefCell::new(Vec::new());
-    let mut survivors: Vec<((f64, f64), UvRect)> = Vec::new();
+    // The floor cells no decided point's region covers, each with its
+    // piece; the points decided so far; the wall's jet, read once.
+    let pending: RefCell<Vec<(UvRect, UvRect)>> = RefCell::new(Vec::new());
+    let decided: RefCell<Vec<Critical>> = RefCell::new(Vec::new());
+    let jets: OnceCell<Option<Jets>> = OnceCell::new();
+    // How many cells `pending` holds before its clusters are decided.
+    let batch_at = Cell::new(REGULAR_SURVIVORS);
+    let claimed = |cell: UvRect| decided.borrow().iter().any(|d| cell.contained_in(d.region));
     let (cu, cv) = (
         creases(net.knot_values_u(), ud),
         creases(net.knot_values_v(), vd),
@@ -268,21 +282,38 @@ pub(super) fn sweep(
                 });
                 true
             },
-            &regular,
+            &|cell| claimed(cell) || regular(cell),
+            &|cell| {
+                let mut pending = pending.borrow_mut();
+                pending.push((cell, sub));
+                if pending.len() <= batch_at.get() {
+                    return true;
+                }
+                let Some(jets) = jets.get_or_init(|| Jets::of(net)) else {
+                    return false;
+                };
+                let mut decided = decided.borrow_mut();
+                settle(jets, phi, band, &pending, floor.width(), &mut decided);
+                pending.retain(|&(c, _)| !decided.iter().any(|d| c.contained_in(d.region)));
+                let held = pending.len();
+                batch_at.set((2 * held).clamp(REGULAR_SURVIVORS, REGULAR_HELD));
+                held <= REGULAR_HELD
+            },
         );
         match read {
             Err(SsiError::CellBudget { .. }) => return Sweep::Declined(Declined::Budget),
             Err(_) => return Sweep::Declined(Declined::Unread),
-            Ok((at, _)) => survivors.extend(at.into_iter().map(|c| (c, sub))),
+            Ok(()) => {}
         }
-        if survivors.len() > REGULAR_SURVIVORS {
+        if pending.borrow().len() > REGULAR_HELD {
             return Sweep::Declined(Declined::Budget);
         }
     }
+    let (mut decided, pending) = (decided.into_inner(), pending.into_inner());
     // The crease pass: each crease line read along itself, and each
     // crossing of two read as a point.
-    let jets = (!cu.is_empty() || !cv.is_empty() || !survivors.is_empty())
-        .then(|| Jets::of(net))
+    let jets = (!cu.is_empty() || !cv.is_empty() || !pending.is_empty())
+        .then(|| jets.get_or_init(|| Jets::of(net)).as_ref())
         .flatten();
     let iv = |r: (f64, f64)| Interval::from_bounds(r.0, r.1);
     let lines = cu
@@ -316,7 +347,7 @@ pub(super) fn sweep(
             roots,
             &mut Budget::new(crate::ssi::exhaust::SSI_MAX_CELLS),
             |piece| {
-                let Some(jets) = &jets else {
+                let Some(jets) = jets else {
                     return Step::Stop(Sweep::Declined(Declined::Unread));
                 };
                 let open = |(a, b): (f64, f64)| {
@@ -372,9 +403,8 @@ pub(super) fn sweep(
                 u: (ku, ku),
                 v: (kv, kv),
             };
-            let read = jets
-                .as_ref()
-                .map(|j| critical::along_line(j, phi, (iv(point.u), iv(point.v)), true).0);
+            let read =
+                jets.map(|j| critical::along_line(j, phi, (iv(point.u), iv(point.v)), true).0);
             let Some(above) = read.and_then(|m| side(point, m)) else {
                 return Sweep::Declined(Declined::Floor((ku, kv)));
             };
@@ -387,28 +417,12 @@ pub(super) fn sweep(
     }
     // The cells no reading decided, each cluster decided as one critical
     // point.
-    let mut decided = Vec::new();
-    if !survivors.is_empty() {
-        let Some(jets) = &jets else {
+    if !pending.is_empty() {
+        let Some(jets) = jets else {
             return Sweep::Declined(Declined::Unread);
         };
-        for (cluster, sub) in clusters(&survivors, floor.width()) {
-            match critical::decide(jets, phi, (cluster, sub), band) {
-                Some(c)
-                    if c.cell.u.0 > sub.u.0
-                        && c.cell.u.1 < sub.u.1
-                        && c.cell.v.0 > sub.v.0
-                        && c.cell.v.1 < sub.v.1 =>
-                {
-                    decided.push(c)
-                }
-                _ => {
-                    return Sweep::Declined(Declined::Floor((
-                        geom::mid_param(cluster.u.0, cluster.u.1),
-                        geom::mid_param(cluster.v.0, cluster.v.1),
-                    )));
-                }
-            }
+        if let Some(at) = settle(jets, phi, band, &pending, floor.width(), &mut decided) {
+            return Sweep::Declined(Declined::Floor(at));
         }
     }
     if let Some(at) = overlapping(&decided) {
@@ -423,11 +437,75 @@ pub(super) fn sweep(
     }
 }
 
+/// How many floor cells outside every decided point's region the sweep
+/// holds before it decides the clusters they form (D9, a fixed rule).
+/// After each such batch, the cells a decided point's region covers leave
+/// the count, as every cell it covers is accounted by that point, and
+/// the next batch waits until the count has doubled: a cluster whose box
+/// did not yet reach its point, its cells so far all to one side of it,
+/// is decided again with more of its cells.
+pub(super) const REGULAR_SURVIVORS: usize = 256;
+
+/// The most floor cells outside every decided point's region the sweep
+/// holds (D9, a fixed rule): past it, after a batch, the sweep declines
+/// ([`Declined::Budget`]). Below it no cell is dropped, and each cluster
+/// is decided at the latest from every cell of it held when the sweep
+/// ends. Past it, which points are decided hangs on the order the cells
+/// reach the floor, as the clusters held at that count may not yet reach
+/// their points: a weak node (`0.05(x − 0.4)(y − ½)` over the unit
+/// square) declines.
+pub(super) const REGULAR_HELD: usize = 4096;
+
+/// **The clusters of the floor cells `pending` decided**, each with its
+/// piece, into `decided`: a cluster decided as a point whose final box is
+/// strictly inside its piece is added, unless a region already in
+/// `decided` covers that box, whose one zero of `∇φ` it then is. The
+/// middle of the first cluster not decided so, if any.
+fn settle(
+    jets: &Jets,
+    phi: Phi<'_>,
+    band: Band,
+    pending: &[(UvRect, UvRect)],
+    width: f64,
+    decided: &mut Vec<Critical>,
+) -> Option<(f64, f64)> {
+    let centred: Vec<((f64, f64), UvRect)> = pending
+        .iter()
+        .map(|&(c, sub)| {
+            (
+                (geom::mid_param(c.u.0, c.u.1), geom::mid_param(c.v.0, c.v.1)),
+                sub,
+            )
+        })
+        .collect();
+    let mut undecided = None;
+    for (cluster, sub) in clusters(&centred, width) {
+        match critical::decide(jets, phi, (cluster, sub), band) {
+            Some(c)
+                if c.cell.u.0 > sub.u.0
+                    && c.cell.u.1 < sub.u.1
+                    && c.cell.v.0 > sub.v.0
+                    && c.cell.v.1 < sub.v.1 =>
+            {
+                if !decided.iter().any(|d| c.cell.contained_in(d.region)) {
+                    decided.push(c);
+                }
+            }
+            _ => {
+                undecided = undecided.or(Some((
+                    geom::mid_param(cluster.u.0, cluster.u.1),
+                    geom::mid_param(cluster.v.0, cluster.v.1),
+                )));
+            }
+        }
+    }
+    undecided
+}
+
 /// **Where two decided points' boxes meet**, the later point's chart
 /// point, if anywhere: a march entering the overlap would enter both, so
-/// the sweep declines ([`Declined::Overlap`]). Two points that close make
-/// the survivor cap decline first on every wall the rows build, so the
-/// rule is rowed on its own.
+/// the sweep declines ([`Declined::Overlap`]). No wall the rows sweep
+/// reaches it, so the rule is rowed on its own.
 pub(super) fn overlapping(decided: &[Critical]) -> Option<(f64, f64)> {
     decided.iter().enumerate().find_map(|(i, a)| {
         decided[i + 1..]

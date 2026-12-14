@@ -71,6 +71,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("azimuth.rs: stable_azimuth_as: row", FORWARDS),
     ("chart_point.rs: point: name", CLOSURE_FORWARDS),
     ("curves.rs: ahead: site", CALLERS_CRATE),
+    ("curves/one_foot.rs: posed: row", CLOSURE_FORWARDS),
     ("curves.rs: spiric_regime: sites.off_axis()", ROW_FIELD),
     ("curves.rs: spiric_regime: sites.two_ovals()", ROW_FIELD),
     ("surfaces/radius.rs: decided_positive: site", ROW_FIELD),

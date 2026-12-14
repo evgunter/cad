@@ -310,7 +310,9 @@ impl Seat {
 /// the role a held FACE plays, as [`Seat`] names a held node's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FaceRole {
-    /// The face the profile-on-a-face form draws its profile on.
+    /// The face or datum a profile is drawn on: the profile-on-a-face
+    /// form's, and a live profile's frame
+    /// (`crate::combine::Repicking::Frame`).
     DrawnOn,
     /// An assertion's first seat, held as a face — the
     /// seat [`Seat::AssertedFirst`] holds as a body, and named as it is.
@@ -327,7 +329,7 @@ impl FaceRole {
     /// The role's name, for sentences.
     pub fn name(self) -> &'static str {
         match self {
-            Self::DrawnOn => "face to draw on",
+            Self::DrawnOn => "face or datum to draw on",
             Self::AssertedFirst => "first seat",
             Self::AssertedSecond => "second seat",
             Self::Referenced => "referenced face",
@@ -480,7 +482,7 @@ impl pncad::document::Say for SeatEvent {
 /// Its sentence, each node as the seat kept it.
 impl core::fmt::Display for SeatEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -767,9 +769,13 @@ pub(crate) fn member_said(at: &[i64]) -> String {
 /// member it reads (`[1]`, or the family whole), and the half it reads
 /// or still waits for. A family read whole is "every member" where the
 /// seat takes them all at once ([`Seat::takes_every`]).
-pub(crate) fn pick_said(by: Speaker<'_>, kept: &SpokenNode, port: &Port, seat: Seat) -> String {
+pub(crate) fn pick_said(
+    by: Speaker<'_>,
+    kept: &SpokenNode,
+    port: &Port,
+    seat: Seat,
+) -> pncad::document::Sentence {
     let held = HeldNodes::of_nodes(by.document(), [kept.clone()]);
-    let node_said = pncad::document::sentence!(by.or_held(&held).node(kept.id())).to_string();
     let member = match &port.members {
         Members::One(at) => member_said(at),
         Members::Every if seat.takes_every() => ", every member".to_owned(),
@@ -780,7 +786,7 @@ pub(crate) fn pick_said(by: Speaker<'_>, kept: &SpokenNode, port: &Port, seat: S
         Output::HalfPending => ", half not chosen".to_owned(),
         Output::Alone | Output::Port(_) => String::new(),
     };
-    format!("{node_said}{member}{half}")
+    pncad::document::sentence!(by.or_held(&held).node(kept.id()), member, half)
 }
 
 impl Seats {
@@ -854,7 +860,7 @@ impl Seats {
     /// **Seat `i`'s pick as the panel says it** ([`pick_said`]) by
     /// `by`, a node `by` does not hold by the label the seat kept: the
     /// item [`seat_line`] composes; `None` for an open seat.
-    pub(crate) fn said(&self, by: Speaker<'_>, i: usize) -> Option<String> {
+    pub(crate) fn said(&self, by: Speaker<'_>, i: usize) -> Option<pncad::document::Sentence> {
         let kept = self.held[i].as_ref()?;
         Some(pick_said(by, kept, &self.ports[i], self.roles[i]))
     }
@@ -1101,7 +1107,7 @@ pub(crate) fn respeak_each(held: &mut [Option<SpokenNode>], doc: &Doc<ProfilePro
 /// ([`crate::frame::landed_speaker`]), a node it no longer holds by the
 /// label the seat kept — the label the drop notice says — so the panel
 /// and the notice about the same pick call it one thing.
-pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> String {
+pub fn seat_line(seats: &Seats, by: Speaker<'_>) -> pncad::document::Sentence {
     picks_line((0..seats.arity()).map(|i| (seats.roles[i].name(), seats.said(by, i))))
 }
 
@@ -1137,23 +1143,27 @@ pub(crate) const NONE_PICKED: &str = "none picked";
 /// **An open pick, named by its role** — `role: none picked`, the item a
 /// held-picks line gives an open seat, and the blend tool's edge line
 /// with no edge held.
-pub(crate) fn open_pick(role: impl core::fmt::Display) -> String {
+pub(crate) fn open_pick(role: impl crate::tree::Plain) -> String {
     format!("{role}: {NONE_PICKED}")
 }
 
-pub(crate) fn picks_line<R: core::fmt::Display>(
-    picks: impl IntoIterator<Item = (R, Option<String>)>,
-) -> String {
+pub(crate) fn picks_line<R: crate::tree::Plain>(
+    picks: impl IntoIterator<Item = (R, Option<pncad::document::Sentence>)>,
+) -> pncad::document::Sentence {
+    use pncad::document::Sentence;
     let picks: Vec<_> = picks.into_iter().collect();
     if picks.iter().all(|(_, held)| held.is_none()) {
-        return NONE_PICKED.to_owned();
+        return Sentence::from(NONE_PICKED);
     }
-    picks
-        .iter()
-        .map(|(role, held)| match held {
-            Some(held) => format!("{role}: {held}"),
-            None => open_pick(role),
-        })
-        .collect::<Vec<_>>()
-        .join("; ")
+    Sentence::joined(
+        picks.into_iter().map(|(role, held)| match held {
+            Some(held) => {
+                let mut item = Sentence::from(format!("{role}: "));
+                item.append(held);
+                item
+            }
+            None => Sentence::from(open_pick(role)),
+        }),
+        "; ",
+    )
 }

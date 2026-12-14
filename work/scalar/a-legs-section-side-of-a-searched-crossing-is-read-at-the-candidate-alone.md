@@ -2,10 +2,13 @@
 id: a-legs-section-side-of-a-searched-crossing-is-read-at-the-candidate-alone
 kind: issue
 title: A leg's section side of a spline edge's searched crossing is read at the candidate's point alone
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-14
 priority: P1
 parent: a-crossing-parameters-check-bounds-across-the-face-and-its-readers-decide-along-the-edge
+pr: 9176
+branch: scalar/a-legs-section-side-reads-every-candidate
 ---
 
 
@@ -29,3 +32,5 @@ Also on this reader: a conic's bisected root, which states no reach, is read her
 - `sphere_region_spline_rows::a_crossing_joined_to_the_vertex_by_a_shallow_run_is_the_vertexs` (1).
 
 All six were steep brackets of adjacent scalars whose every reading agreed with the end's (`Positive`). No shallow joined bracket reached this reader. A joined band bracket here would be read at the end alone, so the gap stands only for that case, unbuilt. The face reading's version is 9147's P2 design row `a-joined-shallow-bracket-wholly-inside-the-face-refuses`.
+
+*2026-12-14, closed by PR 9176:* a leg's section side of a searched crossing is read at every candidate of its bracket (`Place::decide_each`), and a reach that holds two sides refuses as a window over the candidates. A joined meeting is still read at its end's point, as the unit's brief kept it. No built fixture brings a shallow joined bracket to this reader; that case is on `a-joined-shallow-bracket-wholly-inside-the-face-refuses`. A kept crossing's place along the leg is `a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone` (PR 9241).

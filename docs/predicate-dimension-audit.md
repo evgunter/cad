@@ -1613,14 +1613,16 @@ Flagged, NOT fixed here (dispositions):
   only its verdict. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F32** (added by ONECOPY's foot-certificate unit) `curve_foot_polish`
-  — `geom/src/curves/on_carrier.rs` `smaller`, the polish's tie-break
-  between two candidate feet on an ellipse, a spiric oval or a spline:
-  `b − a`, the difference of two gaps (metres). It keeps the best of a
-  spline's seeds and of its polished ends, and it keeps or stops each
-  Gauss–Newton step. An undecided pick keeps the candidate already
-  held, at `f64` and at `Interval` alike, and two tied candidates can
-  lie on different branches of a spline: the pick moves the foot.
+- **F32** (added by ONECOPY's foot-certificate unit; renamed from
+  `curve_foot_polish` when the polish became the one foot, PR 9203)
+  `curve_foot_nearer` — `geom/src/curves/on_carrier.rs` `smaller`, the
+  tie-break between two candidate feet on an ellipse, a spiric oval or a
+  spline: `b − a`, the difference of two gaps (metres). It keeps the
+  nearer of a settled foot and an interval's end, of feet found over
+  several intervals (`Foot::least`), and of a settled foot and its seed.
+  An undecided pick keeps the candidate already held, at `f64` and at
+  `Interval` alike, and two tied candidates can lie on different branches
+  of a spline: the pick moves the foot.
   What keeps it off the logged doors is that **no reader can rest on
   the pick**, by construction:
   - A foot has no bare parameter. The point's parameter is
@@ -1659,7 +1661,7 @@ Flagged, NOT fixed here (dispositions):
 
   **Carried as `k_stats::choose(.., "F32")`**, its tie (a decided
   zero or an undecided difference) keeping the held candidate. Its K samples
-  still reach the sink under `curve_foot_polish`. Not a `decide_flagged`
+  still reach the sink under `curve_foot_nearer`. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F33** (added by ONECOPY's meet-pose unit) `curve_pair_pose_across`

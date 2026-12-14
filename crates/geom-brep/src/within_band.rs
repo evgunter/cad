@@ -257,8 +257,8 @@ fn closed_form_lies<T: Decide>(
         | geom::Surface::Cone { .. } => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
-                pose::QuadricHarmonics::Lane { h, noise, cone } => {
-                    match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
+                pose::QuadricHarmonics::Lane { h, cone } => {
+                    match pose::lane_first_as("within_band_second_harmonic", &h, band) {
                         Ok(Some(first)) => (first, cone),
                         Ok(None) | Err(_) => return None,
                     }
@@ -394,7 +394,9 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 ///
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
-pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
+pub trait ScalarLanes:
+    Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
+{
     /// **Whether this scalar's signs are rounded readings**: `true` where
     /// a value is one float computed in rounded arithmetic and read as a
     /// real number (DESIGN `[simple.conditioned]`): `f64`, the probe,

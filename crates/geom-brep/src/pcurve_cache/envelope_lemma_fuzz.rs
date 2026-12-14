@@ -757,6 +757,7 @@ fn lift_harmonic(p: &Pcurve<f64>) -> Pcurve<Interval> {
             b: f(b),
             l: f(l),
         },
+        Channel::Along(f) => Channel::Along(f.map_scalar(&geom_core::lift::Embed)),
     };
     Pcurve::Harmonic {
         u: lift(u),
@@ -782,6 +783,7 @@ fn jittered(image: &Pcurve<f64>, mut jitter: impl FnMut(f64) -> f64) -> Pcurve<f
             b: jitter(b),
             l: jitter(l),
         },
+        Channel::Along(f) => Channel::Along(f.shifted(jitter(0.0))),
     };
     let u = channel(u);
     let v = channel(v);
@@ -803,6 +805,8 @@ fn restated(image: &Pcurve<f64>, du: f64, dv: f64, flip: [bool; 2]) -> Pcurve<f6
             .mapped(AxisMap::reflect_about(2.0 * phase))
             .expect("a derived winding has a negation"),
         Channel::Free { c, a, b, l } => Channel::Free { c, a, b, l: -l },
+        // A conic's height carries no slope to negate.
+        Channel::Along(_) => c,
     };
     Pcurve::Harmonic {
         u: mv(u, flip[0]),
@@ -1911,6 +1915,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
             let still = match c {
                 Channel::Angle { winding, .. } => winding == 0,
                 Channel::Free { l, .. } => l == 0.0,
+                Channel::Along(_) => true,
             };
             match (still, structural) {
                 (true, _) => Ok(()),

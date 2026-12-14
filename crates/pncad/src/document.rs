@@ -111,7 +111,7 @@ pub use editor_core::{OperandRead, ReadIndex};
 // The delete door's companion query: which nodes a delete of one node
 // must take with it, in an order the door accepts. A GUI both states
 // the cost of the button and builds the sequence behind it from this.
-pub use editor_core::cascade_delete_order;
+pub use editor_core::{cascade_delete_order, reading_refusal};
 // A profile drawn on a face (DM1): one profile node on the face's chart,
 // in the face's body's space, where the library and the viewer draw on a
 // face (`Recording::draw_on_face` composes it into a longer action), and
@@ -153,9 +153,10 @@ pub use editor_core::{
 // said by, the nodes a door kept beside a refusal it carries whole, and
 // the full-width id a machine channel prints.
 pub use editor_core::{
-    FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName, SaidNode,
-    SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar, display_said,
-    held_by, node_kind_noun, node_text, say, sentence, spoken_by, spoken_within, var_text,
+    ByTag, FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName,
+    SaidNode, SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar,
+    display_said, held_by, node_kind_noun, node_text, say, sentence, spoken_by, spoken_within,
+    var_text,
 };
 
 // A node's label (DESIGN.md Band 1, "Node labels"): document data the
@@ -400,7 +401,7 @@ pub use editor_core::{Carry, Citing, Piece, Pieces};
 // version constant to carry either.
 pub use editor_core::{
     NonFiniteSite, OutputFault, PersistError, REGENERATE_RECOURSE, SectionIdBreak,
-    SelectionBodyFault, SnapshotError, load, save,
+    SelectionBodyFault, SnapshotError, load, load_refusal_said, save,
 };
 
 // A refusal's two renderings: under its stage word (`Display`), and as

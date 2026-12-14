@@ -315,17 +315,22 @@ pub fn touch_or_tangency<R: From<Unsettled>>(
 /// **A stored root the solved-value door refused**, told as the walk's
 /// refusal: a residual read definitely off is [`Unsettled::Meter`] under
 /// the door's row, one in the band's escalation the caller's
-/// `escalated`, and a check that bounded no reach [`Unsettled::Reach`]. The one spelling of that mapping for the curve × face
-/// arms ([`crate::curve_face::composite`],
-/// [`crate::curve_face::spline_face`]).
+/// `escalated`, an enclosure that bounded no reach [`Unsettled::Reach`],
+/// and a candidate outside the enclosure its own search proved the
+/// caller's `fault`, a kernel fault. The one spelling of that mapping
+/// for the walks that admit their own roots
+/// ([`crate::curve_face::spline_face`]).
 pub fn unadmitted<R: From<Unsettled>>(
     refused: geom_core::solved::Unadmitted,
     escalated: impl FnOnce(Indeterminate) -> R,
+    fault: impl FnOnce() -> R,
 ) -> R {
+    use geom_core::solved::Unadmitted;
     match refused {
-        geom_core::solved::Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
-        geom_core::solved::Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
-        geom_core::solved::Unadmitted::Undecided(diag) => escalated(diag),
+        Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
+        Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
+        Unadmitted::Undecided(diag) => escalated(diag),
+        Unadmitted::Outside { .. } => fault(),
     }
 }
 

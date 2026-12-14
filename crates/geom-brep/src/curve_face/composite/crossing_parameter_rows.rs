@@ -520,7 +520,9 @@ fn a_point_that_reads_on_is_inside_a_shallow_bracket_or_no_candidate() {
             assert!(
                 matches!(
                     moved.stored(&span, ring, band()),
-                    Err(StoreRefusal::OutsideBracket { .. })
+                    Err(StoreRefusal::Unadmitted(
+                        geom_core::solved::Unadmitted::Outside { .. }
+                    ))
                 ),
                 "{tag}: the farthest point that reads ON, {far}, is refused outside the bracket"
             );
