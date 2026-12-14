@@ -953,3 +953,18 @@ Replies beside this file (`…-add35-A.md`, `…-add35-B.md`,
 - Addendum 37 (@ bd2d31f2e3) puts the corrected sentence to both:
   "The excess is largest on small cut bodies that already mesh today:
   up to half again on the ones above."
+
+## Addendum 37: both yes; the other-axis count in; addendum 38 sent (2026-12-14 23:31Z)
+
+Both designers said yes to addendum 37's sentence (`…-add37-A.md`,
+`…-add37-B.md`); B says it had the fact wrong.
+
+The lane's count of edges that hold the angle fixed is in
+(`…-uedges-lane.md`, unchecked by me): 204 on lattice faces of the test
+set, 49 straight and 155 curved on 114 faces; rows read no chord point;
+counts equal on 139, places equal on 65, no chord point on a row on 27;
+none refuses on main. Rounds on those faces today were not reported
+and are asked. Addendum 38 (problem branch @ 5aabb1aed3) asks both
+whether it reopens the scope, the bracket, and what the tracker row
+should say. The lane was interrupted at 23:31Z to do the clearance
+trace and run first.
