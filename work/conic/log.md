@@ -851,6 +851,15 @@
   - Defect found by the triage: `curve_pair::pose::speeds_within` read a held ellipse's parameter as the eccentric anomaly, so its basin curvature read 0.0104 where the truth is 1e4. It is fixed with an oracle row, and it was the 1e-6 cut-rod red. r1 reads the triage's code fixes as a short delta.
   - Class: a charge removed by a re-posing can have covered another lever by accident (here the read-back's 1/ψ growth covered the grazing ruling's). When a charge goes, check what else read it.
   - Class (orchestrator): I ruled on a premise ("the vertex is u off the plane") taken from a lane's report without its oracle. A ruling that names a cause carries the figure that shows it.
+- 2026-12-14, 04:05Z — (CONIC orchestrator) **Three-doors (PR 9157) merges: doors one and two are on the conic, and its row closes.**
+  - Tier: single, FULL (Fable 5.2), as dispatched. The last delta read (c09770c4db) was APPROVE-WITH-FIXES with no MAJOR. The small pass (e93649d84f) and the tilt row stated from the band (1d9cded40d, test only) are the orchestrator's read. The merge of main `c2df2b2785` (5fd96f998b) is clean, with no conflict resolution.
+  - Every red on the hosted run of 5fd96f998b (run 49204343003) is main's and filed:
+    - the window oracle's pinned red (`work/green/main-red-the-window-oracles-pinned-red-reads-radius-as-a-size.md`);
+    - three sweep rows at ε 1e-12 (`work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md`);
+    - demo-tour's wall 1, which no longer refuses (`work/green/main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps.md`, filed now). It passes on the branch before the main merge and fails on `c2df2b2785` alone.
+  - The lane's own suites on the head: default ε and 1e-6 11865/11865; 1e-12 11862/11865, the three filed main rows. Gates, clippy and census are clean.
+  - Door three is the `Level` P2 row's, which now lists door three's remaining readers. The two opaque statements of one conic are filed P2: `a-conics-statement-and-its-position-are-two-opaque-readings-of-one-stored-conic`.
+  - **A contract change for EMBED's readers**, noted on EMBED's log: `topo::injective`'s `one_conic` and its plane dedup read the doors.
 - 2026-12-14, 02:33Z — (CONIC orchestrator) **9157 three-doors: the small pass is read, and hosted CI finds a gain.**
   - The orchestrator's read of e93649d84f passes. The round arm is keyed on equal stored semi-axes, a row holds the tilt term (mutant MT reds it), the re-squared-normal twin is pinned, and the docs are fixed.
   - Hosted reds that are the PR's: the new tilted-circles row asserts a tilt of 1e-7, which at ε 1e-6 sits inside the band, so it is restated from the band. Also, the tour's wall 1 (the two-hole plate's web, read off its bore walls) no longer refuses. That is likely MAJOR-A's fix letting one circle under two seams read a gap of 0, so it is a gain to retire and re-author once its owner is confirmed against main.
