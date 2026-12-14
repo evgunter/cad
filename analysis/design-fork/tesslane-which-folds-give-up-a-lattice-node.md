@@ -53,3 +53,12 @@ Both moved. One clause open: strike when no face takes a removal round (B), or w
 ## Round 3 (dispatched 2026-12-14T20:37Z)
 
 Each handed the other's round 2 answer whole (`round3-for-{A,B}.md` at `b5e936edb0`) with the orchestrator's reading of what is agreed, asked to confirm or correct it, settle or state the one clause, and write the final `For Ev` with the measurements as named blanks.
+
+### Round 3 answers (files `…-round3-A.md`, `…-round3-B.md`)
+
+- **A (20:33Z):** confirms the reading; signs B's second and third branches word for word; holds "strike when no face needs removal for its outcome"; would move on a face where removal off costs correction rounds or nears the fold budget. Wrote the split as a two-line choice in case neither moved.
+- **B (20:33Z):** confirms the reading; **signs A's strike test**; two small amendments (the branch condition read at every δ run, not δ 1e9 and 1 only; "can be wound" for "is wound" in the rim sentence's last clause, on A's round 2 wording).
+
+## Round 4 (20:38Z, A only, inline)
+
+A asked to sign or refuse B's two amendments. If it signs, the designers agree and the recommendation waits only on the implementer's measurements.
