@@ -12912,6 +12912,59 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A holder whose node is deleted under it says what it held**,
+    /// never the node's tag: the placement editor, an open tool, a
+    /// form's latch and the inspector each hold a node while it is
+    /// deleted, and every frame painted after is read by the harness's
+    /// tag check (`drive::tags_in_plain_view`). The placement editor's
+    /// notice says the label the placement had.
+    #[test]
+    fn a_holder_whose_node_is_deleted_under_it_says_what_it_held() {
+        let delete = |driven: &mut Driven, node: RecipeNodeId| {
+            driven
+                .app
+                .perform_batch(vec![SessionOp::DeleteNode { node }]);
+            // Frames painted after the delete, each read for a tag.
+            for _ in 0..3 {
+                driven.quiet();
+            }
+        };
+        // The placement editor, on a labelled placement.
+        let mut driven = Driven::with(vec![SessionOp::SetLabel {
+            node: placement(),
+            label: label("base"),
+        }]);
+        driven.settle();
+        let tool = crate::placement::PlacementEditor::edit(
+            driven.app.session.committed_doc(),
+            placement(),
+        )
+        .expect("the fixture's placement");
+        driven.app.tools.open_placement(tool);
+        driven.quiet();
+        delete(&mut driven, placement());
+        let said = status(&driven).unwrap_or_default();
+        assert!(
+            said.contains("base is gone"),
+            "the editor says the placement it held by its label: {said:?}"
+        );
+        // An open tool holding the extrude.
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.app.tools.open(crate::tools::ToolKind::Boolean);
+        driven.select(Selection::Node(extrude()));
+        driven.quiet();
+        delete(&mut driven, extrude());
+        // A form's latch on the extrude's top cap.
+        let (mut driven, _) = Driven::holding_the_top_cap();
+        driven.quiet();
+        delete(&mut driven, extrude());
+        // The inspector on the extrude.
+        let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        driven.quiet();
+        delete(&mut driven, extrude());
+    }
+
     /// **The open tool growing above the selection's name moves no row
     /// under the pointer**: its lines that change are hold blocks
     /// (`pane::hold`), under the room the hold reserves. The boolean tool holds the

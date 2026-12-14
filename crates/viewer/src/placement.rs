@@ -1182,6 +1182,11 @@ pub struct PlacementChoice {
 #[derive(Debug, Clone, PartialEq)]
 struct PlaceDraft {
     door: PlaceDoor,
+    /// **The placement as the editor last saw it spoken**: respoken
+    /// while the document holds it, kept once it does not, so a notice
+    /// about a placement deleted under the editor says the label it had
+    /// (a holder speaks what it held, never a tag).
+    said: SpokenNode,
     rows: Vec<MateRow>,
     /// The rows as the bundle loaded them: what the draft differs from.
     loaded_rows: Vec<MateRow>,
@@ -2389,6 +2394,7 @@ impl PlacementEditor {
                 target: PlaceTarget::Space(space),
                 loaded_target: PlaceTarget::Space(space),
                 door: PlaceDoor { placement, base },
+                said: doc.spoken(placement),
                 loaded_rows: rows.clone(),
                 rows,
                 typed: Vec::new(),
@@ -3671,6 +3677,13 @@ impl PlacementEditor {
         {
             draft.offer.changed();
         }
+        // The placement as the document speaks it now, while it holds it:
+        // what a notice says of it once it is gone.
+        if let Some(draft) = self.draft.as_mut()
+            && committed.node(draft.door.placement).is_some()
+        {
+            draft.said = committed.spoken(draft.door.placement);
+        }
         // A change landing is judged when it has landed (`Self::landed`).
         if let Some(PlaceDoor { placement, base }) =
             self.door().filter(|_| self.landing().is_none())
@@ -3680,15 +3693,9 @@ impl PlacementEditor {
             let held = crate::session::held_placement(doc, placement);
             match held {
                 None => {
-                    let kept = self
-                        .rows()
-                        .iter()
-                        .flat_map(|row| row.on.picks().chain(row.to.picks()))
-                        .map(|pick| pick.said().spoken(placement))
-                        .find(|kept| kept.kind().is_some());
-                    self.draft = None;
+                    let said = self.draft.take().map(|draft| draft.said);
                     events.push(PlacementEvent::PlacementGone {
-                        placement: kept.unwrap_or_else(|| doc.spoken(placement)),
+                        placement: said.unwrap_or_else(|| doc.spoken(placement)),
                     });
                     return events;
                 }
@@ -3862,6 +3869,7 @@ impl PlacementEditor {
         ProposalInputs(self.draft.as_ref().map(|draft| {
             let PlaceDraft {
                 door,
+                said: _,
                 rows,
                 loaded_rows: _,
                 typed,
