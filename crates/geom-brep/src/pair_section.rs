@@ -3895,7 +3895,7 @@ impl<T: Decide> CarriedComponent<T> {
         T: geom::StoresFoot,
     {
         use geom::carrier_speed::{curvature_hi_over, speed_range};
-        let (t, reach) = self.polished(p, witness, band);
+        let (t, reach) = self.polished(p, witness, band)?;
         use geom_core::SizedPass;
         use geom_core::k_stats::{
             decide_reported, detached, gate_rejection, splice, splice_superseded,
@@ -3979,14 +3979,25 @@ impl<T: Decide> CarriedComponent<T> {
     /// left short. A closed form (no pad) keeps its witness: its foot is
     /// found on the exact carrier, in closed form or by that carrier's
     /// own foot.
-    fn polished(&self, p: Point3<T>, (t, reach): (T, f64), band: Band) -> (T, f64)
+    ///
+    /// # Errors
+    ///
+    /// [`SiteRefusal::Escalated`] where the foot is admitted at the base
+    /// and its slope's enclosure straddles zero at a dual
+    /// ([`geom::one_foot::FootRefusal::FlatSlope`]).
+    fn polished(
+        &self,
+        p: Point3<T>,
+        (t, reach): (T, f64),
+        band: Band,
+    ) -> Result<(T, f64), SiteRefusal>
     where
         T: geom::StoresFoot,
     {
-        use geom::one_foot::{HeldEnd, Settled};
+        use geom::one_foot::{FootRefusal, FootUnsettled, HeldEnd, Settled};
         use geom_core::SpanLocate as _;
         if self.pad <= 0.0 {
-            return (t, reach);
+            return Ok((t, reach));
         }
         let place = |x: T| {
             x.without_tangent()
@@ -4017,9 +4028,17 @@ impl<T: Decide> CarriedComponent<T> {
                     0.0,
                 )
             }
+            // A foot admitted at the base whose tangent has no bound: the
+            // slope's enclosure straddles zero, and the site's place has
+            // no derivative to carry. The slope decided zero is a site at
+            // the carrier's centre of curvature, which the bend refuses
+            // (`section_site_foot_bend`): the witness stands for it.
+            Settled::Unsettled(FootUnsettled::Refused(FootRefusal::FlatSlope(Some(why)))) => {
+                return Err(SiteRefusal::Escalated(why));
+            }
             // No foot: the witness stands, its own reach with it, and
             // `foot_along` decides what it reads there.
-            Settled::Unsettled(_) => return (t, reach),
+            Settled::Unsettled(_) => return Ok((t, reach)),
         };
         let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
         let window = self.pad + band.escalate();
@@ -4031,8 +4050,8 @@ impl<T: Decide> CarriedComponent<T> {
                 along + reach - window
             }),
         ) {
-            Ok(Sign::Positive) => (at, along),
-            _ => (t, reach),
+            Ok(Sign::Positive) => Ok((at, along)),
+            _ => Ok((t, reach)),
         }
     }
 
@@ -4097,12 +4116,14 @@ impl<T: Decide> CarriedComponent<T> {
     /// itself, and only a fitted component has one, on a spline carrier,
     /// which returns above. A conic component with a pad is a desync.
     ///
-    /// `along` is the foot's reach along the carrier, read at the stop end
-    /// alone: `t` is read in the turn at or above the span's start
-    /// (`at_or_above`), so a candidate within `along` below the start
-    /// stands a turn on, past the stop, where the stop end's readings meet
-    /// it. Owed: the start side read in its own right
-    /// (`work/scalar/readers-of-a-foots-place-along-do-not-take-its-reach.md`).
+    /// `along` is the foot's reach along the carrier, read at both ends.
+    /// At the stop it widens the inside reading and the past reach. At
+    /// the start, `t` is read in the turn at or above it (`at_or_above`),
+    /// so `t` itself is never past it; but a candidate within `along`
+    /// below it is, and where the gap to the start is not decided past
+    /// `along` (`section_site_in_span`), the site straddles the start:
+    /// inside by its own gap, outside by its reach
+    /// (`section_site_in_span_past_straddle`).
     fn within_span(&self, t: T, along: f64, band: Band) -> Result<Option<T>, SiteRefusal> {
         // An open conic component, read in its carrier's own period.
         let (Some(_), Some(turn), false) =
@@ -4130,6 +4151,30 @@ impl<T: Decide> CarriedComponent<T> {
         } else {
             along
         };
+        let decided = |(sign, margin): (NonzeroSign, _)| Decided {
+            sign: match sign {
+                NonzeroSign::Positive => Sign::Positive,
+                NonzeroSign::Negative => Sign::Negative,
+            },
+            margin,
+        };
+        if along > 0.0 {
+            let within = |by: f64| span.end_gap(t, SpanEnd::Start, GapMeter::Clear).less(by);
+            let past_start = decide_nonzero_reported(SITE_IN_SPAN, within(along), band)
+                .map_err(SiteRefusal::Escalated)?;
+            if past_start.0 == NonzeroSign::Negative {
+                // `t` at or above the start: its own gap, less the reach
+                // read the other way, is no reading past it.
+                let own = decide_nonzero_reported(SITE_IN_SPAN, within(-along), band)
+                    .map_err(SiteRefusal::Escalated)?;
+                return Err(SiteRefusal::Escalated(straddle(
+                    SITE_PAST_SPAN_STRADDLE,
+                    decided(past_start),
+                    decided(own),
+                    band,
+                )));
+            }
+        }
         let inside = span.end_gap(t, SpanEnd::Stop, GapMeter::Clear).less(along);
         match decide_nonzero(SITE_IN_SPAN, inside, band) {
             Ok(NonzeroSign::Positive) => return Ok(Some(t)),
@@ -4138,13 +4183,6 @@ impl<T: Decide> CarriedComponent<T> {
         }
         let reach = 2.0 * band.zero() + along;
         let past = |meter| span.end_gap(t, SpanEnd::Stop, meter).less(-reach);
-        let decided = |(sign, margin): (NonzeroSign, _)| Decided {
-            sign: match sign {
-                NonzeroSign::Positive => Sign::Positive,
-                NonzeroSign::Negative => Sign::Negative,
-            },
-            margin,
-        };
         let far = decide_nonzero_reported(SITE_PAST_SPAN, past(GapMeter::Clear), band)
             .map_err(SiteRefusal::Escalated)?;
         if far.0 == NonzeroSign::Negative {
@@ -5018,7 +5056,27 @@ mod wiring {
         component.pad = 2.0 * along - band().escalate();
         let seed = t + 1.5 * along;
         let got = component.polished(q, (seed, 0.0), band());
-        assert_eq!(got, (seed, 0.0), "the foot at {t} (reach {along:e})");
+        assert_eq!(got, Ok((seed, 0.0)), "the foot at {t} (reach {along:e})");
+    }
+
+    /// **A foot whose admission reaches past the band's zero is no place
+    /// to stand** ([`super::CarriedComponent::foot_along`],
+    /// `section_site_foot_along`): an in-box shallow foot (reach about a
+    /// micrometre) on the unit circle, read from the site it is the foot
+    /// of. At the foot itself the along-residual is within rounding of
+    /// zero, but another candidate within its reach could stand off it
+    /// by the reach: the reading escalates rather than place the site.
+    ///
+    /// Red against: the residual read without the foot's reach
+    /// (`ONE_FOOT_MUTANT=foot-along-without-reach`).
+    #[test]
+    fn a_foot_reaching_past_the_zero_does_not_place_its_site() {
+        let (component, q, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
+        let got = component.foot_along(q, (t, along), band());
+        assert!(
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(super::SITE_FOOT_ALONG)),
+            "{got:?}: the foot at {t} (reach {along:e})"
+        );
     }
 
     /// **A site is inside an arc's span only past its foot's reach of the
@@ -5037,6 +5095,25 @@ mod wiring {
         let got = component.within_span(t, along, band());
         assert!(
             !matches!(got, Ok(Some(_))),
+            "{got:?}: the foot at {t} (reach {along:e})"
+        );
+    }
+
+    /// **A site is inside an arc's span only past its foot's reach of the
+    /// start** ([`super::CarriedComponent::within_span`]): the same
+    /// in-box shallow foot on an arc whose start is `a/2` below it. The
+    /// foot is at or above the start, but a candidate within its reach
+    /// lies below: the site straddles the start and escalates.
+    ///
+    /// Red against: the span read without the foot's reach
+    /// (`ONE_FOOT_MUTANT=within-span-without-along`).
+    #[test]
+    fn a_site_is_inside_a_span_only_past_its_foots_reach_of_the_start() {
+        let (mut component, _, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
+        component.span = (t - 0.5 * along, 1.0);
+        let got = component.within_span(t, along, band());
+        assert!(
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(super::SITE_PAST_SPAN_STRADDLE)),
             "{got:?}: the foot at {t} (reach {along:e})"
         );
     }
