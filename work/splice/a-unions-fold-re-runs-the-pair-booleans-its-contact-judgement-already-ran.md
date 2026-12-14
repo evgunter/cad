@@ -3,7 +3,7 @@ id: a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran
 kind: issue
 title: A union's fold re-runs every pair boolean its contact judgement already ran, so the joined teapot costs twice its joins
 status: parked
-blocked_on: [PLACEHOLDER]
+blocked_on: [9292]
 opened: 2026-12-06
 priority: P1
 cost: M
