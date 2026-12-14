@@ -2393,3 +2393,38 @@ for both MAJORs, so no fresh delta unless round 4 reaches beyond them.
   verbatim (`analysis/design-fork/a-loft-between-a-rectangle-and-a-circle-refuses`
   has the record). The PR will be updated in place with what they
   converge on.
+
+## 2026-12-14 — 9154 revised after Ev's first answer
+
+The three follow-up designers converged in three rounds, and PR 9154
+was rewritten in place (c388ca0558; body and title).
+
+The design:
+- the loft carries a required match, one per loft, with no default;
+- the skin takes struts;
+- `in_order` (PR 3102, by run) and `struts` ship;
+- a strut lands by rule only on a whole circle, from its written
+  centre;
+- on a loop with corners every strut end is written: a corner, a
+  station, or a side plus a fraction;
+- `facing` (every corner landing on the others) comes later, carrying
+  the relay row's coincidence decision;
+- the viewer fills `in_order` where it builds.
+
+Asked of Ev:
+- the match itself;
+- whether `in_order` lands on a circle (the lean) or refuses it, with
+  `facing(section)` as a third way;
+- whether the Loft tool pre-fills (the lean).
+
+Class finding from round 3: **a derived point that reads another
+section slides under a continuous edit of that section.** Nearest-point
+landing on a polygon moves along a side and then refuses at a corner,
+so an ordinary dimension edit elsewhere breaks a loft that built. In a
+parametric document a derived point should read only what is written
+on its own loop: a circle's centre, not a neighbour's position.
+
+The naming of landed cuts (`LoftWall`, and a role for a landed cut) is
+the largest build cost, and is for EMIT to rule on before the build.
+The rounds' material is on `ux/fork-9154-rounds`, a scratch branch
+never merged.
