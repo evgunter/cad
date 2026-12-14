@@ -12,8 +12,9 @@ refs: [a-crossing-between-faces-that-share-an-edge-is-refused-without-a-witness]
 ## Finding (embed/wedge-clears)
 
 Between two faces that share an edge, a crossing is convicted by a
-change of side (`injective::shown_to_cross`, called from `Bound::pair`'s
-routed arm in `crates/topo/src/clearance.rs`). Two points of one cell are
+change of side (`injective::shown_to_cross`, called from `Bound::pair`
+in `crates/topo/src/clearance.rs` on a pair of two faces the certificate
+splits). Two points of one cell are
 decided past the band on opposite sides of the other face's surface, and
 the point where the path between them meets that surface is placed
 inside the other face's trim. Both halves need the other surface in

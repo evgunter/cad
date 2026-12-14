@@ -61,10 +61,11 @@ set, not a decision. Nothing should read it").
 
 Ev approved the change of side on PR 9184 (`[topology.tiers]`, "A pair
 of cells shown to cross"). `injective::shown_to_cross`, read in
-`Bound::pair`'s routed arm, convicts a pair whose cell is decided past
+`Bound::pair` on a pair of two faces the certificate splits, convicts a
+pair whose cell is decided past
 the band on both sides of the other face's surface, with the path's
 meeting point placed inside the other face's trim. The witness is
-`Crossing::Passage`. The tipped base, the seam cylinder, the mitre and
+`Crossing::SideChange`. The tipped base, the seam cylinder, the mitre and
 the tongue crossings are told `Crosses` with a passage. Free-form
 carriers have no side and still refuse; that is
 `a-crossing-between-free-form-faces-that-meet-has-no-side-to-read`.
