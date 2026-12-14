@@ -1210,3 +1210,24 @@ Usage, per `get_session` at each phase's end:
   - `topo::transform::map_isometry` reads a squared line's rows through `Pcurve::stretched`, which answers `None` for a 2-D NURBS image. The mint's general lane makes exactly that for a straight edge on no iso line of a spline wall, so the motion refuses as `Corrupt`.
   - If an ordinary rotation squares a line, this is P0.
   - A measurement-first lane is dispatched: `session_013mPGJ4yvRPWgfEX4KrV1qy`, branch `scalar/a-stretched-line-keeps-its-general-image`, Opus 5.5 as configured. It stops before any fix, since the fitted case's fix is the fork's answer.
+
+### 2026-12-14 01:32Z — 9147's delta pair dispatched; the map fork's round 2 crossed, round 3 sent
+
+- **9147, delta pair review.** The F1 build put a new placement of searched roots into the composite walk and its rows (about 750 lines). That needs more than my own read, so both first-round reviewers read it again as a pair on the frozen head `ad27299cdd1c8c3483d4d15a6ccc03614a7d82a7`, as 9120's delta did.
+  - The brief is `briefs/delta-review-the-composite-states-its-enclosure.md` (`d3701232ff1`). It sets seven claims, and the same brief goes to both:
+    1. every first-round finding is fixed;
+    2. a shallow bracket encloses the exact root;
+    3. the steep oracle is a sound majorant;
+    4. the pose and `ROUNDED`;
+    5. the moved rows and the tour's attribution;
+    6. `own_place`;
+    7. gates, prose and cost.
+  - Isolation is as in round one; 9147 comments after 01:30Z are out of bounds. The pair row is written after both reports and adjudication, then 9147 merges.
+- **The map fork, round 2: the reports crossed.**
+  - One designer withdrew its carry and now makes a sheet-moved fit a reading, typed by a parameter on `Pcurve`.
+  - The other withdrew its knot-rectangle argument and took a typed whole-period carry, with typed refusals in one `Pcurve`.
+  - Both agree the rectangle hold is waived on a closed channel (`chart_domain_limb`). So the check off the rectangle reads the polynomial extension (open P1 `pcert/a-closed-spline-charts-image-across-its-seam-is-read-on-the-extension`). And both cite C4 ("a lifted copy is the row together with a deck element and is never certified again") for opposite conclusions.
+  - Positions moved without meeting, so the question beneath is still unasked. **Round 3** asks both:
+    - what a value held in `Admits` asserts (that a check ran on this net, or that this band is a proved allowance for this edge on this wall);
+    - whether a lifted copy is a new value at all, or the row beside a deck element that each reader applies, which is what C4's words describe;
+    - whether the open P1 changes what is sound today.
