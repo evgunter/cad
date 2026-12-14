@@ -3584,7 +3584,7 @@ mod tests {
 mod door_rows;
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::disallowed_methods)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod phase_rows;
 
 mod polynomial;

@@ -613,12 +613,10 @@ mod tests {
                 let k = held.conic().unwrap();
                 let rho = resolution(&held, -1e-6, 1e-6).unwrap();
                 assert!(rho <= eps_over_k, "x {x:e} at {at:?}: held ρ {rho:e}");
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the oracle's centre-held twin of the same arc, minted at the held one's derived centre"
-                )]
-                let centre = Curve3::ellipse(k.center(), Vec3::unit_z(), sizes.0, sizes.1, Vec3::unit_x())
-                    .unwrap();
+                // The same arc held at its centre, `A − x·cos θ₀·x̂ − sin θ₀·ŷ`.
+                let c = at - Vec3::unit_x() * (x * c0) - Vec3::unit_y() * s0;
+                let centre =
+                    Curve3::ellipse(c, Vec3::unit_z(), sizes.0, sizes.1, Vec3::unit_x()).unwrap();
                 let rho_c = resolution(&centre, 0.45 - 1e-6, 0.45 + 1e-6).unwrap();
                 centre_resolved += usize::from(rho_c <= eps_over_k);
                 for t in [-1e-6, 0.0, 3e-7, 1e-6] {

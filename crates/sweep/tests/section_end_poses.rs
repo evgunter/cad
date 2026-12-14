@@ -181,9 +181,10 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
                     reading: SectionEndReading::OnPlane,
                     ..
                 },
-            )) if e
-                .render(geom_brep::recourse::Reading::Build)
-                .ends_with(ON_PLANE_LEVER) => {}
+            )) if {
+                let text = e.render(geom_brep::recourse::Reading::Build);
+                text.starts_with(ON_PLANE) && text.ends_with(ON_PLANE_LEVER)
+            } => {}
             other => wrong.push(format!(
                 "t{t:e} d{d:e}: on the band's edge, want a build or the vertex on the plane, got \
                  {:?}",
