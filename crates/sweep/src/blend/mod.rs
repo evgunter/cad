@@ -1016,9 +1016,9 @@ pub enum ContactUnbuilt {
     /// The body does not record the touch's two ends, one touch of the
     /// two sides' boundary cells at each.
     Ends,
-    /// An end does not run into one plane face per side on one stored
-    /// plane (one surface key; two coplanar caps a union left on two keys
-    /// refuse too), or a cap is decided oblique to the line.
+    /// An end does not run into one plane face per side, or a cap is
+    /// decided oblique to the line. Two caps each square to the line, both
+    /// holding the touch, are one plane whichever stored planes they wear.
     Caps,
     /// A piece the contact touches is a piece of another meet in the
     /// same request; the contact's carve is planned on the body as it
@@ -1052,10 +1052,7 @@ impl ContactUnbuilt {
                  a cylinder and a plane, or a straight edge"
             }
             Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
-            Self::Caps => {
-                "does not end in one plane face on each side, both on one stored plane (one \
-                 surface key, not two coplanar ones) and square to the line"
-            }
+            Self::Caps => "does not end in one plane face on each side, each square to the line",
             Self::Held => {
                 "would merge a support across an edge another contact's record holds, and that \
                  record cannot be read on the merged face; blend that contact first, or, where it \

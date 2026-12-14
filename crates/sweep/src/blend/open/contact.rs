@@ -304,7 +304,12 @@ fn split_rim<T: Decide + topo::AtRestPolicy>(
 }
 
 /// **`die` fused into `keep`** (`kfmrh`): `die`'s outer loop becomes a
-/// loop of `keep`, and `die` goes, whatever rings either face holds.
+/// loop of `keep`, and `die` goes, whatever rings either face holds and
+/// whichever stored plane each wears. Two caps on one plane may wear two
+/// surface keys (a union leaves them so), so every rim edge of `die`
+/// described on `die`'s key is restated on `keep`'s
+/// (`kfmrh_carried_redescriptions`) and certified there; on one key
+/// nothing is restated.
 ///
 /// One path for every fusion, a cap pair across two shells or a cap and
 /// the loop round a void in one: `kfmrh` asks the dying face to hold no
@@ -348,7 +353,10 @@ fn fuse<T: Decide + topo::AtRestPolicy>(
             .edge;
         bridges.push(bridge);
     }
-    body.kfmrh_minting(keep, die, tol)
+    let rims = body
+        .kfmrh_carried_redescriptions(keep, die)
+        .map_err(|e| op("contact cap rims restated on the cap that stays", e))?;
+    body.kfmrh_describing(keep, die, &rims, tol)
         .map_err(|e| op("contact cap kfmrh", e))?;
     for bridge in bridges {
         let (hp, hm) = halves_of(body, bridge)

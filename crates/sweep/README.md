@@ -584,7 +584,11 @@ bound the crescent on either side: the side's face, or of an edge on
 the line the face of its seam that leaves the line toward the crescent.
 Its ends are the contact's two end records, the touches of its sides'
 boundary cells where the line leaves them, each running into one plane
-cap per side on one stored plane (one surface key), square to the line. A side's sheet is smooth (a face, or
+cap per side, square to the line. The two caps of an end are one plane
+by geometry, not by surface key: each holds its end cell, the two cells
+touch, and each is decided square to the line, so a union that left
+them on two coplanar stored planes builds as one that left them on one.
+A side's sheet is smooth (a face, or
 a seam of one surface), so the touch is tangent and each crescent is a
 slit's, read by the knife's arm and room (`fillet3_knife_room`); the
 chamfer meets `ChamferArmUnsupported` there as at every knife.
@@ -599,7 +603,8 @@ site (`Link<T, B, ContactSite<T>>`), so no edge-only stage takes it. The
 carve (`open::contact`) folds the two solids into one, cuts each
 support's strip along its trimlines, joins the two caps across the line
 (a cross-shell `kfmrh` that keeps the cap whose touch lies on one of
-its rings and carries every ring of the cap that goes, then each end arc
+its rings, carries every ring of the cap that goes, and restates that
+cap's rims on the plane of the cap that stays, then each end arc
 an `mekr` or `mef`), merges the
 strips and end slivers into one annulus and splits it into the two
 bands; the piece sort at finish counts the solids. A foot is sought on

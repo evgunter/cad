@@ -424,17 +424,17 @@ fn several_rings_on_both_caps_all_cross_the_fusion() {
 /// **A row of rods in every union association**: three rods in a row,
 /// unioned in each of nine associations. Where the second operand is a
 /// two-piece body, the union leaves one piece's caps on a stored plane
-/// of their own, coplanar with the other's, and that piece pair's kiss
-/// refuses `ContactUnbuilt::Caps`: the carve fuses caps of one surface
-/// key only (`work/band/a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses.md`).
-/// Every other kiss builds to the closed form, its own records consumed.
+/// of their own, coplanar with the other's; the carve fuses the two caps
+/// as one plane all the same, restating the rims of the cap that goes on
+/// the plane of the cap that stays. Every kiss builds to the closed form,
+/// its own records consumed, and the two kisses of each association
+/// build alike.
 #[test]
 fn a_row_of_rods_builds_in_every_union_association() {
     let mut fails = Vec::new();
     let rod = |cx: f64| slab(vec![circle((cx, 0.0), 1.0, PI / 2.0)]);
     let (a, b, c) = (rod(0.0), rod(2.0), rod(4.0));
-    let u = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| try_union(x, y).expect("the union builds");
-    let mut refused = 0;
+    let mut two_keys = 0;
     for (name, body) in [
         ("(a+b)+c", u(&u(&a, &b), &c)),
         ("c+(a+b)", u(&c, &u(&a, &b))),
@@ -451,6 +451,18 @@ fn a_row_of_rods_builds_in_every_union_association() {
             fails.push(format!("{name}: {} line contacts", lcs.len()));
             continue;
         }
+        let keys = |z0: f64| {
+            let mut k: Vec<_> = caps_at(&body, z0)
+                .into_iter()
+                .filter_map(|f| body.get_face(f).map(|d| d.surface))
+                .collect();
+            k.sort();
+            k.dedup();
+            k.len()
+        };
+        if keys(0.0) > 1 || keys(1.0) > 1 {
+            two_keys += 1;
+        }
         for kiss in lcs {
             let what = format!("{name} {:?}", kiss.kind());
             let (o, bad) = fillet(&what, &body, &[Meet::Contact(kiss)], 0.05);
@@ -464,15 +476,50 @@ fn a_row_of_rods_builds_in_every_union_association() {
                         fails.push(format!("{what}: built dV {dv}, {bad:?}"));
                     }
                 }
-                Outcome::Refused(v) if v == "ContactUnbuilt::Caps" => refused += 1,
                 Outcome::Refused(v) => fails.push(format!("{what}: refused {v}")),
             }
         }
     }
     report("row associations", &fails);
-    assert!(fails.is_empty());
+    assert!(fails.is_empty(), "every kiss of every association builds");
     assert_eq!(
-        refused, 4,
-        "the four associations with a two-piece second operand"
+        two_keys, 4,
+        "the four associations with a two-piece second operand leave caps on two stored planes"
     );
+}
+
+/// **Two caps that are not one plane refuse**: two kissing rods, one a
+/// half unit taller, so at the top the line leaves one rod's face while
+/// the other runs on. That end's caps are parallel and apart along the
+/// line, no touch of the two rims bounds it, and the kiss refuses typed,
+/// in either union order, at every tolerance row.
+#[test]
+fn a_kiss_whose_caps_stand_apart_along_the_line_refuses() {
+    let short = slab(vec![circle((0.0, 0.0), 1.0, PI / 2.0)]);
+    let tall = slab_h(vec![circle((2.0, 0.0), 1.0, PI / 2.0)], 1.5);
+    for (order, body) in [
+        ("short, tall", u(&short, &tall)),
+        ("tall, short", u(&tall, &short)),
+    ] {
+        let lcs = line_contacts(&body);
+        assert_eq!(lcs.len(), 1, "{order}: one line contact");
+        let refused =
+            fillet_edges(&body, &[Meet::Contact(lcs[0])], 0.05, tol()).expect_err("the kiss");
+        assert!(
+            matches!(
+                refused.error,
+                BlendError::ContactUnbuilt {
+                    why: sweep::blend::ContactUnbuilt::Ends,
+                    ..
+                }
+            ),
+            "{order}: refuses Ends: {:?}",
+            refused.error
+        );
+    }
+}
+
+/// `x ∪ y`, which builds.
+fn u(x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> AtRestBody<f64> {
+    try_union(x, y).expect("the union builds")
 }

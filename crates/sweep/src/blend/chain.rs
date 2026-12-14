@@ -198,7 +198,7 @@ pub struct ContactEnd<T: Real> {
     /// cell of each side the touch ends on.
     pub cells: [topo::Cell; 2],
     /// The plane face each side runs into here, in the contact's cell
-    /// order: one stored plane, the band's cap.
+    /// order: one plane, the band's cap, on one or two stored planes.
     pub caps: [FaceKey; 2],
 }
 
