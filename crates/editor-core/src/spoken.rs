@@ -62,7 +62,7 @@ pub mod sentence;
 
 use sentence::Readers;
 pub use sentence::{
-    ByTag, Lines, Mention, Mentioned, Put, Run, SaidName, SaidNode, SaidVar, Sentence,
+    ByTag, Lines, Mention, Mentioned, Put, Run, SaidName, SaidNode, SaidVar, Sentence, ToldText,
 };
 
 use crate::DocumentId;

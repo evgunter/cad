@@ -1609,7 +1609,9 @@ pub fn blend_error_tag(err: &BlendError) -> &'static str {
         BlendError::ChamferArmUnsupported { .. } => "chamfer_arm_unsupported",
         BlendError::WedgeUnsettled { .. } => "wedge_unsettled",
         BlendError::Escalated { .. } => "escalated",
-        BlendError::RepeatedEdge { .. } => "repeated_edge",
+        // The tag Python already reads; a contact named twice raises it too.
+        BlendError::Repeated { .. } => "repeated_edge",
+        BlendError::ContactUnbuilt { .. } => "contact_unbuilt",
         BlendError::Size { .. } => "size",
         BlendError::ComputedSize { .. } => "computed_size",
         BlendError::UnsupportedChain { .. } => "unsupported_chain",

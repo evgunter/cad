@@ -70,6 +70,8 @@ mod exact_q;
 // ---- curves ----
 #[path = "curves/accel_upper_bound.rs"]
 mod curves_accel_upper_bound;
+#[path = "curves/anchored_resolution.rs"]
+mod curves_anchored_resolution;
 #[path = "curves/arc_window_adversarial.rs"]
 mod curves_arc_window_adversarial;
 #[path = "curves/boxes.rs"]
@@ -132,6 +134,8 @@ mod curves_n1r2_lift_probes_interval;
 mod curves_nurbs_differential;
 #[path = "curves/nurbs_interval.rs"]
 mod curves_nurbs_interval;
+#[path = "curves/one_foot_exact.rs"]
+mod curves_one_foot_exact;
 #[path = "curves/param_near.rs"]
 mod curves_param_near;
 #[path = "curves/param_near_interval.rs"]

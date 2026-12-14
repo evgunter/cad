@@ -142,7 +142,7 @@ fn whole_conic_principal<T: Real>(
     if he.next != first || crate::chord_join::lone_site_placeholder(he.start, end, curve) {
         return None;
     }
-    curve.carrier().conic().map(geom::Conic::u_ref)
+    curve.carrier().conic().map(|k| k.plane_basis().0)
 }
 
 /// Why a loop's role could not be read.
@@ -344,7 +344,7 @@ impl<K> UnplacedHole<K> {
 ///
 /// A margin in the band is `false` too: an undecided pair is not a
 /// disjoint one.
-pub(super) fn outlines_disjoint<T: Decide>(
+pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
     body: &Body<T>,
     a: LoopKey,
     b: LoopKey,
@@ -435,7 +435,7 @@ fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
 /// apart**: the curve-pair meeting reader
 /// ([`geom_brep::curve_pair::meet`]) over the two spans reads no meeting
 /// and no shared run.
-fn edges_clear<T: Decide>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
+fn edges_clear<T: geom::StoresFoot>(x: &Edge<T>, y: &Edge<T>, band: geom_core::Band) -> bool {
     matches!(
         geom_brep::curve_pair::meet(
             &Span::new(&x.carrier, x.params),

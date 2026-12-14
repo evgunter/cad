@@ -398,7 +398,7 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 /// # Errors
 ///
 /// [`MeetRefusal`], as [`MeetFault`] says.
-pub fn meet<T: Decide>(
+pub fn meet<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
@@ -413,14 +413,14 @@ pub fn meet<T: Decide>(
 /// divides the roots they found out of its equation ([`pose::closed`]);
 /// a pair read as one curve meets along its shared run, which takes the
 /// ends' meetings with it.
-fn closed<T: Decide>(
+fn closed<T: geom::StoresFoot>(
     arm: Arm,
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
     let mut found = Found::default();
-    for c in pose::end_candidates(a, b) {
+    for c in pose::end_candidates(a, b, band) {
         found.read(a, b, c, band);
     }
     let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();
@@ -458,7 +458,7 @@ fn closed<T: Decide>(
 /// point ([`Found::read`]). A pose read with the spans swapped gives back
 /// the other carrier's point, so the pair's point is the first carrier's
 /// at its parameter.
-fn posed<T: Decide>(
+fn posed<T: geom::StoresFoot>(
     found: &mut Found<T>,
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -659,7 +659,10 @@ impl<T: Decide> Found<T> {
     /// with a window is a polished pair, read as that pair
     /// ([`Self::read_pair`], [`Self::read_posed`]); handed here it is a
     /// desync, held at its point.
-    fn read(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band) {
+    fn read(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
+    where
+        T: geom::StoresFoot,
+    {
         if c.bound.is_some() {
             self.held.push((c.point, MeetFault::Desync));
             return;
@@ -692,7 +695,9 @@ impl<T: Decide> Found<T> {
         c: Candidate<T>,
         places: (PlaceRead, PlaceRead),
         band: Band,
-    ) {
+    ) where
+        T: geom::StoresFoot,
+    {
         self.read_with(a, b, c, CandidateRead::Pair(Box::new(places)), band);
     }
 
@@ -711,7 +716,10 @@ impl<T: Decide> Found<T> {
     /// place's, whichever end that names. The walk snaps because its
     /// pieces' polish lands within rounding of a joint it must read as
     /// held.
-    fn read_posed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band) {
+    fn read_posed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
+    where
+        T: geom::StoresFoot,
+    {
         let places = (PlaceRead::of(a, c.ta, band), PlaceRead::of(b, c.tb, band));
         self.read_with(a, b, c, CandidateRead::Posed(Box::new(places)), band);
     }
@@ -731,7 +739,9 @@ impl<T: Decide> Found<T> {
         c: Candidate<T>,
         how: CandidateRead,
         band: Band,
-    ) {
+    ) where
+        T: geom::StoresFoot,
+    {
         let posed = matches!(how, CandidateRead::Posed(_));
         let on_both = |how: CandidateRead| -> (Both<T>, GapRead) {
             let (CandidateRead::Pair(places) | CandidateRead::Posed(places)) = how;
@@ -796,7 +806,10 @@ impl<T: Decide> Found<T> {
         b: &Span<'_, T>,
         shared: Option<Sense>,
         band: Band,
-    ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    ) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: geom::StoresFoot,
+    {
         let mut this = self;
         if shared.is_none() {
             this.points = joined_to_ends(a, b, this.points, band);
@@ -848,7 +861,7 @@ impl<T: Decide> Found<T> {
 /// parameter's place read it past its span and no end read near: the two
 /// readings disagree at rounding, and that refuses typed,
 /// `Meter { row: "curve_pair_meet_window_contact" }`.
-fn window_off<T: Decide>(
+fn window_off<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     c: Candidate<T>,
@@ -960,7 +973,7 @@ fn joined_to_ends<T: Decide>(
 /// escalates (`curve_pair_meet_stretch`). On a span with no ends the last
 /// meeting is next to the first, across the carrier's seam. A stretch is
 /// one span's, so the answer reads them along each span in turn.
-fn stretches<T: Decide>(
+fn stretches<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     points: &[Meeting<T>],

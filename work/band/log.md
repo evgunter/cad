@@ -1541,6 +1541,11 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
 ## 2026-12-13 01:15 UTC: a row filed here by BOXFINISH
 
 (BOXFINISH orchestrator) Filed `a-test-recorded-only-as-a-mark-is-assumed-not-to-change-the-build` (P3, M) on this slate: the box certificate compares decisions and not marks, which is sound only if no test recorded as a mark alone changes what is built with every decision equal. The blend's marked thresholds (`sweep::blend::reach::sure`, `sure_below`, `fine`) are where it could fail; three designers read `surgery::strip_reading` and found no counterexample, and nobody has audited `settle` or the other `mark_outcome` sites. The row says what was read and what was not.
+
+## 2026-12-13: a row of this slate closed by CONIC
+
+(CONIC lane `conic/poly-sweep`) PR 9165 closes `an-oblique-caps-inside-reading-charges-a-ring-its-major-semi-axis`. The end face's readers of a conic now ask the polynomial along it: `SectionFrame::outside` and `depth` read an edge in the section's scaled frame as a distance (`geom::Position::norm_over`), not as its centre's scaled radius less `major/minor`. So an elliptic cycle at a leaning cap is no longer charged its major semi-axis. The slow row `band_concave_bar::a_bar_a_hair_across_the_fills_boundary_crosses_and_one_inside_is_absorbed` pinned the old bound, and it is re-pinned to absorbed at every lean, with its `ΔV` oracle.
+
 - 2026-12-14 — **PR 8994 review tier fixed before the draw: DUAL, letter H** (`docs/SECOND-REVIEWER-PROTOCOL.md`, a concurrent pair). Reason: the unit sets architecture that would be hard to change later. The public blend doors now take a `Meet` key enum, `Link` is generic over its site, a contact lowers to one link per crescent, and the carve changes a result's solid count.
   (BAND orchestrator)
 - 2026-12-14 — **PR 8994 review pair delivered; fix pass dispatched** to the implementer's cloud session.
@@ -1577,4 +1582,56 @@ Both arms returned NOT-MERGEABLE on cc4635bb4c.
 - The MINORs from round 1 are confirmed fixed, and the round-1 ruling holds.
 
 Fix pass 3 was sent to the lane with the union. A further confirming re-review on the same arms will follow on its head.
+
+## 2026-12-14 — PR 8994 fix pass 3 confirmed; one pre-existing MAJOR; fix pass 4 sent
+
+Both arms re-reviewed 9bd3450a7d. Every fix-pass-3 claim is confirmed: the record carry via `Fate::Substituted`, the structural side rule (`reaches_line` gone), keys, and the typed `Foot`. R1 returned NOT-MERGEABLE and R2 MERGEABLE-WITH-NITS.
+- **MAJOR (found by one reviewer, pre-existing since the first build).** The cap fuse kills a cap that holds a ring, which gives a defect-class `Op{FaceHasRings}`. Union operand order or an unrelated hole decides it, the same class as MAJOR B. I checked `kfmrh`'s ring-free precondition by inspection.
+- **`Held` deadlock (found by both reviewers).** Three bodies in a row with seams on both touch lines never build.
+
+Fix pass 4 was sent with the union. CI's only reds remain the three work/green rows.
 - 2026-12-14 — (CONIC orchestrator, PR 9222 `conic/axis-nearest`) Filed two P3 rows, cost E: `a-blend-station-at-an-edge-midpoint-on-a-trimline-circles-axis-has-no-row` and `a-blend-stations-torus-spine-refusal-on-its-axis-has-no-row`. sweep's stations now read `Curve3::nearest`'s `Every` arm on a circle's axis, and no row reaches either arm.
+- 2026-12-14 — **Re-review 4 of PR 8994 (same arms, on `e7e480d64c`): both MERGEABLE-WITH-NITS.** Both arms confirm the ring fix, the `fuse` helper. R1 tried up to five rings, rings on both caps, bridges crossing other rings and rings near the touch, in every union order. R2 mutated the fix two ways, and the PR's own pins went red. One new MINOR, R1's: a row of rods refuses `Caps` depending on the union's association (4 of 9).
+  - **Fix pass 5, the last** (`fc09703d0c`), which I read myself:
+    - The key check stays, and the refusal now says one stored plane is required. Lifting the check reached `DescriptionNotAdjacent` at finish, so the work is filed as P1 `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses`, and the nine associations are pinned.
+    - The touch split's record disagreement is back to defect-class.
+    - Multiple rings on both caps are pinned (seven rings through one fusion).
+    - Two touches each on a ring now refuse defect-class instead of falling back to `cap0`.
+    - `fuse` goes through `mekr_chord`, with its crossing-chord argument documented.
+    - One shared test-support module; the probe scaffolding is gone.
+- 2026-12-14 — **Merged PR 8994: a blend names a line contact as its site.**
+  - CI at the head was red only on five main reds, all filed under GREEN:
+    - the three sweep rows at ε 1e-12;
+    - the thin lemon's lune at 1e-12 on the runner;
+    - the prose census on `FootUnsettled`.
+  - **The second-reviewer row** `docs/second-reviewer-log/rows/PR-8994.md` landed as the last commit. Blind-coded tally: +0 R2 / +3 R1, or +0 / +2 if the two record-consumption findings fold. The reports, the coding and the A/B byte are on `analysis/second-reviewer/band-line-contact`.
+  - **Main merged in after the row.** GitHub refused the merge on four conflicts: the binding census, the prelude, `battery.rs` and `build.rs`. Main's size door and clearance payloads sit beside the contact meet. I resolved them, ran `nextest -p sweep -p pncad` (3151 passed), merged, and the row records it.
+  - **Open P1s the unit filed, now BAND's:**
+    - `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses` (M);
+    - `a-contact-between-pieces-of-unequal-length-refuses-its-ends` (H);
+    - `a-contact-fillet-merging-across-another-contacts-cylinder-edge-refuses` (H). It waits on a census lane for a cylinder edge along another's face, the same missing record as HELDRECORDS' `a-kiss-with-one-seam-on-the-line-and-one-off-records-no-line-contact`.
+  - **Next, by sequencing:** the coplanar-caps row, the cheapest, which removes a union-order dependence the user can't see.
+  (BAND orchestrator)
+- 2026-12-14 — **Dispatched `a-contact-whose-caps-a-union-left-on-two-coplanar-planes-refuses` (P1)** to an Opus 5.5 implementer lane on `band/contact-caps-one-plane`. The lane decides the caps' plane geometrically and re-describes the dying cap's rims on the surviving surface. It chooses between `kfmrh_describing` and re-plating, and pins all nine associations plus a non-coplanar refusal. **Review tier: a single FULL review, on Fable.** This is topology surgery at the fuse, where a wrong description fails late. One reviewer can falsify it, but believing it takes more than reading. (BAND orchestrator)
+- 2026-12-14 — **PR 9275 (coplanar caps) is up, and its single FULL review returned MERGEABLE-WITH-NITS.** No wrong body was found. All nine associations build, the probes' L8 and L9 are clean, and final bodies agree across contact orders. `kfmrh_describing` certifies or refuses typed on two keys.
+  - **MINOR 1 is taken as required.** The dropped key check bounded the caps' coplanarity over their extent, and `contact_caps_square` decides it only at the band's arm. So caps tilted 1e-10 on a wide plate now refuse defect-class `Op{DescriptionUncertified}` where main refused typed `Caps`. The fix pass adds the geometric one-plane decision the row asked for, decided at the caps' extent, and fixes `end_point`'s far-vertex premise.
+  - **MINOR 2:** the new refusal row ran into the open P1 `Ends` and couldn't go red for this change. It is replaced by tilted-plate `Caps` rows.
+  - **Prose and style nits are taken.**
+  - **Off-target, to file:**
+    - `topo::union` panics on a rod tilted 1e-8;
+    - order-dependent results on long tilted rods;
+    - order-dependent results on plate ∪ rod tilted 1e-10.
+  - **After the fix pass,** the same reviewer re-reads the delta. It is a new decision, not a nit, so my own read isn't enough.
+  (BAND orchestrator)
+
+- 2026-12-14 — PR 9275 fix pass 1 landed at 076c087fa9: the one-plane decision `ContactCapsOnePlane` (cover-levered) refuses typed `Caps`; the refusal row is replaced by the tilted-wide-plate rows in both orders (red without the decision, per the implementer); three off-target rows filed (two SECT, one BAND). CI green on the head. Sent to the same reviewer for a delta re-read.
+
+- 2026-12-14 — PR 9275 re-review of fix pass 1: MERGEABLE-WITH-NITS, but two demonstrated findings I won't merge past. (1) The decision levers each cap at its own reach; `fuse` certifies the dying cap on the surviving plane, so a small tilted cap surviving beside a wide exact one still reaches the two-key backstop (`Op`, margin θ×half) — the first MINOR 1 with roles swapped, and the "unreachable" claim is false. (2) The new slow row's tilts are fixed, not ε-scaled, so it is red at both nightly ε rows — the very GREEN class the PR filed. Fix pass 2 sent: lever at the larger reach, rows for the swapped direction, ε-scaled tilts measured at both rows, plus the 2ε doc, distinguishable readings, and the no-cover cause. The reviewer re-reads again after: item 1 is a correctness change to a decision.
+
+- 2026-12-14 — PR 9275 fix pass 2 landed at fdb6dd19a0, CI green: one summed reading per end, levered at the larger cap reach, so either survivor certifies the other's rims; ε-scaled rows (green at 1e-9/1e-6/1e-12 per the implementer, red against 076c087); no-cover cap refuses `UnsupportedGeometry`. The wide-tilted plate-then-rod order is left out (the union refuses; filed row) — asked the reviewer to judge that. Sent to the same reviewer for a delta re-read.
+
+- 2026-12-14 — PR 9275 re-review of fix pass 2: MERGEABLE-WITH-NITS. Both round-2 MINORs demonstrated fixed (rv_p9 now `Caps` in both orders; the ε-scaled row green at all three ε, red against 076c087; dropping the turned-rod plate-then-rod order is legitimate). New MINOR, demonstrated: the summed reading double-counts one shared plane, so ~17 same-key probe cases that built before now escalate in-band, order-dependently. Not a wrong body, but a regression against main I won't merge. Fix pass 3 sent: the single term when the caps share a key (an exact one-plane statement, not the removed squareness-by-key check), a row red at fdb6dd19, plus four doc/gate nits. After it, the reviewer reruns its probe set only; the change is narrow enough that a rerun plus my read of the delta suffices.
+
+- 2026-12-14 — PR 9275 fix pass 3 at 29780fd732 (fix 00e546f3), CI green. My read of the decision delta: one stored surface reads the larger cap term, two read the sum. On one surface both terms measure the same plane from the same touch, so the max is the exact bound, and the key only picks the reading — sound. A face that can't be fetched compares None == None, but such a cap has already refused before this line. The rest of the diff is main merged in. The reviewer is rerunning its probe set and the line-contact set at 1e-6/1e-12 before merge.
+
+- 2026-12-14 — PR 9275 probe rerun on fix pass 3: 13 of the same-key cases that escalated at fdb6dd19 build again; no `Op`, no wrong body; the new row's caps are confirmed on one key in both orders at all three ε. Five same-key cases still escalate in band at 1.0005ε–1.37ε that 076c087 and (by inspection) main built: a plane genuinely about ε off square at the far reach. I accept that as typed, in-band, honest, and filed `same-key-contact-caps-escalate-at-a-tilt-main-built` (P3) for whether one surface needs the reach lever at all. The line-contact set's 1e-6/1e-12 reds are main's own (the GREEN row this PR filed). Merging.

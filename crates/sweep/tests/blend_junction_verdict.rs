@@ -247,7 +247,8 @@ fn predicate_four_reads_no_bands_across_a_period_cut() {
     for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
         let req = BlendRequest {
             body: &post,
-            edges: rim.clone(),
+            records: &topo::ContactRecords::default(),
+            meets: sweep::blend::Meet::edges(rim.clone()),
             size: geom_core::Size::fixture(Probe(0.1)),
         };
         k_stats::start_recording();

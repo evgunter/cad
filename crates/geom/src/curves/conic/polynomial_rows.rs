@@ -554,11 +554,31 @@ fn stated_height(p: &Position<f64>, o: Point3<f64>, n: Vec3<f64>) -> QPoly {
         q(p.at.y).sub(&q(o.y)),
         q(p.at.z).sub(&q(o.z)),
     ];
-    let mut out = QPoly::zero(p.held, 1);
+    let mut out = QPoly::zero(p.form(), 1);
     out.c[0][0] = qdot(&d, &n);
-    out.c[1][0] = q(p.semi.0).mul(&qdot(&qv(p.u), &n));
-    out.c[0][1] = q(p.semi.1).mul(&qdot(&qv(p.v), &n));
+    let (pu, pv) = stated_turn(
+        p,
+        (
+            q(p.semi.0).mul(&qdot(&qv(p.u), &n)),
+            q(p.semi.1).mul(&qdot(&qv(p.v), &n)),
+        ),
+    );
+    out.c[1][0] = pu;
+    out.c[0][1] = pv;
     out
+}
+
+/// The principal pair `(x, y)` turned, exactly, into the polynomial's
+/// form: along the anchor's conjugate pair about an anchor
+/// (`x·c₀ + y·s₀`, `y·c₀ − x·s₀`), itself about a centre.
+fn stated_turn(p: &Position<f64>, (x, y): (Q, Q)) -> (Q, Q) {
+    match p.held {
+        Held::Centre => (x, y),
+        Held::Arc { phase: (c0, s0) } => {
+            let (c0, s0) = (q(c0), q(s0));
+            (x.mul(&c0).add(&y.mul(&s0)), y.mul(&c0).sub(&x.mul(&s0)))
+        }
+    }
 }
 
 /// The exact squared distance polynomial (from `o`, or from the axis
@@ -579,10 +599,20 @@ fn stated_squared_distance(p: &Position<f64>, o: Point3<f64>, w: Option<UnitVec3
         q(p.at.y).sub(&q(o.y)),
         q(p.at.z).sub(&q(o.z)),
     ]);
-    let up = qscale(&perp(qv(p.u)), &q(p.semi.0));
-    let vp = qscale(&perp(qv(p.v)), &q(p.semi.1));
+    let (up, vp) = {
+        let (up, vp) = (
+            qscale(&perp(qv(p.u)), &q(p.semi.0)),
+            qscale(&perp(qv(p.v)), &q(p.semi.1)),
+        );
+        let turned: [(Q, Q); 3] =
+            core::array::from_fn(|i| stated_turn(p, (up[i].clone(), vp[i].clone())));
+        (
+            [0, 1, 2].map(|i| turned[i].0.clone()),
+            [0, 1, 2].map(|i| turned[i].1.clone()),
+        )
+    };
     let two = q(2.0);
-    let mut out = QPoly::zero(p.held, 2);
+    let mut out = QPoly::zero(p.form(), 2);
     out.c[0][0] = qdot(&e, &e);
     out.c[1][0] = two.mul(&qdot(&e, &up));
     out.c[0][1] = two.mul(&qdot(&e, &vp));
@@ -1153,9 +1183,11 @@ fn the_extremes_about_an_anchor_hold_the_exact_ones() {
             let (h, e) = (pos.height(o, n), stated_height(&pos, o, n));
             let (lo, hi) = h.extremes_rounded();
             let p = e.c[1][0].mul(&e.c[1][0]).add(&e.c[0][1].mul(&e.c[0][1]));
+            // The polynomial's own form's phase: `(1, 0)` about any anchor
+            // a position states.
             let base = e.c[0][0]
-                .sub(&e.c[1][0].mul(&q(phase.0)))
-                .sub(&e.c[0][1].mul(&q(phase.1)));
+                .sub(&e.c[1][0].mul(&e.phase.0))
+                .sub(&e.c[0][1].mul(&e.phase.1));
             let ends = [
                 (
                     hi,

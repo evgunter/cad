@@ -1517,9 +1517,12 @@ pub(crate) struct SectionConic<T: Real> {
 }
 
 impl<T: Decide> SectionConic<T> {
-    /// The eccentric anomaly of a point on the conic, in `(−π, π]`.
+    /// The parameter of a point on the conic within half a turn of zero
+    /// ([`geom::Conic::param_in`]): on an ellipse held on its arc, the
+    /// foot of its perpendicular, so a vertex reads back the point its
+    /// own rounding off the conic.
     pub(crate) fn param(&self, p: Point3<T>) -> T {
-        self.conic().azimuth(p).near(T::zero())
+        self.conic().param_in(p, (T::zero(), T::zero()))
     }
 }
 
@@ -1646,7 +1649,7 @@ impl<T: Real> SectionCurve<T> {
     /// conic's seam direction (a principal one), an oval's torus axis.
     fn in_plane(&self) -> Vec3<T> {
         match self {
-            Self::Conic(c) => c.conic().u_ref(),
+            Self::Conic(c) => c.conic().plane_basis().0,
             Self::Oval(o) => match o.carrier {
                 geom::Curve3::Spiric { frame, .. } => frame.axis(),
                 _ => unreachable!(
@@ -2111,8 +2114,10 @@ fn oriented_arc<T: Decide>(
 /// whole turn, where `p2` is `None`), leaving `p1` counterclockwise
 /// about the section's normal or against it: [`oriented_arc`] on a
 /// conic seamed at the end of its one seam axis nearer the arc's middle
-/// ([`SectionConic::seamed_across`]), a whole turn nearer its site. An
-/// oval is taken as it stands, in the torus's minor angle.
+/// ([`SectionConic::seamed_across`]), a whole turn nearer its site; an
+/// ellipse held on its arc keeps its parameter's zero at its anchor,
+/// which no re-seam moves. An oval is taken as it stands, in the torus's
+/// minor angle.
 fn chord_arc<T: Decide>(
     curve: SectionCurve<T>,
     face: FaceKey,
@@ -2378,6 +2383,15 @@ fn section_end_reading<T: Real>(curve: &SectionCurve<T>) -> Option<SectionEndRea
 ///   `ρ`, reads Zero is the carrier's rounding: a kernel limitation
 ///   too. Any other definite miss keeps the gate's refusal.
 ///
+/// An end pin reads `ρ` across the dihedral between the section plane
+/// and the divided face at that end, `ρ / sin δ` (`sines`, start and
+/// end; [`dihedral_sine`]): the carrier is minted off each surface by its
+/// rounding, so it lies that over `sin δ` from their intersection, and at
+/// a plane grazing the face the miss a vertex reads is that lever, not
+/// the input's. To that it adds the read back's own remainder at the
+/// miss ([`geom::Conic::readback_residual`]), which on a needle passes the
+/// carrier's rounding.
+///
 /// Every other check, a carrier with no bound, and an escalation that is
 /// no statement about the input keep the gate's refusal: a margin nobody
 /// could read, or an enclosure that straddles a boundary, which
@@ -2386,6 +2400,7 @@ fn section_pin_refusal<T: Decide>(
     reading: SectionEndReading,
     face: FaceKey,
     (spec, at): (&EdgeCurveSpec<T>, (Point3<T>, Point3<T>)),
+    sines: (T, T),
     refusal: EulerOpError,
     band: Band,
 ) -> JoinError {
@@ -2397,6 +2412,24 @@ fn section_pin_refusal<T: Decide>(
         geom_brep::carrier_resolution::resolution(&spec.carrier, spec.param_start, spec.param_end)
     else {
         return refusal.into();
+    };
+    let tiny = T::from_f64(f64::MIN_POSITIVE);
+    // At an end, the carrier's resolution across the dihedral, and the
+    // read back's own remainder at the miss it reads.
+    let read_at = |check: C| {
+        let end = |t: T, vertex: Point3<T>, sine: T| {
+            let miss = spec.carrier.eval(t).distance(vertex);
+            let residual = spec
+                .carrier
+                .conic()
+                .map_or(T::zero(), |k| k.readback_residual(miss));
+            rho / sine.max(tiny) + residual
+        };
+        match check {
+            C::EndpointStart => end(spec.param_start, at.0, sines.0),
+            C::EndpointEnd => end(spec.param_end, at.1, sines.1),
+            _ => rho,
+        }
     };
     match *error {
         geom_brep::CertifyError::Escalated { check, cause, .. }
@@ -2411,7 +2444,7 @@ fn section_pin_refusal<T: Decide>(
                 _ => return refusal.into(),
             };
             match (
-                crate::validate::resolved_as(SECTION_PIN_RESOLUTION, rho, band),
+                crate::validate::resolved_as(SECTION_PIN_RESOLUTION, read_at(check), band),
                 typed,
             ) {
                 (Err(resolution), _) => JoinError::SectionUnresolved {
@@ -2440,7 +2473,7 @@ fn section_pin_refusal<T: Decide>(
             } else {
                 (spec.param_end, at.1)
             };
-            let inward = (spec.carrier.eval(t).distance(vertex) - rho).max(T::zero());
+            let inward = (spec.carrier.eval(t).distance(vertex) - read_at(check)).max(T::zero());
             match decide(SECTION_PIN_WITHIN, Margin::of(inward), band) {
                 Ok(Sign::Zero) => JoinError::SectionUnresolved {
                     face,
@@ -2454,6 +2487,26 @@ fn section_pin_refusal<T: Decide>(
             }
         }
         _ => refusal.into(),
+    }
+}
+
+/// **The sine of the dihedral between a section conic's plane and the
+/// divided face's surface at `p`**, `|n̂ × ĝ|` with `n̂` the carrier's axis
+/// and `ĝ` the surface's unit gradient there: `1` where the face is a
+/// plane or the carrier no conic, whose section the face does not
+/// condition.
+fn dihedral_sine<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    surface: Option<&geom::Surface<T>>,
+    p: Point3<T>,
+) -> T {
+    match (carrier.conic(), surface) {
+        (Some(k), Some(s)) if !matches!(s, geom::Surface::Plane { .. }) => {
+            let g = geom_brep::implicit_gradient(s, p);
+            let n = k.axis();
+            n.normalize().cross(g.normalize()).norm()
+        }
+        _ => T::one(),
     }
 }
 
@@ -3186,7 +3239,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
 /// a spiric, or a spline holding no certificate, a site off the
 /// component, a departure across it or of the split's datum, and an arc
 /// that would cross the seat.
-fn carried_chord_spec<T: Decide>(
+fn carried_chord_spec<T: geom::StoresFoot>(
     body: &mut Body<T>,
     band: Band,
     face: FaceKey,
@@ -3519,6 +3572,13 @@ impl<T: Decide> SegmentCurve<T> {
             body.resolve_vertex_point(ends.0, Proven),
             body.resolve_vertex_point(ends.1, Proven),
         );
+        let sines = spec.map_or((T::one(), T::one()), |spec| {
+            let surface = body.face(face).and_then(|view| view.surface().ok());
+            (
+                dihedral_sine(&spec.carrier, surface, at.0),
+                dihedral_sine(&spec.carrier, surface, at.1),
+            )
+        });
         move |refusal| match (&refusal, read) {
             (EulerOpError::DescriptionUncertified { error, .. }, _)
                 if carried && reads_tangent(error) =>
@@ -3528,7 +3588,7 @@ impl<T: Decide> SegmentCurve<T> {
                 }
             }
             (_, Some((reading, spec))) => {
-                section_pin_refusal(reading, face, (&spec, at), refusal, band)
+                section_pin_refusal(reading, face, (&spec, at), sines, refusal, band)
             }
             (_, None) => refusal.into(),
         }
@@ -3768,10 +3828,11 @@ fn outer_cycle<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`JoinError::SectionInvariant`] for a harmonic image whose
-/// azimuth is a free channel, which is no cylinder chart's.
+/// [`JoinError::SectionInvariant`] for a harmonic image whose channels
+/// are not the cylinder chart's ([`geom_brep::check_channels`]).
 fn chart_v_du<T: Decide>(
     face: FaceKey,
+    surface: &geom::Surface<T>,
     p: &Pcurve<T>,
     (t0, t1): (T, T),
     anchor: T,
@@ -3779,14 +3840,13 @@ fn chart_v_du<T: Decide>(
     let Pcurve::Harmonic { u, v } = *p else {
         return Ok(None);
     };
-    if u.winding().is_none() {
-        return Err(JoinError::SectionInvariant {
-            face,
-            what: "a cylinder chart image's azimuth is a free channel, and the chart's \
-                   azimuth is an angle",
-        });
-    }
-    let (p0, pa, pb, pl) = geom_brep::harmonic_form_of(u, v);
+    let not_the_charts = || JoinError::SectionInvariant {
+        face,
+        what: "a cylinder chart image's channels are not the chart's: an angle azimuth and a \
+               free height",
+    };
+    geom_brep::check_channels((u, v), surface, None).map_err(|_| not_the_charts())?;
+    let (p0, pa, pb, pl) = p.stated_form().ok_or_else(not_the_charts)?;
     // `sup |x·cos t + y·sin t| = √(x² + y²)`, spelled as
     // `geom_brep::harmonic` spells it, whose helpers are crate-private.
     let pair = |_site: &str, x: T, y: T| {
@@ -3938,7 +3998,7 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
     let mut length = T::zero();
     for (i, image) in images.iter().enumerate() {
         let harmonic = match image.harmonic {
-            Some(p) => chart_v_du(face, p, image.t, anchor)?,
+            Some(p) => chart_v_du(face, &surface, p, image.t, anchor)?,
             None => None,
         };
         let (v_du, v_var) = harmonic.ok_or(JoinError::SectionInvariant {

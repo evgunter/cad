@@ -3,7 +3,9 @@
 
 #![allow(clippy::expect_used)]
 
-use super::{Checked, Unadmitted, decide_admit, decide_reaching};
+use super::{
+    Checked, Unadmitted, Unreached, decide_admit, decide_reaching, decide_reaching_signed,
+};
 use crate::test_support::{Stated, enclosure};
 use crate::{Band, Bounds, Interval, Margin, Sign, Tol};
 
@@ -139,6 +141,102 @@ fn a_distance_is_decided_for_every_candidate_within_the_reach() {
         matches!(near, Err(d) if d.predicate == Some("solved_row")),
         "past the band at the point, in its gap at the nearest candidate: {near:?}"
     );
+}
+
+/// **A signed length is decided where both bounds agree**: a sign at
+/// both, `Zero` at both, and a straddle for a `Zero` against a sign or
+/// for opposite signs, at `f64` and at `Interval`; with no reach it is
+/// read once, as a plain decision.
+#[test]
+fn a_signed_length_is_decided_where_both_bounds_agree() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let at = |value: f64, reach: Option<f64>| {
+        let f = decide_reaching_signed("solved_row", value, reach, band());
+        let i = decide_reaching_signed(
+            "solved_row",
+            Interval::from_bounds(value, value),
+            reach.map(|r| Interval::from_bounds(r, r)),
+            band(),
+        );
+        (f, i)
+    };
+    let both = |label: &str, value: f64, reach: Option<f64>, want: Result<Sign, bool>| {
+        let (f, i) = at(value, reach);
+        for (lane, got) in [("f64", f), ("Interval", i)] {
+            let read = match got {
+                Ok(sign) => Ok(sign),
+                Err(Unreached::Straddle(d)) => {
+                    assert_eq!(d.predicate, Some("solved_row"), "{label}, {lane}");
+                    Err(true)
+                }
+                Err(Unreached::InBand(_)) => Err(false),
+            };
+            assert_eq!(read, want, "{label}, {lane}: {got:?}");
+        }
+    };
+    both(
+        "clear ahead",
+        3.0 * escalate,
+        Some(escalate),
+        Ok(Sign::Positive),
+    );
+    both(
+        "clear behind",
+        -3.0 * escalate,
+        Some(escalate),
+        Ok(Sign::Negative),
+    );
+    both(
+        "zero at both",
+        0.25 * zero,
+        Some(0.5 * zero),
+        Ok(Sign::Zero),
+    );
+    both(
+        "zero against a sign",
+        2.0 * escalate + 0.5 * zero,
+        Some(2.0 * escalate),
+        Err(true),
+    );
+    both(
+        "opposite signs",
+        0.5 * escalate,
+        Some(5.0 * escalate),
+        Err(true),
+    );
+    both(
+        "a bound in band",
+        1.5 * escalate,
+        Some(escalate),
+        Err(false),
+    );
+    both(
+        "no reach, read once",
+        -3.0 * escalate,
+        None,
+        Ok(Sign::Negative),
+    );
+}
+
+/// **A bound in band beside a sign across zero is the straddle**, at
+/// two bands: a value `2e-5 − 5e-9` with a reach of `2e-5` reads its
+/// lower bound `−5e-9`, in the gap of `(1e-9, 1e-8)` and decided at
+/// `(1e-12, 1e-11)`, and its upper `4e-5`; no tighter tolerance decides
+/// the two alike, so both bands answer the straddle, its margin the
+/// hull. A bound in band beside one on its own side of zero stays in
+/// band. Mutant: the class chosen from the first bound in band alone.
+#[test]
+fn a_bound_in_band_across_zero_from_the_other_is_the_straddle() {
+    let wide = Band::new(1e-9, 1e-8).expect("a band");
+    for band in [wide, Band::new(1e-12, 1e-11).expect("a band")] {
+        let got = decide_reaching_signed("solved_row", 2e-5 - 5e-9, Some(2e-5), band);
+        assert!(
+            matches!(got, Err(Unreached::Straddle(d)) if d.predicate == Some("solved_row")),
+            "band {band:?}: {got:?}"
+        );
+    }
+    let near = decide_reaching_signed("solved_row", 1e-8, Some(4e-9), wide);
+    assert!(matches!(near, Err(Unreached::InBand(_))), "{near:?}");
 }
 
 /// The bands a band-taking reader is handed: the escalation moved out by

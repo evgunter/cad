@@ -2,10 +2,13 @@
 id: stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door
 kind: issue
 title: Stored solved values whose check differs in kind from on-within-the-band are not behind the solved-value door
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+closed: 2026-12-14
+pr: 9203
+branch: scalar/one-foot-on-a-carrier
 ---
 
 
@@ -51,3 +54,17 @@ The door half of the row, and `corner_of_root`. The three feet on a carrier are 
 ## Landed (2026-12-14, PR 9200)
 
 The door half above, and `corner_of_root`, merged with PR 9200. The three feet on a carrier are `scalar/one-foot-on-a-carrier`'s (PR 9203), and the row closes when they land. The level-row sibling is `a-level-rows-plane-root-along-a-spline-column-is-stored-with-no-door` (P2).
+
+## Closed (2026-12-14, PR 9203)
+
+The three feet on a carrier are one foot and one admission:
+- `replace_face::carrier_foot`, `pair_section`'s kept polish and `Curve3::polish` with `Foot::on_carrier` find the foot with one search, which proves its bracket by a posed sign;
+- one door admits the foot inside that bracket by its residual, the offset along the carrier;
+- each site's own check ("corner within ε", "corners agree") is a decision read at the admitted value.
+With PR 9200's door half, no stored solved value this row listed is outside the door.
+
+Where the other sites went:
+- `edge_nurbs::measured_foot`, a place, is on `places-held-at-t-re-enter-through-from-computed`.
+- `mint::computed_foot`'s marker is owed to `an-admitted-fit-is-a-pcurve-arm-of-its-own`.
+- The level-row sibling is `a-level-rows-plane-root-along-a-spline-column-is-stored-with-no-door`.
+- The six rows the unit filed are listed in its PR body. Among them are the band-only foot readers' reach, step-import's stored end parameter, and the dual interval's root tangent.

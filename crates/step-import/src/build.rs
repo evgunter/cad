@@ -88,8 +88,8 @@ pub(crate) enum Description {
     Iso {
         /// The wall.
         wall: Side,
-        /// The image.
-        image: Pcurve<f64>,
+        /// The image, boxed: an image is large beside the other variants.
+        image: Box<Pcurve<f64>>,
     },
     /// A periodic face's wrap edge: its surface's own seam generator.
     Wrap,
@@ -198,7 +198,7 @@ impl Chosen {
             ..Self::built(
                 Description::Iso {
                     wall,
-                    image: map.whole(),
+                    image: Box::new(map.whole()),
                 },
                 carrier,
             )
@@ -325,7 +325,7 @@ pub(crate) fn build<'a>(
         let description = match (description, iso) {
             (Description::Iso { wall, .. }, Some(map)) => Description::Iso {
                 wall,
-                image: map.image(t0, t1),
+                image: Box::new(map.image(t0, t1)),
             },
             (other, _) => other,
         };
@@ -1596,7 +1596,7 @@ fn iso_of_wall(
         ..Chosen::built(
             Description::Iso {
                 wall,
-                image: map.whole(),
+                image: Box::new(map.whole()),
             },
             carrier,
         )

@@ -316,6 +316,17 @@ impl<T: Real> ArcData<T> {
             ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
         }
     }
+
+    /// [`Self::target`], to write.
+    #[must_use]
+    pub fn target_mut(&mut self) -> Option<&mut Target<T>> {
+        match self {
+            ArcData::Bulge { target, .. }
+            | ArcData::Via { target, .. }
+            | ArcData::Center { target, .. } => Some(target),
+            ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
+        }
+    }
 }
 
 /// **The arc-mode vocabulary — ONE declaration, FOUR projections.**
@@ -2661,6 +2672,16 @@ impl<T: Real> ReplayError<T> {
     /// The same refusal, of a program read in `vocabulary`.
     fn read_as(self, vocabulary: Vocabulary) -> Self {
         Self { vocabulary, ..self }
+    }
+
+    /// **The decision's story** ([`PathError::story`]), where the
+    /// refusal is the geometry's and its story is written.
+    #[must_use]
+    pub fn story(&self) -> Option<geom_core::Story<crate::path::PathLever>> {
+        match &self.kind {
+            ReplayErrorKind::Path(source) => source.story(),
+            ReplayErrorKind::Transition { .. } => None,
+        }
     }
 
     /// What the replay read the program as, which a lattice refusal's

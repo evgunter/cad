@@ -1595,3 +1595,164 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **The arm unit (9245)** stacks on this ground. Its choice 2 restates a stated `General` by `knots_scaled` and refits a `Fitted` row. It splits `RowStretch::NotCarried` by arm when it merges main.
 - **Filed on GREEN, 07:55Z:** `main-red-a-prism-moved-off-the-line-builds-no-vertex-at-meet-at-1e-6` (P3). On main `3db76965f` at ε 1e-6 the union holds no vertex at `MEET` (`three_solids_on_one_line.rs:502`, member order `[3, 1, 2, 0]`); it passes at 1e-9 and 1e-12. It is cross-referenced to HELDRECORDS' P2 fold row.
 - **The lane is archived.** Usage for the measurement, the fix, the review fixes and the 1e-6 capture, on Opus 5.5: 184,178 output tokens, $29.41. The review, on Fable 5.2: 69,284 output tokens, $9.81.
+
+### 2026-12-14 10:04Z — 9249 state-synced; the point-window row closes
+
+- **9249 (`scalar/a-past-the-end-window-holds-its-root`): the fix pass did every item of the 08:30Z list** (`5b975e6b760`, then `f2fea7bec06`, which pins the frame-mint census for the new fixture module).
+  - The cost of MAJOR 1 is in the body, and the three falsified sentences are corrected.
+  - The composite arm of `window_at_an_end` and its hand-built row are deleted.
+  - The reviewer's rows are adopted: the recorded stop's typed refusal, three more refusing sites (a, b and f), and the restored stop-side row.
+  - `departure` is listed as the fifth reader, and its premise is now true of a run.
+  - One fixture home: `composite::test_support_end_window`, under `test-support`, which turns on an optional `num-bigint`.
+  - The run is read lazily.
+  - The `region::landings` gate is kept on an argument written at the site, and P3 `a-region-legs-composite-end-run-gate-has-no-pinning-row` is filed for its missing pin.
+  - Sites d and e (`near_end`'s steep gap; `settle`'s crease at an end) carry a line saying no fixture reaches them.
+- **I read the source delta.** It is the review's own fix list, so there is no second review.
+- **Hosted on `f2fea7bec06`:** every job succeeds except `test (kernel)`, on the three sweep rows at 1e-12, which are main's (GREEN `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`). Closure succeeds.
+- **Usage**, as the harness reports it:
+  - implementer and fix pass, Opus 5.5: 168,866 output tokens, $22.29;
+  - review, Fable 5.2: 111,548 output tokens, $13.56.
+### 2026-12-14 08:19Z — 9241 and 9249: the end meeting carries two facts; the stacking is withdrawn
+
+- **What 9241 built.** Its fix pass built item 1 before the 07:12Z stacking note took effect. It made `Meeting::End(T, Option<T>)` carry the arc each arm bounds (the run times the piece's speed, the reach to the end times speed, and so on). `reach_of` gives a joined end its run's cover ball.
+- **Ruling (sequencing, mine).**
+  - 9241 keeps its arc as the reach, and does not stack on 9249, which is still unreviewed.
+  - When 9249 lands, 9241 merges main and `Meeting::End` carries both facts, set at one site in each arm from the same run:
+    - 9249's run, the parameter window its refusals read;
+    - 9241's arc, the reach.
+  - Rejected alternative: holding 9241's delta re-read until 9249 merges. That would keep a built, mutant-pinned fix pass idle for an hour or more, and the resolution is a merge commit I can read.
+- **The outward side, from 9249's author:** three `End` arms can stand past the end. 9241's arcs must also cover the band's reach past the end: Kε ÷ speed, or the stated chord bound. Each arm is checked, a row with the crossing just past the end is added at sines 1e-3, 1e-4 and 1e-5, and an arm with no outward bound refuses typed.
+
+### 2026-12-14 08:31Z — 9249's review ruled; two rows filed
+
+- **9249 (`a-past-the-end-window-is-a-point-that-misses-the-root-inside-the-span`): review APPROVE-WITH-FIXES on `e84f3d66954`** (single FULL). The walk's change holds on everything the reviewer could build: no window missed a root, and no root was lost, at f64, `Interval` and the dual. The fix list went to the lane at 08:30Z. I read the delta myself, with no second review.
+- **MAJOR 1, demonstrated: no window the walk makes is read as an end's any more.**
+  - A run's far end is always inside the span, and `window_at_an_end` asks for it outside. So a recorded stop near a shallow crossing now refuses at ε 1e-9, where the base read it right.
+  - At 1e-12 and 2e-13 the base's readings included silent losses (the root up to 1,500 bands inside), and the PR closes those.
+  - **Ruled: the typed refusal stays.** The composite arm of `window_at_an_end` is dead and is deleted. The lost reading is `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` (P1, parked on 9241's row). Its route is DL5.2's: the run is monotone, so at a recorded end its one root is the end's meeting, read with the run as its allowance.
+- **MINOR 3: a fifth reader.** `carrier_distance::departure` reads the same run as the end's that `window_at_an_end` does not. So three readers hold three rules for "at an end": `three-readers-hold-three-rules-for-a-window-at-an-end` (P2). The one rule's home is 9241's end, which carries its run and arc.
+- **Class, from a style finding (`sure`): a row pair across crates copies its fixture.** `thin_ring`, `steps`, `ROOT` and `LEN` are in both geom-brep's `end_window_rows.rs` and topo's `classify.rs`, and topo's copy of the `ROOT` pin is checked by nothing in topo. The fix pass gives this pair one home. Look for other cross-crate pairs when reviewing a unit that adds one.
+- **Argued down:** the `option_env!` mutant switch nothing runs follows five such mutants on main.
+- **For 9241:** the reviewer measured the run at ≥ 9 bands even at sine 1, so a reach read off it refuses every end meeting. 9241's arc stays the reach (08:19Z).
+### 2026-12-14 09:09Z — 9203 state-synced; `stored-solved-values-...` closes
+
+- **9203 (`scalar/one-foot-on-a-carrier`): the three feet on a carrier are one foot and one admission.** With 9200's door half (merged 08:27Z), this closes `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`.
+- **The merge pass**, sent at 08:28Z and reported at 09:08Z:
+  - main merged at `161c20dd2ec`, with three conflicts (`within_band.rs`, `on_carrier.rs`'s module doc, the bare-rounding tsv);
+  - `mint::computed_foot`'s marker moved to `an-admitted-fit-is-a-pcurve-arm-of-its-own` (`a810c6ec974`), with no other marker owed to the closing row;
+  - the `thin_far` pin comments rewritten without PR numbers (`1d6cdc4b890`).
+  - `thin_far`'s counts are unchanged at the merge (928, 384), with the same 224 refused reads. I read both commits.
+- **Hosted on `1d6cdc4b890`:** every job succeeds except two, and their reds are all main's.
+  - `test (kernel)`: the three sweep rows at 1e-12 (GREEN `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`).
+  - The slow set:
+    - the window oracle's pinned red (GREEN `main-red-the-window-oracles-pinned-red-reads-radius-as-a-size`);
+    - `offer_rows::every_withdrawn_tolerance_stays_withdrawn` (GREEN `main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`);
+    - `square_search::the_square_wall_arm_agrees_with_the_traced_section`, a seeded fuzzer mismatch at seed `0x820c58c0765c2621`, on a strip crossing at a tube's top read tangent at the fold half (GREEN `main-red-the-square-wall-arm-search-mismatches-the-traced-section-at-a-seed`, beside GERM's and SECTTORUS's rows on the same strip).
+  - The lane reported `square_search` as passing on this run; the hosted log shows it red.
+  - Closure succeeds. 9200's dead `corner_arm` viewer red is gone with the merge.
+- **The second-reviewer row is this PR's last commit** (DUAL H, arm FO, a fair pair, tally +0 / +0).
+- **Usage**, as the harness reports it:
+  - implementer and every pass, Opus 5.5: 475,802 output tokens, $83.91;
+  - R1, Fable 5.2: 106,015 output tokens, $14.32;
+  - R2, Opus 5.5: 75,775 output tokens, $9.06.
+
+## 2026-12-14 10:38Z — 9249 merged; a new main red filed on GREEN
+
+- **PR 9249 merged** by judgement at `49be9bd20e5` (merge `a154eac69f8`); comment 7695762091.
+  - Every job but `test (kernel)` is green. Its four reds are all main's, all at ε 1e-12: the three filed sweep rows, plus `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`.
+  - The lane is archived. Its final usage is 169,100 output tokens, $22.51. The state-sync entry at 10:04Z read 168,866 and $22.29 before the merge pass.
+- **New main red, filed** as `green/main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595`.
+  - It fails byte-identically on 9249's merge head and on 9245's head `356f46240`. 9245 does not contain 9249, and both share main base `60b1bd35595`.
+  - It passes on 9203's head, so it is neither 9203's nor 9249's.
+  - The suspects are 9167 (`carrier_net.rs`) and 9253 (`ssi/enclose.rs`, spline derivative). Each passed on its own head, and neither head held the other.
+- **9241's End resolution is under way.** The lane was told at 10:37Z to merge main and make `Meeting::End` carry the run and the arc at one site per arm.
+
+## 2026-12-14 10:59Z — 9241's delta re-reads adjudicated
+
+- **Both delta re-reads of `2b60f270` say APPROVE-WITH-FIXES with no MAJOR.** Each held both first-round MAJORs under its own exact-oracle scan. The second fix list is `scalar/briefs` `fdeff0ebf52`. It rides with the End resolution (the run and the arc at one site per arm), and I read the delta with no third review.
+- **Classes, logged at adjudication:**
+  - A row placed where the two branches of a select agree to within the band cannot tell them apart. R1 Q3: `a_candidate_across_the_antipode_is_read_on_the_half_turn`.
+  - A lower-bound assertion (`reach >= tail`) cannot go red when the wrong one of two candidate reaches also exceeds the bound. R2 style, `ruled_region_rows.rs:1393-1422`, mutant `n14`.
+  - "Unpinned: …" in a PR body is disclosure, not a schedule. Both reviewers raise it under Q6, so the fix list files a row for each residue.
+- **Logged, not taken:** R1 D6. `region.rs:432` `in_plane` reads an in-plane edge's section at its middle alone, so an edge that passes the section's bound (a great-circle arc through a sphere's pole, in the meridian's plane) is read on one half. This is base behaviour, unsure, and not built. It is not this unit's subject.
+- **Reviewer usage** (Fable 5.2, both rounds cumulative): R1 136,248 output tokens, $24.03; R2 120,592, $23.10. Both archived.
+
+## 2026-12-14 13:03Z — main's push gate has not finished today
+
+- **Main has had no completed push gate today, and the cause is not a SCALAR merge.** All three `ci.yml` push runs that finished failed in `prime the build cache`, killed by a runner shutdown about ten minutes after `Compiling pncad-py`. The rest were cancelled by later pushes. I filed it on CIW's slate (`work/ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today.md`, P2). So 9200, 9203 and 9249 are read for reds at the nightly alone.
+- **9241's second fix pass is pushed** (`8a4b87e11a`, CI running). Its main merge `8ec75ebdc72` is clean. The lane folded the two unpinned end arms (the P3 row the first pass filed) into its new `CrossingUnread` row, so the P2 row now carries a P3 question. I split it at state-sync.
+
+## 2026-12-14 13:08Z — the recorded end's reading dispatched, stacked on 9241
+
+- **Dispatched: `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` (P1).** `three-readers-hold-three-rules-for-a-window-at-an-end` (P2) rides with it.
+  - Brief: `scalar/briefs` `255abc8fe58`. Branch `scalar/a-recorded-end-reads-its-run`, off 9241's `8a4b87e11a9`. Lane: its own cloud session, Opus 5.5.
+  - The P1 row is parked on 9241's row, which closes at 9241's state-sync. Rule: stack rather than wait. 9241 is through both reviews, and only its last fix pass is in flight.
+  - **Why the P2 rides.** The P2 row asks for one function that answers "is this window the end's, and with what allowance". The P1 row's reader is that answer for `edge_roots`. Building the P1 alone would make a fourth rule, the second-home trap.
+- **Tier: DUAL, letter M, sequential.** Logged before the draw. The reason: a soundness reading of the end's run, with three readers' rules folded into one. Read wrong, it answers silently, and that is P0-shaped.
+- **Still held on `[ev]` 9181:** `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1). Its fix, a curve-against-edge reader, is the "no" side of Ev's open question.
+
+## 2026-12-14 13:10Z — 9241's second fix pass accepted; state-sync
+
+- **Read, with no third review, as the 10:59Z entry said.** The delta from `8ec75ebdc72` to `0c10529ff3d` touches `walk.rs`, `on_surface.rs`, `ray_walk.rs`, `region.rs` and `ruled_region_rows.rs`.
+  - Every item of `fdeff0ebf52` is done except item 3 in part and item 4.
+  - **Item 3, in part.** The end scan is sampled and goes red under `n14`. It stays green when the walk's within-band and past-the-end arcs are zeroed, and so does R2's whole scan. On that geometry the end comes in joined by its run, and `reach_of`'s run length covers the walk's arc. Each of those two arcs is pinned by its own row. Accepted.
+  - **Item 4, not built.** No fixture reaches the `several` arm; the attempts are recorded on the P3 row. Accepted.
+  - The lane first folded the P3 arms row into its new P2 row. It split them back at `0c10529ff3d`, a work- and comment-only commit.
+- **CI:** `gate ok` succeeded on `8a4b87e11a`, with every gate job green. `0c10529ff3d` and this state-sync are comment and `work/` only.
+- **Rows:**
+  - the unit row closes;
+  - `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` loses its `blocked_on` (it is dispatched, 13:08Z);
+  - `a-kept-crossings-reach-leaves-crossing-unread-blocked` (P2) and `the-walks-unclosed-and-stretch-end-arms-have-no-row` (P3) hold what is left.
+- **Implementer usage** (Opus 5.5, one session, as the harness reports at 13:09Z): 138,614 output tokens, $17.81. The session reads `worker_epoch` 2, and the figure did not move across its last two turns, so it may not cover the whole session. The second-reviewer row says so.
+
+## 2026-12-14 13:18Z — 9241's implementer usage corrected; a usage reading taken mid-run is stale
+
+- **Corrected:** the 13:10Z entry's implementer figure (138,614 output tokens, $17.81) was read while the session was running. Read again with the session idle (13:12Z), the total is 398,193 output tokens and $65.43. The second-reviewer row records both.
+- **Class, logged:** `get_session`'s usage can stand still while a session runs. Read a lane's usage for the record only once its turn has ended (`session_status` IDLE).
+
+## 2026-12-14 13:31Z — 9241 merged
+
+- **9241 merged** at 13:30:07Z (`246d90e52d0`), at its row commit `a9f5e072c08`. CI on the last code head, `e9299fec4d5`, was green in every job, closure included. The lane is archived.
+  - Row: `docs/second-reviewer-log/rows/PR-9241.md`. Arm FF, letter H. Tally +1 R1: the window's section side read at its middle alone, unilateral, MAJOR and demonstrated.
+  - The row's merge time is corrected on this branch: it was drafted before the merge.
+- **The recorded end's lane** (13:08Z) is told to open against `main` and merge it in.
+
+## 2026-12-14 17:24Z — [ev] 9181: Ev's two questions; round 6 turns all three designers to "no"
+
+- **Ev's questions** (17:04Z, comment 7707155273):
+  - was the "no" alternative contrasted with the current state on PR 8145, or not considered;
+  - which final state is simpler in the long run, given that the reader would be built under either answer.
+- **Round 6** (brief `42b8a85cdf0`): all three designers answered.
+  - **8145 did not contrast today's "no".** It weighed a different "no", one with a stretch as the claim, and lost it on grounds that do not reach today's.
+  - **"No" is simpler in the long run.** With the reader counted under both, "yes" is "no" plus a test per root-placing door, a tier past R, and one sentence. B and C changed their answer to "no"; A held it.
+  - **B's correction to the orchestrator's 17:13Z comment.** A 12-band miss was measured on 2026-12-04 at 11:14Z (`60f462f2638`), about eight hours after 8145 merged. It was read then as form-evaluation noise.
+- **Ev answered** at 17:21Z (comment 7707654979).
+- **Round 7, the closing round** (brief `cdf980266f5`), dispatched: the draft "no" text for the diff (DL5.2 twice, "Float rounding" once), for the three to sign or amend.
+- **ONEROUND told** on its log: 9001 and 9203 rest on the same standard.
+
+## 2026-12-14 17:43Z — [ev] 9181 ruled "no" and merged; follow-on rows filed
+
+- **Rounds 7 and 8 (closing).**
+  - Round 7: all three amended the draft "no" text.
+  - Round 8: one merged text. A and B signed with one clause fixed; C corrected the check sentence, the bracket's means and Edit 4's `f64` scope against the code, and A and B signed those.
+  - The diff `cbbaa53f8c3` states "no", the body was rewritten and the PR retitled. Ev was told at 17:31Z.
+- **Ev approved** at 17:39Z (comment 7708209165): "ok, i think this is good, though i am concerned that my questioning made it sound like i preferred the other answer, when i was really just probing because the reasons given for preferring the original one didn't seem solid".
+- **Merged** at 17:41Z (`5e15c6baf93`), with the fork-log row's second half filled (`00619e28e22`).
+- **Answer to Ev's concern** (comment 7708253901):
+  - each move rested on the 8145 record and the mechanism count;
+  - one designer's round-4 turn followed a probe, and the briefs invited deference;
+  - the cost against "no" (the refusal zone) came out in the closing rounds.
+  - Offered: briefs that present Ev's questions as probes; one line in `docs/prompts/designer.md` as an `[ev]` PR; a blind designer check.
+- **Class, mine:** a brief that relays Ev's questions says they probe the reasons and are no lean, and does not invite a designer to change on the question alone.
+- **State-sync (this PR).**
+  - Six rows filed:
+    - the span end's run on the steep path (P2);
+    - roots apart at the other doors (P2);
+    - two solved corners (P2);
+    - `Interval` against an `f64` root outside its bracket (P2);
+    - the composite's root pose and stretch as an interim to remove (P2, after the three re-posings);
+    - feet unexamined (P3).
+  - `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1) gains its ruled scope: the trim wiring, the refusal-zone count before landing, and `meet` near parallel.
+  - The session-box row is narrowed to `posed` and `slope_lever`, and the local-residual row is noted.
+  - CONIC is not told separately: 9001 is ONEROUND's, and its log note stands.
+- 2026-12-14 — (PICKUP orchestrator) Claimed `main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective` (unbanded, open since 2026-12-03) by `git mv` into `work/pickup/`, to close it with branch `pickup/two-topo-source-gates`. That branch folds both of its sites through the doors: `battery.rs`'s `plane_normal` via `OutwardNormal::from_chart`, and `injective.rs`'s `turn_read` via `face_normal::chart_outward_normal`. GREEN's row on the same gate was the one claimed for work; this one is its duplicate.

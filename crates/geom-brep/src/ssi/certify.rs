@@ -2451,14 +2451,6 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
      certified values at the certificate's scalar — refused rather than represented by a \
      midpoint";
 
-/// A scalar as one exact `f64`: its value where its enclosure certifies
-/// a single point, `None` where it is widened or left its domain
-/// ([`chart_partner_form`]).
-pub(crate) fn exact_certified<T: CertifiedEnclosure>(x: T) -> Option<f64> {
-    x.certified_bracket()
-        .and_then(|(lo, hi)| (lo == hi && !lo.is_nan()).then_some(lo))
-}
-
 /// **The form limb 3 reads a chart's partner by**: the partner, a plane
 /// among them, at `f64` ([`super::residual::ImplicitForm`]), so only
 /// where every scalar of it but its frame's directions is an exact `f64`
@@ -3277,23 +3269,9 @@ fn node_ends<T: CertifiedBounds>(
     };
     let domain = wall.boxes().domain();
     let unit = wall.speeds().pad(1.0);
-    let mut jets: Option<Option<super::node::Jets>> = None;
+    let jets = wall.boxes();
     core::array::from_fn(|end| {
         let at = pcurve_end(pcurve, &spans, end)?;
-        let jets = jets
-            .get_or_insert_with(|| {
-                let inexact = core::cell::Cell::new(false);
-                let at_f64 = wall.surface().map_scalar(|x| {
-                    exact_certified(x).unwrap_or_else(|| {
-                        inexact.set(true);
-                        f64::NAN
-                    })
-                });
-                (!inexact.get())
-                    .then(|| super::node::Jets::of(&at_f64))
-                    .flatten()
-            })
-            .as_ref()?;
         let SpanHull { hull, .. } = if end == 0 {
             *spans.first()?
         } else {
