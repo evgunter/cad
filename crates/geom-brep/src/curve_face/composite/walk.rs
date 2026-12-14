@@ -200,13 +200,18 @@ pub(in crate::curve_face) fn method<T: crate::ScalarLanes>(
     let geom::Curve3::Nurbs(net) = span.carrier() else {
         return Walked::whole(params, MeetFault::Desync);
     };
-    read(net, crate::curve_face::ascending(params), surface, band)
-        .unwrap_or_else(|refusal| Walked::whole(params, refusal.fault()))
+    read(
+        (span.carrier(), net),
+        crate::curve_face::ascending(params),
+        surface,
+        band,
+    )
+    .unwrap_or_else(|refusal| Walked::whole(params, refusal.fault()))
 }
 
 /// The walk over `[t0, t1]` (the module docs).
 fn read<T: crate::ScalarLanes>(
-    net: &NurbsCurve3<T>,
+    (carrier, net): (&geom::Curve3<T>, &NurbsCurve3<T>),
     (t0, t1): (T, T),
     surface: &Surface<T>,
     band: Band,
@@ -219,8 +224,8 @@ fn read<T: crate::ScalarLanes>(
             "the span's ends do not read forward",
         ));
     }
-    let (pieces, divisor, meters) = pieces(net, (t0, t1), shadow, surface)?;
-    let far = span_reach(net, surface);
+    let (pieces, divisor, meters, origin) = pieces(net, (t0, t1), shadow, surface)?;
+    let far = lever_length(carrier, (t0, t1), origin, meters);
     let ends = match (pieces.first(), pieces.last()) {
         (Some(first), Some(last)) => [end_value(first, true), end_value(last, false)],
         _ => return Err(CompositeRefusal::Unread("the span holds no piece")),
@@ -402,7 +407,7 @@ fn read<T: crate::ScalarLanes>(
 
 /// The pieces of a span ([`pieces`]) and the divisor over the net's
 /// hull.
-type Pieces<T> = (Vec<Piece<T>>, T, Meters<T>);
+type Pieces<T> = (Vec<Piece<T>>, T, Meters<T>, Point3<T>);
 
 /// The carrier's Bézier pieces over `[t0, t1]`, each with its composite
 /// rows, and an upper bound on the form's distance divisor over the
@@ -503,7 +508,7 @@ fn pieces<T: Decide>(
     if out.is_empty() {
         return Err(unread("the span holds no piece"));
     }
-    Ok((out, divisor, meters))
+    Ok((out, divisor, meters, origin))
 }
 
 /// An upper bound on the form's distance divisor
@@ -827,35 +832,39 @@ fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
     )
 }
 
-/// **The far reach of a span against a surface**, `L` of a crossing's
-/// lever, read from above: the farthest control point of the span from
-/// the world's origin, plus the surface's stated origin's distance from
-/// it, plus the surface's radii (`R + r` on a torus; nothing on a plane
-/// or a cone). Every point the residual reads, and every coordinate of
-/// its form, is of at most this size.
-fn span_reach<T: Decide>(net: &NurbsCurve3<T>, surface: &Surface<T>) -> T {
-    let origin = Point3::origin();
-    let far = net
-        .control()
-        .iter()
-        .map(|&p| (p - origin).norm())
-        .fold(T::zero(), T::max);
-    let (frame, radii) = match surface {
-        Surface::Plane { frame } => (frame, T::zero()),
-        Surface::Cone { frame, .. } => (frame, T::zero()),
-        Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
-            (frame, radius.get())
-        }
-        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
-            let (major, minor) = surface.revolved_radii();
-            (frame, major.abs() + minor.abs())
-        }
-        Surface::Nurbs(_) | Surface::Approx(_) => return T::lit(geom_core::lit!(f64::INFINITY)),
+/// **The length `L` a crossing's lever is read over**, from above: the
+/// largest magnitude the residual's terms are summed from. The carrier
+/// is written in the surface's chart frame from world coordinates, so
+/// its coordinates there round at the span's farthest point from the
+/// world's origin, read off its cover over `[t0, t1]`
+/// ([`geom::Curve3::cover_over`], [`geom::cover::Cover::distance_range`]),
+/// plus the chart frame's `origin`'s distance from it. The form's own
+/// constants are terms of their own size: the radius on a cylinder or a
+/// sphere, the larger of the two radii on a torus (`meters`, the chart's).
+/// `L` is the larger of the two. A carrier with no cover has no bound:
+/// infinite, so its crossings read shallow.
+fn lever_length<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    origin: Point3<T>,
+    meters: Meters<T>,
+) -> T {
+    let world = Point3::origin();
+    let Ok(covered) = carrier.cover_over(geom::cover::ParamWindow::new(t0, t1)) else {
+        return T::lit(geom_core::lit!(f64::INFINITY));
     };
-    far + (frame.origin() - origin).norm() + radii
+    let (_, written) = covered.distance_range(&geom::cover::Site::Point(world));
+    let constants = match meters {
+        Meters::Plane | Meters::Cone { .. } => T::zero(),
+        Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
+        Meters::Torus { major, minor } | Meters::Spindle { major, minor } => {
+            major.abs().max(minor.abs())
+        }
+    };
+    (written + (origin - world).norm()).max(constants)
 }
 
-/// **A crossing's place's lever, per metre of `L`** ([`span_reach`]):
+/// **A crossing's place's lever, per metre of `L`** ([`lever_length`]):
 /// the reciprocal of a lower bound on the crossing's sine over the part
 /// of its monotone `piece` within the band ([`within_the_band`]), `left`
 /// the piece's side at its start. A point that reads ON has

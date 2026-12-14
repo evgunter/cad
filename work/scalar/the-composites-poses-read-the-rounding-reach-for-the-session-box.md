@@ -12,8 +12,8 @@ refs: [a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from
 Filed by the composite-enclosure unit (PR 9147, F1), 2026-12-13.
 
 The ring composite reads two levers against one length:
-`crates/geom-brep/src/curve_face/composite/walk.rs:830` (`posed`)
-compares a crossing's place lever (`root_lever` × `span_reach`) and the
+`crates/geom-brep/src/curve_face/composite/walk.rs:822` (`posed`)
+compares a crossing's place lever (`root_lever` × `lever_length`) and the
 slope verdict's lever (`slope_lever`) with
 `geom_core::tolerance::SESSION_BOX_EXTENT`. The re-posing paragraph of
 `crates/geom-core/README.md` ("Float rounding", PR 6964) reads a
