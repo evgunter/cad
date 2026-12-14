@@ -258,7 +258,10 @@ impl<T: Real> Turn<T> {
     /// conjugate pair.
     pub(crate) fn back<X>(self, (x, y): (X, X)) -> (X, X)
     where
-        X: Copy + core::ops::Add<Output = X> + core::ops::Sub<Output = X> + core::ops::Mul<T, Output = X>,
+        X: Copy
+            + core::ops::Add<Output = X>
+            + core::ops::Sub<Output = X>
+            + core::ops::Mul<T, Output = X>,
     {
         match self.phase {
             None => (x, y),
@@ -269,7 +272,10 @@ impl<T: Real> Turn<T> {
     /// `R(θ₀)`: a pair in the parameter read in the principal anomaly.
     pub(crate) fn on<X>(self, (x, y): (X, X)) -> (X, X)
     where
-        X: Copy + core::ops::Add<Output = X> + core::ops::Sub<Output = X> + core::ops::Mul<T, Output = X>,
+        X: Copy
+            + core::ops::Add<Output = X>
+            + core::ops::Sub<Output = X>
+            + core::ops::Mul<T, Output = X>,
     {
         match self.phase {
             None => (x, y),
@@ -905,7 +911,10 @@ fn running_anomaly_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (Rounded<T>, 
             error: k.value.abs().select_le_zero(x.error, charged.error),
         }
     };
-    (-less(doubled, gap), less(transcendental(s), Rounded::exact(s0)))
+    (
+        -less(doubled, gap),
+        less(transcendental(s), Rounded::exact(s0)),
+    )
 }
 
 /// **`(sin, cos)` of an arc-held ellipse's eccentric anomaly at the
@@ -2438,7 +2447,8 @@ mod tests {
                 g1.error
             );
             assert!(
-                g2.error >= (u * ((c0 * s).abs() + (s0 * d).abs() + g2.value.abs())) * (1.0 - 8.0 * u),
+                g2.error
+                    >= (u * ((c0 * s).abs() + (s0 * d).abs() + g2.value.abs())) * (1.0 - 8.0 * u),
                 "θ {theta}: off a vertex the second offset's bound {:e} charges its products \
                  and difference",
                 g2.error

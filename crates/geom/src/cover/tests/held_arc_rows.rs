@@ -126,7 +126,10 @@ fn samples_owned(c: &Case, n: usize) -> Vec<(Point3<f64>, f64)> {
         .map(|k| {
             let t = c.lo + len * (k as f64) / (n as f64);
             let own = c.e.running_point(t).map(|r| r.error);
-            (c.e.point_at(t), (own[0].powi(2) + own[1].powi(2) + own[2].powi(2)).sqrt())
+            (
+                c.e.point_at(t),
+                (own[0].powi(2) + own[1].powi(2) + own[2].powi(2)).sqrt(),
+            )
         })
         .collect()
 }

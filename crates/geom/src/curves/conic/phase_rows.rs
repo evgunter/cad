@@ -258,7 +258,10 @@ fn the_gauge_at_a_general_phase_bounds_the_distance_from_below() {
             .collect();
         for (x, y, z) in [(4.0, 1.0, 0.0), (-12.0, 0.5, 2.0), (0.3, -3.5, -1.0)] {
             let q = centre + u * x + v * y + e.axis() * z;
-            let near = samples.iter().map(|s| s.distance(q)).fold(f64::INFINITY, f64::min);
+            let near = samples
+                .iter()
+                .map(|s| s.distance(q))
+                .fold(f64::INFINITY, f64::min);
             for t in [-2.0, 0.0, 1.1, 2.7] {
                 let below = e.gauge_at(t).distance_below(q);
                 assert!(

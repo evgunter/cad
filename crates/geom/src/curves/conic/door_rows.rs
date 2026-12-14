@@ -5,7 +5,6 @@
 //! `u·a`, `1e-7` m), the same arc held at a general phase, and
 //! conics held at their centres.
 
-
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
 use super::{Conic, Ellipse, Frame, Held};
@@ -230,9 +229,7 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
             let roots = e.height_along(at, tan).roots(level);
             let near = roots
                 .into_iter()
-                .min_by(|x, y| {
-                    (x - phi1).abs().total_cmp(&(y - phi1).abs())
-                })
+                .min_by(|x, y| (x - phi1).abs().total_cmp(&(y - phi1).abs()))
                 .unwrap();
             assert!(
                 (-core::f64::consts::PI..=core::f64::consts::PI).contains(&near),

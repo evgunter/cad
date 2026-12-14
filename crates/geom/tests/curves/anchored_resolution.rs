@@ -200,4 +200,3 @@ fn the_anchors_mirror_resolves_at_the_semi_axiss_scale() {
     }
     println!("the mirror's worst miss: {worst_seen:.3} u·a");
 }
-

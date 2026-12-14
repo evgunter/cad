@@ -32,8 +32,8 @@ use geom_core::running::rounding_charge;
 use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
 use super::{
-    CREST_ROW, Held, Turn, anchored_roots, centred_roots, crest_roots, offset_crests, offset_extent,
-    anomaly_offsets, running_anomaly_offsets, running_sin_cos,
+    CREST_ROW, Held, Turn, anchored_roots, anomaly_offsets, centred_roots, crest_roots,
+    offset_crests, offset_extent, running_anomaly_offsets, running_sin_cos,
 };
 use crate::azimuth::Azimuth;
 use crate::curves::boxes::ArcWindow;
@@ -164,7 +164,9 @@ impl<T: Real> Position<T> {
                 error: unit * value.abs() + k.abs() * compensated(dot, products(w, n)),
             }
         };
-        let (sp, sq) = self.turn().back_rounded((stated(self.u, a), stated(self.v, b)));
+        let (sp, sq) = self
+            .turn()
+            .back_rounded((stated(self.u, a), stated(self.v, b)));
         let off = |plain: T, run: Rounded<T>| {
             let apart = (plain - run.value).abs();
             exact(plain).with_charge(apart + unit * apart + run.error)

@@ -576,10 +576,7 @@ fn stated_turn(p: &Position<f64>, (x, y): (Q, Q)) -> (Q, Q) {
         Held::Centre => (x, y),
         Held::Arc { phase: (c0, s0) } => {
             let (c0, s0) = (q(c0), q(s0));
-            (
-                x.mul(&c0).add(&y.mul(&s0)),
-                y.mul(&c0).sub(&x.mul(&s0)),
-            )
+            (x.mul(&c0).add(&y.mul(&s0)), y.mul(&c0).sub(&x.mul(&s0)))
         }
     }
 }
