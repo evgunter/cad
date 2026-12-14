@@ -1415,3 +1415,20 @@ Both reviewers re-read `900679ed4` against rulings 1, 2, 3 and 5. Both read APPR
 - **A joined shallow bracket lying wholly inside the face refuses.** The two reviews read ruling 1 differently here, and under both readings sits a design question: is a crossing within reach of an end vertex on the face that vertex's meeting, or an interior pierce? It is filed as a P2 design row and not decided in this pass.
 - **A point window `(end, end)` at ε 2e-13, which predates this PR on main, is filed.** Its band depends on whether anything re-reads a refusal's window.
 - **No re-review follows:** every item is MINOR or below.
+
+### 2026-12-14 05:29Z — 9147's fix pass 3 accepted; the point-window P1 dispatched, stacked on it
+
+- **9147 at `4f4c808c51a`: read and accepted.** There is no further review.
+  - `L` now reads the largest number the chain carries, per coordinate.
+  - A joined reach is pinned from below.
+  - The door reads `Closing`.
+  - Two sentences were corrected.
+  - The knot arm's `Escalated` was argued redundant with the forced-`Meter` row's window, and that is accepted.
+  - The pass filed three rows: the joined over-refusal (P2, design), the `InvalidInput { operand: B }` mapping (P3), and the point window, now **P1**. `classify::window_at_an_end` reads a point window at the end as the end's meeting and drops the refusal, so a root inside the span can be lost silently.
+  - 9200 and 9176 were told to merge this head. 9147 merges on its CI and its row.
+- **9203's extra pass at `3e3867ceb8b`: accepted.** The roster's impls are spelled out. The two `thin_far_rows` counts are re-pinned: all 190 new refusals are on carriers past the box, and none is a wrong verdict. The lane holds until 9200 has merged 9147's final head.
+- **9209:** the reviewer's probe now reds. A same-named item in a nested module still passes the census: the lane is adding it to the gate's blind-spot list and to ciw's class row, together with a doc line on the exact-tube row's unpinned call.
+- **Dispatched `a-past-the-end-window-is-a-point-that-misses-the-root-inside-the-span`** (P1, M).
+  - Lane `scalar/a-past-the-end-window-holds-its-root`, Opus 5.5, stacked on 9147 at `4f4c808c51a`. Brief: `briefs/a-past-the-end-window-holds-its-root.md` @ `1919e1e5519`.
+  - **Tier: SINGLE FULL, Fable 5.2.** A window's containment of a root, with four readers to re-check. It is correctness at risk, but bounded to one site and its readers, not a broad design.
+- **`[ev]` 9223:** Ev asked whether mapping an admitted value is unsound. The answer, on the PR: yes, by rounding no term pays, by a curve the check never saw, and by tangents invented at a dual. The sentence spells out what DL5.2 and C4 already imply, and it can go if Ev prefers.
