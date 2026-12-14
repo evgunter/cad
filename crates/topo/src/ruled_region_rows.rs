@@ -1722,3 +1722,26 @@ fn a_crossing_the_composite_reads_as_the_edges_end_carries_its_arc() {
         );
     }
 }
+
+/// **A steep crossing joined to the edge's end is reached from the end.**
+/// A spline edge running along the ruling crosses its plane at a sine of
+/// `10⁻²`, `8e-8` short of its own end, which stands within the band's
+/// zero of the plane: the meeting is the end's, at the end's point, and
+/// the model's crossing stands `8e-8` back along the edge. The crossing's
+/// own bracket is two adjacent scalars, so its length is no reach from
+/// the end: the reach is the edge's length over the run from the end to
+/// the bracket. Mutant: a joined end handed its place's own reach
+/// (`Place::reach`), which is `1e-16` here.
+#[test]
+fn a_steep_crossing_joined_to_the_edges_end_is_reached_from_the_end() {
+    let tail = 8e-8;
+    let (at, _) = landed(along_ruling_spline(7, 1e-2, tail), 0.3, None);
+    let (point, reach) = at.into_parts();
+    let reach = reach.expect("an end joined to a crossing has a reach");
+    let model = (point - wall(0.0, 0.8)).norm();
+    assert!((model - tail).abs() < 1e-11, "the end's point: {model:e}");
+    assert!(
+        reach >= model,
+        "the reach {reach:e} covers the model's crossing, {model:e} from the end"
+    );
+}

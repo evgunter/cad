@@ -1945,6 +1945,40 @@ mod tests {
         );
     }
 
+    /// **Within its reach of the start's diameter, beside the start, a
+    /// point's spread holds both ways round.** On the unit circle leg from
+    /// `(1, 0, 0)`, a true point `5.5e-5` behind the start (its place
+    /// `2π − 5.5e-5`) is read at a point `9.8e-4` from it, off the leg's
+    /// plane and within a reach of `10⁻³`: the point's 3D angle from the
+    /// start clears the image, so the start is decided, and its height
+    /// across the start's diameter is inside the reach, so its side of
+    /// the diameter is not. The spread is the half turn widened to both
+    /// ways round, and holds the true place. Mutant: the half turn taken
+    /// with the bare image, which puts the place at `π ± 10⁻³`.
+    #[test]
+    fn a_point_beside_the_start_within_its_reach_of_the_diameter_spreads_both_ways() {
+        let theta = 6.283_130_466_938_616_f64;
+        let truth = Point3::new(theta.cos(), theta.sin(), 0.0);
+        let y = Point3::new(
+            0.999_847_208_263_231_5,
+            -0.000_781_867_460_941_187_3,
+            0.000_637_974_739_848_277_2,
+        );
+        let a = 1e-3;
+        assert!((y - truth).norm() <= a, "the point is within its reach");
+        let round = leg(unit_round(), None).values();
+        let spread = round
+            .place(y, Some(a), AT, b())
+            .expect("the start is decided")
+            .expect("ahead of it");
+        let image = spread.image.expect("a reach has an image");
+        assert!(
+            (theta - spread.place).abs() <= image,
+            "the spread {} ± {image:e} holds the true place {theta}",
+            spread.place
+        );
+    }
+
     /// **A window round most of a turn is read with the reach its arc
     /// gives**: a window over `5°..355°` of the unit circle, its middle
     /// half a turn from its ends, is not decided off a leg ending at
