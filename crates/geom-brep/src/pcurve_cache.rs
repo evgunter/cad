@@ -5967,6 +5967,13 @@ impl<T: Decide> PcurveCache<T> {
     }
 }
 
+/// **A fitted general image's row record**, as its door
+/// ([`PcurveCache::certify_general`]) hands it back from the net entry:
+/// the four checks' certificate, held as the scalar holds one.
+struct RowAdmitted<T: Real>(T::Carries<RowCertificate<T>>);
+
+impl<T: Real> geom_core::solved::net_certificate_seal::Sealed for RowAdmitted<T> {}
+
 /// **An image only the fitted lane certifies**, as its refusal without
 /// the lane reads it: a fitted image's refusal reads no image, a general
 /// image's runs checks 1–3 on it.
@@ -6663,15 +6670,10 @@ impl<T: Decide> PcurveCache<T> {
     where
         T: geom_core::Certifies,
     {
-        let enter = |image: &NurbsCurve2<f64>, lift: &dyn Fn(f64) -> T| {
-            crate::edge_nurbs::entered_in_lane(image, lift)
-                .map(|net| Pcurve::General(Arc::new(net)))
-                .map_err(|e| match e {
-                    crate::edge_nurbs::PlaneNurbsRefusal::CarrierDomain(r) => {
-                        PcurveCertifyError::CarrierDomain(r)
-                    }
-                    other => unreachable!("entering a net refuses as its domain: {other:?}"),
-                })
+        let enter = |image: &NurbsCurve2<f64>, lift: &geom_core::solved::NetLift<'_, T>| {
+            Ok(Pcurve::General(Arc::new(crate::edge_nurbs::entered(
+                image, lift,
+            ))))
         };
         let check = |pcurve: &Pcurve<T>| {
             let read = Read {
@@ -6680,9 +6682,10 @@ impl<T: Decide> PcurveCache<T> {
                 surface,
                 band,
             };
-            Self::through_the_door(RowDoor::Stated(pcurve, Some(lane), read))
+            Self::through_the_door(RowDoor::Stated(pcurve, Some(lane), read)).map(RowAdmitted::<T>)
         };
-        let (pcurve, certified) = geom_core::solved::admit_net(&image, enter, check)?.into_parts();
+        let (pcurve, RowAdmitted(certified)) =
+            geom_core::solved::admit_net(&image, enter, check)?.into_parts();
         Ok(Self {
             pcurve,
             param_start: t0,

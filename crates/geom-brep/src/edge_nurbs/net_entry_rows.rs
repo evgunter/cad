@@ -1,27 +1,35 @@
-//! **The edge certificate admits its fitted chart image through the net
-//! entry** (`geom_core::solved::admit_net`), and what comes back is what
-//! the certificate bounded. The plane × NURBS incidence lane
-//! (`plane_nurbs_incidence`) on the quarter-cylinder wall and the plane
-//! through its `u = 0` ruling, with the ruling moved off the wall by `off`
-//! along `x`, so only the wall side reads the move.
+//! **The edge certificates admit their fitted chart images through the
+//! net entry** (`geom_core::solved::admit_net`), and what comes back is
+//! what the certificate bounded. The quarter-cylinder wall and the `y = 0`
+//! plane through its `u = 0` ruling, with the ruling moved off the wall by
+//! `off` along `x`, so only the wall side reads the move. The pair lane
+//! reads a diagonal between two flat patches crossing along it,
+//! the flat wall `z = 0` and the vertical wall through its off-iso
+//! diagonal, the diagonal lifted `off` off the flat wall.
 //!
-//! - In band (`off` a quarter of ε) the lane certifies, and its limbs
-//!   are the certificate's own: the incidence limbs read on the image
-//!   the entry admits, the envelope at least the move.
-//! - Off the wall (`off` a thousand ε) the lane refuses at a limb.
+//! - In band (`off` a quarter of ε) each lane certifies, and the envelope
+//!   it reports bounds the move: the incidence lane
+//!   (`plane_nurbs_incidence`), the residual lane (`plane_nurbs_limbs`,
+//!   through `residual_nurbs_limbs`) and the pair lane
+//!   (`nurbs_pair_limbs`, both images entered together).
+//! - Off the wall (`off` a thousand ε) the incidence lane refuses at a
+//!   limb.
 //!
-//! Built with `PCERT_RADIAL_PAIR_MUTANT=net-entry-unchecked` (the image
-//! admitted with its limbs read as zero, the certificate not run), both
-//! rows go red at both scalars.
+//! Built with `PCERT_RADIAL_PAIR_MUTANT=net-entry-unchecked` (the
+//! incidence lane admits its image with its limbs read as zero, the
+//! certificate not run), the incidence rows go red at both scalars; with
+//! `pair-enters-one-image` (the pair lane enters chart A's image for
+//! both charts), the pair rows go red at both scalars.
 
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
 use geom_core::spline::KnotVector;
+use geom_core::test_support::fixture_lever;
 use geom_core::test_support::upper;
 use geom_core::{Band, Bounds, Certifies, Interval, Point3, Real, Tol, Vec3};
 
-use super::{PlaneNurbsRefusal, Schedule, chart_image, entered_in_lane, plane_nurbs_incidence};
+use super::{PlaneNurbsRefusal, nurbs_pair_limbs, plane_nurbs_incidence, plane_nurbs_limbs};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's linear band")
@@ -78,11 +86,63 @@ fn ruling(off: f64) -> Curve3<f64> {
     ))
 }
 
+/// A flat bilinear NURBS patch through four corners, rows then columns.
+fn patch(corners: [(f64, f64, f64); 4]) -> NurbsSurface<f64> {
+    let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    NurbsSurface::new(
+        unit(),
+        unit(),
+        corners.map(|(x, y, z)| Point3::new(x, y, z)).to_vec(),
+        vec![1.0; 4],
+    )
+    .unwrap()
+}
+
+/// The pair lane's two charts and its carrier: the flat wall `z = 0`
+/// over `[0, 1]²` and the vertical wall through its off-iso diagonal,
+/// with the diagonal lifted `off` along `z`, off the flat wall alone
+/// (`tests/spline_pair_any_carrier.rs`'s certifying pair).
+fn pair_charts(off: f64) -> (NurbsSurface<f64>, NurbsSurface<f64>, Curve3<f64>) {
+    let flat = |x, y| (x, y, 0.0);
+    let at = |t: f64, z| (0.1 + 0.6 * t, 0.1 + 0.8 * t, z);
+    (
+        patch([
+            flat(0.0, 0.0),
+            flat(0.0, 1.0),
+            flat(1.0, 0.0),
+            flat(1.0, 1.0),
+        ]),
+        patch([at(-0.1, -0.5), at(-0.1, 0.5), at(1.1, -0.5), at(1.1, 0.5)]),
+        Curve3::line(
+            Point3::new(0.1, 0.1, off),
+            geom::stated_direction(Vec3::new(0.6, 0.8, 0.0)),
+        ),
+    )
+}
+
+/// The diagonal's span the residual and pair rows read: a short one, so
+/// the tube's boxes are few.
+const SPAN: [f64; 2] = [0.4, 0.6];
+
+/// The vertical plane through the pair's diagonal: the residual lane's
+/// partner against the flat wall.
+fn diagonal_plane() -> Surface<f64> {
+    Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.1, 0.1, 0.0),
+            Vec3::new(0.8, -0.6, 0.0),
+            Vec3::new(0.6, 0.8, 0.0),
+        ),
+    }
+}
+
 /// The fixture at `T`, and what the lane answers for it.
 struct Fixture<T: geom_core::Real> {
     carrier: Curve3<T>,
     plane: Surface<T>,
     wall: Surface<T>,
+    pair: (NurbsSurface<T>, NurbsSurface<T>, Curve3<T>),
+    diagonal_plane: Surface<T>,
 }
 
 fn fixture<T: Certifies>(off: f64) -> Fixture<T> {
@@ -91,54 +151,91 @@ fn fixture<T: Certifies>(off: f64) -> Fixture<T> {
         carrier: ruling(off).map_scalar(geom_core::lift::Stated(lift)),
         plane: plane().map_scalar(geom_core::lift::Stated(lift)),
         wall: Surface::Nurbs(Arc::new(wall().map_scalar(lift))),
+        diagonal_plane: diagonal_plane().map_scalar(geom_core::lift::Stated(lift)),
+        pair: {
+            let (a, b, carrier) = pair_charts(off);
+            (
+                a.map_scalar(lift),
+                b.map_scalar(lift),
+                carrier.map_scalar(geom_core::lift::Stated(lift)),
+            )
+        },
     }
 }
 
-/// Both rows at one concrete scalar `$t`: the lane's bound is spelled
-/// at its own declaration, and a row needs only a scalar that meets it.
+/// The rows at one concrete scalar `$t`: each lane's bound is spelled at
+/// its own declaration, and a row needs only a scalar that meets it.
 macro_rules! rows {
-    ($t:ty, $in_band:ident, $off_the_wall:ident) => {
+    ($t:ty, $incidence:ident, $residual:ident, $pair:ident, $off_the_wall:ident) => {
         #[test]
-        fn $in_band() {
+        fn $incidence() {
             type T = $t;
             let off = 0.25 * eps();
             let f = fixture::<T>(off);
-            let params = (T::zero(), T::one());
-            let got = plane_nurbs_incidence(&f.carrier, params, &f.plane, &f.wall, None, band())
-                .unwrap_or_else(|e| panic!("at {}: a ruling in band certifies: {e:?}", T::NAME));
-            // The certificate read by hand on the image the entry admits.
-            let chart = f.wall.spline_chart().unwrap();
-            let eval = |t| f.carrier.eval(t);
-            let (domain, ends) = crate::carrier_net::carrier_span(&f.carrier, params);
-            let image =
-                chart_image(Schedule::new(&eval, domain, ends), chart, |_, _| Ok(())).unwrap();
-            let (_, (on_locus, hull)) =
-                geom_core::solved::admit_net(&image, entered_in_lane, |image| {
-                    crate::ssi::certify::incidence_limbs(
-                        &f.carrier,
-                        params,
-                        &[
-                            crate::ssi::certify::IncidenceOperand::Analytic(&f.plane),
-                            crate::ssi::certify::IncidenceOperand::Chart(chart, image),
-                        ],
-                        band(),
-                        &mut crate::ssi::certify::Refused::default(),
-                    )
-                    .map_err(super::refusal)
-                })
-                .unwrap()
-                .into_parts();
+            let got = plane_nurbs_incidence(
+                &f.carrier,
+                (T::zero(), T::one()),
+                &f.plane,
+                &f.wall,
+                None,
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("at {}: a ruling in band certifies: {e:?}", T::NAME));
             assert!(
-                got.hull_sup.same_value(hull) && got.on_locus_max.same_value(on_locus),
-                "at {}: the lane's limbs are the certificate's on the admitted image: \
-                 ({:?}, {:?}) vs ({on_locus:?}, {hull:?})",
+                got.hull_sup.hi() >= 0.5 * off && got.hull_sup.hi() <= band().zero(),
+                "at {}: the incidence lane's envelope bounds the move of {off:e} m within \
+                 the band: {:?}",
                 T::NAME,
-                got.on_locus_max,
                 got.hull_sup
             );
+        }
+
+        #[test]
+        fn $residual() {
+            type T = $t;
+            let off = 0.25 * eps();
+            let f = fixture::<T>(off);
+            let got = plane_nurbs_limbs(
+                &f.pair.2,
+                SPAN.map(T::from_f64).into(),
+                &f.diagonal_plane,
+                &f.pair.0,
+                fixture_lever(T::one()),
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("at {}: a diagonal in band certifies: {e:?}", T::NAME));
             assert!(
-                got.hull_sup.hi() >= 0.5 * off,
-                "at {}: the envelope bounds the move of {off:e} m: {:?}",
+                got.hull_sup.hi() >= 0.5 * off && got.hull_sup.hi() <= band().zero(),
+                "at {}: the residual lane's envelope bounds the move of {off:e} m within \
+                 the band: {:?}",
+                T::NAME,
+                got.hull_sup
+            );
+        }
+
+        #[test]
+        fn $pair() {
+            type T = $t;
+            let off = 0.25 * eps();
+            let f = fixture::<T>(off);
+            let got = nurbs_pair_limbs(
+                &f.pair.2,
+                SPAN.map(T::from_f64).into(),
+                &f.pair.0,
+                &f.pair.1,
+                fixture_lever(T::one()),
+                band(),
+            )
+            .unwrap_or_else(|e| {
+                panic!(
+                    "at {}: a ruling in band of both charts certifies: {e:?}",
+                    T::NAME
+                )
+            });
+            assert!(
+                got.hull_sup.hi() >= 0.5 * off && got.hull_sup.hi() <= band().zero(),
+                "at {}: the pair lane's envelope bounds the move of {off:e} m within the \
+                 band: {:?}",
                 T::NAME,
                 got.hull_sup
             );
@@ -168,11 +265,15 @@ macro_rules! rows {
 
 rows!(
     f64,
-    in_band_the_lanes_limbs_are_the_admitted_images_certificate_at_f64,
+    in_band_the_incidence_lanes_envelope_bounds_the_move_at_f64,
+    in_band_the_residual_lanes_envelope_bounds_the_move_at_f64,
+    in_band_the_pair_lanes_envelope_bounds_the_move_at_f64,
     off_the_wall_the_lane_refuses_at_f64
 );
 rows!(
     Interval,
-    in_band_the_lanes_limbs_are_the_admitted_images_certificate_at_interval,
+    in_band_the_incidence_lanes_envelope_bounds_the_move_at_interval,
+    in_band_the_residual_lanes_envelope_bounds_the_move_at_interval,
+    in_band_the_pair_lanes_envelope_bounds_the_move_at_interval,
     off_the_wall_the_lane_refuses_at_interval
 );

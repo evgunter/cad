@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 59] = [
+pub(super) const SITES: [&str; 60] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -84,6 +84,7 @@ pub(super) const SITES: [&str; 59] = [
     "distance-raw-norm",
     "ruling-azimuth-unscaled",
     "net-entry-unchecked",
+    "pair-enters-one-image",
 ];
 
 fn on(site: &str) -> bool {
@@ -523,4 +524,11 @@ pub(super) fn first_reading_sym_discarded_on_pass() -> bool {
 /// `net_entry_rows`).
 pub(crate) fn net_entry_unchecked() -> bool {
     on("net-entry-unchecked")
+}
+
+/// The NURBS pair lane enters chart A's fitted image for both charts
+/// (`edge_nurbs::nurbs_pair_limbs`; its rows are `edge_nurbs`'s
+/// `net_entry_rows`).
+pub(crate) fn pair_enters_one_image() -> bool {
+    on("pair-enters-one-image")
 }

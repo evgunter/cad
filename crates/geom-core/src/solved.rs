@@ -277,51 +277,106 @@ pub fn decide_admit<T: Certifies, W>(
     }
 }
 
+/// **What a fitted net's certificate bounded**: the type a check
+/// [`admit_net`] runs must return. Only certificate results implement it
+/// (a pcurve row's record, an edge certificate's limbs), so a check that
+/// bounds nothing (`|_| Ok(())`) does not compile, and the entry returns
+/// no net beside nothing:
+///
+/// ```compile_fail,E0277
+/// use geom_core::solved::{admit_net, NetLift};
+/// let _ = admit_net(&0.5_f64, |c: &f64, lift: &NetLift<'_, f64>| Ok::<_, ()>(lift.enter(*c)), |_| Ok(()));
+/// ```
+///
+/// Its implementors live in the crates that certify nets, so the seal
+/// is a hidden module rather than a private one: what holds the roster
+/// closed is `scripts/gates/from-computed-sites.sh`, which names every
+/// implementor and every caller of the entry by path.
+pub trait NetCertificate: net_certificate_seal::Sealed {}
+
+impl<B: net_certificate_seal::Sealed> NetCertificate for B {}
+
+/// [`NetCertificate`]'s seal. Implemented only at the certificate types
+/// `scripts/gates/from-computed-sites.sh` rosters.
+#[doc(hidden)]
+pub mod net_certificate_seal {
+    /// The seal.
+    pub trait Sealed {}
+}
+
+/// **The lift a fitted net is built at `T` with**, handed to the builder
+/// by [`admit_net`] and constructed nowhere else: its field is private,
+/// so a net is built at `T` from its `f64` candidate only inside the
+/// entry, where its certificate runs.
+///
+/// ```compile_fail,E0451
+/// let _ = geom_core::solved::NetLift::<f64> { enter: &|x| x };
+/// ```
+pub struct NetLift<'a, T> {
+    enter: &'a dyn Fn(f64) -> T,
+}
+
+impl<T> NetLift<'_, T> {
+    /// A computed number of the net (a fit's knot or pole), entered at
+    /// `T`: at `Sym` an opaque unknown.
+    pub fn enter(&self, x: f64) -> T {
+        (self.enter)(x)
+    }
+}
+
 /// **The one entry a fitted net enters `T` by** (the crate README,
 /// DL5.2: a fitted image is a proposal, `f64` by type until the door of
 /// the check that admits it). `enter` builds the net at `T` from the
 /// `f64` `candidate`, every computed number of it (a fit's knots and
-/// poles) through the lift it is handed, which enters a computed value
-/// (at `Sym` an opaque unknown); `check` runs the certificate that admits
-/// the net on what was built, and its `Ok` is what that certificate
-/// bounded (for a chart image, the envelope of the wall composed with
-/// it about its carrier). The built net leaves only beside that bound
-/// ([`Admitted`]), and never without the check having run.
+/// poles) through the [`NetLift`] it is handed, which only this entry
+/// constructs; `check` runs the certificate that admits the net on what
+/// was built, and its `Ok` is what that certificate bounded
+/// ([`NetCertificate`]: for a chart image, the envelope of the wall
+/// composed with it about its carrier). The built net leaves only beside
+/// that bound ([`Admitted`]), and never without the check having run.
 ///
 /// The entry takes no enclosure, unlike [`decide_admit`]: a net is one of
 /// many that would serve, admitted by its certificate, not a number
-/// chosen inside a bracket a search proved. What it does not hold, all
-/// of it the caller's: that `enter` builds from `candidate` and builds
-/// every computed number through the lift, and that `check` reads the
-/// net it is handed.
+/// chosen inside a bracket a search proved. What the types hold: the net
+/// is built at `T` only here, and a check returns a certificate's result.
+/// What they do not, and the census of the entry's callers
+/// (`scripts/gates/from-computed-sites.sh`) is where review reads it: that
+/// `enter` builds from `candidate`, and that `check` reads the net it is
+/// handed.
 ///
 /// A dual is not admitted ([`Certifies`]):
 ///
 /// ```compile_fail,E0277
-/// let _ = geom_core::solved::admit_net(&[0.5_f64], |c: &[f64; 1], lift: &dyn Fn(f64) -> geom_core::Dual64| {
-///     Ok::<_, ()>(lift(c[0]))
-/// }, |_| Ok(()));
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// let _ = admit_net(&0.5_f64, |c: &f64, lift: &NetLift<'_, geom_core::Dual64>| {
+///     Ok::<_, ()>(lift.enter(*c))
+/// }, |_| Ok(TestCertificate::bounding(0.25)));
 /// ```
 ///
 /// ```
-/// let admitted = geom_core::solved::admit_net(&[0.5_f64], |c: &[f64; 1], lift: &dyn Fn(f64) -> geom_core::Interval| {
-///     Ok::<_, ()>(lift(c[0]))
-/// }, |_| Ok(0.25));
-/// assert_eq!(admitted.map(|a| *a.bound()), Ok(0.25));
+/// use geom_core::solved::{admit_net, NetLift};
+/// use geom_core::test_support::TestCertificate;
+/// let admitted = admit_net(&0.5_f64, |c: &f64, lift: &NetLift<'_, geom_core::Interval>| {
+///     Ok::<_, ()>(lift.enter(*c))
+/// }, |_| Ok(TestCertificate::bounding(0.25)));
+/// assert_eq!(admitted.map(|a| *a.bound()), Ok(TestCertificate::bounding(0.25)));
 /// ```
 ///
 /// # Errors
 ///
 /// `enter`'s refusal where the net does not build at `T`, and `check`'s
 /// where the certificate refuses it.
-pub fn admit_net<T: Certifies, C: ?Sized, N, B, E>(
+pub fn admit_net<T: Certifies, C: ?Sized, N, B: NetCertificate, E>(
     candidate: &C,
-    enter: impl FnOnce(&C, &dyn Fn(f64) -> T) -> Result<N, E>,
+    enter: impl FnOnce(&C, &NetLift<'_, T>) -> Result<N, E>,
     check: impl FnOnce(&N) -> Result<B, E>,
 ) -> Result<Admitted<N, B>, E> {
-    // from_computed: door — geom_core::solved::admit_net: a fitted net is built at T inside it,
-    //   and its certificate runs there
-    let lift = |x: f64| T::from_computed(x);
+    let lift = NetLift {
+        // from_computed: door — geom_core::solved::admit_net: a fitted net is built at T inside
+        //   it, and its certificate runs there
+        enter: &|x: f64| T::from_computed(x),
+    };
     let value = enter(candidate, &lift)?;
     let bound = check(&value)?;
     Ok(Admitted { value, bound })
