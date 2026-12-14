@@ -443,7 +443,7 @@ fn the_tongue_through(t: f64, y0: f64, xt: f64, pose: Pose) -> Built {
 /// every routed pair. Red if a routed pair is certified without being
 /// asked, or if a grown rectangle drops the cell it was grown from: the
 /// crossing then reads `Embedded`; red too if the crossing is not shown by
-/// a change of side ([`Crossing::Passage`]). Every setting that builds is read;
+/// a change of side ([`Crossing::SideChange`]). Every setting that builds is read;
 /// the census of those that do not is pinned at each ε measured.
 #[test]
 fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
@@ -455,7 +455,7 @@ fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
                 seen.count(&read);
                 if let Ok(got) = read {
                     assert!(
-                        matches!(got.verdict, Embedding::Crosses(Crossing::Passage(_))),
+                        matches!(got.verdict, Embedding::Crosses(Crossing::SideChange(_))),
                         "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, {name}, is told it crosses: {:?} {:?}",
                         got.verdict,
                         got.receipt
@@ -597,7 +597,7 @@ fn assert_the_dip_crosses(
     got: &crate::clearance::EmbeddingReport,
 ) {
     assert!(
-        matches!(got.verdict, Embedding::Crosses(Crossing::Passage(_))),
+        matches!(got.verdict, Embedding::Crosses(Crossing::SideChange(_))),
         "{SCALAR}: the dip at t = {t}, y0 = {y0}, d = {d}, g = {g}, {name}, is told it crosses: {:?} {:?}",
         got.verdict,
         got.receipt
@@ -610,7 +610,7 @@ fn assert_the_dip_crosses(
 /// there. Both faces are planes and `S` a line, so the strip is live.
 /// Red if a routed pair is certified without being asked, or if a grown
 /// rectangle drops the cell it was grown from; red too if the crossing is
-/// not shown by a change of side ([`Crossing::Passage`]). Every setting
+/// not shown by a change of side ([`Crossing::SideChange`]). Every setting
 /// that builds is read; the census of those that do not is pinned at
 /// each ε measured.
 #[test]
@@ -699,7 +699,7 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
     let ((t, y0), xt) = (THROUGH[2], THROUGH_XT[2]);
     let got = the_pair_asked(&the_tongue_through(t, y0, xt, AS_BUILT));
     assert!(
-        matches!(got.verdict, Embedding::Crosses(Crossing::Passage(_))),
+        matches!(got.verdict, Embedding::Crosses(Crossing::SideChange(_))),
         "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, as built, is told it crosses: {:?} {:?}",
         got.verdict,
         got.receipt

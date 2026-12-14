@@ -1289,7 +1289,7 @@ pub(crate) enum Outcome {
     },
     /// The two cells are shown to cross ([`shown_to_cross`]): the walk's
     /// conviction, where `Refuse` is its "cannot".
-    Crosses(crate::clearance::Passage),
+    Crosses(crate::clearance::SideChange),
     /// No arm can hold at any depth: refused now, typed.
     Refuse(EngineRefusal),
     /// The two faces meet at wedge 0 or 2π on the shared edge, which
@@ -17607,7 +17607,7 @@ pub(crate) fn shown_to_cross(
     b: &Piece<'_>,
     band: Band,
     inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
-) -> Option<crate::clearance::Passage> {
+) -> Option<crate::clearance::SideChange> {
     passes(a, b, false, band, inside).or_else(|| passes(b, a, true, band, inside))
 }
 
@@ -17621,7 +17621,7 @@ fn passes(
     x_is_b: bool,
     band: Band,
     inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
-) -> Option<crate::clearance::Passage> {
+) -> Option<crate::clearance::SideChange> {
     let psi = Psi::Carrier(implicit_of(y, band)?);
     if !matches!(y.surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
         return None;
@@ -17651,7 +17651,7 @@ fn passes(
         .iter()
         .filter_map(|&st| side(st).map(|(up, d)| (st, up, d)))
         .collect();
-    let near_u = geom::mid_param(y.u.0, y.u.1);
+    let about_u = geom::mid_param(y.u.0, y.u.1);
     let mut pairs: Vec<_> = read
         .iter()
         .filter(|r| r.1)
@@ -17676,8 +17676,8 @@ fn passes(
         let enc = x
             .surface
             .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
-        let at = chart_placement(y.surface, enc, near_u)?;
-        return inside(!x_is_b, at.0, at.1).then_some(crate::clearance::Passage {
+        let at = chart_placement(y.surface, enc, about_u)?;
+        return inside(!x_is_b, at.0, at.1).then_some(crate::clearance::SideChange {
             faces: (x.face, y.face),
             path: [p, q],
             sides: [dp, dq],
@@ -17731,12 +17731,12 @@ fn where_it_meets(
 /// **Where the points of a box lie in a carrier's chart**, as a rectangle
 /// holding the place of every point of the box that is on the carrier: a
 /// plane's affine chart, or a cylinder's height and its angle within half
-/// a turn of `near_u`. `None` for a carrier with no such placement here,
+/// a turn of `about_u`. `None` for a carrier with no such placement here,
 /// or where the enclosure does not certify.
 fn chart_placement(
     surface: &Surface<Interval>,
     p: Point3<Interval>,
-    near_u: f64,
+    about_u: f64,
 ) -> Option<ChartRect> {
     let (cu, cv) = match surface {
         Surface::Plane { frame } => {
@@ -17745,13 +17745,17 @@ fn chart_placement(
         }
         Surface::Cylinder { frame, .. } => {
             let d = p - frame.origin();
-            let angle = geom::Azimuth::of(d.dot(frame.v_ref()), d.dot(frame.u_ref()))
-                .near(Interval::from_bounds(near_u, near_u));
+            let angle = turned_about(d.dot(frame.v_ref()), d.dot(frame.u_ref()), about_u);
             (angle, d.dot(frame.axis()))
         }
         _ => return None,
     };
     (cu.is_certified() && cv.is_certified()).then(|| ((cu.lo(), cu.hi()), (cv.lo(), cv.hi())))
+}
+
+/// The angle of `(x, y)` within half a turn of `about`.
+fn turned_about(y: Interval, x: Interval, about: f64) -> Interval {
+    geom::Azimuth::of(y, x).near(Interval::from_bounds(about, about))
 }
 
 /// The carrier of a face as a separator.

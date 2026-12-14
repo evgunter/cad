@@ -394,7 +394,7 @@ pub enum ClearanceVerdict {
     /// closer than it.
     Violated(Box<Witness>),
     /// The strict bound over one body is violated: two of its cells are
-    /// shown to cross ([`topo::clearance::Passage`]), with no pair of
+    /// shown to cross ([`topo::clearance::SideChange`]), with no pair of
     /// points within the bound to show.
     Crosses(Box<PassageWitness>),
     /// The upper bound is violated: every pair of the two scopes is
@@ -428,13 +428,13 @@ impl ClearanceVerdict {
 }
 
 /// **Two cells shown to cross**, where in the parameter box: the path of
-/// one face through the other ([`topo::clearance::Passage`]).
+/// one face through the other ([`topo::clearance::SideChange`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct PassageWitness {
     /// The parameter point the sweep read.
     pub param: ParamWitness,
     /// The path, its two sides and where it crosses.
-    pub passage: topo::clearance::Passage,
+    pub passage: topo::clearance::SideChange,
     /// The body each face is of, as [`Witness::sides`].
     pub sides: [(RecipeNodeId, u32); 2],
 }
@@ -444,13 +444,10 @@ impl PassageWitness {
     fn serialize(&self, s: &mut String) {
         use core::fmt::Write as _;
         let p = &self.passage;
+        let (first, second) = p.faces;
         let bits = |x: f64| format!("{:016x}", x.to_bits());
         let uv = |(u, v): (f64, f64)| format!("{},{}", bits(u), bits(v));
-        let _ = writeln!(
-            s,
-            "verdict crosses faces=first:{:?}/second:{:?}",
-            p.faces.0, p.faces.1
-        );
+        let _ = writeln!(s, "verdict crosses faces=first:{first:?}/second:{second:?}");
         let _ = writeln!(
             s,
             "passage path={}/{} sides={}/{} at={}x{}",
@@ -1244,11 +1241,12 @@ impl ClearanceReport {
             }
             ClearanceVerdict::Crosses(w) => {
                 let p = &w.passage;
+                let (through, crossed) = p.faces;
                 let _ = writeln!(
                     s,
-                    "VIOLATED: the body crosses itself: face {:?} passes through face {:?}, \
-                     from {:.3e} m on one side of it to {:.3e} m on the other",
-                    p.faces.0, p.faces.1, p.sides[0], p.sides[1]
+                    "VIOLATED: the body crosses itself: face {through:?} passes through face \
+                     {crossed:?}, from {:.3e} m on one side of it to {:.3e} m on the other",
+                    p.sides[0], p.sides[1]
                 );
             }
             ClearanceVerdict::Exceeded => {

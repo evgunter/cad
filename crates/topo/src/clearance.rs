@@ -1490,8 +1490,8 @@ pub enum BoundVerdict<W> {
     /// verifier.
     Violated(W),
     /// The injectivity question's own conviction: two cells shown to
-    /// cross ([`Passage`]), which no verifier reads.
-    Crossed(Passage),
+    /// cross ([`SideChange`]), which no verifier reads.
+    Crossed(SideChange),
     /// The upper bound is violated: every cell pair is certified clear
     /// of it, so no pair of the two scopes lies within it.
     Exceeded,
@@ -2313,7 +2313,7 @@ struct Bound<'q, W, F> {
     /// The lower bound's verified violation, which ends the sweep.
     violation: Option<W>,
     /// Two cells shown to cross, which ends the sweep.
-    passage: Option<Passage>,
+    passage: Option<SideChange>,
     /// The upper bound's verified proof, which closes its question.
     within: Option<W>,
     /// The verifier's word on the last offer ([`Enclosure::box_dependent`]).
@@ -6909,8 +6909,9 @@ pub enum Crossing {
         /// [`SELF_INTERSECTION_GAP`].
         distance: f64,
     },
-    /// A path of one face through another: the walk's ([`Passage`]).
-    Passage(Passage),
+    /// A passage: a path of one face through another, shown by a change
+    /// of side; the walk's ([`SideChange`]).
+    SideChange(SideChange),
 }
 
 impl Crossing {
@@ -6920,7 +6921,7 @@ impl Crossing {
     pub fn faces(&self) -> (FaceKey, FaceKey) {
         match self {
             Self::Coincidence { faces, .. } => *faces,
-            Self::Passage(p) => p.faces,
+            Self::SideChange(p) => p.faces,
         }
     }
 }
@@ -6930,7 +6931,7 @@ impl Crossing {
 /// each side decided past the band, the path inside its face, and every
 /// point where the path can meet that carrier inside the other face.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Passage {
+pub struct SideChange {
     /// The face whose path crosses, then the face it crosses.
     pub faces: (FaceKey, FaceKey),
     /// The path's two ends, each a `(u, v)` of the first face's chart.
@@ -6987,7 +6988,7 @@ pub struct EmbeddingReport {
 /// share an edge, distance only clears a pair of cells: what it does not
 /// clear is the certificate's (`injective::strip`), which certifies it,
 /// or splits it unless the pair is shown to cross by a change of side
-/// (`injective::shown_to_cross`), the other witness, a [`Passage`].
+/// (`injective::shown_to_cross`), the other witness, a [`SideChange`].
 ///
 /// **`band` beside a verdict decided at a tolerance.** Nothing ties the
 /// two: `of`'s facts carry no tolerance. Its runs are lengths, but an
@@ -7055,7 +7056,7 @@ pub fn embedded<
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,
         BoundVerdict::Violated(crossing) => Embedding::Crosses(crossing),
-        BoundVerdict::Crossed(passage) => Embedding::Crosses(Crossing::Passage(passage)),
+        BoundVerdict::Crossed(passage) => Embedding::Crosses(Crossing::SideChange(passage)),
         BoundVerdict::Refused(refusal) => Embedding::Refused(refusal),
         BoundVerdict::Within(_) | BoundVerdict::Exceeded => {
             unreachable!("the strict question has no upper bound")

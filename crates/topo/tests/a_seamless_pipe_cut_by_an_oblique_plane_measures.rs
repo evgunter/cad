@@ -949,7 +949,7 @@ fn a_mitre_between_two_cylinders_certifies_across_its_ellipse() {
 /// cells; the change of side (`injective::shown_to_cross`) convicts a
 /// band cell decided past the band on both sides of the wall's cylinder,
 /// with the point where the path meets it placed inside the wall's trim.
-/// The witness is a [`topo::clearance::Passage`] on the wall and the band.
+/// The witness is a [`topo::clearance::SideChange`] on the wall and the band.
 /// Red if a departure certificate discharges a wall–band cell pair whose
 /// cells hold the crossing (the fold then holds), or if the change of
 /// side does not read the cylinder (the walk then runs to the pair
