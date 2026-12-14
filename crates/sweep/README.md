@@ -279,30 +279,52 @@ caps are one plane facing one way across each axis edge, so the revolve
 ends with the merge that makes them one cap (`docs/DESIGN.md`, maximal
 faces), reported on its key bundle: the axis edges lie inside that cap,
 and a meridian that meets its twin at a pole is joined to it.
-Loft builds one wall per corresponding segment pair: across sections
-nothing declares two walls one surface, and the station pins the ruling.
-Which segments correspond is read from the sections and never guessed.
-Two loops with vertices pair segment by segment from each loop's written
-start (Ev, PR 3102), so a written roll twists the body. A loop with no
-written cut, a whole circle (one full-turn segment), has no start that
-could carry a twist, so it takes its correspondence from the loop it is
-lofted against: it is cut at the points facing that loop's vertices
-(each vertex's nearest point on the circle, which is its direction from
-the centre in the circle's plane), and the two then pair segment for
-segment. The circle's own seam is never read. A 20 × 10 rectangle lofted
-to a centred circle of radius 5 cuts the circle at ±26.6° and ±153.4°;
-each long side pairs with a 126.9° arc, which the sub-arc ceiling cuts
-again, so the loft has six walls, mirror-symmetric about both axes, and
-each strut is a crease at the corner that fades to tangent at the
-circle. Two whole circles pair as before. The clause refuses, typed and
-decided under the band, where the facing points do not go round the
-circle once and in order, or where a vertex faces the centre. What the
-sections do not say is refused rather than picked by a rule: loops with
-different vertex counts (a pentagon to a square), since nothing says
-which side splits and the loft takes no match points; and a whole circle
-between two sections with vertices, whose cuts would come from both
-neighbours. Each refusal is one failure value in the profile pane's
-words (GUI-DESIGN G6).
+Loft builds one wall between consecutive struts, loop by loop: across
+sections nothing declares two walls one surface, and the station pins
+the ruling. Which points correspond is the author's, written on the loft
+as its **match**, and never inferred from the sections. A **strut** is
+one seam of the loft, naming the point it passes through on each
+section; the skin takes struts and nothing else. Loops pair outer to
+outer and hole to hole in written order (Ev, PR 3102), and different
+hole counts refuse. The match is required, one per loft, with no
+default in the kernel or the Python door, and it is stored as the rule,
+so it follows a profile edit. Two forms ship:
+- `in_order`: strut i passes through corner i of every loop that has
+  corners, counted from each loop's written start (Ev, PR 3102), so a
+  written roll twists the body. A corner is a run boundary, so a station
+  partway along a side is none.
+- `struts`: the author's own list.
+
+Further forms (every corner of every section facing the others, equal
+shares by length) are additions that move no existing body.
+
+A strut that names no point on a loop **lands** there only where the
+loop is a whole circle (one full-turn segment): at the direction from
+the circle's centre, in its placed plane. A landing reads only what is
+written, and the circle's own seam is never read. On a loop with
+corners a strut end is always written: a corner, a station, or a point
+on a side, given as that side and a fraction along it by arc length and
+stored on the loft.
+
+Under `in_order` a whole circle has no corners, so every strut lands on
+it. A 20 × 10 rectangle lofted to a centred circle of radius 5 lands at
+±26.6° and ±153.4°. Each long side pairs with a 126.9° arc, which the
+sub-arc ceiling cuts again, so the loft has six walls, mirror-symmetric
+about both axes; each strut is a crease at the corner that fades to
+tangent at the circle. A rectangle, a circle and a rectangle land each
+strut on the circle once. Two whole circles have no struts and pair
+whole to whole.
+
+What refuses, each as one failure value in the profile pane's words
+(GUI-DESIGN G6), decided under the band:
+- `in_order` with different corner counts (a pentagon to a square),
+  whose lever writes struts;
+- a corner no strut reaches;
+- an unwritten strut end on a loop with corners;
+- struts that cross, tie or fall out of order.
+
+A `circle` has no corners only once it lowers to one full-turn segment
+(PR 7454).
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
 rational-quadratic sub-arcs joined at a double knot, and the compatible
 net carries every section's joints in every row, so a segment's skinned

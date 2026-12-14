@@ -69,37 +69,84 @@ The kernel half (`crates/sweep/src/skin.rs`) is CARVEREST/INLANE/LATHE ground.
 
 ## Design (PR 9154)
 
-Weighed by three designers in four rounds, and converged. The decision document is the `[ev]` PR's body.
+Weighed first by three designers in four rounds. Ev's first answer
+(2026-12-14) was against the circle clause as a special case beside the
+refusal of unequal counts. His idea: several explicit ways to state
+correspondence, and the implicit pairing dropped. The same three were
+re-dispatched with his comment and converged in three more rounds. The
+decision document is the `[ev]` PR's body. The rule is the sweep
+README's loft paragraph.
 
-**The clause** (`crates/sweep/README.md`, the loft paragraph).
-- A loop with no written cut is a whole circle: one full-turn segment, once PR 7454 lands.
-- Lofted against a loop with vertices, it is cut at the points facing those vertices, then pairs segment for segment. Each facing point is the vertex's nearest point on the circle, which is its direction from the centre in the circle's plane.
-- It refuses, decided under the band, where the facing points do not go round the circle once and in order, or where a vertex faces the centre.
-- Two loops with vertices pair by index from their written starts (PR 3102), and by run once `work/lathe/loft-corresponds-sections-by-segment-not-by-run.md` lands.
-- The clause is kernel work, ahead of the shape check (`validate_loft` / `loft_profiles`). It waits on `work/profile/circle-lowers-to-one-segment.md` (PR 7454): until then `circle` and `circle_split(2)` are the same two arcs.
+**The design.**
+- The loft carries a required **match**, one per loft, with no default
+  in the kernel or Python. It is stored as the rule.
+- The skin takes **struts**: seams naming the point each passes through
+  on each section. One wall runs between consecutive struts.
+- Two forms ship: `in_order` (Ev's PR 3102 ruling, by run) and `struts`
+  (the author's list, which is what "connectors" was).
+- A strut **lands** where it names no point only on a whole circle, at
+  the direction from its centre in its placed plane. On a loop with
+  corners every end is written: a corner, a station, or a side plus a
+  fraction along it by arc length.
+- The viewer's Loft tool gets a Match row, filled with `in_order` where
+  it builds and left empty otherwise. For `struts` the author picks one
+  point per section, and the struts are drawn in the preview.
+- Refusals are each one G6 value in the pane's words, never "segments".
+  "Supply sections with the same shape" is retired. The refusal rewrite
+  can land ahead of the rest.
+- It waits on PR 7454 (`work/profile/circle-lowers-to-one-segment.md`):
+  until then `circle` is two arcs with corners, and `in_order` refuses
+  4 against 2.
 
-**What refuses.** Each refusal is one G6 value in the pane's words: sections named as the pane names them, never "segments", and a circle said as a circle.
-- **Different vertex counts** (pentagon to square).
-  - Stated as a limitation: the loft takes no match points (connectors) yet.
-  - It offers no lever: once by-run lands a station on a side is no lever.
-- **A whole circle between two sections with vertices**, in this version.
-  - The lever is a lead that opens the circle as `circle_split`. n is filled with the neighbours' shared corner count, and n ≥ 2, since `circle_split(1, φ)` reads as seamless after PR 7454.
-  - The angle facing the first neighbour's start corner is given with it. A would fill the field with it; B and C would state it beside the field. This is G6 wording, picked at the build.
-  - The account says that equal arcs face every corner only for a square or a regular polygon, so a non-square rectangle shears, and that an extrude of that profile gains walls.
-  - With different counts on the two sides there is no lever: that case is the vertex-count limitation.
-  - Lofting in two parts and unioning is not named in the refusal. It builds on some sizes and refuses where the walls are tangent at the shared circle, as they are on the drive's default sizes (A, round 4). The relay row carries it as a case to drive.
-- **"Recourse: supply sections with the same shape" is retired** in the same unit as the refusal rewrite, which can land now. Followed literally, it builds a body twisted 135°.
+**Rejected or later.**
+- The circle clause as an automatic rule, with unequal counts refused
+  and no lever (PR 9154's first design): Ev's first answer.
+- `facing`, every corner of every section landing on the others, as a
+  first-version way. It needs a centre nobody wrote for a loop with
+  corners, and a coincidence decision; near-equal rectangles sliver
+  (20 × 10 to 20 × 11 faces at 26.6° and 28.8°). It is a later
+  additive way and carries
+  `work/carverest/a-circle-between-two-cornered-sections-takes-cuts-from-both.md`'s
+  coincidence decision.
+- A derived landing on a loop with corners: by nearest point, or by a
+  ray from the centroid. Nearest point piles onto corners, jumps
+  silently on concave loops, and slides with an edit to the other
+  section until the loft refuses. A centroid is a centre nobody wrote.
+  The author is already writing the strut, so the end costs one pick.
+- Storing struts expanded as points. That freezes them, so a resized
+  rectangle would keep stale cuts. The rule is stored instead.
+- A match per section or per loop. Struts span every section, and one
+  loft-wide `in_order` covers a square with a round hole lofted to a
+  square with a hexagon hole.
+- Equal shares by length, as a way now. No case needs it; it is a
+  later addition.
 
-**Rejected.**
-- **Equal shares by run for every loop.** This was A's first report, and C's for unequal counts. It shears the circle, the one case that can be checked, and it picks information no section holds.
-- **The viewer re-authoring the circle as `circle_split(4, φ)` as the fix.** That writes the loft's correspondence into a profile that extrude and naming also read, and equal arcs cannot face a non-square rectangle.
-- **Relaying the facing points through a circle between two cornered sections.** This was B's and C's first reports. The points arrive from two placements, so the union is either undecidable at an enclosure scalar or mints hairline and sliver walls. It needs a coincidence decision, filed as its own row.
-- **Narrowing LATHE's by-run row to keep a written station as a match point.** The skin cannot tell a written station from a fillet's run-in: `Join`, `ValidatedLoop` and `DecidedJoint` record no maker, and both are constructed joints. Telling them apart would read intent from spelling.
-
-**For LATHE's row (a note for Ev, not a change).** Pairing by run removes the one workaround that builds 5-to-4 today, a station on a side. That case then waits on connectors.
+**For LATHE's by-run row.** It goes ahead as written. A station counts
+for nothing by itself, but a strut may name one. 5-to-4 builds under
+`struts` with a point on a side, so nothing waits on connectors.
 
 **Build notes.**
-- `loft_geometry`'s doc in `skin.rs` ("The correspondence is the author's") gains the clause. The `SectionShapeMismatch` doc and display carry the refusal rewrite.
-- `check_shapes` labels a vertex count "segments" and always uses section 0 as the reference. `section_slab` reports a pole-count disagreement, which compatible strips rule out, as the user's `SectionShapeMismatch { section: 1 }`. Both are filed or appended by the side-rows lane.
-- Each strut is a crease at the corner that fades to tangent at the circle. Whether every reader of an edge's angle copes with a wedge that reaches 180° at an endpoint only is unchecked.
-- The relay row, filed as `work/carverest/a-circle-between-two-cornered-sections-takes-cuts-from-both.md` (on `ux/orchestrator`): a whole circle between two sections with vertices, with its coincidence decision under the band and the `pin_strips` pattern as the route.
+- **Naming is the largest open cost**, and EMIT should rule on it
+  first (`names/role.rs`).
+  - `LoftSeam(Vec<(SectionId, ProfileVertexRef)>)` already fits a
+    strut.
+  - `LoftWall` needs a rule for a landed section.
+  - A landed cut and a side-fraction end need roles, as `SubArc` has.
+  - Uniqueness is unproven. Try a one-vertex loop.
+- Not traced: whether `pin_strips` or the sub-arc path takes a cut at
+  an arbitrary fraction of a segment, and whether a station survives
+  in `ValidatedLoop` once by-run lands.
+- The landing point for v-degree 2 or more, and for several unnamed
+  sections in a row: which named ends it faces is a build decision.
+  The current means is the chord between the strut's adjacent named
+  ends.
+- `check_shapes` (it labels a vertex count "segments" and always uses
+  section 0 as the reference) goes with the check. `SectionShapeMismatch
+  { what: "segments" }` has no producer left.
+- `loft_geometry`'s doc in `skin.rs` ("The correspondence is the
+  author's") becomes literal. The node's new field needs an edit arm,
+  or `SetLoftSections` widened; the Boolean op kind is the precedent to
+  read.
+- Each strut is a crease at the corner that fades to tangent at the
+  circle. Whether every reader of an edge's angle copes with a wedge
+  that reaches 180° at an endpoint only is unchecked.
