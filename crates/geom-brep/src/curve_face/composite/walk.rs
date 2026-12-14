@@ -1193,6 +1193,20 @@ fn halved<T: Decide>(piece: &Piece<T>, keep: impl Fn(&Piece<T>) -> Keep) -> Piec
     piece
 }
 
+/// **How far past a span's end, along the carrier, a meeting the end
+/// stands for can lie**: the band's escalation as the carrier's own
+/// parameter at its least speed, at its greatest speed in metres
+/// (`Kε · sup ÷ inf`), as a window is widened past its meetings
+/// (`curve_face::escalation_reach`). `None` where the carrier's least
+/// speed is not proved positive, which bounds nothing.
+fn past_the_end_reach<T: Decide>(net: &NurbsCurve3<T>, band: Band) -> Option<T> {
+    let least = net.speed_lower_bound().get();
+    if prove(SIDE, Margin::sign_of(least)) != Ok(Sign::Positive) {
+        return None;
+    }
+    Some(band.escalate_width().at::<T>() * net.speed_upper_bound().get() / least)
+}
+
 /// **A span end within the band**, read on the monotone `piece` that
 /// starts (`at_start`) or ends at it, its far end past the band on the
 /// side `far` (the module docs).
@@ -1230,9 +1244,15 @@ fn near_end<T: Decide>(
                 // from the end over which `f` reads within the band
                 // ([`near_run`]); an end read off is no meeting.
                 Err(CompositeRefusal::Unsettled(Unsettled::Meter { row: BRACKET_SIDE })) => {
+                    // Inward the run within the band; outward the band's
+                    // reach past the end, where the sign change may stand
+                    // by rounding. No row reaches this arm yet: a steep
+                    // crossing at the end closes its bracket at `f64`
+                    // (work/scalar/the-walks-unclosed-and-stretch-end-arms-have-no-row.md).
                     let run = (near_run(piece, at_start, read) - end).abs();
+                    let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;
                     return Ok(match decide(ROOT_ON, off(end).1, band) {
-                        Ok(Sign::Zero) => Meeting::End(end, Some(speed * run)),
+                        Ok(Sign::Zero) => Meeting::End(end, Some(speed * run + past)),
                         Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
                         Err(diag) => Meeting::Stretch((end, end), MeetFault::Escalated(diag)),
                     });
@@ -1287,11 +1307,15 @@ fn near_end<T: Decide>(
                 Margin::norm3(net.eval(until) - net.eval(end)),
                 band,
             ) {
-                // The meeting may stand anywhere on the stretch: its arc,
-                // at the piece's top speed, bounds how far.
+                // The meeting may stand anywhere on the stretch, its arc at
+                // the piece's top speed, or, a straddling member's root,
+                // past the end by the band's reach. Reached where the end's
+                // sign is not proved, an enclosure's: no row reaches it yet
+                // (work/scalar/the-walks-unclosed-and-stretch-end-arms-have-no-row.md).
                 Ok(Sign::Zero) => {
                     let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
-                    Ok(Meeting::End(end, Some(speed * (until - end).abs())))
+                    let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;
+                    Ok(Meeting::End(end, Some(speed * (until - end).abs() + past)))
                 }
                 Ok(_) => Ok(Meeting::Stretch(
                     window,
@@ -1382,6 +1406,8 @@ fn past_the_end<T: Decide>(
         let Some(speed) = sup_speed(&beyond) else {
             continue;
         };
+        // The meeting's arc: the continuation's root past the end, by its
+        // chord bound; the piece holds no crossing inward.
         return Ok(match decide(STRETCH, Margin::of(reach * speed), band) {
             Ok(Sign::Zero) => Meeting::End(end, Some(reach * speed)),
             Ok(_) => tangency,
