@@ -289,3 +289,30 @@ Full texts: `…-round14-A.md`, `…-round14-B.md`.
 - Each shown the other's reply (`round14-other-for-{A,B}.md`), asked for
   one phrase for the end rule and for today's means, and the union of
   the measurement lists.
+
+(Correction: the section above headed "Round 14 in" says "recorded
+22:10Z"; the clock read 22:07Z when it was written.)
+
+## A on B's addendum-14 reply, and the arm's controls (recorded 2026-12-14T22:08Z)
+
+Full texts: `…-round14b-A.md` (received 22:01Z), `…-arm-controls-lane.md`
+(received 22:01Z).
+
+- **A accepts B's reading of cell (ii)** and withdraws its round-12 line
+  as general. A's prediction: the two-rim body at tube 0.05 refuses with
+  the removal off and meshes with the signed removal. A's final states
+  if the fold comes back: (a) one division plus the removal as signed
+  (first choice, the strike withdrawn); (b) B's ends shared across the
+  run; (c) ends as lines on their own face only.
+- **The lane's arm, controls (lane's figures, unchecked):** all 10
+  one-rim cells and all 4 two-rim cells mesh at five δ under removal
+  off, signed and wide, with no round on any torus face and identical
+  triangle counts across the three. The δ row's body meshes under all
+  three. The two-rim body at tube 0.05, c 0.8 and 0.85 meshes with the
+  removal off: **both designers' prediction did not hold on these
+  cells.** Run counts there are 12 and 14 (driven by the short section
+  arcs), not 8. Shortest end piece 0.0127 of a step, no round. The ε
+  comparison in the arm as built fired 0 times.
+- Relayed as `addendum-15.md` to both, with A's message shown to B
+  (`round14b-other-for-B.md`). Lane asked for a constructed mid-step
+  cell, the ends-shared variant and the memo statement.
