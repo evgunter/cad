@@ -90,6 +90,21 @@ pub(crate) struct Drafts {
     /// drawing**, once: the value a creation inserted at a default the
     /// person is meant to type over ([`Self::creation_landed`]).
     pub(crate) slot_focus: Option<(RecipeNodeId, SlotId)>,
+    /// **The profile step (loop, place) the editor brings into view and
+    /// focuses on its next drawing**, once: a segment of the edited
+    /// profile clicked in the viewport.
+    pub(crate) step_focus: Option<(usize, usize)>,
+    /// **The profile step (loop, place) the viewport lights** on the
+    /// edited profile's drawing: the step being edited, else the one
+    /// whose row the pointer is over. Written by the editor each frame
+    /// it draws.
+    ///
+    /// Not the app's `step_edited`, which lights the walls a committed
+    /// step swept: that one names a committed step by its id and follows
+    /// the keyboard only, while this one names a row by its place —
+    /// a step the draft made has no id yet — and follows the pointer
+    /// too, on the profile's own drawing rather than on a body.
+    pub(crate) step_lit: Option<(usize, usize)>,
     /// The name an unknown-variable refusal offered to create
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
@@ -867,7 +882,7 @@ impl ProfileEdit {
             RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
                 Some(HeldStep::fresh(*step, notation, &|_| None)?)
             }
-            RowEdit::Remove(_) | RowEdit::Swap(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
+            RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };
         let rows = &mut self.rows[loop_];
         let blank = |rows: &[Row], row: usize| rows.get(row) == Some(&Row::Blank);
@@ -879,10 +894,6 @@ impl ProfileEdit {
             }
             RowEdit::Remove(index) if blank(rows, index) => {
                 rows.remove(index);
-                return Ok(());
-            }
-            RowEdit::Swap(a, b) if blank(rows, a) || blank(rows, b) => {
-                rows.swap(a, b);
                 return Ok(());
             }
             RowEdit::Replace { index, step } if blank(rows, index) => {
@@ -904,7 +915,17 @@ impl ProfileEdit {
                 rows.insert(at, Row::Step);
                 RowEdit::Insert { at: step_at, step }
             }
-            RowEdit::Swap(a, b) => RowEdit::Swap(step_of(rows, a), step_of(rows, b)),
+            RowEdit::Move(from, to) if blank(rows, from) => {
+                let moved = rows.remove(from);
+                rows.insert(to, moved);
+                return Ok(());
+            }
+            RowEdit::Move(from, to) => {
+                let from_step = step_of(rows, from);
+                let moved = rows.remove(from);
+                rows.insert(to, moved);
+                RowEdit::Move(from_step, step_of(rows, to))
+            }
             RowEdit::Clear => {
                 rows.clear();
                 RowEdit::Clear
@@ -1324,8 +1345,9 @@ pub(crate) enum RowEdit {
         /// The fresh step.
         step: Step<f64>,
     },
-    /// Two rows trade places.
-    Swap(usize, usize),
+    /// The row at the first index is taken out and put back so that it
+    /// stands at the second: a step dragged to another place.
+    Move(usize, usize),
     /// Every row goes.
     Clear,
     /// A row with no verb yet goes in at `at` ([`Row::Blank`]).
@@ -1342,7 +1364,10 @@ impl RowEdit {
                 rows.remove(*index);
             }
             Self::Insert { at, step } => rows.insert(*at, fresh(step)),
-            Self::Swap(a, b) => rows.swap(*a, *b),
+            Self::Move(from, to) => {
+                let moved = rows.remove(*from);
+                rows.insert(*to, moved);
+            }
             Self::Clear => rows.clear(),
             // A blank row is no held step's.
             Self::Blank(_) => {}
@@ -1432,6 +1457,8 @@ impl Default for Drafts {
             new_variable_dimension: None,
             variable_focus: None,
             slot_focus: None,
+            step_focus: None,
+            step_lit: None,
             new_variable_offer: None,
             placement_value_edits: Vec::new(),
             mate_offset_edits: Vec::new(),
@@ -1979,6 +2006,8 @@ impl Drafts {
             new_variable_offer: _,
             variable_focus: _,
             slot_focus: _,
+            step_focus: _,
+            step_lit: _,
             placement_value_edits: _,
             mate_offset_edits: _,
             placement_value_door: _,
@@ -3599,7 +3628,7 @@ mod tests {
         let ids = edit.ids();
         edit.edit_row(0, RowEdit::Blank(1), Notation::CANONICAL)
             .expect("blank");
-        edit.edit_row(0, RowEdit::Swap(1, 2), Notation::CANONICAL)
+        edit.edit_row(0, RowEdit::Move(1, 2), Notation::CANONICAL)
             .expect("the blank moves past a step");
         assert_eq!(edit.rows(0), [Held, Held, Blank, Held, Held, Held]);
         assert_eq!(edit.ids(), ids, "no held step moved");
@@ -3759,7 +3788,7 @@ mod tests {
             vec![vec![Some(a), Some(b), None, Some(c), Some(d), Some(e)]],
             "an inserted row is new"
         );
-        edit.edit_row(0, RowEdit::Swap(3, 4), notation)
+        edit.edit_row(0, RowEdit::Move(3, 4), notation)
             .expect("finite");
         assert_eq!(
             edit.ids(),
@@ -3772,6 +3801,20 @@ mod tests {
             edit.ids(),
             vec![vec![Some(a), None, Some(d), Some(c), Some(e)]],
             "a removed row's id is dropped"
+        );
+        edit.edit_row(0, RowEdit::Move(1, 4), notation)
+            .expect("finite");
+        assert_eq!(
+            edit.ids(),
+            vec![vec![Some(a), Some(d), Some(c), Some(e), None]],
+            "a row dragged past three others lands after them, carrying its id"
+        );
+        edit.edit_row(0, RowEdit::Move(4, 1), notation)
+            .expect("finite");
+        assert_eq!(
+            edit.ids(),
+            vec![vec![Some(a), None, Some(d), Some(c), Some(e)]],
+            "and dragged back, lands where it was"
         );
         edit.set_step(&doc, (0, 2), point(0.0, 0.02));
         edit.set_step(&doc, (0, 4), Step::LineTo(Target::StartArriving));
