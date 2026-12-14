@@ -640,7 +640,7 @@ pub(super) fn distance_to_face(
         // the band (the boundary is clear, and the surface decides).
         while run.cuts() < RUN_CUTS / 4 {
             let near = run.high().is_some_and(|(h, _)| !past_the_band(hi(h), band));
-            if near || past_the_band(lo(run.low().length()), band) || !run.step() {
+            if near || past_the_band(lo(run.low()), band) || !run.step() {
                 break;
             }
         }
@@ -657,13 +657,13 @@ pub(super) fn distance_to_face(
         let trim_low = if seams {
             NearRun::of(from, &trim).map(|mut trim_run| {
                 while trim_run.cuts() < RUN_CUTS / 4
-                    && !past_the_band(lo(trim_run.low().length()), band)
+                    && !past_the_band(lo(trim_run.low()), band)
                     && trim_run.step()
                 {}
-                lo(trim_run.low().length())
+                lo(trim_run.low())
             })
         } else {
-            Some(lo(run.low().length()))
+            Some(lo(run.low()))
         };
         if let Some(trim_low) = trim_low
             && past_the_band(trim_low, band)
@@ -897,6 +897,9 @@ fn a_point_clear_of(
     false
 }
 
+/// A cell's `u` and `v` spans.
+type CellSpan = ((f64, f64), (f64, f64));
+
 /// **The two halves of the cell `u` × `v` of `surface`, across its side
 /// longer in model space**: the two half-chords across `u` through the
 /// cell's middle against the two across `v` (two, so a whole turn's side
@@ -907,7 +910,7 @@ fn across_its_longer_side(
     surface: &geom::Surface<Interval>,
     u: (f64, f64),
     v: (f64, f64),
-) -> Option<[((f64, f64), (f64, f64)); 2]> {
+) -> Option<[CellSpan; 2]> {
     let (um, vm) = (geom::mid_param(u.0, u.1), geom::mid_param(v.0, v.1));
     let at = |a: f64, b: f64| surface.point_jet(a, b).point;
     let chord = |p: Point3<Interval>, q: Point3<Interval>| hi(separation(&p, &q));

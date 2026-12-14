@@ -69,9 +69,7 @@ use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncov
 use geom::{Conic, Curve3, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{
-    CertifiedBounds, CertifiedEnclosure, Lever, Point3, Real, Vec3, is_finite_length, poison,
-};
+use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -3340,7 +3338,7 @@ mod tests {
     }
 
     /// The bracket from `from` to these parts, unread ones last.
-    fn bracket<T: SpanLocate + CertifiedEnclosure>(
+    fn bracket<T: SpanLocate>(
         from: RunFrom<'_, T>,
         edges: &[(Curve3<T>, (T, T))],
         vertices: &[Point3<T>],
@@ -3357,14 +3355,14 @@ mod tests {
 
     /// `run` refined until its low end is within a millionth of its high
     /// end, nothing is left to cut, or 4096 cuts: its low end and cuts.
-    fn settled<T: SpanLocate + CertifiedEnclosure>(mut run: NearRun<T>) -> (T, u32) {
+    fn settled<T: SpanLocate>(mut run: NearRun<T>) -> (T, u32) {
         loop {
-            let low = run.low().length();
+            let low = run.low();
             let close = run
                 .high()
                 .is_some_and(|(h, _)| key_lo(low) >= key_hi(h) * (1.0 - 1e-6));
             if close || run.cuts() >= 4096 || !run.step() {
-                return (run.low().length(), run.cuts());
+                return (run.low(), run.cuts());
             }
         }
     }
@@ -4063,9 +4061,9 @@ mod tests {
 
     /// `run` stepped until its low end is past `fraction` of its high
     /// end, or 4096 cuts: its cuts.
-    fn rise_to<T: SpanLocate + CertifiedEnclosure>(run: &mut NearRun<T>, fraction: f64) -> u32 {
+    fn rise_to<T: SpanLocate>(run: &mut NearRun<T>, fraction: f64) -> u32 {
         while run.cuts() < 4096 {
-            let low = key_lo(run.low().length());
+            let low = key_lo(run.low());
             let high = run.high().map_or(f64::INFINITY, |(h, _)| key_hi(h));
             if low >= fraction * high || !run.step() {
                 break;
@@ -4167,7 +4165,7 @@ mod tests {
             "the high end: {high:e}"
         );
         let cuts = rise_to(&mut run, 0.5);
-        let low = run.low().length();
+        let low = run.low();
         assert!(
             low >= 0.5 * gap && low <= gap && cuts <= 32,
             "the low end at {cuts} cuts: {low:e}"
@@ -4181,7 +4179,7 @@ mod tests {
         )
         .unwrap();
         let boxed_cuts = rise_to(&mut boxed, 0.5);
-        let low = boxed.low().length();
+        let low = boxed.low();
         assert!(low.is_certified(), "certified: {low:?}");
         assert!(
             low.lo() >= 0.5 * gap && low.hi() <= gap * (1.0 + 1e-9) && boxed_cuts <= 32,
@@ -4209,7 +4207,7 @@ mod tests {
             if !cold.step() {
                 break;
             }
-            let (l, h) = (cold.low().length(), cold.high().unwrap().0);
+            let (l, h) = (cold.low(), cold.high().unwrap().0);
             assert!(
                 l >= low && h <= high,
                 "cut {k}: [{l:e}, {h:e}] after [{low:e}, {high:e}]"
@@ -4246,7 +4244,7 @@ mod tests {
         )
         .unwrap();
         rise_to(&mut run, 0.99);
-        let low = run.low().length();
+        let low = run.low();
         assert!(low >= 0.99 * gap && low <= gap, "from the point: {low:e}");
         assert!(
             run.state()
@@ -4261,7 +4259,7 @@ mod tests {
         )
         .unwrap();
         assert!(!points.step(), "two points: nothing to cut");
-        assert_eq!(points.low().length(), 5.0, "a point against a point");
+        assert_eq!(points.low(), 5.0, "a point against a point");
     }
 
     /// **Two concentric rims read their gap by the whole circle, with no
@@ -4282,7 +4280,7 @@ mod tests {
                 &[RunPart::Edge(&rim.0, rim.1)],
             )
             .unwrap();
-            let (low, high) = (run.low().length(), run.high().unwrap().0);
+            let (low, high) = (run.low(), run.high().unwrap().0);
             assert!(
                 run.cuts() == 0
                     && (high - gap).abs() <= 1e-15

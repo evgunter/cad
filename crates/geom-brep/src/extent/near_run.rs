@@ -486,7 +486,7 @@ impl<T: SpanLocate> RunPiece<T> {
     }
 }
 
-impl<T: SpanLocate + CertifiedEnclosure> NearRun<T> {
+impl<T: SpanLocate> NearRun<T> {
     /// **The bracket of the run from `from` to `strangers`**, at its
     /// first state; `None` where there is no stranger (the face runs to
     /// its own far side, and has no high end).
@@ -556,7 +556,7 @@ impl<T: SpanLocate + CertifiedEnclosure> NearRun<T> {
     /// The low end: the least live pair's reading, never past the high
     /// end.
     #[must_use]
-    pub fn low(&self) -> geom_core::Lever<T> {
+    pub fn low(&self) -> T {
         let least = self.live.iter().map(|p| p.low).reduce(T::min);
         let low = match (least, self.high) {
             (Some(l), Some((h, _))) => l.min(h),
@@ -564,7 +564,7 @@ impl<T: SpanLocate + CertifiedEnclosure> NearRun<T> {
             (None, Some((h, _))) => h,
             (None, None) => T::zero(),
         };
-        Lever::of_consumed_extent(low.max(T::zero()))
+        low.max(T::zero())
     }
 
     /// The high end: the least distance found between a point of the
@@ -641,7 +641,7 @@ impl<T: SpanLocate + CertifiedEnclosure> NearRun<T> {
         let span = |p: &RunPiece<T>| p.span.map(|(a, b)| (bracket(a), bracket(b)));
         NearRunState {
             cuts: self.cuts,
-            low: bracket(self.low().length()),
+            low: bracket(self.low()),
             high: self.high.map(|(h, of)| (bracket(h), of)),
             live: self
                 .live
@@ -703,13 +703,14 @@ impl<T: SpanLocate + CertifiedEnclosure> NearRun<T> {
         to: RunPiece<T>,
         floor: Option<T>,
     ) -> RunPair<T> {
-        // A reading that does not certify (poison, empty, or clamped off
-        // its domain) bounds nothing from below, and the pair reads no
-        // distance: it under-reads, it is never skipped. So every low and
-        // high the bracket keeps certifies, and the prune and the least
-        // read their ends as readings.
+        // A reading that is no enclosure (poison, or empty) bounds nothing
+        // from below, and the pair reads no distance: it under-reads, it
+        // is never skipped. A clamped (`Trv`) one is kept: each reading is
+        // a distance whose true value lies in its operations' domains, so
+        // its bracket of the defined values holds the true one, and the
+        // prune and the least read its ends as readings.
         let low = self.read(&from, of, &to, floor);
-        let low = if low.certified_bracket().is_some() {
+        let low = if low.structure_bracket().is_some() {
             low
         } else {
             T::zero()
@@ -718,7 +719,7 @@ impl<T: SpanLocate + CertifiedEnclosure> NearRun<T> {
             .on
             .iter()
             .flat_map(|p| to.on.iter().map(move |q| (*p - *q).norm()))
-            .filter(|h| h.certified_bracket().is_some())
+            .filter(|h| h.structure_bracket().is_some())
             .reduce(|x, y| if key_hi(y) < key_hi(x) { y } else { x });
         if let Some(h) = high
             && self.high.is_none_or(|(best, _)| key_hi(h) < key_hi(best))
