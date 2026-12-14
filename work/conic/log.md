@@ -891,3 +891,12 @@
     - Over 58 rows no envelope falls below the exact oracle. `FLAT_IMAGE_ULPS` falls from 104 to 32.
     - PCERT's `the-cone-sections-image-is-built-from-its-derived-centre` closes at merge.
     - Tier: single FULL review (Fable), as set at dispatch. The lemma is new and decides certification.
+- 2026-12-14, 04:33Z — (CONIC orchestrator) **9222 axis-nearest reviewed; 9152's test fixes on its branch.**
+  - The FULL review of 9222 is APPROVE-WITH-FIXES. Over an 8,400-case differential, main against the head, no answer kind changes, and every claim holds. The four slow rows the lane's cap left unnamed were rows still in flight: uncapped, the whole run of geom and geom-brep is 4,119 of 4,121, and the two reds are main's.
+  - MAJOR, ruled disclose-and-narrow:
+    - On a circle whose frame is not a coordinate frame, a point on its axis as doubles compute it stands about 1e-16 off the axis. f64 names a noise angle, while the box reads every point equally near. Records part and answers agree: tilted partings went 24 → 57 of 480, and z-axis partings 10 → 0.
+    - That is C6 as ratified: a structure decision is read off the value channel at a point scalar and certified for every member at an enclosure.
+    - OVOID's row narrows rather than closes, so BOXFINISH's parted-leaf row stays blocked on it. The class is filed on OVOID, with the question whether parity there needs a change to C6, which would be Ev's.
+  - Structural fix asked: one three-way door in geom (a nearest parameter, every point equally near, or no closed-form nearest point). It replaces sweep's private `Foot` and an `unreachable!` held across crates.
+  - 9152's four test fixes are on `conic/chart-image` at bb7407d5ba, with the fast set green at all three ε (orchestrator's read). 9152 now waits only for 9150.
+  - Class: a row that asserts two lanes read alike, built only on coordinate frames, holds the one family where the reading cannot part.
