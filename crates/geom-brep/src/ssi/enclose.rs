@@ -954,8 +954,23 @@ impl ChartPhi<'_> {
         boxes: &NurbsBoxes<'_, T>,
         w: Option<UvWindow>,
     ) -> Interval {
-        let b = w.map_or_else(refused_box, |w| boxes.rect_box(w));
-        self.0.value(self.0.framed(b))
+        self.over_unless(boxes, w, |_| false)
+    }
+
+    /// [`ChartPhi::over`] for a reader that decides on it: read on the
+    /// wall's first-order box where `decides` takes that reading
+    /// ([`NurbsBoxes::rect_box_unless`]).
+    pub(crate) fn over_unless<T: CertifiedBounds>(
+        self,
+        boxes: &NurbsBoxes<'_, T>,
+        w: Option<UvWindow>,
+        decides: impl Fn(Interval) -> bool,
+    ) -> Interval {
+        let value = |b: Box3| self.0.value(self.0.framed(b));
+        let b = w.map_or_else(refused_box, |w| {
+            boxes.rect_box_unless(w, |b| decides(value(b)))
+        });
+        value(b)
     }
 
     /// `∇f` over the window `w` of the wall, in world coordinates: the
@@ -1700,7 +1715,30 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// smaller (beside a dome's apex); the restricted net converges to
     /// the patch quadratically in `h`, and is the tighter there.
     pub(crate) fn rect_box(&self, w: UvWindow) -> Box3 {
+        self.rect_box_unless(w, |_| false)
+    }
+
+    /// [`NurbsBoxes::rect_box`] for a reader that decides on the box: the
+    /// first-order box where `decides` takes it, read alone, and the met
+    /// box otherwise. The restricted net costs a few times the
+    /// first-order box, and a box that already decides gains nothing
+    /// from being narrower.
+    pub(crate) fn rect_box_unless(&self, w: UvWindow, decides: impl Fn(Box3) -> bool) -> Box3 {
         let first = self.first_order_box(w);
+        if decides(first) {
+            return first;
+        }
+        self.narrowed(w, first)
+    }
+
+    /// `first`, a box of the wall over `w`, met with the restricted net's
+    /// hull there ([`NurbsBoxes::net_hull`]) where that is certified. A
+    /// point window's first-order box is its point's enclosure, which a
+    /// net restricted to the point only repeats.
+    pub(crate) fn narrowed(&self, w: UvWindow, first: Box3) -> Box3 {
+        if w.u.start() == w.u.end() && w.v.start() == w.v.end() {
+            return first;
+        }
         match self.net_hull(w) {
             Some(hull) => first.meet_sound(hull),
             None => first,
@@ -1712,7 +1750,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// ([`NurbsSurface::rect_net`], over the surface lifted to
     /// certification arithmetic): the convex hull property of the
     /// restricted piece. `None` where the restriction refuses.
-    pub(crate) fn net_hull(&self, w: UvWindow) -> Option<Box3> {
+    fn net_hull(&self, w: UvWindow) -> Option<Box3> {
         let w = self.clamped(w);
         let lifted = self
             .lifted
@@ -1737,7 +1775,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// Sound by the mean value theorem componentwise, and — unlike a
     /// span cell's control hull — it **keeps shrinking below the span
     /// cell**.
-    fn first_order_box(&self, w: UvWindow) -> Box3 {
+    pub(crate) fn first_order_box(&self, w: UvWindow) -> Box3 {
         let w = self.clamped(w);
         let (u0, u1, v0, v1) = (w.u.start(), w.u.end(), w.v.start(), w.v.end());
         let um = geom::mid_param(u0, u1);
@@ -3485,7 +3523,12 @@ pub(super) mod tests {
         let boxes = NurbsBoxes::new(&dome);
         let h = 1.0 / 256.0;
         for (at, ceiling) in [((0.5, 0.5), 4.0), ((0.3, 0.6), 1.5)] {
-            let w = win((at.0 - h / 2.0, at.0 + h / 2.0, at.1 - h / 2.0, at.1 + h / 2.0));
+            let w = win((
+                at.0 - h / 2.0,
+                at.0 + h / 2.0,
+                at.1 - h / 2.0,
+                at.1 + h / 2.0,
+            ));
             let b = boxes.rect_box(w);
             // `eval` rounds; the box encloses the exact surface.
             let slack = b.pad(1e-15);

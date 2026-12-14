@@ -209,9 +209,15 @@ impl<'a> Reader<'a> {
         Ok(within.map_or(image, |w| image.meet_enclosure(w)))
     }
 
-    /// [`Self::enclosed`], `None` where the image is cleared.
+    /// [`Self::enclosed`], `None` where the image is cleared: read on the
+    /// wall's first-order box where that clears it
+    /// ([`NurbsBoxes::rect_box_unless`]).
     fn image(&self, rect: UvRect, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
-        let image = self.enclosed(rect, within)?;
+        let uv = rect
+            .window()
+            .ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
+        let held = |b: Box3| within.map_or(b, |w| b.meet_enclosure(w));
+        let image = held(self.boxes.rect_box_unless(uv, |b| self.clears(held(b))));
         Ok((!self.clears(image)).then_some(image))
     }
 

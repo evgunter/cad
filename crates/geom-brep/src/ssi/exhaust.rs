@@ -1415,7 +1415,7 @@ fn sweep_pair(
     duty: SweepDuty<'_, PairCell>,
 ) -> Result<(SweepTally, Vec<[f64; 4]>), SsiError> {
     sweep(floor, duty, |cell| {
-        let f = pair.residual(cell.b);
+        let f = pair.residual_unless(cell.b, |f| f.iter().copied().any(excludes_zero));
         if f.iter().any(|c| !c.is_certified()) {
             return Err(SsiError::UnsupportedCertificate {
                 what: "the NURBS control-net enclosure refused over a cell — \
