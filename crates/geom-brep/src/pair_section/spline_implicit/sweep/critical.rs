@@ -200,10 +200,11 @@ pub(super) fn decide(
     known: &[Critical],
 ) -> Point {
     let d = match crate::ssi::node::isolate(jets, phi, x, band) {
-        Isolated::NoZero | Isolated::Unproved | Isolated::Past => return Point::Open,
+        Isolated::NoZero | Isolated::Unproved | Isolated::Unsettled(_) | Isolated::Past => {
+            return Point::Open;
+        }
         Isolated::Undecided(at) => return Point::Undecided(at),
-        Isolated::Decided(d) if d.settled => d,
-        Isolated::Decided(_) => return Point::Open,
+        Isolated::Decided(d) => d,
     };
     let b = d.last;
     let rect = |b: [Interval; 2]| UvRect {

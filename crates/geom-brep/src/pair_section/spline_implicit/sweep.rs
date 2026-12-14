@@ -136,9 +136,9 @@ pub(super) enum Declined {
     Crease,
     /// A cell neither regular nor excluded at the floor, at its centre; a
     /// critical point proved alone but not decided, at the point: its
-    /// Hessian's determinant or its node's frame straddling zero, or its
-    /// value in band but not decided zero; or a piece of a crease line,
-    /// or a crossing of two, neither regular along the line nor excluded.
+    /// Hessian's determinant straddling zero, or its value in band but
+    /// not decided zero; or a piece of a crease line, or a crossing of
+    /// two, neither regular along the line nor excluded.
     Floor((f64, f64)),
     /// The shared recursion's cell budget ran out.
     Budget,

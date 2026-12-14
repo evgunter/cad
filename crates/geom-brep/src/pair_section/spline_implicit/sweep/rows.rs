@@ -905,6 +905,142 @@ fn a_weak_node_is_decided_wherever_it_lies() {
     }
 }
 
+/// The cross `(x − a)(y − b)` over `[0, 1]²`, bilinear in `x` with a
+/// knot of full multiplicity at `x = ½`: a crease the sweep cuts the
+/// chart at, though the surface is smooth across it.
+fn creased_cross(a: f64, b: f64) -> Surface<f64> {
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.5, 1.0, 1.0], 1).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let control: Vec<_> = [0.0, 0.5, 1.0]
+        .into_iter()
+        .flat_map(|x| [0.0, 1.0].map(|y| pt(x, y, (x - a) * (y - b))))
+        .collect();
+    let count = control.len();
+    wall(NurbsSurface::new(ku, kv, control, vec![1.0; count]).unwrap())
+}
+
+/// **A decided point's region lies strictly inside its piece.** Against
+/// `z = 0`: the cross `(x − 0.01)(y − ½)`, its node a hundredth from the
+/// chart's side `x = 0`, and the cross `(x − 0.51)(y − ½)` on a wall
+/// creased at `x = ½`, its node a hundredth from the crease. Each lists
+/// its node, and its region stops short of the side or the crease, as a
+/// region across a crease would claim cells of the next piece, where
+/// `∇φ` is another function. Red against the region's square tried
+/// without its piece's bounds (each region reaches a thirty-second of
+/// the chart past the node, over the side or the crease).
+#[test]
+fn a_decided_points_region_lies_strictly_inside_its_piece() {
+    let cross = polynomial(&[(&[-0.01, 1.0], &[-0.5, 1.0])], 1, 1);
+    for (what, wall, at, edge) in [
+        ("a hundredth from the side", cross, (0.01, 0.5), 0.0),
+        (
+            "a hundredth from the crease",
+            creased_cross(0.51, 0.5),
+            (0.51, 0.5),
+            0.5,
+        ),
+    ] {
+        let got = swept(&level(0.0), &wall);
+        let Sweep::LoopFree(decided) = &got else {
+            panic!("{what}: {got:?}");
+        };
+        assert!(nodes_at(decided, &[at]), "{what}: one node: {decided:?}");
+        let r = decided[0].region;
+        assert!(
+            edge < r.u.0 && r.u.0 < at.0,
+            "{what}: the region stops short of x = {edge}: {r:?}"
+        );
+    }
+}
+
+/// **A node within a floor cell of the chart's side declines.** The
+/// cross `(x − 10⁻¹²)(y − ½)` against `z = 0`: a region lies strictly
+/// inside its piece, so the node's is narrower than the floor cell that
+/// holds the node, which no region then holds, and the sweep declines
+/// `Floor` there. A cluster of floor cells decided as one point would
+/// account them; the per-cell reading does not. The limit is filed as
+/// `a-node-within-a-floor-cell-of-a-side-or-crease-declines`.
+#[test]
+fn a_node_within_a_floor_cell_of_a_side_declines() {
+    let got = swept(
+        &level(0.0),
+        &polynomial(&[(&[-1e-12, 1.0], &[-0.5, 1.0])], 1, 1),
+    );
+    assert!(
+        matches!(got, Sweep::Declined(Declined::Floor((u, v))) if u < 1e-3 && (v - 0.5).abs() < 1e-3),
+        "{got:?}"
+    );
+}
+
+/// **Two nodes skew to the grid are both listed.**
+/// `(x − 0.4)(x − 0.45)(y − ½ − 0.4(x − 0.4))` against `z = 0`: nodes at
+/// `(0.4, ½)` and `(0.45, 0.52)`, the line through them oblique to the
+/// chart. `LoopFree`, both nodes.
+#[test]
+fn two_nodes_skew_to_the_grid_are_both_listed() {
+    let wall = polynomial(
+        &[
+            (&[0.18, -0.85, 1.0], &[0.0, 1.0]),
+            (&times(&[0.18, -0.85, 1.0], &[-0.34, -0.4]), &[1.0]),
+        ],
+        3,
+        1,
+    );
+    let got = swept(&level(0.0), &wall);
+    assert!(
+        matches!(&got, Sweep::LoopFree(d) if nodes_at(d, &[(0.4, 0.5), (0.45, 0.52)])),
+        "{got:?}"
+    );
+}
+
+/// **A loop beside a node's region is never proved away.**
+/// `100(x − 0.3)(y − 0.3)((x − 0.36)² + (y − 0.36)² − 0.05²)` against
+/// `z = 0`: a node at `(0.3, 0.3)` and a circle of radius 0.05 about
+/// `(0.36, 0.36)` beside it, inside the square a region of the cap's
+/// width about the node would reach. The sweep never reads it
+/// `LoopFree`.
+#[test]
+fn a_loop_beside_a_nodes_region_is_never_loop_free() {
+    let x = |c: f64| [-c, 1.0];
+    let ring = [0.36 * 0.36 * 2.0 - 0.05 * 0.05, -0.72, 1.0];
+    let wall = polynomial(
+        &[
+            (
+                &times(&x(0.3), &ring)
+                    .iter()
+                    .map(|t| 100.0 * t)
+                    .collect::<Vec<_>>(),
+                &x(0.3),
+            ),
+            (
+                &x(0.3).map(|t| 100.0 * t),
+                &times(&x(0.3), &[0.0, -0.72, 1.0]),
+            ),
+        ],
+        3,
+        3,
+    );
+    let got = swept(&level(0.0), &wall);
+    assert!(!matches!(got, Sweep::LoopFree(_)), "{got:?}");
+}
+
+/// **A near-tangent wall with no critical point lists none.**
+/// `(y − ½)² + 10⁻⁸(x − ½)` against `z = 0`: `∇φ = (10⁻⁸, 2(y − ½))` is
+/// nowhere zero, though small along `y = ½`. No point is listed there.
+#[test]
+fn a_near_tangent_wall_with_no_critical_point_lists_none() {
+    let wall = polynomial(
+        &[(&[1.0], &[0.25, -1.0, 1.0]), (&[-0.5e-8, 1e-8], &[1.0])],
+        1,
+        2,
+    );
+    let got = swept(&level(0.0), &wall);
+    assert!(
+        !matches!(&got, Sweep::LoopFree(d) | Sweep::Enclosing { decided: d } if !d.is_empty()),
+        "{got:?}"
+    );
+}
+
 /// A pyramid of four bilinear patches over `[0, 1]²`, creased along
 /// `x = ½` and `y = ½`, its apex `z = 1` at the centre and its rim at
 /// `z = 0`.

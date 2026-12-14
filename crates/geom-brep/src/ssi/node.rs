@@ -229,38 +229,42 @@ pub(crate) struct Decided {
     pub(crate) hessian: [[Interval; 2]; 2],
     /// `φ`'s value's margin over `last`, decided Zero.
     pub(crate) margin: geom_core::MarginDiag,
-    /// Whether a last round left `last` no narrower: where not, the
-    /// operator stopped at its round limit, and `last` is wider than it
-    /// contracts to.
-    pub(crate) settled: bool,
 }
 
 /// **What [`isolate`] reads of `∇φ`'s zeros in a box.**
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Isolated {
     /// The operator proves `∇φ` has no zero in the box (`K ∩ X` empty).
+    /// Kept apart from [`Self::Unproved`] so no reader takes an
+    /// unreadable box for that proof; the regularity sweep halves both
+    /// alike, as C5 counts no cell regular by it.
     NoZero,
     /// No zero proved alone: `K` never fitted inside its box, or a
-    /// reading did not certify; or one proved but not decided while its
-    /// box was still narrowing at the last round, where its value and
-    /// determinant are read over more than the point.
+    /// reading did not certify.
     Unproved,
     /// The box's one zero of `∇φ`, its value decided past the band.
     Past,
+    /// The box's one zero of `∇φ`, read over the box `K` contracted to
+    /// while a round still narrowed it, at the operator's round limit:
+    /// where that box decides the point Zero, the decision (sound, but
+    /// its box wider than the point's); where it does not, `None`, as its
+    /// value and determinant are read over more than the point.
+    Unsettled(Option<Decided>),
     /// The box's one zero of `∇φ`, not decided over the box it contracted
     /// to once a round no longer narrows it: its value in band but not
     /// decided zero, its determinant straddling zero, or either not
     /// certified; at that box's middle.
     Undecided((f64, f64)),
-    /// The box's one zero of `∇φ`, decided Zero.
+    /// The box's one zero of `∇φ`, decided Zero over the box it
+    /// contracted to once a round no longer narrows it.
     Decided(Decided),
 }
 
 impl Isolated {
-    /// The point decided Zero, if it is one.
+    /// The point decided Zero, if it is one, settled or not.
     pub(crate) fn decided(self) -> Option<Decided> {
         match self {
-            Self::Decided(d) => Some(d),
+            Self::Decided(d) | Self::Unsettled(Some(d)) => Some(d),
             _ => None,
         }
     }
@@ -310,12 +314,18 @@ fn isolate_split(jets: &Jets, phi: &ImplicitForm, x: UvRect, splits: u32, band: 
     if !proved {
         return Isolated::Unproved;
     }
-    let point = (mid(b[0]), mid(b[1]));
-    let undecided = if settled {
-        Isolated::Undecided(point)
-    } else {
-        Isolated::Unproved
-    };
+    match read_point(jets, phi, b, band) {
+        Isolated::Decided(d) if !settled => Isolated::Unsettled(Some(d)),
+        Isolated::Undecided(_) if !settled => Isolated::Unsettled(None),
+        read => read,
+    }
+}
+
+/// **The lone zero of `∇φ` in the box `b` decided** against `band`
+/// ([`isolate`]): past the band, decided Zero as a touch or a node, or
+/// not decided.
+fn read_point(jets: &Jets, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
+    let undecided = Isolated::Undecided((mid(b[0]), mid(b[1])));
     let at = read(jets, phi, b[0], b[1]);
     if !at.value.is_certified() {
         return undecided;
@@ -341,7 +351,6 @@ fn isolate_split(jets: &Jets, phi: &ImplicitForm, x: UvRect, splits: u32, band: 
         kind,
         hessian: at.hessian,
         margin,
-        settled,
     })
 }
 
