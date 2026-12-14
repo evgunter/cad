@@ -2,10 +2,11 @@
 id: the-source-reader-takes-a-path-attribute-spelled-in-a-string-for-a-mount
 kind: issue
 title: test_utils::source's unread-site check reads topo live.rs's string literal "#[path = \"" as a #[path] mount it cannot follow, so topo's recourse roster is red on its harness
-status: open
+status: dispatched
 opened: 2026-12-03
 priority: P1
 cost: E
+branch: pickup/source-reader-path-literal
 ---
 
 
