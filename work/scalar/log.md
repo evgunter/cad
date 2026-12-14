@@ -1360,3 +1360,13 @@ Usage, per `get_session` at each phase's end:
   - Filed P1: `a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone`.
   - Not fixed in 9176: where that question is asked is a design fork. It goes to three designers, protocol `01b2fbcb3f4`, labels only. The statement is the problem, not the lane's sketches.
 - 9176 merges after 9147's delta pass lands. It then merges that head in and re-reads its rows.
+
+**2026-12-14 02:58Z, PR 9147's delta pass: the box refusal's lever, ruled.**
+- **The question.** The lane built the refusal where `L` passes the box with `L` as a sum of norms (the span's far distance from the origin, plus the chart origin's, plus the form's constants). Every 1 km cylinder or sphere about the origin then refused at `f64`.
+- **Ruled: `L` per coordinate**, `max_i(|P_i| + |O_i|)` with the form's constants counted, as 9160's lever reads. A run at the box sits at Zero and is allowed.
+  - A 1 km part inside the box is an admitted run, so refusing it would be a regression, and moving the fixtures inward would hide it.
+  - The box is itself a per-coordinate bound.
+  - `R` itself waits on ONEROUND's `Tol` threading. The P2 row names this threshold beside `posed` and `slope_lever`.
+- **Rulings 1 and 2 are built.**
+  - The shallow near end is a joined meeting with its band bracket. R1's offset row reads `Pierce … In` at the origin and a typed `Reach` refusal at 1 to 400 m, never silent; placement by the bracket's trim side is next.
+  - Both knot rows are green.
