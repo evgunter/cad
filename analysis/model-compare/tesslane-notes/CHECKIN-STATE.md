@@ -1129,3 +1129,14 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
   - Row needs: per-phase time + tokens (impl, fix pass, R1, R2), last_served_model each, protocol f8f4ecb124 re-checked, the R2 late-delivery note, the post-report requests (oracle push both; R2's 2 disputes).
 - PR 9312: gate ok red on WIP head 22197447 (same five jobs, already commented twice; no new comment). Lane RUNNING ("writing lens test rows; refusal rows now mesh with cut").
 - Ev: no new comment on 8752/8761/9304/9299/9308/9312 at 22:08Z. main b88f36e7e5, no tracker commit on work/tesslane beyond 401fe516a2.
+
+## 22:15Z (clock) — CHECK-IN (trigger fired 22:13Z)
+- FORK 12 now:
+  - END RULE = ONE TEXT (both): "…together with its own ends; a division point that the fold read cannot tell from a rim's end is not laid, and the end serves; …"; today's means: distance in space within cert::rounding_allowance (factor validate::normal_bound applies); coarser only if a laid sliver above it refuses. NO ε, D4 untouched. For Ev cost line (both): "The rule reads no tolerance: the mesh stays a function of the body and δ alone, as the design requires. Where a rim's end falls within rounding of a division point (⟦k⟧ ends on the test set), the end serves."
+  - COUNT: both independently: arm's n = max ⌈count·2π/span⌉ inflated by one-chord short arcs → composite's means "largest count anything in its run asks" becomes "finest step anything in its run asks". Lane told to change (n = ⌈turn/finest step⌉).
+  - If the fold returns: A (a)>(c)>(b); B (c)>(b)>(a) (tube 0.02, box c≈0.617: fold corners two lattice nodes + one boundary point → signed removal would not fire). Run decides.
+  - LANE ci set at inflated n (ev12/lane-arm-ci-2212Z.md): no outcome change; 3 moved pins; 1 probe artifact; 1 check_mesh bitwise-duplicate position (inferred cause); 1 correction round rises (a_wide_tilted_cylinder 3v1); ORIGIN MISMATCH 104 rims (chart origin per face); repeat_columns not composed; lane's own TAU·k/n defect fixed. STILL NO MEMO STATEMENT (asked 3×).
+  - addendum-16-for-{A,B}.md @ 55e6d7f00d sent (4 questions: run's origin; duplicate position; repeat_columns; exact at the turn's ends). Next addendum = 17.
+  - Lane order: 0 memo, 1 corrected count, 2 predicted cells + variants (b),(c) + controls + ci again, 3 origin mismatch, 4 trace the duplicate + build E-res, 5 repeat_columns paragraph, 6 E-res read + slivers (corner dots).
+- PR 9299: fix pass with implementer; blind coder running (coding.md); reviewers asked for oracle branches; R2 for its 2 disputes.
+- Next check-in armed 22:35Z (trig_01KxnANnJh2UABtG3Rb44Mqk).
