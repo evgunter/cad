@@ -2033,30 +2033,52 @@ pub enum EvalError {
 // enum stays the machine contract; composing layers (the evaluation
 // service's `Expr` slot arm) FORWARD this rendering rather than
 // re-stating it.
-impl core::fmt::Display for EvalError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::spoken::Say for EvalError {
+    fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
+        let var = |var: &VarId| by.var(&crate::spoken::SpokenVar::new(*var, None));
         match self {
-            Self::UnresolvedVar { var } => write!(
-                f,
-                "variable {var} has no binding in the evaluation environment — it was \
-                 deleted, or never declared here. {}",
-                Recourse("point the reader at a live variable")
-            ),
-            Self::OutputRead { var } => write!(
-                f,
-                "variable {var} is an operation's output, a value the built geometry gives, and \
-                 a construction reads only what was written. {}",
-                Recourse("read a written variable here")
-            ),
-            Self::DefinitionRefused { var, source } => {
-                write!(f, "the definition of variable {var} refused: {source}")
+            Self::UnresolvedVar { var: read } => {
+                f.write_str("variable ")?;
+                f.var(var(read))?;
+                write!(
+                    f,
+                    " has no binding in the evaluation environment — it was deleted, or never \
+                     declared here. {}",
+                    Recourse("point the reader at a live variable")
+                )
             }
-            Self::VarKindMismatch { var, bound, read } => write!(
-                f,
-                "variable {var} is read as {read} but bound as {bound}. {}",
-                Recourse(format_args!("read {} {read} variable here", read.article()))
-            ),
+            Self::OutputRead { var: read } => {
+                f.write_str("variable ")?;
+                f.var(var(read))?;
+                write!(
+                    f,
+                    " is an operation's output, a value the built geometry gives, and a \
+                     construction reads only what was written. {}",
+                    Recourse("read a written variable here")
+                )
+            }
+            Self::DefinitionRefused {
+                var: defined,
+                source,
+            } => {
+                f.write_str("the definition of variable ")?;
+                f.var(var(defined))?;
+                write!(f, " refused: {source}")
+            }
+            Self::VarKindMismatch {
+                var: held,
+                bound,
+                read,
+            } => {
+                f.write_str("variable ")?;
+                f.var(var(held))?;
+                write!(
+                    f,
+                    " is read as {read} but bound as {bound}. {}",
+                    Recourse(format_args!("read {} {read} variable here", read.article()))
+                )
+            }
             Self::CountExprInContinuousEval => write!(
                 f,
                 "a count expression does not evaluate continuously. {}",
@@ -2080,12 +2102,16 @@ impl core::fmt::Display for EvalError {
                  count must fit i32 so its f64 embedding is exact. {}",
                 Recourse("promote only a count within a 32-bit integer")
             ),
-            Self::IndexOutsideMember { var } => write!(
-                f,
-                "index {var} has a value only in one member's evaluation, and it was read \
-                 outside one. {}",
-                Recourse("read the index where its reader is evaluated once per value")
-            ),
+            Self::IndexOutsideMember { var: index } => {
+                f.write_str("index ")?;
+                f.var(var(index))?;
+                write!(
+                    f,
+                    " has a value only in one member's evaluation, and it was read outside \
+                     one. {}",
+                    Recourse("read the index where its reader is evaluated once per value")
+                )
+            }
             Self::ModByNonPositive(by) => write!(
                 f,
                 "a mod's divisor evaluated to {by}, and a remainder is taken by a positive \
@@ -2104,6 +2130,17 @@ impl core::fmt::Display for EvalError {
                 Recourse("evaluate the formula as the document lowers it")
             ),
         }
+    }
+}
+
+/// Its sentence said by tag, as text: each variable its id. Spelled
+/// without a sentence's `Display`, so it may be formatted inside a
+/// sentence being said, as every refusal's words may.
+impl core::fmt::Display for EvalError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut said = crate::Sentence::new();
+        crate::spoken::Say::say(self, &mut said, crate::spoken::Speaker::TAG)?;
+        f.write_str(&said.key())
     }
 }
 

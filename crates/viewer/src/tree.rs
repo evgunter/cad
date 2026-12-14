@@ -863,15 +863,21 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
 /// **A thing the kernel can say only by its tag, in words** (G4): a
 /// node the speaking document did not hold is `a <noun> not in this
 /// document` — deleted, or another document's — a space with no name
-/// and no defining node `an unnamed space`, and the read a name came
-/// through `a read`. Its tag is [`by_tag_hover`]'s.
+/// and no defining node `an unnamed space`, a variable read with no
+/// document to say it [`UNNAMED_VARIABLE`], the read a name's carry came
+/// through `a read`, a profile step no document places `a profile step
+/// not in this document`, and an id given as an aside nothing at all. Its
+/// tag is [`by_tag_hover`]'s.
 pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
     match tagged {
         pncad::document::ByTag::Absent(noun, _) => {
             format!("{} {noun} not in this document", article(noun))
         }
         pncad::document::ByTag::Space(_) => "an unnamed space".to_owned(),
-        pncad::document::ByTag::Read(_) => "a read".to_owned(),
+        pncad::document::ByTag::Read(_) => UNNAMED_VARIABLE.to_owned(),
+        pncad::document::ByTag::Carry(_) => "a read".to_owned(),
+        pncad::document::ByTag::Aside(_) => String::new(),
+        pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),
     }
 }
 
@@ -1029,8 +1035,9 @@ pub fn feature_of(name: &StableName) -> RecipeNodeId {
 /// node a join carried it in at, then the drawn body it was picked on
 /// ([`DrawnBody`]) where the words have not already said that node
 /// ([`pncad::select::LeafRole::nodes`]), or it is not the node's first
-/// body: `the end cap of Extrude e548`, `the end cap of Extrude e548,
-/// on Place 3218`, `…, on body 1 of Split 77c1`.
+/// body: `the end cap of Extrude`, `the end cap of Extrude, on Place`,
+/// `…, on body 1 of Split` — each node by its label or kind, its tag on
+/// hover (G4).
 ///
 /// The one spelling of a face or edge pick wherever the chrome says
 /// one: a held pick's row, a tool's panel line and its drop notice, a
@@ -1086,7 +1093,9 @@ impl Say for PickedName<'_> {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PickedName<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         crate::tree::display_said(self, Speaker::TAG, f)

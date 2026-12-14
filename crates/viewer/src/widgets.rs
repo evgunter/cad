@@ -281,8 +281,10 @@ pub(crate) fn sentence_drawn(
                 hovers.push(None);
                 (words.clone(), None)
             }
+            // Its own hover, which tells it from another said in the
+            // same words (two copies "not in this document").
             Run::ByTag(tagged) => {
-                hovers.push(None);
+                hovers.push(Some(crate::tree::by_tag_hover(tagged)));
                 (crate::tree::by_tag_text(tagged), None)
             }
             Run::Mention(mention) => {
@@ -302,17 +304,35 @@ pub(crate) fn sentence_drawn(
             }
         })
         .collect();
+    // A run said as nothing (an id given as an aside) has no character
+    // to hover: its hover rides on the run before it.
+    for at in 1..said_runs.len() {
+        if said_runs[at].0.is_empty()
+            && let Some(aside) = hovers[at].take()
+        {
+            hovers[at - 1] = Some(match hovers[at - 1].take() {
+                Some(before) => format!("{before}\n{aside}"),
+                None => aside,
+            });
+        }
+    }
     let linked = said_runs.iter().any(|(_, selects)| selects.is_some());
     let mut job = egui::text::LayoutJob::default();
     // Each run's first character, and its selection where it is a link.
     let mut runs: Vec<(usize, Option<crate::session::Selection>)> = Vec::new();
     let mut chars = 0;
-    for ((text, selects), hover) in said_runs.into_iter().zip(&hovers) {
+    // A node's name has a look of its own (G4): its link is strong.
+    let nodes: Vec<bool> = said
+        .runs()
+        .iter()
+        .map(|run| matches!(run, Run::Mention(mention) if mention.node().is_some()))
+        .collect();
+    for ((text, selects), node) in said_runs.into_iter().zip(&nodes) {
         runs.push((chars, selects.clone()));
         chars += text.chars().count();
         let rich = egui::RichText::new(text);
         let rich = match (selects.is_some(), tone) {
-            (true, _) if hover.is_some() => as_link(ui, rich).strong(),
+            (true, _) if *node => as_link(ui, rich).strong(),
             (true, _) => as_link(ui, rich),
             (false, Some((theme, tone))) => crate::app::voiced(rich, theme, tone),
             // A linked sentence's label is interactive, and egui tints
@@ -328,33 +348,20 @@ pub(crate) fn sentence_drawn(
             ui.text_valign(),
         );
     }
-    // What the things said only by their tags are, on a hover of the
-    // sentence anywhere off a link: they are no links, so no run of
-    // theirs is hovered alone.
-    let tagged: Vec<String> = said
-        .runs()
-        .iter()
-        .filter_map(|run| match run {
-            Run::ByTag(tagged) => Some(crate::tree::by_tag_hover(tagged)),
-            Run::Words(_) | Run::Mention(_) => None,
-        })
-        .collect();
-    let tagged = (!tagged.is_empty()).then(|| tagged.join("\n"));
-    if !linked {
-        let response = ui.add(egui::Label::new(wrapped_in_region(ui, job)));
-        let response = match tagged {
-            Some(tagged) => response.on_hover_text(tagged),
-            None => response,
-        };
-        return (response, None);
-    }
     let galley = wrapped_in_region(ui, job);
     let ground = ui.painter().add(egui::Shape::Noop);
-    let mut response =
-        ui.add(egui::Label::new(std::sync::Arc::clone(&galley)).sense(egui::Sense::click()));
+    // An unlinked sentence is a message's label as it is, its text
+    // selectable; a linked one is clicked.
+    let label = egui::Label::new(std::sync::Arc::clone(&galley));
+    let label = if linked {
+        label.sense(egui::Sense::click())
+    } else {
+        label
+    };
+    let mut response = ui.add(label);
     let origin = response.rect.min;
-    // The run whose character the pointer is on, if it is a link's.
-    let under = |at: egui::Pos2| -> Option<usize> {
+    // The run whose character the pointer is on.
+    let on_run = |at: egui::Pos2| -> Option<usize> {
         let local = at - origin;
         let near = galley.cursor_from_pos(local).index.0;
         let on = [near.checked_sub(1), Some(near)]
@@ -367,9 +374,17 @@ pub(crate) fn sentence_drawn(
                 (from.min.x..to.min.x).contains(&local.x)
                     && (from.min.y..=from.max.y).contains(&local.y)
             })?;
-        let run = runs.partition_point(|(first, _)| *first <= on) - 1;
-        runs[run].1.is_some().then_some(run)
+        Some(runs.partition_point(|(first, _)| *first <= on) - 1)
     };
+    // The run under the pointer, if it is a link's.
+    let under = |at: egui::Pos2| on_run(at).filter(|&run| runs[run].1.is_some());
+    // A run that is no link and says something on hover: its own.
+    if let Some(run) = response.hover_pos().and_then(&on_run)
+        && runs[run].1.is_none()
+        && let Some(Some(hover)) = hovers.get(run)
+    {
+        response = response.on_hover_text(hover);
+    }
     if let Some(run) = response.hover_pos().and_then(&under) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         let end = runs.get(run + 1).map_or(chars, |(first, _)| *first);
@@ -394,8 +409,6 @@ pub(crate) fn sentence_drawn(
         if let Some(Some(hover)) = hovers.get(run) {
             response = response.on_hover_text(hover);
         }
-    } else if let Some(tagged) = tagged {
-        response = response.on_hover_text(tagged);
     }
     let followed = if response.clicked() {
         response
@@ -2415,34 +2428,25 @@ pub(crate) fn doors_menu(
 /// past — so a row's doors stand in one column at the pane's edge, and
 /// none is cut off by it.
 ///
-/// **Where the room left of that edge does not hold them**, a pane
-/// narrower than its row, they are laid left to right after what the
-/// row already holds, past the edge for the pane's scroll to reach,
-/// never over it. Which it is, is learned from the last frame's
-/// drawing: a right-to-left run that spilled left of where it began
-/// is laid left to right from the next frame on, until the room holds
-/// it again.
+/// **Where the row has already run past that edge**, a pane narrower
+/// than the row's own label and field, they are laid left to right
+/// after what the row holds, past the edge for the pane's scroll to
+/// reach, never over it. Which it is, is decided by where the row
+/// stands before `add` draws anything — by the pane's width and the
+/// row's own controls — never by what `add` draws: a state arriving in
+/// it moves none of its doors.
 pub(crate) fn at_the_right_edge<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let key = ui.next_auto_id().with("at_the_right_edge");
-    let start = ui.cursor().min.x;
     let right = ui.clip_rect().right() - ui.spacing().item_spacing.x;
-    let room = right - start;
-    let needed: Option<f32> = ui.ctx().data(|data| data.get_temp(key));
-    if needed.is_some_and(|needed| needed > room) || room <= 0.0 {
-        let drawn = ui.horizontal(add);
-        let width = drawn.response.rect.width();
-        ui.ctx().data_mut(|data| data.insert_temp(key, width));
-        return drawn.inner;
+    let room = right - ui.cursor().min.x;
+    if room < doors_width(ui) {
+        return ui.horizontal(add).inner;
     }
-    let drawn = ui.allocate_ui_with_layout(
+    ui.allocate_ui_with_layout(
         egui::vec2(room, ui.spacing().interact_size.y),
         egui::Layout::right_to_left(egui::Align::Center),
         add,
-    );
-    // The run's own width: from the edge to its leftmost widget.
-    let width = right - drawn.response.rect.left().min(right);
-    ui.ctx().data_mut(|data| data.insert_temp(key, width));
-    drawn.inner
+    )
+    .inner
 }
 
 /// **A value's doors, opened by a right-click on its `field` alone** —

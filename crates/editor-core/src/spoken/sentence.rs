@@ -193,8 +193,8 @@ pub enum Run {
 
 /// **A thing a sentence can say only by its tag**: a node the speaker's
 /// document did not hold (`<noun> <tag>`), a space with no name and no
-/// node defining it (`the space <id>`), or the read a name came through
-/// (`read <tag>`). Its text is that spelling; a
+/// node defining it (`the space <id>`), a read (`read <tag>`), or a
+/// variable's id as an aside (` (<id>)`). Its text is that spelling; a
 /// reader that keeps tags out of plain view says it in words of its own
 /// and keeps the tag for a hover — which is why it is a run, not words.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,9 +204,20 @@ pub enum ByTag {
     Absent(&'static str, RecipeNodeId),
     /// A space with no name and no defining node.
     Space(crate::var::VarId),
-    /// A read a name came through, by its tag: the name's own, which
-    /// no document is asked to say.
+    /// A variable read, said by its tag where no document says what
+    /// defines it ([`super::Speaker::read`]).
     Read(crate::var::VarId),
+    /// The read a name's carry came through (`through read <tag> at
+    /// …`): the name's own, which no document is asked to say.
+    Carry(crate::var::VarId),
+    /// A profile step the speaker's document does not place, by its tag
+    /// (`the profile step <tag>`).
+    Step(crate::node::StepId),
+    /// A variable's id as an aside, ` (<id>)`, where the sentence has
+    /// already said which variable by another word (the name it
+    /// holds): a reader that keeps ids out of plain view says nothing
+    /// for it, and keeps the id for a hover.
+    Aside(crate::var::VarId),
 }
 
 impl ByTag {
@@ -215,7 +226,9 @@ impl ByTag {
         match *self {
             Self::Absent(noun, id) => write!(f, "{noun} {id}"),
             Self::Space(id) => write!(f, "the space {id}"),
-            Self::Read(var) => write!(f, "{}", super::ReadTag(var)),
+            Self::Read(var) | Self::Carry(var) => write!(f, "{}", super::ReadTag(var)),
+            Self::Aside(var) => write!(f, " ({var})"),
+            Self::Step(step) => write!(f, "the profile step {step}"),
         }
     }
 }

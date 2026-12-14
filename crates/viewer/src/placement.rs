@@ -2213,22 +2213,32 @@ pub fn value_text(doc: &Doc<ProfileProgram>, by: &Formula) -> String {
         .filter(|quantity| quantity.distribution().is_none())
         .and_then(|quantity| shown(quantity.unit(), quantity.value()));
     // A value read from a variable of its own (VR2: one reader, no
-    // name) reads as that variable's value; its id is the formula
-    // text's, never a person's.
-    let anonymous = || {
-        let var = by.as_var().filter(|&var| doc.var_name(var).is_none())?;
-        match doc.var(var)?.def().free()? {
-            pncad::document::FreeVar::Continuous {
-                value,
-                display_unit,
-                distribution: None,
-                ..
-            } => shown(display_unit.def(), *value),
-            _ => None,
-        }
+    // name) reads as that variable's value, or as the definition the
+    // document writes for it; its id is the formula text's, never a
+    // person's. One `doc` does not hold yet — a change still landing —
+    // reads as a value still to come.
+    let anonymous = |var| match doc.var(var).map(|held| held.def().free()) {
+        None => Some(VALUE_TO_COME.to_owned()),
+        Some(Some(pncad::document::FreeVar::Continuous {
+            value,
+            display_unit,
+            distribution: None,
+            ..
+        })) => shown(display_unit.def(), *value),
+        Some(_) => None,
     };
-    field.or_else(anonymous).unwrap_or_else(|| doc.unparse(by))
+    field
+        .or_else(|| {
+            by.as_var()
+                .filter(|&var| doc.var_name(var).is_none())
+                .and_then(anonymous)
+        })
+        .unwrap_or_else(|| doc.unparse(by))
 }
+
+/// What a value field shows for a value whose variable the document
+/// does not hold yet: a change that writes it is still landing.
+pub(crate) const VALUE_TO_COME: &str = "…";
 
 /// **What a person typed in `coord`'s field, as its value**: the text
 /// read by the one parse every text door runs

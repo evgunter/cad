@@ -1467,7 +1467,7 @@ impl<'a> Speaker<'a> {
     pub fn output(self, var: crate::var::VarId) -> Sentence {
         Sentence::written(|out| {
             let Some(doc) = self.doc else {
-                return write!(out, "{var}");
+                return out.var(self.var(&SpokenVar::new(var, None)));
             };
             if let Some(name) = doc.speak_var(var) {
                 out.write_str("`")?;
@@ -1492,7 +1492,8 @@ impl<'a> Speaker<'a> {
                 return out.write_str("the world");
             }
             let Some(doc) = self.doc else {
-                return write!(out, "the space {var}");
+                out.by_tag(ByTag::Space(var));
+                return Ok(());
             };
             if let Some(name) = doc.speak_var(var) {
                 out.write_str("`")?;
@@ -1504,7 +1505,10 @@ impl<'a> Speaker<'a> {
                     out.write_str("the space of ")?;
                     out.node(self.node(node))
                 }
-                None => write!(out, "the space {var}"),
+                None => {
+                    out.by_tag(ByTag::Space(var));
+                    Ok(())
+                }
             }
         })
     }

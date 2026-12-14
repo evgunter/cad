@@ -1658,7 +1658,14 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // there to say so again.
         Maintenance::BoundDropped { .. } => Retold::Never,
     };
-    Some(Message::new(Subject::Document, row.to_string(), retold))
+    // The sentence itself, its mentions kept: the line draws each node
+    // by its name with its tag on hover (G4), never the kernel's
+    // spelling.
+    Some(Message::new(
+        Subject::Document,
+        pncad::document::Said(row, pncad::document::Speaker::TAG).sentence(),
+        retold,
+    ))
 }
 
 /// **Destructured rather than field-read**, so a field added to
@@ -3314,7 +3321,7 @@ pub fn index_badge(
     };
     let detail = unreported
         .iter()
-        .map(ToString::to_string)
+        .map(crate::tree::said)
         .collect::<Vec<_>>()
         .join("\n");
     Some(Badge::read(UndrawnBody::SUBJECT, label, Tone::Actionable).detailed(detail))

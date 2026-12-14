@@ -870,17 +870,38 @@ impl MemberFault {
     }
 }
 
+/// Its sentence: the kernel's refusal said by `by`, its variables
+/// mentions.
+impl pncad::document::Say for SlotFault {
+    fn say(
+        &self,
+        f: &mut pncad::document::Sentence,
+        by: pncad::document::Speaker<'_>,
+    ) -> core::fmt::Result {
+        match self {
+            Self::Eval(error) => {
+                f.append(pncad::document::Said(error, by).sentence());
+                Ok(())
+            }
+            Self::NoExpression => {
+                f.append("the node lists this slot but carries no expression for it".into());
+                Ok(())
+            }
+            Self::Members { said, .. } => {
+                f.append(said.as_str().into());
+                Ok(())
+            }
+            Self::Unresolved(fault) => {
+                f.append(fault.to_string().into());
+                Ok(())
+            }
+        }
+    }
+}
+
 impl core::fmt::Display for SlotFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Eval(error) => write!(f, "{error}"),
-            Self::NoExpression => write!(
-                f,
-                "the node lists this slot but carries no expression for it"
-            ),
-            Self::Members { said, .. } => write!(f, "{said}"),
-            Self::Unresolved(fault) => write!(f, "{fault}"),
-        }
+        crate::tree::display_said(self, pncad::document::Speaker::TAG, f)
     }
 }
 
@@ -1578,8 +1599,29 @@ impl Definition {
     /// `expr` as `doc` writes it.
     #[must_use]
     pub fn of(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> Self {
+        // The formula as shown: a variable it reads with no name to
+        // write it by is written by its id, the text door's spelling,
+        // which is never shown (G4). It reads as its value where `doc`
+        // holds one (VR2), and as `?` where `doc` holds none.
+        let mut formula = doc.unparse(expr);
+        let mut refs = Vec::new();
+        expr.var_reads(&mut refs);
+        for (var, _) in refs {
+            if doc.var_name(var).is_some() {
+                continue;
+            }
+            let value = match doc.var(var).and_then(|held| held.def().free()) {
+                Some(pncad::document::FreeVar::Continuous {
+                    value,
+                    display_unit,
+                    ..
+                }) => shown_text(Some(display_unit.def()), *value),
+                _ => NO_VALUE.to_owned(),
+            };
+            formula = formula.replace(&var.to_string(), &value);
+        }
         Self {
-            formula: doc.unparse(expr),
+            formula,
             driver: SlotDriver::of(doc, expr),
         }
     }

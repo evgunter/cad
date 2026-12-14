@@ -4945,12 +4945,9 @@ impl EditError {
                 tail.recourse(f, format_args!("{}", ParamDimensionRecourse(*referenced)))
             }
             Self::VarNameTaken { name, holder } => {
-                write!(
-                    f,
-                    "the name {name} is held by another variable ({}), and a name is unique \
-                     within a document",
-                    holder.id()
-                )?;
+                write!(f, "the name {name} is held by another variable")?;
+                f.by_tag(crate::ByTag::Aside(holder.id()));
+                f.write_str(", and a name is unique within a document")?;
                 tail.recourse(
                     f,
                     format_args!("choose a name the document does not hold, or edit {name}"),

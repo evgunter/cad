@@ -697,7 +697,7 @@ fn join_words(Join { at, read }: Join, by: Speaker<'_>) -> Sentence {
         // reads are two names.
         None => sentence!(
             ", through ",
-            Sentence::from(crate::ByTag::Read(read)),
+            Sentence::from(crate::ByTag::Carry(read)),
             " at ",
             by.node(at)
         ),
@@ -781,7 +781,7 @@ pub(crate) fn piece(e: &ProfileEdgeRef, feature: RecipeNodeId, by: Speaker<'_>) 
                     Sentence::from(at.to_string())
                 }
                 Some(at) => sentence!(format_args!("{at} in "), by.node(at.profile())),
-                None => Sentence::from(format!("the profile step {step}")),
+                None => Sentence::from(crate::ByTag::Step(*step)),
             };
             let piece = match role {
                 PieceRole::Leg => step,
