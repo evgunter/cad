@@ -4705,17 +4705,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
         delegates: &[],
     },
     TagEntry {
-        function: "boundary_failure_tag",
-        values: &[
-            "index_out_of_range",
-            "not_finite",
-            "side",
-            "unbalanced_edge",
-            "winding",
-        ],
-        delegates: &[],
-    },
-    TagEntry {
         function: "blend_error_tag",
         values: &[
             "ball_does_not_fit",
@@ -4852,6 +4841,17 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "boundary_edit_tag",
         values: &["name_serialize", "param_name_not_an_identifier"],
         delegates: &["label_fault_tag", "pin_refusal_tag"],
+    },
+    TagEntry {
+        function: "boundary_failure_tag",
+        values: &[
+            "index_out_of_range",
+            "not_finite",
+            "triangle_side",
+            "unbalanced_edge",
+            "winding",
+        ],
+        delegates: &[],
     },
     TagEntry {
         function: "budget_kind_tag",

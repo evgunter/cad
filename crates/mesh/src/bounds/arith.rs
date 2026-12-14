@@ -376,6 +376,16 @@ mod tests {
             "the exact value is −2⁻¹⁰⁶"
         );
         assert_eq!(sign!(f()), Ordering::Less);
+        // `(1 + h)² − 1 − 2h` is `h² > 0`, and its enclosure's middle is
+        // below zero: a sign read off the rounded value is the wrong one.
+        fn g<R: Ring>() -> R {
+            let h = R::coord(2f64.powi(-53));
+            let a = R::coord(1.0).add(&h);
+            a.mul(&a).sub(&R::coord(1.0)).sub(&h).sub(&h)
+        }
+        assert_eq!(g::<Iv>().sign(), None, "the enclosure holds zero");
+        assert!(g::<Iv>().estimate() < 0.0, "and its middle is below it");
+        assert_eq!(sign!(g()), Ordering::Greater, "the exact value is 2⁻¹⁰⁶");
     }
 
     /// An enclosure of an exact value contains it, for values far

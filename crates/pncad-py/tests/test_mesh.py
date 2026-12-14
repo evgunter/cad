@@ -462,7 +462,7 @@ class TestAMeshThatBoundsNoRegionIsNotWritten(unittest.TestCase):
                 with self.assertRaises(pncad.StlError) as caught:
                     write()
                 refusal = caught.exception
-                self.assertIn(refusal.variant, ("winding", "side"))
+                self.assertIn(refusal.variant, ("winding", "triangle_side"))
                 self.assertEqual(refusal.chordal.meters, 0.1)
                 self.assertTrue(str(refusal).endswith("a finer δ may separate the faces"))
                 self.assertEqual(len(refusal.at), 3)

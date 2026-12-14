@@ -575,7 +575,7 @@ class StlError(PncadError):
 
     `variant` is, from the writers' door (the read of whether each
     solid's mesh bounds a region, on the coordinates the file holds):
-    `unbalanced_edge`, `winding`, `side`, `index_out_of_range` or
+    `unbalanced_edge`, `winding`, `triangle_side`, `index_out_of_range` or
     `not_finite`; from the writers: `degenerate_triangle`,
     `too_many_triangles`, `io` or `not_utf8`; or
     `solid_name_unrepresentable`, `binary_header_too_long` or

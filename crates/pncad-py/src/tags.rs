@@ -2808,7 +2808,7 @@ pub fn boundary_failure_tag(err: &pncad::mesh::Unbounded) -> &'static str {
         F::NotFinite { .. } => "not_finite",
         F::Edge { .. } => "unbalanced_edge",
         F::Winding { .. } => "winding",
-        F::Side { .. } => "side",
+        F::Side { .. } => "triangle_side",
     }
 }
 
