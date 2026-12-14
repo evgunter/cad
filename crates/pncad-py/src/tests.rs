@@ -549,7 +549,7 @@ fn a_clearance_seat_and_its_third_state_are_stable() {
     let said = refusal.to_string();
     assert!(crate::errors::reads_as_prose(&said), "{said}");
     // The recourse is IN the refusal: it names the lane that answers.
-    assert!(said.contains("interval lane"), "{said}");
+    assert!(said.contains("certify it at Sym<Interval>"), "{said}");
 }
 
 /// LIB-B-MEASURES: an assertion's three relations, and the symbols a
@@ -2462,7 +2462,9 @@ fn inner_arm_tags_are_stable() {
         pair(&NodeErrorKind::Blend {
             verb: BlendKind::Chamfer,
             error: BlendError::Size {
-                refusal: pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+                refusal: pncad::prelude::BlendSizeRefusal::Size(
+                    pncad::geom_core::Size::given(-1.0).expect_err("a negative size refuses"),
+                ),
             },
             site: Box::default(),
         }),
@@ -2597,6 +2599,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // ---- the node roles ----
     carries(&E::UnknownNode { id: sp(1) }, &["node"]);
     carries(&E::WouldCycle { at: sp(1) }, &["node"]);
+    carries(&E::ReadsItsReader { at: sp(1) }, &["node"]);
     carries(&E::ReadSiteMissingNode { at: sp(1) }, &["node"]);
     carries(&E::SetMembersOnNonList { node: sp(1) }, &["node"]);
     carries(&E::SetLoftSectionsOnNonLoft { node: sp(1) }, &["node"]);
@@ -2615,6 +2618,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["node", "index"],
     );
     carries(&E::SetProgramOnNonProfile { node: sp(1) }, &["node"]);
+    carries(&E::SetDrawnOnNonProfile { node: sp(1) }, &["node"]);
     carries(
         &E::StepIdsRefused {
             node: sp(1),
@@ -3464,35 +3468,11 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
     use pncad::prelude::{Band, BlendDecision, BlendError, BlendSite, EdgeKey, Indeterminate};
 
     let band = Band::new(1e-9, 1e-6).expect("a band");
-    for decision in [
-        BlendDecision::RadiusHeadroom,
-        BlendDecision::FaceClearance,
-        BlendDecision::SpineRegularity,
-        BlendDecision::ChainG1,
-        BlendDecision::ChainArm,
-        BlendDecision::ConvexitySign,
-        BlendDecision::MaterialSide,
-        BlendDecision::LinkBend,
-        BlendDecision::KnifeEnd,
-        BlendDecision::KnifeRoom,
-        BlendDecision::BallRoom,
-        BlendDecision::RingClearance,
-        BlendDecision::SupportCoaxiality,
-        BlendDecision::ContactArm,
-        BlendDecision::ContactWedge,
-        BlendDecision::ContactSecondOrder,
-        BlendDecision::CornerIndependence,
-        BlendDecision::CapTransverse,
-        BlendDecision::CutOffFeet,
-        BlendDecision::TurnFeetGap,
-        BlendDecision::TurnOverrunChord,
-        BlendDecision::TurnFeet,
-        BlendDecision::MitreSection,
-        BlendDecision::CarrierFrame,
-    ] {
+    for decision in BlendDecision::ALL {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
-                edge: EdgeKey::default(),
+                meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+                crescent: sweep::blend::Crescent::First,
             },
             decision,
             source: Indeterminate {
@@ -4740,6 +4720,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chain_not_g1",
             "chamfer_arm_unsupported",
             "computed_size",
+            "contact_unbuilt",
             "convexity_sign_flip",
             "escalated",
             "face_clearance",
@@ -4770,6 +4751,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "band",
             "carry_refused",
             "carve",
+            "class_unheld",
             "classification_invariant",
             "coincident_shell",
             "containment",
@@ -4806,6 +4788,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join_partners_tied",
             "join_undecided",
             "junction_end_unread",
+            "known_row_uncertified",
             "line_material_unread",
             "line_wedges",
             "lineage_row",
@@ -5106,6 +5089,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "product_read",
             "profile_program_refused",
             "read_site_missing_node",
+            "reads_its_reader",
             "rebind_appearance_collision",
             "rebind_identity",
             "rebind_kind_mismatch",
@@ -5117,6 +5101,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "section_ids_refused",
             "selection_name_kind",
             "selection_shape",
+            "set_drawn_on_non_profile",
             "set_loft_sections_on_non_loft",
             "set_members_on_non_list",
             "set_program_on_non_profile",
@@ -5250,6 +5235,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "constant_out_of_range",
             "count_is_integer",
             "count_needs_explicit_promotion",
+            "count_out_of_range",
             "display_unit_mismatch",
             "div_needs_scalar_divisor",
             "mismatch",
@@ -5772,6 +5758,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "param_box_error_tag",
         values: &[
+            "axis_needs_session",
             "axis_unrepresentable",
             "symbols_over_a_box",
             "unknown_param",
@@ -6085,6 +6072,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "budget",
             "flip_crossing",
             "infeasible",
+            "parted",
             "reads_no_variable",
             "sliver_terminal",
         ],
@@ -6224,6 +6212,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "count_param",
             "seed_on_non_free_var",
+            "slot_unrepresentable",
             "tangent_unrepresentable",
             "unknown_param",
         ],
@@ -6461,7 +6450,15 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "split_op_error_tag",
-        values: &["carry", "finish", "join", "pieces", "reduce"],
+        values: &[
+            "carry",
+            "class_unheld",
+            "escalated",
+            "finish",
+            "join",
+            "pieces",
+            "reduce",
+        ],
         delegates: &["join_refusal_tag"],
     },
     TagEntry {
@@ -6506,6 +6503,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "assembly",
             "build_escalated",
             "c0_knot_unsplit",
+            "class_unheld",
             "dangling_reference",
             "instance",
             "interpretation",
@@ -6563,31 +6561,25 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "boundary_bounds_no_region",
             "certificate_exceeded",
+            "chorded_loops_do_not_bound_face",
             "domain_unread",
-            "empty_loop",
             "folded_triangle",
             "invalid_chordal_tolerance",
-            "lifted_column_off",
-            "meridian_free_curved_face",
             "missing_entity",
-            "null_scaffold_edge",
+            "outer_loop_encloses_no_area",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
             "self_touching_trim_loop",
-            "single_column_curved_face",
             "sphere_trim_shape",
             "step_not_positive",
+            "tie_chains_apart",
             "tolerance_band_unformable",
             "triangulation",
             "trim_loop_orientation",
             "unresolved_winding",
             "unsupported_curve",
-            "unsupported_curved_domain",
-            "unsupported_curved_shape",
             "unsupported_nurbs_face",
-            "unsupported_surface",
-            "wrap_strip_turn",
         ],
         delegates: &[],
     },
@@ -6619,7 +6611,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "transform_error_tag",
-        values: &["corrupt", "null_scaffold"],
+        values: &["corrupt", "null_scaffold", "unrestated"],
         delegates: &[],
     },
     TagEntry {
@@ -6670,7 +6662,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "unproven_tag",
-        values: &["flip_unfounded", "stalled", "unfinished"],
+        values: &["stalled", "unfinished"],
         delegates: &["refusal_reason_tag"],
     },
     TagEntry {
@@ -6697,6 +6689,8 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "coincident_wedges_overlap",
             "coincident_wedges_overlap_undecided",
             "contact_contradicted",
+            "creased_curve",
+            "creased_surface",
             "curved_sense_inverted",
             "cusp_edges_missing",
             "cycle_off_face_side",
@@ -6883,6 +6877,10 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // another ring name the same shape (`ring_pair_contact_tag`);
     // `ring_pair_words_are_the_outer_contact_words` pins them.
     ("circle_circle", 2),
+    // One fact: a class of faces an act would leave on one record that
+    // no record it may keep holds (`topo::ClassUnheld`), at the
+    // Boolean's door, a split's finishing merge and import's.
+    ("class_unheld", 3),
     // Two vocabularies naming one geometric relation: a document's
     // declared coincidence (`coincidence_relation_tag`) and the import's
     // snap catalogue (`snap_relation_tag`). Neither is read against the
@@ -6894,6 +6892,11 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("corner", 2),
     ("corrupt", 2),
     ("cosurface_escalated", 2),
+    // One fact: a count no integer the reader holds can carry, at the
+    // literal door and at evaluation;
+    // `a_count_out_of_range_is_one_word_at_the_literal_and_at_evaluation`
+    // pins them.
+    ("count_out_of_range", 2),
     // A coincidence: a path's cusp a sweep cannot turn through
     // (`path_sweep_refusal_tag`), and a declared coincidence's.
     ("cusp", 2),
@@ -6930,15 +6933,11 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("edge_edge_point", 2),
     ("empty", 2),
     ("empty_boolean", 2),
-    // Shared by coincidence: the profile validator's word for a loop
-    // authored with no vertex, and the tessellator's for a body face's
-    // lone-vertex (scaffolding) loop.
-    ("empty_loop", 2),
     // One fact: the extrude, the revolve and the loft or path sweep each
     // refuse a profile with no loops at their own door;
     // `an_empty_profile_is_one_word_at_every_sweep` pins them.
     ("empty_profile", 4),
-    ("escalated", 11),
+    ("escalated", 12),
     ("euler", 2),
     ("evaluation_of_another_document", 6),
     // `face` is also the face frame's operand slot (`operand_slot_tag`):
@@ -7011,7 +7010,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // A coincidence: a path leaving its plane, and a pose read off a
     // face that is not a plane.
     ("not_planar", 2),
-    ("null_scaffold_edge", 2),
     // A coincidence: a coincidence record's relation of a point lying
     // on a carrier, and a sketch piece lying on the carrier it would
     // cross (`trace_step_fault_tag`).
@@ -7201,6 +7199,20 @@ fn a_space_mismatch_has_one_word_at_the_door_and_at_evaluation() {
     assert_eq!(
         edit_error_tag(&refused),
         node_error_tag(NodeErrorClass::SpaceMismatch)
+    );
+}
+
+/// **A count out of range is one word at both doors**: the literal
+/// door refuses a typed number no `i64` holds, and evaluation refuses a
+/// count outside the range its slot admits; a caller reading the tag
+/// reads one fact.
+#[test]
+fn a_count_out_of_range_is_one_word_at_the_literal_and_at_evaluation() {
+    use crate::tags::node_error_tag;
+    use pncad::document::{DimensionError, NodeErrorClass};
+    assert_eq!(
+        expr_dimension_error_tag(&DimensionError::CountOutOfRange),
+        node_error_tag(NodeErrorClass::CountOutOfRange)
     );
 }
 

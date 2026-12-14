@@ -275,7 +275,9 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// # Errors
 ///
 /// [`RevolveError::MergeUndecided`]: the merge reads a pair of the
-/// turn's faces, or the join a vertex, inside the band.
+/// turn's faces, or the join a vertex, inside the band, or no record of
+/// a run of faces it would leave on one record holds every cell it moves
+/// (`topo::MergeCoplanarError::ClassUnheld`).
 ///
 /// # Panics
 ///
@@ -287,7 +289,7 @@ pub(super) fn build_partial<T: Decide + topo::AtRestPolicy>(
 /// axis edges, which the merge's planar inventory takes.
 fn closing_merge<T: Decide + topo::AtRestPolicy>(
     revolved: Revolved<T, Body<T>>,
-    caps: Option<topo::Coincidence>,
+    caps: Option<topo::OwnRow>,
     tol: Tol,
 ) -> Result<Revolved<T, Body<T>>, RevolveError> {
     use topo::Cell;
@@ -313,18 +315,19 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     else {
         unreachable!("the partial build reports a partial revolve, its caps not yet merged")
     };
-    let outcome =
-        body.merge_coplanar_faces(tol)
-            .map_err(|refusal| match refusal {
-                topo::MergeCoplanarError::Escalated { .. }
-                | topo::MergeCoplanarError::Join { .. } => RevolveError::MergeUndecided {
-                    refusal: Box::new(refusal),
-                },
-                refusal => unreachable!(
-                    "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
+    let outcome = body
+        .merge_coplanar_faces(tol)
+        .map_err(|refusal| match refusal {
+            topo::MergeCoplanarError::Escalated { .. }
+            | topo::MergeCoplanarError::Join { .. }
+            | topo::MergeCoplanarError::ClassUnheld { .. } => RevolveError::MergeUndecided {
+                refusal: Box::new(refusal),
+            },
+            refusal => unreachable!(
+                "a partial turn's closing merge refuses a tier-2-valid turn whose runs are \
                      simple regions of one record each: {refusal:?}"
-                ),
-            })?;
+            ),
+        })?;
     if caps.is_none() && outcome.groups.is_empty() && outcome.joins.is_empty() {
         // Nothing merged and nothing joined: every key stands.
         return Ok(Revolved {
@@ -369,9 +372,7 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     };
     let caps = caps.map(|mut coincidence| {
         for cell in &mut coincidence.cells {
-            if let topo::RowCell::Result { cell } = cell {
-                *cell = one(*cell);
-            }
+            *cell = one(*cell);
         }
         coincidence
     });
@@ -473,7 +474,7 @@ fn finish_partial<T: Decide + topo::AtRestPolicy>(
     end_surface: topo::SurfaceKey,
     band: Band,
     tol: Tol,
-) -> Result<Option<topo::Coincidence>, RevolveError> {
+) -> Result<Option<topo::OwnRow>, RevolveError> {
     let mut smooth_joins = Vec::new();
     let rims: Vec<Vec<Option<crate::swept::CapRims>>> = cols
         .iter()

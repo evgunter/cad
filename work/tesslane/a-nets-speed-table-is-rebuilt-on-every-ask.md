@@ -35,3 +35,7 @@ The per-span table held on the net as `accel_spans` is (or on the image),
 at the certification scalar, with a row that an ask of a short span of a
 long net costs what its parts cost.
 
+
+## Partly read once (2026-12-05, PR 8331)
+
+The chord schedule (`mesh`'s `chords::Schedule`) asks one half-edge's image over many pieces, so PR 8331 reads the net's spans once per half-edge: `geom_brep::Pcurve::speed_reader` builds a `SpeedReader` holding `pcurve_cache::speed::NetSpans` (the net in interval arithmetic and its `span_speed_upper_bounds`), and every piece asks through it. Before that the per-piece rebuild was the 10–20 ms each piece cost on the first graded build's net cells (2–35 s a cell). What this row records is left: each half-edge still builds its table once per tessellation, and nothing memoises it on the net.

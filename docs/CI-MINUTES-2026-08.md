@@ -2485,3 +2485,316 @@ and 90 green PR runs; the method is in the PR that landed this):
 
 **Re-open it** when `closure.yml` reds on merged PRs exceed about two a day
 (`work/green/closure-escapes-weekly-count.md`).
+
+## 2026-12-06 — a workspace-crate cache for PR builds: correct, and it does not pay
+
+**The question** (an experiment Ev approved). rust-cache holds
+registry crates only; it purges workspace members, so every gate build
+compiles the lower crates (geom-core, bvh, geom, profile, geom-brep, topo,
+sweep) from source. Could PR builds restore those libraries as main last
+built them? A throwaway branch (`measure/wscache-1`, run 47682546634, since
+deleted with its cache entries) built it and measured it. **It is correct,
+it is fast when the entry matches, and it does not pay at any freshness the
+cache budget can carry. Nothing was landed.** The scripts a future attempt
+would start from are in `docs/perf-data/ws-cache-trial/` (on the trial branch
+they lived under `scripts/`).
+
+### Correctness: cargo's mtime freshness, made to agree with git
+
+Cargo judges a path crate fresh by comparing its sources' mtimes against the
+fingerprint; features, flags, env and the toolchain go by hash. A fresh
+checkout has every mtime "now", so a restored lib is always dirty (safe, and
+useless); aging every file instead makes a real edit invisible (unsafe).
+Checksum freshness exists only as `-Z checksum-freshness`, and stable cargo
+1.97 has no switch for it. `ws-cache-mtimes.sh <cached-sha>`:
+
+1. diffs `<cached-sha>` against the **working tree** (so uncommitted and
+   generated edits count) before touching anything, so a failure leaves the
+   checkout's mtimes and the cache merely misses;
+2. sets every tracked file to a fixed 2000-01-01 epoch;
+3. touches the diffed paths to now. Untracked files are never aged.
+
+Five probes, each the gate's `-p mesh -p test-utils` build with `-v` on the
+restored entry:
+
+| probe | what cargo did |
+|---|---|
+| A: no change since the entry | every cached lib Fresh; only mesh's own units compiled |
+| B: no scheme (checkout mtimes) | every lib Dirty: a safe miss |
+| C-neg: geom-core edited in a commit dated 2000, all files aged, nothing touched | geom-core **Fresh** — the false-fresh hazard, reproduced |
+| C-pos: the same commit, with the scheme | geom-core, bvh, geom, profile, geom-brep, topo, sweep, mesh Dirty; quantity, test-utils, interval-transcendentals Fresh |
+| D: an uncommitted edit to geom-brep | geom-brep, topo, sweep, mesh Dirty; geom-core, bvh, geom, profile Fresh |
+
+The entry must hold **every** unit the primer adds, registry crates included
+(`ws-cache-pack.py <marker>`): a seed-scoped build resolves num-traits, syn,
+either … with features build-default's `--workspace` entry lacks, and
+restoring only the workspace libs rebuilt those and then every lib ("info of
+dependency `num-traits` changed"). The primer is the gate's own
+`cargo test --no-run -p <seed> -p test-utils` with the opt-0 wrapper told
+(`CAD_LIBS_ONLY=1`, `rustc-wrapper-libs-only.patch`) to give each test and
+bin unit only its dep-info and an empty file, so it builds exactly the gate's
+library units, with the gate's hashes, and no binary.
+`cargo build --profile test --features a/f …` is not a substitute: it
+silently drops `sweep/test-support` on a member with a self dev-dependency.
+
+### Size, and what an exact match buys
+
+Three seed variants (editor-core, mesh, topo) were 59 units: 2.76 GB raw,
+**499 MB zstd-3**; the seven lower crates alone 1.79 GB / 360 MB. Paired on
+one 4-vCPU runner, the entry restored first, then the same build from
+rust-cache's restore alone:
+
+| seed | without | with the entry | restore + extract + mtimes | net |
+|---|---|---|---|---|
+| editor-core | 550 s | 424 s | 14 + 11 s | ~−100 s (18%) |
+| mesh | 300 s | 135 s | ~27 s | ~−138 s (46%) |
+| topo | 398 s | 364 s | ~18 s | ~−15 s (4%) |
+
+topo's gate is its own lib-test (260 s) and lib (110 s), which no cache of
+the crates below it touches.
+
+### Why an exact match is rare
+
+**Feature fragmentation.** Cargo unifies features over the packages a build
+selects, dev-dependencies included, and the lower crates' testing features
+are turned on by dev-dependencies: `test-support`, `read-pins-testing`
+(geom-brep), `sym-revalue-testing`, `sym-profile-testing` and
+`identity-pass-testing` (geom-core), `sweep-testing` (topo). geom-core was
+`[test-support]` for a mesh, verbs, stl or step-* seed,
+`[sym-revalue-testing,test-support]` for topo and sweep, and all four for
+editor-core; a different set is a different hash, inherited by every crate
+above. Single-seed variants came to 66 distinct workspace library units, on
+the order of 1–1.2 GB compressed for all of them, and a multi-seed PR (9 of 10
+closure-tier runs sampled) matches none of them.
+
+**Staleness.** Replaying main's first-parent history over 7 days (1124
+commits, counting only `src/` and manifest changes; `staleness.py`, 15-minute
+build lag), the share of PR start times at which a cached lib had already
+changed on main:
+
+| entry age | geom-core | geom-brep | topo | sweep | mesh | editor-core |
+|---|---|---|---|---|---|---|
+| rebuilt at every push | 7% | 12% | 20% | 22% | 20% | 25% |
+| 1 h | 19% | 31% | 51% | 55% | 52% | 61% |
+| 3 h | 36% | 52% | 76% | 79% | 76% | 81% |
+| 6 h | 45% | 70% | 91% | 93% | 91% | 93% |
+
+topo, the expensive lib, is stale more often than not past an hour.
+
+**Eviction.** The repository's Actions cache sat at its 10 GB cap (9.92 GB,
+45 entries, rising to 10.36 GB within the hour). The one trial entry
+(499 MB, i.e. 475 MiB as the cache listing shows it)
+evicted 528 MB of others inside an hour: `viewer-toolkit` (470 MB, a nightly
+lane), `interval-oracle` (38 MB) and `interval-backend` (20 MB). Eviction is
+LRU, so an entry every PR reads survives, as build-default does; the cost
+lands on the entries read least, the nightly lanes first. An hourly refresh
+is ~0.5–1 GB written an hour, the churn F4 recorded for sccache.
+
+**Expected value**, mesh-seeded PR: ≈ +55 s at an hourly refresh (0.45 ×
+165 s all-fresh + 0.2 × 40 s partly fresh − 25 s restore), for ~24 primer
+runs a day and ~1 GB/h of cache writes; ≈ −3 s at a 6-hour refresh.
+topo-seeded PRs, among the most common, lose at every window; editor-core
+gains ≈ +25 s hourly at best.
+
+### Verdict
+
+**Not landed.** F4 failed because sccache cannot cache binaries (82% of the
+unit-seconds) and its entries were evicted within the hour. Here the
+libraries are cacheable and come back Fresh, but they are worth restoring
+only while unchanged, topo's `src` has already changed on main for half of
+PR start times at a one-hour refresh (table above), and
+per-seed feature sets multiply the entry by the number of seed shapes.
+
+**Feature unification, ruled the same day, does not rescue it.** Ev,
+2026-12-06: *"it's fine to have all of those on, i think? nightly could maybe
+catch it if something would break because of that?"* — every seed-scoped
+gate build now resolves the members with the `--workspace` feature set
+(below), which collapses the 66 variants to one per crate. The staleness
+table is untouched by that: ~50% of topo-seeded PRs would still miss at an
+hourly refresh, and the hourly writes are the eviction pressure above. The
+verdict stands.
+
+**Do not re-open without** one of: stable checksum freshness (so restored
+libs survive a checkout without the mtime scheme) together with a lower
+stack that moves much more slowly on main than topo does today; a
+persistent runner whose `target/` survives between PRs (no cache entry, no
+eviction); or a measured staleness curve for the feature-unified gate below
+~20% at the refresh rate the cache budget can carry.
+
+### The gate's one feature set (Ev, 2026-12-06)
+
+**The change.** `crates/gate-features` is an empty member whose
+dev-dependencies name the members' `--workspace` features: geom-core's
+`identity-pass-testing`, `sym-profile-testing`, `sym-revalue-testing`,
+`test-support`; geom-brep's `read-pins-testing`; topo's `sweep-testing`; and
+`test-support` on bvh, geom, profile, sweep, editor-core and pncad. It has no
+test target, so nothing it dev-depends on is built on its account.
+`scripts/ci-filter.py` (`with_gate_features`) appends `-p gate-features` to
+every gate shard and to closure.yml's scope, and both run
+`scripts/check-gate-features.py` on the scope first: a `cargo tree` resolve,
+red when any member resolves with features different from `--workspace`'s
+(a new testing feature that gate-features does not list, or the flag
+dropped from a scope). TEST_SCOPE, clippy's, is unchanged.
+
+**What it turns on that a seed's build did not**, checked 2026-12-06: the
+nightly and TIER=all already compile this set, through `--workspace`. The
+features-off compile is still made on every PR by the lint job's
+`cargo clippy $SCOPE --lib --bins`, which takes no dev-dependency. The
+`cfg(not(feature = …))` sites under these features that change behaviour
+rather than visibility are topo's `sweep-testing` arms
+(`boolean/reduce.rs`'s optional face tree and its idealized candidate set;
+`boolean/ops.rs`'s margin witness), structurally equivalent paths;
+`geom-core/src/sym.rs`'s `Rung` is `pub` under the sym features and
+crate-private without them.
+
+**Cost**, paired on one runner from one build-default restore
+(`cargo test --no-run`, the gate's scope without and with `-p gate-features`):
+
+| seed | runner (4 vCPU) | without | with | registry unit-s without → with |
+|---|---|---|---|---|
+| mesh | EPYC 7763 | 394.4 s | 394.5 s | 23.9 → 23.1 |
+| geom-core | EPYC 7763 | 66.4 s | 68.5 s | 66.1 → 64.3 |
+| topo | Xeon 8573C | 568.9 s | 559.4 s | 34.2 → 35.1 |
+| editor-core | EPYC 9V45 | 516.7 s | 524.4 s | 42.6 → 41.5 |
+
+(run 47690246752 on the throwaway `measure/gate-features-1`, deleted after;
+the same mesh build took 300 s on another CPU model the day before.) The
+unified set costs nothing measurable: each pair is within ±3% (geom-core
++3.2%, the rest under 2%), in both directions. It barely shrinks the work the
+next section is about (40 registry variants to 37): the extra features are
+path crates' own, and add no registry dependency.
+
+**The doc-test regression it caused (2026-12-09).** That measurement was
+of `cargo nextest run --no-run`, which builds no dev-dependency of a
+package with no test target. The test job's `doc-tests` step,
+`cargo test --doc $SCOPE`, does: it builds every selected package's
+dev-dependencies. gate-features pinned editor-core and pncad, so every
+kernel shard compiled verbs, editor-core and pncad for its doc-tests alone,
+and the step went from ~6 s to a 4–6 min median (one kernel log:
+"Compiling verbs … gate-features … editor-core … pncad", then "Finished in
+5m 06s"). The app shard builds those anyway and did not move. The fix
+splits the app-layer pins into `crates/gate-features-app`, which ci-filter
+adds only to a scope holding a member that resolves them (`APP_PINNED`:
+editor-core, pncad, pncad-py, viewer) and the workspace kernel shard
+`--exclude`s; check-gate-features still reds either shard on any drift from
+`--workspace`, and ci-filter's selftest reds if gate-features comes to pin
+an app-shard member again. Measured on the same workspace kernel scope
+(`--workspace --exclude …`): before, run 48247641802 (EPYC), doc-tests
+226 s (3m 36s compiling verbs, editor-core, pncad and serde_json), build
+716 s; after, PR 8795's run 48261674030 (Xeon 8573C, runner factor 1.09),
+doc-tests 9 s (only gate-features compiled), build 842 s. The build step
+compiles the same crate list in both runs, so the build difference comes
+from the runner. The app shard's doc-tests read 10 s and 8 s.
+
+### Registry crates the gate recompiles
+
+Ev's second question (2026-12-06): how long does a seed-scoped gate build
+spend recompiling registry crates that build-default lacks, and would priming
+build-default with them pay? build-default is primed by
+`cargo test --no-run --workspace`, and a seed's build resolves a different,
+smaller feature set for some registry crates — syn without `full`,
+num-traits without `libm`, either without `use_std`, rand, getrandom,
+serde_core … — so it compiles those again (different features, different
+hash), and with them everything above them in the registry graph: syn's
+proc-macros (strum_macros, serde_derive), num-bigint, rayon, proptest.
+
+From the timings of the pairs above (`--timings` UNIT_DATA, units outside the
+workspace):
+
+| seed | registry units rebuilt | unit-seconds | geom-core lib starts at |
+|---|---|---|---|
+| mesh | 10 | 23.9 | 13.1 s |
+| topo | 17 | 34.2 | 15.0 s |
+| editor-core | 23 | 42.6 | 11.2 s |
+| geom-core | 28 | 66.1 | 24.1 s (of a 66 s build) |
+
+syn alone is 10–22 s of it, and it sits on the critical path: geom-core's
+`test-support` needs strum, so the whole workspace chain waits for syn →
+strum_macros. A fully primed registry would take ~10–15 s off a mesh, topo or
+editor-core gate build (2–3% of 6–9 minutes) and ~20 s off a geom-core one.
+By `cargo test --unit-graph` (a resolve, no compile), the single-member scopes
+need 40 registry unit variants that the `--workspace` build does not make;
+with the unified gate features it is 37 — the gate features do not collapse
+them to one, because each seed's registry features come from its own
+dependency graph.
+
+**Not primed.** The saving is real and systematic, but small: 2–3% of the
+common seeds' gate build, on a job that is not the PR's long pole while the
+lint job is. Priming it properly is not small: the primer would have to compile ~37 registry variants
+without compiling the workspace members each one sits under (a stub
+`RUSTC_WORKSPACE_WRAPPER`, since cargo has no "dependencies only" build), once
+per member scope, and still miss every multi-seed scope whose union of
+features matches no single seed's (9 of the 10 closure-tier runs sampled
+above seeded two or more members). The cache entry and the
+workflow are unchanged. Re-open it if the gate's test build becomes the PR's
+long pole and its first 10–20 s are what is left to take.
+
+## 2026-12-10 — the slow-set tests a diff adds or edits run beside the test job
+
+**The change.** The test job used to run, one after another: build, the
+fast set at the default eps, the 1e-6 and 1e-12 rows, and the slow-set
+tests the diff adds or edits. A PR that edited a slow test paid all four in
+a row, and its kernel shard was usually the run's last job. Those slow-set
+tests now run in the `slow` job (`slow set (the tests this diff adds or
+edits)`), which starts when the filter finishes, as the test job does, and
+which `gate ok` requires. The filter job computes the diff's tokens
+(`check-fast-set-times.py --new-since`, the same reading the test job's
+0.25 s bar uses), and `scripts/ci-filter.py --slow-tokens` turns them into
+`SLOW_EXPR` (the selected tests in a seed, `slow_set.chosen_expr`),
+`SLOW_SCOPE` (the packages owning them plus the pin crates; it passes
+check-gate-features) and `SLOW_TARGETS` (`--lib` / `--test <name>`, the
+binaries holding them). The job builds only those targets: no example, no
+other test binary, no doc-test. It is skipped when nothing is selected, so
+a PR that touches no slow test gets no extra job. The test job keeps the
+fast set, the eps rows, the doc-tests, and the check that every slow-set
+name exists.
+
+**What it costs.** On a run where the job exists, it is one more concurrent
+job, about 15 minutes long, and the build is paid twice. In the trial the
+narrowed build was no cheaper than the test job's: sweep's `all` binary is
+most of a sweep-seeded build, and the job builds it either way. The
+narrowing pays when the selected tests are in a binary the seeds' other
+targets dwarf, for example a topo `all` test without topo's lib tests
+(260 s). The job adds about 6–14 runner-minutes to such a run.
+
+**What it saves.** The kernel job's critical path loses the fast set, the
+eps rows and the doc-tests: the gate's path becomes max(build + fast + eps,
+build′ + slow) instead of their sum. The model below takes build′ as the
+test job's build plus a minute. Over the 42 successful kernel jobs of PR
+runs from 2026-12-09 09:43Z to 12-10 06:45Z, 19 ran slow-set tests for
+more than a minute. Their modelled saving is 0.5–6.7 min, median 2.1. On
+the ten whose kernel job took 20 min or more it is 1.4–6.7 min, median 3.5,
+most of it on runs that also carry eps rows (48461979883: 27.9 → ~21.2 min;
+48389687322: 30.7 → ~25.3).
+
+**Measured** on two throwaway PRs that each add one comment line to
+`crates/sweep/tests/self_intersection_proves_injectivity.rs` (104 slow-set
+tests; no eps rows; tier closure, seed sweep). Before is main's workflow,
+after is this change's. Each was run twice:
+
+| run | test (kernel) | slow job | run start → `gate ok` path |
+|---|---|---|---|
+| before 48493470975, attempt 1 | 11.7 min (build 4.4, fast 0.8, slow 5.5; Xeon 6975P-C, factor 0.84) | — | 11.7 |
+| before, attempt 2 | 17.0 (build 6.2, fast 1.5, slow 8.5; EPYC 7763, factor 1.23) | — | 17.0 |
+| after 48493475276 | 8.3 (build 6.1, fast 1.3; Xeon 8573C, factor 1.115) | 15.0 (build 5.9, slow 8.5) | 15.0 |
+| after 48495948646 | 5.9 (build 4.4, fast 0.8; EPYC 9V45, factor 0.765) | 14.7 (build 5.8, slow 8.4; Xeon 8573C) | 14.7 |
+
+Scaled by the runner factor to the 8573C that ran the second slow job, the
+two before-runs come to 15.5 and 15.4 min, against 14.7 after: about 0.7 min
+(5%) saved, which is what the model gives for a shape with no eps rows (the
+fast set and the doc-tests, less the second job's setup). Unscaled, the slow
+tests alone take 5.5–8.5 min depending on the runner, which is
+more than the 1–2 min this shape saves (the fast set and the doc-tests),
+so two pairs cannot show the saving directly. They do confirm how the
+change behaves: once the slow tests leave the kernel job it finishes in
+6–8 min, and the slow job is then the long pole at its own build plus the
+slow tests. The saving is the time the kernel job spent before the slow
+step, so it grows with the eps rows.
+
+**Weighed and not done.** Splitting the slow tests over two jobs (nextest
+partitions) would need a third build. The test job would then be the long
+pole: on 48461979883 two slow jobs would come in at ~16.9 min against the
+test job's ~19.4, a further 1.8 min for another runner. Running part of the
+slow set in the test job and part in the slow job splits by test count, not
+by time, and saves about the same as this change. Moving the eps rows into
+the slow job as well makes the long pole longer.

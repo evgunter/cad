@@ -166,9 +166,9 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ArcFillet(ArcForm<K>),
     /// `arc_fillet_arc`, its incoming spec and its arrival spec.
     ArcFilletArc(ArcForm<K>, ArcForm<K>),
-    /// `to (far end)`.
+    /// `to(anchor)`, the far-end anchor.
     FarEndTo,
-    /// `to Start (close)`.
+    /// `to(Start)`, the seam-fillet close.
     CloseTo,
     /// `circle`.
     Circle,
@@ -395,12 +395,6 @@ impl ChainShape {
     #[must_use]
     pub fn continues(&self) -> Vec<bool> {
         self.schedule.continues()
-    }
-
-    /// Per step, the range of [`Self::pieces`] it fills.
-    #[must_use]
-    pub fn spans(&self) -> Vec<core::ops::Range<usize>> {
-        self.schedule.spans()
     }
 }
 

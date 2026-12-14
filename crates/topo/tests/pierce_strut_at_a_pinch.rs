@@ -46,15 +46,12 @@ enum Kind {
 /// faces/edges/vertices, its closed-form volume and its tier-3′ verdict.
 ///
 /// A result 3′ refuses is refused by an operand's own contacts along its
-/// pinch line. A pinch line whose ends the union
-/// that made it put on shared point keys reads as structure, and
-/// passes ([`keyed_pinch`]): the shared ends are ratified on PR 4793,
-/// whose records are the lint's evidence, not the census's.
+/// pinch line. A pinch line the union that made it recorded passes over
+/// the records the later op carries from that operand.
 type Row = (&'static str, Kind, bool, [usize; 3], f64, bool);
 
 /// The pinch `r` a union built, with each of its vertex-vertex records'
-/// two vertices on one point key: what lets a later op's result pass at
-/// rest without those records (the row [`Row`] names).
+/// two vertices on one point key.
 fn keyed_pinch(r: BooleanResult<f64>) -> AtRestBody<f64> {
     let BooleanResult::Body(r) = r else {
         panic!("the pinch is two solids");

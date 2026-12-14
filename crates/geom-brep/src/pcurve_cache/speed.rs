@@ -35,7 +35,8 @@
 //!   the sinusoid vanishes: every rim and meridian).
 //! - **Iso line** `P = p0 + pl·t`: `|pl|` per axis, exact.
 //! - **Arc rim**: `|pd|` per axis times the chart parameter's rate
-//!   ([`iso_arc_rate`]), attained at a sub-arc end.
+//!   (`rate::iso_arc_g_rate`, the rate box's own), attained at a sub-arc
+//!   end.
 //! - **General** spline image: the hull of its differenced control net
 //!   ([`general_speeds`]), a convexity fact.
 //! - **Fitted**: no bound is wired; it refuses ([`NoSpeedBound::Fitted`]).
@@ -54,7 +55,7 @@ use geom_core::{Bounds, Vec2, Vec3};
 use super::projected::{
     FramedCarrier, ProjectedChart, ProjectedImage, in_frame, piece_controls, radial_of,
 };
-use super::{Channel, FocalImage, SpiricImage, harmonic_form_of, iso_arc_skew, iso_arc_spans};
+use super::{Channel, FocalImage, SpiricImage, harmonic_rates_of, iso_arc_spans};
 
 /// Why an image has no certified per-axis speed bound
 /// ([`Pcurve::speed_bound`](super::Pcurve::speed_bound)).
@@ -97,14 +98,17 @@ pub enum NoSpeedBound {
 /// The per-axis speed bounds of a harmonic image's two channels: each
 /// axis' `√(pa² + pb²) + |pl|`.
 pub(super) fn harmonic_speeds(u: Channel<f64>, v: Channel<f64>) -> (f64, f64) {
-    let (_, pa, pb, pl) = harmonic_form_of(u, v);
+    let (pa, pb, pl) = harmonic_rates_of(u, v);
     (
         libm::hypot(pa.x, pb.x) + pl.x.abs(),
         libm::hypot(pa.y, pb.y) + pl.y.abs(),
     )
 }
 
-/// An arc rim's per-axis bounds: `|pd|` per axis times [`iso_arc_rate`].
+/// An arc rim's per-axis bounds: `|pd|` per axis times the chart
+/// parameter's greatest rate (`rate::iso_arc_g_rate`'s `most`, attained
+/// at a sub-arc end), or [`NoSpeedBound::NonFinite`] where the end
+/// weights give no finite rate (a pair whose ratio is not positive).
 pub(super) fn iso_arc_speeds(
     pd: Vec2<f64>,
     angle: f64,
@@ -115,32 +119,11 @@ pub(super) fn iso_arc_speeds(
     if spans == 0 {
         return Err(NoSpeedBound::NoSubArc);
     }
-    let rate = iso_arc_rate(angle, spans, ends);
+    let (_, rate) = super::rate::iso_arc_g_rate(angle, spans, ends);
+    if rate.is_nan() {
+        return Err(NoSpeedBound::NonFinite);
+    }
     Ok((pd.x.abs() * rate, pd.y.abs() * rate))
-}
-
-/// **An arc rim's `sup |dg/dt|`**, a closed form over the whole span
-/// with no sampling. With `s = ½ + tan(φ/2)/(2·tan(h/4))` and
-/// `g = (k + s)/m`, `dg/dt = sec²(φ/2) / (4·m·tan(h/4))`, maximal at the
-/// sub-arc ends (`|φ| = h/2`), where it is `1/(2·m·sin(h/2))`. A row at
-/// unequal end weights (`ends`) moves the chart parameter through
-/// `σ = λs/(λs + 1 − s)` on each sub-arc, whose `dσ/ds` lies between
-/// `λ` and `1/λ`, so the sup is scaled by the largest of those.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a certification file may not name Real (certification-doors): libm's trig, the same function"
-)]
-pub(super) fn iso_arc_rate(angle: f64, spans: usize, ends: &[f64]) -> f64 {
-    #[allow(clippy::cast_precision_loss)]
-    let m = spans as f64;
-    let skew = ends
-        .windows(2)
-        .map(|e| {
-            let lambda = iso_arc_skew(e[0], e[1]);
-            lambda.max(1.0 / lambda)
-        })
-        .fold(1.0_f64, f64::max);
-    skew / (2.0 * m * libm::sin(angle / (2.0 * m)))
 }
 
 /// The per-axis speed sups `(s_u, s_v)` of a **general curve-in-UV**
@@ -303,9 +286,11 @@ pub(super) fn spiric_speeds(
 /// = (1 − β²)/(1 − 2β·cos E + β²)`, largest where `β·cos E = |β|`:
 /// `(1 + |β|)/(1 − |β|)`. That is attained (at the vertex nearer the
 /// axis), so `|u′| ≤ |σ|·(1 + |β|)/(1 − |β|)` is exact over a period.
-/// The second channel `v0 + va·cos t + vb·sin t + vl·t` is harmonic:
-/// `|v′| ≤ √(va² + vb²) + |vl|`, exact on both minted instances (a cone
-/// section has `vl = 0`, a Villarceau circle `va = vb = 0`).
+/// The second channel is first-degree in `t` with the rates `(a, b, l)`
+/// ([`Channel::rates`](super::Channel::rates)): `|v′| ≤ √(a² + b²) + |l|`,
+/// exact on both minted instances (a cone section's slant, its height
+/// held as the section is, has the pair of its polynomial and `l = 0`; a
+/// Villarceau circle's tube angle `v0 + vl·t` has `a = b = 0`).
 pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64), NoSpeedBound> {
     let beta = image.beta.abs();
     if beta.is_nan() || beta >= 1.0 {
@@ -314,7 +299,10 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
     let i = Interval::point;
     let (u, v) = (
         i(image.sense.abs()) * (i(1.0) + i(beta)) / (i(1.0) - i(beta)),
-        hyp(i(image.va), i(image.vb)) + i(image.vl.abs()),
+        {
+            let [va, vb, vl] = image.second.rates();
+            hyp(i(va), i(vb)) + i(vl.abs())
+        },
     );
     Ok((finite(u.hi())?, finite(v.hi())?))
 }
@@ -350,6 +338,7 @@ pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64)
 pub(super) fn projected_speeds(
     image: &ProjectedImage<f64>,
     params: (f64, f64),
+    spans: Option<&NetSpans>,
 ) -> Result<(f64, f64), NoSpeedBound> {
     let read = levers_read(image);
     let stretches = match image.carrier() {
@@ -363,7 +352,10 @@ pub(super) fn projected_speeds(
             speed: line_speed(*dir)?,
             levers: line_levers(*point, *dir, params),
         }],
-        FramedCarrier::Net(net) => net_stretches(image, net, params, read)?,
+        FramedCarrier::Net(net) => match spans {
+            Some(spans) => net_stretches(image, spans, params, read)?,
+            None => net_stretches(image, &NetSpans::of(net)?, params, read)?,
+        },
     };
     let speed = stretches.iter().fold(0.0_f64, |s, x| s.max(x.speed));
     let channel = |lever: Option<Lever>| lever.map_or(Ok(speed), |arm| over(&stretches, arm));
@@ -454,26 +446,24 @@ fn over(stretches: &[Stretch], lever: Lever) -> Result<f64, NoSpeedBound> {
 /// proved; `speed_net_rows::a_net_through_the_axis_refuses` holds the
 /// true case.
 ///
-/// Every ask rebuilds the whole net's interval speed pieces whatever
-/// span is asked
+/// The net's interval speed pieces are read once per [`NetSpans`]: a
+/// [`SpeedReader`](super::SpeedReader) holds one for all the spans it is
+/// asked, and every other ask builds its own
 /// (`work/tesslane/a-nets-speed-table-is-rebuilt-on-every-ask.md`).
 fn net_stretches(
     image: &ProjectedImage<f64>,
-    net: &geom::NurbsCurve3<f64>,
+    net: &NetSpans,
     (t0, t1): (f64, f64),
     read: [Option<Lever>; 2],
 ) -> Result<Vec<Stretch>, NoSpeedBound> {
-    let (d0, d1) = net.domain();
+    let (d0, d1) = net.domain;
     if !(t0 >= d0 && t1 <= d1) {
         return Err(NoSpeedBound::OutsideDomain);
     }
-    let inet = net.map_scalar(Interval::point);
-    let spans = inet
-        .span_speed_upper_bounds()
-        .ok_or(NoSpeedBound::NetUnbounded)?;
+    let NetSpans { inet, spans, .. } = net;
     let breaks = image.breaks().knots();
     let mut stretches = Vec::new();
-    for ((a, b), sup) in spans {
+    for &((a, b), sup) in spans {
         let (lo, hi) = (a.lo().max(t0), b.hi().min(t1));
         // A span clear of the asked one is skipped. Ends that do not
         // compare (a NaN) bound nothing, so they refuse; the domain check
@@ -492,7 +482,7 @@ fn net_stretches(
         cuts.push(hi);
         for part in cuts.windows(2) {
             let part = ParamRange::new(part[0], part[1]).ok_or(NoSpeedBound::NotASpan)?;
-            stretches.extend(part_stretches(&inet, part, sup.hi(), read)?);
+            stretches.extend(part_stretches(inet, part, sup.hi(), read)?);
         }
     }
     assert!(
@@ -500,6 +490,34 @@ fn net_stretches(
         "a span inside a net's domain meets one of its nonempty knot spans: they tile the domain"
     );
     Ok(stretches)
+}
+
+/// **What a net's speed bound reads whatever span it is asked over**:
+/// the net in certification arithmetic and its knot spans' `sup|C′|`
+/// ([`geom::NurbsCurve3::span_speed_upper_bounds`]), read once for a
+/// caller that asks many spans of one image
+/// ([`SpeedReader`](super::SpeedReader)).
+#[derive(Debug)]
+pub(super) struct NetSpans {
+    domain: (f64, f64),
+    inet: geom::NurbsCurve3<Interval>,
+    spans: Vec<((Interval, Interval), Interval)>,
+}
+
+impl NetSpans {
+    /// The net's spans, or [`NoSpeedBound::NetUnbounded`] where its
+    /// derivative bound does not certify.
+    pub(super) fn of(net: &geom::NurbsCurve3<f64>) -> Result<Self, NoSpeedBound> {
+        let inet = net.map_scalar(Interval::point);
+        let spans = inet
+            .span_speed_upper_bounds()
+            .ok_or(NoSpeedBound::NetUnbounded)?;
+        Ok(Self {
+            domain: net.domain(),
+            inet,
+            spans,
+        })
+    }
 }
 
 /// How far a part's upper bound on `ρ` may stand above its lever before
@@ -979,8 +997,9 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
     let net2 = |c: &geom::NurbsCurve2<f64>| c.control().iter().all(|p| all(&[p.x, p.y]));
     match image {
         Pcurve::Harmonic { u, v } => {
-            let (p0, pa, pb, pl) = harmonic_form_of(*u, *v);
-            all(&[p0.x, p0.y, pa.x, pa.y, pb.x, pb.y, pl.x, pl.y])
+            let (pa, pb, pl) = harmonic_rates_of(*u, *v);
+            let start = image.eval(0.0);
+            all(&[start.x, start.y, pa.x, pa.y, pb.x, pb.y, pl.x, pl.y])
         }
         Pcurve::IsoLine { line, at0, rate } => all(&[line.value, *at0, *rate]),
         Pcurve::IsoArc {
@@ -1005,7 +1024,10 @@ pub(super) fn finite_input(image: &super::Pcurve<f64>) -> bool {
                     SpiricImage::Wall { u0, v0, sense, .. } => all(&[u0, v0, sense]),
                 }
         }
-        Pcurve::FocalSection(i) => all(&[i.u0, i.t0, i.v0, i.va, i.vb, i.vl, i.beta, i.sense]),
+        Pcurve::FocalSection(i) => {
+            let [va, vb, vl] = i.second.rates();
+            all(&[i.u0, i.t0, i.second.at(i.t0), va, vb, vl, i.beta, i.sense])
+        }
         Pcurve::Projected(p) => {
             let (u_off, v_off, v_sign) = p.deck();
             let chart = match *p.chart() {

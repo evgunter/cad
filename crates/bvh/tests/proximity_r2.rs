@@ -160,69 +160,25 @@ fn the_four_ulp_shave_is_measured_against_the_truth() {
     println!("[r2] worst observed shortfall: {worst_ulps} ulps of the truth");
 }
 
-/// **Partial poison: sound, but not for the reason its comment gives.**
-///
-/// The comment at the site reads: *"Spelled rather than left to the
-/// fold: `f64::max` IGNORES NaN, so a poison bound would come out of it
-/// as the other operand and silently claim a separation."* The code
-/// under it is `let g = (b_min - a_max).max(a_min - b_max);` — the very
-/// `f64::max` the comment names — and the `g.is_nan()` guard runs AFTER
-/// it, so it cannot prevent what the comment says it prevents. The
-/// guard fires only when BOTH differences are NaN, i.e. on the all-NaN
-/// `Aabb::poison()` the shipped table happens to test.
-///
-/// R2 chased that as a soundness hole and it is NOT one, for a reason
-/// the comment does not give: at most one of the two candidate gaps can
-/// be positive, and each is computed from a DIFFERENT pair of bounds,
-/// so a non-NaN survivor is always a separation the surviving bounds
-/// justify on their own. The four partial-poison shapes are walked
-/// below and the direction holds every time.
-///
-/// The finding is therefore about the comment: it claims a mechanism
-/// the code does not have, and the argument that makes the code correct
-/// is written nowhere.
+/// **Partial poison is whole poison.** A box NaN in one lane, or in one
+/// bound, is poison: `separation_lo` answers `0.0` and `overlaps`
+/// answers `true` however far its finite lanes lie, both ways round.
 #[test]
-fn partial_poison_stays_sound_for_a_reason_the_comment_does_not_give() {
+fn partial_poison_separates_from_nothing() {
     let far = boxed([99.0, 99.0, 99.0], [100.0, 100.0, 100.0]);
-    // Both x bounds NaN, y and z overlapping `far`: the guard fires on
-    // x and the other axes contribute nothing.
-    let overlapping_poison = boxed([f64::NAN, 99.0, 99.0], [f64::NAN, 100.0, 100.0]);
-    assert!(far.overlaps(&overlapping_poison));
-    assert_eq!(far.separation_lo(&overlapping_poison), 0.0);
-    assert_eq!(overlapping_poison.separation_lo(&far), 0.0);
-
-    // Both x bounds NaN, y and z genuinely distant: a positive claim,
-    // justified by the y/z bounds alone. `overlaps` prunes it too, so
-    // the crate's two box predicates agree.
-    let distant_poison = boxed([f64::NAN, 0.0, 0.0], [f64::NAN, 1.0, 1.0]);
-    let claimed = far.separation_lo(&distant_poison);
-    println!("[r2] one-axis poison, distant on the others: {claimed}");
-    assert!(claimed > 0.0 && claimed <= 98.0 * 2.0f64.sqrt());
-    assert!(!far.overlaps(&distant_poison));
-
-    // ONE bound NaN, the survivor on the FAR side: `f64::max` swallows
-    // the NaN and takes the other candidate, which the surviving bounds
-    // justify.
-    let half_poison = boxed([f64::NAN, 0.0, 0.0], [1.0, 1.0, 1.0]);
-    let lo = far.separation_lo(&half_poison);
-    assert!(
-        lo <= 98.0 * 3.0f64.sqrt(),
-        "every point of that box has x <= 1, y <= 1, z <= 1: {lo}"
-    );
-    assert_eq!(lo, half_poison.separation_lo(&far), "and it is symmetric");
-
-    // ONE bound NaN, the survivor on the NEAR side: that axis'
-    // surviving candidate is negative, so x contributes 0 and the
-    // answer is carried entirely by the other two axes.
-    let near_poison = boxed([0.0, 0.0, 0.0], [f64::NAN, 1.0, 1.0]);
-    let lo = far.separation_lo(&near_poison);
-    println!("[r2] near-side single-NaN bound: {lo}");
-    assert!(
-        (lo - 98.0 * 2.0f64.sqrt()).abs() < 1.0e-9,
-        "the x axis claims nothing and y, z carry 98 each: {lo}"
-    );
-
-    // The all-NaN box, which is the shape the shipped table tests.
+    for partial in [
+        boxed([f64::NAN, 99.0, 99.0], [f64::NAN, 100.0, 100.0]),
+        boxed([f64::NAN, 0.0, 0.0], [f64::NAN, 1.0, 1.0]),
+        boxed([f64::NAN, 0.0, 0.0], [1.0, 1.0, 1.0]),
+        boxed([0.0, 0.0, 0.0], [f64::NAN, 1.0, 1.0]),
+    ] {
+        assert!(
+            far.overlaps(&partial) && partial.overlaps(&far),
+            "{partial:?}"
+        );
+        assert_eq!(far.separation_lo(&partial), 0.0, "{partial:?}");
+        assert_eq!(partial.separation_lo(&far), 0.0, "{partial:?}");
+    }
     assert_eq!(Aabb::poison().separation_lo(&Aabb::poison()), 0.0);
     assert_eq!(far.separation_lo(&Aabb::poison()), 0.0);
 }

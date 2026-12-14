@@ -1,7 +1,7 @@
 ---
 id: a-split-cones-mirrored-wall-cut-refuses-uncertified-at-interval-at-1e-12
 kind: issue
-title: a_split_cone_refuses_on_a_pair_holding_its_wall: the wall cut on the grid, Mirrored, refuses Uncertified (Departure) at Interval at ε 1e-12 where the row says it holds
+title: a_split_cone_holds_through_its_wall_and_out_through_its_cap: the wall cut on the grid, Mirrored, refuses Uncertified (Departure) at Interval at ε 1e-12 where the row says it holds
 status: open
 opened: 2026-12-02
 priority: P2
@@ -15,7 +15,7 @@ closed by PR 8085). EMBED's merge lane found it on 11-30.
 ## Measured
 
 At `CAD_TOLERANCE_EPS=1e-12`, `sweep`'s
-`self_intersection_proves_injectivity::a_split_cone_refuses_on_a_pair_holding_its_wall`
+`self_intersection_proves_injectivity::a_split_cone_holds_through_its_wall_and_out_through_its_cap`
 (slow set) fails. Probe run 47049820759, main `d21a7a0eb7`:
 
 > the wall cut on the grid Mirrored at Interval: embedded: Refused(Uncertified { a: FaceKey(1v3), b: FaceKey(6v1), shared: Edge(EdgeKey(7v3)), arm: Departure })
@@ -41,3 +41,13 @@ refusal.
 Say whether the one-band wall's mirrored cut should certify at
 `Interval` at 1e-12. Then fix it, or re-state the row per ε, and lift
 the pin. P2: red only at 1e-12.
+
+## 2026-12-09 — reads `Embedded` at 1e-12; the pin is lifted (PR 8806)
+
+At 1e-12 the wall cut on the grid, mirrored, builds at `Interval` and
+reads `Embedded`, as do all forty legs of the row (hosted probe
+48481518877 on PR 8806's merge with main `d4915d8739`; the review of
+PR 8806 read the same on its merge base). PR 8806 removes the
+`pinned_red` wrapper: the row asserts every leg `Embedded` at every ε
+row (48489045922). Not bisected; what made the leg hold is not named
+here. Nothing this row owes is left once PR 8806 merges.

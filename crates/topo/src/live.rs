@@ -2438,7 +2438,7 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             ("topo/src/census/curved.rs", "read"),
             ("topo/src/props.rs", "run_edges"),
             ("topo/src/euler_kill.rs", "kev_merge_moves"),
-            ("mesh/src/walk.rs", "edge_curve"),
+            ("mesh/src/boundary.rs", "edge_curve"),
         ];
         const NEEDLES: [&str; 3] = ["get_curve_geom(", ".curves.get(", ".curves["];
         let crates = src_root().join("../..");

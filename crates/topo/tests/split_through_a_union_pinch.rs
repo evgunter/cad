@@ -358,3 +358,118 @@ fn no_tilt_in_the_band_reaches_the_cone_corner_escalation() {
         "no union in the band built, so no split reached the fusion"
     );
 }
+
+/// **The L's top plane records the cube's cone vertex on the section
+/// face of the side under it.** The two-cone union split by `z = 1`, the
+/// L's top plane, either way up. The cube's vertex at the pinch is
+/// decided ON with one run, so it mints no null edge, and the side
+/// `z ≤ 1`, whose section face runs on round the pinch (the L's top and
+/// the cube's trace merged), holds it inside that face: one vertex–face
+/// record citing its `SplitOn` row, the split's one row. The side
+/// `z ≥ 1` records nothing. Both pass tier 3′ against their records, and
+/// with the `z ≤ 1` side's records withheld its tier 3′ finds the vertex
+/// as `UnrecordedContact { VertexOnFace }`.
+///
+/// Red where the split leaves the touch unrecorded: the `z ≤ 1` side's
+/// tier 3′ on its records finds `UnrecordedContact { VertexOnFace }` at
+/// the pinch.
+#[test]
+fn the_l_tops_plane_records_the_cubes_vertex_on_the_section_under_it() {
+    let two = united(&ell(), &cube());
+    for up in [true, false] {
+        let what = format!("the normal {}", if up { "+z" } else { "−z" });
+        let s = if up { 1.0 } else { -1.0 };
+        let plane = split_plane(Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, s), t());
+        let r = split(&two.body, &plane, t()).unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+        let (under, over) = if up {
+            (&r.below, &r.above)
+        } else {
+            (&r.above, &r.below)
+        };
+        let (SplitPart::Body(under), SplitPart::Body(over)) = (under, over) else {
+            panic!("{what}: a side is empty");
+        };
+        for (side, b) in [("z ≤ 1", under), ("z ≥ 1", over)] {
+            assert_eq!(
+                validate_pseudomanifold(b, b.records(), t()),
+                Ok(()),
+                "{what}: {side}'s tier 3′ on its records"
+            );
+        }
+        let bare = validate_pseudomanifold(under, &topo::ContactRecords::default(), t());
+        assert!(
+            bare.as_ref().is_err_and(|f| f.iter().any(|f| matches!(
+                f,
+                topo::ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::VertexOnFace { .. },
+                    ..
+                }
+            ))),
+            "{what}: z ≤ 1's tier 3′ with its records withheld finds no unrecorded vertex on a \
+             face: {bare:?}"
+        );
+        let [row] = r.coincidences.as_slice() else {
+            panic!(
+                "{what}: the split's rows {:?}, not the vertex's one",
+                r.coincidences
+            );
+        };
+        assert_eq!(row.site, topo::DecisionSite::SplitOn, "{what}: {row:?}");
+        let [record] = under.records().rows() else {
+            panic!(
+                "{what}: z ≤ 1 records {:?}, not the vertex's one",
+                under.records()
+            );
+        };
+        let topo::ContactKind::VertexFace(v, _) = record.kind() else {
+            panic!("{what}: z ≤ 1 records {record:?}, not a vertex on a face");
+        };
+        assert!(
+            under
+                .vertex_points()
+                .any(|(k, p)| k == v && [p.x, p.y, p.z] == PINCH_AT),
+            "{what}: the recorded vertex {v:?} is not at the pinch"
+        );
+        assert_eq!(under.records().decided(), vec![0], "{what}: its citation");
+        assert!(
+            over.records().is_empty(),
+            "{what}: z ≥ 1 records {:?}",
+            over.records()
+        );
+    }
+}
+
+/// **A one-run vertex on a section face's vertex needs no record.** The
+/// two-cone union split through the pinch by the plane whose normal is
+/// `(sin φ cos θ, sin φ sin θ, cos φ)` at `θ = 0.13`, `φ = 2π/3`: the
+/// cube's vertex there is decided ON with one run, and the side holding
+/// it places it on a vertex of a section face it does not bound, a copy
+/// on its own point key (the review of PR 8743 found 46 of 93 tilts
+/// through the pinch do this). The split builds, records nothing and
+/// returns no row, and both sides pass tier 3′ on their empty records:
+/// structural sharing needs no record. Red where a placement on a shared
+/// point key is recorded, or refused.
+#[test]
+fn a_tilt_placing_the_pinch_on_a_section_vertex_builds_clean() {
+    let two = united(&ell(), &cube());
+    let (theta, phi) = (0.13f64, 2.0 * core::f64::consts::PI / 3.0);
+    let n = Vec3::new(phi.sin() * theta.cos(), phi.sin() * theta.sin(), phi.cos());
+    let plane = split_plane(Point3::new(1.0, 1.0, 1.0), n, t());
+    let r = split(&two.body, &plane, t()).unwrap_or_else(|e| panic!("refused {e:?}"));
+    assert!(
+        r.coincidences.is_empty(),
+        "the split's rows {:?}",
+        r.coincidences
+    );
+    for (side, part) in [("above", &r.above), ("below", &r.below)] {
+        let SplitPart::Body(b) = part else {
+            panic!("{side}: empty");
+        };
+        assert!(b.records().is_empty(), "{side} records {:?}", b.records());
+        assert_eq!(
+            validate_pseudomanifold(b, b.records(), t()),
+            Ok(()),
+            "{side}'s tier 3′"
+        );
+    }
+}

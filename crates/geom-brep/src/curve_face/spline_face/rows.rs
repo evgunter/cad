@@ -1160,7 +1160,7 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
 }
 
 /// **A meeting's check admits no parameter outside the box its reach is
-/// the length of** ([`super::admit_in_box`]). A unit-speed line rising at
+/// the length of** ([`super::MeetingBox::admit`]). A unit-speed line rising at
 /// a sine of `10⁻²` through the chart point `foot` at `tm`, in a run
 /// whose escalation is one and a half zeros; the span ends `1.6` zeros
 /// past `tm`.
@@ -1170,7 +1170,7 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
 /// would read past the band at `tm` (the meeting reported) and within
 /// its zero there (the meeting dropped as the end's): two answers from
 /// one meeting. It is not admitted, being outside the box, so the reach
-/// the check states holds of every parameter it admits, and the end is
+/// the door states holds of every parameter it admits, and the end is
 /// read one way.
 #[test]
 fn a_meetings_check_admits_no_parameter_outside_its_box() {
@@ -1183,9 +1183,13 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
     let tm = 0.25;
     let carrier = line(Point3::new(0.25, 0.5, 0.0) - d * tm, d);
     let (foot, end) = (carrier.eval(tm), carrier.eval(tm + 1.6 * ZERO));
-    let within = (tm - 1e-15, tm + 1e-15);
+    let held = super::MeetingBox::stated((tm - 1e-15, tm + 1e-15), 1.0);
     let at_end = |t: f64| {
-        super::admit_in_box::<f64>(&carrier, foot, within, 1.0, t, band).map(|admitted| {
+        let admitted = held.admit::<f64>(&carrier, foot, t, band);
+        if matches!(admitted, Err(geom_core::solved::Unadmitted::Outside { .. })) {
+            return None;
+        }
+        Some({
             let (t, point) = admitted.unwrap();
             let reach = t.into_parts().1.along();
             assert!(reach <= 4e-15, "the box's length: {reach}");
@@ -1211,5 +1215,107 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
         at_end(moved).is_none(),
         "a parameter outside the box is no candidate of the meeting: {:?}",
         at_end(moved)
+    );
+}
+
+/// **A conic's path holds the curve its stored numbers state**: a
+/// circle, an ellipse held at its centre and one held on its arc at its
+/// vertex, of semi-axes `1` to `1e8` stored up to `1e3` off the origin.
+/// At parameters about the vertex (about `1`, held at the centre) the
+/// path's point and tangent in certification arithmetic
+/// ([`super::Path::at`], [`super::Path::tangent`]) enclose the exact
+/// point `S + U·κ(t) + V·σ(t)` of the stored numbers and its derivative
+/// `−U·sin t + V·cos t`, read in exact dyadics
+/// ([`crate::exact_dyadic`]); held on its arc, the point's width is
+/// within `64u` of `|S| + a·t²/2 + b·|t|`, the scale it is read at about
+/// the stored point (measured: `3.6e-10` at `a = 1e8`). Red where an
+/// arc-held conic's path is read about its derived centre, an enclosure
+/// of the semi-axes' rounding (`2.4e-7` there).
+#[test]
+fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
+    use crate::exact_dyadic::{Dy, cross, sin_cos};
+    use geom_core::{Bounds, Interval, Real};
+    let d3 = |v: Vec3<f64>| [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)];
+    let size = geom_core::Size::fixture;
+    let (at, normal, toward) = (
+        Point3::new(612.5, -371.25, 903.0),
+        Vec3::new(0.2, -0.4, 1.0).normalize(),
+        Vec3::new(0.7, 0.3, -0.1).normalize(),
+    );
+    let mut misses = Vec::new();
+    for held in ["circle", "centre", "arc"] {
+        for a in [1.0, 1e3, 1e6, 1e8] {
+            let b = if held == "circle" { a } else { 0.37 * a };
+            let (curve, frame) = match held {
+                "circle" => {
+                    let c = geom::Circle::new(geom::Frame::new(at, normal, toward), size(a));
+                    (Curve3::Circle(c), c.frame())
+                }
+                "centre" => {
+                    let e =
+                        geom::Ellipse::new(geom::Frame::new(at, normal, toward), size(a), size(b));
+                    (Curve3::Ellipse(e), e.frame())
+                }
+                _ => {
+                    let e = geom::Ellipse::anchored(at, normal, toward, size(a), size(b));
+                    (Curve3::Ellipse(e), e.frame())
+                }
+            };
+            // `v_ref` is `axis × u_ref`, which the path, lifted to its
+            // certified enclosure, reads exactly: the stored numbers' `V`.
+            let u = d3(frame.u_ref());
+            let (v, stored) = (cross(&d3(frame.axis()), &u), d3(at - Point3::origin()));
+            let phase = if held == "arc" { 1.0 } else { 0.0 };
+            let carrier = super::SpanCarrier::of(&curve);
+            let Some(path) = super::Path::of(&carrier) else {
+                panic!("{held} a {a:e}: no path")
+            };
+            let mid = if held == "arc" { 0.0 } else { 1.0 };
+            for j in -8_i32..=8 {
+                let t = mid + f64::from(j) * 1e-3;
+                let (sn, cs) = sin_cos(t);
+                let k = cs.sub(&Dy::of(phase));
+                let (da, db) = (Dy::of(a), Dy::of(b));
+                let point: [Dy; 3] = core::array::from_fn(|i| {
+                    stored[i]
+                        .add(&u[i].mul(&da).mul(&k))
+                        .add(&v[i].mul(&db).mul(&sn))
+                });
+                let tangent: [Dy; 3] =
+                    core::array::from_fn(|i| v[i].mul(&db).mul(&cs).sub(&u[i].mul(&da).mul(&sn)));
+                let ti = Interval::from_f64(t);
+                for (what, got, want) in [
+                    ("point", path.at(ti), point),
+                    ("tangent", path.tangent(ti), tangent),
+                ] {
+                    for d in 0..3 {
+                        let x = got[d];
+                        let holds = x.is_certified()
+                            && Dy::of(x.lo()).le(&want[d])
+                            && want[d].le(&Dy::of(x.hi()));
+                        // Held on its arc, the point is read about the
+                        // stored point: its width is of the scale of
+                        // `|S| + a·t²/2 + b·|t|`, not of the semi-axes'.
+                        let scale = (at - Point3::origin()).norm() + a * t * t / 2.0 + b * t.abs();
+                        let tight = held != "arc"
+                            || what != "point"
+                            || x.hi() - x.lo() <= 64.0 * geom_core::UNIT_ROUNDOFF * scale;
+                        if !(holds && tight) {
+                            misses.push(format!(
+                                "{held} a {a:e} t {t} {what} {d}: [{:e}, {:e}]",
+                                x.lo(),
+                                x.hi()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        misses.is_empty(),
+        "{} readings miss the stored curve, first {:?}",
+        misses.len(),
+        misses.iter().take(6).collect::<Vec<_>>()
     );
 }

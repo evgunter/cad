@@ -152,23 +152,6 @@ impl Schedule {
         self.fills().map(|(_, piece)| piece).collect()
     }
 
-    /// Per step, the half-open range of [`Self::pieces`] it fills.
-    #[must_use]
-    pub fn spans(&self) -> Vec<core::ops::Range<usize>> {
-        let mut at = 0;
-        self.steps
-            .iter()
-            .map(|items| {
-                let start = at;
-                at += items
-                    .iter()
-                    .filter(|item| matches!(item.settles, Settles::Fill(_)))
-                    .count();
-                start..at
-            })
-            .collect()
-    }
-
     /// Per piece, whether it continues the carrier of the piece before
     /// it by construction: a piece with no joint scheduled (an open
     /// chain's first) does not.

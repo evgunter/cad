@@ -138,15 +138,15 @@ fn patch(alpha: f64, uspan: f64, v0: f64, v1: f64, m: usize, k: usize) -> (usize
     (tris, worst)
 }
 
-/// The kernel's cone sizing, restated from `mesh::curved::grid_counts`
-/// plus `mesh::sizing` (both private) so this file can say which shapes
-/// are in the `nu == 1` regime at all. If the kernel's spelling moves,
-/// this restatement is what goes stale — it is a REVIEW instrument and
+/// The curved lane's cone sizing, restated from its `grid_counts` plus
+/// `mesh::sizing` so this file can say which shapes were in the
+/// `nu == 1` regime at all. That lane is retired, so this restatement
+/// describes it and not the chart lane — it is a REVIEW instrument and
 /// the numbers it gates are re-derived, not imported.
 fn nu_raw(delta: f64, rho_max: f64, alpha: f64, uspan: f64) -> (usize, f64) {
     // mesh::sizing::cone_grid_step: the sagitta on `ρ_max·cos α`.
     let rho = rho_max * alpha.cos();
-    let cap = core::f64::consts::FRAC_PI_4; // mesh::sizing::MAX_ANGULAR_STEP
+    let cap = core::f64::consts::FRAC_PI_4; // the reviewed tree's cap, not the kernel's today
     let hu = if delta < rho {
         let h = 2.0 * (1.0 - delta / rho).acos();
         if h < cap { h } else { cap }

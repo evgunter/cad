@@ -62,3 +62,29 @@ tie's refusal should say the same thing the corner's does. Not traced
 further there. The second bullet of this row (an edge leaving a vertex
 tangent into another face's corner) is the approved text's "body's
 tangency against the proof's" asked of a pair nothing ties.
+
+## Measured (2026-12-10, EMBEDWALK lane junction-trace)
+
+The second bullet's shape is reached by measured bodies. An arc leaves
+a shared line's end tangent into the partner plane's corner, and no
+separator parts the pair: 12 asks of
+`a_box_along_the_junction_at_rest` and 6 of
+`a_box_along_an_inflection_ruling` (`sweep`). That part has its own
+row at P1:
+`an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator`.
+
+## Decided (2026-12-14, Ev on `[ev]` PR 9070)
+
+The edge-into-a-face's-corner case is the body's tangency (DESIGN
+`[topology.tiers]` item 3, and the body's tangency's third bullet).
+- Tier 3 keeps it as a fact of the vertex holding the side only: the
+  edge, the other face, and the side the edge bends to. It keeps no
+  arm and no run, since how far the contact runs is the three
+  distances' (PR 8408).
+- A wrong-way bend is a finding. A bend inside the band refuses,
+  naming the contact.
+- Build the producer after PR 8408 and the two corner units (PRs 9069
+  and 9076, both landed), with the witnesses re-measured first. Until
+  then the question reads the bend itself.
+
+The higher-order tie in the first bullet is unchanged by this.

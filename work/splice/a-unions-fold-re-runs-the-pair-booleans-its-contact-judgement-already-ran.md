@@ -2,7 +2,8 @@
 id: a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran
 kind: issue
 title: A union's fold re-runs every pair boolean its contact judgement already ran, so the joined teapot costs twice its joins
-status: open
+status: parked
+blocked_on: [8684]
 opened: 2026-12-06
 priority: P1
 cost: M
@@ -51,3 +52,27 @@ own. Then re-time the teapot scene and lower `scene-inputs`'
 `timeout-minutes` in `.github/workflows/render.yml` to match. A separate
 question with its own owner: should `run_checks`' unproven-coincidence pass
 take half as long as the evaluation it reads?
+
+## 2026-12-07: the fold cannot reuse a judgement as the contract stands
+
+The lane dispatched on this row stopped before building and reported:
+
+- **A fold step is not its pair's judgement.** In an n≥3 run, every fold step is `boolean_op_given(.., (Some(given), clones))`, which is `Verdicts::Given`. Every judgement is `(None, None)`, which is `Verdicts::Decided`. `boolean_reduce_declared_strategy` (`crates/topo/src/boolean/mod.rs`) runs different code for the two:
+  - `given_verdicts` vs `verify_glued_contacts`;
+  - point touches placed from the given list vs decided;
+  - `glue::section_door` records section rows only when Decided;
+  - `GluedPair`'s origin, which `census`'s kept side and `one_carrier_glue` read;
+  - glue.rs's given-only rim guard.
+
+  So the fold's first step taking a judgement's result would change what it builds. It would also change how `editor-core`'s `fold_members` (wire.rs) reads its rows.
+- **A memo of pair booleans across nodes** saves nothing on `gallery_document`, which deletes the scene's two-member unions, and nothing within one node.
+- **What would gain** is redefining the fold's first step, where pair (0, 1) is judged in operand order, to *be* that judgement. That saves one of the pot's four booleans. But it contradicts the "Contact" docs (the fold "decides none of its own"). It also contradicts `crates/editor-core/REFERENCES.md`'s DM4: the judgement's cost, "if it becomes a measured performance problem, it is raised to Ev, not optimized around the rule".
+
+This is now a design fork for Ev. Two designers are weighing it before an `[ev]` PR.
+
+**2026-12-07: the fork is with Ev on PR 8684.** The two designers converged:
+- a handed verdict builds what deciding it builds;
+- the fold's first step is its first two members' judgement wherever that ran in list order (about 205 s → 115 s on the teapot union at 1e-6);
+- sharing sections across booleans is rejected (about 4 s of a 90 s boolean).
+
+The next cost is the per-step gate, filed as `a-unions-fold-gates-the-whole-accumulation-at-every-step`.

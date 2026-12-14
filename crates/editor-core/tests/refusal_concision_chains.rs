@@ -34,6 +34,8 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
         node: RecipeNodeId::new(0, tagged(5)),
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
+        verdicts: std::sync::Arc::default(),
+        marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
     }
@@ -181,8 +183,6 @@ pub(crate) const FILED: &[(&str, &str)] = &[
     ),
     // work/lathe/carve-refusals-short-of-the-shape-guard.md
     ("Blend/SurgeryInvariant", "at face FaceKey"),
-    // work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md
-    ("Split/Finish/Merge", "merge_coplanar_faces"),
     // work/chrome/unowned-viewer-refusals-short-of-the-shape-guard.md
     (
         "Naming/SplitLineage",
@@ -215,12 +215,6 @@ pub(crate) const ADMISSIONS: &[Admission<'static>] = &[
         span: "EdgeKey(null)",
         filed: "work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md",
     },
-    // A merge refusal names its edge by key.
-    Admission {
-        row: "Split/Finish/Merge",
-        span: "EdgeKey(null)",
-        filed: "work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md",
-    },
     // A document named by its hex id: the reference loop.
     Admission {
         row: "Part/ReferenceCycle",
@@ -246,7 +240,7 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "MeasureRefUnreadable/NodePoisoned",
     "MeasureUnsupported",
     "MissingInput",
-    "ParamBox/AxisUnrepresentable",
+    "ParamBox/AxisUnbound/Unrepresentable",
     "ParamBox/UnknownParam",
     // wire-refusals-short-of-the-shape-guard (closed with WIRE: docs/doc-ledger/wire-leaves-the-tracker.md)
     "ShellLaneUnsupported",
@@ -286,8 +280,6 @@ pub(crate) const FILED_NO_RECOURSE: &[&str] = &[
     "ProfileReplay/Path/ZeroDirection",
     // work/profile/profile-arms-the-weld-renders-fall-short-of-the-shape-guard.md
     "Profile/InconsistentArc",
-    // work/cleavetail/split-finish-arms-the-weld-renders-fall-short-of-the-shape-guard.md
-    "Split/Finish/Merge",
     // work/lathe/sweep-arms-the-weld-renders-fall-short-of-the-shape-guard.md
     "Revolve/PinnedRunStation",
     // work/hone/reach-refusals-short-of-the-shape-guard.md
@@ -757,7 +749,11 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `ParamBoxError`'s arms, for the `ParamBox/` rows.
-    const PARAM_BOX_ERROR: ParamBoxError = [UnknownParam, AxisUnrepresentable, SymbolsOverABox];
+    const PARAM_BOX_ERROR: ParamBoxError = [
+        UnknownParam,
+        AxisUnbound,
+        SymbolsOverABox,
+    ];
 }
 
 test_utils::f6_variants! {
@@ -767,7 +763,13 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `SeedError`'s arms, for the `Seed/` rows.
-    const SEED_ERROR: SeedError = [UnknownVar, CountVar, SeedOnNonFreeVar, TangentUnrepresentable];
+    const SEED_ERROR: SeedError = [
+        UnknownVar,
+        CountVar,
+        SeedOnNonFreeVar,
+        TangentUnrepresentable,
+        SlotUnrepresentable,
+    ];
 }
 
 test_utils::f6_variants! {
@@ -892,7 +894,7 @@ mod kernel {
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
             FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
-            ChamferArmUnsupported, WedgeUnsettled, Escalated, RepeatedEdge, Size,
+            ChamferArmUnsupported, WedgeUnsettled, Escalated, Repeated, ContactUnbuilt, Size,
         ComputedSize, UnsupportedChain,
         UnsupportedGeometry,
         BodyNotIntact, NotFinished, Carry, SurgeryInvariant,
@@ -1004,8 +1006,8 @@ mod kernel {
             WholeBodySideEscalated,
             EdgeOnFacesEscalated, SmoothJoinRefuted, SectionWindingUndecided, KnifeEdge,
             UnplacedHole, NestingContradiction, ArcNotReadInPlane, SlitUnplaced, SlitHoming,
-            CellOffItsSide, ResultInvalid,
-            ResultNotAtRest, Carry, EdgeJoin, Merge,
+            CellOffItsSide, ResultInvalid, OnVertexUnplaced, KeelPartnerAmbiguous,
+            ResultNotAtRest, ResultEscalated, Carry, EdgeJoin, Merge,
         ];
     }
 
@@ -1027,7 +1029,7 @@ mod kernel {
             Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PlaceholderSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
-            NeighborPoseUnroutable, EdgeUncovered, FittedBoundaryUnsupported,
+            NeighborPoseUnroutable, MovedEdgeOffRegion, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -1472,6 +1474,8 @@ fn drawn_lines(kind: NodeErrorKind) -> Vec<String> {
         node: RecipeNodeId::new(0, tagged(5)),
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
+        verdicts: std::sync::Arc::default(),
+        marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
     };
@@ -3171,6 +3175,21 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "OnVertexUnplaced",
+            F::OnVertexUnplaced {
+                vertex,
+                face,
+                error: topo::ContainError::RayExhausted(LoopKey::default()),
+            },
+        ),
+        (
+            "KeelPartnerAmbiguous",
+            F::KeelPartnerAmbiguous {
+                keel: edge,
+                facing: vec![edge, edge],
+            },
+        ),
+        (
             "EdgeJoin",
             F::EdgeJoin {
                 side: topo::PlaneSide::Above,
@@ -3183,6 +3202,19 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 side: topo::PlaneSide::Above,
                 findings: topo::NotFinished::for_tests(vec![
                     topo::ValidationError::JoinableVertexAtRest { vertex },
+                ]),
+            },
+        ),
+        (
+            "ResultEscalated",
+            F::ResultEscalated {
+                side: topo::PlaneSide::Above,
+                escalation: topo::CensusEscalation {
+                    decision: topo::CensusDecision::Touch,
+                    cause: diag(),
+                },
+                findings: topo::NotFinished::for_tests(vec![
+                    topo::ValidationError::CensusEscalated { cause: diag() },
                 ]),
             },
         ),
@@ -3924,20 +3956,7 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("SectionStructure", E::SectionStructure),
-        (
-            "SectionRim",
-            E::SectionRim {
-                section: 1,
-                source: None,
-            },
-        ),
-        (
-            "SectionRim(Escalated)",
-            E::SectionRim {
-                section: 1,
-                source: Some(diag()),
-            },
-        ),
+        ("SectionRim", E::SectionRim { section: 1 }),
         ("PlacementNotFinite", E::PlacementNotFinite { section: 1 }),
         ("SectionNotFinite", E::SectionNotFinite { section: 1 }),
         ("ReversedStacking", E::ReversedStacking { slab: 1 }),
@@ -4030,7 +4049,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
     use payloads::*;
     use sweep::blend::{
         BlendDecision, BlendError as E, BlendKind, BlendSite, Breach, ClassifiedMargin,
-        KnifeRefusal, OddEdge, UnbuiltEnd,
+        KnifeRefusal, OddEdge, PairMiss, UnbuiltEnd,
     };
     use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
     let (face, edge, vertex) = (FaceKey::default(), EdgeKey::default(), VertexKey::default());
@@ -4061,6 +4080,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: None,
                 cross_chain: false,
             },
         ),
@@ -4070,6 +4090,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: None,
                 cross_chain: true,
             },
         ),
@@ -4101,7 +4122,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "KnifeEdge(no room)",
             E::KnifeEdge {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
                 refusal: KnifeRefusal::NoRoom { radius: 1.2 },
             },
@@ -4109,7 +4130,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "BallDoesNotFit",
             E::BallDoesNotFit {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
                 radius: 0.6,
             },
@@ -4143,7 +4164,17 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "UnbuiltEnd(DependentNormals)",
-            E::UnbuiltEnd(UnbuiltEnd::DependentNormals { vertex }),
+            E::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+                vertex,
+                margin: None,
+            }),
+        ),
+        (
+            "UnbuiltEnd(DependentNormals, decided)",
+            E::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+                vertex,
+                margin: Some(decided("fillet3_corner_independence", 1e-12, Sign::Zero)),
+            }),
         ),
         (
             "UnbuiltEnd(Seam)",
@@ -4163,7 +4194,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "UnbuiltEnd(FeetCross)",
-            E::UnbuiltEnd(UnbuiltEnd::FeetCross { edge }),
+            E::UnbuiltEnd(UnbuiltEnd::FeetCross {
+                edge,
+                margin: decided("fillet3_cut_off_feet", -1e-3, Sign::Negative),
+            }),
         ),
         (
             "UnbuiltEnd(RunOut)",
@@ -4186,26 +4220,59 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         ),
         (
             "ObliqueMixedCorner",
-            E::ObliqueMixedCorner { vertex, odd: edge },
+            E::ObliqueMixedCorner {
+                vertex,
+                odd: edge,
+                margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
+            },
         ),
         (
             "SpineUnsupported",
             E::SpineUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "cone–torus",
+                miss: PairMiss::Kinds,
+            },
+        ),
+        (
+            "SpineUnsupported(NotCoaxial)",
+            E::SpineUnsupported {
+                meet: sweep::blend::Meet::Edge(edge),
+                supports: "a curved support pair off one axis",
+                miss: PairMiss::NotCoaxial(decided(
+                    "fillet3_support_coaxiality",
+                    1e-3,
+                    Sign::Positive,
+                )),
             },
         ),
         (
             "ChamferArmUnsupported",
             E::ChamferArmUnsupported {
-                edge,
+                meet: sweep::blend::Meet::Edge(edge),
                 supports: "cylinder–sphere",
+                miss: PairMiss::Kinds,
+            },
+        ),
+        (
+            "ChamferArmUnsupported(NotCoaxial)",
+            E::ChamferArmUnsupported {
+                meet: sweep::blend::Meet::Edge(edge),
+                supports: "non-(plane–plane / cylinder–plane)",
+                miss: PairMiss::NotCoaxial(decided(
+                    "fillet3_support_coaxiality",
+                    1e-3,
+                    Sign::Positive,
+                )),
             },
         ),
         (
             "Escalated(radius)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::RadiusHeadroom,
                 source: escalated("fillet3_radius_headroom"),
             },
@@ -4213,7 +4280,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(clearance)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::FaceClearance,
                 source: escalated("fillet3_face_clearance"),
             },
@@ -4229,7 +4299,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact-arm)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactArm,
                 source: escalated("dihedral_arm"),
             },
@@ -4237,7 +4310,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact-wedge)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactWedge,
                 source: escalated("dihedral_wedge"),
             },
@@ -4245,7 +4321,10 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
         (
             "Escalated(contact)",
             E::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link {
+                    meet: sweep::blend::Meet::Edge(edge),
+                    crescent: sweep::blend::Crescent::First,
+                },
                 decision: BlendDecision::ContactSecondOrder,
                 source: escalated("tangent_second_order"),
             },
@@ -4266,11 +4345,40 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 source: escalated("fillet3_ring_clearance"),
             },
         ),
-        ("RepeatedEdge", E::RepeatedEdge { edge }),
+        (
+            "Repeated",
+            E::Repeated {
+                meet: sweep::blend::Meet::Edge(edge),
+            },
+        ),
+        (
+            "ContactUnbuilt",
+            E::ContactUnbuilt {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(edge),
+                    topo::Cell::Face(topo::FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                why: sweep::blend::ContactUnbuilt::Transverse,
+            },
+        ),
         (
             "Size",
             E::Size {
-                refusal: geom_core::Size::given(0.0).expect_err("zero is no size"),
+                refusal: sweep::blend::BlendSizeRefusal::Size(
+                    geom_core::Size::given(0.0).expect_err("zero is no size"),
+                ),
+            },
+        ),
+        (
+            "Size(band)",
+            E::Size {
+                refusal: sweep::blend::BlendSizeRefusal::Band(decided(
+                    "fillet3_size",
+                    1e-12,
+                    Sign::Zero,
+                )),
             },
         ),
         (
@@ -5318,14 +5426,29 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "AxisUnrepresentable",
-            ParamBoxError::AxisUnrepresentable {
+            "AxisUnbound/Unrepresentable",
+            ParamBoxError::AxisUnbound {
                 param: editor_core::SpokenVar::new(
                     editor_core::VarId::new(0, tagged(7)),
                     Some(VarName::from_static("width")),
                 ),
+                scalar: "Interval".to_owned(),
                 lo: 1.0,
                 hi: 0.0,
+                why: editor_core::analysis::SpanRefusal::Unrepresentable,
+            },
+        ),
+        (
+            "AxisUnbound/NeedsSession",
+            ParamBoxError::AxisUnbound {
+                param: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("width")),
+                ),
+                scalar: "Sym<Interval>".to_owned(),
+                lo: -1.0,
+                hi: 1.0,
+                why: editor_core::analysis::SpanRefusal::NeedsSession,
             },
         ),
         ("SymbolsOverABox", ParamBoxError::SymbolsOverABox),
@@ -5365,6 +5488,17 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     editor_core::VarId::new(0, tagged(7)),
                     Some(VarName::from_static("width")),
                 ),
+            },
+        ),
+        (
+            "SlotUnrepresentable",
+            SeedError::SlotUnrepresentable {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("width")),
+                ),
+                slot: 2,
+                slots: 2,
             },
         ),
     ];
@@ -6471,6 +6605,13 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 },
             ),
             (
+                "MovedEdgeOffRegion",
+                R::MovedEdgeOffRegion {
+                    edge,
+                    cause: topo::MovedEdgeCause::OffItsReading,
+                },
+            ),
+            (
                 "EdgeUncovered",
                 R::EdgeUncovered {
                     edge,
@@ -6562,12 +6703,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 "ReanchorInconclusive",
                 R::ReanchorInconclusive {
                     edge,
-                    error: geom::ProjectionInconclusive {
-                        iterations: 50,
-                        last_t: 0.5,
-                        last_orthogonality: 1e-3,
-                        last_distance: 0.1,
-                    },
+                    error: geom::one_foot::FootUnsettled::Unproved { last: 0.5 },
                 },
             ),
             (
@@ -6832,6 +6968,8 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
     let copy = |n| editor_core::CopyRef {
         var: editor_core::VarId::new(0, tagged(n)),
         member: 0,
+        node: editor_core::RecipeNodeId(editor_core::MintId::new(0, tagged(n))),
+        through: None,
     };
     let interference = |overlap| editor_core::InterferenceFinding {
         a: copy(7),

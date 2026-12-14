@@ -140,8 +140,9 @@ pub struct ProfilePieces {
 impl ProfilePieces {
     /// **An authored profile's pieces**: each canonical segment read
     /// back through its loop's anchor to the kernel segment it is,
-    /// whose piece the replay recorded, spelled with the minted id of
-    /// the written step `written` says drew it.
+    /// whose piece the replay filled off the walk's schedule, spelled
+    /// with the minted id of the written step `written` says owns it and
+    /// the member that kernel step is drawn at.
     ///
     /// # Panics
     ///
@@ -208,7 +209,7 @@ impl ProfilePieces {
                 refs.push(ProfileEdgeRef::Piece {
                     step,
                     role: p.role,
-                    member: at.member().clone(),
+                    member: at.member_of_step(p.step).clone(),
                 });
             }
             // `segment` and `vertex` answer below `anchor.len`, which is
@@ -427,15 +428,19 @@ pub struct ProfileValue<T: geom_core::Real> {
 pub(crate) use super::wire::trace::DrawnFrame;
 
 /// **How far a profile's loops reach from its origin**, as a lever reads
-/// it ([`crate::mate::reach::loops_reach_from`]).
+/// it ([`crate::mate::reach::loops_reach_from`]). A profile with no loop
+/// yet reaches nowhere, a reach of zero: what its frame then levers is
+/// the frame's own offset alone, and where that decides nothing the frame
+/// takes its turn as it would before any loop exists (a face's chart its
+/// selection, a datum's chart no verdict), so the empty profile stands on
+/// a frame as it does on its own `xy`.
 pub(crate) fn loops_reach<T: crate::mate::SolveScalar>(
     validated: &profile::ValidatedProfile<T>,
     profile: crate::RecipeNodeId,
 ) -> Result<f64, crate::mate::LeverRefusal> {
-    use crate::mate::ReachRefusal;
     crate::mate::reach::lever_reach(
         crate::mate::reach::loops_reach_from(validated, geom_core::Point3::origin())
-            .and_then(|r| r.ok_or(ReachRefusal::NoExtent)),
+            .map(|r| r.unwrap_or_else(T::zero)),
     )
     .map_err(|refusal| crate::mate::LeverRefusal::Carried {
         shape: profile,
@@ -679,6 +684,7 @@ mod tests {
         )
         .expect("every kernel step names a written step of its loop");
         let record = |n: usize| ReplayStructure {
+            step_count: n,
             pieces: (0..n)
                 .map(|step| Piece {
                     step,

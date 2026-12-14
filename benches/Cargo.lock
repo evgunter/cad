@@ -312,6 +312,7 @@ dependencies = [
  "num-traits",
  "quantity",
  "rayon",
+ "scalar-map-derive",
 ]
 
 [[package]]
@@ -582,6 +583,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "scalar-map-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -769,6 +779,7 @@ dependencies = [
  "geom",
  "geom-brep",
  "geom-core",
+ "libm",
  "quantity",
  "slotmap",
 ]

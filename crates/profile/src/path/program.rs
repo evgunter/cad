@@ -29,7 +29,7 @@
 //!    re-type a computed value as authored and kill its parametricity
 //!    (PROFILES-V2 §V1/§V2).
 //! 3. [`ClosedLoop`] — what a closing verb now returns: the lowered
-//!    [`ProfileLoop`] *and* the program that produced it. One authoring
+//!    loop ([`ConstructedLoop`]) *and* the program that produced it. One authoring
 //!    surface, two consumers; no second spelling of any verb.
 //! 4. [`replay`] — the driver. It holds the in-flight tip as [`DynTip`],
 //!    an enum over the lattice states each of which carries the TYPED
@@ -105,9 +105,9 @@ use super::{
     ArcCarrierScalar, Bulge, Center, Flavor, HasAng, HasPos, NoAng, NoPos, Open, OpenPath,
     PartialPath, PathError, Plain, PlanarChain, Start, Via, WithIncoming,
 };
-use crate::ProfileLoop;
 use crate::structure::{Decision, DecisionValue, Guide, ReplayStructure, StructureRefusal};
 use crate::sugar::ArcSweep;
+use crate::{ConstructedSegment, ProfileLoop};
 use geom_core::Tol;
 
 // ------------------------------------------------------------------
@@ -309,6 +309,17 @@ impl<T: Real> ArcData<T> {
     /// such site is how a new mode goes missing from one of them.
     #[must_use]
     pub fn target(&self) -> Option<&Target<T>> {
+        match self {
+            ArcData::Bulge { target, .. }
+            | ArcData::Via { target, .. }
+            | ArcData::Center { target, .. } => Some(target),
+            ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
+        }
+    }
+
+    /// [`Self::target`], to write.
+    #[must_use]
+    pub fn target_mut(&mut self) -> Option<&mut Target<T>> {
         match self {
             ArcData::Bulge { target, .. }
             | ArcData::Via { target, .. }
@@ -629,7 +640,8 @@ macro_rules! transition_table {
             /// algebra calls the verb (`line_to`, `arc_fillet`), declared
             /// on the row beside the variant so the two cannot disagree
             /// and neither outlives the row. That is the word for a
-            /// sentence about the step a person wrote; `Debug` is the
+            /// sentence about the step an API reader wrote (a GUI words
+            /// a verb for a person itself); `Debug` is the
             /// variant identifier, for a sentence about the table
             /// coordinate ([`ReplayError`]'s rendering states which is
             /// which).
@@ -709,9 +721,9 @@ macro_rules! transition_table {
 
         impl Verb {
             /// **What the verb does, in one sentence** — the reader's
-            /// gloss on the [`Display`](core::fmt::Display) word, declared on
-            /// the verb's row beside that word so every place that names
-            /// the verb to a person explains it the same way.
+            /// gloss on the verb, declared on the verb's row beside its
+            /// [`Display`](core::fmt::Display) word so every place that
+            /// explains the verb to a person explains it the same way.
             #[must_use]
             pub fn meaning(self) -> &'static str {
                 match self {
@@ -1886,7 +1898,7 @@ transition_table! {
     }
 
     #[doc = " Spelled `.to(anchor)` on a bound direction: the far-end anchor."]
-    verb FarEndTo(Point2<T>) = "to (far end)"
+    verb FarEndTo(Point2<T>) = "to"
         means "Ends a fillet's straight arrival side at an anchor point on it, and refuses at the entry, where no fillet is open."
         bind (anchor) rows {
         row {
@@ -1951,7 +1963,7 @@ transition_table! {
     }
 
     #[doc = " Spelled `.to(Start)`: the seam-fillet close (entry vertex retrimmed)."]
-    verb CloseTo = "to Start (close)"
+    verb CloseTo = "to(Start)"
         means "Closes the loop with the open fillet, which rounds the corner onto the chain's first side."
         bind {} rows {
         row {
@@ -1984,7 +1996,7 @@ transition_table! {
         free {
             /// The circle primitive (G1 constructor 1): a **one-step complete-loop
             /// program form**, not a chain — `circle(centre, r)` IS the whole loop,
-            /// so it returns the lowered [`ProfileLoop`] directly and there is
+            /// so it returns the lowered loop ([`ClosedLoop`]) directly and there is
             /// nothing to continue, close, or bind.
             ///
             /// **It authors no seam.** That is the whole point, and it is what
@@ -2013,7 +2025,7 @@ transition_table! {
                     // A closed carrier resolves no fillet: no gate, no
                     // ladder, nothing discrete to record but the one
                     // step's reach, which is the whole loop.
-                    structure: ReplayStructure::carrier(super::StepForm::Circle, loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(super::StepForm::Circle, loop_.len())?,
                     loop_: ConstructedLoop::carrier(loop_),
                     program: vec![Step::Circle { centre, radius }],
                 })
@@ -2076,7 +2088,7 @@ transition_table! {
                     // Structural subdivisions of one carrier: still no
                     // fillet resolution anywhere in the form, and the
                     // one step reaches every subdivision.
-                    structure: ReplayStructure::carrier(super::StepForm::CircleSplit { n }, loop_.vertices.len())?,
+                    structure: ReplayStructure::carrier(super::StepForm::CircleSplit { n }, loop_.len())?,
                     loop_: ConstructedLoop::carrier(loop_),
                     program: vec![Step::CircleSplit {
                         centre,
@@ -2130,11 +2142,8 @@ transition_table! {
             ) -> Result<ClosedLoop<T>, PathError<T>>] {
                 let loop_ = super::rectangle_kernel(centre, width, height, tol)?;
                 Ok(ClosedLoop {
-                    structure: ReplayStructure::carrier(super::StepForm::Rectangle, loop_.vertices.len())?,
-                    loop_: ConstructedLoop {
-                        loop_,
-                        joints: Vec::new(),
-                    },
+                    structure: ReplayStructure::carrier(super::StepForm::Rectangle, loop_.len())?,
+                    loop_: ConstructedLoop::from_chain(loop_, Vec::new()),
                     program: vec![Step::Rectangle {
                         centre,
                         width,
@@ -2665,6 +2674,16 @@ impl<T: Real> ReplayError<T> {
         Self { vocabulary, ..self }
     }
 
+    /// **The decision's story** ([`PathError::story`]), where the
+    /// refusal is the geometry's and its story is written.
+    #[must_use]
+    pub fn story(&self) -> Option<geom_core::Story<crate::path::PathLever>> {
+        match &self.kind {
+            ReplayErrorKind::Path(source) => source.story(),
+            ReplayErrorKind::Transition { .. } => None,
+        }
+    }
+
     /// What the replay read the program as, which a lattice refusal's
     /// sentence is said in ([`TipState::refused`]).
     #[must_use]
@@ -2706,10 +2725,11 @@ impl<T: Real> ReplayError<T> {
 // refusal's class: no authoring surface produces a `Step` program off
 // the lattice, so it is the corrupt-or-hand-edited-file class.
 //
-// A sentence about the STEP A PERSON WROTE in the typed surface's
+// A sentence about the STEP an API reader WROTE in the typed surface's
 // vocabulary is the other case and takes the other rendering: `Verb`'s
 // own `Display` gives the authoring spelling (the method name the row
-// declares). The sketch preview's refusal is that case.
+// declares). A GUI words a verb for a person itself; the viewer's
+// phrases are its own (`viewer::sketch::verb_phrase`).
 impl<T: Real> core::fmt::Display for ReplayError<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         geom_core::Tell::tell(self, geom_core::Notation::CANONICAL, f)
@@ -2803,6 +2823,9 @@ impl<T: Real> DynTip<T> {
 }
 
 /// What applying one step produced.
+// The tip is the per-step value, moved once a step; boxing it would
+// allocate on every step to slim the one that closes.
+#[allow(clippy::large_enum_variant)]
 enum Applied<T: Real> {
     /// The chain continues at this tip.
     Tip(DynTip<T>),
@@ -3288,6 +3311,9 @@ pub fn replay_recording<T: ArcCarrierScalar>(
 /// What a replay answers.
 type Replaying<T> = Result<ConstructedLoop<T>, ReplayError<T>>;
 
+/// What a recording replay answers: the loop and its structure record.
+type Recorded<T> = Result<(ConstructedLoop<T>, ReplayStructure), ReplayError<T>>;
+
 /// **[`replay`], drawing its construction**: the replay's own result,
 /// and each fillet step's construction as far as the replay reached it
 /// ([`FilletConstruction`]) — a refused step's included, carrying what
@@ -3297,9 +3323,21 @@ pub fn replay_drawn<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     tol: Tol,
 ) -> (Replaying<T>, Vec<FilletConstruction<T>>) {
+    let (replayed, built) = replay_drawn_recording(steps, tol);
+    (replayed.map(|(loop_, _)| loop_), built)
+}
+
+/// **[`replay_drawn`] keeping the structure record** [`replay_recording`]
+/// keeps: the one walk draws its construction and records its choices,
+/// so a reader that wants both (which step drew which piece, and what
+/// each fillet was handed) replays once.
+pub fn replay_drawn_recording<T: ArcCarrierScalar>(
+    steps: &[Step<T>],
+    tol: Tol,
+) -> (Recorded<T>, Vec<FilletConstruction<T>>) {
     let drawing = Drawing::default();
     let replayed = drive::<T, ClosedLoop<T>>(steps, tol, Guide::drawing(drawing.clone()))
-        .map(|closed| closed.loop_);
+        .map(|closed| (closed.loop_, closed.structure));
     (replayed, drawing.take())
 }
 
@@ -3328,8 +3366,8 @@ pub fn replay_drawn<T: ArcCarrierScalar>(
 /// [`PathError::Structure`] for a decision that could not be
 /// reproduced. A record describing a different number of resolutions
 /// than the program reaches is refused the same way, and so is one
-/// whose per-step segment spans — or whose per-radius emissions, or whose
-/// per-segment pieces — this pass did not reproduce.
+/// whose step count, per-radius emissions or per-segment pieces this
+/// pass did not reproduce.
 pub fn replay_guided<T: ArcCarrierScalar>(
     steps: &[Step<T>],
     structure: &ReplayStructure,
@@ -3360,30 +3398,16 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
     if got != want {
         return Err(refuse(StructureRefusal::shape(want, got)));
     }
-    // The spans are checked HERE rather than inside the guide because
-    // the complete-loop carrier forms never take a guide at all: a
-    // record and an elaboration that disagree about `circle_split`'s
-    // subdivision count would otherwise pass unread. What a lane can
-    // move is which ARM ran — a fit gate that suppresses a zero-length
-    // straight piece emits one segment where the record says two — and
-    // that is the disagreement this reports.
-    if structure.steps.len() != found.steps.len() {
+    // A record of another step count is not this program's.
+    if structure.step_count != found.step_count {
         return Err(refuse(StructureRefusal::shape(
-            structure.steps.len(),
-            found.steps.len(),
+            structure.step_count,
+            found.step_count,
         )));
     }
-    for (step, (recorded, found)) in structure.steps.iter().zip(&found.steps).enumerate() {
-        if recorded != found {
-            return Err(refuse(StructureRefusal::flipped(
-                Decision::StepSpan { step },
-                DecisionValue::Span(*recorded),
-                DecisionValue::Span(*found),
-            )));
-        }
-    }
-    // The radius emissions, checked here for the reason the spans are:
-    // this pass reports what IT emitted, so the record is consumed
+    // The radius emissions, checked here rather than inside the guide
+    // because the complete-loop carrier forms never take a guide: this
+    // pass reports what IT emitted, so the record is consumed
     // rather than carried along unread, and a pass that emitted an arc
     // from a different authored radius than the record names says so.
     if structure.radii.len() != found.radii.len() {
@@ -3401,10 +3425,11 @@ fn guided<T: ArcCarrierScalar, F: Finish<T>>(
             )));
         }
     }
-    // The pieces, for the same reason: which step and role each
-    // segment is follows from which arm ran, and a pass that drew a
-    // run as its own segment where the record merged it into a leg
-    // names every later segment differently.
+    // The pieces, for the same reason: which of them a pass drew
+    // follows from which arm ran — a fit gate that suppresses a
+    // zero-length run draws one segment where the record says two — and
+    // a pass that drew a different set names every later segment
+    // differently.
     if structure.pieces.len() != found.pieces.len() {
         return Err(refuse(StructureRefusal::shape(
             structure.pieces.len(),
@@ -3728,7 +3753,9 @@ impl<T: Real> Drawing<T> {
     }
 }
 
-/// A loop the path lattice constructed: the loop, the fact that every
+/// A loop the path lattice constructed: its vertices and its
+/// [`ConstructedSegment`]s, each holding the directions its
+/// construction recorded in the arm of its kind; the fact that every
 /// arc in it was verified at its construction, at this scalar (D1) —
 /// each by the mode's one conversion that built it, which registers the
 /// endpoint identities its algebra proves and decides the rest inline
@@ -3736,37 +3763,58 @@ impl<T: Real> Drawing<T> {
 /// tangency or exact fit) — and the joints its constructors made
 /// tangent ([`Self::constructed_joints`]).
 ///
-/// Minted only at the lattice's closing — a chain's `finish` and the
-/// `circle` and `circle_split` forms — which the builder and every
-/// replay ([`replay`], [`replay_recording`], [`replay_guided`]) go
-/// through; the fields are private to the `path` module. It crosses
-/// scalars by one door, which keeps the points its facts were verified
-/// at: [`ConstructedLoop::value_channel`] (its `f64` value channel). It
-/// is the loop [`crate::ConstructedProfile`] is built from, so a table
-/// cannot reach
-/// the validation that consumes those facts. It reads as its loop
-/// ([`Deref`](core::ops::Deref)), and gives the provenance up only by
+/// Minted at the lattice's closings — a chain's `finish` and the
+/// `circle`, `circle_split` and `rectangle` forms — which the builder
+/// and every replay ([`replay`], [`replay_recording`],
+/// [`replay_guided`]) go through, and from such a loop by
+/// [`Self::reversed`] and [`Self::value_channel`]; under `test` and
+/// `test-support`, `fixture` reads a table as one. The fields are
+/// private to the `path` module. It crosses scalars by one door, which keeps the points its
+/// facts were verified at: [`ConstructedLoop::value_channel`] (its
+/// `f64` value channel). It is the loop [`crate::ConstructedProfile`]
+/// is built from, so a table cannot reach the validation that consumes
+/// those facts. It is not a table: it gives its provenance up only by
 /// [`ConstructedLoop::into_loop`].
 #[derive(Clone, Debug)]
 pub struct ConstructedLoop<T: Real> {
-    pub(in crate::path) loop_: ProfileLoop<T>,
+    pub(in crate::path) vertices: Vec<Point2<T>>,
+    pub(in crate::path) segments: Vec<ConstructedSegment<T>>,
     pub(in crate::path) joints: Vec<usize>,
 }
 
 impl<T: Real> ConstructedLoop<T> {
+    /// The loop of `chain`'s (vertex, segment leaving it) pairs, its
+    /// constructors having made `joints` tangent.
+    pub(in crate::path) fn from_chain(
+        chain: impl IntoIterator<Item = crate::Link<T, ConstructedSegment<T>>>,
+        joints: Vec<usize>,
+    ) -> Self {
+        let (vertices, segments) = chain.into_iter().unzip();
+        Self {
+            vertices,
+            segments,
+            joints,
+        }
+    }
+
     /// A closed carrier's loop (`circle`, `circle_split`): every vertex
     /// is a subdivision of the one carrier the form constructs, so
     /// every joint is constructed, and tangent.
-    pub(in crate::path) fn carrier(loop_: ProfileLoop<T>) -> Self {
-        let n = loop_.vertices().len();
-        // A full turn's one vertex joins the carrier to itself: no joint.
-        let joints = if n < 2 { Vec::new() } else { (0..n).collect() };
-        Self { loop_, joints }
+    pub(in crate::path) fn carrier(chain: super::ConstructedChain<T>) -> Self {
+        let joints = (0..chain.len()).collect();
+        Self::from_chain(chain, joints)
     }
 
-    /// The loop.
-    pub fn as_loop(&self) -> &ProfileLoop<T> {
-        &self.loop_
+    /// The vertices, in traversal order.
+    pub fn vertices(&self) -> &[Point2<T>] {
+        &self.vertices
+    }
+
+    /// The segments, segment `k` running from vertex `k` to vertex
+    /// `k + 1 (mod n)`, each with the directions its construction
+    /// recorded.
+    pub fn segments(&self) -> &[ConstructedSegment<T>] {
+        &self.segments
     }
 
     /// **The joints this loop's constructors made tangent**, as vertex
@@ -3779,54 +3827,87 @@ impl<T: Real> ConstructedLoop<T> {
         &self.joints
     }
 
-    /// The loop, giving up the provenance: the joints its constructors
-    /// made and the directions they recorded. A table carries none, and
-    /// validation decides them from its points.
+    /// The same loop traversed the other way: the chain reindexed as
+    /// [`ProfileLoop::reversed`] reindexes a table, each segment
+    /// reversed with its directions ([`ConstructedSegment::reversed`]),
+    /// and each constructed joint carried to its index there
+    /// ([`crate::reversed_joint`]).
+    #[must_use]
+    pub fn reversed(&self) -> Self {
+        let (vertices, segments) = crate::retraced_chain(&self.vertices, &self.segments);
+        let n = vertices.len();
+        let mut joints: Vec<usize> = self
+            .joints
+            .iter()
+            .map(|&j| crate::reversed_joint(j, n))
+            .collect();
+        joints.sort_unstable();
+        Self {
+            vertices,
+            segments,
+            joints,
+        }
+    }
+
+    /// **The loop, giving up its provenance**: the table its points
+    /// and segments make. The joints its constructors made and the
+    /// directions they recorded are not in it, and validation decides
+    /// them again.
+    #[must_use]
     pub fn into_loop(self) -> ProfileLoop<T> {
-        self.loop_.without_directions()
+        ProfileLoop::from_chain(
+            self.vertices
+                .into_iter()
+                .zip(self.segments.into_iter().map(ConstructedSegment::segment)),
+        )
     }
 }
 
 impl<T: geom_core::spline::SpanLocate> ConstructedLoop<T> {
     /// This loop's value channel: each value's one `f64`
     /// ([`SpanLocate::value_channel`](geom_core::spline::SpanLocate::value_channel),
-    /// NaN where there is none, which validation refuses), the
-    /// constructed joints kept. The facts were verified at these
-    /// values' points, so they hold of the channel as they hold of the
-    /// loop.
+    /// NaN where there is none, which validation refuses), each
+    /// direction through its own read down
+    /// ([`ConstructedSegment::value_channel`]), the constructed joints
+    /// kept. The facts were verified at these values' points, so they
+    /// hold of the channel as they hold of the loop.
     #[must_use]
     pub fn value_channel(&self) -> ConstructedLoop<f64> {
         ConstructedLoop {
-            loop_: self.loop_.value_channel(),
+            vertices: self
+                .vertices
+                .iter()
+                .map(|p| p.map(geom_core::spline::SpanLocate::value_channel))
+                .collect(),
+            segments: self.segments.iter().map(|s| s.value_channel()).collect(),
             joints: self.joints.clone(),
         }
     }
 }
 
 /// **The fixture door for a constructed loop**: a table read as if the
-/// lattice had built it, its constructors having made `joints` tangent.
-/// It exists for the rows that pin what validation does with a
-/// constructor's joint the geometry contradicts, which the lattice
-/// itself never builds. Absent from every shipped build.
+/// lattice had built it, its constructors having made `joints` tangent
+/// and recorded no direction. It exists for the rows that pin what
+/// validation does with a constructor's joint the geometry
+/// contradicts, which the lattice itself never builds. Absent from
+/// every shipped build.
 #[cfg(any(test, feature = "test-support"))]
 impl<T: Real> ConstructedLoop<T> {
     /// The fixture (type docs).
     pub fn fixture(loop_: ProfileLoop<T>, joints: Vec<usize>) -> Self {
-        Self { loop_, joints }
-    }
-}
-
-impl<T: Real> core::borrow::Borrow<ProfileLoop<T>> for ConstructedLoop<T> {
-    fn borrow(&self) -> &ProfileLoop<T> {
-        &self.loop_
-    }
-}
-
-impl<T: Real> core::ops::Deref for ConstructedLoop<T> {
-    type Target = ProfileLoop<T>;
-
-    fn deref(&self) -> &ProfileLoop<T> {
-        &self.loop_
+        let segments = loop_
+            .segments()
+            .iter()
+            .map(|&segment| match segment {
+                crate::Segment::Line => ConstructedSegment::Line { director: None },
+                crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
+            })
+            .collect();
+        Self {
+            vertices: loop_.vertices().to_vec(),
+            segments,
+            joints,
+        }
     }
 }
 
@@ -3920,6 +4001,8 @@ impl<T: ArcCarrierScalar> Finish<T> for OpenPath<T> {
 }
 
 /// Where a walk over the steps stopped.
+// Size skew as `Applied`'s: the tip is what a walk carries.
+#[allow(clippy::large_enum_variant)]
 enum Walked<T: Real> {
     /// The step at `at` closed the loop.
     Closed {
@@ -3948,7 +4031,7 @@ fn walk<T: ArcCarrierScalar>(
     // that mints a core and forgets the install fails here, at its
     // first use, instead of quietly degrading a lane pass.
     //
-    // The complete-loop forms (`Circle`, `CircleSplit`) mint no core at
+    // The complete-loop forms (`Circle`, `CircleSplit`, `Rectangle`) mint no core at
     // all and resolve no fillet, so they are exempt by construction —
     // they close in the same step, and the check runs only where a
     // chain continues.

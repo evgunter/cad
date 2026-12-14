@@ -2,7 +2,8 @@
 id: editor-core-cannot-name-a-partings-result-cell-row
 kind: issue
 title: editor-core's name_rows panics on a Boolean parting's own row, keyed in result cells (ArcOnFace, LineOnCurvedFace): NamedCell has no result variant
-status: open
+status: closed
+closed: 2026-12-07
 opened: 2026-12-07
 priority: P1
 cost: M
@@ -78,3 +79,24 @@ panics rather than refusing typed. The interim could be a typed
   `LineOnCurvedFace`.
 - The test reached under the WIP:
   `crates/editor-core/tests/a_keel_on_the_floor_names_its_two_edges.rs:18`.
+
+## 2026-12-07 — option (C), by type
+
+`heldrecords/spell-parting` keys the parting's row in input cells and
+makes a result cell unrepresentable in an operation's row:
+
+- `topo::Coincidence<C = RowCell>`; `RowCell` is `Input | Tool`, and a
+  body's row about its own cells is `topo::OwnRow = Coincidence<Cell>`
+  (the at-rest census, `Body::one_record_across`). editor-core's
+  `name_rows` takes `&[topo::Coincidence]`, so its result-cell arm is
+  gone by type.
+- `crates/topo/src/boolean/slit.rs` `part_riders` reads the edge and the
+  face `holding` read back to the op's input cells
+  (`crates/topo/src/boolean/ops.rs` `output_input_end`: the key views,
+  the join's face divisions, the reduction's mints; and the parting's own
+  divisions and twins) and spells the pair through `ops::spell`. An edge
+  the op minted refuses `EdgeInFaceGap::MintedEdge`.
+
+The natural document repros still refuse before a parting's row reaches
+`name_rows` (`a-v-ring-keel-on-a-blocks-face-refuses-naming-its-corner-copies`,
+`a-keel-along-a-revolved-cylinders-ruling-refuses-at-the-revolves-seam`).

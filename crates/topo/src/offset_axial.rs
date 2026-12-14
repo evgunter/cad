@@ -960,7 +960,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         }
         charts.push(crate::replace_face::offset_rechart(
             &work,
-            c.new.clone(),
+            crate::SurfaceSlot::of(crate::replace_face::exact_offset(first, c.new.clone())?),
             &m.faces,
         )?);
     }
@@ -1745,15 +1745,12 @@ fn solve_corner<T: Decide>(
     // all-planar corner of a mixed body reads exactly as it would on an
     // all-planar one.
     if at.len() >= 3 && at.iter().all(|c| plane_of(&c.new).is_some()) {
-        let planes: Vec<(Vec3<T>, T)> = at
-            .iter()
-            .filter_map(|c| plane_of(&c.new))
-            .map(|(n, o)| (n, n.dot(vec_of(o))))
-            .collect();
+        let planes: Vec<(Vec3<T>, Point3<T>)> =
+            at.iter().filter_map(|c| plane_of(&c.new)).collect();
         // The planar solve claims a corner only on a definite
         // transversality and refuses where none is: each reach from below.
         let arms: Vec<Lever<T>> = arms.iter().map(|arm| arm.below()).collect();
-        return crate::offset_together::solve_planar_corner(vertex, &planes, &arms, band);
+        return crate::offset_together::solve_planar_corner(vertex, here, &planes, &arms, band);
     }
 
     let h_old = frame.station(here);
@@ -2663,7 +2660,7 @@ fn mint_carrier<T: Decide>(
         if let Curve3::Circle(seam) = old
             && latitude_posture(frame, seam.frame().axis_line(), band)?.is_none()
         {
-            return latitude_circle(latitude, frame, p_start, seam.frame(), band);
+            return latitude_circle(latitude, frame, p_start, seam, band);
         }
         return match (&ca.old, old) {
             // A plane's and a cone's offsets are rigid translations, so
@@ -2703,13 +2700,12 @@ fn mint_carrier<T: Decide>(
                 },
                 Curve3::Circle(circle),
             ) => {
-                let seam_frame = &circle.frame();
-                let cc = seam_frame.origin();
+                let cc = circle.frame().origin();
                 let center = sphere_frame.origin();
                 let radius = circle.radius();
                 let off = cc.distance(center);
                 match decide("offset_axial_seam_concentric", Margin::of(off), band) {
-                    Ok(Sign::Zero) => moved_seam(seam_frame, radius + ca.distance, band)
+                    Ok(Sign::Zero) => moved_seam(circle, radius + ca.distance, band)
                         .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
                     Ok(_) => Err(refuse(
                         "a sphere seam that is not a great circle about the sphere's own centre",
@@ -2735,13 +2731,12 @@ fn mint_carrier<T: Decide>(
                 Curve3::Circle(circle),
             ) => {
                 let major_radius = ring.major_radius();
-                let seam_frame = &circle.frame();
-                let cc = seam_frame.origin();
+                let cc = circle.frame().origin();
                 let center = torus_frame.origin();
                 let radius = circle.radius();
                 let off = tube_centre_offset(frame, cc, center, major_radius);
                 match decide("offset_axial_seam_meridian", Margin::of(off), band) {
-                    Ok(Sign::Zero) => moved_seam(seam_frame, radius + ca.distance, band)
+                    Ok(Sign::Zero) => moved_seam(circle, radius + ca.distance, band)
                         .map_err(|unmoved| unmoved.refused(edge, ca.distance)),
                     Ok(_) => Err(refuse(
                         "a torus seam that is neither a latitude circle nor a meridian circle \
@@ -2951,9 +2946,7 @@ fn mint_carrier<T: Decide>(
         // the two normals says whether the parameter runs the old way.
         // A cosine of unit vectors, levered at the body's extent.
         let normal_of = |c: &Curve3<T>| match c {
-            Curve3::Circle(_) | Curve3::Ellipse(_) => {
-                c.frame().map(|frame| frame.axis().normalize())
-            }
+            Curve3::Circle(_) | Curve3::Ellipse(_) => c.conic().map(|k| k.axis().normalize()),
             Curve3::Spiric { frame, .. } => {
                 let u_ref = frame.u_ref();
                 Some(u_ref.normalize())
@@ -3016,11 +3009,10 @@ fn mint_carrier<T: Decide>(
             .offset(p_start);
             Ok(Curve3::line(*origin + delta, *dir))
         }
-        Curve3::Circle(circle_5) => {
-            let circle = circle_5.frame();
+        Curve3::Circle(circle) => {
             // A LATITUDE circle: coaxial with the body, so its centre
             // stays on the axis and its radius is the corner's own.
-            if let Some(what) = latitude_posture(frame, circle.axis_line(), band)? {
+            if let Some(what) = latitude_posture(frame, circle.frame().axis_line(), band)? {
                 return Err(refuse(what));
             }
             latitude_circle(latitude, frame, p_start, circle, band)
@@ -3064,14 +3056,18 @@ fn uncertified_arc<T: Real>(
 
 /// **Whether an edge's tube refusal says the tube could not certify the
 /// arc**: no enclosure of an operand, every rung's enclosure refused
-/// somewhere, a decided straddle, or a decided one-arc shortfall. A
-/// band escalation (`Escalated`, a one-arc proof left undecided) is the
+/// somewhere, a decided sliver or an enclosure left undecided across the band
+/// ([`geom_brep::AnalyticRung3Refusal::tube_straddled`]), or a decided
+/// one-arc shortfall. A band escalation (`Escalated`, a one-arc proof left undecided) is the
 /// input's ambiguity at the tolerance and keeps its own ending, and so
 /// do an empty ladder (the extent's recourse), a silent ladder with
 /// nothing refused and a degenerate tube, which are no reading of the arc.
 fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::edge_nurbs::TubeRefusal;
+    if refusal.tube_straddled() {
+        return true;
+    }
     match refusal {
         A::NoTubeEnclosure { .. } | A::TubeStraddles { .. } => true,
         A::TubeNotOneArc { cause, .. } => {
@@ -3082,6 +3078,7 @@ fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
         | A::Escalated { .. }
         | A::Limb { .. }
         | A::KernelLimit { .. }
+        | A::PastReach { .. }
         | A::Stalled { .. }
         | A::NoOffsetBound { .. }
         | A::CarrierEnclosure(_)
@@ -3273,7 +3270,7 @@ fn latitude_circle<T: Decide>(
     (edge, distance): (EdgeKey, T),
     frame: &Frame<T>,
     p_start: Point3<T>,
-    seam: geom::Frame<T>,
+    seam: &geom::Circle<T>,
     band: Band,
 ) -> Result<Curve3<T>, ReplaceFaceError<T>> {
     let norm = frame.radial(p_start).norm();
@@ -3293,22 +3290,22 @@ fn latitude_circle<T: Decide>(
             refusal,
         },
     })?;
-    Ok(Curve3::Circle(geom::Circle::new(
-        seam.with_origin(frame.axis.foot(p_start)),
-        radius,
-    )))
+    Ok(Curve3::Circle(
+        seam.centred_at(frame.axis.foot(p_start)).concentric(radius),
+    ))
 }
 
-/// A seam circle on `frame` at its moved `radius`, the radius decided
-/// first ([`crate::replace_face::moved_radius`]); [`Unmoved::Collapses`]
-/// where it is decided not positive.
+/// The seam circle concentric with `seam` at its moved `radius`
+/// ([`geom::Circle::concentric`]), the radius decided first
+/// ([`crate::replace_face::moved_radius`]); [`Unmoved::Collapses`] where
+/// it is decided not positive.
 fn moved_seam<T: Decide>(
-    frame: &geom::Frame<T>,
+    seam: &geom::Circle<T>,
     radius: T,
     band: Band,
 ) -> Result<Curve3<T>, Unmoved> {
     let radius = crate::replace_face::moved_radius(radius, band)?;
-    Ok(Curve3::Circle(geom::Circle::new(*frame, radius)))
+    Ok(Curve3::Circle(seam.concentric(radius)))
 }
 
 /// The parameter `t` of an end of `carrier`, metered against the
@@ -3640,10 +3637,6 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// own azimuth and still out of the plane — a sketch plane that does
 /// not contain the axis — refuses typed. Refuses also an arc
 /// whose moved carrier is no circle to subtend at.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
     carrier: &Curve3<T>,
@@ -3673,11 +3666,18 @@ fn reauthor<T: Decide>(
                                 "a sketch arc with no moved circle to be redrawn about",
                             ));
                         };
-                        let frame = circle.frame();
-                        let center = frame.origin();
                         let radius = circle.radius();
-                        let centre = flat(center);
-                        let (u, v) = (a - centre, b - centre);
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "a reporter into a centre-form format: a sketch arc written back is an `Arc2` about its centre"
+                        )]
+                        let centre = flat(circle.centre().coordinates());
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+                        )]
+                        let about = flat(circle.frame().origin());
+                        let (u, v) = (a - about, b - about);
                         let covered = range.span().map_or(was.sweep, |span| was.sweep * span);
                         geom_brep::SketchSegment::Arc {
                             a,
@@ -3910,7 +3910,8 @@ mod tests {
     /// becomes [`ReplaceFaceError::TogetherConicArc`] or stands as handed.
     /// Red if a band escalation, an empty or silent-unrefused ladder, or
     /// a degenerate tube is folded into the conic arc's not-yet, or if a
-    /// refused or straddling tube is not; and the edge must be one the
+    /// refused tube, a decided sliver or an escalation on an enclosure
+    /// that holds zero is not; and the edge must be one the
     /// door minted.
     #[test]
     fn a_cone_arcs_tube_refusal_is_the_doors_own_only_where_the_tube_failed() {
@@ -3945,10 +3946,11 @@ mod tests {
                 true,
             ),
             (
-                "a decided straddle",
+                "a decided sliver",
                 A::TubeStraddles {
                     verdict: straddle,
                     boxes: 4,
+                    stop: None,
                 },
                 true,
             ),
@@ -3974,6 +3976,43 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: undecided,
+                },
+                false,
+            ),
+            (
+                "a tube escalation on an enclosure that holds zero",
+                A::Escalated {
+                    operand: None,
+                    limb: geom_brep::Rung3Limb::Tube,
+                    cause: Indeterminate {
+                        margin: MarginDiag::enclosure(-1e-3, 1e-3),
+                        predicate: Some(geom_brep::ssi::certify::TUBE_STRADDLE),
+                        ..undecided
+                    },
+                },
+                true,
+            ),
+            (
+                "a tube escalation on an undecided end of its enclosure",
+                A::Escalated {
+                    operand: None,
+                    limb: geom_brep::Rung3Limb::Tube,
+                    cause: Indeterminate {
+                        predicate: Some(geom_brep::ssi::certify::TUBE_STRADDLE_END),
+                        ..undecided
+                    },
+                },
+                true,
+            ),
+            (
+                "an in-band clearance's escalation",
+                A::Escalated {
+                    operand: None,
+                    limb: geom_brep::Rung3Limb::Tube,
+                    cause: Indeterminate {
+                        predicate: Some("ssi_tube_transversality"),
+                        ..undecided
+                    },
                 },
                 false,
             ),
@@ -5481,7 +5520,10 @@ mod latitude_radius_rows {
             (EdgeKey::default(), one),
             &frame,
             Point3::new(x, x, one),
-            geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+            &geom::Circle::new(
+                geom::Frame::of_motion(&geom_core::RigidMotion::world()),
+                geom_core::Size::one(),
+            ),
             Band::linear(Tol::witness()).expect("the witness band"),
         )
     }

@@ -23,6 +23,11 @@ use core::num::NonZeroUsize;
 /// difference at a scalar.
 #[must_use]
 pub fn knot_difference<T: Real>(lo: f64, hi: f64) -> T {
+    // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
+    //   knot_difference: a knot of a bare KnotVector, which holds no value in a scalar (callers:
+    //   the certification ring's hull over the value channel, and Knots::on_domain's caller-given
+    //   ends). KNOWN GAP: the function is pub and generic, so a future caller passing a carrier's
+    //   channel knots at Sym adds no gate site
     T::from_f64(hi) - T::from_f64(lo)
 }
 

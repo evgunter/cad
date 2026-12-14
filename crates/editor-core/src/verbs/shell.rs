@@ -258,6 +258,7 @@ fn fold_replace_face_error<T: Real>(
             other_kind,
             why,
         },
+        R::MovedEdgeOffRegion { edge, cause } => R::MovedEdgeOffRegion { edge, cause },
         R::EdgeUncovered { edge, source } => R::EdgeUncovered { edge, source },
         R::FittedBoundaryUnsupported { edge, what } => R::FittedBoundaryUnsupported { edge, what },
         R::CarrierLaneUnsupported { edge, what } => R::CarrierLaneUnsupported { edge, what },
@@ -389,7 +390,6 @@ fn fold_corner_verdict<T: Real>(
 ) -> topo::CornerVerdict<f64> {
     use topo::CornerVerdict as C;
     match verdict {
-        C::Ssi(e) => C::Ssi(e),
         // The sine as near zero as the bracket admits: the reading
         // under which the surface grazes.
         C::Graze { sine } => {
@@ -402,6 +402,10 @@ fn fold_corner_verdict<T: Real>(
             }
         }
         C::NoRoot => C::NoRoot,
+        C::Unread { why } => C::Unread { why },
+        C::Unstored { why } => C::Unstored { why },
+        C::Undecided { source } => C::Undecided { source },
+        C::Fault { what } => C::Fault { what },
         C::Unsupported { what } => C::Unsupported { what },
     }
 }

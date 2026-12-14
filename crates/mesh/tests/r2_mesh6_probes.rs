@@ -1,12 +1,9 @@
 //! R2 review probes for MESH-6 (PR 1545). ADDITIVE, review-only.
 //!
-//! Attacks the deliverable-2 refutation at `curved::pole_columns`,
-//! which says the full-2π seam "actually lives" on `grid_counts`'
-//! cylinder arm, where `nv == 1` empties the interior grid. The torus
-//! arm also carries full-2π seams (the PR's own face census records
-//! the donut's torus patches as having BOTH meridians `Seam`), and
-//! there the interior grid is large. This probe separates the two by
-//! counting interior grid vertices per patch through the public API.
+//! A full-2π seam lives on a cylinder face, which lays no interior
+//! point, and on a torus face, whose patches carry both meridians as the
+//! seam and a large interior lattice. This probe separates the two by
+//! counting interior lattice vertices per patch through the public API.
 //!
 //! Id minting order is public contract (`types::Mesh::positions`):
 //! topology vertices, then per-edge chord points, then per-face
@@ -24,8 +21,6 @@
 use crate::common;
 use common::*;
 use geom_core::Tol;
-use topo::Body;
-use topo::construction::Construct;
 
 /// Interior-grid vertex count per patch, and the shared mark.
 fn interior_census(m: &mesh::Mesh) -> (u32, Vec<(usize, usize, usize)>) {
@@ -56,7 +51,7 @@ fn interior_census(m: &mesh::Mesh) -> (u32, Vec<(usize, usize, usize)>) {
 
 #[test]
 fn r2_interior_grid_census_over_the_corpus() {
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),
@@ -88,11 +83,11 @@ fn r2_interior_grid_census_over_the_corpus() {
 /// supply the uses. A segment with two uses from ONE patch is a face
 /// that traversed its own seam both ways — the full-2π seam class, in
 /// the emission, observable from outside the crate. This is also an
-/// independent re-derivation of `tessellate::unpaired_chord_segment`'s
-/// verdict over the whole corpus.
+/// independent re-derivation of `tessellate::joined`'s census verdict
+/// over the whole corpus.
 #[test]
 fn r2_seam_and_pairing_census_over_the_corpus() {
-    let bodies: Vec<(&str, Body<f64>)> = vec![
+    let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![
         ("ball", ball()),
         ("cone", cone()),
         ("l_prism", l_prism()),
@@ -155,59 +150,5 @@ fn r2_seam_and_pairing_census_over_the_corpus() {
                 seg.len()
             );
         }
-    }
-}
-
-/// Falsification attempt for `unpaired_chord_segment`: a body that is
-/// tier-1 Euler-valid but NOT a closed solid (topo's own documented
-/// scaffolding strut). `tessellate`'s docs say it triangulates "every
-/// face of a closed body", but nothing in `tessellate` enforces that —
-/// it never calls `validate_closed`. A strut edge carries a chord
-/// polyline that no face triangle can use twice, so the new census's
-/// `n != 2` should fire on caller data rather than on a kernel bug.
-#[test]
-fn r2_scaffold_strut_body_through_tessellate() {
-    use geom_core::Point3;
-    use topo::construction::MevSite;
-    use topo::test_support;
-    let tol = Tol::witness();
-    // Declined is what this probe wants: the faces stay on the `mvfs`
-    // pending slot, which is why `tessellate` answers `UnsupportedSurface`
-    // here and the strut's effect is read off the census rather than off
-    // a mesh.
-    let cube = test_support::declined_cube::<f64>(tol);
-    let mut body = cube.body;
-    // `mevs[0]` is the bottom rim's A->B edge; its `he_plus` starts at A,
-    // the corner the strut hangs off (that bundle's documented order).
-    let e_ab = cube.mevs[0];
-    let strut = |he| MevSite::Fan { he1: he, he2: he };
-    println!(
-        "R2-SCAF closed cube: validate_closed = {:?}",
-        topo::validate_closed(&body).is_ok()
-    );
-    println!(
-        "R2-SCAF closed cube tessellate = {:?}",
-        mesh::tessellate(&body, 0.1, tol).map(|m| m.patches.len())
-    );
-
-    // Now the scaffolding strut: tier-1 legal, tier-2 invalid.
-    let scaffold = body
-        .mev_line(strut(e_ab.he_plus), Point3::new(2.0, 0.0, 0.0), tol)
-        .unwrap();
-    let _ = scaffold;
-    println!(
-        "R2-SCAF with strut: validate      = {:?}",
-        topo::validate(&body).is_ok()
-    );
-    println!(
-        "R2-SCAF with strut: validate_closed = {:?}",
-        topo::validate_closed(&body).is_err()
-    );
-    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        mesh::tessellate(&body, 0.1, tol).map(|m| m.patches.len())
-    }));
-    match r {
-        Ok(v) => println!("R2-SCAF with strut: tessellate = {v:?}  (NO PANIC)"),
-        Err(_) => println!("R2-SCAF with strut: tessellate PANICKED (the new census fired)"),
     }
 }

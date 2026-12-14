@@ -32,3 +32,7 @@ On `16f3ab8d65b`, by the review of PR 8617 and not re-taken here: 56 fold reads 
 ## What is not known
 
 Why the lattice lays inverted triangles on this face at a δ six times the tube radius and over. First step: dump face 3v1's lattice and the triangles it inverts at δ 3.
+
+## Not reproduced on main (2026-12-08, the pieces-a-turn traces)
+
+This body, built with this row's construction (`crates/sweep/tests/a_thin_tube_cut_by_a_brick_meshes.rs`'s `torus(10, 0.5)` less the brick above, both `finished`), meshes on main `c8db2d2be` at δ 30, 3 and 1. It was traced with every `FoldedTriangle` site instrumented, and neither torus face takes a fold round. Whether a merge since `tesslane/fold-read` cured it, or the measurement there differed, is not read. `a-thin-torus-less-a-box-folds-past-its-rim-chord` is a thin-torus refusal that does reproduce on main; whether this row was that class cannot be read while its refusal does not reproduce.

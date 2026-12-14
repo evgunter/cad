@@ -25,7 +25,7 @@
 
 use crate::common;
 
-use common::{coverage_corpus, pinned, pinned_constructed};
+use common::{coverage_corpus, owned_spans, pinned, pinned_constructed};
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::{
@@ -465,7 +465,7 @@ fn circle_is_a_one_step_program_that_replays_to_its_two_poles() {
     assert_eq!(lowered.vertices()[0].x.to_bits(), 2.25_f64.to_bits());
     assert_eq!(lowered.vertices()[1].x.to_bits(), 0.75_f64.to_bits());
     assert_eq!(
-        sweep_of(&lowered, 0).to_bits(),
+        sweep_of(&lowered.clone().into_loop(), 0).to_bits(),
         (4.0 * geom_core::Real::atan(1.0_f64)).to_bits(),
         "a semicircle, lowered from the bulge 1"
     );
@@ -474,7 +474,7 @@ fn circle_is_a_one_step_program_that_replays_to_its_two_poles() {
         &[0, 1],
         "the form constructs its two joints: one carrier continuing through each"
     );
-    validate_ok(&lowered);
+    validate_ok(&lowered.clone().into_loop());
 }
 
 /// **`circle_split`'s declared subdivision (LIB-SWITCH corpus ruling).**
@@ -494,7 +494,7 @@ fn circle_split_is_a_one_step_program_with_structural_seams() {
     let expected_bulge = geom_core::Real::tan(std::f64::consts::PI / 6.0);
     for k in 0..lowered.segments().len() {
         assert_eq!(
-            sweep_of(&lowered, k).to_bits(),
+            sweep_of(&lowered.clone().into_loop(), k).to_bits(),
             (4.0 * geom_core::Real::atan(expected_bulge)).to_bits()
         );
     }
@@ -510,7 +510,7 @@ fn circle_split_is_a_one_step_program_with_structural_seams() {
         &[0, 1, 2],
         "every structural subdivision is a constructed joint of the one carrier"
     );
-    validate_ok(&lowered);
+    validate_ok(&lowered.clone().into_loop());
 }
 
 /// `circle_split` refusals: the radius gate is `circle`'s own (funnel
@@ -563,6 +563,8 @@ fn rectangle_is_a_one_step_program_from_its_lower_left_corner() {
     );
     assert!(
         lowered
+            .clone()
+            .into_loop()
             .segments()
             .iter()
             .all(|s| matches!(s, profile::Segment::Line)),
@@ -573,7 +575,7 @@ fn rectangle_is_a_one_step_program_from_its_lower_left_corner() {
         &[] as &[usize],
         "every corner is a junction the form does not construct tangent"
     );
-    validate_ok(&lowered);
+    validate_ok(&lowered.clone().into_loop());
 }
 
 /// `rectangle` refuses a width or height that is not definitely
@@ -679,15 +681,18 @@ fn the_equator_through_tangent_arc_to_is_arc_continues_table_bit_for_bit() {
         "the equator vertex is the authored point exactly"
     );
     let sweep_from = |b: f64| (4.0 * geom_core::Real::atan(b)).to_bits();
-    assert_eq!(sweep_of(&lowered, 0).to_bits(), sweep_from(q));
     assert_eq!(
-        sweep_of(&lowered, 1).to_bits(),
+        sweep_of(&lowered.clone().into_loop(), 0).to_bits(),
+        sweep_from(q)
+    );
+    assert_eq!(
+        sweep_of(&lowered.clone().into_loop(), 1).to_bits(),
         sweep_from(f64::from_bits(0x3fda827999fcef33)),
         "the arc is lowered from the retired verb's derived bulge, bit for bit (got {:#x})",
-        sweep_of(&lowered, 1).to_bits()
+        sweep_of(&lowered.clone().into_loop(), 1).to_bits()
     );
     assert_eq!(lowered.constructed_joints(), &[1], "the joint is declared");
-    validate_ok(&lowered);
+    validate_ok(&lowered.clone().into_loop());
 }
 
 // ------------------------------------------------------------------
@@ -734,10 +739,10 @@ fn every_table_verb_is_replayed_by_the_corpus() {
 /// **Every verb names itself in the authoring spelling, and no two
 /// verbs name themselves the same.**
 ///
-/// `Verb`'s `Display` is what a surface writing a sentence about the
-/// step a person authored renders it through
-/// (`crates/viewer/src/sketch.rs`'s preview refusal is the one in the
-/// tree), so the two ways it can silently stop being that are the two
+/// `Verb`'s `Display` is what a sentence about a step an API reader
+/// authored renders it through (the kernel's own refusals that name a
+/// step's verb; a GUI words a verb for a person itself), so the two
+/// ways it can silently stop being that are the two
 /// this row pins, both anchored on [`Verb::ALL`] so a verb the table
 /// gains arrives pinned:
 ///
@@ -1158,16 +1163,15 @@ fn radii(closed: &ClosedLoop<f64>) -> Vec<(usize, RadiusRole, usize)> {
 }
 
 /// **A fillet arc is credited to the step that BINDS its radius**, not
-/// to the step that emits it.
+/// to the step that fills it.
 ///
 /// The composite §2c walk is the fixture because it holds three binder
-/// shapes at once: a `fillet(r)` whose arc a later arrival emits, a
-/// `fillet_arc(r, spec)` that emits its own, and an
-/// `arc_fillet(spec, r)` whose arc a later straight arrival emits. Each
-/// records at the step holding the radius a reader would edit, and the
-/// row asserts the binders' SPANS are empty beside it — which is what
-/// makes the credit unobtainable from the spans and the reason this
-/// record exists.
+/// shapes at once: a `fillet(r)` whose arc a later arrival fills, a
+/// `fillet_arc(r, spec)` that fills its own, and an
+/// `arc_fillet(spec, r)` whose arc a later straight arrival fills. Each
+/// records at the step holding the radius a reader would edit, which
+/// owns the arc: its span holds the segment, and the span of the
+/// binder that filled it holds nothing.
 ///
 /// The `Sweep` leg records its carrier radius on its own step, and the
 /// `arc_fillet(Radius { .. })` extension records its incoming carrier on
@@ -1233,18 +1237,17 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
         ],
         "each radius names the segment its own arc drew"
     );
-    for step in [3, 7] {
+    for (step, arc) in [(3, 2), (7, 7)] {
+        let span = owned_spans(&walk)[step];
         assert!(
-            walk.structure.steps[step].is_empty(),
-            "step {step} is a BINDER — it emitted {}, so the segment credited to its \
-             radius cannot have come from its span",
-            walk.structure.steps[step]
+            span.start() <= arc && arc < span.end(),
+            "step {step} owns the arc its radius drew, segment {arc}: its span is {span}"
         );
     }
     assert!(
-        walk.structure.steps[5].start() <= 2 && 2 < walk.structure.steps[5].end(),
-        "and segment 2 was emitted by the ARRIVAL step 5, which holds no radius: {}",
-        walk.structure.steps[5]
+        owned_spans(&walk)[5].is_empty(),
+        "and the binder step 5 that filled segment 2 owns none of it: {}",
+        owned_spans(&walk)[5]
     );
 }
 
@@ -1302,19 +1305,18 @@ fn a_fused_step_records_one_emission_per_radius_role() {
         ],
         "one step, three radius arguments, three segments — each on its own"
     );
-    assert!(
-        three.structure.steps[4].is_empty(),
-        "and the fused step emitted {} of them: a `Radius` arrival binds its anchor \
-         and its director on later steps, so all three arcs are emitted by the \
-         binder that completes it",
-        three.structure.steps[4]
-    );
-    let emitter = three.structure.steps[6];
+    let owner = owned_spans(&three)[4];
     assert_eq!(
-        (emitter.start(), emitter.end()),
+        (owner.start(), owner.end()),
         (1, 4),
-        "step 6 is the director binding that emitted them, and it holds no radius \
-         at all — which is why the SPANS alone cannot say which radius drew which"
+        "the fused step owns all three arcs, so its SPAN alone cannot say which \
+         radius drew which"
+    );
+    assert!(
+        owned_spans(&three)[6].is_empty(),
+        "and the director binding step 6, which filled them (a `Radius` arrival binds \
+         its anchor and its director on later steps), owns none: {}",
+        owned_spans(&three)[6]
     );
 }
 
@@ -1389,7 +1391,7 @@ fn an_arc_no_radius_drew_records_no_emission() {
 /// it names is the arc the authored radius drew, rather than a
 /// neighbour that happens to be an arc too.
 fn stored_radius(closed: &ClosedLoop<f64>, i: usize) -> Option<f64> {
-    match closed.loop_.segments()[i] {
+    match closed.loop_.clone().into_loop().segments()[i] {
         profile::Segment::Line => None,
         profile::Segment::Arc(arc) => Some(arc.radius),
     }
@@ -1441,12 +1443,9 @@ fn the_exact_fit_close_records_its_fillet_on_the_closing_segment() {
         "the exact fit's one emission is the fillet's, on the CLOSING segment"
     );
     assert_eq!(
-        (
-            exact.structure.steps[3].start(),
-            exact.structure.steps[3].end()
-        ),
+        (owned_spans(&exact)[3].start(), owned_spans(&exact)[3].end()),
         (1, last + 1),
-        "the arrival step emitted the trimmed incoming run and the closing arc"
+        "the fused step owns the trimmed incoming run and the closing arc"
     );
     let got = stored_radius(&exact, last).expect("the closing segment is an arc");
     assert!(
@@ -1512,8 +1511,7 @@ fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
         .toward(-1.0, 0.0, Tol::witness())
         .unwrap();
     assert_eq!(
-        closed.structure.steps.len(),
-        5,
+        closed.structure.step_count, 5,
         "the director binding is a step of its own"
     );
     let [(step, role, segment)] = radii(&closed)[..] else {
@@ -1526,9 +1524,11 @@ fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
          director binding that emitted the arcs and holds none"
     );
     assert!(
-        closed.structure.steps[4].len() > 1,
-        "step 4 emitted the fillet arc AND the Via arc — {} of them",
-        closed.structure.steps[4]
+        owned_spans(&closed)[3].len() > 1 && owned_spans(&closed)[4].is_empty(),
+        "step 3 owns the fillet arc AND the Via arc ({}), and step 4, which filled \
+         them, owns none ({})",
+        owned_spans(&closed)[3],
+        owned_spans(&closed)[4]
     );
     let got = stored_radius(&closed, segment).expect("the named segment is an arc");
     assert!(

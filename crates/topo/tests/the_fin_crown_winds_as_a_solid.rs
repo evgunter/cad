@@ -22,11 +22,12 @@
 
 use crate::common;
 use common::meeting::{
-    apex_pyramid, corners, crown_body, fin, fin_crown_body, posed_crown_kept, posed_fin_crown,
-    poses,
+    Pose, apex_pyramid, corners, crown_body, fin, fin_crown_body, posed_crown_kept,
+    posed_fin_crown, poses,
 };
 use geom_core::{Band, Tol};
 use num_bigint::BigInt;
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use topo::{Body, BooleanResult, ContactRecords, LoopBoundary, union, validate_pseudomanifold};
 
 fn t() -> Tol {
@@ -253,28 +254,39 @@ fn pierces(p: &X, q: &X, t: &[X; 3]) -> bool {
     o.iter().all(|&x| x > 0) || o.iter().all(|&x| x < 0)
 }
 
-/// The pairs of faces of a body of triangles that cross: an edge of one
-/// through the other's interior, where the edge shares no end with it.
-fn crossings(body: &Body<f64>) -> usize {
-    let tris: Vec<[P; 3]> = faces(body)
+/// A body of triangles' faces, in the body's face order.
+fn triangles(body: &Body<f64>) -> Vec<[P; 3]> {
+    faces(body)
         .into_iter()
         .map(|(loops, _)| {
             let l = &loops[0];
             assert_eq!(l.len(), 3, "the crown's faces are triangles");
             [l[0], l[1], l[2]]
         })
-        .collect();
+        .collect()
+}
+
+/// Whether two triangles cross: an edge of one through the other's
+/// interior, where the edge shares no end with it.
+fn cross_through(a: &[P; 3], b: &[P; 3]) -> bool {
+    let (ax, bx) = (a.map(xs), b.map(xs));
+    let through = |t: &[P; 3], tx: &[X; 3], u: &[P; 3]| {
+        (0..3).any(|k| {
+            let (p, q) = (t[k], t[(k + 1) % 3]);
+            !u.contains(&p) && !u.contains(&q) && pierces(&xs(p), &xs(q), tx)
+        })
+    };
+    through(a, &bx, b) || through(b, &ax, a)
+}
+
+/// The pairs of faces of a body of triangles that cross
+/// ([`cross_through`]).
+fn crossings(body: &Body<f64>) -> usize {
+    let tris = triangles(body);
     let mut crossing = 0;
     for (i, a) in tris.iter().enumerate() {
         for b in &tris[i + 1..] {
-            let (ax, bx) = (a.map(xs), b.map(xs));
-            let through = |t: &[P; 3], tx: &[X; 3], u: &[P; 3]| {
-                (0..3).any(|k| {
-                    let (p, q) = (t[k], t[(k + 1) % 3]);
-                    !u.contains(&p) && !u.contains(&q) && pierces(&xs(p), &xs(q), tx)
-                })
-            };
-            if through(a, &bx, b) || through(b, &ax, a) {
+            if cross_through(a, b) {
                 crossing += 1;
             }
         }
@@ -334,4 +346,231 @@ fn the_fin_crown_is_a_solid_where_the_old_crown_crossed_itself() {
             pose.label
         );
     }
+}
+
+/// The at-rest gate's budgets for the embedding question.
+fn gate_budgets() -> Budgets {
+    Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    }
+}
+
+/// **The fin crown is embedded at the at-rest gate's budgets, at every
+/// pose, in a few hundred splits.** Its top fan's face at the slit's
+/// mouth corner `c0` and its bottom fan's face at the other mouth corner
+/// `c2` share nothing, and the two corners stand about 7e-7 apart. A
+/// cell holding either corner holds its plane beyond the face too, where
+/// the two carriers cross, so no cell the depth budget reaches parts the
+/// two cells; the faces' parts of them stand 5.5e-7 apart across the
+/// bottom face's plane. Read on the faces' parts, each pose takes about
+/// sixty splits; a walk that reached the parts only past the floor's
+/// depth would take thousands.
+#[test]
+fn the_fin_crown_is_embedded_at_the_gates_budgets() {
+    if !fin_builds() {
+        return;
+    }
+    let band = Band::linear(t()).unwrap();
+    for pose in poses() {
+        let crown = posed_fin_crown(&pose, t());
+        let body: &Body<f64> = &crown;
+        let report = embedded(
+            &crown.geometric(),
+            body.faces().map(|(f, _)| f).collect(),
+            band,
+            gate_budgets(),
+        );
+        assert!(
+            matches!(report.verdict, Embedding::Embedded),
+            "{}: the fin crown is embedded within the gate's budgets: {report:?}",
+            pose.label
+        );
+        assert!(
+            report.receipt.splits <= 512,
+            "{}: the fin crown's walk splits a few hundred cell pairs at most: {report:?}",
+            pose.label
+        );
+    }
+}
+
+/// A crown poking through its own top: a fin ring over a bottom moved
+/// `y` across the slit or `x` along it, off the apex beneath the slit,
+/// or a pentagon ring over a bottom that stands `d` past the top face's
+/// plane above a point of it (mid-face, near an edge, near a corner),
+/// `d` negative short of it.
+fn poked_crowns(ys: &[f64], xs: &[f64], depths: &[f64]) -> Vec<(String, Vec<P>, P)> {
+    let pent: Vec<P> = (0..5)
+        .map(|k| {
+            let a = (72.0 * f64::from(k)).to_radians();
+            [0.4 * a.cos(), 0.4 * a.sin(), -0.2 + 0.03 * f64::from(k % 2)]
+        })
+        .collect();
+    let poke = |w0: f64, w1: f64, d: f64| -> P {
+        let (c0, c1) = (pent[0], pent[1]);
+        let n = cross(c0, c1);
+        let l = dot(n, n).sqrt();
+        [0, 1, 2].map(|j| w0 * c0[j] + w1 * c1[j] + d * n[j] / l)
+    };
+    let mut cases = Vec::new();
+    for s in [1.0, -1.0] {
+        for &y in ys {
+            cases.push((
+                format!("fin, bottom y = {}", s * y),
+                fin(),
+                [0.0, s * y, -0.6],
+            ));
+        }
+        for &x in xs {
+            cases.push((
+                format!("fin, bottom x = {}", s * x),
+                fin(),
+                [s * x, 0.0, -0.6],
+            ));
+        }
+    }
+    for &d in depths {
+        cases.push((
+            format!("pentagon, mid-face, d = {d}"),
+            pent.clone(),
+            poke(0.35, 0.35, d),
+        ));
+        cases.push((
+            format!("pentagon, near an edge, d = {d}"),
+            pent.clone(),
+            poke(1e-3, 0.5, d),
+        ));
+        cases.push((
+            format!("pentagon, near a corner, d = {d}"),
+            pent.clone(),
+            poke(0.5, 0.4995, d),
+        ));
+    }
+    cases
+}
+
+/// **No pair of faces the exact test reads crossing is read
+/// `Embedded`**, each pair asked alone at the gate's budgets, and, with
+/// `whole`, no body holding one is: the crowns of [`poked_crowns`] at
+/// each pose. Pairs sharing an edge are not asked. Returns how many
+/// crossing pairs it asked, and the crowns that did not build
+/// (`crown_body` panics where an Euler operator refuses); `built` says
+/// whether a crown that does not build fails the row.
+fn no_crossing_pair_reads_embedded(
+    cases: &[(String, Vec<P>, P)],
+    poses: &[&Pose],
+    built: bool,
+    whole: bool,
+) -> (usize, Vec<String>) {
+    let band = Band::linear(t()).unwrap();
+    let (mut asked, mut unbuilt, mut unsound) = (0, Vec::new(), Vec::new());
+    for (what, ring, bottom) in cases {
+        for &pose in poses {
+            let at = format!("{what}, {}", pose.label);
+            let body = if built {
+                crown_body(ring, *bottom, pose, t())
+            } else {
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crown_body(ring, *bottom, pose, t())
+                })) {
+                    Ok(body) => body,
+                    Err(_) => {
+                        unbuilt.push(at);
+                        continue;
+                    }
+                }
+            };
+            let g = match topo::geometric(&body, t()) {
+                Ok(g) => g,
+                Err(e) if !built => {
+                    unbuilt.push(format!("{at}: {e:?}"));
+                    continue;
+                }
+                Err(e) => panic!("{at}: the crown is read geometric: {e:?}"),
+            };
+            let keys: Vec<_> = body.faces().map(|(f, _)| f).collect();
+            let tris = triangles(&body);
+            let mut any = false;
+            for i in 0..tris.len() {
+                for j in i + 1..tris.len() {
+                    let shared = tris[i].iter().filter(|p| tris[j].contains(p)).count();
+                    if shared >= 2 || !cross_through(&tris[i], &tris[j]) {
+                        continue;
+                    }
+                    any = true;
+                    asked += 1;
+                    let v = embedded(&g, vec![keys[i], keys[j]], band, gate_budgets()).verdict;
+                    if matches!(v, Embedding::Embedded) {
+                        unsound.push(format!("{at}: faces {i} and {j} cross, read Embedded"));
+                    }
+                }
+            }
+            if whole
+                && any
+                && matches!(
+                    embedded(&g, keys, band, gate_budgets()).verdict,
+                    Embedding::Embedded
+                )
+            {
+                unsound.push(format!("{at}: the crown crosses itself, read Embedded"));
+            }
+        }
+    }
+    assert!(
+        unsound.is_empty(),
+        "crossing faces read Embedded: {unsound:#?}"
+    );
+    (asked, unbuilt)
+}
+
+/// **A crown whose faces cross is never read `Embedded`**, each pair
+/// asked alone: a pentagon ring poked a micron through its top
+/// mid-face. The faces that cross share nothing, so each crossing pair
+/// runs the distance path, where a plane face's cell is read as its part
+/// of it: a part read too small would part them.
+#[test]
+fn a_poked_crowns_crossing_faces_are_never_read_embedded() {
+    if !fin_builds() {
+        return;
+    }
+    let cases: Vec<_> = poked_crowns(&[], &[], &[1e-6])
+        .into_iter()
+        .filter(|(what, ..)| what.contains("mid-face"))
+        .collect();
+    assert_eq!(cases.len(), 1, "the pentagon crown poked mid-face");
+    let (asked, _) = no_crossing_pair_reads_embedded(&cases, &[&Pose::rest()], true, false);
+    assert!(
+        asked >= cases.len(),
+        "every crown crosses itself: {asked} pairs asked"
+    );
+}
+
+/// **[`a_poked_crowns_crossing_faces_are_never_read_embedded`] over
+/// bottoms from a micron to twenty centimetres off the slit, and pokes
+/// from 3e-9 to a millimetre past the top or short of it, at rest and
+/// turned in general, each body asked whole too.** A crown a pose's
+/// rounding does not build is set aside, and is named if every one is.
+#[test]
+fn every_poked_crowns_crossing_faces_are_never_read_embedded() {
+    if !fin_builds() {
+        return;
+    }
+    let off = [
+        0.2, 0.1, 0.03, 0.01, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5, 3e-6, 1e-6, 0.0,
+    ];
+    let cases = poked_crowns(
+        &off,
+        &off,
+        &[
+            -1e-3, -1e-5, -1e-6, -3e-7, -1e-7, -3e-8, -1e-8, -3e-9, 3e-9, 1e-8, 3e-8, 1e-7, 3e-7,
+            1e-6, 1e-5, 1e-3,
+        ],
+    );
+    let all = poses();
+    let (asked, unbuilt) =
+        no_crossing_pair_reads_embedded(&cases, &[&all[0], &all[2]], false, true);
+    assert!(
+        asked > 0 && unbuilt.len() < cases.len(),
+        "crossing pairs are asked: {asked}; crowns not built: {unbuilt:#?}"
+    );
 }
