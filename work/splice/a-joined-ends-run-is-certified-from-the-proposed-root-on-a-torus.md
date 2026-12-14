@@ -23,3 +23,13 @@ Asking the certificate over the walk's whole stretch (`Along::over`) is not the 
 PR 9147 deletes `every_candidates`' run fallback (its arm that joined a root to the end where the chord was not within the zero at every candidate): a ring composite's crossing is now admitted only inside the bracket its walk closed on about the residual's sign change, and an end reading that is not `Within` for every candidate refuses `Reach`. That half of this row has no subject.
 
 What remains: `every_candidates` still takes the end rule's own `RootPlace::Joined` (from `Span::place_root`, certified from the proposed parameter) as every candidate's. The candidates now lie inside the bracket: a float step at `f64`, so the far-side argument is moot there, and the members' spread at `Interval` (up to about a zero band on the fixtures measured), where the torus argument above is still owed over that stretch. Left open for that.
+
+## 2026-12-14: at `f64` the candidates are a band bracket long again (SCALAR, PR 9147's F1)
+
+The section above says the candidates are "a float step at `f64`, so the far-side argument is moot there". That holds only for a crossing the composite poses steep. PR 9147's F1 poses each crossing first: where `L ÷ s` passes the session box (`L` the size of the numbers the residual is formed from, `s` a lower bound on the sine), it is shallow. Its bracket's ends are then the residual's signs decided past the band, about `2Kε ÷ s` long. Examples:
+- on the ring of 100 m by 0.1 m at a sine of `10⁻³`, ε `10⁻⁹`, about `2·10⁻⁵` m;
+- on a 1 km cylinder at a sine of `10⁻⁴`, about `2·10⁻⁴` m.
+
+A shallow crossing whose span end reads within the band is joined to it with a bracket that keeps the end (`composite::Closing::Joined`). So at `f64` the end rule's `RootPlace::Joined` again stands for candidates spread over a stretch of the band's size over the sine. The torus argument this row asks for is owed over that stretch at `f64` too, not only at `Interval`.
+
+Evidence for this, not a change of this row's band or status.
