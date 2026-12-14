@@ -38,6 +38,8 @@ use super::{
 use crate::azimuth::{Azimuth, Quarter};
 use crate::curves::boxes::ArcWindow;
 
+mod norm;
+
 /// **A compensated dot's second-order term, per unit of its products**:
 /// `Dot2`'s `γ²` over its few error-free steps (Ogita, Rump and Oishi),
 /// held by a short chain's charge squared, `(16u)² = 256u²`.

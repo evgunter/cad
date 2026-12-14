@@ -13,8 +13,8 @@ crates/geom-brep/src/edge_nurbs.rs 1
 crates/geom-brep/src/implicit.rs 1
 crates/geom-brep/src/pair_section/gap.rs 3
 crates/geom-brep/src/pair_section/winds.rs 2
-crates/geom-brep/src/pcurve_cache.rs 8
-crates/geom-brep/src/pcurve_cache/closed_bound.rs 1
+crates/geom-brep/src/pcurve_cache.rs 6
+crates/geom-brep/src/pcurve_cache/closed_bound.rs 2
 crates/geom-brep/src/props/curved.rs 10
 crates/geom-brep/src/tangent.rs 1
 crates/geom/src/cover.rs 1
@@ -29,9 +29,9 @@ crates/step-import/src/on_built.rs 5
 crates/sweep/src/blend/arms.rs 3
 crates/sweep/src/blend/battery.rs 2
 crates/sweep/src/blend/junction.rs 2
-crates/sweep/src/blend/open/end_face.rs 7
+crates/sweep/src/blend/open/end_face.rs 3
 crates/sweep/src/blend/reach.rs 1
-crates/sweep/src/blend/surgery.rs 11
+crates/sweep/src/blend/surgery.rs 10
 crates/topo/src/boolean/ops.rs 1
 crates/topo/src/census/depth_gap.rs 1
 crates/topo/src/chart_iso.rs 1

@@ -876,7 +876,12 @@ pub(crate) fn edit_door_ui(
         if edit.runs_from_the_pen() {
             crate::widgets::message_toned(ui, PEN_UNDRAWN, &theme, frame::Tone::Advisory);
         }
-        preview_verdict(ui, theme, notation, preview);
+        // Told as the node's own failure is (`Failure::notation`): in
+        // the units its values were written in, the working notation
+        // for the rest, so the pane and the node's status say one
+        // refusal alike.
+        let told = pncad::document::failure_notation(landed, node, None).over(notation);
+        preview_verdict(ui, theme, told, preview);
         if let Some(refusal) = edit.pen_order() {
             let sentence = format!("{PENDING} the step order — {refusal}");
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);

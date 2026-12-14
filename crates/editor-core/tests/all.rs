@@ -75,6 +75,8 @@ mod a_dual_corpus_copies_out_to_its_plain_build;
 mod a_dual_is_bound_to_its_build_of_record;
 #[path = "a_dual_stores_a_searched_crossing_as_its_record_does.rs"]
 mod a_dual_stores_a_searched_crossing_as_its_record_does;
+#[path = "a_failure_is_one_value.rs"]
+mod a_failure_is_one_value;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -882,6 +884,12 @@ mod a_keel_ring_names_its_two_edges;
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
 mod a_mirror_is_a_construction;
+#[path = "a_range_stated_is_a_range_that_builds.rs"]
+mod a_range_stated_is_a_range_that_builds;
+#[path = "a_refusals_record_is_its_own_sizes.rs"]
+mod a_refusals_record_is_its_own_sizes;
+#[path = "a_stated_bound_is_a_size_that_builds.rs"]
+mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]

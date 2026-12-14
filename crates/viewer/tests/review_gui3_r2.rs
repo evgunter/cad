@@ -639,14 +639,18 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
         }
         other => panic!("expected a failure, got {other:?}"),
     };
+    let viewer::tree::RowStatus::Failed {
+        failure,
+        carried,
+        site,
+    } = &failed.status
+    else {
+        panic!("expected a failure, got {:?}", failed.status);
+    };
     assert_eq!(
-        failed.status,
-        viewer::tree::RowStatus::Failed {
-            message: expected.clone(),
-            carried: Vec::new(),
-            site: Vec::new(),
-        },
-        "the badge is NodeError's own Display, not a sentence the panel wrote"
+        (&failure.line, carried.is_empty(), site.is_empty()),
+        (&expected, true, true),
+        "the row's line is NodeError's own sentence, not one the panel wrote"
     );
 
     let poisoned = common::row_of(&rows, downstream);
@@ -676,8 +680,8 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
                     viewer::tree::spelled(&session.doc().spoken(*through))
                 ),
             ),
-            viewer::tree::RowStatus::Failed { message, .. } => {
-                (message.to_string(), expected.to_string())
+            viewer::tree::RowStatus::Failed { failure, .. } => {
+                (failure.line.to_string(), expected.to_string())
             }
             _ => continue,
         };
