@@ -511,6 +511,422 @@ mod missed_pick_bounds {
     }
 }
 
+/// **The document's name and the Checks window**, on the empty
+/// document the viewer starts on.
+#[cfg(feature = "app")]
+mod document_name_and_checks_window {
+    use crate::common;
+    use viewer::app::drive::Driver;
+
+    /// The empty document the viewer starts on, driven.
+    fn started_empty(label: &str) -> Driver {
+        Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts")
+    }
+
+    /// Where `label` was laid out in the last frame.
+    fn landed(driver: &Driver, label: &str) -> egui::Rect {
+        driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text == label)
+            .unwrap_or_else(|| panic!("{label} is on screen: {}", driver.dump()))
+            .allocated
+    }
+
+    /// **The name typed at New… is the document's name on the
+    /// toolbar** until a save gives it a file.
+    #[test]
+    fn the_name_typed_at_new_is_shown_on_the_toolbar() {
+        let mut driver = started_empty("drive-new-name");
+        driver.click("New…", 0).expect("the form opens");
+        driver.type_text("  bracket ").expect("the name is typed");
+        driver
+            .click("Create document", 0)
+            .expect("the document is made");
+        driver.settle().expect("settles");
+        assert!(
+            matches!(
+                driver.session().backing(),
+                viewer::session::Backing::Named(name) if name.as_str() == "bracket"
+            ),
+            "the session keeps the trimmed name: {:?}",
+            driver.session().backing()
+        );
+        assert!(driver.shows("bracket"), "{}", driver.dump());
+        assert!(!driver.shows("untitled"), "{}", driver.dump());
+    }
+
+    /// **The Checks window opens below the toolbar**, so the controls a
+    /// reader of it reaches for next — Undo above all — stay in reach,
+    /// and **Escape closes it** unless a field holds the keyboard.
+    #[test]
+    fn the_checks_window_sits_below_the_toolbar_and_escape_closes_it() {
+        let mut driver = started_empty("drive-checks-window");
+        driver
+            .click("checks: clear", 0)
+            .expect("the badge opens it");
+        driver.settle().expect("settles");
+        let title = landed(&driver, "Checks");
+        for control in ["New…", "Undo", "checks: clear"] {
+            let toolbar = landed(&driver, control);
+            assert!(
+                title.top() > toolbar.bottom(),
+                "the window ({title:?}) is drawn below {control} ({toolbar:?})"
+            );
+        }
+
+        // Escape taken by a field is the field's.
+        driver.click("Find a node", 0).expect("the search field");
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "Escape in a field leaves the window open: {}",
+            driver.dump()
+        );
+
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("Checks"),
+            "Escape closes the window: {}",
+            driver.dump()
+        );
+    }
+
+    /// The plate fixture, driven in a 1280×800 window, its first
+    /// face picked so Properties shows the feature's `distance` row,
+    /// and the Checks window open.
+    fn plate_with_checks_open(label: &str) -> Driver {
+        let tol = pncad::tolerance::witness();
+        let (plate, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        let mut driver =
+            Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(plate))
+                .expect("the app starts");
+        driver.resize(egui::vec2(1280.0, 800.0));
+        driver.settle().expect("settles");
+        // Beside the plate's central hole, on its material.
+        let body = driver.in_viewport(0.35, 0.5).expect("the viewport");
+        driver
+            .click_at(body, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("picked");
+        driver.settle().expect("settles");
+        open_checks(&mut driver);
+        driver
+    }
+
+    fn open_checks(driver: &mut Driver) {
+        let badge = driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text.starts_with("checks:"))
+            .unwrap_or_else(|| panic!("the checks badge: {}", driver.dump()))
+            .text
+            .clone();
+        driver.click(&badge, 0).expect("the badge opens it");
+        driver.settle().expect("settles");
+        assert!(driver.shows("Checks"), "the premise: {}", driver.dump());
+    }
+
+    /// Where the `distance` row's value is drawn: just past its `=`.
+    fn distance_value(driver: &Driver) -> egui::Pos2 {
+        let label = landed(driver, "distance");
+        let equals = driver
+            .screen()
+            .iter()
+            .find(|landed| {
+                landed.text.trim() == "="
+                    && landed.allocated.left() > label.right()
+                    && (landed.allocated.center().y - label.center().y).abs() < 2.0
+            })
+            .unwrap_or_else(|| panic!("the distance row's `=`: {}", driver.dump()))
+            .allocated;
+        egui::pos2(equals.right() + 6.0, equals.center().y)
+    }
+
+    fn key(key: egui::Key, pressed: bool) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn button(at: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// **An Escape something else takes is not the windows'.** Each
+    /// row below is one taker; the Checks window must survive each.
+    ///
+    /// (a) An open menu: the theme picker's.
+    #[test]
+    fn escape_closing_a_menu_leaves_checks_open() {
+        let mut driver = started_empty("escape-menu");
+        open_checks(&mut driver);
+        let theme = driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text.starts_with("Theme: "))
+            .unwrap_or_else(|| panic!("the theme picker: {}", driver.dump()))
+            .text
+            .clone();
+        driver.click(&theme, 0).expect("the menu opens");
+        driver.settle().expect("settles");
+        let other = viewer::theme::Theme::ALL[1].name;
+        assert!(driver.shows(other), "the premise: {}", driver.dump());
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows(other),
+            "Escape closes the menu: {}",
+            driver.dump()
+        );
+        assert!(
+            driver.shows("Checks"),
+            "and only the menu: {}",
+            driver.dump()
+        );
+    }
+
+    /// (b) Refused text standing in a field after Enter: Escape puts
+    /// back the value held.
+    #[test]
+    fn escape_putting_back_refused_text_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-refused-text");
+        let value = distance_value(&driver);
+        driver
+            .click_at(
+                value,
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                1,
+            )
+            .expect("the field");
+        driver.type_text("3 furlongs").expect("typed");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("Enter");
+        driver.settle().expect("settles");
+        assert!(driver.shows("3 furlongs"), "the premise: {}", driver.dump());
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("3 furlongs"),
+            "Escape puts back the value held: {}",
+            driver.dump()
+        );
+        assert!(
+            driver.shows("Checks"),
+            "and leaves the window open: {}",
+            driver.dump()
+        );
+    }
+
+    /// (c) A value drag, abandoned.
+    #[test]
+    fn escape_abandoning_a_value_drag_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-value-drag");
+        let from = distance_value(&driver);
+        let to = from + egui::vec2(64.0, 0.0);
+        driver.move_to(from);
+        driver.step(vec![button(from, egui::PointerButton::Primary, true)]);
+        for step in 1..=6 {
+            driver.step(vec![egui::Event::PointerMoved(
+                from.lerp(to, step as f32 / 6.0),
+            )]);
+        }
+        driver.step(vec![key(egui::Key::Escape, true)]);
+        driver.step(vec![key(egui::Key::Escape, false)]);
+        driver.step(vec![button(to, egui::PointerButton::Primary, false)]);
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "the Escape that abandoned the drag closed nothing else: {}",
+            driver.dump()
+        );
+        assert!(
+            driver
+                .session()
+                .doc()
+                .bit_eq(driver.session().committed_doc()),
+            "and the drag was cancelled: no preview is left in the session"
+        );
+    }
+
+    /// (d) An orbit, a middle drag in the viewport.
+    #[test]
+    fn escape_during_an_orbit_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-orbit");
+        let from = driver.in_viewport(0.6, 0.6).expect("the viewport");
+        let to = driver.in_viewport(0.7, 0.6).expect("the viewport");
+        driver.move_to(from);
+        driver.step(vec![button(from, egui::PointerButton::Middle, true)]);
+        for step in 1..=4 {
+            driver.step(vec![egui::Event::PointerMoved(
+                from.lerp(to, step as f32 / 4.0),
+            )]);
+        }
+        driver.step(vec![key(egui::Key::Escape, true)]);
+        driver.step(vec![key(egui::Key::Escape, false)]);
+        driver.step(vec![button(to, egui::PointerButton::Middle, false)]);
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "an Escape under a held button is the drag's: {}",
+            driver.dump()
+        );
+    }
+
+    /// **A frame's Escape is one, however many presses it holds**: two
+    /// in the frame a focused field takes Escape are both the field's.
+    #[test]
+    fn two_escapes_in_one_frame_are_one_escape() {
+        let mut driver = started_empty("escape-twice");
+        open_checks(&mut driver);
+        driver.click("Find a node", 0).expect("the search field");
+        driver.step(vec![
+            key(egui::Key::Escape, true),
+            key(egui::Key::Escape, false),
+            key(egui::Key::Escape, true),
+            key(egui::Key::Escape, false),
+        ]);
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "the field took the frame's Escape: {}",
+            driver.dump()
+        );
+    }
+
+    /// **Escape closes every floating window** (`app::Floating`).
+    #[test]
+    fn escape_closes_every_floating_window() {
+        use viewer::app::Floating;
+        let mut driver = started_empty("escape-every-window");
+        for window in Floating::ALL {
+            match window {
+                Floating::Checks => open_checks(&mut driver),
+                Floating::Controls => driver.click("Controls", 0).expect("the guide opens"),
+                Floating::AddPart => {
+                    driver
+                        .click("Assemble parts", 0)
+                        .expect("the section opens");
+                    driver.settle().expect("settles");
+                    driver.click("Add part…", 0).expect("the chooser opens");
+                }
+            }
+            driver.settle().expect("settles");
+        }
+        // A window's title is painted once by the window; the guide's is
+        // also the toolbar button that opens it.
+        let painted = |driver: &Driver, title: &str| {
+            driver
+                .screen()
+                .iter()
+                .filter(|landed| landed.text == title)
+                .count()
+        };
+        let closed: Vec<usize> = Floating::ALL
+            .iter()
+            .map(|window| painted(&driver, window.title()))
+            .collect();
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        for (window, open) in Floating::ALL.iter().zip(closed) {
+            assert_eq!(
+                painted(&driver, window.title()),
+                open - 1,
+                "{window:?} closed: {}",
+                driver.dump()
+            );
+        }
+    }
+
+    /// **The theme picker says what it picks**, on its face and on
+    /// hover, so it does not read as one more status badge.
+    #[test]
+    fn the_theme_picker_is_labelled_as_one() {
+        let mut driver = started_empty("theme-label");
+        let face = format!("Theme: {}", viewer::theme::Theme::ALL[0].name);
+        assert!(driver.shows(&face), "{}", driver.dump());
+        driver.hover(&face, 0).expect("hovered");
+        assert!(driver.shows("choose the colour theme"), "{}", driver.dump());
+    }
+
+    /// **Every read of Escape in the crate's production code is
+    /// `widgets::escape`'s**, which no reader removes the key through.
+    ///
+    /// What is seen, outside that file and outside test-only items
+    /// (`test_utils::source::test_only_extents`): the token `Escape`
+    /// (`Key::Escape`, a `use … Key::Escape`, an alias of it), any
+    /// `from_name(` call (a key looked up by its spelling), and the
+    /// literal `"Escape"` (a key's `name()` compared with it). What is
+    /// NOT seen: a key whose identity comes from data at run time (a
+    /// binding read from preferences, an event's key compared with a
+    /// variable), or one looked up by some other function than
+    /// `from_name`.
+    #[test]
+    fn every_escape_read_is_the_escape_modules() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let home = |site: &String| site.starts_with("widgets/escape.rs:");
+        let mut sites = test_utils::source::production_sites(&src, &["Escape", "from_name"]);
+        sites.extend(test_utils::source::production_literal_sites(
+            &src,
+            &["\"Escape\""],
+        ));
+        let (home_sites, elsewhere): (Vec<String>, Vec<String>) = sites.into_iter().partition(home);
+        assert!(
+            elsewhere.is_empty(),
+            "read Escape through `widgets::escape`: {elsewhere:?}"
+        );
+        assert!(
+            !home_sites.is_empty(),
+            "the premise: the escape module reads the key"
+        );
+    }
+
+    /// **Every floating window is built through `Floating::window`**, so
+    /// Escape knows to close it and it keeps below the toolbar: the one
+    /// `Window::new` in the crate's production code is that door's.
+    ///
+    /// It counts the spelling `Window::new`, so a window built through an
+    /// alias of the type (`use egui::Window as W; W::new`) or through
+    /// another constructor (`Window::from`) is not seen.
+    #[test]
+    fn every_floating_window_is_built_through_its_door() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let built = test_utils::source::production_sites(&src, &["Window::new"]);
+        assert_eq!(
+            built.len(),
+            1,
+            "one `Window::new`, `Floating::window`'s: {built:?}"
+        );
+        assert!(built[0].starts_with("app.rs:"), "{built:?}");
+    }
+}
+
 /// **A row of holes cut with an unfused pattern, as an author makes it**
 /// (`work/ux/subtracting-a-pattern-takes-only-the-member-clicked.md`,
 /// drive 2): a plate, a pin, a `Pattern` of the pin with `fused` off,
@@ -578,8 +994,11 @@ mod pattern_member_pick {
         driver
             .click_at(to, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
             .expect("clicked");
+        // Command, not Ctrl: egui's select-all reads `Modifiers::command`
+        // (Ctrl on Linux and Windows, ⌘ on macOS), which a bare `CTRL`
+        // does not set.
         driver
-            .key(egui::Key::A, egui::Modifiers::CTRL)
+            .key(egui::Key::A, egui::Modifiers::COMMAND)
             .expect("select all");
         driver.type_text(value).expect("typed");
         driver
@@ -624,7 +1043,10 @@ mod pattern_member_pick {
         field(&mut driver, "radius = ", 0, "1 mm");
         field(&mut driver, "x = ", 0, "-3 mm");
         click(&mut driver, "Extrude*");
-        field(&mut driver, "= ", 0, "10 mm");
+        // The new extrude's distance is its creation default, which holds
+        // the keyboard and so draws as the text being edited, with no
+        // `= ` beside it: found by its row's name instead.
+        field(&mut driver, "distance", 0, "10 mm");
         click(&mut driver, "Zoom to fit");
 
         // Where the plate and the pin are drawn, found by clicking.

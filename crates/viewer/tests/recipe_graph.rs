@@ -583,14 +583,14 @@ fn a_measure_box_shows_the_landed_value_until_the_next_run_lands() {
 #[test]
 #[allow(clippy::expect_used)]
 fn no_shown_words_send_the_reader_to_a_tree() {
-    use test_utils::source::{Region, cfg_test_extents, code_only, keeping, rust_sources};
+    use test_utils::source::{Region, keeping, rust_sources, test_only_extents};
 
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
     let mut hits = Vec::new();
     for path in rust_sources(&src) {
         let text = std::fs::read_to_string(&path).expect("a readable source file");
-        let tests = cfg_test_extents(&code_only(&text));
+        let tests = test_only_extents(&text);
         let literals = keeping(&text, &[Region::Literal]).to_ascii_lowercase();
         let bytes = literals.as_bytes();
         for (at, _) in literals.match_indices("tree") {

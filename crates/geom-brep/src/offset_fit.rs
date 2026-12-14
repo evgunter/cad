@@ -193,10 +193,11 @@
 //! witness rule asks for.
 //!
 //! The **production** door takes [`Tol`] — [`fit_offset`],
-//! [`certify_offset`], [`certify_offset_over`],
-//! [`approx_offset_surface`], [`recertify_approx`]. That is the whole
-//! surface the kernel reaches: [`crate::OffsetFitLane`] calls the last
-//! three, and the mint calls down to the first three. A caller has no
+//! [`fit_offset_spec`], [`certify_offset`], [`certify_offset_over`],
+//! [`certify_minted`], [`recertify_approx`], [`run_classification`].
+//! That is the whole surface the kernel reaches: [`crate::OffsetFitLane`]
+//! calls the spec fit, the two certifiers and the re-derivation, and
+//! they call down to the first and third. A caller has no
 //! number to pass, so two callers cannot fit against two epsilons, and
 //! the value is read once (`precision_target`, private — the doors
 //! are the surface).
@@ -229,7 +230,7 @@
 //! kernel's one classification funnel.
 
 use geom::curves::fit::{FitError, interpolate_columns};
-use geom::surfaces::{NurbsSurface, Surface};
+use geom::surfaces::NurbsSurface;
 use geom_core::Bounds;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::max_bound;
@@ -680,8 +681,8 @@ pub enum OffsetFitError {
     /// the re-derivation door ([`certify_offset`]). An on-locus max
     /// above the tolerance is a fit wrong where the samples looked; a
     /// hull sup above it is a bound too weak between them. Either way
-    /// the stored certificate is not accepted, and re-fitting through
-    /// [`fit_offset`] at this tolerance is the repair.
+    /// re-fitting through [`fit_offset`] at this tolerance is the
+    /// repair.
     Limb {
         /// Which limb.
         limb: OffsetLimb,
@@ -956,25 +957,15 @@ impl OffsetFitError {
 
 impl std::error::Error for OffsetFitError {}
 
-// The certificate RECORD lives in `geom` (`geom::OffsetCertificate`):
-// `ApproxSurface` stores it and `Surface` stores that, so the type has
-// to sit below the surface enum. Its derivation is this module's, and
-// every limb below writes into it.
-//
-// The DERIVATION is `f64`-only — every door here is monomorphic at
-// `f64`, taking `NurbsSurface<f64>` or `ApproxSurface<f64>` and never a
-// `T: Real` — but the RECORD is not confined to that scalar.
-// It carries no scalar parameter of its own, and
-// `ApproxSurface::map_scalar` carries it verbatim onto a lifted
-// surface, so a certificate DOES reach consumers at scalars this
-// module never runs at. It arrives there as provenance and never as
-// authority: at `f64` the validator re-derives against the
-// description and never consults the stored copy, and at a scalar
-// with no re-derivation lane — `topo::AtRestPolicy::offset_fit_lane`
-// answering `None` — tier 3 REFUSES the face with
-// `ValidationError::ApproxLaneUnsupported` rather than accepting the
-// carried record. That refusal is about the derivation missing at
-// that scalar, never about a value that could not arrive.
+// The certificate RECORD lives in `geom` (`geom::OffsetCertificate`),
+// beside the surface it is about; a body holds it on a face's slot
+// (`topo::SurfaceSlot`), as the scalar holds a record (nothing at a
+// dual). Its derivation is this module's, `f64`-only, and every limb
+// below writes into it. A finish reads it where the slot's surface is
+// the support it was derived on and its classification the run's, and
+// derives it again here wherever it is not (O5); at a scalar with no
+// derivation lane a finish that must derive refuses the face with
+// `ValidationError::ApproxLaneUnsupported`.
 pub use geom::OffsetCertificate;
 
 // SHELL-TOLERANCE-CHAIN BEGIN — the sentinel
@@ -1032,7 +1023,7 @@ pub fn fit_offset(
     base: &NurbsSurface<f64>,
     d: f64,
     tol: Tol,
-) -> Result<(NurbsSurface<f64>, OffsetCertificate), OffsetFitError> {
+) -> Result<(NurbsSurface<f64>, FitRecord), OffsetFitError> {
     fit_offset_at(base, d, precision_target(tol), run_band(tol)?)
 }
 
@@ -1093,7 +1084,7 @@ pub fn fit_offset_at(
     d: f64,
     tolerance: f64,
     band: Band,
-) -> Result<(NurbsSurface<f64>, OffsetCertificate), OffsetFitError> {
+) -> Result<(NurbsSurface<f64>, FitRecord), OffsetFitError> {
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     if !d.is_finite() || d == 0.0 || !(tolerance > 0.0) || !tolerance.is_finite() {
         return Err(OffsetFitError::InvalidRequest { d, tolerance });
@@ -1115,7 +1106,7 @@ pub fn fit_offset_at(
         },
     )?;
     #[allow(clippy::cast_possible_truncation)]
-    let cert = OffsetCertificate {
+    let certificate = OffsetCertificate {
         distance: d,
         cells: report.cells,
         samples: OFFSET_CERT_SAMPLES as u32,
@@ -1123,9 +1114,15 @@ pub fn fit_offset_at(
         hull_sup: report.hull_sup,
         normal_floor: reg.floor,
         curvature_reach: coll.reach,
-        rounds: round as u32,
     };
-    Ok((fit, cert))
+    #[allow(clippy::cast_possible_truncation)]
+    Ok((
+        fit,
+        FitRecord {
+            certificate,
+            rounds: round as u32,
+        },
+    ))
 }
 
 /// The refinement loop `fit_offset_at` runs from the seed schedule
@@ -1241,9 +1238,9 @@ fn refine_rounds_at<S>(
 }
 
 /// Re-derives the certificate of an ALREADY fitted surface against a
-/// base and `d`, and classifies both limbs against `tolerance` — the
-/// validator posture (O5: never trust a stored certificate), and the
-/// door a degraded fit is driven through.
+/// base and `d`, and classifies both limbs against `tolerance` — what a
+/// finish runs where a certificate's support moved (O5), and the door a
+/// degraded fit is driven through.
 ///
 /// # Errors
 ///
@@ -1275,9 +1272,8 @@ pub fn certify_offset_at(
     tolerance: f64,
     band: Band,
 ) -> Result<OffsetCertificate, OffsetFitError> {
-    // The doors are re-derived too, on the same ladder: a stored
-    // certificate is never trusted, and neither is the fact that the
-    // patch was fittable at all (O5's posture).
+    // The doors are derived too, on the same ladder: the patch being
+    // fittable at all is part of what the certificate states.
     let (reg, coll) = meter_patch(base, d, band)?;
     let report = measure(base, fit, d, reg.floor)?;
     // Limb 1 first: a sampled max above tolerance is a fit that is
@@ -1308,15 +1304,38 @@ pub fn certify_offset_at(
         hull_sup: report.hull_sup,
         normal_floor: reg.floor,
         curvature_reach: coll.reach,
-        rounds: 0,
+    })
+}
+
+/// **Where a derivation at `tol` decides**: the run's target and band,
+/// the classification a certificate derived at `tol` is held with.
+///
+/// # Errors
+///
+/// [`OffsetFitError::Band`] where the run's band does not form.
+pub fn run_classification(tol: Tol) -> Result<geom::OffsetClassification, OffsetFitError> {
+    Ok(geom::OffsetClassification {
+        tolerance: precision_target(tol),
+        band: run_band(tol)?,
+    })
+}
+
+/// **Whether a certificate `classified` so was classified at the run's
+/// ε** — the target and the band its limbs and meters were decided at
+/// are the ones a derivation at `tol` would decide at. A certificate the
+/// instrument classified at a chosen target is not one a finish at `tol`
+/// may read (O5: the classification is part of its support).
+pub fn classified_at_run(classified: geom::OffsetClassification, tol: Tol) -> bool {
+    run_band(tol).is_ok_and(|band| {
+        classified.tolerance.to_bits() == precision_target(tol).to_bits() && classified.band == band
     })
 }
 
 /// **The certifier of an approximating surface's `(description, fit,
 /// window)` triple, and the window rule behind it, one home.** Every
 /// door that certifies an offset fit against a described base goes
-/// through here: the storage mint ([`approx_offset_surface`], whose
-/// certifier closure calls it with the run's witness), the validator's
+/// through here: the storage mint ([`certify_minted`], which calls it
+/// with the run's witness), the validator's
 /// re-derivation ([`recertify_approx`], the same call on a surface's
 /// own triple) and the transform door's remap
 /// ([`crate::OffsetFitLane::remap`], the same call on a mapped triple).
@@ -1387,51 +1406,161 @@ pub fn offset_point(base: &NurbsSurface<f64>, d: f64, u: f64, v: f64) -> Option<
 }
 
 // ---------------------------------------------------------------------
-// The storage door: fit, certify, and hand back a `Surface` variant
+// The storage door: fit, then certify the stored triple
 // ---------------------------------------------------------------------
 
+/// **What the refinement loop hands back beside its fit**: the
+/// certificate of its last round, as the loop measured it, and how many
+/// refinement rounds that took. The count is provenance of the fit,
+/// which no derivation over the finished fit can recompute, so it
+/// travels here and on no certificate.
+#[derive(Clone, Copy, Debug)]
+pub struct FitRecord {
+    /// The last round's two-limb certificate.
+    pub certificate: OffsetCertificate,
+    /// How many refinement rounds the loop ran.
+    pub rounds: u32,
+}
+
+impl core::ops::Deref for FitRecord {
+    type Target = OffsetCertificate;
+    fn deref(&self) -> &OffsetCertificate {
+        &self.certificate
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+/// **A fitted offset with the certificate derived on it**: the
+/// approximating surface ([`approx_offset_surface`]), the certificate
+/// [`certify_minted`] derived on its stored triple, and the rounds its
+/// fit took: a row's and an instrument's reading, compiled only for
+/// tests. A body holds a certificate only on a face's slot, whose door
+/// certifies the surface itself.
+#[derive(Clone, Debug)]
+pub struct CertifiedOffset {
+    surface: std::sync::Arc<geom::ApproxSurface<f64>>,
+    certificate: OffsetCertificate,
+    rounds: u32,
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl CertifiedOffset {
+    /// The approximating surface.
+    pub fn surface(&self) -> &std::sync::Arc<geom::ApproxSurface<f64>> {
+        &self.surface
+    }
+
+    /// The certificate derived on [`Self::surface`]'s stored triple.
+    pub fn certificate(&self) -> &OffsetCertificate {
+        &self.certificate
+    }
+
+    /// How many refinement rounds the fit took ([`FitRecord::rounds`]).
+    pub fn rounds(&self) -> u32 {
+        self.rounds
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl core::ops::Deref for CertifiedOffset {
+    type Target = geom::ApproxSurface<f64>;
+    fn deref(&self) -> &geom::ApproxSurface<f64> {
+        &self.surface
+    }
+}
+
+/// **The fitted offset's spec**: the refinement loop's fit of the offset
+/// of `base` at signed distance `d`, as the spec a certifier reads. Nothing is certified here: a slot's certifying door
+/// runs [`certify_minted`] on the spec it stores.
+///
+/// # Errors
+///
+/// Everything [`fit_offset`] refuses.
+pub fn fit_offset_spec(
+    base: std::sync::Arc<NurbsSurface<f64>>,
+    d: f64,
+    tol: Tol,
+) -> Result<geom::SurfaceSpec<f64>, OffsetFitError> {
+    let (fit, _) = fit_offset(&base, d, tol)?;
+    Ok(spec_of(base, d, fit))
+}
+
+fn spec_of(
+    base: std::sync::Arc<NurbsSurface<f64>>,
+    d: f64,
+    fit: NurbsSurface<f64>,
+) -> geom::SurfaceSpec<f64> {
+    geom::SurfaceSpec {
+        window: geom::ApproxWindow::of(&*base),
+        description: geom::SurfaceDescription::Offset { base, d },
+        fit,
+    }
+}
+
+/// **The mint's certifier**: [`certify_offset_over`] on a freshly
+/// fitted triple, a limb's refusal named as the mint's
+/// ([`OffsetFitError::MintLimb`]): the loop accepted this fit, so a
+/// limb refusing it is the mint's own.
+///
+/// # Errors
+///
+/// [`certify_offset_over`]'s, a limb's as [`OffsetFitError::MintLimb`].
+pub fn certify_minted(
+    description: &geom::SurfaceDescription<f64>,
+    fit: &NurbsSurface<f64>,
+    window: geom::ApproxWindow,
+    tol: Tol,
+) -> Result<OffsetCertificate, OffsetFitError> {
+    as_mint_limb(certify_offset_over(description, fit, window, tol))
+}
+
+fn as_mint_limb<C>(r: Result<C, OffsetFitError>) -> Result<C, OffsetFitError> {
+    r.map_err(|e| match e {
+        OffsetFitError::Limb {
+            limb,
+            bound,
+            tolerance,
+        } => OffsetFitError::MintLimb {
+            limb,
+            bound,
+            tolerance,
+        },
+        other => other,
+    })
+}
+
+#[cfg(any(test, feature = "test-support"))]
 /// **The approximating-surface door**: fit the offset of `base` at
-/// signed distance `d`, certify the fit against the description, and
-/// hand back the [`geom::ApproxSurface`] that stores both — the payload
-/// of [`geom::Surface::Approx`], so a caller that stores it wraps it and
-/// a caller that reads it needs no variant match.
-///
-/// The certificate is derived from the STORED pair — the description
-/// that goes into the surface and the fit that goes into the surface —
-/// by [`certify_offset`], not carried out of [`fit_offset`]'s
-/// refinement loop. That costs one extra measure pass and buys the
-/// property the private-field invariant is for: the certificate an
-/// `ApproxSurface` holds is a certificate OF the `ApproxSurface`.
-///
-/// The one field that does not come from that re-derivation is
-/// `rounds`, which is provenance of the FIT rather than a limb and
-/// which no re-measurement can recompute: the loop's honest count
-/// travels with the certificate rather than being flattened to `0`.
-/// The certifier closes over the run's witness and checks the window
-/// rather than attesting it ([`certify_offset_over`]).
+/// signed distance `d` ([`fit_offset`]) and derive the certificate
+/// on the stored triple ([`certify_minted`]), not carry it out of the
+/// refinement loop: the certificate handed back is one OF the surface
+/// handed back.
 ///
 /// # Errors
 ///
 /// [`OffsetFitError`]: everything [`fit_offset`] refuses
-/// ([`OffsetFitError::Band`] included), plus [`certify_offset`]'s
-/// refusals on the fresh fit, a limb's as [`OffsetFitError::MintLimb`].
-/// A rational fit takes
-/// the same path as a polynomial one — the composite is weighted, so
-/// rationality is not a refusal cause.
+/// ([`OffsetFitError::Band`] included), plus [`certify_minted`]'s
+/// refusals on the fresh fit. A rational fit takes the same path as a
+/// polynomial one — the composite is weighted, so rationality is not a
+/// refusal cause.
 pub fn approx_offset_surface(
     base: std::sync::Arc<NurbsSurface<f64>>,
     d: f64,
     tol: Tol,
-) -> Result<std::sync::Arc<geom::ApproxSurface<f64>>, OffsetFitError> {
-    let fitted = fit_offset(&base, d, tol)?;
-    mint(base, d, fitted, |description, fit, window| {
-        certify_offset_over(description, fit, window, tol)
+) -> Result<CertifiedOffset, OffsetFitError> {
+    let (fit, record) = fit_offset(&base, d, tol)?;
+    let spec = spec_of(base, d, fit);
+    let certificate = certify_minted(&spec.description, &spec.fit, spec.window, tol)?;
+    Ok(CertifiedOffset {
+        surface: std::sync::Arc::new(geom::ApproxSurface::new(spec)),
+        certificate,
+        rounds: record.rounds,
     })
 }
 
+#[cfg(any(test, feature = "test-support"))]
 /// [`approx_offset_surface`] against a CHOSEN target rather than the
-/// run's ε — the engine as an instrument (module docs). Its certifier
-/// closes over that target; the surface stores no tolerance either way.
+/// run's ε — the engine as an instrument (module docs).
 ///
 /// # Errors
 ///
@@ -1443,12 +1572,21 @@ pub fn approx_offset_surface_at(
     d: f64,
     tolerance: f64,
     band: Band,
-) -> Result<Surface<f64>, OffsetFitError> {
-    let fitted = fit_offset_at(&base, d, tolerance, band)?;
-    mint(base, d, fitted, |description, fit, window| {
-        certify_offset_over_at(description, fit, window, tolerance, band)
+) -> Result<CertifiedOffset, OffsetFitError> {
+    let (fit, record) = fit_offset_at(&base, d, tolerance, band)?;
+    let spec = spec_of(base, d, fit);
+    let certificate = as_mint_limb(certify_offset_over_at(
+        &spec.description,
+        &spec.fit,
+        spec.window,
+        tolerance,
+        band,
+    ))?;
+    Ok(CertifiedOffset {
+        surface: std::sync::Arc::new(geom::ApproxSurface::new(spec)),
+        certificate,
+        rounds: record.rounds,
     })
-    .map(Surface::Approx)
 }
 
 /// [`fit_offset_at`]'s per-round guard, against its chosen target.
@@ -1468,52 +1606,11 @@ fn nan_residual_at(on_locus_max: f64, tolerance: f64) -> Result<(), OffsetFitErr
     Ok(())
 }
 
-/// The storage step both mint forms share: the spec from the base, `d`
-/// and the loop's fit, certified by `certifier` on the STORED triple,
-/// with the loop's `rounds` carried
-/// ([`geom::OffsetCertificate::carrying_rounds`]). A limb refusing
-/// the fit the loop just accepted is the mint's own
-/// ([`OffsetFitError::MintLimb`]).
-fn mint(
-    base: std::sync::Arc<NurbsSurface<f64>>,
-    d: f64,
-    (fit, loop_cert): (NurbsSurface<f64>, OffsetCertificate),
-    certifier: impl FnOnce(
-        &geom::SurfaceDescription<f64>,
-        &NurbsSurface<f64>,
-        geom::ApproxWindow,
-    ) -> Result<OffsetCertificate, OffsetFitError>,
-) -> Result<std::sync::Arc<geom::ApproxSurface<f64>>, OffsetFitError> {
-    let spec = geom::SurfaceSpec {
-        window: geom::ApproxWindow::of(&*base),
-        description: geom::SurfaceDescription::Offset { base, d },
-        fit,
-    };
-    let approx = geom::ApproxSurface::certify(spec, |description, fit, window| {
-        certifier(description, fit, window)
-            .map(|cert| cert.carrying_rounds(loop_cert.rounds))
-            .map_err(|e| match e {
-                OffsetFitError::Limb {
-                    limb,
-                    bound,
-                    tolerance,
-                } => OffsetFitError::MintLimb {
-                    limb,
-                    bound,
-                    tolerance,
-                },
-                other => other,
-            })
-    })?;
-    Ok(std::sync::Arc::new(approx))
-}
-
-/// **The re-derivation door** (O5's never-trust posture): re-runs
+/// **The re-derivation door** (O5, where a support moved): re-runs
 /// [`certify_offset`] against an approximating surface's own stored
 /// description and fit, classified against the run's ε (`tol`).
 ///
-/// The stored certificate is not read: **the classification tolerance
-/// is the run's**, which is what lets tier 3 verify the ratified claim
+/// **The classification tolerance is the run's**, which is what lets tier 3 verify the ratified claim
 /// (O3: the residual is `≤ ε_precision`) at the ε the validation call
 /// runs at. A fit that has been degraded since it was minted —
 /// coarsened, edited, transplanted — fails here with the limb that
@@ -2799,22 +2896,13 @@ mod tests {
     /// came.
     #[test]
     fn a_limb_refusing_the_fresh_fit_is_the_mints() {
-        use super::{OffsetFitError, OffsetLimb, fit_offset_at, mint};
-        let base = std::sync::Arc::new(bowed_patch());
-        let band = Band::linear(Tol::witness()).unwrap();
-        let fitted = fit_offset_at(&base, 0.05, 1e-3, band).unwrap();
+        use super::{OffsetFitError, OffsetLimb, as_mint_limb};
         let limb = OffsetFitError::Limb {
             limb: OffsetLimb::OnLocus,
             bound: 2e-3,
             tolerance: 1e-3,
         };
-        let refused = mint(
-            std::sync::Arc::clone(&base),
-            0.05,
-            fitted.clone(),
-            |_, _, _| Err(limb.clone()),
-        )
-        .unwrap_err();
+        let refused = as_mint_limb::<()>(Err(limb)).unwrap_err();
         assert_eq!(
             refused,
             OffsetFitError::MintLimb {
@@ -2830,7 +2918,7 @@ mod tests {
                 v: (0.25, 0.75),
             },
         };
-        let passed = mint(base, 0.05, fitted, |_, _, _| Err(other.clone())).unwrap_err();
+        let passed = as_mint_limb::<()>(Err(other.clone())).unwrap_err();
         assert_eq!(passed, other, "a non-limb refusal was rerouted");
     }
 

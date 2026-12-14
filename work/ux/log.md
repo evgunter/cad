@@ -1662,6 +1662,34 @@ Review record:
   back "every member".
 - Round 2 is the sideways-arrival fix.
 
+## 2026-12-14 — 9146 merged
+
+PR 9146 (`ux/chrome-tail`) merged at f705212ce5. Its review record:
+- a STYLE review;
+- deltas 1–3 on Opus (delta 3 in the cloud);
+- round 4 given the orchestrator's read.
+
+`gate ok` was red only on the inherited
+`face_normal::no_source_file_folds_the_bit_by_hand` (SCALAR's
+`main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective`,
+annotated on the PR). The PR merged on that red, under the
+inherited-red rule.
+
+It closes four rows:
+- `a-new-documents-name-is-not-shown`
+- `the-checks-window-covers-the-toolbar`
+- `escape-does-not-close-the-checks-window`
+- `small-chrome-after-commit` (its focus-ring half was the hover
+  highlight, which needs no change)
+
+VSEAM's `a-new-documents-typed-name-is-kept-nowhere` was settled the
+"keep" way by this PR. The lane closed it with pr 9146.
+
+Over four rounds, the Escape work established one rule: each Escape
+does one thing. The floating windows take only an Escape nothing else
+claimed (`app::unclaimed_escape`, `take_escape`). A held gesture's
+Escape abandons it, and a scan forbids any other Escape reader in
+`src/`.
 ## 2026-12-14 — 9146 round 4 read; three unheld main reds filed
 
 PR 9146's round 4 (fc906cf7dc) got the orchestrator's read and passes:
