@@ -86,10 +86,10 @@ impl PatchClass {
                     unreachable!("a fitted or a general image draws a net")
                 };
                 Self::along(surface, || {
-                net.control().split_first().is_none_or(|(first, rest)| {
-                    rest.iter().all(|p| geom_core::is_exact_zero(p.x - first.x))
+                    net.control().split_first().is_none_or(|(first, rest)| {
+                        rest.iter().all(|p| geom_core::is_exact_zero(p.x - first.x))
+                    })
                 })
-            })
                 .map(|class| (class, PatchImage::Net(net)))
             }
             Pcurve::Harmonic { .. }

@@ -1489,7 +1489,9 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
     }
     let image = chart_pcurve_over(&chord, span.0, span.1, &wall, band())
         .unwrap_or_else(|e| panic!("the chord mints: {e:?}"));
-    let moved = image.translate(TAU, 0.0);
+    let moved = image
+        .translate(TAU, 0.0)
+        .expect("a closed form takes the map");
     let f = Interval::from_f64;
     for (scalar, got) in [
         (
@@ -1507,7 +1509,8 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
                     band(),
                 )
                 .unwrap_or_else(|e| panic!("the chord mints at Interval: {e:?}"))
-                .translate(f(TAU), f(0.0)),
+                .translate(f(TAU), f(0.0))
+                .expect("a closed form takes the map"),
                 f(span.0),
                 f(span.1),
                 &chord.map_scalar(geom_core::lift::Stated(f)),

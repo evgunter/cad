@@ -7845,7 +7845,7 @@ mod iso_row_span_rows {
                 // domain's ends as points (at `f64` they may round onto
                 // them, on this span they do).
                 let bottom = row::<$t>(0.0, (lo, hi));
-                let stored = bottom.pcurve.clone();
+                let stored = bottom.image.placed().unwrap().clone();
                 let (t0, t1) = span::<$t>();
                 let own = [stored.eval(t0).x, stored.eval(t1).x].map(|x| (x.lo(), x.hi()));
                 if $map_has_width {
@@ -7878,9 +7878,11 @@ mod iso_row_span_rows {
                         v: 0,
                         twin: false,
                     };
-                    let image = deck.apply(&r.pcurve, &surface, periods).unwrap();
+                    let image = deck
+                        .apply(r.image.placed().unwrap(), &surface, periods)
+                        .unwrap();
                     let mut out = r.moved_for_tests(deck);
-                    out.pcurve = image;
+                    out.image = crate::pcurves::LiftedImage::Placed(image);
                     out
                 };
                 let lifted = Lift::stated_for_tests(

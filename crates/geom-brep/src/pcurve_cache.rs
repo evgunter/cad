@@ -5777,9 +5777,14 @@ impl<T: Decide> RowImage<T> {
         fitted: Option<impl crate::FittedLaneOf<T>>,
     ) -> Result<PcurveCache<T>, PcurveCertifyError> {
         match (&self.pcurve, fitted) {
-            (Some(image), fitted) => {
-                PcurveCache::certify_stated_image(image, self.params, carrier, surface, band, fitted)
-            }
+            (Some(image), fitted) => PcurveCache::certify_stated_image(
+                image,
+                self.params,
+                carrier,
+                surface,
+                band,
+                fitted,
+            ),
             (None, Some(lane)) => lane.general_image(carrier, self.params, surface, band),
             (None, None) => Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME }),
         }
@@ -15536,6 +15541,10 @@ mod speed_net_search;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod speed_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod fitted_arm_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(crate) mod spline_door_rows;
@@ -15711,7 +15720,8 @@ mod tests {
             );
             let row = chart_pcurve_over(&ci, f(span.0), f(span.1), &si, band()).unwrap();
             let b = PcurveCache::certify(
-                row.translate(f(du), f(0.0)).expect("a closed form takes the map"),
+                row.translate(f(du), f(0.0))
+                    .expect("a closed form takes the map"),
                 f(span.0),
                 f(span.1),
                 &ci,

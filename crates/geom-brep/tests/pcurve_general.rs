@@ -189,13 +189,13 @@ fn an_analytic_chart_refuses_a_fitted_grade_image() {
 }
 
 /// **The two fitted-grade doors run one check sequence**: the same
-/// inputs through the general and the fitted door produce the same
-/// certificate. `General` is the fitted GRADE, and the two doors differ
-/// only in what their callers may assume, never in what the kernel
-/// measured.
+/// inputs through the fitted lane's door (a fit) and the stated-image
+/// door (a stated net) produce the same certificate. The two doors
+/// differ only in what their callers may assume, never in what the
+/// kernel measured.
 #[test]
 fn the_general_and_fitted_doors_certify_alike() {
-    let general = PcurveCache::certify_general(
+    let fitted = PcurveCache::certify_general(
         std::sync::Arc::unwrap_or_clone(image(0.0)),
         0.0,
         1.0,
@@ -204,21 +204,24 @@ fn the_general_and_fitted_doors_certify_alike() {
         band(),
         FittedLane::certified(),
     )
-    .expect("the ruling certifies through the general door");
+    .expect("the ruling certifies through the fitted lane's door");
     assert!(
-        matches!(general.pcurve(), Pcurve::General(_)),
-        "the door stores the arm it was entered through"
+        matches!(fitted.pcurve(), Pcurve::Fitted(_)),
+        "the fitted lane's door stores a fit"
     );
-    let fitted = PcurveCache::certify_fitted(
-        image(0.0),
-        0.0,
-        1.0,
+    let general = PcurveCache::certify_stated_image(
+        &Pcurve::General(image(0.0)),
+        (0.0, 1.0),
         &ruling(),
         &quarter_cylinder_wall(),
         band(),
-        FittedLane::certified(),
+        Some(FittedLane::certified()),
     )
-    .expect("the same inputs certify through the fitted door");
+    .expect("the same inputs certify through the stated door");
+    assert!(
+        matches!(general.pcurve(), Pcurve::General(_)),
+        "the stated door stores the net as stated"
+    );
     assert_eq!(
         format!("{:?}", general.certificate()),
         format!("{:?}", fitted.certificate()),

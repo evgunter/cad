@@ -924,6 +924,7 @@ fn only_a_net_closed_in_v_decides_a_v_element() {
             format!("NetStretchUndecided({cause:?})")
         }
         Err(super::PinMiss::Singular(miss)) => format!("{miss:?}"),
+        Err(super::PinMiss::FitGap) => "FitGap".to_owned(),
     };
     let closed = net(c0);
     assert!(

@@ -513,9 +513,7 @@ const REFERENCE_SAMPLES: usize = 8;
 /// good: the window round each gates the same arms.
 fn reference_point<T: Decide>(lift: &Lift<T>, reader: &Outer<'_, T>, band: Band) -> Point2<T> {
     pick_reference(
-        lift.rows()
-            .iter()
-            .map(|row| (&row.image, row.entry_exit())),
+        lift.rows().iter().map(|row| (&row.image, row.entry_exit())),
         |q| reader.lever(q, band),
     )
 }
@@ -547,7 +545,10 @@ fn pick_reference<'a, T: Decide + 'a>(
 /// within the band, or a run along a pole or apex row).
 #[derive(Clone)]
 enum Piece<'a, T: Real> {
-    Image { pcurve: &'a LiftedImage<T>, span: (T, T) },
+    Image {
+        pcurve: &'a LiftedImage<T>,
+        span: (T, T),
+    },
     Segment(Point2<T>, Point2<T>),
 }
 
@@ -1278,8 +1279,14 @@ mod tests {
             &sphere,
             Some(Period::new(T::pi() * T::from_f64(2.0))),
         );
+        let placed: Vec<_> = rows
+            .iter()
+            .cloned()
+            .map(super::LiftedImage::Placed)
+            .collect();
         let at = pick_reference(
-            rows.iter()
+            placed
+                .iter()
                 .map(|p| (p, (T::from_f64(span.0), T::from_f64(span.1)))),
             |q| reader.lever(q, Band::linear(Tol::witness()).unwrap()),
         );
@@ -1362,7 +1369,8 @@ mod tests {
         let reader = Outer::from_pieces(Vec::new(), &torus, Some(Period::new(TAU)));
         let ring = chart_circle::<f64>(1.0, 0.3, 0.1);
         let band = Band::linear(Tol::witness()).unwrap();
-        let at = pick_reference([(&ring, (0.0, TAU))], |q| reader.lever(q, band));
+        let placed = super::LiftedImage::Placed(ring.clone());
+        let at = pick_reference([(&placed, (0.0, TAU))], |q| reader.lever(q, band));
         #[allow(clippy::cast_precision_loss)] // a handful of samples
         let first = ring.eval(TAU / (2.0 * REFERENCE_SAMPLES as f64));
         assert_eq!(

@@ -900,7 +900,10 @@ impl TrimChart {
             // ring's are ([`Piece::shifted`]).
             if row.image.beside().is_some() {
                 let along = |k: i32, period: Option<f64>| period.map_or(0.0, |p| f64::from(k) * p);
-                let (du, dv) = (along(row.lift.u, self.periods[0]), along(row.lift.v, self.periods[1]));
+                let (du, dv) = (
+                    along(row.lift.u, self.periods[0]),
+                    along(row.lift.v, self.periods[1]),
+                );
                 run = run.iter().map(|p| p.shifted(du, dv)).collect();
             }
             if !walks_forward(body, row.half_edge) {
@@ -1038,6 +1041,15 @@ impl Trim {
             piece_visits,
             fitted: false,
         })
+    }
+
+    /// This trim as one a fit bounds ([`Trim::fitted`]).
+    #[cfg(test)]
+    pub(crate) fn fitted_for_tests(self) -> Self {
+        Self {
+            fitted: true,
+            ..self
+        }
     }
 
     /// **This outer trim with `rings` in its cover**, each moved by the

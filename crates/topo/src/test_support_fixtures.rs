@@ -2623,7 +2623,8 @@ fn bezier_arc(mx: f64, h: f64) -> Curve3<f64> {
 /// same net, read in `(x, y)`.
 fn bezier_arc_image(mx: f64, h: f64) -> geom_brep::Pcurve<f64> {
     let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-    geom_brep::Pcurve::Fitted(std::sync::Arc::new(
+    // A stated net: a fit is made only by the fitted lane's door.
+    geom_brep::Pcurve::General(std::sync::Arc::new(
         geom::NurbsCurve2::new(
             kv,
             vec![

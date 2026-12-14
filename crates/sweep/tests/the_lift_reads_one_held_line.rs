@@ -193,8 +193,12 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines() {
                     };
                     let row = &lift.rows()[i];
                     let (Some(line), Some(other)) = (
-                        row.pcurve.coordinate_line().map(|h| h.line),
-                        lift.rows()[before].pcurve.coordinate_line().map(|h| h.line),
+                        row.image.form().coordinate_line().map(|h| h.line),
+                        lift.rows()[before]
+                            .image
+                            .form()
+                            .coordinate_line()
+                            .map(|h| h.line),
                     ) else {
                         continue;
                     };
@@ -210,7 +214,7 @@ fn a_harmonic_row_meets_a_harmonic_column_at_the_meet_of_their_lines() {
                         "{scalar} {what} {fk:?} joint {i}: a corner is the meet"
                     );
                     let (t0, t1) = row.params();
-                    let entry = row.pcurve.eval(if row.plus { t0 } else { t1 });
+                    let entry = row.image.eval(if row.plus { t0 } else { t1 });
                     let held = match line.axis {
                         geom_brep::ChartAxis::U => entry.x,
                         geom_brep::ChartAxis::V => entry.y,

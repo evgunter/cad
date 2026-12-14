@@ -4236,9 +4236,11 @@ mod tests {
         t1: f64,
     ) -> Result<NurbsCurve2<T>, SplineError> {
         let image = image.on_domain(t0, t1)?;
-        let stated =
-            |_: &NurbsCurve2<T>| Ok(geom_core::test_support::TestCertificate::bounding(0.0));
-        geom_core::solved::admit_net(&image, enter, stated).map(|a| a.into_parts().0)
+        let stated = |_: &T::Admits<NurbsCurve2<T>>| {
+            Ok(geom_core::test_support::TestCertificate::bounding(0.0))
+        };
+        geom_core::solved::admit_net::<T, _, _, _, _>(&image, enter, stated)
+            .map(|a| T::admitted(&a.into_parts().0).clone())
     }
 
     /// The fit's computed values enter as unknowns at `Sym`: a measured

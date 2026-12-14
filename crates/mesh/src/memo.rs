@@ -1371,11 +1371,11 @@ mod tests {
             ids: ids.to_vec(),
             positions: ids.iter().map(|&i| p(f64::from(i))).collect(),
             chord_params: vec![0.0, 0.5, 1.0],
-            pcurve: Some(Pcurve::IsoLine {
+            pcurve: Some(topo::pcurves::LiftedImage::Placed(Pcurve::IsoLine {
                 line: geom_brep::ChartLine::column(seed),
                 at0: 0.0,
                 rate: 1.0,
-            }),
+            })),
         }
     }
 
@@ -1528,11 +1528,11 @@ mod tests {
         (
             "a pcurve",
             |f| {
-                f.loops[0][1].pcurve = Some(Pcurve::IsoLine {
+                f.loops[0][1].pcurve = Some(topo::pcurves::LiftedImage::Placed(Pcurve::IsoLine {
                     line: geom_brep::ChartLine::column(3.0),
                     at0: 0.0,
                     rate: 1.0,
-                })
+                }))
             },
             [false, true],
         ),

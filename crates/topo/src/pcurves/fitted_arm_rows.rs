@@ -6,18 +6,16 @@
 //! on the bilinear identity chart takes the general lane, whose door
 //! admits a fit.
 //!
-//! Mutants (`PCERT_RADIAL_PAIR_MUTANT`, each red here):
-//! - `fit-held-as-stated` (geom-brep's door stores its fit as `General`):
-//!   [`the_lane_admits_a_fit_as_fitted_at_f64`] and its interval twin;
-//! - `split-child-unchecked` (a carried fit checked over its parent's
-//!   span, not its own): [`a_split_child_of_a_fit_is_checked_over_its_own_span`];
-//! - `fit-gap-as-defect` (a joint gap at a fit reported as the body's
-//!   defect): [`a_joint_gap_at_a_fit_is_the_lanes_frontier`].
+//! Mutant (`PCERT_RADIAL_PAIR_MUTANT`): `fit-gap-as-defect` (a joint gap
+//! at a fit reported as the body's defect) reds
+//! [`a_joint_gap_at_a_fit_is_the_lanes_frontier`]. The door's own mutants
+//! (`fit-held-as-stated`, `split-child-unchecked`) are geom-brep's, red at
+//! `geom_brep`'s `pcurve_cache::fitted_arm_rows`.
 
 use std::sync::Arc;
 
 use geom_brep::{ChartImage, Pcurve, PcurveCache, PcurveCertifyError};
-use geom_core::{Band, Point2, Point3, Real, Tol};
+use geom_core::{Band, Point2, Point3, Tol};
 
 use super::general_lane_rows::lamina;
 use crate::props::AtRestPolicy;
@@ -27,7 +25,11 @@ fn band() -> Band {
 }
 
 /// The lamina's diagonal row, as the mint derives it.
-fn diagonal<T: AtRestPolicy>() -> (crate::body::Body<T>, crate::entity::HalfEdgeKey, PcurveCache<T>) {
+fn diagonal<T: AtRestPolicy>() -> (
+    crate::body::Body<T>,
+    crate::entity::HalfEdgeKey,
+    PcurveCache<T>,
+) {
     let (body, [_, diagonal]) = lamina::<T>(0.0);
     let Ok(ChartImage::Certified(row)) = super::derived_pcurve_of(&body, diagonal, band()) else {
         panic!("the diagonal derives admitted, at {}", T::NAME);
@@ -80,7 +82,11 @@ fn a_split_child_of_a_fit_is_checked_over_its_own_span() {
         "the child holds the fit as admitted: {:?}",
         child.pcurve()
     );
-    assert_eq!(child.params(), (t0, mid), "the child's row is over the child's span");
+    assert_eq!(
+        child.params(),
+        (t0, mid),
+        "the child's row is over the child's span"
+    );
     let past = PcurveCache::certify_stated_image(
         row.pcurve(),
         (mid, t1 + (t1 - t0)),
@@ -138,19 +144,31 @@ fn nothing_maps_a_fit_and_a_stated_net_takes_every_map() {
     let (_, _, row) = diagonal::<f64>();
     let fit = row.pcurve().clone();
     let stated = Pcurve::General(Arc::clone(fit.net().unwrap()));
-    let period = geom_core::Period::new(1.0);
+    let period = geom_brep::Period::new(1.0);
     assert!(fit.translate(0.5, 0.0).is_none(), "a fit is not translated");
-    assert!(fit.shift_branch(1, period).is_none(), "a fit is not shifted a period");
+    assert!(
+        fit.shift_branch(1, period).is_none(),
+        "a fit is not shifted a period"
+    );
     assert!(fit.mirror_v().is_none(), "a fit is not mirrored");
     assert!(
-        fit.map_scalar(geom_core::lift::Embed).is_none(),
+        fit.map_scalar::<geom_core::Interval>(geom_core::lift::Embed)
+            .is_none(),
         "a fit is not crossed to another scalar"
     );
-    assert!(stated.translate(0.5, 0.0).is_some(), "a stated net is translated");
-    assert!(stated.shift_branch(1, period).is_some(), "a stated net is shifted");
+    assert!(
+        stated.translate(0.5, 0.0).is_some(),
+        "a stated net is translated"
+    );
+    assert!(
+        stated.shift_branch(1, period).is_some(),
+        "a stated net is shifted"
+    );
     assert!(stated.mirror_v().is_some(), "a stated net is mirrored");
     assert!(
-        stated.map_scalar(geom_core::lift::Embed).is_some(),
+        stated
+            .map_scalar::<geom_core::Interval>(geom_core::lift::Embed)
+            .is_some(),
         "a stated net crosses"
     );
 }

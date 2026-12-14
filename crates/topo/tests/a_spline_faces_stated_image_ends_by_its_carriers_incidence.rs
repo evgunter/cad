@@ -97,13 +97,12 @@ fn bent<T: AtRestPolicy>(lift: f64, bend: f64) -> Surface<T> {
 /// `half`'s edge restated as `face`'s own chart image on the identity
 /// chart: its carrier's `(x, y)`, an iso line where the carrier runs
 /// along `u` or `v` (the row and column), and a degree-one curve in UV
-/// otherwise (the diagonal), stated `General` or, where `fitted`,
-/// `Fitted`.
+/// otherwise (the diagonal), stated `General`: a stated net, since a fit
+/// is made only by the fitted lane's door.
 fn stated<T: AtRestPolicy + Bounds>(
     body: &Body<T>,
     face: FaceKey,
     half: HalfEdgeKey,
-    fitted: bool,
 ) -> (topo::EdgeKey, EdgeCurveSpec<T>) {
     let edge = body.get_half_edge(half).unwrap().edge;
     let curve = body
@@ -141,11 +140,8 @@ fn stated<T: AtRestPolicy + Bounds>(
             )
             .unwrap(),
         );
-        if fitted {
-            Pcurve::Fitted(curve)
-        } else {
-            Pcurve::General(curve)
-        }
+        // A stated net: a fit is made only by the fitted lane's door.
+        Pcurve::General(curve)
     };
     let key = body.get_face(face).unwrap().surface;
     let spec = EdgeCurveSpec {
@@ -160,16 +156,10 @@ fn stated<T: AtRestPolicy + Bounds>(
 /// The lamina with every edge restated as its own face's chart image on
 /// the true chart, and the row's half-edge.
 fn restated<T: AtRestPolicy + Bounds>() -> (Body<T>, [FaceKey; 2], HalfEdgeKey) {
-    restated_as::<T>(false)
-}
-
-/// [`restated`], the diagonal's curve in UV stated `Fitted` where
-/// `fitted`.
-fn restated_as<T: AtRestPolicy + Bounds>(fitted: bool) -> (Body<T>, [FaceKey; 2], HalfEdgeKey) {
     let (mut body, faces, halves) = lamina::<T>(0.0);
     let face = body.face_of_half_edge(halves[0]).unwrap();
     for half in halves {
-        let (edge, spec) = stated(&body, face, half, fitted);
+        let (edge, spec) = stated(&body, face, half);
         if let Err(e) = body.set_edge_curve(edge, spec, Tol::witness()) {
             panic!(
                 "{half:?} restates as its own chart image on the true chart, at {}: {e:?}",
@@ -193,7 +183,7 @@ fn at_build<T: AtRestPolicy + Bounds>(place: Place) -> Result<(), CertifyError> 
     let (body, _, row) = restated::<T>();
     let mut body = moved(&body, row, place);
     let face = body.face_of_half_edge(row).unwrap();
-    let (edge, spec) = stated(&body, face, row, false);
+    let (edge, spec) = stated(&body, face, row);
     match body.set_edge_curve(edge, spec, Tol::witness()) {
         Ok(_) => Ok(()),
         Err(EulerOpError::DescriptionUncertified { error, .. }) => Err(error),
@@ -348,20 +338,14 @@ fn every_door_reads_the_wall_at_interval() {
 /// **At a dual an off carrier is a finding.** The chart is bent off the
 /// diagonal alone ([`bent`]), so every finding is the diagonal's, whose
 /// stated curve in UV the unstored face's derivation certifies: stated
-/// `General`, at a door with no fitted lane; stated `Fitted`, with no door
-/// at a dual at all (`restate`). Either refuses, its refusal is ended by
-/// the incidence read, and so off the wall it is never the excused
-/// `FittedLaneUnsupported`.
+/// `General`, at a door with no fitted lane (a fit is uninhabited at a
+/// dual, so there is no stated `Fitted` to read). It refuses, its refusal
+/// is ended by the incidence read, and so off the wall it is never the
+/// excused `FittedLaneUnsupported`.
 #[test]
 fn at_a_dual_an_off_carrier_is_a_finding() {
-    for fitted in [false, true] {
-        at_a_dual_an_off_carrier_is_a_finding_as(fitted);
-    }
-}
-
-fn at_a_dual_an_off_carrier_is_a_finding_as(fitted: bool) {
     type T = geom_core::Dual64;
-    let (body, _, row) = restated_as::<T>(fitted);
+    let (body, _, row) = restated::<T>();
     let face = body.face_of_half_edge(row).unwrap();
     let key = body.get_face(face).unwrap().surface;
     let body = body
@@ -377,7 +361,7 @@ fn at_a_dual_an_off_carrier_is_a_finding_as(fitted: bool) {
         .collect();
     assert!(
         !certify.is_empty() && certify.iter().all(|e| is_off(e)),
-        "the dual's at-rest pass reads the diagonal off the wall (fitted: {fitted}): {findings:?}"
+        "the dual's at-rest pass reads the diagonal off the wall: {findings:?}"
     );
 }
 

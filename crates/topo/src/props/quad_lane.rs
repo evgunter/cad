@@ -1826,7 +1826,9 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
         // moved by the element's translation at every read.
         let (du, dv) = lifted
             .beside()
-            .map_or((ring(T::zero()), ring(T::zero())), |(_, by)| (ring(by.x), ring(by.y)));
+            .map_or((ring(T::zero()), ring(T::zero())), |(_, by)| {
+                (ring(by.x), ring(by.y))
+            });
         let (t0, t1) = cache.params();
         // The chord runs between the row's two joints in the lift: a
         // corner's meet where an iso row meets an iso column, the
@@ -3275,15 +3277,17 @@ mod tests {
                     vec![1.0, 1.0],
                 )
                 .unwrap();
-                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.map_scalar(f)));
+                diagonal[1].image = crate::pcurves::LiftedImage::Placed(Pcurve::General(
+                    std::sync::Arc::new(slanted.map_scalar(f)),
+                ));
                 refused::<T>(diagonal, "not an iso image");
                 let mut harmonic = polygon::<T>(&SQUARE);
-                harmonic[1].pcurve = Pcurve::free_harmonic(
+                harmonic[1].image = crate::pcurves::LiftedImage::Placed(Pcurve::free_harmonic(
                     Point2::new(f(1.0), f(0.0)),
                     Vec2::new(f(0.0), f(0.0)),
                     Vec2::new(f(1e-3), f(0.0)),
                     Vec2::new(f(0.0), f(1.0)),
-                );
+                ));
                 refused::<T>(harmonic, "not an iso image");
                 let mut point = polygon::<T>(&SQUARE);
                 point.insert(1, piece((T::one(), T::zero()), (0.0, 0.0)));
@@ -3312,12 +3316,12 @@ mod tests {
         #[test]
         fn a_side_whose_way_is_undecided_refuses() {
             let mut rows = polygon::<Interval>(&SQUARE);
-            let LiftedRow { pcurve, .. } = &mut rows[0];
-            *pcurve = Pcurve::IsoLine {
+            let LiftedRow { image, .. } = &mut rows[0];
+            *image = crate::pcurves::LiftedImage::Placed(Pcurve::IsoLine {
                 line: geom_brep::ChartLine::row(Interval::zero()),
                 at0: Interval::zero(),
                 rate: Interval::from_bounds(-1e-300, 1.0),
-            };
+            });
             refused::<Interval>(rows, "not decided");
         }
 
@@ -3462,9 +3466,11 @@ mod tests {
                 let periods = crate::pcurves::ChartPeriods::stated(&surface);
                 let stored = piece((f(at), T::zero()), (0.0, 1.0));
                 // The chart states a `u` period, so the move is made.
-                let image = ONCE.apply(&stored.pcurve, &surface, periods).unwrap();
+                let image = ONCE
+                    .apply(stored.image.placed().unwrap(), &surface, periods)
+                    .unwrap();
                 let mut lifted = stored.moved_for_tests(ONCE);
-                lifted.pcurve = image;
+                lifted.image = crate::pcurves::LiftedImage::Placed(image);
                 rows[1] = lifted;
                 read(rows)
             }

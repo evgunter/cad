@@ -2273,7 +2273,9 @@ pub(crate) fn branches_astride_as<T: Decide>(
 
 /// An image other than a fit, moved: only a fit refuses a shift.
 fn moved<T: Real>(image: Option<Pcurve<T>>) -> Pcurve<T> {
-    image.unwrap_or_else(|| unreachable!("a fit alone refuses a branch shift, and it is read beside"))
+    image.unwrap_or_else(|| {
+        unreachable!("a fit alone refuses a branch shift, and it is read beside")
+    })
 }
 
 /// **A spline chart's joint gap**: the entry `entry` and the

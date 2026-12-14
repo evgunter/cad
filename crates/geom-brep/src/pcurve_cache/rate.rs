@@ -615,9 +615,11 @@ impl<T: Real> Pcurve<T> {
         t1: U,
     ) -> super::ChartWindow<U> {
         match self {
-            Pcurve::Fitted(held) => {
-                super::net_box(&super::held_net::<T>(held).map_scalar(|x| lift.of(x)), t0, t1)
-            }
+            Pcurve::Fitted(held) => super::net_box(
+                &super::held_net::<T>(held).map_scalar(|x| lift.of(x)),
+                t0,
+                t1,
+            ),
             _ => match self.map_scalar(lift) {
                 Some(image) => image.chart_box(t0, t1),
                 None => unreachable!("map_scalar refuses a fitted image alone"),

@@ -94,7 +94,8 @@ fn spline_sheet_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::Chart {
                     surface: plane,
-                    image: Some(geom_brep::Pcurve::Fitted(std::sync::Arc::new(
+                    // A stated net: a fit is made only by the fitted lane's door.
+                    image: Some(geom_brep::Pcurve::General(std::sync::Arc::new(
                         image.map_scalar(T::from_f64),
                     ))),
                     wrap: false,
