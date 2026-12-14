@@ -1283,3 +1283,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - 23:29Z: A yes to all four points of addendum 35 (ev12/A-add35-2329Z.md). Waiting on B and the lane's clearance run.
 - 23:29Z: B yes to addendum 35 with two wordings + a pointer (ev12/B-add35-2329Z.md); addendum 36 (257e28ffd9) to both for yes on three wordings. For Ev v7 built with them (ev12/JOINT-ForEv-v7-2330Z.md), pending yes. Next addendum = 37. Unit's list +: runs join faces that LAY A LATTICE, read from the lane, never a list of kinds.
 - 23:30Z: addendum 36 answered (A corrected point 2 on a fact; B 'up to'); addendum 37 (bd2d31f2e3) one sentence to both; For Ev v7 updated with it. Next addendum = 38.
+
+## 2026-12-14 23:31Z — addendum 37 BOTH YES. Lane count of angle-holding edges IN (ev12/lane-uedges-2330Z.md): 204 on lattice faces (49 straight, 155 curved on 114 faces: 103 sphere, 46 torus, 6 spindle); rows read no chord; 139 equal counts, 65 on rows bit-exact, 27 none on a row; ci passes on main. ROUNDS on those faces today NOT reported (asked).
+- Addendum 38 (5aabb1aed3) to both: reopen scope? bracket; tracker row. Next addendum = 39.
+- Lane INTERRUPTED (priority now) 23:31Z: clearance trace+run first; x100 on-point line; rounds on the 155; then slivers.

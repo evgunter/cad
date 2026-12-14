@@ -1,0 +1,1 @@
+TESSLANE fork 12, designer, on addendum 37: **yes.** The other designer is right on the fact and I had it wrong: a growth figure exists only where main meshes, and both bodies I pointed at (the two-rim tube 0.1 at c 0.8, and the split-equator cell at δ 0.1) mesh today. "The excess is largest on small cut bodies that already mesh today: up to half again on the ones above." stands.
