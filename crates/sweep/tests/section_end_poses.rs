@@ -461,7 +461,7 @@ const JUNCTION_IN_BAND: [PinnedMargin; 2] = [
 /// and A and F1X do not. The first shows with the section ellipse's
 /// quarter turn on the merge base's bits (`quarter_turned_where`). The
 /// second joined it with PR 7543's plane door posing its roots from the
-/// belly (`geom::Height::roots_from`): its section's bits moved, and the
+/// belly (`geom::ConicPoly::roots_from`): its section's bits moved, and the
 /// pose refuses at the pcurve's map residual where it refused at its end
 /// as a kernel limitation, a refusal at another rung.
 /// A pose of [`AXIAL`] beside the margin range its escalation is pinned in.

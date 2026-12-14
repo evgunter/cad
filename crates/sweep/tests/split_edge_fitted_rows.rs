@@ -321,8 +321,8 @@ fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
 fn general_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (body, he, edge, chart) = general_seam_at_rest::<T>();
     assert!(
-        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
-        "the mint stores the interior column's General image"
+        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::Fitted(_)),
+        "the mint stores the interior column's fit"
     );
     split_carries(body, he, edge, chart);
 }
@@ -333,8 +333,8 @@ fn general_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
 fn fitted_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (mut body, he, edge, chart) = general_seam_at_rest::<T>();
     assert!(
-        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
-        "the mint stores the interior column's General image"
+        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::Fitted(_)),
+        "the mint stores the interior column's fit"
     );
     let (carrier, t0, t1) = seam_carrier(&body, edge);
     let fitted = geom_brep::FittedLaneOf::general_image(

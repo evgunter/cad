@@ -3169,10 +3169,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// there. Against an analytic face the check is the surface's residual
     /// at the carrier's point, decided within the band's zero; against a
     /// spline chart, the point's distance from its foot on the chart. A
-    /// conic's bisected root and a line's crossing of a spline chart are
-    /// admitted only inside the bracket their search proved holds the
-    /// crossing, and the reach each is admitted with is that bracket's
-    /// length (the door's module docs).
+    /// ring composite's crossing, a conic's bisected root and a line's
+    /// crossing of a spline chart are each admitted only inside the
+    /// bracket their search proved holds the crossing (where the residual
+    /// changes sign, its sign is read again at the bracket's two ends),
+    /// and the reach each is admitted with is that bracket's length (the
+    /// door's module docs).
     ///
     /// # Errors
     ///
@@ -3192,7 +3194,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         // own statement, read up to a number the door can refuse on, and
         // the admitted value leaves with the reach the door made of it.
         let along = found.along();
-        let reach = along.metres(band.zero());
+        let reach = along.metres();
         // The least and greatest parameter the search's bracket holds.
         let bracket = {
             let (lo, hi) = along.over();
@@ -3211,6 +3213,40 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             }
         };
         let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
+        // The sign change the search closed on, read again at the
+        // bracket's two ends, each at the scalar the search proved its
+        // side at: the residual it bisected, at the carrier's point, each
+        // end's sign read alone (a product of two small residuals can
+        // underflow to zero).
+        // How the walk read a bracket's two ends (`composite::Closing`,
+        // a conic's always proved).
+        use crate::curve_face::composite::Closing;
+        let changes_sign = |row, how: Closing| {
+            use geom_core::Sign;
+            let (lo, hi) = found.held().ends();
+            // Each end is read as the walk read it.
+            let side = |at: T| {
+                let margin = geom_core::Margin::of(residual(at));
+                match how {
+                    Closing::Proved => geom_core::k_stats::prove(row, margin),
+                    Closing::Band | Closing::Joined { .. } => {
+                        geom_core::k_stats::decide(row, margin, band)
+                    }
+                }
+            };
+            let off = |s: Sign| s != Sign::Zero;
+            match (how, side(lo), side(hi)) {
+                (Closing::Proved, Ok(Sign::Zero), _) | (Closing::Proved, _, Ok(Sign::Zero)) => {
+                    Ok(())
+                }
+                (_, Ok(a), Ok(b)) if a != b && off(a) && off(b) => Ok(()),
+                // The span end within the band, the other end past it.
+                (Closing::Joined { at_start: true }, Ok(Sign::Zero), Ok(b)) if off(b) => Ok(()),
+                (Closing::Joined { at_start: false }, Ok(a), Ok(Sign::Zero)) if off(a) => Ok(()),
+                (_, Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
+                (_, Err(diag), _) | (_, _, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
+            }
+        };
         let on_residual = |row| {
             decide_admit(row, candidate, band, |at: T| Checked {
                 residual: geom_core::Margin::of(residual(at)),
@@ -3227,22 +3263,16 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
-            (Door::SplineComposite, Held::Stretch(..)) => on_residual("spline_composite_root_on"),
+            (Door::SplineComposite, Held::Composite(bracket)) => {
+                inside()?;
+                if let crate::curve_face::composite::Bracket::Crossing(_, closing) = bracket {
+                    changes_sign("spline_composite_stored_root_bracket", *closing)?;
+                }
+                on_residual("spline_composite_root_on")
+            }
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
                 inside()?;
-                // The sign change the bisection closed on, read again at
-                // the bracket's two ends: the residual the walk bisected,
-                // at the carrier's point, on the sign alone.
-                let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
-                let sides = side(bracket.0) * side(bracket.1);
-                match geom_core::k_stats::prove(
-                    "conic_stored_root_bracket",
-                    geom_core::Margin::sign_of(sides),
-                ) {
-                    Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => {}
-                    Ok(geom_core::Sign::Positive) => return Err(StoreRefusal::Unbracketed(None)),
-                    Err(diag) => return Err(StoreRefusal::Unbracketed(Some(diag))),
-                }
+                changes_sign("conic_stored_root_bracket", Closing::Proved)?;
                 on_residual("conic_stored_root_on")
             }
             (Door::SplineFace, Held::Advance(_)) => {

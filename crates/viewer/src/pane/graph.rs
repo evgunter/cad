@@ -909,7 +909,7 @@ mod tests {
     }
 
     /// **Every glyph the graph draws is in egui's bundled fonts**, the
-    /// rule beside `crate::app::GLYPH_REMOVE`: a glyph in none of them
+    /// rule beside `crate::app::GLYPH_HANDLE`: a glyph in none of them
     /// is drawn as the missing-glyph box, and nothing reports it.
     #[test]
     fn every_glyph_the_graph_draws_is_in_the_bundled_fonts() {
@@ -926,7 +926,11 @@ mod tests {
         let glyphs: Vec<&str> = KIND_GLYPHS
             .into_iter()
             .chain(statuses)
-            .chain([BEHIND_GLYPH, crate::app::GLYPH_WORLD])
+            .chain([
+                BEHIND_GLYPH,
+                crate::app::GLYPH_WORLD,
+                crate::app::GLYPH_HANDLE,
+            ])
             .collect();
         let mut missing = Vec::new();
         landed_after(1, |ui| {

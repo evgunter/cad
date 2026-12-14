@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 64] = [
+pub(super) const SITES: [&str; 62] = [
     "class-circle",
     "fit-held-as-stated",
     "split-child-unchecked",
@@ -49,8 +49,6 @@ pub(super) const SITES: [&str; 64] = [
     "circle-incidence",
     "form-uncharged",
     "lane-envelope-bound",
-    "cone-terms-unprojected",
-    "charge-circular",
     "ellipse-term-dropped",
     "ruling-per-parameter",
     "cone-ruling-gate",
@@ -435,22 +433,6 @@ pub(super) fn closed_sup_half_span() -> bool {
 /// are `circle_lane_rows`).
 pub(crate) fn lane_envelope_bound() -> bool {
     on("lane-envelope-bound")
-}
-
-/// A cone section's form coefficients charged at their parts' reaches
-/// alone, the projection's `|d|`-scale rounding uncharged: the charge
-/// misses a needle cone's section far from its apex (its rows are
-/// `circle_lane_rows`).
-pub(crate) fn cone_terms_unprojected() -> bool {
-    on("cone-terms-unprojected")
-}
-
-/// A conic's charge read as a circle's, `|a| = |b|`: the reach and the
-/// cone's levers read the first semi-axis for both, so an ellipse whose
-/// second is the larger is under-charged (its rows are
-/// `ellipse_lane_rows`).
-pub(crate) fn charge_circular() -> bool {
-    on("charge-circular")
 }
 
 /// The second harmonic's cosine coefficient read as a circle's, the

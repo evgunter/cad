@@ -116,7 +116,8 @@ fn kind<T: AtRestPolicy + geom_core::Bounds>(image: &Pcurve<T>) -> Kind {
             geom_brep::ChartAxis::V => Kind::Row(lo(line.value)),
             geom_brep::ChartAxis::U => Kind::Column(lo(line.value)),
         },
-        Pcurve::General(_) => Kind::General,
+        // The general lane's image is a fit, held as its door admitted it.
+        Pcurve::Fitted(_) => Kind::General,
         other => panic!("not an image the schedule derives here: {other:?}"),
     }
 }

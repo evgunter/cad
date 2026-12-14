@@ -111,3 +111,40 @@ fn a_split_child_of_a_fit_is_its_own_spans() {
         "the child's row is its own span's"
     );
 }
+
+/// **A stretched line's stated net is restated and its fit is not
+/// carried** (`PcurveCache::stretched`, the one statement of what a row on
+/// a stretched carrier may carry): nothing maps a fit, so the holder drops
+/// it and the door fits it again; a stated net is data, restated as a
+/// description's image is.
+#[test]
+fn a_stretch_restates_a_stated_net_and_drops_a_fit() {
+    let row = fit();
+    assert_eq!(
+        row.pcurve().stretched(2.0).err(),
+        Some(Unstretched::Fit),
+        "a fit's image is not restated"
+    );
+    assert!(
+        matches!(row.stretched(2.0), Ok(RowStretch::NotCarried)),
+        "a fitted row is not carried"
+    );
+    let stated = PcurveCache::certify_stated_image(
+        &Pcurve::General(Arc::new(net())),
+        (0.0, 1.0),
+        &carrier(),
+        &flat(),
+        band(),
+        Some(crate::FittedLane::<f64>::certified()),
+    )
+    .expect("the stated net certifies");
+    let Ok(RowStretch::Carried(moved)) = stated.stretched(2.0) else {
+        panic!("a stated net's row is carried, restated");
+    };
+    assert!(
+        matches!(moved.pcurve(), Pcurve::General(_)),
+        "{:?}",
+        moved.pcurve()
+    );
+    assert_eq!(moved.params(), (0.0, 2.0), "its span is the stretched one");
+}
