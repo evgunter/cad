@@ -1033,6 +1033,41 @@ mod tests {
 
     // ---- The fold ----
 
+    /// **Two crossings are ordered on their spans**: a reach about each,
+    /// their gap decided with both reaches as its allowance. Two whose
+    /// spans clear are ordered; two whose spans overlap straddle, in
+    /// band; two at one place with no reach tie, a graze. Mutant: the
+    /// order read at the candidates alone takes the overlapping pair's
+    /// nearer candidate.
+    #[test]
+    fn two_crossings_are_ordered_on_their_spans() {
+        let read = |a: (f64, Option<f64>), b: (f64, Option<f64>)| {
+            let mut c = Crossings::new();
+            c.push_reaching(a.0, a.1, 1u8, false);
+            c.push_reaching(b.0, b.1, 2u8, false);
+            c.closest("test_ray_walk_order", band(), |why, _, _| match why {
+                geom_core::solved::Unreached::Straddle(_) => RayFault::InBand("straddle"),
+                geom_core::solved::Unreached::InBand(_) => RayFault::InBand("in band"),
+            })
+        };
+        assert!(matches!(
+            read((1.0, Some(0.1)), (1.5, Some(0.1))),
+            Ok(Some(1))
+        ));
+        assert!(matches!(
+            read((1.5, Some(0.1)), (1.0, Some(0.1))),
+            Ok(Some(2))
+        ));
+        assert!(matches!(
+            read((1.0, Some(0.1)), (1.05, Some(0.1))),
+            Err(RayFault::InBand("straddle"))
+        ));
+        assert!(matches!(
+            read((1.0, None), (1.0, None)),
+            Err(RayFault::Graze)
+        ));
+    }
+
     fn fold(crossings: &[(f64, u8, bool)]) -> Result<Option<u8>, &'static str> {
         let mut c = Crossings::new();
         for &(at, hit, sideless) in crossings {

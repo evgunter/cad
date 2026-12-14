@@ -439,8 +439,7 @@ pub enum PointInSolidError {
     },
     /// Every test ray that could settle met a curved face where it
     /// crosses a spline edge of the face's boundary at a crossing the
-    /// kernel held only to candidates on both sides of the ray's path, or
-    /// along a stretch of the edge
+    /// kernel held with no bound on where along the edge it lies
     /// ([`geom_brep::roots::Unsettled::Reach`]): which side of the edge
     /// the ray passes there is not decided. No tolerance moves it.
     SplineCrossingUnread {
@@ -641,7 +640,7 @@ impl PointInSolidError {
             }
             Self::SplineCrossingUnread { .. } => {
                 "a probe ray from the material witness crossed a spline edge of a curved \
-                 face where the kernel could not tell which side of the edge it passes"
+                 face where the kernel could bound no reach of the crossing along the edge"
             }
             Self::WallOutlineUnsupported { .. } => {
                 "a probe ray from the material witness met a cylinder wall edged by a \
@@ -789,9 +788,9 @@ impl PointInSolidError {
             Self::SplineCrossingUnread { .. } => write!(
                 f,
                 "cannot tell what is inside the solid: every test ray that could settle \
-                 crossed a spline edge of a curved face where the kernel held the crossing \
-                 only to places on both sides of the ray's path, so which side of the edge \
-                 the ray passes is not decided. The solid itself is fine. Recourse: test a \
+                 crossed a spline edge of a curved face where the kernel could bound no \
+                 reach of the crossing along the edge, so which side of the edge the ray \
+                 passes is not decided. The solid itself is fine. Recourse: test a \
                  point farther from that edge"
             ),
             Self::WallOutlineUnsupported { .. } => write!(

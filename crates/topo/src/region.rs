@@ -72,10 +72,10 @@ pub(crate) enum RegionRefusal {
     /// or budget before it placed the point: no reading in the band, and
     /// no path starts from a point it has not placed.
     Unreadable(Uncrossable),
-    /// A spline edge of the boundary crosses a path where the kernel held
-    /// the crossing only to candidates that stand on both sides of the
-    /// path's own curve, or along a stretch of the edge: no tolerance
-    /// moves them, and every path met such a crossing or settled nothing.
+    /// A spline edge of the boundary crosses a path where the ring
+    /// composite held the crossing with no reach it could bound
+    /// ([`geom_brep::roots::Unsettled::Reach`]): no tolerance moves it,
+    /// and every path met such a crossing or settled nothing.
     CrossingUnread {
         /// The edge's loop.
         r#loop: LoopKey,
@@ -369,15 +369,18 @@ impl<T: Decide> QueryFoot<T> {
     }
 }
 
-/// **Where `leg` meets `edge`**: each meeting's point, the edge's
-/// parameter there, and whether it lies within the band of an end of the
-/// edge ([`Landing`]): the co-surface arm's reading of the pair
+/// **Where `leg` meets `edge`**: each meeting's point and its reach, the
+/// edge's parameter there, and whether it lies within the band of an end
+/// of the edge ([`Landing`]): the co-surface arm's reading of the pair
 /// ([`OnSurface::meet`]), one curve across the other's plane as its
 /// direction table fixes, each meeting kept where it lies on both curves'
 /// sections of their planes
 /// ([`Section`](geom_brep::curve_pair::on_surface::Section)) and placed on
-/// the edge's span. Where along the leg each landing lies
-/// is the skeleton's to read ([`Leg::place`]). An edge in the leg's plane
+/// the edge's span, a searched crossing's section decided for every point
+/// within its reach. Where along the leg each landing lies, its leg's end
+/// included, is the skeleton's to read, with the same reach
+/// ([`Leg::place`]): the leg is read across an edge's plane round its
+/// whole turn. An edge in the leg's plane
 /// on the leg's own curve (a shared run) is no crossing: the leg runs
 /// along it where it reaches it ([`Leg::along`]).
 ///
@@ -389,8 +392,9 @@ impl<T: Decide> QueryFoot<T> {
 /// however near the edge's end it lies (a first leg ends at its corner
 /// short of a vertex every edge's root lies in band of).
 ///
-/// A root past the leg's end, or at an open one, is dropped before its
-/// section is asked: an open end is where the leg stops on its surface's
+/// A window's root past the leg's end, or at an open one, is dropped
+/// before its section is asked, every point of the window alike: an open
+/// end is where the leg stops on its surface's
 /// axis (a sheet's or a cone's apex), and there no curve of the plane is
 /// told from another, so asking first would graze a path its end already
 /// settles. A root the section cannot tell anywhere short of the end
@@ -398,13 +402,13 @@ impl<T: Decide> QueryFoot<T> {
 ///
 /// # Errors
 ///
-/// A reading in band, a component in band, or a touch sets the path
-/// aside; a limit of the ring composite's, or a meeting whose
-/// candidates stand on both sides of the leg's section or along a
-/// stretch, blocks it on the edge ([`RayFault::Blocked`]). A meeting
-/// whose candidates stand on the section's bound and one side is
-/// unsided, and grazes as one on the bound does. No landing is read off
-/// a refusal.
+/// A reading in band, a component in band, a touch, or a section whose
+/// two bounds of a meeting's reach disagree ([`straddle`]) sets the path
+/// aside; a limit of the ring composite's, a crossing it held with no
+/// reach it could bound among them, blocks it on the edge
+/// ([`RayFault::Blocked`]). A meeting the section reads on its bound at
+/// both bounds of its reach is unsided, and grazes. No landing is read
+/// off a refusal.
 pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     door: &D,
     edge: &RegionEdge<T>,
@@ -423,7 +427,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // section is asked: where the leg stops (a sheet's or a cone's apex)
     // no curve of the plane is told from another.
     let values = leg.values();
-    let off_leg = |y, reach| matches!(values.place(y, reach, D::AT, band), Ok(None));
+    let off_leg = |y, reach| off_leg(&values, y, reach, D::AT, band);
     // An edge in the leg's plane: run along where it lies on the leg's
     // own curve, read at its middle.
     let in_plane = || -> Result<Vec<Landing<T>>, Fault> {
@@ -456,15 +460,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                         ..
                     },
                 ) => {
-                    // Every point of a window a band wide lies within its
-                    // chord of the middle: a piece of the edge that short
-                    // turns far less than a half turn.
-                    let y = edge.at(geom::mid_param(w.window.0, w.window.1));
-                    let chord = (edge.at(w.window.1) - edge.at(w.window.0)).norm();
-                    Ok(
-                        off_leg(y.map(T::without_tangent), Some(chord.without_tangent()))
-                            || !on_leg(y)?,
-                    )
+                    let (y, reach) = window_middle(edge, w.window);
+                    Ok(off_leg(y.map(T::without_tangent), Some(reach)) || !on_leg(y)?)
                 }
                 // A crossing the ring composite held with no reach it
                 // could bound: no tolerance moves it, and another path may
@@ -536,6 +533,28 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         out.push((m.at, t, sideless));
     }
     Ok(out)
+}
+
+/// **Whether a point, every point within `reach` of it alike, is decided
+/// off the leg** ([`Leg::place`]): behind its start, past its end, or at
+/// an open end. A reading that does not decide it, a straddle included,
+/// is not off the leg.
+fn off_leg<V: Decide>(
+    values: &Leg<V, Places<V>>,
+    y: Point3<V>,
+    reach: Option<V>,
+    at: &'static str,
+    band: Band,
+) -> bool {
+    matches!(values.place(y, reach, at, band), Ok(None))
+}
+
+/// **A window's middle on the edge, and its reach**: every point of the
+/// window lies within its chord of the middle, a window being a piece of
+/// the edge a band wide, which turns far less than a third of a turn.
+fn window_middle<T: Decide>(edge: &RegionEdge<T>, (t0, t1): (T, T)) -> (Point3<T>, T::Value) {
+    let chord = (edge.at(t1) - edge.at(t0)).norm();
+    (edge.at(geom::mid_param(t0, t1)), chord.without_tangent())
 }
 
 /// **A crossing reading's windows, as a path's fault**: a fault among
@@ -1836,6 +1855,38 @@ mod tests {
             matches!(s, Ok(Some(s)) if (s.place - 1.5 * PI).abs() < 1e-12),
             "a quarter turn behind is three quarters ahead: {s:?}"
         );
+    }
+
+    /// **A point is off the leg only where every point within its reach
+    /// is** ([`off_leg`]): on a line leg ending at `1`, a point `1.5e-8`
+    /// past the end with a reach of `10⁻⁸` straddles the end and is not
+    /// off; with no reach it is; `5e-8` past it is off either way, and
+    /// one `1.5e-8` behind the start with that reach is not. Mutant: the
+    /// reader drops the reach.
+    #[test]
+    fn a_point_is_off_the_leg_only_where_its_reach_is() {
+        let line = leg(x_line(), Some(1.0)).values();
+        let off = |x: f64, reach| off_leg(&line, Point3::new(x, 0.0, 0.0), reach, AT, b());
+        assert!(!off(1.0 + 1.5e-8, Some(1e-8)), "straddles the end");
+        assert!(off(1.0 + 1.5e-8, None), "the point alone is past it");
+        assert!(off(1.0 + 5e-8, Some(1e-8)), "past it within its reach");
+        assert!(!off(-1.5e-8, Some(1e-8)), "straddles the start");
+    }
+
+    /// **A window's middle is read with the window's reach**
+    /// ([`window_middle`]): a window `2e-8` wide on a segment along the
+    /// leg, `1.2e-8` past its end, has its middle `2.2e-8` past, decided
+    /// off the leg alone, and its near end in the end's zero band: with
+    /// its reach the window straddles the end, and is not off the leg.
+    /// Mutant: the window read at its middle alone.
+    #[test]
+    fn a_windows_middle_is_read_with_its_reach() {
+        let line = leg(x_line(), Some(1.0)).values();
+        let segment = x_segment(0.0, 2.0);
+        let (y, reach) = window_middle(&segment, (1.0 + 1.2e-8, 1.0 + 3.2e-8));
+        assert!((reach - 2e-8).abs() < 1e-15, "the chord: {reach:e}");
+        assert!(!off_leg(&line, y, Some(reach), AT, b()), "with its reach");
+        assert!(off_leg(&line, y, None, AT, b()), "the middle alone");
     }
 
     /// **A line leg runs along an edge on its line only where it reaches

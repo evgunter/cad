@@ -4720,7 +4720,7 @@ pub(crate) fn classify_point_in_solid(
         ),
         S::SplineCrossingUnread { .. } => (
             "a test ray from a point the check read crossed a spline edge of a curved face \
-             where the kernel could not tell which side of the edge it passes"
+             where the kernel could bound no reach of the crossing along the edge"
                 .into(),
             NOT_YET_ENDING.into(),
             Ok(Refusal::Limit),

@@ -1212,3 +1212,112 @@ fn the_coarse_fixtures_corner_inside_its_reach_is_in_band() {
     let (_, end_leg) = landed(far(), 0.3, Some((s + 1.2e-7, false)));
     assert_eq!(placed(at, &end_leg), Err("in band"));
 }
+
+/// The straight spline over `[0, 1]` tangent to the unit cylinder's
+/// parallel at height `0.5` at azimuth `theta`, rising through that
+/// parallel's plane at `0.35` with a slope of `s`.
+fn rising_spline(k: u64, theta: f64, s: f64) -> Edge<f64> {
+    let c = wall(theta, 0.5);
+    let d = Vec3::new(-theta.sin(), theta.cos(), s);
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let net = geom::NurbsCurve3::new(kv, vec![c - d * 0.35, c + d * 0.65], vec![1.0; 2]).unwrap();
+    edge(
+        k,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (0.0, 1.0),
+        true,
+    )
+}
+
+/// **A kept crossing is placed round a circle with its reach**: on the
+/// unit cylinder's parallel at height `0.5`, from azimuth `0`, a spline
+/// edge rising through its plane at a sine of `10⁻³` at azimuth `1` has a
+/// reach of about `2e-5`, whose image round the circle is `R·a/(R − a)`.
+/// A corner `5e-6` round past the candidate is in band and one `5e-5`
+/// round decided short; a start `5e-6` short of the candidate is
+/// straddled, in band. Mutants: the end, or the start, read at the
+/// candidate alone.
+#[test]
+fn a_kept_crossing_is_placed_round_a_circle_with_its_reach() {
+    let read = |from: f64, end: Option<f64>| {
+        let spline = rising_spline(7, 1.0, 1e-3);
+        let region = cylinder(vec![spline.clone()]);
+        let mut leg = region
+            .parallel(foot(&region, wall(from, 0.5)), true)
+            .expect("the leg builds");
+        leg.end = end.map(|place| crate::region::End {
+            place,
+            row: RuledFaceRegion::<f64>::AT,
+            open: false,
+        });
+        let got = crate::region::landings(&region, &spline, &leg, b()).expect("the edge lands");
+        let [(at, _, _)] = &got[..] else {
+            panic!("one landing: {got:?}")
+        };
+        placed(*at, &leg.values())
+    };
+    let s = read(0.0, None).unwrap().expect("ahead of the start");
+    assert!((s - 1.0).abs() < 1e-9, "the candidate's place: {s}");
+    assert_eq!(
+        read(0.0, Some(s + 5e-6)),
+        Err("in band"),
+        "5 µm short of the corner"
+    );
+    assert_eq!(
+        read(0.0, Some(s + 5e-5)),
+        Ok(Some(s)),
+        "50 µm short of the corner"
+    );
+    assert_eq!(
+        read(1.0 - 5e-6, None),
+        Err("in band"),
+        "the start straddled"
+    );
+    assert!(
+        matches!(read(1.0 - 5e-5, None), Ok(Some(_))),
+        "the start decided"
+    );
+}
+
+/// **What the user sees when no path settles on a straddle**: the
+/// worked example's corner `5e-6` past the candidate, its end read at
+/// `−1.5e-5` and `+2.5e-5`, set aside in band and refused as the face's
+/// escalation, read at rest as a point too close to the boundary
+/// (`validate::close_to_boundary`), with the enclosure the two bounds
+/// give.
+#[test]
+fn a_straddles_refusal_reads_as_a_point_too_close_to_the_boundary() {
+    let shallow = || straight_spline(7, 0.0, 0.3, 1e-3);
+    let (at, leg) = landed(shallow(), 0.3, None);
+    let s = placed(at, &leg).unwrap().expect("ahead of the start");
+    let (_, end_leg) = landed(shallow(), 0.3, Some((s + 5e-6, false)));
+    let (y, reach) = at.into_parts();
+    let Err(crate::ray_walk::RayFault::InBand(refusal)) =
+        end_leg.place(y, reach, RuledFaceRegion::<f64>::AT, b())
+    else {
+        panic!("the corner is in band")
+    };
+    let error = refusal.of_face(crate::entity::FaceKey::default());
+    let text = error.to_string();
+    assert!(
+        text.starts_with(
+            "cannot tell what is inside the solid: whether a point lies inside a face, on its \
+             boundary, or outside it is undecided: enclosure [-1.5"
+        ) && text.contains(", 2.5"),
+        "{text}"
+    );
+    assert_eq!(
+        error.summary(),
+        "the material witness escalated in band at the instance's boundary — undecided at this ε"
+    );
+    let (why, recourse, standing) = crate::validate::classify_point_in_solid(&error);
+    assert_eq!(
+        (why.as_ref(), recourse.as_ref()),
+        (
+            "whether a point lies inside a face, on its boundary, or outside it is undecided at \
+             this tolerance",
+            "Recourse: move the point clearly inside or outside the face"
+        )
+    );
+    assert_eq!(standing, Ok(geom_core::ladder::Refusal::InBand));
+}
