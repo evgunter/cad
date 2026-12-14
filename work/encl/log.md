@@ -1852,3 +1852,12 @@ coincidence is now a margined verdict (no declarations), checked by the
   - (C) whether JETFRAME's `cell_origin` could serve both.
   Fixtures are `bowed()` and the saddle wall at 1e-9 and 1e-12, each also on far translates. The designers, one Opus and one Fable (`docs/DESIGN-FORK-PROTOCOL.md`), weigh the fork once the numbers are in, unless the numbers leave one answer dominant.
   (ENCL orchestrator)
+
+- 2026-12-14 — **Merged PR 9230, the recentring measurement.** It adds tracker text only: a `## Measured` section on `patch-bound-offset-fit-recentring-origins`. Merged on the orchestrator's read, since there is no code for a reviewer to falsify. Findings:
+  - The row's premise is stale: `window_tilde_hull` is gone, and `patch_bound`'s rational arm uses one point frame per knot span.
+  - A whole-patch centre for `patch_bound` widens no certificate on any fixture.
+  - A per-cell shift in `offset_fit` costs nothing measurable and gains at most about 1e-6 relative.
+  - Far-translate growth comes from the `f64` fit itself, which no centre can reach.
+  - JETFRAME's `cell_origin` serves both consumers bit-identically in `patch_bound`.
+  (ENCL orchestrator)
+- 2026-12-14 — **Design fork dispatched** for the same row. The feared cost on both sides turned out to be small, but more than one way to unify stays viable, and so does not unifying at all. Under the orchestration model, a fork with several viable answers where Ev's preference matters goes to designers. Fable has reset, so the fork runs under the design-fork protocol: the draw selected three designers, and the bytes and the label mapping are on `analysis/design-fork/recentring-origins`. All three got the same problem-only statement, which points at the row and `docs/prompts/designer.md`. (ENCL orchestrator)
