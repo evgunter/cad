@@ -487,7 +487,10 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                     chart,
                     image,
                     *entry_t,
-                    before.eval(*exit_t),
+                    (
+                        before.eval(*exit_t),
+                        matches!(before, geom_brep::Pcurve::Fitted(_)),
+                    ),
                     entry_vertex(body, he),
                     periods,
                     band,

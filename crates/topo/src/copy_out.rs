@@ -267,9 +267,13 @@ where
         .description()
         .resting_pair()
         .and_then(|pair| body.stated_pair_image(edge, pair))
-        .map(|stated| geom_brep::StatedImage {
-            surface: stated.surface,
-            pcurve: MapScalar::crossed_to(&stated.pcurve, &ValueChannel),
+        // A row's fit crosses as no image (DL5.3): the base's door fits
+        // its own where it reads the edge on its spline pair.
+        .and_then(|stated| {
+            Some(geom_brep::StatedImage {
+                surface: stated.surface,
+                pcurve: stated.pcurve.map_scalar(ValueChannel)?,
+            })
         });
     let Some(reach) = wedges.edge(edge) else {
         unreachable!(

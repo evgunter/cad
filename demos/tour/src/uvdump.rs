@@ -280,7 +280,9 @@ fn walk_loop(body: &Body<f64>, lk: LoopKey, band: Band) -> Result<Vec<Traversal>
     // The stored rows where the loop's lift places them; a loop with no
     // lift draws every half-edge from the derive.
     let lifted: Vec<Option<Pcurve<f64>>> = match body.loop_lift(lk) {
-        Ok(rows) => rows.into_iter().map(|row| Some(row.pcurve)).collect(),
+        // A fit read beside its deck element is placed on no sheet as an
+        // image: that half-edge draws from the derive.
+        Ok(rows) => rows.into_iter().map(|row| row.image.placed().cloned()).collect(),
         Err(_) => vec![None; cycle.len()],
     };
     let mut out = Vec::with_capacity(cycle.len());

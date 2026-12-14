@@ -2240,6 +2240,7 @@ fn walk_refusal(e: &crate::pcurves::PcurveMintError) -> WalkRefusal {
         | M::NetStretchUndecided { .. }
         | M::SingularTurn { .. }
         | M::JointWithoutRoom { .. }
+        | M::FitGap { .. }
         | M::Band(_) => WalkRefusal::Unread,
         M::Unminted { .. } => WalkRefusal::NotRaised,
         M::Certify { error, .. } => walk_certify_refusal(error),
