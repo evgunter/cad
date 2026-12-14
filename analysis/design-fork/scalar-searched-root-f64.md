@@ -140,3 +140,37 @@
   - span ends and close roots under "no";
   - what a user sees differently;
   - the recommendation, as ≤12 lines for Ev.
+- **A**, round 6 (`round-6/A.md`, about 17:15Z; 243,218 tokens, 2 tool uses, 82 s).
+  - **On 8145: not considered.** 8145 weighed the stretch as the crossing, not one determined root with a re-posed trim reader.
+  - **"No" is simpler (likely).** With the reader, "yes" is "no" plus a test per door, a second bracket and R threaded down. Under "yes" the reader also needs a tie-break with the root's side.
+  - **The trim reader is new wiring:** `curve_pair::meet` ahead of `placed_within_reach`. Span ends and close roots are carried by the walk's structure.
+  - **Risks:** the `Interval` lane past R; `meet` near parallel; 9001 and 9203 rest on the same standard.
+- **B**, round 6 (`round-6/B.md`, about 17:19Z; 239,278 tokens, 13 tool uses, 306 s). **Moves to "no".**
+  - **Correction (a) to F1, verified.** A 12.1-band miss was measured on 2026-12-04 at 11:14Z (`60f462f2638`, on the P1 row), about eight hours after 8145 merged. It was read then as form-evaluation noise.
+  - **Corrections (b) and (c).** Alternative C's ground ("one determined place") does not reach today's "no". The reader was on the P1 row from 2026-11-24.
+  - **The test decides no side the reader doesn't.** Within one monotone piece, the curve between the stored point and the root stays within u·L of the surface.
+  - **The reader under "yes"** would probably never be built.
+- **C**, round 6 (`round-6/C.md`, about 17:20Z; 345,748 tokens, 13 tool uses, 363 s). **Moves to "no".**
+  - **On 8145: not contrasted.** Alternative C was today's "no" in shape, but it was not set against the cost now known.
+  - **"No" meets the pole clause's own condition.** The reader re-posing removes the sine.
+  - **"No" is one principle at three sites:**
+    - trim (new wiring);
+    - span ends (the end run applied on the steep path);
+    - close roots (existing for the composite; the roots-apart chord possibly re-posed).
+  - **Owed:** "two solved corners agreeing".
+  - It believed B still held "yes".
+- **After round 6: agreed on "no".**
+  - **Agreed by all three:**
+    - 8145 did not contrast today's "no";
+    - with the reader counted under both, "yes" is "no" plus the test, the tiers and one sentence;
+    - on built models both store the same numbers;
+    - 9147's guard stays until the trim wiring and the steep-path end run land, measured on the 56-band body.
+  - **Owed checks:**
+    - the monotone piece vouching the run between a curve × edge meeting and the root;
+    - `meet` near parallel;
+    - the `Interval` lane past R refusing loudly;
+    - the roots-apart chord;
+    - two solved corners.
+- **Ev answered** at 17:21:00Z (comment 7707654979). The answer corrects the 17:13Z comment's date and says the 06:29Z points 1 and 2 do not survive.
+- **ONEROUND told** on its log (PR 9284).
+- **Round 7 (closing)** dispatched at about 17:23Z (`briefs/fork-f64-root/round-7-closing.md` @ `cdf980266f5`): the orchestrator's draft "no" text, three edits (two in DL5.2, one in "Float rounding"), for each designer to sign or amend, with the contradictions left elsewhere.
