@@ -284,9 +284,10 @@ fn r1_general_image_is_the_measured_column_among_many() {
     let chart = chart_of(&body, key);
     assert_eq!(chart.knots_u_f64_interim().domain(), (0.0, 5.0), "2k+1 = 5");
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::General(ref image)) = out else {
-        panic!("an interior column's home is the General arm: {out:?}")
+    let Ok(ref fit @ Pcurve::Fitted(_)) = out else {
+        panic!("an interior column's home is the general lane's fit: {out:?}")
     };
+    let image = fit.net().unwrap();
     // Constant-u (within projection noise), strictly interior, and ON
     // a knot column.
     let u0 = image.control()[0].x;
@@ -380,12 +381,12 @@ fn r1_general_image_is_operand_order_blind() {
     let a = topo::pcurve_of(&a_body, a_he, band());
     let b = topo::pcurve_of(&b_body, b_he, band());
     match (&a, &b) {
-        (Ok(x @ Pcurve::General(_)), Ok(y @ Pcurve::General(_))) => assert_eq!(
+        (Ok(x @ Pcurve::Fitted(_)), Ok(y @ Pcurve::Fitted(_))) => assert_eq!(
             format!("{x:?}"),
             format!("{y:?}"),
             "the same locus, the same image, either operand order"
         ),
-        other => panic!("both orders derive the General image: {other:?}"),
+        other => panic!("both orders derive the general lane's fit: {other:?}"),
     }
 }
 

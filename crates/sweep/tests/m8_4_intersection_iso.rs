@@ -520,9 +520,10 @@ fn an_interior_column_intersection_mints_a_general_image() {
         .expect("the seam re-attaches against the widened chart");
     // ---- The derivation: U2's General arm, on the interior column. ----
     let out = topo::pcurve_of(&body, he, band());
-    let Ok(Pcurve::General(ref image)) = out else {
-        panic!("an interior column's home is U2's General arm: {out:?}")
+    let Ok(ref fit @ Pcurve::Fitted(_)) = out else {
+        panic!("an interior column's home is the general lane's fit: {out:?}")
     };
+    let image = fit.net().unwrap();
     // The image IS the column `u = 2`: every control point holds `u`,
     // and STRICTLY interior — which is the whole difference from the
     // exact `IsoLine` class, whose certification requires a knot-domain
@@ -558,7 +559,7 @@ fn an_interior_column_intersection_mints_a_general_image() {
     let cert = cache.certificate();
     assert!(
         matches!(cache.pcurve(), Pcurve::General(_)),
-        "the certified cache is the General image: {:?}",
+        "the certified cache is the fit's net, stated: {:?}",
         cache.pcurve()
     );
     assert!(
@@ -586,8 +587,8 @@ fn an_interior_column_intersection_mints_a_general_image() {
         );
     }
     assert!(
-        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
-        "the Intersection seam keeps its General image — no downgrade: {:?}",
+        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::Fitted(_)),
+        "the Intersection seam keeps its fit — no downgrade: {:?}",
         body.pcurve(he).unwrap().pcurve()
     );
     // The other seam: Chart-described on the neighbour's image, spline
@@ -875,8 +876,8 @@ fn a_degree_two_widening_measures_against_the_oracle() {
     topo::mint_pcurves(&mut body, Tol::witness())
         .unwrap_or_else(|e| panic!("the degree-2 chart mints at rest: {e:?}"));
     assert!(
-        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
-        "the Intersection seam keeps its General image on the degree-2 chart: {:?}",
+        matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::Fitted(_)),
+        "the Intersection seam keeps its fit on the degree-2 chart: {:?}",
         body.pcurve(he).unwrap().pcurve()
     );
     let findings = topo::pcurves::validate_pcurves(&body, band());

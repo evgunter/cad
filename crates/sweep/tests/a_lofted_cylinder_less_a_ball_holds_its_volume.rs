@@ -15,7 +15,7 @@
 
 use core::f64::consts::PI;
 use geom::Surface;
-use geom_brep::{CertCheck, CertifyError, Pcurve};
+use geom_brep::{CertCheck, CertifyError};
 use geom_core::{Tol, Vec3};
 use sweep::test_support::{ball_poled_z, finished, lofted_cylinder};
 use topo::{Body, BooleanError, BooleanResult, EulerOpError, JoinError, Stop};
@@ -39,10 +39,10 @@ fn rational_general_faces(body: &Body<f64>) -> usize {
             else {
                 return false;
             };
-            body.loop_cycle(first).unwrap().into_iter().any(|he| {
-                body.pcurve(he)
-                    .is_some_and(|c| matches!(c.pcurve(), Pcurve::General(_)))
-            })
+            body.loop_cycle(first)
+                .unwrap()
+                .into_iter()
+                .any(|he| body.pcurve(he).is_some_and(|c| c.pcurve().net().is_some()))
         })
         .count()
 }
