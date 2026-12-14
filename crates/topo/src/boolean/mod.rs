@@ -9059,9 +9059,14 @@ fn coaxial_pair_at_rest<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RestTangent<T>, crate::contact::ContactRefusal> {
     use crate::contact::ContactRefusal;
-    match coaxial_circle((sa, sb), reach, band) {
-        Ok(Some((carrier, ..))) => Ok(RestTangent::Locus {
-            carrier,
+    let read =
+        coaxial_circle((sa, sb), reach, band).map_err(|_| ContactRefusal::NotCertifiable {
+            what: "a face-face record's coaxial tangency reads a locus that is not a circle",
+            reach: crate::contact::ContactReach::Unread,
+        })?;
+    match read {
+        Ok(Some((circle, ..))) => Ok(RestTangent::Locus {
+            carrier: geom::Curve3::Circle(circle),
             overlap: crate::rim_wedge::Locus::<T>::period(),
         }),
         Ok(None) => Ok(RestTangent::NoLocus { skew: false }),
@@ -9292,7 +9297,14 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
                         .ok_or(Unsupported)?;
                     let (t0, t1) = crate::rim_wedge::Locus::<T>::period();
                     parting = tangent.2;
-                    (tangent.0, t0, t1, None, tangent.1, Some((t0, t1)))
+                    (
+                        geom::Curve3::Circle(tangent.0),
+                        t0,
+                        t1,
+                        None,
+                        tangent.1,
+                        Some((t0, t1)),
+                    )
                 }
                 Some((rim, identity)) => {
                     // 2. The junction, which only adds a glue.
@@ -9426,7 +9438,7 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
 /// radius its carriers part at across it
 /// ([`geom_brep::CoaxialTangent::parting`]), where the pose reading gives
 /// one ([`coaxial_circle`]).
-type CoaxialCircle<T> = Option<(geom::Curve3<T>, MarginDiag, Option<T>)>;
+type CoaxialCircle<T> = Option<(geom::Circle<T>, MarginDiag, Option<T>)>;
 
 /// **The coaxial circle two faces' carriers are tangent along**
 /// ([`geom_brep::coaxial_tangent`], read across `reach`, the two faces'
@@ -9436,14 +9448,30 @@ type CoaxialCircle<T> = Option<(geom::Curve3<T>, MarginDiag, Option<T>)>;
 ///
 /// # Errors
 ///
-/// The pose reading's refusal.
+/// The outer [`BooleanError::ClassificationInvariant`] where the pose
+/// reading's locus is not a circle; the inner
+/// [`geom_brep::SectionError`], the pose reading's refusal.
 pub(in crate::boolean) fn coaxial_circle<T: geom_brep::ScalarLanes>(
     (sa, sb): (&geom::Surface<T>, &geom::Surface<T>),
     reach: geom_brep::ExtentBall<T>,
     band: Band,
-) -> Result<CoaxialCircle<T>, geom_brep::SectionError> {
-    Ok(geom_brep::coaxial_tangent(sa, sb, reach.lever(), band)?
-        .map(|t| (t.circle, t.margin, t.parting)))
+) -> Result<Result<CoaxialCircle<T>, geom_brep::SectionError>, BooleanError> {
+    Ok(
+        match geom_brep::coaxial_tangent(sa, sb, reach.lever(), band) {
+            Ok(Some(geom_brep::CoaxialTangent {
+                circle: geom::Curve3::Circle(circle),
+                margin,
+                parting,
+            })) => Ok(Some((circle, margin, parting))),
+            Ok(Some(_)) => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a coaxial tangency's locus is not a circle",
+                });
+            }
+            Ok(None) => Ok(None),
+            Err(e) => Err(e),
+        },
+    )
 }
 
 /// [`coaxial_circle`] as the glue door reads it: a row in band is a
@@ -9459,7 +9487,7 @@ fn coaxial_circle_typed<T: geom_brep::ScalarLanes>(
     read: DeclarationRead,
     band: Band,
 ) -> Result<CoaxialCircle<T>, BooleanError> {
-    match coaxial_circle(carriers, reach, band) {
+    match coaxial_circle(carriers, reach, band)? {
         Ok(circle) => Ok(circle),
         Err(geom_brep::SectionError::Escalated(diag)) => Err(BooleanError::coincidence(
             Coincide::TangentLocus,

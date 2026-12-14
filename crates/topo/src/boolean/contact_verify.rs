@@ -284,8 +284,11 @@ pub(crate) fn tangency_reading<T: Decide + crate::props::AtRestPolicy>(
 /// The cap on the table's lever arms ([`tangent_table`]): the locus's
 /// extent over `[t0, t1]`, which its samples span, or the larger of it
 /// and `reach`'s diameter where the caller names the ball the verdict is
-/// used over. Either way the cap is from above over what the verdict is
-/// consumed on.
+/// used over. Only the second is from above over what the verdict is
+/// consumed on, and the glue door's line is the one caller that names
+/// it. The others lever at the locus alone: the door's circles, the
+/// overlaps that are no length, and the reading at rest
+/// (`work/heldrecords/the-at-rest-tangent-table-levers-at-the-overlap-alone.md`).
 fn table_extent<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),

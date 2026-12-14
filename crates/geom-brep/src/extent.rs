@@ -2397,6 +2397,63 @@ mod tests {
     use super::*;
     use geom::Surface;
 
+    /// Two plates 300 by 1 crossing in a unit square: the meet's ball
+    /// ([`ExtentBall::of_cover_boxed`]) reaches the square's corner, not
+    /// the nearer plate's far point 150 out, and holds every corner of
+    /// the square, at `f64` and at `Interval`.
+    #[test]
+    fn a_meet_of_two_long_plates_crossing_reads_its_square() {
+        fn crossing<T: Real>() -> (Cover<T>, [Point3<T>; 4]) {
+            let p = |x: f64, y: f64| Point3::new(T::from_f64(x), T::from_f64(y), T::zero());
+            let plate = |corners: [Point3<T>; 4]| {
+                Cover::points(corners.to_vec()).expect("a plate").convex()
+            };
+            let along_x = plate([
+                p(-150.0, -0.5),
+                p(150.0, -0.5),
+                p(150.0, 0.5),
+                p(-150.0, 0.5),
+            ]);
+            let along_y = plate([
+                p(-0.5, -150.0),
+                p(0.5, -150.0),
+                p(0.5, 150.0),
+                p(-0.5, 150.0),
+            ]);
+            let square = [p(-0.5, -0.5), p(0.5, -0.5), p(0.5, 0.5), p(-0.5, 0.5)];
+            (along_x.meet(along_y), square)
+        }
+        let (meet, square) = crossing::<f64>();
+        let ball = ExtentBall::of_cover_boxed(&meet);
+        let half_diagonal = 0.5_f64.hypot(0.5);
+        assert!(
+            ball.radius() <= half_diagonal * (1.0 + 1e-12),
+            "the ball reaches {} past the square's corner {half_diagonal}",
+            ball.radius()
+        );
+        for corner in square {
+            assert!(
+                (corner - ball.center()).norm() <= ball.radius() * (1.0 + 1e-12),
+                "a corner {corner:?} outside the ball {ball:?}"
+            );
+        }
+        use geom_core::Bounds;
+        let (meet, square) = crossing::<geom_core::Interval>();
+        let ball = ExtentBall::of_cover_boxed(&meet);
+        assert!(
+            ball.radius().hi() <= half_diagonal * (1.0 + 1e-9),
+            "at Interval the ball reaches {:?} past the square's corner",
+            ball.radius()
+        );
+        for corner in square {
+            let gap = (corner - ball.center()).norm() - ball.radius();
+            assert!(
+                gap.lo() <= 0.0,
+                "at Interval a corner {corner:?} may stand outside the ball by {gap:?}"
+            );
+        }
+    }
+
     /// The six signed coordinates toward the session box's faces, `+x`,
     /// `-x`, `+y`, `-y`, `+z`, `-z`.
     fn toward_each_face(
