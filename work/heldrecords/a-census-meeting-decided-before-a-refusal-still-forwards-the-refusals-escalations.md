@@ -17,7 +17,7 @@ Filed by `heldrecords/census-log` (PR 8751's delta review, MINOR-B,
 meeting through `meet_unlogged`, which forwards a meeting's escalations
 to the node's log wherever `curve_pair::meet` returns `Err`
 (`k_stats::unlogged_but_escalations` with `Result::is_err`, ledger row
-F49). On `Err(refusal)` whose `refusal.found` already holds a meeting
+F54). On `Err(refusal)` whose `refusal.found` already holds a meeting
 on both interiors, `interior_meeting` keeps that meeting as decided
 (`Some(Some(found))`): the finding stands, or the record confirms, or
 ∖ reads its coincidence, and no typed refusal is pushed. The

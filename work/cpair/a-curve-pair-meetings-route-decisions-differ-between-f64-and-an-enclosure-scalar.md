@@ -31,7 +31,7 @@ extrude leaf against its `Interval` replay: `curve_pair_pose_held_one_piece`
 `topo::census::curved::interior_meeting` → `curve_pair::meet` →
 `closed` → `pose::closed` → `Polish::closest` → `Side::held`.
 
-The census now reads its meetings off the log (ledger row F49,
+The census now reads its meetings off the log (ledger row F54,
 `topo/src/census/curved.rs` `meet_unlogged`), whose argument is the
 census's own: what it decides of a meeting reaches the node as the
 finish's findings. That argument does not carry to a caller whose
@@ -48,7 +48,7 @@ log at all. The production callers outside the census (2026-12-08):
 and
 `step-import` `knot_split.rs` and `normalize/singularity.rs`. The
 census's own sites go through `topo/src/census/curved.rs`
-`meet_unlogged`, whose escalations stay on the log (F49). Not
+`meet_unlogged`, whose escalations stay on the log (F54). Not
 measured: every logged `meet` caller over the corpus, `f64` against
 `Interval`, with the vectors compared per predicate. The parked
 `work/boxfinish/the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same.md`
@@ -58,7 +58,7 @@ is the same class from the build-record side.
 
 - **`Ok` ⇒ superseded is a blanket rule at the census.** `topo`'s
   `meet_unlogged` drops a meeting's escalations wherever `meet` returns
-  `Ok` (`k_stats::unlogged_but_escalations`, F49), on the reading that
+  `Ok` (`k_stats::unlogged_but_escalations`, F54), on the reading that
   every meeting an `Ok` reports is decided. That is measured for two
   predicates only (`curve_carrier_piece_clear_by`,
   `curve_pair_walk_held_end`); `k_stats::splice_superseded`'s doc puts

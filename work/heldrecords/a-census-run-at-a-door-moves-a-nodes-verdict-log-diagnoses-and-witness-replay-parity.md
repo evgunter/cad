@@ -95,7 +95,7 @@ and `tier3_tests`' decision record no longer move. Pin:
 extrude leaf, `curve_pair_pose_held_one_piece` 24 against 0, three
 others). The census now reads its meetings with their verdicts off
 the log and, where a meeting refuses, its escalations on it, ledger row
-F49 (`census/curved.rs` `meet_unlogged`,
+F54 (`census/curved.rs` `meet_unlogged`,
 `k_stats::unlogged_but_escalations`); its other decisions stay logged,
 alike. A refusal's escalations stay because ∖ reads `curved_overlap`
 with its typed errors dropped, and the driver's cue to refine is the
