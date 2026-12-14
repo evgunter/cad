@@ -583,13 +583,24 @@ const CONE_DEFLATED_CLEAR: &str = "conic_quadric_cone_deflated_clear";
 /// R sin β), G(0))`. Read off the form's half-angle coefficients about
 /// `θ_a` ([`geom::ConicPoly::half_angle_about`]): with `F`'s double root
 /// there, `F·(1 + t²)² = −2t²·((k + R cos β) + 2R sin β·t + (k − R cos β)·t²)`.
-fn deflated<T: Decide>(h: &crate::ConicForm<T>, theta_a: T) -> (T, T, (T, T), T) {
-    let a = h.f.half_angle_about(theta_a);
-    let quarter = T::from_f64(0.25);
-    let k = T::zero() - (a[2] + a[4]) * quarter;
-    let (rc, rs) = ((a[4] - a[2]) * quarter, T::zero() - a[3] * quarter);
-    let r = (rc.powi(2) + rs.powi(2)).sqrt();
-    (k, r, (rc, rs), k + rc)
+/// Last, a bound on the distance of `|k| − R` from the exact form's, read
+/// off the coefficients' own bounds ([`geom::ConicPoly::half_angle_rounded`]).
+fn deflated<T: Decide>(h: &crate::ConicForm<T>, theta_a: T) -> (T, T, (T, T), T, T) {
+    let a = h.f.half_angle_rounded(theta_a);
+    let zero = Rounded::exact(T::zero());
+    let k = (zero - (a[2] + a[4])).div_exact(T::from_f64(4.0));
+    let (rc, rs) = (
+        (a[4] - a[2]).div_exact(T::from_f64(4.0)),
+        (zero - a[3]).div_exact(T::from_f64(4.0)),
+    );
+    let r = rc.hypot(rs);
+    (
+        k.value,
+        r.value,
+        (rc.value, rs.value),
+        k.value + rc.value,
+        k.error + r.error,
+    )
 }
 
 /// **The apex's spread** (module docs, "Through the apex"), in radians
@@ -612,7 +623,7 @@ pub(super) fn apex_spread<T: Decide>(
         delta.powi(2) / h.per,
         two * delta * conic.speed_hi() / h.per,
     );
-    let (_, r, _, g0) = deflated(h, theta_a);
+    let (_, r, _, g0, _) = deflated(h, theta_a);
     apex_spread_bound((e0, e1), g0.abs(), r)
 }
 
@@ -667,18 +678,17 @@ fn deflated_roots<T: Decide>(
     band: Band,
 ) -> Result<CircleRoots<T>, Unsettled> {
     let h = cone_form(conic, (apex.point, axis, half_angle));
-    let noise = cone_noise(&h);
     let two = T::from_f64(2.0);
     let mid = geom::mid_param(t0, t1);
     let near_mid = |theta: T| geom::conic_period().near(theta, mid);
     let theta_a = apex.at;
     let spread_phi = apex.spread.1 - theta_a;
-    let (k, r, (rc, rs), _) = deflated(&h, theta_a);
+    let (k, r, (rc, rs), _, rounding) = deflated(&h, theta_a);
     let beta = rs.atan2(rc);
     // `G`'s own roots: none where `|k| − R` is definite, two where it is
     // definitely negative, a tangency between.
     let depth = k.abs() - r;
-    match decide(CONE_DEFLATED_DEPTH, Margin::of(depth - noise), band) {
+    match decide(CONE_DEFLATED_DEPTH, Margin::of(depth - rounding), band) {
         Ok(Sign::Positive) => return Ok(CircleRoots::Miss),
         Ok(Sign::Negative) => {}
         Ok(Sign::Zero) | Err(_) => return Err(Unsettled::Tangency),

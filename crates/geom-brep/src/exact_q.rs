@@ -121,6 +121,36 @@ impl Q {
     }
 }
 
+/// `(sin x, cos x)` of the finite `f64` `x` itself, within `2⁻¹⁵⁰`: a
+/// Taylor series in fixed point at `2⁻¹⁶⁰`, so a row reads the exact
+/// sine and cosine of the angle a scalar was handed, not an enclosure.
+pub(crate) fn sin_cos(x: f64) -> (Q, Q) {
+    const FIX: usize = 160;
+    let t = Q::of(x);
+    let fixed = (t.n << FIX) / t.d;
+    let (mut sin, mut cos) = (BigInt::from(0), BigInt::from(0));
+    let mut term = BigInt::from(1) << FIX;
+    let mut k = 0_u32;
+    while term != BigInt::from(0) {
+        match k % 4 {
+            0 => cos += &term,
+            1 => sin += &term,
+            2 => cos -= &term,
+            _ => sin -= &term,
+        }
+        k += 1;
+        term = ((term * &fixed) >> FIX) / BigInt::from(k);
+    }
+    let one = BigInt::from(1) << FIX;
+    (
+        Q {
+            n: sin,
+            d: one.clone(),
+        },
+        Q { n: cos, d: one },
+    )
+}
+
 /// `line`, the coefficients of a degree-`p` spline on `knots`, with
 /// `u` inserted once (Boehm), exactly. `u` must lie strictly inside
 /// the domain; the vector after is [`with_knot`]`(knots, u)`.

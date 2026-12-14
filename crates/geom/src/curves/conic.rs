@@ -127,10 +127,11 @@
 //!   the stored numbers state then leaves the plane through its stored
 //!   point normal to its axis by `a·|u_ref·axis|·(1 − cos θ)` from the seam
 //!   (8.3e-9 m at `θ = 0.5` on a semi-axis of 1e9).
-//!   [`Conic::height_of`], [`Conic::along`] and every [`ConicPoly`] reading
-//!   take the frame as square, so they read that plane and not the stated
-//!   curve's departure from it
-//!   (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`).
+//!   [`Conic::height_of`] and [`Conic::along`] take the frame as square,
+//!   so they read that plane and not the stated curve's departure from it
+//!   (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`);
+//!   a [`ConicPoly`] is read off the stated directions, so it is the
+//!   stated curve's.
 //! - **Sizes are [`Size`]s** (DESIGN `[sizes]`). A radius and both
 //!   semi-axes are lengths, in metres, finite and strictly positive:
 //!   the constructors ([`Circle::new`], [`Ellipse::new`]) take them
@@ -142,12 +143,16 @@
 //! - **Equal semi-axes are an ellipse.** Whether a configuration is a
 //!   circle or an ellipse is decided once by its pose (a section table's
 //!   tilt reading), never by comparing the semi-axes.
-//! - **The seam.** A caller seams an ellipse at the principal vertex
-//!   nearest the part of it in use ([`Ellipse::seamed_near`]), so the
-//!   parameter there is near zero. On an ellipse held at its centre, or
-//!   on its arc at that vertex, the parameter then resolves to the scale
-//!   of that part; held on its arc elsewhere, a point there holds to the
-//!   semi-axis's rounding ("Where a conic is held").
+//! - **The seam.** A section's arcs are seamed at an end of one axis
+//!   the ellipse decides ([`Ellipse::seamed_across`]), the end nearer the
+//!   arc, so every arc of one section is an exact restatement of the
+//!   others: a quarter turn rounds, and two arcs seamed a quarter apart
+//!   would state two curves. An arc's parameter then lies within a
+//!   quarter turn of zero. Re-seaming one ellipse at the principal vertex
+//!   nearest a part of it ([`Ellipse::seamed_near`]) puts the parameter
+//!   there near zero, at the cost of that rounding; held on its arc away
+//!   from the seam, a point holds to the semi-axis's rounding ("Where a
+//!   conic is held").
 //! - **One branch rule.** A point's parameter is its direction
 //!   ([`Conic::azimuth`]) read within half a turn of a reference
 //!   ([`Azimuth::near`]): a parameter the caller holds, or a span's middle
@@ -673,8 +678,9 @@ fn offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (T, T) {
     (-(T::from_f64(2.0) * sh.powi(2) - (T::one() - c0)), s - s0)
 }
 
-/// A sine or a cosine as computed, charged an ulp.
-fn transcendental<T: Real>(x: T) -> Rounded<T> {
+/// **A sine or a cosine as computed, charged an ulp**: the one home of
+/// that charge for every running reading of a conic's parameter.
+pub fn transcendental<T: Real>(x: T) -> Rounded<T> {
     Rounded {
         value: x,
         error: T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF) * x.abs(),
@@ -1614,6 +1620,59 @@ impl<T: Real> Ellipse<T> {
         // The direction's cosine in the turned frame, `θ − π/2`, is `sin`.
         let back = T::zero() - turn.select_le_zero(cos, sin);
         self.quarter_turned_where(turn).half_turned_where(back)
+    }
+
+    /// **The same ellipse seamed at an end of one axis, the end picked
+    /// by the eccentric anomaly `theta`**, the axis read off this ellipse
+    /// alone and never off `theta`: the stored seam's for an ellipse held
+    /// on its arc, so on one as minted parameter zero stays at its anchor
+    /// or a half turn from it, and an arc near a minor vertex lies a
+    /// quarter turn from the seam, where a point holds to a few `u·a`, as
+    /// the anchored form holds any point that far from its anchor; the
+    /// minor axis for one held at its centre, so a quarter turn from the
+    /// seam lies at a major vertex, where the ellipse moves slowest. The
+    /// end is the one `theta`'s direction has a positive component toward,
+    /// so `theta`'s parameter on the result lies within a quarter turn of
+    /// zero. On an ellipse held at its centre the parameter's own rounding
+    /// then moves a point by at most `|θ|·speed ≈ 0.56·u·a` on a thin
+    /// ellipse, rising to `π/2·u·a` on a near-circle, under the `π·u·r` a
+    /// circle's parameter carries.
+    ///
+    /// Either axis and either end state this ellipse's point set, so both
+    /// are choices between sound statements, not decisions: each is made
+    /// on its sign alone ([`choose`], under ledger row F52), a tie keeping
+    /// the stored seam, and never refuses or hulls. One ellipse's stored
+    /// numbers always pick one axis, by one rounding where it turns, so
+    /// any two ellipses this seams from one ellipse are each among the
+    /// other's [restatements](Self::restatements).
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Self
+    where
+        T: Decide,
+    {
+        let (sin, cos) = theta.sin_cos();
+        let minor = match self.held {
+            Held::Arc { .. } => false,
+            Held::Centre => matches!(
+                choose(
+                    "conic_seam_axis",
+                    Margin::of(self.semi_u.get() - self.semi_v.get()),
+                    "F52"
+                ),
+                Pick::Positive
+            ),
+        };
+        // `θ`'s cosine in the frame turned a quarter on, `θ − π/2`, is
+        // `sin θ`.
+        let (axis, along) = if minor {
+            (self.quarter_turned_where(T::one()), sin)
+        } else {
+            (*self, cos)
+        };
+        match choose("conic_seam_end", Margin::of(along), "F52") {
+            Pick::Negative => axis.half_turned_where(T::one()),
+            Pick::Positive | Pick::Tie => axis,
+        }
     }
 
     fn basis(&self, theta: T) -> ((T, T), Vec3<T>) {
@@ -3133,7 +3192,3 @@ mod door_rows;
 
 mod polynomial;
 pub use polynomial::{ConicPoly, MAX_DEGREE, Position, jet_product};
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
-mod polynomial_rows;

@@ -639,11 +639,6 @@ pub struct ConicForm<T: Real> {
     pub floor: T,
 }
 
-/// A sine or cosine as computed, its rounding charged an ulp.
-fn transcendental<T: Real>(x: T) -> Rounded<T> {
-    Rounded::exact(x).with_charge(T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF) * x.abs())
-}
-
 /// The quadric arm of [`ConicForm`]: `axis` the wall's, `None` on a
 /// sphere.
 fn quadric_form<T: Real>(
@@ -715,8 +710,8 @@ pub fn conic_cone_form<T: Real>(
     } = cone;
     let (sin_a, cos_a) = half_angle.sin_cos();
     let (cc, ss) = (
-        transcendental(cos_a).square(),
-        transcendental(sin_a).square(),
+        geom::transcendental(cos_a).square(),
+        geom::transcendental(sin_a).square(),
     );
     let position = conic.position();
     let wall = position.squared_distance(apex, Some(c_axis));
@@ -841,13 +836,8 @@ pub fn conic_cone_residual<T: Real>(
         dir: c_axis,
     } = cone;
     use geom_core::running::{dot, exact_vec};
-    let ulp = T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF);
-    let transcendental = |x: T| Rounded {
-        value: x,
-        error: ulp * x.abs(),
-    };
     let (sin_a, cos_a) = half_angle.sin_cos();
-    let (sin_a, cos_a) = (transcendental(sin_a), transcendental(cos_a));
+    let (sin_a, cos_a) = (geom::transcendental(sin_a), geom::transcendental(cos_a));
     let q = running_offset(conic, theta, apex);
     let axis = exact_vec(c_axis.get());
     let h = dot(q, axis);
