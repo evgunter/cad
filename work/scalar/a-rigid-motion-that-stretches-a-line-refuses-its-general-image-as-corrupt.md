@@ -2,11 +2,14 @@
 id: a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt
 kind: issue
 title: A rigid motion that stretches a line's parameter refuses the line's general-lane image on a spline wall as Corrupt
-status: open
+status: closed
 opened: 2026-12-14
+closed: 2026-12-14
 priority: P0
 cost: M
 refs: [an-admitted-fit-is-a-pcurve-arm-of-its-own, the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t]
+pr: 9225
+branch: scalar/a-stretched-line-keeps-its-general-image
 ---
 Found by both designers of the admitted-fit map fork (2026-12-14, `analysis/design-fork/scalar-an-admitted-fits-map`), off their question. Read only; nothing was run.
 
@@ -28,3 +31,15 @@ Found by both designers of the admitted-fit map fork (2026-12-14, `analysis/desi
 - A chain of one rotation does: 3,190 of 3,456 chains, the first at step 12 and the median at step 78.
 
 Jogging or animating a body is an ordinary verb. The fix is dispatched on that branch. The red rows are an imported off-iso diagonal jogged 7° (step 26) and a stated `Chart(General)` lamina (step 21).
+
+*2026-12-14, closed by PR 9225:*
+- A squared line's closed-form rows are restated on the stretched parameter, with their certificates carried (`PcurveCache::stretched` answers `RowStretch::Carried`).
+- Its net rows (`General`, `Fitted`) are not carried (`NotCarried`): the map drops them, and the door derives them again over the dropped faces alone (`moved_body` returns `Owed::Faces`).
+- An image no line can restate refuses typed:
+  - `Unstretched::NotAffine` stays `Corrupt`, which is true of it;
+  - `Fit` and `KnotsCollapse` give `TransformError::Unrestated`.
+- A plain motion that drops nothing runs no completion, by type.
+- Filed:
+  - P2 `a-stretched-lines-restated-image-rounds-uncharged`, linked with `a-lifted-rows-shift-rounding-is-charged-by-no-reader`;
+  - P3 `a-stretched-lines-dropped-row-keeps-no-joint-and-no-row-pins-it`;
+  - P3 `a-chart-description-may-state-a-fitted-image-no-door-mints`.

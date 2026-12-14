@@ -1558,3 +1558,25 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - Ruled for 9241's item 1: an end meeting's reach is 9249's inward run joined with the band's reach past the end. That outward reach is the stated chord bound where there is one, otherwise Kε ÷ speed. The join is made at one site, the one that turns a meeting into its reach.
   - 9249 keeps the run as its refusal window, and adds a sentence to its body at the fix pass.
   - 9249's CI on `e84f3d669` is green in every job.
+
+### 2026-12-14 07:46Z — 9225 merged; the P0 closed
+
+- **9225 merged** at `65904037dae` (`3db76965fe3`). Hosted CI: every job that ran succeeded, including python, the viewer's wasm32 build and closure.
+- **The fix pass did all nine items:**
+  - the review's rows are merged, and the step-import row and the review's two are one slow-set test;
+  - `PcurveCache::stretched` returns `RowStretch::{Carried, NotCarried}`, so "nothing maps a net row" has one home, on the row type;
+  - the door completes only the faces the map dropped (`Owed::{Nothing, Faces, Whole}`), so "no completion on a plain motion" holds by type;
+  - true refusals: `Unstretched::{NotAffine, Fit, KnotsCollapse}`, the last two as the new `TransformError::Unrestated` (pncad-py tag `"unrestated"`);
+  - the prose sweep;
+  - two P3 rows filed.
+- **The `docs/DESIGN.md` at-rest clause is re-worded and lands with the change.**
+  - Old text: "a move carries the rows under a motion and re-derives them under a reflection".
+  - New text: a motion carries every row except a stretched line's net rows, and the door derives again the rows it does not carry.
+  - The clause was ratified on the `[ev]` PR that made the finish complete rows (`614e1bd52f6`). Its principle, that a certificate is carried by every door that keeps its support, is unchanged.
+  - A stretched net row's support is not kept: DL5.3's "nothing maps an admitted value" (Ev, 9223) forbids mapping it. So the new wording describes the approved change and is not a second decision.
+- **State-sync here,** since the P0 row was filed on this branch:
+  - `a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt` is closed;
+  - `refs` both ways between `a-stretched-lines-restated-image-rounds-uncharged` and `a-lifted-rows-shift-rounding-is-charged-by-no-reader`.
+- **The ε 1e-6 red the lane met:** `three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order`. It is equally red at the merge base `a5b01a29e3`, and no row says it is red at 1e-6. The lane is capturing the failure on main, and it goes on GREEN when that is in.
+- **The arm unit (9245)** stacks on this ground. Its choice 2 restates a stated `General` by `knots_scaled` and refits a `Fitted` row. It splits `RowStretch::NotCarried` by arm when it merges main.
+- **Usage** (Opus 5.5, through the fix pass) is in the lane's final report.

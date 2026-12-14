@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-14
 priority: P2
 cost: M
+refs: [a-stretched-lines-restated-image-rounds-uncharged]
 ---
 
 
