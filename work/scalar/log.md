@@ -1109,3 +1109,14 @@ Usage, per `get_session` at each phase's end:
   - Four rows filed.
   - 14 rows red of 57: 8 wait on the R ruling, 2 on the steep ruling, the rest are 9200's own.
   - The `replace_face` refusal moves are kept, each matcher read.
+
+### 2026-12-14 00:17Z — 9147 F1: the ruling re-sent with `priority: now`
+
+- At 00:16Z the lane reported it was still holding the five moved rows for my call, with F1 committed locally (`d2379782c`) and not pushed. `priority: next` (23:59Z) had not reached it either: the lane was in a long foreground poll of its tour run. Re-sent with `priority: now`, telling it to push.
+- Also done since its report:
+  - The slope-pose rows (inside the lever a slope places; past it, a `Meter{spline_composite_posed}` window; the skip-pose mutant reds).
+  - The majorant row (radius ≤ 16u·terms, max measured 8).
+  - The item-8 rows.
+- On the tour, rocker and klein_bulb STL/STEP differ slightly (4/540 and 24/5532 triangles). The lane is attributing the difference against the pre-F1 merge.
+- The arc_held kind move (gap → straddle) is accepted, since production maps both to one subject.
+- **Friction, a refinement of 23:58Z:** `next` reaches a lane at its next tool boundary, so a lane blocked in a long foreground command does not see it. A blocking ruling goes `now`.
