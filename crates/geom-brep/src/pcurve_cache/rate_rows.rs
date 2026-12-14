@@ -144,10 +144,12 @@ fn closed_forms<T: Real>() -> Vec<(&'static str, Pcurve<T>, (f64, f64), (bool, b
         Pcurve::FocalSection(FocalImage {
             u0: x(0.3),
             t0: x(0.2),
-            v0: x(1.0),
-            va: x(va),
-            vb: x(vb),
-            vl: x(vl),
+            second: crate::Channel::Free {
+                c: x(1.0),
+                a: x(va),
+                b: x(vb),
+                l: x(vl),
+            },
             beta: x(beta),
             sense: x(sense),
         })
@@ -912,10 +914,12 @@ fn the_rate_box_refuses_by_name() {
     let parabolic = Pcurve::FocalSection(FocalImage {
         u0: 0.0,
         t0: 0.0,
-        v0: 0.0,
-        va: 1.0,
-        vb: 0.0,
-        vl: 0.0,
+        second: crate::Channel::Free {
+            c: 0.0,
+            a: 1.0,
+            b: 0.0,
+            l: 0.0,
+        },
         beta: 1.0,
         sense: 1.0,
     });

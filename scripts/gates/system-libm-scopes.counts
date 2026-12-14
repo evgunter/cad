@@ -17,8 +17,10 @@ crates/geom-brep/src/newell.rs 1
 crates/geom-brep/src/pair_section/gap.rs 2
 crates/geom-brep/src/pair_section/winds.rs 2
 crates/geom-brep/src/pcurve_cache.rs 5
-crates/geom-brep/src/pcurve_cache/closed_bound.rs 1
+crates/geom-brep/src/pcurve_cache/closed_bound.rs 2
+crates/geom-brep/src/pcurve_cache/envelope_lemma_fuzz.rs 1
 crates/geom-brep/src/pcurve_cache/speed.rs 2
+crates/geom-brep/src/pcurve_cache/test_support_channel_moves.rs 1
 crates/geom-brep/src/props/curved.rs 10
 crates/geom-brep/src/tangent.rs 1
 crates/geom-core/src/linalg/rigid_motion.rs 5
