@@ -29,14 +29,15 @@
 //! along its axis, so a rule that lost the axial extent, or grew it,
 //! would keep an x-only file green.
 //!
-//! # 2. The NURBS extent re-gate, end to end
+//! # 2. A lofted operand through the containment fallback, end to end
 //!
 //! A lofted body's NURBS edges are read by the crossing rung and boxed
 //! by their control nets, so a lofted operand that crosses nothing
-//! reaches `topo`'s fallback re-gate, which reads each NURBS face reach
-//! first: a brick its net may meet refuses there, and a far one passes
-//! it and builds. The operand's face class is asserted, so the row cannot outlive
-//! the premise it argues from.
+//! reaches `topo`'s containment fallback, whose section pass reads each
+//! NURBS face against the faces its box may meet: a slab across a
+//! wall's net and a far box both build beside it. The operand's face
+//! class is asserted, so the row cannot outlive the premise it argues
+//! from.
 //!
 //! # 3. The conic edge box as a PRUNE, through the sweep
 //!
@@ -60,8 +61,8 @@ use geom_core::Tol;
 use geom_core::{Point2, Vec3};
 use sweep::test_support::{brick, finished};
 use topo::{
-    Body, BooleanError, BooleanResult, ContactRecords, SweepStrategy, ValidationError,
-    sweep_traces, validate_pseudomanifold,
+    Body, BooleanResult, ContactRecords, SweepStrategy, ValidationError, sweep_traces,
+    validate_pseudomanifold,
 };
 
 /// The corpus cylinder, its base at `z0`, `height` tall (the rows'
@@ -219,7 +220,7 @@ fn a_body_above_the_cylinder_is_still_cleared_by_containment() {
 }
 
 // ---------------------------------------------------------------------
-// 2. The NURBS extent re-gate, end to end
+// 2. A lofted operand through the containment fallback, end to end
 // ---------------------------------------------------------------------
 
 /// A lofted body: squares at z = 0 and z = 2 with a trapezoid between,
@@ -229,21 +230,22 @@ fn lofted() -> Body<f64> {
     sweep::test_support::loft_prism(Tol::witness())
 }
 
-/// **The NURBS extent re-gate, end to end.** A lofted operand's NURBS
-/// edges are read by the crossing rung (the curve × face table's
-/// ring-composite arm) and boxed by their control nets, so an operand
-/// that crosses nothing reaches the containment fallback, whose re-gate
-/// reads each NURBS face reach first (`ops.rs`'s `sphere_extent_scan`):
+/// **A lofted operand unions through the containment fallback.** A
+/// lofted operand's NURBS edges are read by the crossing rung (the curve
+/// × face table's ring-composite arm) and boxed by their control nets, so
+/// an operand that crosses nothing reaches the containment fallback,
+/// whose section pass reads each NURBS face against every face its box
+/// may meet (`ops.rs`'s `SectionPath::Fallback`):
 ///
 /// - a thin slab beside the prism's flared wall, outside the solid but
-///   across that wall's control-net hull, may meet the wall for all the
-///   box knows, and refuses there (`NurbsExtentUnsupported`). Its edges
-///   stand far off the wall, so none reaches the spline-face door first;
-/// - a box far off is certified clear of every NURBS face by the boxes,
-///   passes the re-gate, and builds: the vertex probe reads each of its
-///   vertices past every face of the prism, outside.
+///   across that wall's control-net hull, is certified clear of the
+///   wall, and the union is the two solids side by side. Its edges stand
+///   far off the wall, so none reaches the spline-face door first;
+/// - a box far off is clear of every NURBS face by the boxes, and builds
+///   the same way: the vertex probe reads each of its vertices past every
+///   face of the prism, outside.
 #[test]
-fn a_lofted_operand_reaches_the_fallbacks_re_gate() {
+fn a_lofted_operand_unions_through_the_containment_fallback() {
     let a = lofted();
     let nurbs_faces = a
         .faces()
@@ -251,9 +253,27 @@ fn a_lofted_operand_reaches_the_fallbacks_re_gate() {
         .count();
     assert!(
         nurbs_faces > 0,
-        "the lofted operand carries NURBS FACES — the class the re-gate exists for"
+        "the lofted operand carries NURBS FACES, the class the section pass reads here"
     );
     let a = finished("the lofted operand", a, Tol::witness());
+    let side_by_side = |what: &str, b: &topo::AtRestBody<f64>, v_b: f64| {
+        let union = topo::boolean::union(&a, b, Tol::witness())
+            .unwrap_or_else(|e| panic!("{what} unions with the lofted operand: {e:?}"));
+        let topo::BooleanResult::Body(out) = union else {
+            panic!("a union of two solids is a body");
+        };
+        assert_eq!(
+            out.body.solids().count(),
+            2,
+            "{what}: two solids side by side"
+        );
+        let v = topo::test_support::pinned_volume(what, &out.body, Tol::witness()).volume;
+        let want = 9.0 + v_b;
+        assert!(
+            (v - want).abs() <= 1e-6 * want,
+            "{what}: the prism's 9 m³ and {v_b} m³ side by side, got {v}"
+        );
+    };
     // The `+x` wall flares to `x = 1.375` at `y = −1`, `z = 1`, so its
     // net reaches `x = 1.75`. The slab stands past the flare, across the
     // net's box, its edges at `|y| = 5` or `|z| = 5`.
@@ -262,26 +282,10 @@ fn a_lofted_operand_reaches_the_fallbacks_re_gate() {
         brick::<f64>((1.55, 1.6), (-5.0, 5.0), (-5.0, 5.0), Tol::witness()),
         Tol::witness(),
     );
-    let err = topo::boolean::union(&a, &beside, Tol::witness())
-        .expect_err("a slab across the wall's net refuses typed");
-    assert!(
-        matches!(err, BooleanError::NurbsExtentUnsupported { .. }),
-        "the fallback's re-gate refuses the wall the slab may meet, got {err:?}"
-    );
-    // The far box, `[19.5, 20.5] × [−½, ½] × [0.3, 0.7]`: its vertices
-    // stand past every face of the prism, so the vertex probe reads
-    // them outside, and the union is the two solids side by side.
+    side_by_side("the slab beside the wall", &beside, 0.05 * 10.0 * 10.0);
+    // The far box, `[19.5, 20.5] × [−½, ½] × [0.3, 0.7]`.
     let far = finished("the far box", nested_box(20.0, 0.5), Tol::witness());
-    let union = topo::boolean::union(&a, &far, Tol::witness())
-        .unwrap_or_else(|e| panic!("the far box unions with the lofted operand: {e:?}"));
-    let topo::BooleanResult::Body(out) = union else {
-        panic!("a union of two solids is a body");
-    };
-    let v = topo::test_support::pinned_volume("the union", &out.body, Tol::witness()).volume;
-    assert!(
-        (v - 9.4).abs() <= 1e-6 * 9.4,
-        "the union is the prism's 9 m³ and the box's 0.4 m³ side by side, got {v}"
-    );
+    side_by_side("the far box", &far, 0.4);
 }
 
 // ---------------------------------------------------------------------

@@ -55,6 +55,8 @@ middle one offset 0.3 in x), whose wall y = −1 is a planar NURBS face:
   `NurbsExtentUnsupported { operand: A }`. A union with no crossing
   takes the no-crossing path in `boolean::ops` (the NURBS re-gate),
   which refuses any NURBS face that the other operand's boxes reach.
+  (That re-gate is retired, 2026-12-14, `sectarms/flush-regate`: the
+  pose now reaches the fallback's section pass, and is not re-measured.)
 - **That vertex, with a box that crosses only the loft's plane top
   cap**, so that the union crosses something: it refuses
   `Containment(KindUnsupported { kind: Nurbs })`. The point-in-solid
