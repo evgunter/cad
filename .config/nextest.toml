@@ -301,6 +301,9 @@ failure-output = "immediate-final"
 # fastest alone):
 #    0.23 s  mesh::all patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit
 #    0.25 s  mesh::all probe_review::z5_positions_hash_stamp
+# The thin tube less a box whose rim-chord folds take lattice nodes out (a local debug run, alone):
+#    0.33 s  mesh trimmed::tests::a_lattice_node_a_fold_joins_to_two_rim_points_is_taken_out
+#    0.39 s  mesh trimmed::tests::folds_the_rule_does_not_take_apart_still_refuse
 #    0.23 s  editor-core::all union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last
 #    0.27 s  sweep::all shell10_r2_probes::r2_e2e_four_solids_hollowed_once_then_one_opened
 #    2.65 s  mesh::all lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon
@@ -1416,6 +1419,7 @@ not (
   (binary_id(editor-core::all) & test(=edit_concave_bar::a_bar_a_size_edit_puts_inside_a_concave_fill_vanishes_on_the_blends_verdict)) |
   (binary_id(geom-brep) & (test(=pcurve_cache::speed_rows::a_spiric_wall_images_bound_dominates_it) | test(=pcurve_cache::speed_rows::a_spiric_cap_images_bound_dominates_it))) |
   (binary_id(mesh) & test(=chords::tests::each_arm_of_the_rule_answers_its_lanes_lattice)) |
+  (binary_id(mesh) & (test(=trimmed::tests::a_lattice_node_a_fold_joins_to_two_rim_points_is_taken_out) | test(=trimmed::tests::folds_the_rule_does_not_take_apart_still_refuse))) |
   (binary_id(mesh) & test(=chords::tests::the_circles_phase_against_the_cuts_moves_its_count_and_a_vertex_on_the_approach_halves_it)) |
   (binary_id(mesh) & test(=chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks)) |
   (binary_id(mesh) & test(=chords::tests::at_a_fine_delta_the_search_finishes_inside_its_budget_or_leaves_what_a_finished_one_does)) |

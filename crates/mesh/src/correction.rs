@@ -360,7 +360,10 @@ pub(crate) mod tests {
     ///   of the rest (side 1), never side 0's. Red where the `free`
     ///   filter is dropped, and where a constraint side is preferred;
     /// - every side a constraint: the lane's inside point, and no
-    ///   middle. Red where the fallback is a side's middle.
+    ///   middle. Red where the fallback is a side's middle;
+    /// - side 0's middle a barred place: side 1's, the next that sags
+    ///   most; every free middle barred, or the inside point barred: no
+    ///   point. Red where a barred place is answered.
     #[test]
     fn the_point_is_a_free_sides_middle_and_three_constraints_take_the_inside_point() {
         let (s, uv, p) = triangle();
@@ -382,6 +385,24 @@ pub(crate) mod tests {
         for k in 0..3 {
             assert_ne!(at([false; 3]), middle(k), "three constraints: no middle");
         }
+        let barred = |out: Vec<(f64, f64)>, free: [bool; 3]| {
+            point(&s, p, free, middle, inside, |at| out.contains(&at))
+        };
+        assert_eq!(
+            barred(vec![middle(0)], [true; 3]),
+            Some(middle(1)),
+            "side 0's middle barred: the next side that sags most"
+        );
+        assert_eq!(
+            barred(vec![middle(0), middle(1), middle(2)], [true; 3]),
+            None,
+            "every free middle barred: no point"
+        );
+        assert_eq!(
+            barred(vec![inside()], [false; 3]),
+            None,
+            "the inside point barred: no point"
+        );
     }
 
     /// **A side's chart middle is off the other two sides, down to a

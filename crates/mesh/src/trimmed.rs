@@ -890,6 +890,8 @@ pub(crate) fn tessellate_trimmed(
         }
     }
     crate::correction::note_rounds(rounds.corrections);
+    #[cfg(test)]
+    tests::REMOVED.with(|r| r.set(r.get().max(rounds.removals)));
 
     // BUDGET METER (dead in normal runs): this face's measurements,
     // handed over ONCE, however the face ENDED — everything derivable
@@ -1819,9 +1821,7 @@ impl TrimmedFace<'_> {
                 );
             }
             if a_fold {
-                match lattice_node_between_boundary_points(vs.map(|vtx| meta[vtx.fix().index()].2))
-                    .filter(|&k| candidates.is_node(k))
-                {
+                match node_a_fold_gives_up(vs.map(|vtx| meta[vtx.fix().index()].2), candidates) {
                     Some(k) => out.push(k),
                     None => folds.push(inside_point()),
                 }
@@ -1840,10 +1840,14 @@ impl TrimmedFace<'_> {
     }
 }
 
-/// The one candidate among a triangle's corners `slots` when the other
-/// two are boundary points: the corner a fold of it can give up
-/// (module docs, "Taking a lattice node out").
-fn lattice_node_between_boundary_points(slots: [Slot; 3]) -> Option<usize> {
+/// **The lattice node a fold gives up, if any**: the one rule of which
+/// folds take a node out rather than a point inside them (module docs,
+/// "Taking a lattice node out"; `crates/mesh/README.md` `[mesh.sizing]`).
+/// A folded triangle whose corners `slots` are one lattice node and two
+/// boundary points gives up that node; a fold with any other corners,
+/// a point a cure added among them or boundary points alone, gives up
+/// none and takes the centre cure.
+fn node_a_fold_gives_up(slots: [Slot; 3], candidates: &Candidates) -> Option<usize> {
     let grid: Vec<usize> = slots
         .iter()
         .filter_map(|s| match *s {
@@ -1852,7 +1856,7 @@ fn lattice_node_between_boundary_points(slots: [Slot; 3]) -> Option<usize> {
         })
         .collect();
     match grid[..] {
-        [k] => Some(k),
+        [k] if candidates.is_node(k) => Some(k),
         _ => None,
     }
 }
@@ -4148,6 +4152,11 @@ pub(super) mod tests {
         /// path.
         pub(crate) static REMOVALS: std::cell::Cell<Option<usize>> =
             const { std::cell::Cell::new(None) };
+        /// The most removal rounds a face on this thread ran. A row
+        /// cannot do without it: a mesh does not say whether a node was
+        /// taken out to make it.
+        pub(crate) static REMOVED: std::cell::Cell<usize> =
+            const { std::cell::Cell::new(0) };
     }
 
     /// **A cone face's gaps are graded where its span lets a triangle
@@ -5347,6 +5356,186 @@ pub(super) mod tests {
         );
         let mesh = run(None).expect("the shipped budgets: the cure meshes the body");
         crate::validate::check_mesh(&mesh).expect("and the mesh is closed");
+    }
+
+    /// The torus of ring 1 and tube `r` (the circle ((1, −r), (1, r)) of
+    /// bulge 1 revolved a full turn about `y`), less the box `x ≥ c`.
+    fn a_tube_less_a_box(r: f64, c: f64) -> topo::AtRestBody<f64> {
+        use geom_core::{Point2, Tol};
+        let tol = Tol::witness();
+        let tube = sweep::test_support::finished(
+            "the tube",
+            sweep::test_support::revolved_about_y(
+                vec![(Point2::new(1.0, -r), 1.0), (Point2::new(1.0, r), 1.0)],
+                sweep::Revolution::Full,
+                tol,
+            ),
+            tol,
+        );
+        let x = sweep::test_support::finished(
+            "the box",
+            sweep::test_support::brick::<f64>((c, 2.0), (-2.0, 2.0), (-2.0, 2.0), tol),
+            tol,
+        );
+        topo::boolean::subtract(&tube, &x, tol)
+            .expect("the tube less the box builds")
+            .body()
+            .expect("a body")
+            .body
+            .clone()
+    }
+
+    /// `body` meshed at `delta` on a one-thread pool (the seams are the
+    /// worker's), with the removal, fold and correction budgets at
+    /// `budgets` (`None`: the shipped one), and the most removal and
+    /// correction rounds a face ran.
+    fn with_budgets(
+        body: &topo::AtRestBody<f64>,
+        delta: f64,
+        [removals, folds, corrections]: [Option<usize>; 3],
+    ) -> (Result<crate::Mesh, TessellateError>, usize, usize) {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .expect("a one-thread pool");
+        pool.install(|| {
+            REMOVALS.with(|b| b.set(removals));
+            LAST_ATTEMPT.with(|b| b.set(folds));
+            REMOVED.with(|r| r.set(0));
+            let (answer, corrected) = crate::correction::tests::forced(1.0, corrections, || {
+                crate::tessellate(body, delta, geom_core::Tol::witness())
+            });
+            REMOVALS.with(|b| b.set(None));
+            LAST_ATTEMPT.with(|b| b.set(None));
+            (answer, REMOVED.with(std::cell::Cell::get), corrected)
+        })
+    }
+
+    /// **A lattice node a fold joins to two boundary points is taken out,
+    /// and the face meshes** (module docs, "Taking a lattice node out").
+    /// The tube of 0.1 less the box `x ≥ 0.85`: on its inner torus face
+    /// the nodes of the rows beside the rims stand past the rims' chords,
+    /// and every rim triangle folds; the point inside each fold walked
+    /// onto the rim and refused. Taking the nodes out meshes it, closed,
+    /// at δ 10⁹ and 1, in two removal rounds and no fold round: with no
+    /// fold budget at all it still meshes, since a removal spends a round
+    /// of its own.
+    ///
+    /// **The removal has its own budget, and refuses typed when it is
+    /// spent**: with one removal round the second's fold refuses
+    /// `FoldedTriangle`. The shipped budget is not reached by any body
+    /// measured (two rounds at most, of sixteen).
+    #[test]
+    fn a_lattice_node_a_fold_joins_to_two_rim_points_is_taken_out() {
+        let body = a_tube_less_a_box(0.1, 0.85);
+        for delta in [1e9, 1.0] {
+            let (mesh, removed, _) = with_budgets(&body, delta, [None; 3]);
+            let mesh = mesh.unwrap_or_else(|e| panic!("δ {delta:e}: meshes, got {e:?}"));
+            crate::validate::check_mesh(&mesh)
+                .unwrap_or_else(|e| panic!("δ {delta:e}: a closed mesh, got {e:?}"));
+            assert_eq!(removed, 2, "δ {delta:e}: two removal rounds");
+        }
+        let (mesh, _, _) = with_budgets(&body, 1e9, [None, Some(0), None]);
+        assert!(
+            mesh.is_ok(),
+            "no fold round allowed: still meshes, the removal's rounds are its own, got {:?}",
+            mesh.err()
+        );
+        let (mesh, removed, _) = with_budgets(&body, 1e9, [Some(1), None, None]);
+        assert!(
+            matches!(mesh, Err(TessellateError::FoldedTriangle { .. })) && removed == 1,
+            "one removal round: FoldedTriangle at its end, got {:?} after {removed}",
+            mesh.err()
+        );
+    }
+
+    /// **Folds the rule does not take apart still refuse** (each one line
+    /// why; a wider rule would turn these, and this row with it):
+    /// - the tube of 0.1 less `x ≥ 0.56`: after the first round takes the
+    ///   nodes beside the rims, the next folds are one rim point and two
+    ///   lattice nodes, whose inside point then folds on the rim chord
+    ///   and walks onto the rim;
+    /// - the tube of 0.05 less `x ≥ 0.58`: every lattice node of the face
+    ///   is taken out, and the triangulation of boundary points alone
+    ///   folds (a triangle with a corner on each rim).
+    #[test]
+    fn folds_the_rule_does_not_take_apart_still_refuse() {
+        for (r, c, why) in [
+            (0.1, 0.56, "a rim point and two lattice nodes"),
+            (0.05, 0.58, "every node out, and boundary points alone fold"),
+        ] {
+            let (mesh, removed, _) = with_budgets(&a_tube_less_a_box(r, c), 1e9, [None; 3]);
+            assert!(
+                matches!(mesh, Err(TessellateError::FoldedTriangle { .. })) && removed >= 1,
+                "tube {r} less x ≥ {c} ({why}): FoldedTriangle after a removal round, got {:?} \
+                 after {removed}",
+                mesh.as_ref().map(|m| m.positions.len())
+            );
+        }
+    }
+
+    /// **A node's cell is held to δ by the correction.** The unit ball
+    /// united with a ball of radius 0.01 whose circle passes `10⁻³` rad
+    /// from the unit ball's pole, at δ 0.2: beside the pole a lattice
+    /// node folds against two of the circle's points and is taken out.
+    /// The triangles that span its cell then read over δ, and the
+    /// correction adds a point: the face meshes with every sphere
+    /// triangle within δ of its sphere (sampled, `farthest_from_its_sphere`).
+    /// With no correction round the same face refuses
+    /// `CertificateExceeded`: a triangle the lane returns is one the
+    /// certificate read, the ones over the node's cell included. Taking
+    /// out a point a cure added as well (not the rule) refuses this cell.
+    #[test]
+    fn a_cell_a_node_left_is_held_to_delta_by_the_correction() {
+        use geom_core::{Affine3, Point3, Tol, Vec3};
+        let tol = Tol::witness();
+        let ball = |r: f64, turn: Affine3<f64>, c: Vec3<f64>| {
+            let at = sweep::test_support::ball_poled_y(r, Vec3::new(0.0, 0.0, 0.0), tol);
+            let at = topo::transform_rigid(&at, &geom_core::test_support::rigid(&turn, tol))
+                .expect("the ball turns");
+            let at = topo::transform_rigid(
+                &at,
+                &geom_core::RigidMotion::translation(c).expect("a translation"),
+            )
+            .expect("the ball moves");
+            sweep::test_support::finished("the ball", at, tol)
+        };
+        let r = 0.01f64;
+        let a = (1.0 - r * r / 2.0).acos() + 1e-3;
+        let dir = Vec3::new(0.0, a.cos(), a.sin());
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let across = z.cross(dir);
+        let tilt =
+            Affine3::rotation_about_axis(Point3::origin(), across / across.norm(), a.sin().acos());
+        let body = topo::boolean::union(
+            &ball(1.0, Affine3::identity(), Vec3::new(0.0, 0.0, 0.0)),
+            &ball(r, tilt, dir),
+            tol,
+        )
+        .expect("the pair unions")
+        .body()
+        .expect("a body")
+        .body
+        .clone();
+        let delta = 0.2;
+        let (mesh, removed, rounds) = with_budgets(&body, delta, [None; 3]);
+        let mesh = mesh.unwrap_or_else(|e| panic!("meshes, got {e:?}"));
+        crate::validate::check_mesh(&mesh).expect("and the mesh checks");
+        assert!(
+            removed >= 1 && rounds >= 1,
+            "a node out ({removed}) then a correction ({rounds})"
+        );
+        let worst = crate::correction::tests::farthest_from_its_sphere(&body, &mesh);
+        assert!(
+            worst <= delta,
+            "every sphere triangle within δ {delta}: {worst:e}"
+        );
+        let (mesh, _, _) = with_budgets(&body, delta, [None, None, Some(0)]);
+        assert!(
+            matches!(mesh, Err(TessellateError::CertificateExceeded { .. })),
+            "no correction round: the node's cell reads over δ, got {:?}",
+            mesh.err()
+        );
     }
 
     /// **A face that takes both cures takes the fold first, on two
