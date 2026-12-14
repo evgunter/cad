@@ -136,6 +136,11 @@ wall's rectangle and mints no carrier
 `a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc` and
 pinned by
 `a_lofted_cylinder_flush_on_a_brick_reads_its_rim_on_the_carried_section`.
+No row yet runs that route past the mint: every input that reaches it
+refuses at `WallRegion` (PR 9283's review probed a notched prism, a
+frustum rim on the wall, a rod cap flush on the wall; each refused
+earlier, at the crossing), so "rides its foot's component" has so far
+only refused; it first builds when the item above lands.
 The union across the lofted walls stays pinned by
 `a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`.
 Its 1e-12 stop at the chord's image is

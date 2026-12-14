@@ -4,7 +4,7 @@ kind: issue
 title: A spline wall's rim lying in a plane face of the other solid mints no carried arc: the boolean stops at the carry's Unminted(WallRegion)
 status: open
 opened: 2026-12-14
-priority: P1
+priority: P0
 cost: M
 refs: [the-join-reads-a-spline-implicit-section]
 ---
@@ -43,3 +43,13 @@ A carried component for a spline × implicit section lying along a side
 of the wall's rectangle, where the section is the wall's boundary row
 that the partner holds. The pinned row above
 goes red when it lands and is re-pinned to the next stop then.
+
+## Band (SECTARMS orchestrator, 2026-12-14)
+
+P0, on PR 9283's review: a union of a lofted part with the box it stands
+on is an ordinary operation on ordinary geometry, and bands are absolute
+(`work/README.md`); that main refused it too does not lower the band.
+When this lands it is the first time the plane × spline curved-edge
+route (`germ_branch`, `join.rs`) builds anything: on PR 9283 every input
+that reaches it refuses at `WallRegion`. Its row then holds the flush
+lofted cylinder to its volume in all six operations.

@@ -3657,8 +3657,9 @@ pub(super) fn line_of<T: Decide>(
 /// face of at least one operand and rides the carried lane
 /// ([`germ_rides_carried`]); `None` otherwise, the pair read by its
 /// frame. A germ along an edge of both solids rides the edges' own
-/// curve, and one along a straight edge of one solid the component its
-/// site's foot names ([`germ_branch`]).
+/// curve, and one along a straight edge of one solid, or along any edge
+/// of one solid where the pair is a plane and a spline wall, the component
+/// its site's foot names ([`germ_branch`]).
 ///
 /// # Errors
 ///
