@@ -40,3 +40,17 @@ left as it was:
 **What this row owes once that one lands:** none of the reading here is
 wrong. The row closes when `die_composed` records alike, or it carries
 whatever difference stands next.
+
+## 2026-12-14: closes with `conic/axis-nearest` (CONIC lane)
+
+`Curve3::nearest` is `None` where every point of a circle is equally
+near the point (`Curve3::equidistant`, the test `Foot::nearest` uses),
+at every scalar. `chart_singularity::nearest_on_edge` reads such an
+edge on that one distance (`Curve3::distance_within`, `√(r² + h²)` at
+an axis point), deciding `chart_singularity_on_boundary` and reading no
+end gap, so no `chart_singularity_in_span` is logged for those 11
+points at either lane. The parity test reads `die_composed` alike at
+the nominal (its pin is struck), and `die_fillet` stays alike. Nothing
+in this row's reading was wrong: the end gap was read at a parameter
+one lane took exactly at the edge's end and the other as a whole turn,
+and that parameter is no longer named. The row closes.
