@@ -16,7 +16,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::Body;
-use crate::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal};
+use crate::clearance::{Budgets, Embedding, EngineRefusal, StrangerPart, Which};
 use crate::construction::{FaceSurface, MefSite, MevSite};
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use crate::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
@@ -459,21 +459,32 @@ fn read_pair(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embeddi
 }
 
 /// The pair holding the shared edge refuses of its own reading: a part
-/// of `S` within the band of `P`, by name (the asks beside what the two
-/// share, before the walk); or, where the asks do not decide it, across
-/// the edge at the departure, or on a budget.
-fn refuses_at_the_edge(verdict: &Embedding) -> bool {
-    matches!(
-        verdict,
-        Embedding::Refused(
-            EngineRefusal::Sliver { near: Some(_), .. }
-                | EngineRefusal::Uncertified {
-                    arm: CertificateArm::Departure,
-                    ..
-                }
-                | EngineRefusal::Budget { .. }
-        )
-    )
+/// of one face within the band of the other, by name (the asks beside
+/// what the two share, before the walk), which is what every body these
+/// rows build gives ([`names_a_part_in_band`]).
+fn refuses_at_the_edge(verdict: &Embedding, body: &Body<T>) -> bool {
+    names_a_part_in_band(verdict, 0.0, body)
+}
+
+/// **The engine names a part in the band at the pair's own door, in
+/// the fast set**: the L as built with its hanging wall in the band
+/// ([`in_band`]), `S` against `P` alone through `clearance::embedded`
+/// (tier 3, the asks, the walk), refuses as a part of one face within
+/// the band of the other, named ([`names_a_part_in_band`]). Red where
+/// the asks are not wired before the walk, or where their refusal is not
+/// carried to the verdict.
+#[test]
+fn the_engine_names_a_part_in_the_band_of_the_ls_pair() {
+    let built = the_l(in_band(), POSES[0]);
+    let geometric = crate::geometric(&built.body, tol())
+        .unwrap_or_else(|e| panic!("the L: tier 3 passes: {e:?}"));
+    let pair = ["S", "P"].map(|name| built.faces[name]).to_vec();
+    let band = Band::linear(tol()).unwrap();
+    let verdict = crate::clearance::embedded(&geometric, pair, band, budgets()).verdict;
+    assert!(
+        names_a_part_in_band(&verdict, 0.0, &built.body),
+        "the L in band at {SCALAR}: S, P: {verdict:?}"
+    );
 }
 
 /// `S` against `P` over one body, in band ([`in_band`]) and its control
@@ -483,7 +494,7 @@ fn refuses_at_the_edge(verdict: &Embedding) -> bool {
 fn the_pair_answers(what: &str, build: &dyn Fn(f64) -> Built) {
     let (pair, body) = read(what, &build(in_band()));
     assert!(
-        refuses_at_the_edge(&pair),
+        refuses_at_the_edge(&pair, &build(in_band()).body),
         "{what} at {SCALAR}, in band: S against P refuses across their edge: {pair:?}"
     );
     assert!(
@@ -600,10 +611,12 @@ fn a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certif
 /// between `P` and a step wall when turned or mirrored
 /// (`work/embedwalk/a-plate-against-a-step-wall-runs-out-of-depth-turned-or-mirrored.md`).
 ///
-/// At an ε under `1e-9` only the L and the notch as built are read. At
-/// `1e-12` the L a hundred units out (at `Interval`) and the revolved
-/// notch (at `f64`) are refused at the departure across an edge of two
-/// step walls, and are on this unit's base, with the same message.
+/// At an ε under `1e-9` the L and the notch are read as built only, and
+/// the revolved notch not at all, and the row says so when it runs: the
+/// posed plane-faced bodies are not built there ([`poses`]), and the
+/// revolved notch, and the L a hundred units out at `Interval`, are
+/// refused at `1e-12` at the departure across an edge of two step walls,
+/// as they are on main, with the same message.
 #[test]
 fn the_controls_are_embedded_whole() {
     let holds = |what: &str, built: &Built| {
@@ -611,8 +624,17 @@ fn the_controls_are_embedded_whole() {
         assert!(matches!(body, Embedding::Embedded), "{what}: {body:?}");
     };
     let tight = tol().eps() < 1e-9;
-    for pose in [POSES[0], POSES[2], POSES[4]] {
+    let named = [POSES[0], POSES[2], POSES[4]];
+    for pose in named {
         if tight && pose.name != POSES[0].name {
+            test_utils::vacuity::stood_down(
+                "the controls are embedded whole",
+                &format!(
+                    "the L and the notch {} at ε {}: not built under 1e-9",
+                    pose.name,
+                    tol().eps()
+                ),
+            );
             continue;
         }
         holds(&format!("the L, {}", pose.name), &the_l(clear(), pose));
@@ -622,6 +644,14 @@ fn the_controls_are_embedded_whole() {
         );
     }
     if tight {
+        test_utils::vacuity::stood_down(
+            "the controls are embedded whole",
+            &format!(
+                "the revolved notch, as built and a hundred units out, at ε {}: refused \
+                 at a departure under 1e-9, as on main",
+                tol().eps()
+            ),
+        );
         return;
     }
     holds("the revolved notch", &the_revolved_notch(clear(), 0));
@@ -898,104 +928,39 @@ fn the_sliver(h: f64) -> Built {
     )
 }
 
-/// Measurement only: what the question reads of each fixture, whole and
-/// by the pairs named
-/// (`cargo nextest run -p topo --lib --run-ignored all -E 'test(/probe_the_fixtures/)' --no-capture`).
-#[test]
-#[ignore = "a measurement that asserts nothing"]
-fn probe_the_fixtures() {
-    let band_ = band();
-    type Case = (&'static str, Built, Vec<(&'static str, &'static str)>);
-    let cases: Vec<Case> = vec![
-        (
-            "tongue in band",
-            the_tongue(0.5 * band_, 1e-2, 0.2, 1.5),
-            vec![("A", "B"), ("B", "G"), ("A", "G")],
-        ),
-        (
-            "tongue control",
-            the_tongue(5.0 * band_, 1e-2, 0.2, 1.5),
-            vec![("A", "B"), ("B", "G")],
-        ),
-        (
-            "tongue w 2 in band",
-            the_tongue(0.5 * band_, 1e-2, 2.0, 1.5),
-            vec![("A", "B")],
-        ),
-        (
-            "tongue w 2 lifted",
-            the_tongue(5.0 * band_, 1e-2, 2.0, 1.5),
-            vec![("A", "B")],
-        ),
-        (
-            "flap 5um over A",
-            the_tongue(0.5 * band_, 5e-6, 0.2, 1.5),
-            vec![("A", "B")],
-        ),
-        ("flap 5um cut away", the_flap(5e-6, 5e-9), vec![("A", "B")]),
-        (
-            "notched tongue in band",
-            the_notched_tongue(0.5 * band_),
-            vec![("A", "B")],
-        ),
-        (
-            "notched tongue lifted",
-            the_notched_tongue(5.0 * band_),
-            vec![("A", "B")],
-        ),
-        ("fins 3 mm", the_fins(3.0), vec![("A", "B")]),
-        (
-            "fins 1.5 bands",
-            the_fins(1.5 * band_ * 1e3),
-            vec![("A", "B")],
-        ),
-        ("sliver in band", the_sliver(0.5 * band_), vec![("A", "B")]),
-        ("sliver lifted", the_sliver(5.0 * band_), vec![("A", "B")]),
-        (
-            "fringe 1.5 bands",
-            the_flap(1.5 * band_, 1.5 * band_ * 1e-3),
-            vec![("A", "B")],
-        ),
-    ];
-    for (what, built, pairs) in cases {
-        let geometric = match crate::geometric(&built.body, tol()) {
-            Ok(g) => g,
-            Err(e) => {
-                println!("PROBE {SCALAR} {what}: tier 3 refuses: {e:?}");
-                continue;
-            }
-        };
-        let ask = |faces: Vec<FaceKey>| {
-            crate::clearance::embedded(&geometric, faces, Band::linear(tol()).unwrap(), budgets())
-                .verdict
-        };
-        println!(
-            "PROBE {SCALAR} {what}: whole {:?}",
-            ask(built.body.faces().map(|(k, _)| k).collect())
-        );
-        for (a, b) in pairs {
-            println!(
-                "PROBE {SCALAR} {what}: {a},{b} {:?}",
-                ask(vec![built.faces[a], built.faces[b]])
-            );
-        }
-    }
-}
-
-/// The pair `faces` of `built`, and the whole body, as the door reads
-/// them.
-fn read_pair_whole(what: &str, built: &Built, faces: [&str; 2]) -> (Embedding, Embedding) {
-    read_pair(what, built, faces)
-}
-
 /// Whether `verdict` refuses a part within the band by name, at a
 /// distance found inside the band and no less than `least`.
-fn names_a_part_in_band(verdict: &Embedding, least: f64) -> bool {
-    matches!(
-        verdict,
-        Embedding::Refused(EngineRefusal::Sliver { near: Some(part), .. })
-            if part.length.1 >= least * (1.0 - 1e-9) && part.length.1 < band()
-    )
+fn names_a_part_in_band(verdict: &Embedding, least: f64, body: &Body<T>) -> bool {
+    let Embedding::Refused(EngineRefusal::Sliver {
+        a,
+        b,
+        near: Some(part),
+        ..
+    }) = verdict
+    else {
+        return false;
+    };
+    let ends = |e: EdgeKey| body.edge_vertices(e).map(|(u, v)| [u, v]);
+    let faces_of = |v: VertexKey| body.faces_of_vertex(v).unwrap_or_default();
+    let on = |f: FaceKey, at: &[VertexKey]| at.iter().all(|&v| faces_of(v).contains(&f));
+    let shared: Vec<VertexKey> = match part.shared {
+        crate::clearance::SharedCell::Edge(e) => ends(e).map_or_else(Vec::new, Vec::from),
+        crate::clearance::SharedCell::Vertex(v) => vec![v],
+        crate::clearance::SharedCell::Face(_) => Vec::new(),
+    };
+    let stranger: Vec<VertexKey> = match part.stranger {
+        StrangerPart::Edge(e) => ends(e).map_or_else(Vec::new, Vec::from),
+        StrangerPart::Vertex(v) => vec![v],
+    };
+    let face = if part.of == Which::First { *a } else { *b };
+    !shared.is_empty()
+        && on(*a, &shared)
+        && on(*b, &shared)
+        && !stranger.is_empty()
+        && on(face, &stranger)
+        && stranger.iter().all(|v| !shared.contains(v))
+        && part.length.1 >= least * (1.0 - 1e-9)
+        && part.length.1 < band()
 }
 
 /// **A part of one face within the band of the other refuses by name,
@@ -1035,9 +1000,9 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
         bodies.push(("the flap over A", the_tongue(h, 5e-6, 0.2, 1.5)));
     }
     for (what, built) in bodies {
-        let (pair, body) = read_pair_whole(what, &built, ["A", "B"]);
+        let (pair, body) = read_pair(what, &built, ["A", "B"]);
         assert!(
-            names_a_part_in_band(&pair, h),
+            names_a_part_in_band(&pair, h, &built.body),
             "{what} at {SCALAR}: A, B: {pair:?}"
         );
         // The set-back tongue's whole body: the walk proves a crossing
@@ -1048,7 +1013,7 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
         // `work/embed/a-station-off-a-faces-trim-by-less-than-the-band-convicts-a-valid-plane-body-of-crossing.md`.
         let main_crosses = what == "the tongue set back" && matches!(body, Embedding::Crosses(_));
         assert!(
-            names_a_part_in_band(&body, h) || main_crosses,
+            names_a_part_in_band(&body, h, &built.body) || main_crosses,
             "{what} at {SCALAR}: whole: {body:?}"
         );
     }
@@ -1062,14 +1027,14 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
             the_tongue(5.0 * band(), 1e-2, 2.0, 1.5),
         ),
     ] {
-        let (pair, _) = read_pair_whole(what, &built, ["A", "B"]);
+        let (pair, _) = read_pair(what, &built, ["A", "B"]);
         assert!(
             matches!(pair, Embedding::Embedded),
             "{what} at {SCALAR}: A, B: {pair:?}"
         );
     }
     if micro {
-        let (_, body) = read_pair_whole("the flap cut away", &the_flap(5e-6, 5e-9), ["A", "B"]);
+        let (_, body) = read_pair("the flap cut away", &the_flap(5e-6, 5e-9), ["A", "B"]);
         assert!(
             matches!(body, Embedding::Embedded),
             "the flap cut away at {SCALAR}: {body:?}"
@@ -1088,7 +1053,7 @@ fn a_part_within_the_band_of_the_other_face_refuses_by_name() {
 #[test]
 fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
     let w = 1.5 * band();
-    let (_, body) = read_pair_whole("the fringe", &the_flap(w, w * 1e-3), ["A", "B"]);
+    let (_, body) = read_pair("the fringe", &the_flap(w, w * 1e-3), ["A", "B"]);
     assert!(
         matches!(body, Embedding::Embedded),
         "the fringe at {SCALAR}: {body:?}"
@@ -1107,16 +1072,17 @@ fn a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear() {
 #[test]
 fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
     let h = 0.5 * band();
-    let (pair, body) = read_pair_whole("the notched tongue", &the_notched_tongue(h), ["A", "B"]);
+    let built = the_notched_tongue(h);
+    let (pair, body) = read_pair("the notched tongue", &built, ["A", "B"]);
     assert!(
-        names_a_part_in_band(&pair, h),
+        names_a_part_in_band(&pair, h, &built.body),
         "the notched tongue at {SCALAR}: A, B: {pair:?}"
     );
     assert!(
-        names_a_part_in_band(&body, h),
+        names_a_part_in_band(&body, h, &built.body),
         "the notched tongue at {SCALAR}: whole: {body:?}"
     );
-    let (pair, _) = read_pair_whole(
+    let (pair, _) = read_pair(
         "the notched tongue lifted",
         &the_notched_tongue(5.0 * band()),
         ["A", "B"],
@@ -1138,7 +1104,7 @@ fn a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds() {
 #[test]
 fn a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin() {
     for (what, gap) in [("3 mm", 3.0), ("1.5 bands", 1.5 * band() * 1e3)] {
-        let (pair, body) = read_pair_whole(what, &the_fins(gap), ["A", "B"]);
+        let (pair, body) = read_pair(what, &the_fins(gap), ["A", "B"]);
         assert!(
             matches!(pair, Embedding::Embedded),
             "the fins {what} apart at {SCALAR}: A, B: {pair:?}"
@@ -1159,7 +1125,8 @@ fn a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin() 
 #[test]
 fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
     let h = 0.5 * band();
-    let (pair, body) = read_pair_whole("the sliver", &the_sliver(h), ["A", "B"]);
+    let built = the_sliver(h);
+    let (pair, body) = read_pair("the sliver", &built, ["A", "B"]);
     // At an ε under `1e-9` the walk proves a crossing between `A` and `B`
     // (6.9e-13 at `1e-12`), a valid body convicted: main's P0 defect
     // (`work/embed/a-station-off-a-faces-trim-by-less-than-the-band-convicts-a-valid-plane-body-of-crossing.md`),
@@ -1168,14 +1135,14 @@ fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
     // there only.
     let main_crosses = |v: &Embedding| tol().eps() < 1e-9 && matches!(v, Embedding::Crosses(_));
     assert!(
-        names_a_part_in_band(&pair, h) || main_crosses(&pair),
+        names_a_part_in_band(&pair, h, &built.body) || main_crosses(&pair),
         "the sliver at {SCALAR}: A, B: {pair:?}"
     );
     assert!(
-        names_a_part_in_band(&body, h) || main_crosses(&body),
+        names_a_part_in_band(&body, h, &built.body) || main_crosses(&body),
         "the sliver at {SCALAR}: whole: {body:?}"
     );
-    let (pair, body) = read_pair_whole("the sliver lifted", &the_sliver(5.0 * band()), ["A", "B"]);
+    let (pair, body) = read_pair("the sliver lifted", &the_sliver(5.0 * band()), ["A", "B"]);
     assert!(
         matches!(pair, Embedding::Embedded) && matches!(body, Embedding::Embedded),
         "the sliver lifted at {SCALAR}: {pair:?} / {body:?}"

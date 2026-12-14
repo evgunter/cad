@@ -88,8 +88,12 @@ impl<T: SpanLocate> Keyed<T> {
     /// vertex on both; a part meets it where it is one of them or (an
     /// edge) has a vertex among them. Edges by key, then vertices by key.
     /// An edge with no geometry (null scaffolding) is read at its first
-    /// end's point.
-    pub(crate) fn parts_beside(&self, other: &Self) -> Vec<(StrangerPart, PartAt<'_, T>)> {
+    /// end's point; `Err` naming an edge with neither, which no part
+    /// reading can read and the ask refuses.
+    pub(crate) fn parts_beside(
+        &self,
+        other: &Self,
+    ) -> Result<Vec<(StrangerPart, PartAt<'_, T>)>, EdgeKey> {
         let met: BTreeSet<VertexKey> = self
             .vertices
             .keys()
@@ -105,7 +109,7 @@ impl<T: SpanLocate> Keyed<T> {
                 Some((carrier, span)) => PartAt::Edge(carrier, *span),
                 None => match self.vertices.get(&part.ends[0]) {
                     Some(&p) => PartAt::Point(p),
-                    None => continue,
+                    None => return Err(key),
                 },
             };
             parts.push((StrangerPart::Edge(key), at));
@@ -115,18 +119,17 @@ impl<T: SpanLocate> Keyed<T> {
                 parts.push((StrangerPart::Vertex(vertex), PartAt::Point(point)));
             }
         }
-        parts
+        Ok(parts)
     }
 
     /// **Every part of this face's boundary**, each a set of points of the
-    /// face: what a distance to the face is bounded from above by.
+    /// face: what a distance to the face is bounded from above by. An edge
+    /// with no geometry is [`RunPart::Unread`], whose reading is zero from
+    /// below, so the boundary's low end never passes it.
     pub(crate) fn all_parts(&self) -> Vec<RunPart<'_, T>> {
         self.edges
             .values()
-            .filter_map(|part| {
-                let (carrier, span) = part.arc.as_ref()?;
-                Some(RunPart::Edge(carrier, *span))
-            })
+            .map(Self::run_part)
             .chain(self.vertices.values().map(|&p| RunPart::Vertex(p)))
             .collect()
     }
@@ -141,13 +144,19 @@ impl<T: SpanLocate> Keyed<T> {
             .edges
             .values()
             .filter(|part| !part.seam)
-            .filter_map(|part| {
-                let (carrier, span) = part.arc.as_ref()?;
-                Some(RunPart::Edge(carrier, *span))
-            })
+            .map(Self::run_part)
             .chain(self.vertices.values().map(|&p| RunPart::Vertex(p)))
             .collect();
         (parts, seams)
+    }
+
+    /// An edge as a target ([`Self::all_parts`]).
+    fn run_part(part: &Part<T>) -> RunPart<'_, T> {
+        part.arc
+            .as_ref()
+            .map_or(RunPart::Unread, |(carrier, span)| {
+                RunPart::Edge(carrier, *span)
+            })
     }
 }
 
@@ -219,11 +228,11 @@ mod rows {
     fn what_two_faces_share_is_every_cell_on_both() {
         let cap = face(&[0, 1, 2, 3]);
         assert!(
-            cap.parts_beside(&face(&[0, 1, 2, 3])).is_empty(),
+            cap.parts_beside(&face(&[0, 1, 2, 3])).unwrap().is_empty(),
             "a whole wall"
         );
         assert_eq!(
-            keys(&cap.parts_beside(&face(&[0]))),
+            keys(&cap.parts_beside(&face(&[0])).unwrap()),
             vec![
                 StrangerPart::Edge(edge(3)),
                 StrangerPart::Vertex(vertex(3)),
@@ -236,7 +245,7 @@ mod rows {
             vertices: BTreeMap::from([(vertex(1), at(0))]),
         };
         assert_eq!(
-            keys(&cap.parts_beside(&corner)),
+            keys(&cap.parts_beside(&corner).unwrap()),
             vec![
                 StrangerPart::Edge(edge(2)),
                 StrangerPart::Edge(edge(3)),

@@ -13,25 +13,34 @@
 //! ring torus. Each bounds the distance to the WHOLE carrier from below,
 //! so a distance to any face on it from below.
 
-use geom_core::spline::SpanLocate as _;
-use geom_core::{Interval, Point3, Real as _, Vec3};
+use geom_core::{CertifiedEnclosure, Interval, Point3, Real as _, Vec3};
 
 use crate::Surface;
 
-fn lo_signed(x: Interval) -> f64 {
-    x.structure_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
+/// **The low end of `x`, where its enclosure certifies**
+/// ([`CertifiedEnclosure::certified_bracket`]): `−∞` where it does not, a
+/// low end that decides nothing. A clamped (`Trv`) enclosure brackets a
+/// different expression from the one asked, so its ends are no reading
+/// of it; a bracket of a place (a parameter, a point to read at), where
+/// any point serves, is read off `structure_bracket` instead.
+pub fn low_end<T: CertifiedEnclosure>(x: T) -> f64 {
+    x.certified_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
 }
 
-fn hi(x: Interval) -> f64 {
-    x.structure_bracket().map_or(f64::INFINITY, |(_, h)| h)
+/// **The high end of `x`, where its enclosure certifies** ([`low_end`]):
+/// `+∞` where it does not, a high end that decides nothing.
+pub fn high_end<T: CertifiedEnclosure>(x: T) -> f64 {
+    x.certified_bracket().map_or(f64::INFINITY, |(_, h)| h)
 }
 
-/// The least magnitude of an enclosure: zero where it straddles zero.
-fn magnitude(x: Interval) -> f64 {
-    if lo_signed(x) > 0.0 {
-        lo_signed(x)
-    } else if hi(x) < 0.0 {
-        -hi(x)
+/// **The least magnitude of `x`, from below** ([`low_end`],
+/// [`high_end`]): zero where it straddles zero or does not certify.
+pub fn least_magnitude<T: CertifiedEnclosure>(x: T) -> f64 {
+    let (l, h) = (low_end(x), high_end(x));
+    if l > 0.0 {
+        l
+    } else if h < 0.0 {
+        -h
     } else {
         0.0
     }
@@ -124,12 +133,12 @@ fn circle_off_round(
         Surface::Cone { half_angle, .. } => {
             let (s, c) = half_angle.sin_cos();
             let (p, q) = (rho * c - h * s, rho * c + h * s);
-            return magnitude(p).min(magnitude(q));
+            return least_magnitude(p).min(least_magnitude(q));
         }
         Surface::Torus { ring, .. } => {
             ((rho - ring.major_radius()).powi(2) + h.powi(2)).sqrt() - ring.minor_radius()
         }
         _ => return 0.0,
     };
-    magnitude(d)
+    least_magnitude(d)
 }

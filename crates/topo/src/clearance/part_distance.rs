@@ -44,28 +44,18 @@
 //! end falls inside it, under [`RUN_CUTS`]; the boundary's bracket is
 //! first cut to where it decides, under a quarter of that.
 
-use geom::cover::Cover;
+use geom::cover::{Cover, high_end, least_magnitude, low_end};
 use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::Real as _;
 
 use super::{
     Band, Cell, CellBudget, CellRegion, EngineRefusal, FaceContainment, FaceRead, Interval, Margin,
-    NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, Sign, Which, separation,
+    NearPart, PartGap, Point3, Regions, SELF_INTERSECTION_GAP, Shared, SharedCell, Sign, Which,
+    separation,
 };
 use crate::cell_region::centre;
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
-
-/// The least magnitude of an enclosure: zero where it straddles zero.
-fn magnitude(x: Interval) -> f64 {
-    if lo_signed(x) > 0.0 {
-        lo_signed(x)
-    } else if hi(x) < 0.0 {
-        -hi(x)
-    } else {
-        0.0
-    }
-}
 
 /// **The carrier's signed distances at `p`, with their gradients**: the
 /// one a plane, a sphere, a cylinder or a ring torus has in closed form
@@ -149,7 +139,7 @@ fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64
     let forms = signed_forms(surface, b).map_or(0.0, |forms| {
         forms
             .iter()
-            .map(|(g, _)| magnitude(*g))
+            .map(|(g, _)| least_magnitude(*g))
             .fold(f64::INFINITY, f64::min)
     });
     let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
@@ -187,15 +177,25 @@ struct Pair {
     low: f64,
 }
 
-/// The low end of an enclosure, poison reading zero.
+/// The low end of a distance's enclosure, from below
+/// ([`geom::cover::low_end`]): zero where it does not certify.
 fn lo(x: Interval) -> f64 {
-    use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(0.0, |(l, _)| l.max(0.0))
+    low_end(x).max(0.0)
 }
 
-fn hi(x: Interval) -> f64 {
+/// **The bracket of a place**: a parameter, or a point to read the
+/// surface or the curve at, where any point of the bracket serves and no
+/// value is decided from it, so it is read whether or not the enclosure
+/// certifies. A value's ends are read by [`lo_signed`] and [`hi`].
+fn place(x: Interval) -> (f64, f64) {
     use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(f64::INFINITY, |(_, h)| h)
+    x.structure_bracket().unwrap_or((f64::NAN, f64::NAN))
+}
+
+/// The middle of a place's bracket ([`place`]).
+fn place_mid(x: Interval) -> f64 {
+    let (a, b) = place(x);
+    geom::mid_param(a, b)
 }
 
 /// The diameter of an enclosure's box.
@@ -204,9 +204,16 @@ fn width(enc: &Point3<Interval>) -> f64 {
     (d(enc.x).powi(2) + d(enc.y).powi(2) + d(enc.z).powi(2)).sqrt()
 }
 
+/// The low end of a value's enclosure where it certifies, `−∞` where
+/// it does not ([`geom::cover::low_end`]).
 fn lo_signed(x: Interval) -> f64 {
-    use geom_core::spline::SpanLocate as _;
-    x.structure_bracket().map_or(f64::NEG_INFINITY, |(l, _)| l)
+    low_end(x)
+}
+
+/// The high end of a value's enclosure where it certifies, `+∞` where
+/// it does not ([`geom::cover::high_end`]).
+fn hi(x: Interval) -> f64 {
+    high_end(x)
 }
 
 /// Whether `d` is decided more than the band, at the gap's site. An
@@ -231,7 +238,7 @@ fn past_the_band(d: f64, band: Band) -> bool {
 /// of the face, so the distance to whatever this returns is a distance
 /// to the face; nothing rests on its being the nearest.
 fn nearest_in(surface: &geom::Surface<Interval>, cell: Cell, p: &Point3<Interval>) -> (f64, f64) {
-    let mid = |x: Interval| geom::mid_param(lo_signed(x), hi(x));
+    let mid = place_mid;
     let target = p.map(mid);
     let (mut u, mut v) = centre(cell.u, cell.v);
     for _ in 0..3 {
@@ -270,7 +277,7 @@ fn point_on(
     let (PartAt::Edge(carrier, _), Some((t0, t1))) = (at, piece.t) else {
         return piece.on;
     };
-    let mid = |x: Interval| geom::mid_param(lo_signed(x), hi(x));
+    let mid = place_mid;
     let (a, b) = (
         // from_f64: concrete — a parameter place the reading chose, an exact f64
         carrier.eval(Interval::from_f64(t0)).map(mid),
@@ -350,7 +357,7 @@ fn by_placement(
     }
     let l = trim_low.min(0.25 * reach);
     let mut pieces: Vec<Option<(f64, f64)>> = vec![match at {
-        PartAt::Edge(_, span) => Some((lo_signed(span.0), hi(span.1))),
+        PartAt::Edge(_, span) => Some((place(span.0).0, place(span.1).1)),
         PartAt::Point(_) => None,
     }];
     // The run the last piece read belongs to: its end parameter and
@@ -415,10 +422,7 @@ fn by_placement(
                 if foot.singular {
                     return None;
                 }
-                let uv = (
-                    geom::mid_param(lo_signed(foot.uv.x), hi(foot.uv.x)),
-                    geom::mid_param(lo_signed(foot.uv.y), hi(foot.uv.y)),
-                );
+                let uv = (place_mid(foot.uv.x), place_mid(foot.uv.y));
                 let station = surface.point_jet(uv.0, uv.1).point;
                 if hi(separation(&mid, &station)).partial_cmp(&l) != Some(core::cmp::Ordering::Less)
                 {
@@ -439,10 +443,7 @@ fn by_placement(
             if foot.singular {
                 return None;
             }
-            let uv = (
-                geom::mid_param(lo_signed(foot.uv.x), hi(foot.uv.x)),
-                geom::mid_param(lo_signed(foot.uv.y), hi(foot.uv.y)),
-            );
+            let uv = (place_mid(foot.uv.x), place_mid(foot.uv.y));
             let gap = separation(&mid, &surface.point_jet(uv.0, uv.1).point);
             if !past_the_band(hi(gap), band) {
                 return Some(Read::InBand(gap));
@@ -573,7 +574,7 @@ pub(super) fn distance_to_face(
 ) -> Read {
     let (from, first) = match at {
         PartAt::Edge(carrier, span) => {
-            let t = (lo_signed(span.0), hi(span.1));
+            let t = (place(span.0).0, place(span.1).1);
             (
                 RunFrom::Span(carrier, *span),
                 piece_of(carrier, t, w.surface),
@@ -789,7 +790,7 @@ fn a_point_clear_of(
     band: Band,
 ) -> bool {
     let (mine, mine_w) = mine;
-    let mid = |p: &Point3<Interval>| p.map(|c| geom::mid_param(lo_signed(c), hi(c)));
+    let mid = |p: &Point3<Interval>| p.map(place_mid);
     let reach = |p: &Point3<Interval>| {
         let p = mid(p);
         shared
@@ -805,7 +806,7 @@ fn a_point_clear_of(
     let mut boundary: Vec<Point3<Interval>> = mine.vertices.values().copied().collect();
     for part in mine.edges.values() {
         if let Some((carrier, span)) = &part.arc {
-            let t = geom::mid_param(lo_signed(span.0), hi(span.1));
+            let t = geom::mid_param(place(span.0).0, place(span.1).1);
             // from_f64: concrete — a parameter place the reading chose, an exact f64
             boundary.push(carrier.eval(Interval::from_f64(t)));
         }
@@ -901,7 +902,10 @@ pub(super) fn ask(
     region: &mut Regions<'_>,
     band: Band,
 ) -> Option<EngineRefusal> {
-    let shared = sh.cell(x.boundary)?;
+    // A shared cell no rule names (an edge index that does not resolve)
+    // is named by the face, as the walk names it; the asks are asked all
+    // the same.
+    let shared = sh.cell(x.boundary).unwrap_or(SharedCell::Face(x.face));
     let (kx, ky) = (Keyed::of(x.boundary), Keyed::of(y.boundary));
     let budget = EngineRefusal::Budget {
         stop: CellBudget::RunCuts {
@@ -916,7 +920,15 @@ pub(super) fn ask(
     ];
     for (mine, w, face, theirs, of) in sides {
         let own = (mine, w);
-        let parts = mine.parts_beside(theirs);
+        // A part with no geometry and no point to read it at is one no
+        // reading can read: the pair refuses, as an enclosure that did
+        // not evaluate.
+        let Ok(parts) = mine.parts_beside(theirs) else {
+            return Some(EngineRefusal::PoisonEnclosure {
+                a: x.face,
+                b: y.face,
+            });
+        };
         if parts.is_empty() {
             let at: Vec<Point3<Interval>> = mine
                 .vertices
@@ -1236,7 +1248,6 @@ mod rows {
                         ));
                     }
                 }
-                let _ = lo_signed;
             }
         }
         assert!(wrong.is_empty(), "{wrong:#?}");

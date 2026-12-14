@@ -69,7 +69,9 @@ use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncov
 use geom::{Conic, Curve3, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
-use geom_core::{CertifiedBounds, Lever, Point3, Real, Vec3, is_finite_length, poison};
+use geom_core::{
+    CertifiedBounds, CertifiedEnclosure, Lever, Point3, Real, Vec3, is_finite_length, poison,
+};
 
 /// **The farthest of the consumed `points` from `at`**: the largest
 /// `|p − at|`, read as the root of the largest square (`norm_squared`
@@ -2457,21 +2459,6 @@ fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
     (T::from_f64(a - shift), T::from_f64(b - shift))
 }
 
-/// `span` in `2^halvings` pieces, each cut at its [`cut_middle`].
-fn cut_halved<T: SpanLocate>(span: (T, T), halvings: u32) -> Vec<(T, T)> {
-    let mut spans = vec![span];
-    for _ in 0..halvings {
-        spans = spans
-            .into_iter()
-            .flat_map(|(t0, t1)| {
-                let mid = cut_middle(t0, t1);
-                [(t0, mid), (mid, t1)]
-            })
-            .collect();
-    }
-    spans
-}
-
 /// The low end of `x`'s bracket, for ordering; poison reads lowest.
 fn key_lo<T: SpanLocate>(x: T) -> f64 {
     x.structure_bracket()
@@ -2483,26 +2470,29 @@ fn key_hi<T: SpanLocate>(x: T) -> f64 {
     x.structure_bracket().map_or(f64::INFINITY, |(_, hi)| hi)
 }
 
-/// **How far a face runs out from a shared cell to its nearest stranger,
-/// as an enclosure** (`docs/DESIGN.md` `[topology.tiers]`): a low end
-/// that is a distance from below and a high end that is a distance
-/// between two points ON the two curves, refined by cutting the pair
-/// that holds the low end until its caller's decision resolves
-/// (`[tolerance.measure]`).
+/// **The distance from a part (an edge's span, or a point) to a set of
+/// targets (edges and points), as an enclosure** (`docs/DESIGN.md`
+/// `[topology.tiers]`; the part reading beside two faces' shared cell
+/// reads a part of one face's boundary against the other face's whole
+/// boundary, and against its trim): a low end that is a distance from
+/// below and a high end that is a distance between two points ON the
+/// part and a target, refined by cutting the pair that holds the low end
+/// until its caller's decision resolves (`[tolerance.measure]`).
 ///
 /// - **The low end** is the least, over the live pairs (a piece of the
-///   shared cell against a piece of a stranger), of the pair's distance
-///   from below, and never past the high end. A pair's reading is the
+///   part against a piece of a target), of the pair's distance from
+///   below, and never past the high end. A pair's reading is the
 ///   greatest of every bound that holds for it: the two chords' readings
 ///   off each other's lines ([`Chord::below`], [`Chord::below_point`]),
 ///   a straight piece or a point about a whole circle
 ///   ([`Chord::below_circle`]), a curved edge's whole cover about the
 ///   other's whole circle, an ellipse's gauge ([`piece_below`],
 ///   [`geom::cover::EllipseGauge::distance_below`]), and the low of the pair it was cut
-///   from, so the low end never falls as pieces are cut.
+///   from. A reading that does not certify reads zero (the pair
+///   under-reads and is kept), so the low end falls only to zero.
 /// - **The high end** is the least distance found between the ends and
-///   middles of two pieces, each on its curve: a true distance between
-///   a point of the shared cell and a point of a stranger.
+///   middles of two pieces, each on its curve, that certifies: a true
+///   distance between a point of the part and a point of a target.
 /// - **One step** cuts the pair that holds the least low (the first in
 ///   the live list where several do) through its longer piece's middle
 ///   parameter (the shared side's where they are as long; a point never),
@@ -2588,7 +2578,7 @@ impl<T: SpanLocate> RunSide<T> {
     /// times.
     fn start(&self, span: (T, T), halvings: u32) -> Vec<RunPiece<T>> {
         let halvings = if self.is_line() { 0 } else { halvings };
-        cut_halved(span, halvings)
+        halved(span, halvings, cut_middle)
             .into_iter()
             .filter_map(|s| self.piece(s))
             .collect()
@@ -2621,7 +2611,7 @@ impl<T: SpanLocate> RunPiece<T> {
     }
 }
 
-impl<T: SpanLocate> NearRun<T> {
+impl<T: SpanLocate + CertifiedEnclosure> NearRun<T> {
     /// **The bracket of the run from `from` to `strangers`**, at its
     /// first state; `None` where there is no stranger (the face runs to
     /// its own far side, and has no high end).
@@ -2838,11 +2828,13 @@ impl<T: SpanLocate> NearRun<T> {
         to: RunPiece<T>,
         floor: Option<T>,
     ) -> RunPair<T> {
-        // A reading that is no enclosure (poison, or empty) bounds nothing
-        // from below, and the pair reads no distance: it under-reads, it
-        // is never skipped.
+        // A reading that does not certify (poison, empty, or clamped off
+        // its domain) bounds nothing from below, and the pair reads no
+        // distance: it under-reads, it is never skipped. So every low and
+        // high the bracket keeps certifies, and the prune and the least
+        // read their ends as readings.
         let low = self.read(&from, of, &to, floor);
-        let low = if low.structure_bracket().is_some() {
+        let low = if low.certified_bracket().is_some() {
             low
         } else {
             T::zero()
@@ -2851,7 +2843,7 @@ impl<T: SpanLocate> NearRun<T> {
             .on
             .iter()
             .flat_map(|p| to.on.iter().map(move |q| (*p - *q).norm()))
-            .filter(|h| h.structure_bracket().is_some())
+            .filter(|h| h.certified_bracket().is_some())
             .reduce(|x, y| if key_hi(y) < key_hi(x) { y } else { x });
         if let Some(h) = high
             && self.high.is_none_or(|(best, _)| key_hi(h) < key_hi(best))
@@ -3045,17 +3037,17 @@ pub fn span_pieced<T: SpanLocate>(carrier: &Curve3<T>, span: (T, T)) -> (Vec<(T,
 
 /// `span` halved [`LOCUS_HALVINGS`] times: the pieces' spans, in order.
 fn span_cuts<T: Real>(span: (T, T)) -> Vec<(T, T)> {
-    halved(span, LOCUS_HALVINGS)
+    halved(span, LOCUS_HALVINGS, geom::mid_param)
 }
 
-/// `span` in `2^halvings` equal pieces.
-fn halved<T: Real>(span: (T, T), halvings: u32) -> Vec<(T, T)> {
+/// `span` in `2^halvings` pieces, each cut at `middle` of its ends.
+fn halved<T: Real>(span: (T, T), halvings: u32, middle: impl Fn(T, T) -> T) -> Vec<(T, T)> {
     let mut spans = vec![span];
     for _ in 0..halvings {
         spans = spans
             .into_iter()
             .flat_map(|(t0, t1)| {
-                let mid = geom::mid_param(t0, t1);
+                let mid = middle(t0, t1);
                 [(t0, mid), (mid, t1)]
             })
             .collect();
@@ -4157,7 +4149,7 @@ mod tests {
     }
 
     /// The bracket from `from` to these parts, unread ones last.
-    fn bracket<T: SpanLocate>(
+    fn bracket<T: SpanLocate + CertifiedEnclosure>(
         from: RunFrom<'_, T>,
         edges: &[(Curve3<T>, (T, T))],
         vertices: &[Point3<T>],
@@ -4174,7 +4166,7 @@ mod tests {
 
     /// `run` refined until its low end is within a millionth of its high
     /// end, nothing is left to cut, or 4096 cuts: its low end and cuts.
-    fn settled<T: SpanLocate>(mut run: NearRun<T>) -> (T, u32) {
+    fn settled<T: SpanLocate + CertifiedEnclosure>(mut run: NearRun<T>) -> (T, u32) {
         loop {
             let low = run.low().length();
             let close = run
@@ -4880,7 +4872,7 @@ mod tests {
 
     /// `run` stepped until its low end is past `fraction` of its high
     /// end, or 4096 cuts: its cuts.
-    fn rise_to<T: SpanLocate>(run: &mut NearRun<T>, fraction: f64) -> u32 {
+    fn rise_to<T: SpanLocate + CertifiedEnclosure>(run: &mut NearRun<T>, fraction: f64) -> u32 {
         while run.cuts() < 4096 {
             let low = key_lo(run.low().length());
             let high = run.high().map_or(f64::INFINITY, |(h, _)| key_hi(h));
