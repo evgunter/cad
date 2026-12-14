@@ -5814,6 +5814,81 @@ mod tests {
         );
     }
 
+    /// **A cut just inside a disc's crest keeps its half-chord's digits**
+    /// ([`MovedWall::cut`]'s conic arm): a whole circle of radius `r` about
+    /// a centre off the origin, its seam stored along `(0.6, 0.8, 0)`, cut
+    /// by the line `δ` inside its crest, `δ` a power of two so the line's
+    /// offset is exact. The oracle is the stored circle's half-chord: its
+    /// radius is `r·|u|`, so half² is `r²·(|u|² − 1) + δ·(2r − δ)`, the
+    /// first term read exactly ([`Expansion::dot`](geom_core::exact::Expansion::dot)).
+    /// The ends stand within the evaluator's own rounding, `1e-15·(r + 10)`.
+    /// Red where the roots are read from the extremes as `c₀ ± A`
+    /// (`ConicPoly::roots`), which reads the frame as square and the crest
+    /// `r·(|u| − 1)` low: its half-chord misses by `5e-13` m at `r = 100`,
+    /// `δ = 2⁻¹⁰`, and by `2e-9` m at `r = 1000`, `δ = 2⁻²⁴`.
+    #[test]
+    fn a_cut_beside_a_discs_crest_keeps_its_half_chord() {
+        use geom_core::{Point3, Vec3};
+        let band = Band::linear(Tol::witness()).unwrap();
+        let key = |n: u64| -> VertexKey { slotmap::KeyData::from_ffi((1u64 << 32) | n).into() };
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        for r in [1e2, 1e3] {
+            let c = Point3::new(-3.25, 7.5 - r, 0.0);
+            let frame = geom::Frame::new(c, z, Vec3::new(0.6, 0.8, 0.0));
+            let carrier =
+                geom::Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(r)));
+            let east = (key(1), carrier.eval(0.0));
+            let u = carrier.conic().expect("a circle").u_ref();
+            let disc = MovedWall {
+                face: FaceKey::default(),
+                solid: SolidKey::default(),
+                origin: c,
+                normal: z,
+                edges: vec![BoundaryEdge {
+                    edge: EdgeKey::default(),
+                    start: east,
+                    end: east,
+                    curve: EdgeArc::Conic {
+                        carrier,
+                        from: (0.0, east.0),
+                        to: (core::f64::consts::TAU, east.0),
+                    },
+                }],
+                vertices: Vec::new(),
+                lo: c,
+                hi: c,
+            };
+            for k in [10, 16, 20, 24] {
+                let delta = (-f64::from(k)).exp2();
+                // The stored circle's radius is `r·|u|`: half² is
+                // `r²·(|u|² − 1) + δ·(2r − δ)`, the first term exact.
+                let unit_less_one = {
+                    let mut e = geom_core::exact::Expansion::dot([u.x, u.y, u.z], [u.x, u.y, u.z]);
+                    e.add(-1.0);
+                    e.estimate()
+                };
+                let half = (r * r * unit_less_one + delta * (2.0 * r - delta)).sqrt();
+                let got = disc
+                    .cut(
+                        geom::Line {
+                            origin: Point3::new(c.x, 7.5 - delta, 0.0),
+                            dir: geom::stated_direction(x),
+                        },
+                        band,
+                    )
+                    .unwrap();
+                let off = got
+                    .iter()
+                    .map(|&(lo, hi)| (lo + half).abs().max((hi - half).abs()))
+                    .fold(0.0_f64, f64::max);
+                assert!(
+                    off <= 1e-15 * (r + 10.0),
+                    "r {r:e}, δ {delta:e}: the cut's ends stand {off:e} off ±{half:e}"
+                );
+            }
+        }
+    }
+
     /// **The tilted read cuts a conic at its roots.** A face's cut of a
     /// line is read edge by edge; a circle or ellipse edge is split at
     /// its side's extremes and each piece crosses at its own root. A
