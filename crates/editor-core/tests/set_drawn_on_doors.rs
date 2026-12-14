@@ -234,8 +234,8 @@ fn a_datum_in_the_bosss_own_space_cycles() {
         },
     );
     assert!(
-        matches!(cycle, Err(EditError::WouldCycle { .. })),
-        "a frame in the boss's own space cycles: {:?}",
+        matches!(cycle, Err(EditError::ReadsItsReader { .. })),
+        "a frame in the boss's own space reads the profile back through it: {:?}",
         cycle.map(|_| ())
     );
 }

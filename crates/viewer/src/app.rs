@@ -1836,6 +1836,14 @@ impl ViewerApp {
                 .iter()
                 .map(|notice| frame::tool_notice(notice, landed)),
         );
+        // The profile-on-a-face form's datum, judged the same way.
+        if let Some(said) = self.drafts.survive(self.session.committed_doc()) {
+            self.notices.push(frame::Message::new(
+                frame::Subject::Document,
+                said,
+                frame::Retold::Never,
+            ));
+        }
     }
 
     /// **A document replaced this one**: everything held about it is
@@ -2018,14 +2026,20 @@ impl ViewerApp {
             // A face selected while the profile-on-a-face form is open
             // is the face it draws on: latched here, where the selection
             // lands, so each pick re-points it once.
-            if committed {
-                self.drafts.selection_landed(
+            if committed
+                && let Some(said) = self.drafts.selection_landed(
                     &accepted_op,
                     self.session.committed_doc(),
                     self.session
                         .evaluation_arc()
                         .map(|evaluation| &**evaluation),
-                );
+                )
+            {
+                notices.push(frame::Message::new(
+                    frame::Subject::Document,
+                    said,
+                    frame::Retold::Again,
+                ));
             }
             // A refusal's leads are taken as it is heard: a door's target
             // change held over the copy's own constraints opens the
@@ -19172,7 +19186,7 @@ mod properties_pane_tests {
                     [crate::tools::ToolNotice::Repick(
                         crate::combine::RepickEvent::Refused(refusal),
                         name,
-                    )] if matches!(**refusal, pncad::document::EditError::WouldCycle { .. })
+                    )] if matches!(**refusal, pncad::document::EditError::ReadsItsReader { .. })
                         && name == crate::combine::DRAW_ON
                 ),
                 "declined as the cycle it is, under the tool's name: {declined:?}"

@@ -281,13 +281,16 @@ fn on_trace<S>(t: &ProgramTarget<S>) -> bool {
     matches!(t, ProgramTarget::OnTrace { .. })
 }
 
-/// **The face, by place, whose trace `step` runs onto**, where it
-/// crosses one.
-pub(crate) fn crossed_face<S>(step: &ProgramStep<S>) -> Option<u32> {
-    targets(step).into_iter().find_map(|target| match target {
-        ProgramTarget::OnTrace { face, .. } => Some(*face),
-        _ => None,
-    })
+/// **The faces, by place, whose traces `step`'s targets run onto**, in
+/// target order: every one, so a step of two targets is read whole.
+pub(crate) fn crossed_faces<S>(step: &ProgramStep<S>) -> Vec<u32> {
+    targets(step)
+        .into_iter()
+        .filter_map(|target| match target {
+            ProgramTarget::OnTrace { face, .. } => Some(*face),
+            _ => None,
+        })
+        .collect()
 }
 
 /// **Whether `step` reads a face's trace**: only a profile drawn on a

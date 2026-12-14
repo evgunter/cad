@@ -2558,13 +2558,90 @@ impl<P> Doc<P> {
     where
         P: crate::ProfilePayload,
     {
-        use std::collections::BTreeMap;
+        self.cycle_over(&self.inputs(false))
+    }
+
+    /// **The node at which the recipe reads itself, counting a space read
+    /// by name** (D10 `[placement.spaces]`), or `None`: [`Self::read_cycle`]
+    /// over [`Self::upstream`] and, besides, each space a node reads by name
+    /// ([`Self::spaces_read`]: a placement's or a datum's target). The
+    /// schedule does not see such a read, since a target is no input to
+    /// its evaluation, but every other reader of the recipe does: a
+    /// delete takes the node placed into a space with the node defining it
+    /// ([`crate::edit::cascade_delete_order`]), the graph draws the arrow,
+    /// and a frame read off a datum placed into the space of what is drawn
+    /// on it reads that drawing back. The edit doors refuse an edit that
+    /// leaves one (`EditError::ReadsItsReader`), and the load door a file
+    /// that holds one.
+    pub fn reader_cycle(&self) -> Option<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        self.cycle_over(&self.inputs(true))
+    }
+
+    /// **Every node that reads `node`, directly or through another
+    /// reader**, `node` left out: the closure of [`Self::upstream`] in the
+    /// reader direction and, where `spaces`, of the spaces read by name
+    /// ([`Self::reader_cycle`]'s edges), walked once over the reverse of
+    /// those edges.
+    pub fn readers(&self, node: RecipeNodeId, spaces: bool) -> BTreeSet<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        let mut read_by: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
+        for (reader, inputs) in self.inputs(spaces) {
+            for input in inputs {
+                read_by.entry(input).or_default().push(reader);
+            }
+        }
+        let mut reached = BTreeSet::new();
+        let mut stack = vec![node];
+        while let Some(at) = stack.pop() {
+            for &reader in read_by.get(&at).into_iter().flatten() {
+                if reader != node && reached.insert(reader) {
+                    stack.push(reader);
+                }
+            }
+        }
+        reached
+    }
+
+    /// Each node's inputs, once: [`Self::upstream`], and where `spaces`
+    /// the operations defining the spaces it reads by name.
+    fn inputs(&self, spaces: bool) -> BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>
+    where
+        P: crate::ProfilePayload,
+    {
+        self.nodes
+            .iter()
+            .map(|(&id, node)| {
+                let mut inputs = self.upstream(id);
+                if spaces {
+                    for (_, at) in self.spaces_read(node) {
+                        if !inputs.contains(&at) {
+                            inputs.push(at);
+                        }
+                    }
+                }
+                (id, inputs)
+            })
+            .collect()
+    }
+
+    /// The first node a depth-first walk of `inputs` finds on a loop, in
+    /// id order of roots.
+    fn cycle_over(
+        &self,
+        inputs: &BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
+    ) -> Option<RecipeNodeId> {
         #[derive(Clone, Copy, PartialEq)]
         enum Color {
             White,
             Grey,
             Black,
         }
+        let none = Vec::new();
         let mut color: BTreeMap<RecipeNodeId, Color> =
             self.ids().iter().map(|&id| (id, Color::White)).collect();
         for root in self.ids() {
@@ -2575,13 +2652,13 @@ impl<P> Doc<P> {
             let mut stack = vec![(root, 0usize)];
             color.insert(root, Color::Grey);
             while let Some(&mut (id, ref mut next)) = stack.last_mut() {
-                let inputs = self.upstream(id);
-                if *next >= inputs.len() {
+                let ins = inputs.get(&id).unwrap_or(&none);
+                if *next >= ins.len() {
                     color.insert(id, Color::Black);
                     stack.pop();
                     continue;
                 }
-                let input = inputs[*next];
+                let input = ins[*next];
                 *next += 1;
                 match color.get(&input) {
                     Some(Color::Grey) => {

@@ -2891,6 +2891,15 @@ pub enum EditError {
         /// A node on the detected cycle.
         at: SpokenNode,
     },
+    /// **The edit would leave a node reading itself through a space it
+    /// reads by name** (`Doc::reader_cycle`): a datum, or a copy, placed
+    /// into the space of a node built from what reads it — a profile
+    /// drawn on a datum whose target is its own extrude's space. The
+    /// schedule would not see it; a delete and the graph would.
+    ReadsItsReader {
+        /// The node on the loop: the one placed into the space.
+        at: SpokenNode,
+    },
     /// A selection this edit authors at `slot` is not one the
     /// document can store ([`crate::var::SelectionFault`]): names of an
     /// entity kind the seat reads no selection of, a singleton not
@@ -4267,7 +4276,7 @@ impl EditError {
                     *held = held.respoken(doc);
                 }
             }
-            Self::WouldCycle { at } => {
+            Self::WouldCycle { at } | Self::ReadsItsReader { at } => {
                 *at = at.respoken(doc);
             }
             Self::OperandUnresolved {
@@ -4394,8 +4403,9 @@ impl EditError {
                 say!(f, "the input ", by.mention(input), " is not a live node")?;
                 tail.recourse(f, format_args!("take the input from {HELD_NODE}"))
             }
-            // Only `SetMembers` can close a loop: an insert's inputs are
-            // already live, so none of them can be built from it.
+            // A re-point closes a loop (a list's members, a profile's
+            // frame, any operand): an insert's inputs are already live, so
+            // none of them can be built from it.
             Self::WouldCycle { at } => {
                 say!(
                     f,
@@ -4405,9 +4415,22 @@ impl EditError {
                 )?;
                 tail.recourse(
                     f,
+                    format_args!("read nodes that are not built from the node being edited"),
+                )
+            }
+            Self::ReadsItsReader { at } => {
+                say!(
+                    f,
+                    by.mention(at),
+                    " would be placed into the space of a node built from what reads it, so \
+                     the recipe would read itself (a frame read off a datum placed into the \
+                     space of what is drawn on it)"
+                )?;
+                tail.recourse(
+                    f,
                     format_args!(
-                        "take the members from nodes that are not built from the node being \
-                         edited"
+                        "place it into a space that is not built from what reads it, or draw \
+                         what reads it on another frame"
                     ),
                 )
             }
@@ -8847,43 +8870,6 @@ pub(crate) fn walk_readers<P: crate::ProfilePayload>(
         .collect()
 }
 
-/// **A node the frame of profile `id` reads that reads `id` back
-/// through a space it reads by name** — a datum placed into the space
-/// of the profile's own extrude. The schedule does not see it, since a
-/// placement's target is no input to its evaluation, but every other
-/// reader of the recipe does: a delete of the extrude takes the datum
-/// and then the profile ([`walk_readers`]), and the graph draws the
-/// arrow. So a door that writes a profile's frame refuses it as the
-/// cycle it is.
-fn frame_reads_its_reader<P: crate::ProfilePayload>(
-    doc: &Doc<P>,
-    id: RecipeNodeId,
-) -> Option<RecipeNodeId> {
-    let ancestors = crate::doc::strict_ancestors(doc, id);
-    let mut readers = std::collections::BTreeSet::from([id]);
-    loop {
-        let more: Vec<RecipeNodeId> = doc
-            .nodes
-            .iter()
-            .filter(|(n, _)| !readers.contains(n))
-            .filter(|&(&n, node)| {
-                doc.upstream(n)
-                    .into_iter()
-                    .chain(doc.spaces_read(node).into_iter().map(|(_, at)| at))
-                    .any(|input| readers.contains(&input))
-            })
-            .map(|(&n, _)| n)
-            .collect();
-        if more.is_empty() {
-            break;
-        }
-        readers.extend(more);
-    }
-    readers
-        .into_iter()
-        .find(|reader| *reader != id && ancestors.contains(reader))
-}
-
 /// Apply one edit to a document — pure (spec D2): the input is
 /// untouched, and the output is a function of `doc` and `edit`; on
 /// acceptance a new value comes back with the [`EditRecord`] and the
@@ -9065,6 +9051,18 @@ fn door<P: Clone + crate::ProfilePayload, T>(
                 b: new.spoken_space(b),
             });
         }
+    }
+    // D10 `[placement.spaces]`, on EVERY arm: a node placed into the
+    // space of what is built from it reads itself, through a space read
+    // by name (`Doc::reader_cycle`). The document before is walked only
+    // when the one after holds such a loop, so an edit is refused for the
+    // loop it makes, not for one a loaded file already held.
+    if let Some(at) = new.reader_cycle()
+        && doc.reader_cycle().is_none()
+    {
+        return Err(EditError::ReadsItsReader {
+            at: spoken_before_else_after(doc, &new, at),
+        });
     }
     // D10 `[repetition]`, on EVERY arm: a reader repeats inside one
     // binder. An edit that leaves a reader of two binders' indices
@@ -10115,11 +10113,7 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 })
                 .transpose()?;
             let rewritten = payload.with_drawn_on(on).ok_or_else(refused)?;
-            let record = write_reads(doc, new, reported, *node, Node::Profile(rewritten))?;
-            if let Some(at) = frame_reads_its_reader(new, *node) {
-                return Err(EditError::WouldCycle { at: new.spoken(at) });
-            }
-            record
+            write_reads(doc, new, reported, *node, Node::Profile(rewritten))?
         }
         DocEdit::SetParam {
             node,
@@ -10136,11 +10130,6 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                         return Err(EditError::FreshUnread { index: 0 });
                     }
                     let record = set_operand(doc, new, reported, *node, *operand, read)?;
-                    if *operand == crate::OperandSlot::Frame
-                        && let Some(at) = frame_reads_its_reader(new, *node)
-                    {
-                        return Err(EditError::WouldCycle { at: new.spoken(at) });
-                    }
                     // A mate's pose re-pointed is a mate written: its
                     // two kinds must still agree. A value's direction
                     // re-pointed is a value written.

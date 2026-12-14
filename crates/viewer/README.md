@@ -2379,7 +2379,17 @@ is its preview.
   re-pointed by each later one (`Drafts::selection_landed`), as is a
   flat face selected when the form opens, which it says; a curved face
   is not latched and says so, and the trace's button takes the face it
-  latches back from the face drawn on. A
+  latches back from the face drawn on. The form draws on a datum too
+  (`Drafts::latch_on_datum`): a datum selected when it opens ("drawing
+  on the selected datum"), or selected or picked while it is open, is
+  latched in place of a face, and the `on` row's button reads **use the
+  picked datum** while one is selected. A datum latched over a face
+  lets the face drawn on and the face traced go, and the form says
+  which. A datum traces nothing, so the trace row is hidden while one
+  is latched, and the commit is `SessionOp::DrawOnDatum`: an empty
+  profile drawn on the datum's frame. A latched datum the document no
+  longer holds is let go and said (`Drafts::survive`, beside the open
+  tool's survival step). A
   profile with no loops is the empty region: it evaluates and draws
   nothing, and a sweep of it refuses at the sweep's own door as the
   empty profile (`empty_profile`: an extrusion's or revolution's
@@ -2666,7 +2676,10 @@ holds its pick the way the seated tools hold theirs
   is dry-run through the door at the pick, and one the door refuses (a
   datum that reads the profile, through its reads or through a space it
   reads by name, or one in another space than the faces it traces) is
-  declined in the door's words. The panel lists what moves with the
+  declined in the door's words. A face is not dry-run, since its chart
+  is read off the landed evaluation at the commit; a face whose body is
+  built from the profile is declined at the pick all the same, as the
+  cycle the commit would be refused as. The panel lists what moves with the
   profile (`combine::moved_with`: every node reading it through
   `Doc::upstream`, measures and assertions left out);
 - an edge set (`Selection`) holds a `BlendTool`, a face list (`Open`) a

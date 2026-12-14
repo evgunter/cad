@@ -16,8 +16,8 @@ use std::sync::{Arc, Weak};
 
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
-    ProfileProgram, RecipeNodeId, RecordedProgramError, SlotId, Speaker, SpokenNode, StepArg,
-    StepId, VarId, VarName, slot_admits,
+    ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, SpokenNode,
+    StepArg, StepId, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -30,6 +30,7 @@ use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
 use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
+use crate::tools::FormKind;
 use crate::tree::HeldPick;
 
 /// Transient text a panel is mid-edit on.
@@ -2132,30 +2133,39 @@ impl Drafts {
     /// form paints, so each new pick re-points the latch once; the
     /// form's door latches the face selected when it opens
     /// (`CreatePanel::profile_on_face_ui`).
+    #[must_use = "a datum latched over a face says what it let go"]
     pub(crate) fn selection_landed(
         &mut self,
         op: &SessionOp,
         doc: &Doc<ProfileProgram>,
         evaluation: Option<&Evaluation<f64>>,
-    ) {
+    ) -> Option<Sentence> {
         if !self.on_face_open {
-            return;
+            return None;
         }
         let SessionOp::Select(selection) = op else {
-            return;
+            return None;
         };
         let face = match selection {
             crate::session::Selection::Face(face) => face,
             crate::session::Selection::Node(node) => {
-                self.latch_on_datum(*node, doc);
-                return;
+                let let_go: Vec<HeldPick> = [&self.on_face, &self.trace_face]
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .collect();
+                if !self.latch_on_datum(*node, doc) || let_go.is_empty() {
+                    return None;
+                }
+                return Some(let_go_said(&let_go, Speaker::of(doc)));
             }
-            _ => return,
+            _ => return None,
         };
         let before = self.on_face.clone();
         if self.latch_on_face(face, doc, evaluation) {
             self.on_face_before = Some(before);
         }
+        None
     }
 
     /// **`face` latched as the face to trace**, by its button: the face
@@ -2202,6 +2212,27 @@ impl Drafts {
             self.on_face_curved = Some(face.clone());
         }
         flat
+    }
+
+    /// **The form's survival step** for the datum it draws on: a datum the
+    /// document `doc` no longer holds (a delete, an undo of its insert) is
+    /// let go, and the sentence saying so answered, by the label it last
+    /// had. A latched face is a name, judged where the form reads it; a
+    /// datum is a node, so it is judged here, once per frame as the open
+    /// tool's picks are (`ViewerApp::survive_tools`).
+    pub(crate) fn survive(&mut self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
+        let datum = self
+            .on_datum
+            .take_if(|datum| doc.node(datum.id()).is_none())?;
+        Some(pncad::document::sentence!(
+            format_args!(
+                "{}: the {} (",
+                FormKind::ProfileOnFace.label(),
+                FaceRole::DrawnOn.name()
+            ),
+            Speaker::TAG.mention(&datum),
+            ") is no longer in the document; the form let it go"
+        ))
     }
 
     /// **`node` latched as the datum drawn on**, where it is one, in
@@ -2650,6 +2681,20 @@ pub(crate) fn latch(slot: &mut Option<HeldPick>, doc: &Doc<ProfileProgram>, face
         return;
     }
     *slot = Some(HeldPick::new(doc, face.clone()));
+}
+
+/// **What a datum latched over the form's faces says**: that it draws on
+/// the datum now, and which faces it let go, each as it was said.
+fn let_go_said(let_go: &[HeldPick], by: Speaker<'_>) -> Sentence {
+    let faces: Vec<String> = let_go
+        .iter()
+        .map(|held| crate::tree::said(&pncad::document::Said(held, by).sentence()))
+        .collect();
+    Sentence::from(format!(
+        "{}: drawing on the selected datum; let go: {}",
+        FormKind::ProfileOnFace.label(),
+        faces.join(", ")
+    ))
 }
 
 /// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]), a

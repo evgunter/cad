@@ -5753,7 +5753,8 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
     assert_eq!(node.id(), split);
     let said = notices[0].to_string();
     assert!(
-        said.contains("is gone, so its tool has nothing to re-pick: the re-pick tool closed"),
-        "{said}"
+        said.starts_with("re-pick tool: ")
+            && said.contains("is gone, so its tool has nothing to write: the tool closed"),
+        "the tool's name once, as its prefix: {said}"
     );
 }

@@ -275,7 +275,9 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             fault: Some((fault, held)),
             ..none
         },
-        EditError::WouldCycle { at } | EditError::ReadSiteMissingNode { at } => EditPayload {
+        EditError::WouldCycle { at }
+        | EditError::ReadsItsReader { at }
+        | EditError::ReadSiteMissingNode { at } => EditPayload {
             node: Some(at.id()),
             ..none
         },

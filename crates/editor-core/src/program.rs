@@ -3495,13 +3495,19 @@ impl ProfileProgram {
                 if !crate::trace::step_reads_a_trace(step) {
                     continue;
                 }
-                let face = crate::trace::crossed_face(step);
-                let fault = match traced {
-                    None => crate::trace::TraceStepFault::Undrawn,
-                    Some(traced) if face.is_some_and(|at| at as usize >= traced) => {
-                        crate::trace::TraceStepFault::NoSuchFace { traced }
-                    }
-                    Some(_) => continue,
+                let faces = crate::trace::crossed_faces(step);
+                let (face, fault) = match traced {
+                    None => (
+                        faces.first().copied(),
+                        crate::trace::TraceStepFault::Undrawn,
+                    ),
+                    Some(traced) => match faces.iter().find(|&&at| at as usize >= traced) {
+                        Some(&at) => (
+                            Some(at),
+                            crate::trace::TraceStepFault::NoSuchFace { traced },
+                        ),
+                        None => continue,
+                    },
                 };
                 return Err(ProgramRefusal::Trace(crate::trace::TraceRefusal {
                     loop_: program_index(li),

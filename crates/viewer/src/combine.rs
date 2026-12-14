@@ -974,28 +974,17 @@ pub const DRAW_ON: &str = "Draw on";
 
 /// **What moves with a profile put on another frame, or taken off
 /// one**: every node that reads it, directly or through another reader
-/// ([`Doc::upstream`], the edges the picture and the cycle check read),
-/// in document order. A measure or an assertion moves nothing, so none
-/// is listed.
+/// ([`Doc::readers`] over [`Doc::upstream`], the edges the picture stood
+/// before a node leaves out, `world::at_and_after`), in document order.
+/// A space read by name is left out, as the picture leaves it out; a
+/// copy mated to a moved face reads that face, so it is listed. A
+/// measure or an assertion moves nothing, so none is listed.
 pub fn moved_with(doc: &Doc<ProfileProgram>, profile: RecipeNodeId) -> Vec<RecipeNodeId> {
-    let mut reached = std::collections::BTreeSet::from([profile]);
-    loop {
-        let more: Vec<RecipeNodeId> = doc
-            .ids()
-            .iter()
-            .copied()
-            .filter(|id| !reached.contains(id))
-            .filter(|&id| doc.upstream(id).iter().any(|up| reached.contains(up)))
-            .collect();
-        if more.is_empty() {
-            break;
-        }
-        reached.extend(more);
-    }
+    let readers = doc.readers(profile, false);
     doc.ids()
         .iter()
         .copied()
-        .filter(|&id| id != profile && reached.contains(&id))
+        .filter(|id| readers.contains(id))
         .filter(|&id| {
             !matches!(
                 doc.node(id),
@@ -1319,6 +1308,25 @@ impl RepickTool {
             Repicking::Frame(held) => {
                 let picked = match selection {
                     Selection::Face(face) => {
+                        // A face's chart is read off the landed evaluation
+                        // (its orientation the one nearest the face), so
+                        // the write is not dry-run here and what only the
+                        // chart decides is the commit's to refuse. Whether
+                        // the face's body is built from the profile needs
+                        // no chart: such a face is declined at the pick,
+                        // in the words the commit's door would give.
+                        let profile = self.node.id();
+                        let readers = doc.readers(profile, true);
+                        if let Some(&built) = [face.node, face.name.node]
+                            .iter()
+                            .find(|&&at| at == profile || readers.contains(&at))
+                        {
+                            return Some(RepickEvent::Refused(Box::new(
+                                pncad::document::EditError::WouldCycle {
+                                    at: doc.spoken(built),
+                                },
+                            )));
+                        }
                         *held = Some(HeldFrame::Face(HeldPick::new(doc, face.clone())));
                         return None;
                     }
@@ -1659,7 +1667,7 @@ impl Say for RepickEvent {
                 f,
                 by.mention(node),
                 format_args!(
-                    " is gone, so its {} has nothing to re-pick: the re-pick tool closed",
+                    " is gone, so its {} has nothing to write: the tool closed",
                     slot.label()
                 )
             ),

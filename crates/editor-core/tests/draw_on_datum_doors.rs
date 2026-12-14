@@ -1,6 +1,6 @@
 //! **The frame doors' second review**: the invariant the frame doors
 //! hold (a profile's frame never reads the profile back through a
-//! space read by name, `frame_reads_its_reader`) asked at a door that
+//! space read by name, `Doc::reader_cycle`) asked at a door that
 //! moves the datum rather than the profile; a profile drawn on a node
 //! that is no datum (the session's `DrawOnDatum` insert); a trace step
 //! written into a profile drawn on a datum with no traced faces; and the

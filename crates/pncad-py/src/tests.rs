@@ -2599,6 +2599,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // ---- the node roles ----
     carries(&E::UnknownNode { id: sp(1) }, &["node"]);
     carries(&E::WouldCycle { at: sp(1) }, &["node"]);
+    carries(&E::ReadsItsReader { at: sp(1) }, &["node"]);
     carries(&E::ReadSiteMissingNode { at: sp(1) }, &["node"]);
     carries(&E::SetMembersOnNonList { node: sp(1) }, &["node"]);
     carries(&E::SetLoftSectionsOnNonLoft { node: sp(1) }, &["node"]);
@@ -5085,6 +5086,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "product_read",
             "profile_program_refused",
             "read_site_missing_node",
+            "reads_its_reader",
             "rebind_appearance_collision",
             "rebind_identity",
             "rebind_kind_mismatch",

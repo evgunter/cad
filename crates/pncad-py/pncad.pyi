@@ -3945,7 +3945,8 @@ class DocEdit:
 
         Every check `Doc.insert` makes of a profile is remade of the
         rewritten one: `slot_var_kind`, `would_cycle` for a frame that
-        reads the profile, `profile_program_refused` for a step reading a
+        reads the profile, `reads_its_reader` for one that reads it through
+        a space read by name, `profile_program_refused` for a step reading a
         trace the new frame and list do not hold (any trace, drawn free).
         A node that is no profile refuses
         `set_drawn_on_non_profile`. Raises `ValueError` for faces traced

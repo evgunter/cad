@@ -137,7 +137,7 @@ impl ToolKind {
         out: &mut editor_core::Sentence,
         what: impl pncad::document::Put,
     ) -> core::fmt::Result {
-        pncad::document::say!(out, format_args!("{}: ", Panel::Tool(self).name()), what)
+        compose_into(&Panel::Tool(self).name(), out, what)
     }
 
     /// **This tool's panel refusing its commit**, as the value
@@ -423,9 +423,7 @@ impl Say for ToolNotice {
             Self::Mirror(event) => ToolKind::Mirror.says_into(f, Said(event, by)),
             Self::Split(event) => ToolKind::Split.says_into(f, Said(event, by)),
             Self::Assertion(event) => ToolKind::Assertion.says_into(f, Said(event, by)),
-            Self::Repick(event, tool) => {
-                pncad::document::say!(f, format_args!("{tool}: "), Said(event, by))
-            }
+            Self::Repick(event, tool) => compose_into(tool, f, Said(event, by)),
             Self::Seated { tool, event } => tool.says_into(f, Said(event, by)),
             Self::Missed { tool, kinds } => tool.says_into(
                 f,
@@ -445,6 +443,15 @@ pub(crate) fn capitalised(text: &str) -> String {
 
 pub(crate) fn compose(name: &str, what: &impl core::fmt::Display) -> String {
     format!("{name}: {what}")
+}
+
+/// [`compose`], into a sentence: `what` keeps its mentions.
+fn compose_into(
+    name: &str,
+    out: &mut editor_core::Sentence,
+    what: impl pncad::document::Put,
+) -> core::fmt::Result {
+    pncad::document::say!(out, format_args!("{name}: "), what)
 }
 
 vocabulary! {
