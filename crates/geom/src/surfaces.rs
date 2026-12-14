@@ -329,16 +329,16 @@ pub enum SurfaceKind {
 }
 
 impl<T: Real> Surface<T> {
-    /// **Whether `other` is this surface by content, each value read by
-    /// `same`**: one kind, and every value that states an analytic
-    /// surface one by `same`. A spline or approximating surface is the
-    /// same allocation (`Arc::ptr_eq`): a payload is answered by its
-    /// address here, and by value only through the payload's own
-    /// `same_values` ([`NurbsSurface::same_values`],
-    /// [`ApproxSurface::same_values`]), which the slot's carry reads. The one home of the walk, beside
-    /// [`crate::Curve3::same_content_by`].
+    /// **Whether `other` shares this surface's content, each value read
+    /// by `same`**: one kind, and every value that states an analytic
+    /// surface one by `same`; a spline or approximating surface is the
+    /// same allocation (`Arc::ptr_eq`). A payload is answered by its
+    /// address here, and by value only through its own `same_values`
+    /// ([`NurbsSurface::same_values`], [`ApproxSurface::same_values`]),
+    /// which the slot's carry reads. [`crate::Curve3::same_content_by`]
+    /// reads a curve's payload by value instead.
     #[must_use]
-    pub fn same_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+    pub fn shares_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
         let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
         let frame = |f: &Frame<T>, g: &Frame<T>| {

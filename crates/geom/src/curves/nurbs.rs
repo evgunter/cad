@@ -657,11 +657,11 @@ macro_rules! nurbs_curve {
                 self.knots.degree()
             }
 
-            /// **Whether `other` is this curve by content**: one knot
+            /// **Whether `other` is this curve by value**: one knot
             /// structure (degree and runs), and every knot value, control
             /// coordinate and weight one value by `same`. Every field that
             /// states the curve is read; the memos are not part of it.
-            pub fn same_content(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+            pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
                 let Self { knots, control, weights, speed: _, speed_sup: _, accel: _, accel_spans: _, $($spans: _,)? } = self;
                 let Self {
                     knots: other_knots,

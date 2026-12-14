@@ -1823,12 +1823,14 @@ pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
 /// touching, over the whole row. A construction that knows its edge is
 /// such a row by construction states it here.
 ///
-/// `Ok(false)` where the edge's images in the two charts do not certify
-/// as one row at `band`: nothing is stored then.
+/// `Ok(false)` where the edge's images in the two charts are not read as
+/// one row at `band`: nothing is stored then.
 ///
 /// # Errors
 ///
-/// The restatement's refusal ([`Body::restate_stored_edge`]).
+/// The restatement's refusal ([`Body::restate_stored_edge`]), the shared
+/// row's certificate's among them: a picked row that does not certify is
+/// a finding.
 ///
 /// # Panics
 ///

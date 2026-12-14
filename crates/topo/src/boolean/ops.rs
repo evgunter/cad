@@ -2557,7 +2557,11 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             sections.region_for(&fa.surface, &fb.surface),
             T::ssi_lane(),
             band,
-            super::spline_known::shared((a, fa.face, &fa.surface), (b, fb.face, &fb.surface), band),
+            super::spline_known::shared(
+                (a, fa.face, &fa.surface),
+                (b, fb.face, &fb.surface),
+                band,
+            )?,
         ),
     };
     let torn = core::cell::RefCell::new(None);

@@ -724,19 +724,6 @@ const REFUSING: &[(Listed, &str)] = &[
             "in-plane circle",
             1e6,
             true,
-            0.3,
-            "Interval",
-            false,
-            "curve_pair_coplanar_sub_side",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-9,
-            "in-plane circle",
-            1e6,
-            true,
             5.0,
             "Interval",
             false,
@@ -1289,32 +1276,6 @@ const REFUSING: &[(Listed, &str)] = &[
             "curve_pair_pose_basin",
         ),
         TIP,
-    ),
-    (
-        (
-            1e-12,
-            "small ellipse",
-            1e6,
-            false,
-            5.0,
-            "Interval",
-            false,
-            "curve_carrier_gap",
-        ),
-        IN_PLANE,
-    ),
-    (
-        (
-            1e-12,
-            "small ellipse",
-            1e6,
-            true,
-            5.0,
-            "Interval",
-            false,
-            "curve_carrier_gap",
-        ),
-        IN_PLANE,
     ),
     (
         (
@@ -2339,7 +2300,7 @@ const REFUSING: &[(Listed, &str)] = &[
             5.0,
             "Interval",
             false,
-            "curve_carrier_gap",
+            "curve_carrier_straddle",
         ),
         IN_PLANE,
     ),
@@ -3159,7 +3120,7 @@ fn the_plane_door_reads_an_arc_held_ellipses_own_plane() {
 /// side of it, at
 /// `f64` and at `Interval`; and the same plane moved `30ε` off the arc,
 /// away from it, as missed. The graze's side is read off the height's
-/// extremes ([`geom::Height::extremes`]).
+/// extremes ([`geom::ConicPoly::extremes`]).
 #[test]
 fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
     use crate::curve_face::plane_crossing::tests::{Meet, on_plane};

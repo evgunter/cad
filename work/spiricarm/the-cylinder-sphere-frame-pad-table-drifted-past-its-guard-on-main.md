@@ -55,3 +55,20 @@ fails its ε 1e-9 run: A ∪ B, B ∪ A and A ∖ B read pad 8.79e-7 against
 `guard=Some(4.8e-7)` (four times `MEASURED_PAD[8]`, 1.2e-7), so the
 pinned one-stop list gains three entries beside its B ∖ A `EdgeInFace`.
 That is past the 3.7x this row measured. 261 s on main, 241 s on the branch.
+
+## 2026-12-14: the r 0.1 rim row is pinned to this stop alone (SECTARMS' PR 8993)
+
+PR 8993 builds the rim poses' B ∖ A, so the r 0.1 row's only red left at
+ε 1e-9 is this one. It is now pinned to it alone
+(`cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim`,
+`pinned_red::row` at 1e-9 only): A ∪ B, B ∪ A and A ∖ B each hold
+everything but the guard (`at_its_volume` says `over its pad guard
+alone;`), and any other stop is red. The pin goes red the day this row's
+fix lands, so take it out with that fix. The r 0.2 row runs unpinned.
+
+On PR 8993's merge with main (`a5b01a29e3`), debug, ε 1e-9, the r 0.1
+pose reads pad 8.79e-7 on those three runs, and its six neighbours
+(c.x 0.44/0.46, c.z 0.29/0.31, r 0.099/0.101) read 8.69e-7 to 8.98e-7 on
+the same three runs, each held but for the guard (4 × `MEASURED_PAD[8]`
+= 4.8e-7); their other three runs hold. So the rim pose's entry, not one
+pose's knife edge, is what drifted. At 1e-6 all 42 runs hold.

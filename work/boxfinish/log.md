@@ -4201,6 +4201,13 @@ Taken:
   - Main's PR 9136 rewrote `cylinder_rim_axial`, which supersedes this PR's item 7.
 - **CI:** hosted `gate ok` is green, slow set included. The `each_arc_verbs…` row no longer reds on main.
 
+## 2026-12-14 00:36 UTC: PR 9190 closed on Ev's answer; PR 9097 answered
+
+- **PR 9190 is closed unmerged, its diff backed out.** Ev said the model guidance was a temporary instruction for this outage, not a standing rule.
+  - Ev's description of the usual setup: the implementer is always Opus; the reviewer is generally Fable, sometimes Opus when Fable is limited; the designers are ideally two different models, though two Opus is often fine during an outage. Ev conveys this per session.
+  - The outage no-row rule is already `docs/DESIGN-FORK-PROTOCOL.md` rule 8 on main, so nothing was put back.
+  - This sitting keeps Ev's instruction as given: Opus reviews, two-Opus designers on forks that are not especially tricky (no row), and the dual-tier units held until 2026-12-19 15:00Z.
+- **PR 9097:** Ev was unclear on the original design considerations. I answered in a comment, from the start: E6's induction; the side reader's route on the record (PR 7700); "a reader owns its attempts" and its two soundness conditions; PR 8457 finding condition 1 false; why fixing the readings is the only option that is both sound and does not refuse proved boxes. I also added a short "Where this comes from" section to the body.
 ## 2026-12-14 02:13 UTC: approx-slot closes
 
 - **Delta read:** APPROVE on dbbc4b57d9.
@@ -4217,3 +4224,21 @@ Taken:
 - **Filed:** the curve/surface `same_content` naming mismatch, as P3 row `same-content-means-by-value-on-a-curve-and-by-address-on-a-surface`.
 - **Hosted run 49194012915:** green except main's filed reds (three 1e-12 sweep rows, and fan-mev in the slow set).
 - **Two-doors (PR 9104):** at the reset it carries the coupling notes from the 22:15Z entry.
+
+## 2026-12-14 02:14 UTC: approx-slot merged; one tail lane out; the sitting's P1 work is done
+
+- **Approx-slot (PR 9197) is merged.** Its close is in the PR's own log entry.
+- **BOXFINISH has no dispatchable P0/P1 row.** Every P1 is in flight at Ev (PR 9097), held for the Fable reset (reader door 8457, line-pair 9083, read door 8459, two-doors 9104, with piece-sort behind ONEROUND's PR 9016), or parked behind one of those.
+- **One tail lane is out** (session_013QoYWVsrTtdFfTT4sDcw9G, brief `982110c3832`), on two E rows this sitting's units make cheap:
+  - `the-failure-arms-guard-spells-the-certifying-vectors-predicate-a-second-time` (drive.rs, beside parted-at);
+  - `same-content-means-by-value-on-a-curve-and-by-address-on-a-surface` (filed by approx-slot).
+  The tier is the orchestrator's read; both are mechanical renames or one-home moves.
+- **Not taken:** `a-leaf-refused-whole-speaks-through-its-first-node`. Its fix adds a `DriveRefusal` arm, which is not mechanical.
+## 2026-12-14 03:00 UTC: one-home tails close (PR 9227)
+
+I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is green.
+
+- **The failure arm's predicate:** one private `drive::certifies(doc, node)` is now read by both `certifying_vector` and `classify_replay`'s failure arm.
+- **`same_content`:** each name now has one meaning.
+  - The curve's by-value compares are renamed `same_values`, matching the surfaces' by-value compares named in PR 9197.
+  - `Surface::same_content_by` is renamed `shares_content_by` and keeps its address semantics. Otherwise `Curve3::same_content_by` (by value) and the surface's (by address) would share a name, and pcurve_cache and locus_certificate call them side by side.

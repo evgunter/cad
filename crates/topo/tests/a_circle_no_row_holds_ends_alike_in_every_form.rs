@@ -1,15 +1,15 @@
 //! **A circle on a spline chart that no row holds ends alike in every
 //! description form.** Its exact image is the arc rim's row, picked at
-//! the probe and read by the row's certificate; both are a lane choice
-//! (D3). A circle the pick does not show, or whose row the certificate
-//! refuses or reads in band, takes the general lane unless the chart's
-//! incidence read (`geom_brep::read_edge_incidence`, the control hulls'
-//! lower bound) shows it off the wall: its `General` image, whose
-//! certificate reads the wall itself. The mint ends a rim in band of the
-//! wall in that read's lever: its certificate refuses, and a refused
-//! certificate on a spline chart ends by the carrier's incidence read.
-//! Each is the same whatever form its description takes. Where the general image certifies, the mint's rows
-//! are `a_bending_carrier_on_a_spline_wall_takes_the_general_lane.rs`'s.
+//! the probe: the pick is the lane choice (D3). A circle the pick does
+//! not show takes the general lane unless the chart's incidence read
+//! (`geom_brep::read_edge_incidence`, the control hulls' lower bound)
+//! shows it off the wall: its `General` image, whose certificate reads
+//! the wall itself. A row the pick shows is checked by the row's
+//! certificate, and its refusal is the mint's finding (DL5.3): off the
+//! wall, or in band of it, in that read's lever. Each is the same
+//! whatever form its description takes. Where the general image
+//! certifies, the mint's rows are
+//! `a_bending_carrier_on_a_spline_wall_takes_the_general_lane.rs`'s.
 //!
 //! The fixture is the unit cylinder sheet over `[0, TURN] × [0, 1]`
 //! (`topo::test_support::cyl_wall_sheet_keyed`), its rims the circles
@@ -266,21 +266,29 @@ fn rim_image_on_the_ring<T: AtRestPolicy + geom_core::Bounds>() {
             "{form:?}: off the wall at the import door, at {}",
             T::NAME
         );
-        // Bent in band, and on the lowered ring where no row holds the
-        // rim: the read does not show it off, and it takes the general
-        // image.
-        for ring in [(in_band_push, 0.0), (0.0, -0.5)] {
-            let got = derived::<T>(ring, form);
-            assert!(
-                matches!(got, Ok(Pcurve::General(_))),
-                "{form:?}: a rim the read does not show off takes the general image, on \
-                 {ring:?} at {}: {got:?}",
-                T::NAME
-            );
-        }
-        // Bent in band, the image's certificate refuses, and a refused
-        // certificate on a spline chart ends by the incidence read: in band,
-        // in its lever, never a tolerance offer.
+        // On the lowered ring no row holds the rim: the pick shows none,
+        // the read does not show it off, and it takes the general image.
+        let got = derived::<T>((0.0, -0.5), form);
+        assert!(
+            matches!(got, Ok(Pcurve::General(_))),
+            "{form:?}: a rim no row holds takes the general image, at {}: {got:?}",
+            T::NAME
+        );
+        // Bent in band, the pick still shows the row, and the row's
+        // certificate reads the circle in band: the mint's finding, not
+        // a general image put in its place.
+        let got = derived::<T>((in_band_push, 0.0), form);
+        assert!(
+            refused(&got)
+                .as_ref()
+                .and_then(geom_brep::IncidenceRead::of)
+                .is_some_and(|read| !read.is_definite()),
+            "{form:?}: a picked row its certificate reads in band refuses in band, at {}: \
+             {got:?}",
+            T::NAME
+        );
+        // The mint ends it in the incidence read's lever, never a
+        // tolerance offer.
         let near = minted::<T>(in_band_push, form);
         let lever = near.as_ref().err().is_some_and(|e| {
             let ending = e.ending(geom_brep::recourse::Reading::Build);

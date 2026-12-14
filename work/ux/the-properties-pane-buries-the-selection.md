@@ -2,11 +2,13 @@
 id: the-properties-pane-buries-the-selection
 kind: issue
 title: Properties is one long column in which the creation menus sit above the selected node and every field carries two more buttons
-status: dispatched
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
 branch: ux/inspector
+closed: 2026-12-14
+pr: 9151
 ---
 
 ## Finding
