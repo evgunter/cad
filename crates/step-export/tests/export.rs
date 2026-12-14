@@ -564,6 +564,14 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// lines in `swept_elbow`, each a 6.1e-17 component moved by an ulp or
 /// two. The arm's former spelling on the same head writes every fixture
 /// back byte for byte.
+/// **Regenerated when the cylinder's tilted section was held on its arc**
+/// (CONIC, `a-section-conic-is-anchored-at-a-general-point-of-its-arc`):
+/// `cut_cylinder`'s two `ELLIPSE`s are written major-first along the
+/// stored principal direction, `(0.9553, 0, −0.2955)` with semi-axes
+/// `(1.0468, 1)`, where they were `(0, ∓1, 0)` with `(1, 1.0468)`: the
+/// same ellipse a quarter turn round. Their centre, derived from the
+/// anchor, moves by `1.1e-16` m in `x`, one rounding. Every other fixture
+/// is byte for byte what it was.
 #[test]
 fn committed_fixtures_are_byte_golden() {
     for (name, body) in common::fixture_corpus() {
