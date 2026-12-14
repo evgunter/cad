@@ -1,0 +1,16 @@
+[package]
+name = "probe"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+mesh = { path = "../../../crates/mesh" }
+topo = { path = "../../../crates/topo", features = ["test-support"] }
+geom-core = { path = "../../../crates/geom-core" }
+slotmap = "1.1.1"
+sweep = { path = "../../../crates/sweep", features = ["test-support"] }
+profile = { path = "../../../crates/profile" }
+stl = { path = "../../../crates/stl" }
+[profile.release]
+debug-assertions = true
+overflow-checks = true
