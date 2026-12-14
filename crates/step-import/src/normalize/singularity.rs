@@ -260,6 +260,7 @@ impl Read {
                 file: self.coincidence(),
             },
             Unread::Carrier { .. } => foreign_carrier(id),
+            Unread::EveryPoint { .. } => vertex_off_its_circle(id),
             Unread::Loop { .. } | Unread::SplineSide => unreadable(id),
         }
     }
@@ -271,6 +272,15 @@ fn unreadable(id: u64) -> StepImportError {
         what: "a sphere or cone face whose boundary's winding about the surface axis its \
                own geometry cannot state through the chart inverse, so whether the pole or \
                apex lies inside it is a guess, and D7 forbids guessing it",
+    }
+}
+
+fn vertex_off_its_circle(id: u64) -> StepImportError {
+    StepImportError::Topology {
+        id,
+        what: "a sphere or cone face whose pole or apex lies within the file's tolerance of \
+               every point of a circle edge about whose axis it stands, while that edge's \
+               vertices lie off it: the edge's vertices do not lie on its circle",
     }
 }
 
@@ -1779,5 +1789,30 @@ mod a_wrap_edge_landing_where_the_loop_passes_twice {
             }
             other => panic!("want the typed refusal, got {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod every_point_of_an_edge {
+    use geom_brep::chart_singularity::Unread;
+
+    use super::Read;
+    use crate::error::StepImportError;
+
+    /// **A point within the band of every point of a circle edge is
+    /// refused as its own reading**: the edge's vertices off its circle,
+    /// not a carrier the normalization cannot cut, nor a winding it
+    /// cannot read.
+    #[test]
+    fn a_point_within_the_band_of_every_point_of_an_edge_names_its_vertices() {
+        let read = Read::of(crate::interpret::FileBand::with_run(1e-9, 1e-9, 10.0).unwrap());
+        let StepImportError::Topology { id, what } =
+            read.unread(Unread::<f64>::EveryPoint { r#loop: 0, edge: 0 }, 7)
+        else {
+            panic!("a topology refusal")
+        };
+        assert_eq!(id, 7);
+        assert!(what.contains("vertices do not lie on its circle"), "{what}");
     }
 }

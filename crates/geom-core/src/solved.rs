@@ -2,23 +2,28 @@
 //! README, DL5.2, the paragraphs after the table).
 //!
 //! An `f64` search proposes a candidate where the solve has no closed
-//! form (a crossing, a meeting, a root); [`decide_admit`] enters it at
-//! the scalar the body is built at, runs the residual the caller hands
-//! it there, decides that residual against the caller's band, and hands
-//! back the admitted value or the refusal.
+//! form (a crossing, a meeting, a root), and proves an enclosure of the
+//! model's root ([`Encloses`]); [`decide_admit`] refuses a candidate
+//! outside that enclosure, enters it at the scalar the body is built at,
+//! runs the residual of the equation it solves there, decides that
+//! residual against the caller's band, and hands back the admitted value
+//! or the refusal.
 //!
 //! What the door holds: the value exists only after the check ran on
-//! it, its residual's margin read in the band's zero and the check
-//! bounded how far another candidate it would admit could lie
-//! ([`Reach`]). The value leaves with that bound ([`Admitted`]), so a
+//! it, the candidate inside the enclosure its search proved and its
+//! residual's margin read in the band's zero. Every candidate the door
+//! would admit for the root lies in that enclosure, so the bound it
+//! hands on ([`Reach`]) is the enclosure's: its length along, the band's
+//! zero across. The value leaves with that bound ([`Admitted`]), so a
 //! reader that decides where the value stands decides for every
 //! candidate ([`decide_reaching`], [`Reach::bands`]) and not for the one
 //! drawn. What it does not hold: that the residual measures the
 //! candidate's point (a residual that ignores its argument admits
-//! anything), that the reach the check states is one, or that the band
-//! is the run's (all three are the caller's). So an admitted value
-//! claims that its residual read on and that every candidate the check
-//! admits lies within its reach, never that it is the true root.
+//! anything inside the enclosure), that the enclosure is one its search
+//! proved (that is the minting type's, [`Encloses`]), or that the band
+//! is the run's. So an admitted value claims that it lies within the
+//! enclosure of the root and its residual read zero, never that it is
+//! the true root.
 //!
 //! What the admitted value is at each scalar the door admits:
 //!
@@ -35,24 +40,27 @@
 //! ```compile_fail,E0277
 //! use geom_core::{Band, Dual64, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
-//! let _ = geom_core::solved::decide_admit("row", 0.5, band, |t: Dual64| {
-//!     geom_core::solved::Checked { residual: Margin::of(t), reach: 0.0, witness: () }
+//! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
+//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: Dual64| {
+//!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Band, Dual, Interval, Margin, Slots, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
-//! let _ = geom_core::solved::decide_admit("row", 0.5, band, |t: Dual<Interval, Slots<Interval, 4>>| {
-//!     geom_core::solved::Checked { residual: Margin::of(t), reach: 0.0, witness: () }
+//! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
+//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: Dual<Interval, Slots<Interval, 4>>| {
+//!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
 //!
 //! ```compile_fail,E0277
 //! use geom_core::{Band, DualInterval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
-//! let _ = geom_core::solved::decide_admit("row", 0.5, band, |t: DualInterval| {
-//!     geom_core::solved::Checked { residual: Margin::of(t), reach: 0.0, witness: () }
+//! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
+//! let _ = geom_core::solved::decide_admit("row", 0.5, &held, band, |t: DualInterval| {
+//!     geom_core::solved::Checked { residual: Margin::of(t), witness: () }
 //! });
 //! ```
 //!
@@ -62,14 +70,13 @@
 //! use geom_core::solved::{Checked, decide_admit};
 //! use geom_core::{Band, Interval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
-//! let _ = decide_admit("row", 0.5, band, |t: f64| Checked {
+//! let held = geom_core::test_support::enclosure((0.0, 1.0), 1.0);
+//! let _ = decide_admit("row", 0.5, &held, band, |t: f64| Checked {
 //!     residual: Margin::of(t),
-//!     reach: 0.0,
 //!     witness: (),
 //! });
-//! let _ = decide_admit("row", 0.5, band, |t: Interval| Checked {
+//! let _ = decide_admit("row", 0.5, &held, band, |t: Interval| Checked {
 //!     residual: Margin::of(t),
-//!     reach: 0.0,
 //!     witness: (),
 //! });
 //! ```
@@ -80,10 +87,10 @@
 //! entry runs the caller's check on what was built, the certificate that
 //! admits the net, and hands back the net with what that check bounded.
 //!
-//! [`decide_admit`] is the entry of a number, and every check states its
-//! reach: a value is never admitted with no bound on its other
-//! candidates. It is spelled `decide_*` so the predicate censuses read
-//! the row each caller hands it as decided, as they read any funnel's
+//! [`decide_admit`] is the entry of a number, and a value is never
+//! admitted with no bound on its other candidates. It is spelled
+//! `decide_*` so the predicate censuses read the row each caller hands it
+//! as decided, as they read any funnel's
 //! (`test_utils::source::predicate_census`).
 
 use crate::predicate::{Band, BandError, Decide, Indeterminate, Margin, Sign};
@@ -111,11 +118,12 @@ impl<V, B> Admitted<V, B> {
     }
 }
 
-/// **What a number's check bounded**, in metres, in each direction a
-/// reader decides on: every candidate the check admits has its point
+/// **What a number's admission bounded**, in metres, in each direction a
+/// reader decides on: every candidate the door admits has its point
 /// within `across` of what the residual measures against (a crossing's
-/// face), and within `along` of the admitted candidate's point (for a
-/// crossing parameter, along the edge).
+/// face), and within `along` of the admitted candidate's point, the
+/// length of the enclosure its search proved (for a crossing parameter,
+/// along the edge).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Reach {
     across: f64,
@@ -190,26 +198,61 @@ pub fn decide_reaching<T: Decide>(
     Err(crate::k_stats::straddle(row, nearest, farthest, band))
 }
 
+/// **What a proving search showed holds every candidate of a root**: the
+/// least and greatest parameter every candidate lies between, and an
+/// upper bound, in metres, on the carrier's length between them.
+/// [`decide_admit`] admits no candidate outside it, and the reach it
+/// hands on along is its length.
+///
+/// For a crossing the search closed on, it encloses the model's root (a
+/// sign change on a piece shown monotone, a box shown to hold one
+/// solution). A span end a search names the meeting by the span's end
+/// rule is the end's own parameter, of length zero: the root is within
+/// the band's zero of it across, which is [`Reach::across`], and the
+/// door admits that one parameter, so no other candidate stands along it.
+///
+/// An implementor is the type a search mints where it proves the
+/// enclosure: it has no constructor outside that search but a test's,
+/// so an enclosure is never a pair of numbers a caller states. The
+/// implementors are held to that by one roster
+/// (`tests/enclosure_mints.rs`), and a test states one through the test
+/// door ([`crate::test_support::enclosure`]).
+pub trait Encloses {
+    /// The least and greatest parameter the search proved hold every
+    /// candidate, ascending; at an enclosure scalar, the outer ends.
+    fn over(&self) -> (f64, f64);
+
+    /// An upper bound, in metres, on the carrier's length over
+    /// [`Self::over`], rounded outward. NaN where nothing bounds it.
+    fn length(&self) -> f64;
+}
+
 /// **What a candidate's check read** ([`decide_admit`]): the residual's
-/// margin at the candidate, what the check states of how far along
-/// another candidate it would admit could lie from it (metres,
-/// [`Reach::along`]), and whatever else the check computed there (the
-/// point it read, say).
+/// margin at the candidate, and whatever else the check computed there
+/// (the point it read, say).
 pub struct Checked<T, W> {
     /// The residual at the candidate, decided against the door's band.
     pub residual: Margin<T>,
-    /// The check's bound on [`Reach::along`].
-    pub reach: f64,
     /// What else the check computed at the candidate.
     pub witness: W,
 }
 
-/// **Why [`decide_admit`] refused a candidate**: its residual read
-/// definitely past the band, the band could not decide it, or the check
-/// bounded no reach. The site that asked words the refusal; the door
-/// knows only which of the three it was.
+/// **Why [`decide_admit`] refused a candidate**: the enclosure bounds
+/// nothing, the candidate lies outside it, its residual read definitely
+/// past the band, or the band could not decide it. The site that asked
+/// words the refusal; the door knows only which it was.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Unadmitted {
+    /// The candidate lies outside the enclosure its search proved: it is
+    /// no candidate of this root, whatever its residual reads.
+    Outside {
+        /// The check's predicate name.
+        row: &'static str,
+        /// The candidate the search proposed.
+        candidate: f64,
+        /// The parameters the enclosure holds ([`Encloses::over`]).
+        over: (f64, f64),
+    },
     /// The candidate's residual (`row`) read definitely past the band.
     Off {
         /// The check's predicate name.
@@ -220,8 +263,8 @@ pub enum Unadmitted {
     /// The candidate's residual is in the band's escalation: neither on
     /// nor off at this tolerance.
     Undecided(Indeterminate),
-    /// The candidate's residual read on, and the check gave no finite
-    /// bound on how far another candidate it would admit could lie.
+    /// The enclosure gave no finite, ordered bound: no reader could
+    /// decide for every candidate it holds.
     Unbounded {
         /// The check's predicate name.
         row: &'static str,
@@ -231,47 +274,58 @@ pub enum Unadmitted {
 }
 
 /// **The one door a stored solved number enters `T` by**: the `f64`
-/// `candidate` an `f64` search proposed, and the `check` the site holds
-/// it to, read at `T` at the candidate. The check's residual is decided
-/// against `band` under `row`; a reading in the band's zero admits the
-/// candidate with what the check stated, a finite reach as a [`Reach`]
-/// (the band's zero across, the check's reach along), and whatever else
-/// the check computed there (`W`). Any other reading refuses
-/// ([`Unadmitted`]).
+/// `candidate` an `f64` search proposed, the `enclosure` of the root
+/// that search proved, and the `check` the site holds it to, the
+/// residual of the equation the root solves read at `T` at the
+/// candidate. A candidate outside the enclosure is refused before
+/// anything is read. The check's residual is decided against `band`
+/// under `row`; a reading in the band's zero admits the candidate with
+/// its [`Reach`] (the band's zero across, the enclosure's length along)
+/// and whatever else the check computed there (`W`). Any other reading
+/// refuses ([`Unadmitted`]).
 ///
 /// # Errors
 ///
+/// [`Unadmitted::Unbounded`] where the enclosure's ends or length bound
+/// nothing, [`Unadmitted::Outside`] where the candidate lies outside it,
 /// [`Unadmitted::Off`] where the residual reads definitely past the
-/// band, [`Unadmitted::Undecided`] where it is in its escalation,
-/// [`Unadmitted::Unbounded`] where the check stated a reach that bounds
-/// nothing.
+/// band, [`Unadmitted::Undecided`] where it is in its escalation.
 pub fn decide_admit<T: Certifies, W>(
     row: &'static str,
     candidate: f64,
+    enclosure: &(impl Encloses + ?Sized),
     band: Band,
     check: impl FnOnce(T) -> Checked<T, W>,
 ) -> Result<(Admitted<T>, W), Unadmitted> {
+    let over = enclosure.over();
+    let along = enclosure.length();
+    // NaN ends or length, ends out of order, or a negative length bound
+    // nothing.
+    if !(over.0 <= over.1 && along.is_finite() && along >= 0.0) {
+        return Err(Unadmitted::Unbounded { row, candidate });
+    }
+    if !(over.0 <= candidate && candidate <= over.1) {
+        return Err(Unadmitted::Outside {
+            row,
+            candidate,
+            over,
+        });
+    }
     // from_computed: door — geom_core::solved::decide_admit: the stored solved value's check runs
     //   at T inside it
     let value = T::from_computed(candidate);
-    let Checked {
-        residual,
-        reach,
-        witness,
-    } = check(value);
+    let Checked { residual, witness } = check(value);
     match crate::k_stats::decide(row, residual, band) {
-        // A reach that is not finite, or is negative, bounds nothing.
-        Ok(Sign::Zero) if reach.is_finite() && reach >= 0.0 => Ok((
+        Ok(Sign::Zero) => Ok((
             Admitted {
                 value,
                 bound: Reach {
                     across: band.zero(),
-                    along: reach,
+                    along,
                 },
             },
             witness,
         )),
-        Ok(Sign::Zero) => Err(Unadmitted::Unbounded { row, candidate }),
         Ok(Sign::Positive | Sign::Negative) => Err(Unadmitted::Off { row, candidate }),
         Err(why) => Err(Unadmitted::Undecided(why)),
     }

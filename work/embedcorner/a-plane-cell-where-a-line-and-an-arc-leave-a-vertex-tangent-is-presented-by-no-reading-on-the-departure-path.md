@@ -2,12 +2,13 @@
 id: a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path
 kind: issue
 title: A plane face's cell where a line and an arc leave a vertex tangent is presented by no reading on the departure path (a horn across its shared line or at its tip alone, or a straight corner at a vertex shared alone), so the pair splits Departure to the depth floor
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
 design: true
 refs: [a-horn-on-a-curved-faces-chart-is-read-by-no-corner, a-tangent-contact-of-two-boundary-edges-at-a-vertex-is-read-at-no-depth, an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it, the-inflection-ruling-box-refuses-budget-on-26-asks-untraced]
+blocked_on: [the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs]
 ---
 
 ## Finding
@@ -143,6 +144,8 @@ Against the base the inflection ruling moved:
 - 24 `Departure` at a vertex → 40;
 - 20 `Crosses` (d ≈ 2.28e-10 on the base) → 20 at d ≈ 5.72e-11, on the same `6v1` pairs.
 
-**No new shape.** These are forms 2 and 3. PR 9076's probe showed that at a vertex alone their plane cells are presented: the horns are refused by the line reading as along the line's own ray, which 9069's tie reading now takes where a tie is kept. The pair is still not parted, which is the question the design fork routed to Ev: an edge leaving a vertex tangent into another face's corner, and whether tier 3 keeps that as a fact. That waits on `embedcorner/crosses-trace`'s trace of the `Crosses`. This run does not trace which reading presents each cell on main.
+**No new shape.** These are forms 2 and 3. PR 9076's probe showed that at a vertex alone their plane cells are presented: the horns are refused by the line reading as along the line's own ray, which 9069's tie reading now takes where a tie is kept. The pair is still not parted. This run does not trace which reading presents each cell on main.
 
-The row stays open (`design: true`) on that question.
+## What it waits on (2026-12-14, EMBEDCORNER orchestrator)
+
+The question the design fork routed to Ev is decided (`[ev]` PR 9070): an edge leaving a vertex tangent into another face's corner is the body's tangency. Tier 3 keeps it as a fact holding the side only, built in `a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair`. The design sequences it after PR 8408's three distances (EMBED's `the-embedding-question-levers-beside-a-shared-cell-at-how-far-the-narrower-face-runs`). Those three distances are also what the crosses trace named as the cause of the 20 `Crosses`. So this row is parked on PR 8408's row. When it lands, re-measure the inflection ruling first, then build the tie's producer against what is left.

@@ -40,3 +40,54 @@ left as it was:
 **What this row owes once that one lands:** none of the reading here is
 wrong. The row closes when `die_composed` records alike, or it carries
 whatever difference stands next.
+
+## 2026-12-14: narrows with `conic/axis-nearest` (CONIC lane)
+
+**The `die_composed` instance is gone.** The parity test now reads
+`die_composed` alike at the nominal, so its pin is struck, and
+`die_fillet` stays alike. The change:
+
+- `Curve3::nearest` is one three-way door. Where the point's computed
+  direction about a circle's centre has no angle to read
+  (`Azimuth::is_undirected`, the rule `Azimuth::near` reads), it
+  answers `Nearest::Every` with the point's one distance.
+- `chart_singularity::nearest_on_edge` decides such an edge on that
+  distance. It names no parameter and reads no end gap.
+
+On `die_composed`, each of the 11 points lies on its axis with an
+in-plane offset of exactly zero, so both lanes read `Every` and log
+`chart_singularity_on_boundary`.
+
+**What stays is the same reading on a circle whose frame is not a
+coordinate frame.** There, `centre + h·axis` formed in doubles stands
+about `1e-16` off the axis:
+
+- at `f64` the direction has an angle, so the reading takes a foot and
+  reads its end gaps;
+- the zero-width box reaches the axis and is read on its one distance.
+
+The records part, and the answers agree (Off). Measured by the review
+of PR 9222 (`conic/review-9222`, `analysis/conic/review-9222/`):
+
+- tilted-axis cases that part: 57 of 480 (24 on `main`);
+- z-axis cases that part: 0 of 480 (10 on `main`);
+- `place_on_boundary`: 108 of 900 cases record differently, all on the
+  tilted frame (450 of the 900 were tilted).
+
+These figures hold at `4f33771`, where the direction test reads each
+component, not the squared length. An intermediate head that read the
+length at an enclosure parted 15 more z-axis and 6 more tilted cases at
+`ρ = 1e-300`; that is repaired, and the review's differential re-run
+here reads the earlier figures again, with 0 of 8,400 answer kinds
+moved against `main`.
+
+This is C6's principle applied to a direction's zero test, not C6's
+letter (`crates/geom-brep/README.md` C6 is about a carrier's
+combinatorial structure). The zero test is a decision read off the
+values at a point scalar and certified for every member at an
+enclosure, so by design the lanes part at the rounding shell of a
+direction. Whether parity should hold there is filed as
+a question on this slate:
+`work/ovoid/a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame.md`.
+
+The row stays open on that reading.
