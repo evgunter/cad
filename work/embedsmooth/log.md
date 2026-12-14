@@ -380,3 +380,7 @@ Built per the two designers' reconciled reading (the exact tier retired: the 0°
 Open in EMBEDSMOOTH: the wedge-0 spline arm waits on Ev at `[ev]` PR 9191 (and on EMBED's draft 8634, which it builds on); the rest is P3/P4. No P0/P1 row is dispatchable.
 
 Per the sitting rule (Ev, 2026-10-19) the track is handed back `ready`: no P0/P1 row is dispatchable, and the P3 rows are. The orchestrator stays subscribed to 9191 for Ev's answer; once Ev rules, the arm is built on 8634 (both designers' "For the orchestrator" items are in their reports: the `tied_vertex` check on witness 2, the lune loft's Interval panic, the equal-section loft question for the sweep program).
+
+## 2026-12-14 — Ev answers PR 9191
+
+Ev: "nice, sounds good! no opinion on ordering, as long as it doesn't get dropped (e.g. if you're not doing it it should be at least P1)". The README edits stand as ratified. Filed P1 `tier-3-reads-a-spline-faces-wedge-from-its-jet`; ordered first, so the arm needs no interim guard. The arm row loses `design: true` and waits on that row and on EMBED's 8634. The track is taken back up for the P1.

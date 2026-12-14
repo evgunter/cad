@@ -6,8 +6,7 @@ status: open
 opened: 2026-10-28
 priority: P2
 cost: H
-design: true
-refs: [9191, 8634, 8533, 8624]
+refs: [9191, 8634, 8533, 8624, tier-3-reads-a-spline-faces-wedge-from-its-jet]
 ---
 
 
@@ -228,3 +227,15 @@ edges retires (check 4, `rim_wedge`), with a census. Also the order:
 that change first, or the arm first under an interim band guard on an
 unclassed edge. And a minor confirmation on a crease closing to wedge
 0 at a tied vertex.
+
+## Decided (Ev, PR 9191, 2026-12-14)
+
+Ev approved: tier 3 reads a spline face's wedge from its jet
+(`tier-3-reads-a-spline-faces-wedge-from-its-jet`, P1), and the tied
+vertex is legal where jet-determinate. No preference on order; the
+orchestrator orders that row first, so this arm needs no interim guard.
+This row then builds the arm as agreed: on PR 8634's sign-and-depth
+readings, `Psi::Quadric` (the mean of the two faces' osculating
+paraboloids) where no carrier reads, entered where the order-one
+enclosure holds zero, witness 2 read by the depth, and `cusp` /
+`CUSP_DEPTH` retired after a census. It waits on that row and on 8634.
