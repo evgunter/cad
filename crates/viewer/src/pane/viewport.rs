@@ -1084,7 +1084,7 @@ mod composed {
         }
 
         /// Add the failed profiles' lanes: the loops they wrote, and
-        /// the place on them each failure names ([`CommittedLanes`]).
+        /// the place on them each failure names ([`super::CommittedLanes`]).
         pub(crate) fn with_stand_ins(mut self, loops: Vec<[f32; 3]>, lit: Vec<[f32; 3]>) -> Self {
             self.edges.stand_ins = loops;
             self.edges.site.extend(lit);
