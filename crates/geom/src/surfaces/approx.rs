@@ -229,18 +229,19 @@ impl<T: Real> ApproxSurface<T> {
         self.window
     }
 
-    /// **Whether `other` is this surface by content**: the description's
+    /// **Whether `other` is this surface by value**: the description's
     /// base and distance, the fit and the window, every value one by
-    /// `same`.
-    pub fn same_content(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+    /// `same` ([`NurbsSurface::same_values`]). (`Surface::same_content_by`
+    /// answers an approximating surface by its address instead.)
+    pub fn same_values(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let (
             SurfaceDescription::Offset { base: b, d: e },
             SurfaceDescription::Offset { base: c, d: f },
         ) = (&self.description, &other.description);
         self.window == other.window
             && same(*e, *f)
-            && b.same_content(c, &same)
-            && self.fit.same_content(&other.fit, &same)
+            && b.same_values(c, &same)
+            && self.fit.same_values(&other.fit, &same)
     }
 
     /// The spec this surface is made of.

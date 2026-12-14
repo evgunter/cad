@@ -103,25 +103,52 @@ pub type HeldOffset<T> = <T as Real>::Carries<OffsetCertificate>;
 /// certificate where the slot's surface is its support and derives it
 /// wherever not (O5, [`SurfaceSlot::offset`]).
 #[derive(Clone, Debug)]
-pub struct SurfaceSlot<T: Real>(Case<T>);
+pub struct SurfaceSlot<T: Real>(Option<Described<T>>);
+
+/// **A described slot**: the plain or approximating case, never
+/// pending. A door that mints a described slot (the offset mint) hands
+/// this back, so its holder reads the surface with no pending arm.
+#[derive(Clone, Debug)]
+pub(crate) struct Described<T: Real>(Kind<T>);
 
 #[derive(Clone, Debug)]
-enum Case<T: Real> {
-    Pending,
-    /// Never an approximating surface.
+enum Kind<T: Real> {
+    /// Never an approximating surface: [`SurfaceSlot::plain`] is its
+    /// door.
     Plain(Surface<T>),
     Approx(Certified<T>),
 }
 
 #[derive(Clone, Debug)]
 struct Certified<T: Real> {
-    /// The slot's surface, a `Surface::Approx`.
+    /// The slot's approximating surface.
+    image: Arc<ApproxSurface<T>>,
+    /// `Surface::Approx(image)`, the described surface a reader
+    /// borrows; written only by [`Certified::on`].
     surface: Surface<T>,
     held: HeldOffset<T>,
     /// The surface `held` was derived on.
     support: Arc<ApproxSurface<T>>,
     /// Where `held`'s verdict was decided: the rest of its support.
     classified: OffsetClassification,
+}
+
+impl<T: Real> Certified<T> {
+    /// The slot on `image`, holding `held` with its support.
+    fn on(
+        image: Arc<ApproxSurface<T>>,
+        held: HeldOffset<T>,
+        support: Arc<ApproxSurface<T>>,
+        classified: OffsetClassification,
+    ) -> Self {
+        Self {
+            surface: Surface::Approx(Arc::clone(&image)),
+            image,
+            held,
+            support,
+            classified,
+        }
+    }
 }
 
 /// [`SurfaceSlot::plain`]'s refusal: an approximating surface reaches a
@@ -139,8 +166,8 @@ impl core::fmt::Display for UncertifiedApprox {
 }
 
 /// **How the finish has an approximating slot's certificate** (O5):
-/// read where the slot's surface is the surface support the certificate
-/// was derived on, derived where a door moved it.
+/// read where the slot's surface is the surface the certificate was
+/// derived on, derived where a door moved it.
 #[derive(Debug)]
 pub enum ApproxRead<'a, T: Real> {
     /// The support is the slot's surface: where the certificate's
@@ -151,21 +178,9 @@ pub enum ApproxRead<'a, T: Real> {
     Derive(&'a ApproxSurface<T>),
 }
 
-impl<T: Real> SurfaceSlot<T> {
-    /// A pending slot.
-    #[must_use]
-    pub fn pending() -> Self {
-        Self(Case::Pending)
-    }
-
-    /// **The plain door**: a slot on `surface`, which is not an
-    /// approximating one.
-    ///
-    /// # Errors
-    ///
-    /// [`UncertifiedApprox`] for a [`Surface::Approx`]: its door is
-    /// [`SurfaceSlot::certify`] or [`SurfaceSlot::carried`].
-    pub fn plain(surface: Surface<T>) -> Result<Self, UncertifiedApprox> {
+impl<T: Real> Described<T> {
+    /// The plain door ([`SurfaceSlot::plain`]).
+    pub(crate) fn plain(surface: Surface<T>) -> Result<Self, UncertifiedApprox> {
         match surface {
             Surface::Approx(_) => Err(UncertifiedApprox),
             Surface::Plane { .. }
@@ -174,7 +189,7 @@ impl<T: Real> SurfaceSlot<T> {
             | Surface::Sphere { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
-            | Surface::Nurbs(_) => Ok(Self(Case::Plain(surface))),
+            | Surface::Nurbs(_) => Ok(Self(Kind::Plain(surface))),
         }
     }
 
@@ -191,12 +206,70 @@ impl<T: Real> SurfaceSlot<T> {
     ) -> Result<Self, E> {
         let (held, classified) = certifier(&spec.description, &spec.fit, spec.window)?;
         let support = Arc::new(ApproxSurface::new(spec));
-        Ok(Self(Case::Approx(Certified {
-            surface: Surface::Approx(Arc::clone(&support)),
+        Ok(Self(Kind::Approx(Certified::on(
+            Arc::clone(&support),
             held,
             support,
             classified,
-        })))
+        ))))
+    }
+
+    /// The described surface.
+    pub(crate) fn surface(&self) -> &Surface<T> {
+        match &self.0 {
+            Kind::Plain(s) | Kind::Approx(Certified { surface: s, .. }) => s,
+        }
+    }
+
+    fn carried(&self, iso: &crate::Isometry<T>) -> Result<Self, crate::TransformError> {
+        Ok(Self(match &self.0 {
+            Kind::Plain(s) => Kind::Plain(crate::transform::map_surface_under(iso, s)?),
+            Kind::Approx(c) => Kind::Approx({
+                let moved = crate::transform::map_approx_under(iso, &c.image);
+                let image = if moved.same_values(&c.image, Real::same_value) {
+                    Arc::clone(&c.image)
+                } else {
+                    Arc::new(moved)
+                };
+                Certified::on(image, c.held.clone(), Arc::clone(&c.support), c.classified)
+            }),
+        }))
+    }
+}
+
+impl<T: Real> SurfaceSlot<T> {
+    /// A pending slot.
+    #[must_use]
+    pub fn pending() -> Self {
+        Self(None)
+    }
+
+    /// The slot holding `described`.
+    pub(crate) fn of(described: Described<T>) -> Self {
+        Self(Some(described))
+    }
+
+    /// **The plain door**: a slot on `surface`, which is not an
+    /// approximating one.
+    ///
+    /// # Errors
+    ///
+    /// [`UncertifiedApprox`] for a [`Surface::Approx`]: its door is
+    /// [`SurfaceSlot::certify`] or [`SurfaceSlot::carried`].
+    pub fn plain(surface: Surface<T>) -> Result<Self, UncertifiedApprox> {
+        Described::plain(surface).map(Self::of)
+    }
+
+    /// [`Described::certify_by`], as a slot.
+    pub(crate) fn certify_by<E>(
+        spec: SurfaceSpec<T>,
+        certifier: impl FnOnce(
+            &SurfaceDescription<T>,
+            &NurbsSurface<T>,
+            ApproxWindow,
+        ) -> Result<(HeldOffset<T>, OffsetClassification), E>,
+    ) -> Result<Self, E> {
+        Described::certify_by(spec, certifier).map(Self::of)
     }
 
     /// **A test's certifying door, which forges**: the slot holds
@@ -232,12 +305,12 @@ impl<T: Real> SurfaceSlot<T> {
         classified: OffsetClassification,
     ) -> Self {
         let support = Arc::new(ApproxSurface::new(spec.clone()));
-        Self(Case::Approx(Certified {
-            surface: Surface::Approx(Arc::new(ApproxSurface::new(spec))),
+        Self::of(Described(Kind::Approx(Certified::on(
+            Arc::new(ApproxSurface::new(spec)),
             held,
             support,
             classified,
-        }))
+        ))))
     }
 
     /// **The carrying door**: this slot under `iso`, its surface mapped
@@ -253,26 +326,10 @@ impl<T: Real> SurfaceSlot<T> {
     ///
     /// The map's refusal ([`crate::transform::map_surface_under`]).
     pub fn carried(&self, iso: &crate::Isometry<T>) -> Result<Self, crate::TransformError> {
-        Ok(Self(match &self.0 {
-            Case::Pending => Case::Pending,
-            Case::Plain(s) => Case::Plain(crate::transform::map_surface_under(iso, s)?),
-            Case::Approx(c) => Case::Approx(Certified {
-                surface: match c.surface.approx() {
-                    Some(now) => {
-                        let moved = crate::transform::map_approx_under(iso, now);
-                        if moved.same_content(now, Real::same_value) {
-                            c.surface.clone()
-                        } else {
-                            Surface::Approx(Arc::new(moved))
-                        }
-                    }
-                    None => crate::transform::map_surface_under(iso, &c.surface)?,
-                },
-                held: c.held.clone(),
-                support: Arc::clone(&c.support),
-                classified: c.classified,
-            }),
-        }))
+        match &self.0 {
+            None => Ok(Self(None)),
+            Some(d) => d.carried(iso).map(Self::of),
+        }
     }
 
     /// The described surface, or [`SurfaceMiss::Pending`].
@@ -281,9 +338,16 @@ impl<T: Real> SurfaceSlot<T> {
     ///
     /// [`SurfaceMiss::Pending`] for a pending slot.
     pub fn described(&self) -> Result<&Surface<T>, SurfaceMiss> {
+        self.0
+            .as_ref()
+            .map(Described::surface)
+            .ok_or(SurfaceMiss::Pending)
+    }
+
+    fn certified(&self) -> Option<&Certified<T>> {
         match &self.0 {
-            Case::Plain(s) | Case::Approx(Certified { surface: s, .. }) => Ok(s),
-            Case::Pending => Err(SurfaceMiss::Pending),
+            Some(Described(Kind::Approx(c))) => Some(c),
+            Some(Described(Kind::Plain(_))) | None => None,
         }
     }
 
@@ -291,32 +355,26 @@ impl<T: Real> SurfaceSlot<T> {
     /// it: what a reader reports. The finish reads it through
     /// [`SurfaceSlot::offset`], by its support.
     pub fn certificate(&self) -> Option<&HeldOffset<T>> {
-        match &self.0 {
-            Case::Approx(c) => Some(&c.held),
-            Case::Pending | Case::Plain(_) => None,
-        }
+        self.certified().map(|c| &c.held)
     }
 
     /// Where an approximating slot's certificate was decided.
     pub fn classified(&self) -> Option<OffsetClassification> {
-        match &self.0 {
-            Case::Approx(c) => Some(c.classified),
-            Case::Pending | Case::Plain(_) => None,
-        }
+        self.certified().map(|c| c.classified)
     }
 
     /// A plain slot's surface, mutably: a test's restatement in place.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn plain_mut_for_tests(&mut self) -> Option<&mut Surface<T>> {
         match &mut self.0 {
-            Case::Plain(s) => Some(s),
-            Case::Pending | Case::Approx(_) => None,
+            Some(Described(Kind::Plain(s))) => Some(s),
+            Some(Described(Kind::Approx(_))) | None => None,
         }
     }
 
     /// Whether the slot is pending.
     pub fn is_pending(&self) -> bool {
-        matches!(self.0, Case::Pending)
+        self.0.is_none()
     }
 
     /// **An approximating slot's certificate as the finish has it**
@@ -331,10 +389,8 @@ impl<T: Real> SurfaceSlot<T> {
     /// answering `false` there (`Sym`, `Probe`, whose derivations are
     /// their record) reads nothing and derives every time.
     pub fn offset(&self) -> Option<ApproxRead<'_, T>> {
-        let Case::Approx(c) = &self.0 else {
-            return None;
-        };
-        let now = c.surface.approx()?;
+        let c = self.certified()?;
+        let now = &c.image;
         let distance = |a: &ApproxSurface<T>| match a.description() {
             SurfaceDescription::Offset { d, .. } => *d,
         };

@@ -3060,7 +3060,10 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
         | geom::Surface::Sphere { .. }
         | geom::Surface::Cone { .. }
         | geom::Surface::Torus { .. } => crate::SurfaceSlot::plain(wall.clone()).ok(),
-        _ => None,
+        geom::Surface::Plane { .. }
+        | geom::Surface::Spindle { .. }
+        | geom::Surface::Nurbs(_)
+        | geom::Surface::Approx(_) => None,
     }
     .ok_or(JoinError::SectionUnarmed {
         face,

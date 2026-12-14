@@ -2143,7 +2143,7 @@ pub(crate) struct MovedChart<'a, T: Real> {
     old_surface: Surface<T>,
     /// The slot the chart moves onto, with its certificate where it is
     /// an approximating one ([`MovedChart::new_surface`] is its surface).
-    new_slot: SurfaceSlot<T>,
+    new_slot: crate::geometry::Described<T>,
     nappe: Nappe,
     /// The offset in the mint's convention: the caller's number turned
     /// by the chart's nappe.
@@ -2153,13 +2153,9 @@ pub(crate) struct MovedChart<'a, T: Real> {
 }
 
 impl<T: Real> MovedChart<'_, T> {
-    /// The surface the chart moves onto: its slot's, which a mint
-    /// leaves described.
+    /// The surface the chart moves onto.
     fn new_surface(&self) -> &Surface<T> {
-        match self.new_slot.described() {
-            Ok(surface) => surface,
-            Err(miss) => unreachable!("a minted chart's slot is described: {miss:?}"),
-        }
+        self.new_slot.surface()
     }
 }
 
@@ -2498,7 +2494,11 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     // describable, and a plan's old key stands for that chart.
     let mut recharts: Vec<Rechart<T>> = Vec::with_capacity(charts.len());
     for chart in &charts {
-        recharts.push(offset_rechart(&work, chart.new_slot.clone(), chart.faces)?);
+        recharts.push(offset_rechart(
+            &work,
+            SurfaceSlot::of(chart.new_slot.clone()),
+            chart.faces,
+        )?);
     }
     let specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = plans
         .into_iter()
@@ -2588,7 +2588,7 @@ fn mint_offset<T: Decide>(
     band: Band,
     tol: Tol,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
-) -> Result<SurfaceSlot<T>, ReplaceFaceError<T>> {
+) -> Result<crate::geometry::Described<T>, ReplaceFaceError<T>> {
     if let Surface::Nurbs(base) = old {
         let Some(lane) = offset_fit else {
             return Err(ReplaceFaceError::ApproxLaneUnsupported {
@@ -2598,7 +2598,7 @@ fn mint_offset<T: Decide>(
         };
         let fit = |error| ReplaceFaceError::Fit { face, error };
         let spec = lane.fit_spec(Arc::clone(base), d, tol).map_err(fit)?;
-        let slot = SurfaceSlot::certify_by(spec, |description, net, window| {
+        let slot = crate::geometry::Described::certify_by(spec, |description, net, window| {
             lane.minted(description, net, window, tol)
         })
         .map_err(fit)?;
@@ -2607,21 +2607,28 @@ fn mint_offset<T: Decide>(
     // `d` is `geom_brep::offset_surface`'s own convention here, turned
     // at the door by the face's nappe (`crate::offset_nappe`) — the
     // mint is nappe-blind by contract and this call does not re-read it.
-    geom_brep::offset_surface(old, d, band)
-        .map(exact_offset_slot)
-        .map_err(|error| ReplaceFaceError::Offset { face, error })
+    let surface = geom_brep::offset_surface(old, d, band)
+        .map_err(|error| ReplaceFaceError::Offset { face, error })?;
+    exact_offset(face, surface)
 }
 
-/// The plain slot of an exact offset's surface: an analytic kind, which
-/// `geom_brep::offset_surface` mints and an approximating surface never
-/// is (it refuses one as `OffsetError::ApproxNesting`).
-pub(crate) fn exact_offset_slot<T: Real>(surface: Surface<T>) -> SurfaceSlot<T> {
-    match SurfaceSlot::plain(surface) {
-        Ok(slot) => slot,
-        Err(crate::UncertifiedApprox) => {
-            unreachable!("an exact offset mints an analytic surface")
+/// The plain slot of `face`'s exact offset `surface`. An approximating
+/// surface is no exact offset: it is refused as the offset door refuses
+/// one (`OffsetError::ApproxNesting`).
+///
+/// # Errors
+///
+/// [`ReplaceFaceError::Offset`] for an approximating `surface`.
+pub(crate) fn exact_offset<T: Real>(
+    face: FaceKey,
+    surface: Surface<T>,
+) -> Result<crate::geometry::Described<T>, ReplaceFaceError<T>> {
+    crate::geometry::Described::plain(surface).map_err(|crate::UncertifiedApprox| {
+        ReplaceFaceError::Offset {
+            face,
+            error: geom_brep::OffsetError::ApproxNesting,
         }
-    }
+    })
 }
 
 /// **Whether the arm serves this pose** at the C5 gate: the moved
@@ -5507,7 +5514,7 @@ mod offset_fit_door_rows {
         let band = Band::linear(tol).unwrap();
         let (_, face) = crate::fixtures::approx_faced_body::<f64>();
         let base = Surface::Nurbs(Arc::new(crate::fixtures::bowed_patch()));
-        mint_offset(face, &base, 0.05, band, tol, door)
+        mint_offset(face, &base, 0.05, band, tol, door).map(crate::SurfaceSlot::of)
     }
 
     /// **No door: the mint refuses**, naming the face and the scalar it

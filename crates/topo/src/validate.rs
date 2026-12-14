@@ -1142,10 +1142,8 @@ pub enum ValidationError {
     /// Tier 3: a face's surface slot is pending
     /// ([`crate::SurfaceSlot::pending`]) at rest; a describing door
     /// (`Body::set_face_surface`) must give it a surface before rest.
-    /// Also a slot holding an approximating surface with no
-    /// certificate, which no door makes.
     UncertifiableSurface {
-        /// The face whose surface is pending or uncertified.
+        /// The face whose surface is pending.
         face: FaceKey,
     },
     /// Tier 3: a face's surface is a `Nurbs` net that is not finite
@@ -8547,36 +8545,35 @@ pub(crate) fn tier3_local_checks_marked<
             // The witness travels; the value is read once, inside the
             // door. Nor its band: the door meters at `Band::linear(tol)`,
             // which it derives itself, NOT at this battery's `band`.
-            Ok(Surface::Approx(_)) => match slot.offset() {
-                Some(crate::ApproxRead::Read(classified, _))
-                    if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
-                {
-                    offset_read_tally::read();
-                }
-                Some(crate::ApproxRead::Read(_, approx) | crate::ApproxRead::Derive(approx)) => {
-                    offset_read_tally::derived();
-                    match offset_fit {
-                        Some(lane) => {
-                            if let Err(error) = lane.recertify(approx, tol) {
-                                errors.push(ValidationError::ApproxCertification {
+            // A slot holding no certificate has none to read: it derives.
+            Ok(Surface::Approx(held_by)) => {
+                match slot.offset().unwrap_or(crate::ApproxRead::Derive(held_by)) {
+                    crate::ApproxRead::Read(classified, _)
+                        if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
+                    {
+                        offset_read_tally::read();
+                    }
+                    crate::ApproxRead::Read(_, approx) | crate::ApproxRead::Derive(approx) => {
+                        offset_read_tally::derived();
+                        match offset_fit {
+                            Some(lane) => {
+                                if let Err(error) = lane.recertify(approx, tol) {
+                                    errors.push(ValidationError::ApproxCertification {
+                                        face: face_key,
+                                        error,
+                                    });
+                                }
+                            }
+                            None => {
+                                errors.push(ValidationError::ApproxLaneUnsupported {
                                     face: face_key,
-                                    error,
+                                    scalar: T::NAME,
                                 });
                             }
                         }
-                        None => {
-                            errors.push(ValidationError::ApproxLaneUnsupported {
-                                face: face_key,
-                                scalar: T::NAME,
-                            });
-                        }
                     }
                 }
-                // An approximating surface on a slot that holds no
-                // certificate: no door makes one, so it is a stored
-                // contradiction, reported as the face's.
-                None => errors.push(ValidationError::UncertifiableSurface { face: face_key }),
-            },
+            }
             // Every analytic kind: its datums that are no number. Every
             // scalar datum a kind stores is held inside its convention by
             // its type, decided where the surface was minted.
