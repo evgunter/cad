@@ -862,3 +862,26 @@ two lattice nodes and one boundary vertex; the vertex is an imported
 rim end with a column on the face, and the node on that column is
 dropped by `BOUNDARY_CLEARANCE`. Addendum 33 (problem branch @
 29aac8e041) puts it to both with three questions.
+
+## Addendum 33 answered: no word changes; the cause read two ways; addendum 34 sent (2026-12-14 23:22Z)
+
+Both replies beside this file (`…-add33-A.md`, `…-add33-B.md`). Both:
+no word of the paragraph changes; not a send-back.
+
+- **A:** the fold lies along the other axis (a short rim 0.573° off
+  the face's one row); the clearance did its job; today's centre cure
+  mends it; first witness for the other-axis row. Bracket: "(one fold
+  round, cured; along the other axis)".
+- **B:** the corners are three points nearly on one row with three
+  lines within 3°; the node that folds is laid only because the probe
+  took the clearance box from the gap between lines and not from the
+  division's step (computed, not run). A defect of the build, with a
+  row; leans to four words in the clearance bullet ("on a divided
+  axis, the division's"); a half-line under *Some very short chords*
+  on lines standing close together. Predicts no round with the box at
+  the division's step.
+
+The lane was asked at 23:21Z to trace which step the arm takes and to
+run the cell, the controls and the test set with the u box at the
+division's step. Addendum 34 (problem branch @ 64040780ba) shows each
+designer the other's reply with the same three questions.
