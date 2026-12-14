@@ -240,3 +240,9 @@
   - The 4 EdgeFace Departure-at-vertex refusals are a different class: the presentations fail where a slit ends and the face's rim runs straight through. Filed P1/H as `the-question-refuses-a-pair-at-a-slits-end-where-its-face-rim-runs-straight-through`.
 - 2026-12-14 (orchestrator): EMBEDCHART filed parts 1–2 as `work/embedchart/a-chain-of-collinear-shared-line-edges-has-no-departure-separator-and-its-straight-corner-presents-as-two-pieces` (P1) and dispatched a lane, which re-measures the 15 with the gate merged in. Send it the branch name of the `cusp` fix (part 3) when that exists.
 - 2026-12-14 (orchestrator): EMBEDCHART's trace on main ∪ gate confirms parts 1–2 behind our `cusp` part. Part 2 takes Zero::Past, not a plain Side. Merging the gate over main conflicts in 12 files (main's `Arrivals.kept` against our carry.rs), so the gate lane was asked to merge main now, keeping the carry.
+- 2026-12-14 (orchestrator): the gate lane merged main into `embedgate/gate` (3bf72373dc).
+  - 12 conflicts. Main's `Arrivals.kept` and the gate's carry `whole` ride one struct, and neither is neutralised.
+  - Main's glued-class re-chart now carries its unchanged pairs (6 asks, not 21).
+  - engine-leaves.counts is retired on main, so the gate's 81 sites are marked with the onecopy row.
+  - Locally green: fmt, clippy, gates, payload sweep, lint and the targeted tests.
+  - CI runs only on PRs: PR 8781 takes this head, and its CI is the record. No gate→main PR is opened.
