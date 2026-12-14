@@ -1439,3 +1439,15 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - **9281 closure build:** local measurement is muddied, because the shared memory cgroup OOM-killed rustc four times, main's tree included.
     - Peaks: topo ~4.9 GB, verbs ~5.8 GB.
     - The lane is re-running at -j1.
+
+## 2026-12-14 — P0 flush rim: PR 9303 open; review dispatched
+
+- **PR 9303** (`sectarms/flush-rim-carried`, head `fec9fa5706`); hosted CI green, closure included.
+- **What changed:** the boundary pass's `Side` region is now a certified carried open branch, built by `side_branch` (the wall row, the side's line, rim ends).
+- **Flush lofted cylinder:** builds in 7 of 18 placement × op cases, each at its closed form. The rest stop at `NurbsExtentUnsupported`, the fallback's NURBS re-gate, filed as a new P0.
+- **Full census:** 29 runs go from WallRegion to built; nothing else changes.
+- **For the reviewer to check:**
+  - the census oracle is loosened (`bracket_band`);
+  - a README sentence is added (the lane judges it already settled by C2/C3 and the offset-door precedent).
+- **Fable full review dispatched** (`review-9303.md`); subscribed.
+- **The new P0** (fallback NURBS re-gate) is held until load allows, since the container is at load 20–30.
