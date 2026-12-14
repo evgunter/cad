@@ -564,12 +564,16 @@ fn holds_until_parting(
 /// before the parting, at every ε row. The checks paired do not move.
 /// Fewer of the margins moved and re-valued: at the default ε 1994 ->
 /// 1990 (floor 1993 -> 1989), and at 1e-6 the row reads 1952 (floor 1955
-/// -> 1951). The 1e-12 row still clears its floor.
+/// -> 1951). The 1e-12 row still clears its floor. Then the cylinder's
+/// cross-section reading went through its axial class gate (PR 9136),
+/// which decides an exact rim it used to skip: 16 more
+/// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
+/// check, at every ε row.
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3251, 7448),
+        (3267, 7464),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
@@ -591,7 +595,11 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// Then validation stopped reading an adjacent line pair's shared vertex
 /// (`profile::seg`'s `line_line`): its four corners, on both
 /// builds, ask 24 fewer decisions before the parting, at
-/// every ε row; the checks paired do not move.
+/// every ε row; the checks paired do not move. Then the cylinder's
+/// cross-section reading went through its axial class gate (PR 9136),
+/// which decides an exact rim it used to skip: 12 more
+/// `pcurve_cylinder_chart_axial` decisions in step, each pairing one
+/// check, at every ε row.
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     // 1462 until a point's distance from a wall read the rationalized
@@ -601,7 +609,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2557, 4030),
+        (2569, 4042),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,
