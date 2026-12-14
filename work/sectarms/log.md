@@ -1451,3 +1451,5 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - a README sentence is added (the lane judges it already settled by C2/C3 and the offset-door precedent).
 - **Fable full review dispatched** (`review-9303.md`); subscribed.
 - **The new P0** (fallback NURBS re-gate) is held until load allows, since the container is at load 20–30.
+
+- 2026-12-14 ~20:45Z: PR 9282 head 12faebbc6f: closure tests passed on re-run (20:40Z); the earlier deaths look like runner shutdowns, not a build blow-up. osc2 and fix4 lanes resumed after their turns ended mid-wait.
