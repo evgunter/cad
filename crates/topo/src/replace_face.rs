@@ -1007,7 +1007,7 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::CornerSection {
                 verdict: crate::offset_derive::CornerVerdict::Undecided { source },
                 ..
-            } => Ok(geom_brep::ladder::Refusal::Margin(*source)),
+            } => Ok(geom_core::ladder::Refusal::Margin(*source)),
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
@@ -7502,7 +7502,7 @@ mod spline_corner {
                 unreachable!()
             };
             assert!(
-                matches!(refused.refusal(), Ok(geom_brep::ladder::Refusal::Margin(_))),
+                matches!(refused.refusal(), Ok(geom_core::ladder::Refusal::Margin(_))),
                 "{name}: a margin question, which a tighter ε decides"
             );
         }
