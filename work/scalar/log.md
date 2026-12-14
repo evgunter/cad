@@ -1353,3 +1353,10 @@ Usage, per `get_session` at each phase's end:
   - A refusal that F1 moved is listed with its matchers in the body.
   - Splice's joined-ends row went stale: a dated section in this pass.
 - After the pass, the same pair re-reads the two MAJORs, the box refusal and the pins. Blind coding of the delta pair is running.
+
+**2026-12-14 02:46Z, PR 9176's items 10–12 in (head `7a3fd5cda`); the leg-place fork goes to designers.**
+- **Items 10 and 11.** The rows are rebuilt on F1's brackets, with M5 red in five rows. The near-zero P1 is closed: a probe found no reach window outside the unit's rows on F1. The departure row is raised from P3 to P2.
+- **Item 12, the review's finding 5, is reachable.** A kept crossing's place along a region leg is read at its candidate alone, and its bracket can straddle the leg's closed end. The measurement: a candidate short of the end, the bracket's other scalar past it.
+  - Filed P1: `a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone`.
+  - Not fixed in 9176: where that question is asked is a design fork. It goes to three designers, protocol `01b2fbcb3f4`, labels only. The statement is the problem, not the lane's sketches.
+- 9176 merges after 9147's delta pass lands. It then merges that head in and re-reads its rows.
