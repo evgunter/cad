@@ -326,6 +326,14 @@ macro_rules! each_cited {
                     _,
                 ) => {}
             },
+            // The section certificate reads A's faces against B's, so the
+            // row's face and half-edge are operand A's.
+            BooleanError::KnownRowUncertified {
+                face, half_edge, ..
+            } => {
+                $c!(Operand::A, Face, *face);
+                $c!(Operand::A, HalfEdge, *half_edge);
+            }
             BooleanError::TornComponent { operand, shell }
             | BooleanError::ShellWitnessExhausted { operand, shell, .. }
             | BooleanError::CoincidentShell { operand, shell, .. } => {
@@ -410,6 +418,7 @@ macro_rules! each_cited {
             // Keys of the combined or result body, or section faces the
             // run minted.
             | BooleanError::JoinUndecided(_)
+            | BooleanError::ClassUnheld { .. }
             | BooleanError::JoinCarrierUnsupported { .. }
             | BooleanError::EdgeUndescribed { .. }
             | BooleanError::MixedSeam { .. }
@@ -566,6 +575,22 @@ impl NaryRefusal {
             Self::Step { member, error } => {
                 tagged(error, before(*member), NarySide::Member(*member))
             }
+            // The class's refusal is read in the members' own keys: the
+            // face wearing the record read against in member `kept`, the
+            // worst cell in member `member`.
+            Self::Class {
+                kept,
+                member,
+                error,
+            } => match error.as_ref() {
+                BooleanError::ClassUnheld { refusal } => {
+                    Site(Vec::new())
+                        .cite(NarySide::Member(*kept), EntityId::Face(refusal.kept))
+                        .cite(NarySide::Member(*member), refusal.cell)
+                        .0
+                }
+                error => tagged(error, NarySide::Member(*kept), NarySide::Member(*member)),
+            },
             Self::VerdictsDisagree {
                 member,
                 face,
@@ -574,6 +599,17 @@ impl NaryRefusal {
                 Site(Vec::new())
                     .cite(before(*member), EntityId::Face(*face))
                     .cite(NarySide::Member(*member), EntityId::Face(*joining))
+                    .0
+            }
+            Self::ClassRelationsDisagree {
+                a,
+                face_a,
+                b,
+                face_b,
+            } => {
+                Site(Vec::new())
+                    .cite(NarySide::Member(*a), EntityId::Face(*face_a))
+                    .cite(NarySide::Member(*b), EntityId::Face(*face_b))
                     .0
             }
         }

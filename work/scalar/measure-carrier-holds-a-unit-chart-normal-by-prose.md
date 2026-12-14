@@ -2,10 +2,13 @@
 id: measure-carrier-holds-a-unit-chart-normal-by-prose
 kind: issue
 title: editor-core eval/measure.rs Carrier::Plane holds its chart normal as unit by prose — read from stored geometry, so no witness is minted
-status: open
+status: closed
 opened: 2026-09-15
 priority: P1
 cost: E
+pr: 8860
+branch: scalar/measure-carrier-unit
+closed: 2026-12-13
 ---
 
 ## Where this came from
@@ -101,3 +104,7 @@ What is true of the sites today:
 ## Opened (2026-12-02)
 
 Its trigger fired: `carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes` closed with the carrier-frames work (PRs 7131 through 8010). The carriers now hold their directions and frames as `UnitVec3` / `RigidMotion`, so a carrier-derived direction reaches this site as a witness to hold. Nothing else gates it.
+
+## Closed (2026-12-13)
+
+By PR 8860 (merged 2026-12-10, `ba598712bc`): `Carrier::Plane`, `Carrier::Line` and the plane-pose carrier in `editor-core`'s `eval/measure.rs` hold their directions as `UnitVec3`. The row sat in `review` after the merge; closed by the SCALAR orchestrator at the next sitting.

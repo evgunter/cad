@@ -333,8 +333,10 @@ fn step(x: Interval, y: Interval, (t, s): (Interval, Interval)) -> Interval {
 /// finite, refuses every coefficient.
 ///
 /// **The restriction cut's fast form, for a reader that meets it**:
-/// `derivative`'s cut pieces meet every cut box with the whole cell's,
-/// which absorbs its width. Unmet it is up to 417× wider per
+/// every reader of `derivative`'s cut pieces meets them with a second
+/// enclosure, which absorbs its width: SSI's cut box with the whole
+/// cell's, and `geom`'s `NurbsSurface::rect_jet` with the quotient rule
+/// over its pyramid-restricted net. Unmet it is up to 417× wider per
 /// coefficient than the pyramid on the same inputs (measured at
 /// `cut_pieces`), so a row read as it comes restricts at
 /// [`restrict_segment`].

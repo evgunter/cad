@@ -30,16 +30,20 @@
 //! - **Projected** `ψ(C(t))`: the chart's channel gradients applied to
 //!   the carrier's rate, per piece on that piece's frame box
 //!   (`ProjectedImage::rate_box`).
-//! - **General**: per Bézier stretch of the span, the quotient rule
-//!   `C′ = (A′ − C·w′)/w` on the stretch's homogeneous controls (the
+//! - **General** and **fitted** (one net, two provenances): per Bézier
+//!   stretch of the span, the quotient rule `C′ = (A′ − C·w′)/w` on the
+//!   stretch's homogeneous controls (the
 //!   convex-hull property boxes `A′`, `w′`, `w` and `C`), so a rational
-//!   image is read as a polynomial one is.
+//!   image is read as a polynomial one is; at a point, the derivative
+//!   there, from one side ([`Pcurve::rate_from`]) or the hull of both
+//!   (`point_rate`).
 //!
 //! **Typed refusals** ([`NoSpeedBound`]): a span with no forward bracket
-//! (`NotASpan`); a fitted image (`Fitted`: no derivative bound is wired
-//! for it, as [`Pcurve::speed_bound`] has none); a net read past its
-//! domain (`OutsideDomain`), or one with a stretch of no positive width
-//! or weight (`NetUnbounded`); an arc rim with no sub-arc (`NoSubArc`); a
+//! (`NotASpan`); a net read past its
+//! domain (`OutsideDomain`), or one with a stretch of no positive weight
+//! (`NetUnbounded`; `net_rate`'s refusal of a stretch of fewer than two
+//! controls or of no positive width is fail-loud only, since every
+//! stretch its callers hand it has both); an arc rim with no sub-arc (`NoSubArc`); a
 //! closed form off its regime (`OffRegime`: a spiric off the two-oval
 //! regime, a focal section with `|β|` not decidedly below 1); a projected
 //! piece whose lever off the chart's singular set does not decide
@@ -56,13 +60,23 @@
 //! denominator decided positive) is read off the scalar's bracket
 //! ([`SpanLocate::structure_positive`]), so it holds for every member.
 //!
+//! # Second derivative
+//!
+//! [`Pcurve::second_rate_box`] encloses `(u″(t), v″(t))` over a piece for
+//! the forms whose second derivative is closed: a harmonic image's
+//! `−pa·cos t − pb·sin t`, boxed as its rate is; an iso line's zero.
+//! Every other form answers [`NoSecondRate::NoClosedForm`]: an arc rim's
+//! too, whose image is a straight segment, so its second derivative off
+//! its own line is zero and along it changes only its speed, which no
+//! reader asks.
+//!
 //! The rows that pin each form's box against its image are `rate_rows`.
 
 use geom_core::spline::{ParamRange, SpanLocate};
 use geom_core::{Point2, Real, Vec2};
 
 use super::speed::NoSpeedBound;
-use super::{ChartWindow, FocalImage, Pcurve, SpiricImage, harmonic_form_of, harmonic_span_box};
+use super::{ChartWindow, FocalImage, Pcurve, SpiricImage, harmonic_rates_of, harmonic_span_box};
 
 /// A range `(lo, hi)` in the scalar.
 pub(super) type Range<T> = (T, T);
@@ -160,22 +174,52 @@ impl<T: SpanLocate> Pcurve<T> {
     /// # Errors
     ///
     /// [`NoSpeedBound`]: `NotASpan` for a span with no forward bracket;
-    /// `Fitted` for a fitted image; `OutsideDomain` for a net read past
+    /// `OutsideDomain` for a net read past
     /// its domain; `NoSubArc` for an arc rim with none; `OffRegime` for a
     /// spiric off the two-oval regime or a focal section whose `|β|` is
     /// not decidedly below one; `ThroughSingularSet` for a projected
     /// piece whose lever off the singular set is not decidedly positive,
     /// or whose azimuth is read off a pole end's reduced radial;
-    /// `NetUnbounded` for a net whose stretch has no positive width or
-    /// weight.
+    /// `NetUnbounded` for a net whose stretch has no positive weight.
+    ///
+    /// A net read at a point (`t₀ = t₁`) holds both one-sided derivatives
+    /// there ([`Pcurve::rate_from`] reads one). A projected image's span
+    /// with an end exactly on an interior break between its pieces can
+    /// read the neighbouring piece at that one point (at `f64` a break
+    /// is the start of the piece after it, so a span ending on one does),
+    /// and then, read with no side as every span is, its box holds the
+    /// derivative there from both sides, past the span's end too.
     pub fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
+        self.rate_box_sided(t0, t1, None)
+    }
+
+    /// **The image's signed rate at the point `t` read from `side`**: a
+    /// net's derivative there from that side alone, which at a crease is
+    /// the one direction the image leaves `t` in toward `side`; every
+    /// other form's [`Pcurve::rate_box`] at `t`, which holds it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pcurve::rate_box`]'s over `[t, t]`.
+    pub fn rate_from(&self, t: T, side: geom::ParamSide) -> Result<ChartWindow<T>, NoSpeedBound> {
+        self.rate_box_sided(t, t, Some(side))
+    }
+
+    /// [`Pcurve::rate_box`], a net read at a point from `side` where one
+    /// is given and from both where none is.
+    fn rate_box_sided(
+        &self,
+        t0: T,
+        t1: T,
+        side: Option<geom::ParamSide>,
+    ) -> Result<ChartWindow<T>, NoSpeedBound> {
         match (t0.structure_bracket(), t1.structure_bracket()) {
             (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
             _ => return Err(NoSpeedBound::NotASpan),
         }
         match self {
             Pcurve::Harmonic { u, v } => {
-                let (_, pa, pb, pl) = harmonic_form_of(*u, *v);
+                let (pa, pb, pl) = harmonic_rates_of(*u, *v);
                 Ok(harmonic_rate(pa, pb, pl, t0, t1))
             }
             Pcurve::IsoLine { line, rate, .. } => {
@@ -191,8 +235,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 ends,
                 ..
             } => iso_arc_rate_box(*line, *gd, *start, *angle, breaks, ends, (t0, t1)),
-            Pcurve::Fitted(_) => Err(NoSpeedBound::Fitted),
-            Pcurve::General(image) => net2_rate_box(image, t0, t1),
+            Pcurve::General(image) | Pcurve::Fitted(image) => net2_rate_box(image, t0, t1, side),
             Pcurve::Spiric {
                 major,
                 minor,
@@ -200,7 +243,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 image,
             } => spiric_rate_box((*major, *minor, *offset), image, t0, t1),
             Pcurve::FocalSection(image) => focal_rate_box(image, t0, t1),
-            Pcurve::Projected(image) => image.rate_box(t0, t1),
+            Pcurve::Projected(image) => image.rate_box(t0, t1, side),
         }
     }
 
@@ -224,6 +267,47 @@ impl<T: SpanLocate> Pcurve<T> {
             | Pcurve::Fitted(_)
             | Pcurve::General(_)
             | Pcurve::Projected(_) => false,
+        }
+    }
+
+    /// **The image's second derivative on each chart axis over
+    /// `[t₀, t₁]`**: a box holding `(u″(t), v″(t))` for every `t` in the
+    /// span, in chart units per unit of the carrier's parameter squared,
+    /// for the forms whose second derivative has a closed form read here
+    /// (module docs of `rate`, "Second derivative"). A point span reads the
+    /// second derivative at that parameter.
+    ///
+    /// # Errors
+    ///
+    /// [`NoSecondRate`]: `NotASpan` for a span with no forward bracket;
+    /// `NoClosedForm` for an arc rim, a spiric, a focal section, a
+    /// projected, general or fitted image.
+    pub fn second_rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSecondRate> {
+        match (t0.structure_bracket(), t1.structure_bracket()) {
+            (Some((a, _)), Some((_, b))) if a.is_finite() && b.is_finite() && a <= b => {}
+            _ => return Err(NoSecondRate::NotASpan),
+        }
+        match self {
+            Pcurve::Harmonic { u, v } => {
+                let (pa, pb, _) = harmonic_rates_of(*u, *v);
+                let zero = Vec2::new(T::zero(), T::zero());
+                let origin = Point2::new(T::zero(), T::zero());
+                Ok(harmonic_span_box(
+                    origin,
+                    zero - pa,
+                    zero - pb,
+                    zero,
+                    t0,
+                    t1,
+                ))
+            }
+            Pcurve::IsoLine { .. } => Ok(window((T::zero(), T::zero()), (T::zero(), T::zero()))),
+            Pcurve::IsoArc { .. }
+            | Pcurve::Spiric { .. }
+            | Pcurve::FocalSection(_)
+            | Pcurve::Projected(_)
+            | Pcurve::General(_)
+            | Pcurve::Fitted(_) => Err(NoSecondRate::NoClosedForm),
         }
     }
 }
@@ -281,6 +365,17 @@ pub(super) fn iso_arc_g_rate<T: Real>(angle: T, spans: usize, ends: &[T]) -> Ran
     let least = T::one() / (four * m * tan_q) / skew;
     let most = skew / (two * m * (angle / (two * m)).sin());
     (least, most)
+}
+
+/// Why an image has no second-derivative box ([`Pcurve::second_rate_box`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoSecondRate {
+    /// The span is not one: reversed, or not finite.
+    NotASpan,
+    /// A form whose second derivative is read by no closed form here: an
+    /// arc rim, a spiric, a focal section, a projected, general or fitted
+    /// image.
+    NoClosedForm,
 }
 
 /// A spiric image's rate box (module docs).
@@ -345,10 +440,11 @@ fn focal_rate_box<T: SpanLocate>(
     }
     let u = scale(div_pos((num, num), den), image.sense);
     let zero = T::zero();
+    let [va, vb, vl] = image.second.rates();
     let second = harmonic_rate(
-        Vec2::new(zero, image.va),
-        Vec2::new(zero, image.vb),
-        Vec2::new(zero, image.vl),
+        Vec2::new(zero, va),
+        Vec2::new(zero, vb),
+        Vec2::new(zero, vl),
         t0,
         t1,
     );
@@ -356,11 +452,14 @@ fn focal_rate_box<T: SpanLocate>(
 }
 
 /// A general (2-D NURBS) image's rate box over `[t0, t1]`
-/// ([`net_rate`] on each Bézier stretch of the span, hulled).
+/// ([`net_rate`] on each Bézier stretch of the span, hulled); at a
+/// point, the derivative there from `side`, or from both
+/// ([`point_rate`]).
 fn net2_rate_box<T: SpanLocate>(
     image: &geom::NurbsCurve2<T>,
     t0: T,
     t1: T,
+    side: Option<geom::ParamSide>,
 ) -> Result<ChartWindow<T>, NoSpeedBound> {
     let (Some((a, _)), Some((_, b))) = (t0.structure_bracket(), t1.structure_bracket()) else {
         return Err(NoSpeedBound::NotASpan);
@@ -368,6 +467,16 @@ fn net2_rate_box<T: SpanLocate>(
     let (lo, hi) = image.domain();
     if !(a >= lo && b <= hi) {
         return Err(NoSpeedBound::OutsideDomain);
+    }
+    // A point is a span whose bracket's two ends are one number; a span
+    // one ulp wide is a stretch, read by `net_rate` as wide as its
+    // difference quotient makes it.
+    if a == b {
+        let [u, v] = point_rate(image.knot_values(), a, side, |t, side| {
+            let d = image.ders1_from(t, side).1;
+            [d.x, d.y]
+        });
+        return Ok(window(u, v));
     }
     let range = ParamRange::new(a, b).ok_or(NoSpeedBound::NotASpan)?;
     let homogeneous = |i: usize| {
@@ -383,6 +492,29 @@ fn net2_rate_box<T: SpanLocate>(
         acc = Some(acc.map_or(w, |o| o.hull(w)));
     }
     acc.ok_or(NoSpeedBound::NotASpan)
+}
+
+/// **A net's rate at the point parameter `v`**, per axis of its
+/// derivative (`derivative`, a net's `ders1_from` at its held parameter
+/// for `v`): the derivative read from `side`, or with no side the hull
+/// of the two one-sided derivatives, one value where the net is `C¹` at
+/// `v` and both directions at a crease. The one door both nets' point
+/// reads go through, whatever the net's dimension: a point has no width
+/// to difference a stretch over.
+pub(super) fn point_rate<T: SpanLocate, const N: usize>(
+    knots: &geom_core::spline::Knots<T>,
+    v: f64,
+    side: Option<geom::ParamSide>,
+    derivative: impl Fn(T, geom::ParamSide) -> [T; N],
+) -> [Range<T>; N] {
+    use geom::ParamSide::{Above, Below};
+    let t = super::projected::held_param(knots, v);
+    let [below, above] = match side {
+        Some(side) => [side; 2],
+        None => [Below, Above],
+    }
+    .map(|side| derivative(t, side));
+    core::array::from_fn(|i| (below[i].min(above[i]), below[i].max(above[i])))
 }
 
 /// **The rate of one Bézier stretch** of a rational net over its
@@ -449,6 +581,7 @@ impl<T: Real> Pcurve<T> {
                 b: f(b),
                 l: f(l),
             },
+            super::Channel::Along(p) => super::Channel::Along(p.map_scalar(&lift)),
         };
         let line = |l: super::ChartLine<T>| super::ChartLine {
             axis: l.axis,
@@ -514,14 +647,20 @@ impl<T: Real> Pcurve<T> {
             Pcurve::FocalSection(i) => Pcurve::FocalSection(FocalImage {
                 u0: f(i.u0),
                 t0: f(i.t0),
-                v0: f(i.v0),
-                va: f(i.va),
-                vb: f(i.vb),
-                vl: f(i.vl),
+                second: channel(i.second),
                 beta: f(i.beta),
                 sense: f(i.sense),
             }),
             Pcurve::Projected(image) => Pcurve::Projected(Box::new(image.map_scalar(&f))),
         }
+    }
+}
+
+/// **A row in a record map** ([`geom_core::scalar_map`]): its own door
+/// ([`Pcurve::map_scalar`]).
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
+    type At<U: Real> = Pcurve<U>;
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> Pcurve<U> {
+        Pcurve::map_scalar(self, lift)
     }
 }

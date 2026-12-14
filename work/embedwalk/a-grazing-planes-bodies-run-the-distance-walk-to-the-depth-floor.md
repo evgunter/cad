@@ -87,3 +87,67 @@ the shared cell are as close as the band and no depth parts them. The
 seventh's gap is a few bands. The last one's cells overlap by a
 millimetre along every direction read, which is none of these, and is
 not traced.
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+Faces that meet at a shared edge or vertex and approach each other tangentially beside it run to the depth floor, or to the pair count. Examples: a kiss, a near graze, a near-tangent cut, and the folded lid, whose lid plane stands 5e-5 inside its cylinder along their two shared vertices. The 2026-12-06 rows named here (the reflex corners, `intent_s6_d`, `intent_s6_e`) still refuse.
+
+- `others` `build::tests::the_folded_lid_imports_whole_where_the_file_tells_its_lids_apart`: Depth Plane/Cylinder
+- `others` `intent_s6_d_tangency::a_tangent_arc_leaving_the_trace_proves`: Depth Cylinder/Cylinder
+- `others` `intent_s6_e_traced_on_a_face::a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt`: Depth Cylinder/Plane
+- `sweep` `a_coaxial_kiss_along_a_circle::an_ellipse_at_its_major_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form`: Depth Plane/Cylinder
+- `sweep` `a_coaxial_kiss_along_a_circle::an_ellipse_at_its_minor_vertex_beside_the_torus_circle_answers_typed_or_at_its_closed_form`: Depth Plane/Cylinder
+- `sweep` `a_tangent_joint_on_near_concentric_carriers::a_joint_at_a_crossing_builds_a_corner`: Pairs Cylinder/Cylinder
+- `sweep` `a_touch_on_a_glued_tangent_line_reads_the_glues_decision::a_hair_off_the_kiss_answers_one_kind_in_both_orders`: Depth Cylinder/Cylinder; Pairs Cylinder/Cylinder
+- `sweep` `an_arc_tangent_at_a_boolean_vertex::a_round_tilted_to_bend_its_arc_out_of_the_slab_answers`: Depth Plane/Plane
+- `sweep` `an_arc_tangent_at_a_boolean_vertex::a_tilted_dipping_round_meets_the_slab_in_its_closed_form`: Depth Plane/Cylinder
+- `sweep` `join_rc_probes::reflex_corner_a_hair_off_flush_passes_its_own_census`: Depth Plane/Plane
+- `sweep` `near_tangent_census_edge_face_lane::the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses`: Depth Plane/Plane
+- `sweep` `rest_zip_admission::the_tangent_site_keeps_building_pure_contacts`: Depth Cylinder/Plane
+- `sweep` `review_4781_r1_probes::review_4781_near_tangent_cylinders`: Pairs Cylinder/Cylinder
+- `sweep` `section_ellipse_seam_poses::a_slab_face_nearly_along_a_ruling_builds`: Depth Cylinder/Plane
+- `sweep` `sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`: Depth Cylinder/Cylinder; Depth Cylinder/Plane; Depth Plane/Cylinder
+- `sweep` `spheres_crossing_off_every_edge::a_ball_near_tangency_builds_at_the_default_band`: Depth Sphere/Sphere
+- `sweep` `split_tangent_edge_curved::a_near_graze_of_a_cylinder_never_answers_wrongly`: Pairs Cylinder/Plane
+- `sweep` `split_tangent_edge_curved::a_plane_off_a_hole_wall_reads_each_decision_across_the_band`: Depth Cylinder/Plane
+- `sweep` `split_through_a_ruling::a_near_tangent_cut_through_a_frustum_ruling_never_answers_wrongly`: Depth Cone/Plane
+- `topo` `a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_fall_in_a_plate_builds_or_refuses_typed`: Depth Plane/Plane
+- `topo` `a_reflex_corner_pierced_through_a_plate::a_reflex_corner_whose_two_pieces_stand_out_of_a_plate_builds_or_refuses_typed`: Depth Plane/Plane
+
+## Measured on main (2026-12-10, the residue trace)
+
+Evidence from the residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`. The gate's
+ask runs on main `e4ad0b1383`, logged and passed. Each refused pair carries
+its trace: path and split reason, both cell regions, what `parted_on_faces`
+read, the shared set and both cells' `Local`, and the two carriers sampled
+over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
+
+Faces leave a shared edge or vertex along nearly one plane: the dihedral
+is within about 1° of flat or of folded back. The pair goes to the
+distance path beside the shared cell, `Near` is empty, and the carriers'
+samples over the two cells meet to within a few 1e-5 m or less. Traced in
+runs 48540071534, 48543410160 and 48545622206 (`Budget(Depth)` unless
+noted):
+
+| test | faces | angle between normals | nearest / cells |
+|---|---|---|---|
+| `sweep` `band_mixed_chain_across_a_cut::a_fillet_band_crosses_a_posts_cut_as_one_face` | Cylinder `5v1` / Plane `7v5` | 0.06° | 1.6e-5 / 1.2e-3 |
+| `sweep` `band_mixed_chain_across_a_cut::a_chamfer_band_crosses_a_posts_cut_as_one_face` | the same pair | 0.06° | 1.6e-5 / 1.2e-3 |
+| `sweep` `reach_continuation::a_sharp_plate_offset_over_a_rounded_one_unions_in_either_order` | Cylinder `4v1` / Plane `5v1` | 0.11° | 5.7e-6 / 2.4e-3 |
+| `sweep` `section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds` | Cylinder `4v1` / Plane `11v1` | 179.4° (folded back) | 5e-8 / 2.5e-3 |
+| `sweep` `band_mixed_corner_odd_plus_one::the_mixed_corner_recourse_builds_where_it_says` | Plane `1v1` / Cylinder `14v1` | 179.3° | 3.9e-5 / 2.8e-3 |
+| `sweep` `band_ruled_cap_ring::a_tilted_bore_inside_at_both_caps_through_the_ball_mid_length_refuses` | Cylinder `7v3` / Cylinder `9v3` | 0° | 1.4e-5 / 4.8e-4 |
+| `sweep` `band_ruled_cap_ring::a_thin_steep_bore_inside_at_both_caps_through_the_ball_between_refuses` | Cylinder `7v3` / Cylinder `9v3` | 0° | 1.1e-5 / 3.6e-4 |
+| `topo` `boolean::refusal_routes::offer_rows::wedge_tilted_into_a_block_subtract` | Plane `1v1` / Plane `9v3` | 0° (coplanar) | 2.3e-5 / 2.8e-3 |
+
+- **The cap ring rows** refuse `Budget(Pairs)` at depth 30. They are two
+  faces of one cylinder that share both rulings (`(0, 0)`, `(3, 3)`). The
+  partner's cell is `Inside` its face and holds none of its boundary.
+- **`wedge_tilted_into_a_block_subtract`'s** lower bound is in the band
+  (2.4e-10); 9,644 of its 9,942 splits are on this path.
+- **What `parted_on_faces` read**: a part of 4 corners on the plane side
+  and the curved side whole, on every row of the first five where it was
+  read.

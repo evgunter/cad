@@ -2,10 +2,12 @@
 id: exactly-zero-guards-a-division-it-cannot-see-at-f64
 kind: issue
 title: exactly_zero is used as a singularity guard, though at f64 it is false by design
-status: open
+status: closed
 opened: 2026-12-01
+closed: 2026-12-09
 priority: P3
 cost: E
+pr: 8876
 ---
 
 
@@ -40,3 +42,14 @@ So the misuse is the one guard in `coordinates`. The fix goes with the
 read-back's: a solve that does not divide by a determinant it cannot
 test. The doc on `exactly_zero` can then say no caller relies on it as a
 guard.
+
+## Closed
+
+Closed by PR 8876 (`msolve/the-read-back-solves-on-the-directions`). The
+one misuse, the guard in `mate/value.rs` `coordinates`, is gone: the
+read-back now solves on the slides' dual basis across the mated
+direction, dividing by the determinant `independent` decides nonzero, and
+`read_back` decides `independent` before it solves. The other call sites
+(`turn_to`, `box_atan2`, `on_an_axis`) are tightenings, as this row found,
+and `SolveScalar::exactly_zero`'s doc in `mate/solve.rs` already says it
+asks no predicate and skips none; no caller now uses it as a guard.

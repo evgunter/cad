@@ -60,3 +60,9 @@ From the read-only `wirehold-triage` against origin/main 8509df2510. INTENT clos
 What is left: an instance's values cannot turn a copy about a pivot or an axis pose. That is closer to a design fork than a fix: designer pair first.
 
 Moved from WIREHOLD to DOCTAIL on 2026-11-20, by `git mv`, when WIREHOLD merged into DOCTAIL: WIREHOLD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one DOCTAIL carries.
+
+## Re-checked with `Node::Datum` back (2026-12-11, PR 8979)
+
+`Node::Datum` did not retire: it landed on 2026-11-22 (D10 `[placement.datums]`, `formwords/datum`), as a placement whose source is nothing. PR 8979 re-checked whether the tour's turntable should be a datum, with the parts seated on it.
+
+It does not help. A datum's values chart on its target space's axes, and so do the values of every copy mated to it (D10 `[placement.datums]`: "its values chart the rest on the target space's axes"). If the near post were seated on a turntable datum spun by `swing` about the pivot, its own slides and spin would still be measured on the world's axes. Each bundle would still carry `swung`'s trig, and the datum would add a node without removing a formula. The pivot half of this row stands as the 2026-11-01 section states it. PR 8979 put the tour's datum on the bracket's trim plane instead.

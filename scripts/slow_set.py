@@ -230,12 +230,16 @@ def covers(ts: list[Term], binary: str, name: str) -> bool:
     )
 
 
-def new_expr(pairs: list[tuple[str, str]], tokens: set[str]) -> str:
-    """`selected` as one filterset, `none()` when it is empty. Its terms
-    are taken inside `not default()`, the `ci` profile's slow set, so a
-    coarse term reaches no fast-set test."""
-    chosen = selected(pairs, tokens)
+def chosen_expr(pairs: list[tuple[str, str]], chosen: list[tuple[str, str]]) -> str:
+    """`chosen`, entries of the slow set `pairs`, as one filterset, `none()`
+    when it is empty. Its terms are taken inside `not default()`, the `ci`
+    profile's slow set, so a coarse term reaches no fast-set test."""
     return f"(not default() & ({_render(terms(pairs, chosen))}))" if chosen else "none()"
+
+
+def new_expr(pairs: list[tuple[str, str]], tokens: set[str]) -> str:
+    """`selected` as one filterset (`chosen_expr`)."""
+    return chosen_expr(pairs, selected(pairs, tokens))
 
 
 def selftest() -> None:

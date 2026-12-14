@@ -696,7 +696,7 @@ fn p8_duplicate_edge_refuses() {
     // The refusal names the repeated key, not just the situation: the
     // caller can act on it without re-deriving which edge doubled.
     assert!(
-        matches!(err.error, sweep::blend::BlendError::RepeatedEdge { edge } if edge == box_edges[0]),
+        matches!(err.error, sweep::blend::BlendError::Repeated { meet } if meet == sweep::blend::Meet::Edge(box_edges[0])),
         "{err_at}",
         err_at = err.render(geom_brep::recourse::Reading::Build)
     );

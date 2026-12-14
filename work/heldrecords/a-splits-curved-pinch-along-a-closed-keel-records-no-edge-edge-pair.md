@@ -2,10 +2,11 @@
 id: a-splits-curved-pinch-along-a-closed-keel-records-no-edge-edge-pair
 kind: issue
 title: A split whose two pieces touch along a closed curved keel mints two coincident circles and records no edge-edge pair, which tier 3 prime refuses
-status: open
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: M
+closed: 2026-12-08
 ---
 
 Found by `heldrecords/split-on` (plan step 3).
@@ -41,3 +42,7 @@ the pair is recorded.
 It blocks two P1 rows, `the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime`
 and `the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build`,
 and a blocker takes the band of what waits on it (`work/README.md`).
+
+## 2026-12-08 — closed by `heldrecords/split-records` (PR 8743)
+
+The join's `closed` lists are empty here: each of the V side's two pieces bounds its own section polygon at the circle, and each polygon has the operand keel on one loop and a minted circle facing it on the other. `finish::keel_pairs` reads that face-off from every completed section, for any curved keel lying in the plane, closed or open (the 270° annulus less the whole V, an arc open at both end faces, was the sweep's sibling), and records the pair citing the keel's `SplitOn` row. The `CensusUndecidable { MayOverlap }` beside it is the census's cross-solid curved reading, `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md` (evidence added there), pinned in `a_curved_keels_two_copies_are_recorded_on_the_vs_side`.

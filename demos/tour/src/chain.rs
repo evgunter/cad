@@ -69,6 +69,10 @@
 //!    plate's note, unchanged: the document is evaluated once here,
 //!    before the measure, purely to ask each pin for its cylindrical
 //!    face's name.
+//! 4. **Asking the census alone means switching the registry's other
+//!    residents off by hand** ([`census`]): `ChecksConfig` has no
+//!    one-resident spelling, and the full registry costs a replay per
+//!    evaluation for rows this study does not read.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -194,6 +198,117 @@ pub fn pin_axis<T: pncad::geom_core::Real>(body: &Body<T>) -> (T, T) {
         }
     }
     found.expect("a pin extrude has a cylindrical wall").1
+}
+
+/// **What the product's `⊔` census reports at one evaluation**, sorted
+/// by what it is about ([`census`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JointCensus {
+    /// The joints whose two bars the census found sharing material:
+    /// joint `k` (2 to the link count; joint 1 is the base, which has no
+    /// parent link) is here when bar `k − 1` and bar `k` overlap. An
+    /// overlap the kernel decided but could not bound
+    /// ([`pncad::document::Overlap::Unlocalized`]) is still an overlap,
+    /// and counts.
+    pub overlapping: std::collections::BTreeSet<usize>,
+    /// Every other interference finding: each pin inside the bars it
+    /// joins and the tip pin inside its target, which the document
+    /// builds as separate solids on purpose (the module header's "What
+    /// the chain is made of"; `tests/gallery.rs` pins their count at
+    /// nominal).
+    pub other_overlaps: usize,
+    /// The findings where the census could not look
+    /// ([`pncad::document::CheckEvidence::AtRest`]). Such a finding
+    /// names the census it was taken over and not a pair of copies, so
+    /// it cannot be put on a joint: while it is non-zero, a joint
+    /// missing from [`Self::overlapping`] is undecided, not clear.
+    pub could_not_look: usize,
+}
+
+/// **Every joint at `angles`** (joint 1 first, radians): the study's
+/// document moved there by ordinary value edits, and evaluated.
+pub fn bent(chain: &Chain, angles: &[f64], tol: Tol) -> (ProfileDoc, Evaluation<f64>) {
+    assert_eq!(angles.len(), chain.bars.len(), "one angle per joint");
+    let mut doc = chain.doc.clone();
+    for (k, &angle) in (1..).zip(angles) {
+        let var = doc
+            .var_named(joint_name(k).as_str())
+            .expect("every joint is declared");
+        doc = apply(
+            &doc,
+            &DocEdit::SetVarValue {
+                var: var.into(),
+                value: pncad::document::FreeValue::Continuous(angle),
+            },
+            tol,
+        )
+        .expect("a joint moves to an angle")
+        .doc;
+    }
+    let ev: Evaluation<f64> = evaluate(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    );
+    (doc, ev)
+}
+
+/// **The product's `⊔` census at one evaluation, read per joint.**
+///
+/// The census is the door that says two links interpenetrate. Adjacent
+/// bars butt end to end, so at a straight joint they share a face and
+/// no material, and at a bent one each bar's end corner is inside the
+/// other's material. A clearance assertion cannot tell those two
+/// apart: it reads the distance between the two point sets, which is
+/// zero for both.
+///
+/// Only the at-rest resident runs (`run_checks`' other residents are
+/// switched off one by one: there is no one-resident spelling). The
+/// reason is cost: the unproven-coincidence resident replays the
+/// document to prove its contact rows, on every one of the density
+/// cell's draws, and answers a question this study does not ask.
+pub fn census(chain: &Chain, doc: &ProfileDoc, ev: &Evaluation<f64>, tol: Tol) -> JointCensus {
+    use pncad::document::{Advisory, CheckEvidence, ChecksConfig, Severity, Stop, run_checks};
+    let census_only = ChecksConfig {
+        connectedness: Severity::Off,
+        unproven_coincidence: Advisory::Off,
+        unused: Advisory::Off,
+        at_rest: Severity::Warn,
+        ..ChecksConfig::default()
+    };
+    let report = run_checks(doc, ev, &census_only, &Stop::default(), tol)
+        .unwrap_or_else(|e| panic!("the at-rest check runs: {}", e.spoken(doc)));
+    let link = |copy: RecipeNodeId| chain.bars.iter().position(|&bar| bar == copy);
+    let mut read = JointCensus {
+        overlapping: std::collections::BTreeSet::new(),
+        other_overlaps: 0,
+        could_not_look: 0,
+    };
+    for finding in &report.findings {
+        match &finding.evidence {
+            CheckEvidence::Interference { finding } => {
+                match (link(finding.a.node), link(finding.b.node)) {
+                    // Links `i` and `i + 1` (0-based) meet at joint `i + 2`.
+                    (Some(i), Some(j)) if i.abs_diff(j) == 1 => {
+                        read.overlapping.insert(i.max(j) + 1);
+                    }
+                    (Some(i), Some(j)) => panic!(
+                        "the census reports links {} and {} overlapping; they share no \
+                         joint, and this reader has no row for links that fold back onto \
+                         each other",
+                        i + 1,
+                        j + 1
+                    ),
+                    _ => read.other_overlaps += 1,
+                }
+            }
+            CheckEvidence::AtRest { .. } => read.could_not_look += 1,
+            _ => {}
+        }
+    }
+    read
 }
 
 /// The parameter name of joint `k` (`k` is 1-based, joint 1 at the

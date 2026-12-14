@@ -101,7 +101,7 @@ use crate::sym::Sym;
 /// ```
 pub trait CertifyHalf<T: Real> {
     /// What the checks certify: the record a certifying scalar holds.
-    type Record: Copy + Debug + Send + Sync + 'static;
+    type Record: Clone + Debug + Send + Sync + 'static;
     /// The checks' refusal.
     type Finding;
 

@@ -47,8 +47,12 @@ fn ball(r: f64, y: f64) -> AtRestBody<f64> {
 /// closed-form faces, so the slack is rounding's and a wrong body (a
 /// lens counted twice, a cap dropped) misses by orders of magnitude.
 fn assert_body(label: &str, body: &Body<f64>, expected: f64) {
-    let m = mesh::tessellate(body, 1e-3, Tol::witness())
-        .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3,
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("{label}: tessellates, got {e:?}"));
     assert_eq!(
         mesh::validate::check_mesh(&m),
         Ok(()),
@@ -837,7 +841,8 @@ fn the_snowman_waist_fillets() {
     );
     let req = sweep::blend::battery::BlendRequest {
         body: &body,
-        edges: waist.clone(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(waist.clone()),
         size: geom_core::Size::fixture(r),
     };
     let verdict = sweep::blend::battery::run_battery(&req, Band::linear(Tol::witness()).unwrap())
@@ -2054,4 +2059,33 @@ fn a_closed_join_through_the_door_leaves_a_conventional_vertex() {
     assert_eq!((caps.vertices().count(), caps.edges().count()), counts);
     assert!(topo::joinable_vertices(&caps, band).unwrap().is_empty());
     topo::validate_geometric(&caps, tol).unwrap();
+}
+
+/// **A ball less a ball nested off-centre a couple of band widths inside
+/// it is embedded at the gate's budgets.** The offer rows' nested balls
+/// (radii 1.3 and 0.4, the small one's centre `0.9 − gap` along a
+/// turned direction): the outer sphere and the cavity's are a `gap`
+/// apart where they come nearest, and their cells' normals there are
+/// nearly one, so each cell sags past the gap at every depth the budget
+/// reaches; their depths about either centre read it at a coarse cell.
+/// Red if the walk reads the pair only by its supports.
+#[test]
+fn a_ball_less_a_nested_ball_two_band_widths_in_is_embedded_at_the_gate() {
+    use geom_core::Vec3;
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let gap = 2.0 * band.escalate();
+    let c0 = Vec3::new(3.0, 3.0, 3.0);
+    let dir = Vec3::new(1.0, -1.0, 2.0).normalize();
+    let ball = |r: f64, c: Vec3<f64>, what: &str| {
+        finished(what, sweep::test_support::ball_poled_y(r, c, tol), tol)
+    };
+    let Ok(topo::BooleanResult::Body(b)) = topo::subtract(
+        &ball(1.3, c0, "the big ball"),
+        &ball(0.4, c0 + dir * (0.9 - gap), "the small ball"),
+        tol,
+    ) else {
+        panic!("gap {gap:e}: the big ball less the small one builds");
+    };
+    crate::reach_wall_chord_rows::embedded_at_the_gate(&b.body, &format!("gap {gap:e}"));
 }

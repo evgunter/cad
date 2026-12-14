@@ -124,3 +124,24 @@ Reproduce: `cd demos/tour && CAD_TOLERANCE_EPS=1e-12 cargo run
 ## Evidence: the lily's weld probe stops at the same stem (ONEROUND, 2026-11-22)
 
 `demos/tour/tests/lily.rs` `review_probes::the_weld_refuses_at_the_cone_torus_pair` is red at ε 1e-12 on main: on both sides of PR 7227's differential (main and its head) and in its review's. It builds the lily before it reaches the weld it is about, and stops on `demos/tour/src/lily.rs` `tube_arc`'s `.expect("stem tube arc builds")` with this row's `AnalyticRung3(KernelLimit { operand: Torus, bound: 3.201461299630955e-12, … extent: 0.13416407865000426 })`. The probe row is not pinned in `demos/tour/src/probe.rs` (`pinned_stop`), so it reds rather than stops; it goes green, or reaches its weld, the day the stem builds. Reproduce: `cd demos/tour && CAD_TOLERANCE_EPS=1e-12 cargo nextest run -E 'test(=lily::review_probes::the_weld_refuses_at_the_cone_torus_pair)'`.
+
+
+## The lily's stem builds at 1e-12 again (GREEN, 2026-12-10)
+
+The seventh no longer stops here. On nightly 46817639255 (main
+`0bc2bfd6e2`, 2026-12-02) the demo K sweep's lily still refused at
+1e-12 on `stem tube arc builds … AnalyticRung3(KernelLimit { operand:
+Torus, bound: 3.201461299630955e-12 …`; from nightly 47043173611 (main
+`4587b50c94`, 2026-12-03) on, the stem builds and `probe.rs`'s pin
+read "lily is pinned to stop … and it built". The window holds 95
+first-parent merges; the one whose subject names this limit is PR 7923
+(`splice/pose-lies-reads-limb2`), unverified. GREEN dropped the
+`LILY_STOP` pins from `demos/tour/src/probe.rs` and the lily's 1e-12
+bracket row's stem pin (`green/main-reds-12-10`); the lily now records
+at 1e-12. This row's other rows are unchanged by that.
+
+- 2026-12-14 (PR 9150, `conic/polynomial`):
+  `reach_split_gate_pose::a_cut_clear_of_the_face_splits_in_every_pose`'s
+  sphere fixture now revolves at ε 1e-12 and stops later, on its finished
+  body's pcurve certificate (`Escalated`, `EnvelopeTerm(Radius)`); the pin
+  reads that stop now.

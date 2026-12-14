@@ -400,14 +400,12 @@ pub enum PropsError {
         /// Which span bound failed (the deciding predicate's name).
         what: &'static str,
     },
-    /// **A state no correct parse reaches on a stored body**: a rim whose
-    /// level and the face's extremes carry two representations, a torus
-    /// piece the classification left uncircled, a torus frame whose axis
-    /// or meridian radial is zero or not a finite length, a meridian
-    /// orientation the frame leaves degenerate, a loop of meridian pieces
-    /// with no rim. Each follows only from a
-    /// defect of the kernel's own derivation or from stored data no valid
-    /// surface carries (a non-finite or zero-length axis).
+    /// **A state no correct parse reaches on a stored body**: a torus
+    /// frame whose axis or meridian radial is zero or not a finite
+    /// length, a meridian orientation the frame leaves degenerate, a loop
+    /// of meridian pieces with no rim. Each follows only from a defect of
+    /// the kernel's own derivation or from stored data no valid surface
+    /// carries (a non-finite or zero-length axis).
     ///
     /// Split from [`Self::NotIsoRectangle`], at the raising sites: a face
     /// outside the inventory is valid input, and these are not.
@@ -708,11 +706,18 @@ impl PropsCheck {
         arm: RefusedArm<'_>,
         reading: impl Into<crate::recourse::ReadAt>,
     ) -> String {
-        let reading = reading.into();
+        self.end(arm).render(reading)
+    }
+
+    /// [`Self::ending`]'s [`crate::recourse::End`], which a reader at
+    /// rest stands the refusal by too.
+    #[must_use]
+    pub const fn end(self, arm: RefusedArm<'_>) -> crate::recourse::End<'_> {
+        use crate::recourse::End;
         match self {
-            Self::Exact => Unsized::Defect.recourse(arm, reading),
-            Self::Inventory => crate::recourse::not_yet(arm, reading),
-            Self::Extent => FACE_EXTENT.recourse(arm, reading),
+            Self::Exact => End::Unsized(Unsized::Defect, arm),
+            Self::Inventory => End::NotYet(arm),
+            Self::Extent => End::Sized(FACE_EXTENT, arm),
         }
     }
 }
@@ -730,7 +735,7 @@ impl PropsError {
     ///
     /// [`crate::ladder::Aborts`] for an invalid input, a stored-data
     /// fault and a payload that mixes classes.
-    pub(crate) const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
+    pub const fn refusal(&self) -> Result<crate::ladder::Refusal, crate::ladder::Aborts> {
         match self {
             Self::Escalated { cause, .. } => Ok(crate::ladder::Refusal::Margin(*cause)),
             Self::Unimplemented
@@ -1213,7 +1218,7 @@ mod tests {
                 what: "props_rim_span_winding",
             },
             PropsError::Defect {
-                what: "props_rim_level",
+                what: "props_meridian_radial",
             },
             PropsError::SphereLoop {
                 what: "props_sphere_loop_cusp",

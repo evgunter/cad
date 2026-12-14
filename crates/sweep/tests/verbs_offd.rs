@@ -499,9 +499,7 @@ fn a_fitted_charts_iso_row_carries_the_fits_spline_space() {
 
     let approx = geom_brep::approx_offset_surface_at(base.clone(), d, ENGINE_FIT_TARGET, band())
         .expect("the wall's own offset fits");
-    let Surface::Approx(a) = &approx else {
-        panic!("the fit door mints the variant")
-    };
+    let a = &approx;
     let row = geom_brep::boundary_iso_u(a.fit(), false).expect("the fit's u = 0 row extracts");
 
     assert_eq!(

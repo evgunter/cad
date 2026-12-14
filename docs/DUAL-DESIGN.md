@@ -42,12 +42,13 @@ at the base scalar, by that scalar's own gate.
 - Forecloses: any future `impl CertifiedEnclosure for Dual`
   without a ratified reversal of this decision.
 
-## DL2 — `ContentBits for Dual<T>`: feed BOTH channels; the seed
+## DL2 — `ContentBits for Dual<T, D>`: feed BOTH channels; the seed
 ## rides the tangent bits (closes issue 687)
 
-**Proposal**: `impl<T: ContentBits> ContentBits for Dual<T>` feeds
-the value channel's exact representation, then the tangent
-channel's, through the base scalar's own `feed` (domain-separated
+**Proposal**: `impl<T: ContentBits, D: Tangent<T>> ContentBits for
+Dual<T, D>` feeds the value channel's exact representation, then the
+tangent channel's, every slot in slot order, through the base
+scalar's own `feed` (domain-separated
 by position exactly as every other multi-field feed). No explicit
 seed identifier enters the key, because none is needed: the memo
 principle is *"same key ⇒ same input bits ⇒ (D9) same output —

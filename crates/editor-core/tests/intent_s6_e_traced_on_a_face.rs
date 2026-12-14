@@ -548,19 +548,11 @@ fn a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt() {
     );
     let box_top = cap(plate, CapEnd::End);
     let (doc, boss) = boss_tracing(doc, (placement, box_top), cylinder, unslid(), -0.8);
-    // Pinned red: through the box's chart on the cap's, the heading's form
-    // outgrows the door's budget
+    // Through the box's chart on the cap's, the heading's form needs the
+    // door's 512 terms, in lowest terms
     // (`work/coincide/a-heading-through-a-chart-on-a-mated-copy-outgrows-the-doors-budget.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the boss on the box mated onto the placed cylinder's cap",
-        &["Unproven", "replay: Numeric", "recourse: ReadTheAxis"],
-        || {
-            let proof = tangency_of(doc, cylinder, boss);
-            assert!(by_its_heading(&proof), "{proof:?}");
-        },
-    );
+    let proof = tangency_of(doc, cylinder, boss);
+    assert!(by_its_heading(&proof), "{proof:?}");
 }
 
 /// **A boss traced on a hole drilled through the same chart proves**:

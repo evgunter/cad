@@ -114,3 +114,24 @@ wedge reader's, with the torus's bend for a curved wall).
 ## Slate triage
 
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). PARTING holds the parting's reading of edges lying in faces and the cuts on spline faces; id and body unchanged. (CLEAVE orchestrator)
+
+## 2026-12-10 — a `Pocket` witness on a sphere (INSIDE `inside/region-arc-unsettled`)
+
+`ball ∖ tube` with one rim of the tube of radius 0.7 on the ball,
+tilted (`crates/sweep/tests/a_tube_ending_on_a_ball.rs`, the inside
+poses), refuses `EdgeInFace { gap: Pocket }`. The P1 part is split off
+as
+`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`.
+
+## 2026-12-14 — a `Recorded` witness on a sphere (HELDRECORDS `heldrecords/ball-tube-rims`)
+
+Measured on main `98ddaa265` with `slit.rs`'s `PartsTouch` check
+switched off locally, not committed. `ball ∖ tube` with both rims of
+the tube on the ball, at `a = 1` and `0.7`
+(`crates/sweep/tests/a_tube_ending_on_a_ball.rs`, the inside poses),
+gets past `PartsTouch` and refuses `EdgeInFace { gap: Recorded }`: a
+record names the sphere face the parting divides (`part_riders`'
+divided-face reading). Once the census reads the curve contact
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`),
+this is the next gap on the both-rims poses of
+`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`.

@@ -47,3 +47,25 @@ also serve the guard at 1e-6, which is a kernel fix, or the wall stays
 pinned at 1e-6 with its reason. In that case re-pin it the way the tour
 retires a wall at one ε and not another. Not held; the row is red on main
 at 1e-6 until then.
+
+
+## At `Probe` it refuses at every row (GREEN, 2026-12-10)
+
+The demo K sweep (`demo-tour k-probe`, `demos/tour/src/probe.rs`)
+builds the lily's walls at the recording scalar `Probe`
+(`lily::wall_probes::<Probe>`). There wall 2's weld refuses at 1e-6,
+1e-9 and 1e-12 alike, with this row's refusal (`lily.rs`'s
+`.expect("the lantern welds onto the arch")`, `CurvedPairUnsupported
+{ op: Some(Union), site: InteriorLoopGuard, … kind: Cone, … other_kind:
+Torus }`; scratch probe run 48501860841). At `f64` the same nightly's
+tour reads "wall 2 — RETIRED: the lantern welds onto the arch"
+(`k-lint (release-budget)`, 48479865826). So the Probe lane and the f64
+lane decide the weld differently at the default ε, which `Probe` is
+built not to do: this is the same weld refusing on a second axis, and
+it may share a cause with the 1e-6 refusal above.
+
+It has stopped the sweep at 1e-6 and 1e-9 since at least nightly
+46817639255 (2026-12-02); at 1e-12 it was hidden behind the stem's
+stop until the stem built. GREEN pinned `lily_walls` to stop on it at
+every row (`pinned_stop` in `probe.rs`, citing this row); the pin goes
+red the day the weld builds at `Probe`.

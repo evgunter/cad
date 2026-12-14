@@ -531,6 +531,32 @@ fn r2_the_thinnest_accepted_wall_still_validates() {
     assert_eq!(got, want, "thinnest wall {w}");
 }
 
+/// **The thinnest walls the door accepts are embedded at the gate's
+/// budgets.** The ladder of [`r2_the_wall_has_a_nonempty_escalating_zone`]
+/// walked to its first build, and that wall doubled twice: each tube's
+/// outer and inner halves are coaxial tori whose minor radii differ by
+/// the wall, which their cells sag past at every depth the pair budget
+/// reaches, and their depths about the one core circle read it at a
+/// coarse cell. Red if the walk reads the pair only by its supports.
+#[test]
+fn r2_the_thinnest_accepted_walls_are_embedded_at_the_gate() {
+    let minor = 0.5_f64;
+    let mut w = 1e-300_f64;
+    let first = loop {
+        match build(2.0, TubeWindow::Full, minor, w) {
+            Ok(_) => break w,
+            Err(TubeError::NonpositiveWall { .. } | TubeError::Escalated { .. }) => w *= 1.05,
+            Err(e) => panic!("unexpected {e}"),
+        }
+        assert!(w < 1.0, "no wall was ever accepted");
+    };
+    for wall in [first, 2.0 * first, 4.0 * first] {
+        let t = build(2.0, TubeWindow::Full, minor, wall)
+            .unwrap_or_else(|e| panic!("wall {wall:e} builds: {e}"));
+        crate::reach_wall_chord_rows::embedded_at_the_gate(&t.body, &format!("wall {wall:e}"));
+    }
+}
+
 /// **The gap the two decides do not measure.** The unit's cavity
 /// evidence is `Carried { Positive }` — strict containment of the
 /// inner circle in the outer — justified by two verdicts: `wall`

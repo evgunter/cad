@@ -26,11 +26,26 @@ fn budget() -> SymBudget {
     }
 }
 
+/// The term budget the RETRYING fixture runs at. With the normal form
+/// in lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
+/// the pad freezes nothing the ladder takes at the drive's default, so
+/// the rows that need a retry read it where its forms still outgrow the
+/// budget: 64 terms, where the pad's drive retries 22 decisions and its
+/// root leaf 11 (measured, the test profile).
+const RETRY_TERMS: usize = 64;
+
+fn retry_budget() -> SymBudget {
+    SymBudget {
+        max_terms: RETRY_TERMS,
+        ..budget()
+    }
+}
+
 /// A document whose replays close decisions on the retry ladder: R2's
-/// rounded pad with its first leg spelled as an angle, at `scale`. Its
-/// tangent gaps freeze on the coefficient bound under the shipped rules,
-/// and the ladder's attempt with rule A's `sqrt(X)² = X` shut decides
-/// them. From `1e5·ε` up nothing retries.
+/// rounded pad with its first leg spelled as an angle, at `scale`, read
+/// at [`RETRY_TERMS`]: there its forms outgrow the budget and the
+/// ladder's kept-atom attempt decides some of them. (At the drive's
+/// default budget, in lowest terms, nothing of the pad retries.)
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
     crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
 }
@@ -67,6 +82,7 @@ fn leaf(
     doc: &ProfileDoc,
     box_: &ParamBox,
     table: &Arc<DriveMemo>,
+    budget: SymBudget,
     tol: Tol,
 ) -> (Evaluation<Sym<Interval>>, SymCounts) {
     let opts = EvalOptions {
@@ -74,7 +90,7 @@ fn leaf(
         ..EvalOptions::default()
     };
     with_session_memo_retry(
-        budget(),
+        budget,
         SymRules::shipped(),
         SymRetry::kept_atom(),
         table,
@@ -98,10 +114,14 @@ struct Read {
 }
 
 fn read(doc: &ProfileDoc, tol: Tol) -> Read {
-    let table = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    read_at(doc, budget(), tol)
+}
+
+fn read_at(doc: &ProfileDoc, budget: SymBudget, tol: Tol) -> Read {
+    let table = Arc::new(DriveMemo::new(budget, SymRules::shipped()));
     let mut out = Read::default();
     for box_ in boxes(doc) {
-        let (ev, session) = leaf(doc, &box_, &table, tol);
+        let (ev, session) = leaf(doc, &box_, &table, budget, tol);
         let mut nodes = SymCounts::default();
         for id in &ev.order {
             let record = match ev.result(*id) {
@@ -175,7 +195,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 #[test]
 fn one_key_one_result_across_leaves_in_a_drive_that_retries() {
     let tol = Tol::witness();
-    let read = read(&retrying(1.0e1, tol), tol);
+    let read = read_at(&retrying(1.0e1, tol), retry_budget(), tol);
     println!(
         "retrying: {} keys, {} repeats, retried {}, registrations {}",
         read.results.len(),
@@ -230,7 +250,7 @@ fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
 
 fn driven(
     doc: &ProfileDoc,
-    max_leaves: usize,
+    (max_leaves, max_terms): (usize, usize),
     parallel: bool,
     memo: editor_core::MemoDial,
     tol: Tol,
@@ -242,6 +262,10 @@ fn driven(
             max_leaves,
             parallel,
             memo,
+            symbolic: editor_core::drive::SymbolicDials {
+                max_terms,
+                ..editor_core::drive::SymbolicDials::default()
+            },
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -264,8 +288,8 @@ fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without()
     // The pad past the box it certifies whole, so the drive splits; its
     // leaves are the costliest here, so three of them.
     for (label, doc, max_leaves) in [
-        ("retrying", retrying(1.0e4, tol), 3),
-        ("registering", registering(tol), 8),
+        ("retrying", retrying(1.0e4, tol), (3, RETRY_TERMS)),
+        ("registering", registering(tol), (8, DEFAULT_SYM_MAX_TERMS)),
     ] {
         let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
         assert!(

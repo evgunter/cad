@@ -1114,14 +1114,20 @@ name = "gate-features"
 version = "0.0.0"
 dependencies = [
  "bvh",
- "editor-core",
  "geom",
  "geom-brep",
  "geom-core",
- "pncad",
  "profile",
  "sweep",
  "topo",
+]
+
+[[package]]
+name = "gate-features-app"
+version = "0.0.0"
+dependencies = [
+ "editor-core",
+ "pncad",
 ]
 
 [[package]]
@@ -1234,6 +1240,7 @@ dependencies = [
  "proptest",
  "quantity",
  "rayon",
+ "scalar-map-derive",
  "source-scope",
  "strum",
  "test-utils",
@@ -2771,6 +2778,7 @@ dependencies = [
  "pyo3",
  "quantity",
  "serde_json",
+ "sweep",
  "test-utils",
 ]
 
@@ -3435,6 +3443,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "scalar-map-derive"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
