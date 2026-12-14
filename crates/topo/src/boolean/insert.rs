@@ -603,7 +603,7 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
                 (a_body, a_sectors[r.a].face),
                 (b_body, b_sectors[r.b].face),
                 l,
-                (site, dir.dir),
+                (site, dir.dir.map(geom_core::Real::without_tangent)),
                 band,
             )
         })
@@ -2994,7 +2994,7 @@ fn mint_run<T: Decide>(
             b_face,
             a_locus,
             b_locus,
-            dir,
+            dir: dir.map(geom_core::Real::without_tangent),
             branch,
         }
     };

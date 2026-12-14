@@ -254,3 +254,16 @@ evidence of a leaf already refused; with the gate's failure arm a
 failed node's record is read too, and there a misread turn settles the
 leaf as a flip where main bisected it. A lane difference of that shape
 is one this row's repairs remove. (BOXFINISH parted-gate lane)
+
+**What telling a skip from a turn would need (the turn engine,
+2026-12-13).** It can't be told from today's records. A
+`k_stats::Verdict` is a predicate, a sign and a role, with no subject, so
+`[p+, p−, …]` against `[p−, …]` is `p` decided `+` against `−` at one
+step whether or not the two entries answered one question. Realigning
+the records by look-ahead would be a guess. The repair is at the filter
+that skips: marked (`k_stats::mark_outcome`), the two runs part at that
+mark before `p` (`Parting::Mark`), and no turn is read. That is
+`hand-written-box-filters-steer-the-first-turn-unmarked` (DOCTAIL).
+Giving each decision the subject it decided about would also tell them
+apart; the designers of the turn engine's fork weighed it and chose
+the filter. (BOXFINISH turn-engine lane)

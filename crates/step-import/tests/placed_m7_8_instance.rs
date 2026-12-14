@@ -5,7 +5,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
-use geom_core::test_support::upper;
 use step_import::{ImportOptions, StepImport, import_step};
 use topo::construction::Construct;
 
@@ -116,16 +115,14 @@ fn census(body: &topo::Body<f64>) -> String {
 
 /// The planar faces that meet the wall along a curved rim (the caps the
 /// wall's rims lie in), offset through `replace_face_offset`. The
-/// moved cap's rim, the wall's iso before, is restated as the moved
-/// pair's section (`replace_face`'s neighbour-chart arm): once the plane
-/// moves the row is whatever that section is. Inward the cap plane still
-/// crosses the wall's patch, so the offset succeeds with that one rim an
-/// M7-8 `Intersection` and the others still isos (red without the
-/// restatement: the must-carry re-ask that arm makes otherwise has no
-/// curvature arm on a spline wall, and escalates `dihedral_arm`);
+/// moved cap's rim, the wall's iso before, is derived as the moved
+/// pair's section, which is the wall's row at the moved plane's level,
+/// and stated as that iso, as the import states it (`replace_face`'s
+/// `derive_edge`). Inward the cap plane still crosses the wall's patch,
+/// so the offset succeeds with all four rims the wall's isos (red
+/// without the statement: the moved rim is an M7-8 `Intersection`);
 /// outward by `0.25` the plane misses the patch, which ends at the cap,
-/// by exactly that distance, and the lane refuses the moved rim with the
-/// measured gap (`OnLocus`).
+/// by exactly that distance, and the section has no row there.
 fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     let tol = Tol::witness();
     let wall = body
@@ -154,25 +151,19 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
         assert_eq!(
             rims(&inward),
             Rims {
-                isos: 3,
-                sections: 1
+                isos: 4,
+                sections: 0
             },
-            "the moved cap's rim is the moved pair's section, the others the wall's isos"
+            "the moved cap's rim is the wall's iso at the moved level, as the others are"
         );
         let mut outward = body.clone();
         match topo::replace_face_offset(&mut outward, cap, 0.25, tol) {
-            Err(topo::ReplaceFaceError::Op {
-                error:
-                    topo::EulerOpError::DescriptionUncertified {
-                        error:
-                            geom_brep::CertifyError::PlaneNurbs(geom_brep::PlaneNurbsRefusal::Limb {
-                                limb: geom_brep::SsiLimb::OnLocus,
-                                margin,
-                            }),
-                        ..
-                    },
+            Err(topo::ReplaceFaceError::EdgeSection {
+                kind: geom::SurfaceKind::Plane,
+                other_kind: geom::SurfaceKind::Nurbs,
+                verdict: topo::SectionVerdict::NoBranch,
                 ..
-            }) => assert!((upper(margin) - 0.25).abs() < 1e-9, "the gap: {margin}"),
+            }) => {}
             other => panic!("cap {cap:?} outward: {:?}", other.map(|_| ())),
         }
     }

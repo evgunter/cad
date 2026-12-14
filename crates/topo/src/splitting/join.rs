@@ -218,29 +218,36 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
                 // A site at a cone's apex has no outward normal there: its
                 // section leaves along its germ, a ruling, which the chord
                 // between the two sites runs along.
-                let leave = match (red.apex_germs.get(end), red.apex_germs.get(half)) {
+                let germ_of = |he| {
+                    red.apex_germs
+                        .get(he)
+                        .map(|g| g.map(geom_core::Real::without_tangent))
+                };
+                let leave = match (germ_of(end), germ_of(half)) {
                     (None, None) => Leave {
                         at: [
                             (
                                 end,
-                                split_leave(&red.body, red.plane.normal, &st.above_set, end)?,
+                                split_leave(&red.body, red.plane.normal, &st.above_set, end)?
+                                    .map(geom_core::Real::without_tangent),
                             ),
                             (
                                 half,
-                                split_leave(&red.body, red.plane.normal, &st.above_set, half)?,
+                                split_leave(&red.body, red.plane.normal, &st.above_set, half)?
+                                    .map(geom_core::Real::without_tangent),
                             ),
                         ],
                         datum: Datum::Section,
                     },
-                    (Some(&g), None) => Leave {
+                    (Some(g), None) => Leave {
                         at: [(end, g), (half, -g)],
                         datum: Datum::Germ,
                     },
-                    (None, Some(&g)) => Leave {
+                    (None, Some(g)) => Leave {
                         at: [(end, -g), (half, g)],
                         datum: Datum::Germ,
                     },
-                    (Some(&g), Some(&h)) => Leave {
+                    (Some(g), Some(h)) => Leave {
                         at: [(end, g), (half, h)],
                         datum: Datum::Germ,
                     },
