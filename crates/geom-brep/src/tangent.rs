@@ -27,19 +27,19 @@ use geom::Curve3;
 use geom::Surface;
 use geom_core::{Point3, Real, UnitVec3, Vec3};
 
-use crate::implicit::{implicit_gradient, implicit_hessian_form};
-
 /// The per-sample jet data of a candidate tangency between `s1` and
 /// `s2` at `p`, along locus tangent `tangent`.
 #[derive(Clone, Copy, Debug)]
 pub struct TangentJet<T: Real> {
-    /// `sin θ` of the angle between the two implicit gradients — the
-    /// first-order (normal-parallelism) defect. ~0 on a genuine
-    /// tangency.
+    /// `sin θ` of the angle between the two faces' normals (implicit
+    /// gradients, or a spline face's `S_u × S_v`) — the first-order
+    /// (normal-parallelism) defect. ~0 on a genuine tangency.
     pub sin_theta: T,
     /// The relative transverse curvature `κ₁ − κ₂` (1/meters), each
     /// `κᵢ = σᵢ·d̂ᵀ(∇²Fᵢ)d̂ / |∇Fᵢ|` along `d̂ = n̂ × τ̂` (`n̂` the
-    /// first surface's unit normal), `σᵢ = ±1` the sign of `∇Fᵢ · n̂`.
+    /// first surface's unit normal), `σᵢ = ±1` the sign of `∇Fᵢ · n̂`;
+    /// a spline face reads `−II(d̂,d̂)/I(d̂,d̂)` of its chart in that
+    /// place, the same normal curvature.
     /// At a tangency `d̂` lies in both tangent planes and each `κᵢ` is
     /// that surface's normal curvature along it, signed against the
     /// shared normal: its magnitude bounded away from zero is the
@@ -71,26 +71,45 @@ pub(crate) fn normal_sine<T: Real>(g1: Vec3<T>, g2: Vec3<T>) -> T {
 
 /// The jet of (`s1`, `s2`) at `p` along `tangent` (raw; docs above).
 /// Fixed evaluation order (D9). Poison propagates from singular
-/// gradients (cone apex/axis, torus axis) and `Nurbs` kinds.
+/// gradients (cone apex/axis, torus axis) and `Nurbs` kinds, which are
+/// read at their chart parameters instead ([`jet_of`]).
 pub fn tangent_jet<T: Real>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     p: Point3<T>,
     tangent: Vec3<T>,
 ) -> TangentJet<T> {
-    let g1 = implicit_gradient(s1, p);
-    let g2 = implicit_gradient(s2, p);
+    jet_of(
+        crate::dihedral::FaceJet::Implicit(s1),
+        crate::dihedral::FaceJet::Implicit(s2),
+        p,
+        tangent,
+    )
+}
+
+/// [`tangent_jet`] of two faces each read by its kind
+/// ([`crate::dihedral::FaceJet`]): an analytic face through its implicit
+/// form at `p`, a spline face through its chart's jet at the point's
+/// parameters, so `κ_rel` is one quantity whichever kinds meet.
+pub(crate) fn jet_of<T: Real>(
+    f1: crate::dihedral::FaceJet<'_, T>,
+    f2: crate::dihedral::FaceJet<'_, T>,
+    p: Point3<T>,
+    tangent: Vec3<T>,
+) -> TangentJet<T> {
+    let g1 = f1.normal(p);
+    let g2 = f2.normal(p);
     let ((n_hat, n1), (_, n2)) = (g1.direction_and_length(), g2.direction_and_length());
     let sin_theta = normal_sine(g1, g2);
-    // The shared normal (s1's side) and the transverse in-tangent-plane
+    // The shared normal (f1's side) and the transverse in-tangent-plane
     // direction d̂ = n̂ × τ̂.
     let d = n_hat.cross(tangent.normalize());
     let d_hat = d.normalize();
-    // κᵢ = σᵢ·d̂ᵀ(∇²Fᵢ)d̂ / |∇Fᵢ| (docs on `kappa_rel`), both spelled
-    // alike so a surface against itself reads κ_rel = 0 exactly;
-    // σ₁ = +1 because n̂ is ∇F₁'s own direction.
-    let k1 = implicit_hessian_form(s1, p, d_hat) / n1;
-    let k2 = implicit_hessian_form(s2, p, d_hat) / n2 * g2.dot(n_hat).unit_sign();
+    // κᵢ = σᵢ·(the face's bend along d̂ against its own normal) (docs on
+    // `kappa_rel`), both spelled alike so a surface against itself reads
+    // κ_rel = 0 exactly; σ₁ = +1 because n̂ is f1's own normal.
+    let k1 = f1.bend(p, d_hat, n1);
+    let k2 = f2.bend(p, d_hat, n2) * g2.dot(n_hat).unit_sign();
     TangentJet {
         sin_theta,
         kappa_rel: k1 - k2,

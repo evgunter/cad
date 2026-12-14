@@ -408,7 +408,9 @@ impl BlendDecision {
     pub const fn of_wedge(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
-            geom_brep::WedgeRung::Wedge | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
+            geom_brep::WedgeRung::Normal
+            | geom_brep::WedgeRung::Wedge
+            | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
             geom_brep::WedgeRung::Pairing => Self::MaterialSide,
             geom_brep::WedgeRung::Bend => Self::LinkBend,
             geom_brep::WedgeRung::End => Self::KnifeEnd,

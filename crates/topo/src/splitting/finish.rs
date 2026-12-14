@@ -1541,6 +1541,9 @@ impl SplitFinishError {
             Self::WedgeEscalated { escalation, .. } => {
                 let diag = escalation.diag();
                 let question = match escalation.rung() {
+                    geom_brep::WedgeRung::Normal => {
+                        "whether a spline face along the cut has one normal there"
+                    }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
                     }

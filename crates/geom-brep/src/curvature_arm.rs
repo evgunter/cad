@@ -49,6 +49,18 @@ pub fn curvature_lever_arm<T: Real>(s: &Surface<T>, p: Point3<T>) -> Lever<T> {
     Lever::curvature_radius(principal_radius(s, p))
 }
 
+/// **A spline chart's curvature arm at a jet of it**: the radius of its
+/// largest principal curvature there
+/// ([`crate::shape_operator::max_principal_curvature`]), the pointwise
+/// counterpart of [`curvature_lever_arm`]'s per-kind radius, which the
+/// two agree with on a sphere or a cylinder. A flat jet reads the
+/// session box's extent ([`Lever::session_box`]), past any reach it is
+/// folded with, as a plane's `f64::MAX` is; a singular chart reads
+/// poison.
+pub(crate) fn chart_jet_arm<T: Real>(jet: &geom::SurfaceJet<T>) -> Lever<T> {
+    Lever::session_box().within_curvature(crate::shape_operator::max_principal_curvature(jet))
+}
+
 /// **The principal radius [`curvature_lever_arm`] levers at, as a
 /// length**: a cone's parallel radius at `p` ([`parallel_radius`]), any
 /// other surface's uniform radius ([`uniform_radius`]).

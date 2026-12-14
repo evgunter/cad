@@ -601,40 +601,121 @@ fn creases_near<T: Decide>(
     (u, v): (T, T),
     band: Band,
 ) -> Vec<CreaseLine<T>> {
-    let near = |q: Point3<T>| near_as("dihedral_side_crease", (q - at).norm(), band);
+    let near = |d: T| near_as("dihedral_side_crease", d, band);
+    crease_distances(chart, at, (u, v))
+        .into_iter()
+        .filter_map(|line| {
+            let reading = match line.seam_end {
+                None => near(line.distance[0])?,
+                Some(_) => match (near(line.distance[0]), near(line.distance[1])) {
+                    (Some(reading), Some(_)) => reading,
+                    _ => return None,
+                },
+            };
+            Some(CreaseLine {
+                dir: line.dir,
+                run: line.run,
+                at: line.at,
+                seam_end: line.seam_end,
+                reading,
+            })
+        })
+        .collect()
+}
+
+/// A line of a chart its normal may not be continuous across, with the
+/// point's distance from it along the iso line through the point: one
+/// distance for an interior crease run, one per domain end for a closed
+/// seam ([`crease_distances`]).
+struct CreaseDistance<T: Real> {
+    dir: ChartDir,
+    run: usize,
+    at: T,
+    seam_end: Option<(usize, T)>,
+    distance: [T; 2],
+}
+
+/// Every line [`creases_near`] reads, near or not, with the point's
+/// distances from it, `u`'s first: per direction, each interior crease
+/// run, then the domain's two ends, which are one line only where both
+/// are near (a closed seam).
+fn crease_distances<T: Decide>(
+    chart: &NurbsSurface<T>,
+    at: Point3<T>,
+    (u, v): (T, T),
+) -> Vec<CreaseDistance<T>> {
     let mut lines = Vec::new();
     for (knots, dir) in [
         (chart.knot_values_u(), ChartDir::U),
         (chart.knot_values_v(), ChartDir::V),
     ] {
-        let at_line = |c: T| match dir {
-            ChartDir::U => chart.ders(c, v).point,
-            ChartDir::V => chart.ders(u, c).point,
+        let from = |c: T| {
+            let on_line = match dir {
+                ChartDir::U => chart.ders(c, v).point,
+                ChartDir::V => chart.ders(u, c).point,
+            };
+            (on_line - at).norm()
         };
         let runs: Vec<T> = knots.breakpoints().collect();
         for r in knots.structure().crease_runs() {
-            if let Some(reading) = near(at_line(runs[r])) {
-                lines.push(CreaseLine {
-                    dir,
-                    run: r,
-                    at: runs[r],
-                    seam_end: None,
-                    reading,
-                });
-            }
-        }
-        let last = runs.len() - 1;
-        if let (Some(reading), Some(_)) = (near(at_line(runs[0])), near(at_line(runs[last]))) {
-            lines.push(CreaseLine {
+            let d = from(runs[r]);
+            lines.push(CreaseDistance {
                 dir,
-                run: 0,
-                at: runs[0],
-                seam_end: Some((last, runs[last])),
-                reading,
+                run: r,
+                at: runs[r],
+                seam_end: None,
+                distance: [d, d],
             });
         }
+        let last = runs.len() - 1;
+        lines.push(CreaseDistance {
+            dir,
+            run: 0,
+            at: runs[0],
+            seam_end: Some((last, runs[last])),
+            distance: [from(runs[0]), from(runs[last])],
+        });
     }
     lines
+}
+
+/// **A spline face's jet at a station of a wedge**, where its normal is
+/// defined and continuous (module docs): `chart`'s jet at `(u, v)`, the
+/// chart parameters of the station's point `at` on the face's own sheet,
+/// gated past the band of an irregular point (`"wedge_chart_regular"`,
+/// the reach the arc to it is folded with being `reach`) and of every
+/// line the normal is not continuous across (`"wedge_chart_crease"`: an
+/// interior crease run's distance, or for a closed seam the farther of
+/// its two ends'). `None` parameters, a spline face with no image of the
+/// station's carrier on its chart, read as no normal at all, refused by
+/// the same gate on a poisoned length.
+///
+/// # Errors
+///
+/// The gate's escalation: the length in band, decided zero, or
+/// poisoned.
+pub(crate) fn chart_station_jet<T: Decide>(
+    chart: &NurbsSurface<T>,
+    uv: Option<(T, T)>,
+    at: Point3<T>,
+    reach: T,
+    band: Band,
+) -> Result<SurfaceJet<T>, Indeterminate> {
+    let gate = |name, length: T| crate::dihedral::decide_positive(name, Margin::of(length), band);
+    let Some((u, v)) = uv else {
+        gate("wedge_chart_regular", geom_core::poison())?;
+        unreachable!("a poisoned length is refused by the positive gate")
+    };
+    let jet = chart.ders(u, v);
+    gate("wedge_chart_regular", irregular_reach(&jet, reach))?;
+    for line in crease_distances(chart, at, (u, v)) {
+        let distance = match line.seam_end {
+            None => line.distance[0],
+            Some(_) => line.distance[0].max(line.distance[1]),
+        };
+        gate("wedge_chart_crease", distance)?;
+    }
+    Ok(jet)
 }
 
 /// Which side of `line` the box `[lo, hi]` (its parameter range across

@@ -204,29 +204,41 @@ fn a_revolve_wire_case_cusp_is_legal_on_its_one_rim() {
     tangent_marks_at_the_cusp(&built.body, on_the_rim, 1);
 }
 
-/// **Not a validation of the cusp.** Loft walls are NURBS, whose edges
-/// tier 3's material arm exempts BY KIND: the seam at the cusp joint is
-/// unjudged — marked `Unmarked`, the escalation posture — and the body
-/// passes because nothing about that seam was asked, not because the
-/// cusp was found legal.
+/// A loft's walls are NURBS, and check 4 reads a spline face's wedge
+/// off its chart's jet at the edge's pcurve point as it reads an
+/// analytic one: the seam at the cusp joint classes `End(Cusp)`, its
+/// faces leaving the edge to one side, and the tier-3 facts keep the
+/// seam's two ends as tied vertices. The walk between stations carries
+/// no drift bound for a spline face, so the seam's mark is
+/// `SmoothUnderdetermined`, the extrusion's `Tangent` read one order
+/// lower.
 #[test]
-fn a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind() {
+fn a_cusp_loft_reads_its_nurbs_seam_a_cusp() {
+    let tol = Tol::witness();
     let places: Vec<SketchPlane<f64>> = [0.0, 1.0]
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let built = loft_body::<f64>(&[vec![lune()], vec![lune()]], &places, 1, Tol::witness())
-        .expect("the lune lofts");
+    let built =
+        loft_body::<f64>(&[vec![lune()], vec![lune()]], &places, 1, tol).expect("the lune lofts");
+    assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
+    let seam = built.seam_edges[0][2][0].unwrap();
+    let marks = topo::contact_marks(&built.body, tol).expect("valid");
+    assert_eq!(marks.get(seam), Some(&ContactMark::SmoothUnderdetermined));
+    let rest = topo::geometric(&built.body, tol).expect("valid");
     assert_eq!(
-        topo::validate_geometric(&built.body, Tol::witness()),
-        Ok(())
+        rest.facts().class(seam),
+        Some(topo::EdgeClass::End(geom_brep::WedgeEnd::Cusp)),
+        "the cusp seam is read a cusp"
     );
-    let marks = topo::contact_marks(&built.body, Tol::witness()).expect("valid");
-    assert_eq!(
-        marks.get(built.seam_edges[0][2][0].unwrap()),
-        Some(&ContactMark::Unmarked),
-        "the cusp seam is unjudged by kind"
-    );
+    let (v0, v1) = built.body.edge_vertices(seam).unwrap();
+    for v in [v0, v1] {
+        assert_eq!(
+            rest.facts().ties(v).len(),
+            1,
+            "the seam's end {v:?} is tied"
+        );
+    }
 }
 
 /// The lune authored RAW (bulges only), not through the `.cusp()` door:
@@ -289,11 +301,13 @@ fn crescent_raw(far: Point2<f64>) -> ProfileLoop<f64> {
 }
 
 /// Sections that DISAGREE at one joint: a cusp in one, a corner in the
-/// other, same arc (so the loft's pcurve lane admits it). The seam is
-/// NURBS-adjacent, so it stays unjudged by kind either way — this row
-/// pins that the pass is that exemption, not a verdict.
+/// other, same arc (so the loft's pcurve lane admits it). Check 4 reads
+/// the seam off the walls' jets: it opens from the cusp section's end,
+/// so the whole edge is a corner, and the cusp section's cap corner,
+/// where the wedge closes, stays a tied vertex.
 #[test]
-fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind() {
+fn a_loft_whose_sections_disagree_reads_the_seam_a_corner() {
+    let tol = Tol::witness();
     let h = std::f64::consts::FRAC_1_SQRT_2;
     let a = crescent_raw(Point2::new(2.0 * h, 0.0));
     let b = crescent_raw(Point2::new(1.5, 0.2));
@@ -309,20 +323,39 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    for sections in [
-        [vec![a.clone()], vec![b.clone()]],
-        [vec![b.clone()], vec![a.clone()]],
+    for (sections, cusp_z) in [
+        ([vec![a.clone()], vec![b.clone()]], 0.0),
+        ([vec![b.clone()], vec![a.clone()]], 1.0),
     ] {
-        let built = loft_body::<f64>(&sections, &places, 1, Tol::witness())
+        let built = loft_body::<f64>(&sections, &places, 1, tol)
             .expect("mixed sections loft (same arc, different far vertex)");
+        assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
+        let seam = built.seam_edges[0][j][0].unwrap();
+        let marks = topo::contact_marks(&built.body, tol).expect("valid");
+        assert_eq!(marks.get(seam), Some(&ContactMark::Transverse));
+        let rest = topo::geometric(&built.body, tol).expect("valid");
         assert_eq!(
-            topo::validate_geometric(&built.body, Tol::witness()),
-            Ok(())
+            rest.facts().class(seam),
+            Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex))
         );
-        let marks = topo::contact_marks(&built.body, Tol::witness()).expect("valid");
-        assert_eq!(
-            marks.get(built.seam_edges[0][j][0].unwrap()),
-            Some(&ContactMark::Unmarked)
+        let point = |v| {
+            *built
+                .body
+                .get_point(built.body.get_vertex(v).unwrap().point)
+                .unwrap()
+        };
+        let tied: Vec<Point3<f64>> = built
+            .body
+            .vertices()
+            .filter(|(v, _)| !rest.facts().ties(*v).is_empty())
+            .map(|(v, _)| point(v))
+            .collect();
+        assert_eq!(tied.len(), 1, "{tied:?}");
+        assert!(
+            (tied[0].x - h).abs() < 1e-9
+                && (tied[0].y - h).abs() < 1e-9
+                && (tied[0].z - cusp_z).abs() < 1e-9,
+            "the cusp section's cap corner is the tie: {tied:?}"
         );
     }
 }

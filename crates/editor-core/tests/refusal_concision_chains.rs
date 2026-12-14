@@ -3103,6 +3103,14 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "WedgeEscalated(normal)",
+            F::WedgeEscalated {
+                edge,
+                escalation: geom_brep::WedgeEscalation::at(geom_brep::WedgeRung::Normal, diag())
+                    .at_station(1),
+            },
+        ),
+        (
             "WholeBodySideEscalated",
             F::WholeBodySideEscalated { edge, diag: diag() },
         ),

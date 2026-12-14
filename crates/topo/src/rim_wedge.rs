@@ -140,9 +140,6 @@ pub(crate) enum RimRouting {
     /// they make, named by their phases (`0..CERT_SAMPLES`): the rim is
     /// not one contact, and no single routing is honest for it.
     Mixed(geom_brep::MixedStations),
-    /// A spline-chart face on either side: exempt by kind, the implicit
-    /// gradients the routing reads being poison on a fit.
-    SplineFace,
 }
 
 /// The circle two faces' boundaries share — the rim the routing is
@@ -1383,10 +1380,12 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 ///   the end ⇒ [`RimRouting::Mixed`], naming them by phase: a rim that
 ///   is a corner in one place and a tangency in another is not one
 ///   contact;
-/// - an escalation ⇒ its diagnostics, verbatim;
-/// - a spline-chart face on either side ⇒ [`RimRouting::SplineFace`],
-///   exempt by kind: the implicit gradients the fold reads are poison
-///   on a fit.
+/// - an escalation ⇒ its diagnostics, verbatim.
+///
+/// A spline face is read off its chart's jet at each station's chart
+/// parameters on its own image of the rim (`images`, plus's first,
+/// [`rim_image`]), as check 4 reads one beside an edge; one given no
+/// image escalates at its normal.
 ///
 /// The samples are the certification schedule's
 /// (`geom_brep::CERT_SAMPLES`), taken at uniform phase around the CLOSED
@@ -1411,20 +1410,20 @@ pub(crate) fn classify_shared_rim<T: Decide>(
     s_minus: &geom::Surface<T>,
     sense_minus: bool,
     rim: Rim<T>,
+    images: [Option<geom_brep::SideImage<T>>; 2],
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Result<RimRouting, Indeterminate> {
-    if s_plus.spline_chart().is_some() || s_minus.spline_chart().is_some() {
-        return Ok(RimRouting::SplineFace);
-    }
     let circle = rim.circle();
     let face = |surface, sense| geom_brep::SideFace { surface, sense };
+    let [image_plus, image_minus] = images;
     let walk = geom_brep::WedgeWalk::around_circle(
         face(s_plus, sense_plus),
         face(s_minus, sense_minus),
         &circle,
         RIM_PHASES,
-    );
+    )
+    .on_charts(image_plus, image_minus);
     use geom_brep::WedgeVerdict as V;
     match geom_brep::rim_routing_wedge(&walk, reach, band) {
         V::Crease { .. } => Ok(RimRouting::Transverse),
@@ -1434,6 +1433,46 @@ pub(crate) fn classify_shared_rim<T: Decide>(
         V::Mixed(stations) => Ok(RimRouting::Mixed(stations)),
         V::InBand(escalation) => Err(escalation.diag()),
     }
+}
+
+/// **A spline face's image of a rim it ends on**
+/// ([`geom_brep::SideImage::along`]): the stored pcurve of the face's one
+/// edge riding the rim, a closed edge that goes all the way round, read
+/// at each station's parameter on that edge's own circle. `None` for an
+/// analytic face, which reads no image, and where the face rides the rim
+/// on no edge, on more than one, on one that is not closed, or on one
+/// that stores no row: a spline face then reads no normal there.
+pub(crate) fn rim_image<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    rim: Rim<T>,
+    band: Band,
+) -> Option<geom_brep::SideImage<T>> {
+    body.get_surface(body.get_face(face)?.surface)
+        .ok()?
+        .spline_chart()?;
+    let mut riding = None;
+    for member in body.face(face)?.boundary() {
+        let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
+            continue;
+        };
+        let curve = edge.certified()?;
+        if rides(curve, Locus::Rim(rim), band).ok()? {
+            if riding.is_some() {
+                return None;
+            }
+            riding = Some((he, curve));
+        }
+    }
+    let (he, curve) = riding?;
+    let start = body.half_edges.get(he)?.start;
+    (body.half_edge_end(he)? == start).then_some(())?;
+    let (t0, t1) = curve.params();
+    Some(geom_brep::SideImage::along(
+        curve.carrier().clone(),
+        geom::mid_param(t0, t1),
+        body.pcurve(he)?.pcurve().clone(),
+    ))
 }
 
 /// A rim's diameter, the reach its wedge rows lever at: twice its
@@ -1720,6 +1759,7 @@ mod redfirst {
             &cylinder,
             true,
             equator,
+            [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
@@ -1730,6 +1770,7 @@ mod redfirst {
             &cylinder,
             false,
             equator,
+            [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(equator)),
             band(),
         )
@@ -1784,6 +1825,7 @@ mod redfirst {
             &plane,
             true,
             rim,
+            [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(rim)),
             band(),
         );
@@ -1798,6 +1840,7 @@ mod redfirst {
             &plane,
             false,
             rim,
+            [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(rim)),
             band(),
         );
@@ -1878,6 +1921,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
+            [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
@@ -1908,6 +1952,7 @@ mod r2_probes {
             &cut_plane(1.0),
             true,
             cut_rim(),
+            [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );
@@ -1917,6 +1962,7 @@ mod r2_probes {
             &cut_plane(-1.0),
             true,
             cut_rim(),
+            [None, None],
             geom_brep::ReachBounds::exact(rim_diameter(cut_rim())),
             band(),
         );

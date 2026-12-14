@@ -304,6 +304,7 @@ pub(crate) fn sliver_text(
                 "{what} is neither a definite corner nor definitely smooth{at}: {source}"
             );
         }
+        WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
         WedgeRung::Sign => format!("whether the corner at {what} is convex or concave{at}"),
         WedgeRung::Pairing => {
             format!("whether the material of the smooth faces at {what} lies on one side{at}")

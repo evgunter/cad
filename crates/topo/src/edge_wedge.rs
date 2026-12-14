@@ -16,11 +16,15 @@ use crate::{Body, EdgeKey};
 /// face of its `he_plus` as the plus face and of its `he_minus` as the
 /// minus face, each with its `Face::sense` bit, and the interior stations
 /// of its certified curve, whose increasing parameter is the way
-/// `he_plus` walks it (`crate::entity`'s orientation section). The one
-/// door from an edge to its wedge's faces and walk, so no reader pairs a
-/// face order with a direction by hand (`geom_brep::Convexity`'s
-/// convention). `None` where a record on the way does not resolve, which
-/// tier 1 rules out.
+/// `he_plus` walks it (`crate::entity`'s orientation section), with each
+/// spline face's stored image of that curve on its chart
+/// ([`geom_brep::WedgeWalk::on_charts`], [`Body::pcurve`]), where its
+/// jet is read. The one door from an edge to its wedge's faces
+/// and walk, so no reader pairs a face order with a direction by hand
+/// (`geom_brep::Convexity`'s convention). `None` where a record on the
+/// way does not resolve, which tier 1 rules out. A spline face that
+/// stores no row of the edge is walked with none, and the fold escalates
+/// at its normal.
 pub fn edge_wedge_walk<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -44,15 +48,17 @@ fn walk_of<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Option<EdgeRead<'_, T>> 
             sense: body.get_face(side.face)?.sense,
         })
     };
+    let (plus, minus) = (side(sides.plus)?, side(sides.minus)?);
+    let image = |face: geom_brep::SideFace<'_, T>, side: crate::readback::EdgeSide| {
+        face.surface.spline_chart()?;
+        body.pcurve(side.half_edge)
+            .map(|row| geom_brep::SideImage::of_edge(row.pcurve().clone()))
+    };
+    let images = (image(plus, sides.plus), image(minus, sides.minus));
     let (t0, t1) = curve.params();
     Some(EdgeRead {
-        walk: geom_brep::WedgeWalk::along_edge(
-            side(sides.plus)?,
-            side(sides.minus)?,
-            curve.carrier(),
-            t0,
-            t1,
-        ),
+        walk: geom_brep::WedgeWalk::along_edge(plus, minus, curve.carrier(), t0, t1)
+            .on_charts(images.0, images.1),
         sides,
     })
 }
