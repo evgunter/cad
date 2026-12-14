@@ -1025,3 +1025,525 @@ mod tests {
         );
     }
 }
+
+/// Reviewer rows for PR 9262: the give-back as the pointer leaves, the
+/// pane's rows as the frame started, and the menus over the pane, driven
+/// over a pane that is one tile of the window (`PANE`), with another
+/// tile beside it and under it.
+#[cfg(test)]
+mod reviewer_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+    use std::cell::Cell;
+
+    /// The window.
+    const WINDOW: egui::Vec2 = egui::vec2(400.0, 400.0);
+
+    /// The pane's tile: the left half, above a tile under it (as the
+    /// Properties pane stands above the Variables pane).
+    const PANE: egui::Rect =
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(200.0, 300.0));
+
+    /// Where a pointer off every pane's rows rests: the window's corner,
+    /// in the tile beside the pane.
+    const AWAY: egui::Pos2 = egui::pos2(390.0, 390.0);
+
+    /// What a frame's pass draws.
+    #[derive(Clone, Copy, Debug)]
+    struct Scene {
+        /// Block `a`'s height above the row; `None` while it is not drawn.
+        a: Option<f32>,
+        /// A menu the row opened, this far under the row's foot.
+        menu: Option<f32>,
+        /// A layer drawn by another tile, of this order, at this rect.
+        foreign: Option<(egui::Order, egui::Rect)>,
+        /// The room under the row: a pane taller than its tile, or not.
+        tail: f32,
+    }
+
+    /// One frame as painted.
+    #[derive(Clone, Copy, Debug)]
+    struct Painted {
+        /// The row's top.
+        row: f32,
+        /// The menu's item, if one is open.
+        item: Option<egui::Rect>,
+        /// The passes the frame took.
+        passes: usize,
+        /// The hold's (reserved, scrolled).
+        outstanding: (f32, f32),
+        /// The foot of the pane's rows, as the last pass drew them.
+        foot: f32,
+    }
+
+    /// A pane under the real hold: `scene(frame, pass)`.
+    struct Rig<S: Fn(u32, usize) -> Scene> {
+        ctx: egui::Context,
+        frame: Cell<u32>,
+        scene: S,
+    }
+
+    impl<S: Fn(u32, usize) -> Scene> Rig<S> {
+        fn new(scene: S) -> Self {
+            let ctx = egui::Context::default();
+            ctx.options_mut(|options| options.max_passes = PASSES);
+            Self {
+                ctx,
+                frame: Cell::new(0),
+                scene,
+            }
+        }
+
+        /// One frame with the pointer at `pointer`, or gone from the
+        /// window.
+        fn run(&self, pointer: Option<egui::Pos2>) -> Painted {
+            let row = Cell::new(0.0f32);
+            let foot = Cell::new(0.0f32);
+            let item = Cell::new(None);
+            let event = pointer.map_or(egui::Event::PointerGone, egui::Event::PointerMoved);
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, WINDOW)),
+                events: vec![event],
+                ..Default::default()
+            };
+            let mut output = self.ctx.run_ui(input, |ui| {
+                let scene = (self.scene)(self.frame.get(), ui.ctx().current_pass_index());
+                item.set(None);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(PANE), |ui| {
+                    ui.set_clip_rect(PANE);
+                    egui::ScrollArea::both()
+                        .auto_shrink([false, false])
+                        .animated(false)
+                        .show(ui, |ui| {
+                            reserved(ui);
+                            // As the pane's header: a block on every frame.
+                            block(ui, "lead", |ui| ui.add_space(10.0));
+                            if let Some(a) = scene.a {
+                                block(ui, "a", |ui| ui.add_space(a));
+                            }
+                            let said = ui.label("ROW ROW ROW");
+                            row.set(said.rect.top());
+                            if let Some(under) = scene.menu {
+                                egui::Area::new(egui::Id::new("menu"))
+                                    .order(egui::Order::Foreground)
+                                    .fixed_pos(said.rect.left_bottom() + egui::vec2(0.0, under))
+                                    .show(ui.ctx(), |ui| {
+                                        item.set(Some(ui.label("ITEM ITEM").rect));
+                                    });
+                            }
+                            ui.add_space(scene.tail);
+                            foot.set(ui.min_rect().bottom());
+                            settle(ui, &Selection::None);
+                        });
+                });
+                if let Some((order, rect)) = scene.foreign {
+                    egui::Area::new(egui::Id::new("foreign"))
+                        .order(order)
+                        .fixed_pos(rect.min)
+                        .show(ui.ctx(), |ui| {
+                            ui.set_min_size(rect.size());
+                            ui.label("FOREIGN");
+                        });
+                }
+            });
+            output.textures_delta.clear();
+            self.frame.set(self.frame.get() + 1);
+            Painted {
+                row: row.get(),
+                item: item.get(),
+                passes: output.platform_output.num_completed_passes,
+                outstanding: outstanding(&self.ctx),
+                foot: foot.get(),
+            }
+        }
+    }
+
+    /// The four changes: `a` grows, shrinks, arrives, leaves; by 40.
+    const CHANGES: [&str; 4] = ["grow", "shrink", "arrive", "leave"];
+
+    fn a_height(change: &str, changed: bool) -> Option<f32> {
+        match (change, changed) {
+            ("grow", false) | ("shrink", true) => Some(20.0),
+            ("grow", true) | ("shrink", false) => Some(60.0),
+            ("arrive", false) | ("leave", true) => None,
+            ("arrive", true) | ("leave", false) => Some(40.0),
+            _ => unreachable!("a change of the four"),
+        }
+    }
+
+    /// Where the pointer goes as it leaves the pane: another tile beside
+    /// it, the tile under it, out of the window, or (short pane) the
+    /// pane's own room past its rows.
+    fn leave_to(to: &str, past_rows: egui::Pos2) -> Option<egui::Pos2> {
+        match to {
+            "beside" => Some(egui::pos2(300.0, 100.0)),
+            "under" => Some(egui::pos2(100.0, 350.0)),
+            "window" => None,
+            "past rows" => Some(past_rows),
+            _ => unreachable!("a place of the four"),
+        }
+    }
+
+    /// The row's top with `a` at its height after `change` and no hold:
+    /// a fresh pane, the pointer never on it.
+    fn natural(change: &'static str, tall: bool) -> f32 {
+        let tail = if tall { 600.0 } else { 20.0 };
+        let rig = Rig::new(move |_, _| Scene {
+            a: a_height(change, true),
+            menu: None,
+            foreign: None,
+            tail,
+        });
+        rig.run(Some(AWAY));
+        rig.run(Some(AWAY)).row
+    }
+
+    /// **Claim 1's matrix.** Over a tall and a short pane, each change
+    /// landing on pass 1, 2 or 3 of frame 6 with the pointer resting on
+    /// the row; then the pointer leaves (beside, under, out of the
+    /// window, or past the rows) for 1, 2 or 5 frames and comes back to
+    /// where the last leaving frame painted the row. The row must not
+    /// move under the resting pointer (but on a frame whose last pass
+    /// changed), the leaving frames must paint the layout with no hold
+    /// (nothing given back twice or not at all) and not move after the
+    /// first, and the row must stand where the pointer arrives.
+    #[test]
+    fn reviewer_leave_and_return_matrix() {
+        let mut broken = Vec::new();
+        for tall in [true, false] {
+            for change in CHANGES {
+                for pass in 0..3usize {
+                    for to in ["beside", "under", "window", "past rows"] {
+                        if tall && to == "past rows" {
+                            continue;
+                        }
+                        for away in [1usize, 2, 5] {
+                            let tail = if tall { 600.0 } else { 20.0 };
+                            let rig = Rig::new(move |n, p| Scene {
+                                a: a_height(change, n > 6 || (n == 6 && p >= pass)),
+                                menu: None,
+                                foreign: None,
+                                tail,
+                            });
+                            let top = rig.run(Some(AWAY)).row;
+                            let pointer = egui::pos2(10.0, top + 5.0);
+                            let rested: Vec<Painted> =
+                                (1..10).map(|_| rig.run(Some(pointer))).collect();
+                            let case = format!(
+                                "tall {tall}, {change} on pass {}, to {to}, {away} away",
+                                pass + 1
+                            );
+                            for (i, painted) in rested.iter().enumerate() {
+                                let frame = i + 1;
+                                if (painted.row - top).abs() >= 1.0 && !(frame == 6 && pass == 2) {
+                                    broken.push(format!(
+                                        "{case}: resting row {top} → {} on frame {frame}",
+                                        painted.row
+                                    ));
+                                }
+                            }
+                            // Past the rows: the pane's room 30 under the
+                            // short pane's end, as painted.
+                            let past = egui::pos2(10.0, rested[8].row + 20.0 + 30.0);
+                            let left: Vec<Painted> =
+                                (0..away).map(|_| rig.run(leave_to(to, past))).collect();
+                            let want = natural(change, tall);
+                            for painted in &left {
+                                if (painted.row - want).abs() >= 1.0 {
+                                    broken.push(format!(
+                                        "{case}: away, row at {} where no hold lays it at {want}",
+                                        painted.row
+                                    ));
+                                }
+                                if painted.outstanding != (0.0, 0.0) {
+                                    broken.push(format!(
+                                        "{case}: away, outstanding {:?}",
+                                        painted.outstanding
+                                    ));
+                                }
+                            }
+                            let last = left.last().expect("a frame away").row;
+                            let pointer = egui::pos2(10.0, last + 5.0);
+                            let arrived: Vec<f32> =
+                                (0..4).map(|_| rig.run(Some(pointer)).row).collect();
+                            if arrived.iter().any(|now| (now - last).abs() >= 1.0) {
+                                broken.push(format!(
+                                    "{case}: painted at {last} as it left, then {arrived:?}"
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(broken.is_empty(), "{} broken: {broken:#?}", broken.len());
+    }
+
+    /// **Claim 2: a pointer that leaves on the frame of a change.** The
+    /// row is held (a growth at frame 6), then on frame 12 a second
+    /// change lands on pass 1, 2 or 3 and the pointer leaves on that
+    /// very frame. The room is given back by the frame after at the
+    /// latest, and the row then stands where no hold lays it.
+    #[test]
+    fn reviewer_leaving_on_the_frame_of_a_change_gives_the_room_back() {
+        let mut broken = Vec::new();
+        for tall in [true, false] {
+            for second in ["grow", "shrink"] {
+                for pass in 0..3usize {
+                    for to in ["beside", "window", "past rows"] {
+                        if tall && to == "past rows" {
+                            continue;
+                        }
+                        let tail = if tall { 600.0 } else { 20.0 };
+                        let rig = Rig::new(move |n, p| {
+                            let second_on = n > 12 || (n == 12 && p >= pass);
+                            let base = if n >= 6 { 60.0 } else { 20.0 };
+                            let delta = match (second, second_on) {
+                                (_, false) => 0.0,
+                                ("grow", true) => 30.0,
+                                _ => -30.0,
+                            };
+                            Scene {
+                                a: Some(base + delta),
+                                menu: None,
+                                foreign: None,
+                                tail,
+                            }
+                        });
+                        let top = rig.run(Some(AWAY)).row;
+                        let pointer = egui::pos2(10.0, top + 5.0);
+                        for _ in 1..12 {
+                            rig.run(Some(pointer));
+                        }
+                        // Far enough past the rows that no give-back brings
+                        // them under it.
+                        let past = egui::pos2(10.0, PANE.bottom() - 10.0);
+                        let after: Vec<Painted> =
+                            (12..16).map(|_| rig.run(leave_to(to, past))).collect();
+                        // With no hold, a ends at 60 ± 30, the row 40 ± 30
+                        // lower than at the start.
+                        let delta = if second == "grow" { 30.0 } else { -30.0 };
+                        let want = top + 40.0 + delta;
+                        let case = format!(
+                            "tall {tall}, {second} on pass {} of the leaving frame, to {to}",
+                            pass + 1
+                        );
+                        if after[1..]
+                            .iter()
+                            .any(|painted| painted.outstanding != (0.0, 0.0))
+                        {
+                            broken.push(format!(
+                                "{case}: kept {:?}",
+                                after.iter().map(|p| p.outstanding).collect::<Vec<_>>()
+                            ));
+                        }
+                        if after[1..]
+                            .iter()
+                            .any(|painted| (painted.row - want).abs() >= 1.0)
+                        {
+                            broken.push(format!(
+                                "{case}: rows {:?} where no hold lays it at {want}",
+                                after.iter().map(|p| p.row).collect::<Vec<_>>()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(broken.is_empty(), "{} broken: {broken:#?}", broken.len());
+    }
+
+    /// **Claim 3: a menu a row opened that reaches past the pane's
+    /// tile.** The row stands near the pane's foot; its menu's item
+    /// lies under the pane, in the tile below (as a Properties row's
+    /// menu reaches over the Variables pane). The pointer rests on the
+    /// row while `a` grows (held by a scroll), then moves onto the
+    /// item. The menu moves with the row, so a give-back moves the item
+    /// under the pointer.
+    #[test]
+    fn reviewer_a_menu_reaching_past_the_panes_tile_is_held() {
+        let mut broken = Vec::new();
+        for change in ["grow", "shrink"] {
+            let rig = Rig::new(move |n, _| Scene {
+                a: a_height(change, n >= 6).map(|a| a + 200.0),
+                menu: Some(60.0),
+                foreign: None,
+                tail: 20.0,
+            });
+            let start = rig.run(Some(AWAY));
+            let pointer = egui::pos2(10.0, start.row + 5.0);
+            let rested: Vec<Painted> = (1..10).map(|_| rig.run(Some(pointer))).collect();
+            let item = rested[8].item.expect("the menu is open");
+            assert!(
+                item.center().y > PANE.bottom(),
+                "premise: the item lies under the pane's tile: {item:?}"
+            );
+            let onto: Vec<Painted> = (0..4).map(|_| rig.run(Some(item.center()))).collect();
+            let tops: Vec<f32> = onto.iter().map(|p| p.item.expect("open").top()).collect();
+            if tops.iter().any(|top| (top - item.top()).abs() >= 1.0) {
+                broken.push(format!("{change}: item at {} then {tops:?}", item.top()));
+            }
+        }
+        assert!(
+            broken.is_empty(),
+            "the item moves under the pointer: {broken:#?}"
+        );
+    }
+
+    /// **Claim 3: a menu closing with the pointer off the rows.** The
+    /// pointer rests on the menu's item, which lies in the pane past its
+    /// rows, while `a` grows (held). The menu then closes (frame 12) and
+    /// the pointer stays in the pane's room past the rows: the room is
+    /// given back within a frame and the frame after paints the layout
+    /// with no hold.
+    #[test]
+    fn reviewer_a_closed_menu_gives_the_room_back() {
+        let rig = Rig::new(|n, _| Scene {
+            a: a_height("grow", n >= 6),
+            menu: if n < 12 { Some(40.0) } else { None },
+            foreign: None,
+            tail: 20.0,
+        });
+        rig.run(Some(AWAY));
+        let at = rig.run(Some(AWAY)).item.expect("open");
+        let rested: Vec<Painted> = (2..12).map(|_| rig.run(Some(at.center()))).collect();
+        assert!(
+            rested
+                .iter()
+                .all(|p| (p.item.expect("open").top() - at.top()).abs() < 1.0),
+            "premise: the menu's item is held: {at:?} then {rested:?}"
+        );
+        assert!(
+            rested[9].outstanding.1 > 39.0,
+            "premise: held by a scroll: {rested:?}"
+        );
+        let after: Vec<Painted> = (12..16).map(|_| rig.run(Some(at.center()))).collect();
+        // The closed menu still reads as open for the frame after (egui
+        // lists the last frame's layers) and the frame after that (the
+        // rows as the frame started): given back on the third.
+        assert!(
+            after[2..].iter().all(|p| p.outstanding == (0.0, 0.0)),
+            "given back once the menu closes: {after:?}"
+        );
+        let want = natural("grow", false);
+        assert!(
+            after[2..].iter().all(|p| (p.row - want).abs() < 1.0),
+            "and painted as no hold lays it ({want}): {after:?}"
+        );
+    }
+
+    /// **Claim 3: another tile's layer over the pane.** The row is held
+    /// by a scroll; the pointer then moves into the pane's room past its
+    /// rows, onto a layer another tile drew there: a menu
+    /// (`Foreground`) or a tooltip (`Tooltip`). Answers whether the
+    /// room is given back.
+    fn foreign_over_the_pane(order: egui::Order) -> Vec<Painted> {
+        let over = egui::Rect::from_min_size(egui::pos2(20.0, 230.0), egui::vec2(150.0, 40.0));
+        let rig = Rig::new(move |n, _| Scene {
+            a: a_height("grow", n >= 6),
+            menu: None,
+            foreign: (n >= 10).then_some((order, over)),
+            tail: 20.0,
+        });
+        let start = rig.run(Some(AWAY));
+        let pointer = egui::pos2(10.0, start.row + 5.0);
+        for _ in 1..12 {
+            rig.run(Some(pointer));
+        }
+        (12..16).map(|_| rig.run(Some(over.center()))).collect()
+    }
+
+    /// Another tile's menu over the pane keeps the hold (it reads as one
+    /// of the pane's rows); a tooltip, of its own order, does not.
+    #[test]
+    fn reviewer_another_tiles_menu_holds_and_a_tooltip_does_not() {
+        let menu = foreign_over_the_pane(egui::Order::Foreground);
+        let tooltip = foreign_over_the_pane(egui::Order::Tooltip);
+        assert!(
+            menu.iter().all(|p| p.outstanding.1 > 39.0),
+            "another tile's menu over the pane holds the pane: {menu:?}"
+        );
+        assert!(
+            tooltip[1..].iter().all(|p| p.outstanding == (0.0, 0.0)),
+            "a tooltip over the pane does not: {tooltip:?}"
+        );
+    }
+
+    /// **Claim 4: passes per frame.** The pointer rests a point under
+    /// the short pane's rows (on the pane, off its rows) while `a` above
+    /// grows and shrinks by 40 every `period` frames; and on the rows'
+    /// last pixel. No frame takes more than `PASSES`, and a frame with
+    /// no change takes one.
+    #[test]
+    fn reviewer_no_discard_repeats_on_a_still_frame() {
+        let mut report = Vec::new();
+        for edge in [-1.0f32, 1.0, 21.0, 41.0] {
+            let rig = Rig::new(|n, _| Scene {
+                a: Some(if (n / 5) % 2 == 1 { 60.0 } else { 20.0 }),
+                menu: None,
+                foreign: None,
+                tail: 20.0,
+            });
+            let start = rig.run(Some(AWAY));
+            let pointer = egui::pos2(10.0, start.foot + edge);
+            let painted: Vec<Painted> = (1..40).map(|_| rig.run(Some(pointer))).collect();
+            let passes: Vec<usize> = painted.iter().map(|p| p.passes).collect();
+            let still: Vec<usize> = painted
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| (i + 1) % 5 != 0 && (i + 1) % 5 != 1)
+                .map(|(_, p)| p.passes)
+                .collect();
+            if still.iter().any(|&n| n > 1) {
+                report.push(format!("edge {edge}: passes {passes:?}"));
+            }
+        }
+        assert!(
+            report.is_empty(),
+            "a still frame took more than one pass: {report:#?}"
+        );
+    }
+
+    /// **A pointer off the rows as the frame starts is not held against
+    /// a give-back no frame painted.** The row is held by a scroll of 40;
+    /// the pointer moves 12 under the rows' foot (off them), and on that
+    /// frame `a` grows by 30 on pass 1, 2 or 3. Pass 1 gives the scroll
+    /// back, which brings the rows down under the pointer; a change on a
+    /// later pass is then held against that unpainted layout. Red where
+    /// the frame paints a layout that depends on the pass the change
+    /// landed on: on pass 1 the rows lay out as no hold lays them, on
+    /// pass 2 or 3 30 of room is kept.
+    #[test]
+    fn reviewer_the_layout_after_a_leave_does_not_depend_on_the_changes_pass() {
+        let mut painted = Vec::new();
+        for pass in 0..3usize {
+            let rig = Rig::new(move |n, p| Scene {
+                a: Some(
+                    if n >= 6 { 60.0 } else { 20.0 }
+                        + if n > 12 || (n == 12 && p >= pass) {
+                            30.0
+                        } else {
+                            0.0
+                        },
+                ),
+                menu: None,
+                foreign: None,
+                tail: 20.0,
+            });
+            let top = rig.run(Some(AWAY)).row;
+            let pointer = egui::pos2(10.0, top + 5.0);
+            let rested: Vec<Painted> = (1..12).map(|_| rig.run(Some(pointer))).collect();
+            let past = egui::pos2(10.0, rested[10].foot + 12.0);
+            let after: Vec<Painted> = (12..16).map(|_| rig.run(Some(past))).collect();
+            painted.push((pass + 1, after[0].row, after[3].row, after[3].outstanding));
+        }
+        assert!(
+            painted
+                .windows(2)
+                .all(|two| (two[0].2 - two[1].2).abs() < 1.0 && two[0].3 == two[1].3),
+            "(pass, row as it leaves, row 3 frames on, outstanding) by the change's pass: {painted:?}"
+        );
+    }
+}
