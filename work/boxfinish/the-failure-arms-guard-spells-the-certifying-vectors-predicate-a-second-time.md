@@ -2,11 +2,12 @@
 id: the-failure-arms-guard-spells-the-certifying-vectors-predicate-a-second-time
 kind: issue
 title: The drive's failure arm spells the certifying vector's predicate a second time
-status: review
+status: closed
 pr: 9227
 opened: 2026-12-13
 priority: P4
 cost: E
+closed: 2026-12-14
 ---
 
 

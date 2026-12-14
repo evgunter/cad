@@ -2,11 +2,12 @@
 id: same-content-means-by-value-on-a-curve-and-by-address-on-a-surface
 kind: issue
 title: same_content means by value on a curve and by address on a surface
-status: review
+status: closed
 pr: 9227
 opened: 2026-12-14
 priority: P3
 cost: E
+closed: 2026-12-14
 ---
 
 
