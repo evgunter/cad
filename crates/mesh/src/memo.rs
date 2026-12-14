@@ -1141,40 +1141,42 @@ impl KeyWriter {
         }
     }
 
+    /// A chart image's channel, kind first: an angle's phase and
+    /// windings, a free channel's four coefficients, a conic's height
+    /// by its jet at the parameter zero (the first-degree function it
+    /// names). An angle winding once and a free channel of slope 1 are
+    /// different rows, so they key apart.
+    fn channel(&mut self, channel: Channel<f64>) {
+        match channel {
+            Channel::Angle { phase, winding } => {
+                self.u8(0);
+                self.f64(phase);
+                for byte in winding.to_le_bytes() {
+                    self.u8(byte);
+                }
+            }
+            Channel::Free { c, a, b, l } => {
+                self.u8(1);
+                for x in [c, a, b, l] {
+                    self.f64(x);
+                }
+            }
+            Channel::Along(f) => {
+                self.u8(2);
+                for d in &f.jet_at(0.0)[..3] {
+                    self.f64(d.value);
+                }
+            }
+        }
+    }
+
     fn pcurve(&mut self, p: &Pcurve<f64>) {
         match p {
             Pcurve::Harmonic { u, v } => {
-                // Channel by channel, kind first: an angle's phase and
-                // windings, a free channel's four coefficients. An angle
-                // winding once and a free channel of slope 1 are
-                // different rows, so they key apart.
+                // Channel by channel (`channel`).
                 self.u8(0);
                 for channel in [*u, *v] {
-                    match channel {
-                        Channel::Angle { phase, winding } => {
-                            self.u8(0);
-                            self.f64(phase);
-                            for byte in winding.to_le_bytes() {
-                                self.u8(byte);
-                            }
-                        }
-                        Channel::Free { c, a, b, l } => {
-                            self.u8(1);
-                            self.f64(c);
-                            self.f64(a);
-                            self.f64(b);
-                            self.f64(l);
-                        }
-                        // A conic's height along the axis: its jet at
-                        // the parameter zero names the first-degree
-                        // function.
-                        Channel::Along(f) => {
-                            self.u8(2);
-                            for d in &f.jet_at(0.0)[..3] {
-                                self.f64(d.value);
-                            }
-                        }
-                    }
+                    self.channel(channel);
                 }
             }
             Pcurve::Fitted(c) => {
@@ -1261,27 +1263,7 @@ impl KeyWriter {
                     self.f64(*x);
                 }
                 // The second channel as the harmonic image keys one.
-                match *second {
-                    Channel::Free { c, a, b, l } => {
-                        self.u8(1);
-                        for x in [c, a, b, l] {
-                            self.f64(x);
-                        }
-                    }
-                    Channel::Along(f) => {
-                        self.u8(2);
-                        for d in &f.jet_at(0.0)[..3] {
-                            self.f64(d.value);
-                        }
-                    }
-                    Channel::Angle { phase, winding } => {
-                        self.u8(0);
-                        self.f64(phase);
-                        for byte in winding.to_le_bytes() {
-                            self.u8(byte);
-                        }
-                    }
-                }
+                self.channel(*second);
             }
             Pcurve::Projected(image) => {
                 self.u8(7);

@@ -2271,11 +2271,15 @@ pub(super) fn villarceau(s: &mut fuzz::Rng) -> (Surface<f64>, Curve3<f64>) {
 
 /// **The focal-section lemma, swept** (a counterexample search: the
 /// seed varies). On a cone section and a Villarceau circle alike, for a
-/// carrier moved off its chart, a stored image with any of its eight
-/// numbers moved, and a chart whose frame is off its convention, the
-/// envelope `focal_section_envelope` states is never below the sampled
-/// sup of the stored image's residual, at `f64` or at `Interval`; and
-/// an exact row's envelope is rounding-scale.
+/// carrier moved off its chart, a stored image with any of its numbers
+/// moved (a cone's slant held as the section is), and a chart whose
+/// frame is off its convention, the envelope `focal_section_envelope`
+/// states is never below the stored image's true miss (a cone's read by
+/// [`cone_truth_floor`], a torus's by the sampled sup), at `f64` or at
+/// `Interval`; and an exact row's envelope is its own rounding charge
+/// and a few times its own miss. Cone sections are drawn wide
+/// ([`cone_section_wide`]: near parabolas, far apexes) over wide spans
+/// ([`focal_span`]: a third under `0.1` rad).
 #[test]
 fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
     let mut s = fuzz::start("pcurve_cache::envelope_lemma::focal_section");
@@ -2383,7 +2387,11 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             context(),
             fuzz::replay(),
             if floor {
-                case_bits(&surface, &carrier, &stored_image, (t0, t1))
+                format!(
+                    "{}\nexact={:?}",
+                    case_bits(&surface, &carrier, &stored_image, (t0, t1)),
+                    exact.data()
+                )
             } else {
                 String::new()
             }
@@ -2957,8 +2965,10 @@ fn case_bits(
     let (a, b) = e.semi_axes();
     let data = format!("{:?}", carrier.data());
     format!(
-        "apex={} alpha={} beta={} span={},{} a,b={},{} data={data}",
+        "apex={} cone_axis={} cone_u={} alpha={} beta={} span={},{} a,b={},{} data={data}",
         v(frame.origin() - Point3::origin()),
+        v(frame.axis()),
+        v(frame.u_ref()),
         h(half_angle.get()),
         h(image.beta),
         h(t0),
@@ -3108,13 +3118,30 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
             "{id}: the rebuilt section is the review's, its β bit for bit"
         );
         judge_near_parabola(id, &cone, &carrier, image, (bits(t0), bits(t1)));
+        let held = centre_held(&carrier);
         judge_near_parabola(
             &format!("{id}, its carrier stored about its centre"),
             &cone,
-            &centre_held(&carrier),
+            &held,
             image,
             (bits(t0), bits(t1)),
         );
+        // Stored about a centre `a` off, and moved `1e-7` off the
+        // image: a true miss its heights' rounding at the centre's
+        // scale can cut into, read only through their bounds.
+        for by in [
+            Vec3::new(1e-7, 0.0, 0.0),
+            Vec3::new(0.0, 1e-7, 0.0),
+            Vec3::new(0.0, 0.0, 1e-7),
+        ] {
+            judge_near_parabola(
+                &format!("{id}, its carrier about its centre, moved {by:?}"),
+                &cone,
+                &held.translated(by).expect("a moved ellipse"),
+                image,
+                (bits(t0), bits(t1)),
+            );
+        }
     }
     let mut s = fuzz::start("pcurve_cache::envelope_lemma::near_parabola");
     let mut made = 0;
@@ -3188,5 +3215,68 @@ fn the_first_degree_sup_holds_past_a_quarter_and_a_half_turn() {
     assert!(
         scalar_bend >= 2.0 - 1e-12 && scalar_turn >= 1.0 - 1e-12,
         "the scalar case: {scalar_bend}, {scalar_turn}"
+    );
+}
+
+/// **A carrier stored about a far centre is read through its heights'
+/// bounds** (the lemma's charge for the carrier's own formation): the
+/// focal sweep's trial 6038 at seed `0x2` (effort 30), pinned from its
+/// stored doubles. A near-parabolic section of a cone (`a = 7.1e4`,
+/// the apex `1e2` off), its image minted, against the same section moved
+/// and stored about its centre `6.1e4` m off the arc: the true miss is
+/// 2.36541e-7 and the image's heights about the apex carry that centre's
+/// rounding. Read from the heights' values alone the envelope stood at
+/// 2.36539e-7, under the truth.
+#[test]
+fn a_moved_carrier_stored_about_a_far_centre_reads_its_heights_bounds() {
+    let bits = |h: &str| f64::from_bits(u64::from_str_radix(h, 16).unwrap());
+    let hex3 = |s: &str| {
+        let p: Vec<f64> = s.split(',').map(bits).collect();
+        Vec3::new(p[0], p[1], p[2])
+    };
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
+            Point3::origin() + hex3("c06835d02cb3c199,c064f046d8aebfdb,4066665099ef1aac"),
+            hex3("3fecac88aa40cc67,bfdc4b44e3d2ca8c,3fa4a7069f71bc77"),
+            hex3("bfcb21715a901842,bfe03052dd3e983b,bfeac1b5312f4f70"),
+        ),
+        half_angle: geom::HalfAngle::fixture(bits("3fc6682515411020")),
+    };
+    let axis = Vec3::new(
+        0.29300814247665624,
+        0.11331588887278475,
+        -0.9493712328543299,
+    );
+    let u_ref = Vec3::new(0.8581453490095916, -0.468997130513859, 0.2088737693990625);
+    let exact = Curve3::Ellipse(geom::Ellipse::anchored(
+        Point3::new(-194.36499644752269, -167.20588594317465, 179.29489700731241),
+        axis,
+        u_ref,
+        geom_core::Size::fixture(71203.08223137348),
+        geom_core::Size::fixture(57.05937173972051),
+    ));
+    let Ok(Pcurve::FocalSection(image)) = chart_pcurve(&exact, &cone, band()) else {
+        panic!("the pinned section mints its focal image")
+    };
+    assert_eq!(
+        image.beta.to_bits(),
+        bits("3fefda649ed400f6").to_bits(),
+        "the rebuilt section is the sweep's, its β bit for bit"
+    );
+    let moved = Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(
+            Point3::new(-61296.95884844817, 33226.83536431332, -14693.161281491077),
+            axis,
+            u_ref,
+        ),
+        geom_core::Size::fixture(71203.08223113693),
+        geom_core::Size::fixture(57.0593717395887),
+    ));
+    judge_near_parabola(
+        "trial 6038 at seed 0x2",
+        &cone,
+        &moved,
+        image,
+        (bits("beb6a5ea182d3515"), bits("3ecd80560c131516")),
     );
 }

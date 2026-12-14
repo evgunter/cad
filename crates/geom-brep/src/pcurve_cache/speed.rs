@@ -286,9 +286,11 @@ pub(super) fn spiric_speeds(
 /// = (1 − β²)/(1 − 2β·cos E + β²)`, largest where `β·cos E = |β|`:
 /// `(1 + |β|)/(1 − |β|)`. That is attained (at the vertex nearer the
 /// axis), so `|u′| ≤ |σ|·(1 + |β|)/(1 − |β|)` is exact over a period.
-/// The second channel `v0 + va·cos t + vb·sin t + vl·t` is harmonic:
-/// `|v′| ≤ √(va² + vb²) + |vl|`, exact on both minted instances (a cone
-/// section has `vl = 0`, a Villarceau circle `va = vb = 0`).
+/// The second channel is first-degree in `t` with the rates `(a, b, l)`
+/// ([`Channel::rates`](super::Channel::rates)): `|v′| ≤ √(a² + b²) + |l|`,
+/// exact on both minted instances (a cone section's slant, its height
+/// held as the section is, has the pair of its polynomial and `l = 0`; a
+/// Villarceau circle's tube angle `v0 + vl·t` has `a = b = 0`).
 pub(super) fn focal_section_speeds(image: &FocalImage<f64>) -> Result<(f64, f64), NoSpeedBound> {
     let beta = image.beta.abs();
     if beta.is_nan() || beta >= 1.0 {
