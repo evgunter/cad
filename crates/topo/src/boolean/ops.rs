@@ -1057,7 +1057,7 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
-fn no_unjoined_coincidence<T: Decide + Bounds>(
+fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
 ) -> Result<(), BooleanError> {
@@ -2557,7 +2557,11 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             sections.region_for(&fa.surface, &fb.surface),
             T::ssi_lane(),
             band,
-            super::spline_known::shared((a, fa.face, &fa.surface), (b, fb.face, &fb.surface), band),
+            super::spline_known::shared(
+                (a, fa.face, &fa.surface),
+                (b, fb.face, &fb.surface),
+                band,
+            )?,
         ),
     };
     let torn = core::cell::RefCell::new(None);
@@ -6821,7 +6825,7 @@ fn met_at_the_door(
 /// The carry's placement confirmed the landing by this same reading at
 /// `band`, and refused it `Unread` wherever the reading escalated, so a
 /// vertex on an edge the door reads otherwise is a kernel defect.
-fn minted_meeting<T: Decide>(
+fn minted_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     at: [Cell; 2],
     band: Band,
@@ -8560,16 +8564,21 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             {
                                 poles.push((v, q));
                             } else if meridian
-                                .section_of(q, "bool_sphere_cut_half", band)
-                                .map_err(esc)?
+                                .section_of(q, None, "bool_sphere_cut_half", band)
+                                .map_err(|e| esc(e.diag()))?
                                 != Sign::Negative
                             {
                                 return Err(uncertified());
                             }
                         }
                         if meridian
-                            .section_of(carrier.mid_point(t0, t1), "bool_sphere_cut_half", band)
-                            .map_err(esc)?
+                            .section_of(
+                                carrier.mid_point(t0, t1),
+                                None,
+                                "bool_sphere_cut_half",
+                                band,
+                            )
+                            .map_err(|e| esc(e.diag()))?
                             != Sign::Negative
                         {
                             return Err(uncertified());
@@ -8652,8 +8661,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     )? == Sign::Zero;
                     if !at_pole
                         && meridian
-                            .section_of(p, "bool_sphere_cut_half", band)
-                            .map_err(esc)?
+                            .section_of(p, None, "bool_sphere_cut_half", band)
+                            .map_err(|e| esc(e.diag()))?
                             != Sign::Positive
                     {
                         continue;
@@ -8835,7 +8844,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             )?,
             cut.radius,
         ));
-        let plane = body.add_surface(geom::Surface::Plane {
+        let plane = body.add_plane(geom::Surface::Plane {
             frame: meridian_plane(cut.center, k_dir, h),
         });
         let created = body.mef(

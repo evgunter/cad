@@ -2,10 +2,12 @@
 id: the-viewport-has-no-scale-or-orientation
 kind: issue
 title: the viewport has no grid, axes or scale, so a 2.5 mm square and an 80 mm plate look the same size
-status: open
+status: review
 opened: 2026-12-10
 priority: P2
 cost: M
+pr: 8981
+branch: ux/viewport
 ---
 
 ## Finding

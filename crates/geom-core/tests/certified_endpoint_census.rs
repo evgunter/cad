@@ -856,7 +856,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        367,
+        366,
         142,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -926,8 +926,20 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `sharing` refuses the cell `Local`; true, the conjoined `decide` of `sine * chord` \
          decides, and its margin's cross product reads every component the dot does, so the \
          margin does not certify where the dot does not, and `decide` refuses it). \
+         The order-two corner reading signs through `enclosure_sign_as`, which refuses \
+         an enclosure that does not certify; `bends_onto_face` reads the bend's lower end \
+         only once that sign is decided positive, and `ChartCurve::second_rate` reads a \
+         parameter span's ends, minted from `f64` bounds, to read the row's box over it, \
+         as `rate` does. \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
+    ),
+    (
+        "crates/topo/src/order_two.rs",
+        2,
+        2,
+        "`depth_within` reads the first derivative's two ends for its larger magnitude \
+         only after asking `first.is_certified()`",
     ),
     (
         "crates/topo/src/props.rs",

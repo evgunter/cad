@@ -60,6 +60,7 @@ fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
             b: c(b),
             l: c(l),
         },
+        Channel::Along(f) => Channel::Along(f.map_scalar(&geom_core::lift::Embed)),
     };
     let p2 = |p: Point2<f64>| Point2::new(c(p.x), c(p.y));
     let v2 = |v: Vec2<f64>| Vec2::new(c(v.x), c(v.y));
@@ -1337,6 +1338,14 @@ fn nudged(image: &Pcurve<f64>, which: usize, delta: f64) -> Pcurve<f64> {
             }
         }
         Channel::Free { c, a, b, l } => *[c, a, b, l][k % 4] += delta,
+        // A conic's height moved by its constant, or scaled about it.
+        Channel::Along(f) => {
+            *f = if k.is_multiple_of(4) {
+                f.shifted(delta)
+            } else {
+                f.scaled(1.0 + delta)
+            };
+        }
     };
     match &mut image {
         Pcurve::Harmonic { u, v } => {

@@ -439,9 +439,11 @@ pub enum PointInSolidError {
     },
     /// Every test ray that could settle met a curved face where it
     /// crosses a spline edge of the face's boundary at a crossing the
-    /// kernel held with no bound on where along the edge it lies
-    /// ([`geom_brep::roots::Unsettled::Reach`]): which side of the edge
-    /// the ray passes there is not decided. No tolerance moves it.
+    /// kernel could not place along the edge for every point it could
+    /// stand at ([`geom_brep::roots::Unsettled::Reach`]: no reach bounded,
+    /// or one that held the span's end, a crease or another root): which
+    /// side of the edge the ray passes there is not decided. Unsettled,
+    /// as `Unsettled::Reach` is: no margin, and the band may move it.
     SplineCrossingUnread {
         /// The curved face whose boundary the ray crossed.
         face: FaceKey,
@@ -520,8 +522,10 @@ impl PointInSolidError {
     /// What this refusal is to a ladder over several points
     /// ([`geom_brep::ladder::Refusal`]), derived from the partition above,
     /// the type's one classification: a reading in band is ranked by its
-    /// margin where it carries one; a limit the door met near the point,
-    /// or a side no ray could read, is a limit; and every refusal that is
+    /// margin where it carries one; a spline crossing the kernel could
+    /// not place is unsettled, as `geom_brep::roots::Unsettled::Reach`
+    /// stands; a limit the door met near the point, or a side no ray could
+    /// read, is a limit; and every refusal that is
     /// not [`Self::inconclusive`] answers the same at any point (a face
     /// kind with no arm, a corrupt or inside-out body, a solid that is
     /// not there), so a ladder over points reading it again gains
@@ -532,6 +536,10 @@ impl PointInSolidError {
     /// [`geom_brep::ladder::Aborts`], for a refusal of the whole query.
     pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
         use geom_brep::ladder::{Aborts, Refusal};
+        if matches!(self, Self::SplineCrossingUnread { .. }) {
+            // As `geom_brep::roots::Unsettled::Reach` stands.
+            return Ok(Refusal::Unsettled);
+        }
         if self.in_band() {
             match self {
                 Self::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
@@ -640,7 +648,7 @@ impl PointInSolidError {
             }
             Self::SplineCrossingUnread { .. } => {
                 "a probe ray from the material witness crossed a spline edge of a curved \
-                 face where the kernel could bound no reach of the crossing along the edge"
+                 face where the kernel could not place the crossing along the edge"
             }
             Self::WallOutlineUnsupported { .. } => {
                 "a probe ray from the material witness met a cylinder wall edged by a \
@@ -788,9 +796,9 @@ impl PointInSolidError {
             Self::SplineCrossingUnread { .. } => write!(
                 f,
                 "cannot tell what is inside the solid: every test ray that could settle \
-                 crossed a spline edge of a curved face where the kernel could bound no \
-                 reach of the crossing along the edge, so which side of the edge the ray \
-                 passes is not decided. The solid itself is fine. Recourse: test a \
+                 crossed a spline edge of a curved face where the kernel could not place \
+                 the crossing along the edge, so which side of the edge the ray passes is \
+                 not decided. The solid itself is fine. Recourse: test a \
                  point farther from that edge"
             ),
             Self::WallOutlineUnsupported { .. } => write!(
@@ -5564,7 +5572,7 @@ mod per_solid_entry_tests {
             geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap(),
         ));
         let key = body.get_face(top).unwrap().surface;
-        *body.surfaces.get_mut(key).unwrap() = patch.into();
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(patch).unwrap();
         crate::mint_pcurves_of(&mut body, &[top], tol).unwrap();
         let sel = SolidFaces::select(&body, body.faces().map(|(k, _)| k).collect()).unwrap();
         let geos: Vec<_> = sel
@@ -6112,7 +6120,14 @@ mod kind_arm_tests {
             let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
             let face = faces[0];
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = surface.into();
+            // An approximating face goes on with the certificate its fit derived.
+            *body.surfaces.get_mut(key).unwrap() = match surface {
+                Surface::Approx(_) => crate::test_support::stale_approx_slot::<f64>(
+                    &crate::fixtures::bowed_offset_fitted(),
+                    geom_core::Tol::witness(),
+                ),
+                plain => crate::SurfaceSlot::plain(plain).unwrap(),
+            };
             let sel = SolidFaces::select(&body, faces).unwrap();
             let read = face_geo_arms(&body, face, &sel.charts, Band::linear(tol).unwrap());
             let refused = matches!(read, Err(PointInSolidError::KindUnsupported { .. }));

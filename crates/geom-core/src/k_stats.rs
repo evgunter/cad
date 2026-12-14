@@ -1071,7 +1071,20 @@ pub fn choose<T: Decide, A: MarginTerms>(
     margin: Margin<T, A>,
     ledger_row: &'static str,
 ) -> Pick {
-    match unlogged(ledger_row, || classify(name, margin, Band::least())).map(|d| d.sign) {
+    choose_at(name, margin, ledger_row, Band::least())
+}
+
+/// [`choose`] on a band the caller names: an order that has always been
+/// read on another band than the least (`geom-brep`'s
+/// `chart_singularity` order of two distances, F53, on
+/// [`Band::enclosure_sign`]) keeps it, and reads through the one door.
+pub fn choose_at<T: Decide, A: MarginTerms>(
+    name: &'static str,
+    margin: Margin<T, A>,
+    ledger_row: &'static str,
+    band: Band,
+) -> Pick {
+    match unlogged(ledger_row, || classify(name, margin, band)).map(|d| d.sign) {
         Ok(Sign::Positive) => Pick::Positive,
         Ok(Sign::Negative) => Pick::Negative,
         Ok(Sign::Zero) | Err(_) => Pick::Tie,

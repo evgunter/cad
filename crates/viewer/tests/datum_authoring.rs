@@ -458,6 +458,84 @@ fn the_datum_doors_row_takes_every_pick_across_its_landings() {
     );
 }
 
+/// **A datum picked whole stands through the frame's reconcile, and so
+/// does the mate once landed and loaded, its line saying the datum as
+/// the picks did**: the default set's guard that no per-frame read
+/// rewrites a side.
+#[test]
+fn a_datum_side_stands_through_reconcile_and_reads_landed() {
+    use pncad::document::{MateSide, Speaker};
+    let tol = Tol::witness();
+    let (doc, block, _) = viewer::test_support::boss_on_block("datum-side-reconciled", tol);
+    let mut session = DocSession::inline(doc, tol);
+    let datum = session
+        .perform(SessionOp::AddDatum {
+            space: pncad::document::VarId::WORLD,
+        })
+        .made
+        .expect("the op makes the datum");
+    session.pump();
+    let doc = session.doc();
+    let copy = doc
+        .placements()
+        .into_iter()
+        .find(|&p| {
+            doc.copied_read(p)
+                .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
+        })
+        .expect("the block's copy");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    tool.add_mate(VarKind::Plane);
+    let bottom = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::Start)],
+        },
+        node: copy,
+        body: 0,
+    };
+    assert!(tool.pick(doc, bottom).is_none(), "the cap is taken");
+    tool.pick_datum(doc, datum);
+    let before = tool.rows().to_vec();
+    let events = tool.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(tool.rows(), before, "reconcile leaves the datum side");
+    assert_eq!(tool.rows()[0].side(MateSide::To).datum(), Some(datum));
+    let picked = tool.line(0, Speaker::of(session.committed_doc()));
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool.proposal(doc, ev, tol).expect("proposes");
+    let outcome = session.perform(proposal.op());
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let mut loaded = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
+    let rows = loaded.rows().to_vec();
+    let events = loaded.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(
+        loaded.rows(),
+        rows,
+        "reconcile leaves a loaded mate as written"
+    );
+    for side in [MateSide::On, MateSide::To] {
+        assert!(
+            loaded.rows()[0].side(side).is_written(),
+            "{side:?} as written"
+        );
+    }
+    assert!(!loaded.differs_from_base() && loaded.pending().is_none());
+    let line = loaded.line(0, Speaker::of(session.committed_doc()));
+    eprintln!("datum, picked: {picked}");
+    eprintln!("datum, landed: {line}");
+    assert_eq!(line, picked, "the landed mate reads as its picks did");
+}
+
 /// **An empty profile drawn on a datum's frame evaluates**, as the same
 /// profile with a loop does, on a datum mated flush with a block's top
 /// and stood off it, its frame off the space's origin. The datum's own

@@ -266,6 +266,31 @@ pub enum DocEdit<P: crate::ProfilePayload> {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         fresh: Vec<FreshEntry>,
     },
+    /// **Write a live profile's frame whole** ([`crate::DrawnOn`]): the
+    /// frame it is drawn on and the faces it traces, or `None` for a free
+    /// profile. The one door that puts a free profile on a frame, or
+    /// takes a profile off its frame; a frame alone is re-pointed by
+    /// [`DocEdit::SetParam`] at [`crate::OperandSlot::Frame`], which
+    /// keeps the traced faces.
+    ///
+    /// Each read is lowered at its seat's kind, a `Frame` and `Face`
+    /// selections, and the rewritten node passes every check the insert
+    /// door makes of a node ([`check_written_node`]): a step that reads
+    /// a trace the new `on` does not hold, with the profile drawn on no
+    /// frame or past the faces it traces, is refused there
+    /// ([`EditError::ProfileProgramRefused`] with its
+    /// [`crate::ProgramRefusal::Trace`]), as an insert refuses it. A frame
+    /// that reads the profile, through its reads or through a space it
+    /// reads by name, is refused [`EditError::WouldCycle`]. A move is not a
+    /// re-point of any reader: every reader of the profile is built in
+    /// its new space. The write reports the payload names it strands, as
+    /// an operand write does.
+    SetDrawnOn {
+        /// The profile node.
+        node: RecipeNodeId,
+        /// The frame and the traced faces, or `None` for a free profile.
+        on: Option<crate::DrawnOn<crate::Operand>>,
+    },
     /// **The slot door**: replace a CONTINUOUS slot's value
     /// (Length/Angle/Scalar slots; spec D3's continuous parameters) or
     /// write an operand (DM6, "no edit infers a re-point").
@@ -837,6 +862,7 @@ impl<P: crate::ProfilePayload> DocEdit<P> {
             Self::DeleteNode { .. }
             | Self::SetMembers { .. }
             | Self::SetLoftSections { .. }
+            | Self::SetDrawnOn { .. }
             | Self::Rebind { .. }
             | Self::RemoveConstraint { .. }
             | Self::RemoveConstraints { .. }
@@ -2865,6 +2891,17 @@ pub enum EditError {
         /// A node on the detected cycle.
         at: SpokenNode,
     },
+    /// **The edit would leave a node reading itself through a space it
+    /// reads by name** (`Doc::reader_cycle`): a datum, or a copy, placed
+    /// into the space of a node built from what reads it — a profile
+    /// drawn on a datum whose target is its own extrude's space. The
+    /// schedule would not see it; a delete and the graph would.
+    ReadsItsReader {
+        /// The node placed into the space: one on the loop whose space
+        /// read closes it, the edit's own where it is one
+        /// (`Doc::read_loop`).
+        at: SpokenNode,
+    },
     /// A selection this edit authors at `slot` is not one the
     /// document can store ([`crate::var::SelectionFault`]): names of an
     /// entity kind the seat reads no selection of, a singleton not
@@ -2989,6 +3026,13 @@ pub enum EditError {
     /// version of this edit.
     SetProgramOnNonProfile {
         /// The node that holds no program.
+        node: SpokenNode,
+    },
+    /// `SetDrawnOn` aimed at a node that is no profile: a node of another
+    /// kind, a path (drawn on no frame), or a `Node::Profile` over a
+    /// payload that carries no frame (the `Doc<P>` test payloads).
+    SetDrawnOnNonProfile {
+        /// The node that is no profile.
         node: SpokenNode,
     },
     /// A program's step ids were refused (`names/README.md`, "N1, the
@@ -4129,6 +4173,7 @@ impl EditError {
                 given: _,
             }
             | Self::SetProgramOnNonProfile { node }
+            | Self::SetDrawnOnNonProfile { node }
             | Self::StepIdsRefused { node, fault: _ }
             | Self::SectionIdsRefused { node, fault: _ }
             | Self::SlotUnknownVarName {
@@ -4233,7 +4278,7 @@ impl EditError {
                     *held = held.respoken(doc);
                 }
             }
-            Self::WouldCycle { at } => {
+            Self::WouldCycle { at } | Self::ReadsItsReader { at } => {
                 *at = at.respoken(doc);
             }
             Self::OperandUnresolved {
@@ -4353,15 +4398,17 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s sketch refused: {refusal}")
+                    "'s sketch refused: ",
+                    Said(&**refusal, by)
                 )
             }
             Self::UnresolvedInput { input } => {
                 say!(f, "the input ", by.mention(input), " is not a live node")?;
                 tail.recourse(f, format_args!("take the input from {HELD_NODE}"))
             }
-            // Only `SetMembers` can close a loop: an insert's inputs are
-            // already live, so none of them can be built from it.
+            // A re-point closes a loop (a list's members, a profile's
+            // frame, any operand): an insert's inputs are already live, so
+            // none of them can be built from it.
             Self::WouldCycle { at } => {
                 say!(
                     f,
@@ -4371,9 +4418,22 @@ impl EditError {
                 )?;
                 tail.recourse(
                     f,
+                    format_args!("read nodes that are not built from the node being edited"),
+                )
+            }
+            Self::ReadsItsReader { at } => {
+                say!(
+                    f,
+                    by.mention(at),
+                    " would be placed into the space of a node built from what reads it, so \
+                     the recipe would read itself (a frame read off a datum placed into the \
+                     space of what is drawn on it)"
+                )?;
+                tail.recourse(
+                    f,
                     format_args!(
-                        "take the members from nodes that are not built from the node being \
-                         edited"
+                        "place it into a space that is not built from what reads it, or draw \
+                         what reads it on another frame"
                     ),
                 )
             }
@@ -4448,6 +4508,14 @@ impl EditError {
                 )?;
                 tail.recourse(f, format_args!("aim the edit at a profile or path node"))
             }
+            Self::SetDrawnOnNonProfile { node } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " is no profile, so it is drawn on nothing"
+                )?;
+                tail.recourse(f, format_args!("aim the edit at a profile node"))
+            }
             // The fault owns its sentence, shared with the load door;
             // the door adds which node's program the ids were about,
             // and the recourse, since only it knows which edit wrote
@@ -4456,7 +4524,8 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s program cannot take the step ids given: {fault}")
+                    "'s program cannot take the step ids given: ",
+                    Said(fault, by)
                 )?;
                 step_ids_recourse(f, tail, fault)
             }
@@ -4464,7 +4533,8 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!(" cannot take the section ids given: {fault}")
+                    " cannot take the section ids given: ",
+                    Said(fault, by)
                 )?;
                 section_ids_recourse(f, tail, fault)
             }
@@ -4483,9 +4553,10 @@ impl EditError {
                 )
             }
             Self::PoseShape { slot, fault, .. } => {
-                write!(
+                say!(
                     f,
-                    "the pose defined at {slot} is not one a document stores: {fault}"
+                    format_args!("the pose defined at {slot} is not one a document stores: "),
+                    Said(fault, by)
                 )?;
                 let kinds = "read a frame through its axes, origin or planes, a plane through its \
                              normal, or an axis through its direction, where the read admits \
@@ -4580,9 +4651,9 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!(
-                        "'s {slot} reads {read}, which is not a variable of this document"
-                    )
+                    format_args!("'s {slot} reads "),
+                    by.operand(read),
+                    ", which is not a variable of this document"
                 )?;
                 tail.recourse(
                     f,
@@ -4945,12 +5016,9 @@ impl EditError {
                 tail.recourse(f, format_args!("{}", ParamDimensionRecourse(*referenced)))
             }
             Self::VarNameTaken { name, holder } => {
-                write!(
-                    f,
-                    "the name {name} is held by another variable ({}), and a name is unique \
-                     within a document",
-                    holder.id()
-                )?;
+                write!(f, "the name {name} is held by another variable")?;
+                f.by_tag(crate::ByTag::Aside(holder.id()));
+                f.write_str(", and a name is unique within a document")?;
                 tail.recourse(
                     f,
                     format_args!("choose a name the document does not hold, or edit {name}"),
@@ -4958,7 +5026,12 @@ impl EditError {
             }
             Self::VarNameUnchanged { var } => {
                 match var.name() {
-                    Some(name) => write!(f, "{} is already named {name}", var.id())?,
+                    Some(name) => say!(
+                        f,
+                        "the variable",
+                        crate::ByTag::Aside(var.id()),
+                        format_args!(" is already named {name}")
+                    )?,
                     None => say!(f, by.var(var), " already has no name")?,
                 }
                 tail.recourse(f, format_args!("offer a different name"))
@@ -5178,9 +5251,9 @@ impl EditError {
                     SourceFault::Unresolved { read } => say!(
                         f,
                         by.var(var),
-                        format_args!(
-                            " is a source reading {read}, which the document does not hold"
-                        )
+                        " is a source reading ",
+                        by.operand(read),
+                        ", which the document does not hold"
                     )?,
                     SourceFault::WrittenInPlace => say!(
                         f,
@@ -5342,10 +5415,9 @@ impl EditError {
                 say!(
                     f,
                     Said(&name, by),
-                    format_args!(
-                        " spells the profile step id {step}, which this document never minted \
-                     (its mint log does not hold it)"
-                    )
+                    " spells ",
+                    crate::ByTag::Step(*step),
+                    ", which this document never minted (its mint log does not hold it)"
                 )?;
                 tail.recourse(
                     f,
@@ -5661,7 +5733,7 @@ impl EditError {
                 )
             }
             Self::ProductRead { read, fault } => {
-                say!(f, format_args!("{read} is no product: "), Said(&fault, by))?;
+                say!(f, by.operand(read), " is no product: ", Said(&fault, by))?;
                 tail.recourse(f, format_args!("set the product to a body in the world"))
             }
             Self::SpaceMismatch { node, a, b } => {
@@ -7545,7 +7617,7 @@ fn check_definition<P: crate::ProfilePayload>(new: &Doc<P>, id: VarId) -> Result
     // as well as one through definitions.
     if new.source(id).is_some() {
         expansion_refusal(new)?;
-        check_acyclic(new)?;
+        check_acyclic(new, None)?;
         return check_source_readers(new, id);
     }
     let Some(expr) = new.var(id).and_then(|v| v.def().defined()) else {
@@ -7836,8 +7908,8 @@ enum Writes {
 /// lowered, judged against `new` before it is written there. One
 /// function, called by `InsertNode` of the node it mints and by the
 /// doors that rewrite a node's reads ([`DocEdit::SetParam`] at an
-/// operand, [`DocEdit::SetMembers`], [`DocEdit::SetLoftSections`]), so
-/// no door admits a node another refuses:
+/// operand, [`DocEdit::SetMembers`], [`DocEdit::SetLoftSections`],
+/// [`DocEdit::SetDrawnOn`]), so no door admits a node another refuses:
 ///
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
@@ -7975,7 +8047,7 @@ fn write_reads<P: crate::ProfilePayload>(
 ) -> Result<EditRecord, EditError> {
     check_written_node(doc, new, id, &rewritten, Writes::Reads)?;
     new.nodes.insert(id, rewritten);
-    check_acyclic(new)?;
+    check_acyclic(new, Some(id))?;
     reported.extend(stranded_by_repoint(doc, new, id));
     Ok(EditRecord {
         minted: None,
@@ -8135,12 +8207,62 @@ fn stranded_by_repoint<P: crate::ProfilePayload>(
     rows
 }
 
-/// Reject cycles in the recipe DAG (spec D3/D6): a read loop
-/// ([`Doc::read_cycle`], the one walk the load door asks too).
-fn check_acyclic<P: crate::ProfilePayload>(doc: &Doc<P>) -> Result<(), EditError> {
-    match doc.read_cycle() {
-        Some(at) => Err(EditError::WouldCycle { at: doc.spoken(at) }),
+/// Reject cycles in the recipe DAG (spec D3/D6): a loop of reads
+/// ([`Doc::read_loop`], the walk the load door asks too), named by
+/// `edited` where it is on the loop.
+fn check_acyclic<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    edited: Option<RecipeNodeId>,
+) -> Result<(), EditError> {
+    match doc.read_loop(edited, None, false) {
+        Some(found) => Err(loop_refusal(found, |at| doc.spoken(at))),
         None => Ok(()),
+    }
+}
+
+/// **The refusal of a loop of reads**, in the words every door gives
+/// it: a loop of reads alone is [`EditError::WouldCycle`], one a space
+/// read by name closes [`EditError::ReadsItsReader`], each at the node
+/// [`Doc::read_loop`] names, spoken by `spoken`.
+fn loop_refusal(
+    found: crate::doc::ReadLoop,
+    spoken: impl Fn(RecipeNodeId) -> SpokenNode,
+) -> EditError {
+    match found {
+        crate::doc::ReadLoop::Reads(at) => EditError::WouldCycle { at: spoken(at) },
+        crate::doc::ReadLoop::Space(at) => EditError::ReadsItsReader { at: spoken(at) },
+    }
+}
+
+/// **The loop refusal an edit after which `node` reads `read` would
+/// meet**, or `None`: the variant and the node the edit door's own
+/// classification gives ([`EditError::WouldCycle`],
+/// [`EditError::ReadsItsReader`]), asked of `doc` as it would be were
+/// `node` to read `read` besides what it reads now — the edge such an
+/// edit adds, and every loop it could close passes through it. A pick
+/// asks it before the write that answers it exists: a face whose chart
+/// is read off an evaluation, at the commit.
+#[must_use]
+pub fn reading_refusal<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    node: RecipeNodeId,
+    read: RecipeNodeId,
+) -> Option<EditError> {
+    doc.read_loop(Some(node), Some((node, read)), true)
+        .map(|found| loop_refusal(found, |at| doc.spoken(at)))
+}
+
+/// **The node an edit writes in place**, whose refusals it names
+/// first: the node of a [`DocEdit::SetParam`] (a re-target too), a
+/// [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`] or a
+/// [`DocEdit::SetDrawnOn`]. Every other edit names none.
+fn edited_node<P: crate::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId> {
+    match edit {
+        DocEdit::SetParam { node, .. }
+        | DocEdit::SetMembers { node, .. }
+        | DocEdit::SetLoftSections { node, .. }
+        | DocEdit::SetDrawnOn { node, .. } => Some(*node),
+        _ => None,
     }
 }
 
@@ -8766,7 +8888,8 @@ pub fn cascade_delete_order<P: crate::ProfilePayload>(
 /// deletes share ([`cascade_delete_order`] and
 /// [`crate::continuation::splice`]): in evaluation order, each node that
 /// reads a node the walk has taken — through [`Doc::upstream`] or a
-/// space it reads by name — is handed to `joins`, and is taken with
+/// space it reads by name, the edges of `Doc::inputs_of` — is handed
+/// to `joins`, which is the walk's own stop, and is taken with
 /// `id` where `joins` answers `true`. Answers the taken nodes in the
 /// order the door accepts their deletes: consumers first, `id` last, a
 /// `new_space()` (scheduled nowhere) after everything. Empty for an id
@@ -8788,9 +8911,8 @@ pub(crate) fn walk_readers<P: crate::ProfilePayload>(
         }
         let Some(node) = doc.node(n) else { continue };
         let reads_a_doomed = doc
-            .upstream(n)
+            .inputs_of(n, true)
             .into_iter()
-            .chain(doc.spaces_read(node).into_iter().map(|(_, at)| at))
             .any(|input| doomed.contains(&input));
         if reads_a_doomed && joins(n, node) {
             doomed.insert(n);
@@ -8845,7 +8967,8 @@ fn apply_with<P: Clone + crate::ProfilePayload>(
 
 /// **The node `edit` re-points**, whose reads it rewrites in place:
 /// a [`DocEdit::SetParam`] at an operand but a placement's `target`,
-/// a [`DocEdit::SetMembers`], or a [`DocEdit::SetLoftSections`]. Such
+/// a [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`], or a
+/// [`DocEdit::SetDrawnOn`]. Such
 /// a node is held to D10
 /// `[placement.spaces]` as one written whole is. A re-target is not:
 /// it is the one write that may leave reads in two spaces, reported
@@ -8857,7 +8980,9 @@ fn repointed<P: crate::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId
             slot: SlotId::Operand(slot),
             ..
         } if *slot != crate::OperandSlot::Space => Some(*node),
-        DocEdit::SetMembers { node, .. } | DocEdit::SetLoftSections { node, .. } => Some(*node),
+        DocEdit::SetMembers { node, .. }
+        | DocEdit::SetLoftSections { node, .. }
+        | DocEdit::SetDrawnOn { node, .. } => Some(*node),
         _ => None,
     }
 }
@@ -8870,7 +8995,7 @@ fn apply_spaced<P: Clone + crate::ProfilePayload>(
     edit: &DocEdit<P>,
     held: Option<RecipeNodeId>,
 ) -> Result<Applied<P>, EditError> {
-    let (doc, record, maintenance) = door(doc, held, |new, reported| {
+    let (doc, record, maintenance) = door(doc, held, edited_node(edit), |new, reported| {
         write_edit(doc, new, reported, edit)
     })?;
     Ok(Applied {
@@ -8887,7 +9012,8 @@ pub(crate) fn apply_insert<P: Clone + crate::ProfilePayload>(
     doc: &Doc<P>,
     node: &Node<P::Authored, Formula>,
 ) -> Result<(Applied<P>, RecipeNodeId), EditError> {
-    let (doc, minted, maintenance) = door(doc, None, |new, _| insert_into(doc, new, node, &[]))?;
+    let (doc, minted, maintenance) =
+        door(doc, None, None, |new, _| insert_into(doc, new, node, &[]))?;
     let id = minted.0;
     let applied = Applied {
         doc,
@@ -8903,6 +9029,7 @@ pub(crate) fn apply_insert<P: Clone + crate::ProfilePayload>(
 fn door<P: Clone + crate::ProfilePayload, T>(
     doc: &Doc<P>,
     held: Option<RecipeNodeId>,
+    edited: Option<RecipeNodeId>,
     write: impl FnOnce(&mut Doc<P>, &mut Vec<Maintenance>) -> Result<T, EditError>,
 ) -> Result<(Doc<P>, T, Vec<Maintenance>), EditError> {
     let mut new = doc.clone();
@@ -9103,6 +9230,18 @@ fn door<P: Clone + crate::ProfilePayload, T>(
             }
         }
     }
+    // D3, on EVERY arm: the recipe reads no loop, counting a space read
+    // by name (D10 `[placement.spaces]`: a node placed into the space of
+    // what is built from it reads itself). An arm that writes reads
+    // refuses a loop of reads where it writes them, a more specific
+    // refusal first; this is the backstop every arm answers to, so the
+    // invariant is the one door's, not the named arms'. A loop is named
+    // by the node the edit wrote where it is on it ([`Doc::read_loop`]).
+    if let Some(found) = new.read_loop(edited, None, true) {
+        return Err(loop_refusal(found, |at| {
+            spoken_before_else_after(doc, &new, at)
+        }));
+    }
     Ok((new, wrote, reported))
 }
 
@@ -9213,7 +9352,7 @@ fn insert_into<P: Clone + crate::ProfilePayload>(
     for &c in &minted {
         admit_written_constraint(new, id, c)?;
     }
-    check_acyclic(new)?;
+    check_acyclic(new, Some(id))?;
     // Last, the bundle's make-up, as `add_constraint` asks it: an empty
     // bundle pins nothing, so it refuses as any other unpinned one.
     if placement {
@@ -9662,7 +9801,7 @@ fn add_constraints<P: Clone + crate::ProfilePayload>(
     for &id in &ids {
         admit_written_constraint(new, placement, id)?;
     }
-    check_acyclic(new)?;
+    check_acyclic(new, Some(placement))?;
     // Last, the bundle's make-up.
     admit_bundle_make_up(new, placement)?;
     Ok((ids, fresh))
@@ -10009,6 +10148,31 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 fresh,
                 outputs: Vec::new(),
             }
+        }
+        DocEdit::SetDrawnOn { node, on } => {
+            let refused = || EditError::SetDrawnOnNonProfile {
+                node: doc.spoken(*node),
+            };
+            let payload = match new.nodes.get(node) {
+                None => {
+                    return Err(EditError::UnknownNode {
+                        id: SpokenNode::absent(*node),
+                    });
+                }
+                Some(Node::Profile(p)) => p.clone(),
+                Some(_) => return Err(refused()),
+            };
+            let spoken = || doc.spoken(*node);
+            let on = on
+                .as_ref()
+                .map(|on| {
+                    on.try_map(&mut |slot, read| {
+                        lower_operand(new, &spoken, SlotId::Operand(slot), read, slot.kind())
+                    })
+                })
+                .transpose()?;
+            let rewritten = payload.with_drawn_on(on).ok_or_else(refused)?;
+            write_reads(doc, new, reported, *node, Node::Profile(rewritten))?
         }
         DocEdit::SetParam {
             node,
