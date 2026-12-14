@@ -2466,8 +2466,8 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
             }
         }
     }
-    // A contact's band is cut off where its line ends, in the plane its
-    // two caps share, square to the line.
+    // A contact's band is cut off where its line ends, its two caps
+    // there decided one plane square to the line through the touch.
     for link in contacts.iter().flatten() {
         contact_caps_square(body, link, band)?;
     }
@@ -3079,48 +3079,115 @@ fn shared_pieces<T: Decide, B>(
 }
 
 /// **Predicate 6 at a contact's ends**: each of the four caps (two per
-/// end, one per side) is a plane square to the band's ruling (`fillet3_cap_transverse` decided Zero), so the band is
-/// cut off in the circle of its radius there.
+/// end, one per side) is a plane square to the band's ruling
+/// (`fillet3_cap_transverse` decided Zero at the link's arm), so the band
+/// is cut off in the circle of its radius there; and the two caps of each
+/// end are one plane over both their extents
+/// (`fillet3_contact_caps_one_plane` decided Zero).
+///
+/// That decision is one reading per end. Let `Π` be the plane square to
+/// the line through the touch, and `R` the larger of the two caps' reaches
+/// from the touch. Cap `k`'s plane stands off `Π` by at most
+/// `|d_k| + sin θ_k · R` within `R` of the touch, `d_k` the touch's
+/// distance from that plane and `θ_k` its tilt off square. The reading is
+/// the sum of the two caps' terms where they lie on two stored surfaces,
+/// and the larger term where they lie on one (one stored surface is one
+/// plane exactly, so each cap stands off the plane the other wears by its
+/// own term alone). So where it is decided Zero, every
+/// point of either cap lies within the band's zero width of the other
+/// cap's plane, whichever cap the carve keeps when it fuses them
+/// (`open::contact::fuse`, which restates the other's rims on it). The
+/// carve also reads the touch where the line leaves an end cell off any
+/// point of the cell (`contact::end_point`).
 ///
 /// # Errors
 ///
 /// [`BlendError::ContactUnbuilt`] ([`super::ContactUnbuilt::Caps`]) where a cap
-/// is definitely oblique; [`BlendError::Escalated`] in band.
-fn contact_caps_square<T: Decide, B: Banded<T>>(
+/// is not a plane, is definitely oblique, or the two caps are definitely
+/// not one plane; [`BlendError::UnsupportedGeometry`] where a cap's
+/// boundary reads no cover (an edge whose carrier bounds no region), so
+/// no reach levers its tilt; [`BlendError::Escalated`] in band.
+fn contact_caps_square<T: geom_brep::ScalarLanes, B: Banded<T>>(
     body: &Body<T>,
     link: &ContactLink<T, B>,
     band: Band,
 ) -> Result<(), BlendError> {
     let (ends, contact) = (&link.site.ends, link.site.contact);
+    let caps_refused = || BlendError::ContactUnbuilt {
+        contact,
+        why: super::ContactUnbuilt::Caps,
+    };
     let BandRecord::Cylinder { frame, .. } = link.band() else {
         return Err(invariant_broken(
             link.meet().entity(),
             "a contact link's band is not a cylinder about its line",
         ));
     };
-    for cap in ends.iter().flat_map(|end| end.caps) {
-        let Ok(Surface::Plane { frame: cap }) = body.face_surface(cap) else {
-            return Err(BlendError::ContactUnbuilt {
-                contact,
-                why: super::ContactUnbuilt::Caps,
-            });
-        };
-        let tilt = frame.axis().normalize().cross(cap.axis().normalize());
-        let margin = Margin::levered(tilt.norm(), link.arm_len);
-        let decided = classify_reported(
-            link.blend_site(),
-            BlendDecision::CapTransverse,
-            margin,
-            band,
-        )?;
-        if decided.sign != Sign::Zero {
-            return Err(BlendError::ContactUnbuilt {
-                contact,
-                why: super::ContactUnbuilt::Caps,
-            });
+    let line = frame.axis().normalize();
+    let zero = |decision, margin| -> Result<(), BlendError> {
+        let decided = classify_reported(link.blend_site(), decision, margin, band)?;
+        if decided.sign == Sign::Zero {
+            Ok(())
+        } else {
+            Err(caps_refused())
         }
+    };
+    for end in ends {
+        let mut planes = Vec::with_capacity(2);
+        for cap in end.caps {
+            let Ok(Surface::Plane { frame: plane }) = body.face_surface(cap) else {
+                return Err(caps_refused());
+            };
+            let normal = plane.axis().normalize();
+            let tilt = line.cross(normal).norm();
+            zero(
+                BlendDecision::CapTransverse,
+                Margin::levered(tilt, link.arm_len),
+            )?;
+            let arm = cap_arm(body, cap, end.point, band).ok_or_else(|| {
+                unbuilt_geometry(
+                    EntityId::Face(cap),
+                    "a line contact's cap whose boundary reads no cover, so no reach \
+                     levers its tilt",
+                )
+            })?;
+            planes.push(((end.point - plane.origin()).dot(normal).abs(), tilt, arm));
+        }
+        let reach = planes
+            .iter()
+            .map(|&(_, _, arm)| arm)
+            .reduce(Lever::max)
+            .ok_or_else(caps_refused)?;
+        let terms = planes
+            .iter()
+            .map(|&(off, tilt, _)| off + Margin::levered(tilt, reach).value());
+        // One stored surface is one plane exactly: the cap that dies sits
+        // on the plane that stays, so only its own term bounds it there.
+        let [a, b] = end.caps;
+        let one_surface =
+            body.get_face(a).map(|f| f.surface) == body.get_face(b).map(|f| f.surface);
+        let apart = if one_surface {
+            terms.fold(T::zero(), T::max)
+        } else {
+            terms.fold(T::zero(), |sum, term| sum + term)
+        };
+        zero(BlendDecision::ContactCapsOnePlane, Margin::of(apart))?;
     }
     Ok(())
+}
+
+/// **A contact cap's arm about the touch `at`**: the farthest its face
+/// cover's ball reaches from `at`, the lever a tilt of the cap's plane
+/// about the touch moves its farthest point by. `None` where the cap has
+/// no cover.
+fn cap_arm<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    cap: FaceKey,
+    at: Point3<T>,
+    band: Band,
+) -> Option<Lever<T>> {
+    let cover = topo::face_cover(body, cap, band).ok()?;
+    Some(geom_brep::ExtentBall::of_cover(&cover).lever_from(at))
 }
 
 /// A chain end's vertex point, for the face normals read there.
