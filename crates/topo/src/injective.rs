@@ -33996,14 +33996,6 @@ mod presentation_rows {
                 (-0.02, 0.02),
             )
         };
-        for (end, what) in [
-            ((0.9, 0.3), "into the quarter"),
-            ((1.3, 0.3), "out of the circle"),
-            ((0.99, 0.3), "into the quarter, steep"),
-            ((1.0, 0.3), "along the tangent"),
-        ] {
-            eprintln!("[pfwl-m6] {what}: {:?}", with(end));
-        }
         assert!(
             matches!(with((0.9, 0.3)), Read::Of(..)),
             "a line into the quarter: {:?}",
@@ -34029,32 +34021,13 @@ mod presentation_rows {
     fn a_run_reads_no_wall_its_own_reach_brings_in() {
         let other = |end: (f64, f64)| segment(20, [1, 3], (1.0, 0.0), end);
         let across = segment(21, [5, 6], (1.01, -0.05), (1.01, 0.05));
-        let cells = [
-            ((0.999, 1.001), (-0.002, 0.002)),
-            ((0.999, 1.001), (-0.0005, 0.0005)),
-        ];
-        for end in [(1.5, -0.05), (1.5, 0.05), (1.0, -0.5)] {
-            for cell in cells {
-                for (wall, what) in [(None, "alone"), (Some(across.clone()), "with the wall")] {
-                    let b = quarter(other(end), wall.into_iter().collect());
-                    let edges = if b.edges.len() > 2 {
-                        vec![0, 1, 2]
-                    } else {
-                        vec![0, 1]
-                    };
-                    eprintln!(
-                        "[pfwl-m7] {end:?} {cell:?} {what}, local {:?}: {:?} / {:?}",
-                        edges,
-                        on_floor(&b, vec![0, 1], vec![vertex(1)], cell.0, cell.1),
-                        on_floor(&b, edges.clone(), vec![vertex(1)], cell.0, cell.1)
-                    );
-                }
-            }
-        }
-        let (end, cell) = ((1.5, -0.05), cells[0]);
+        let (end, cell) = ((1.5, -0.05), ((0.999, 1.001), (-0.002, 0.002)));
         let alone = quarter(other(end), Vec::new());
         let got = on_floor(&alone, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
-        assert!(matches!(got, Read::Of(..)), "the run alone: {got:?}");
+        assert!(
+            matches!(got, Read::Of(x, _) if x.1 > 1.01),
+            "the run alone, its R past the wall: {got:?}"
+        );
         let crossed = quarter(other(end), vec![across]);
         let got = on_floor(&crossed, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
         assert!(
