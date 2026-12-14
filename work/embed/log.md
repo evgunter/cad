@@ -1867,3 +1867,20 @@ still calls the bar less the ring untraced — the carrier moves it.
   - All of these go to the fix brief beside the reviewers' findings.
 - Ev approved `[ev]` PR 9184: "a pair of cells shown to cross" (`[topology.tiers]`) is a conviction by a change of side. wedge-clears (PR 8359) is building it from `briefs/build-routed-crossing.md` @ `2e3adf8bd4`, after which its same pair reviews the delta.
 - 2026-12-14 — (from TESSLANE orchestrator) Ev answered `[ev]` PR 8697 on 2026-12-09, both decisions as recommended: a joint that walks a singular line of the chart holds it, and the label is stored with the joint's element and read with no band. That is the answer under which `embed/joint-lift`'s `Lift::joints` keeps its record and loses its band (`work/charttail/a-joint-on-the-singular-set-holds-the-line-it-walks.md`, "Coupled work"). The unit is on CHARTTAIL's slate, dispatchable, not dispatched by TESSLANE.
+
+## 2026-12-14 23:55Z — two delta rounds, one fix pass out, a P0 that was a recorded tie (orchestrator)
+
+- **wedge-clears (PR 8359)** froze at `20c227cfeb`. The last commit drops two slow-set entries that main lists itself. Its hosted gate is a real `gate ok`: every job ran, slow set included. The PR body is the lane's, and the title now names the change of side. The same reviewer pair took a second delta round on it (`briefs/review-wedge-clears-delta-2.md`), covering everything since `29b0908fcb`: fix pass 2, the composition with main, and the change of side Ev approved on PR 9184. One report is in, APPROVE-WITH-FIXES, with one demonstrated MAJOR, a test gap: the mutant "one side only past the band" is red on no row. The other report is still running. The fix brief follows both.
+- **contact-depth (PR 8634)**'s fix pass froze at `1a793f283f`. The hosted gate is red only on reds inherited from near-run: the `StrangerPart` payload rung, its fast-set bars and its slow-set entries listed twice. The same pair took the delta round (`briefs/review-contact-depth-delta.md`).
+  - One report is NOT-MERGEABLE-AS-IS on one demonstrated MAJOR the pass itself introduced. A spline corner on its chart's own boundary refuses at once on a valid tangent contact: the point read's box widens out of the knot domain.
+  - The other is APPROVE-WITH-FIXES with no MAJOR. Both find the corner's point read indistinguishable from the cell's on every row.
+  - The last fix pass is out (`briefs/fix-contact-depth-2.md` @ `a1a28872f0`), with no further review round: I read its delta.
+  - **A class:** a fix that narrows an enclosure to a point builds a degenerate presentation, and a reader written for rectangles widens it out of the domain. The brief asks for that sweep.
+- **The crescent tip is not a live wrong answer.** contact-depth's lane re-banded `a-sound-crescent-tip-body-carries-two-coincident-unshared-edges` P0 on its branch. A trace lane on main (`notes/crescent-tip-trace.md` on `embed/w3-briefs` @ `9125494a81`) found:
+  - main reads all 24 unions `Budget(Pairs)` at a shallow wedge, never `Crosses`;
+  - the two coincident edges at the tip are a confirmed `EdgeEdge` contact record, the representation `[topology.tiers]` tier 3′ chose;
+  - the records-free re-read that read `Crosses` reads every recorded tie as a meeting.
+
+  The row closes as not a defect in contact-depth's last pass, and its two sweep rows go to EMBEDGATE as witnesses for the gate's embedding question.
+  - **A class:** a records-free re-read is no oracle for a body with contact records. A finding built on one has to trace the records before it bands itself.
+- **near-run (PR 8408)** merged main at `6a9e37c9b1`. Its hosted slow-set job died 4 of 4 times on a runner shutdown while compiling `gate-features-app`. Its diff selects editor-core, geom, geom-brep and pncad on top of topo and sweep. wedge-clears' smaller selection finished in 9 min the same day. This is the known class on CI's slate (`work/ciw/main-push-ci-dies-priming-the-build-cache-on-every-run-today`), now reached by a PR's slow-set job. The lane runs the slow-set selection locally on its frozen head and lists it in the body, by the standing rule.
