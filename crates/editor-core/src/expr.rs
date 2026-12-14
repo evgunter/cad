@@ -2036,13 +2036,22 @@ pub enum EvalError {
 impl crate::spoken::Say for EvalError {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
-        // Each variable as the speaker's document holds it: by its name
-        // where it has one (by tag, its id, as the words always said).
-        let var = |var: &VarId| by.var(&by.held_var(*var));
+        // Each variable as `<noun> <name>` where the speaker's document
+        // names it, a mention; else `<noun> <id>` as one run, which a
+        // reader says in words of its own (by tag, the words always said).
+        let named = |f: &mut crate::Sentence, noun: &'static str, var: VarId| {
+            let held = by.held_var(var);
+            if held.name().is_some() {
+                write!(f, "{noun} ")?;
+                f.var(by.var(&held))
+            } else {
+                f.by_tag(crate::ByTag::Var(noun, var));
+                Ok(())
+            }
+        };
         match self {
             Self::UnresolvedVar { var: read } => {
-                f.write_str("variable ")?;
-                f.var(var(read))?;
+                named(f, "variable", *read)?;
                 write!(
                     f,
                     " has no binding in the evaluation environment — it was deleted, or never \
@@ -2051,8 +2060,7 @@ impl crate::spoken::Say for EvalError {
                 )
             }
             Self::OutputRead { var: read } => {
-                f.write_str("variable ")?;
-                f.var(var(read))?;
+                named(f, "variable", *read)?;
                 write!(
                     f,
                     " is an operation's output, a value the built geometry gives, and a \
@@ -2064,8 +2072,8 @@ impl crate::spoken::Say for EvalError {
                 var: defined,
                 source,
             } => {
-                f.write_str("the definition of variable ")?;
-                f.var(var(defined))?;
+                f.write_str("the definition of ")?;
+                named(f, "variable", *defined)?;
                 f.write_str(" refused: ")?;
                 // The nested refusal composed as a sentence, its variables
                 // mentions said by the same speaker: never its `Display`.
@@ -2077,8 +2085,7 @@ impl crate::spoken::Say for EvalError {
                 bound,
                 read,
             } => {
-                f.write_str("variable ")?;
-                f.var(var(held))?;
+                named(f, "variable", *held)?;
                 write!(
                     f,
                     " is read as {read} but bound as {bound}. {}",
@@ -2109,8 +2116,7 @@ impl crate::spoken::Say for EvalError {
                 Recourse("promote only a count within a 32-bit integer")
             ),
             Self::IndexOutsideMember { var: index } => {
-                f.write_str("index ")?;
-                f.var(var(index))?;
+                named(f, "index", *index)?;
                 write!(
                     f,
                     " has a value only in one member's evaluation, and it was read outside \

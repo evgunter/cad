@@ -210,6 +210,9 @@ pub enum ByTag {
     /// The read a name's carry came through (`through read <tag> at
     /// …`): the name's own, which no document is asked to say.
     Carry(crate::var::VarId),
+    /// A variable the speaker's document names nothing, called by the
+    /// noun the sentence gives it (`variable <id>`, `index <id>`).
+    Var(&'static str, crate::var::VarId),
     /// A profile step the speaker's document does not place, by its tag
     /// (`the profile step <tag>`).
     Step(crate::node::StepId),
@@ -229,6 +232,7 @@ impl ByTag {
             Self::Read(var) | Self::Carry(var) => write!(f, "{}", super::ReadTag(var)),
             Self::Aside(var) => write!(f, " ({var})"),
             Self::Step(step) => write!(f, "the profile step {step}"),
+            Self::Var(noun, var) => write!(f, "{noun} {var}"),
         }
     }
 }

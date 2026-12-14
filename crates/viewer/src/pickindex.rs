@@ -3243,7 +3243,7 @@ impl pncad::document::Say for VertexNameFault {
         by: pncad::document::Speaker<'_>,
     ) -> core::fmt::Result {
         match self {
-            Self::Lookup(error) => write!(f, "{error}"),
+            Self::Lookup(error) => pncad::document::say!(f, Said(error, by)),
             Self::Unnamed(error) => pncad::document::say!(f, Said(error, by)),
         }
     }

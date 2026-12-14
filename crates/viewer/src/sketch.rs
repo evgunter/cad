@@ -609,7 +609,7 @@ impl HeldStep {
                     crate::props::slot_equation(row, Some(label), notation).to_string()
                 }
                 None => {
-                    let written = doc.unparse(&formula);
+                    let written = crate::props::shown_formula(doc, &formula);
                     let literal = formula.literal_value().is_some();
                     crate::props::Equation {
                         name: Some(label),

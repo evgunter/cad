@@ -1224,7 +1224,9 @@ pub(crate) fn formula_row(
         driver: SlotDriver::of(doc, expr),
         value: reading(doc, expr, slot.expr_dimension()),
         unit: expr.display_unit(),
-        source: Some(doc.unparse(expr)),
+        // As shown and as an edit opens on it: a variable the document
+        // no longer declares reads `?`, never its id (G4).
+        source: Some(shown_formula(doc, expr)),
     }
 }
 
@@ -1601,27 +1603,7 @@ impl Definition {
     /// `expr` as `doc` writes it.
     #[must_use]
     pub fn of(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> Self {
-        // The formula as shown: a variable it reads with no name to
-        // write it by is written by its id, the text door's spelling,
-        // which is never shown (G4). It reads as its value where `doc`
-        // holds one (VR2), and as `?` where `doc` holds none.
-        let mut formula = doc.unparse(expr);
-        let mut refs = Vec::new();
-        expr.var_reads(&mut refs);
-        for (var, _) in refs {
-            if doc.var_name(var).is_some() {
-                continue;
-            }
-            let value = match doc.var(var).and_then(|held| held.def().free()) {
-                Some(pncad::document::FreeVar::Continuous {
-                    value,
-                    display_unit,
-                    ..
-                }) => shown_text(Some(display_unit.def()), *value),
-                _ => NO_VALUE.to_owned(),
-            };
-            formula = formula.replace(&var.to_string(), &value);
-        }
+        let formula = shown_formula(doc, expr);
         Self {
             formula,
             driver: SlotDriver::of(doc, expr),
@@ -1635,6 +1617,31 @@ impl Definition {
     pub fn driving(&self) -> Option<&str> {
         self.driver.is_driven().then_some(self.formula.as_str())
     }
+}
+
+/// **A formula as the viewer shows it** (G4): `doc`'s text for it, a
+/// variable it reads with no name to write it by — the text door's
+/// spelling is its id, never shown — read as its value where `doc`
+/// holds one (VR2), and as [`NO_VALUE`] where `doc` holds none.
+pub fn shown_formula(doc: &Doc<ProfileProgram>, expr: &ExprTree<impl LeafSet>) -> String {
+    let mut formula = doc.unparse(expr);
+    let mut refs = Vec::new();
+    expr.var_reads(&mut refs);
+    for (var, _) in refs {
+        if doc.var_name(var).is_some() {
+            continue;
+        }
+        let value = match doc.var(var).and_then(|held| held.def().free()) {
+            Some(pncad::document::FreeVar::Continuous {
+                value,
+                display_unit,
+                ..
+            }) => shown_text(Some(display_unit.def()), *value),
+            _ => NO_VALUE.to_owned(),
+        };
+        formula = formula.replace(&var.to_string(), &value);
+    }
+    formula
 }
 
 /// **What a slot's value field shows INSTEAD of its number**, and

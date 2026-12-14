@@ -882,6 +882,7 @@ pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
         pncad::document::ByTag::Carry(_) => "a read".to_owned(),
         pncad::document::ByTag::Aside(_) => String::new(),
         pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),
+        pncad::document::ByTag::Var(noun, _) => format!("an unnamed {noun}"),
     }
 }
 
