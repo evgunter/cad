@@ -58,7 +58,7 @@
 //!   the residual, which closes the bracket, reads the far side's sign at
 //!   the end too, it has no change on the piece and `f`'s parts from it
 //!   by rounding alone: the end's point read ON is the end's meeting,
-//!   read off no meeting, and in the gap a window at the end;
+//!   read off no meeting, and in the gap a window over the end's run;
 //! - **zero**: the end is the meeting, a root at the end;
 //! - **the same side**: the piece holds no crossing, so a meeting is
 //!   where the surface comes within the band at the end itself
@@ -66,14 +66,21 @@
 //!   meeting. Read ON, it is the end's meeting only where the root of
 //!   the end piece's polynomial continued past the end lies within the
 //!   band of the end by a chord bound (the bracket's parameter reach
-//!   times the continuation's sup speed); else a window at the end. A
-//!   continuation holds no point of the carrier, so no distance read
-//!   off it places a meeting past the band;
+//!   times the continuation's sup speed); else a window over the end's
+//!   run. A continuation holds no point of the carrier, so no distance
+//!   read off it places a meeting past the band;
 //! - **unproved** (an interval scalar's straddle): the end's stretch, to
 //!   where `f` is proved on the far side so every meeting lies on it,
 //!   is a meeting at the end where its chord is within the band, and a
 //!   window otherwise (a tangency past the band, a meeting in band
 //!   within its gap).
+//!
+//! **The end's run** ([`end_run`]) is the end's monotone piece from the
+//! end to where `f` is decided past the band: every meeting an end's
+//! reading stands for or refuses lies on it, the meeting the form's
+//! rounding moves across the end among them, so it is the window of
+//! every refusal at the end and the window an end's meeting is refused
+//! over.
 //!
 //! Every root found, and every end meeting, is placed against the span's
 //! ends by the table's own placement ([`super::super::cross::place`]),
@@ -141,7 +148,7 @@ const FLOOR_SHARE: f64 = 1.0 / 1_099_511_627_776.0;
 /// span is first; a piece whose ends stand near parameter zero is cut 64
 /// times and no finer. Those loops bound a stretch, place an end's
 /// meeting, or bound a lever from above, and a coarser one only leaves a
-/// stretch longer, a window at the end, or a lever larger (posed shallow
+/// stretch longer, a window over an end's run, or a lever larger (posed shallow
 /// the sooner). A crossing's own bracket is closed by the residual's
 /// bisection ([`closed`]), which halves to adjacent scalars.
 const BISECTIONS: u32 = 64;
@@ -196,10 +203,18 @@ enum Meeting<T> {
     /// of theirs lies on them), and the refusal the band's reading there
     /// makes.
     Touch(T, (T, T), CompositeRefusal),
-    /// A span end within the band: its meeting, where its point reads ON.
-    End(T),
-    /// A span end's stretch, from the end to where `f` reads past the
-    /// band, that no reading places, and why.
+    /// A span end within the band: its meeting, where its point reads
+    /// ON, and the parameters from the end into the span that hold every
+    /// crossing of the span its meeting stands for, the window it is
+    /// refused over ([`end_run`]; joined with a located bracket, or the
+    /// stretch an interval's chord was read over, where `near_end` says
+    /// so). Toward the span's interior only: a crossing the end stands for
+    /// past the end is the band's reach beyond it, which this does not
+    /// hold.
+    End(T, (T, T)),
+    /// A span end's run, from the end to where `f` reads past the band,
+    /// that no reading places, and why. It holds every meeting at the
+    /// end.
     Stretch((T, T), MeetFault),
     /// A near end whose meeting lies past the end, beyond the band: no
     /// meeting of the span.
@@ -324,7 +339,7 @@ fn read<T: crate::ScalarLanes>(
                         &piece,
                         true,
                         far,
-                        &off,
+                        (&off, &read),
                         (net, surface),
                         (band, &shallow),
                     )?);
@@ -334,7 +349,7 @@ fn read<T: crate::ScalarLanes>(
                         &piece,
                         false,
                         far,
-                        &off,
+                        (&off, &read),
                         (net, surface),
                         (band, &shallow),
                     )?);
@@ -1179,7 +1194,10 @@ fn near_end<T: Decide>(
     piece: &Piece<T>,
     at_start: bool,
     far: Sign,
-    off: &impl Fn(T) -> (Point3<T>, Margin<T>),
+    (off, read): (
+        &impl Fn(T) -> (Point3<T>, Margin<T>),
+        &impl Fn(T) -> Reading,
+    ),
     (net, surface): (&NurbsCurve3<T>, &Surface<T>),
     (band, shallow): (
         Band,
@@ -1187,6 +1205,7 @@ fn near_end<T: Decide>(
     ),
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
+    let run = || end_run(piece, at_start, read);
     match prove(SIDE, Margin::sign_of(end_value(piece, at_start))) {
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
             let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
@@ -1207,9 +1226,12 @@ fn near_end<T: Decide>(
                 // where the end reads ON; an end read off is no meeting.
                 Err(CompositeRefusal::Unsettled(Unsettled::Meter { row: BRACKET_SIDE })) => {
                     return Ok(match decide(ROOT_ON, off(end).1, band) {
-                        Ok(Sign::Zero) => Meeting::End(end),
+                        Ok(Sign::Zero) => Meeting::End(end, run()),
                         Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
-                        Err(diag) => Meeting::Stretch((end, end), MeetFault::Escalated(diag)),
+                        // No row reaches this refusal: review PR 9249's
+                        // census (110 carriers, three bands, three scalars)
+                        // never did.
+                        Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag)),
                     });
                 }
                 // Shallow, both ends decided past the band on one side: no
@@ -1246,12 +1268,15 @@ fn near_end<T: Decide>(
             if is_zero(decide(ROOT_ON, off(end).1, band))
                 && is_zero(decide(STRETCH, Margin::of(reach_to_end * speed), band))
             {
-                return Ok(Meeting::End(end));
+                // The bracket is closed on the surface's residual, the run
+                // on the form's rows: the end's run holds both.
+                let (a, b) = run();
+                return Ok(Meeting::End(end, (a.min(lo), b.max(hi))));
             }
             Ok(Meeting::Crossing(t, bracket))
         }
-        Ok(Sign::Zero) => Ok(Meeting::End(end)),
-        Ok(_) => past_the_end(piece, at_start, far, off, band),
+        Ok(Sign::Zero) => Ok(Meeting::End(end, run())),
+        Ok(_) => past_the_end(piece, at_start, far, (off, &run), band),
         Err(_) => {
             let proved = |v: T| matches!(prove(SIDE, Margin::sign_of(v)), Ok(s) if s == far);
             let until = stretch(piece, at_start, proved);
@@ -1261,7 +1286,9 @@ fn near_end<T: Decide>(
                 Margin::norm3(net.eval(until) - net.eval(end)),
                 band,
             ) {
-                Ok(Sign::Zero) => Ok(Meeting::End(end)),
+                // The stretch the chord was read over: every crossing of
+                // the piece lies on it, `f` proved on the far side past it.
+                Ok(Sign::Zero) => Ok(Meeting::End(end, window)),
                 Ok(_) => Ok(Meeting::Stretch(
                     window,
                     MeetFault::Unsettled(Unsettled::Tangency),
@@ -1281,7 +1308,7 @@ fn near_end<T: Decide>(
 /// shorter one stays monotone over a root a few rounding steps past the
 /// end. Three tries, each a power of two so its cut is exact, cover the
 /// roots the chord bound can place within the band; a root further out
-/// reads a window at the end, never a placement.
+/// reads a window over the end's run, never a placement.
 const CONTINUATIONS: [geom_core::Lit; 3] = [
     geom_core::lit!(1.0),
     geom_core::lit!(0.0625),
@@ -1307,25 +1334,27 @@ const HALF: geom_core::Lit = geom_core::lit!(0.5);
 ///   (`spline_composite_end_stretch`): the end's meeting. The reach times
 ///   the sup speed bounds the arc, so the chord, from the end to the
 ///   continuation's point on the surface;
-/// - anything else, a window at the end. A continuation's point is no
-///   point of the span (past a knot or the domain's end the carrier is
-///   another piece or nothing), so no distance read off it places a
-///   meeting past the band: that would need a lower bound on a chord,
-///   which no reach along a curve that may bend back gives.
+/// - anything else, a window over the end's run (`run`, [`end_run`]),
+///   which holds the meeting the form's rounding may have moved inside
+///   the span. A continuation's point is no point of the span (past a
+///   knot or the domain's end the carrier is another piece or nothing),
+///   so no distance read off it places a meeting past the band: that
+///   would need a lower bound on a chord, which no reach along a curve
+///   that may bend back gives.
 fn past_the_end<T: Decide>(
     piece: &Piece<T>,
     at_start: bool,
     far: Sign,
-    off: &impl Fn(T) -> (Point3<T>, Margin<T>),
+    (off, run): (&impl Fn(T) -> (Point3<T>, Margin<T>), &impl Fn() -> (T, T)),
     band: Band,
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
     match decide(ROOT_ON, off(end).1, band) {
         Ok(Sign::Positive | Sign::Negative) => return Ok(Meeting::Past),
         Ok(Sign::Zero) => {}
-        Err(diag) => return Ok(Meeting::Stretch((end, end), MeetFault::Escalated(diag))),
+        Err(diag) => return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag))),
     }
-    let tangency = Meeting::Stretch((end, end), MeetFault::Unsettled(Unsettled::Tangency));
+    let tangency = || Meeting::Stretch(run(), MeetFault::Unsettled(Unsettled::Tangency));
     for k in CONTINUATIONS {
         let beyond = continued(piece, at_start, k);
         if !positive(&beyond.carrier[3])
@@ -1352,12 +1381,12 @@ fn past_the_end<T: Decide>(
             continue;
         };
         return Ok(match decide(STRETCH, Margin::of(reach * speed), band) {
-            Ok(Sign::Zero) => Meeting::End(end),
-            Ok(_) => tangency,
-            Err(diag) => Meeting::Stretch((end, end), MeetFault::Escalated(diag)),
+            Ok(Sign::Zero) => Meeting::End(end, run()),
+            Ok(_) => tangency(),
+            Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag)),
         });
     }
-    Ok(tangency)
+    Ok(tangency())
 }
 
 /// **The piece's polynomial continued past its start (`at_start`) or its
@@ -1476,11 +1505,33 @@ fn near_run<T: Decide>(piece: &Piece<T>, at_start: bool, read: &impl Fn(T) -> Re
     stretch(piece, at_start, |v| matches!(read(v), Reading::Past(_)))
 }
 
+/// **A span end's run** on the monotone `piece` that starts (`at_start`)
+/// or ends at it: from the end to where `f` is decided past the band
+/// ([`near_run`]), ascending. Every crossing inside the span the end's
+/// reading stands for or refuses lies on it, so it is the window of
+/// every such refusal. It is about K÷sine bands long, and never within
+/// the band of the end: `f` passes the band's escalation on it.
+fn end_run<T: Decide>(piece: &Piece<T>, at_start: bool, read: &impl Fn(T) -> Reading) -> (T, T) {
+    let end = if at_start { piece.a } else { piece.b };
+    if POINT_WINDOW {
+        return (end, end);
+    }
+    let until = near_run(piece, at_start, read);
+    if at_start { (end, until) } else { (until, end) }
+}
+
+/// The mutant that reads an end's run as the end alone, named at compile
+/// time (`COMPOSITE_END_WINDOW_MUTANT`; `option_env!` because
+/// `scripts/gates/no-ambient-env.sh` forbids a runtime read). Its rows
+/// are `end_window_rows` here and topo's `splitting::classify`
+/// `end_window_rows`.
+const POINT_WINDOW: bool = option_env!("COMPOSITE_END_WINDOW_MUTANT").is_some();
+
 /// **The meetings found, each read**: against the creases (where the
 /// carrier has no tangent), then ON the surface. A crossing must read
 /// ON; an end reads ON (a root at the end), off (no meeting), or in the
-/// band's gap (a window at the end). A crossing or a touch that does not
-/// read is a window over its bracket, which holds it. Each root is the
+/// band's gap (a window over the end's run). A crossing or a touch that
+/// does not read is a window over its bracket, which holds it. Each root is the
 /// walk's proposal, with its bracket (an end's is the end itself); they
 /// are placed against the span's ends and each other by the table
 /// ([`Walked`]'s reader).
@@ -1504,19 +1555,19 @@ fn settle<T: Decide>(
     let mut walked = Walked::searched();
     'meetings: for meeting in meetings {
         // A crossing with its bracket, or a span end, the model's own
-        // parameter; a touch, never proposed, is a window over the two
-        // runs that hold it, refused at a crease or by its own reading.
-        let (t, bracket, touch) = match meeting {
-            Meeting::Crossing(t, bracket) => (t, bracket, None),
-            Meeting::End(t) => (t, Bracket::End(t), None),
-            Meeting::Touch(t, run, refusal) => (t, Bracket::End(t), Some((run, refusal))),
+        // parameter, refused over its bracket or the end's run; a touch,
+        // never proposed, is a window over the two runs that hold it,
+        // refused at a crease or by its own reading.
+        let (t, bracket, held, touch) = match meeting {
+            Meeting::Crossing(t, bracket) => (t, bracket, bracket.ends(), None),
+            Meeting::End(t, run) => (t, Bracket::End(t), run, None),
+            Meeting::Touch(t, run, refusal) => (t, Bracket::End(t), run, Some(refusal)),
             Meeting::Stretch(window, fault) => {
                 walked.windows.push((window, fault));
                 continue;
             }
             Meeting::Past => continue,
         };
-        let held = touch.map_or_else(|| bracket.ends(), |(run, _)| run);
         let along = Held::Composite(bracket).along();
         let (p, on) = off(t);
         for &crease in &creases {
@@ -1532,10 +1583,12 @@ fn settle<T: Decide>(
                 },
                 Err(diag) => CompositeRefusal::Escalated(diag),
             };
+            // An end's meeting at a crease is refused over its run; no row
+            // reaches that case, which review PR 9249's census never did.
             walked.windows.push((held, refusal.fault()));
             continue 'meetings;
         }
-        if let Some((_, refusal)) = touch {
+        if let Some(refusal) = touch {
             walked.windows.push((held, refusal.fault()));
             continue;
         }
@@ -1547,9 +1600,9 @@ fn settle<T: Decide>(
                 held,
                 MeetFault::Unsettled(Unsettled::Meter { row: ROOT_ON }),
             )),
-            (Err(diag), true) => {
-                walked.windows.push(((t, t), MeetFault::Escalated(diag)));
-            }
+            // An end's point in the gap: the end's own meeting is
+            // undecided, over the run that holds it.
+            (Err(diag), true) => walked.windows.push((held, MeetFault::Escalated(diag))),
             (Err(diag), false) => walked
                 .windows
                 .push((held, CompositeRefusal::Escalated(diag).fault())),

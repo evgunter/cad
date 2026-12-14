@@ -21,7 +21,6 @@ use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
-use crate::tools::ToolKind;
 use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, DoorPicked, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH,
@@ -291,7 +290,8 @@ impl ViewerBehavior<'_> {
                     }
                 });
         }
-        if let Some(tool) = repick {
+        let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
+        if let Some(tool) = repick.or(drawn) {
             self.tools.open_repick(tool);
         }
     }
@@ -954,12 +954,14 @@ impl ViewerBehavior<'_> {
         // the same sentence the op would refuse with. Advisory for every
         // fault that reaches here: a body in the world (the document
         // working as written), a picture not known yet (an evaluation
-        // still on its way), a space no drawn body is in, neither of
-        // which asks anything of the reader, or a node the evaluation
-        // refused, whose failure its status at the top of this pane
-        // already says — here it only says why there is no probe.
+        // still on its way), or a space no drawn body is in, none of
+        // which asks anything of the reader. A node with no value has
+        // its failure said at the top of this pane, which is all there
+        // is to say of it: no words of its own are added under it.
         super::hold::block(ui, "probe said", |ui| {
-            if let Some(Err(fault)) = &check {
+            if let Some(Err(fault)) = &check
+                && !matches!(fault, crate::display::AdmissionFault::NoSpace { .. })
+            {
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
             }
         });
@@ -1511,8 +1513,34 @@ impl ViewerBehavior<'_> {
                 );
             }
         });
+        // The bound the node's failure states for this slot, beside the
+        // field its lead opens, in a block of its own: a failure that
+        // lands later moves no row under the pointer.
+        let bound = self.slot_bound(node, row.slot);
+        super::hold::block(ui, ("bound", node, row.slot), |ui| {
+            if let Some(bound) = bound {
+                crate::widgets::message_toned(ui, bound, &self.theme, Tone::Actionable);
+            }
+        });
         self.slot_readings_ui(ui, node, row, RangeShown::OnTheRow);
         self.name_field_ui(ui, node, row.slot);
+    }
+
+    /// **The bound `node`'s failure states for `slot`**, "under 50 mm",
+    /// told in the frame's working notation: read off the lead its
+    /// failed row offers for the slot ([`ViewerBehavior::failed_rows`]).
+    fn slot_bound(&self, node: RecipeNodeId, slot: pncad::document::SlotId) -> Option<String> {
+        self.failed_row(node)?
+            .offers
+            .iter()
+            .find_map(|offer| match offer {
+                crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot: at, .. })
+                    if *at == slot =>
+                {
+                    offer.bound(*self.notation)
+                }
+                _ => None,
+            })
     }
 
     /// The notes a slot says under its row ([`slot_notes`]), in a hold
@@ -2141,11 +2169,8 @@ pub(crate) fn relation_rows(
             };
             if let Some(tool) = tool
                 && ui
-                    .small_button(ToolKind::Repick.button())
-                    .on_hover_text(format!(
-                        "pick what the {} reads from now on",
-                        row.seat.label()
-                    ))
+                    .small_button(tool.button())
+                    .on_hover_text(tool.hover())
                     .clicked()
             {
                 opened = Some(tool);
@@ -2154,6 +2179,63 @@ pub(crate) fn relation_rows(
     }
     opened
 }
+
+/// **Where a profile is drawn**, under its relations, which are folded:
+/// **Draw on…**, which puts it on a face or a datum (a framed profile
+/// has it on its frame's row too), and on a framed profile **Draw
+/// free**, which takes it off its frame ([`SessionOp::DrawFree`]), its
+/// hover saying what moves with it ([`crate::combine::moved_with`]).
+/// Nothing for any other node. The answer is the tool a click opened.
+fn drawn_on_ui(
+    ui: &mut egui::Ui,
+    session: &crate::session::DocSession,
+    node: RecipeNodeId,
+    tol: pncad::geom_core::Tol,
+    ops: &mut Vec<SessionOp>,
+) -> Option<crate::combine::RepickTool> {
+    let doc = session.committed_doc();
+    let Some(pncad::document::Node::Profile(profile)) = doc.node(node) else {
+        return None;
+    };
+    let mut opened = None;
+    ui.horizontal_wrapped(|ui| {
+        if profile.on.is_none() {
+            ui.label("drawn free, in its own coordinates");
+        }
+        let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
+        if let Some(tool) = tool
+            && ui
+                .small_button(tool.button())
+                .on_hover_text(tool.hover())
+                .clicked()
+        {
+            opened = Some(tool);
+        }
+        if profile.on.is_some() {
+            // Said only on hover, read once per document change.
+            let said = || {
+                let moves = session.moved_with(node);
+                crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
+            };
+            if ui
+                .small_button(DRAW_FREE)
+                .on_hover_ui(|ui| {
+                    ui.label(format!(
+                        "take it off its frame, into its own coordinates; {}",
+                        said()
+                    ));
+                })
+                .clicked()
+            {
+                ops.push(SessionOp::DrawFree { node });
+            }
+        }
+    });
+    opened
+}
+
+/// The button that takes a profile off its frame.
+pub(crate) const DRAW_FREE: &str = "Draw free";
 
 /// The word between what a read reaches and the named variable it
 /// reads it through; the placement editor's "copy of" row says it too.

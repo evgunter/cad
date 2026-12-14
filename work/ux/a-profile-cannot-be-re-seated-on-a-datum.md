@@ -2,12 +2,14 @@
 id: a-profile-cannot-be-re-seated-on-a-datum
 kind: issue
 title: a part cannot be built on a datum: no profile can be started on one, nor an existing profile put on one
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P0
 cost: M
 refs: [the-revolve-axis-is-not-drawn, new-plane-ignores-the-picked-face]
 branch: ux/draw-on-datum
+closed: 2026-12-14
+pr: 9164
 ---
 
 

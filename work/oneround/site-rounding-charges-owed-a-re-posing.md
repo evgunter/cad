@@ -54,8 +54,8 @@ re-posing that empties a file lowers or drops its row in the same change.
   `denom` (a near-grazing ray), the wall roots' `over_root_slope`, and the
   torus roots' slack.
 - `geom_brep::curve_face::conic_quadric`, `ellipse_torus`, `circle_torus`,
-  `reduce` (harmonic rungs): `rounding_charge(h.terms) / h.per`, a
-  harmonic residual's noise over its per-metre rate.
+  `reduce` (harmonic rungs): the form's noise (`geom::ConicPoly::noise`)
+  over its per-metre rate.
 - `geom_brep::curve_face::pose` (the first-harmonic lane, moved there
   from `conic_quadric`): `fn conic_quadric`'s circle × sphere extremes
   charged the frame's defect (`lo`/`hi.with_charge(h.frame_error)`),
@@ -69,7 +69,7 @@ re-posing that empties a file lowers or drops its row in the same change.
 - `geom_brep::implicit`: `sample_rounding`'s squares over `2r` (its
   point's far-centre share is below, under "Not this row"), and the
   harmonic machinery's `noise` (`conic_residual_harmonics`,
-  `conic_torus_harmonics`, `CEILING_PAD`), which the arc enclosure's
+  `conic_torus_form`, `CEILING_PAD`), which the arc enclosure's
   Bernstein bound reads; the residual is the squared form, so a distance
   form changes the enclosure's function.
 - `geom_brep::pair_section::ruling`'s cone side (`RuledCone`: the
@@ -296,7 +296,7 @@ Correction (2026-12-01, PR 7928's review): the struck pick bullet's
 (a ray meets a face at every slope, at a point of its triangle), and
 the gate rows are gone all the same.
 
-- 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`", `ConicTorusHarmonics::terms`). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.
+- 2026-12-06 — a re-pose for the torus's own charge (SPLICE, PR 8520's sweep). `geom_brep::implicit::conic_form_sup` charges the torus's degree-four `F` at `R⁴·ε` of its terms ("the torus's degree-four form cancels to `R⁴·ε`"; since PR 9167 the range over the turn of `ConicTorusForm`'s polynomial, its coefficients each charged). PR 8520 poses the curve and piece composites of the same form about a point `k` of the tube's core (`geom_core::spline::compose::TorusPose`). With `q = k + p`, `F = (C + 2k·p + |p|²)² + 4R²(p_z² − r²)`, `C = |k|² − R² − r²`. That is the same polynomial with no `R⁴` term, and on a span near the tube its terms are of size `R²r²`. A conic's harmonics about such a `k` (the conic's centre pushed to the core, where it is near the tube) would carry the charge at `R²r²·ε` instead. Not done there: `implicit.rs` is GERM's, and the charge is this row's.
 
 ## The track's main line (2026-12-11)
 

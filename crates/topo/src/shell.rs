@@ -6984,3 +6984,48 @@ mod gate_reads_carried_records {
         }
     }
 }
+
+/// **A corner whose root reads in the band keeps naming its face**: the
+/// replace-face door refuses such a non-derived corner as a corner
+/// section with the reading (`CornerVerdict::Undecided`), so the shell's
+/// door names the vertex's face as the one that failed, where a bare
+/// escalation names none.
+///
+/// Mutant: the band reading refused as a bare escalation (the face is
+/// lost).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod a_band_corner_names_its_face {
+    use super::offending_face;
+    use crate::replace_face::ReplaceFaceError;
+
+    #[test]
+    fn a_corner_read_in_the_band_names_the_vertexs_face() {
+        let prism = crate::test_support::prism::<f64>(
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            1.0,
+            geom_core::Tol::witness(),
+        );
+        let (body, vertex) = (prism.body, prism.top[0]);
+        let (edge, _) = body.edges().next().unwrap();
+        let source = geom_core::k_stats::decide(
+            "shell_band_corner_row",
+            geom_core::Margin::of(0.5e-9),
+            geom_core::Band::new(1e-10, 1e-9).unwrap(),
+        )
+        .unwrap_err();
+        let corner = ReplaceFaceError::CornerSection {
+            vertex,
+            edge,
+            verdict: crate::offset_derive::CornerVerdict::Undecided { source },
+        };
+        assert!(
+            offending_face(&body, &corner).is_some(),
+            "the band-read corner names the vertex's face"
+        );
+        assert!(
+            offending_face(&body, &ReplaceFaceError::Escalated { source }).is_none(),
+            "a bare escalation names none"
+        );
+    }
+}

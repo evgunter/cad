@@ -2,12 +2,14 @@
 id: a-failures-site-is-said-twice
 kind: issue
 title: a blend failure spells its site inside the message and again on the site line, naming the extrude twice
-status: dispatched
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: E
 refs: [a-failure-reads-in-kernel-vocabulary]
 branch: ux/failure-at-site
+closed: 2026-12-14
+pr: 9168
 ---
 
 

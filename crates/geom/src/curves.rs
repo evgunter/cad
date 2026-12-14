@@ -58,6 +58,7 @@ pub mod conic;
 pub mod fit;
 pub mod nurbs;
 mod on_carrier;
+pub mod one_foot;
 pub mod periodic_nurbs;
 pub mod projection;
 pub mod second_derivative;
@@ -68,7 +69,7 @@ use std::sync::Arc;
 pub use compose::{ComposeError, SeamSide, compose_chain};
 pub use conic::{
     Centre, Circle, Conic, ConicPoly, Ellipse, MajorFrame, Position, arc_past, crest_roots,
-    transcendental,
+    jet_product, transcendental,
 };
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;
@@ -82,7 +83,7 @@ use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
-    CarrierEscalation, CarrierRefusal, Clearance, Foot, OnCarrier, PieceRead, PieceStep,
+    CarrierEscalation, CarrierRefusal, Clearance, Foot, Nearest, OnCarrier, PieceRead, PieceStep,
     PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{

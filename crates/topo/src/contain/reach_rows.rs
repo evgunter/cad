@@ -68,13 +68,17 @@ fn placed<T: Scalar>(
     // Read for itself, as a closed form's is, or with the reach its
     // door admitted it with.
     let candidates = reach.map_or(Candidates::Model, |along| {
-        let (admitted, ()) =
-            decide_admit::<T, ()>("spline_composite_root_on", 0.5 * x, band(), |_| Checked {
+        let (admitted, ()) = decide_admit::<T, ()>(
+            "spline_composite_root_on",
+            0.5 * x,
+            &geom_core::test_support::enclosure((0.5 * x, 0.5 * x), along),
+            band(),
+            |_| Checked {
                 residual: Margin::of(off),
-                reach: along,
                 witness: (),
-            })
-            .unwrap_or_else(|why| panic!("x = {x}: the arc's point reads ON the plane: {why:?}"));
+            },
+        )
+        .unwrap_or_else(|why| panic!("x = {x}: the arc's point reads ON the plane: {why:?}"));
         let reach: Reach = admitted.into_parts().1;
         Candidates::Within(reach)
     });

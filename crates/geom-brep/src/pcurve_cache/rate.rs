@@ -76,7 +76,7 @@ use geom_core::spline::{ParamRange, SpanLocate};
 use geom_core::{Point2, Real, Vec2};
 
 use super::speed::NoSpeedBound;
-use super::{ChartWindow, FocalImage, Pcurve, SpiricImage, harmonic_form_of, harmonic_span_box};
+use super::{ChartWindow, FocalImage, Pcurve, SpiricImage, harmonic_rates_of, harmonic_span_box};
 
 /// A range `(lo, hi)` in the scalar.
 pub(super) type Range<T> = (T, T);
@@ -219,7 +219,7 @@ impl<T: SpanLocate> Pcurve<T> {
         }
         match self {
             Pcurve::Harmonic { u, v } => {
-                let (_, pa, pb, pl) = harmonic_form_of(*u, *v);
+                let (pa, pb, pl) = harmonic_rates_of(*u, *v);
                 Ok(harmonic_rate(pa, pb, pl, t0, t1))
             }
             Pcurve::IsoLine { line, rate, .. } => {
@@ -289,7 +289,7 @@ impl<T: SpanLocate> Pcurve<T> {
         }
         match self {
             Pcurve::Harmonic { u, v } => {
-                let (_, pa, pb, _) = harmonic_form_of(*u, *v);
+                let (pa, pb, _) = harmonic_rates_of(*u, *v);
                 let zero = Vec2::new(T::zero(), T::zero());
                 let origin = Point2::new(T::zero(), T::zero());
                 Ok(harmonic_span_box(
@@ -440,10 +440,11 @@ fn focal_rate_box<T: SpanLocate>(
     }
     let u = scale(div_pos((num, num), den), image.sense);
     let zero = T::zero();
+    let [va, vb, vl] = image.second.rates();
     let second = harmonic_rate(
-        Vec2::new(zero, image.va),
-        Vec2::new(zero, image.vb),
-        Vec2::new(zero, image.vl),
+        Vec2::new(zero, va),
+        Vec2::new(zero, vb),
+        Vec2::new(zero, vl),
         t0,
         t1,
     );
@@ -580,6 +581,7 @@ impl<T: Real> Pcurve<T> {
                 b: f(b),
                 l: f(l),
             },
+            super::Channel::Along(p) => super::Channel::Along(p.map_scalar(&lift)),
         };
         let line = |l: super::ChartLine<T>| super::ChartLine {
             axis: l.axis,
@@ -645,10 +647,7 @@ impl<T: Real> Pcurve<T> {
             Pcurve::FocalSection(i) => Pcurve::FocalSection(FocalImage {
                 u0: f(i.u0),
                 t0: f(i.t0),
-                v0: f(i.v0),
-                va: f(i.va),
-                vb: f(i.vb),
-                vl: f(i.vl),
+                second: channel(i.second),
                 beta: f(i.beta),
                 sense: f(i.sense),
             }),

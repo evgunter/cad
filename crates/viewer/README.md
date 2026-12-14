@@ -2459,7 +2459,17 @@ is its preview.
   re-pointed by each later one (`Drafts::selection_landed`), as is a
   flat face selected when the form opens, which it says; a curved face
   is not latched and says so, and the trace's button takes the face it
-  latches back from the face drawn on. A
+  latches back from the face drawn on. The form draws on a datum too
+  (`Drafts::latch_on_datum`): a datum selected when it opens ("drawing
+  on the selected datum"), or selected or picked while it is open, is
+  latched in place of a face, and the `on` row's button reads **use the
+  picked datum** while one is selected. A datum latched over a face
+  lets the face drawn on and the face traced go, and the form says
+  which. A datum traces nothing, so the trace row is hidden while one
+  is latched, and the commit is `SessionOp::DrawOnDatum`: an empty
+  profile drawn on the datum's frame. A latched datum the document no
+  longer holds is let go and said (`Drafts::survive`, beside the open
+  tool's survival step). A
   profile with no loops is the empty region: it evaluates and draws
   nothing, and a sweep of it refuses at the sweep's own door as the
   empty profile (`empty_profile`: an extrusion's or revolution's
@@ -2490,7 +2500,13 @@ is its preview.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
   body's space, or the world with nothing selected, at its origin, and
-  open the placement editor on it with one mate row of that kind. The
+  open the placement editor on it with one mate row of that kind. A
+  face selected when the button is clicked is that row's first pick,
+  as a click on it would be, where the row reads it
+  (`ViewerBehavior::datum_reads`): New plane takes a flat face, New
+  axis a face turned about an axis (a cylinder, a cone, a torus, a
+  spindle), New frame none; the datum is then seated on the face, and
+  any other face is not fed, so the editor opens empty. The
   datum is a frame whatever the button: a row's near side is the
   datum's own xy plane, z axis, origin or frame (`placement::datum_side`),
   every pick fills its far side (its row stays focused across each
@@ -2714,7 +2730,14 @@ A node's operand slots are written after its insert by the **re-pick
 tool** (`ToolKind::Repick`, `combine::RepickTool`). Its door is the
 Properties pane's reads rows: each `Seat::Operand` row whose slot the
 tool covers carries a `Re-pick tool…` button, which opens the tool
-aimed at that node and slot (`Tools::open_repick`); it has no button
+aimed at that node and slot (`Tools::open_repick`). At a profile's
+`Frame` the tool is **Draw on** (`RepickTool::name`): the row's button
+reads `Draw on…`, and a profile's Properties carry a second door under
+its relations (`pane::properties::drawn_on_ui`), `Draw on…` for every
+profile, a free one included, which has no frame row, beside **Draw
+free** on a profile drawn on a frame (`SessionOp::DrawFree`, one
+`DocEdit::SetDrawnOn` writing it free, its hover saying what moves).
+It has no button
 of its own in the palette, and `Tools::open` by kind opens nothing for
 it, because a re-pick with no slot has nothing to aim at. The tool
 holds its pick the way the seated tools hold theirs
@@ -2725,9 +2748,23 @@ holds its pick the way the seated tools hold theirs
 - a plane (`Tool`, `Plane`) holds a `PlaneSeat`, the plane half of the
   mirror's and the split's `PlaneSeats`: a face read as its plane, or a
   `Plane` variable;
-- a face reference (`Frame`, `Traced`, `Cleared`, `Measured`) holds a
-  face pick and the body it was picked on; `Frame` is written as the
-  chart the profile form lays on a face;
+- a face reference (`Traced`, `Cleared`, `Measured`) holds a face pick
+  and the body it was picked on;
+- a profile's frame (`Frame`) holds a face, written as the chart the
+  profile form lays on a face, or a datum picked whole or a `Frame`
+  variable, read as it is (`combine::HeldFrame`). A datum or variable
+  is dry-run through the door at the pick, and one the door refuses (a
+  datum that reads the profile, through its reads or through a space it
+  reads by name, or one in another space than the faces it traces) is
+  declined in the door's words. A face is not dry-run, since its chart
+  is read off the landed evaluation at the commit; a face whose body is
+  built from the profile, through its reads or through a space read by
+  name, is declined at the pick all the same, in the refusal the door's
+  own classification gives the read the commit adds
+  (`document::reading_refusal`). The panel lists what moves with the
+  profile (`combine::moved_with`: every node reading it through
+  `Doc::upstream`, measures and assertions left out), read once per
+  document change (`DocSession::moved_with`);
 - an edge set (`Selection`) holds a `BlendTool`, a face list (`Open`) a
   `ShellTool`.
 
@@ -2754,7 +2791,11 @@ It commits one `SessionOp::Repick`, which the session lowers against
 the document it enters (`DocSession::repicked`, through the same
 `require_read`, `tool_plane`, `asserted` and selection doors the
 inserts use) into one `DocEdit::SetParam` with a `SlotValue::Read` on
-`SlotId::Operand` — one undo step. A member of a family (`xs[i]`) is
+`SlotId::Operand` — one undo step; at a free profile's frame, into one
+`DocEdit::SetDrawnOn` putting it on the frame whole, tracing nothing
+(`combine::draw_on_write`, the one place a free profile is told apart).
+A profile taken from a face to free and back to a face so loses the
+faces it traced. A member of a family (`xs[i]`) is
 gated as the subtract's `from` is, and its indices are written beside
 the read as the seat's own Count slots (`DocEdit::SetStructuralParam`
 on `SlotId::Index`), in the same step. A refused pick is the door's own
@@ -2762,7 +2803,8 @@ refusal. A boolean's members and cuts are `DocEdit::SetMembers`'s, and
 a `Place`'s seats, its `Source` among them, the placement editor's; the
 tool is not offered on those rows. Its cursor rule is the open tool's,
 not its kind's: `Tools::pick_kinds` asks the held pick (faces for a
-plane or a reference, edges for a selection, any for a seat). The slot
+plane or a reference, faces and datums for a frame, edges for a
+selection, any for a seat). The slot
 door writes a read with no role, so it cannot write a frame's `xy` at a
 plane slot (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`);
 a plane picked as a variable or a datum whole is dry-run through the
@@ -2878,7 +2920,16 @@ writes.
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
 they got where a step itself failed, with the failing place lit and the
-failure's callout at it. Clicking them selects the profile.
+failure's callout at it. Clicking them selects the profile. A loop cut
+short is lit where it stops, its tip as the editor marks it; a loop
+refused before its first leg, or whose expressions do not resolve,
+draws no leg and is lit at the place it names as far as that resolves
+(a circle's centre, a chain's start), and the loops beside it that
+resolve are drawn. Nothing is lit, and the callout docks at the
+viewport's edge, where no such place resolves, where the profile is
+refused before any loop is written (the frame it is drawn on unread,
+the run's tolerance), and where it is refused after its loops validated
+(its frame refusing to carry them).
 
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The

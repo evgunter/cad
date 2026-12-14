@@ -3815,6 +3815,10 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             "the check's certified bound on how far it strays from its faces does not clear the \
              tolerance, the kernel's approximation limit"
         }
+        CertifyError::AnalyticRung3(A::PastReach { .. }) => {
+            "its curve lies past the reach within which a face's stored frame is read, the \
+             kernel's approximation limit"
+        }
         CertifyError::AnalyticRung3(A::NoOffsetBound { .. }) => {
             "its curve's distance from a face has no certified bound (it reaches a cone's \
              other nappe, or no chart of the face places it)"
@@ -5432,6 +5436,13 @@ impl ValidationError {
                         f,
                         "whether {what} lies in a face on that surface cannot be read: it is off \
                          the face's boundary, and no side is read through a spline chart yet{}",
+                        ended(ending)
+                    ),
+                    Undecided::EveryPoint => write!(
+                        f,
+                        "where {what} lies on a face's boundary on that surface cannot be named: \
+                         it is within the tolerance of every point of a circle edge, whose \
+                         vertices lie off that circle{}",
                         ended(ending)
                     ),
                 }
@@ -9442,10 +9453,12 @@ pub(crate) fn tier3_local_checks_marked<
                         });
                     }
                 },
-                // A reading in band is undecided. Any other refusal (an
-                // edge on a sampled carrier, a loop the placement cannot
-                // read) exempts a pole, and leaves a sheet's apex not
-                // shown clear.
+                // A reading in band is undecided, and so is a point within
+                // the band of every point of a circle edge (its vertices
+                // off the circle, which the edge's certification refuses
+                // too). Any other refusal (an edge on a sampled carrier, a
+                // loop the placement cannot read) exempts a pole, and
+                // leaves a sheet's apex not shown clear.
                 Err(why) => match Undecided::of(&why) {
                     Some(reading) => {
                         errors.push(ValidationError::ChartSingularityUndecided {
@@ -10568,7 +10581,7 @@ pub(crate) enum RingOuterVerdict {
 /// the walk. Check 9 and the shell verb treat it as a refusal; the
 /// split's hole nesting (`splitting::finish`) reads it as "not decided
 /// disjoint" and leaves the hole its own face.
-pub(crate) fn ring_outer_contact<T: Decide>(
+pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -10586,7 +10599,7 @@ pub(crate) fn ring_outer_contact<T: Decide>(
 /// whatever face they bound — the split's section loops, read before
 /// their faces wear the section plane. `None` is the recorded residue
 /// of a face with no plane: the edge-pair arm sees nothing.
-pub(crate) fn ring_outer_contact_about_as<T: Decide>(
+pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -10783,7 +10796,7 @@ pub(crate) fn ring_outer_contact_about_as<T: Decide>(
 /// end of the edge counts as inside
 /// an arc's trim because arm 1 has already reported a vertex standing
 /// on a vertex.
-fn vertex_on_edge_interior<T: Decide>(
+fn vertex_on_edge_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: geom_core::Point3<T>,
@@ -10816,7 +10829,11 @@ fn vertex_on_edge_interior<T: Decide>(
 /// arc's [`window`]. A line's END is outside, because a vertex there is
 /// arm 1's; an arc's is inside, [`window`]'s own convention, which arm
 /// 1 has also already answered.
-fn edge_trim<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Band) -> Window {
+fn edge_trim<T: geom::StoresFoot>(
+    segment: MeetSegment<T>,
+    p: geom_core::Point3<T>,
+    band: Band,
+) -> Window {
     match segment {
         MeetSegment::Line { a, b } => match decide(
             "ring_outer_segment_side",
@@ -10864,7 +10881,7 @@ fn edge_trim<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: 
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn ring_outer_meeting<T: Decide>(
+fn ring_outer_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -11069,7 +11086,7 @@ fn arc_centre<T: Real>(circle: &geom::Circle<T>) -> geom_core::Point3<T> {
 /// `normal`. Two lines are decided by orientation, with no meeting
 /// point computed; a pair with an arc computes its candidate meeting
 /// points in closed form and hands them to [`meet_at`].
-fn segments_meet<T: Decide>(
+fn segments_meet<T: geom::StoresFoot>(
     first: MeetSegment<T>,
     second: MeetSegment<T>,
     normal: geom_core::Vec3<T>,
@@ -11320,7 +11337,7 @@ fn lines_meet<T: Decide>(
 /// than a meeting, and a candidate definitely past either trim is
 /// still ruled out, which is what keeps a near-tangency far from both
 /// edges from escalating.
-fn meet_at<T: Decide>(
+fn meet_at<T: geom::StoresFoot>(
     existence: Option<Indeterminate>,
     candidates: &[geom_core::Point3<T>],
     first: MeetSegment<T>,
@@ -11363,7 +11380,11 @@ fn meet_at<T: Decide>(
 /// nothing about the trim, and deciding it first let an in-band radius
 /// escalate a point half a turn away from the arc. An end's
 /// neighbourhood reads inside.
-fn window<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Band) -> Window {
+fn window<T: geom::StoresFoot>(
+    segment: MeetSegment<T>,
+    p: geom_core::Point3<T>,
+    band: Band,
+) -> Window {
     match segment {
         MeetSegment::Line { a, b } => {
             let len = (b - a).norm();
@@ -19115,7 +19136,7 @@ mod tests {
                 t1: T::from_f64(t1),
             }
         }
-        fn read<T: Decide>(first: Arc, second: Arc, band: Band) -> &'static str {
+        fn read<T: geom::StoresFoot>(first: Arc, second: Arc, band: Band) -> &'static str {
             let n = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
             match segments_meet(seg::<T>(first), seg::<T>(second), n, band) {
                 EdgePair::Apart => "Apart",
@@ -19206,7 +19227,9 @@ mod tests {
     #[test]
     fn arcs_tangent_apart_in_the_band_read_apart_off_their_trims() {
         use geom_core::Interval;
-        fn read<T: Decide>(band: Band) -> (Result<CirclePair, Indeterminate>, &'static str) {
+        fn read<T: geom::StoresFoot>(
+            band: Band,
+        ) -> (Result<CirclePair, Indeterminate>, &'static str) {
             let gap = T::from_f64(Tol::witness().eps() / 4.0);
             let (c1, c2) = (
                 Point3::new(T::zero(), T::zero(), T::zero()),

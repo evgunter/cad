@@ -2007,7 +2007,7 @@ fn pairs_parity<'a, P, A>(
 /// the pair. The one reading of a piece against a spline arc, a
 /// quadric's piece ([`path_parity`]) and a wall's ([`WallPath::parity`])
 /// alike.
-fn spline_flips<T: Decide>(
+fn spline_flips<T: geom::StoresFoot>(
     piece: PieceSpan<T>,
     arc: &SplineArc<T>,
     arrival: bool,
@@ -2076,7 +2076,7 @@ impl<T: Decide> Piece<T> {
 /// of the crossing reading, a shared run, or a meeting the reader could
 /// not settle ([`meet_refused`]). An escalation of the reader or of a
 /// crossing escalates.
-fn spline_crossings<T: Decide>(
+fn spline_crossings<T: geom::StoresFoot>(
     PieceSpan {
         curve,
         params,

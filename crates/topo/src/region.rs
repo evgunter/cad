@@ -131,7 +131,7 @@ impl RegionRefusal {
 /// span walk past its budget, under a foot the carrier reads `p` on and
 /// the span's ends read past, where the end rule reads an end first. A
 /// circle's foot is its nearest point, so its span walk never runs.
-pub(crate) fn circle_edge_hit<T: Decide>(
+pub(crate) fn circle_edge_hit<T: geom::StoresFoot>(
     circle: &geom::Curve3<T>,
     turn: Option<&geom_brep::SpanTurn<T>>,
     rows: ConicRows,
@@ -423,14 +423,23 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             set_aside_unless(&windows, |w| match (read, w.why) {
                 // A root in band of the edge's end, the window's centre:
                 // no meeting off the leg's own section of its plane, or
-                // past the leg's own end.
+                // past the leg's own end. The ring composite's window at
+                // an end is the end's run instead (`composite`'s
+                // `end_run`, past the band's escalation into the edge): its
+                // meeting stands anywhere on it, so a leg whose end or
+                // section boundary falls inside the run reads the centre on
+                // one side while the meeting stands on the other. Its
+                // window is never read off its centre.
                 (
                     Read::EdgeOverLeg,
                     CrossWhy::Method {
+                        door,
                         fault: MeetFault::Escalated(_),
-                        ..
                     },
                 ) => {
+                    if matches!(door, geom_brep::curve_face::Door::SplineComposite) {
+                        return Ok(false);
+                    }
                     let y = edge.at(geom::mid_param(w.window.0, w.window.1));
                     Ok(off_leg(y.map(T::without_tangent)) || !on_leg(y)?)
                 }

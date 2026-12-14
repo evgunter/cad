@@ -1840,6 +1840,14 @@ impl ViewerApp {
                 .iter()
                 .map(|notice| frame::tool_notice(notice, landed)),
         );
+        // The profile-on-a-face form's datum, judged the same way.
+        if let Some(said) = self.drafts.survive(self.session.committed_doc()) {
+            self.notices.push(frame::Message::new(
+                frame::Subject::Document,
+                said,
+                frame::Retold::Never,
+            ));
+        }
     }
 
     /// **A document replaced this one**: everything held about it is
@@ -2022,14 +2030,20 @@ impl ViewerApp {
             // A face selected while the profile-on-a-face form is open
             // is the face it draws on: latched here, where the selection
             // lands, so each pick re-points it once.
-            if committed {
-                self.drafts.selection_landed(
+            if committed
+                && let Some(said) = self.drafts.selection_landed(
                     &accepted_op,
                     self.session.committed_doc(),
                     self.session
                         .evaluation_arc()
                         .map(|evaluation| &**evaluation),
-                );
+                )
+            {
+                notices.push(frame::Message::new(
+                    frame::Subject::Document,
+                    said,
+                    frame::Retold::Again,
+                ));
             }
             // A refusal's leads are taken as it is heard: a door's target
             // change held over the copy's own constraints opens the
@@ -2063,10 +2077,11 @@ impl ViewerApp {
                         .map(|notice| frame::tool_notice(notice, landed)),
                 );
             }
-            if committed {
-                self.tools
-                    .datum_made(&accepted_op, made, self.session.committed_doc());
-            }
+            self.tools.datum_made(
+                &accepted_op,
+                made.filter(|_| committed),
+                self.session.committed_doc(),
+            );
             match outcome.refusal {
                 Some(next) => {
                     let over = self.document_key();
@@ -3111,6 +3126,9 @@ impl eframe::App for ViewerApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // Before anything is drawn: every told run a frame draws is said
+        // in it.
+        crate::widgets::hold_working_notation(ui.ctx(), self.session.notation());
         if core::mem::take(&mut self.derived.release_focus) {
             crate::widgets::let_go_of_the_focused_edit(ui.ctx());
         }
@@ -3202,7 +3220,11 @@ impl eframe::App for ViewerApp {
         // the preview's outline.
         let display = display.previewing(
             self.drafts
-                .edited_in_place(profile_previews.edit.as_ref())
+                .edited_in_place(
+                    profile_previews.edit.as_ref(),
+                    self.session.committed_doc(),
+                    self.session.landed_pair().map(|(doc, _)| doc),
+                )
                 .map(|node| {
                     let drawn = profile_previews.edit.as_ref().and_then(|p| p.as_ref().ok());
                     crate::display::PreviewedProfile::of(node, drawn)
@@ -3227,6 +3249,7 @@ impl eframe::App for ViewerApp {
         // never a `SessionOp`, because it changes nothing a document
         // says.
         let mut notation = self.session.notation();
+        let failed_rows = self.session.failed_rows();
         // **The tiles stand on the chrome's own ground.** `no_frame`
         // alone gives the panes no background at all, which does not
         // leave them transparent onto something sensible: it leaves
@@ -3261,6 +3284,7 @@ impl eframe::App for ViewerApp {
                     drafts: &mut self.drafts,
                     unseen_display: &display,
                     site: &self.site,
+                    failed_rows: &failed_rows,
                     toggles: &toggles,
                     tools: &mut self.tools,
                     part_chooser: &mut self.part_chooser,
@@ -3473,6 +3497,10 @@ pub(crate) struct ViewerBehavior<'a> {
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
+    /// Each failed node's row, built once this frame
+    /// ([`crate::session::DocSession::failed_rows`]): every callout,
+    /// status section and lead's field reads its failure from here.
+    pub(crate) failed_rows: &'a [(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the Properties pane's checkboxes
     /// read.
@@ -10655,6 +10683,410 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A failure is drawn at its site** (GUI-DESIGN G6): a fillet of
+    /// one of the plate's vertical edges wider than the plate refuses at
+    /// the clearance screen, and the viewport draws, on the picture, the
+    /// node that failed, the decision's headline in the radius's terms
+    /// with the radius lever and the size that fits, and the caption
+    /// naming the stand-in drawn in its place. Red if any is missing, or
+    /// if the headline is painted in words the failure value does not
+    /// hold.
+    #[test]
+    fn a_failure_is_drawn_at_its_site_with_its_lever_and_its_stand_in_captioned() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let lateral = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .find(|name| format!("{name:?}").contains("LateralEdge"))
+                .expect("the plate has a vertical edge")
+        };
+        driven.perform(SessionOp::AddFillet {
+            target: extrude(),
+            radius: crate::test_support::len(10.0),
+            selection: vec![lateral],
+        });
+        let fillet = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
+        driven.settle();
+        driven.select(Selection::Node(fillet));
+        let painted = driven.quiet();
+        let said = |text: &str| painted.iter().any(|(run, _)| run.contains(text));
+        let failure = match driven.app.session.node_row(fillet).map(|row| row.status) {
+            Some(crate::tree::RowStatus::Failed { failure, .. }) => failure,
+            other => panic!("the premise: the oversized fillet fails, got {other:?}"),
+        };
+        let notation = driven.app.session.notation();
+        // As the viewer writes them (`tree::said`): a node no name says
+        // is painted in words, its tag on hover.
+        let headline = crate::tree::said(&failure.headline(notation));
+        let title = crate::tree::said(&failure.title);
+        assert!(
+            headline.contains("does not fit in the"),
+            "the premise: the clearance screen refuses: {headline}"
+        );
+        // Runs only the callout paints: its title, and its headline alone
+        // (the status section paints them as one line), and the bound
+        // beside its lead.
+        let painted_exactly = |text: &str| painted.iter().filter(|(run, _)| run == text).count();
+        assert_eq!(
+            (painted_exactly(&title), painted_exactly(&headline)),
+            (1, 1),
+            "the callout paints the failure value's title and headline once each: {painted:?}"
+        );
+        // The plate has a hole, a ring a larger blend can swallow and a
+        // smaller one cross, so the size stated is the one the door
+        // built: "… builds", never a range.
+        let bound = painted
+            .iter()
+            .filter(|(run, _)| run.ends_with(" builds"))
+            .count();
+        assert!(
+            !painted.iter().any(|(run, _)| run.starts_with("under ")),
+            "a ringed plate's refusal states no range: {painted:?}"
+        );
+        assert_eq!(
+            bound, 2,
+            "the bound is said beside the callout's lead and beside the field, and nowhere \
+             else: {painted:?}"
+        );
+        assert!(
+            said("showing ") && said(" in place of "),
+            "the stand-in drawn for the fillet is captioned: {painted:?}"
+        );
+    }
+
+    /// The failures of four
+    /// oversized fillets and two extrudes of no length, drawn in
+    /// `window`: every callout's title and headline, with where each was
+    /// painted.
+    fn callouts_drawn_in(window: egui::Vec2, zero_extrudes: usize) -> Vec<(String, egui::Rect)> {
+        let mut driven = Driven::in_window(
+            Vec::new(),
+            |app| {
+                let tol = pncad::tolerance::witness();
+                let mut doc = app.session.committed_doc().clone();
+                for _ in 0..zero_extrudes {
+                    doc = crate::test_support::edited(
+                        &doc,
+                        pncad::document::DocEdit::InsertNode {
+                            node: Box::new(Node::Extrude {
+                                profile: startup_node(0).into(),
+                                distance: crate::test_support::len(0.0),
+                            }),
+                            fresh: Vec::new(),
+                        },
+                        tol,
+                    )
+                    .0;
+                }
+                app.session = crate::session::DocSession::inline(doc, tol);
+                app.session.pump();
+            },
+            window,
+        );
+        driven.settle();
+        let laterals: Vec<_> = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .filter(|name| format!("{name:?}").contains("LateralEdge"))
+                .collect()
+        };
+        for lateral in laterals {
+            driven.perform(SessionOp::AddFillet {
+                target: extrude(),
+                radius: crate::test_support::len(10.0),
+                selection: vec![lateral],
+            });
+        }
+        driven.settle();
+        let painted = driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        let notation = driven.app.session.notation();
+        let mut words: Vec<String> = Vec::new();
+        let mut titles: Vec<String> = Vec::new();
+        for id in doc.ids() {
+            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+                driven.app.session.node_row(id).map(|row| row.status)
+            {
+                titles.push(crate::tree::said(&failure.title));
+                words.push(crate::tree::said(&failure.title));
+                words.push(crate::tree::said(&failure.headline(notation)));
+            }
+        }
+        let drawn: Vec<_> = painted
+            .iter()
+            .filter(|(run, _)| words.contains(run))
+            .cloned()
+            .collect();
+        let callouts = drawn.iter().filter(|(run, _)| titles.contains(run)).count();
+        let more = titles.len() - callouts;
+        // The premise: six failures, and each one either has its callout
+        // or is counted in the one overflow line, whose words are drawn
+        // with the callouts and so are checked against them too.
+        assert_eq!(titles.len(), 4 + zero_extrudes, "the premise: the failures");
+        let overflow = format!(
+            "and {more} more failure{}:",
+            if more == 1 { "" } else { "s" }
+        );
+        let said = painted.iter().find(|(run, _)| *run == overflow);
+        assert_eq!(
+            said.is_some(),
+            more > 0,
+            "in {window:?}, {more} failures have no callout, and the overflow line \
+             {overflow:?} is said exactly then: {painted:?}"
+        );
+        drawn.into_iter().chain(said.cloned()).collect()
+    }
+
+    /// **No two callouts' words are painted over
+    /// one another**, at the suite's window and at smaller ones.
+    #[test]
+    fn callouts_do_not_overlap_at_any_window() {
+        let mut broken = Vec::new();
+        for (window, zero) in [
+            (WINDOW, 2),
+            (egui::vec2(1400.0, 930.0), 2),
+            (egui::vec2(1000.0, 600.0), 2),
+            (egui::vec2(900.0, 480.0), 3),
+            (egui::vec2(1600.0, 420.0), 3),
+        ] {
+            let drawn = callouts_drawn_in(window, zero);
+            println!("window {window:?}: {} callout runs", drawn.len());
+            for (run, rect) in &drawn {
+                println!("  {rect:?} {}", run.chars().take(48).collect::<String>());
+            }
+            // At the suite's window and the next smaller one every
+            // failure has its callout (title, headline); in the small ones
+            // at least one does, the rest said in the overflow line.
+            let least = if window.y >= 900.0 { 2 * (4 + zero) } else { 2 };
+            assert!(
+                drawn.len() >= least,
+                "the premise: callouts are drawn in {window:?}: {drawn:?}"
+            );
+            for (i, (a, ra)) in drawn.iter().enumerate() {
+                for (b, rb) in &drawn[i + 1..] {
+                    if ra.shrink(1.0).intersects(rb.shrink(1.0)) {
+                        broken.push(format!("{window:?}: {a:?} at {ra:?} over {b:?} at {rb:?}"));
+                    }
+                }
+            }
+        }
+        assert!(
+            broken.is_empty(),
+            "callout words painted over one another:\n{}",
+            broken.join("\n")
+        );
+    }
+
+    /// Each failure's title, headline, and the name the overflow line
+    /// says it by.
+    type Said = Vec<(String, String, String)>;
+
+    /// `fillets` oversized fillets (anchored at their edges) and `docked`
+    /// extrudes of no length (no site, so docked), drawn in `window`:
+    /// every painted run with its rect, the failures' titles, and the
+    /// names the overflow line would say them by.
+    fn callouts_mixed(
+        window: egui::Vec2,
+        fillets: usize,
+        docked: usize,
+    ) -> (Vec<(String, egui::Rect)>, Said) {
+        let mut driven = Driven::in_window(
+            Vec::new(),
+            |app| {
+                let tol = pncad::tolerance::witness();
+                let mut doc = app.session.committed_doc().clone();
+                for _ in 0..docked {
+                    doc = crate::test_support::edited(
+                        &doc,
+                        pncad::document::DocEdit::InsertNode {
+                            node: Box::new(Node::Extrude {
+                                profile: startup_node(0).into(),
+                                distance: crate::test_support::len(0.0),
+                            }),
+                            fresh: Vec::new(),
+                        },
+                        tol,
+                    )
+                    .0;
+                }
+                app.session = crate::session::DocSession::inline(doc, tol);
+                app.session.pump();
+            },
+            window,
+        );
+        driven.settle();
+        let laterals: Vec<_> = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .filter(|name| format!("{name:?}").contains("LateralEdge"))
+                .take(fillets)
+                .collect()
+        };
+        assert_eq!(laterals.len(), fillets, "the premise: the plate's laterals");
+        for lateral in laterals {
+            driven.perform(SessionOp::AddFillet {
+                target: extrude(),
+                radius: crate::test_support::len(10.0),
+                selection: vec![lateral],
+            });
+        }
+        driven.settle();
+        let painted = driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        let notation = driven.app.session.notation();
+        let mut failures = Vec::new();
+        for id in doc.ids() {
+            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+                driven.app.session.node_row(id).map(|row| row.status)
+            {
+                failures.push((
+                    crate::tree::said(&failure.title),
+                    crate::tree::said(&failure.headline(notation)),
+                    crate::tree::spelled(&doc.spoken(id)),
+                ));
+            }
+        }
+        assert_eq!(
+            failures.len(),
+            fillets + docked,
+            "the premise: the failures"
+        );
+        (painted, failures)
+    }
+
+    /// **From one failure to eight, docked and anchored mixed, in three
+    /// windows**: every failure has its callout (its title and headline
+    /// painted once each, inside the window) or is one of the "and N
+    /// more failures:" the overflow line counts; no two callouts' words,
+    /// nor the overflow line's, are painted over one another.
+    #[test]
+    fn every_mix_of_callouts_is_drawn_apart_or_named_in_the_overflow_line() {
+        let mut broken = Vec::new();
+        for window in [WINDOW, egui::vec2(1000.0, 600.0), egui::vec2(800.0, 500.0)] {
+            for (fillets, docked) in [
+                (1, 0),
+                (0, 1),
+                (1, 1),
+                (2, 1),
+                (0, 3),
+                (4, 0),
+                (2, 3),
+                (4, 2),
+                (3, 4),
+                (4, 4),
+            ] {
+                let at = format!("{window:?} {fillets} anchored + {docked} docked");
+                let (painted, failures) = callouts_mixed(window, fillets, docked);
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
+                let mut words: Vec<(String, egui::Rect)> = Vec::new();
+                let mut callouts = 0;
+                let mut counted: Vec<&String> = Vec::new();
+                for (title, headline, _) in &failures {
+                    if counted.contains(&title) {
+                        continue;
+                    }
+                    counted.push(title);
+                    let titles: Vec<_> = painted.iter().filter(|(run, _)| run == title).collect();
+                    let headlines: Vec<_> =
+                        painted.iter().filter(|(run, _)| run == headline).collect();
+                    // Identical titles (two nodes no name says, painted by
+                    // their noun) and identical headlines (two extrudes of
+                    // no length) are counted over all the failures that
+                    // say them.
+                    let titled = failures.iter().filter(|(t, _, _)| t == title).count();
+                    let same = failures.iter().filter(|(_, h, _)| h == headline).count();
+                    if titles.len() > titled || headlines.len() > same {
+                        broken.push(format!(
+                            "{at}: {title:?} painted {} times of {titled}, its headline {} of \
+                             {same}",
+                            titles.len(),
+                            headlines.len()
+                        ));
+                    }
+                    for drawn in &titles {
+                        callouts += 1;
+                        if !screen.contains_rect(drawn.1) {
+                            broken.push(format!("{at}: {title:?} at {:?} off the window", drawn.1));
+                        }
+                        words.push((*drawn).clone());
+                    }
+                }
+                for (headline, rect) in painted
+                    .iter()
+                    .filter(|(run, _)| failures.iter().any(|(_, h, _)| h == run))
+                {
+                    if !words.iter().any(|(_, r)| r == rect) {
+                        words.push((headline.clone(), *rect));
+                    }
+                }
+                let more = failures.len() - callouts;
+                let overflow = format!(
+                    "and {more} more failure{}:",
+                    if more == 1 { "" } else { "s" }
+                );
+                let said = painted
+                    .iter()
+                    .find(|(run, _)| run.starts_with("and ") && run.contains(" more failure"));
+                match (more, said) {
+                    (0, None) => {}
+                    (0, Some(line)) => broken.push(format!(
+                        "{at}: every failure has a callout, and an overflow line is said: {line:?}"
+                    )),
+                    (_, None) => broken.push(format!(
+                        "{at}: {more} failures have no callout and no overflow line counts them"
+                    )),
+                    (_, Some(line)) => {
+                        if line.0 != overflow {
+                            broken.push(format!(
+                                "{at}: {more} failures have no callout; said {:?}",
+                                line.0
+                            ));
+                        }
+                        if !screen.contains_rect(line.1) {
+                            broken.push(format!(
+                                "{at}: the overflow line at {:?} is off the window",
+                                line.1
+                            ));
+                        }
+                        words.push(line.clone());
+                    }
+                }
+                for (i, (a, ra)) in words.iter().enumerate() {
+                    for (b, rb) in &words[i + 1..] {
+                        if ra.shrink(1.0).intersects(rb.shrink(1.0)) {
+                            broken.push(format!("{at}: {a:?} at {ra:?} over {b:?} at {rb:?}"));
+                        }
+                    }
+                }
+                println!("{at}: {callouts} callouts, {more} in the overflow line");
+            }
+        }
+        assert!(broken.is_empty(), "{}", broken.join("\n"));
+    }
+
+    /// A failure's site is drawn under the marks
+    /// of a pick, so a picked site edge reads as picked.
+    #[test]
+    fn the_site_lane_is_drawn_under_every_pick_mark() {
+        use crate::marks::EdgeLane;
+        let at = |lane| {
+            EdgeLane::DRAW_ORDER
+                .iter()
+                .position(|l| *l == lane)
+                .expect("a lane")
+        };
+        for pick in [EdgeLane::Held, EdgeLane::Hovered, EdgeLane::Selected] {
+            assert!(
+                at(EdgeLane::Site) < at(pick),
+                "{pick:?} is drawn over the site"
+            );
+        }
+    }
+
     /// **A stranded product's recourse is painted beside its badge**,
     /// on the toolbar's second row with the other reads: the node the
     /// plate's product reads deleted under the slot, the product badge
@@ -10856,10 +11288,10 @@ mod properties_pane_tests {
             .iter()
             .find(|row| row.id == extrude())
             .expect("the extrude's row");
-        let crate::tree::RowStatus::Failed { message, .. } = &failed.status else {
+        let crate::tree::RowStatus::Failed { failure, .. } = &failed.status else {
             panic!("the premise: no distance fails, got {:?}", failed.status)
         };
-        let text = crate::tree::said(message);
+        let text = crate::tree::said(&failure.line);
         let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
         let said = |landed: &[crate::pane::headless::Landed]| {
             landed
@@ -19285,6 +19717,44 @@ mod properties_pane_tests {
         )
     }
 
+    /// **A range seam that holds its search after one step until it is
+    /// stopped**: [`crate::evalseam::InlineRanger`], forwarded the start
+    /// and one step, then answering nothing while still busy; a stop is
+    /// forwarded and every poll after it, so the run ends where it stood
+    /// ("stopped after N replays"). A row that presses stop mid-proving
+    /// holds its premise by construction rather than by a race.
+    #[derive(Debug, Default)]
+    struct HeldRanger {
+        inner: crate::evalseam::InlineRanger,
+        polled: usize,
+        stopped: bool,
+    }
+
+    impl crate::evalseam::RangeService for HeldRanger {
+        fn submit(&mut self, request: crate::evalseam::RangeRequest) {
+            self.polled = 0;
+            self.stopped = false;
+            self.inner.submit(request);
+        }
+
+        fn stop(&mut self) {
+            self.stopped = true;
+            self.inner.stop();
+        }
+
+        fn poll(&mut self) -> Option<crate::evalseam::RangeReport> {
+            if !self.stopped && self.polled >= 2 {
+                return None;
+            }
+            self.polled += 1;
+            self.inner.poll()
+        }
+
+        fn busy(&self) -> bool {
+            self.inner.busy()
+        }
+    }
+
     /// **A row shown as written that holds a slot serves that slot's
     /// doors, as a plain row does.** The profile runs `start at`, a
     /// heading, `line to` the point along it whose x is 10 mm (`at_x`,
@@ -19378,8 +19848,18 @@ mod properties_pane_tests {
         }
         // The written row's prover does not finish at once: on the frame
         // after `range…` is clicked its stop is drawn, and clicked it
-        // ends the proving.
+        // ends the proving. The search is held after its first step
+        // until it is stopped ([`HeldRanger`]), so it is still proving
+        // when the stop is pressed, whatever a replay costs: the app's
+        // own ranger is a thread, which would race the click's frames.
         let mut driven = fresh();
+        {
+            let tol = pncad::tolerance::witness();
+            let stand_in =
+                crate::session::DocSession::inline(driven.app.session.doc().clone(), tol);
+            let session = std::mem::replace(&mut driven.app.session, stand_in);
+            driven.app.session = session.with_ranger(Box::new(HeldRanger::default()));
+        }
         let painted = driven.quiet();
         let handle = painted
             .iter()
@@ -19397,6 +19877,15 @@ mod properties_pane_tests {
             .find(|(run, _)| run == "stop")
             .map(|(_, rect)| rect.center())
             .unwrap_or_else(|| panic!("row 2's range… draws its stop while proving: {proving:?}"));
+        // Pressed where the frame before the pointer's arrival drew it:
+        // the room the hold gave back as the pointer left the pane is
+        // given back on that frame, not the arrival's.
+        let arrived = driven.frame(vec![egui::Event::PointerMoved(stop)]);
+        assert_eq!(
+            Driven::only(&arrived, "stop"),
+            stop,
+            "row 2's stop stands where it stood as the pointer arrives on it"
+        );
         driven.click_at(stop);
         let stopped = runs(driven.quiet());
         assert!(
@@ -20706,7 +21195,7 @@ mod properties_pane_tests {
             withheld_says(
                 &mut driven,
                 crate::pane::create::NEW_PROFILE_ON_FACE,
-                "no face to draw on picked yet: click one in the viewport",
+                "no face or datum to draw on picked yet: click one in the viewport",
                 "profile on a face",
             );
         }
@@ -21455,6 +21944,847 @@ mod properties_pane_tests {
                 vec![placement()],
                 "and the open tool takes it as a pick"
             );
+        }
+    }
+
+    /// **A profile put on a datum and taken off it**, from Properties:
+    /// a free profile's **Draw on…** opens the re-pick tool at its frame,
+    /// a datum picked in the graph is held as its frame, and the commit
+    /// writes the profile on it (`DocEdit::SetDrawnOn`); **Draw free**
+    /// takes it off again. **New plane** with a cap selected seats the
+    /// datum on that cap.
+    mod draw_on {
+        use super::*;
+        use pncad::document::{DrawnOn, ProfileProgram, VarId};
+
+        /// The last node of `doc` that `is` holds of.
+        fn last(driven: &Driven, is: fn(&Node<ProfileProgram>) -> bool) -> RecipeNodeId {
+            let doc = driven.app.session.doc();
+            *doc.ids()
+                .iter()
+                .rfind(|&&id| doc.node(id).is_some_and(is))
+                .expect("the node")
+        }
+
+        /// What `profile` is drawn on.
+        fn drawn_on(driven: &Driven, profile: RecipeNodeId) -> Option<DrawnOn> {
+            match driven.app.session.doc().node(profile) {
+                Some(Node::Profile(program)) => program.on.clone(),
+                other => panic!("a profile: {other:?}"),
+            }
+        }
+
+        #[test]
+        fn a_free_profile_is_drawn_on_a_datum_and_free_again() {
+            let mut driven = Driven::with(vec![
+                SessionOp::AddProfile {
+                    loops: vec![
+                        pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                            .expect("a finite circle"),
+                    ],
+                },
+                SessionOp::AddDatum {
+                    space: VarId::WORLD,
+                },
+            ]);
+            driven.app.tools.close();
+            let profile = last(&driven, |node| matches!(node, Node::Profile(_)));
+            let datum = last(&driven, Node::is_datum);
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            assert_eq!(
+                driven.app.tools.open_kind(),
+                Some(crate::tools::ToolKind::Repick),
+                "Draw on… opens the re-pick tool"
+            );
+            driven.select(Selection::Node(datum));
+            driven.click(crate::combine::DRAW_ON);
+            driven.settle();
+            let frame = driven.app.session.doc().output(datum, 0);
+            assert_eq!(
+                drawn_on(&driven, profile),
+                frame.map(|frame| DrawnOn {
+                    frame,
+                    faces: Vec::new(),
+                }),
+                "the profile is drawn on the datum's frame"
+            );
+            assert_eq!(driven.app.tools.open_kind(), None, "the commit closes it");
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(crate::pane::properties::DRAW_FREE);
+            driven.settle();
+            assert_eq!(drawn_on(&driven, profile), None, "free again");
+        }
+
+        /// **A profile started on a datum**: the datum selected as the
+        /// profile-on-a-face form opens is latched, and the commit draws an
+        /// empty profile on its frame.
+        #[test]
+        fn new_profile_on_a_selected_datum() {
+            let mut driven = Driven::with(vec![SessionOp::AddDatum {
+                space: VarId::WORLD,
+            }]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum);
+            driven.select(Selection::Node(datum));
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE_DOOR);
+            assert_eq!(
+                driven
+                    .app
+                    .drafts
+                    .on_datum
+                    .as_ref()
+                    .map(pncad::document::SpokenNode::id),
+                Some(datum),
+                "the selected datum is latched"
+            );
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+            driven.settle();
+            let profile = last(&driven, |node| matches!(node, Node::Profile(_)));
+            let frame = driven.app.session.doc().output(datum, 0);
+            assert_eq!(
+                drawn_on(&driven, profile).map(|on| on.frame),
+                frame,
+                "the new profile is drawn on the datum's frame"
+            );
+            assert!(
+                !driven.app.drafts.on_face_open,
+                "the form closes on its commit"
+            );
+        }
+
+        #[test]
+        fn new_plane_with_a_cap_selected_seats_the_datum_on_it() {
+            let mut driven = Driven::with(Vec::new());
+            driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click("New plane");
+            driven.settle();
+            let datum = last(&driven, Node::is_datum);
+            let Some(Node::Datum { constraints, .. }) = driven.app.session.doc().node(datum) else {
+                panic!("a datum");
+            };
+            assert!(
+                constraints.iter().any(|c| c.mate().is_some()),
+                "the datum's bundle holds the mate onto the cap: {constraints:?}"
+            );
+            assert!(
+                crate::props::slot_rows(driven.app.session.doc(), datum)
+                    .iter()
+                    .all(|row| crate::props::slot_literal(
+                        driven.app.session.doc(),
+                        datum,
+                        row.slot
+                    )
+                    .is_ok()),
+                "a value the gesture wrote as zero is a literal, whose unit can be picked"
+            );
+        }
+    }
+
+    /// Review probes for PR 9164 (uncommitted).
+    /// **The profile-on-a-face form's datum latch** (second review of
+    /// `SessionOp::DrawOnDatum`): its round trip through undo and redo, its
+    /// life across a rename, a new document and the datum's delete, what a
+    /// selection that is no datum latches, and its words in plain view.
+    mod draw_on_datum_form {
+        use super::*;
+        use pncad::document::{ProfileProgram, VarId};
+
+        fn last(driven: &Driven, is: fn(&Node<ProfileProgram>) -> bool) -> Option<RecipeNodeId> {
+            let doc = driven.app.session.doc();
+            doc.ids()
+                .iter()
+                .rfind(|&&id| doc.node(id).is_some_and(is))
+                .copied()
+        }
+
+        fn profiles(driven: &Driven) -> usize {
+            let doc = driven.app.session.doc();
+            doc.ids()
+                .iter()
+                .filter(|&&id| matches!(doc.node(id), Some(Node::Profile(_))))
+                .count()
+        }
+
+        /// A world datum, selected, and the form opened on it.
+        fn form_on_a_datum() -> (Driven, RecipeNodeId) {
+            let mut driven = Driven::with(vec![SessionOp::AddDatum {
+                space: VarId::WORLD,
+            }]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum).expect("a datum");
+            driven.select(Selection::Node(datum));
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE_DOOR);
+            assert_eq!(
+                driven.app.drafts.on_datum.as_ref().map(SpokenNode::id),
+                Some(datum),
+                "the selected datum is latched"
+            );
+            (driven, datum)
+        }
+
+        fn has_tag(text: &str) -> bool {
+            let chars: Vec<char> = text.chars().collect();
+            chars.windows(12).any(|w| {
+                w.iter()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                    && w.iter().any(|c| c.is_ascii_alphabetic())
+            })
+        }
+
+        use pncad::document::SpokenNode;
+
+        #[test]
+        fn a_profile_started_on_a_datum_undoes_and_redoes() {
+            let (mut driven, datum) = form_on_a_datum();
+            let before = driven.app.session.doc().clone();
+            let count = profiles(&driven);
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+            driven.settle();
+            assert_eq!(profiles(&driven), count + 1, "a profile is made");
+            let made = driven.app.session.doc().clone();
+            driven.perform(SessionOp::Undo);
+            assert!(*driven.app.session.doc() == before, "undo removes it");
+            driven.perform(SessionOp::Redo);
+            assert!(*driven.app.session.doc() == made, "redo makes it again");
+            let profile = last(&driven, |n| matches!(n, Node::Profile(_))).expect("the profile");
+            let frame = driven.app.session.doc().output(datum, 0);
+            let on = match driven.app.session.doc().node(profile) {
+                Some(Node::Profile(p)) => p.on.clone(),
+                _ => None,
+            };
+            assert_eq!(on.map(|on| on.frame), frame, "on the datum after redo");
+        }
+
+        /// Draw free and Draw on again, on the profile the form made.
+        #[test]
+        fn a_profile_started_on_a_datum_draws_free_and_back() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+            driven.settle();
+            driven.app.tools.close();
+            let profile = last(&driven, |n| matches!(n, Node::Profile(_))).expect("the profile");
+            let on = |driven: &Driven| match driven.app.session.doc().node(profile) {
+                Some(Node::Profile(p)) => p.on.clone(),
+                _ => None,
+            };
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(crate::pane::properties::DRAW_FREE);
+            driven.settle();
+            assert_eq!(on(&driven), None, "free");
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            driven.select(Selection::Node(datum));
+            driven.click(crate::combine::DRAW_ON);
+            driven.settle();
+            assert_eq!(
+                on(&driven).map(|on| on.frame),
+                driven.app.session.doc().output(datum, 0),
+                "on the datum again"
+            );
+        }
+
+        #[test]
+        fn the_datum_latch_follows_a_rename() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.perform(SessionOp::SetLabel {
+                node: datum,
+                label: pncad::document::Label::new("deck").ok(),
+            });
+            assert_eq!(
+                driven
+                    .app
+                    .drafts
+                    .on_datum
+                    .as_ref()
+                    .and_then(SpokenNode::label)
+                    .map(ToString::to_string)
+                    .as_deref(),
+                Some("deck"),
+                "the latch is spoken again"
+            );
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            assert!(
+                painted.iter().any(|r| r.contains("deck")),
+                "the form says the new name: {painted:?}"
+            );
+        }
+
+        #[test]
+        fn the_datum_latch_drops_on_a_new_document() {
+            let (mut driven, _datum) = form_on_a_datum();
+            driven.perform(SessionOp::NewDocument {
+                name: "review-draw-on-datum-replace".to_owned(),
+            });
+            assert!(
+                driven.app.drafts.on_datum.is_none(),
+                "a new document lets the datum go"
+            );
+        }
+
+        /// The latched datum deleted while the form is open: the latch
+        /// goes (or at least the commit makes no profile on a node that
+        /// is gone).
+        #[test]
+        fn deleting_the_latched_datum_lets_the_latch_go() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.perform(SessionOp::DeleteNode { node: datum });
+            assert!(
+                driven.app.session.doc().node(datum).is_none(),
+                "the datum is deleted"
+            );
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            let held = driven.app.drafts.on_datum.clone();
+            let count = profiles(&driven);
+            if driven.app.drafts.on_face_open
+                && painted
+                    .iter()
+                    .any(|r| r == crate::pane::create::NEW_PROFILE_ON_FACE)
+            {
+                driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+                driven.settle();
+            }
+            let after: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            assert_eq!(profiles(&driven), count, "no profile on a gone datum");
+            assert!(
+                held.is_none(),
+                "the latch on a deleted datum is let go: {held:?}; painted {painted:?}; \
+                 after its commit {after:?}"
+            );
+        }
+
+        /// **The datum's survival, said** (third review): deleting the
+        /// latched datum puts the form's notice on the line, naming the
+        /// datum by its label and never by its tag.
+        #[test]
+        fn deleting_the_latched_datum_says_so_without_a_tag() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.perform(SessionOp::DeleteNode { node: datum });
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            let status = driven.app.status.as_ref().map(|m| m.text());
+            let said: Vec<&String> = painted
+                .iter()
+                .filter(|r| r.contains("no longer in the document"))
+                .collect();
+            assert!(
+                !said.is_empty(),
+                "the form says it let the datum go: painted {painted:?}; status {status:?}"
+            );
+            assert!(
+                said.iter().all(|r| !has_tag(r)),
+                "the notice names the datum without its tag: {said:?}"
+            );
+            assert!(driven.app.drafts.on_datum.is_none(), "the latch is let go");
+        }
+
+        /// **Undo of the datum's insert lets the latch go; redo brings
+        /// the datum back and no commit is made on a latch the undo let
+        /// go** (third review).
+        #[test]
+        fn undoing_the_datums_insert_lets_the_latch_go_and_redo_keeps_it_gone() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.perform(SessionOp::Undo);
+            driven.settle();
+            assert!(
+                driven.app.session.doc().node(datum).is_none(),
+                "the premise: undo took the datum's insert back"
+            );
+            assert!(
+                driven.app.drafts.on_datum.is_none(),
+                "the latch on an undone datum is let go"
+            );
+            driven.perform(SessionOp::Redo);
+            driven.settle();
+            assert!(
+                driven.app.session.doc().node(datum).is_some(),
+                "the premise: redo brought the datum back"
+            );
+            let count = profiles(&driven);
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            if painted
+                .iter()
+                .any(|r| r == crate::pane::create::NEW_PROFILE_ON_FACE)
+            {
+                driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+                driven.settle();
+            }
+            assert_eq!(
+                profiles(&driven),
+                count,
+                "no profile is made on a latch the undo let go"
+            );
+        }
+
+        #[test]
+        fn a_selected_profile_latches_nothing() {
+            let profile = startup_node(0);
+            let mut driven = Driven::with(Vec::new());
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE_DOOR);
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            assert!(
+                driven.app.drafts.on_datum.is_none(),
+                "a profile is no datum"
+            );
+            assert!(
+                driven
+                    .app
+                    .drafts
+                    .on_face_op(crate::props::Notation::CANONICAL)
+                    .is_err()
+            );
+        }
+
+        #[test]
+        fn the_form_on_a_datum_shows_no_tag() {
+            let (mut driven, _datum) = form_on_a_datum();
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            let leaks: Vec<&String> = painted.iter().filter(|r| has_tag(r)).collect();
+            assert!(leaks.is_empty(), "tags in plain view: {leaks:?}");
+            assert!(
+                painted.iter().any(|r| r.contains("Datum")),
+                "the form names the datum: {painted:?}"
+            );
+        }
+    }
+
+    mod draw_on_rows {
+        use super::*;
+        use pncad::document::{DrawnOn, ProfileProgram, VarId};
+
+        /// **The face decline at the pick, third review**: the plate
+        /// fixture with an unrelated boss beside it, copied once into the
+        /// world and once into the plate extrude's own space. `Draw on…`
+        /// opened on the plate's profile, each face fed as the viewport's
+        /// click is. Answers the driven pane, the profile, the world copy
+        /// of the boss and its copy in the extrude's space.
+        fn draw_on_beside_a_boss() -> (
+            Driven,
+            RecipeNodeId,
+            RecipeNodeId,
+            RecipeNodeId,
+            RecipeNodeId,
+        ) {
+            use crate::test_support::{inserted, placed, square_profile};
+            let tol = pncad::tolerance::witness();
+            let profile = startup_node(0);
+            let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
+            let (doc, boss_profile) = square_profile(&doc, 0.02, tol);
+            let (doc, boss) = inserted(
+                &doc,
+                Node::Extrude {
+                    profile: boss_profile.into(),
+                    distance: crate::test_support::len(0.01),
+                },
+                tol,
+            );
+            let (doc, world_copy) = placed(&doc, boss, tol);
+            let space = doc.output(extrude(), 1).expect("the extrude's space");
+            let (doc, space_copy) = inserted(
+                &doc,
+                Node::place(
+                    pncad::document::BodyRead::plain(pncad::document::Operand::from(boss)),
+                    pncad::document::Operand::Var(space),
+                    pncad::document::stand().bundle(),
+                ),
+                tol,
+            );
+            let mut session = crate::session::DocSession::inline(doc, tol);
+            session.pump();
+            let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+            driven.app.tools.close();
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            (driven, profile, boss, world_copy, space_copy)
+        }
+
+        /// The top cap of `op`'s body as drawn on the copy `copy`.
+        fn top_of(op: RecipeNodeId, copy: RecipeNodeId) -> crate::session::FaceSelection {
+            crate::session::FaceSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Face,
+                    node: op,
+                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                },
+                node: copy,
+                body: 0,
+            }
+        }
+
+        fn fed(
+            driven: &mut Driven,
+            face: crate::session::FaceSelection,
+        ) -> Vec<crate::tools::ToolNotice> {
+            let app = &mut driven.app;
+            app.tools.feed(
+                app.session.doc(),
+                app.picks.index_or_why(app.fit.as_ref()),
+                &[SessionOp::Select(Selection::Face(face))],
+            )
+        }
+
+        /// A face of the profile's own extrude, drawn on the plate's
+        /// world copy, is declined at the pick as a cycle; a face of the
+        /// unrelated boss's world copy is held.
+        #[test]
+        fn the_pick_declines_its_own_extrudes_face_and_holds_an_unrelated_one() {
+            let (mut driven, _profile, boss, world_copy, _) = draw_on_beside_a_boss();
+            let own = fed(&mut driven, top_of(extrude(), placement()));
+            assert!(
+                matches!(
+                    &own[..],
+                    [crate::tools::ToolNotice::Repick(
+                        crate::combine::RepickEvent::Refused(refusal),
+                        _,
+                    )] if matches!(**refusal, pncad::document::EditError::WouldCycle { .. })
+                ),
+                "the profile's own extrude's face: {own:?}"
+            );
+            let unrelated = fed(&mut driven, top_of(boss, world_copy));
+            assert!(
+                unrelated.is_empty(),
+                "an unrelated face is held: {unrelated:?}"
+            );
+            let tool = driven
+                .app
+                .tools
+                .repick()
+                .cloned()
+                .expect("the tool is open");
+            assert!(
+                matches!(
+                    tool.held_picks(),
+                    crate::combine::Repicking::Frame(Some(crate::combine::HeldFrame::Face(_)))
+                ),
+                "the unrelated face is the frame held"
+            );
+        }
+
+        /// **A face of a body that reads the profile only through a space
+        /// read by name** (the boss copied into the extrude's own space)
+        /// is declined at the pick — "in the words the commit's door would
+        /// give". The commit refuses that loop as `ReadsItsReader`
+        /// (editor-core `draw_on_datum_doors_3`), so the pick owes the
+        /// same variant.
+        #[test]
+        fn the_pick_declines_a_face_reading_the_profile_through_a_space_in_the_commits_words() {
+            let (mut driven, _profile, boss, _, space_copy) = draw_on_beside_a_boss();
+            let declined = fed(&mut driven, top_of(boss, space_copy));
+            assert!(
+                matches!(
+                    &declined[..],
+                    [crate::tools::ToolNotice::Repick(
+                        crate::combine::RepickEvent::Refused(refusal),
+                        _,
+                    )] if matches!(**refusal, pncad::document::EditError::ReadsItsReader { .. })
+                ),
+                "a face reading the profile through a space read by name: {declined:?}"
+            );
+        }
+
+        fn last(driven: &Driven, is: fn(&Node<ProfileProgram>) -> bool) -> RecipeNodeId {
+            let doc = driven.app.session.doc();
+            *doc.ids()
+                .iter()
+                .rfind(|&&id| doc.node(id).is_some_and(is))
+                .expect("the node")
+        }
+
+        fn drawn_on(driven: &Driven, profile: RecipeNodeId) -> Option<DrawnOn> {
+            match driven.app.session.doc().node(profile) {
+                Some(Node::Profile(program)) => program.on.clone(),
+                other => panic!("a profile: {other:?}"),
+            }
+        }
+
+        /// Whether `text` holds a node tag: 12 hex digits in a run.
+        fn has_tag(text: &str) -> bool {
+            let chars: Vec<char> = text.chars().collect();
+            chars.windows(12).any(|w| {
+                w.iter()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                    && w.iter().any(|c| c.is_ascii_alphabetic())
+            })
+        }
+
+        fn runs(driven: &mut Driven) -> Vec<String> {
+            driven.quiet().into_iter().map(|(t, _)| t).collect()
+        }
+
+        /// the Draw on panel's lines name nodes without their tag.
+        #[test]
+        fn the_draw_on_panel_shows_no_tag() {
+            let profile = startup_node(0);
+            let mut driven = Driven::with(vec![
+                SessionOp::AddRevolve {
+                    profile,
+                    axis_through: [
+                        pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                        pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                    ],
+                    axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+                    angle: crate::test_support::ang(1.0),
+                },
+                SessionOp::AddDatum {
+                    space: VarId::WORLD,
+                },
+            ]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum);
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            let before = runs(&mut driven);
+            assert!(
+                before
+                    .iter()
+                    .any(|r| r == "drawn free, in its own coordinates"),
+                "a free profile says so"
+            );
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            driven.select(Selection::Node(datum));
+            let painted = runs(&mut driven);
+            let mut leaks = Vec::new();
+            for run in &painted {
+                if (run.contains("Draw on")
+                    || run.contains("moves with it")
+                    || run.starts_with("frame")
+                    || run.contains("drawn on"))
+                    && has_tag(run)
+                {
+                    leaks.push(run.clone());
+                }
+            }
+            assert!(leaks.is_empty(), "tags in plain view: {leaks:?}");
+        }
+
+        /// A datum downstream of the profile (in its
+        /// extrude's own space) picked in the graph is not held, and no
+        /// commit is offered for it.
+        #[test]
+        fn a_downstream_datum_is_not_offered() {
+            let profile = startup_node(0);
+            let (plate_doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
+                .expect("the plate fixture");
+            let space = plate_doc.output(extrude(), 1).expect("the extrude's space");
+            let mut driven = Driven::with(vec![SessionOp::AddDatum { space }]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum);
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            let app = &mut driven.app;
+            let declined = app.tools.feed(
+                app.session.doc(),
+                app.picks.index_or_why(app.fit.as_ref()),
+                &[SessionOp::Select(Selection::Node(datum))],
+            );
+            assert!(
+                matches!(
+                    &declined[..],
+                    [crate::tools::ToolNotice::Repick(
+                        crate::combine::RepickEvent::Refused(refusal),
+                        name,
+                    )] if matches!(**refusal, pncad::document::EditError::ReadsItsReader { .. })
+                        && name == crate::combine::DRAW_ON
+                ),
+                "declined as the cycle it is, under the tool's name: {declined:?}"
+            );
+            let tool = driven
+                .app
+                .tools
+                .repick()
+                .cloned()
+                .expect("the tool is open");
+            assert!(
+                matches!(tool.held_picks(), crate::combine::Repicking::Frame(None))
+                    && tool.op().is_err(),
+                "nothing is held, so no commit is offered"
+            );
+        }
+
+        /// **Through undo and redo**: Draw on a datum,
+        /// Draw free, then undo both and redo both.
+        #[test]
+        fn draw_on_and_free_round_trip_through_undo_and_redo() {
+            let profile = startup_node(0);
+            let mut driven = Driven::with(vec![SessionOp::AddDatum {
+                space: VarId::WORLD,
+            }]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum);
+            let start = driven.app.session.doc().clone();
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            driven.select(Selection::Node(datum));
+            driven.click(crate::combine::DRAW_ON);
+            driven.settle();
+            assert!(drawn_on(&driven, profile).is_some(), "drawn on the datum");
+            let on = driven.app.session.doc().clone();
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(crate::pane::properties::DRAW_FREE);
+            driven.settle();
+            assert_eq!(drawn_on(&driven, profile), None, "free again");
+            let free = driven.app.session.doc().clone();
+            assert!(
+                free == start,
+                "Draw free returns the document Draw on started from"
+            );
+            driven.perform(SessionOp::Undo);
+            assert!(
+                *driven.app.session.doc() == on,
+                "undo returns to on the datum"
+            );
+            driven.perform(SessionOp::Undo);
+            assert!(
+                *driven.app.session.doc() == start,
+                "undo returns to the start"
+            );
+            driven.perform(SessionOp::Redo);
+            assert!(
+                *driven.app.session.doc() == on,
+                "redo returns to on the datum"
+            );
+            driven.perform(SessionOp::Redo);
+            assert!(*driven.app.session.doc() == free, "redo returns to free");
+        }
+
+        /// Each face of the plate's extrude, as a pick on its drawn copy,
+        /// with its carrier's kind.
+        fn plate_faces(driven: &Driven) -> Vec<(crate::session::FaceSelection, String)> {
+            faces_of(driven, extrude(), placement())
+        }
+
+        /// Each face `of` builds, read there, as a pick on `drawn`, with
+        /// its carrier's kind.
+        fn faces_of(
+            driven: &Driven,
+            of: RecipeNodeId,
+            drawn: RecipeNodeId,
+        ) -> Vec<(crate::session::FaceSelection, String)> {
+            let (_, ev) = driven.app.session.landed_pair().expect("landed");
+            pncad::select::all_faces(ev, of)
+                .into_iter()
+                .map(|name| {
+                    let kind = format!("{:?}", pncad::select::face_carrier_kind(ev, of, &name));
+                    (
+                        crate::session::FaceSelection {
+                            name,
+                            node: drawn,
+                            body: 0,
+                        },
+                        kind,
+                    )
+                })
+                .collect()
+        }
+
+        fn new_datum_on(
+            face: &crate::session::FaceSelection,
+            button: &str,
+        ) -> (Driven, bool, Vec<String>) {
+            let mut driven = Driven::with(Vec::new());
+            driven.select(Selection::Face(face.clone()));
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click(button);
+            driven.settle();
+            let datum = last(&driven, Node::is_datum);
+            let Some(Node::Datum { constraints, .. }) = driven.app.session.doc().node(datum) else {
+                panic!("a datum");
+            };
+            let mated = constraints.iter().any(|c| c.mate().is_some());
+            let painted = runs(&mut driven);
+            (driven, mated, painted)
+        }
+
+        /// New plane seats on every planar face of the plate; a curved
+        /// face is not fed to the row, so the datum stands unmated.
+        #[test]
+        fn new_plane_on_each_face_of_the_plate() {
+            let mut driven = Driven::with(Vec::new());
+            driven.settle();
+            let faces = plate_faces(&driven);
+            drop(driven);
+            for (face, kind) in &faces {
+                let (_, mated, _) = new_datum_on(face, "New plane");
+                assert_eq!(
+                    mated,
+                    kind.contains("Plane"),
+                    "New plane on {:?} ({kind}) is seated exactly where the face is flat",
+                    face.name.path
+                );
+            }
+        }
+
+        #[test]
+        fn new_plane_on_an_instances_face() {
+            let tol = pncad::tolerance::witness();
+            let (dir, part, _) = part_workspace("review new plane instance", tol);
+            let mut driven = Driven::with(vec![
+                SessionOp::NewDocument {
+                    name: "review-new-plane-instance".to_owned(),
+                },
+                SessionOp::Save(dir.join("assembly.pncad")),
+                SessionOp::AddInstance { id: part.id() },
+            ]);
+            driven.settle();
+            driven.app.tools.close();
+            let instance = the_instance(driven.app.session.committed_doc());
+            let faces = faces_of(&driven, instance, instance);
+            let (face, kind) = faces
+                .iter()
+                .find(|(_, k)| k.contains("Plane"))
+                .expect("a planar face")
+                .clone();
+            driven.select(Selection::Face(face.clone()));
+            driven.settle();
+            let painted = runs(&mut driven);
+            if !painted.iter().any(|r| r == "New plane") {
+                driven.click(crate::pane::create::ADD_FEATURE);
+            }
+            driven.click("New plane");
+            driven.settle();
+            let datum = last(&driven, Node::is_datum);
+            let Some(Node::Datum { constraints, .. }) = driven.app.session.doc().node(datum) else {
+                panic!("a datum");
+            };
+            let mated = constraints.iter().any(|c| c.mate().is_some());
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(mated, "the datum is seated on the instance's face ({kind})");
+        }
+
+        /// New axis on the hole's wall is seated on its axis, and on a
+        /// flat face is not fed the face.
+        #[test]
+        fn new_axis_on_the_hole_wall() {
+            let mut driven = Driven::with(Vec::new());
+            driven.settle();
+            let faces = plate_faces(&driven);
+            drop(driven);
+            for (face, kind) in &faces {
+                let (_, mated, _) = new_datum_on(face, "New axis");
+                assert_eq!(
+                    mated,
+                    kind.contains("Cylinder"),
+                    "New axis on {:?} ({kind}) is seated exactly where the face has an axis",
+                    face.name.path
+                );
+            }
         }
     }
 }

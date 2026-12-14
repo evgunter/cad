@@ -150,6 +150,7 @@ pub mod battery;
 pub mod build;
 pub(crate) mod chain;
 mod consume;
+mod contact;
 mod junction;
 pub mod naming;
 mod open;
@@ -162,7 +163,10 @@ use core::fmt;
 use geom_brep::recourse::{
     Classified, LeverOnly, RefusedArm, RefusedSide, SizedDecision, SizedPass,
 };
-use geom_core::{Band, BandError, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Sign};
+use geom_core::{
+    Band, BandError, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Notation, Sign, Tell,
+    Told,
+};
 use topo::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 pub use arms::{BlendArm, CornerBall, EdgeBlend, RimBlend};
@@ -171,7 +175,10 @@ pub use battery::{
     BatteryVerdict, BlendRequest, Convexity, ball_side, blend_sense, run_battery, run_battery_for,
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
-pub use chain::{Chain, ChainClosure, Junction, Link};
+pub use chain::{
+    Chain, ChainClosure, ContactEnd, ContactLink, ContactSite, Crescent, EdgeSite, Junction, Link,
+    LinkSite, Meet,
+};
 pub use naming::{BlendNaming, RimSide};
 pub use trihedron::Trihedron;
 
@@ -310,6 +317,11 @@ pub enum BlendDecision {
     /// `fillet3_ring_clearance`: a trimline clears a ring or edge in its
     /// support face.
     RingClearance,
+    /// `fillet3_contact_cap_ring`: which face a contact's end arcs leave
+    /// of a self-touching cap is the cap and which the loop round the
+    /// void it encloses, each read by the turn of its outer loop about
+    /// the cap's plane against the source cap's.
+    ContactCapRing,
     /// `fillet3_support_coaxiality`: a curved support pair shares the
     /// axis or ruling its arm is derived from. Passes only at zero.
     SupportCoaxiality,
@@ -375,7 +387,7 @@ pub enum BlendDecision {
 impl BlendDecision {
     /// Every decision, for the suites that read the closed set.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::Size,
         Self::RadiusHeadroom,
         Self::FaceClearance,
@@ -389,6 +401,7 @@ impl BlendDecision {
         Self::KnifeRoom,
         Self::BallRoom,
         Self::RingClearance,
+        Self::ContactCapRing,
         Self::SupportCoaxiality,
         Self::ContactArm,
         Self::ContactWedge,
@@ -449,6 +462,7 @@ impl BlendDecision {
             Self::ContactSecondOrder => geom_brep::TANGENT_SECOND_ORDER,
             Self::CornerIndependence => "fillet3_corner_independence",
             Self::CapTransverse => "fillet3_cap_transverse",
+            Self::ContactCapRing => "fillet3_contact_cap_ring",
             Self::CutOffFeet => "fillet3_cut_off_feet",
             Self::TurnFeetGap => "fillet3_turn_feet_gap",
             Self::TurnOverrunChord => "fillet3_turn_overrun_chord",
@@ -499,6 +513,12 @@ impl BlendDecision {
             Self::ContactSecondOrder => "whether the faces curve apart",
             Self::CornerIndependence => {
                 "whether the three face normals at the corner are independent"
+            }
+            Self::ContactCapRing => {
+                "which face a line contact's end arcs leave of a cap that touches itself is \
+                 the cap and which the loop round the void it encloses (the margin is twice \
+                 the signed area a face's outer loop turns about the cap's plane over the \
+                 loop's length, in meters)"
             }
             Self::CapTransverse => {
                 "whether a cylinder band's plane end face is perpendicular to its spine, \
@@ -566,6 +586,7 @@ impl BlendDecision {
             Self::ContactSecondOrder => FILLET3_CONTACT_RECOURSE,
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
+            Self::ContactCapRing => CONTACT_CAP_RING_RECOURSE,
             Self::CutOffFeet => FILLET3_CORNER_RECOURSE,
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
                 FILLET3_TURN_RECOURSE
@@ -603,6 +624,7 @@ impl BlendDecision {
             | Self::SupportCoaxiality
             | Self::ContactWedge
             | Self::CapTransverse
+            | Self::ContactCapRing
             | Self::TurnFeetGap
             | Self::TurnOverrunChord
             | Self::TurnFeet
@@ -918,10 +940,13 @@ impl fmt::Display for Measured {
 /// per user situation, margins riding along as data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlendSite {
-    /// At one link of the chain (its edge names the site).
+    /// At one link: where its faces meet, and at a contact which void
+    /// crescent (the first on an edge).
     Link {
-        /// The link's edge.
-        edge: EdgeKey,
+        /// Where the link's two faces meet.
+        meet: Meet,
+        /// Which crescent at a contact.
+        crescent: Crescent,
     },
     /// At one junction between consecutive links.
     Joint {
@@ -943,12 +968,107 @@ pub enum BlendSite {
 ///
 /// Each arm is the noun phrase that follows "at", so a composing
 /// sentence supplies the preposition and nothing else.
+impl BlendSite {
+    /// The site of the link at `edge`.
+    #[must_use]
+    pub fn edge(edge: EdgeKey) -> Self {
+        Self::Link {
+            meet: Meet::Edge(edge),
+            crescent: Crescent::First,
+        }
+    }
+}
+
 impl fmt::Display for BlendSite {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Link { .. } => f.write_str("an edge"),
+            Self::Link {
+                meet: Meet::Edge(_),
+                ..
+            } => f.write_str("an edge"),
+            Self::Link {
+                meet: Meet::Contact(_),
+                ..
+            } => f.write_str("a line contact"),
             Self::Joint { .. } => f.write_str("a vertex"),
             Self::Chain => f.write_str("the chain"),
+        }
+    }
+}
+
+/// **Why a line contact's band is not built**
+/// ([`BlendError::ContactUnbuilt`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContactUnbuilt {
+    /// The pair is not one of the body's contact records.
+    Unrecorded,
+    /// A cell of the pair is a vertex: the touch is at a point, not
+    /// along a line.
+    NotALine,
+    /// A side is an edge between two surfaces, a crease: the touch is
+    /// transverse, and its notches' carve is not built.
+    Transverse,
+    /// The touch is not along a straight line the arms read: two
+    /// cylinders, a cylinder and a plane, or a straight edge on either
+    /// side. (A skew pair touches at a point, and refuses as
+    /// [`ContactUnbuilt::Ends`].)
+    Line,
+    /// The body does not record the touch's two ends, one touch of the
+    /// two sides' boundary cells at each.
+    Ends,
+    /// An end does not run into one plane face per side on one stored
+    /// plane (one surface key; two coplanar caps a union left on two keys
+    /// refuse too), or a cap is decided oblique to the line.
+    Caps,
+    /// A piece the contact touches is a piece of another meet in the
+    /// same request; the contact's carve is planned on the body as it
+    /// stands, and is not built on a body another carve has changed.
+    Shared,
+    /// A band's foot, or the touch where the line ends, falls on a
+    /// vertex of a support's rim at a cap (a seam within the tolerance of
+    /// it), where the rim is not split.
+    Foot,
+    /// Making a support one face again merges it across an edge another
+    /// contact's record holds a touch on, and that record cannot be read
+    /// on the merged face (a touch along a line of a cylinder's face by
+    /// another cylinder's edge is not recorded). Where two contacts each
+    /// hold the other's edge (pieces in a row, every seam on a touch),
+    /// each refuses so, and neither builds first.
+    Held,
+}
+
+impl ContactUnbuilt {
+    /// The reason, as the clause after "the contact".
+    #[must_use]
+    pub const fn says(self) -> &'static str {
+        match self {
+            Self::Unrecorded => "is not one of the body's contact records",
+            Self::NotALine => "touches at a point, not along a line",
+            Self::Transverse => {
+                "is a transverse touch, a crease on one side, whose notches' band is not built"
+            }
+            Self::Line => {
+                "does not touch along a straight line between two cylinders, \
+                 a cylinder and a plane, or a straight edge"
+            }
+            Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
+            Self::Caps => {
+                "does not end in one plane face on each side, both on one stored plane (one \
+                 surface key, not two coplanar ones) and square to the line"
+            }
+            Self::Held => {
+                "would merge a support across an edge another contact's record holds, and that \
+                 record cannot be read on the merged face; blend that contact first, or, where it \
+                 refuses the same way, draw a piece with its seam off the touch"
+            }
+            Self::Foot => {
+                "has a band foot, or its touch's end, on a vertex of a support's rim (a seam within \
+                 the tolerance of it), where no rim is split; move the seam off it, or change the size"
+            }
+            Self::Shared => {
+                "shares a piece with another contact or edge in the same request; \
+                 blend them one request at a time"
+            }
         }
     }
 }
@@ -1606,6 +1726,20 @@ pub const CHAMFER_ARM_RECOURSE: &str = "chamfer edges whose two supports are bot
      meets a plane square to its axis, round a whole rim or between the lines of a rounded \
      outline; the chamfer over other curved supports is not implemented";
 
+/// **The recourse a line contact's unbuilt band names**
+/// ([`BlendError::ContactUnbuilt`]).
+pub const CONTACT_UNBUILT_RECOURSE: &str = "fillet a line contact between two smooth sheets \
+     (cylinders on parallel axes, or a cylinder on a plane) that ends in one plane cap on both \
+     sides, square to the line, in a request of its own; or join the pieces and fillet the edge \
+     between them";
+
+/// **The recourse where a self-touching cap's two faces are not told
+/// apart** (`fillet3_contact_cap_ring` in band): the void the touching
+/// pieces enclose at the contact's end is too thin to read which way
+/// its loop turns.
+pub const CONTACT_CAP_RING_RECOURSE: &str = "widen the void the touching pieces enclose at the \
+     contact's end well past the tolerance, or join the pieces and fillet the edge between them";
+
 /// **How the body failed to hold together** where a
 /// [`BlendError::BodyNotIntact`] read it, rendered by kind so the
 /// refusal states only the cause its site met.
@@ -1729,6 +1863,9 @@ pub enum BlendError {
         /// predicate and no sign; at the interval scalar it is the
         /// enclosure the measurement produced, never one end of it.
         gap: MarginDiag,
+        /// The setback against the room, in the blend's own terms, where
+        /// the caller measured them ([`ClearanceFit`]).
+        fit: Option<Box<ClearanceFit>>,
         /// Whether the two setbacks belong to two DIFFERENT requested
         /// chains. When they do the request is SPLITTABLE: the screen
         /// metered both setbacks against the SOURCE face at once, and
@@ -1784,8 +1921,9 @@ pub enum BlendError {
     /// a knife does not disagree with the chain's convexity — its side
     /// is read from the jet, not the dihedral.
     KnifeEdge {
-        /// The edge whose faces meet in a cusp or a slit.
-        edge: EdgeKey,
+        /// Where the faces meet in a cusp or a slit: an edge, or a
+        /// contact whose crescent is one.
+        meet: Meet,
         /// The reading the refusal was decided on, meters: the room
         /// `fillet3_knife_room` decided Zero or negative.
         margin: ClassifiedMargin,
@@ -1801,8 +1939,8 @@ pub enum BlendError {
     /// the witness: its path closes on the axis at half the sphere's
     /// radius.
     BallDoesNotFit {
-        /// The edge whose ball does not exist.
-        edge: EdgeKey,
+        /// Where the faces meet whose ball does not exist.
+        meet: Meet,
         /// The offsets' room, meters ([`arms::offset_room`],
         /// [`arms::plane_sphere_room`]), as `fillet3_ball_room`
         /// classified it.
@@ -1914,8 +2052,8 @@ pub enum BlendError {
     /// general lane is the canal-surface approximating blend, banked
     /// as its own reviewed unit.
     SpineUnsupported {
-        /// The link whose support pair has no analytic arm.
-        edge: EdgeKey,
+        /// Where the link's support pair meets.
+        meet: Meet,
         /// The support pair, as text (the honest blocker).
         supports: &'static str,
         /// Whether the kinds missed the table or their coaxiality was
@@ -1931,8 +2069,9 @@ pub enum BlendError {
     /// blend — and one recourse per user situation is the rule
     /// (D4 ¶1 addendum).
     ChamferArmUnsupported {
-        /// The link whose support pair the strip does not cover.
-        edge: EdgeKey,
+        /// Where the link's support pair, which the strip does not
+        /// cover, meets.
+        meet: Meet,
         /// The support pair, as text (the honest blocker).
         supports: &'static str,
         /// Whether the kinds missed the table or their coaxiality was
@@ -1961,11 +2100,20 @@ pub enum BlendError {
         /// The margin diagnosis and the predicate that produced it.
         source: Indeterminate,
     },
-    /// The request names one edge twice, so the chain walk would
+    /// The request names one edge or contact twice, so it would
     /// double a link.
-    RepeatedEdge {
-        /// The edge the request repeats.
-        edge: EdgeKey,
+    Repeated {
+        /// The meet the request repeats.
+        meet: Meet,
+    },
+    /// **A line contact the blend does not build**: the request names a
+    /// contact whose band this door has no carve for, or that is no
+    /// line contact of the body ([`ContactUnbuilt`] says which).
+    ContactUnbuilt {
+        /// The contact the request names.
+        contact: topo::Contact,
+        /// Why its band is not built.
+        why: ContactUnbuilt,
     },
     /// **The band's size is not one the run can build**: the request's
     /// radius or setback refused at the one mint, as given
@@ -2276,20 +2424,21 @@ impl BlendError {
     #[must_use]
     pub fn site(&self) -> Vec<topo::SiteEntry<()>> {
         let cited: Vec<EntityId> = match self {
-            Self::ChainNotConnected { edge }
-            | Self::KnifeEdge { edge, .. }
-            | Self::BallDoesNotFit { edge, .. }
-            | Self::ConvexitySignFlip { edge, .. }
-            | Self::SpineUnsupported { edge, .. }
-            | Self::ChamferArmUnsupported { edge, .. }
-            | Self::WedgeUnsettled { edge, .. }
-            | Self::RepeatedEdge { edge }
-            | Self::UnsupportedChain { edge, .. }
-            | Self::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. })
+            Self::KnifeEdge { meet, .. }
+            | Self::BallDoesNotFit { meet, .. }
+            | Self::SpineUnsupported { meet, .. }
+            | Self::ChamferArmUnsupported { meet, .. }
+            | Self::Repeated { meet }
             | Self::Escalated {
-                site: BlendSite::Link { edge },
+                site: BlendSite::Link { meet, .. },
                 ..
-            } => vec![EntityId::Edge(*edge)],
+            } => meet.cited(),
+            Self::ContactUnbuilt { contact, .. } => Meet::Contact(*contact).cited(),
+            Self::ChainNotConnected { edge }
+            | Self::ConvexitySignFlip { edge, .. }
+            | Self::WedgeUnsettled { edge, .. }
+            | Self::UnsupportedChain { edge, .. }
+            | Self::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. }) => vec![EntityId::Edge(*edge)],
             Self::RadiusHeadroom { face, .. }
             | Self::FaceClearanceUncertified { face, .. }
             | Self::RingClearance { face, .. } => vec![EntityId::Face(*face)],
@@ -2356,6 +2505,245 @@ impl From<BandError> for BlendError {
     }
 }
 
+/// **The clearance screen's failure in the blend's own terms**
+/// ([`BlendError::FaceClearanceUncertified`]): what the blend takes from
+/// the face beside the room the face has for it, as the caller that
+/// metered it measured them, and a size the blend door built in the
+/// requested one's place ([`ClearanceFit::builds`]). A caller whose
+/// margin is no such difference states none of it.
+#[derive(Clone, Debug)]
+pub struct ClearanceFit {
+    /// The blend size the request set, where the setback scales with it.
+    pub size: Option<Told>,
+    /// The setback, first, beside the room the face has for it.
+    pub setback_beside_room: geom_core::Compared,
+    /// What the room is measured to.
+    pub room: Room,
+    /// The size the screen that refused names as the place to start
+    /// from, in metres: the least of its failing pairs' own bounds,
+    /// shown by nothing. Only the door reads it, as where its search
+    /// begins ([`build::Search`]).
+    pub(crate) candidate: Option<f64>,
+    /// What the blend door built below the refused size, and how it
+    /// searched for it: filled by the door alone (`build::Search` has no
+    /// other maker), so [`ClearanceFit::builds`] reads only a size that
+    /// was built.
+    pub(crate) search: Option<build::Search>,
+}
+
+impl ClearanceFit {
+    /// **A size the blend door built where the requested one was
+    /// refused**: the size tried, three figures of a metre, told as the
+    /// number tried, so typed back it is the size that built. Only that
+    /// size: a smaller one can be refused where it builds (a far feature
+    /// met only at middling sizes, a ring a larger blend swallows and a
+    /// smaller one crosses). `None` where the door built none, or did
+    /// not search.
+    #[must_use]
+    pub fn builds(&self) -> Option<Told> {
+        let built = self.search.as_ref()?.built()?;
+        Some(Told::given(&built, geom_core::Dimension::Length))
+    }
+
+    /// **How many sizes the door built in its search**, the refusal's
+    /// own run not counted: at most [`build::MOST_TRIES`]; zero where it
+    /// did not search.
+    #[must_use]
+    pub fn tries(&self) -> usize {
+        self.search.as_ref().map_or(0, build::Search::tries)
+    }
+
+    /// **The step of the door's search that first built**, an index
+    /// into its fractions of the candidate, before any halving; `None`
+    /// where none built or it did not search.
+    #[must_use]
+    pub fn landed_on(&self) -> Option<usize> {
+        self.search.as_ref()?.landed()
+    }
+}
+
+/// **What a clearance screen's room is measured to** ([`ClearanceFit`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Room {
+    /// Between the two boundary features of the face the screen paired:
+    /// their closest approach, which both their setbacks must fit in.
+    BetweenEdges,
+    /// Across the strip the blend replaces, from the blended edge to
+    /// another edge of the face.
+    ToAnotherEdge,
+}
+
+impl Room {
+    /// The room's words after its length.
+    fn words(self) -> &'static str {
+        match self {
+            Self::BetweenEdges => "between this face's edges",
+            Self::ToAnotherEdge => "to another edge of this face",
+        }
+    }
+}
+
+/// **What a person changes to answer a blend refusal**: the closed set
+/// of a blend decision's levers ([`geom_core::Story`]), as data each door
+/// spells in its own words and offers with its own controls.
+#[derive(Clone, Debug)]
+pub enum BlendLever {
+    /// The blend size: the fillet's radius or the chamfer's setback,
+    /// with a size the door built in its place, where it built one.
+    Size {
+        /// A size the door built, where it built one
+        /// ([`ClearanceFit::builds`]).
+        builds: Option<Told>,
+    },
+    /// The support face at the site, made larger, or the face the band
+    /// reaches, moved clear.
+    Geometry,
+    /// The blend, made before the feature it collides with, its edges
+    /// re-picked there.
+    Earlier,
+    /// The request split into sequential blends, the second on the
+    /// first's result: its chains' setbacks collide only when metered
+    /// together.
+    Split,
+}
+
+/// The clearance screen's headline ([`BlendError::story`]): what the
+/// person typed first, the setback it makes where that differs.
+#[derive(Debug)]
+struct ClearanceHeadline {
+    fit: ClearanceFit,
+    cross_chain: bool,
+}
+
+impl Tell for ClearanceHeadline {
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let fit = &self.fit;
+        let (setback, room) = (
+            fit.setback_beside_room.first(),
+            fit.setback_beside_room.second(),
+        );
+        let words = fit.room.words();
+        match (&fit.size, self.cross_chain) {
+            (_, true) => write!(
+                f,
+                "the two blends' setbacks, {} together, do not fit in the {} {words}",
+                setback.told_in(notation),
+                room.told_in(notation)
+            ),
+            // The size typed, and the setback it makes where that reads
+            // otherwise.
+            (Some(size), false)
+                if size.told_in(notation).to_string() == setback.told_in(notation).to_string() =>
+            {
+                write!(
+                    f,
+                    "a {} blend does not fit in the {} {words}",
+                    size.told_in(notation),
+                    room.told_in(notation)
+                )
+            }
+            (Some(size), false) => write!(
+                f,
+                "a {} blend sets back {}, more than the {} {words}",
+                size.told_in(notation),
+                setback.told_in(notation),
+                room.told_in(notation)
+            ),
+            (None, false) => write!(
+                f,
+                "the {} setback does not fit in the {} {words}",
+                setback.told_in(notation),
+                room.told_in(notation)
+            ),
+        }
+    }
+}
+
+/// **The clearance screen's account**: its mechanism, the setback and
+/// the room in its reader's notation where the caller measured them.
+/// The one home of the sentence: the refusal's text and its story both
+/// say it through this.
+#[derive(Debug)]
+struct ClearanceAccount<'a>(Option<&'a ClearanceFit>);
+
+impl Tell for ClearanceAccount<'_> {
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(fit) => write!(
+                f,
+                "the clearance screen cannot certify that this face survives: the {} the \
+                 blend sets back is more than the {} {}; the screen is conservative by \
+                 direction",
+                fit.setback_beside_room.first().told_in(notation),
+                fit.setback_beside_room.second().told_in(notation),
+                fit.room.words()
+            ),
+            None => f.write_str(UNMEASURED_CLEARANCE),
+        }
+    }
+}
+
+/// The clearance screen's mechanism where its caller measured no setback
+/// against a room ([`ClearanceAccount`]).
+const UNMEASURED_CLEARANCE: &str = "the clearance screen cannot certify that a support face \
+     survives: the material the blend removes reaches a boundary of the face; the screen is \
+     conservative by direction";
+
+/// The account kept for a story, owning its fit.
+#[derive(Debug)]
+struct OwnedAccount(Option<ClearanceFit>);
+
+impl Tell for OwnedAccount {
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        ClearanceAccount(self.0.as_ref()).tell(notation, f)
+    }
+}
+
+impl BlendError {
+    /// **The decision's story** ([`geom_core::Story`]): its headline in
+    /// the blend's size, its mechanism, and its levers, the size first.
+    /// `None` for a decision whose story is not yet written apart from
+    /// its sentence ([`BlendError::render`] says it whole).
+    #[must_use]
+    pub fn story(&self) -> Option<geom_core::Story<BlendLever>> {
+        match self {
+            Self::FaceClearanceUncertified {
+                fit, cross_chain, ..
+            } => Some(geom_core::Story {
+                headline: match fit {
+                    Some(fit) => geom_core::Sentence::new(ClearanceHeadline {
+                        fit: (**fit).clone(),
+                        cross_chain: *cross_chain,
+                    }),
+                    None => geom_core::Sentence::from(
+                        "the material the blend removes reaches a boundary of this face",
+                    ),
+                },
+                account: geom_core::Sentence::new(OwnedAccount(fit.as_deref().cloned())),
+                // Split first where the setbacks are two chains': metered
+                // one after the other, each against the face the other
+                // left, is the lever that answers that case.
+                levers: if *cross_chain {
+                    vec![
+                        BlendLever::Split,
+                        BlendLever::Size { builds: None },
+                        BlendLever::Geometry,
+                    ]
+                } else {
+                    vec![
+                        BlendLever::Size {
+                            builds: fit.as_ref().and_then(|fit| fit.builds()),
+                        },
+                        BlendLever::Geometry,
+                        BlendLever::Earlier,
+                    ]
+                },
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// **Verb-neutral by contract.** No arm here names a verb: the door
 /// that raised the refusal attaches it once ([`BlendRefusal`]), and a
 /// consumer that renders this error under its own verb wording (the
@@ -2366,6 +2754,50 @@ impl From<BandError> for BlendError {
 /// ball's headroom and spine) speaks of the ball, because the ball is
 /// the fact, not the verb.
 impl BlendError {
+    /// **This refusal read at `at`, kept to be told** in its reader's
+    /// notation: [`BlendError::render`]'s text, its told quantities
+    /// unformatted.
+    #[must_use]
+    pub fn told_at(&self, at: impl Into<geom_brep::recourse::ReadAt>) -> BlendToldAt {
+        BlendToldAt {
+            error: self.clone(),
+            at: at.into(),
+        }
+    }
+
+    /// [`Self::write`] in `notation`: the arms whose numbers are told
+    /// quantities say them in it, the rest in metres and radians.
+    fn write_in(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        door: Option<geom_brep::recourse::ReadAt>,
+        notation: Notation,
+    ) -> core::fmt::Result {
+        match self {
+            Self::FaceClearanceUncertified {
+                fit,
+                cross_chain,
+                margin,
+                ..
+            } => {
+                let lever = if *cross_chain {
+                    FILLET3_CLEARANCE_SPLIT_RECOURSE
+                } else {
+                    FILLET3_CLEARANCE_RECOURSE
+                };
+                let ending = door.map(|door| {
+                    BlendDecision::FaceClearance.recourse_with(lever, margin.arm(), door)
+                });
+                ClearanceAccount(fit.as_deref()).tell(notation, f)?;
+                match ending {
+                    Some(ending) => f.write_str(". ").and_then(|()| f.write_str(&ending)),
+                    None => Ok(()),
+                }
+            }
+            _ => self.write(f, door),
+        }
+    }
+
     fn write(
         &self,
         f: &mut core::fmt::Formatter<'_>,
@@ -2385,30 +2817,7 @@ impl BlendError {
                  ({margin} at lever arm {radius} m){}",
                 ended(door.map(|door| BlendDecision::RadiusHeadroom.recourse(margin.arm(), door)))
             ),
-            Self::FaceClearanceUncertified {
-                gap,
-                cross_chain,
-                margin,
-                ..
-            } => {
-                let lever = if *cross_chain {
-                    FILLET3_CLEARANCE_SPLIT_RECOURSE
-                } else {
-                    FILLET3_CLEARANCE_RECOURSE
-                };
-                write!(
-                    f,
-                    "the clearance screen cannot certify that a support face survives: two \
-                     of its boundary features are {} m apart, nearer than the blend sets \
-                     back from them; the screen is conservative by direction{}",
-                    Measured(*gap),
-                    ended(door.map(|door| BlendDecision::FaceClearance.recourse_with(
-                        lever,
-                        margin.arm(),
-                        door
-                    )))
-                )
-            }
+            Self::FaceClearanceUncertified { .. } => self.write_in(f, door, Notation::CANONICAL),
             Self::FaceClearance {
                 at,
                 margin,
@@ -2551,9 +2960,15 @@ impl BlendError {
                     door.map(|door| decision.recourse(RefusedArm::Undecided(source), door)),
                 )
             ),
-            Self::RepeatedEdge { .. } => write!(
+            Self::Repeated { .. } => write!(
                 f,
-                "the request names one edge twice. Recourse: request each edge once"
+                "the request names one edge or contact twice. Recourse: request each edge or \
+                 contact once"
+            ),
+            Self::ContactUnbuilt { why, .. } => write!(
+                f,
+                "the contact {}. Recourse: {CONTACT_UNBUILT_RECOURSE}",
+                why.says()
             ),
             Self::Size {
                 refusal: BlendSizeRefusal::Size(refusal),
@@ -2669,6 +3084,20 @@ impl BlendError {
 
 geom_brep::ended_by_write!(BlendError);
 
+/// **A blend refusal read at a door, kept to be told**
+/// ([`BlendError::told_at`]).
+#[derive(Clone, Debug)]
+pub struct BlendToldAt {
+    error: BlendError,
+    at: geom_brep::recourse::ReadAt,
+}
+
+impl Tell for BlendToldAt {
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.write_in(f, Some(self.at), notation)
+    }
+}
+
 impl core::error::Error for BlendError {}
 
 /// **Every recourse sentence this module can append, with the short
@@ -2678,7 +3107,9 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 32] = [
+pub const ALL_RECOURSES: [(&str, &str); 34] = [
+    ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
+    ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("size", FILLET3_SIZE_RECOURSE),
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),
@@ -2717,16 +3148,17 @@ pub const ALL_RECOURSES: [(&str, &str); 32] = [
 #[allow(clippy::panic)]
 #[allow(clippy::expect_used)]
 mod recourse_tests {
-    use geom_core::{Band, BandError, Indeterminate, MarginDiag, Sign};
+    use geom_core::{Band, BandError, Dimension, Indeterminate, MarginDiag, Sign, Told};
     use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
     use super::{
         BlendDecision, BlendError, BlendSite, BlendSizeRefusal, Breach, CHAMFER_ARM_RECOURSE,
-        ClassifiedMargin, Convexity, FILLET3_ASSEMBLY_RECOURSE, FILLET3_CHAIN_RECOURSE,
-        FILLET3_CLEARANCE_RECOURSE, FILLET3_CLEARANCE_SPLIT_RECOURSE, FILLET3_CONVEXITY_RECOURSE,
-        FILLET3_GEOMETRY_RECOURSE, FILLET3_INSIDE_RECOURSE, FILLET3_MIXED_CORNER_RECOURSE,
-        FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE, FILLET3_SIZE_RECOURSE,
-        FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge, PairMiss, UnbuiltEnd,
+        CONTACT_UNBUILT_RECOURSE, ClassifiedMargin, Convexity, FILLET3_ASSEMBLY_RECOURSE,
+        FILLET3_CHAIN_RECOURSE, FILLET3_CLEARANCE_RECOURSE, FILLET3_CLEARANCE_SPLIT_RECOURSE,
+        FILLET3_CONVEXITY_RECOURSE, FILLET3_GEOMETRY_RECOURSE, FILLET3_INSIDE_RECOURSE,
+        FILLET3_MIXED_CORNER_RECOURSE, FILLET3_RADIUS_RECOURSE, FILLET3_RING_RECOURSE,
+        FILLET3_SIZE_RECOURSE, FILLET3_SPINE_KIND_RECOURSE, FILLET3_SPINE_RECOURSE, OddEdge,
+        PairMiss, UnbuiltEnd,
     };
     use super::{
         FILLET3_BALL_ROOM_RECOURSE, FILLET3_KNIFE_RECOURSE, FILLET3_LAMINA_RECOURSE, KnifeRefusal,
@@ -2756,7 +3188,8 @@ mod recourse_tests {
             );
             let text = BlendError::Escalated {
                 site: BlendSite::Link {
-                    edge: EdgeKey::default(),
+                    meet: crate::blend::Meet::Edge(EdgeKey::default()),
+                    crescent: super::Crescent::First,
                 },
                 decision,
                 source,
@@ -2788,9 +3221,9 @@ mod recourse_tests {
     ///
     /// **What `Recourse::None` means, exactly.** It says the variant
     /// appends no named CONSTANT — not that it offers the caller
-    /// nothing. `Size` and `RepeatedEdge` both route here
+    /// nothing. `Size` and `Repeated` both route here
     /// and both end their own `Display` arm in a second request
-    /// ("supply a positive radius or setback", "request each edge
+    /// ("supply a positive radius or setback", "request each edge or contact
     /// once"), which is a recourse by the definition issue 1278 uses.
     /// That advice is owed a followability pin exactly like a named
     /// sentence, and has one:
@@ -2870,7 +3303,8 @@ mod recourse_tests {
             BlendError::RingClearance { .. } => Recourse::Exactly(FILLET3_RING_RECOURSE),
             BlendError::WhollyInside { .. } => Recourse::Exactly(FILLET3_INSIDE_RECOURSE),
             // Invalid input (row 1), and the two forwarding variants.
-            BlendError::RepeatedEdge { .. } => Recourse::None,
+            BlendError::Repeated { .. } => Recourse::None,
+            BlendError::ContactUnbuilt { .. } => Recourse::Exactly(CONTACT_UNBUILT_RECOURSE),
             // Invalid input or a limit, whose own Display ends on its
             // lever, the size.
             BlendError::Size {
@@ -2934,12 +3368,28 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: Some(Box::new(super::ClearanceFit {
+                    size: None,
+                    setback_beside_room: Told::computed(&0.25, Dimension::Length)
+                        .beside(&Told::computed(&0.2, Dimension::Length)),
+                    room: super::Room::BetweenEdges,
+                    candidate: Some(0.16),
+                    search: None,
+                })),
                 cross_chain: false,
             },
             BlendError::FaceClearanceUncertified {
                 face: FaceKey::default(),
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: Some(Box::new(super::ClearanceFit {
+                    size: None,
+                    setback_beside_room: Told::computed(&0.25, Dimension::Length)
+                        .beside(&Told::computed(&0.2, Dimension::Length)),
+                    room: super::Room::BetweenEdges,
+                    candidate: None,
+                    search: None,
+                })),
                 cross_chain: true,
             },
             BlendError::FaceClearance {
@@ -2977,12 +3427,12 @@ mod recourse_tests {
                 wedge: UnsettledWedge::Mixed(geom_brep::MixedStations::End { cusp: 1, slit: 2 }),
             },
             BlendError::KnifeEdge {
-                edge: EdgeKey::default(),
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 margin: decided("fillet3_knife_room", -1e-3, Sign::Negative),
                 refusal: KnifeRefusal::NoRoom { radius: 1.2 },
             },
             BlendError::BallDoesNotFit {
-                edge: EdgeKey::default(),
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 margin: decided("fillet3_ball_room", -0.2, Sign::Negative),
                 radius: 0.6,
             },
@@ -3006,27 +3456,36 @@ mod recourse_tests {
                 margin: decided("fillet3_cap_transverse", 1e-3, Sign::Positive),
             },
             BlendError::SpineUnsupported {
-                edge: EdgeKey::default(),
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 supports: "a support pair with no analytic arm",
                 miss: PairMiss::Kinds,
             },
             BlendError::SpineUnsupported {
-                edge: EdgeKey::default(),
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 supports: "a curved support pair off one axis",
                 miss: PairMiss::NotCoaxial(coaxiality),
             },
             BlendError::ChamferArmUnsupported {
-                edge: EdgeKey::default(),
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 supports: "non-(plane–plane)",
                 miss: PairMiss::Kinds,
             },
             BlendError::ChamferArmUnsupported {
-                edge: EdgeKey::default(),
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
                 supports: "non-(plane–plane)",
                 miss: PairMiss::NotCoaxial(coaxiality),
             },
-            BlendError::RepeatedEdge {
-                edge: EdgeKey::default(),
+            BlendError::Repeated {
+                meet: crate::blend::Meet::Edge(EdgeKey::default()),
+            },
+            BlendError::ContactUnbuilt {
+                contact: topo::Contact::new(
+                    &topo::Body::<f64>::new(),
+                    topo::Cell::Edge(EdgeKey::default()),
+                    topo::Cell::Face(FaceKey::default()),
+                )
+                .expect("two cells of an empty body bound nothing"),
+                why: super::ContactUnbuilt::Transverse,
             },
             BlendError::Size {
                 refusal: BlendSizeRefusal::Size(
@@ -3458,7 +3917,7 @@ mod recourse_tests {
         let aim = UnitVec3::exact_z();
         let mid = (band.zero() + band.escalate()) / 2.0;
         let edge = EdgeKey::default();
-        let refused = super::carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge));
+        let refused = super::carrier_frame_refused(BlendSite::edge(edge), EntityId::Edge(edge));
         let in_band = super::arms::frame_about(o, aim, Vec3::new(mid, 0.0, 1.0), band)
             .expect_err("a seam in band of the axis");
         match refused(in_band) {
