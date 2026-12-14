@@ -4602,7 +4602,7 @@ impl PointTies {
             .keys()
             .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
             .chain(self.slits.iter().map(|s| &s.edge))
-            .any(|&e| bounds_face(body, e, face))
+            .any(|&e| crate::census::bounds_face(body, e, face))
     }
 
     /// **Where `e`'s rim is cut** ([`Cut`]), in the order of its
@@ -4643,15 +4643,6 @@ impl PointTies {
             .all(|w| w[0].t.hi() < w[1].t.lo())
             .then_some(cuts)
     }
-}
-
-/// Whether edge `e` bounds `face`.
-fn bounds_face<T: Real>(body: &Body<T>, e: EdgeKey, face: FaceKey) -> bool {
-    body.get_edge(e).is_some_and(|edge| {
-        [edge.he_plus, edge.he_minus]
-            .iter()
-            .any(|&he| body.face_of_half_edge(he) == Some(face))
-    })
 }
 
 /// **A point inside an edge where the question cuts its rim**
@@ -4889,7 +4880,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // along a span ([`PointTies::spans`]), read as pieces, each piece
         // named by its class ([`Pieces`]). Each piece is read off its
         // carrier and span alone, as a plane reads a rim.
-        let on_face = |ek: EdgeKey| bounds_face(body, ek, face);
+        let on_face = |ek: EdgeKey| crate::census::bounds_face(body, ek, face);
         let pieced: BTreeSet<EdgeKey> = ties
             .resting
             .keys()

@@ -955,8 +955,10 @@ reparents only within one shell (`EulerOpError::CrossShell`).
    of it: the edge's piece over the overlap is a rim of the face on no
    loop, a use each way, its ends vertices the face already names (a
    puncture, or a vertex of its rim), each named by a record or a key.
-   The gate reads the edge's wedge against the face's sheets along the
-   slit, as the census reads an edge lying in a face of its own solid.
+   A slit is one overlap: an edge lying in the face over more than one
+   cell (leaving it and entering it again) refuses typed. The gate reads
+   the edge's wedge against the face's sheets at the slit's cell, as the
+   census reads an edge lying in a face of its own solid.
    Edges tied pairwise are named as one only where every pair of them is
    a record of its own; the gate infers no tie from two others. Across a
    tie no edge's class holds: the faces of two tied edges are not two

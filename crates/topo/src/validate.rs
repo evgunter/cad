@@ -3012,10 +3012,11 @@ pub enum UnreadTie {
     /// one, but no record of their own states: a tie is never inferred
     /// from two others.
     EdgeUnrecordedPair,
-    /// A line edge along part of a planar face's interior whose records
-    /// name more than two ends of the overlap: an edge leaving and
-    /// entering the face more than once, or records that contradict each
-    /// other. One overlap is read.
+    /// A line edge along a planar face's interior that is not one
+    /// overlap: its records name more than two ends of it, or it lies in
+    /// the face over more or fewer than one cell (an edge leaving and
+    /// entering the face again, across a notch of its rim), or the cuts
+    /// between its cells do not read. One overlap is read.
     EdgeFace,
     /// An edge along part of a face's interior where the edge is no line
     /// between planar faces or the face is not planar.
@@ -3060,7 +3061,7 @@ impl UnreadTie {
             }
             Self::EdgeCurve => "two edges along one curve",
             Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
-            Self::EdgeFace => "an edge on a face whose records name more than two ends of it",
+            Self::EdgeFace => "an edge on a face that is not one overlap",
             Self::EdgeFaceOffPlanes => {
                 "an edge on a face where the edge is no line between planar faces or the face is curved"
             }
