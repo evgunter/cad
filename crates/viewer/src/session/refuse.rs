@@ -1227,14 +1227,21 @@ impl Refusal {
     /// attempt, and the pane is describing a selection, not answering
     /// one.
     pub fn undeclared_wording(var: &SpokenVar) -> String {
-        Self::undeclared_said(var, Speaker::TAG).to_string()
+        crate::tree::said(&Self::undeclared_said(var, Speaker::TAG))
     }
 
     /// [`Refusal::undeclared_wording`] as a sentence, the variable a
     /// mention said by `by`.
     #[must_use]
     pub fn undeclared_said(var: &SpokenVar, by: Speaker<'_>) -> Sentence {
-        pncad::document::sentence!("variable ", by.var(var), " is not in this document")
+        // A named variable is called a variable before its name; an
+        // unnamed one's mention says what it is itself.
+        let noun = if var.name().is_some() {
+            "variable "
+        } else {
+            ""
+        };
+        pncad::document::sentence!(noun, by.var(var), " is not in this document")
     }
 
     /// The create-offer sentence, and its one home — shown over the
@@ -1266,7 +1273,7 @@ impl Refusal {
     /// (`recourse::Ended`); its `Display` is the payload alone.
     #[must_use]
     pub fn render(&self, at: impl Into<pncad::geom_brep::recourse::ReadAt>) -> String {
-        self.said(Speaker::TAG, Some(at.into())).to_string()
+        crate::tree::said(&self.said(Speaker::TAG, Some(at.into())))
     }
 
     /// Writes each arm through its payload's OWN words wherever the
@@ -1314,16 +1321,13 @@ impl Refusal {
                 Self::undeclared_said(&SpokenVar::new(*id, None), by),
                 format_args!(" — {UNKNOWN_VAR_RECOURSE}")
             ),
-            Self::ConstantRefused { var: held, source } => {
-                let source = source.to_string();
-                say!(
-                    out,
-                    "the value typed for ",
-                    var(held),
-                    " does not evaluate: ",
-                    source
-                )
-            }
+            Self::ConstantRefused { var: held, source } => say!(
+                out,
+                "the value typed for ",
+                var(held),
+                " does not evaluate: ",
+                Said(source, by)
+            ),
             Self::NotOffered(held) => say!(
                 out,
                 var(held),
@@ -1406,12 +1410,7 @@ impl Refusal {
             ),
             Self::WrongGesture => say!(out, "that is not the drag in progress"),
             Self::Io(error) => match &**error {
-                DocIoError::Persist(error) => {
-                    say!(
-                        out,
-                        pncad::document::Labelled(&**error, pncad::document::Labels::Kept)
-                    )
-                }
+                DocIoError::Persist { said, .. } => say!(out, said),
                 DocIoError::Read { .. } => {
                     let text = error.to_string();
                     say!(out, text)
@@ -1466,9 +1465,10 @@ impl Refusal {
             ),
             Self::BundleStale { node: held } => say!(
                 out,
+                "the bundle of ",
                 node(held),
-                "'s bundle changed since the editor loaded it; the editor's draft was not \
-                 written — the editor now shows the bundle as it is"
+                " changed since the editor loaded it; the editor's draft was not written — \
+                 the editor now shows the bundle as it is"
             ),
             Self::PlaceOnACopy { copy } => say!(
                 out,
@@ -1613,7 +1613,7 @@ impl Refusal {
 /// Its payload alone, its mentions said in no document.
 impl core::fmt::Display for Refusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{}", self.said(Speaker::TAG, None))
+        f.write_str(&crate::tree::said(&self.said(Speaker::TAG, None)))
     }
 }
 

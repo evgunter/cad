@@ -4353,7 +4353,8 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s sketch refused: {refusal}")
+                    "'s sketch refused: ",
+                    Said(&**refusal, by)
                 )
             }
             Self::UnresolvedInput { input } => {
@@ -4456,7 +4457,8 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s program cannot take the step ids given: {fault}")
+                    "'s program cannot take the step ids given: ",
+                    Said(fault, by)
                 )?;
                 step_ids_recourse(f, tail, fault)
             }
@@ -4464,7 +4466,8 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!(" cannot take the section ids given: {fault}")
+                    " cannot take the section ids given: ",
+                    Said(fault, by)
                 )?;
                 section_ids_recourse(f, tail, fault)
             }
@@ -4483,9 +4486,10 @@ impl EditError {
                 )
             }
             Self::PoseShape { slot, fault, .. } => {
-                write!(
+                say!(
                     f,
-                    "the pose defined at {slot} is not one a document stores: {fault}"
+                    format_args!("the pose defined at {slot} is not one a document stores: "),
+                    Said(fault, by)
                 )?;
                 let kinds = "read a frame through its axes, origin or planes, a plane through its \
                              normal, or an axis through its direction, where the read admits \
@@ -4580,9 +4584,9 @@ impl EditError {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!(
-                        "'s {slot} reads {read}, which is not a variable of this document"
-                    )
+                    format_args!("'s {slot} reads "),
+                    by.operand(read),
+                    ", which is not a variable of this document"
                 )?;
                 tail.recourse(
                     f,
@@ -4945,12 +4949,9 @@ impl EditError {
                 tail.recourse(f, format_args!("{}", ParamDimensionRecourse(*referenced)))
             }
             Self::VarNameTaken { name, holder } => {
-                write!(
-                    f,
-                    "the name {name} is held by another variable ({}), and a name is unique \
-                     within a document",
-                    holder.id()
-                )?;
+                write!(f, "the name {name} is held by another variable")?;
+                f.by_tag(crate::ByTag::Aside(holder.id()));
+                f.write_str(", and a name is unique within a document")?;
                 tail.recourse(
                     f,
                     format_args!("choose a name the document does not hold, or edit {name}"),
@@ -4958,7 +4959,12 @@ impl EditError {
             }
             Self::VarNameUnchanged { var } => {
                 match var.name() {
-                    Some(name) => write!(f, "{} is already named {name}", var.id())?,
+                    Some(name) => say!(
+                        f,
+                        "the variable",
+                        crate::ByTag::Aside(var.id()),
+                        format_args!(" is already named {name}")
+                    )?,
                     None => say!(f, by.var(var), " already has no name")?,
                 }
                 tail.recourse(f, format_args!("offer a different name"))
@@ -5178,9 +5184,9 @@ impl EditError {
                     SourceFault::Unresolved { read } => say!(
                         f,
                         by.var(var),
-                        format_args!(
-                            " is a source reading {read}, which the document does not hold"
-                        )
+                        " is a source reading ",
+                        by.operand(read),
+                        ", which the document does not hold"
                     )?,
                     SourceFault::WrittenInPlace => say!(
                         f,
@@ -5342,10 +5348,9 @@ impl EditError {
                 say!(
                     f,
                     Said(&name, by),
-                    format_args!(
-                        " spells the profile step id {step}, which this document never minted \
-                     (its mint log does not hold it)"
-                    )
+                    " spells ",
+                    crate::ByTag::Step(*step),
+                    ", which this document never minted (its mint log does not hold it)"
                 )?;
                 tail.recourse(
                     f,
@@ -5661,7 +5666,7 @@ impl EditError {
                 )
             }
             Self::ProductRead { read, fault } => {
-                say!(f, format_args!("{read} is no product: "), Said(&fault, by))?;
+                say!(f, by.operand(read), " is no product: ", Said(&fault, by))?;
                 tail.recourse(f, format_args!("set the product to a body in the world"))
             }
             Self::SpaceMismatch { node, a, b } => {

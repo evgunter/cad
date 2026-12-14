@@ -27,7 +27,7 @@ use pncad::document::AuthoredNode;
 use pncad::document::say;
 use pncad::document::{
     Doc, Evaluation, Formula, HeldNodes, Node, NodeStanding, Operand, ProfileProgram, RecipeNodeId,
-    Said, Say, Speaker, SpokenNode, held_by,
+    Said, Say, Sentence, Speaker, SpokenNode, held_by,
 };
 use pncad::geom_core::{Tol, Vec3};
 use pncad::select::SplitHalf;
@@ -248,7 +248,7 @@ impl BooleanTool {
     /// two seats said open while empty — the same composition
     /// ([`crate::seats::picks_line`]), each pick said by `by` as a seat
     /// says one ([`crate::seats::pick_said`]).
-    pub fn line(&self, by: Speaker<'_>) -> String {
+    pub fn line(&self, by: Speaker<'_>) -> Sentence {
         let said = |i: usize| {
             self.held
                 .at(i)
@@ -669,10 +669,10 @@ impl PlaneSeat {
 
     /// The plane as the panel line says it, by `by`: on the copy it was
     /// clicked on, or as the variable it is; `None` while none is held.
-    fn said(&self, by: Speaker<'_>) -> Option<String> {
+    fn said(&self, by: Speaker<'_>) -> Option<Sentence> {
         self.plane.as_ref().map(|plane| match plane {
-            HeldPlane::Face(held) => Said(held, by).sentence().to_string(),
-            HeldPlane::Defined { var, .. } => crate::tree::spelled_var(var),
+            HeldPlane::Face(held) => Said(held, by).sentence(),
+            HeldPlane::Defined { var, .. } => pncad::document::sentence!(by.var(var)),
         })
     }
 }
@@ -738,7 +738,7 @@ impl PlaneSeats {
     /// copy seats), the plane on the copy it was clicked on, or as the
     /// variable it is. A node `by` does not hold is said as the tool
     /// kept it.
-    fn line(&self, by: Speaker<'_>) -> String {
+    fn line(&self, by: Speaker<'_>) -> Sentence {
         let body = self.seats.said(by, 0);
         picks_line([
             (self.seat.name(), body),
@@ -901,7 +901,7 @@ impl<E: PlaneEdit> PlaneTool<E> {
     }
 
     /// **The panel's held-picks line** ([`PlaneSeats`]).
-    pub fn line(&self, by: Speaker<'_>) -> String {
+    pub fn line(&self, by: Speaker<'_>) -> Sentence {
         self.held.line(by)
     }
 
@@ -977,10 +977,10 @@ impl core::fmt::Display for PlaneEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::PlaneLost { plane, .. } => {
-                pncad::document::display_said(self, Speaker::held(plane.said()), f)
+                crate::tree::display_said(self, Speaker::held(plane.said()), f)
             }
             Self::DefinedLost { .. } | Self::NotAPlane { .. } => {
-                pncad::document::display_said(self, Speaker::TAG, f)
+                crate::tree::display_said(self, Speaker::TAG, f)
             }
         }
     }
@@ -1329,17 +1329,20 @@ impl RepickTool {
 
     /// **The panel's held-picks line**: the slot, by its label, and
     /// what it is to read, said by `by`.
-    pub fn line(&self, by: Speaker<'_>) -> String {
+    pub fn line(&self, by: Speaker<'_>) -> Sentence {
         let label = self.slot.label();
         let said = match &self.held {
             Repicking::Seat(seats) => seats.said(by, 0),
             Repicking::Plane(plane) => plane.said(by),
             Repicking::Reference { face, body, .. } => face
                 .as_ref()
-                .map(|held| Said(held, by).sentence().to_string())
+                .map(|held| Said(held, by).sentence())
                 .or_else(|| body.said(by, 0)),
             Repicking::Edges(tool) => tool.target().map(|target| {
-                format!("{} edges on {}", tool.count(), Said(&target, by).sentence())
+                pncad::document::sentence!(
+                    format_args!("{} edges on ", tool.count()),
+                    Said(&target, by).sentence()
+                )
             }),
             Repicking::Faces(tool) => tool.target().map(|_| tool.line(by)),
         };
@@ -1451,10 +1454,12 @@ impl Say for RepickEvent {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for RepickEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1822,12 +1827,12 @@ impl AssertionTool {
 
     /// **The panel's held-picks line**: each seat said by `by` — a body
     /// as a seat says its node, a face as the chrome says a held pick.
-    pub fn line(&self, by: Speaker<'_>) -> String {
+    pub fn line(&self, by: Speaker<'_>) -> Sentence {
         let said = |i: usize| match &self.picks[i] {
             Some(AssertedPick::Body(node)) => {
                 Some(pick_said(by, node, &Port::ALONE, asserted(i).0))
             }
-            Some(AssertedPick::Face(held)) => Some(Said(held, by).sentence().to_string()),
+            Some(AssertedPick::Face(held)) => Some(Said(held, by).sentence()),
             Some(AssertedPick::Minted(reference)) => Some(minted_said(reference, by)),
             None => None,
         };
@@ -1897,10 +1902,10 @@ impl From<AssertedClaim> for Asserting {
 
 /// A minted seat as the panel says it: its cell by its name, or the
 /// variable as `by` reads it.
-fn minted_said(reference: &pncad::document::QuietingRef, by: Speaker<'_>) -> String {
+fn minted_said(reference: &pncad::document::QuietingRef, by: Speaker<'_>) -> Sentence {
     match reference.name() {
-        Some(name) => pncad::document::sentence!(by.name(name)).to_string(),
-        None => by.read(reference.read()).to_string(),
+        Some(name) => pncad::document::sentence!(by.name(name)),
+        None => by.read(reference.read()),
     }
 }
 
@@ -1956,11 +1961,11 @@ impl core::fmt::Display for AssertionEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::FaceLost { face, .. } => {
-                pncad::document::display_said(self, Speaker::held(face.said()), f)
+                crate::tree::display_said(self, Speaker::held(face.said()), f)
             }
             Self::SeveralCopies { node, .. } => {
                 let held = HeldNodes::of_nodes(None, [node.clone()]);
-                pncad::document::display_said(self, Speaker::held(&held), f)
+                crate::tree::display_said(self, Speaker::held(&held), f)
             }
         }
     }
@@ -2413,7 +2418,7 @@ impl StepClearFault {
             Self::NoValue { standing, held } => write!(
                 f,
                 "there is no body to copy: {}",
-                Said(standing, Speaker::held(held)).sentence()
+                crate::tree::said(&Said(standing, Speaker::held(held)).sentence())
             ),
             Self::NotOneBody { input } => write!(
                 f,
@@ -2718,7 +2723,7 @@ impl LoftTool {
     /// **The panel's held-picks line**: `section 1`, `section 2`, … in
     /// skin order, one more said open while fewer than two are held,
     /// each said by `by` as a seat says its pick.
-    pub fn line(&self, by: Speaker<'_>) -> String {
+    pub fn line(&self, by: Speaker<'_>) -> Sentence {
         let shown = self.sections.len().max(2);
         picks_line((0..shown).map(|i| {
             (

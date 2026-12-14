@@ -870,9 +870,18 @@ fn refusals_render_as_sentences() {
         .perform(SessionOp::BeginVariableGesture { var: absent })
         .refusal
         .expect("dragging an absent variable refuses");
+    // It names the variable as a mention, its id on the mention's
+    // hover rather than in the words (GUI-DESIGN G4).
     assert!(
-        lookup.to_string().contains(&absent.to_string()),
+        lookup
+            .said(pncad::document::Speaker::TAG, None)
+            .mentions()
+            .any(|mention| mention.var().map(|var| var.id()) == Some(absent)),
         "the lookup arm names the variable: {lookup}"
+    );
+    assert!(
+        !lookup.to_string().contains(&absent.to_string()),
+        "and says no id: {lookup}"
     );
     let kind = session
         .perform(SessionOp::AddExtrude {

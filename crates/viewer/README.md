@@ -86,7 +86,7 @@ variable and makes the slot read it, as one undo step. **keep
 separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
-slot whose variable has no name has **name…** behind its `⋯`, which
+slot whose variable has no name has **name…** behind its `…`, which
 opens an empty field, which takes the keyboard as it opens; nothing is
 stored until you type a name and press **Name** or Enter. Text a slot's
 field refuses stays in the field, with why said under it — an unknown
@@ -97,7 +97,7 @@ In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
 it is edited:
 `[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
-unit its value is written in — with its `range?` door behind its `⋯`. A
+unit its value is written in — with its `range…` door behind its `…`. A
 defined variable's field says its formula and what it reads,
 `[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
 row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
@@ -137,9 +137,9 @@ the node carries no parameters. The document's variables are the
 sized to its rows up to a cap, as the recipe graph's pane is; it does
 not move when the selection changes.
 
-A value is one row, `distance [10 mm] ⋯`: the unit is part of what the
+A value is one row, `distance [10 mm] …`: the unit is part of what the
 field shows and takes. Its doors (name its variable, set a range, pick
-a unit) sit behind the `⋯`, which a right-click on the field also
+a unit) sit behind the `…`, which a right-click on the field also
 opens. A door that has not been used draws nothing; one that has
 shows its state on the row (`= t`, `5..20 mm`). A profile's path is
 one row per step, `⠿ 1  line to  [10 mm] [0 mm]`: the verb is the
@@ -1112,14 +1112,20 @@ tool's loads are built from the landed run alone, so `PickIndexError`,
 `UndrawnBody`, `IdMapError`, `EdgeNameFault`, `EdgeNamesRefused`, `PickError`,
 `DrawnBody`, `BlendEvent`, `PatchNameFault`, `idpass::IdAnswer` and
 `idpass::Disagreement` carry no document and implement `Say`; their
-`Display` says each node by its tag. The frame that draws one speaks
+`Display` is plain text as the viewer writes it (`tree::display_said`),
+where a node no document says is words (`a node not in this
+document`), its tag on the hover of a drawn sentence (GUI-DESIGN G4).
+VR2 reads an unnamed variable "as a hex tag in diagnostics, as a node
+does", which defers to the node's rule: the kernel keeps the hex, and
+the viewer, following G4, says an unnamed variable by its reader or as
+"an unnamed variable", its id on hover. The frame that draws one speaks
 it from the landed document (`DocSession::landed_pair`), the one whose
 ids it is spelled in: `frame::pick_refusal`, `frame::index_badge`,
 `frame::held_edges_badge`, `frame::tool_notice` (through
 `ToolNotice::said`), `Disagreement::notice`, the blend panel's target
 line and the profile-on-a-face form's latch readouts. A value carried past the frame
 that made it keeps the document it is spelled in (`frame::Spelled`),
-and is said by its tags from any other: the held-edge refusal the
+and is said in words from any other, its tags on hover: the held-edge refusal the
 viewport leaves for the next frame's toolbar is one, since an `Open`
 between the two lands another document. `BlendEvent::TargetLost`
 names its node by the last label the document gave it, since no later

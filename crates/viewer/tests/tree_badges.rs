@@ -9,7 +9,7 @@
 //! must say where the failure is and must NOT recite what it was —
 //! the defect that reading gives is four instance rows carrying the
 //! same paragraph of refusal prose — and the row it points at must be
-//! one this same status badges FAILED, or "upstream failure at Mate 000000000005"
+//! one this same status badges FAILED, or "upstream failure at Mate"
 //! sends the user somewhere there is nothing to read.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -55,15 +55,9 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
             assert_eq!(*through, extrude, "poison names the failure it came from");
             assert_eq!(
                 message.as_deref(),
-                Some(
-                    format!(
-                        "upstream failure at Extrude {} — its status says why",
-                        test_utils::refusal::tag(extrude.0.digest())
-                    )
-                    .as_str()
-                ),
-                "a poisoned row POINTS at the cause's row, spoken by its kind and tag; it \
-                 does not recite it"
+                Some("upstream failure at Extrude — its status says why"),
+                "a poisoned row POINTS at the cause's row, spoken by its kind; it does not \
+                 recite it"
             );
         }
         other => panic!("expected Poisoned, got {other:?}"),
@@ -255,7 +249,7 @@ fn a_refused_bundle_names_its_placement_and_reads_every_chained_row_downstream()
             assert_eq!(through, bench.shelf_i, "post_b points at the shelf");
             assert_eq!(
                 message,
-                Some(downstream_at(bench.shelf_i)),
+                Some(DOWNSTREAM_AT_INSTANCE.to_owned()),
                 "post_b points at the cause's row"
             );
             assert!(
@@ -447,7 +441,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
                 through, bench.shelf_i,
                 "the union points at the placement that refused"
             );
-            assert_eq!(message, Some(downstream_at(bench.shelf_i)));
+            assert_eq!(message, Some(DOWNSTREAM_AT_INSTANCE.to_owned()));
         }
         other => panic!("the union reads as downstream, got {other:?}"),
     }
@@ -1325,14 +1319,9 @@ fn a_placements_constraint_rows_are_its_bundle() {
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
-/// What a row downstream of a refused placement says, spelled from the
-/// instance's id alone: the instance as the document speaks it.
-fn downstream_at(instance: pncad::document::RecipeNodeId) -> String {
-    format!(
-        "upstream failure at InstantiatePart {} — its status says why",
-        test_utils::refusal::tag(instance.0.digest())
-    )
-}
+/// What a row downstream of a refused placement says: the unlabelled
+/// instance by its kind.
+const DOWNSTREAM_AT_INSTANCE: &str = "upstream failure at InstantiatePart — its status says why";
 
 /// One relation as an edge: the reader, the seat, the node it reads.
 type Edge = (
@@ -1805,5 +1794,116 @@ fn a_held_pick_on_a_feature_an_undo_took_away_reads_as_gone() {
     assert!(
         !said.contains("never minted") && !said.contains("Recourse"),
         "no false history and no recourse: {said}"
+    );
+}
+
+/// **Every production sentence the viewer speaks is said by its
+/// document** (G4, the class door beside the painted-run check): a
+/// speaker with no document (`Speaker::TAG`, or `Labelled`, which is
+/// one) says a node the document holds as `a … not in this document` and
+/// a named variable as `an unnamed variable`. A source census, so it
+/// sees what no test paints: each production site is admitted by file,
+/// with why no document is the right one there, and a new site fails
+/// here until it says its reason.
+#[test]
+fn every_sentence_the_viewer_speaks_is_said_by_its_document() {
+    /// `(file, count, why)`: each file's production no-document speakers.
+    const ADMITTED: &[(&str, usize, &str)] = &[
+        (
+            "blend.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "combine.rs",
+            2,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "display.rs",
+            5,
+            "a display fault's `Display` saying the spaces it carries, each already spoken by the document that raised it (`Doc::spoken_space`): the speaker adds no words to a spoken space, only the document its mentions link in",
+        ),
+        (
+            "frame.rs",
+            7,
+            "`refusal_message_untargeted` and `frame_status_untargeted` for a refusal no document on screen raised; two maintenance notices whose mentions were spoken by the document that raised them; `landed_speaker` with nothing landed, for a value built from no run; and a value spelled in another document than the landed one, whose nodes this document does not hold",
+        ),
+        (
+            "idpass.rs",
+            3,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "pickindex.rs",
+            9,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "placement.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "props.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "seats.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "session.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "session/refuse.rs",
+            6,
+            "`Refusal`'s `Display` and `render`, its spelling with no document (a pane says it through `Refusal::said` by its document); `undeclared_wording`, whose variable is a mention already spoken; and `WorkspaceError`'s labelled sentence, which has no sentence of its own yet (`work/ux/a-nested-refusal-without-a-sentence-spells-its-ids.md`)",
+        ),
+        (
+            "shelltool.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "sketch.rs",
+            1,
+            "a preview's resolve refusal: its numbers are variables of a scratch document of the resolver's own, which names none, so no document says them",
+        ),
+        (
+            "tools.rs",
+            1,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "tree.rs",
+            2,
+            "a type's `Display` (`display_said(self, Speaker::TAG, f)`): its spelling with no document, which no pane paints; a painted surface says the value by its document (`Said`), and the painted-run check reads what it paints",
+        ),
+        (
+            "world.rs",
+            1,
+            "`InSpaces`' `Display`, its spaces already spoken by the document that raised it",
+        ),
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let sites = test_utils::source::production_sites(&src, &["Speaker::TAG", "Labelled"]);
+    let mut found: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for site in &sites {
+        let (file, _) = site.rsplit_once(':').expect("a site is file:line");
+        *found.entry(file.to_owned()).or_default() += 1;
+    }
+    let admitted: std::collections::BTreeMap<String, usize> = ADMITTED
+        .iter()
+        .map(|(file, count, _)| ((*file).to_owned(), *count))
+        .collect();
+    assert_eq!(
+        found, admitted,
+        "a production sentence with no document to say it by, admitted by file with its \
+         reason; a sentence about a document speaks by it (`Speaker::of`). Sites: {sites:#?}"
     );
 }

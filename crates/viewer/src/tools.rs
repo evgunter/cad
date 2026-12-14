@@ -127,7 +127,7 @@ impl ToolKind {
     /// panel's prompt, or a tool event's words ([`ToolNotice`]). A
     /// refusal at its commit button is [`ToolKind::refuses`], composed
     /// by the same function, so the prefix has one spelling.
-    pub fn says(self, what: &impl core::fmt::Display) -> String {
+    pub fn says(self, what: &impl crate::tree::Plain) -> String {
         compose(&Panel::Tool(self).name(), what)
     }
 
@@ -142,7 +142,7 @@ impl ToolKind {
 
     /// **This tool's panel refusing its commit**, as the value
     /// [`crate::frame::tool_news`] takes.
-    pub fn refuses(self, why: &impl core::fmt::Display) -> PanelRefusal {
+    pub fn refuses(self, why: &impl crate::tree::Plain) -> PanelRefusal {
         PanelRefusal::new(Panel::Tool(self), why)
     }
 
@@ -438,7 +438,7 @@ pub(crate) fn capitalised(text: &str) -> String {
     format!("{}{rest}", first.to_uppercase())
 }
 
-fn compose(name: &str, what: &impl core::fmt::Display) -> String {
+fn compose(name: &str, what: &impl crate::tree::Plain) -> String {
     format!("{name}: {what}")
 }
 
@@ -484,7 +484,7 @@ impl FormKind {
 
     /// **This form's button refusing**, as the value
     /// [`crate::frame::tool_news`] takes.
-    pub fn refuses(self, why: &impl core::fmt::Display) -> PanelRefusal {
+    pub fn refuses(self, why: &impl crate::tree::Plain) -> PanelRefusal {
         PanelRefusal::new(Panel::Form(self), why)
     }
 }
@@ -528,7 +528,7 @@ pub struct PanelRefusal {
 }
 
 impl PanelRefusal {
-    fn new(panel: Panel, why: &impl core::fmt::Display) -> Self {
+    fn new(panel: Panel, why: &impl crate::tree::Plain) -> Self {
         Self {
             panel,
             why: why.to_string(),
@@ -543,10 +543,12 @@ impl core::fmt::Display for PanelRefusal {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for ToolNotice {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -554,11 +556,10 @@ impl ToolNotice {
     /// **The sentence the line shows**: each bare id said from the
     /// landed document the tool's picks and loads were read off, each
     /// name within its table in that document's evaluation
-    /// ([`Speaker::within`]); by its tag, in full, with nothing landed.
+    /// ([`Speaker::within`]); with nothing landed, a node is words
+    /// ([`crate::tree::by_tag_text`]), never its tag.
     pub fn said(&self, landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> String {
-        Said(self, crate::frame::landed_speaker(landed))
-            .sentence()
-            .to_string()
+        crate::tree::said(&Said(self, crate::frame::landed_speaker(landed)).sentence())
     }
 }
 
