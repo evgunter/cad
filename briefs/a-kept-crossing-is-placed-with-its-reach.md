@@ -7,8 +7,8 @@
 - Bring 9176's branch in by merging whenever it moves. Its lane will merge 9147's next head into it.
 
 **Row.** `work/scalar/a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone.md`, filed on 9176's branch.
-- This unit carries it. Make it `kind: unit`, set `pr` and `branch`, and keep its id.
-- Correct its measurement paragraph as below (premise 1).
+- This unit carries it. The orchestrator makes it a unit at state-sync, so leave its header alone.
+- Do add a dated section to it that corrects its measurement paragraph (premise 1, below).
 
 **What this is.** Three designers weighed this as a design fork. They agree on everything below except one narrow point, which is still being weighed (*Still open*, below). Nothing they agree on moves ratified text:
 - it applies DL5.2's allowance route (`crates/geom-core/README.md`: a reader "carries the check's bound as an allowance");
