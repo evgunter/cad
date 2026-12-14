@@ -1694,8 +1694,7 @@ pub(super) fn classify_arm<T: Decide + Bounds>(
 /// [`geom_brep::implicit_outward_normal`] reads off the plane's
 /// gradient, here kept as the unit it already is.
 fn plane_normal<T: Real>(frame: &geom::Frame<T>, sense: bool) -> UnitVec3<T> {
-    let axis = frame.axis_unit();
-    if sense { axis } else { -axis }
+    UnitVec3::held(geom_brep::OutwardNormal::from_chart(frame.axis_unit().get(), sense).vec())
 }
 
 /// **The chamfer's frustum row**: a circle where a cylinder meets a
