@@ -2174,3 +2174,10 @@ One question went to the lane. The pick used to test both `face.node`
 and `face.name.node`, and now asks `reading_refusal` of `face.node`
 only. It must ask of whichever node the committed frame operand reads.
 The approval waits on the answer. Then 9164 merges after 9151.
+
+The lane answered: the commit's frame always reads `face.node`, by
+`world::seat_read` (a pick on a copy seats the copy). `name.node` is
+that body's node or one it reads, so it closes no loop that `face.node`
+does not. The pick now asks `reading_refusal` of the same `seat_read`,
+at e3749f494. The existing pin has name.node ≠ node on both of its
+faces. **Approved**; 9164 merges after 9151.
