@@ -1623,3 +1623,5 @@ Fix pass 4 was sent with the union. CI's only reds remain the three work/green r
     - order-dependent results on plate ∪ rod tilted 1e-10.
   - **After the fix pass,** the same reviewer re-reads the delta. It is a new decision, not a nit, so my own read isn't enough.
   (BAND orchestrator)
+
+- 2026-12-14 — PR 9275 fix pass 1 landed at 076c087fa9: the one-plane decision `ContactCapsOnePlane` (cover-levered) refuses typed `Caps`; the refusal row is replaced by the tilted-wide-plate rows in both orders (red without the decision, per the implementer); three off-target rows filed (two SECT, one BAND). CI green on the head. Sent to the same reviewer for a delta re-read.
