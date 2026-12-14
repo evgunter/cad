@@ -3341,6 +3341,9 @@ NOT_BOUND = {
     # `BlendError::ContactUnbuilt`'s payload, which the blend's tag
     # (`contact_unbuilt`) already names at the Python seam.
     "ContactUnbuilt": INTERIOR,
+    # `BlendSite::Link`'s crescent: which of a line contact's two void
+    # crescents a refusal is at, inside the `BlendError` its tag names.
+    "Crescent": INTERIOR,
     "SegmentKind": INTERIOR,
     "StepArg": INTERIOR,
     "StepSegmentsError": f"{GAP}: B-STEP-SEGMENTS the refusal of the door "

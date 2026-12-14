@@ -18,7 +18,7 @@
 
 use std::f64::consts::PI;
 
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, Sign, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
 use sweep::blend::{BlendError, ContactUnbuilt, KnifeRefusal, Meet, chamfer_edges, fillet_edges};
@@ -476,9 +476,9 @@ fn a_contact_refuses_a_ball_past_its_room_and_the_chamfer() {
 
 /// **A feature in a crescent is read by the band's reach**: a small block
 /// floating in the kissing tubes' upper crescent, clear of both, lies
-/// wholly inside the horn a ball of radius 0.3 fills. The reach reads it
-/// there and the request refuses (a contact's band consumes no feature),
-/// where a ball too small to reach it builds.
+/// wholly inside the horn a ball of radius 0.3 fills. The reach reads its
+/// faces inside the band, a definite `FaceClearance` (a contact's band
+/// consumes no feature), where a ball too small to reach it builds.
 #[test]
 fn a_block_in_a_crescent_refuses_at_the_reach() {
     let a = slab(vec![circle((0.0, 0.0), 1.0, 0.0)]);
@@ -494,11 +494,8 @@ fn a_block_in_a_crescent_refuses_at_the_reach() {
     let refused = fillet_edges(&floating, &[Meet::Contact(contact)], 0.3, tol())
         .expect_err("the block lies in the horn");
     assert!(
-        matches!(
-            refused.error,
-            BlendError::WhollyInside { .. } | BlendError::FaceClearance { .. }
-        ),
-        "the reach reads the block: {:?}",
+        matches!(&refused.error, BlendError::FaceClearance { margin, .. } if margin.sign == Sign::Negative),
+        "the reach reads the block's faces inside the band, definitely: {:?}",
         refused.error
     );
     let (built, dv) = filleted("the block below the ball", &floating, contact, 0.01);

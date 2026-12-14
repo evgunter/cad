@@ -371,6 +371,16 @@ pub(crate) fn minted<T: Decide>(
         .collect()
 }
 
+/// Predicate 3's spine token for the link at `at`, taken out of
+/// `regular`: each token is minted into exactly one band.
+fn take_token<T>(
+    regular: &mut Vec<(LinkAt, geom::SpineRegular<T>)>,
+    at: LinkAt,
+) -> Option<geom::SpineRegular<T>> {
+    let i = regular.iter().position(|(a, _)| *a == at)?;
+    Some(regular.swap_remove(i).1)
+}
+
 impl<T: Decide> Chain<T, ArmRecord<T>> {
     /// **The chain with every band minted** ([`Link::minted`]), each
     /// torus link taking its own token out of `regular`.
@@ -380,10 +390,7 @@ impl<T: Decide> Chain<T, ArmRecord<T>> {
         band: Band,
     ) -> Result<Chain<T>, BlendError> {
         self.try_map(|link: Link<T, ArmRecord<T>>| {
-            let token = regular
-                .iter()
-                .position(|(at, _)| *at == link.at())
-                .map(|i| regular.swap_remove(i).1);
+            let token = take_token(regular, link.at());
             link.minted(token, band)
         })
     }
@@ -396,8 +403,9 @@ pub struct BatteryVerdict<T: Real> {
     /// The resolved chains.
     pub chains: Vec<Chain<T>>,
     /// The links the request's contacts lowered to, one per void
-    /// crescent, each joined to no other link.
-    pub contacts: Vec<ContactLink<T>>,
+    /// crescent (the pair in the lowering's order), each joined to no
+    /// other link.
+    pub contacts: Vec<[ContactLink<T>; 2]>,
     /// The band size that was judged (the fillet's radius, or the
     /// chamfer's setback).
     pub size: Size<T>,
@@ -1221,24 +1229,44 @@ pub(crate) fn resolve_link<T: geom_brep::ScalarLanes + Bounds>(
         kind,
         band,
     )?;
-    let support_axis =
-        axis.map(|(relation, margin)| support_axis_row(face_a, face_b, relation, margin));
-    Ok(Resolved::Link(Link {
-        site: EdgeSite {
-            edge,
-            he_plus,
-            start,
-            end,
-        },
+    let site = EdgeSite {
+        edge,
+        he_plus,
+        start,
+        end,
+    };
+    Ok(Resolved::Link(arm_link(
+        site,
+        (face_a, face_b),
+        (arm, blend, axis),
+        (convexity, convexity_margin),
+        extent,
+    )))
+}
+
+/// **A resolved link**: its site and supports, the arm
+/// [`classify_arm`] read for them, and the convexity its arm's side was
+/// picked by — an edge's ([`resolve_link`]) and a contact crescent's
+/// alike.
+fn arm_link<T: Real, S>(
+    site: S,
+    (face_a, face_b): (FaceKey, FaceKey),
+    (arm, blend, axis): (BlendArm, ArmRecord<T>, Option<SupportAxis>),
+    (convexity, convexity_margin): (Convexity, ClassifiedMargin),
+    arm_len: Lever<T>,
+) -> Link<T, ArmRecord<T>, S> {
+    Link {
+        site,
         face_a,
         face_b,
         arm,
         blend,
         convexity,
         convexity_margin,
-        arm_len: extent,
-        support_axis,
-    }))
+        arm_len,
+        support_axis: axis
+            .map(|(relation, margin)| support_axis_row(face_a, face_b, relation, margin)),
+    }
 }
 
 /// **The row a curved arm's coaxiality decision makes** between a
@@ -2115,7 +2143,7 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
                 // material lies beyond each sheet, so the crescent is a
                 // slit's: concave, read off the opposed normals.
                 let missed = |f: FaceKey, miss| surface_missed(f, "a contact's support face", miss);
-                for c in super::contact::crescents(body, req.records, contact)? {
+                let lower = |c: super::contact::CrescentRead<T>| {
                     let (face_a, face_b) = c.faces;
                     let read = |f: FaceKey| -> Result<(Surface<T>, bool), BlendError> {
                         let s = body.face_surface(f).cloned().map_err(|m| missed(f, m))?;
@@ -2131,7 +2159,10 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
                         .map(|(s, sense)| geom_brep::implicit_outward_normal(s, sense, p).vec());
                     let [n_a, n_b] = normals;
                     let t = n_a.cross(tau).normalize();
-                    let toward = if c.site.crescent == 0 { t } else { -t };
+                    let toward = match c.site.crescent {
+                        super::Crescent::First => t,
+                        super::Crescent::Second => -t,
+                    };
                     let convexity = Convexity::Concave;
                     let convexity_margin = decided_as(
                         geom_brep::MATERIAL_CUSP_SIDE,
@@ -2161,19 +2192,17 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
                         kind,
                         band,
                     )?;
-                    contacts.push(Link {
-                        site: c.site,
-                        face_a,
-                        face_b,
-                        arm,
-                        blend,
-                        convexity,
-                        convexity_margin,
-                        arm_len: extent,
-                        support_axis: axis
-                            .map(|(rel, margin)| support_axis_row(face_a, face_b, rel, margin)),
-                    });
-                }
+                    Ok::<_, BlendError>(arm_link(
+                        c.site,
+                        (face_a, face_b),
+                        (arm, blend, axis),
+                        (convexity, convexity_margin),
+                        extent,
+                    ))
+                };
+                let [first, second] = super::contact::crescents(body, req.records, contact)?;
+                let first = lower(first)?;
+                contacts.push([first, lower(second)?]);
             }
         }
     }
@@ -2190,27 +2219,29 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
     let chains = walk_chains(links);
     // --- 1. radius vs curvature headroom, at every sample of every
     // link, on BOTH supports. A ball fact: not metered for a chamfer.
+    let headroom_along = |faces: [FaceKey; 2], convexity, at: &dyn Fn(u32) -> Point3<T>| {
+        for i in 0..CHAIN_SAMPLES {
+            for f in faces {
+                radius_headroom(body, f, convexity, at(i), r, band)?;
+            }
+        }
+        Ok::<_, BlendError>(())
+    };
     if rolling_ball {
         for chain in &chains {
             for link in chain.links() {
                 let (carrier, t0, t1) = carrier_of(body, link.edge())?;
-                for i in 0..CHAIN_SAMPLES {
-                    let p = carrier.eval(chain_sample_at(t0, t1, i));
-                    radius_headroom(body, link.face_a, link.convexity, p, r, band)?;
-                    radius_headroom(body, link.face_b, link.convexity, p, r, band)?;
-                }
+                let at = |i| carrier.eval(chain_sample_at(t0, t1, i));
+                headroom_along([link.face_a, link.face_b], link.convexity, &at)?;
             }
         }
     }
 
     if rolling_ball {
-        for link in &contacts {
+        for link in contacts.iter().flatten() {
             let [start, end] = link.site.ends.map(|e| e.point);
-            for i in 0..CHAIN_SAMPLES {
-                let p = start + (end - start) * chain_sample_at(T::zero(), T::one(), i);
-                radius_headroom(body, link.face_a, link.convexity, p, r, band)?;
-                radius_headroom(body, link.face_b, link.convexity, p, r, band)?;
-            }
+            let at = |i| start + (end - start) * chain_sample_at(T::zero(), T::one(), i);
+            headroom_along([link.face_a, link.face_b], link.convexity, &at)?;
         }
     }
 
@@ -2233,7 +2264,7 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
                 spine_regularity(s, r, (e, band))
             })?);
         }
-        for link in &contacts {
+        for link in contacts.iter().flatten() {
             regular.extend(link_spine(link, |s, r, e| {
                 spine_regularity(s, r, (e, band))
             })?);
@@ -2301,7 +2332,7 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
     }
     // A contact's band is cut off where its line ends, in the plane its
     // two caps share, square to the line.
-    for link in &contacts {
+    for link in contacts.iter().flatten() {
         contact_caps_square(body, link, band)?;
     }
     end_faces.sort_by_key(|(v, _)| *v);
@@ -2314,12 +2345,12 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
     // ring from predicate 3's token for that link.
     let contacts = contacts
         .into_iter()
-        .map(|link| {
-            let token = regular
-                .iter()
-                .position(|(at, _)| *at == link.at())
-                .map(|i| regular.swap_remove(i).1);
-            link.minted(token, band)
+        .map(|pair: [ContactLink<T, ArmRecord<T>>; 2]| {
+            let [first, second] = pair.map(|link| {
+                let token = take_token(&mut regular, link.at());
+                link.minted(token, band)
+            });
+            Ok::<_, BlendError>([first?, second?])
         })
         .collect::<Result<_, _>>()?;
     let chains = minted(chains, regular, band)?;
@@ -2897,15 +2928,15 @@ pub(super) fn cap_incidence<T: Decide>(
 fn shared_pieces<T: Decide, B>(
     body: &Body<T>,
     links: &[Link<T, B>],
-    contacts: &[super::ContactLink<T, B>],
+    contacts: &[[ContactLink<T, B>; 2]],
 ) -> Result<(), BlendError> {
     let solids = |faces: [FaceKey; 2]| faces.map(|f| body.solid_of_face(f));
-    for c in contacts {
+    let contacts = || contacts.iter().flatten();
+    for c in contacts() {
         let mine = solids([c.face_a, c.face_b]);
         let meets = |s: [Option<SolidKey>; 2]| s.iter().flatten().any(|k| mine.contains(&Some(*k)));
         let edge = links.iter().any(|l| meets(solids([l.face_a, l.face_b])));
-        let contact = contacts
-            .iter()
+        let contact = contacts()
             .any(|o| o.site.contact != c.site.contact && meets(solids([o.face_a, o.face_b])));
         if edge || contact {
             return Err(BlendError::ContactUnbuilt {

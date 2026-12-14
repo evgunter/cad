@@ -33,7 +33,7 @@ use geom::{Curve3, Surface};
 use geom_core::{Decide, Point3, Real, UnitVec3, Vec3};
 use topo::{Body, Cell, Contact, ContactRecords, FaceKey};
 
-use super::chain::{ContactEnd, ContactSite};
+use super::chain::{ContactEnd, ContactSite, Crescent};
 use super::{BlendError, ContactUnbuilt};
 
 /// One side of a contact: its cell, and the faces that meet the line on
@@ -46,7 +46,7 @@ struct Side {
 /// **One void crescent of a contact, read before any arm**: its site,
 /// its two supports (side 0's, then side 1's), and the line it runs
 /// along. The battery reads the arm off it ([`super::battery`]).
-pub(crate) struct Crescent<T: Real> {
+pub(crate) struct CrescentRead<T: Real> {
     /// The crescent's site: the contact, its number, the line's ends.
     pub(crate) site: ContactSite<T>,
     /// The support on each side: `face_a` then `face_b`.
@@ -70,7 +70,7 @@ pub(crate) fn crescents<T: Decide>(
     body: &Body<T>,
     records: &ContactRecords,
     contact: Contact,
-) -> Result<[Crescent<T>; 2], BlendError> {
+) -> Result<[CrescentRead<T>; 2], BlendError> {
     let unbuilt = |why| BlendError::ContactUnbuilt { contact, why };
     if !records.rows().iter().any(|r| r.record == contact) {
         return Err(unbuilt(ContactUnbuilt::Unrecorded));
@@ -87,25 +87,23 @@ pub(crate) fn crescents<T: Decide>(
         origin: ends[0].point,
         dir: UnitVec3::squared(dir),
     });
-    let mut out = Vec::with_capacity(2);
-    for crescent in [0u8, 1] {
-        let face_a = facing(body, &sides[0], 0, crescent, &ends, contact)?;
-        let face_b = facing(body, &sides[1], 1, crescent, &ends, contact)?;
-        out.push(Crescent {
+    let read = |crescent| -> Result<CrescentRead<T>, BlendError> {
+        Ok(CrescentRead {
             site: ContactSite {
                 contact,
                 crescent,
                 ends,
             },
-            faces: (face_a, face_b),
+            faces: (
+                facing(body, &sides[0], 0, crescent, &ends, contact)?,
+                facing(body, &sides[1], 1, crescent, &ends, contact)?,
+            ),
             carrier: carrier.clone(),
             length,
-        });
-    }
-    let Ok(out) = <[Crescent<T>; 2]>::try_from(out) else {
-        unreachable!("two crescents, pushed above")
+        })
     };
-    Ok(out)
+    let [first, second] = Crescent::BOTH.map(read);
+    Ok([first?, second?])
 }
 
 /// The side of `contact` its cell `cell` makes: the face, or a seam's
@@ -316,7 +314,7 @@ fn facing<T: Decide>(
     body: &Body<T>,
     side: &Side,
     k: usize,
-    crescent: u8,
+    crescent: Crescent,
     ends: &[ContactEnd<T>; 2],
     contact: Contact,
 ) -> Result<FaceKey, BlendError> {
@@ -343,7 +341,7 @@ fn facing<T: Decide>(
             _ => return Err(unbuilt()),
         };
         let plus_opens_first = along != (k == 1);
-        return Ok(if plus_opens_first == (crescent == 0) {
+        return Ok(if plus_opens_first == (crescent == Crescent::First) {
             plus
         } else {
             minus

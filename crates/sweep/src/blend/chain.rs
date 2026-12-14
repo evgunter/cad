@@ -77,13 +77,31 @@ pub(crate) fn cell_entity(cell: topo::Cell) -> topo::EntityId {
     }
 }
 
+/// **Which of a line contact's two void crescents a link fills**, in the
+/// lowering's order ([`crate::blend::contact`]): the first opens along
+/// `n × τ`, `n` the first side's outward normal and `τ` the line's
+/// direction from its first end, the second the other way. An edge's
+/// link has one wedge, read as the first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Crescent {
+    /// The crescent along `n × τ` (and an edge's one wedge).
+    First,
+    /// The crescent along `−n × τ`.
+    Second,
+}
+
+impl Crescent {
+    /// Both crescents, in order.
+    pub const BOTH: [Self; 2] = [Self::First, Self::Second];
+}
+
 /// **Which link a reading is at**: where its faces meet and, at a
 /// contact, which crescent. The arms and the room predicates read it to
 /// name their refusals' site.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LinkAt {
     pub(crate) meet: Meet,
-    pub(crate) crescent: u8,
+    pub(crate) crescent: Crescent,
 }
 
 impl LinkAt {
@@ -91,7 +109,7 @@ impl LinkAt {
     pub(crate) fn edge(edge: EdgeKey) -> Self {
         Self {
             meet: Meet::Edge(edge),
-            crescent: 0,
+            crescent: Crescent::First,
         }
     }
 
@@ -117,10 +135,9 @@ impl LinkAt {
 pub trait LinkSite {
     /// Where the link's faces meet.
     fn meet(&self) -> Meet;
-    /// Which void crescent of a contact the link fills; 0 on an edge.
-    fn crescent(&self) -> u8;
-    /// The edge the link blends, if it is an edge's.
-    fn edge_key(&self) -> Option<EdgeKey>;
+    /// Which void crescent of a contact the link fills; the first on an
+    /// edge.
+    fn crescent(&self) -> Crescent;
 }
 
 /// **An edge link's site**: its edge, the traversal its convexity is
@@ -142,11 +159,8 @@ impl LinkSite for EdgeSite {
     fn meet(&self) -> Meet {
         Meet::Edge(self.edge)
     }
-    fn crescent(&self) -> u8 {
-        0
-    }
-    fn edge_key(&self) -> Option<EdgeKey> {
-        Some(self.edge)
+    fn crescent(&self) -> Crescent {
+        Crescent::First
     }
 }
 
@@ -157,8 +171,8 @@ impl LinkSite for EdgeSite {
 pub struct ContactSite<T: Real> {
     /// The contact record.
     pub contact: topo::Contact,
-    /// The crescent's number.
-    pub crescent: u8,
+    /// Which of the contact's crescents.
+    pub crescent: Crescent,
     /// The touch line's two ends, in its direction.
     pub ends: [ContactEnd<T>; 2],
 }
@@ -167,11 +181,8 @@ impl<T: Real> LinkSite for ContactSite<T> {
     fn meet(&self) -> Meet {
         Meet::Contact(self.contact)
     }
-    fn crescent(&self) -> u8 {
+    fn crescent(&self) -> Crescent {
         self.crescent
-    }
-    fn edge_key(&self) -> Option<EdgeKey> {
-        None
     }
 }
 

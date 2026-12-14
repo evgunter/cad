@@ -183,7 +183,7 @@ fn seeds() -> Vec<BlendError> {
         BlendError::Escalated {
             site: BlendSite::Link {
                 meet: sweep::blend::Meet::Edge(EdgeKey::default()),
-                crescent: 0,
+                crescent: sweep::blend::Crescent::First,
             },
             decision: sweep::blend::BlendDecision::RingClearance,
             source: Indeterminate {

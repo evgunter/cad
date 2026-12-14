@@ -4255,7 +4255,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Link {
                     meet: sweep::blend::Meet::Edge(edge),
-                    crescent: 0,
+                    crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::RadiusHeadroom,
                 source: escalated("fillet3_radius_headroom"),
@@ -4266,7 +4266,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Link {
                     meet: sweep::blend::Meet::Edge(edge),
-                    crescent: 0,
+                    crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::FaceClearance,
                 source: escalated("fillet3_face_clearance"),
@@ -4285,7 +4285,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Link {
                     meet: sweep::blend::Meet::Edge(edge),
-                    crescent: 0,
+                    crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactArm,
                 source: escalated("dihedral_arm"),
@@ -4296,7 +4296,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Link {
                     meet: sweep::blend::Meet::Edge(edge),
-                    crescent: 0,
+                    crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactWedge,
                 source: escalated("dihedral_wedge"),
@@ -4307,7 +4307,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::Escalated {
                 site: BlendSite::Link {
                     meet: sweep::blend::Meet::Edge(edge),
-                    crescent: 0,
+                    crescent: sweep::blend::Crescent::First,
                 },
                 decision: BlendDecision::ContactSecondOrder,
                 source: escalated("tangent_second_order"),

@@ -3470,7 +3470,7 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
                 meet: sweep::blend::Meet::Edge(EdgeKey::default()),
-                crescent: 0,
+                crescent: sweep::blend::Crescent::First,
             },
             decision,
             source: Indeterminate {

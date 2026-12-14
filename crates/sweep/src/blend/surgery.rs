@@ -585,13 +585,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // A contact's two crescents are planned together, before anything
     // is built ([`super::open::contact`]).
     let mut contact_plans: Vec<ContactPlan<'_, T>> = Vec::new();
-    for pair in verdict.contacts.chunks(2) {
-        let [a, b] = pair else {
-            return Err(disagrees(
-                verdict.contacts[0].meet().entity(),
-                "a contact lowers to its two crescents' links",
-            ));
-        };
+    for [a, b] in &verdict.contacts {
         contact_plans.push(ContactPlan::plan([a, b], band)?);
     }
     // Every chain is carved inside the one shell its links lie in; the

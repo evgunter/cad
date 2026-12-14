@@ -48,7 +48,7 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface, MefSite};
 use topo::{Body, Cell, Contact, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
-use crate::blend::chain::{ContactEnd, ContactLink, Meet};
+use crate::blend::chain::{ContactEnd, ContactLink, Crescent, Meet};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     ContactCarrier, Described, SourceFaces, disagrees, halves_of, op, open_trimline, point_of,
@@ -112,8 +112,8 @@ impl<'a, T: Decide> ContactPlan<'a, T> {
         let contact = links[0].site.contact;
         let at = links[0].meet().entity();
         if links[1].site.contact != contact
-            || links[0].site.crescent != 0
-            || links[1].site.crescent != 1
+            || links[0].site.crescent != Crescent::First
+            || links[1].site.crescent != Crescent::Second
         {
             return Err(disagrees(
                 at,
@@ -209,12 +209,21 @@ pub(in crate::blend) struct ContactCarve {
 /// door a point's landing on a rim is read by.
 type Cut<'c, T> = (&'c BTreeMap<EdgeKey, EdgeKey>, FootOnRim<'c, T>);
 
-/// Every half-edge whose face is `face`.
-fn half_edges_of<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<HalfEdgeKey> {
-    body.half_edges()
-        .map(|(k, _)| k)
-        .filter(|&k| body.face_of_half_edge(k) == Some(face))
-        .collect()
+/// Every half-edge whose face is `face`: its outer loop's, then each
+/// ring's, in loop order.
+fn half_edges_of<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Vec<HalfEdgeKey>, BlendError> {
+    let unread = || unresolved(EntityId::Face(face), "a face the contact carve walks");
+    let f = body.get_face(face).ok_or_else(unread)?;
+    let mut out = Vec::new();
+    for l in core::iter::once(f.outer).chain(f.rings.iter().copied()) {
+        match body.get_loop(l).ok_or_else(unread)?.boundary {
+            topo::LoopBoundary::Cycle { first } => {
+                out.extend(body.loop_cycle(first).ok_or_else(unread)?);
+            }
+            topo::LoopBoundary::Empty { .. } => {}
+        }
+    }
+    Ok(out)
 }
 
 /// The half-edge of `face` that starts at `v`.
@@ -223,7 +232,7 @@ fn he_from<T: Real>(
     face: FaceKey,
     v: VertexKey,
 ) -> Result<HalfEdgeKey, BlendError> {
-    half_edges_of(body, face)
+    half_edges_of(body, face)?
         .into_iter()
         .find(|&h| body.get_half_edge(h).is_some_and(|x| x.start == v))
         .ok_or_else(|| {
@@ -243,25 +252,16 @@ fn edge_of<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<EdgeKey, BlendErr
     })
 }
 
-fn loop_of<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKey, BlendError> {
-    body.get_half_edge(he)
-        .map(|h| h.parent_loop)
-        .ok_or_else(|| {
-            unresolved(
-                EntityId::HalfEdge(he),
-                "a half-edge the contact carve walks",
-            )
-        })
+fn loop_of<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKey, BlendError> {
+    crate::blend::surgery::loop_of_half(body, he).ok_or_else(|| {
+        unresolved(
+            EntityId::HalfEdge(he),
+            "a half-edge the contact carve walks",
+        )
+    })
 }
 
-fn faces_of<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Result<[FaceKey; 2], BlendError> {
-    let (hp, hm) = halves_of(body, edge)
-        .ok_or_else(|| unresolved(EntityId::Edge(edge), "an edge the contact carve walks"))?;
-    match (body.face_of_half_edge(hp), body.face_of_half_edge(hm)) {
-        (Some(a), Some(b)) => Ok([a, b]),
-        _ => Err(unresolved(EntityId::Edge(edge), "an edge's two faces")),
-    }
-}
+use crate::blend::trihedron::faces_of;
 
 impl<T: Decide> ContactPlan<'_, T> {
     /// **Whether `edge` reaches the touch line**: an end of it is a
@@ -374,7 +374,7 @@ impl<T: Decide> ContactPlan<'_, T> {
                     let f = support(c, k);
                     let cap = end.caps[k];
                     let foot = self.feet[c][j][k];
-                    let mut rims: Vec<EdgeKey> = half_edges_of(body, cap)
+                    let mut rims: Vec<EdgeKey> = half_edges_of(body, cap)?
                         .into_iter()
                         .map(|h| edge_of(body, h))
                         .collect::<Result<_, _>>()?;
@@ -561,7 +561,7 @@ impl<T: Decide> ContactPlan<'_, T> {
             while next < region.len() {
                 let f = region[next];
                 next += 1;
-                for h in half_edges_of(body, f) {
+                for h in half_edges_of(body, f)? {
                     let e = edge_of(body, h)?;
                     if walls.contains(&e) {
                         continue;
@@ -655,7 +655,7 @@ impl<T: Decide> ContactPlan<'_, T> {
         face: FaceKey,
         cut: Cut<'_, T>,
     ) -> Result<bool, BlendError> {
-        for h in half_edges_of(body, face) {
+        for h in half_edges_of(body, face)? {
             if self.reaches_line(body, edge_of(body, h)?, cut)? {
                 return Ok(true);
             }
@@ -709,6 +709,39 @@ fn loop_turn<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> Result<T, 
 /// two ends included.
 const LOOP_SAMPLES: u32 = 16;
 
+/// **The next edge inside `annulus` to kill**: one between two of its
+/// faces or ending in a spur first, so the faces merge into one before
+/// any edge with that one face on both sides is read; such an edge is
+/// then the ring's bridge, and its `kemr` leaves the annulus its one
+/// ring. Read off the annulus's own loops.
+fn inner_edge<T: Decide>(
+    body: &Body<T>,
+    annulus: &[FaceKey],
+) -> Result<Option<EdgeKey>, BlendError> {
+    let spur = |e: EdgeKey| {
+        body.edge_vertices(e).is_some_and(|(a, b)| {
+            [a, b]
+                .iter()
+                .any(|&v| body.edges_of_vertex(v).is_some_and(|es| es.len() == 1))
+        })
+    };
+    let mut bridge = None;
+    for &f in annulus {
+        for h in half_edges_of(body, f)? {
+            let e = edge_of(body, h)?;
+            let [a, b] = faces_of(body, e)?;
+            if !(annulus.contains(&a) && annulus.contains(&b)) {
+                continue;
+            }
+            if a != b || spur(e) {
+                return Ok(Some(e));
+            }
+            bridge.get_or_insert(e);
+        }
+    }
+    Ok(bridge)
+}
+
 impl ContactCarve {
     /// **Steps 5 and 6** of the walk (module docs): the annulus merged and
     /// split into the two bands, each support whole again, and the fates.
@@ -729,10 +762,9 @@ impl ContactCarve {
         let mut annulus = self.annulus.clone();
         // ---- (5) Every edge between two annulus faces dies.
         loop {
-            let inner = body.edges().map(|(e, _)| e).find(|&e| {
-                faces_of(body, e).is_ok_and(|fs| fs.iter().all(|f| annulus.contains(f)))
-            });
-            let Some(edge) = inner else { break };
+            let Some(edge) = inner_edge(body, &annulus)? else {
+                break;
+            };
             let (hp, hm) = halves_of(body, edge)
                 .ok_or_else(|| unresolved(EntityId::Edge(edge), "an annulus edge"))?;
             let (v0, v1) = body
@@ -820,7 +852,7 @@ impl ContactCarve {
             let rest = self.rest.clone();
             let mut merge = None;
             'pairs: for &f in &rest {
-                for h in half_edges_of(body, f) {
+                for h in half_edges_of(body, f)? {
                     let edge = edge_of(body, h)?;
                     let [a, b] = faces_of(body, edge)?;
                     let other = if a == f { b } else { a };

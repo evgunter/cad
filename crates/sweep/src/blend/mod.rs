@@ -172,8 +172,8 @@ pub use battery::{
 };
 pub use build::{Blended, Chamfered, Filleted, chamfer_edges, fillet_edges};
 pub use chain::{
-    Chain, ChainClosure, ContactEnd, ContactLink, ContactSite, EdgeSite, Junction, Link, LinkSite,
-    Meet,
+    Chain, ChainClosure, ContactEnd, ContactLink, ContactSite, Crescent, EdgeSite, Junction, Link,
+    LinkSite, Meet,
 };
 pub use naming::{BlendNaming, RimSide};
 pub use trihedron::Trihedron;
@@ -937,12 +937,12 @@ impl fmt::Display for Measured {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlendSite {
     /// At one link: where its faces meet, and at a contact which void
-    /// crescent (the lowering's numbering; 0 on an edge).
+    /// crescent (the first on an edge).
     Link {
         /// Where the link's two faces meet.
         meet: Meet,
-        /// The crescent's number at a contact.
-        crescent: u8,
+        /// Which crescent at a contact.
+        crescent: Crescent,
     },
     /// At one junction between consecutive links.
     Joint {
@@ -970,7 +970,7 @@ impl BlendSite {
     pub fn edge(edge: EdgeKey) -> Self {
         Self::Link {
             meet: Meet::Edge(edge),
-            crescent: 0,
+            crescent: Crescent::First,
         }
     }
 }
@@ -2885,7 +2885,7 @@ mod recourse_tests {
             let text = BlendError::Escalated {
                 site: BlendSite::Link {
                     meet: crate::blend::Meet::Edge(EdgeKey::default()),
-                    crescent: 0,
+                    crescent: super::Crescent::First,
                 },
                 decision,
                 source,

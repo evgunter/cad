@@ -105,7 +105,7 @@ use super::battery::{
     Convexity, SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, outward,
 };
 use super::build::corner_missed;
-use super::chain::{Chain, ContactLink, Link, LinkSite};
+use super::chain::{Chain, ContactLink, Link, LinkSite, Meet};
 use super::open::planar::{MixedGeometry, MixedLink, mixed_corner_geometry};
 use super::surgery::{disagrees, loop_walk, surface_missed, unresolved, unwalked};
 use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refused, classify};
@@ -1082,7 +1082,7 @@ fn station<T: Decide, S: LinkSite>(
 /// and the mixed corners and turns predicate 6 admitted.
 type Request<'a, T> = (
     &'a [Chain<T>],
-    &'a [ContactLink<T>],
+    &'a [[ContactLink<T>; 2]],
     &'a [MixedVertex],
     &'a [Turn<T>],
 );
@@ -1436,7 +1436,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         // A contact's support runs up to the touch line, where its own
         // boundary is: the replaced region takes the across half-space
         // unscreened, the smaller region a cell is cleared by.
-        if link.site.edge_key().is_none()
+        if matches!(link.meet(), Meet::Contact(_))
             || !screened(body, (request, taken), f, &b, Some(&across), gap, band)?
         {
             b.push(across);
@@ -1476,7 +1476,10 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         width: reach,
         // A contact's band has no crease to consume a feature along: a
         // feature wholly inside it refuses (`Unclear::unconsumed_inside`).
-        spine: link.site.edge_key().map(|edge| (edge, tau.get())),
+        spine: match link.meet() {
+            Meet::Edge(edge) => Some((edge, tau.get())),
+            Meet::Contact(_) => None,
+        },
         strips,
     })
 }
@@ -3134,7 +3137,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     // A contact's crescents read as one chain apart from every edge's: the
     // supports of both are skipped by each, and the two meet at no vertex
     // but share the touch line, so neither meters the other's band.
-    for (k, pair) in contacts.chunks(2).enumerate() {
+    for (k, pair) in contacts.iter().enumerate() {
         let ci = chains.len() + k;
         let supports: Vec<FaceKey> = pair.iter().flat_map(|l| [l.face_a, l.face_b]).collect();
         for link in pair {
@@ -3165,19 +3168,19 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
     // which the corner predicate and the surgery judge: their bands
     // touch by construction.
     // A chain index past the request's chains is a contact's
-    // (`contacts.chunks(2)`, above), whose links end at no vertex.
+    // (`contacts`, above), whose links end at no vertex.
     let convexity_of = |ci: usize| match chains.get(ci) {
         Some(chain) => chain.first().convexity,
-        None => contacts[2 * (ci - chains.len())].convexity,
+        None => contacts[ci - chains.len()][0].convexity,
     };
     let meet_of = |ci: usize| match chains.get(ci) {
         Some(chain) => chain.first().meet(),
-        None => contacts[2 * (ci - chains.len())].meet(),
+        None => contacts[ci - chains.len()][0].meet(),
     };
     let ends: Vec<Vec<VertexKey>> = chains
         .iter()
         .map(|c| c.links().flat_map(|l| [l.start(), l.end()]).collect())
-        .chain(contacts.chunks(2).map(|_| Vec::new()))
+        .chain(contacts.iter().map(|_| Vec::new()))
         .collect();
     let meet = |a: usize, b: usize| ends[a].iter().any(|v| ends[b].contains(v));
     let decision = BlendDecision::FaceClearance;

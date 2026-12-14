@@ -378,6 +378,8 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   and the key a blend request names its sites by.
 // - `ContactUnbuilt` is `ContactUnbuilt`'s: why a line contact's band
 //   is not built.
+// - `Crescent` is `BlendSite::Link`'s: which of a line contact's two
+//   void crescents the link fills (the first on an edge).
 //
 // The Python half of the CUR3 treatment does NOT apply to these, and
 // that is measured rather than skipped: `BlendError` projects no arms
@@ -388,7 +390,7 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 pub use geom_core::Sign;
 pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
-    BlendDecision, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ContactUnbuilt,
+    BlendDecision, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ContactUnbuilt, Crescent,
     KnifeRefusal, Meet, OddEdge, PairMiss, UnbuiltEnd, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
