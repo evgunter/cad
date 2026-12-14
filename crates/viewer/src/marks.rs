@@ -127,6 +127,12 @@ pub struct SiteMark {
     /// Each named operand entry that lights nothing, by its failed node
     /// and its place in that node's site, and why.
     pub unlit: std::collections::BTreeMap<(RecipeNodeId, usize), Unlit>,
+    /// **Where each failed node's callout stands**: on the first entity
+    /// its site lights, as drawn: a face's centre
+    /// ([`PickIndex::patch_centre`]), the middle of an edge's polyline, a
+    /// vertex itself. A failed node with none docks its callout at the
+    /// viewport's edge.
+    pub anchors: std::collections::BTreeMap<RecipeNodeId, [f64; 3]>,
 }
 
 /// **Why a named site entry lights nothing** ([`SiteMark::unlit`]).
@@ -236,6 +242,13 @@ pub fn site(
                             body,
                         });
                         let lit = !ids.is_empty();
+                        if let Some(centre) =
+                            ids.first().and_then(|&id| index.patch_centre(id, display))
+                        {
+                            mark.anchors
+                                .entry(failed)
+                                .or_insert([centre.x, centre.y, centre.z]);
+                        }
                         mark.faces.extend(ids);
                         lit
                     }
@@ -246,6 +259,15 @@ pub fn site(
                             body,
                         });
                         let lit = !ids.is_empty();
+                        // The middle of its drawn polyline.
+                        if let Some(middle) = ids.first().and_then(|&id| {
+                            let drawn = index.edge_polyline_for(id, display);
+                            drawn.get(drawn.len() / 2).copied()
+                        }) {
+                            mark.anchors
+                                .entry(failed)
+                                .or_insert([middle.x, middle.y, middle.z]);
+                        }
                         mark.edges.extend(ids);
                         lit
                     }
@@ -255,7 +277,12 @@ pub fn site(
                             node,
                             body,
                         };
-                        let lit = !index.vertex_legs_for(&vertex, display).is_empty();
+                        let legs = index.vertex_legs_for(&vertex, display);
+                        let lit = !legs.is_empty();
+                        // Every leg starts at the drawn vertex.
+                        if let Some([at, _]) = legs.first() {
+                            mark.anchors.entry(failed).or_insert([at.x, at.y, at.z]);
+                        }
                         if lit && !mark.vertices.contains(&vertex) {
                             mark.vertices.push(vertex);
                         }

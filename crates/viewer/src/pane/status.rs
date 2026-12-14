@@ -103,6 +103,7 @@ pub(crate) fn status_ui(
         });
     }
     let mut followed = None;
+    let mut failed_link = None;
     let mut said = |ui: &mut egui::Ui,
                     pieces: &mut Pieces,
                     key: (&'static str, String),
@@ -114,46 +115,20 @@ pub(crate) fn status_ui(
         });
     };
     if let RowStatus::Failed {
-        message,
+        failure,
         carried,
         site,
+        ..
     } = &row.status
     {
-        said(ui, &mut pieces, ("message", String::new()), 0, message);
-        // The refusals the words point at, each one step further in:
-        // the traceback reads down the way the failure reaches in, each
-        // level headed by the document its node is in.
-        for (level, carried) in carried.iter().enumerate() {
-            let nesting = 1 + level;
-            let refusal = format!("{} {}", carried.document, carried.line);
-            pieces.add(ui, ("document", refusal.clone()), |ui| {
-                ui.horizontal(|ui| {
-                    ui.add_space(nested_indent(ui, nesting));
-                    ui.weak(&carried.document);
-                });
-            });
-            said(
-                ui,
-                &mut pieces,
-                ("carried", refusal),
-                nesting,
-                &carried.line,
-            );
-        }
-        // Every entry of its site: the ones the viewport lights on a
-        // stand-in and the ones it cannot, said.
-        for entry in site {
-            let cited = entry.line.to_string();
-            said(ui, &mut pieces, ("site", cited.clone()), 1, &entry.line);
-            if let Some(unlit) = entry.unlit {
-                pieces.add(ui, ("unlit", cited), |ui| {
-                    ui.horizontal(|ui| {
-                        ui.add_space(nested_indent(ui, 2));
-                        ui.weak(unlit);
-                    });
-                });
-            }
-        }
+        failed_link = failure_ui(
+            ui,
+            &mut pieces,
+            (failure, carried, site),
+            on_screen,
+            theme,
+            notation,
+        );
     }
     let pointed = pieces.add(ui, ("pointers", String::new()), |ui| {
         pointers(ui, row).map(Selection::Node)
@@ -189,8 +164,93 @@ pub(crate) fn status_ui(
         });
         clicks.offered = clicks.offered.take().or(taken);
     }
-    clicks.followed = followed.or(pointed);
+    clicks.followed = followed.or(failed_link).or(pointed);
     clicks
+}
+
+/// **A node's failure drawn whole** (GUI-DESIGN G6): the node and the
+/// headline, the account under *why*, the refusals it carries, its site
+/// under *where*; the levers are the row's offers, drawn after. Every
+/// part is the failure value's ([`pncad::document::Failure`]), told in
+/// its notation for a reader working in `notation`; nothing here writes
+/// words about the failure of its own.
+fn failure_ui(
+    ui: &mut egui::Ui,
+    pieces: &mut Pieces,
+    (failure, carried, site): (
+        &pncad::document::Failure,
+        &[crate::tree::CarriedLine],
+        &[crate::tree::SiteSaid],
+    ),
+    on_screen: &Doc<ProfileProgram>,
+    theme: &Theme,
+    notation: Notation,
+) -> Option<Selection> {
+    let mut followed = None;
+    let mut follow = |selection: Option<Selection>| followed = followed.take().or(selection);
+    follow(pieces.add(ui, ("line", String::new()), |ui| {
+        said_at(ui, 0, &failure.line(notation), on_screen, theme)
+    }));
+    if let Some(account) = failure.account(notation) {
+        follow(pieces.add(ui, ("why", String::new()), |ui| {
+            labelled_at(ui, WHY, &account, on_screen, theme)
+        }));
+    }
+    // The refusals the words point at, each one step further in: the
+    // traceback reads down the way the failure reaches in, each level
+    // headed by the document its node is in.
+    for (level, carried) in carried.iter().enumerate() {
+        let nesting = 1 + level;
+        let refusal = format!("{} {}", carried.document, carried.line);
+        pieces.add(ui, ("document", refusal.clone()), |ui| {
+            ui.horizontal(|ui| {
+                ui.add_space(nested_indent(ui, nesting));
+                ui.weak(&carried.document);
+            });
+        });
+        // A part's node is told in this failure's notation: one failure
+        // reads in one notation, and the part's written units are not at
+        // hand here.
+        let line = carried.line.told_in(failure.notation(notation));
+        follow(pieces.add(ui, ("carried", refusal), |ui| {
+            said_at(ui, nesting, &line, on_screen, theme)
+        }));
+    }
+    // Every entry of its site: the ones the viewport lights on a
+    // stand-in and the ones it cannot, said.
+    for said in site {
+        let cited = said.line.to_string();
+        follow(pieces.add(ui, ("site", cited.clone()), |ui| {
+            labelled_at(ui, WHERE, &said.line, on_screen, theme)
+        }));
+        if let Some(unlit) = said.unlit {
+            pieces.add(ui, ("unlit", cited), |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(nested_indent(ui, 2));
+                    ui.weak(unlit);
+                });
+            });
+        }
+    }
+    followed
+}
+
+/// The lead of a failure's account.
+const WHY: &str = "why:";
+
+/// The lead of a failure's site.
+const WHERE: &str = "where:";
+
+/// `said` after its `lead`, one step in, as one sentence that wraps.
+fn labelled_at(
+    ui: &mut egui::Ui,
+    lead: &str,
+    said: &Sentence,
+    on_screen: &Doc<ProfileProgram>,
+    theme: &Theme,
+) -> Option<Selection> {
+    let led = pncad::document::sentence!(lead, " ", said);
+    said_at(ui, 1, &led, on_screen, theme)
 }
 
 /// What an offer is told apart by: its button's label, or its words.
@@ -331,11 +391,24 @@ fn link_line(ui: &mut egui::Ui, text: &str) -> bool {
 }
 
 impl ViewerBehavior<'_> {
+    /// `node`'s row, where it is one of the frame's failed rows
+    /// ([`ViewerBehavior::failed_rows`]).
+    pub(crate) fn failed_row(&self, node: RecipeNodeId) -> Option<&crate::tree::TreeRow> {
+        self.failed_rows
+            .iter()
+            .find_map(|(id, row)| (*id == node).then_some(row))
+    }
+
     /// **The selected node's status section** ([`status_ui`]), from its
     /// row of the landed run, with the frame's word on each site entry
     /// the picture lights nothing of; and the ops its clicks name.
     pub(crate) fn node_status_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
-        let Some(mut row) = self.session.node_row(node) else {
+        // A failed node's row is the frame's, shared with its callout.
+        let Some(mut row) = self
+            .failed_row(node)
+            .cloned()
+            .or_else(|| self.session.node_row(node))
+        else {
             return;
         };
         crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
@@ -479,7 +552,10 @@ mod tests {
             which: None,
             placements: Vec::new(),
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: Vec::new(),
                 site: Vec::new(),
             },
@@ -497,10 +573,13 @@ mod tests {
     /// refusal under it, leaves that line where it was on every frame.
     #[test]
     fn a_failures_words_changing_move_no_line_under_the_pointer() {
-        let carried = "node 000000000007 failed: the carried refusal";
+        let carried = "Fillet failed: the carried refusal";
         let row = |message: &str| TreeRow {
             status: RowStatus::Failed {
-                message: message.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    message.into(),
+                )),
                 carried: vec![CarriedLine {
                     document: "bracket.pncad".to_owned(),
                     line: carried.into(),
@@ -565,12 +644,15 @@ mod tests {
     #[test]
     fn a_failures_carried_refusals_are_said_under_it_one_step_in_per_level() {
         let carried = [
-            ("bracket.pncad", "node 000000000007 failed: the first level"),
-            ("boss.pncad", "node 000000000003 failed: the second level"),
+            ("bracket.pncad", "Fillet failed: the first level"),
+            ("boss.pncad", "Shell failed: the second level"),
         ];
         let row = TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: carried
                     .map(|(document, line)| CarriedLine {
                         document: document.to_owned(),
@@ -632,10 +714,7 @@ mod tests {
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let row = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
         let link = tree::link_wording(&spoken(placer, Some("Extrude")));
-        assert_eq!(
-            link, "see Extrude 000000000003",
-            "the node as the document speaks it"
-        );
+        assert_eq!(link, "see Extrude", "the node by its kind (GUI-DESIGN G4)");
         assert_eq!(clicking(&row, &link), Some(Selection::Node(placer)));
         assert_eq!(
             clicking(&row, FAILURE),
@@ -658,10 +737,13 @@ mod tests {
         let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
         let long = TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: [
-                    ("bracket.pncad", "node 000000000007 failed: the first level"),
-                    ("boss.pncad", "node 000000000003 failed: the second level"),
+                    ("bracket.pncad", "Fillet failed: the first level"),
+                    ("boss.pncad", "Shell failed: the second level"),
                 ]
                 .map(|(document, line)| CarriedLine {
                     document: document.to_owned(),
@@ -731,10 +813,13 @@ mod tests {
         let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
         let long = TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: vec![CarriedLine {
                     document: "bracket.pncad".to_owned(),
-                    line: "node 000000000007 failed: the first level".into(),
+                    line: "Fillet failed: the first level".into(),
                 }],
                 site: Vec::new(),
             },
@@ -847,7 +932,10 @@ mod tests {
     fn a_site_entry_arriving_ahead_moves_no_site_line_under_the_pointer() {
         let said = |lines: &[&str]| TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: Vec::new(),
                 site: lines
                     .iter()
@@ -877,7 +965,10 @@ mod tests {
     fn a_site_entry_arriving_after_moves_no_site_line_under_the_pointer() {
         let said = |lines: &[&str]| TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: Vec::new(),
                 site: lines
                     .iter()
@@ -910,7 +1001,10 @@ mod tests {
     fn a_carried_level_arriving_ahead_moves_no_carried_line_under_the_pointer() {
         let said = |levels: &[(&str, &str)]| TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: levels
                     .iter()
                     .map(|(document, line)| CarriedLine {
@@ -922,13 +1016,10 @@ mod tests {
             },
             ..placer_refused_row(None)
         };
-        let held = ("boss.pncad", "node 000000000003 failed: the inner level");
+        let held = ("boss.pncad", "Shell failed: the inner level");
         let (top, tops) = line_tops(
             &said(&[held]),
-            &said(&[
-                ("bracket.pncad", "node 000000000007 failed: the outer level"),
-                held,
-            ]),
+            &said(&[("bracket.pncad", "Fillet failed: the outer level"), held]),
             "the inner level",
         );
         assert!(
@@ -945,7 +1036,10 @@ mod tests {
     fn an_unlit_note_arriving_above_moves_no_site_line_under_the_pointer() {
         let said = |unlit: Option<&'static str>| TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: Vec::new(),
                 site: vec![
                     tree::SiteSaid {
@@ -991,7 +1085,10 @@ mod tests {
         };
         let after = TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: Vec::new(),
                 site: Vec::new(),
             },
@@ -1075,7 +1172,7 @@ mod tests {
     }
 
     /// A site entry's line.
-    const SITE: &str = "the top face of Extrude 000000000005";
+    const SITE: &str = "the top face of Extrude";
 
     /// `row`'s status section, drawn in the default notation; what a
     /// click in it asked for.
@@ -1444,7 +1541,7 @@ mod tests {
     fn a_failed_measure_paints_its_failure_and_no_value() {
         let fixture = measure_fixture();
         let row = fixture.row(fixture.failed);
-        let RowStatus::Failed { message, .. } = &row.status else {
+        let RowStatus::Failed { failure, .. } = &row.status else {
             panic!("the premise: a distance over zero fails: {:?}", row.status)
         };
         assert_eq!(
@@ -1454,7 +1551,7 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "FAILED".to_owned(),
-                message.to_string()
+                crate::tree::said(&failure.line)
             ],
             "the status: the badge and the words"
         );
@@ -1749,10 +1846,7 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "POISONED".to_owned(),
-                format!(
-                    "upstream failure at Measure {} — its status says why",
-                    test_utils::refusal::tag(fixture.failed.0.digest())
-                )
+                "upstream failure at Measure — its status says why".to_owned()
             ],
         );
     }
@@ -1848,7 +1942,10 @@ mod tests {
 
         let words = TreeRow {
             status: RowStatus::Failed {
-                message: seam.to_string().into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    seam.to_string().into(),
+                )),
                 carried: Vec::new(),
                 site: Vec::new(),
             },
@@ -1881,12 +1978,15 @@ mod tests {
             Some("Place"),
         );
         let carried = [
-            ("bracket.pncad", "node 000000000007 failed: the first level"),
-            ("boss.pncad", "node 000000000003 failed: the second level"),
+            ("bracket.pncad", "Fillet failed: the first level"),
+            ("boss.pncad", "Shell failed: the second level"),
         ];
         let failed = TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: carried
                     .map(|(document, line)| CarriedLine {
                         document: document.to_owned(),

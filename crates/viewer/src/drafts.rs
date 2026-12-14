@@ -16,8 +16,8 @@ use std::sync::{Arc, Weak};
 
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
-    ProfileProgram, RecipeNodeId, RecordedProgramError, SlotId, Speaker, StepArg, StepId, VarId,
-    VarName, slot_admits,
+    ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, SpokenNode,
+    StepArg, StepId, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -30,6 +30,7 @@ use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
 use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
+use crate::tools::FormKind;
 use crate::tree::HeldPick;
 
 /// Transient text a panel is mid-edit on.
@@ -89,6 +90,21 @@ pub(crate) struct Drafts {
     /// drawing**, once: the value a creation inserted at a default the
     /// person is meant to type over ([`Self::creation_landed`]).
     pub(crate) slot_focus: Option<(RecipeNodeId, SlotId)>,
+    /// **The profile step (loop, place) the editor brings into view and
+    /// focuses on its next drawing**, once: a segment of the edited
+    /// profile clicked in the viewport.
+    pub(crate) step_focus: Option<(usize, usize)>,
+    /// **The profile step (loop, place) the viewport lights** on the
+    /// edited profile's drawing: the step being edited, else the one
+    /// whose row the pointer is over. Written by the editor each frame
+    /// it draws.
+    ///
+    /// Not the app's `step_edited`, which lights the walls a committed
+    /// step swept: that one names a committed step by its id and follows
+    /// the keyboard only, while this one names a row by its place —
+    /// a step the draft made has no id yet — and follows the pointer
+    /// too, on the profile's own drawing rather than on a body.
+    pub(crate) step_lit: Option<(usize, usize)>,
     /// The name an unknown-variable refusal offered to create
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
@@ -129,6 +145,11 @@ pub(crate) struct Drafts {
     /// Held as every face pick is ([`HeldPick`]), its nodes spoken again
     /// from each later document ([`Self::respeak`]).
     pub(crate) on_face: Option<HeldPick>,
+    /// **The datum the profile is drawn on**, in place of a face: a
+    /// datum selected or picked while the form is open
+    /// ([`Self::latch_on_datum`]), the node as the document last spoke
+    /// it. At most one of it and [`Self::on_face`] is held.
+    pub(crate) on_datum: Option<SpokenNode>,
     /// The face the profile traces, latched the same way: the form's
     /// optional pick, without which the profile traces nothing.
     pub(crate) trace_face: Option<HeldPick>,
@@ -861,7 +882,7 @@ impl ProfileEdit {
             RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
                 Some(HeldStep::fresh(*step, notation, &|_| None)?)
             }
-            RowEdit::Remove(_) | RowEdit::Swap(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
+            RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };
         let rows = &mut self.rows[loop_];
         let blank = |rows: &[Row], row: usize| rows.get(row) == Some(&Row::Blank);
@@ -873,10 +894,6 @@ impl ProfileEdit {
             }
             RowEdit::Remove(index) if blank(rows, index) => {
                 rows.remove(index);
-                return Ok(());
-            }
-            RowEdit::Swap(a, b) if blank(rows, a) || blank(rows, b) => {
-                rows.swap(a, b);
                 return Ok(());
             }
             RowEdit::Replace { index, step } if blank(rows, index) => {
@@ -898,7 +915,17 @@ impl ProfileEdit {
                 rows.insert(at, Row::Step);
                 RowEdit::Insert { at: step_at, step }
             }
-            RowEdit::Swap(a, b) => RowEdit::Swap(step_of(rows, a), step_of(rows, b)),
+            RowEdit::Move(from, to) if blank(rows, from) => {
+                let moved = rows.remove(from);
+                rows.insert(to, moved);
+                return Ok(());
+            }
+            RowEdit::Move(from, to) => {
+                let from_step = step_of(rows, from);
+                let moved = rows.remove(from);
+                rows.insert(to, moved);
+                RowEdit::Move(from_step, step_of(rows, to))
+            }
             RowEdit::Clear => {
                 rows.clear();
                 RowEdit::Clear
@@ -1044,7 +1071,10 @@ impl ProfileEdit {
     /// it reads nothing. Its expression did not evaluate (a variable it
     /// reads deleted, say), or it reads an index and has a value per
     /// member where a step holds one.
-    pub(crate) fn unread_drivers(&self, landed: &Doc<ProfileProgram>) -> Vec<(SlotId, String)> {
+    pub(crate) fn unread_drivers(
+        &self,
+        landed: &Doc<ProfileProgram>,
+    ) -> Vec<(SlotId, pncad::document::Sentence)> {
         let mut unread = Vec::new();
         for (loop_, steps) in self.loops.iter().enumerate() {
             for (row, held) in steps.iter().enumerate() {
@@ -1063,13 +1093,17 @@ impl ProfileEdit {
                                 .iter()
                                 .map(crate::tree::spelled_var)
                                 .collect();
-                            format!(
+                            pncad::document::Sentence::from(format!(
                                 "it reads index {}, so it has a value per member and the editor \
                                  holds one",
                                 indices.join(", ")
-                            )
+                            ))
                         }
-                        Err(fault) => fault.to_string(),
+                        // Its variables mentions, said by `landed`.
+                        Err(fault) => {
+                            pncad::document::Said(fault, pncad::document::Speaker::of(landed))
+                                .sentence()
+                        }
                     };
                     unread.push((found.slot, why));
                 }
@@ -1311,8 +1345,9 @@ pub(crate) enum RowEdit {
         /// The fresh step.
         step: Step<f64>,
     },
-    /// Two rows trade places.
-    Swap(usize, usize),
+    /// The row at the first index is taken out and put back so that it
+    /// stands at the second: a step dragged to another place.
+    Move(usize, usize),
     /// Every row goes.
     Clear,
     /// A row with no verb yet goes in at `at` ([`Row::Blank`]).
@@ -1329,7 +1364,10 @@ impl RowEdit {
                 rows.remove(*index);
             }
             Self::Insert { at, step } => rows.insert(*at, fresh(step)),
-            Self::Swap(a, b) => rows.swap(*a, *b),
+            Self::Move(from, to) => {
+                let moved = rows.remove(*from);
+                rows.insert(*to, moved);
+            }
             Self::Clear => rows.clear(),
             // A blank row is no held step's.
             Self::Blank(_) => {}
@@ -1419,6 +1457,8 @@ impl Default for Drafts {
             new_variable_dimension: None,
             variable_focus: None,
             slot_focus: None,
+            step_focus: None,
+            step_lit: None,
             new_variable_offer: None,
             placement_value_edits: Vec::new(),
             mate_offset_edits: Vec::new(),
@@ -1426,6 +1466,7 @@ impl Default for Drafts {
             new_doc_name: None,
             on_face_open: false,
             on_face: None,
+            on_datum: None,
             trace_face: None,
             on_face_curved: None,
             on_face_before: None,
@@ -1484,7 +1525,10 @@ impl Drafts {
             SessionOp::CreateLabelled { creation, .. } => creation.op(),
             op => op,
         };
-        if matches!(op, SessionOp::DrawOnFace { .. }) {
+        if matches!(
+            op,
+            SessionOp::DrawOnFace { .. } | SessionOp::DrawOnDatum { .. }
+        ) {
             self.close_on_face();
         }
         // A reshaped program renumbers its slots, so text held for a
@@ -1887,6 +1931,12 @@ impl Drafts {
             }
             crate::recourse::Lead::EditPlacement { placement, .. } => tools
                 .open_placement_or_news(crate::placement::PlacementEditor::edit(doc, placement)),
+            // The node's own rows hold the field; its bound is drawn
+            // beside it off the node's failure.
+            crate::recourse::Lead::Slot { node, slot, .. } => {
+                self.slot_focus = Some((node, slot));
+                None
+            }
         }
     }
 
@@ -1962,10 +2012,13 @@ impl Drafts {
             new_variable_offer: _,
             variable_focus: _,
             slot_focus: _,
+            step_focus: _,
+            step_lit: _,
             placement_value_edits: _,
             mate_offset_edits: _,
             placement_value_door: _,
             on_face: _,
+            on_datum: _,
             trace_face: _,
             on_face_curved: _,
             on_face_before: _,
@@ -1992,8 +2045,14 @@ impl Drafts {
         };
     }
 
-    /// **The faces the forms latch**, the one list of them: what an
-    /// operation speaks again and a takeover moves.
+    /// **The faces the forms latch**, the one list of them: what a
+    /// takeover moves ([`Self::held`]) and an operation speaks again
+    /// ([`Self::respeak`]). The datum the profile-on-a-face form draws on
+    /// is a node, not a pick, so it is not on it: no takeover moves a
+    /// node; [`Self::respeak`] speaks it again beside these, and
+    /// [`Self::survive`] lets it go once the document holds no such
+    /// datum, which a face, a name judged where the form reads it, never
+    /// needs.
     fn latches(&mut self) -> [&mut Option<HeldPick>; 2] {
         [&mut self.on_face, &mut self.trace_face]
     }
@@ -2015,6 +2074,9 @@ impl Drafts {
     pub(crate) fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         for held in self.latches().into_iter().flatten() {
             *held = held.respoken(doc);
+        }
+        if let Some(datum) = &mut self.on_datum {
+            *datum = datum.respoken(doc);
         }
     }
 
@@ -2119,22 +2181,39 @@ impl Drafts {
     /// form paints, so each new pick re-points the latch once; the
     /// form's door latches the face selected when it opens
     /// (`CreatePanel::profile_on_face_ui`).
+    #[must_use = "a datum latched over a face says what it let go"]
     pub(crate) fn selection_landed(
         &mut self,
         op: &SessionOp,
         doc: &Doc<ProfileProgram>,
         evaluation: Option<&Evaluation<f64>>,
-    ) {
+    ) -> Option<Sentence> {
         if !self.on_face_open {
-            return;
+            return None;
         }
-        let SessionOp::Select(crate::session::Selection::Face(face)) = op else {
-            return;
+        let SessionOp::Select(selection) = op else {
+            return None;
+        };
+        let face = match selection {
+            crate::session::Selection::Face(face) => face,
+            crate::session::Selection::Node(node) => {
+                let let_go: Vec<HeldPick> = [&self.on_face, &self.trace_face]
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .collect();
+                if !self.latch_on_datum(*node, doc) || let_go.is_empty() {
+                    return None;
+                }
+                return Some(let_go_said(&let_go, Speaker::of(doc)));
+            }
+            _ => return None,
         };
         let before = self.on_face.clone();
         if self.latch_on_face(face, doc, evaluation) {
             self.on_face_before = Some(before);
         }
+        None
     }
 
     /// **`face` latched as the face to trace**, by its button: the face
@@ -2174,12 +2253,51 @@ impl Drafts {
         });
         if flat {
             latch(&mut self.on_face, doc, face);
+            self.on_datum = None;
             self.on_face_curved = None;
             self.on_face_before = None;
         } else {
             self.on_face_curved = Some(face.clone());
         }
         flat
+    }
+
+    /// **The form's survival step** for the datum it draws on: a datum the
+    /// document `doc` no longer holds as a datum (a delete, an undo of its
+    /// insert) is let go, and the sentence saying so answered, by the
+    /// label it last had. A latched face is a name, judged where the form reads it; a
+    /// datum is a node, so it is judged here, once per frame as the open
+    /// tool's picks are (`ViewerApp::survive_tools`).
+    pub(crate) fn survive(&mut self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
+        let datum = self
+            .on_datum
+            .take_if(|datum| !doc.node(datum.id()).is_some_and(Node::is_datum))?;
+        Some(pncad::document::sentence!(
+            format_args!(
+                "{}: the {} (",
+                FormKind::ProfileOnFace.label(),
+                FaceRole::DrawnOn.name()
+            ),
+            // As it was last spoken: the document holds it no longer.
+            Speaker::of(doc).mention(&datum),
+            ") is no longer in the document as a datum; the form let it go"
+        ))
+    }
+
+    /// **`node` latched as the datum drawn on**, where it is one, in
+    /// place of a face; the form draws on a datum tracing nothing, so a
+    /// face to trace goes. Whether it latched.
+    pub(crate) fn latch_on_datum(&mut self, node: RecipeNodeId, doc: &Doc<ProfileProgram>) -> bool {
+        if !doc.node(node).is_some_and(Node::is_datum) {
+            return false;
+        }
+        self.on_datum = Some(doc.spoken(node));
+        self.on_face = None;
+        self.on_face_curved = None;
+        self.on_face_before = None;
+        self.trace_face = None;
+        self.trace_shown = None;
+        true
     }
 
     /// **The profile-on-a-face form closes**, by its commit or its
@@ -2198,8 +2316,9 @@ impl Drafts {
         self.on_face_open
     }
 
-    /// **The profile-on-a-face form's op**: a profile drawn on the
-    /// latched face's chart. Where a face to trace is latched too, it
+    /// **The profile-on-a-face form's op**: an empty profile drawn on the
+    /// latched datum ([`SessionOp::DrawOnDatum`]), or a profile drawn on
+    /// the latched face's chart. Where a face to trace is latched too, it
     /// traces that face, its one chain the traced template
     /// ([`traced_template`]) with the trace's steps between its halves;
     /// otherwise it is an empty profile the editor fills.
@@ -2207,9 +2326,12 @@ impl Drafts {
     /// # Errors
     ///
     /// [`SeatError::NoFace`] naming [`FaceRole::DrawnOn`] while no face
-    /// is latched to draw on, and the template's chain refused at the
+    /// or datum is latched to draw on, and the template's chain refused at the
     /// lift.
     pub(crate) fn on_face_op(&self, notation: Notation) -> Result<SessionOp, CommitFault> {
+        if let Some(datum) = &self.on_datum {
+            return Ok(SessionOp::DrawOnDatum { datum: datum.id() });
+        }
         let on = self.on_face.as_ref().ok_or(SeatError::NoFace {
             role: FaceRole::DrawnOn,
         })?;
@@ -2599,6 +2721,9 @@ impl std::fmt::Display for CommitFault {
     }
 }
 
+/// Each fault's words; a refusal's through [`crate::tree::said`].
+impl crate::tree::Plain for CommitFault {}
+
 /// **A form's face latch takes `face`**: held as a pick is
 /// ([`HeldPick::new`]), its nodes as `doc` speaks them now. The face it already holds is kept as held, so its labels
 /// stay the ones it kept while the selection stays on it (a later edit
@@ -2610,13 +2735,27 @@ pub(crate) fn latch(slot: &mut Option<HeldPick>, doc: &Doc<ProfileProgram>, face
     *slot = Some(HeldPick::new(doc, face.clone()));
 }
 
+/// **What a datum latched over the form's faces says**: that it draws on
+/// the datum now, and which faces it let go, each as it was said.
+fn let_go_said(let_go: &[HeldPick], by: Speaker<'_>) -> Sentence {
+    let faces: Vec<String> = let_go
+        .iter()
+        .map(|held| crate::tree::said(&pncad::document::Said(held, by).sentence()))
+        .collect();
+    Sentence::from(format!(
+        "{}: drawing on the selected datum; let go: {}",
+        FormKind::ProfileOnFace.label(),
+        faces.join(", ")
+    ))
+}
+
 /// **A form's latch row, said**: the held pick by `by` ([`HeldPick`]), a
 /// node `by` no longer holds as the latch kept it; the empty pick's one
 /// spelling ([`crate::seats::NONE_PICKED`]) while nothing is held.
 pub(crate) fn latch_said(held: Option<&HeldPick>, by: Speaker<'_>) -> String {
     held.map_or_else(
         || crate::seats::NONE_PICKED.to_owned(),
-        |held| pncad::document::Said(held, by).sentence().to_string(),
+        |held| crate::tree::said(&pncad::document::Said(held, by).sentence()),
     )
 }
 
@@ -3495,7 +3634,7 @@ mod tests {
         let ids = edit.ids();
         edit.edit_row(0, RowEdit::Blank(1), Notation::CANONICAL)
             .expect("blank");
-        edit.edit_row(0, RowEdit::Swap(1, 2), Notation::CANONICAL)
+        edit.edit_row(0, RowEdit::Move(1, 2), Notation::CANONICAL)
             .expect("the blank moves past a step");
         assert_eq!(edit.rows(0), [Held, Held, Blank, Held, Held, Held]);
         assert_eq!(edit.ids(), ids, "no held step moved");
@@ -3655,7 +3794,7 @@ mod tests {
             vec![vec![Some(a), Some(b), None, Some(c), Some(d), Some(e)]],
             "an inserted row is new"
         );
-        edit.edit_row(0, RowEdit::Swap(3, 4), notation)
+        edit.edit_row(0, RowEdit::Move(3, 4), notation)
             .expect("finite");
         assert_eq!(
             edit.ids(),
@@ -3668,6 +3807,20 @@ mod tests {
             edit.ids(),
             vec![vec![Some(a), None, Some(d), Some(c), Some(e)]],
             "a removed row's id is dropped"
+        );
+        edit.edit_row(0, RowEdit::Move(1, 4), notation)
+            .expect("finite");
+        assert_eq!(
+            edit.ids(),
+            vec![vec![Some(a), Some(d), Some(c), Some(e), None]],
+            "a row dragged past three others lands after them, carrying its id"
+        );
+        edit.edit_row(0, RowEdit::Move(4, 1), notation)
+            .expect("finite");
+        assert_eq!(
+            edit.ids(),
+            vec![vec![Some(a), None, Some(d), Some(c), Some(e)]],
+            "and dragged back, lands where it was"
         );
         edit.set_step(&doc, (0, 2), point(0.0, 0.02));
         edit.set_step(&doc, (0, 4), Step::LineTo(Target::StartArriving));

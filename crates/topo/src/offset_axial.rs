@@ -3078,6 +3078,7 @@ fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
         | A::Escalated { .. }
         | A::Limb { .. }
         | A::KernelLimit { .. }
+        | A::PastReach { .. }
         | A::Stalled { .. }
         | A::NoOffsetBound { .. }
         | A::CarrierEnclosure(_)

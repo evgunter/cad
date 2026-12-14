@@ -122,6 +122,89 @@ pub(crate) mod headless {
         [clicked.join("\n"), after.join("\n")].join("\n")
     }
 
+    /// **Click each `(target, nth)` of `clicks` in turn**, each found
+    /// once what the click before it opened has settled — a menu
+    /// opened, then a choice in it. The answer is what the last frame
+    /// painted.
+    ///
+    /// Panics when a target was painted fewer than `nth + 1` times when
+    /// its turn came.
+    pub(crate) fn painted_after_clicking_in(
+        clicks: &[(&str, usize)],
+        mut draw: impl FnMut(&mut egui::Ui),
+    ) -> String {
+        let ctx = egui::Context::default();
+        let mut landed = frame(&ctx, egui::RawInput::default(), &mut draw);
+        for &(target, nth) in clicks {
+            let at = hit(&landed, target, nth)
+                .unwrap_or_else(|| panic!("`{target}` was painted fewer than {} times", nth + 1));
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            let click = egui::RawInput {
+                events: vec![egui::Event::PointerMoved(at), press(true), press(false)],
+                ..Default::default()
+            };
+            frame(&ctx, click, &mut draw);
+            // A popup spends its first frame sizing itself; the next
+            // draws it at its size.
+            frame(&ctx, egui::RawInput::default(), &mut draw);
+            landed = frame(&ctx, egui::RawInput::default(), &mut draw);
+        }
+        landed
+            .into_iter()
+            .map(|landed| landed.text)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// **Drag from the `from.1`th painting of `from.0` to the `to.1`th
+    /// painting of `to.0`** and release there: a press, moves in steps
+    /// past egui's drag threshold, and a release, each its own frame.
+    ///
+    /// Panics when either was painted too few times.
+    pub(crate) fn dragged_between(
+        from: (&str, usize),
+        to: (&str, usize),
+        mut draw: impl FnMut(&mut egui::Ui),
+    ) {
+        let ctx = egui::Context::default();
+        // The first frame lays a row out before its widgets know their
+        // sizes; the second is where a person sees them.
+        frame(&ctx, egui::RawInput::default(), &mut draw);
+        let landed = frame(&ctx, egui::RawInput::default(), &mut draw);
+        let find = |(text, nth): (&str, usize)| {
+            hit(&landed, text, nth)
+                .unwrap_or_else(|| panic!("`{text}` was painted fewer than {} times", nth + 1))
+        };
+        let (start, end) = (find(from), find(to));
+        let event = |events: Vec<egui::Event>| egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        frame(
+            &ctx,
+            event(vec![egui::Event::PointerMoved(start), button(start, true)]),
+            &mut draw,
+        );
+        for step in 1..=8 {
+            #[allow(clippy::cast_precision_loss)]
+            let at = start + (end - start) * (step as f32 / 8.0);
+            frame(&ctx, event(vec![egui::Event::PointerMoved(at)]), &mut draw);
+        }
+        frame(&ctx, event(vec![button(end, false)]), &mut draw);
+        frame(&ctx, egui::RawInput::default(), &mut draw);
+    }
+
     /// **Where the first painting of `target` sits before its click and
     /// on each of the two frames after it** — for a row that must not
     /// move a control from under the pointer that just clicked it. Its
@@ -195,12 +278,25 @@ pub(crate) mod headless {
         opener: &str,
         target: &str,
         nth: usize,
+        draw: impl FnMut(&mut egui::Ui),
+    ) -> String {
+        painted_while_hovering_opened_nth((opener, 0), target, nth, draw)
+    }
+
+    /// [`painted_while_hovering_opened`] with the click on the
+    /// `opener.1`th painting of `opener.0` — for a control every row of
+    /// a list carries.
+    pub(crate) fn painted_while_hovering_opened_nth(
+        (opener, opener_nth): (&str, usize),
+        target: &str,
+        nth: usize,
         mut draw: impl FnMut(&mut egui::Ui),
     ) -> String {
         let ctx = egui::Context::default();
         let laid_out = timed(&ctx, 0.0, Vec::new(), &mut draw);
-        let at =
-            hit(&laid_out, opener, 0).unwrap_or_else(|| panic!("`{opener}` was never painted"));
+        let at = hit(&laid_out, opener, opener_nth).unwrap_or_else(|| {
+            panic!("`{opener}` was painted fewer than {} times", opener_nth + 1)
+        });
         let press = |pressed| egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Primary,
@@ -274,9 +370,23 @@ pub(crate) mod headless {
         input: egui::RawInput,
         draw: &mut dyn FnMut(&mut egui::Ui),
     ) -> Vec<Landed> {
-        let mut output = ctx.run_ui(input, |ui| draw(ui));
+        // A suite's frame works in the default notation, as a fresh
+        // session does.
+        crate::widgets::hold_working_notation(ctx, crate::props::Notation::DEFAULT);
+        let mut plain = crate::app::drive::PlainView::default();
+        let mut output = ctx.run_ui(input, |ui| {
+            draw(ui);
+            plain = crate::app::drive::PlainView::of(ui.ctx());
+        });
         let landed = landed_in(&output.shapes);
         output.textures_delta.clear();
+        // Every headless pane frame is a probe of the tag check, as
+        // every app frame is (`app::drive::tags_in_plain_view`).
+        let spelled = crate::app::drive::tags_in_plain_view(&plain);
+        assert!(
+            spelled.is_empty(),
+            "a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}"
+        );
         landed
     }
 
@@ -430,8 +540,17 @@ pub(crate) mod headless {
                 events,
                 ..Default::default()
             };
-            let mut output = ctx.run_ui(input, |ui| ops.extend(draw(ui)));
+            let mut plain = crate::app::drive::PlainView::default();
+            let mut output = ctx.run_ui(input, |ui| {
+                ops.extend(draw(ui));
+                plain = crate::app::drive::PlainView::of(ui.ctx());
+            });
             output.textures_delta.clear();
+            let spelled = crate::app::drive::tags_in_plain_view(&plain);
+            assert!(
+                spelled.is_empty(),
+                "a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}"
+            );
         }
         ops
     }

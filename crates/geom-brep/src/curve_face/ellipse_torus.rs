@@ -2,7 +2,8 @@
 //! ELLIPSE carrier with a torus. Like the conic × quadric door
 //! ([`super::conic_quadric`]) it
 //! owns no root machinery: it reads the
-//! residual's harmonics from their one home and hands them to the shared
+//! residual's polynomial along the conic from its one home and hands it
+//! to the shared
 //! certified subdivision ([`super::circle_roots`]), whose answer it gives.
 //!
 //! # Against a torus, the residual is of degree four
@@ -10,18 +11,23 @@
 //! The torus's implicit `F = (S + R² − r²)² − 4R²(S − h²)` has
 //! `S = |C − c|²` of degree two along an ellipse (on a circle its second
 //! harmonic vanishes) and `h = (C − c)·â` of degree one, so `F` is a
-//! trigonometric polynomial of degree FOUR — an octic in the tangent
+//! polynomial of degree FOUR along the conic, formed by the polynomial's
+//! products about the point the conic stores — an octic in the tangent
 //! half-angle, up to eight crossings per turn
-//! ([`crate::ConicTorusHarmonics`]). No half-angle ladder runs: its
+//! ([`crate::ConicTorusForm`]). No half-angle ladder runs: its
 //! octic has no certified solver, and the quartic ladder's only part in
 //! the degree-2 doors is its escalations. The shared certified
 //! subdivision answers alone ([`crate::half_angle::certified_subdivision`],
 //! at degree four), under the `ellipse_torus_sub_*` rows, with the
-//! circle × torus door's metering: `F`'s rounding charged against its
-//! term bound, read in residual metres through the floor
+//! circle × torus door's metering: `F` and its derivatives read at the
+//! carrier point with the bound that holds there
+//! ([`crate::conic_torus_jet`]), `|F⁗|` bounded by the form over the turn,
+//! read in residual metres through the floor
 //! `2r(R² − r²)` on `|F|` per metre of residual. Its answers are
-//! `Certified` or `Miss`, or an [`Unsettled`](crate::roots::Unsettled) refusal, never an
-//! escalation.
+//! `Certified` or `Miss`, or a refusal: an [`Unsettled`](crate::roots::Unsettled) limit,
+//! or an escalation where a sign the walk reads is in the band's gap (at
+//! an enclosure scalar, the residual's sign at a root's bisection under
+//! `ellipse_torus_sub_side`, its enclosure wider than the zero band).
 //!
 //! **Every root's slack is charged from the computation's own running
 //! bound** (`ellipse_torus_root_slack`): the residual at the root,
@@ -44,11 +50,10 @@ use geom_core::{Band, Decide};
 #[cfg(test)]
 use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::half_angle::{
-    RootSlack, SubdivisionFrame, SubdivisionRows, Terms, TrigPoly, certified_subdivision_past,
+    Local, RootSlack, SubdivisionFrame, SubdivisionRows, Terms, certified_subdivision_past,
 };
 #[cfg(test)]
 use crate::roots::Unsettled;
-use geom_core::rounding_charge;
 /// The torus arm's subdivision rows (module docs).
 const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
 
@@ -91,7 +96,7 @@ const TORUS_ROOT_SLACK: &str = "ellipse_torus_root_slack";
 /// ring's `floor` on `|F|` per metre, its root-slack meter under
 /// [`TORUS_ROOT_SLACK`].
 /// The meter's ceiling on `|F| / |res|` is the smaller of the carrier's
-/// and the surface's ([`crate::ConicTorusHarmonics`]): a root it
+/// and the surface's ([`crate::ConicTorusForm`]): a root it
 /// meters reads ON the surface.
 pub(super) fn torus_walk<T: Decide>(
     conic: &dyn geom::Conic<T>,
@@ -124,38 +129,27 @@ fn torus_walk_metered<T: Decide>(
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
     let (center, axis, major_radius, minor_radius) = torus;
-    let h = crate::conic_torus_harmonics(
-        conic,
-        geom::Line {
-            origin: center,
-            dir: axis,
-        },
-        major_radius,
-        minor_radius,
-    );
-    let placed = |theta: T| {
-        crate::conic_torus_residual(
-            conic,
-            geom::Line {
-                origin: center,
-                dir: axis,
-            },
-            major_radius,
-            minor_radius,
-            theta,
-        )
+    let line = geom::Line {
+        origin: center,
+        dir: axis,
     };
+    let h = crate::conic_torus_form(conic, line, major_radius, minor_radius);
+    let placed =
+        |theta: T| crate::conic_torus_residual(conic, line, major_radius, minor_radius, theta);
     let meter = slack.map(|row| RootSlack {
         row,
         residual: &placed,
         f_per_metre_hi: h.f_per_metre_hi.min(h.f_per_metre_surface),
     });
+    // `F` read at the point (the circle × torus door's module docs, "The
+    // harmonics' noise, and the jet"), its `|F⁗|` the form's over the turn.
+    let jet = |theta| crate::conic_torus_jet(conic, line, major_radius, minor_radius, theta);
     super::cross::Walked::of_walk(
         (t0, t1),
         certified_subdivision_past(
-            Terms::Harmonics(&TrigPoly {
-                cos: h.cos,
-                sin: h.sin,
+            Terms::Local(Local {
+                at: &jet,
+                fourth: h.f.fourth_bound(),
                 degree: 4,
             }),
             &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
@@ -163,7 +157,6 @@ fn torus_walk_metered<T: Decide>(
                 t0,
                 t1,
                 speed_hi: conic.speed_hi(),
-                noise: rounding_charge(h.terms),
                 f_per_metre: floor,
                 f_per_metre_hi: h.f_per_metre_surface,
                 residual_reach: Some(minor_radius / T::from_f64(2.0)),
@@ -234,7 +227,7 @@ mod tests {
     /// - the answer is never a `Miss`, and a certified one has the true
     ///   count, every root on the torus and at its true crossing;
     /// - it MUST be certified where the band resolves the pose: where the
-    ///   door's own noise in metres of residual (its harmonics' rounding
+    ///   door's own noise in metres of residual (its form's rounding
     ///   charge over the floor on `|F|/|res|`), carried along the arc at
     ///   the least true crossing slope, is two orders inside the zero
     ///   band. Past that (the off-axis pose at ε 1e-12, whose noise places
@@ -290,7 +283,7 @@ mod tests {
                 let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let conic = e.conic().unwrap();
-                let h = crate::conic_torus_harmonics(
+                let h = crate::conic_torus_form(
                     &conic,
                     geom::Line {
                         origin: center,
@@ -299,7 +292,7 @@ mod tests {
                     major_radius,
                     minor_radius,
                 );
-                let noise = rounding_charge(h.terms)
+                let noise = h.f.noise()
                     / crate::ring_floor(
                         geom::RingTorus::new(major_radius, minor_radius, band).unwrap(),
                     );
@@ -1277,6 +1270,179 @@ mod torus_rows {
                 },
                 "a ring, {pose}: {got:?}"
             );
+        }
+    }
+
+    /// One pose of [`beside_the_vertex`]: the ellipse, the torus, and the
+    /// torus's centre and axis.
+    type VertexPose = (
+        geom::Curve3<f64>,
+        geom::Surface<f64>,
+        Point3<f64>,
+        Vec3<f64>,
+    );
+
+    /// The poses of [`a_large_ellipse_beside_its_stored_point_is_answered_truly`]
+    /// and [`a_torus_form_held_on_its_arc_reads_to_the_stored_points_scale`]:
+    /// an ellipse of semi-axes `a` and `ratio·a` with its vertex at the point
+    /// `(3, −2, 1)`, held there (on its arc) or at its centre, against a
+    /// torus `R = 1`, `r = 0.2` whose tube it crosses beside the vertex,
+    /// its axis tilted two ways.
+    fn beside_the_vertex(a: f64, ratio: f64, arc_held: bool) -> Vec<VertexPose> {
+        let anchor = Point3::new(3.0, -2.0, 1.0);
+        let (n, u) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let size = geom_core::Size::fixture;
+        let e = if arc_held {
+            geom::Curve3::ellipse_anchored(anchor, n, u, (size(a), size(ratio * a))).unwrap()
+        } else {
+            geom::Curve3::ellipse(anchor - u * a, n, size(a), size(ratio * a), u).unwrap()
+        };
+        [Vec3::new(0.1, 1.0, 0.2), Vec3::new(-0.3, 1.0, 0.5)]
+            .map(Vec3::normalize)
+            .into_iter()
+            .map(|w| {
+                let radial = (u - w * u.dot(w)).normalize();
+                let c = anchor - radial * 1.0 - w * 0.1;
+                let s = crate::curve_face::conic_oracle::torus(
+                    c,
+                    w,
+                    1.0,
+                    0.2,
+                    geom_core::Tol::witness(),
+                );
+                (e.clone(), s, c, w)
+            })
+            .collect()
+    }
+
+    /// **A large ellipse crossing a torus beside its stored point is
+    /// answered truly**, at semi-axes `1e4` to the edge certificate's size
+    /// limit (`b = 0.3a`, and `b = a` held on its arc: the circle's shape,
+    /// which a circle, held at its centre, cannot be held as) and at ε
+    /// `1e-9` and `1e-12`, against the exact oracle's
+    /// crossings on the arc `±4(R + r)/b` about the vertex
+    /// ([`conic_oracle::exact::truth`], [`conic_oracle::holds_on_arc`]).
+    /// Held on its arc, every pose is certified. Held at its centre, it is
+    /// certified at `1e4` and `1e5` at ε `1e-9`; elsewhere the root slack
+    /// refuses, its point read at `u·a`, and nothing else does. The door
+    /// reads `F` at the point through the conic's position
+    /// ([`crate::conic_torus_jet`]): read from the derived centre, every
+    /// arc-held pose exhausted the walk's budget, and read off the form's
+    /// coefficients, every centre-held one did. Red where either
+    /// placement's jet is read about the centre or off the coefficients.
+    #[test]
+    fn a_large_ellipse_beside_its_stored_point_is_answered_truly() {
+        use crate::curve_face::conic_oracle::{arc_truth, exact, holds_on_arc};
+        for eps in [1e-9, 1e-12] {
+            let band = Band::new(eps, 10.0 * eps).unwrap();
+            for a in [1e4, 1e5, 1e6, 1.7e6] {
+                for (ratio, arc_held) in [(0.3, true), (1.0, true), (0.3, false)] {
+                    for (e, s, _, _) in beside_the_vertex(a, ratio, arc_held) {
+                        let wa = 4.0 * 1.2 / (ratio * a);
+                        let truth = exact::truth(&e, &s);
+                        let conic = e.conic().unwrap();
+                        let res = |t: f64| crate::implicit_residual(&s, conic.point_at(t));
+                        let on_arc = arc_truth(res, (-wa, wa), &truth.roots, band.escalate());
+                        let what =
+                            format!("a {a:e}, b/a {ratio}, held on its arc {arc_held}, ε {eps:e}");
+                        let got = ellipse_torus_roots(&e, -wa, wa, &s, band);
+                        // Held at its centre, its point rounds at `u·a`:
+                        // past `1e5` or at the fine band, the root slack
+                        // refuses ([`TORUS_ROOT_SLACK`]).
+                        let must = arc_held || (a <= 1e5 && eps == 1e-9);
+                        let found = match got {
+                            Ok(Ok(CircleRoots::Certified(found))) => found,
+                            Ok(Err(Unsettled::Meter {
+                                row: TORUS_ROOT_SLACK,
+                            })) if !must => {
+                                continue;
+                            }
+                            other => panic!("{what}: {other:?}"),
+                        };
+                        assert_eq!(
+                            holds_on_arc(found.roots(), &on_arc, (-wa, wa), band.zero()),
+                            Some(true),
+                            "{what}: {:?} against the oracle's {:?}",
+                            found.roots(),
+                            on_arc.roots
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **An arc-held torus form and its jet read to the stored point's
+    /// scale**: for an ellipse held at its vertex, at semi-axes `1e2` to
+    /// `1.7e6` (`b = 0.3a`, and `b = a`, the circle's shape), the form's value ([`geom::ConicPoly::value_at`]) and the
+    /// jet's ([`crate::conic_torus_jet`]) at nine parameters beside the
+    /// vertex differ from the exact `F` of the stored numbers by at most
+    /// their own bounds and by at most `2e-13` m of residual (over the
+    /// floor `2r(R² − r²)`; measured at most `1.2e-13`, at `b = a`), their
+    /// bounds at most `1e-11` m, at every size: neither grows with `a`.
+    /// The exact
+    /// `F` reads the scalar's `sin θ` and `cos θ − 1 = −2·sin²(θ/2)` as
+    /// exact on the evaluator's own `u`, `v`. Red where either is read
+    /// about the derived centre, whose rounding grows with `a`.
+    #[test]
+    fn a_torus_form_held_on_its_arc_reads_to_the_stored_points_scale() {
+        use crate::exact_q::Q;
+        let q3 = |v: Vec3<f64>| [Q::of(v.x), Q::of(v.y), Q::of(v.z)];
+        let dot =
+            |x: &[Q; 3], y: &[Q; 3]| x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]));
+        let (big, small) = (1.0, 0.2);
+        let floor = 2.0 * small * (big * big - small * small);
+        let sizes = [1e2, 1e4, 1e6, 1.7e6].into_iter();
+        for (a, ratio) in sizes.flat_map(|a| [(a, 0.3), (a, 1.0)]) {
+            let b = ratio * a;
+            for (e, _, c, w) in beside_the_vertex(a, ratio, true) {
+                let conic = e.conic().unwrap();
+                let line = geom::Line {
+                    origin: c,
+                    dir: geom::stated_direction(w),
+                };
+                let form = crate::conic_torus_form(conic, line, big, small);
+                let (uq, vq, wq) = (q3(conic.u_ref()), q3(conic.v_ref()), q3(w));
+                let anchor = q3(Point3::new(3.0, -2.0, 1.0) - c);
+                let (rr, k) = (
+                    Q::of(big).mul(&Q::of(big)),
+                    Q::of(big)
+                        .mul(&Q::of(big))
+                        .sub(&Q::of(small).mul(&Q::of(small))),
+                );
+                for j in -4i32..=4 {
+                    let t = f64::from(j) * (big + small) / b / 2.0;
+                    let half = Q::of((0.5 * t).sin());
+                    let kappa = Q::of(-2.0).mul(&half).mul(&half);
+                    let sigma = Q::of(t.sin());
+                    let q: [Q; 3] = core::array::from_fn(|i| {
+                        anchor[i]
+                            .add(&Q::of(a).mul(&uq[i]).mul(&kappa))
+                            .add(&Q::of(b).mul(&vq[i]).mul(&sigma))
+                    });
+                    let (sq, hq) = (dot(&q, &q), dot(&q, &wq));
+                    let p = sq.add(&k);
+                    let exact = p
+                        .mul(&p)
+                        .sub(&Q::of(4.0).mul(&rr).mul(&sq.sub(&hq.mul(&hq))));
+                    let jet = crate::conic_torus_jet(conic, line, big, small, t);
+                    for (what, got) in [("form", form.f.value_at(t)), ("jet", jet[0])] {
+                        let off = Q::of(got.value).sub(&exact).abs();
+                        assert!(
+                            off.le(&Q::of(got.error)),
+                            "a {a:e}, {what} at {t:e}: off by {:e} past its bound {:e}",
+                            off.ratio(&Q::of(1.0)),
+                            got.error
+                        );
+                        assert!(
+                            off.ratio(&Q::of(floor)) <= 2e-13 && got.error / floor <= 1e-11,
+                            "a {a:e}, {what} at {t:e}: off by {:e} m, bound {:e} m",
+                            off.ratio(&Q::of(floor)),
+                            got.error / floor
+                        );
+                    }
+                }
+            }
         }
     }
 }

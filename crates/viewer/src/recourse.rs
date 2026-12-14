@@ -33,9 +33,9 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use pncad::document::{
-    CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, LeverRefusal, MateFault,
-    NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind, RecipeNodeId,
-    ResolveFault, Speaker, StoodBy, VarName, pose,
+    CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, FailureLever, LeverRefusal,
+    MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind,
+    RecipeNodeId, ResolveFault, SlotId, Speaker, StoodBy, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -86,6 +86,24 @@ pub enum Lead {
         /// The control's label.
         label: String,
     },
+    /// **A slot's field, for a failure whose lever it is**: the node
+    /// selected and the field focused, a value the failing decision's
+    /// door built stated beside it. The value is the
+    /// person's: a bound is not a value anyone would keep.
+    Slot {
+        /// The node.
+        node: RecipeNodeId,
+        /// The slot.
+        slot: SlotId,
+        /// A value the decision's door built, where it built one.
+        builds: Option<pncad::geom_core::Told>,
+        /// The units the failure is told in, the field's written unit
+        /// first ([`pncad::document::Failure::notation`]), which the
+        /// bound is said in.
+        written: pncad::document::WrittenUnits,
+        /// The control's label.
+        label: String,
+    },
 }
 
 /// **A form a refusal opens as it is heard**, filled with what the
@@ -130,6 +148,9 @@ pub enum Unoffered {
     /// Copies too far apart to combine in one operation: no one value
     /// brings them together, and no frame is chosen that would.
     FarApart,
+    /// A failure's lever no door of this viewer takes, in the words the
+    /// evaluation layer gives it ([`FailureLever::Words`]).
+    Said(&'static str),
 }
 
 impl Unoffered {
@@ -146,6 +167,7 @@ impl Unoffered {
             Self::Lift => StoodBy::Lift.recourse(),
             Self::Reflection => StoodBy::Reflection.recourse(),
             Self::FarApart => StoodBy::ComputingFrame { operands: None }.recourse(),
+            Self::Said(words) => words,
         }
     }
 }
@@ -159,13 +181,32 @@ impl Offer {
         }))
     }
 
+    /// **The value a lead states beside its control** — "49.9 mm
+    /// builds" beside a radius whose door built 49.9 mm in the refused
+    /// one's place — told in the failure's notation for a reader working
+    /// in `notation`; `None` for any other offer.
+    pub fn bound(&self, notation: crate::props::Notation) -> Option<String> {
+        use pncad::geom_core::Tell as _;
+        let Self::Lead(Lead::Slot {
+            builds: Some(size),
+            written,
+            ..
+        }) = self
+        else {
+            return None;
+        };
+        Some(format!("{} builds", size.told_in(written.over(notation))))
+    }
+
     /// The control's label, `None` for words.
     pub fn label(&self) -> Option<&str> {
         match self {
             Self::Commit(commit) => Some(&commit.label),
-            Self::Lead(Lead::AssertGap { label, .. } | Lead::EditPlacement { label, .. }) => {
-                Some(label)
-            }
+            Self::Lead(
+                Lead::AssertGap { label, .. }
+                | Lead::EditPlacement { label, .. }
+                | Lead::Slot { label, .. },
+            ) => Some(label),
             Self::Unoffered(_) => None,
         }
     }
@@ -216,7 +257,7 @@ pub struct Ran<'a> {
 enum What<'a> {
     Finding(&'a CheckFinding),
     Product(&'a ProductError),
-    Node(&'a NodeErrorKind),
+    Node(&'a NodeError),
 }
 
 impl<'a> Ran<'a> {
@@ -236,11 +277,11 @@ impl<'a> Ran<'a> {
         }
     }
 
-    /// A node's own failure `kind`, in `current`'s evaluation.
-    pub(crate) fn node(current: Current<'a>, kind: &'a NodeErrorKind) -> Self {
+    /// A node's own failure `error`, in `current`'s evaluation.
+    pub(crate) fn node(current: Current<'a>, error: &'a NodeError) -> Self {
         Self {
             current,
-            what: What::Node(kind),
+            what: What::Node(error),
         }
     }
 }
@@ -272,7 +313,7 @@ pub fn offers(failure: Failure<'_>) -> Offers {
         Failure::Run(Ran { current, what }) => Offers::drawn(match what {
             What::Finding(finding) => finding_offers(current, finding),
             What::Product(fault) => product_offers(current, fault),
-            What::Node(kind) => node_offers(kind),
+            What::Node(error) => node_offers(current, error),
         }),
         Failure::Refused(refusal) => refusal_offers(refusal),
         // A cancel stops the run of the document as it stands, so the
@@ -292,13 +333,16 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     // names, which are keyed by the `⊔` that gathered them.
     let assertion = finding.carried_assertion().map(|carried| match carried {
         CarriedAssertion::Claim(quieting) => Offer::commit(
-            format!("Assert {}", quieting.said(by)),
+            format!("Assert {}", crate::tree::said(&quieting.said(by))),
             SessionOp::AssertQuieting {
                 quieting: quieting.clone(),
             },
         ),
         CarriedAssertion::Pair(pair) => Offer::Lead(Lead::AssertGap {
-            label: format!("Assert a negative Gap between {}…", pair.said(by)),
+            label: format!(
+                "Assert a negative Gap between {}…",
+                crate::tree::said(&pair.said(by))
+            ),
             pair: Box::new(pair.clone()),
         }),
     });
@@ -357,7 +401,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                     add(
                         format!(
                             "Add {} to the product",
-                            pncad::document::sentence!(by.node(node))
+                            crate::tree::said(&pncad::document::sentence!(by.node(node)))
                         ),
                         node,
                     )
@@ -372,7 +416,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 add(
                     format!(
                         "Move {} into the world",
-                        pncad::document::sentence!(by.node(node))
+                        crate::tree::said(&pncad::document::sentence!(by.node(node)))
                     ),
                     node,
                 )
@@ -572,10 +616,74 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
     }
 }
 
-/// **A node's own failure's offers**: the placement editor a refused
-/// bundle's recourse names, and the words for an act no door here
-/// takes.
-fn node_offers(kind: &NodeErrorKind) -> Vec<Offer> {
+/// **A node's own failure's offers**, its failure value built here
+/// ([`failure_offers`]).
+fn node_offers(current: Current<'_>, error: &NodeError) -> Vec<Offer> {
+    let doc = current.doc();
+    failure_offers(
+        Some(current),
+        &error.failure(doc, Speaker::of(doc)),
+        &error.kind,
+    )
+}
+
+/// **A node's own failure's offers, from its failure value**: its levers
+/// as data, in the order its decision names them
+/// ([`pncad::document::Failure::levers`]); the placement editor a
+/// refused bundle's recourse names; and the words for an act no door
+/// here takes. Read off a run that is not `current`, an act that edits
+/// the document is said in words, and a lead, which opens a field and
+/// edits nothing, is still offered.
+pub fn failure_offers(
+    current: Option<Current<'_>>,
+    failure: &pncad::document::Failure,
+    kind: &NodeErrorKind,
+) -> Vec<Offer> {
+    let mut offers: Vec<Offer> = failure
+        .levers
+        .iter()
+        .map(|lever| lever_offer(current, lever, failure.written))
+        .collect();
+    match current {
+        Some(_) => offers.extend(kind_offers(kind)),
+        None => offers.extend(node_words(kind).into_iter().map(Offer::Unoffered)),
+    }
+    offers
+}
+
+/// **A failure's lever as this viewer offers it**: a slot's field
+/// opened, its bound stated beside it; a cusp declared in one click,
+/// since the failure determines it whole, where the run is current;
+/// plain words for the rest.
+fn lever_offer(
+    current: Option<Current<'_>>,
+    lever: &FailureLever,
+    written: pncad::document::WrittenUnits,
+) -> Offer {
+    match lever {
+        FailureLever::Slot { node, slot, builds } => Offer::Lead(Lead::Slot {
+            written,
+            label: format!("{}…", lever.words()),
+            node: *node,
+            slot: *slot,
+            builds: builds.clone(),
+        }),
+        FailureLever::DeclareCusp {
+            profile,
+            loop_,
+            step,
+        } => match current
+            .and_then(|current| crate::sketch::declare_cusp(current.doc(), *profile, *loop_, *step))
+        {
+            Some(op) => Offer::commit(lever.words(), op),
+            None => Offer::Unoffered(Unoffered::Said(pncad::document::DECLARE_A_CUSP)),
+        },
+        FailureLever::Words(words) => Offer::Unoffered(Unoffered::Said(words)),
+    }
+}
+
+/// **The offers a node's failure `kind` makes** apart from its levers.
+fn kind_offers(kind: &NodeErrorKind) -> Vec<Offer> {
     match node_act(kind) {
         NodeAct::None => Vec::new(),
         NodeAct::EditPlacement(placement) => vec![Offer::Lead(Lead::EditPlacement {
@@ -871,7 +979,7 @@ mod tests {
             assert!(!seen[arm], "two witnesses for arm {arm}: {fault:?}");
             seen[arm] = true;
             let (kind, _) = part_refused(fault);
-            let made = node_offers(&kind);
+            let made = kind_offers(&kind);
             if arm == part_fault_arm(&unresolved(ResolveFault::EpsilonSeam)) {
                 assert_eq!(
                     made,
@@ -909,7 +1017,7 @@ mod tests {
         for (class, kind) in
             editor_core::test_support::node_error_witnesses(pncad::geom_core::Tol::witness())
         {
-            let made = node_offers(&kind);
+            let made = kind_offers(&kind);
             match class {
                 C::PartEpsilonSeam | C::ToleranceConflict => assert_eq!(
                     made,
@@ -937,7 +1045,7 @@ mod tests {
                         }),
                     }));
                     assert_eq!(
-                        node_offers(&below),
+                        kind_offers(&below),
                         [Offer::Unoffered(Unoffered::Tolerance)],
                         "a lever below the zero band: the tolerance's words"
                     );
@@ -949,13 +1057,13 @@ mod tests {
                         }),
                     }));
                     assert!(
-                        matches!(&node_offers(&past)[..], [
+                        matches!(&kind_offers(&past)[..], [
                             Offer::Lead(Lead::EditPlacement { placement, label }),
                             Offer::Unoffered(Unoffered::Tolerance),
                         ] if *placement == mate.placement && label == EDIT_THE_PLACEMENT),
                         "a lever past the rounding reach: its placement's editor and the \
                          tolerance's words, no orientation: {:?}",
-                        node_offers(&past)
+                        kind_offers(&past)
                     );
                     assert_eq!(
                         node_words(&past),
@@ -980,7 +1088,7 @@ mod tests {
                             },
                         };
                         assert_eq!(
-                            node_offers(&chart),
+                            kind_offers(&chart),
                             [Offer::Unoffered(Unoffered::Tolerance)],
                             "a face's chart unleverable: the tolerance's words: {chart:?}"
                         );
@@ -1011,9 +1119,9 @@ mod tests {
                         source: Box::new(kind.clone()),
                     };
                     assert!(
-                        edits(&node_offers(&member)),
+                        edits(&kind_offers(&member)),
                         "{class:?} at a pattern's member: the pattern's placement: {:?}",
-                        node_offers(&member)
+                        kind_offers(&member)
                     );
                 }
                 C::PastSessionBoxLift => {
@@ -1028,7 +1136,7 @@ mod tests {
                         found: found.clone(),
                     };
                     assert_eq!(
-                        node_offers(&on_a_face),
+                        kind_offers(&on_a_face),
                         [Offer::Unoffered(Unoffered::ProfileFrame)],
                         "a profile frame on a face"
                     );
@@ -1065,7 +1173,7 @@ mod tests {
                 source: Box::new(kind.clone()),
             };
             assert_eq!(
-                node_offers(&member),
+                kind_offers(&member),
                 made,
                 "{class:?} at a pattern's member offers what its source does"
             );

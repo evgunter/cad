@@ -101,7 +101,7 @@ fn a_whole_turn_decides_one_period_on_each_channel() {
                             ),
                             band,
                         );
-                        let periods = (focal.sense, focal.vl);
+                        let periods = (focal.sense, focal.second.coefficients()[3]);
                         assert!(
                             matches!(
                                 joint,
