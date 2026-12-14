@@ -3051,8 +3051,26 @@ pub enum UnreadTie {
     /// one, but no record of their own states: a tie is never inferred
     /// from two others.
     EdgeUnrecordedPair,
-    /// An edge whose interior meets a face's.
+    /// A line edge along a planar face's interior that is not one
+    /// overlap: its records name more than two ends of it, or it lies in
+    /// the face over more or fewer than one cell (an edge leaving and
+    /// entering the face again, across a notch of its rim), or the cuts
+    /// between its cells do not read. One overlap is read.
     EdgeFace,
+    /// An edge along part of a face's interior where the edge is no line
+    /// between planar faces or the face is not planar.
+    EdgeFaceOffPlanes,
+    /// A line edge along part of a planar face's interior where an end of
+    /// the overlap is named by no record or key. A tie is never inferred
+    /// from where a vertex lies.
+    EdgeFaceEndUnrecorded,
+    /// A line edge along part of a planar face's interior whose overlap
+    /// ends where it crosses an edge of the face's boundary, a point
+    /// inside both that no record names as a vertex.
+    EdgeFaceAcrossRim,
+    /// A line edge along part of a planar face's interior that another tie
+    /// already reads as pieces of a class (end to end, or along a span).
+    EdgeFaceOnTiedEdge,
     /// Two faces whose interiors meet.
     FaceFace,
 }
@@ -3082,7 +3100,17 @@ impl UnreadTie {
             }
             Self::EdgeCurve => "two edges along one curve",
             Self::EdgeUnrecordedPair => "two edges on one segment that no record of their own ties",
-            Self::EdgeFace => "an edge on a face",
+            Self::EdgeFace => "an edge on a face that is not one overlap",
+            Self::EdgeFaceOffPlanes => {
+                "an edge on a face where the edge is no line between planar faces or the face is curved"
+            }
+            Self::EdgeFaceEndUnrecorded => "an edge on a face where no record names an end of it",
+            Self::EdgeFaceAcrossRim => {
+                "an edge on a face crossing the face's boundary inside an edge"
+            }
+            Self::EdgeFaceOnTiedEdge => {
+                "an edge on a face where the edge is already tied to another"
+            }
             Self::FaceFace => "two faces against each other",
         }
     }

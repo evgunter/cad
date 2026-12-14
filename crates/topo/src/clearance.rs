@@ -650,7 +650,7 @@ impl<T: CertifiedBounds> Windows<'_, T> {
                 w.face,
                 &w.boundary.edges,
                 &w.boundary.vertices,
-                (&w.named.vertices, &w.named.edges),
+                (&w.named.vertices, &w.named.edges, &w.named.slits),
             ));
         }
         self
@@ -4793,6 +4793,8 @@ pub(crate) fn posed_extents_holding(
 struct Named {
     vertices: BTreeMap<VertexKey, BTreeSet<VertexKey>>,
     edges: BTreeMap<EdgeKey, BTreeSet<EdgeKey>>,
+    /// The face's slits by name ([`PointTies::slits`]): rims of no loop.
+    slits: BTreeSet<EdgeKey>,
 }
 
 /// **A solid's ties, each named as one cell** (`[topology.tiers]`, the
@@ -4826,6 +4828,9 @@ pub(crate) struct PointTies {
     /// Each pair of line edges a record ties along part of one line, with
     /// the two vertices that end their shared span.
     spans: Vec<crate::rest_facts::SpanTie>,
+    /// Each line edge a record ties along part of a planar face's
+    /// interior, with the face and the two vertices that end the overlap.
+    slits: Vec<crate::rest_facts::SlitTie>,
 }
 
 impl PointTies {
@@ -4885,6 +4890,7 @@ impl PointTies {
             resting,
             punctures,
             spans: records.spans.clone(),
+            slits: records.slits.clone(),
         }
     }
 
@@ -4911,7 +4917,8 @@ impl PointTies {
         self.resting
             .keys()
             .chain(self.spans.iter().flat_map(|s| s.edges.iter()))
-            .any(|&e| bounds_face(body, e, face))
+            .chain(self.slits.iter().map(|s| &s.edge))
+            .any(|&e| crate::census::bounds_face(body, e, face))
     }
 
     /// **Where `e`'s rim is cut** ([`Cut`]), in the order of its
@@ -4952,15 +4959,6 @@ impl PointTies {
             .all(|w| w[0].t.hi() < w[1].t.lo())
             .then_some(cuts)
     }
-}
-
-/// Whether edge `e` bounds `face`.
-fn bounds_face<T: Real>(body: &Body<T>, e: EdgeKey, face: FaceKey) -> bool {
-    body.get_edge(e).is_some_and(|edge| {
-        [edge.he_plus, edge.he_minus]
-            .iter()
-            .any(|&he| body.face_of_half_edge(he) == Some(face))
-    })
 }
 
 /// **A point inside an edge where the question cuts its rim**
@@ -5197,11 +5195,12 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // along a span ([`PointTies::spans`]), read as pieces, each piece
         // named by its class ([`Pieces`]). Each piece is read off its
         // carrier and span alone, as a plane reads a rim.
-        let on_face = |ek: EdgeKey| bounds_face(body, ek, face);
+        let on_face = |ek: EdgeKey| crate::census::bounds_face(body, ek, face);
         let pieced: BTreeSet<EdgeKey> = ties
             .resting
             .keys()
             .chain(ties.spans.iter().flat_map(|s| s.edges.iter()))
+            .chain(ties.slits.iter().map(|s| &s.edge))
             .copied()
             .filter(|&ek| on_face(ek))
             .collect();
@@ -5228,7 +5227,13 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 cuts,
             })
         };
-        let pieces = Pieces::of(ties, &pieced, line_of)?;
+        let slits: Vec<_> = ties.slits.iter().filter(|s| s.face == face).collect();
+        if !slits.is_empty() && !plane {
+            return None;
+        }
+        let mut start = pieced.clone();
+        start.extend(slits.iter().map(|s| s.edge));
+        let pieces = Pieces::of(ties, &start, line_of)?;
         if ties.punctures.contains_key(&face) && !plane {
             return None;
         }
@@ -5428,9 +5433,16 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         }
         out.edges.extend(out_pieces.into_values());
         // A face a tie cuts lists no walk of its outer loop: its rim's
-        // pieces are no rows of the loop's lift.
+        // pieces are no rows of the loop's lift. A face with a slit lists
+        // none either, though its loops are whole. A slit's face is a
+        // plane, whose walk has one reader (`injective::present_plane`'s
+        // sectors at a vertex; the other, a sphere's posed extent, reads no
+        // plane). It asks that the walk pass every edge the cell holds
+        // there, and a slit is on no loop, so a cell holding a slit at such
+        // a vertex reads `Structural` with the walk or without it. Listing
+        // none decides nothing more.
         out.outer = outer
-            .filter(|o| !o.is_empty() && pieced.is_empty())
+            .filter(|o| !o.is_empty() && pieced.is_empty() && slits.is_empty())
             .and_then(|o| {
                 o.iter()
                     .map(|&he| {
@@ -5456,6 +5468,86 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             punctured.insert(name);
             named.vertices.entry(name).or_default().insert(own);
             pts.push(at);
+        }
+        // Each slit of the face: the part of a line edge a record ties along
+        // its interior, read as rims of no loop, one piece of the edge each,
+        // with a use each way, one for each side of the face along it
+        // ([`PointTies::slits`]). Each end is a vertex the face already
+        // names, a puncture or a vertex of its rim, and any cut between them
+        // is one too. A slit from rim to rim divides nothing: the body keeps
+        // the face whole, and the question reads the face on both sides of
+        // the slit as one face, sharing the slit's pieces with the edge's
+        // own faces as it shares a rim.
+        for slit in &slits {
+            let line = pieces.lined.get(&slit.edge)?;
+            let at = |v: VertexKey| line.names.iter().position(|&n| n == ties.class(v));
+            let (x, y) = (at(slit.ends[0])?, at(slit.ends[1])?);
+            let (x, y) = (x.min(y), x.max(y));
+            // Each end a vertex the lift already holds: a rim never ends
+            // at a point the boundary does not name. An end named by no
+            // tie would otherwise lift as a rim to nowhere, and the
+            // question would find the untied end as a crossing
+            // (`record_ties::a_slit_reads_as_its_records_say`, "its far
+            // end named by no tie").
+            if x == y
+                || !out.vertices.contains_key(&line.names[x])
+                || !out.vertices.contains_key(&line.names[y])
+            {
+                return None;
+            }
+            for c in &line.cuts {
+                if line.names[x + 1..y].contains(&c.name) {
+                    out.vertices.entry(c.name).or_insert(c.at);
+                    named.vertices.entry(c.name).or_default().insert(c.own);
+                    pts.push(c.at);
+                }
+            }
+            for k in x..y {
+                let (least, piece, _) = pieces.class(slit.edge, k);
+                let read = pieces.lined.get(&least)?;
+                let key = piece_key(body, least, piece)?;
+                // A piece the face already holds, as a rim of its loops or
+                // of another slit, is held twice, which no reading states:
+                // the face does not lift (`a_slit_reads_as_its_records_say`,
+                // "the same slit twice", which reads embedded without it).
+                if out.edges.iter().any(|r| r.key == key) {
+                    return None;
+                }
+                named.edges.entry(key).or_default().insert(slit.edge);
+                named.slits.insert(key);
+                // A use each way: the face lies on both sides of the slit,
+                // and the two uses are what keep the slit from being read as
+                // a wall. A plane's line reading takes a rim of one use as a
+                // wall with the face on its one side, and refuses a rim of
+                // two (`injective::present_plane`'s `segment`). A rim of two
+                // uses is a seam (`injective::seam`), which the readers of
+                // what bounds a face in reach skip as no boundary
+                // (`analytic_seam`: `strip_empty`, `walls_beside`;
+                // `chart_walls`, `unplaced_line`); a slit is none. Those
+                // readers serve a cell holding a curved wall or a chart,
+                // which no fixture's slit face has in reach, and no row
+                // reads differently with one use
+                // (`record_ties::a_slit_reads_as_its_records_say`): a cell
+                // reading the slit as a one-sided wall reads the face's far
+                // side vacuous, but every point off the slit is read again
+                // in smaller cells clear of it.
+                let side = |plus| Use {
+                    plus,
+                    image: None,
+                    iso: None,
+                    curve: None,
+                };
+                out.edges.push(Rim {
+                    key,
+                    stated: None,
+                    arc: Some((
+                        read.carrier.clone(),
+                        (read.bounds[piece], read.bounds[piece + 1]),
+                    )),
+                    ends: [read.names[piece], read.names[piece + 1]],
+                    uses: vec![side(true), side(false)],
+                });
+            }
         }
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
         Some((region, out, named))
