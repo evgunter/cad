@@ -1176,3 +1176,12 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Fork 12: addendum 20 answered (text yes ×2; one For Ev, B's base); addendum 21 sent @ 6c1a8bacfc (five words; one spindle list a–f; B writes the one For Ev; lane items 3–5 with two questions). Next addendum = 22.
 - Lane probe @ 5ed567fc84: duplicate = probe defect (fixed); origin = π phase, LANE_DIV_PHASE, 0 mismatches; repeat_columns bypassed. Told: build order of 22:31Z, count fix first.
 - PR 9312: new head cb5485b00b (run on 78eebc17 cancelled by the push). PR 9299: fix pass running. Ev: no new comment (latest 8761 19:31Z).
+
+## 2026-12-14 22:38Z — PR 9299 row figures (get_session readings, taken now)
+- R1 session_01BJC3B2hRPY7nKhy2JVQ9ZM: created 21:05:33Z, last turn ended 22:14:07Z; claude-fable-5-2 (last_served); in 221 / out 140,246 / cache read 17,129,238 / cache write 587,192 / $16.1604396; worker_epoch 2. Cumulative: includes the post-report oracle message.
+- R2 session_01BJC3B4UpRU1MNS9ugNR4mL: created 21:05:37Z, last turn ended 22:14:33Z; claude-fable-5-2; in 189 / out 116,693 / cache read 20,284,752 / cache write 329,177 / $13.47053728; worker_epoch 2. Cumulative: includes the 34-disagreement adjudication and the oracle push.
+- Implementer session_01BJC3B22MtoT1ngVDESBD3u (claude-opus-5-5), RUNNING the fix pass: in 1,004 / out 285,069 / cache read 96,260,434 / cache write 485,064 / $28.84244008 so far (implementation + fix pass to now). Split needs a reading at the implementation report (21:03Z): see above grep, else missing.
+- Blind coder (local subagent, model opus): 101,617 tokens, 3 tool uses, 173 s.
+- 22:38Z: VERIFIED by reading main a41ea9fd6c: crates/mesh/tests/r1_probe_hash.rs::r1_probe_corpus_hashes prints only; r2_bytes.rs::r2_byte_stability_report asserts only the line count. Existing row work/tesslane/mesh-tests-carry-eight-private-fnv-digests.md: ADD this evidence there at PR 9299's state-sync (not a new row): "a test that asserts nothing is never a gate" (implementer-discipline §8) -> drop or #[ignore] with run command.
+- Implementer's per-turn result events: newest page of 100 had none; implementation/fix-pass token split likely "missing" in the row (cumulative only) unless paged back.
+- Check-in armed 23:13Z trig_01U26tvisXrWtR6Exy58cTJM. Other orchestrators' triggers (embedchart, heldrecords, SPLICE) show in list_triggers: NOT mine, do not touch.
