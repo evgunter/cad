@@ -2593,8 +2593,11 @@ pub fn slot_literal(
     // A display unit belongs to a LITERAL. An expression's value is
     // computed, so there is no authored notation to change — refused
     // rather than silently flattened to the computed number, the same
-    // direction `SlotDriver` refuses a drag in.
+    // direction `SlotDriver` refuses a drag in. The constant zero a
+    // gesture writes (a datum's values) is a literal written in no unit
+    // yet.
     expr.literal_value()
+        .or_else(|| expr.is_zero().then_some(0.0))
         .ok_or_else(|| SlotUnitFault::NotALiteral {
             node: doc.spoken(node),
             slot,

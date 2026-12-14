@@ -836,20 +836,6 @@ fn a_step_reading_a_trace_refuses_typed() {
             F::Unreached,
         ),
         (
-            "a face the profile does not trace",
-            closing(vec![
-                at(),
-                toward(0.0, 1.0),
-                ProgramStep::LineTo(ProgramTarget::OnTrace {
-                    face: 1,
-                    crossing: TraceCrossing::first(TracePassage::Leave),
-                }),
-            ]),
-            2,
-            Some(1),
-            F::NoSuchFace { traced: 1 },
-        ),
-        (
             "a line grazing the cylinder",
             closing(vec![
                 ProgramStep::At(len2([RADIUS, BACK])),
@@ -934,6 +920,20 @@ fn a_pen_step_out_of_order_refuses_at_the_door() {
             2,
             None,
             F::NotARun,
+        ),
+        (
+            "a face the profile does not trace",
+            closing(vec![
+                at(),
+                toward(0.0, 1.0),
+                ProgramStep::LineTo(ProgramTarget::OnTrace {
+                    face: 1,
+                    crossing: TraceCrossing::first(TracePassage::Leave),
+                }),
+            ]),
+            2,
+            Some(1),
+            F::NoSuchFace { traced: 1 },
         ),
         (
             "a direction bound before any pen",
@@ -1104,7 +1104,8 @@ fn the_carrier_and_the_band_refuse_typed() {
 }
 
 /// **A frame whose plane misses the face has no trace**, and a profile
-/// with a trace step drawn on no frame has none to read.
+/// with a trace step drawn on no frame has none to read: the door
+/// refuses it.
 #[test]
 fn no_plane_no_trace() {
     let (doc, cylinder) = cylinder(RADIUS, None);
@@ -1124,19 +1125,21 @@ fn no_plane_no_trace() {
         (2, Some(0), TraceStepFault::NoTrace)
     );
 
-    let (doc, free) = fixture::insert(
-        doc,
-        Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(boss_steps())],
-            ids: Vec::new(),
-            on: None,
-        }),
-    );
-    let ev = eval(&doc);
-    assert_eq!(
-        trace_refusal(&ev, free).fault,
-        TraceStepFault::Undrawn,
-        "a free profile reads no trace"
+    let free = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::Chain(boss_steps())],
+        ids: Vec::new(),
+        on: None,
+    });
+    assert!(
+        matches!(
+            fixture::insert_refused(&doc, free),
+            editor_core::EditError::ProfileProgramRefused { refusal, .. }
+                if matches!(
+                    &*refusal,
+                    editor_core::ProgramRefusal::Trace(t) if t.fault == TraceStepFault::Undrawn
+                )
+        ),
+        "a free profile reads no trace, refused at the door"
     );
 }
 

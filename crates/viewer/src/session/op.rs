@@ -692,6 +692,16 @@ pub enum SessionOp {
         /// drawn, or the world.
         space: VarId,
     },
+    /// **An empty profile drawn on a datum's frame** (D10
+    /// `[placement.datums]`): the profile-on-a-face form with a datum
+    /// latched in place of a face, one `InsertNode` of a profile whose
+    /// frame is the datum's, in the datum's space, which the profile
+    /// editor fills. A node that is no datum is the insert door's to
+    /// refuse, by kind.
+    DrawOnDatum {
+        /// The datum.
+        datum: RecipeNodeId,
+    },
     /// **A profile drawn on a face, tracing faces of its body** (D10
     /// `[placement]`; REFERENCES DM1; "Constructing a coincidence"):
     /// `chains` drawn on `face`'s chart at its nearest orientation, no
@@ -1236,6 +1246,15 @@ pub enum SessionOp {
         /// The shape it is to have.
         shape: pncad::document::BoundShape,
     },
+    /// **Take a profile off the frame it is drawn on**: one
+    /// `DocEdit::SetDrawnOn` writing it free, one undo. Every reader of
+    /// the profile moves with it, into its own coordinates. A step that
+    /// reads a trace is refused by the door, in its own words: a free
+    /// profile traces nothing.
+    DrawFree {
+        /// The profile.
+        node: RecipeNodeId,
+    },
     /// **Re-pick what a live node reads at one operand slot** — the
     /// re-pick tool's one committed action (`crate::combine::RepickTool`):
     /// one `DocEdit::SetParam` with a read, the slot door (DM6,
@@ -1552,6 +1571,7 @@ impl SessionOp {
             Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -1623,6 +1643,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -1700,6 +1721,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -1724,6 +1746,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -1946,6 +1969,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -1970,6 +1994,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2095,6 +2120,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -2119,6 +2145,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2140,6 +2167,7 @@ impl SessionOp {
             Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2214,6 +2242,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2281,6 +2310,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -2305,6 +2335,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2339,6 +2370,9 @@ pub enum Repicked {
     /// ([`AssertedSeat`]); the face a profile is drawn on is read as its
     /// chart, a face it traces on the body it was picked on.
     Seat(AssertedSeat),
+    /// A frame the document defines, read as it is: the datum a profile
+    /// is drawn on, by its frame.
+    Frame(VarId),
     /// Entities picked on one body, by name: a blend's edges, a shell's
     /// open faces, read as their insert reads them.
     Entities {

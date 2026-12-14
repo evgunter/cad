@@ -1445,9 +1445,11 @@ pub enum SnapshotError {
         /// Why.
         fault: SelectionBodyFault,
     },
-    /// The nodes' reads close a loop ([`crate::Doc::upstream`]): no edit
-    /// leaves a document so, since every door that writes a read asks
-    /// acyclicity ([`crate::EditError::WouldCycle`]).
+    /// The nodes' reads close a loop ([`crate::Doc::upstream`], and the
+    /// spaces read by name, [`crate::Doc::reader_cycle`]): no edit leaves
+    /// a document so, since every door that writes a read asks
+    /// acyclicity ([`crate::EditError::WouldCycle`],
+    /// [`crate::EditError::ReadsItsReader`]).
     ReadCycle {
         /// A node on the loop.
         at: SpokenNode,
@@ -2500,11 +2502,12 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             });
         }
     }
-    // Acyclicity over the reads, by the walk every door that writes a
-    // read asks (`Doc::read_cycle`): `order` is presentation order, since a
+    // Acyclicity over the reads and the spaces read by name, by the walk
+    // the edit door's backstop asks (`Doc::reader_cycle`): `order` is
+    // presentation order, since a
     // re-point may read a node inserted after its reader, so a loop is
     // the one thing a file can be wrong about here.
-    if let Some(at) = doc.read_cycle() {
+    if let Some(at) = doc.reader_cycle() {
         return Err(SnapshotError::ReadCycle { at: doc.spoken(at) });
     }
     // The witness store's key rule, by the same
@@ -2584,7 +2587,9 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// The first program fault in the document's profile and path nodes
 /// (module docs): a step order the program's shape refuses at every
 /// value, read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), then
+/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), a
+/// step reading a trace the profile does not hold
+/// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
 /// a profile's blocks' faults in the document (`Doc::block_fault`); and
 /// a path's program that is not one chain drawn on no frame
 /// ([`crate::ProfilePayload::path_fault`]).
@@ -2592,8 +2597,7 @@ fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRe
     use crate::ProfilePayload as _;
     snapshot.nodes.iter().find_map(|(&id, node)| {
         let checked = match node {
-            Node::Profile(program) => program
-                .lattice()
+            Node::Profile(program) => crate::ProfilePayload::lattice(program)
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,
