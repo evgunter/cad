@@ -1018,3 +1018,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - B round 8 (on addendum 9 only; ev12/B-round8-2132Z.md): CHANGES MEANS — withdraws the cut as probed (needs a tolerance); recommends "one division at the source": the axis divided once from the chart's origin at the largest count its rims ask; rims and columns take that division's points (integers compared, no cut/closure/dedup). Leaves: an end vertex within a rounding of a division point → reads the body's ε (a new reader of ε; tell Ev). Unsure: schedule.rs dyadic pieces on an anchored division; DESIGN's rules for a new ε reader. Order: one division > fallback (one-rim sentence, removal kept, wording reweighed) > cut with tolerance. Strike stands iff one-division meshes two-rim body with removal off.
 - Lane: item 4 = B's one-division probe arm (after trace a–f, regressed control, digest rows); to say first whether schedule.rs allows it.
 - Waiting: A's round 8; both on addendum 10.
+
+## 21:33Z
+- A round 8 (on addendum 9; ev12/A-round8-2132Z.md): identity EXISTS for ruling-joined vertices: (1) vertex u read once from the u-holding edge; (2) chord point k of n placed in chart u from those ends (equal counts and power-of-two ratios agree bitwise). Cut stands with these as means; fallback only if uncovered source pairs on ci. One-division = larger question, not here. SPLIT ON MEANS with B (one division at source). Both reject a tolerance. Record commit on wt-fork12.
+- Lane list now: 1 trace a–k · 2 regressed control · 3 digest rows · 3b identities arm (A's) · 4 one-division arm (B's; schedule.rs feasibility first).
+- NEXT: when both have answered addendum 10 → ROUND 9: each shown the other's round 8 (both halves) + whatever traces are in.
