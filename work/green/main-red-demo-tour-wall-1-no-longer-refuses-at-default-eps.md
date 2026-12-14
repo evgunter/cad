@@ -39,3 +39,13 @@ answer the cut plate now gives is judged against its oracle. That row
 may close with it. Which merge moved the wall is not measured; a bisect
 over `demos/tour` is about 17 min a step in debug.
 
+
+## 2026-12-14: a second witness (SECTARMS' PR 8993)
+
+PR 8993's hosted run on head `c2a27234fd` (run 49193537688, job
+`demos (tour + wild)`) went red the same way, after that PR merged main
+`a5b01a29e3`. `demo-tour certified` built `--profile ci-tour` reproduces
+it there, and again with the PR's one kernel change taken out
+(`topo/src/boolean/slit.rs` put back to `a5b01a29e3`'s): wall 1 no longer
+refuses either way. So the move is main's, and it reached main by
+`a5b01a29e3`.
