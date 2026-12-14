@@ -2,11 +2,12 @@
 id: main-red-two-topo-source-gates-name-files-again-after-their-rows-closed
 kind: issue
 title: Main red (slow set): the hand-fold census and the public-surface-door gate name files again after their rows closed
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: E
 refs: [main-red-offset-axial-folds-the-face-sense-by-hand, main-red-trimmed-and-injective-fold-a-face-sense-by-hand, main-red-two-kernel-tests-broken-by-the-records-merge]
+branch: pickup/two-topo-source-gates
 ---
 
 
