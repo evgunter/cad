@@ -35,8 +35,7 @@ fn the_v_shift_translates_every_image_along_v_alone() {
                 sense,
                 torus,
             },
-    } = shift_v_branch(&wall, 3, geom_brep::Period::new(period))
-        .expect("a closed form takes the map")
+    } = shift_v_branch(&wall, 3, geom_brep::Period::new(period)).unwrap()
     else {
         panic!("the wall arm keeps its variant and its image kind");
     };
@@ -61,8 +60,7 @@ fn the_v_shift_translates_every_image_along_v_alone() {
     let Pcurve::Spiric {
         image: SpiricImage::Cap { p0, pm, pa },
         ..
-    } = shift_v_branch(&cap, 3, geom_brep::Period::new(period))
-        .expect("a closed form takes the map")
+    } = shift_v_branch(&cap, 3, geom_brep::Period::new(period)).unwrap()
     else {
         panic!("the cap arm keeps its variant and its image kind");
     };
@@ -83,7 +81,7 @@ fn the_v_shift_translates_every_image_along_v_alone() {
         Vec2::new(0.125, -0.375),
     );
     let Some((p0, pa, pb, pl)) = shift_v_branch(&harmonic, 3, geom_brep::Period::new(period))
-        .expect("a closed form takes the map")
+        .unwrap()
         .harmonic_form()
     else {
         panic!("the harmonic arm keeps its variant");

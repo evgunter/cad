@@ -336,21 +336,19 @@ fn iso_lane_backwards_span_stays_interval_not_forward() {
 }
 
 /// CLAIM 2, fitted lane: the poison meter refuses at the meter through
-/// `PcurveCache::certify_fitted` (check 1 passes on the spline chart,
+/// `PcurveCache::certify_general`, the fit's door (check 1 passes on the spline chart,
 /// so check 2's gate is the deciding site).
 #[test]
 fn fitted_lane_poison_meter_escalates_invalid_end_to_end() {
     let ik = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("image knots");
-    let image = Arc::new(
-        NurbsCurve2::new(
-            ik,
-            vec![Point2::new(0.0, 0.0), Point2::new(0.0, 1.0)],
-            vec![Real::one(); 2],
-        )
-        .expect("the image builds"),
-    );
+    let image = NurbsCurve2::new(
+        ik,
+        vec![Point2::new(0.0, 0.0), Point2::new(0.0, 1.0)],
+        vec![1.0; 2],
+    )
+    .expect("the image builds");
     let wall = quarter_cylinder_wall();
-    let got = PcurveCache::certify_fitted(
+    let got = PcurveCache::certify_general(
         image,
         0.0,
         1.0,
