@@ -1007,3 +1007,34 @@ for the fold-round bracket and whether the exception holds the PR;
 whether the PR waits for the pole-map trace and what changes if the 9
 are the other-axis shape; the assembled bracket for "What was not
 measured".
+
+## Addendum 39 answered; both traces in; version 8 of the text sent as addendum 40 (2026-12-14 23:47Z)
+
+Replies and the lane's report are beside this file (`…-add39-A.md`,
+`…-add39-B.md`, `…-polemap-x100-lane.md`; the lane's unchecked by me).
+
+- Both: yes to the replacement for the fold-round bracket; the ×100
+  correction round goes in the PR body and changes no word. A: the PR
+  does not wait for the pole-map trace. B: it waits for one trace of a
+  refusing cell's first fold, and says what would change either way
+  (the signed sentence in neither case).
+- The trace (lane): none of the pole map's 42 first folds has a chord
+  of an angle-holding edge for a side. 30 are two chord points of the
+  cut's own curve beside the pole with a node of the row nearest the
+  pole; 12 are two such points with the pole vertex. Not the
+  other-axis shape; B's prediction holds, so only the bracket changes.
+- The ×100 on-point cell (lane): the wider box drops four nodes, each
+  0.018° in u from a boundary point; four triangles then read 1.0421 δ
+  and are corrected. The 1e-9° cell takes the same round with or
+  without the wider box. The on-point cell had no round before because
+  a window end one ulp from a division column made its tightest gap,
+  and so its box, about zero. A cell for the unit to pin under "laid
+  once".
+- The chord-cut lane's count: one test puts a cut on a lattice face's
+  rim about its axis (a pocketed cone, 12 cuts over three δ), at the
+  pocket point's own angle.
+
+Version 8 of the joint `For Ev` (`…-for-ev-v8.md`) fills every bracket
+but two counts (short pieces; points laid once), which the lane is
+re-taking on the final probe. Sent to both as addendum 40 (problem
+branch @ 6d58be1cdf) for one last yes.
