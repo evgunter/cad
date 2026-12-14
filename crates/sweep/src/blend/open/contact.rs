@@ -178,8 +178,6 @@ pub(in crate::blend) struct ContactCarve {
     pub(in crate::blend) bands: Vec<FaceKey>,
     /// `[crescent][side]`.
     trims: [[EdgeKey; 2]; 2],
-    /// `[crescent][side]`: the source support each trimline lies on.
-    support_of_trim: [[FaceKey; 2]; 2],
     /// `[crescent][end]`.
     arcs: [[EdgeKey; 2]; 2],
     /// `[crescent][end][side]`.
@@ -201,9 +199,9 @@ pub(in crate::blend) struct ContactCarve {
     rest: Vec<FaceKey>,
 }
 
-/// The carve's record a line reach is read off: each split rim piece's
-/// source, and the feet (`[crescent][end][side]`).
-type Cut<'c> = (&'c BTreeMap<EdgeKey, EdgeKey>, &'c [[[VertexKey; 2]; 2]; 2]);
+/// What a line reach is read with: each split rim piece's source, and the
+/// door a point's landing on a rim is read by.
+type Cut<'c, T> = (&'c BTreeMap<EdgeKey, EdgeKey>, FootOnRim<'c, T>);
 
 /// Every half-edge whose face is `face`.
 fn half_edges_of<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<HalfEdgeKey> {
@@ -260,17 +258,16 @@ fn faces_of<T: Decide>(body: &Body<T>, edge: EdgeKey) -> Result<[FaceKey; 2], Bl
 }
 
 impl<T: Decide> ContactPlan<'_, T> {
-    /// **Whether `edge` reaches the touch line**, read off the carve's
-    /// own record: an end of it is a vertex the contact or an end record
-    /// names (a seam on the line, or its end), or it is a piece of a rim
-    /// the carve split whose two ends are the feet the two crescents put
-    /// on that rim, at one end and on one side: the piece the line
-    /// crosses.
+    /// **Whether `edge` reaches the touch line**: an end of it is a
+    /// vertex the contact or an end record names (a seam on the line, or
+    /// its end), or it is an edge an end record names, or a piece the
+    /// carve split from one, whose span holds that end's point, read by
+    /// the cut-off's own door ([`FootOnRim`]).
     fn reaches_line(
         &self,
         body: &Body<T>,
         edge: EdgeKey,
-        (piece_of, feet): Cut<'_>,
+        cut: Cut<'_, T>,
     ) -> Result<bool, BlendError> {
         let Some((v0, v1)) = body.edge_vertices(edge) else {
             return Err(unresolved(
@@ -290,15 +287,15 @@ impl<T: Decide> ContactPlan<'_, T> {
         if on_line(v0) || on_line(v1) {
             return Ok(true);
         }
-        if !piece_of.contains_key(&edge) {
-            return Ok(false);
+        let source = *cut.0.get(&edge).unwrap_or(&edge);
+        for end in &self.ends {
+            if end.record.cells().contains(&Cell::Edge(source))
+                && (cut.1)(body, edge, end.point)?.is_some()
+            {
+                return Ok(true);
+            }
         }
-        Ok((0..2).any(|j| {
-            (0..2).any(|k| {
-                let pair = [feet[0][j][k], feet[1][j][k]];
-                pair.contains(&v0) && pair.contains(&v1) && v0 != v1
-            })
-        }))
+        Ok(false)
     }
 
     /// The face holding both `x` and `y`.
@@ -375,9 +372,17 @@ impl<T: Decide> ContactPlan<'_, T> {
                         .into_iter()
                         .map(|h| edge_of(body, h))
                         .collect::<Result<_, _>>()?;
+                    // The foot lies on the support's surface, on a rim of
+                    // the support or of a face beyond a smooth seam of that
+                    // surface: where a chart is split is no part of the
+                    // touch.
+                    let sheet = |g: FaceKey| body.get_face(g).map(|d| (d.surface, d.sense));
+                    let on_sheet = sheet(f);
                     rims.retain(|&e| {
-                        faces_of(body, e)
-                            .is_ok_and(|fs| fs.iter().any(|&g| source_of(g, &minted_from) == f))
+                        faces_of(body, e).is_ok_and(|fs| {
+                            fs.iter()
+                                .any(|&g| g != cap && on_sheet.is_some() && sheet(g) == on_sheet)
+                        })
                     });
                     rims.sort_unstable();
                     rims.dedup();
@@ -402,7 +407,12 @@ impl<T: Decide> ContactPlan<'_, T> {
                     piece_of.insert(rim, source);
                     piece_of.insert(created.new_edge, source);
                     feet[c][j][k] = created.vertex;
-                    rec.contact_feet.push((created.vertex, self.contact, f));
+                    let lies_in = faces_of(body, rim)?
+                        .into_iter()
+                        .find(|&g| g != cap)
+                        .map_or(f, |g| source_of(g, &minted_from));
+                    rec.contact_feet
+                        .push((created.vertex, self.contact, lies_in));
                 }
             }
         }
@@ -415,7 +425,7 @@ impl<T: Decide> ContactPlan<'_, T> {
                 let face = self.common_face(body, x, y)?;
                 let (hx, hy) = (he_from(body, face, x)?, he_from(body, face, y)?);
                 let (he1, he2, from, to) =
-                    if self.reaches_line(body, edge_of(body, hx)?, (&piece_of, &feet))? {
+                    if self.reaches_line(body, edge_of(body, hx)?, (&piece_of, foot_on_rim))? {
                         (hx, hy, x, y)
                     } else {
                         (hy, hx, y, x)
@@ -441,7 +451,8 @@ impl<T: Decide> ContactPlan<'_, T> {
                     ContactCarrier::TrimLine(open_trimline(l, s)?),
                     l.at(),
                 ));
-                rec.contact_trims.push((created.edge, self.contact, s));
+                rec.contact_trims
+                    .push((created.edge, self.contact, source_of(face, &minted_from)));
                 trims[c][k] = created.edge;
             }
         }
@@ -468,7 +479,7 @@ impl<T: Decide> ContactPlan<'_, T> {
                 let (hx, hy) = (he_from(body, face, x)?, he_from(body, face, y)?);
                 let edge = if loop_of(body, hx)? == loop_of(body, hy)? {
                     let (he1, he2, from, to) =
-                        if self.reaches_line(body, edge_of(body, hx)?, (&piece_of, &feet))? {
+                        if self.reaches_line(body, edge_of(body, hx)?, (&piece_of, foot_on_rim))? {
                             (hx, hy, px, py)
                         } else {
                             (hy, hx, py, px)
@@ -503,7 +514,8 @@ impl<T: Decide> ContactPlan<'_, T> {
                 rec.contact_arcs.push((edge, self.contact));
                 arcs[c][j] = edge;
                 for f in faces_of(body, edge)? {
-                    if !self.holds_line(body, f, (&piece_of, &feet))? && !beside.contains(&f) {
+                    if !self.holds_line(body, f, (&piece_of, foot_on_rim))? && !beside.contains(&f)
+                    {
                         beside.push(f);
                     }
                 }
@@ -527,25 +539,47 @@ impl<T: Decide> ContactPlan<'_, T> {
             };
         }
 
+        // The annulus: the region the trimlines and end arcs enclose round
+        // the line. It is seeded by the faces holding an edge that reaches
+        // the line, and grows across every other edge: a seam of a support
+        // inside a crescent puts a piece of the strip beyond it.
         let annulus: Vec<FaceKey> = {
-            let mut faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).collect();
-            faces.retain(|&f| !caps.contains(&f));
-            let mut held = Vec::new();
-            for f in faces {
-                if self.holds_line(body, f, (&piece_of, &feet))? {
-                    held.push(f);
+            let walls: Vec<EdgeKey> = trims.iter().chain(arcs.iter()).flatten().copied().collect();
+            let mut region: Vec<FaceKey> = Vec::new();
+            for (f, _) in body.faces() {
+                if !caps.contains(&f) && self.holds_line(body, f, (&piece_of, foot_on_rim))? {
+                    region.push(f);
                 }
             }
-            held
+            let mut next = 0;
+            while next < region.len() {
+                let f = region[next];
+                next += 1;
+                for h in half_edges_of(body, f) {
+                    let e = edge_of(body, h)?;
+                    if walls.contains(&e) {
+                        continue;
+                    }
+                    for g in faces_of(body, e)? {
+                        if caps.contains(&g) {
+                            return Err(disagrees(
+                                at,
+                                "a contact's strips and slivers meet its cap only along its end \
+                                 arcs",
+                            ));
+                        }
+                        if !region.contains(&g) {
+                            region.push(g);
+                        }
+                    }
+                }
+            }
+            region
         };
         Ok(ContactCarve {
             contact: self.contact,
             bands: Vec::new(),
             trims,
-            support_of_trim: [
-                [support(0, 0), support(0, 1)],
-                [support(1, 0), support(1, 1)],
-            ],
             arcs,
             feet,
             minted_from,
@@ -596,7 +630,12 @@ impl<T: Decide> ContactPlan<'_, T> {
     }
 
     /// Whether `face` holds an edge that reaches the line.
-    fn holds_line(&self, body: &Body<T>, face: FaceKey, cut: Cut<'_>) -> Result<bool, BlendError> {
+    fn holds_line(
+        &self,
+        body: &Body<T>,
+        face: FaceKey,
+        cut: Cut<'_, T>,
+    ) -> Result<bool, BlendError> {
         for h in half_edges_of(body, face) {
             if self.reaches_line(body, edge_of(body, h)?, cut)? {
                 return Ok(true);
@@ -677,7 +716,12 @@ impl ContactCarve {
                     rec.dead.vertices.push(killed.killed_vertex);
                 }
             } else if fp != fm {
-                sources.kef_minted(body, hp, "contact annulus kef", tol)?;
+                // A strip's piece beyond a support's seam can keep the
+                // support's key: it lies wholly inside the annulus, which
+                // the carve's own trimlines and arcs enclose.
+                sources
+                    .allowing(&self.annulus)
+                    .kef_minted(body, hp, "contact annulus kef", tol)?;
                 annulus.retain(|f| *f != fp);
             } else if loop_of(body, hp)? == loop_of(body, hm)? {
                 body.kemr_minting(hp, hm, tol)
@@ -823,21 +867,40 @@ impl ContactCarve {
         sources.extend(self.source_caps.iter().flatten());
         sources.sort_unstable();
         sources.dedup();
-        for s in sources {
-            let mut held = if is_cap(s) {
-                self.source_caps
-                    .iter()
-                    .zip(self.caps)
-                    .find(|(cs, _)| cs.contains(&s))
-                    .map_or(s, |(_, cap)| cap)
-            } else {
-                // The support's rest: the face across a trimline from its
-                // band, on the side the support lay.
-                self.rest_of(result, s).unwrap_or(s)
-            };
-            while let Some(&next) = self.merged_into.get(&held) {
-                held = next;
+        let follow = |mut f: FaceKey| {
+            while let Some(&next) = self.merged_into.get(&f) {
+                f = next;
             }
+            f
+        };
+        for s in sources {
+            // Every face of the result the source face's points went to:
+            // the cap an end ended with, or the support itself and every
+            // face cut from it that survives, each through the merges
+            // step 6 made. A plane support two trimlines cross keeps a
+            // piece on each side, and a touch on either lands on it.
+            let mut held: Vec<FaceKey> = if is_cap(s) {
+                vec![
+                    self.source_caps
+                        .iter()
+                        .zip(self.caps)
+                        .find(|(cs, _)| cs.contains(&s))
+                        .map_or(s, |(_, cap)| cap),
+                ]
+            } else {
+                core::iter::once(s)
+                    .chain(
+                        self.minted_from
+                            .iter()
+                            .filter(|(_, from)| **from == s)
+                            .map(|(m, _)| *m),
+                    )
+                    .map(follow)
+                    .filter(|f| result.get_face(*f).is_some() && !self.bands.contains(f))
+                    .collect()
+            };
+            held.sort_unstable();
+            held.dedup();
             let mut minted: Vec<Cell> = Vec::new();
             for c in 0..2 {
                 for k in 0..2 {
@@ -848,17 +911,30 @@ impl ContactCarve {
                 }
             }
             minted.retain(|cell| match *cell {
-                Cell::Edge(e) => result.get_edge(e).is_some() && edge_bounds(result, e, held),
+                Cell::Edge(e) => {
+                    result.get_edge(e).is_some() && held.iter().any(|&h| edge_bounds(result, e, h))
+                }
                 _ => false,
             });
             fates.push((
                 Cell::Face(s),
                 Fate::Divided(Division {
-                    pieces: vec![Cell::Face(held)],
+                    pieces: held.into_iter().map(Cell::Face).collect(),
                     minted,
                     removed: lost(Cell::Face(s)),
                 }),
             ));
+        }
+        // A source face wholly inside the annulus, no trimline crossing
+        // it (a support both feet stand beyond): removed whole, its touch
+        // with it.
+        for &f in &self.annulus {
+            if !self.minted_from.contains_key(&f)
+                && !self.minted_from.values().any(|&from| from == f)
+                && !fates.iter().any(|(c, _)| *c == Cell::Face(f))
+            {
+                fates.push((Cell::Face(f), Fate::Removed));
+            }
         }
         // A source face step 6 merged into another: held by it.
         for &dies in self.merged_into.keys() {
@@ -916,27 +992,6 @@ impl ContactCarve {
             ));
         }
         fates
-    }
-
-    /// The face of `result` a support `s` rests in now: across one of its
-    /// trimlines from the band.
-    fn rest_of<T: Decide>(&self, result: &Body<T>, s: FaceKey) -> Option<FaceKey> {
-        for c in 0..2 {
-            for k in 0..2 {
-                let t = self.trims[c][k];
-                let from = self.support_of_trim[c][k];
-                if from != s {
-                    continue;
-                }
-                let (a, b) = halves_of(result, t)?;
-                for f in [result.face_of_half_edge(a)?, result.face_of_half_edge(b)?] {
-                    if !self.bands.contains(&f) {
-                        return Some(f);
-                    }
-                }
-            }
-        }
-        None
     }
 }
 

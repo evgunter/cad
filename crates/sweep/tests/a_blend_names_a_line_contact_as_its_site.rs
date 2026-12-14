@@ -155,12 +155,178 @@ fn consumed(what: &str, before: &AtRestBody<f64>, after: &AtRestBody<f64>, conta
         !after.records().rows().iter().any(|r| r.record == contact),
         "{what}: the contact's record is consumed"
     );
-    assert!(
-        after.records().len() < before.records().len(),
-        "{what}: the touch's records are consumed ({} → {})",
-        before.records().len(),
-        after.records().len()
+    // The line's record and its two end records go, and only they.
+    assert_eq!(
+        after.records().len(),
+        before.records().len() - 3,
+        "{what}: exactly the touch's three records are consumed"
     );
+}
+
+/// **Green's integral of the arc of circle `(o, rad)` from `p` to `q`,
+/// the short way**: `∮ (x dy − y dx) / 2` over it, exact.
+fn arc_green(o: (f64, f64), rad: f64, p: (f64, f64), q: (f64, f64)) -> f64 {
+    let a0 = (p.1 - o.1).atan2(p.0 - o.0);
+    let mut da = (q.1 - o.1).atan2(q.0 - o.0) - a0;
+    if da > PI {
+        da -= 2.0 * PI;
+    } else if da <= -PI {
+        da += 2.0 * PI;
+    }
+    (rad * rad * da + o.0 * (q.1 - p.1) - o.1 * (q.0 - p.0)) / 2.0
+}
+
+/// **One horn between a circle `(c1, r1)` with its material inside and a
+/// circle `(c2, r2)` (`bore`: material outside), touching at `t`, filled
+/// by a ball of radius `r` on the `+y` side**: the three arcs' Green
+/// integrals, exact.
+fn horn(
+    c1: (f64, f64),
+    r1: f64,
+    (c2, r2, bore): ((f64, f64), f64, bool),
+    t: (f64, f64),
+    r: f64,
+) -> f64 {
+    let (d1, d2) = (r1 + r, if bore { r2 - r } else { r2 + r });
+    let (dx, dy) = (c2.0 - c1.0, c2.1 - c1.1);
+    let d = dx.hypot(dy);
+    let a = (d1 * d1 - d2 * d2 + d * d) / (2.0 * d);
+    let h = (d1 * d1 - a * a).sqrt();
+    let (ux, uy) = (dx / d, dy / d);
+    let mut c = (c1.0 + a * ux - h * uy, c1.1 + a * uy + h * ux);
+    if c.1 < t.1 {
+        c = (c1.0 + a * ux + h * uy, c1.1 + a * uy - h * ux);
+    }
+    let foot = |o: (f64, f64), rad: f64| {
+        let n = (c.0 - o.0).hypot(c.1 - o.1);
+        (o.0 + rad * (c.0 - o.0) / n, o.1 + rad * (c.1 - o.1) / n)
+    };
+    let (f1, f2) = (foot(c1, r1), foot(c2, r2));
+    (arc_green(c1, r1, t, f1) + arc_green(c, r, f1, f2) + arc_green(c2, r2, f2, t)).abs()
+}
+
+/// Every record of `body` that touches along a line in `z`.
+fn line_contacts(body: &AtRestBody<f64>) -> Vec<Contact> {
+    body.records()
+        .rows()
+        .iter()
+        .map(|r| r.record)
+        .filter(|c| {
+            matches!(
+                c.kind(),
+                ContactKind::EdgeEdge(..) | ContactKind::EdgeFace(..) | ContactKind::FaceFace(..)
+            ) && c.cells().iter().all(|cell| match *cell {
+                Cell::Edge(e) => {
+                    let (v0, v1) = body.edge_vertices(e).unwrap();
+                    let p = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    (p(v0).z - p(v1).z).abs() > 0.5
+                }
+                Cell::Face(_) => true,
+                Cell::Vertex(_) => false,
+            })
+        })
+        .collect()
+}
+
+/// The line contact one of whose cells is a cylinder (or an edge on a
+/// cylinder) about `(x, y)`.
+fn contact_about(body: &AtRestBody<f64>, (x, y): (f64, f64)) -> Contact {
+    let about = |f: topo::FaceKey| match body.face_surface(f) {
+        Ok(geom::Surface::Cylinder { frame, .. }) => {
+            let o = frame.origin();
+            (o.x - x).hypot(o.y - y) < 1e-9
+        }
+        _ => false,
+    };
+    let found: Vec<Contact> = line_contacts(body)
+        .into_iter()
+        .filter(|c| {
+            c.cells().iter().any(|cell| match *cell {
+                Cell::Face(f) => about(f),
+                Cell::Edge(e) => topo::readback::edge_sides(&**body, e).is_ok_and(|sides| {
+                    let (a, b) = sides.faces();
+                    about(a) || about(b)
+                }),
+                Cell::Vertex(_) => false,
+            })
+        })
+        .collect();
+    let [c] = found[..] else {
+        panic!("one line contact about ({x}, {y}), found {found:?}");
+    };
+    c
+}
+
+/// **A fillet of one rod's contact keeps the other rod's**: two rods rest
+/// on one plate, and the request names one of them. The plate's top face
+/// is divided by the band's trimlines into a piece on each side, and the
+/// other rod's touch lands on one of them: its three records stay, the
+/// named rod's three go, whichever rod the request names.
+#[test]
+fn a_contact_fillet_keeps_the_other_touch_on_its_support() {
+    let plate = slab(vec![rect(-2.0, -1.0, 6.0, 0.0)]);
+    let rods = [(0.0, 1.0), (4.0, 1.0)];
+    let [r0, r1] = rods.map(|c| slab(vec![circle(c, 1.0, 0.0)]));
+    let body = union("the rods", &union("one rod", &plate, &r0), &r1);
+    for (named, other) in [(rods[0], rods[1]), (rods[1], rods[0])] {
+        let what = format!("the rod at {named:?} named");
+        let contact = contact_about(&body, named);
+        let (built, dv) = filleted(&what, &body, contact, 0.2);
+        assert_close(&what, dv, 2.0 * rod_horn(0.2));
+        assert_eq!(
+            built.solids().count(),
+            2,
+            "{what}: the other rod is its own solid"
+        );
+        consumed(&what, &body, &built, contact);
+        let left = line_contacts(&built);
+        assert_eq!(left.len(), 1, "{what}: one line contact left, {left:?}");
+        assert_eq!(
+            contact_about(&built, other),
+            left[0],
+            "{what}: the other rod's"
+        );
+    }
+}
+
+/// **A seam inside the crescent changes nothing**: where a circle's chart
+/// is split is an accident of how it was drawn, so a seam that falls
+/// between the touch line and a foot gives the same band as one far off.
+/// The foot lands past the seam, on the support's surface.
+#[test]
+fn a_seam_inside_the_crescent_changes_nothing() {
+    // Kissing tubes, one tube's seam 0.2 rad off the line (the feet stand
+    // 0.31 rad off it at r = 0.05).
+    let a = slab(vec![circle((0.0, 0.0), 1.0, 0.2)]);
+    let b = slab(vec![circle((2.0, 0.0), 1.0, PI / 2.0)]);
+    let kiss = union("a seam in the crescent", &a, &b);
+    let r = 0.05;
+    let (built, dv) = filleted("the tubes", &kiss, line_contact("the tubes", &kiss), r);
+    assert_close("the tubes", dv, 2.0 * tube_horn(r));
+    assert_eq!(built.solids().count(), 1, "the tubes: one solid");
+    // A rod on a plate, its seam 0.3 rad past the touch.
+    let plate = slab(vec![rect(-2.0, -1.0, 2.0, 0.0)]);
+    let rod = slab(vec![circle((0.0, 1.0), 1.0, -PI / 2.0 + 0.3)]);
+    let on = union("a rod's seam in the crescent", &plate, &rod);
+    let r = 0.2;
+    let (built, dv) = filleted("the rod", &on, line_contact("the rod", &on), r);
+    assert_close("the rod", dv, 2.0 * rod_horn(r));
+    assert_eq!(built.solids().count(), 1, "the rod: one solid");
+    // A rod in a bore, both seams square to the touch.
+    let block = slab(vec![
+        rect(-2.0, -2.0, 2.0, 2.0),
+        circle((0.0, 0.0), 1.0, PI / 2.0),
+    ]);
+    let inner = slab(vec![circle((0.5, 0.0), 0.5, PI / 2.0)]);
+    let inside = union("a rod in a bore", &block, &inner);
+    let contact = contact_about(&inside, (0.5, 0.0));
+    for r in [0.05, 0.2] {
+        let what = format!("the rod in the bore at r = {r}");
+        let want = 2.0 * horn((0.5, 0.0), 0.5, ((0.0, 0.0), 1.0, true), (1.0, 0.0), r);
+        let (built, dv) = filleted(&what, &inside, contact, r);
+        assert_close(&what, dv, want);
+        assert_eq!(built.solids().count(), 1, "{what}: one solid");
+    }
 }
 
 /// **Two unit tubes kissing**, seams on the line (an edge–edge record)

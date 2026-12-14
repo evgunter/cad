@@ -6304,15 +6304,25 @@ impl SourceFaces {
         };
         // The face the merge kills is the carve's to kill: it is held
         // whole by the one it joins.
-        let mut allowed = self.consumed.clone();
-        if let Err(at) = allowed.binary_search(&dying_face) {
-            allowed.insert(at, dying_face);
+        self.allowing(&[dying_face])
+            .kef_minted(body, dying, site, tol)
+    }
+
+    /// **This door, also open to `faces`**: faces a carve may kill though
+    /// they wear a source key, each held whole by what the carve makes of
+    /// it (a face merged into its neighbour, or one lying wholly inside
+    /// the annulus a contact's two bands replace).
+    pub(super) fn allowing(&self, faces: &[FaceKey]) -> Self {
+        let mut consumed = self.consumed.clone();
+        for &f in faces {
+            if let Err(at) = consumed.binary_search(&f) {
+                consumed.insert(at, f);
+            }
         }
         Self {
             faces: self.faces.clone(),
-            consumed: allowed,
+            consumed,
         }
-        .kef_minted(body, dying, site, tol)
     }
 }
 
