@@ -1461,9 +1461,10 @@ pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
     rim: Rim<T>,
     band: Band,
 ) -> Option<geom_brep::SideImage<T>> {
-    body.face_surface(face).ok()?.spline_chart()?;
+    let view = body.face(face)?;
+    view.surface().ok()?.spline_chart()?;
     let mut riding = None;
-    for member in body.face(face)?.boundary() {
+    for member in view.boundary() {
         let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
             continue;
         };
