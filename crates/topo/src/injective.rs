@@ -1342,6 +1342,12 @@ fn rect_jet(
     }
 }
 
+/// REVIEW PROBE: a mutant chosen at run time by `CD_MUTANT`.
+pub(crate) fn review_mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("CD_MUTANT").unwrap_or_default()) == name
+}
+
 /// **A parameter range given extent where it has none**: `t` itself where
 /// it has some; otherwise the point `t.0` widened by a few ulps of its
 /// magnitude toward the inside of `within`, the rectangle's range on that
@@ -1354,6 +1360,9 @@ fn hair(t: (f64, f64), within: (f64, f64)) -> (f64, f64) {
     }
     let a = t.0;
     let w = few_ulps(a);
+    if review_mutant("h1") {
+        return (a + w, a + 2.0 * w);
+    }
     if a + w <= within.1 {
         (a, a + w)
     } else if within.0 <= a - w {
@@ -1800,7 +1809,7 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
     let Some(point) = sine_along(psi, p, s, (mid, mid)) else {
         return Depth::Split;
     };
-    if !within_beside(here, point, band) {
+    if !review_mutant("m6") && !within_beside(here, point, band) {
         return Depth::Refuse(radius_of(here));
     }
     // Over the cell.
@@ -1811,7 +1820,7 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
     let mut read = 0;
     while let Some(t) = pieces.pop() {
         read += 1;
-        if read > CONTACT_PIECES {
+        if read > if review_mutant("p1") { 1 } else { CONTACT_PIECES } {
             return Depth::Split;
         }
         let within = sine_along(psi, p, s, t).is_some_and(|sine| within_beside(kappa, sine, band));
@@ -1867,7 +1876,15 @@ fn sine_along(psi: &Psi, p: &Presented<'_>, s: Side, t: (f64, f64)) -> Option<In
     let q = p.image(bx, by);
     let still = fw * at(0.0);
     let mixed = (psi.second(q, fw + ft, still)? - psi.second(q, fw - ft, still)?) / at(4.0);
-    let slope = mixed + psi.rate(q, fxy * turn);
+    let mut slope = mixed + psi.rate(q, fxy * turn);
+    if review_mutant("q1") {
+        let (fx, fy, fxy) = p.jet_on(mx, my);
+        let (fw, ft) = pick(fx, fy);
+        let q = p.image(mx, my);
+        let still = fw * at(0.0);
+        let mixed = (psi.second(q, fw + ft, still)? - psi.second(q, fw - ft, still)?) / at(4.0);
+        slope = mixed + psi.rate(q, fxy * turn);
+    }
     // `u − t_m` over the piece, in interval arithmetic: rounded outward,
     // so it holds every point's true offset from the middle.
     let offset = iv(t) - Interval::from_bounds(m, m);
@@ -1929,7 +1946,12 @@ fn corner_depth(
     let Some(here) = cornered(psi, &point, (s, t), band) else {
         return Depth::Split;
     };
-    if !corner_within(psi, &point, rate, here, band) {
+    if review_mutant("k3") {
+        // The refusal read off the cell's L and S, not the point's.
+        if !corner_within(psi, p, rate, kappa, band) {
+            return Depth::Refuse(radius_of(here));
+        }
+    } else if !review_mutant("k2") && !corner_within(psi, &point, rate, here, band) {
         return Depth::Refuse(radius_of(here));
     }
     // Over the cell.
@@ -1973,8 +1995,9 @@ fn corner_within(
 fn within_beside(kappa: Interval, rate: Interval, band: Band) -> bool {
     curves_off(kappa)
         && least_curvature(kappa).is_some_and(|k| {
-            crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, rate, k, 1.0, band)
-                .is_some()
+            review_mutant("m1")
+                || crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, rate, k, 1.0, band)
+                    .is_some()
         })
 }
 
@@ -2241,13 +2264,13 @@ fn tied_parted(
     // the ray at the vertex, a point.
     let rate = y.slope - x.slope;
     let read = |bend: Interval| {
-        let kappa = bend * toward;
+        let kappa = if review_mutant("s1") { -(bend * toward) } else { bend * toward };
         one_sign(SELF_INTERSECTION_SECOND_ORDER, kappa) == Some(Sign::Positive)
             && within_beside(kappa, rate, band)
     };
     // The contact's point first: the bends at the vertex.
     let here = y.bend_at - x.bend_at;
-    if !read(here) {
+    if !review_mutant("m6") && !read(here) {
         return Depth::Refuse(radius_of(here));
     }
     let over = x
@@ -2283,9 +2306,13 @@ fn opening(x: &TiedSide, y: &TiedSide, toward: Interval) -> bool {
     if x.side != y.side {
         return false;
     }
+    if review_mutant("o1") {
+        return true;
+    }
     let steep = x.steep.max(y.steep);
     let shift = |t: &TiedSide| t.off.abs() / t.sine;
-    let excess = (y.lean - x.lean) * toward - steep * (shift(x) + shift(y));
+    let fold = if review_mutant("o2") { at(0.0) } else { steep * (shift(x) + shift(y)) };
+    let excess = (y.lean - x.lean) * toward - fold;
     definite_as(
         SELF_INTERSECTION_DEPARTURE_SIDE,
         Margin::sign_of(excess),
@@ -3380,6 +3407,14 @@ impl<'a> Presented<'a> {
     ) -> (Vec3<Interval>, Vec3<Interval>, Vec3<Interval>) {
         if let Map::Chart = self.map {
             if matches!(self.surface, Surface::Nurbs(_)) {
+                if review_mutant("j1") {
+                    let flat = !(x.0 < x.1 && y.0 < y.1);
+                    let own = !(self.x.0 < self.x.1 && self.y.0 < self.y.1);
+                    if flat && !own {
+                        return self.jet();
+                    }
+                    return rect_jet(self.surface, x, y);
+                }
                 return rect_jet(self.surface, hair(x, self.x), hair(y, self.y));
             }
             return rect_jet(self.surface, x, y);
@@ -54930,6 +54965,7 @@ mod contact_depth_rows {
             );
         }
     }
+    include!("injective/review_probe_delta.rs");
 }
 
 #[cfg(test)]
