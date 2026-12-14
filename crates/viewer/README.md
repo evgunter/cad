@@ -5,7 +5,8 @@ cargo run -p viewer --features app -- [document.pncad]
 ```
 
 With no path it opens on an empty untitled document, what **New…**
-gives. The optional path is opened at startup through the same typed `Open`
+gives — except that New… names it, and the toolbar shows that name
+until a save gives the document a file. The optional path is opened at startup through the same typed `Open`
 operation the dialog feeds — and it is the only way to open a document
 on a system with no file-chooser backend (below).
 
@@ -526,12 +527,12 @@ gate's own header states the rest of its blind spots.
 
 ### The drivers
 
-**Two drivers, fourteen modules — and the table counts MODULES.** The
+**Two drivers, fifteen modules — and the table counts MODULES.** The
 rule above ratifies two drivers, `session` and `app`; the app driver is
-split for size across thirteen of the rows below (*The app driver, split for
-size*), so the roster is fourteen rows long. A reader who
+split for size across fourteen of the rows below (*The app driver, split for
+size*), so the roster is fifteen rows long. A reader who
 takes the two as a count over this table meets a contradiction, and the
-count that answers to it is **fourteen**.
+count that answers to it is **fifteen**.
 
 **This table is the roster**, not a summary of one:
 `viewer-module-kinds.sh` reads it, requires every module in it to
@@ -541,7 +542,7 @@ side of that pairing — the modules that declare the kind:
 
     rg --files-with-matches '^//! Module kind: \*\*driver\*\*' crates/viewer/src | wc -l
 
-which prints **14**, one per row below; drop the `| wc -l` and it names
+which prints **15**, one per row below; drop the `| wc -l` and it names
 them. That pairing is exactly what the gate holds the two sides to. So a new module OF the app driver is a row
 here plus its own header; a third DRIVER is an amendment to the rule
 above as well, and neither is a header edit alone.
@@ -561,6 +562,7 @@ above as well, and neither is a header edit alone.
 | `pane::view` | the view pane |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
+| `widgets::escape` | every read of the Escape key: who of egui's takers and this crate's readers claims a frame's Escape, and whether the floating windows get it |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver **and** the parent of six vocabularies, so
@@ -763,10 +765,14 @@ rows `permitted_during_value_gesture` says no to, checked once in
 dissolved under the pointer is the half-acted state that refusal
 exists to prevent. So the precondition is established before either
 door writes anything, and the reset re-checks nothing — a check there
-could only fire with the session already half-replaced. `path` and
+could only fire with the session already half-replaced. `backing` and
 `resolver` are facts about the backing file rather than about the
 document, and are the part of the two doors that genuinely differs:
-`Open` sets both, `NewDocument` clears both.
+`Open` makes `backing` the opened `File` and binds a resolver to its
+folder; `NewDocument` makes it `Named`, with the name New… was given
+and no file, and drops the resolver. `Backing` is one of untitled,
+that name, or a file, so the document's name and its path cannot
+disagree.
 
 **That table governs value gestures only, and there is a second.** The
 free-move drag `DisplayState` owns is a different value with a
@@ -2245,10 +2251,11 @@ is handed no slot row for a selection whose standing is not live, so a
 slot drag whose own preview lands an evaluation its picked face does
 not survive loses its only door under the pointer still holding it:
 nothing reports the release, the drag stays open with no pointer behind
-it, and `Refusal::GestureInFlight` — *"finish the drag first"* — then
-answers every operation that moves the document. A refusal naming a
-remedy that does not exist is the honesty rule inverted, and it was the
-state of both gestures: `SessionOp::CancelGesture` and
+it, and `Refusal::GestureInFlight` then answers every operation that
+moves the document. It names the toolbar's *Cancel drag*
+(`refuse::CANCEL_DRAG`, the door's own label), because a refusal naming
+a remedy that does not exist is the honesty rule inverted, and that was
+once the state of both gestures: `SessionOp::CancelGesture` and
 `SessionOp::CancelFreeMove` each had an arm in `perform` and no emitter
 anywhere in the crate.
 
@@ -2313,13 +2320,16 @@ drag's.
 `egui` aborts a drag on Escape and on nothing else, by clearing the
 dragged widget — so the abort arrives at `widgets::drag_gesture_ops` as
 an ordinary `drag_stopped` frame, and the chrome that does not read the
-key reports an abandonment as a release. That branch is the whole of
-what this crate reads a key for: which of the two things the toolkit
-already did is being reported. It decides no key→operation vocabulary
-(`input::PRESETS` states what one would have to decide first), and it
-is read directly from the key rather than inferred from the absence of
-a pointer release, because a long touch also ends a drag with no
-release and means something else.
+key reports an abandonment as a release. That branch decides which of
+the two things the toolkit already did is being reported, and it is
+read directly from the key rather than inferred from the absence of a
+pointer release, because a long touch also ends a drag with no release
+and means something else. It is one of the crate's readers of Escape,
+all of which are `widgets::escape`'s: refused text put back is
+another, and the floating windows close on an Escape none of them, and
+none of egui's own takers, took. None of it is a key→operation
+vocabulary a preset could change (`input::PRESETS` states what one
+would have to decide first).
 
 A drag has two ends and they mean opposite things, so the emitted
 operation is a parameter of the mapping beside the commit — and a

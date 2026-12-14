@@ -552,7 +552,8 @@ pub(crate) fn mate_offset_row(
 
 /// **The "Add part" chooser's window**, as wide as the pane its door
 /// is drawn in (`opener`) and never under
-/// [`crate::widgets::message_floor`].
+/// [`crate::widgets::message_floor`], and kept inside `room`, the
+/// floating windows' place below the toolbar.
 ///
 /// The width is given rather than left to egui's own default for a
 /// window, because it is what every sentence in the chooser wraps at:
@@ -565,11 +566,12 @@ pub(crate) fn mate_offset_row(
 /// there — so a chooser reopened after the pane narrowed would keep
 /// the old width. Pinning also follows a pane resized while the
 /// chooser is open.
-fn part_window(opener: &egui::Ui) -> egui::Window<'static> {
+fn part_window(opener: &egui::Ui, room: egui::Rect) -> egui::Window<'static> {
     let width = opener
         .available_width()
         .max(crate::widgets::message_floor(opener));
-    egui::Window::new("Add part")
+    crate::app::Floating::AddPart
+        .window(room)
         .collapsible(false)
         .resizable(false)
         .min_width(width)
@@ -1785,7 +1787,7 @@ impl ViewerBehavior<'_> {
         // window draws: the chooser stays open, and no early return may
         // sit between this take and the put-back below.
         if let Some(chooser) = self.part_chooser.take() {
-            part_window(ui).show(ui.ctx(), |ui| {
+            part_window(ui, self.floating_room).show(ui.ctx(), |ui| {
                 self.creation_label_row(ui, INSTANCE_NOUN);
                 chosen = part_listing(ui, &self.theme, &chooser);
                 ui.horizontal(|ui| {
@@ -3342,9 +3344,10 @@ mod layout_tests {
         let painted = landed_after(frames.len(), |ui| {
             if let Some(Some(width)) = frames.get(frame) {
                 ui.allocate_ui(egui::vec2(*width, 800.0), |opener| {
-                    let shown = part_window(opener).show(opener.ctx(), |ui| {
-                        crate::widgets::message(ui, sentence);
-                    });
+                    let shown =
+                        part_window(opener, opener.ctx().content_rect()).show(opener.ctx(), |ui| {
+                            crate::widgets::message(ui, sentence);
+                        });
                     let drawn = shown.map_or(f32::NAN, |shown| shown.response.rect.width());
                     widths.borrow_mut().push((*width, drawn));
                 });
