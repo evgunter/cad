@@ -1252,3 +1252,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9312: slow-set red on 2eaba27a07 is INHERITED (pncad-py prose census on geom one_foot.rs FootUnsettled; filed on main as work/green/main-red-the-prose-census-reads-foot-unsettled-rendering-its-why-through-debug.md). Commented on the PR 23:17Z. Other jobs were still running.
 - Check-in at 23:16Z done (no Ev comments; all five lane/designer sessions running). Next armed 00:02Z (trig_01LcMJsBccxovaJpYi6pEuAq).
 - Local subagent drafting boundary/row-draft-PR-9299.md (background).
+
+## 2026-12-14 23:21Z — addendum 32: BOTH YES (text stands: README draft v6 = agreed). Bounds: inside both (both).
+- Lane held item 2 IN (ev12/lane-held2-1v11-2318Z.md): 1v11's round = two triangles, each two lattice nodes + one boundary vertex (imported end, column present, node on it dropped by BOUNDARY_CLEARANCE; 0.573deg vs 2.81deg). Main refuses on that cell.
+- Addendum 33 (29aac8e041) to both: does it change a word / cured vs means vs send-back / the bracket. Next addendum = 34.
+- Lane asked: x100 on-point cell at delta 0.1 — round or not (after item 3).
+- PR still held on: designers on 33; lane items 3, 4; count of angle-holding edges.
