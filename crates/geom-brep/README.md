@@ -1850,8 +1850,14 @@ bracket `MustCarryVerdict::Mixed` to the doors that re-ask a pair, and
 every one refuses a mixed edge typed but one: the blend's contact edge, routed smooth by its carrier's construction, ends a mixed reading
 as `SurgeryInvariant`, the surgery contradicting its own routing, since
 the rolling ball's exact contact cannot read a corner anywhere along
-it. NURBS-
-and `Approx`-adjacent edges are exempt by kind (`Unmarked`). Curved
+it. Each face's unit normal and its normal curvature along the edge
+are read from the face's parametric jet at the edge's pcurve point
+(`S_u × S_v` normalised, and `II(d̂,d̂)/I(d̂,d̂)`), whatever the
+surface's kind: an edge beside a `Nurbs` or `Approx` face is classed
+and marked as one beside an analytic face is, so D1's jet-determinate
+test is applied there, and an in-band κ_rel, a lamina or a mixed edge
+beside a spline face refuses at rest as it does beside an analytic
+one. The shared-rim routing reads a spline face the same way. Curved
 contact census is CONTACT-DESIGN's, at `crates/topo/README.md`.
 
 ### Fillets
@@ -2232,9 +2238,9 @@ under O1 and never reach this door. Storage is the seventh variant
 what it does with one: geometry questions (evaluation, boxes,
 tessellation, pcurves, sections, C5) read the fit, O5's re-derivation
 at rest reads the description, and the other kind-indexed questions
-treat it as its own kind (dihedral classification answers `InBand` for
-it as for `Nurbs`, the tangent span bounds decline it, the census keys
-on the kind).
+treat it as its own kind (the tangent span bounds decline it, the
+census keys on the kind); dihedral classification reads its fit's
+jet, as it reads a `Nurbs` face's (C7).
 
 **O3 — The certificate is C2 lifted, on two meters the fit needs.** The
 claim is `sup_(u,v) ‖S_fit − (S + d·n)‖ ≤ ε_precision`, pointwise in the
@@ -2370,8 +2376,9 @@ import derives its own). Where the support has moved, `validate.rs`
 re-runs the O3 derivation on an `Approx` face through
 `geom_brep::OffsetFitLane::recertify`, the door the pass takes as a
 parameter (`ApproxCertification` on failure; `ApproxLaneUnsupported`
-where the scalar's seam hands the pass no door). `Approx`
-faces inherit the NURBS-adjacent exemption from dihedral marks (C7).
+where the scalar's seam hands the pass no door). An `Approx`
+face's dihedral marks are read from its fit's parametric jet, as a
+`Nurbs` face's are (C7).
 
 **O6 — Sequencing and the demo gates.** The units are landed in the
 order O1 → O3 meters and fit → O2 storage → face replacement and shell.
@@ -2517,8 +2524,10 @@ a definitely-transverse locus as `Intersection` (`TransverseNotIntrinsic`
 otherwise), a jet-determinate tangency as `TangentIntersection`
 (`TangentNotIntrinsic`, where `geom_brep::tangent_certificate_lane`
 admits the class). The rule needs two surfaces and a definite reading, so
-a wrap edge (one surface) and an edge whose dihedral is not read
-definitely (in band, or beside a spline face) fall outside it.
+a wrap edge (one surface), an edge whose dihedral is not read
+definitely (in band), and an edge beside a spline face fall outside
+it: beside a spline face the dihedral is read (C7), and no selector is
+demanded.
 An unenforced preference drifts silently — exactly the failure shape this
 document exists to kill.
 
