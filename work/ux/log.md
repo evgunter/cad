@@ -1850,3 +1850,54 @@ Class findings:
   tool form, not only the inspector's own rows.
 - **A class door reads only what its harness paints.** Run it wherever
   text is painted (headless pane tests too), and over clipped runs.
+
+## 2026-12-14 — 9161 delta 4 adjudicated; round 5
+
+Narrow delta review 4 of PR 9161 (Opus, cloud) at ed2199be44 found a
+MAJOR. Claims 3–7 held: one replay per loop for the drawing, one
+ladder, `RowEdit`, the row block's key, and the merge.
+
+**MAJOR: a written row's `range…` and `name…` doors open nothing.**
+`pane/profile.rs` `under()` draws an opened door only for rows in
+`self.drawn`, and a written row draws no field, so it never enters
+that list. The lane's test checked only that the door's label is
+painted.
+
+Should-fixes:
+- **Before a written row, moves are greyed that keep the whole path's
+  prefix.** `open_prefix` cannot see a refusal the whole path already
+  has before the written row. Over 1907 lists, 19 such moves are
+  greyed, one of them a repair (3 built to 4), against the README's
+  "a move that repairs an order is offered". The let-through direction
+  holds: four cases, all in disclosed classes.
+- **The offers line under a held row is in no hold block.** Not
+  driven: no profile field drew an offer.
+
+Nit: the `hold.rs` doc names the wrong key for the refused sentence.
+
+Style notes:
+- the zone test only counts let-throughs;
+- the replay counter misses `open_prefix`;
+- `written_doors` defaults to false;
+- `open_prefix` spells `rung`'s unfinished test a second time;
+- `row_drop_ui` replays twice on a release.
+
+The review's tests are on `ux/profile-rows-reviewer-tests-5`
+(bfec825e94, three red). Round 5 was sent, with every item accepted
+and both directions of the move rule required of the README.
+
+**Tier next:** decided on round 5's diff, between my own read and a
+narrow delta. 9161 still merges after 9151.
+
+Class findings:
+- **A door served by a different path from the one that offers it can
+  be dead.** The menu offers doors from the slot. `under()` serves only
+  rows that drew a field. A test that checks the label is painted
+  cannot see this; a door test opens the door and asserts what
+  appears.
+- **A check made on a cut of the list cannot see a state the whole
+  list already had before the cut**, so it over-greys. Judge on the
+  whole list wherever it can tell.
+- **A property asserted over the lane's own sample holds only there.**
+  The reviewer's wider corpus found what the lane's 407 lists did not.
+  Run a property test over the widest corpus at hand.
