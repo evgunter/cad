@@ -1317,9 +1317,10 @@ impl UvWindow {
 /// and the boundary rows always read the surface itself.
 /// **The wall's box over a window, read in two steps**
 /// ([`NurbsBoxes::rect_read`]): the first-order box, and that box met
-/// with the restricted net's hull ([`NurbsBoxes::rect_box`]). The net
-/// costs a few times the first-order box, so a reader that decides on
-/// the first reads the net only where that does not decide.
+/// with the wall's points over the window ([`NurbsBoxes::point_over`]),
+/// together [`NurbsBoxes::rect_box`]. The points cost a few times the
+/// first-order box, so a reader that decides on the first reads them
+/// only where that does not decide.
 pub(crate) struct RectRead<'r, 'a, T: CertifiedBounds> {
     boxes: &'r NurbsBoxes<'a, T>,
     w: UvWindow,
@@ -1332,16 +1333,16 @@ impl<T: CertifiedBounds> RectRead<'_, '_, T> {
         self.first
     }
 
-    /// The first-order box met with the restricted net's hull where that
-    /// is certified ([`NurbsBoxes::rect_box`]). A point window's
-    /// first-order box is its point's enclosure, which a net restricted
-    /// to the point only repeats.
+    /// The first-order box met with the wall's points over the window
+    /// where those are certified ([`NurbsBoxes::rect_box`]). A point
+    /// window's first-order box is its point's enclosure, which a net
+    /// restricted to the point only repeats.
     pub(crate) fn met(&self) -> Box3 {
         let w = self.w;
         if w.u.start() == w.u.end() && w.v.start() == w.v.end() {
             return self.first;
         }
-        self.first.meet_sound(self.boxes.net_hull(w))
+        self.first.meet_sound(self.boxes.points_box(w))
     }
 }
 
@@ -1363,9 +1364,6 @@ pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     /// The same knot values as `f64`s where every one is a point, for
     /// the midpoint's double-word reading ([`super::compensated`]).
     point_knots: OnceCell<Option<(Vec<f64>, Vec<f64>)>>,
-    /// The surface lifted to certification arithmetic, for
-    /// [`Self::net_hull`]'s restricted nets, on the first read.
-    lifted: OnceCell<NurbsSurface<Interval>>,
 }
 
 /// [`NurbsBoxes`]'s whole-cell readings, `v`-span count wide.
@@ -1414,7 +1412,6 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seconds: CellNets::over(knots),
             knots: OnceCell::new(),
             point_knots: OnceCell::new(),
-            lifted: OnceCell::new(),
         }
     }
 
@@ -1429,7 +1426,6 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             seconds: CellNets::over((&grid.ku, &grid.kv)),
             knots: OnceCell::new(),
             point_knots: OnceCell::new(),
-            lifted: OnceCell::new(),
         }
     }
 
@@ -1750,6 +1746,12 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// coordinate: [`Self::jet`]'s point at [`JetOrder::Point`], each
     /// touched cell's point net restricted to the rectangle about the
     /// cell's frame. `None` as [`Self::jet`].
+    ///
+    /// It is the second reading of [`Self::rect_box`], which meets the
+    /// first-order box with it ([`RectRead::met`]). The surface's own
+    /// [`NurbsSurface::rect_enclosure`] and
+    /// [`geom::NurbsSurface::rect_jet`] read a rectangle's restricted
+    /// net uncached; this reads each touched cell's net, built once.
     pub(crate) fn point_over(&self, w: UvWindow) -> Option<Point3<Interval>> {
         self.jet(w, JetOrder::Point).map(|j| j.point)
     }
@@ -1865,9 +1867,9 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     }
 
     /// A certified box for `S` over an arbitrary sub-rectangle: the
-    /// first-order box [`NurbsBoxes::first_order_box`] met with the hull
-    /// of the surface's net restricted to the rectangle
-    /// ([`NurbsBoxes::net_hull`]), each where it is certified.
+    /// first-order box [`NurbsBoxes::first_order_box`] met with the wall's
+    /// points over the rectangle ([`NurbsBoxes::point_over`], each touched
+    /// cell's net restricted to it), each where it is certified.
     ///
     /// Both shrink with the rectangle below a span cell. The first-order
     /// box reads its slope off the whole cells, so it stays
@@ -1900,22 +1902,15 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         }
     }
 
-    /// The hull of the surface's control net restricted to the
-    /// rectangle, clamped to the knot domains: the lifted surface's
-    /// [`NurbsSurface::rect_enclosure`], refused where the restriction
-    /// refuses.
-    fn net_hull(&self, w: UvWindow) -> Box3 {
-        let w = self.clamped(w);
-        let lifted = self
-            .lifted
-            .get_or_init(|| self.surface.map_scalar(Interval::from_certified));
-        let span = |r: ParamRange| (r.start(), r.end());
-        let p = lifted.rect_enclosure(span(w.u), span(w.v));
-        Box3 {
-            x: p.x,
-            y: p.y,
-            z: p.z,
-        }
+    /// [`Self::point_over`] as a box, over the window clamped to the knot
+    /// domains; refused where that is.
+    fn points_box(&self, w: UvWindow) -> Box3 {
+        self.point_over(self.clamped(w))
+            .map_or_else(refused_box, |p| Box3 {
+                x: p.x,
+                y: p.y,
+                z: p.z,
+            })
     }
 
     /// A **first-order** certified box for `S` over an arbitrary
