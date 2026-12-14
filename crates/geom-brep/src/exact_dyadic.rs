@@ -81,6 +81,17 @@ impl Dy {
     }
 }
 
+/// `a × b`, exactly: what a frame's `v_ref` (`axis × u_ref`, formed on
+/// each read) is at `Interval`, which encloses the exact cross product of
+/// the stored axis and `u_ref` where the `f64` read rounds it.
+pub(crate) fn cross(a: &[Dy; 3], b: &[Dy; 3]) -> [Dy; 3] {
+    [
+        a[1].mul(&b[2]).sub(&a[2].mul(&b[1])),
+        a[2].mul(&b[0]).sub(&a[0].mul(&b[2])),
+        a[0].mul(&b[1]).sub(&a[1].mul(&b[0])),
+    ]
+}
+
 /// `(sin x, cos x)` to within `2^-380`, `|x| ≤ 8`.
 pub(crate) fn sin_cos(x: f64) -> (Dy, Dy) {
     assert!(x.abs() <= 8.0);

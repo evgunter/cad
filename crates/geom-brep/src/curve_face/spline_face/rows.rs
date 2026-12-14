@@ -1229,7 +1229,7 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
 /// of the semi-axes' rounding (`2.4e-7` there).
 #[test]
 fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
-    use crate::exact_dyadic::{Dy, sin_cos};
+    use crate::exact_dyadic::{Dy, cross, sin_cos};
     use geom_core::{Bounds, Interval, Real};
     let d3 = |v: Vec3<f64>| [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)];
     let size = geom_core::Size::fixture;
@@ -1257,11 +1257,10 @@ fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
                     (Curve3::Ellipse(e), e.frame())
                 }
             };
-            let (u, v, stored) = (
-                d3(frame.u_ref()),
-                d3(frame.v_ref()),
-                d3(at - Point3::origin()),
-            );
+            // `v_ref` is `axis × u_ref`, which the path, lifted to its
+            // certified enclosure, reads exactly: the stored numbers' `V`.
+            let u = d3(frame.u_ref());
+            let (v, stored) = (cross(&d3(frame.axis()), &u), d3(at - Point3::origin()));
             let phase = if held == "arc" { 1.0 } else { 0.0 };
             let carrier = super::SpanCarrier::of(&curve);
             let Some(path) = super::Path::of(&carrier) else {

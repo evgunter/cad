@@ -334,18 +334,30 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
     const IN: &str = "torus × inner equator";
     const SPHERE: &str = "sphere × tilted great circle";
     // (placement, [kept at f64, at Interval], [neither at f64, at Interval])
+    const SMALL: &str = "sphere × small circle";
+    const PLANE: &str = "plane × circle";
+    const MERIDIAN: &str = "torus × meridian";
+    // A conic's net is expanded about each span's node from the
+    // polynomial along it, each jet widened by its bound
+    // (`carrier_net`'s `Harmonic::over`). That bound carries
+    // `Position::height`'s flat coefficient charge
+    // (`work/conic/the-torus-jets-centre-held-bound-carries-the-heights-flat-charge.md`),
+    // so the enclosure alone refuses more of these circles than it did
+    // when the net was read about their centres, and the closed forms keep
+    // them; five kilometres out the meridian is read by neither.
     let rows: [Needed; 9] = [
         ((origin, 5.0, 0.012), [&[], &[]], [&[], &[]]),
-        // The outer equator's enclosure answers alone: the carrier net
-        // expands the circle about each node from the polynomial along it.
         (
             (origin, 200.0, 0.3),
-            [&[IN, SPHERE], &[IN, SPHERE]],
+            [
+                &[OUT, IN, MERIDIAN, SMALL, SPHERE],
+                &[OUT, IN, MERIDIAN, SMALL, SPHERE, PLANE],
+            ],
             [&[], &[]],
         ),
         (
             (Vec3::new(900.0, -900.0, 900.0), 90.0, 0.3),
-            [&[], &[]],
+            [&[SPHERE], &[SPHERE]],
             [&[], &[]],
         ),
         // Three kilometres out, the ring's meridian is under the
@@ -354,49 +366,41 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
             [
-                &[OUT, IN, "sphere × small circle", SPHERE],
-                &[IN, "sphere × small circle", SPHERE, "plane × circle"],
+                &[OUT, IN, SMALL, SPHERE, PLANE],
+                &[IN, SMALL, SPHERE, PLANE],
             ],
-            [&["torus × meridian"], &[OUT, "torus × meridian"]],
+            [&[MERIDIAN], &[OUT, MERIDIAN]],
         ),
         (
             (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),
-            [&[SPHERE], &[SPHERE]],
+            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE, PLANE]],
             [&[], &[]],
         ),
-        // At `Interval` the plane's circle stalls alone too: the carrier
-        // net's interval expansion about each node is wider there.
         (
             (origin, 450.0, 1e-4),
             [
-                &[OUT, IN, "sphere × small circle", SPHERE],
-                &[OUT, IN, "sphere × small circle", SPHERE, "plane × circle"],
+                &[OUT, IN, SMALL, SPHERE, PLANE],
+                &[OUT, IN, SMALL, SPHERE, PLANE],
             ],
             [&[], &[]],
         ),
         (
             (origin, 90.0, 0.9),
             [
-                &["torus × coaxial", "torus × meridian"],
-                &["torus × coaxial", "torus × meridian"],
+                &[OUT, "torus × coaxial", MERIDIAN, SPHERE],
+                &[OUT, "torus × coaxial", MERIDIAN, SPHERE],
             ],
             [&[], &[]],
         ),
         (
             (Vec3::new(5000.0, -5000.0, 5000.0), 1000.0, 1e-5),
-            [
-                &[OUT, IN, "sphere × small circle", SPHERE, "plane × circle"],
-                &["sphere × small circle", SPHERE],
-            ],
-            [&[], &[OUT, IN, "plane × circle"]],
+            [&[OUT, IN, SMALL, SPHERE, PLANE], &[SMALL, SPHERE]],
+            [&[MERIDIAN], &[OUT, IN, MERIDIAN, PLANE]],
         ),
-        // Twenty kilometres out the equators' enclosures answer alone, at
-        // `Interval` too, where neither stage read them before the
-        // carrier net expanded a circle from the polynomial along it.
         (
             (Vec3::new(2e4, 2e4, 0.0), 300.0, 1e-5),
-            [&[SPHERE], &[SPHERE, "plane × circle"]],
-            [&[], &[]],
+            [&[OUT, IN, SMALL, SPHERE, PLANE], &[SMALL, SPHERE, PLANE]],
+            [&[], &[OUT, IN]],
         ),
     ];
     let iv = <Interval as Real>::from_f64;

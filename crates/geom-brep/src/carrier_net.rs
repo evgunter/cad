@@ -112,11 +112,17 @@ impl Harmonic {
             Self::Conic(coords) => {
                 // from_f64: concrete — the span's node, f64 data the expansion is taken about, held exactly
                 let m = Interval::from_f64(geom::mid_param(a, b));
-                // At `Interval` each value encloses the exact jet of the
-                // stored numbers, every operation outward-rounded, so the
-                // first-order `error` beside it is read nowhere.
+                // Each value widened by its bound: at `Interval` a value
+                // alone need not enclose the exact jet of the stored
+                // numbers (a centre-held ellipse of `a = 1e6` misses it by
+                // ~4.5e-12 m, `stored_curve_rows`), and the bound beside it
+                // carries what it owes.
                 let jets = coords.map(|c| c.jet_at(m));
-                let at = |k: usize| Vec3::new(jets[0][k].value, jets[1][k].value, jets[2][k].value);
+                let held = |r: &geom_core::Rounded<Interval>| {
+                    r.value + Interval::from_bounds(-r.error.hi(), r.error.hi())
+                };
+                let at =
+                    |k: usize| Vec3::new(held(&jets[0][k]), held(&jets[1][k]), held(&jets[2][k]));
                 Placed {
                     p0: at(0),
                     u: at(1),
@@ -1648,7 +1654,7 @@ mod stored_curve_rows {
     //! A conic's net against the exact curve its stored numbers state,
     //! read in exact dyadics ([`crate::exact_dyadic`]).
 
-    use crate::exact_dyadic::{Dy, sin_cos};
+    use crate::exact_dyadic::{Dy, cross, sin_cos};
     use geom_core::{Bounds, Interval, Point3, Real, Vec3};
     use test_utils::fuzz;
 
@@ -1717,7 +1723,10 @@ mod stored_curve_rows {
                                 (geom::Curve3::Ellipse(e), e.frame())
                             }
                         };
-                        let (u, v) = (d3(frame.u_ref()), d3(frame.v_ref()));
+                        // `v_ref` is `axis × u_ref`, which the net, lifted to
+                        // `Interval`, reads exactly: the stored numbers' `V`.
+                        let u = d3(frame.u_ref());
+                        let v = cross(&d3(frame.axis()), &u);
                         let phase = if held == "arc" { 1.0 } else { 0.0 };
                         let stored = d3(at - Point3::origin());
                         let truth = |t: f64| -> [Dy; 3] {
@@ -1788,9 +1797,10 @@ mod stored_curve_rows {
                                             && want.le(&Dy::of(value.hi()));
                                         if !held_in {
                                             misses.push(format!(
-                                                "{held} a {a:e} w {w:e} framed {framed} span {k} t {t} channel {d}: [{:e}, {:e}]",
+                                                "{held} a {a:e} w {w:e} framed {framed} span {k} t {t} channel {d}: [{:e}, {:e}] against {:e}",
                                                 value.lo(),
-                                                value.hi()
+                                                value.hi(),
+                                                want.to_f64()
                                             ));
                                         }
                                     }
