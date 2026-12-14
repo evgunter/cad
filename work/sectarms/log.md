@@ -1380,3 +1380,26 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - An editor-core row went from 0.27 s to 40 s on this branch, untraced (filed as a new item).
 - **Ruling:** don't change what the census measures. The lane is to profile the editor-core regression as the cheap reproduction, fix its cause in the image path within the PR's design, and re-time the censuses against main.
   - If the cause is inherent to the design, the lane hands back the trade-off, which goes to Ev as a question.
+
+## 2026-12-14 — PR 9282 reviewed: APPROVE-WITH-FIXES; fix pass; 9281/9282 coordination
+
+- **Review result:** the jet holds over about 43 M certified comparisons (0 misses), every reader has moved, and the width claim reproduces. No MAJOR.
+- **MINOR findings:**
+  - two "Red if" claims are false (the frame moves only rounding);
+  - no row pins that the jet shrinks with its window;
+  - the knot doc is wrong;
+  - the cost is understated (+54 % on `review_loops` at 1e-6), and the cause is measured: every call restricts all six nets;
+  - `node::jet` does not ask about certification.
+- **Style:** S1–S4 are one class, a second reading of a quantity already enclosed.
+  - `CellNet` and `CellJetNet` both hold first partials.
+  - The equal-weight shortcut is only in `cell_jet`.
+  - `geom::rect_jet` is not mentioned.
+  - 9281's `net_hull` and 9282's `jet.point` are the same quantity.
+- **Fix pass sent to the stage-2 lane:**
+  - per-caller lazy jet reads;
+  - one first-order net;
+  - the equal-weight shortcut lifted to `cell_second_quotients`;
+  - relate `cell_jet` to `rect_jet`;
+  - a width-pin row;
+  - doc corrections.
+- **Merge order: 9282 lands first.** 9281 then merges main and meets `rect_box` with 9282's point-only jet reading instead of its own `net_hull`. The enclosure lane is told.
