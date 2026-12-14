@@ -528,6 +528,34 @@ macro_rules! nurbs_curve {
                 Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
             }
 
+            /// **The same curve on its parameter times `k`**: every
+            /// breakpoint multiplied by `k`, the control net and the
+            /// weights carried over verbatim, so the result at `k·t` is
+            /// this curve at `t`, to the rounding of each product. A
+            /// knot `0` stays `0`, and two curves whose ends agree bit
+            /// for bit agree after the scale.
+            ///
+            /// # Errors
+            ///
+            /// [`Knots::new`]'s on the scaled runs (a `k` that is not
+            /// positive leaves them unordered, or rounding put two on
+            /// one value), and a scaled breakpoint wider than a point
+            /// ([`SplineError::CarrierKnotNotAPoint`]).
+            pub fn knots_scaled(&self, k: T) -> Result<Self, SplineError> {
+                let runs = self
+                    .knots
+                    .runs()
+                    .map(|(v, m)| (v * k, core::num::NonZeroUsize::new(m).unwrap_or(core::num::NonZeroUsize::MIN)))
+                    .collect();
+                let knots = Knots::new(runs, self.knots.degree())?;
+                net::carrier_knots(&knots)?;
+                Ok(Self::from_validated_parts(
+                    knots,
+                    self.control.clone(),
+                    self.weights.clone(),
+                ))
+            }
+
             /// The same curve on another parameter domain: the knots
             /// re-expressed on `[lo, hi]` in `T` by [`Knots::on_domain`]
             /// (ends exact, interior affine over the held values), the

@@ -1719,19 +1719,25 @@ impl<T: SpanLocate> Pcurve<T> {
     /// **This image read on a parameter `k` times its carrier's**:
     /// `q(s) = p(s/k)`, for a line carrier whose image direction a map
     /// squared and whose parameter it stretched by `k`
-    /// (`topo::transform`'s stretch). Exact where the image is affine in
-    /// its parameter, which every image a line carries is:
+    /// (`topo::transform`'s stretch). The image is restated, its locus
+    /// kept:
     ///
     /// - a [`Pcurve::Harmonic`] channel with no period (a constant
     ///   angle, or a free channel with no `cos`/`sin` term) has its rate
     ///   divided by `k`;
     /// - a [`Pcurve::IsoLine`] has its rate divided by `k`; the line it
-    ///   holds and its origin along it are chart values, kept.
+    ///   holds and its origin along it are chart values, kept;
+    /// - a [`Pcurve::General`] net has its knots multiplied by `k`
+    ///   ([`NurbsCurve2::knots_scaled`]), its control net and weights
+    ///   kept.
     ///
-    /// `None` for every other image (one with a period, an arc's, a
-    /// spiric's, a focal section's, a projected or a 2-D NURBS image):
-    /// no line carries one, and a map that met one would refuse it
-    /// rather than drift it off its parameter.
+    /// Each restatement rounds once, by the product or quotient it
+    /// forms. `None` for a [`Pcurve::Fitted`] image, which is an
+    /// admitted fit: nothing maps a fit, so a door that holds one
+    /// derives it again on the moved carrier rather than restating it
+    /// here. `None` too for every image no line carries (one with a
+    /// period, an arc's, a spiric's, a focal section's, a projected
+    /// one), and for a net whose scaled knots refuse.
     #[must_use]
     pub fn stretched(&self, k: T) -> Option<Self> {
         let zero = |x: T| x.structure_bracket() == Some((0.0, 0.0));
@@ -1753,6 +1759,7 @@ impl<T: SpanLocate> Pcurve<T> {
                 at0: *at0,
                 rate: *rate / k,
             }),
+            Pcurve::General(image) => Some(Pcurve::General(Arc::new(image.knots_scaled(k).ok()?))),
             _ => None,
         }
     }
@@ -19589,5 +19596,80 @@ mod stretched_rows {
             },
         };
         assert!(conic.stretched(k).is_none(), "a cos term");
+    }
+
+    /// **A stated net is restated on the stretched parameter, a fit is
+    /// not**: a `General` image, a quadratic with an interior knot on
+    /// `[0.25, 3]`, stretched by `k` has its knots multiplied by `k`
+    /// bit for bit, its control net and weights kept bit for bit, and its
+    /// domain's ends `(lo·k, hi·k)`, so a row whose span was the old
+    /// domain still spans the new one exactly once both are scaled. It
+    /// reads at `k·t` the point it read at `t`, to rounding. The same net
+    /// as a `Fitted` image answers `None`: nothing maps a fit. Red under
+    /// the stretch skipping the knot scale (the image then reads
+    /// `p(k·t)`, off by about `(k − 1)·t·|p'|`, far past rounding at this
+    /// `k`), and under it mapping a fit.
+    #[test]
+    fn a_stated_net_is_restated_and_a_fit_is_not() {
+        use geom::NurbsCurve2;
+        use geom_core::Point2;
+        use geom_core::spline::KnotVector;
+        use std::sync::Arc;
+        let net = NurbsCurve2::new(
+            KnotVector::clamped(vec![0.25, 0.25, 0.25, 1.3, 3.0, 3.0, 3.0], 2).unwrap(),
+            vec![
+                Point2::new(0.0, 0.0),
+                Point2::new(40.0, 90.0),
+                Point2::new(70.0, -20.0),
+                Point2::new(100.0, 50.0),
+            ],
+            vec![1.0, 0.8, 1.2, 1.0],
+        )
+        .unwrap();
+        for k in [
+            1.0 + 20.0 * f64::EPSILON,
+            1.0 - 14.0 * f64::EPSILON,
+            1.0 + 1.0 / 1024.0,
+        ] {
+            let Some(Pcurve::General(moved)) = Pcurve::General(Arc::new(net.clone())).stretched(k)
+            else {
+                panic!("k = {k}: a General image is restated");
+            };
+            let bits = |v: &[f64]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+            let scaled: Vec<f64> = net.knot_values().values().iter().map(|x| x * k).collect();
+            assert_eq!(
+                bits(moved.knot_values().values()),
+                bits(&scaled),
+                "k = {k}: each knot is the old one times k"
+            );
+            let (lo, hi) = net.knot_values().domain();
+            let (nlo, nhi) = moved.knot_values().domain();
+            assert_eq!(
+                (nlo.to_bits(), nhi.to_bits()),
+                ((lo * k).to_bits(), (hi * k).to_bits()),
+                "k = {k}: the domain's ends are the old ends times k, as a row's span is"
+            );
+            let net_bits = |c: &NurbsCurve2<f64>| -> Vec<[u64; 2]> {
+                c.control()
+                    .iter()
+                    .map(|p| [p.x.to_bits(), p.y.to_bits()])
+                    .collect()
+            };
+            assert_eq!(
+                net_bits(&moved),
+                net_bits(&net),
+                "k = {k}: the control net is kept"
+            );
+            for i in 0..=16 {
+                let t = lo + (hi - lo) * f64::from(i) / 16.0;
+                let (p, q) = (net.eval(t), moved.eval((t * k).clamp(nlo, nhi)));
+                let off = (p.x - q.x).abs().max((p.y - q.y).abs());
+                assert!(off <= 1e3 * f64::EPSILON, "k = {k}, t = {t}: {off:e}");
+            }
+            assert!(
+                Pcurve::Fitted(Arc::new(net.clone())).stretched(k).is_none(),
+                "k = {k}: a fit is not mapped"
+            );
+        }
     }
 }

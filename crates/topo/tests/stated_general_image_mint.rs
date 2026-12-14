@@ -339,23 +339,25 @@ fn the_fitted_replay_list_is_the_policys_holders() {
     );
 }
 
-/// **A stated `General` image on a line keeps it under a motion that
+/// **A stated `General` image on a line is restated under a motion that
 /// squares the line's direction.** The lamina's edges are lines, each
 /// described by a stated `General` image in its chart, every row
 /// minted; it is turned step by step, 7 degrees about `(1, 2, 3)`, and
 /// at the first step whose image of an edge's direction the door
 /// squares (`geom_core::UnitVec3::through_isometry`) the edge's
-/// parameter is stretched, so its description's image and its rows
-/// are read on the new parameter. The move must not refuse the lamina
-/// as corrupt.
+/// parameter is stretched by `k`. The description's image is restated
+/// on the new parameter (its knots times `k`), so it reads at `k·t`
+/// what it read at `t`, to rounding, and the edge's net rows are
+/// dropped for the door to derive again.
 ///
-/// Red: `topo::transform`'s stretch reads both through
-/// `geom_brep::Pcurve::stretched`, which answers `None` for a 2-D NURBS
-/// image (`work/scalar/a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt.md`).
-/// `cargo nextest run -p topo --test all --run-ignored only -E 'test(a_jogged_stated_general)' --no-capture`
+/// Mutants it reds: the map keeping the net row, or skipping the knot
+/// scale on the description (each refused the move as `Corrupt`, "a
+/// line's chart image is not affine in its parameter", before; a
+/// description left on the old knots reads `p(k·t)`, off by
+/// `(k − 1)·t·|p'|`, past the rounding asserted here only where that
+/// is, so the row also asserts the knots moved).
 #[test]
-#[ignore = "red: a stretched line refuses its stated General image as corrupt; see the doc for its run command"]
-fn a_jogged_stated_general_image_is_kept() {
+fn a_jogged_stated_general_image_is_restated() {
     let tol = Tol::witness();
     let band = geom_core::Band::linear(tol).unwrap();
     let (mut body, faces) = lamina::<f64>(Carrier::Line);
@@ -369,23 +371,81 @@ fn a_jogged_stated_general_image_is_kept() {
             .unwrap();
     let motion = geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
     let linear = motion.to_affine().linear;
+    let chart_image =
+        |b: &Body<f64>, e: topo::EdgeKey| -> Option<(Arc<NurbsCurve2<f64>>, f64, f64)> {
+            let c = b
+                .get_curve_geom(b.get_edge(e)?.curve)
+                .and_then(topo::CurveGeom::certified)?;
+            let geom_brep::EdgeDescription::Chart(chart) = c.description() else {
+                return None;
+            };
+            let Pcurve::General(image) = &chart.pcurve else {
+                return None;
+            };
+            let (t0, t1) = c.params();
+            Some((Arc::clone(image), t0, t1))
+        };
     for n in 1..=400 {
-        let squares = body.edges().any(|(_, e)| {
-            matches!(
-                body.get_curve_geom(e.curve)
-                    .and_then(topo::CurveGeom::certified)
-                    .map(|c| c.stored_carrier().clone()),
-                Some(Curve3::Line(l)) if l.dir.through_isometry(linear).1 != 1.0
-            )
-        });
-        let next = topo::transform_rigid(&body, &motion);
-        if squares {
-            println!("step {n} squares an edge: {:?}", next.as_ref().err());
-            assert!(next.is_ok(), "step {n}: the lamina moves: {:?}", next.err());
-            return;
+        let squared: Vec<(topo::EdgeKey, f64)> = body
+            .edges()
+            .filter_map(|(ek, e)| {
+                let c = body
+                    .get_curve_geom(e.curve)
+                    .and_then(topo::CurveGeom::certified)?;
+                let Curve3::Line(l) = c.stored_carrier() else {
+                    return None;
+                };
+                let k = l.dir.through_isometry(linear).1;
+                (k != 1.0).then_some((ek, k))
+            })
+            .collect();
+        let next = topo::transform_rigid(&body, &motion)
+            .unwrap_or_else(|e| panic!("step {n}: the lamina moves: {e:?}"));
+        if squared.is_empty() {
+            body = next;
+            continue;
         }
-        body = next
-            .unwrap_or_else(|e| panic!("step {n}: a step that squares nothing moves it: {e:?}"));
+        for (ek, k) in squared {
+            let (before, t0, t1) = chart_image(&body, ek).expect("a stated General image");
+            let (after, s0, s1) = chart_image(&next, ek).expect("the moved edge's General image");
+            assert_eq!(
+                (s0, s1),
+                (t0 * k, t1 * k),
+                "step {n}: {ek:?}'s span is scaled by k"
+            );
+            let bits = |c: &NurbsCurve2<f64>| -> Vec<[u64; 2]> {
+                c.control()
+                    .iter()
+                    .map(|p| [p.x.to_bits(), p.y.to_bits()])
+                    .collect()
+            };
+            assert_eq!(
+                bits(&after),
+                bits(&before),
+                "step {n}: {ek:?}'s net is kept, bit for bit"
+            );
+            assert_ne!(
+                after.knot_values().values(),
+                before.knot_values().values(),
+                "step {n}: {ek:?}'s knots are scaled"
+            );
+            for i in 0..=8 {
+                let t = t0 + (t1 - t0) * f64::from(i) / 8.0;
+                let (p, q) = (before.eval(t), after.eval(t * k));
+                assert!(
+                    (p - q).norm() <= 4.0 * f64::EPSILON,
+                    "step {n}: {ek:?} reads at k·t what it read at t: {p:?} vs {q:?}"
+                );
+            }
+            let edge = next.get_edge(ek).unwrap();
+            for he in [edge.he_plus, edge.he_minus] {
+                assert!(
+                    next.pcurve(he).is_none(),
+                    "step {n}: {he:?}'s net row is dropped"
+                );
+            }
+        }
+        return;
     }
     panic!("no step of 400 squares an edge");
 }

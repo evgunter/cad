@@ -280,20 +280,22 @@ fn general_lines(body: &topo::Body<f64>) -> Vec<geom_core::UnitVec3<f64>> {
 /// squares its direction.** The tetrahedron is turned step by step by
 /// [`jog`]; each step's image of the diagonal's direction is measured
 /// (`geom_core::UnitVec3::through_isometry`), and at the first step that
-/// squares it the line's parameter is stretched, so its row must be
-/// read on the new parameter. The move must not refuse the imported
-/// body as corrupt, through the data map or the finished body's door.
+/// squares it the line's parameter is stretched. Its row is a net,
+/// which nothing maps, so the data map drops it and the finished door
+/// (`FinishedBody::moved_by`) derives it again on the moved carrier:
+/// the moved body holds a `General` row on the diagonal, tier 3
+/// re-certifies it, and it tessellates, the reader that refuses a
+/// spline face's half-edge with no row.
 ///
-/// Red: `topo::transform`'s stretch reads the row through
-/// `geom_brep::Pcurve::stretched`, which answers `None` for a 2-D NURBS
-/// image (`work/scalar/a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt.md`).
-/// `cargo nextest run -p step-import --test all --run-ignored only -E 'test(a_jogged_diagonal)' --no-capture`
+/// Mutants it reds: the map keeping the net row, restated or refused
+/// (it refused as `Corrupt`, "a line's chart image is not affine in its
+/// parameter", before), and the door not completing a move that dropped
+/// one (the moved body has no row on the diagonal).
 #[test]
-#[ignore = "red: a stretched line refuses its General row as corrupt; see the doc for its run command"]
 fn a_jogged_diagonal_keeps_its_general_row() {
-    let StepImport::Solid { body, .. } =
-        import_step(&tetra_step(), &ImportOptions::default(), Tol::witness())
-            .unwrap_or_else(|e| panic!("the tetrahedron imports: {e_at}", e_at = e.render()))
+    let tol = Tol::witness();
+    let StepImport::Solid { body, .. } = import_step(&tetra_step(), &ImportOptions::default(), tol)
+        .unwrap_or_else(|e| panic!("the tetrahedron imports: {e_at}", e_at = e.render()))
     else {
         panic!("the tetrahedron is a solid")
     };
@@ -310,28 +312,30 @@ fn a_jogged_diagonal_keeps_its_general_row() {
             .iter()
             .any(|d| d.through_isometry(linear).1 != 1.0);
         if squares {
-            let finished = topo::finish(topo::Built::of(moved.clone()), Tol::witness())
+            let finished = topo::finish(topo::Built::of(moved.clone()), tol)
                 .unwrap_or_else(|e| panic!("step {n}: the jogged tetrahedron finishes: {e:?}"));
-            let through_door = topo::FinishedBody::moved_by(
-                &finished,
-                &topo::Isometry::Proper(motion),
-                Tol::witness(),
+            let mapped = topo::transform_rigid(&moved, &motion)
+                .unwrap_or_else(|e| panic!("step {n}: the data map moves it: {e:?}"));
+            assert!(
+                general_lines(&mapped).is_empty(),
+                "step {n}: the data map drops the diagonal's net row rather than map it"
             );
-            let through_map = topo::transform_rigid(&moved, &motion);
-            println!(
-                "step {n} squares the diagonal: transform_rigid {:?}; moved_by {:?}",
-                through_map.as_ref().err(),
-                through_door.as_ref().err()
+            let image =
+                topo::FinishedBody::moved_by(&finished, &topo::Isometry::Proper(motion), tol)
+                    .unwrap_or_else(|e| panic!("step {n}: the finished door moves it: {e:?}"));
+            assert_eq!(
+                general_lines(&image).len(),
+                1,
+                "step {n}: the moved diagonal's General row is derived again"
+            );
+            assert_eq!(
+                topo::validate_geometric(&*image, tol),
+                Ok(()),
+                "step {n}: tier 3 re-certifies the moved body"
             );
             assert!(
-                through_map.is_ok(),
-                "step {n}: the data map moves it: {:?}",
-                through_map.err()
-            );
-            assert!(
-                through_door.is_ok(),
-                "step {n}: the finished door moves it: {:?}",
-                through_door.err()
+                mesh::tessellate(&image, 1e-2, tol).is_ok(),
+                "step {n}: the moved body tessellates"
             );
             return;
         }
