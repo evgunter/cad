@@ -2083,3 +2083,49 @@ reaches kernel error types and C is the class door, so believing them
 takes more than reading. Every review of 9151 so far found a MAJOR.
 The delta costs little latency: 9161 and 9164 are mid-round anyway,
 and only 9155 waits. Its tests go to `ux/inspector-reviewer-tests-5`.
+
+## 2026-12-14 — 9151 delta 4 adjudicated; round 5
+
+Narrow delta review 4 of PR 9151 (Opus, cloud) at d1b7b7ae65 found two
+MAJORs:
+1. **A tag in plain view through non-nested NodeErrorKind arms:**
+   `UnresolvedRead`, `NoSuchPiece` and `PieceShape`. It is reachable by
+   opening a saved file with a stranded reader. Round 4 swept the shape
+   "nested refusal", which could not see these arms.
+2. **The Place form's "copy of:" line is outside the hold.**
+
+Should-fixes:
+- the Place form's strike button arrives outside a block and speaks by
+  `Speaker::TAG`;
+- two "converted" viewer types still speak by `Speaker::TAG`;
+- `SketchTraceError`, which round 4 filed as residue, paints on the
+  on-face form that this PR cleans.
+
+Nits: a Blend fallback spoken by TAG; a timing note that disagrees with
+itself.
+
+Claim 3 held. The painted-run check went red when the reviewer reverted
+a fix, and it caught MAJOR 1 as soon as a test opened a stranded file.
+The gap is test reach, not the check's patterns.
+
+The review's tests are on `ux/inspector-reviewer-tests-5` (7ff12c90ea,
+two red). Round 5 was sent with every item accepted:
+- the sweep's shape becomes any refusal arm whose Display formats an id,
+  nested or not;
+- a source census of `Speaker::TAG` in the viewer, with an allow-set of
+  entries and reasons, as the class's second door;
+- a hold test of a block arriving on a landing;
+- the hover exclusion by paint layer, not galley identity;
+- the Python text change disclosed honestly.
+
+**Tier next:** decided on the diff. With both class doors in place, it
+is likely my own read.
+
+Class findings:
+- **A sweep shaped "nested X" misses the un-nested X.** Shape the sweep
+  at the defect (an id formatted by Display), not at the instance that
+  found it.
+- **A test-painted check sees only what tests paint.** Pair it with a
+  source census for the spelling that causes the defect.
+- **Excusing by object identity rests on a cache's semantics.** Excuse
+  by where a thing is painted instead.
