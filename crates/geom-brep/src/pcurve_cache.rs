@@ -469,6 +469,41 @@ pub enum ChartMapRefusal {
 /// **stated**: a curve in UV a description, a construction or a stored
 /// row states, which is data at every scalar.
 ///
+/// A dual holds no fit: its `Fitted` arm holds a type with no values.
+///
+/// ```compile_fail,E0308
+/// use std::sync::Arc;
+/// fn held(net: Arc<geom::NurbsCurve2<geom_core::Dual64>>) {
+///     let _ = geom_brep::Pcurve::<geom_core::Dual64>::Fitted(net);
+/// }
+/// ```
+///
+/// No public path maps a fit. The map of its net cannot be held as one,
+/// since the arm takes only what the fitted lane's door admitted
+/// (`Pcurve::Fitted(Arc::new(net.map_points(..)))` does not compile), and
+/// each chart map and scalar crossing refuses it ([`Pcurve::translate`],
+/// [`Pcurve::map_affine`], [`Pcurve::map_scalar`]):
+///
+/// ```compile_fail,E0308
+/// use std::sync::Arc;
+/// fn moved(p: &geom_brep::Pcurve<f64>) -> Option<geom_brep::Pcurve<f64>> {
+///     let net = p.net()?;
+///     Some(geom_brep::Pcurve::Fitted(Arc::new(
+///         net.map_points(|q| geom_core::Point2::new(q.x + 1.0, q.y)),
+///     )))
+/// }
+/// ```
+///
+/// A reader is written for every scalar, a dual's arm unreachable:
+///
+/// ```
+/// fn reads<T: geom_core::Real>(p: &geom_brep::Pcurve<T>) -> bool {
+///     matches!(p, geom_brep::Pcurve::Fitted(_))
+/// }
+/// let _ = reads::<geom_core::Dual64>;
+/// let _ = reads::<f64>;
+/// ```
+///
 /// [`Pcurve::IsoLine`] (M6-3) and [`Pcurve::IsoArc`] (M8-3) are the two
 /// NURBS-chart iso rungs: both images are exactly straight in UV,
 /// and they are separate variants because their MOVING CHANNEL differs
@@ -15662,7 +15697,7 @@ mod tests {
         let at = |du: f64| {
             let row = chart_pcurve_over(&parallel, span.0, span.1, &sphere, band()).unwrap();
             let a = PcurveCache::certify(
-                row.translate(du, 0.0),
+                row.translate(du, 0.0).expect("a closed form takes the map"),
                 span.0,
                 span.1,
                 &parallel,
@@ -15676,7 +15711,7 @@ mod tests {
             );
             let row = chart_pcurve_over(&ci, f(span.0), f(span.1), &si, band()).unwrap();
             let b = PcurveCache::certify(
-                row.translate(f(du), f(0.0)),
+                row.translate(f(du), f(0.0)).expect("a closed form takes the map"),
                 f(span.0),
                 f(span.1),
                 &ci,
@@ -16061,7 +16096,9 @@ mod tests {
         let cyl = cylinder(r);
         let carrier = Curve3::line(Point3::new(r, 0.0, 0.0), geom_core::UnitVec3::exact_z());
         let base = chart_pcurve(&carrier, &cyl, band()).unwrap();
-        let wrapped = base.shift_branch(1, Period::new(TAU));
+        let wrapped = base
+            .shift_branch(1, Period::new(TAU))
+            .expect("a closed form takes the map");
         let wrapped_for_shift = wrapped.clone();
         let Some((a, _, _, _)) = base.harmonic_form() else {
             panic!("the closed-form lane stores harmonic images")
@@ -19456,11 +19493,25 @@ mod row_support_rows {
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
         let net = NurbsCurve2::new(
             kv,
-            vec![Point2::new(0.0, 0.0), Point2::new(1.0, 0.0)],
+            vec![Point2::new(0.0, 0.0), Point2::new(0.0, 1.0)],
             vec![1.0, 1.0],
         )
         .unwrap();
-        let fitted = Pcurve::Fitted(Arc::new(net));
+        // The fit through the fitted lane's door: the wall's `u = 0`
+        // column as a net, admitted on the ruling.
+        let fitted = PcurveCache::certify_general(
+            net,
+            0.0,
+            1.0,
+            &line(0.0),
+            &surface,
+            band(),
+            crate::FittedLane::<f64>::certified(),
+        )
+        .expect("the column's net is admitted on the ruling")
+        .pcurve()
+        .clone();
+        assert!(matches!(fitted, Pcurve::Fitted(_)), "a fit: {fitted:?}");
         let support = RowSupport::of(
             &fitted,
             &line(0.0),
