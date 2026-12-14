@@ -1538,3 +1538,59 @@ fn a_trough_beside_an_anchor_reads_at_its_own_size() {
         );
     }
 }
+
+/// **A height along a direction near the conic's axis holds the exact
+/// height's jet, its pair's bound the measured distance from the stated
+/// pair.** Arc-held ellipses (`a = 1` to `1e6`, `b/a = 0.37, 1e-3`) on
+/// generic frames, along `0.3·û + â`: at the anchor and beside it, each
+/// jet entry is within its bound of the exact one (the stored numbers,
+/// the exact angle). There the pair's bound is nearly all its measured
+/// distance from the stated pair, so the entry can stand close to its
+/// bound; the row states the worst ratio it reads.
+#[test]
+fn a_height_near_the_axis_holds_its_exact_jet() {
+    let mut worst = 0.0_f64;
+    for (k, (axis, seam)) in [
+        (Vec3::new(2.0, 2.0, 1.0), Vec3::new(1.0, -2.0, 2.0)),
+        (Vec3::new(1e-3, -0.4, 1.0), Vec3::new(1.0, -2.0, 2.0)),
+        (Vec3::new(0.3, -0.7, 0.9), Vec3::new(1.0, 0.4, -0.2)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let frame = Frame::new(
+            Point3::new(3.5e3, -1e3, 2e3 + f64::from(k as u8)),
+            axis,
+            seam,
+        );
+        for a in [1.0, 1e2, 1e4, 1e6] {
+            for ratio in [0.37, 1e-3] {
+                let pos = Position::new(
+                    frame.origin(),
+                    (frame.u_ref(), frame.v_ref(), frame.axis()),
+                    (a, ratio * a),
+                    Held::Arc { phase: (1.0, 0.0) },
+                );
+                let n = frame.u_ref() * 0.3 + frame.axis();
+                let o = pos.at + Vec3::new(1.0, 2.0, -1.0);
+                let (h, e) = (pos.height(o, n), stated_height(&pos, o, n));
+                for t in [0.0, 2e-7, -1e-3, 0.3] {
+                    let (jet, ex) = (h.jet_at(t), e.jet(t));
+                    for i in 0..4 {
+                        let d = distance(jet[i].value, &ex[i]);
+                        assert!(
+                            within(jet[i].value, &ex[i], jet[i].error),
+                            "a {a:e} b/a {ratio} frame {k} θ {t}: F{i} {d:e} past its bound {:e}",
+                            jet[i].error
+                        );
+                        if jet[i].error > 0.0 {
+                            worst = worst.max(d / jet[i].error);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("the worst jet entry stands at {worst} of its bound");
+    assert!(worst > 0.0, "some entry is off the exact one");
+}
