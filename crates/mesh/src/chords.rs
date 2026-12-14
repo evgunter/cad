@@ -160,22 +160,41 @@ pub(crate) fn compute_chords(
         counts.insert(ek, schedule.count());
         schedules.insert(ek, schedule);
     }
+    let vid = |vk: topo::VertexKey, what| {
+        vids.get(&vk)
+            .copied()
+            .ok_or(TessellateError::MissingEntity { what })
+    };
+    let mut chains = HashMap::new();
     for (ek, _) in body.edges() {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let (t0, t1) = curve.params();
-        let interior = schedules[&ek].interior();
         let (vs, ve) = edge_ends(body, ek)?;
-        let start_id = *vids.get(&vs).ok_or(TessellateError::MissingEntity {
-            what: "start vertex",
-        })?;
-        let end_id = *vids
-            .get(&ve)
-            .ok_or(TessellateError::MissingEntity { what: "end vertex" })?;
+        let at = |id: u32| positions[id as usize];
+        let ends = (at(vid(vs, "start vertex")?), at(vid(ve, "end vertex")?));
+        let mut ts = vec![t0];
+        ts.extend(schedules[&ek].interior());
+        ts.push(t1);
+        chains.insert(
+            ek,
+            crate::lens::Chain::new(curve.carrier(), (vs, ve), ts, ends),
+        );
+    }
+    // The chord's lens (`crate::lens`), after every floor: a cut only adds
+    // points.
+    crate::lens::cut(body, routes, &mut chains)?;
+    for (ek, _) in body.edges() {
+        let curve = crate::boundary::edge_curve(body, ek)?;
+        let (t0, t1) = curve.params();
+        let interior = chains[&ek].interior();
+        let (vs, ve) = edge_ends(body, ek)?;
+        let start_id = vid(vs, "start vertex")?;
+        let end_id = vid(ve, "end vertex")?;
         let mut ids = Vec::with_capacity(interior.len() + 2);
         let mut ts = Vec::with_capacity(interior.len() + 2);
         ids.push(start_id);
         ts.push(t0);
-        for t in interior {
+        for &t in interior {
             #[allow(clippy::cast_possible_truncation)]
             let id = positions.len() as u32;
             positions.push(curve.carrier().eval(t));

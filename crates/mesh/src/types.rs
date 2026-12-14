@@ -371,6 +371,19 @@ pub enum TessellateError {
         /// The face whose patch folds.
         face: FaceKey,
     },
+    /// A boundary point of a plane, cylinder or cone face still stands in
+    /// the lens of a chord of that face, between the chord and its arc,
+    /// after the chord pass's cut rounds are spent
+    /// (`crates/mesh/README.md` `[mesh.sizing]`, the rim-chord rule; the
+    /// budget is `lens::MAX_LENS_ROUNDS`). Each round cuts the chord at
+    /// the point's foot on its arc, so a point is left there only where
+    /// the rounds cannot chord the arc clear of it.
+    ChordLensUncut {
+        /// The first face, in arena order, holding such a point.
+        face: FaceKey,
+        /// The edge whose chord the point stands beside.
+        edge: EdgeKey,
+    },
     /// A face's patch holds a triangle whose winding is inside the
     /// rounding of its own corner positions: its height over its longest
     /// side does not exceed the certificate's rounding allowance at its
@@ -674,6 +687,12 @@ impl TessellateError {
                  on each other without being one chain bitwise, and its triangles \
                  there do not pair up with its neighbours' — the tie's edges are not \
                  yet chorded alike, so the mesh is refused rather than returned open",
+            ),
+            Self::ChordLensUncut { .. } => f.write_str(
+                "tessellate: a boundary point of a plane, cylinder or cone face still \
+                 stands between a chord of that face and the chord's arc once the chord \
+                 pass's cut rounds are spent, so no triangulation of the chorded \
+                 boundary is the face's",
             ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \
