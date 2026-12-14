@@ -19045,6 +19045,68 @@ mod properties_pane_tests {
             );
         }
 
+        /// **The datum's survival, said** (third review): deleting the
+        /// latched datum puts the form's notice on the line, naming the
+        /// datum by its label and never by its tag.
+        #[test]
+        fn deleting_the_latched_datum_says_so_without_a_tag() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.perform(SessionOp::DeleteNode { node: datum });
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            let status = driven.app.status.as_ref().map(|m| m.text());
+            let said: Vec<&String> = painted
+                .iter()
+                .filter(|r| r.contains("no longer in the document"))
+                .collect();
+            assert!(
+                !said.is_empty(),
+                "the form says it let the datum go: painted {painted:?}; status {status:?}"
+            );
+            assert!(
+                said.iter().all(|r| !has_tag(r)),
+                "the notice names the datum without its tag: {said:?}"
+            );
+            assert!(driven.app.drafts.on_datum.is_none(), "the latch is let go");
+        }
+
+        /// **Undo of the datum's insert lets the latch go; redo brings
+        /// the datum back and no commit is made on a latch the undo let
+        /// go** (third review).
+        #[test]
+        fn undoing_the_datums_insert_lets_the_latch_go_and_redo_keeps_it_gone() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.perform(SessionOp::Undo);
+            driven.settle();
+            assert!(
+                driven.app.session.doc().node(datum).is_none(),
+                "the premise: undo took the datum's insert back"
+            );
+            assert!(
+                driven.app.drafts.on_datum.is_none(),
+                "the latch on an undone datum is let go"
+            );
+            driven.perform(SessionOp::Redo);
+            driven.settle();
+            assert!(
+                driven.app.session.doc().node(datum).is_some(),
+                "the premise: redo brought the datum back"
+            );
+            let count = profiles(&driven);
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            if painted
+                .iter()
+                .any(|r| r == crate::pane::create::NEW_PROFILE_ON_FACE)
+            {
+                driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+                driven.settle();
+            }
+            assert_eq!(
+                profiles(&driven),
+                count,
+                "no profile is made on a latch the undo let go"
+            );
+        }
+
         #[test]
         fn a_selected_profile_latches_nothing() {
             let profile = startup_node(0);
@@ -19083,6 +19145,137 @@ mod properties_pane_tests {
     mod draw_on_rows {
         use super::*;
         use pncad::document::{DrawnOn, ProfileProgram, VarId};
+
+        /// **The face decline at the pick, third review**: the plate
+        /// fixture with an unrelated boss beside it, copied once into the
+        /// world and once into the plate extrude's own space. `Draw on…`
+        /// opened on the plate's profile, each face fed as the viewport's
+        /// click is. Answers the driven pane, the profile, the world copy
+        /// of the boss and its copy in the extrude's space.
+        fn draw_on_beside_a_boss() -> (
+            Driven,
+            RecipeNodeId,
+            RecipeNodeId,
+            RecipeNodeId,
+            RecipeNodeId,
+        ) {
+            use crate::test_support::{inserted, placed, square_profile};
+            let tol = pncad::tolerance::witness();
+            let profile = startup_node(0);
+            let (doc, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
+            let (doc, boss_profile) = square_profile(&doc, 0.02, tol);
+            let (doc, boss) = inserted(
+                &doc,
+                Node::Extrude {
+                    profile: boss_profile.into(),
+                    distance: crate::test_support::len(0.01),
+                },
+                tol,
+            );
+            let (doc, world_copy) = placed(&doc, boss, tol);
+            let space = doc.output(extrude(), 1).expect("the extrude's space");
+            let (doc, space_copy) = inserted(
+                &doc,
+                Node::place(
+                    pncad::document::BodyRead::plain(pncad::document::Operand::from(boss)),
+                    pncad::document::Operand::Var(space),
+                    pncad::document::stand().bundle(),
+                ),
+                tol,
+            );
+            let mut session = crate::session::DocSession::inline(doc, tol);
+            session.pump();
+            let mut driven = Driven::with_seams(Vec::new(), |app| app.session = session);
+            driven.app.tools.close();
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            (driven, profile, boss, world_copy, space_copy)
+        }
+
+        /// The top cap of `op`'s body as drawn on the copy `copy`.
+        fn top_of(op: RecipeNodeId, copy: RecipeNodeId) -> crate::session::FaceSelection {
+            crate::session::FaceSelection {
+                name: pncad::prelude::StableName {
+                    kind: pncad::prelude::EntityKind::Face,
+                    node: op,
+                    path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                },
+                node: copy,
+                body: 0,
+            }
+        }
+
+        fn fed(
+            driven: &mut Driven,
+            face: crate::session::FaceSelection,
+        ) -> Vec<crate::tools::ToolNotice> {
+            let app = &mut driven.app;
+            app.tools.feed(
+                app.session.doc(),
+                app.picks.index_or_why(app.fit.as_ref()),
+                &[SessionOp::Select(Selection::Face(face))],
+            )
+        }
+
+        /// A face of the profile's own extrude, drawn on the plate's
+        /// world copy, is declined at the pick as a cycle; a face of the
+        /// unrelated boss's world copy is held.
+        #[test]
+        fn the_pick_declines_its_own_extrudes_face_and_holds_an_unrelated_one() {
+            let (mut driven, _profile, boss, world_copy, _) = draw_on_beside_a_boss();
+            let own = fed(&mut driven, top_of(extrude(), placement()));
+            assert!(
+                matches!(
+                    &own[..],
+                    [crate::tools::ToolNotice::Repick(
+                        crate::combine::RepickEvent::Refused(refusal),
+                        _,
+                    )] if matches!(**refusal, pncad::document::EditError::WouldCycle { .. })
+                ),
+                "the profile's own extrude's face: {own:?}"
+            );
+            let unrelated = fed(&mut driven, top_of(boss, world_copy));
+            assert!(
+                unrelated.is_empty(),
+                "an unrelated face is held: {unrelated:?}"
+            );
+            let tool = driven
+                .app
+                .tools
+                .repick()
+                .cloned()
+                .expect("the tool is open");
+            assert!(
+                matches!(
+                    tool.held_picks(),
+                    crate::combine::Repicking::Frame(Some(crate::combine::HeldFrame::Face(_)))
+                ),
+                "the unrelated face is the frame held"
+            );
+        }
+
+        /// **A face of a body that reads the profile only through a space
+        /// read by name** (the boss copied into the extrude's own space)
+        /// is declined at the pick — "in the words the commit's door would
+        /// give". The commit refuses that loop as `ReadsItsReader`
+        /// (editor-core `draw_on_datum_doors_3`), so the pick owes the
+        /// same variant.
+        #[test]
+        fn the_pick_declines_a_face_reading_the_profile_through_a_space_in_the_commits_words() {
+            let (mut driven, _profile, boss, _, space_copy) = draw_on_beside_a_boss();
+            let declined = fed(&mut driven, top_of(boss, space_copy));
+            assert!(
+                matches!(
+                    &declined[..],
+                    [crate::tools::ToolNotice::Repick(
+                        crate::combine::RepickEvent::Refused(refusal),
+                        _,
+                    )] if matches!(**refusal, pncad::document::EditError::ReadsItsReader { .. })
+                ),
+                "a face reading the profile through a space read by name: {declined:?}"
+            );
+        }
 
         fn last(driven: &Driven, is: fn(&Node<ProfileProgram>) -> bool) -> RecipeNodeId {
             let doc = driven.app.session.doc();
