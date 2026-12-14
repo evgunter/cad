@@ -1846,3 +1846,35 @@ coincidence is now a margined verdict (no declarations), checked by the
   - **§2 split** to `a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured` (P2), parked on ISOTAIL's rim row. It records that the curved loft's shell at 1e-9 runs 47.8 s before refusing at that rim, and only about 5 s of that is the four walls' fits.
   - **Review tier, revised at adjudication: orchestrator's read.** The dispatch named a single Opus STYLE review. The diff turned out to be tracker text only, with measurements and a recorded cost judgement, and no code for a reviewer to falsify.
   (ENCL orchestrator)
+- 2026-12-14 — **Fable has reset; `patch-bound-offset-fit-recentring-origins` (P1) is dispatched to a measurement lane first** (Opus 5.5, `encl/recentring-measure`, no production code). The row names the choice "a measured decision, not a refactor", and that measurement is still owed:
+  - (A) a per-cell centre's cost in `offset_fit`;
+  - (B) the certificate widening if `patch_bound` gives up its per-cell centre;
+  - (C) whether JETFRAME's `cell_origin` could serve both.
+  Fixtures are `bowed()` and the saddle wall at 1e-9 and 1e-12, each also on far translates. The designers, one Opus and one Fable (`docs/DESIGN-FORK-PROTOCOL.md`), weigh the fork once the numbers are in, unless the numbers leave one answer dominant.
+  (ENCL orchestrator)
+
+- 2026-12-14 — **Merged PR 9230, the recentring measurement.** It adds tracker text only: a `## Measured` section on `patch-bound-offset-fit-recentring-origins`. Merged on the orchestrator's read, since there is no code for a reviewer to falsify. Findings:
+  - The row's premise is stale: `window_tilde_hull` is gone, and `patch_bound`'s rational arm uses one point frame per knot span.
+  - A whole-patch centre for `patch_bound` widens no certificate on any fixture.
+  - A per-cell shift in `offset_fit` costs nothing measurable and gains at most about 1e-6 relative.
+  - Far-translate growth comes from the `f64` fit itself, which no centre can reach.
+  - JETFRAME's `cell_origin` serves both consumers bit-identically in `patch_bound`.
+  (ENCL orchestrator)
+- 2026-12-14 — **Design fork dispatched** for the same row. The feared cost on both sides turned out to be small, but more than one way to unify stays viable, and so does not unifying at all. Under the orchestration model, a fork with several viable answers where Ev's preference matters goes to designers. Fable has reset, so the fork runs under the design-fork protocol: the draw selected three designers, and the bytes and the label mapping are on `analysis/design-fork/recentring-origins`. All three got the same problem-only statement, which points at the row and `docs/prompts/designer.md`. (ENCL orchestrator)
+- 2026-12-14 — **Recentring fork reconciled, and `[ev]` PR 9233 opened.** All three designers' first reports agreed on the core:
+  - keep both centres;
+  - no per-cell centre in `offset_fit`;
+  - `polynomial_area_pieces` reads no frame, since its interval-valued frame was the whole of the measured movement;
+  - rewrite the stale docs and close the row.
+
+  They split on how to type the frame. Over four rounds the positions crossed over twice. Two facts settled it:
+  - a non-finite frame already fails loud (D4);
+  - DL5.2 and the from-f64 gate make a generic `T::from_f64` lift of a frame into debt.
+
+  The result is a unanimous two-door `CellBlock::Points` frame: the block's first point at `T`, or an exact `f64` point at concrete `Interval` only. The row's `## The design` section states it, and the design-fork log carries row 9233. Off-question notes for the implementer:
+  - `recentre_origin`'s fallback from non-finite to `0.0`;
+  - the endpoint census and the gate's concrete-marker list may move;
+  - wide interval control points reaching the generic first-point door are unchecked;
+  - a long multi-span base is the one probe that could bring back a per-cell centre.
+
+  (ENCL orchestrator)

@@ -132,7 +132,7 @@ where
 
     let points = rekeyed(&body.points, |_, p| Ok(MapScalar::crossed_to(p, &lift)))?;
     // A spline payload two slots share is one payload at the base, read
-    // by its address (`geom::Surface::same_content_by`), and an
+    // by its address (`geom::Surface::shares_content_by`), and an
     // approximating surface two slots share is certified once.
     let mut shared: std::collections::HashMap<usize, SurfaceSlot<T::Value>> =
         std::collections::HashMap::new();
@@ -311,7 +311,7 @@ fn approx_earned<V: AtRestPolicy>(
 }
 
 /// The address a reader names a spline or approximating payload by
-/// (`geom::Surface::same_content_by`); `None` for an analytic surface.
+/// (`geom::Surface::shares_content_by`); `None` for an analytic surface.
 fn payload_of<T: geom_core::Real>(surface: &geom::Surface<T>) -> Option<usize> {
     match surface {
         geom::Surface::Nurbs(n) => Some(std::sync::Arc::as_ptr(n).cast::<()>() as usize),
