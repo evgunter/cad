@@ -985,3 +985,25 @@ out-of-step edges as candidates, spindle ones first; the 4 edges with
 chord points and no row in their span; that the arm is not "the same
 code with the axes swapped" and goes back to Ev; B's computation as a
 claim to test with its cell.
+
+## The clearance run and the other-axis rounds in; addendum 39 sent (2026-12-14 23:37Z)
+
+The lane's report is beside this file (`…-clearance-rounds-lane.md`,
+unchecked by me).
+
+- Clearance: the probe gave every node of a divided face one u step
+  for its box, the face's tightest gap. With the division's step: no
+  fold round on the six runs, no round on any of the 100 control runs,
+  the test set unchanged. B's prediction holds. One exception: the
+  ×100 on-point cell takes a new correction round with the wider box
+  (untraced; asked).
+- Other-axis faces on today's main: test set, 106 of 114 take no
+  round, 8 take rounds in rows built for them. Pole map: 80 face runs,
+  38 no round, 33 fold rounds and mesh, 9 refuse near the pole. Cause
+  not traced; the lane is asked for the first fold's corners by kind.
+
+Addendum 39 (problem branch @ ac5e689352) asks both: the replacement
+for the fold-round bracket and whether the exception holds the PR;
+whether the PR waits for the pole-map trace and what changes if the 9
+are the other-axis shape; the assembled bracket for "What was not
+measured".
