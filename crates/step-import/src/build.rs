@@ -2850,6 +2850,66 @@ mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
 
+    /// **A spline edge's root against a plane, read as an import reads it**
+    /// (`root_read(root_on(..))`): a quadratic touching the plane `z = 0`,
+    /// the touch moved 10ε below it (two roots the band does not part),
+    /// and a carrier 5ε off it along its length each read in the band at
+    /// the crossing table, which the import decides on as a graze, and
+    /// the vertex is free; a transverse crossing is the root.
+    ///
+    /// Mutant: the spline lane's band reading left an escalation (each of
+    /// the first three reads unsettled, and the import fails).
+    #[test]
+    fn a_spline_edges_band_reading_against_a_plane_frees_the_vertex() {
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let eps = band.zero();
+        let quad = |z: [f64; 3]| {
+            let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            Curve3::Nurbs(std::sync::Arc::new(
+                geom::NurbsCurve3::new(
+                    geom_core::spline::Knots::from(kv).lift(geom_core::Real::from_f64),
+                    vec![
+                        Point3::new(-1.0, 0.0, z[0]),
+                        Point3::new(0.0, 0.0, z[1]),
+                        Point3::new(1.0, 0.0, z[2]),
+                    ],
+                    vec![geom_core::Real::one(); 3],
+                )
+                .unwrap(),
+            ))
+        };
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let a = 0.1;
+        let read = |carrier: &Curve3<f64>| {
+            let printed = carrier.eval(0.5);
+            root_read(
+                root_on(&plane, carrier, printed, (carrier, (0.0, 1.0)), band),
+                || "here".to_owned(),
+            )
+        };
+        for (name, z) in [
+            ("a touch", [a, -a, a]),
+            (
+                "two roots 10ε below a touch",
+                [a - 10.0 * eps, -a - 10.0 * eps, a - 10.0 * eps],
+            ),
+            ("a carrier 5ε off the plane", [5.0 * eps; 3]),
+        ] {
+            let got = read(&quad(z));
+            assert!(
+                matches!(got, RootRead::Decided),
+                "{name}: the vertex is free: {got:?}"
+            );
+        }
+        let got = read(&quad([-a, 0.0, a]));
+        assert!(
+            matches!(got, RootRead::At(p) if p.z.abs() <= eps && p.x.abs() <= eps),
+            "a transverse crossing is the root: {got:?}"
+        );
+    }
+
     /// **A construction's root answer is read by what it is**: a kernel
     /// fault fails loud, a limit of the reading (an unread stretch, a
     /// crossing the door could not keep) decides nothing, a reading in the

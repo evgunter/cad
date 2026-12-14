@@ -2058,3 +2058,124 @@ fn every_candidates<T: Decide>(
         RootPlace::Joined(_) => Ok(at),
     }
 }
+
+/// **A carried root is joined to its own window by index**
+/// ([`Placed::beside_ends`] against [`finish_tracked`]): the walk's own
+/// windows come first among the windows handed in, so the end window's
+/// index is past them; and a window that the span splits in two (a
+/// periodic carrier's window across its seam) is no window the
+/// placement made whole, and carries nothing.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod beside_end_index_rows {
+    use super::{
+        BesideEnd, Door, Held, PlaceWhy, Placed, Pose, Undecided, carrying, finish_tracked,
+    };
+    use crate::curve_face::CrossWhy;
+    use crate::curve_pair::{MeetFault, Span};
+    use crate::roots::Unsettled;
+    use geom::Curve3;
+    use geom_core::{Band, Point3, Vec3};
+
+    fn band() -> Band {
+        Band::new(1e-9, 1e-8).unwrap()
+    }
+
+    fn window(lo: f64, hi: f64) -> Undecided<f64, CrossWhy> {
+        Undecided {
+            window: (lo, hi),
+            why: CrossWhy::Method {
+                door: Door::SplineComposite,
+                fault: MeetFault::Unsettled(Unsettled::Reach),
+            },
+        }
+    }
+
+    /// The end-rule refusal over the root at `t`, its window `(lo, hi)`.
+    fn placed(line: &Curve3<f64>, t: f64, (lo, hi): (f64, f64)) -> Placed<f64> {
+        let diag =
+            geom_core::k_stats::decide("row", geom_core::Margin::of(5e-9), band()).unwrap_err();
+        Placed {
+            meetings: Vec::new(),
+            refused: vec![((lo, hi), PlaceWhy::End(diag))],
+            roots: Vec::new(),
+            end_roots: vec![(0, 0, t, line.eval(t))],
+        }
+    }
+
+    fn held(t: f64) -> Vec<Held<f64>> {
+        vec![Held::Composite(super::super::composite::Bracket::stated(
+            t,
+            t.next_up(),
+            1.0,
+        ))]
+    }
+
+    /// The walk left two windows of its own; the end window is the third
+    /// handed in, and the carried root is joined to it, not to the walk's
+    /// first.
+    ///
+    /// Mutant: `first` taken as zero (the root is carried on the walk's
+    /// own window).
+    #[test]
+    fn a_carried_root_is_joined_past_the_walks_own_windows() {
+        let line = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
+        let span = Span::new(&line, (0.0, 1.0));
+        let walk = vec![window(0.1, 0.2), window(0.4, 0.5)];
+        let placed = placed(&line, 0.95, (0.9, 1.0));
+        let beside = placed.beside_ends(Door::SplineComposite, &held(0.95), walk.len());
+        let (meetings, ends) = placed.read(Door::SplineComposite, None, &held(0.95));
+        let Err((refusal, sources)) = finish_tracked(
+            &span,
+            Pose::Apart,
+            meetings,
+            walk.into_iter().chain(ends).collect(),
+            band(),
+        ) else {
+            panic!("three windows refuse");
+        };
+        let refusal = carrying(refusal, &sources, beside);
+        let [carried]: [BesideEnd<f64>; 1] = refusal.beside_ends.try_into().unwrap();
+        assert_eq!(
+            carried.window(),
+            (0.9, 1.0),
+            "the root is carried on its own end window"
+        );
+    }
+
+    /// A circle's span short of the whole turn by a hundredth: a window
+    /// across the seam is two pieces on the span, so it is no window the
+    /// placement made whole and its root is not carried.
+    ///
+    /// Mutant: a split window keeps its source.
+    #[test]
+    fn a_window_the_span_splits_carries_nothing() {
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let turn = core::f64::consts::TAU;
+        let span = Span::new(&circle, (0.0, turn - 0.01));
+        let across = (-0.05, 0.05);
+        assert_eq!(
+            crate::curve_face::on_span(&span, across, band()).len(),
+            2,
+            "the window across the seam is two pieces on the span"
+        );
+        let placed = placed(&circle, 0.0, across);
+        let beside = placed.beside_ends(Door::SplineComposite, &held(0.0), 0);
+        let (meetings, ends) = placed.read(Door::SplineComposite, None, &held(0.0));
+        let Err((refusal, sources)) = finish_tracked(&span, Pose::Apart, meetings, ends, band())
+        else {
+            panic!("the window refuses");
+        };
+        assert!(
+            sources.iter().all(Option::is_none),
+            "no piece is the window whole: {sources:?}"
+        );
+        let refusal = carrying(refusal, &sources, beside);
+        assert!(refusal.beside_ends.is_empty(), "nothing is carried");
+    }
+}

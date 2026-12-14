@@ -1002,6 +1002,12 @@ impl<T: Real> ReplaceFaceError<T> {
                     ),
                 ..
             } => refused.refusal(),
+            // A corner whose root reads in the band is a margin question:
+            // a tighter ε decides it.
+            Self::CornerSection {
+                verdict: crate::offset_derive::CornerVerdict::Undecided { source },
+                ..
+            } => Ok(geom_brep::ladder::Refusal::Margin(*source)),
             Self::Band { .. }
             | Self::StaleFace { .. }
             | Self::SharedSurfaceKey { .. }
@@ -4797,13 +4803,10 @@ fn corner_of_root<T: Decide>(
 ) -> Result<Result<(T, f64), crate::offset_derive::CornerVerdict<T>>, ReplaceFaceError<T>> {
     use crate::offset_derive::{CornerVerdict, SplineRoot};
     use geom_brep::curve_face::Candidates;
-    // On a derived section a reading in the band contributes no root, as
-    // every non-fault verdict does there; on any other it escalates.
-    let root = match root {
-        Ok(root) => root,
-        Err(source) if derived => return Ok(Err(CornerVerdict::Undecided { source })),
-        Err(source) => return Err(ReplaceFaceError::Escalated { source }),
-    };
+    // A reading in the band: on a derived section it contributes no root,
+    // as every non-fault verdict does there; on any other it refuses the
+    // corner, naming its vertex, as a margin question.
+    let root = root.unwrap_or_else(|source| Err(CornerVerdict::Undecided { source }));
     match root {
         Ok(SplineRoot::At(stored)) => {
             let (t, _, candidates) = stored.into_parts();
@@ -7462,9 +7465,12 @@ mod spline_corner {
     /// it, one 10ε below a touch (two real roots the band does not part),
     /// and one 5ε off it along its length. The crossing table reads each in
     /// the band (`spline_composite_past_the_band`): on a derived section it
-    /// contributes no root, elsewhere the corner escalates.
+    /// contributes no root; elsewhere the corner refuses naming its vertex
+    /// (`CornerSection`, so the shell door names its face), and the
+    /// refusal reads as a margin question.
     #[test]
-    fn a_root_read_in_the_band_is_passed_over_on_a_derived_section_and_escalates_elsewhere() {
+    fn a_root_read_in_the_band_is_passed_over_on_a_derived_section_and_refused_by_its_vertex_elsewhere()
+     {
         let (tol, band) = (Tol::witness(), band());
         for (name, spline) in b_shapes() {
             let spline = std::sync::Arc::new(spline);
@@ -7485,20 +7491,30 @@ mod spline_corner {
                 "{name}: a derived section passes it over: {:?}",
                 corner(true)
             );
+            let refused = corner(false);
             assert!(
-                matches!(corner(false), Err(ReplaceFaceError::Escalated { source }) if in_band(&source)),
-                "{name}: any other section escalates: {:?}",
-                corner(false)
+                matches!(&refused, Err(ReplaceFaceError::CornerSection {
+                    verdict: CornerVerdict::Undecided { source }, ..
+                }) if in_band(source)),
+                "{name}: any other section refuses the corner, naming its vertex: {refused:?}"
+            );
+            let Err(refused) = refused else {
+                unreachable!()
+            };
+            assert!(
+                matches!(refused.refusal(), Ok(geom_brep::ladder::Refusal::Margin(_))),
+                "{name}: a margin question, which a tighter ε decides"
             );
         }
     }
 
     /// **A fault is never passed over, on a derived section or not**, and
     /// a reading in the band is: on a derived section it contributes no
-    /// root (`CornerVerdict::Undecided`), elsewhere it escalates.
+    /// root (`CornerVerdict::Undecided`), elsewhere it refuses the corner
+    /// with it.
     ///
     /// Mutants: a fault passed over on a derived section; the band
-    /// reading escalated before `derived` is read.
+    /// reading refused before `derived` is read.
     #[test]
     fn a_fault_is_never_passed_over_and_a_band_reading_is_on_a_derived_section() {
         let (tol, band) = (Tol::witness(), band());
@@ -7539,9 +7555,12 @@ mod spline_corner {
         assert!(
             matches!(
                 corner(Err(diag), false),
-                Err(ReplaceFaceError::Escalated { .. })
+                Err(ReplaceFaceError::CornerSection {
+                    verdict: CornerVerdict::Undecided { .. },
+                    ..
+                })
             ),
-            "any other section escalates"
+            "any other section refuses the corner, naming its vertex"
         );
     }
 

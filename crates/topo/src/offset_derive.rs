@@ -185,10 +185,12 @@ pub enum CornerVerdict<T: Real> {
         /// The door's refusal.
         why: geom_brep::curve_face::StoreRefusal,
     },
-    /// The root's reading is in the band (the table's or the door's), on
-    /// a derived section, which contributes no root: the section is held
-    /// to each corner within ε whatever roots it. On any other section
-    /// the reading escalates.
+    /// The root's reading is in the band (the crossing table's or the
+    /// storing door's): the band cannot tell it from a graze. On a derived
+    /// section it contributes no root (the section is held to each corner
+    /// within ε whatever roots it); on any other the corner refuses with
+    /// it, a margin question a tighter ε decides; a reader of a vertex's
+    /// root (`root_along`) decides on it as on a graze.
     Undecided {
         /// The reading.
         source: Indeterminate,
@@ -1150,9 +1152,15 @@ pub fn section_near<T: Decide>(
 /// The caller hands the topology a view of that geometry, never a lever
 /// it made of it.
 ///
+/// The spline lane's reading in the band (the crossing table's window, or
+/// the storing door's check, at a touch or a carrier within the band of
+/// the plane) is [`CornerVerdict::Undecided`]: the band cannot tell it
+/// from a graze, and a reader decides on it as one. Only the analytic
+/// arm's escalation is the outer `Err`.
+///
 /// # Errors
 ///
-/// An escalated reading at `band`.
+/// An escalated reading of the analytic arm at `band`.
 pub fn root_along(
     surface: &Surface<f64>,
     carrier: &Curve3<f64>,
@@ -1161,13 +1169,14 @@ pub fn root_along(
     band: Band,
 ) -> Result<Result<f64, CornerVerdict<f64>>, Indeterminate> {
     match (surface, carrier) {
-        (Surface::Plane { .. }, Curve3::Nurbs(spline)) => Ok(
-            match SectionLane::f64().root(surface, spline, seed, band)? {
-                Ok(SplineRoot::At(stored)) => Ok(stored.into_parts().0),
-                Ok(SplineRoot::Short { .. }) => Err(CornerVerdict::NoRoot),
-                Err(verdict) => Err(verdict),
-            },
-        ),
+        (Surface::Plane { .. }, Curve3::Nurbs(spline)) => {
+            Ok(match SectionLane::f64().root(surface, spline, seed, band) {
+                Ok(Ok(SplineRoot::At(stored))) => Ok(stored.into_parts().0),
+                Ok(Ok(SplineRoot::Short { .. })) => Err(CornerVerdict::NoRoot),
+                Ok(Err(verdict)) => Err(verdict),
+                Err(source) => Err(CornerVerdict::Undecided { source }),
+            })
+        }
         _ => analytic_root(surface, carrier, seed, region, band),
     }
 }
