@@ -409,6 +409,8 @@ impl BlendDecision {
         match rung {
             geom_brep::WedgeRung::Arm => Self::ChainArm,
             geom_brep::WedgeRung::Normal
+            | geom_brep::WedgeRung::Image
+            | geom_brep::WedgeRung::Span
             | geom_brep::WedgeRung::Wedge
             | geom_brep::WedgeRung::Sign => Self::ConvexitySign,
             geom_brep::WedgeRung::Pairing => Self::MaterialSide,

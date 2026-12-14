@@ -3060,6 +3060,16 @@ pub enum WedgeCheck {
     /// continuous there, read off the face's chart
     /// ([`geom_brep::WedgeRung::Normal`]).
     Normal,
+    /// A spline face with no image of the edge on its chart, where the
+    /// kernel holds no chart point to read its normal at
+    /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
+    Image,
+    /// What every station beside a spline face agrees on, carried across
+    /// the spans between them, which no drift bound yet does
+    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap. Check 4 reads it
+    /// as no class and no finding (the edge stays unmarked); a door that
+    /// needs the class refuses with it.
+    Span,
     /// The first-order wedge between the faces' tangent planes, metered
     /// at a definitely positive arm: a crease or a smooth join.
     Dihedral,
@@ -3105,6 +3115,8 @@ impl WedgeCheck {
     const fn of_rung(rung: geom_brep::WedgeRung) -> Self {
         match rung {
             geom_brep::WedgeRung::Normal => Self::Normal,
+            geom_brep::WedgeRung::Image => Self::Image,
+            geom_brep::WedgeRung::Span => Self::Span,
             geom_brep::WedgeRung::Arm => Self::Arm,
             geom_brep::WedgeRung::Wedge => Self::Dihedral,
             geom_brep::WedgeRung::Sign => Self::Sign,
@@ -3125,6 +3137,15 @@ impl WedgeCheck {
                 "whether a spline face at an edge has one normal there, off its chart's \
                  creases and irregular points"
             ),
+            Self::Image => {
+                "where an edge lies on a spline face's chart could not be read: the kernel \
+                 holds no image of the edge there"
+            }
+            Self::Span => {
+                "whether a spline face meets its neighbour the same way along an edge between \
+                 the points it is read at could not be read: the kernel holds no bound across \
+                 those spans"
+            }
             Self::Dihedral => {
                 concat!(
                     geom_core::undecided!("the angle between two faces at an edge"),
@@ -3162,6 +3183,10 @@ impl WedgeCheck {
             // The chart's own regularity at the station: no size of the
             // wedge moves it.
             Self::Normal => End::Defect,
+            // No image to read: a limit of the kernel, which no size moves.
+            Self::Image => End::NotYet(arm),
+            // No bound across the spans yet: a limit of the kernel.
+            Self::Span => End::NotYet(arm),
             Self::Dihedral => End::Sized(WEDGE, arm),
             // A corner's class decided, its sign did not: the signed
             // wedge has the class's magnitude wherever the walk runs along
@@ -8086,7 +8111,10 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// stations, not certified along the edge
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
-/// stations disagreed.
+/// stations disagreed. A reading every station beside a spline face
+/// agrees on, which no bound yet carries across the spans between them
+/// ([`geom_brep::WedgeRung::Span`]), is unmarked and raises nothing: the
+/// stations prove no defect, and the edge earns no class.
 pub(crate) fn wedge_reading(
     verdict: geom_brep::WedgeVerdict,
     edge: EdgeKey,
@@ -8094,6 +8122,11 @@ pub(crate) fn wedge_reading(
     conventional: bool,
 ) -> (ContactMark, Option<ValidationError>) {
     use geom_brep::{Bend, WedgeVerdict as V};
+    if let V::InBand(escalation) = verdict
+        && escalation.rung() == geom_brep::WedgeRung::Span
+    {
+        return (ContactMark::Unmarked, None);
+    }
     let mark = match verdict {
         V::InBand(_) | V::Mixed(_) => ContactMark::Unmarked,
         _ if wrap => ContactMark::Seam,
@@ -8756,12 +8789,11 @@ pub(crate) fn tier3_local_checks_marked<
     //
     // 4. The edge's wedge at interior samples (edge-arena order; the
     //    first escalating sample, one error per edge), levered at the
-    //    faces' extent (`crate::wedge_reach`). Exempt BY KIND:
-    //    Nurbs-ADJACENT edges
-    //    (M6-3 flip B — see the in-loop note: implicit-form gradients
-    //    are poison on NURBS, and the wall junction's contact class is
-    //    fixed by the profile's corner structure, Q8/C11). A wrap edge
-    //    falls outside the must-carry rule (one surface).
+    //    faces' extent (`crate::wedge_reach`). Beside a spline face the
+    //    wedge is read off the chart's jet at the edge's image: what the
+    //    stations prove is found, what they only agree on keeps no class
+    //    (see the in-loop note). A wrap edge and an edge beside a spline
+    //    face fall outside the must-carry rule.
     // 5. Planar-boundary containment (M2 PR 3 fix pass, S3): the same
     //    interior carrier samples are checked against each ADJACENT
     //    face's surface when that surface is a plane — the
@@ -8823,11 +8855,16 @@ pub(crate) fn tier3_local_checks_marked<
         // split).
         //
         // A spline face (`Nurbs`, or `Approx` through its fit) is read
-        // off its chart's jet at the edge's stored pcurve point (C7), so
-        // its edges are classed and marked as an analytic face's are.
-        // The prefer-intrinsic demand stays off them: their wall
-        // junctions keep the conventional descriptions their loft and
-        // sweep builders mint (the README's prefer-intrinsic paragraph).
+        // off its chart's jet at the edge's image on it (C7): what its
+        // stations prove, a sign or class that changes between them, a
+        // lamina, an escalation, is found as an analytic face's is. What
+        // they agree on is no class of the edge, since no drift bound
+        // carries it across the spans between them
+        // (`geom_brep::WedgeRung::Span`): such an edge stays `Unmarked`
+        // with no class kept. The prefer-intrinsic demand stays off
+        // them: their wall junctions keep the conventional descriptions
+        // their loft and sweep builders mint (the README's
+        // prefer-intrinsic paragraph).
         //
         // S10 CATEGORY A: the fold reads both faces' `Face::sense` bits,
         // and must — a crease's sign and a tangency's material side ARE

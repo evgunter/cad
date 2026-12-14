@@ -436,6 +436,63 @@ fn a_tilted_d_whose_arc_rows_step_back_builds_unless_its_wall_turns_through_its_
     }
 }
 
+/// **A tilted D whose crease turns between stations builds unmarked.**
+/// The D of the row above at θ 0.7, h 0.1, arc side down: its base arc
+/// edge reads a concave crease at every one of its stations, and is
+/// convex at the D's corner, so the edge is mixed between its vertex
+/// and its first station, where no station sees it. Beside a spline wall
+/// no bound carries the stations' agreement across a span, so the edge
+/// certifies no class and no mark: the body builds with its base arc
+/// `Unmarked`, which is no false `Crease`, though tier 3 does not see
+/// the mix either
+/// (`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
+#[test]
+fn a_tilted_d_with_a_crease_hidden_between_stations_builds_unmarked() {
+    let tol = Tol::witness();
+    let d = vec![bulge_loop(vec![
+        (Point2::new(0.0, -1.0), 0.0),
+        (Point2::new(0.0, 1.0), -1.0),
+    ])];
+    let ps = places(
+        &[
+            Affine3::identity(),
+            Affine3::translation(Vec3::new(1.2, 0.0, 0.1)) * turn([0.0; 3], [0.0, 1.0, 0.0], 0.7),
+        ],
+        tol,
+    );
+    let built = loft_body::<f64>(&vec![d; 2], &ps, 1, tol).expect("the tilted D builds");
+    let walls: Vec<_> = built.side_faces[0][1]
+        .iter()
+        .flatten()
+        .flatten()
+        .copied()
+        .collect();
+    let marks = topo::contact_marks(&built.body, tol).expect("valid");
+    let rest = topo::geometric(&built.body, tol).expect("valid");
+    let arc: Vec<_> = built
+        .body
+        .edges()
+        .map(|(edge, _)| edge)
+        .filter(|&edge| {
+            let [a, b] = topo::edge_faces(&built.body, edge);
+            [a, b].contains(&built.bottom) && (walls.contains(&a) || walls.contains(&b))
+        })
+        .collect();
+    assert!(!arc.is_empty(), "the base arc has edges");
+    for edge in arc {
+        assert_eq!(
+            marks.get(edge),
+            Some(&topo::ContactMark::Unmarked),
+            "{edge:?}"
+        );
+        assert_eq!(
+            rest.facts().class(edge),
+            None,
+            "{edge:?} certifies no class"
+        );
+    }
+}
+
 /// **A tight-bend tube sweeps whatever vertex its circle starts at,
 /// unless a ruled bend's arc spans both sides of the bend.** A circle of
 /// radius up to 0.9 swept along a radius-1 quarter circle, its vertices

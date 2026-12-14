@@ -1885,6 +1885,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         }
         for check in [
             WedgeCheck::Normal,
+            WedgeCheck::Image,
+            WedgeCheck::Span,
             WedgeCheck::Arm,
             WedgeCheck::Dihedral,
             WedgeCheck::Sign,

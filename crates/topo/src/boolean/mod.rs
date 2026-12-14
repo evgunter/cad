@@ -9584,7 +9584,7 @@ pub fn rim_door(
 /// door then reads the rim as it would without the junction, so nothing
 /// here refuses: what an undecided routing means is the table's, and
 /// the routing's after it ([`route_rim`]).
-fn junction_of<T: geom_brep::ScalarLanes>(
+fn junction_of<T: crate::props::AtRestPolicy>(
     a: &Body<T>,
     b: &Body<T>,
     [(fa, sa), (fb, sb)]: [(FaceKey, &geom::Surface<T>); 2],
@@ -9621,7 +9621,7 @@ type RimRead = Result<crate::rim_wedge::RimRouting, Indeterminate>;
 /// of the two faces' extents, each read in its own operand
 /// ([`fn@crate::wedge_reach`]) over the rim's whole turn.
 #[allow(clippy::too_many_arguments)]
-fn rim_routing<T: geom_brep::ScalarLanes>(
+fn rim_routing<T: crate::props::AtRestPolicy>(
     (a, fa, sa, sense_a): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
     (b, fb, sb, sense_b): (&Body<T>, FaceKey, &geom::Surface<T>, bool),
     rim: crate::rim_wedge::Rim<T>,
@@ -9738,7 +9738,11 @@ fn route_rim<T: geom_brep::ScalarLanes>(
         // it, so it is refused (`TangencyFailure::Refused`), not routed. The
         // mixed seam's own error (`BooleanError::MixedSeam`) names an
         // edge of the result, which a rim between two operands is not.
-        crate::rim_wedge::RimRouting::Mixed(_) => Err(Refused(BooleanError::TangencyUnsupported)),
+        // A rim whose spline face the kernel cannot read: the tangency
+        // is unsupported, not a coincidence in band.
+        crate::rim_wedge::RimRouting::Mixed(_) | crate::rim_wedge::RimRouting::ChartUnread => {
+            Err(Refused(BooleanError::TangencyUnsupported))
+        }
         // The table verified the pair tangent with a definite
         // second-order margin, so neither a crossing nor an osculating
         // lamina remains for the routing to find.

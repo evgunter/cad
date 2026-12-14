@@ -50,51 +50,70 @@ escalates"), lamina or mixed edge refuses at rest.
 ## Built (branch `embedsmooth/spline-jet`)
 
 - Check 4's whole-edge fold reads a spline face at each station off its
-  chart's jet at the edge's stored pcurve point (`SideImage`,
-  `FaceJet`, `dihedral_side::chart_station_jets`): normal `S_u × S_v`,
-  bend `−II(d̂,d̂)/I(d̂,d̂)`, curvature arm the radius of the jet's largest
-  principal curvature. A station within the band of an irregular point,
-  or a spline face with no image, escalates at the new
-  `WedgeRung::Normal` (`WedgeCheck::Normal`; predicate
-  `wedge_chart_regular`). A station within the band of a crease run or
-  closed seam reads the face's one-sided jet on each side of the line, at
-  the line: an edge crossing it transversally meets one normal on both
-  sides, and an edge along it meets both. Escalating there instead
-  refused thin slabs (`bool6r1_probes`) and closed-spine lofts at
-  `1e-6`.
-- The by-kind exemption in check 4 and `RimRouting::SplineFace` retire;
-  the shared-rim routing reads a spline face through `rim_image`.
+  chart's jet at the edge's image on it (`SideImage`, `FaceJet`,
+  `dihedral_side::chart_station_jets`): normal `S_u × S_v`, bend
+  `−II(d̂,d̂)/I(d̂,d̂)`, curvature arm the radius of the jet's largest
+  principal curvature (`curvature_arm::chart_jet_arm`, the one
+  spelling). The image is the stored pcurve row, else the one derived at
+  rest, through one function every wedge door and the rim routing share
+  (`edge_wedge::spline_image`).
+- Each station's jet is gated: within the band of an irregular point by
+  a one-point estimate (`dihedral_side_regular`, which bounds nothing),
+  and on the tangents' conditioning (`wedge_chart_conditioning`); either
+  escalates at `WedgeRung::Normal`. A face given no image escalates at
+  `WedgeRung::Image`, a kernel gap (`End::NotYet`), not a defect.
+- A station whose chart parameter lies on a crease run or a closed
+  seam (`wedge_chart_line`, `wedge_chart_closed`) reads the face on the
+  side the walk comes from and the side it leaves on: across the line
+  where its image crosses it (`wedge_chart_crossing`), and on its loop's
+  side, both times, where it runs along it (`wedge_chart_loop_side`).
+  A line near the station in space but not in the chart is another sheet
+  and escalates (`dihedral_side_crease`).
+- **What it certifies.** What the stations prove stands: a class or
+  sign that changes between them refuses `MixedDihedral`, a lamina
+  refuses, an undecided station escalates. What they only agree on
+  (a crease, seam or wedge end at every station) certifies nothing,
+  because no bound carries a station's reading across a span of a
+  spline face's image: the fold escalates at `WedgeRung::Span`, and
+  check 4 leaves the edge `Unmarked` with no class and no finding, the
+  by-kind exemption's posture. Review A of PR 9264 measured why: the
+  tilted D at (θ 0.7, h 0.1) reads `Crease(Concave)` at every station
+  and is mixed between its vertex and station 1. The bound is the P1
+  `a-spline-faces-smooth-edge-walk-carries-no-drift-bound`.
+- The by-kind exemption in check 4 and `RimRouting::SplineFace` retire.
+  The rim routing reads `RimRouting::ChartUnread` where it reads no
+  class (no image, an unread normal, or only the stations' agreement),
+  which the Boolean refuses `TangencyUnsupported`, as before.
   `TransverseNotIntrinsic`/`TangentNotIntrinsic` stay off spline-beside
   edges.
-- Witnesses: the lune loft's seam classes `End(Cusp)`, marked
-  `SmoothUnderdetermined`, both ends tied; the disagreeing-sections loft's
-  seam classes `Crease(Convex)`, the cusp section's cap corner the one
-  tied vertex (`crates/sweep/tests/a_swept_cusp_is_legal_at_rest.rs`).
-- Census: every spline-beside edge the logged census reached (about
-  7,200 readings over editor-core's slow set and sweep, step-import,
-  verbs, topo and geom-brep, each run cut at 58 minutes) classes Crease,
-  Seam or End; the only in-band readings were rowless or corrupt test
-  walls (now read on their derived pcurve where one derives).
-- Lofts that turn a ruled edge from convex to concave along its length
-  now refuse at rest `MixedDihedral` (D1). The probe for each takes the
-  sign of `(n₊ × n₋)·τ̂` along the seam, and that sign genuinely
-  changes:
-  - the tilted D's bottom arc, +1.0 → −0.17;
-  - the tight-bend tube's middle creases, −0.54 → 0 → +0.54;
-  - the circle elbow's rim arc, +0.41 → −0.27 → +0.81;
-  - the non-uniform degree-2 arc's sub-wall seams, +0.71 → −0.17 → +0.50.
-
-  Their rows in `pinned_corners_at_the_loft_door` and
-  `degree1_loft_slabs` re-pin that refusal, each with a probe note. The
-  carvetail loft is built to fold, so its two injectivity rows are asked
-  on fixture facts after asserting tier 3 refuses it `MixedDihedral`
-  first.
-- `shell_general_door`'s two spline-capped-box rows and the slow
-  `a_stated_wrong_general_row_keeps_its_term_at_f64` red identically on
-  origin/main (`green/main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f`,
-  `green/main-the-stated-wrong-general-rows-cost-five-minutes-each`).
-- Filed: `a-spline-faces-smooth-edge-walk-carries-no-drift-bound` (P3),
+- Witnesses (`crates/sweep/tests/a_swept_cusp_is_legal_at_rest.rs`):
+  the lune loft's seam and the disagreeing-sections loft's seam pass
+  unjudged, `Unmarked` with no class.
+- Census (before the span fallback): 7,244 spline-beside readings over
+  158 test invocations, across editor-core's slow set and sweep,
+  step-import, verbs, topo and geom-brep, each run cut at 58 minutes:
+  6,499 `Crease`, 721 `Seam`, 4 `End`, 20 in band (rowless or corrupt
+  test walls, now read on their derived pcurve), no `Mixed` and no
+  lamina. It did not reach the loft rows below, and it logged no rim
+  routing, so it is no census of what refuses.
+- Lofts whose ruled edge turns from convex to concave at its stations
+  refuse at rest `MixedDihedral` (D1), each probed (`(n₊ × n₋)·τ̂` along
+  the seam): the tilted D's bottom arc, the tight-bend tube's middle
+  creases, the circle elbow's rim arc. The non-uniform degree-2 arc's
+  sub-wall seams refuse too, but there the loft builds the wrong body:
+  G1 at every section row, creased up to about 4.7° between rows
+  (P1 `lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections`). Their rows in `pinned_corners_at_the_loft_door` and
+  `degree1_loft_slabs` re-pin that refusal; the carvetail, built to
+  fold, is asked on fixture facts after asserting it.
+- Reds that reproduce on origin/main:
+  `green/main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f`,
+  `green/main-the-stated-wrong-general-rows-cost-five-minutes-each`.
+  The fan-mev row's red at the default ε
+  (`green/main-red-the-fan-mev-plane-x-nurbs-row-misses-a-tied-vertex-finding-at-the-default-eps`)
+  is measured and closed: its pin read a tie the split takes apart.
+- Filed: `a-spline-faces-smooth-edge-walk-carries-no-drift-bound` (P1),
   `a-spline-face-at-a-shared-rim-is-read-only-off-one-closed-edge-riding-it`
   (P3),
   `carverest/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
-  (P1).
+  (P1, its remedy an open design fork),
+  `lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections` (P1).

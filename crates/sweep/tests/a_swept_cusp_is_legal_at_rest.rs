@@ -204,16 +204,15 @@ fn a_revolve_wire_case_cusp_is_legal_on_its_one_rim() {
     tangent_marks_at_the_cusp(&built.body, on_the_rim, 1);
 }
 
-/// A loft's walls are NURBS, and check 4 reads a spline face's wedge
-/// off its chart's jet at the edge's pcurve point as it reads an
-/// analytic one: the seam at the cusp joint classes `End(Cusp)`, its
-/// faces leaving the edge to one side, and the tier-3 facts keep the
-/// seam's two ends as tied vertices. The walk between stations carries
-/// no drift bound for a spline face, so the seam's mark is
-/// `SmoothUnderdetermined`, the extrusion's `Tangent` read one order
-/// lower.
+/// **Not a validation of the cusp.** A loft's walls are NURBS, and
+/// check 4 reads a spline face's wedge at its stations alone: the seam
+/// at the cusp joint reads a cusp at every station, but no bound carries
+/// that across the spans between them (`geom_brep::WedgeRung::Span`), so
+/// the seam earns no mark and no class. The body passes because nothing
+/// about that seam was certified, not because the cusp was found legal.
+/// The tier-3 facts still keep the seam's two ends as tied vertices.
 #[test]
-fn a_cusp_loft_reads_its_nurbs_seam_a_cusp() {
+fn a_cusp_loft_passes_with_its_nurbs_seam_unjudged() {
     let tol = Tol::witness();
     let places: Vec<SketchPlane<f64>> = [0.0, 1.0]
         .iter()
@@ -224,12 +223,12 @@ fn a_cusp_loft_reads_its_nurbs_seam_a_cusp() {
     assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
     let seam = built.seam_edges[0][2][0].unwrap();
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
-    assert_eq!(marks.get(seam), Some(&ContactMark::SmoothUnderdetermined));
+    assert_eq!(marks.get(seam), Some(&ContactMark::Unmarked));
     let rest = topo::geometric(&built.body, tol).expect("valid");
     assert_eq!(
         rest.facts().class(seam),
-        Some(topo::EdgeClass::End(geom_brep::WedgeEnd::Cusp)),
-        "the cusp seam is read a cusp"
+        None,
+        "the cusp seam earns no class"
     );
     let (v0, v1) = built.body.edge_vertices(seam).unwrap();
     for v in [v0, v1] {
@@ -301,12 +300,14 @@ fn crescent_raw(far: Point2<f64>) -> ProfileLoop<f64> {
 }
 
 /// Sections that DISAGREE at one joint: a cusp in one, a corner in the
-/// other, same arc (so the loft's pcurve lane admits it). Check 4 reads
-/// the seam off the walls' jets: it opens from the cusp section's end,
-/// so the whole edge is a corner, and the cusp section's cap corner,
-/// where the wedge closes, stays a tied vertex.
+/// other, same arc (so the loft's pcurve lane admits it). The seam is
+/// NURBS-adjacent, and its stations agree (it opens from the cusp
+/// section's end, a corner along it), which certifies no class beside a
+/// spline face: it stays unjudged either way, and this row pins that the
+/// pass is that, not a verdict. The cusp section's cap corner, where the
+/// wedge closes, stays a tied vertex.
 #[test]
-fn a_loft_whose_sections_disagree_reads_the_seam_a_corner() {
+fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
     let tol = Tol::witness();
     let h = std::f64::consts::FRAC_1_SQRT_2;
     let a = crescent_raw(Point2::new(2.0 * h, 0.0));
@@ -332,12 +333,9 @@ fn a_loft_whose_sections_disagree_reads_the_seam_a_corner() {
         assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
         let seam = built.seam_edges[0][j][0].unwrap();
         let marks = topo::contact_marks(&built.body, tol).expect("valid");
-        assert_eq!(marks.get(seam), Some(&ContactMark::Transverse));
+        assert_eq!(marks.get(seam), Some(&ContactMark::Unmarked));
         let rest = topo::geometric(&built.body, tol).expect("valid");
-        assert_eq!(
-            rest.facts().class(seam),
-            Some(topo::EdgeClass::Crease(geom_brep::Convexity::Convex))
-        );
+        assert_eq!(rest.facts().class(seam), None, "the seam earns no class");
         let point = |v| {
             *built
                 .body

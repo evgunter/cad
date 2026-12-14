@@ -5954,7 +5954,8 @@ mod tests {
         assert_eq!(validate(&body), Ok(()));
         assert_eq!(crate::validate::validate_closed(&body), Ok(()));
         // Tier 3 does not. Over the pillow's own at-rest reading it
-        // adds three, all on the new edge (the third below): its circle's description is
+        // adds two, both on the new edge, and a third above 1e-12
+        // (below): its circle's description is
         // the scaffolding door's, which is transient and not at rest
         // (`ScaffoldAtRest`), and the circle leaves the plane face it
         // bounds (`PlanarBoundaryResidual`). No
@@ -5992,31 +5993,37 @@ mod tests {
                 },
             ],
         );
-        // The pillow's two edges meet at the M7-8 edge's start as a tie
-        // tier 3 cannot read (`TiedVertexUnread`); the split moves that
-        // edge onto the new vertex, so the two no longer meet there.
-        let left = pillow.get_half_edge(hp).unwrap().start;
+        // The pillow's edges 1 and 2 meet at the M7-8 edge's start as a
+        // tie tier 3 cannot read (`TiedVertexUnread`). The split moves
+        // that edge onto the new vertex, so the two no longer meet there:
+        // the start now joins edge 1 to the new edge, the new vertex the
+        // new edge to the M7-8 edge, and no tie is read at either.
+        let start = pillow.get_half_edge(hp).unwrap().start;
         expected.retain(|e| {
-            !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == left)
+            !matches!(e, crate::ValidationError::TiedVertexUnread { vertex, .. } if *vertex == start)
         });
         // The circle also leaves the patch it bounds, so the sign of the
-        // wedge between its faces is read at a margin of rounding and
-        // escalates: a third finding on the new edge.
+        // wedge between its faces is read at a margin of rounding: at the
+        // default ε and at 1e-6 it escalates, a third finding on the new
+        // edge; at 1e-12 it decides, and the crease the stations agree on
+        // beside the spline face certifies nothing
+        // (`geom_brep::WedgeRung::Span`), so no finding.
         let mut found = crate::validate::validate_geometric(&body, tol).unwrap_err();
-        let sign = found
-            .iter()
-            .position(|e| {
-                matches!(
-                    e,
-                    crate::ValidationError::SliverDihedral {
-                        edge,
-                        check: crate::validate::WedgeCheck::Sign,
-                        ..
-                    } if *edge == created.edge
-                )
-            })
-            .expect("the new edge's wedge sign escalates");
-        found.remove(sign);
+        let sign = found.iter().position(|e| {
+            matches!(
+                e,
+                crate::ValidationError::SliverDihedral {
+                    edge,
+                    check: crate::validate::WedgeCheck::Sign,
+                    ..
+                } if *edge == created.edge
+            )
+        });
+        if Tol::witness().eps() <= 1e-12 {
+            assert_eq!(sign, None, "the sign decides at 1e-12: {found:?}");
+        } else {
+            found.remove(sign.expect("the new edge's wedge sign escalates"));
+        }
         assert_eq!(found, expected);
     }
 

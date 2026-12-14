@@ -1081,7 +1081,7 @@ pub(crate) enum Resolved<T: Real> {
 /// Resolve one link: supports, arm, blend, convexity. Refuses typed
 /// on any support pair the analytic arms do not cover — naming the
 /// canal-surface unit as the missing front door.
-pub(crate) fn resolve_link<T: geom_brep::ScalarLanes + Bounds>(
+pub(crate) fn resolve_link<T: topo::AtRestPolicy + Bounds>(
     body: &Body<T>,
     edge: EdgeKey,
     size: Size<T>,
@@ -2023,7 +2023,7 @@ pub(crate) fn split_at_decided_turns<T: Decide + Bounds, B: Banded<T>>(
 ///
 /// Any of [`BlendError`]'s predicate arms, or
 /// [`BlendError::Escalated`] with the offending margin as payload.
-pub fn run_battery<T: geom_brep::ScalarLanes + Bounds>(
+pub fn run_battery<T: topo::AtRestPolicy + Bounds>(
     req: &BlendRequest<'_, T>,
     band: Band,
 ) -> Result<BatteryVerdict<T>, BlendError> {
@@ -2049,7 +2049,7 @@ pub fn run_battery<T: geom_brep::ScalarLanes + Bounds>(
 ///
 /// Any of [`BlendError`]'s predicate arms, or
 /// [`BlendError::Escalated`] with the offending margin as payload.
-pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
+pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
     req: &BlendRequest<'_, T>,
     band: Band,
     kind: BlendKind,
@@ -2777,7 +2777,7 @@ fn point_at<T: Decide>(body: &Body<T>, vertex: VertexKey) -> Result<Point3<T>, B
 /// the odd edge with one other chamfers there as a turn whose overrun
 /// cuts the other strip off in the odd strip's plane; and the fillet's
 /// odd edge with one other refuses the run-out ([`mixed_end_is_built`]).
-fn corner_at<T: geom_brep::ScalarLanes + Bounds, B: Banded<T>>(
+fn corner_at<T: topo::AtRestPolicy + Bounds, B: Banded<T>>(
     body: &Body<T>,
     vertex: VertexKey,
     link: &Link<T, B>,

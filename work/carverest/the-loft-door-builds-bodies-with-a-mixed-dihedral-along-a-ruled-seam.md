@@ -34,9 +34,13 @@ seam, and that sign genuinely changes:
   `a_tilted_circle_elbow_just_clear_of_its_tangent_builds_unless_its_wall_turns`,
   and `:732` `an_elbow_reads_alike_from_every_spelling`: the rim arc,
   +0.41 → −0.27 → +0.81, where the axis passes close to the circle.
-- `crates/sweep/tests/degree1_loft_slabs.rs:650`
+- `crates/sweep/tests/degree1_loft_slabs.rs`
   `an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_mixed_seams`:
-  seams between sub-walls, +0.71 → −0.17 → +0.50.
+  seams between sub-walls of one smooth arc. These are G1 at every
+  section row and crease up to about 4.7° between rows, a defect of the
+  loft's construction rather than of the input
+  (`work/lathe/a-lofts-refined-arc-sub-walls-crease-between-their-sections.md`),
+  so this witness leaves the row once that is fixed.
 - `crates/sweep/tests/self_intersection_proves_injectivity.rs:544`
   the carvetail loft, whose joint turns +170° in one section and −170°
   in the other. It is built to fold, and is asked on fixture facts.
@@ -45,9 +49,22 @@ The helper `refused_mixed`
 (`crates/sweep/tests/pinned_corners_at_the_loft_door.rs:55`) pins the
 current state: the build goes through, and then validation refuses it.
 
-**What this row does.** The loft door refuses these bodies itself,
-before the build, with a reason of its own that names the section pair
-and the seam whose dihedral changes sign. Today the user gets tier 3's
-edge finding on a body they never see. Once the door refuses, the
-witnesses above re-pin to that refusal. The carvetail keeps its
-fixture-facts route, because it is a deliberately folded construction.
+**Open: what the door does with such a seam.** Two remedies, and the
+choice between them is a design fork, to be weighed (one Opus and one
+Fable designer, `docs/prompts/designer.md`) and put to Ev before either
+is built:
+
+- **The door refuses.** The loft door refuses the body before the
+  build, with a reason of its own that names the section pair and the
+  seam whose dihedral changes sign, and the witnesses re-pin to that
+  refusal. The user then cannot loft these shapes at all.
+- **The seam splits at its sign change.** The door splits the ruled
+  seam's edge at each point where the dihedral's sign changes, so each
+  piece is a convex or a concave crease (or smooth), and the body
+  builds. That needs the sign change located to the band on a spline
+  wall, which is the bound over a span that
+  `work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`
+  owes, and it raises what the tangent point between the pieces is.
+
+Either way the carvetail keeps its fixture-facts route, because it is a
+deliberately folded construction.

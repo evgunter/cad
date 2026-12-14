@@ -140,6 +140,12 @@ pub(crate) enum RimRouting {
     /// they make, named by their phases (`0..CERT_SAMPLES`): the rim is
     /// not one contact, and no single routing is honest for it.
     Mixed(geom_brep::MixedStations),
+    /// A spline face whose normal the kernel cannot read along the rim:
+    /// no image of it on the face's chart ([`rim_image`]), or a station
+    /// off a regular chart point ([`geom_brep::WedgeRung::Image`],
+    /// [`geom_brep::WedgeRung::Normal`]). A gap of the kernel's, not a
+    /// contact in band.
+    ChartUnread,
 }
 
 /// The circle two faces' boundaries share — the rim the routing is
@@ -1305,7 +1311,7 @@ fn rim_of<T: Real>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
 /// convex crease all along it: a concave or smooth edge, a mixed one, one
 /// in band. It answers only "certified convex"; every other reading is
 /// the door's to read as it would without the junction.
-pub(crate) fn rim_edges_convex<T: geom_brep::ScalarLanes>(
+pub(crate) fn rim_edges_convex<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     rim: Rim<T>,
@@ -1385,7 +1391,8 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 /// A spline face is read off its chart's jet at each station's chart
 /// parameters on its own image of the rim (`images`, plus's first,
 /// [`rim_image`]), as check 4 reads one beside an edge; one given no
-/// image escalates at its normal.
+/// image, or read off a regular chart point nowhere, is
+/// [`RimRouting::ChartUnread`].
 ///
 /// The samples are the certification schedule's
 /// (`geom_brep::CERT_SAMPLES`), taken at uniform phase around the CLOSED
@@ -1423,6 +1430,16 @@ pub(crate) fn classify_shared_rim<T: Decide>(
         V::End { end, .. } => Ok(RimRouting::Cusp(end)),
         V::Lamina => Ok(RimRouting::Lamina),
         V::Mixed(stations) => Ok(RimRouting::Mixed(stations)),
+        V::InBand(escalation)
+            if matches!(
+                escalation.rung(),
+                geom_brep::WedgeRung::Image
+                    | geom_brep::WedgeRung::Normal
+                    | geom_brep::WedgeRung::Span
+            ) =>
+        {
+            Ok(RimRouting::ChartUnread)
+        }
         V::InBand(escalation) => Err(escalation.diag()),
     }
 }
@@ -1433,8 +1450,12 @@ pub(crate) fn classify_shared_rim<T: Decide>(
 /// at each station's parameter on that edge's own circle. `None` for an
 /// analytic face, which reads no image, and where the face rides the rim
 /// on no edge, on more than one, on one that is not closed, or on one
-/// that stores no row: a spline face then reads no normal there.
-pub(crate) fn rim_image<T: Decide>(
+/// whose image neither is stored nor derives
+/// ([`crate::edge_wedge::spline_image`]), and where an edge of the face
+/// carries no certified curve or does not decide whether it rides the
+/// rim: that edge could be the one riding it, so no image is picked past
+/// it. A spline face then reads [`RimRouting::ChartUnread`].
+pub(crate) fn rim_image<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     face: FaceKey,
     rim: Rim<T>,
@@ -1461,7 +1482,7 @@ pub(crate) fn rim_image<T: Decide>(
     Some(geom_brep::SideImage::along(
         curve.carrier().clone(),
         geom::mid_param(t0, t1),
-        body.pcurve(he)?.pcurve().clone(),
+        crate::edge_wedge::spline_image(body, he, band)?,
     ))
 }
 

@@ -133,25 +133,34 @@
 //! direction `d̂` of its tangent plane is `d̂ᵀ∇²F d̂ / |∇F|` or
 //! `−II(d̂,d̂)/I(d̂,d̂)`, one quantity — the normal curvature along `d̂`
 //! toward the normal's negation — so `κ_rel` ([`crate::tangent_jet`]) and
-//! the first-order wedge are one reading whichever kinds meet, and D1's
-//! jet-determinate table applies to a spline face unchanged.
+//! the first-order wedge are one reading at a station whichever kinds
+//! meet.
 //!
-//! The chart's normal is read only where the chart has one: a station
-//! whose chart point is within the band of an irregular point of the
-//! chart (the reach metering the distance, predicate
-//! `"wedge_chart_regular"`) escalates at [`WedgeRung::Normal`], as does a
-//! spline face given no image of the edge to read it at. Within the band
-//! of a line the normal is not continuous across (a crease run, a closed
-//! seam: `"dihedral_side_crease"`) the station reads the face's jet on
-//! each side of the line, at the line, and the fold reads every pair: an
-//! edge crossing the line meets one normal on both sides, since both
-//! are normal to the edge's tangent and the line's; an edge along it
-//! meets the two the face holds there. Its curvature
-//! arm is the radius of the chart's largest principal curvature at the
-//! jet, read at the point as an analytic face's is, not bracketed as the
-//! seam's door brackets it: the fold reads the wedge at its stations and
-//! the second-order bend between them, so the arm meters the station's
-//! own wedge.
+//! What the stations read is not yet what an analytic pair's walk
+//! certifies. No drift bound covers a walk beside a spline face, so its
+//! second-order walk never reads `Determinate`: a seam or an end beside
+//! one carries `Bend::UnderDetermined` and is never marked tangent, and a
+//! crease is read at the stations alone, with nothing bounding the
+//! dihedral's sign between them (tier 3 then certifies no class for it;
+//! `work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
+//!
+//! The chart's normal is read only where the chart has one. A station
+//! escalates at [`WedgeRung::Normal`] where its chart point is within the
+//! band of an irregular point by a one-point estimate of the distance to
+//! one (`"dihedral_side_regular"`: the estimate extrapolates `S_u × S_v`
+//! linearly and is no bound), or where `S_u` and `S_v` are within the
+//! band of parallel over the reach (`"wedge_chart_conditioning"`); a
+//! spline face given no image of the edge escalates at
+//! [`WedgeRung::Image`]. Where the station's own chart parameter lies on
+//! a line the normal may break across (a crease run, a closed seam), it
+//! reads the face at the line on the side the walk comes from and the
+//! side it leaves on, and pairs the two faces side by side: an edge
+//! crossing the line meets one normal on both sides, since both are
+//! normal to the edge's tangent and the line's; an edge along it meets
+//! the side its loop's material lies on. Its curvature arm is the radius
+//! of the chart's largest principal curvature at the jet, read at the
+//! point as an analytic face's is, not bracketed as the seam's door
+//! brackets it: the arm meters the station's own wedge.
 
 use core::ops::ControlFlow;
 
@@ -777,7 +786,9 @@ impl<T: Real> FaceJet<'_, T> {
     pub(crate) fn arm(&self, p: Point3<T>) -> geom_core::Lever<T> {
         match self {
             Self::Implicit(s) => curvature_lever_arm(s, p),
-            Self::Chart(jet) => crate::curvature_arm::chart_jet_arm(jet),
+            Self::Chart(jet) => {
+                crate::curvature_arm::chart_jet_arm(jet, geom_core::Lever::session_box())
+            }
         }
     }
 
@@ -812,10 +823,22 @@ impl<T: Real> FaceJet<'_, T> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WedgeRung {
     /// A spline face's normal at a station: the station's chart point
-    /// within the band of an irregular point of the chart, or no image of
-    /// the edge on the face's chart to read it at
-    /// (`"wedge_chart_regular"`).
+    /// within the band of an irregular point of the chart, its tangents
+    /// too near parallel, a line the normal may break across read on no
+    /// one side, or another sheet of the chart within the band
+    /// ([`mod@crate::dihedral_side`]'s station reader).
     Normal,
+    /// A spline face given no image of the station on its chart
+    /// (`"wedge_chart_image"`): the kernel holds no chart point to read
+    /// its normal at, which no band decides.
+    Image,
+    /// What a spline face's stations agree on, carried across the spans
+    /// between them (`"wedge_chart_span"`): a crease's class and sign, or
+    /// a smooth join, read at every station beside a spline face, which
+    /// no drift bound yet carries from one station to the next
+    /// (`work/embedsmooth/a-spline-faces-smooth-edge-walk-carries-no-drift-bound.md`).
+    /// The kernel certifies no class there; no band decides it.
+    Span,
     /// The folded lever arm the wedge is metered over
     /// ([`DIHEDRAL_ARM`], `"dihedral_arm"`).
     Arm,

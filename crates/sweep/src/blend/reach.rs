@@ -3476,7 +3476,7 @@ fn metered<T: geom_brep::ScalarLanes + Bounds>(
 /// `band_reach`'s, predicate 3's and the plan's, and whatever resolving
 /// a link or classifying a junction refuses.
 #[cfg(any(test, feature = "test-support"))]
-pub fn band_reach_for_tests<T: geom_brep::ScalarLanes + Bounds>(
+pub fn band_reach_for_tests<T: topo::AtRestPolicy + Bounds>(
     req: &super::BlendRequest<'_, T>,
     band: Band,
 ) -> Result<(), BlendError> {

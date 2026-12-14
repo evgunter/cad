@@ -23,13 +23,31 @@ use crate::{Body, EdgeKey};
 /// and walk, so no reader pairs a face order with a direction by hand
 /// (`geom_brep::Convexity`'s convention). `None` where a record on the
 /// way does not resolve, which tier 1 rules out. A spline face that
-/// stores no row of the edge is walked with none, and the fold escalates
-/// at its normal.
-pub fn edge_wedge_walk<T: Decide>(
+/// stores no row of the edge is walked on the pcurve derived for it at
+/// rest ([`crate::pcurve_of`] at `band`), as every door from an edge to
+/// its wedge walks it; one that derives none is walked with no image, and
+/// the fold escalates at the image (`geom_brep::WedgeRung::Image`).
+pub fn edge_wedge_walk<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
+    band: Band,
 ) -> Option<geom_brep::WedgeWalk<'_, T>> {
-    walk_of(body, edge, |_| None).map(|read| read.walk)
+    walk_of(body, edge, band).map(|read| read.walk)
+}
+
+/// **A spline face's image of its half-edge's curve**, the one every
+/// reader of a wedge beside a spline face reads it on (check 4, the wedge
+/// doors here, the shared rim's `rim_image`): the stored pcurve row, else
+/// the one derived for the half-edge at rest ([`crate::pcurve_of`]), so
+/// two readers of one edge read one image. `None` where neither exists.
+pub(crate) fn spline_image<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    half_edge: crate::HalfEdgeKey,
+    band: Band,
+) -> Option<geom_brep::Pcurve<T>> {
+    body.pcurve(half_edge)
+        .map(|row| row.pcurve().clone())
+        .or_else(|| crate::pcurve_of(body, half_edge, band).ok())
 }
 
 /// An edge's walk with the sides it was built from.
@@ -39,12 +57,12 @@ struct EdgeRead<'a, T: Decide> {
 }
 
 /// [`edge_wedge_walk`], keeping the sides. A spline face's image is the
-/// edge's stored pcurve row on it, else what `derive` derives for the
-/// half-edge (a reader that can derive one at rest passes it).
-fn walk_of<T: Decide>(
+/// edge's stored pcurve row on it, else the one derived for the half-edge
+/// at rest ([`spline_image`]).
+fn walk_of<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
-    derive: impl Fn(crate::HalfEdgeKey) -> Option<geom_brep::Pcurve<T>>,
+    band: Band,
 ) -> Option<EdgeRead<'_, T>> {
     let curve = body.edge(edge)?.certified()?;
     let sides = crate::readback::edge_sides(body, edge).ok()?;
@@ -57,10 +75,7 @@ fn walk_of<T: Decide>(
     let (plus, minus) = (side(sides.plus)?, side(sides.minus)?);
     let image = |face: geom_brep::SideFace<'_, T>, side: crate::readback::EdgeSide| {
         face.surface.spline_chart()?;
-        body.pcurve(side.half_edge)
-            .map(|row| row.pcurve().clone())
-            .or_else(|| derive(side.half_edge))
-            .map(geom_brep::SideImage::of_edge)
+        spline_image(body, side.half_edge, band).map(geom_brep::SideImage::of_edge)
     };
     let images = (image(plus, sides.plus), image(minus, sides.minus));
     let (t0, t1) = curve.params();
@@ -114,12 +129,12 @@ fn verdict_of<T: Decide>(
 /// certified curve, a record on the way does not resolve, or a face of
 /// the edge has no surface yet.
 #[must_use]
-pub fn edge_wedge<T: geom_brep::ScalarLanes>(
+pub fn edge_wedge<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
-    let read = walk_of(body, edge, |_| None)?;
+    let read = walk_of(body, edge, band)?;
     let reach_read = crate::edge_wedge_reach(body, edge, band)?;
     let reach = reach_read.bounds();
     Some(verdict_of(
@@ -132,16 +147,14 @@ pub fn edge_wedge<T: geom_brep::ScalarLanes>(
 }
 
 /// [`edge_wedge`] levered at a `reach` the caller has read for the edge
-/// already (check 4 reads every edge's once). A spline face that stores
-/// no row for the edge is read on the pcurve derived for it at rest
-/// ([`crate::pcurve_of`]).
-pub(crate) fn edge_wedge_at<T: Decide + crate::props::AtRestPolicy>(
+/// already (check 4 reads every edge's once).
+pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
-    let read = walk_of(body, edge, |he| crate::pcurve_of(body, he, band).ok())?;
+    let read = walk_of(body, edge, band)?;
     Some(verdict_of(
         body,
         &read,
@@ -157,7 +170,7 @@ pub(crate) fn edge_wedge_at<T: Decide + crate::props::AtRestPolicy>(
 /// over. A constructor that wrote the edge restates it with this. `None`
 /// as [`edge_wedge`].
 #[must_use]
-pub fn edge_wedge_description<T: geom_brep::ScalarLanes>(
+pub fn edge_wedge_description<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
@@ -170,7 +183,7 @@ pub fn edge_wedge_description<T: geom_brep::ScalarLanes>(
 /// is its class's, the same for a crease of either turn and an end of
 /// either side, so this reader records its sign and end as checks and
 /// hands back the class alone ([`geom_brep::WedgeClass`]).
-pub(crate) fn edge_wedge_read<T: geom_brep::ScalarLanes>(
+pub(crate) fn edge_wedge_read<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
@@ -178,7 +191,7 @@ pub(crate) fn edge_wedge_read<T: geom_brep::ScalarLanes>(
     geom_brep::WedgeClass,
     Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>,
 )> {
-    let read = walk_of(body, edge, |_| None)?;
+    let read = walk_of(body, edge, band)?;
     let reach_read = crate::edge_wedge_reach(body, edge, band)?;
     let verdict = verdict_of(
         body,

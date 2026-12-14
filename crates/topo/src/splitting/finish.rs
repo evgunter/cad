@@ -1544,6 +1544,14 @@ impl SplitFinishError {
                     geom_brep::WedgeRung::Normal => {
                         "whether a spline face along the cut has one normal there"
                     }
+                    geom_brep::WedgeRung::Image => {
+                        "where along a spline face's chart the cut lies, which the kernel does \
+                         not yet read"
+                    }
+                    geom_brep::WedgeRung::Span => {
+                        "whether a spline face along the cut meets its neighbour the same way \
+                         between the points it is read at, which the kernel does not yet bound"
+                    }
                     geom_brep::WedgeRung::Arm | geom_brep::WedgeRung::Wedge => {
                         "the angle between two faces along the cut"
                     }

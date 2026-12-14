@@ -494,11 +494,9 @@ pub fn chart_normal_at<T: Decide>(
     if let Some(reading) = on_a_crease(chart, jet.point, (u, v), band) {
         return Err(reading);
     }
-    let kappa = crate::shape_operator::max_principal_curvature(jet);
-    let (arm, _) = crate::ssi::point_arm(kappa, reach);
     Ok((
         OutwardNormal::from_chart(jet.du.cross(jet.dv).normalize(), sense),
-        arm,
+        crate::curvature_arm::chart_jet_arm(jet, reach),
     ))
 }
 
@@ -512,11 +510,15 @@ fn near_as<T: Decide>(name: &'static str, distance: T, band: Band) -> Option<Cre
     }
 }
 
-/// How far from the jet's point the chart's normal `m = S_u × S_v`
-/// vanishes, in meters, up to the factor two the module docs name: the
-/// least over the two directions of `‖m‖·‖S_x‖/‖∂_x m‖`, folded with
-/// `reach` so a direction along which `m` does not change reads the
-/// faces' extent. Poison where `m` and its change both vanish.
+/// **A first-order estimate of how far from the jet's point the chart's
+/// normal `m = S_u × S_v` vanishes**, in meters: the least over the two
+/// directions of `‖m‖·‖S_x‖/‖∂_x m‖`, the distance at which `m`'s
+/// linearisation at the point reaches zero, folded with `reach` so a
+/// direction along which `m` does not change reads the faces' extent.
+/// It is read at one point and bounds nothing: `m` can vanish nearer
+/// than it says where its higher derivatives are large, so a gate on it
+/// rejects a point near an irregular one only as far as the
+/// linearisation sees. Poison where `m` and its change both vanish.
 fn irregular_reach<T: Decide>(jet: &SurfaceJet<T>, reach: T) -> T {
     let m = jet.du.cross(jet.dv);
     let along = |speed: T, dm: Vec3<T>| {
@@ -679,72 +681,238 @@ fn crease_distances<T: Decide>(
     lines
 }
 
-/// **A spline face's jets at a station of a wedge** (module docs):
-/// `chart`'s jet at `(u, v)`, the chart parameters of the station's point
-/// `at` on the face's own sheet, gated past the band of an irregular
-/// point (`"wedge_chart_regular"`, the reach the arc to it is folded with
-/// being `reach`). Within the band of a line the chart's normal may break
-/// across ([`creases_near`]: an interior crease run, or a closed seam),
-/// the station reads one jet on each side of every such line, at the
-/// line's own parameter: the face's two one-sided limits there, each
-/// gated the same way. An edge crossing the line reads one normal on
-/// both sides; an edge running along it reads the two the face meets it
-/// with. `None` parameters, a spline face with no image of the station's
-/// carrier on its chart, read as no normal at all, refused by the
-/// regularity gate on a poisoned length.
+/// How a face's half-edge runs along the station's tangent, the
+/// direction its loop's material lies to the left of, seen from the
+/// outward normal ([`chart_station_jets`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Runs {
+    /// With the tangent: the walk's plus face.
+    Along,
+    /// Against it: the minus face.
+    Against,
+    /// Not known to the walk (a rim's, whose faces ride it on their own
+    /// edges).
+    Unknown,
+}
+
+/// **An escalation minted by a reading that has nothing to decide on**:
+/// the kernel holds no value of the quantity `name` reads, so no band
+/// decides it. Its margin reads invalid and it is never terminal.
+pub(crate) const fn unread(name: &'static str, band: Band) -> Indeterminate {
+    Indeterminate {
+        margin: MarginDiag::INVALID,
+        terminal_sliver: false,
+        band,
+        predicate: Some(name),
+    }
+}
+
+/// `jet`, gated where its normal is defined and well-conditioned: past
+/// the band of an irregular point by [`irregular_reach`]'s estimate
+/// (`"dihedral_side_regular"`), and with `S_u` and `S_v` apart by more
+/// than the band over `reach` (`"wedge_chart_conditioning"`: the sine of
+/// their angle, levered at `reach`), so the normal's direction is not
+/// read off two nearly parallel tangents.
+fn conditioned<T: Decide>(
+    jet: SurfaceJet<T>,
+    reach: T,
+    band: Band,
+) -> Result<SurfaceJet<T>, Indeterminate> {
+    let gate = |name, length: T| crate::dihedral::decide_positive(name, Margin::of(length), band);
+    gate("dihedral_side_regular", irregular_reach(&jet, reach))?;
+    let sine = jet.du.cross(jet.dv).norm() / (jet.du.norm() * jet.dv.norm());
+    gate("wedge_chart_conditioning", sine * reach)?;
+    Ok(jet)
+}
+
+/// One side of a line, as the chart parameter it is read at and the span
+/// beside it.
+type LineSide<T> = (T, SpanBeside);
+
+/// **A spline face's jets at a station of a wedge, just before and just
+/// after it along the walk** (module docs): `chart`'s jet at `(u, v)`,
+/// the chart parameters of `station`'s point on the face's own sheet,
+/// gated where its normal is defined ([`conditioned`]), read once for
+/// both unless the station lies on a line the normal may break across.
+///
+/// A line is an interior crease run, or a closed chart's seam (its two
+/// domain ends decided one line where the station is, by the distance
+/// between them, `"wedge_chart_closed"`); an open chart's end is no line,
+/// its one side being the face. Whether an end closes is asked only
+/// where the walk reads a side past it: a side inside the domain is the
+/// station's own jet whether or not the chart closes. The station lies on a line where its own
+/// parameter lies within the band of the line's, metered at the chart's
+/// speed across it (`"wedge_chart_line"`). There the face is read at the
+/// line, on the side the walk reaches it from and the side it leaves on:
+/// an edge crossing the line (its image's rate across the line decided,
+/// `"wedge_chart_crossing"`) reads the span it comes from before and the
+/// span it enters after, and one running along it reads the span its
+/// loop's material lies in, by `runs` and `sense`, both times
+/// (`"wedge_chart_loop_side"`). A side past a closed chart's end is read
+/// at its other end. A line within the band of the station in space but
+/// not in the chart is another sheet of it, and escalates: the station's
+/// own jet would not be read beside it (`"dihedral_side_crease"`).
 ///
 /// # Errors
 ///
-/// The regularity gate's escalation: the length in band, decided zero,
-/// or poisoned.
+/// An escalation of any gate above; a line the walk runs along whose
+/// loop side the walk does not know ([`Runs::Unknown`]), or two lines of
+/// one direction at the station.
 pub(crate) fn chart_station_jets<T: Decide>(
     chart: &NurbsSurface<T>,
-    uv: Option<(T, T)>,
-    at: Point3<T>,
+    (u, v): (T, T),
+    station: &crate::dihedral::Station<T>,
+    (sense, runs): (bool, Runs),
     reach: T,
     band: Band,
-) -> Result<Vec<SurfaceJet<T>>, Indeterminate> {
-    let regular = |jet: SurfaceJet<T>| {
-        crate::dihedral::decide_positive(
-            "wedge_chart_regular",
-            Margin::of(irregular_reach(&jet, reach)),
-            band,
-        )
-        .map(|_| jet)
-    };
-    let Some((u, v)) = uv else {
-        crate::dihedral::decide_positive(
-            "wedge_chart_regular",
-            Margin::of(geom_core::poison::<T>()),
-            band,
-        )?;
-        unreachable!("a poisoned length is refused by the positive gate")
-    };
-    let mut sides: [Vec<(T, SpanBeside)>; 2] = [Vec::new(), Vec::new()];
-    for line in creases_near(chart, at, (u, v), band) {
-        let (end_run, end_at) = line.seam_end.unwrap_or((line.run, line.at));
-        let dir = match line.dir {
-            ChartDir::U => 0,
-            ChartDir::V => 1,
+) -> Result<([SurfaceJet<T>; 2], bool), Indeterminate> {
+    let own = conditioned(chart.ders(u, v), reach, band)?;
+    let at = station.point();
+    // The station's tangent in the chart, `τ = a·S_u + b·S_v`, by the
+    // first fundamental form.
+    let tau = station.tangent();
+    let (e, f, g) = (own.du.dot(own.du), own.du.dot(own.dv), own.dv.dot(own.dv));
+    let (tu, tv) = (tau.dot(own.du), tau.dot(own.dv));
+    let area = e * g - f.powi(2);
+    let (a, b) = ((g * tu - f * tv) / area, (e * tv - f * tu) / area);
+    let lever = reach / tau.norm();
+    let mut sides: [Option<[LineSide<T>; 2]>; 2] = [None, None];
+    for (slot, dir) in [(0, ChartDir::U), (1, ChartDir::V)] {
+        let knots = match dir {
+            ChartDir::U => chart.knot_values_u(),
+            ChartDir::V => chart.knot_values_v(),
         };
-        sides[dir].push((line.at, Some((line.run, RunSide::Above))));
-        sides[dir].push((end_at, Some((end_run, RunSide::Below))));
+        let (p, speed) = dir.pick(((u, own.du.norm()), (v, own.dv.norm())));
+        let on_line = |c: T| match dir {
+            ChartDir::U => chart.ders(c, v).point,
+            ChartDir::V => chart.ders(u, c).point,
+        };
+        let in_chart = |c: T| near_as("wedge_chart_line", (p - c).abs() * speed, band).is_some();
+        let runs_at: Vec<T> = knots.breakpoints().collect();
+        let last = runs_at.len() - 1;
+        let mut lines: Vec<(usize, T)> = Vec::new();
+        for r in knots.structure().crease_runs() {
+            let c = runs_at[r];
+            if in_chart(c) {
+                lines.push((r, c));
+            } else {
+                crate::dihedral::decide_positive(
+                    "dihedral_side_crease",
+                    Margin::of((on_line(c) - at).norm()),
+                    band,
+                )?;
+            }
+        }
+        let (c0, c1) = (runs_at[0], runs_at[last]);
+        let (near0, near1) = (in_chart(c0), in_chart(c1));
+        // Whether the chart closes across its two ends in `dir`: their
+        // points through the station, and their control rows (the end
+        // curves of a clamped chart), the farther apart. The rows carry
+        // the ends' own coordinates, which the points through the station
+        // only sum to, so a stack its ends are a step apart reads the step.
+        let closed = || {
+            let (nu, nv) = chart.control_counts();
+            let control = chart.control();
+            let rows = match dir {
+                ChartDir::U => (0..nv)
+                    .map(|j| (control[j] - control[(nu - 1) * nv + j]).norm())
+                    .fold(T::from_f64(0.0), |m, d| m.max(d)),
+                ChartDir::V => (0..nu)
+                    .map(|i| (control[i * nv] - control[i * nv + nv - 1]).norm())
+                    .fold(T::from_f64(0.0), |m, d| m.max(d)),
+            };
+            crate::dihedral::decide_magnitude_reported(
+                "wedge_chart_closed",
+                Margin::of((on_line(c0) - on_line(c1)).norm().max(rows)),
+                band,
+            )
+            .map(|(magnitude, _)| magnitude == Magnitude::Zero)
+        };
+        // A domain end the station is on: the end's run, its parameter,
+        // and the other end's, which the side past it wraps to if the
+        // chart closes there.
+        let end = if near0 || near1 {
+            Some(if near0 {
+                (0, c0, (last, c1))
+            } else {
+                (last, c1, (0, c0))
+            })
+        } else {
+            let far = (on_line(c0) - at).norm().max((on_line(c1) - at).norm());
+            crate::dihedral::decide_positive("dihedral_side_crease", Margin::of(far), band)?;
+            None
+        };
+        let (run, c, seam) = match (lines.as_slice(), end) {
+            ([], None) => continue,
+            (&[(run, c)], None) => (run, c, None),
+            ([], Some((run, c, other))) => (run, c, Some(other)),
+            (&[(run, c)], Some(_)) if !closed()? => (run, c, None),
+            _ => return Err(unread("wedge_chart_line", band)),
+        };
+        let (across, other) = dir.pick(((a, b), (b, a)));
+        let crossing = crate::dihedral::decide(
+            "wedge_chart_crossing",
+            Margin::of(across * speed * lever),
+            band,
+        );
+        let increasing = match crossing {
+            Ok(geom_core::Sign::Positive) => [false, true],
+            Ok(geom_core::Sign::Negative) => [true, false],
+            Ok(geom_core::Sign::Zero) | Err(_) => {
+                let walks = match runs {
+                    Runs::Along => T::from_f64(1.0),
+                    Runs::Against => T::from_f64(-1.0),
+                    // An end of a chart that does not close there is the
+                    // face's one side, whichever side the loop is on.
+                    Runs::Unknown if seam.is_some() && !closed()? => continue,
+                    Runs::Unknown => return Err(unread("wedge_chart_loop_side", band)),
+                };
+                // The loop's left, `(−b, a)` rotated from its direction,
+                // read across the line.
+                let left = match dir {
+                    ChartDir::U => -other,
+                    ChartDir::V => other,
+                } * walks;
+                let other_speed = dir.pick((own.dv.norm(), own.du.norm()));
+                let side = crate::dihedral::decide_nonzero(
+                    "wedge_chart_loop_side",
+                    Margin::of(left * other_speed * lever),
+                    band,
+                )?;
+                let up = (side == geom_core::NonzeroSign::Positive) == sense;
+                [up, up]
+            }
+        };
+        // At a domain end, a side inside the domain is the station's own
+        // jet; only a side past the end asks whether the chart closes
+        // there, and an end that does not close is no line.
+        if seam.is_some() {
+            let inside = |up: bool| (run == 0) == up;
+            if increasing.into_iter().all(inside) || !closed()? {
+                continue;
+            }
+        }
+        let side = |up: bool| -> LineSide<T> {
+            match (seam, up) {
+                (None, true) => (c, Some((run, RunSide::Above))),
+                (None, false) => (c, Some((run, RunSide::Below))),
+                (Some(_), true) if run == 0 => (c, Some((run, RunSide::Above))),
+                (Some(_), false) if run != 0 => (c, Some((run, RunSide::Below))),
+                (Some((wrap, at)), true) => (at, Some((wrap, RunSide::Above))),
+                (Some((wrap, at)), false) => (at, Some((wrap, RunSide::Below))),
+            }
+        };
+        sides[slot] = Some([side(increasing[0]), side(increasing[1])]);
     }
-    if sides.iter().all(Vec::is_empty) {
-        return regular(chart.ders(u, v)).map(|jet| vec![jet]);
+    if sides.iter().all(Option::is_none) {
+        return Ok(([own, own], false));
     }
-    let [mut along_u, mut along_v] = sides;
-    if along_u.is_empty() {
-        along_u.push((u, None));
-    }
-    if along_v.is_empty() {
-        along_v.push((v, None));
-    }
-    along_u
-        .iter()
-        .flat_map(|&(pu, bu)| along_v.iter().map(move |&(pv, bv)| (pu, pv, (bu, bv))))
-        .map(|(pu, pv, beside)| regular(chart.ders_beside(pu, pv, beside)))
-        .collect()
+    let read = |k: usize| {
+        let (pu, bu) = sides[0].map_or((u, None), |s| s[k]);
+        let (pv, bv) = sides[1].map_or((v, None), |s| s[k]);
+        conditioned(chart.ders_beside(pu, pv, (bu, bv)), reach, band)
+    };
+    Ok(([read(0)?, read(1)?], true))
 }
 
 /// Which side of `line` the box `[lo, hi]` (its parameter range across
@@ -816,11 +984,9 @@ fn normal_of_jet<T: Decide>(
     ) {
         return Err(reading);
     }
-    let kappa = crate::shape_operator::max_principal_curvature(jet);
-    let (arm, _) = crate::ssi::point_arm(kappa, reach);
     Ok((
         OutwardNormal::from_chart(jet.du.cross(jet.dv).normalize(), sense),
-        arm,
+        crate::curvature_arm::chart_jet_arm(jet, reach),
     ))
 }
 
