@@ -2,10 +2,12 @@
 id: a-path-ending-on-its-start-does-not-close
 kind: issue
 title: a path whose last line_to lands exactly on the start does not close, and the fix is hidden in a dropdown no message names
-status: open
+status: review
 opened: 2026-12-11
 priority: P1
 cost: M
+pr: 9033
+branch: ux/editing
 ---
 
 ## Finding

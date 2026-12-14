@@ -2,10 +2,11 @@
 id: the-checks-window-covers-the-toolbar
 kind: issue
 title: the Checks window opens over New, Open, Save, Undo and Redo
-status: open
+status: dispatched
 opened: 2026-12-11
 priority: P2
 cost: E
+branch: ux/chrome-tail
 ---
 
 ## Finding
