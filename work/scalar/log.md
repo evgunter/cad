@@ -1639,3 +1639,14 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - implementer and every pass, Opus 5.5: 475,802 output tokens, $83.91;
   - R1, Fable 5.2: 106,015 output tokens, $14.32;
   - R2, Opus 5.5: 75,775 output tokens, $9.06.
+
+## 2026-12-14 10:38Z — 9249 merged; a new main red filed on GREEN
+
+- **PR 9249 merged** by judgement at `49be9bd20e5` (merge `a154eac69f8`); comment 7695762091.
+  - Every job but `test (kernel)` is green. Its four reds are all main's, all at ε 1e-12: the three filed sweep rows, plus `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`.
+  - The lane is archived. Its final usage is 169,100 output tokens, $22.51. The state-sync entry at 10:04Z read 168,866 and $22.29 before the merge pass.
+- **New main red, filed** as `green/main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595`.
+  - It fails byte-identically on 9249's merge head and on 9245's head `356f46240`. 9245 does not contain 9249, and both share main base `60b1bd35595`.
+  - It passes on 9203's head, so it is neither 9203's nor 9249's.
+  - The suspects are 9167 (`carrier_net.rs`) and 9253 (`ssi/enclose.rs`, spline derivative). Each passed on its own head, and neither head held the other.
+- **9241's End resolution is under way.** The lane was told at 10:37Z to merge main and make `Meeting::End` carry the run and the arc at one site per arm.
