@@ -2263,9 +2263,10 @@ fn typed_at(
     wanted: Dimension,
 ) -> Result<Result<Formula, Dimension>, TypedValueError> {
     let by = crate::session::parse_text(doc, text).map_err(TypedValueError::Parse)?;
-    // A bare `0` is every dimension's zero: the text a zero value's field
-    // shows ([`value_text`]) reads back as that zero.
-    if by.dim() != wanted && (by == Formula::count(0) || by.literal_value() == Some(0.0)) {
+    // A lone `0` is every dimension's zero (`Formula::is_zero`): the
+    // text a zero value's field shows ([`value_text`]) reads back as that
+    // zero.
+    if by.dim() != wanted && by.is_zero() {
         return Ok(Ok(Formula::zero(wanted)));
     }
     Ok(if by.dim() == wanted {
@@ -4162,6 +4163,62 @@ mod side_tests {
                 .expect("the field's text types back")
                 .expect("a nonempty offset");
             assert_eq!(back.literal_value(), Some(metres), "{shown}");
+        }
+    }
+
+    /// **The zero rule at a length seat, spelling by spelling**
+    /// (`Formula::is_zero`): each bare spelling of zero parses to the
+    /// lone constant and is the seat's zero; a zero written in a unit is
+    /// not the lone constant — a length's stays the length written, an
+    /// angle's is refused as an angle.
+    #[test]
+    fn the_zero_rule_at_a_length_seat() {
+        let doc =
+            Doc::<ProfileProgram>::empty_derived("zero-rule", pncad::geom_core::Tol::witness());
+        for text in ["0", "0.0", "0.", "0e0", "-0", "00", "-0.0", "0.00"] {
+            let parsed = crate::session::parse_text(&doc, text);
+            assert!(
+                parsed.as_ref().is_ok_and(Formula::is_zero),
+                "{text:?} parses to the lone zero: {parsed:?}"
+            );
+            let typed = typed_offset(&doc, text);
+            assert!(
+                matches!(&typed, Ok(Some(zero)) if *zero == Formula::zero(Dimension::Length)),
+                "{text:?} is the length seat's constant zero: {typed:?}"
+            );
+        }
+        for text in ["0 mm", "0 m", "0.0 mm"] {
+            let parsed = crate::session::parse_text(&doc, text);
+            assert!(
+                parsed.as_ref().is_ok_and(|formula| !formula.is_zero()),
+                "{text:?} is a length written, not the lone zero: {parsed:?}"
+            );
+            let typed = typed_offset(&doc, text);
+            assert!(
+                matches!(&typed, Ok(Some(written)) if *written != Formula::zero(Dimension::Length)),
+                "{text:?} stays the length written: {typed:?}"
+            );
+        }
+        for text in ["0 deg", "0 rad", "0.0 deg"] {
+            let parsed = crate::session::parse_text(&doc, text);
+            let typed = typed_offset(&doc, text);
+            assert!(
+                matches!(
+                    &typed,
+                    Err(TypedValueError::OffsetDimension {
+                        found: Dimension::Angle
+                    })
+                ),
+                "{text:?} is an angle, refused at a length seat: {typed:?} (parsed {parsed:?})"
+            );
+        }
+        // Not lone: a product or a sum that happens to be zero.
+        for text in ["0 * 2", "1 - 1"] {
+            let typed = typed_offset(&doc, text);
+            assert!(
+                !matches!(&typed, Ok(Some(zero)) if *zero == Formula::zero(Dimension::Length)),
+                "{text:?} is no lone zero: {typed:?}"
+            );
         }
     }
 

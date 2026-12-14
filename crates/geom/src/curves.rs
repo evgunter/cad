@@ -80,7 +80,7 @@ use crate::frame::Frame;
 pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3};
 pub use on_carrier::{
     CarrierEscalation, CarrierRefusal, Clearance, Foot, OnCarrier, PieceRead, PieceStep,
-    PieceWalkRefusal, ellipse_level_clearance, level_clearance,
+    PieceWalkRefusal, ellipse_level_clearance, held_in, level_clearance,
 };
 pub use periodic_nurbs::{
     PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, PeriodicError, PeriodicNurbs3, PeriodicViewError,
@@ -247,8 +247,8 @@ impl<T: Real> Curve3<T> {
     /// **Whether `other` is this carrier by content, each value read by
     /// `same`**: one kind, and every value that states it one by `same`
     /// (a spline's knots, control points and weights by
-    /// [`NurbsCurve3::same_content`], a periodic loop's data and sense by
-    /// [`PeriodicNurbs3::same_content`]). The one home of the walk;
+    /// [`NurbsCurve3::same_values`], a periodic loop's data and sense by
+    /// [`PeriodicNurbs3::same_values`]). The one home of the walk;
     /// [`Self::same_content`] reads it with plain constants, and a
     /// certificate's support compare reads it with
     /// [`geom_core::Real::same_value`].
@@ -292,8 +292,8 @@ impl<T: Real> Curve3<T> {
                     && same(a.minor_radius(), b.minor_radius())
                     && same(*offset, *off)
             }
-            (Self::Nurbs(n), Self::Nurbs(m)) => n.same_content(m, &same),
-            (Self::Periodic(n), Self::Periodic(m)) => n.same_content(m, &same),
+            (Self::Nurbs(n), Self::Nurbs(m)) => n.same_values(m, &same),
+            (Self::Periodic(n), Self::Periodic(m)) => n.same_values(m, &same),
             (
                 Self::Line(_)
                 | Self::Circle(_)
@@ -328,6 +328,17 @@ impl<T: Real> Curve3<T> {
     pub fn seamed_near(&self, theta: T) -> Option<Self> {
         self.as_ellipse()
             .map(|e| Self::Ellipse(e.seamed_near(theta)))
+    }
+
+    /// An [`Curve3::Ellipse`] [seamed across](Ellipse::seamed_across)
+    /// `theta`; `None` for every other kind.
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Option<Self>
+    where
+        T: geom_core::Decide,
+    {
+        self.as_ellipse()
+            .map(|e| Self::Ellipse(e.seamed_across(theta)))
     }
 
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other
@@ -779,6 +790,16 @@ pub struct LinePair<T> {
 }
 
 impl<T: Real> Line<T> {
+    /// This line on the value channel ([`Real::without_tangent`] of its
+    /// origin and direction), for a reading that decides there.
+    #[must_use]
+    pub fn without_tangent(self) -> Line<T::Value> {
+        Line {
+            origin: self.origin.map(Real::without_tangent),
+            dir: self.dir.map_scalar(Real::without_tangent),
+        }
+    }
+
     /// **The closest approach of this line and `other`**, in closed form
     /// ([`LinePair`]): `s` on this line and `t` on `other`, from the
     /// lines' Gram system, and the squared sine between them. It decides

@@ -2,11 +2,13 @@
 id: the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same
 kind: issue
 title: The f64 lane's and the box lane's decision logs differ at one point in a quarter of fully decided builds while the build is the same
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
 branch: boxfinish/lane-partings
+closed: 2026-12-13
+pr: 9112
 ---
 
 
@@ -267,3 +269,41 @@ mark before `p` (`Parting::Mark`), and no turn is read. That is
 Giving each decision the subject it decided about would also tell them
 apart; the designers of the turn engine's fork weighed it and chose
 the filter. (BOXFINISH turn-engine lane)
+
+## Traced by running (lane-partings, 2026-12-13)
+
+Each pinned parting was traced at main `6de718b296` by a probe that
+dumps both lanes' records around the first difference, with prints and
+backtraces at the sites. Each cause was then demonstrated by switching
+on a candidate repair at the site and watching the pin go away or move.
+The probes are on the never-merged branch
+`boxfinish/lane-partings-probes`.
+
+| documents | site | class | where it went |
+|---|---|---|---|
+| `boss_union`, `die_pips`, `die_tool`, `die_composed`, then `die_composed_tour` | `geom`'s `Curve3::foot_held`: a circle's foot for a point on its axis. `f64` reads `atan2(0,0)` and logs `curve_carrier_gap`; the box lane's angle covers the whole turn, so its gap `[0, 0.495]` is undecided and unlogged | a reading one scalar takes from an arbitrary point value | built here |
+| `die_fillet`, `die_composed_tour` | `geom-brep`'s `chart_singularity::below`, a heuristic order that was logged (`chart_singularity_nearer`): `f64` decides an exact tie Zero, the enclosure straddles it | a heuristic logged as a decision | built here (ledger row F53) |
+| `axis_projection` (1) | `topo`'s census `nearest_offset` on a segment along the axis: at the box lane the unbounded quotient passed `is_finite_length`, and its decoration made `toward`'s margin invalid | one lane skipping a decision through a guard only a point scalar meets | built here |
+| `axis_projection` (2) | `topo`'s `separating::face_axes`, which drops duplicate axes by exact bracket key: rounding decides how many axes there are | a candidate set that rounding moves | see the unit's PR |
+| `axis_projection` (3) | `geom-brep`'s `pose::Polish::closest`: a margin built onto the band's edge | — | filed: `work/cpair/the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently.md` |
+| `revolves_on_one_axis` | `geom-brep`'s `polish::pair_held` clamp: at an enclosure it did not return the run's end itself, so `walk::held` read no end and the pose took another path | one fact, read by an exact identity the box lane loses | built here |
+| `path_sweeps` | `geom-brep`'s `cylinder_rim_axial` skipped its decision on exact zeros, which only `f64` sees | one lane skipping a same-named decision | built here |
+| `vessel`, `cup` | `topo`'s `shell::CavityGate::at`: `cavity_embedded` runs at the box lane alone | a pass one scalar runs alone | `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md` |
+| `die_composed`, `die_composed_tour`, behind the foot | `sweep`'s `Link::minted`: the box lane's Fillet fails at the mint (`Unminted::Unregulated`, "no spine-regularity token") where `f64` builds | a build the box lane refuses | `work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md` (PR 8474). With that branch merged, both documents build, and `die_composed_tour` records alike |
+
+## Closed (PR 9112, 2026-12-13)
+
+Every pin left in the parity test names its cause's own row:
+- `vessel` and `cup`: embedgate's cavity gate;
+- `die_composed`: ovoid's in-span row, whose cause is conic's
+  `curve3-nearest-reads-an-axis-points-parameter-as-its-seed-at-f64-and-a-whole-turn-at-an-enclosure`;
+- `axis_projection`: the boxes axis-key row, with cpair's pose-clear
+  row behind it.
+
+M13's population (2,311 of 8,673 builds) was **not measured again**.
+Its two pair groups that had no row now have one:
+- `path_leg_length` against `trace_plane_*` (21):
+  `work/borders/a-profile-resolved-again-at-the-box-lane-logs-traces-f64s-first-pass-does-not.md`;
+- `ssi_hull_sup` against `pcurve_projected_lever` (51): ISOTAIL's
+  `limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`,
+  which already held it, now with M13's figure.
