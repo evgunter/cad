@@ -11207,28 +11207,31 @@ fn span_width((t0, t1): (Interval, Interval)) -> f64 {
 }
 
 /// **Whether two edges' carriers are one conic, as one value**: a
-/// point-scalar body's stored carriers one conic ([`one_stated_conic`]),
-/// or their lifts one plane through one centre ([`one_plane`]) and the
-/// same radius, and on an ellipse the same semi-axes along the same lines
-/// (`u_ref` equal or opposed, a half-turn of the parameter). Every
-/// comparison of the lifts is [`one_value`]'s, so a component held as a
-/// bracket wider than a point is never one conic, even against itself:
-/// the lifts are one value only where the frames are exactly rigid,
-/// where a frame's axis is the one value of its polar factor. The two
-/// parametrizations may differ; the reading never maps one onto the
+/// point-scalar body's stored carriers one conic restated
+/// ([`one_stated_conic`]), or their lifts one locus, in either sense,
+/// exactly ([`geom::Conic::same_locus`]), every number of each lift a
+/// certified point. A component held as a bracket wider than a point is
+/// never one conic, even against itself: the lifts are one value only
+/// where the frames are exactly rigid, where a frame's axes are the one
+/// value of its polar factor, and there each lift states the curve its
+/// stored numbers state, so the two readings answer alike (an ellipse
+/// held at its centre and the same one held on its arc read one by both
+/// where the lifts are points and two by both where they are not). The
+/// two parametrizations may differ; the reading never maps one onto the
 /// other ([`continues`]).
 fn one_conic(e: &Rim, o: &Rim) -> bool {
     one_conic_read(e, o) == Some(true)
 }
 
-/// [`one_conic`], three-valued: `None` where the two are not found one
-/// conic and some number it compares does not certify, so [`one_value`]
-/// refused it and the `false` decides nothing. A carrier that is no
-/// circle or ellipse is decided no one conic by its kind.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// [`one_conic`], three-valued: `None` where some number either lift
+/// holds does not certify, so the `false` decides nothing. Where every
+/// number certifies, the two are one where the door reads them one and
+/// two otherwise: a lift held as a bracket wider than a point, which the
+/// door reads as undecided, is two. A carrier that is no circle or
+/// ellipse is decided no one conic by its kind. Every stored number is
+/// asked to certify, those the door compares and those it does not (a
+/// seam, where the door reads the locus), so a lift poisoned anywhere
+/// reads `None`: conservative, never a wrong `Some`.
 fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
     if let (Some(se), Some(so)) = (e.stated.as_ref(), o.stated.as_ref())
         && one_stated_conic(se, so)
@@ -11238,93 +11241,35 @@ fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
     let (Some((ce, _)), Some((co, _))) = (e.arc.as_ref(), o.arc.as_ref()) else {
         return Some(false);
     };
-    let all = |xs: &[Interval]| xs.iter().all(|x| x.is_certified());
-    // Each frame read once, for the comparison and for whether its
-    // numbers certify.
-    let framed = |f: &geom::Frame<Interval>, g: &geom::Frame<Interval>| {
-        let (p, n, q, m) = (f.origin(), f.axis(), g.origin(), g.axis());
-        let compared = one_plane((p, n), (q, m));
-        let certify = all(&[p.x, p.y, p.z, n.x, n.y, n.z, q.x, q.y, q.z, m.x, m.y, m.z]);
-        (compared, certify)
+    let (Some(a), Some(b)) = (ce.conic(), co.conic()) else {
+        return Some(false);
     };
-    let (one, certify) = match (ce, co) {
-        (Curve3::Circle(a), Curve3::Circle(b)) => {
-            let (plane, framed) = framed(&a.frame(), &b.frame());
-            let (r, s) = (a.radius(), b.radius());
-            (plane && one_value(r, s, false), framed && all(&[r, s]))
-        }
-        (Curve3::Ellipse(a), Curve3::Ellipse(b)) => {
-            let (plane, framed) = framed(&a.frame(), &b.frame());
-            let (ua, ub) = (a.u_ref(), b.u_ref());
-            let semi = [a.semi_u(), b.semi_u(), a.semi_v(), b.semi_v()];
-            (
-                plane
-                    && one_line(ua, ub)
-                    && one_value(semi[0], semi[1], false)
-                    && one_value(semi[2], semi[3], false),
-                framed && all(&[ua.x, ua.y, ua.z, ub.x, ub.y, ub.z]) && all(&semi),
-            )
-        }
-        // Two carriers of different kinds, or no conic: decided by kind.
-        _ => (false, true),
-    };
-    (one || certify).then_some(one)
+    (certified(ce) && certified(co)).then(|| a.same_locus(b) == Some(true))
 }
 
-/// [`one_conic`] on two carriers as a point-scalar body stores them: two
-/// circles whose stored frames place one plane ([`one_stated_plane`]) and
-/// whose radii are one; two ellipses of which one is the other restated
-/// ([`geom::Ellipse::restatements`]: its seam a half turn on, run back,
-/// or both, each an exact negation of stored numbers that keeps the
-/// point set), read as stated alike ([`Curve3::same_content`]: one
-/// placement, held at one point and phase, one pair of semi-axes) with
-/// one `v` beside, which that comparison does not read. Nothing a
-/// rounding apart is one: an ellipse held on its arc derives its centre
-/// from its anchor, rounded, so two of them may round to one centre from
-/// two anchors whose true centres differ, and a seam turned a quarter
-/// turn is rounded ([`geom::Ellipse::quarter_turned_where`]). Their
-/// frames, read at the centre, are no stored fact, and only their stored
-/// content is.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// [`one_conic`] on two carriers as a point-scalar body stores them: one
+/// the other restated by exact negation ([`geom::Conic::restates`]: its
+/// seam a half turn on, run back, or both, every number it stores one,
+/// the stored frame's `v` too), so that every lift of the two is one
+/// value as well. Nothing a rounding apart is one: an ellipse held on its
+/// arc derives its centre from its anchor, rounded, and a seam turned a
+/// quarter turn is rounded ([`geom::Ellipse::quarter_turned_where`]). Two
+/// statements that differ in their stored numbers are one where they
+/// state one locus in ℝ ([`geom::Conic::same_locus`]) and so do their
+/// lifts, which holds where those are points: a lift wider than a point
+/// states another curve from each, so the stated reading and the lifts'
+/// answer alike. The restatements are exact because an anchor's stored
+/// phase is a quarter-turn vertex, `(±1, 0)` or `(0, ±1)`; a phase
+/// anywhere else restates this reading.
 fn one_stated_conic(e: &Curve3<f64>, o: &Curve3<f64>) -> bool {
-    match (e, o) {
-        (Curve3::Circle(a), Curve3::Circle(b)) => {
-            one_stated_plane(&a.frame(), &b.frame()) && a.radius() == b.radius()
-        }
-        (Curve3::Ellipse(a), Curve3::Ellipse(b)) => {
-            // The stored `v`, which no reading of the conic hands out:
-            // the centre frame carries the stored axes as they are.
-            let v = |e: &geom::Ellipse<f64>| e.frame().motion().v().get();
-            a.restatements()
-                .into_iter()
-                .any(|r| Curve3::Ellipse(r).same_content(o) && v(&r).equals_exactly(v(b)))
-        }
-        _ => false,
-    }
-}
-
-/// **Whether two stored `f64` frames place one plane as their lifts
-/// read it**: one origin, and each of the second's axes `u`, `v`, `w` the
-/// first's or its negation, as numbers (a signed zero is its negation).
-/// A stored frame is lifted as the enclosure of its polar factor, the
-/// rotation nearest its stored axes; the polar factor of `M·D`, with `D`
-/// a diagonal of signs, is `M`'s times `D`, so the two lifts enclose one
-/// origin and one axis line, the one value each holds. The axis `w`
-/// alone would not do: the polar factor's axis leans on all three stored
-/// axes wherever they are not exactly rigid, and two frames with one `w`
-/// and a `u` an ulp apart lift to disjoint enclosures of `w`. The sign
-/// patterns admitted are wider than the argument needs: one of
-/// determinant −1 would make one of two stored frames a reflection,
-/// which no stored frame is (a reflection lifts to poison).
-fn one_stated_plane(f: &geom::Frame<f64>, g: &geom::Frame<f64>) -> bool {
-    let (m, n) = (f.motion(), g.motion());
-    f.origin().equals_exactly(g.origin())
-        && [(m.u(), n.u()), (m.v(), n.v()), (m.w(), n.w())]
-            .into_iter()
-            .all(|(a, b)| a.get().equals_exactly(b.get()) || a.get().equals_exactly(-b.get()))
+    let (Some(a), Some(b)) = (e.conic(), o.conic()) else {
+        return false;
+    };
+    let lifted = |c: &Curve3<f64>| -> Curve3<Interval> { c.map_scalar(geom_core::lift::Embed) };
+    let (le, lo) = (lifted(e), lifted(o));
+    a.restates(b)
+        || (a.same_locus(b) == Some(true)
+            && matches!((le.conic(), lo.conic()), (Some(x), Some(y)) if x.same_locus(y) == Some(true)))
 }
 
 /// **`o` is `e`'s continuation through `v` along one conic**
@@ -18097,22 +18042,41 @@ enum Pencil {
     Unread,
 }
 
-/// **A conic shared edge's own plane**: its stored centre and axis. The
-/// pencil's own read of a conic's centre, beside [`planes_through`]'s,
+/// **A conic shared edge's own plane**: the point its conic stores and
+/// its stored axis ([`geom::Conic::plane`]), beside [`planes_through`]'s,
 /// which also reads a planar spline's plane ([`spline_plane`]): a lens
 /// is two cylinders' conic arcs ([`lens`]), so no spline edge reaches
 /// the pencil.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn arc_plane(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
-    match r.arc.as_ref()? {
-        (conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
-            let frame = conic.frame()?;
-            Some((frame.origin(), frame.axis()))
-        }
-        _ => None,
+    Some(r.arc.as_ref()?.0.conic()?.plane())
+}
+
+/// **Whether two lifted conic carriers lie in one plane, as one value**:
+/// the second in the first's plane exactly ([`geom::Conic::same_plane`]:
+/// the stored axes one or opposed, the second's stored point at height
+/// zero), every number of each certified. Their stored points need not
+/// be one: two coplanar conics about different points share one plane.
+/// A bracket is no value: a lift wider than a point reads no plane.
+fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
+    certified(a)
+        && certified(b)
+        && matches!((a.conic(), b.conic()), (Some(x), Some(y)) if x.same_plane(y) == Some(true))
+}
+
+/// **Every number a lifted carrier stores certifies**: the walk of its
+/// stored data ([`Curve3::data`]); a spline kind's is not walked, and
+/// reads no.
+fn certified(c: &Curve3<Interval>) -> bool {
+    match c.data() {
+        geom::CurveData::Analytic(data) => data
+            .into_iter()
+            .flat_map(|(_, v)| v.scalars())
+            .all(|x| x.is_certified()),
+        geom::CurveData::Nurbs(_) | geom::CurveData::Periodic(_) => false,
     }
 }
 
@@ -18607,14 +18571,15 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// with the cells it vanishes on ([`On`]):
 ///
 /// - where every shared edge is a planar conic or a spline, each one's
-///   plane in turn: a conic's `n` its stored axis, `q` its stored centre,
-///   listing that edge, every other conic whose plane is the same value
-///   ([`one_plane`]), and their ends; a plane already listed is not built
-///   twice. A spline's is chosen through three of its control points
-///   ([`spline_plane`]) and holds that edge and its ends only to the band
-///   ([`Banded`]): no spline edge is listed by membership, and two
-///   coplanar spline edges each get their own plane, a cell holding both
-///   read by neither;
+///   plane in turn: a conic's `n` its stored axis, `q` its stored point
+///   ([`geom::Conic::plane`]: its centre, or an arc-held ellipse's
+///   anchor), listing that edge, every other conic that lies in that
+///   plane exactly, every number of both certified ([`one_plane`]), and
+///   their ends; a plane already listed is not built twice. A spline's is
+///   chosen through three of its control points ([`spline_plane`]) and
+///   holds that edge and its ends only to the band ([`Banded`]): no
+///   spline edge is listed by membership, and two coplanar spline edges
+///   each get their own plane, a cell holding both read by neither;
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
@@ -18690,16 +18655,24 @@ fn planes_through(
         run: None,
         banded: Banded::default(),
     };
-    // A planar edge's plane, and whether it holds the edge by
-    // construction (a conic's) or only to the band (a spline's).
-    let conic = |r: &Rim| match r.arc.as_ref()? {
-        (conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
-            let frame = conic.frame()?;
-            Some((frame.origin(), frame.axis(), true))
+    /// A planar edge's plane, a point and a normal, with the conic
+    /// carrier where it holds the edge by construction (a conic's), and
+    /// none where only to the band (a spline's).
+    type EdgePlane<'r> = (
+        Point3<Interval>,
+        Vec3<Interval>,
+        Option<&'r Curve3<Interval>>,
+    );
+    fn conic(r: &Rim) -> Option<EdgePlane<'_>> {
+        match r.arc.as_ref()? {
+            (carrier @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
+                let (q, n) = carrier.conic()?.plane();
+                Some((q, n, Some(carrier)))
+            }
+            (Curve3::Nurbs(net), _) => spline_plane(net).map(|(q, n)| (q, n, None)),
+            _ => None,
         }
-        (Curve3::Nurbs(net), _) => spline_plane(net).map(|(q, n)| (q, n, false)),
-        _ => None,
-    };
+    }
     // The one edge a side through the shared vertex names
     // ([`Zero::Through`]), in its own face's boundary.
     fn named_edge<'r>(p: &Presented<'_>, b: &'r Boundary) -> Option<&'r Rim> {
@@ -18724,20 +18697,20 @@ fn planes_through(
     if !rims.is_empty()
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
-        let one = |i: usize, j: usize| {
-            let ((q, n, a), (p, m, b)) = (frames[i], frames[j]);
-            a && b && one_plane((q, n), (p, m))
+        let one = |i: usize, j: usize| match (frames[i].2, frames[j].2) {
+            (Some(a), Some(b)) => one_plane(a, b),
+            _ => false,
         };
         let mut held: Vec<(Psi, On)> = frames
             .iter()
             .enumerate()
             .filter(|&(i, _)| !(0..i).any(|j| one(j, i)))
-            .map(|(i, &(q, n, exact))| {
+            .map(|(i, &(q, n, carrier))| {
                 let on = |j: usize| j == i || one(i, j);
                 let pick = |f: &dyn Fn(usize) -> bool| -> Vec<&Rim> {
                     (0..rims.len()).filter(|&j| f(j)).map(|j| rims[j]).collect()
                 };
-                let on = if exact {
+                let on = if carrier.is_some() {
                     through(&pick(&on))
                 } else {
                     banded_on(On::default(), &[rims[i]])
@@ -18759,8 +18732,11 @@ fn planes_through(
         let vertex = anchor(x, near).map(pmid);
         if let Some((r, side, other)) = about
             && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
-            && let [(q, n, _)] = frames[..]
+            && let [_] = frames[..]
         {
+            // The sphere about the circle's axis, a separator whose sign
+            // is read: a decision on the stored centre.
+            let (q, n) = (circle.frame().origin(), circle.axis());
             let lean = || {
                 let at_v = vertex?;
                 let across = vmid(side.leaving(side.zero.leaving()?));
@@ -18982,19 +18958,6 @@ fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, 
     let n = (lift(a) - q).cross(lift(b) - q);
     let norm = n.norm();
     (norm.is_certified() && norm.lo() > 0.0).then(|| (q, n * (at(1.0) / norm)))
-}
-
-/// **Whether two planar conics' lifted frames hold one plane, as one
-/// value**: every component of the first's centre and axis is a point,
-/// and the second's are the same points, its axis the first's or its
-/// negation. A point is the one value every member has, so the plane
-/// holds both conics for every member. Two brackets alike are not one
-/// value: two members may take different values in them.
-fn one_plane(
-    (q, n): (Point3<Interval>, Vec3<Interval>),
-    (p, m): (Point3<Interval>, Vec3<Interval>),
-) -> bool {
-    one_vector(q - Point3::origin(), p - Point3::origin()) && one_line(n, m)
 }
 
 /// **`y` is `x`'s one value**: `x` is a point and `y` the same point, or
@@ -32115,17 +32078,20 @@ mod presentation_rows {
     }
 
     /// **Two shared arcs of one ellipse stored a quarter turn apart are
-    /// read as one run, not as the ellipse** ([`one_conic`],
-    /// [`runs_through`]): the upper half on `+z` with `u_ref` along the
-    /// major axis, the lower on `−z` with the axes swapped, `u_ref` along
-    /// the minor one, over `(π/2, 3π/2)` — one point set, as a section
-    /// ellipse split at a seam vertex stores its arcs. `one_conic` says two
-    /// (a quarter turn rounds), so the two are not read as the conic; they
-    /// join G1, lean by no decided amount, and are read as one run through
-    /// either vertex, the upper arc then the lower run on along it, nothing
-    /// past. The control, both halves stated alike, is read as the ellipse.
-    /// Red if a quarter turn is read as one conic, or if the run reading
-    /// stops reading the pair.
+    /// read as the ellipse where the turn rounded nothing, and as one run
+    /// where it rounded** ([`one_conic`], [`runs_through`]): the upper half
+    /// on `+z` with `u_ref` along the major axis, the lower on `−z` with
+    /// the axes swapped, `u_ref` along the minor one, over `(π/2, 3π/2)`,
+    /// as a section ellipse split at a seam vertex stores its arcs. On the
+    /// grid's axes every number of the turn is exact, the two state one
+    /// point set, and `one_conic` reads one: the ellipse, as the control
+    /// (both halves stated alike) is. With the lower seam a rounding off
+    /// the grid its lift is a bracket and states another curve, so the two
+    /// are not read as the conic; they join G1, lean by no decided amount,
+    /// and are read as one run through either vertex, the upper arc then
+    /// the lower run on along it, nothing past. Red if a rounded quarter
+    /// turn is read as one conic, an exact one as two, or if the run
+    /// reading stops reading the pair.
     #[test]
     fn two_shared_arcs_of_an_ellipse_a_quarter_turn_apart_are_read_as_one_run() {
         let s = floor();
@@ -32140,6 +32106,7 @@ mod presentation_rows {
         let size = |a: f64| geom_core::Size::fixture(iv0(a));
         let pi = core::f64::consts::PI;
         let upper = Curve3::ellipse(origin(), pz, size(1.0), size(0.5), x).unwrap();
+        let rounded = Vec3::new(iv0(-1e-15), iv0(1.0), iv0(0.0));
         for (quarter, lower, span) in [
             (
                 false,
@@ -32147,8 +32114,13 @@ mod presentation_rows {
                 (0.0, pi),
             ),
             (
-                true,
+                false,
                 Curve3::ellipse(origin(), mz, size(0.5), size(1.0), y).unwrap(),
+                (pi / 2.0, 1.5 * pi),
+            ),
+            (
+                true,
+                Curve3::ellipse(origin(), mz, size(0.5), size(1.0), rounded).unwrap(),
                 (pi / 2.0, 1.5 * pi),
             ),
         ] {
@@ -33391,9 +33363,10 @@ mod presentation_rows {
     /// and another `u_ref`, and an ellipse with axis and `u_ref` both
     /// turned over, are one; a circle moved along its axis, of another
     /// radius, on a tilted axis, an ellipse of other semi-axes or turned
-    /// a quarter about its axis, and a circle beside an ellipse of equal
-    /// semi-axes are not; a bracketed centre is not one value even
-    /// against itself. Red if any one comparison is dropped.
+    /// a quarter about its axis are not; a circle beside the ellipse of
+    /// its radius twice on its frame is one point set, and one; a
+    /// bracketed centre is not one value even against itself. Red if any
+    /// one comparison is dropped.
     #[test]
     fn one_conic_compares_each_component() {
         let p = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
@@ -33429,7 +33402,10 @@ mod presentation_rows {
             !one_conic(&c, &circle(o, v(0., 1., 0.), 1.0, x)),
             "a tilted axis"
         );
-        assert!(!one_conic(&c, &ellipse(o, z, 1.0, 1.0, x)), "an ellipse");
+        assert!(
+            one_conic(&c, &ellipse(o, z, 1.0, 1.0, x)),
+            "the ellipse of its radius twice, one point set"
+        );
         let e = ellipse(o, z, 2.0, 1.0, x);
         assert!(
             one_conic(&e, &ellipse(o, v(0., 0., -1.), 2.0, 1.0, v(-1., 0., 0.))),
@@ -40329,26 +40305,58 @@ mod presentation_rows {
         );
     }
 
-    /// **Two conics' stored frames hold one plane only as one value**
-    /// ([`one_plane`]): a sphere's two seam meridians, centred alike with
-    /// their axes turned over, hold one plane; the pair with one axis a
-    /// half turn's rounding off does not, nor with a centre an ulp off,
-    /// nor a pair stored in the same brackets. Red if the frames are
-    /// compared within the band, or a bracket is read as one value.
+    /// **Two conics hold one plane only as one value** ([`one_plane`],
+    /// read by [`planes_through`]'s dedup): a sphere's two seam
+    /// meridians, centred alike with their axes turned over, hold one
+    /// plane, and so does a circle about another point of that plane, an
+    /// ellipse among them; a circle leaned `1e-8` off the axis about the
+    /// same point does not (its lift is a bracket here; the axis
+    /// comparison itself is held at `f64` by `geom`'s
+    /// `two_planes_about_one_point_are_two`), nor a circle moved an ulp
+    /// off the plane, nor a pair stored in the same brackets. Red if the
+    /// stored points are required one (the review's mutant Mw), or if a
+    /// bracket is read as one value.
     #[test]
     fn two_conics_hold_one_plane_only_as_one_value() {
-        let o = Point3::new(iv0(0.0), iv0(1.4), iv0(0.0));
+        let frame = |o: Point3<Interval>, n: Vec3<Interval>| {
+            geom::Frame::new(o, n, Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)))
+        };
+        let circle = |o, n| {
+            Curve3::Circle(geom::Circle::new(
+                frame(o, n),
+                geom_core::Size::fixture(iv0(1.0)),
+            ))
+        };
+        let o = Point3::new(iv0(0.0), iv0(0.0), iv0(1.4));
         let down = Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0));
         let up = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
-        assert!(one_plane((o, down), (o, up)), "turned over");
-        assert!(one_plane((o, down), (o, down)), "alike");
-        let off = Vec3::new(iv0(-1.224_646_799_147_353_2e-16), iv0(0.0), iv0(1.0));
-        assert!(!one_plane((o, down), (o, off)), "an axis a rounding off");
-        let moved = Point3::new(iv0(0.0), iv0(1.4_f64.next_up()), iv0(0.0));
-        assert!(!one_plane((o, down), (moved, up)), "a centre an ulp off");
+        let c = circle(o, down);
+        assert!(one_plane(&c, &circle(o, up)), "turned over");
+        assert!(one_plane(&c, &c), "alike");
+        let within = Point3::new(iv0(3.0), iv0(-2.0), iv0(1.4));
+        assert!(
+            one_plane(&c, &circle(within, up)),
+            "a circle about another point of the plane"
+        );
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            frame(within, up),
+            geom_core::Size::fixture(iv0(2.0)),
+            geom_core::Size::fixture(iv0(0.5)),
+        ));
+        assert!(
+            one_plane(&c, &ellipse),
+            "an ellipse about another point of the plane"
+        );
+        let leaned = circle(o, Vec3::new(iv0(1e-8), iv0(0.0), iv0(1.0)));
+        assert!(
+            !one_plane(&c, &leaned),
+            "an axis leaned about the same point"
+        );
+        let moved = Point3::new(iv0(0.0), iv0(0.0), iv0(1.4_f64.next_up()));
+        assert!(!one_plane(&c, &circle(moved, up)), "an ulp off the plane");
         let w = Interval::from_bounds(-1e-9, 1e-9);
-        let wide = Vec3::new(w, iv0(0.0), iv0(-1.0));
-        assert!(!one_plane((o, wide), (o, wide)), "one bracket twice");
+        let wide = circle(o, Vec3::new(w, iv0(0.0), iv0(-1.0)));
+        assert!(!one_plane(&wide, &wide), "one bracket twice");
     }
 
     /// **A spline edge's plane is chosen near its control points, with a
@@ -40658,8 +40666,8 @@ mod presentation_rows {
 
     /// **A point-scalar body's two circles are one where it stores their
     /// frames one up to the signs of their axes, and not where one axis
-    /// alone is a rounding off** ([`one_conic`], [`one_stated_conic`],
-    /// [`one_stated_plane`]): a ball's two seam meridians in a turned
+    /// alone is a rounding off** ([`one_conic`], [`one_stated_conic`]):
+    /// a ball's two seam meridians in a turned
     /// frame, one origin and one `u`, the second's `v` and `w` turned
     /// over, are one circle though their lifts (the enclosures of the
     /// frames' polar factors) are not one value. Against the first: each
@@ -40807,8 +40815,8 @@ mod presentation_rows {
             geom_core::Size::fixture(1.0),
         );
         assert!(
-            one_stated_plane(&near.frame(), &far.frame()),
-            "one frame at one derived centre: {:?} {:?}",
+            near.frame().origin().equals_exactly(far.frame().origin()),
+            "one derived centre: {:?} {:?}",
             near.frame(),
             far.frame()
         );
@@ -41065,23 +41073,21 @@ mod presentation_rows {
         );
     }
 
-    /// **A seam turned a quarter turn states another ellipse, and an
-    /// ellipse held at its centre is stated otherwise than one held on
-    /// its arc** ([`one_stated_conic`], [`one_conic`]). The quarter turn
-    /// rounds ([`geom::Ellipse::quarter_turned_where`]): in a generic
-    /// frame the turned `v` is no negation of the old `u_ref`, asserted
-    /// here, and the two are not one by either reading. On axis-aligned
-    /// frames, where the turn is exact, the stated reading still says
-    /// two, and so do the lifts, whose `u_ref` lie a quarter turn apart.
-    /// An ellipse about the origin and the same ellipse anchored at its
-    /// vertex, whose derived centre is the origin to the bit, are two by
-    /// the stated reading and ONE by the lifts: there every lifted
-    /// component is a point, the derived centre among them, so the two
-    /// lifts are one curve. Anchored `2⁻⁶⁰` apart the lifted centre is a
-    /// bracket, and they are two
-    /// (`two_stored_ellipses_are_one_only_where_stated_alike`). Red if
-    /// the stated reading admits a quarter turn or a derived centre, or
-    /// the lifts stop reading an exact derived centre as the centre.
+    /// **A rounded quarter turn states another ellipse; an exact one, and
+    /// an ellipse held at its centre against the same one held on its
+    /// arc, state one, and both readings say so alike** ([`one_stated_conic`],
+    /// [`one_conic`]). In a generic frame the turn rounds
+    /// ([`geom::Ellipse::quarter_turned_where`]): the turned `v` is no
+    /// negation of the old `u_ref`, asserted here, and the two are not
+    /// one. On the grid's axes the turn is exact, the two state one point
+    /// set, and both the stated reading and the lifts read one. An
+    /// ellipse about the origin and the same ellipse anchored at its
+    /// vertex, `2` from it along `x̂` with semi-axis `2`, state one point
+    /// set (the anchor less `2·x̂` is the origin in ℝ), and both readings
+    /// read one; anchored `2⁻⁶⁰` apart they are two
+    /// (`two_stored_ellipses_are_one_only_where_stated_alike`). Red if a
+    /// rounded quarter turn reads one, or if the stated reading and the
+    /// lifts disagree on the exact pairs.
     #[test]
     fn a_quarter_turned_seam_and_a_derived_centre_state_other_ellipses() {
         use core::f64::consts::FRAC_PI_2;
@@ -41104,9 +41110,9 @@ mod presentation_rows {
             geom_core::Size::fixture(1.0),
         );
         let turned = on_grid.seamed_near(FRAC_PI_2);
-        assert!(!stated(on_grid, turned), "a quarter turn, exact, as stated");
+        assert!(stated(on_grid, turned), "a quarter turn, exact, as stated");
         assert!(
-            !one_conic(&rim(on_grid), &rim(turned)),
+            one_conic(&rim(on_grid), &rim(turned)),
             "a quarter turn, exact, by the lifts"
         );
         let centred = geom::Ellipse::new(
@@ -41122,11 +41128,16 @@ mod presentation_rows {
             "one centre to the bit"
         );
         assert!(
-            !stated(centred, on_grid),
+            stated(centred, on_grid),
             "held at the centre against held on the arc, as stated"
         );
+        let lifted = |e: &geom::Ellipse<f64>| {
+            let mut r = rim(*e);
+            r.stated = None;
+            r
+        };
         assert!(
-            one_conic(&rim(centred), &rim(on_grid)),
+            one_conic(&lifted(&centred), &lifted(&on_grid)),
             "held at the centre against held on the arc, by lifts that are points"
         );
     }

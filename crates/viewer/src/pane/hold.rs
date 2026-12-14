@@ -33,8 +33,9 @@
 //! arrive ahead of it: the hold takes up a change in height, never a
 //! move along a line. Where a block holds several pointables they
 //! change together, as one thing, and a pointer on one is on what
-//! changed: a profile row's fields (a field's own text rewraps the row,
-//! where the hand typing it is), a status's pointers (the failure's
+//! changed: a profile row's handle, verb and fields, one line (a
+//! field's own text rewraps the row, where the hand typing it is), a
+//! status's pointers (the failure's
 //! own, drawn on one line), and the selection's header (its link, its
 //! delete door and its label field, which change with the selection,
 //! never under it).
@@ -46,10 +47,11 @@
 //! (`("refused", node, slot)`), a status's site line by the entry it
 //! cites, a carried line by its words, an offer by what it offers, with
 //! a count of the like before it where two can be the same. A profile
-//! row's fields and sentence are keyed by the editor's loop and row
-//! index, and a loop's `Close loop` by its index: positional keys,
-//! which after a row is inserted or removed name the next row, which
-//! the person's own click moved. Never the `Ui`'s id, which shifts when
+//! row is keyed by the editor's loop and row index, its sentence by the
+//! loop and its step's place (`("refused", node, loop, place)`), the
+//! offers under it by the slots it offers for, and a loop's `Close
+//! loop` by its index: positional keys, which after a row is inserted
+//! or removed name the next row, which the person's own click moved. Never the `Ui`'s id, which shifts when
 //! something arrives above it. A block drawn only while it has
 //! something to say is a block new on the frame it arrives and gone on
 //! the frame it leaves, which the hold places back where it stood

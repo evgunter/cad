@@ -2,11 +2,14 @@
 id: a-rim-ball-refuses-b-minus-a-at-the-slits-unread-carrier-since-the-periodic-loop
 kind: issue
 title: Since PR 7052 a ball across the drum's rim refuses B ∖ A at the slit, on a section edge that ends on the cut plane at both ends and is clear of it between
-status: open
+status: closed
 opened: 2026-11-22
 priority: P0
 cost: M
 design: true
+closed: 2026-12-14
+branch: sectarms/join-spline-edge-in-face
+pr: 8993
 ---
 
 Filed by GREEN's U2 lane (`green/rim-ball`), from
@@ -118,3 +121,27 @@ with the pin taken out.
   at every ε row, where it built at its volume with two half-bands; it
   is pinned beside r 0.1, whose stop is unchanged but for its keys. A
   second witness of this row.
+
+## Closed 2026-12-14 (PR 8993, `sectarms/join-spline-edge-in-face`)
+
+The kernel fix is PR 8993's composite-door route: `slit::spline_crosses`
+reads a spline carrier against a plane too, through the curve × face
+table's composite door (`geom_brep::curve_face::cross`), which reads a
+section edge ending on the plane at both ends and clear of it between as
+meeting it at its ends alone, so `holding` reads it off the cut plane.
+The diagnosis above is corrected on one point: `clears_plane` was not
+strengthened, and it still fails on this edge. The same PR removes it,
+since the composite door reads every net it cleared clear as well.
+
+Done-when met: B ∖ A builds at the oracle's volume at ε 1e-9, 1e-6 and
+1e-12 on both rows (r 0.1 and r 0.2), and both pins came out. The r 0.2
+row runs unpinned. The r 0.1 row at ε 1e-9 stays red on its pad guard
+alone (A ∪ B, B ∪ A, A ∖ B, pad 8.79e-7 against 4.8e-7), main's red and
+`work/spiricarm/the-cylinder-sphere-frame-pad-table-drifted-past-its-guard-on-main.md`'s,
+and is pinned to that stop alone at that ε.
+
+The fork (strengthen `clears_plane`, or restore the split at the loop's
+seam) is moot, by the orchestrator's ruling: a third, general route
+meets the Done-when, and it held up under about 160 soundness probes in
+PR 8993's review (lying, half-lying, tangent, weaving and touching
+splines against planes and spline charts all stay unread).
