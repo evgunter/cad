@@ -28,8 +28,9 @@
 //! off the surface.
 
 use geom_brep::curve_pair::on_surface::{
-    Charted, FamilyRefusal, MeetRefusal, Met, OnSurface, Read, Shape, SurfaceCurve,
+    Charted, FamilyRefusal, MeetRefusal, Met, OnSurface, Reached, Read, Shape, SurfaceCurve,
 };
+use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point2, Point3, Sign, Vec3};
 
 use crate::body::Body;
@@ -217,6 +218,23 @@ pub(crate) fn in_band(diag: Indeterminate) -> Fault {
     RayFault::InBand(RegionRefusal::Escalated(diag))
 }
 
+/// **A straddle's fault, the one site a path files one**: a reading
+/// decided at the two bounds of a meeting's reach that disagree
+/// ([`Unreached::Straddle`]), wherever along the path it was read. A
+/// looser band moves it, so it sets the path aside in band, its margin
+/// kept, and the walk reads its next path.
+pub(crate) fn straddle(diag: Indeterminate) -> Fault {
+    RayFault::InBand(RegionRefusal::Escalated(diag))
+}
+
+/// A reading over a reach that gave no sign, as a path's fault.
+fn reached(why: Unreached) -> Fault {
+    match why {
+        Unreached::InBand(diag) => in_band(diag),
+        Unreached::Straddle(diag) => straddle(diag),
+    }
+}
+
 /// **The unsigned angle between the unit vectors `a` and `b`**, in
 /// `[0, π]`: `2·atan2(|a − b|, |a + b|)`, both arguments norms, so no
 /// cut lies anywhere on it and an enclosure of it is as tight at `π` as
@@ -249,8 +267,13 @@ pub(crate) fn side_at_closest_as<T: Decide>(
     band: Band,
 ) -> Result<bool, Fault> {
     let hit = crossings
-        .closest(order, band, |diag, _, _| RegionRefusal::Escalated(diag))?
+        .closest(order, band, |why, _, _| reached(why))?
         .ok_or(RayFault::Unread)?;
+    // Read at the crossing's candidate with no reach: its sign is the
+    // edge's side of the leg's plane, which the crossing's door proved
+    // one-signed over its bracket. A leg's plane tangent to the surface
+    // there (a torus's crest parallel) holds no proved side, and the
+    // reading of the edge grazes it first ([`landings`]).
     match decide(
         cross,
         Margin::of(lever * hit.heading.dot(hit.face_side)),
@@ -264,13 +287,13 @@ pub(crate) fn side_at_closest_as<T: Decide>(
     }
 }
 
-/// Where a leg crosses an edge: the crossing's point, the edge's
+/// Where a leg crosses an edge: the crossing's point and its reach, the edge's
 /// parameter there, and whether it lies within the band of an end of the
 /// edge, where no side is read. On the value channel ([`geom_core::Real::Value`]): a
 /// path's reading decides, and a spline edge's crossing is a proposal,
 /// with no `T` ([`CoMeeting`](geom_brep::curve_pair::on_surface::CoMeeting)).
 pub(crate) type Landing<T> = (
-    Point3<<T as geom_core::Real>::Value>,
+    Reached<<T as geom_core::Real>::Value>,
     <T as geom_core::Real>::Value,
     bool,
 );
@@ -400,7 +423,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // section is asked: where the leg stops (a sheet's or a cone's apex)
     // no curve of the plane is told from another.
     let values = leg.values();
-    let off_leg = |y| matches!(values.place(y, D::AT, band), Ok(None));
+    let off_leg = |y, reach| matches!(values.place(y, reach, D::AT, band), Ok(None));
     // An edge in the leg's plane: run along where it lies on the leg's
     // own curve, read at its middle.
     let in_plane = || -> Result<Vec<Landing<T>>, Fault> {
@@ -410,7 +433,9 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         Ok(Vec::new())
     };
     let on = OnSurface::edge(door.charted().key(), &edge.carrier, (edge.t0, edge.t1));
-    let span = || leg.course.span(leg.end.map(|end| end.place));
+    // The leg's whole course: where it ends is the path's reading alone
+    // ([`Leg::place`]).
+    let span = || leg.course.span();
     let meetings = match on.meet(&curve, span, D::COMPONENT, band) {
         Ok(Met::InPlane) => return in_plane(),
         Ok(Met::Touch) => return Err(RayFault::Graze),
@@ -431,12 +456,19 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                         ..
                     },
                 ) => {
+                    // Every point of a window a band wide lies within its
+                    // chord of the middle: a piece of the edge that short
+                    // turns far less than a half turn.
                     let y = edge.at(geom::mid_param(w.window.0, w.window.1));
-                    Ok(off_leg(y.map(T::without_tangent)) || !on_leg(y)?)
+                    let chord = (edge.at(w.window.1) - edge.at(w.window.0)).norm();
+                    Ok(
+                        off_leg(y.map(T::without_tangent), Some(chord.without_tangent()))
+                            || !on_leg(y)?,
+                    )
                 }
-                // A crossing whose candidates the section reads on both
-                // sides, or held only along a stretch: no tolerance moves
-                // them, and another path may miss the edge there.
+                // A crossing the ring composite held with no reach it
+                // could bound: no tolerance moves it, and another path may
+                // miss the edge there.
                 (
                     _,
                     CrossWhy::Method {
@@ -474,6 +506,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag)) => {
             return Err(in_band(diag));
         }
+        Err(MeetRefusal::Straddle(diag)) => return Err(straddle(diag)),
         Err(MeetRefusal::Unsolved) => unreachable!(
             "a leg is a line or a circle, its crossing of an edge's plane is solved, and a \
              meeting an end holds is on a span with ends"
@@ -489,7 +522,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         // (an axis point) is no meeting past the leg's own end, and grazes
         // anywhere else.
         if !m.sided {
-            if off_leg(m.point) {
+            let (point, reach) = m.at.into_parts();
+            if off_leg(point, reach) {
                 continue;
             }
             return Err(RayFault::Graze);
@@ -499,7 +533,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             OnEdge::End(geom_brep::curve_pair::SpanEnd::Start) => (edge.t0.without_tangent(), true),
             OnEdge::End(geom_brep::curve_pair::SpanEnd::Stop) => (edge.t1.without_tangent(), true),
         };
-        out.push((m.point, t, sideless));
+        out.push((m.at, t, sideless));
     }
     Ok(out)
 }
@@ -870,11 +904,11 @@ pub(crate) trait Course<T: Decide>: Placing<T> {
     /// plane and its section of it ([`SurfaceCurve`]).
     fn curve(&self) -> SurfaceCurve<T>;
 
-    /// The span of the course's carrier a leg runs from its start, and
-    /// whether it is a whole turn, whose start is no end of it
-    /// ([`geom_brep::curve_pair::Span::endless`]): to the place `end`
-    /// where it is bounded, and otherwise round the whole turn.
-    fn span(&self, end: Option<T>) -> ((T, T), bool);
+    /// The span of the course's carrier from a leg's start round its
+    /// whole turn, whose start is no end of it
+    /// ([`geom_brep::curve_pair::Span::endless`]): where a bounded leg
+    /// ends is the path's own reading ([`Leg::place`]).
+    fn span(&self) -> ((T, T), bool);
 }
 
 /// Where a bounded leg stops: its place along the leg, the row a place
@@ -917,42 +951,24 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         Self { course, end: None }
     }
 
-    /// Whether a place ahead of the start lies short of the leg's end. A
-    /// place at an open end is not on the leg ([`End::open`]).
+    /// Whether a place ahead of the start lies short of the leg's end,
+    /// every place within `image` of `s` alike ([`Spread`]). A place at an
+    /// open end is not on the leg ([`End::open`]).
     ///
     /// # Errors
     ///
-    /// A place at a closed end grazes; an in-band one sets the path
-    /// aside.
-    fn short_of_end(&self, s: T, band: Band) -> Result<bool, Fault> {
+    /// A place at a closed end grazes; an in-band one, or one whose
+    /// image straddles the end, sets the path aside.
+    fn short_of_end(&self, s: T, image: Option<T>, band: Band) -> Result<bool, Fault> {
         let Some(end) = self.end else {
             return Ok(true);
         };
-        match decide(end.row, Margin::of(end.place - s), band).map_err(in_band)? {
+        match decide_reaching_signed(end.row, end.place - s, image, band).map_err(reached)? {
             Sign::Positive => Ok(true),
             Sign::Negative => Ok(false),
             Sign::Zero if end.open => Ok(false),
             Sign::Zero => Err(RayFault::Graze),
         }
-    }
-
-    /// Where the landing `y` lies along the leg, on the row `at`:
-    /// `Some(place)` ahead of its start and short of its end, `None` off
-    /// the leg.
-    ///
-    /// # Errors
-    ///
-    /// A graze or an in-band reading sets the path aside.
-    pub(crate) fn place(
-        &self,
-        y: Point3<T>,
-        at: &'static str,
-        band: Band,
-    ) -> Result<Option<T>, Fault> {
-        let Some(s) = self.course.place(y, at, band)? else {
-            return Ok(None);
-        };
-        Ok(self.short_of_end(s, band)?.then_some(s))
     }
 
     /// **An edge lying along the leg's own course**: the leg runs along
@@ -977,7 +993,7 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
                 behind += 1;
                 continue;
             };
-            if self.short_of_end(s, band)? {
+            if self.short_of_end(s, None, band)? {
                 return Err(RayFault::Graze);
             }
             past += 1;
@@ -987,6 +1003,42 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         } else {
             Err(RayFault::Graze)
         }
+    }
+}
+
+/// **Where along a leg a meeting could stand**: its point's place, and
+/// the image of its reach on the course about it, every place within it
+/// one the meeting could stand at (`None`: the place alone).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Spread<T> {
+    pub(crate) place: T,
+    pub(crate) image: Option<T>,
+}
+
+impl<T: Decide> Leg<T, Places<T>> {
+    /// **Where the landing at `y`, within `reach` of every point it could
+    /// stand at, lies along the leg**, on the row `at`: its [`Spread`]
+    /// ahead of the start and short of the end, `None` off the leg. The
+    /// start and the end are each decided at both bounds of the spread
+    /// ([`decide_reaching_signed`]).
+    ///
+    /// # Errors
+    ///
+    /// A graze or an in-band reading sets the path aside; so does a
+    /// spread that straddles the start or the end ([`straddle`]).
+    pub(crate) fn place(
+        &self,
+        y: Point3<T>,
+        reach: Option<T>,
+        at: &'static str,
+        band: Band,
+    ) -> Result<Option<Spread<T>>, Fault> {
+        let Some(spread) = self.course.spread(y, reach, at, band)? else {
+            return Ok(None);
+        };
+        Ok(self
+            .short_of_end(spread.place, spread.image, band)?
+            .then_some(spread))
     }
 }
 
@@ -1179,7 +1231,8 @@ fn side<T: Decide, D: Legs<T>>(
 }
 
 /// **The crossing offer**: every crossing of `leg` with the boundary but
-/// its slits ([`RegionEdge::slit`]), edge by edge, at its place along the leg ([`Leg::place`]). Each edge's landings are all read
+/// its slits ([`RegionEdge::slit`]), edge by edge, at its spread along the
+/// leg ([`Leg::place`]). Each edge's landings are all read
 /// ([`landings`]) before any of them is placed. Whether one was
 /// offered.
 fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
@@ -1193,12 +1246,14 @@ fn offer<T: geom_brep::ScalarLanes, D: Legs<T>>(
     // ([`Landing`]).
     let values = leg.values();
     for edge in door.edges().iter().filter(|edge| !edge.slit) {
-        for (y, t, sideless) in landings(door, edge, leg, band)? {
-            let Some(s) = values.place(y, D::AT, band)? else {
+        for (at, t, sideless) in landings(door, edge, leg, band)? {
+            let (y, reach) = at.into_parts();
+            let Some(spread) = values.place(y, reach, D::AT, band)? else {
                 continue;
             };
-            crossings.push(
-                s,
+            crossings.push_reaching(
+                spread.place,
+                spread.image,
                 Hit {
                     heading: values.course.heading(y),
                     face_side: door.outward_value(y).cross(edge.traversal_value(t)),
@@ -1283,6 +1338,69 @@ impl<T: Decide> Places<T> {
     }
 }
 
+impl<T: Decide> Places<T> {
+    /// **Where `y`, a crossing on the course within `reach` of every
+    /// point it could stand at, lies along it**, on the row `at`: its
+    /// place, as [`Placing::place`] reads it, and the reach's image on the
+    /// course. Along a line the image is the reach. Round a circle of
+    /// radius `R` a point within `a` of one on it is at most `asin(a/R)`
+    /// round from it, under `a/(R − a)`, so the image is `R·a/(R − a)`, and
+    /// a reach not decided short of the radius bounds no place. The start
+    /// is decided at both bounds of the image, round a circle on the
+    /// shorter way's arc; an image that wraps a whole turn's start does
+    /// not decide it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Placing::place`]'s; a spread that straddles the start, or a
+    /// reach that bounds no place, sets the path aside ([`straddle`]).
+    fn spread(
+        &self,
+        y: Point3<T>,
+        reach: Option<T>,
+        at: &'static str,
+        band: Band,
+    ) -> Result<Option<Spread<T>>, Fault> {
+        let Some(reach) = reach else {
+            return Ok(self
+                .place(y, at, band)?
+                .map(|place| Spread { place, image: None }));
+        };
+        match self {
+            Self::Round(circle) => {
+                let radius = circle.radius();
+                // The radius is decided clear of the reach before it
+                // divides by their gap.
+                if decide_reaching_signed(at, radius, Some(reach), band).map_err(reached)?
+                    != Sign::Positive
+                {
+                    unreachable!("a circle leg's radius is positive")
+                }
+                let image = radius * reach / (radius - reach);
+                let shorter = (radius * swept(circle, y)).abs();
+                match decide_reaching_signed(at, shorter, Some(image), band).map_err(reached)? {
+                    Sign::Positive => Ok(Some(Spread {
+                        place: arc(circle, y),
+                        image: Some(image),
+                    })),
+                    Sign::Zero | Sign::Negative => Err(RayFault::Graze),
+                }
+            }
+            Self::Line(line) => {
+                let s = line.height(y);
+                match decide_reaching_signed(at, s, Some(reach), band).map_err(reached)? {
+                    Sign::Positive => Ok(Some(Spread {
+                        place: s,
+                        image: Some(reach),
+                    })),
+                    Sign::Negative => Ok(None),
+                    Sign::Zero => Err(RayFault::Graze),
+                }
+            }
+        }
+    }
+}
+
 impl<T: Decide> Placing<T> for Places<T> {
     /// Round a circle: read the shorter way round
     /// ([`ray_walk::apart_as`]), then as a turn ahead. Along a line: ahead
@@ -1358,12 +1476,8 @@ impl<T: Decide> Course<T> for Round<T> {
         self.curve
     }
 
-    /// Places are arc lengths, so an angle is a place over the radius.
-    fn span(&self, end: Option<T>) -> ((T, T), bool) {
-        match end {
-            None => ((T::zero(), geom::conic_period::<T>().length()), true),
-            Some(place) => ((T::zero(), place / self.circle.radius()), false),
-        }
+    fn span(&self) -> ((T, T), bool) {
+        ((T::zero(), geom::conic_period::<T>().length()), true)
     }
 }
 
@@ -1409,7 +1523,7 @@ impl<T: Decide> Course<T> for Line<T> {
     /// The direction table reads every edge across a ruling's plane
     /// ([`geom_brep::curve_pair::on_surface::direction`]): a ruling meets
     /// no spiric edge.
-    fn span(&self, _: Option<T>) -> ((T, T), bool) {
+    fn span(&self) -> ((T, T), bool) {
         unreachable!("a ruling is read only across its own plane")
     }
 }
@@ -1707,19 +1821,19 @@ mod tests {
     /// `3π/2` for a landing a quarter turn behind the start.
     #[test]
     fn a_landing_is_placed_short_of_the_legs_end() {
-        let line = leg(x_line(), Some(1.0));
-        let at = |x: f64| line.place(Point3::new(x, 0.0, 0.0), AT, b());
+        let line = leg(x_line(), Some(1.0)).values();
+        let at = |x: f64| line.place(Point3::new(x, 0.0, 0.0), None, AT, b());
         assert!(
-            matches!(at(0.5), Ok(Some(s)) if s == 0.5),
+            matches!(at(0.5), Ok(Some(s)) if s.place == 0.5 && s.image.is_none()),
             "short of the end"
         );
         assert!(matches!(at(-0.5), Ok(None)), "behind the start");
         assert!(matches!(at(1.5), Ok(None)), "past the end");
         assert!(matches!(at(1.0), Err(RayFault::Graze)), "at the end");
-        let round = leg(unit_round(), None);
-        let s = round.place(Point3::new(0.0, -1.0, 0.0), AT, b());
+        let round = leg(unit_round(), None).values();
+        let s = round.place(Point3::new(0.0, -1.0, 0.0), None, AT, b());
         assert!(
-            matches!(s, Ok(Some(s)) if (s - 1.5 * PI).abs() < 1e-12),
+            matches!(s, Ok(Some(s)) if (s.place - 1.5 * PI).abs() < 1e-12),
             "a quarter turn behind is three quarters ahead: {s:?}"
         );
     }

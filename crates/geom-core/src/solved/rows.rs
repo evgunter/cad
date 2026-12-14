@@ -3,7 +3,9 @@
 
 #![allow(clippy::expect_used)]
 
-use super::{Checked, Unadmitted, decide_admit, decide_reaching};
+use super::{
+    Checked, Unadmitted, Unreached, decide_admit, decide_reaching, decide_reaching_signed,
+};
 use crate::{Band, Bounds, Interval, Margin, Sign, Tol};
 
 fn band() -> Band {
@@ -97,6 +99,80 @@ fn a_distance_is_decided_for_every_candidate_within_the_reach() {
     assert!(
         matches!(near, Err(d) if d.predicate == Some("solved_row")),
         "past the band at the point, in its gap at the nearest candidate: {near:?}"
+    );
+}
+
+/// **A signed length is decided where both bounds agree**: a sign at
+/// both, `Zero` at both, and a straddle for a `Zero` against a sign or
+/// for opposite signs, at `f64` and at `Interval`; with no reach it is
+/// read once, as a plain decision.
+#[test]
+fn a_signed_length_is_decided_where_both_bounds_agree() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let at = |value: f64, reach: Option<f64>| {
+        let f = decide_reaching_signed("solved_row", value, reach, band());
+        let i = decide_reaching_signed(
+            "solved_row",
+            Interval::from_bounds(value, value),
+            reach.map(|r| Interval::from_bounds(r, r)),
+            band(),
+        );
+        (f, i)
+    };
+    let both = |label: &str, value: f64, reach: Option<f64>, want: Result<Sign, bool>| {
+        let (f, i) = at(value, reach);
+        for (lane, got) in [("f64", f), ("Interval", i)] {
+            match (want, got) {
+                (Ok(sign), Ok(got)) => assert_eq!(got, sign, "{label}, {lane}"),
+                (Err(true), Err(Unreached::Straddle(d))) => {
+                    assert_eq!(d.predicate, Some("solved_row"), "{label}, {lane}");
+                }
+                (Err(false), Err(Unreached::InBand(_))) => {}
+                _ => panic!("{label}, {lane}: {got:?}, wanted {want:?}"),
+            }
+        }
+    };
+    both(
+        "clear ahead",
+        3.0 * escalate,
+        Some(escalate),
+        Ok(Sign::Positive),
+    );
+    both(
+        "clear behind",
+        -3.0 * escalate,
+        Some(escalate),
+        Ok(Sign::Negative),
+    );
+    both(
+        "zero at both",
+        0.25 * zero,
+        Some(0.5 * zero),
+        Ok(Sign::Zero),
+    );
+    both(
+        "zero against a sign",
+        0.5 * zero,
+        Some(2.0 * escalate),
+        Err(true),
+    );
+    both(
+        "opposite signs",
+        0.5 * escalate,
+        Some(5.0 * escalate),
+        Err(true),
+    );
+    both(
+        "a bound in band",
+        1.5 * escalate,
+        Some(escalate),
+        Err(false),
+    );
+    both(
+        "no reach, read once",
+        -3.0 * escalate,
+        None,
+        Ok(Sign::Negative),
     );
 }
 

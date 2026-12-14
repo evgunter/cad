@@ -166,6 +166,7 @@ const INDIRECT: &[(&str, &str)] = &[
     ("running.rs: net_drift: h", CARRIER_CALL),
     ("solved.rs: decide_admit: row", FORWARDS),
     ("solved.rs: decide_reaching: row", FORWARDS),
+    ("solved.rs: decide_reaching_signed: row", FORWARDS),
     (
         "sym.rs: register_equal: return SymRegistration::Witnessed;",
         NOT_A_NAME,

@@ -674,9 +674,11 @@ fn a_generator_toward_the_apex_lands_nowhere_at_it() {
     let at = |e: &Edge<f64>| {
         let landings = crate::region::landings(&region, e, &leg, b()).ok()?;
         let mut placed = 0;
-        for (y, _, _) in landings {
+        for (at, _, _) in landings {
+            let (y, reach) = at.into_parts();
             if leg
-                .place(y, RuledFaceRegion::<f64>::AT, b())
+                .values()
+                .place(y, reach, RuledFaceRegion::<f64>::AT, b())
                 .ok()?
                 .is_some()
             {
@@ -1024,27 +1026,27 @@ fn far_spline(k: u64, x_lo: f64) -> Edge<f64> {
     )
 }
 
-/// **A spline crossing whose candidates stand on the two halves of a
-/// ruling's plane, or along a stretch, blocks the path on that edge**;
-/// one whose candidates stand on the axis beside one half grazes; one
-/// whose candidates agree lands or is no meeting. The ruling at azimuth
-/// 0 runs in the half-plane `x > 0` of `y = 0`, bounded by the axis.
+/// **A spline crossing whose reach reaches across a ruling's bound is in
+/// band**; one whose reach clears it lands or is no meeting. The ruling
+/// at azimuth 0 runs in the half-plane `x > 0` of `y = 0`, bounded by the
+/// axis; a crossing's reach is the edge's length over its bracket, and its
+/// section side is decided at both bounds of it.
 ///
 /// - A steep crossing over `[10⁹, 10⁹ + 1]` ([`far_spline`]) whose two
-///   adjacent scalars stand `−1.2e-7` and `+1.2e-7` from the axis: the
-///   meeting is left unread over its candidates
-///   (`geom_brep::roots::Unsettled::Reach`), no tolerance moves either
-///   side, so the path is blocked on the spline edge
-///   (`RegionRefusal::CrossingUnread`), not grazed and not read past.
-/// - The same with the lower scalar on the axis and the upper `2.4e-7`
-///   on the ruling's half: a tighter tolerance could decide the lower
-///   one, so the path grazes, as on a lone `Zero`, and is never blocked.
-/// - A crossing at a sine of `10⁻³` is held in the band's bracket, a
-///   stretch: blocked as two halves are.
-/// - At 45° on `[0, 1]` its two scalars read alike: on the ruling's half
-///   one sided landing, on the mirror half none.
+///   adjacent scalars stand `−1.2e-7` and `+1.2e-7` from the axis: its
+///   reach, `3.4e-7`, straddles the axis, so the path is set aside in
+///   band on the section's row, not blocked and not read past.
+/// - The same with the lower scalar on the axis: the reach still reaches
+///   the ruling's half, in band, not a graze.
+/// - A crossing at a sine of `10⁻³` `3e-7` from the axis: its reach,
+///   about `2e-5`, straddles it, in band; `0.3` from it, one sided landing.
+/// - At 45° on `[0, 1]` its reach is a few ulps: on the ruling's half one
+///   sided landing, on the mirror half none.
+///
+/// Mutant: the section read at the candidate alone (blocked, a graze, or
+/// a landing on the near rows).
 #[test]
-fn a_spline_crossing_on_two_halves_of_a_rulings_plane_blocks_the_path() {
+fn a_spline_crossings_reach_across_a_rulings_bound_is_in_band() {
     let read = |spline: Edge<f64>| {
         let region = cylinder(vec![spline.clone()]);
         let leg = region
@@ -1052,26 +1054,30 @@ fn a_spline_crossing_on_two_halves_of_a_rulings_plane_blocks_the_path() {
             .expect("the leg builds");
         crate::region::landings(&region, &spline, &leg, b())
     };
-    let blocked = |label: &str, got: &Result<_, crate::region::Fault>| {
+    let in_band = |label: &str, got: &Result<_, crate::region::Fault>| {
         assert!(
             matches!(
                 got,
-                Err(crate::ray_walk::RayFault::Blocked(RegionRefusal::CrossingUnread { edge, .. }))
-                    if *edge == key(7)
+                Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
+                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT)
             ),
-            "{label} blocks the path on the edge: {got:?}"
+            "{label} sets the path aside in band on the section's row: {got:?}"
         );
     };
-    blocked("two halves", &read(far_spline(7, -1.19e-7)));
-    let beside = read(far_spline(7, 0.0));
-    assert!(
-        matches!(&beside, Err(crate::ray_walk::RayFault::Graze)),
-        "the axis beside one half grazes: {beside:?}"
+    in_band("two halves", &read(far_spline(7, -1.19e-7)));
+    in_band("the axis beside one half", &read(far_spline(7, 0.0)));
+    in_band(
+        "a shallow crossing near the axis",
+        &read(straight_spline(7, 0.0, 3e-7, 1e-3)),
     );
-    blocked("a stretch", &read(straight_spline(7, 0.0, 3e-7, 1e-3)));
+    let clear = read(straight_spline(7, 0.0, 0.3, 1e-3));
+    assert!(
+        matches!(&clear, Ok(l) if l.len() == 1 && !l[0].2),
+        "a shallow crossing clear of the axis, one sided landing: {clear:?}"
+    );
     let own = read(straight_spline(7, 0.0, 3e-7, 1.0));
     assert!(
-        matches!(&own, Ok(l) if l.len() == 1 && !l[0].2 && (l[0].0.x - 3e-7).abs() < 3e-7),
+        matches!(&own, Ok(l) if l.len() == 1 && !l[0].2 && (l[0].0.into_parts().0.x - 3e-7).abs() < 3e-7),
         "on the ruling's half, one sided landing: {own:?}"
     );
     let mirror = read(straight_spline(7, 0.0, -3e-7, 1.0));
@@ -1079,4 +1085,130 @@ fn a_spline_crossing_on_two_halves_of_a_rulings_plane_blocks_the_path() {
         matches!(&mirror, Ok(l) if l.is_empty()),
         "on the mirror half, no meeting: {mirror:?}"
     );
+}
+
+/// The one landing of `spline` on the ruling at azimuth 0 from `z0`
+/// upward, and that leg on the value channel with its end `end` along it
+/// (closed, or `open`).
+fn landed(
+    spline: Edge<f64>,
+    z0: f64,
+    end: Option<(f64, bool)>,
+) -> (
+    geom_brep::curve_pair::on_surface::Reached<f64>,
+    crate::region::Leg<f64, crate::region::Places<f64>>,
+) {
+    let region = cylinder(vec![spline.clone()]);
+    let mut leg = region
+        .ruling(foot(&region, wall(0.0, z0)), true, true)
+        .expect("the leg builds");
+    leg.end = end.map(|(place, open)| crate::region::End {
+        place,
+        row: RuledFaceRegion::<f64>::AT,
+        open,
+    });
+    let got = crate::region::landings(&region, &spline, &leg, b()).expect("the edge lands");
+    let [(at, _, _)] = &got[..] else {
+        panic!("one landing: {got:?}")
+    };
+    (*at, leg.values())
+}
+
+/// Where the landing `at` stands along `leg`: `Some(place)`, `None` off
+/// it, or the fault's class.
+fn placed(
+    at: geom_brep::curve_pair::on_surface::Reached<f64>,
+    leg: &crate::region::Leg<f64, crate::region::Places<f64>>,
+) -> Result<Option<f64>, &'static str> {
+    let (y, reach) = at.into_parts();
+    match leg.place(y, reach, RuledFaceRegion::<f64>::AT, b()) {
+        Ok(spread) => Ok(spread.map(|s| s.place)),
+        Err(crate::ray_walk::RayFault::Graze) => Err("graze"),
+        Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
+            if d.predicate == Some(RuledFaceRegion::<f64>::AT) =>
+        {
+            Err("in band")
+        }
+        Err(other) => panic!("a fault the rows name: {other:?}"),
+    }
+}
+
+/// **A kept crossing is placed along a ruling with its reach**: the
+/// worked example. A spline edge crosses the ruling's plane at a sine of
+/// `10⁻³` at `f64`, its reach about `2e-5` along the edge, which is its
+/// image along the ruling. Its candidate stands `0.5` along the leg from
+/// `z = 0.3`:
+///
+/// - a corner `5e-6` past the candidate is in band (the end's gap read
+///   at `−1.5e-5` and `+2.5e-5`), and one `5e-5` on is decided short;
+/// - a corner `5e-5` before it is decided past;
+/// - a corner past it by the reach and half the band's zero reads `Zero`
+///   at the near bound and a sign at the far: in band;
+/// - a steep crossing's reach is a few ulps: a corner in the zero band of
+///   it reads `Zero` at both bounds, a graze at a closed end and off the
+///   leg at an open one;
+/// - a start `5e-6` short of the candidate is straddled, in band, and one
+///   `5e-5` short decided.
+///
+/// Mutants: the end, or the start, read at the candidate alone.
+#[test]
+fn a_kept_crossing_is_placed_along_a_ruling_with_its_reach() {
+    let shallow = || straight_spline(7, 0.0, 0.3, 1e-3);
+    let (at, leg) = landed(shallow(), 0.3, None);
+    let (_, reach) = at.into_parts();
+    let reach = reach.expect("a searched crossing has a reach");
+    assert!(
+        (1e-5..3e-5).contains(&reach),
+        "the shallow reach: {reach:e}"
+    );
+    let s = placed(at, &leg).unwrap().expect("ahead of the start");
+    assert!((s - 0.5).abs() < 1e-9, "the candidate's place: {s}");
+    let with_end = |end: f64, open: bool| placed(at, &landed(shallow(), 0.3, Some((end, open))).1);
+    assert_eq!(
+        with_end(s + 5e-6, false),
+        Err("in band"),
+        "5 µm short of the corner"
+    );
+    assert_eq!(
+        with_end(s + 5e-5, false),
+        Ok(Some(s)),
+        "50 µm short of the corner"
+    );
+    assert_eq!(with_end(s - 5e-5, false), Ok(None), "50 µm past the corner");
+    assert_eq!(
+        with_end(s + reach + 0.5e-9, false),
+        Err("in band"),
+        "Zero at the near bound, a sign at the far"
+    );
+    let steep = || straight_spline(7, 0.0, 0.3, 1.0);
+    let (at, leg) = landed(steep(), 0.3, None);
+    let s = placed(at, &leg).unwrap().expect("ahead of the start");
+    let at_end = |open| placed(at, &landed(steep(), 0.3, Some((s + 0.5e-9, open))).1);
+    assert_eq!(
+        at_end(false),
+        Err("graze"),
+        "both bounds Zero at a closed end"
+    );
+    assert_eq!(at_end(true), Ok(None), "both bounds Zero at an open end");
+    let from = |z0: f64| {
+        let (at, leg) = landed(shallow(), z0, None);
+        placed(at, &leg)
+    };
+    assert_eq!(from(0.8 - 5e-6), Err("in band"), "the start straddled");
+    assert!(matches!(from(0.8 - 5e-5), Ok(Some(_))), "the start decided");
+}
+
+/// **The coarse fixture is in band where its candidate alone answered
+/// short** (`work/scalar/a-kept-crossings-place-along-a-leg-is-read-at-the-candidate-alone.md`):
+/// [`far_spline`] clear of the axis crosses at `10⁹` with a reach of
+/// `3.4e-7`, the parameter's own step, and a corner `1.2e-7` past its
+/// candidate along the ruling is inside it. Mutant: the end read at the
+/// candidate alone answers short.
+#[test]
+fn the_coarse_fixtures_corner_inside_its_reach_is_in_band() {
+    let far = || far_spline(7, 1e-3);
+    let (at, leg) = landed(far(), 0.3, None);
+    let s = placed(at, &leg).unwrap().expect("ahead of the start");
+    let (_, end_leg) = landed(far(), 0.3, Some((s + 1.2e-7, false)));
+    assert_eq!(placed(at, &end_leg), Err("in band"));
 }

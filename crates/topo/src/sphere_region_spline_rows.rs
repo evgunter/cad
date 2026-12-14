@@ -135,7 +135,10 @@ fn landings_of(
     let mut out = Vec::new();
     for e in &region.edges {
         let met = region::landings(region, e, &leg, band()).map_err(|f| format!("{f:?}"))?;
-        out.extend(met.into_iter().map(|(y, _, sideless)| (y, sideless)));
+        out.extend(
+            met.into_iter()
+                .map(|(y, _, sideless)| (y.into_parts().0, sideless)),
+        );
     }
     Ok(out)
 }
@@ -343,6 +346,12 @@ fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
         let at_dual = region::landings(&dual, d, &dual_leg, band()).expect("the dual lands");
         assert_eq!(at_base.len(), at_dual.len(), "as many landings");
         for ((y, t, sideless), (y_d, t_d, sideless_d)) in at_base.iter().zip(&at_dual) {
+            let ((y, reach), (y_d, reach_d)) = (y.into_parts(), y_d.into_parts());
+            assert_eq!(
+                reach.map(f64::to_bits),
+                reach_d.map(f64::to_bits),
+                "the dual's reach is its base's"
+            );
             assert_eq!(
                 (
                     y.x.to_bits(),

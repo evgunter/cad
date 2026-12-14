@@ -210,6 +210,12 @@ impl<T: Decide> Along<T> {
         self.over
     }
 
+    /// The carrier's length over the bracket, an upper bound on how far
+    /// along it another candidate's point lies.
+    pub(crate) const fn arc(self) -> T {
+        self.arc
+    }
+
     /// Two roots' reaches, for a reading between their points.
     fn with(self, other: Self) -> Self {
         Self {
@@ -568,6 +574,7 @@ mod selection {
     impl Sealed for Indeterminate {}
     impl Sealed for &'static str {}
     impl Sealed for super::CrossWhy {}
+    impl Sealed for geom_core::solved::Unreached {}
     impl<S: Sealed> Sealed for Option<S> {}
     impl<S: Sealed> Sealed for Vec<S> {}
     impl<S: Sealed, E: Sealed> Sealed for Result<S, E> {}
@@ -583,6 +590,7 @@ impl Selection for SpanEnd {}
 impl Selection for Indeterminate {}
 impl Selection for &'static str {}
 impl Selection for CrossWhy {}
+impl Selection for geom_core::solved::Unreached {}
 impl<S: Selection> Selection for Option<S> {}
 impl<S: Selection> Selection for Vec<S> {}
 impl<S: Selection, E: Selection> Selection for Result<S, E> {}

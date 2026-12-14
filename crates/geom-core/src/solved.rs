@@ -183,6 +183,56 @@ pub fn decide_reaching<T: Decide>(
     Err(crate::k_stats::straddle(row, nearest, farthest, band))
 }
 
+/// **Why [`decide_reaching_signed`] gave no sign**: one bound's reading
+/// in the band's escalation, or two bounds that each decided and
+/// disagree, the straddle ([`crate::k_stats::straddle`]). Both carry the
+/// escalation they recorded; a reader that files them apart reads which.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Unreached {
+    /// A bound's reading in the band's escalation.
+    InBand(Indeterminate),
+    /// Two decided bounds that disagree: `Zero` against a sign, or
+    /// opposite signs.
+    Straddle(Indeterminate),
+}
+
+/// **A signed length read at an admitted value's point, decided for
+/// every candidate within `reach` of it** (metres), as
+/// [`decide_reaching`] decides a distance: `value − reach` and
+/// `value + reach` are each decided under `row`, and where the two agree
+/// that is every candidate's sign, both `Zero` included. Any other pair
+/// is the straddle. `value` moves by at most the reach between two
+/// candidates' points (a distance, a component along a unit, a height).
+/// `None` is a value with no other candidate (a closed-form root, an
+/// edge's own end), read once.
+///
+/// # Errors
+///
+/// [`Unreached`], as its variants say.
+pub fn decide_reaching_signed<T: Decide>(
+    row: &'static str,
+    value: T,
+    reach: Option<T>,
+    band: Band,
+) -> Result<Sign, Unreached> {
+    let Some(reach) = reach else {
+        return crate::k_stats::decide(row, Margin::of(value), band).map_err(Unreached::InBand);
+    };
+    let lower = crate::k_stats::decide_reported(row, Margin::of(value - reach), band)
+        .map_err(Unreached::InBand)?;
+    if lower.sign == Sign::Positive {
+        return Ok(Sign::Positive);
+    }
+    let upper = crate::k_stats::decide_reported(row, Margin::of(value + reach), band)
+        .map_err(Unreached::InBand)?;
+    if upper.sign == lower.sign {
+        return Ok(lower.sign);
+    }
+    Err(Unreached::Straddle(crate::k_stats::straddle(
+        row, lower, upper, band,
+    )))
+}
+
 /// **What a candidate's check read** ([`decide_admit`]): the residual's
 /// margin at the candidate, what the check states of how far along
 /// another candidate it would admit could lie from it (metres,

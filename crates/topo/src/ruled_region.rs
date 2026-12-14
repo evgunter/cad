@@ -309,10 +309,10 @@ impl<T: Decide> region::Course<T> for LegShape<T> {
         }
     }
 
-    fn span(&self, end: Option<T>) -> ((T, T), bool) {
+    fn span(&self) -> ((T, T), bool) {
         match self {
-            Self::Parallel(round) => round.span(end),
-            Self::Ruling(line) => line.span(end),
+            Self::Parallel(round) => round.span(),
+            Self::Ruling(line) => line.span(),
         }
     }
 }
