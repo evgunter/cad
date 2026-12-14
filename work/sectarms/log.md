@@ -1297,3 +1297,11 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - **Overlap with PR 7537:** both change `a_loop_past_the_step_budget`, so whichever lands second resolves (7537's two-way match, 9281's ε).
 - **Fable full review dispatched** (`review-9281.md`); subscribed to the PR.
 - **PR 7537's fix pass** is waiting on its own background runs.
+- **Correction (same day).** The public section does *not* decline: `curved.rs::section` falls back to `reading.all()` when the sweep declines, so a caller now sees `Ok(Counted([]))` where main refused `Unaccounted { CellBudget }`.
+  - **Ruled acceptable anyway:**
+    - the old refusal was budget exhaustion, not a design choice;
+    - the exclusion is a zero test;
+    - the README treats the exact empty as an answer (~539);
+    - the plane lane gives the same public answer.
+  - **The lane:** states the change plainly in the body.
+  - **The reviewer:** checks that the empty is truly certified, and that no consumer builds a wrong body from it.
