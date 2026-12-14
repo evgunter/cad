@@ -823,6 +823,7 @@ pub(crate) fn tessellate_trimmed(
                 let div = if std::env::var_os("LANE_DIV").is_some() { crate::lane_div::face_n(fk) } else { None };
                 let div2 = if std::env::var_os("LANE_DIV2").is_some() { crate::lane_div2::face_cols(fk) } else { None };
                 if let Some(c) = div2 {
+                    if std::env::var_os("LANE_DUMP_DIV2").is_some() { eprintln!("DIV2COLS {fk:?} u0={} u1={} raw={:?}", u0.to_degrees(), u1.to_degrees(), c.iter().map(|u| format!("{:.4}", u.to_degrees())).collect::<Vec<_>>()); }
                     let d: Vec<f64> = c.into_iter().filter(|&u| u > u0 && u < u1).collect();
                     note(&format!("div2 cols {}", d.len() + 1));
                     Some(d)

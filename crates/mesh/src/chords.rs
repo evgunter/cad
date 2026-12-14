@@ -141,6 +141,7 @@ pub(crate) fn compute_chords(
         // wall edge is one 3-D chord but many UV steps of its wall's
         // lattice.
         let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, n)?;
+        if std::env::var_os("LANE_STAGE").is_some() { eprintln!("STAGE {ek:?} carrier={n} tighten={}", schedule.count()); }
         counts.insert(ek, schedule.count());
         schedules.insert(ek, schedule);
     }
@@ -149,6 +150,7 @@ pub(crate) fn compute_chords(
     for (ek, floor) in short_loop_floors(body, &counts) {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, floor)?;
+        if std::env::var_os("LANE_STAGE").is_some() { eprintln!("STAGE {ek:?} short_loop_floor={floor} tighten={}", schedule.count()); }
         counts.insert(ek, schedule.count());
         schedules.insert(ek, schedule);
     }
@@ -157,6 +159,7 @@ pub(crate) fn compute_chords(
     for ek in coincident_end_floors(body, &counts)? {
         let curve = crate::boundary::edge_curve(body, ek)?;
         let schedule = tighten(body, routes, curve, ek, delta, bounds, &mut lattices, 2)?;
+        if std::env::var_os("LANE_STAGE").is_some() { eprintln!("STAGE {ek:?} coincident_end tighten={}", schedule.count()); }
         counts.insert(ek, schedule.count());
         schedules.insert(ek, schedule);
     }

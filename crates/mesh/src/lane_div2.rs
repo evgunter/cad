@@ -35,6 +35,7 @@ fn kind(s: &Surface<f64>) -> &'static str {
         Surface::Cylinder { .. } => "cylinder",
         Surface::Cone { .. } => "cone",
         Surface::Sphere { .. } => "sphere",
+        Surface::Spindle { .. } if std::env::var_os("LANE_DIV2_SPINDLE").is_some() => "spindle",
         _ => "other",
     }
 }
@@ -73,6 +74,7 @@ pub(crate) fn divide(
     for (fk, _) in body.faces() {
         let Ok(surface) = body.face_surface(fk) else { continue };
         let k = kind(&surface);
+        log(&format!("DIV2FACE\t{fk:?}\t{k}\tspline={}\t{:?}", surface.spline_chart().is_some(), std::mem::discriminant(surface)));
         if k == "other" || surface.spline_chart().is_some() { continue; }
         kinds.insert(fk, k);
         let Ok(lift) = crate::trimmed::face_domain(body, fk, band) else { continue };
@@ -201,8 +203,10 @@ pub(crate) fn divide(
         if kind_short == "floor" {
             let us: Vec<f64> = ts[1..ts.len() - 1].iter().map(|&t| r.pcurve.eval(t).x).collect();
             floor_pts.insert(r.ek, us.clone());
-            for &j in &by_edge[&r.ek] {
-                let f = rims[j].fk;
+            let targets: Vec<FaceKey> = if std::env::var_os("LANE_DIV2_FLOORRUN").is_some() {
+                faces.iter().copied().filter(|f| run_of[f] == run_of[&r.fk]).collect()
+            } else { by_edge[&r.ek].iter().map(|&j| rims[j].fk).collect() };
+            for f in targets {
                 let shift = off[&f] - off[&r.fk];
                 extra.entry(f).or_default().extend(us.iter().map(|&u| (u + shift, false)));
             }
