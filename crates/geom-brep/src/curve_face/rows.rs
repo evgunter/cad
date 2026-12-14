@@ -558,7 +558,7 @@ fn every_door_name_carries_a_listed_prefix() {
         indirect,
         [
             "circle_roots.rs: harmonic_roots_as: root_slack",
-            "conic_quadric/in_band_sweep.rs: a_circle_of_radius_1500_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
+            "conic_quadric/in_band_sweep.rs: a_circle_of_radius_700_reading_its_noise_in_the_gap_is_answered_truly: LADDER_ROWS.noise()",
             "cross.rs: decide_every: row",
             "line_patch.rs: one_side_as: name",
             "line_patch.rs: side_as: name",
@@ -582,6 +582,7 @@ fn every_door_name_carries_a_listed_prefix() {
         census.consts.iter().map(String::as_str).collect::<Vec<_>>(),
         [
             "composite/walk.rs: AT_CREASE",
+            "composite/walk.rs: BRACKET_BAND",
             "composite/walk.rs: PAST_THE_BAND",
             "composite/walk.rs: ROOT_ON",
             "composite/walk.rs: STRETCH",

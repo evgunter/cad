@@ -2465,8 +2465,9 @@ pub enum NodeErrorKind {
     /// operation that assembles a body itself (a graft of pieces)
     /// finishes it at its own end ([`topo::AtRestPolicy::finish`]), and
     /// one that moves a finished body (a placement's read into a frame,
-    /// a mirror, the twist) asks the session box again
-    /// ([`topo::FinishedBody::moved`]). Every finding, each read through
+    /// a mirror, the twist) asks the session box again and derives again
+    /// the rows its map does not carry ([`topo::FinishedBody::moved`]).
+    /// Every finding, each read through
     /// its family.
     NotFinished {
         /// The finish's findings.
@@ -2975,13 +2976,14 @@ impl crate::spoken::Say for NodeErrorKind {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::spoken::Said;
         match self {
-            Self::Expr { slot, source } => {
-                write!(
-                    f,
-                    "the expression at slot {} failed to evaluate: {source}",
+            Self::Expr { slot, source } => say!(
+                f,
+                format_args!(
+                    "the expression at slot {} failed to evaluate: ",
                     slot.label()
-                )
-            }
+                ),
+                Said(source, by)
+            ),
             Self::Profile(e) => write!(f, "the replayed profile failed validation: {e}"),
             Self::RepeatedProfile { error, at } => {
                 write!(f, "the replayed profile failed validation: {error}")?;
@@ -3151,11 +3153,14 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::MissingInput { input } => {
                 say!(f, by.node_as(*input, "input"), " names no live node")
             }
-            Self::UnresolvedRead { slot, var } => write!(
+            Self::UnresolvedRead { slot, var } => say!(
                 f,
-                "its {slot} reads {var}, which no live operation defines: the operation it \
-                 read was deleted. {}",
-                crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+                format_args!("its {slot} reads "),
+                by.said_var(*var),
+                format_args!(
+                    ", which no live operation defines: the operation it read was deleted. {}",
+                    crate::sentence::Recourse(format_args!("point the {slot} at a live operation"))
+                )
             ),
             Self::SelectResolve {
                 slot,
@@ -3292,27 +3297,28 @@ impl crate::spoken::Say for NodeErrorKind {
                     findings.render(geom_brep::recourse::Reading::AtRest)
                 )
             }
-            Self::NoSuchPiece { pick, at } => write!(
+            Self::NoSuchPiece { pick, at } => say!(
                 f,
-                "the pick {pick} names no piece at step {} of its path: its copy's source holds \
-                 none there. {}",
-                at + 1,
-                crate::sentence::Recourse("pick a piece the source holds")
+                by.var_as("pick", *pick),
+                format_args!(
+                    " names no piece at step {} of its path: its copy's source holds none \
+                     there. {}",
+                    at + 1,
+                    crate::sentence::Recourse("pick a piece the source holds")
+                )
             ),
             Self::PieceShape { pick, family } => {
-                if *family {
-                    write!(
-                        f,
-                        "the piece {pick} picks is a family. {}",
-                        crate::sentence::Recourse("read one member of it by index")
-                    )
+                let (is, recourse) = if *family {
+                    ("a family", "read one member of it by index")
                 } else {
-                    write!(
-                        f,
-                        "the piece {pick} picks is one body. {}",
-                        crate::sentence::Recourse("read it without an index")
-                    )
-                }
+                    ("one body", "read it without an index")
+                };
+                say!(
+                    f,
+                    "the piece that ",
+                    by.var_as("pick", *pick),
+                    format_args!(" picks is {is}. {}", crate::sentence::Recourse(recourse))
+                )
             }
             Self::MemberOutOfRange { input, at } => {
                 let at: Vec<String> = at.iter().map(i64::to_string).collect();
@@ -3362,7 +3368,8 @@ impl crate::spoken::Say for NodeErrorKind {
                     f,
                     "the count of index ",
                     by.read(*index),
-                    format_args!(" did not evaluate: {source}")
+                    " did not evaluate: ",
+                    Said(source, by)
                 )
             }
             Self::IndexCountOutOfRange { index, count } if *count < 0 => say!(
@@ -3440,9 +3447,11 @@ impl crate::spoken::Say for NodeErrorKind {
                 crate::sentence::article(&pose.to_string())
             ),
             Self::PoseDegenerate { construction } => say!(f, Said(&construction, by)),
-            Self::PoseScalar { var: _, source } => {
-                write!(f, "a scalar the pose reads did not evaluate: {source}")
-            }
+            Self::PoseScalar { var: _, source } => say!(
+                f,
+                "a scalar the pose reads did not evaluate: ",
+                Said(source, by)
+            ),
             Self::CountOutOfRange {
                 slot,
                 count,
@@ -3512,15 +3521,20 @@ impl crate::spoken::Say for NodeErrorKind {
                 "`{verb}` of {a} against {b} needs them parallel, and {predicate} decided they \
                  are not — this pair IS in the v1 table, so the tilt is what to fix"
             ),
-            Self::MeasureNonFinite { source } => write!(
+            Self::MeasureNonFinite { source } => say!(
                 f,
-                "the measured expression did not evaluate to a finite value: {source}"
+                "the measured expression did not evaluate to a finite value: ",
+                Said(source, by)
             ),
             Self::PayloadExpr {
                 what,
                 index,
                 source,
-            } => write!(f, "{what} {index} failed to evaluate: {source}"),
+            } => say!(
+                f,
+                format_args!("{what} {index} failed to evaluate: "),
+                Said(source, by)
+            ),
             Self::AssertionDimension { measured, bound } => write!(
                 f,
                 "the assertion's bound is {} {bound} and the measure it constrains is \

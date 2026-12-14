@@ -2606,6 +2606,10 @@ NOT_BOUND = {
     # mention's node rides as the payload's `NodeId`.
     "Mention": SHAPE,
     "Mentioned": SHAPE,
+    # A thing a sentence says only by its tag (an absent node, an
+    # unnamed space, a carry's read): Python reads it in the message
+    # text, spelled by its tag.
+    "ByTag": SHAPE,
     "Put": SHAPE,
     "Run": SHAPE,
     "SaidName": SHAPE,
@@ -2617,6 +2621,10 @@ NOT_BOUND = {
     "say": SHAPE,
     "sentence": SHAPE,
     "display_said": SHAPE,
+    # A load refusal said by the document the file spells: Python's
+    # `load` raises `PersistError`, whose message and payload carry the
+    # refusal, its nodes riding the payload as `NodeId`s.
+    "load_refusal_said": SHAPE,
     "node_text": SHAPE,
     "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
