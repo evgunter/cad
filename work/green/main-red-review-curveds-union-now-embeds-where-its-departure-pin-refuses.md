@@ -1,0 +1,23 @@
+---
+id: main-red-review-curveds-union-now-embeds-where-its-departure-pin-refuses
+kind: issue
+title: "Main red (slow set): review_curved's union now reads Embedded at the shared edge where its row pins a departure refusal"
+status: open
+opened: 2026-12-14
+priority: P2
+cost: E
+refs: [a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge]
+---
+
+Found by a SCALAR reviewer of PR 9245. The row fails on a clean worktree at main's `60b1bd35595`, at the default ε, and in the same way at the PR's head, so it is main's.
+
+`sweep::all review_arm_vs_reach_probes::review_curved_unions_refuse_departure_at_the_shared_edge_past_the_depth_floor` (`crates/sweep/tests/review_arm_vs_reach_probes.rs:329`) is a slow-set row, so it needs `--ignore-default-filter`:
+
+```
+panicked at crates/sweep/tests/review_arm_vs_reach_probes.rs:336:13:
+lb=0.04: A ∪ B: the solid SolidKey(1v1) refuses at the departure arm at a shared edge past the depth floor; it now reads Embedded, so re-pin it (embedded, if that is what it reads)
+```
+
+Command: `cargo nextest run --profile ci --ignore-default-filter -p sweep -E 'test(review_curved_unions_refuse_departure)'`. Not run at ε 1e-6 or 1e-12; the row skips 1e-6.
+
+The row pins EMBED's open `a-curved-cell-parted-at-the-depth-floor-leaves-its-union-refusing-departure-at-the-shared-section-edge`. A merge on main now certifies the union `Embedded`, which may be what that row asks for. Bisect to the merge, read whether `Embedded` is the right answer, and either re-pin the row, as its message asks, and close or narrow EMBED's row, or fix the regression.
