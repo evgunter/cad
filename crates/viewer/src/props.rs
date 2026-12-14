@@ -2037,6 +2037,19 @@ pub fn slot_typed_edit(
     ))
 }
 
+/// **A bare number typed at a field is the lone `0`** — the rule is the
+/// kernel's own (`Formula::is_zero`, "the lone constant `0`, at any
+/// dimension"; DESIGN `[variables.literals]`, GUI-DESIGN G4): every
+/// spelling of a zero with no unit (`0`, `0.0`, `-0`, `0e0`) parses to
+/// it, and a bare number is one of those exactly when its value is zero.
+/// The number door's reading of that rule, for a value that reaches it
+/// with no text: a count's `0` too, which reads the integer constant. A
+/// zero with a unit (`0 mm`) never reaches the number door.
+#[must_use]
+pub fn is_lone_zero(value: SlotValue) -> bool {
+    matches!(value, SlotValue::Continuous(0.0) | SlotValue::Count(0))
+}
+
 /// **The literal a number typed at `slot` writes**, remembering `unit`
 /// — what [`slot_typed_edit`] puts in a slot the document holds and a
 /// profile editor's held field puts in its draft, so a typed number
