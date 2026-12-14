@@ -1298,3 +1298,4 @@ Usage, per `get_session` at each phase's end:
   - "Nothing decided" holds inside the map, since the derivation runs at the door.
   - Declined: readers deriving on a miss, and completing on every rotation.
 - **The refusal that moves:** a squared line's net row now moves, or refuses `NotFinished` with its lane's refusal, where it refused `Corrupt`. The lane lists `Corrupt`'s matchers.
+- The heading above reads 01:56Z; it was written at 01:55Z.
