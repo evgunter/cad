@@ -676,9 +676,11 @@ mod tests {
             let n2 = Frame::new(o, n * 3.0, Vec3::unit_x()).axis();
             (!n1.equals_exactly(n2)).then_some((n1, n2))
         });
-        let Some((n1, n2)) = twin else {
-            panic!("no direction here squares to two stored axes");
-        };
+        assert!(
+            twin.is_some(),
+            "no direction here squares to two stored axes"
+        );
+        let Some((n1, n2)) = twin else { return };
         let t = (n1 - n2).norm();
         for r in [1.0, 1e8] {
             let c = |n: Vec3<f64>| Circle::new(Frame::new(o, n, Vec3::unit_x()), size(r));
