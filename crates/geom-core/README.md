@@ -200,14 +200,25 @@ search chooses is which number stands for the root, not where the root
 is. A curve fitted through measured feet (an edge's image in a spline
 wall's chart) is a net of numbers, one of many that would serve. A proposal is `f64` by type until one door admits it: the
 candidate and its check go in, the door enters the candidate in `T` and
-runs the check there (for a number, that it lies within the enclosure of
-the model's root its search proved, and that the residual of the
+runs the check there (for a number, that it lies within the bracket its
+search closed on, inside the enclosure of the model's root its search
+proved, and that the residual of the
 equation it solves reads zero within the band: for a crossing, its
 point read against the face; for a foot, its offset along the carrier;
 for a fitted image, the certificate that the wall composed with
 it stays within the band of the carrier), and the admitted `T` with
-what the check produced, or the refusal, comes out. A caller cannot
-have the `T` without its check, so what the value claims is what was
+what the check produced, or the refusal, comes out. At `f64` a search
+for a crossing proves which root a number stands for, not how near it
+lies: the number's residual reads zero within the band, but rounding
+over the crossing's sine can carry the sign change the search closes on
+more than the band from the model's root along the curve. So at `f64`
+the enclosure a crossing's search proves is the piece of the curve shown
+to hold that one root and no other (today, a monotone piece whose ends
+read past the band on opposite sides), and the bracket the door admits a
+number within (today, two adjacent floats where the walk proves each
+end's sign, longer where the band decides an end) says which number is
+stored, not how far it lies from the root. A caller cannot have the `T` without
+its check, so what the value claims is what was
 checked: this number lies within that enclosure of the true root and
 its residual reads zero, this curve serves, never that it is the true
 root or the true image. Whether the point at an admitted value meets a
@@ -239,10 +250,24 @@ it refuses as unresolved at the band. The door therefore returns the
 admitted value with that bound: how far another admissible candidate
 could lie from it, in each direction a reader decides on (for a fitted
 image, the certificate's envelope; for a crossing parameter, the
-enclosure's length along the edge as well as the distance across the
-face). A check that
+length along the edge of the bracket its search closed on, which at
+`f64` bounds which number was drawn and not where the root lies, as well
+as the distance across the face). A check that
 bounds less than its readers decide on is widened, or the reader
-re-posed. The check is the one decision a proposal may change, and its
+re-posed. A decision about where a crossing's root stands against a
+feature (an end, a trim edge, another root), searched or closed form, is
+asked of the model in a form the crossing's sine does not enter (today:
+whether the curve comes within the band of the trim edge; whether the
+end's point lies within the band of the surface; whether the curve
+between the two roots stays within the band). Where the model puts the
+two within the band of each other, the root and the feature are one
+meeting, which is the answer and where the body is split. Where it shows
+them apart, the side is read at the stored number, which stands on the
+root's side, since the curve between the stored number and the root
+stays within the band of the surface, and so cannot pass the feature
+without meeting it. Where it can do neither, the reader refuses as
+unresolved at the band. The check is the one decision a proposal may
+change, and its
 refusal says which it is: no candidate passes, which a person can act
 on, or the one drawn did not, which is the kernel's own frontier.
 
@@ -621,7 +646,12 @@ This section is where that rule's parts live.
   admission rule read as a length, the longest lever over which a short
   chain's rounding still fits the headroom (a run is admitted exactly
   where `R` is at least the box). `R` is read through one `Tolerance`
-  door, never a site's own constant. A read made before the extent it is
+  door, never a site's own constant. A crossing's root's place along its
+  curve, searched or closed form, is a quotient of this kind, its
+  residual over its crossing's sine, but a re-posing removes it: what is
+  decided from that place is asked with none of that crossing's sine in
+  it (DL5.2), so the pole's reach does not apply to it. A read made
+  before the extent it is
 consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its

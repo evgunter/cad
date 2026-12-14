@@ -2,10 +2,13 @@
 id: the-source-reader-takes-a-path-attribute-spelled-in-a-string-for-a-mount
 kind: issue
 title: test_utils::source's unread-site check reads topo live.rs's string literal "#[path = \"" as a #[path] mount it cannot follow, so topo's recourse roster is red on its harness
-status: open
+status: closed
 opened: 2026-12-03
 priority: P1
 cost: E
+branch: pickup/source-reader-path-literal
+closed: 2026-12-14
+pr: 9289
 ---
 
 
@@ -42,3 +45,7 @@ P1.
 
 The reader stops taking a `#[path` spelled inside a string literal as a
 site, the pin comes out, and the roster reads whatever else is owed.
+
+## Closed (2026-12-14, PR 9289)
+
+`predicate_census` finds both of its needles, `include!` and `#[path`, in the literal-blanked view (`code_only`), where the attribute token survives and a string's contents do not. `an_included_data_file_is_no_blind_spot` gains a file spelling both needles in literals; it fails on the old view and passes on the new. topo's roster is unpinned. Its first unpinned run showed 7 undeclared consts, 34 unlisted and 19 stale indirect sites, the drift the pin had hidden since 2026-12-03. They are re-synced in the same PR, each site read at its source (the PR body lists them by kind). The one production edit is session_box's private `Walls::past` → `past_as`, so the roster can declare it without catching every other `past` in the crate.

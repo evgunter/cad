@@ -661,3 +661,57 @@ fn a_cavity_with_its_spline_walls_unreversed_is_refused_at_the_gate() {
         "the cavity's shell reads as a second outer shell: {refused:?}"
     );
 }
+
+/// **A lofted cylinder flush on a brick's face reads its round rim on
+/// the pair's carried section**, as the loft prism's straight rims are
+/// read: the rim, an edge of the spline wall lying in the brick's plane,
+/// rides the plane × spline section's component at its foot, and the
+/// run stops where that section mints no carrier along the side of the
+/// wall's rectangle (`Unminted(WallRegion)`), never at a refusal of a
+/// plane lane the spline wall has none of (`CurvedBooleanUnsupported`).
+/// The runs that do not reach the join refuse at the extent gate.
+#[test]
+fn a_lofted_cylinder_flush_on_a_brick_reads_its_rim_on_the_carried_section() {
+    use geom_brep::{CarryRefusal, NoCarrier};
+    use topo::{BooleanError, SectionUnbuilt};
+    let t = tol();
+    let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
+    for (pn, (x, y, z)) in [
+        ("stacked under", ((-2.0, 2.0), (-2.0, 2.0), (-1.0, 0.0))),
+        (
+            "around, sharing the bottom",
+            ((-2.0, 2.0), (-2.0, 2.0), (0.0, 3.0)),
+        ),
+    ] {
+        let (bk, _) = brick(x, y, z);
+        let bk = finished(pn, bk, t);
+        let mut at_the_rim = 0;
+        for Run { op, got, .. } in six_runs(&lcyl, &bk) {
+            match got {
+                Err(BooleanError::GermSectionUnbuilt {
+                    a_kind,
+                    b_kind,
+                    why: SectionUnbuilt::Carry(CarryRefusal::Unminted(NoCarrier::WallRegion)),
+                    ..
+                }) => {
+                    assert!(
+                        matches!(
+                            (a_kind, b_kind),
+                            (geom::SurfaceKind::Nurbs, geom::SurfaceKind::Plane)
+                                | (geom::SurfaceKind::Plane, geom::SurfaceKind::Nurbs)
+                        ),
+                        "{pn} / {op}: the rim's section is the wall's against the brick's \
+                         plane, read {a_kind:?} × {b_kind:?}"
+                    );
+                    at_the_rim += 1;
+                }
+                Err(BooleanError::NurbsExtentUnsupported { .. }) => {}
+                other => panic!(
+                    "{pn} / {op}: stops at the rim's carry or the extent gate, read {:?}",
+                    other.map(|_| ())
+                ),
+            }
+        }
+        assert!(at_the_rim > 0, "{pn}: some run reaches the rim's carry");
+    }
+}

@@ -6949,11 +6949,17 @@ mod tests {
             impls += 1;
             let open = at + header.len() - 1;
             let close = test_utils::source::balanced_end(&code, open).expect("an impl closes");
+            // A `Self { .. }` followed by `=` is a pattern (`let`, `if
+            // let`, a match arm), not a literal.
             sites.extend(
                 code[open..close]
                     .match_indices("Self {")
                     .map(|(k, _)| open + k)
-                    .filter(|&k| !code[..k].trim_end().ends_with("let")),
+                    .filter(|&k| {
+                        let brace = k + "Self ".len();
+                        test_utils::source::balanced_end(&code, brace)
+                            .is_none_or(|end| !code[end + 1..].trim_start().starts_with('='))
+                    }),
             );
         }
         assert!(impls >= 2, "the walk found {impls} `MintedEdge` impls");
