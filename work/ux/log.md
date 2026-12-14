@@ -2478,3 +2478,19 @@ edits)". That is over the 15-min bar, and not queue time. The likely
 cause is that a merge of main widens "this diff". Not chased: the
 step's selection lives in CI, outside this track. If it recurs it
 needs a row.
+
+## 2026-12-14 — 9262 (hold-on-scroll) opened; FULL review dispatched
+
+PR 9262 fixes `the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`.
+The filed premise was wrong. The cause is that the hold's give-back
+(pointer leaving) requested no discard, so it was painted a frame late,
+on any pane.
+
+The class check found two siblings:
+- the "pointer on the rows" test read the pass's own shrunk rect;
+- a menu a row opened past the rows read as leaving the pane.
+
+All three are fixed, with a leave-and-arrive matrix added to the hold's
+tests. The FULL review is on Opus (session_013mPGJ6CUFqa24gNcpF1EES) at
+fba460081d. It was dispatched alongside the hosted gate, since the
+review and the gate are independent.
