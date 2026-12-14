@@ -28,3 +28,17 @@ stands on every `Rounded<Interval>` reading.
 
 What is owed: at an enclosure scalar, `Rounded`'s first-order charge is
 the enclosure's own width (or zero), not a second copy of it.
+
+## 2026-12-14: the same first-order charge at `f64`, on `c₂₀ − c₀₂`
+
+`Rounded` charges every operation its rounding even where the operation
+is exact, so `ConicPoly::split_second`'s `A = (c₂₀ − c₀₂)/2` carries
+`u·a²` from `c₂₀`'s and `c₀₂`'s formation even on an axis-aligned round
+conic, where the difference is exactly zero (`polynomial.rs`,
+`split_second`). That bound reaches the zero lane's meter: 13 of r1's 14
+remaining answer → refusal poses (round ellipses against a sphere at
+ε 1e-12, PR 9150's body) refuse on it. On a generic frame the error is
+real, not an over-charge: r1 (delta 2 on `8aae2c2c7`) measured the
+constant's true error at about a quarter of its bound there. So the
+owed fix is the over-charge at exact operations only (a formation known
+exact charged nothing), not the generic case.

@@ -135,7 +135,7 @@ impl<T: Real> Position<T> {
             let value = k * dot;
             let own = unit * value.abs() + k.abs() * compensated(dot, products(w, n));
             let apart = (plain - value).abs();
-            exact(plain).with_charge(apart + unit * apart + own)
+            exact(plain).with_charge(apart + rounding_charge(apart) + own)
         };
         let d = self.at - o;
         let h = crate::frame::plane_offset(o, n, self.at);
@@ -396,17 +396,23 @@ impl<T: Real> ConicPoly<T> {
     /// Refuses two polynomials read about different placements: the
     /// coefficients of `κ`, `σ` about a centre, and about anchors of two
     /// phases, are of different functions, so combining them is a
-    /// reader's composition error. The phases are compared wherever the
-    /// scalar can say two values are one ([`Real::same_value`]). (A
-    /// polynomial carries its placement, not its conic, so two conics held
-    /// alike pass.)
+    /// reader's composition error. The phases are compared on their value
+    /// channel ([`Real::without_tangent`]), where a value scalar compares
+    /// bits ([`Real::same_value`]). A scalar whose value channel cannot say
+    /// two values are one (the symbolic tier, a recording scalar) carries
+    /// the phase its construction minted and no other: a phase is one of
+    /// a conic's stored numbers, never a reading, so two polynomials at
+    /// such a scalar differ in phase only by reading two conics, which the
+    /// placement's kind cannot tell either. (A polynomial carries its
+    /// placement, not its conic.)
     fn one_placement(&self, o: &Self) {
+        let one = |x: T, y: T| {
+            let (x, y) = (x.without_tangent(), y.without_tangent());
+            !x.same_value(x) || x.same_value(y)
+        };
         let same = match (self.held, o.held) {
             (Held::Centre, Held::Centre) => true,
-            (Held::Arc { phase: p }, Held::Arc { phase: q }) => {
-                let says = p.0.same_value(p.0);
-                !says || (p.0.same_value(q.0) && p.1.same_value(q.1))
-            }
+            (Held::Arc { phase: p }, Held::Arc { phase: q }) => one(p.0, q.0) && one(p.1, q.1),
             _ => false,
         };
         assert!(
@@ -736,8 +742,10 @@ impl<T: Real> ConicPoly<T> {
     /// `κ·(−2k_c·c₂₀ − k_s·c₁₁) + σ·(−2k_s·c₀₂ − k_c·c₁₁)` and its constant
     /// `−A·(k_c² − k_s²) − c₁₁·k_c·k_s + ((c₂₀ + c₀₂)/2)·(1 − |k|²)`, at any
     /// phase, formed from small terms (the stored point's own constant
-    /// is never summed with the semi-axes' squares), so the remainder is
-    /// the second harmonic alone. Returned with that harmonic's amplitude `|(A, B/2)|` and a
+    /// is never summed with the semi-axes' squares; it carries `A`'s
+    /// rounding, which on a frame not square to the bit is the semi-axes'
+    /// squares' formation, `u·a²`), so the remainder is the second
+    /// harmonic alone. Returned with that harmonic's amplitude `|(A, B/2)|` and a
     /// bound on the exact remainder's `|·|` over the turn: the amplitude
     /// with the bounds of `c₂₀ − c₀₂` and `c₁₁` and its own rounding. The
     /// fold's rounding is in `F₁`'s coefficients' bounds.

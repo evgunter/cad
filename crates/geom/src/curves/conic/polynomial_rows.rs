@@ -1310,8 +1310,9 @@ fn a_heights_extent_carries_its_windows_bound_and_holds_the_exact_height() {
     );
 }
 
-/// **The first degree's constant about an anchor is the stored point's
-/// own, not re-based.** A round ellipse held at its seam vertex on an
+/// **A round, axis-aligned conic's first-degree constant about an anchor
+/// is the stored point's own, not re-based** (on a generic frame it also
+/// carries `A`'s rounding, `u·a²`, within its bound). A round ellipse held at its seam vertex on an
 /// axis-aligned frame (so `c₂₀ − c₀₂` and `c₁₁` are exactly zero), `a`
 /// from `1e4` to `1e9`, its squared distance from a point `0.42 m`
 /// beside the anchor: the first degree read at the anchor is the
@@ -1319,7 +1320,7 @@ fn a_heights_extent_carries_its_windows_bound_and_holds_the_exact_height() {
 /// distance within its bound. Red where the constant is summed through
 /// `(c₂₀ + c₀₂)/2 ~ a²` and back (`−128 m²` at `1e9` against `0.17`).
 #[test]
-fn the_first_degrees_constant_about_an_anchor_is_the_stored_points_own() {
+fn a_round_axis_aligned_conics_first_degree_constant_is_the_stored_points_own() {
     for a in [1e4, 1e6, 1e8, 1e9] {
         let pos = Position::new(
             Point3::new(0.5, -0.25, 0.125),
