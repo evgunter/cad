@@ -1186,3 +1186,8 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - **Ev asked:** is this an equally sound but stronger method, and are there analogous sites?
 - **Answered on the PR:** yes for all three parts, each still a proof and none changing what is decided. I listed four analogous sites from the designers' reports (tube transversality, the exclusion test, the crease pass, the `Jets` readers).
 - Dispatched a read-only Fable audit for further low-order or translation-variant enclosures; its result goes on PR 9242.
+- **Enclosure audit back; summary posted on PR 9242.**
+  - Translation-invariant second-derivative nets already exist (`patch_bound::PatchCell::s_uu…`), which makes part 2 cheaper.
+  - Ten ranked sites, each with a stronger reading already in the tree. Top: `rect_box` never met with the restricted net hull (512× at a dome's apex), order-0 φ over interior cells, and `sweep_pair`'s world-axis exclusion.
+  - Two stale tracker rows.
+  - I proposed a separate unit and await Ev.
