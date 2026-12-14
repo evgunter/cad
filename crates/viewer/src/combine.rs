@@ -1210,7 +1210,7 @@ impl RepickTool {
 
     /// Whether the tool draws a profile on a frame: open at its
     /// `Frame` slot, where it is **Draw on**.
-    fn draws_on(&self) -> bool {
+    pub fn draws_on(&self) -> bool {
         self.slot == pncad::document::OperandSlot::Frame
     }
 
@@ -1254,12 +1254,6 @@ impl RepickTool {
     /// [`crate::tools::ToolKind::says`] composes a tool's.
     pub fn says(&self, what: &impl core::fmt::Display) -> String {
         crate::tools::compose(&self.name(), what)
-    }
-
-    /// **What moves with the profile put on another frame**
-    /// ([`moved_with`]); `None` at any other slot.
-    pub fn moves(&self, doc: &Doc<ProfileProgram>) -> Option<Vec<RecipeNodeId>> {
-        self.draws_on().then(|| moved_with(doc, self.node.id()))
     }
 
     /// The slot.
@@ -1357,20 +1351,14 @@ impl RepickTool {
                         // (its orientation the one nearest the face), so
                         // the write is not dry-run here and what only the
                         // chart decides is the commit's to refuse. Whether
-                        // the face's body is built from the profile needs
-                        // no chart: such a face is declined at the pick,
-                        // in the words the commit's door would give.
-                        let profile = self.node.id();
-                        let readers = doc.readers(profile, true);
-                        if let Some(&built) = [face.node, face.name.node]
-                            .iter()
-                            .find(|&&at| at == profile || readers.contains(&at))
+                        // reading the face's body closes a loop needs no
+                        // chart: the door's own classification is asked
+                        // of the read the commit adds, so a face so built
+                        // is declined in the refusal the commit would give.
+                        if let Some(refusal) =
+                            pncad::document::reading_refusal(doc, self.node.id(), face.node)
                         {
-                            return Some(RepickEvent::Refused(Box::new(
-                                pncad::document::EditError::WouldCycle {
-                                    at: doc.spoken(built),
-                                },
-                            )));
+                            return Some(RepickEvent::Refused(Box::new(refusal)));
                         }
                         *held = Some(HeldFrame::Face(HeldPick::new(doc, face.clone())));
                         return None;

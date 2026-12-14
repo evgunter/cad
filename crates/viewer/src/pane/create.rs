@@ -2484,7 +2484,11 @@ impl ViewerBehavior<'_> {
         };
         let by = frame::landed_speaker(self.session.landed_pair());
         let node = crate::tree::said(&pncad::document::sentence!(by.node(tool.node())));
-        let moves = tool.moves(self.session.committed_doc());
+        // What moves with a profile put on another frame, read once per
+        // document change (`DocSession::moved_with`).
+        let moves = tool
+            .draws_on()
+            .then(|| self.session.moved_with(tool.node()));
         let prompt = match &moves {
             Some(_) => tool.says(&format_args!(
                 "pick the face or datum {node} is drawn on from now on"

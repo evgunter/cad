@@ -585,6 +585,12 @@ pub struct DocSession {
     /// [`DocSession::generation`], which every route that changes the
     /// shown document moves ([`DocSession::request_eval`]).
     offers: crate::generation::GenerationMemo<RecipeNodeId, PlacementOffers>,
+    /// **What moves with the profile last asked of, with the generation
+    /// and profile it was read for** ([`DocSession::moved_with`]): the
+    /// Draw on panel asks every frame and the Draw free hover on every
+    /// hovered frame, and the readers are a walk of the whole recipe, so
+    /// it is read once per document change and profile.
+    moved: crate::generation::GenerationMemo<RecipeNodeId, Vec<RecipeNodeId>>,
     /// **The delete last rehearsed, with the history state and node it
     /// was rehearsed for** ([`DocSession::priced_delete`]): the delete
     /// button asks its wording and its refusal every frame, and one
@@ -1306,6 +1312,7 @@ impl DocSession {
             read_head: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::GenerationMemo::default(),
+            moved: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
@@ -1978,6 +1985,16 @@ impl DocSession {
                 node,
                 self.tol,
             )
+        })
+    }
+
+    /// **What moves with `profile` put on another frame or taken off
+    /// one** ([`crate::combine::moved_with`]) in the committed document,
+    /// read once per generation and profile and kept
+    /// (`DocSession::moved`).
+    pub fn moved_with(&self, profile: RecipeNodeId) -> Vec<RecipeNodeId> {
+        self.moved.get_or(self.generation, &profile, || {
+            crate::combine::moved_with(self.committed_doc(), profile)
         })
     }
 
@@ -7805,6 +7822,7 @@ impl core::fmt::Debug for DocSession {
             read_head,
             notation,
             offers: _,
+            moved: _,
             priced: _,
             repoints: _,
             bundles: _,

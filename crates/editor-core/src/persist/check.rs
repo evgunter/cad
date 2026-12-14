@@ -2473,11 +2473,12 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
             });
         }
     }
-    // Acyclicity over the reads, by the walk every door that writes a
-    // read asks (`Doc::read_cycle`): `order` is presentation order, since a
+    // Acyclicity over the reads and the spaces read by name, by the walk
+    // the edit door's backstop asks (`Doc::reader_cycle`): `order` is
+    // presentation order, since a
     // re-point may read a node inserted after its reader, so a loop is
     // the one thing a file can be wrong about here.
-    if let Some(at) = doc.read_cycle().or_else(|| doc.reader_cycle()) {
+    if let Some(at) = doc.reader_cycle() {
         return Err(SnapshotError::ReadCycle { at: doc.spoken(at) });
     }
     // The witness store's key rule, by the same

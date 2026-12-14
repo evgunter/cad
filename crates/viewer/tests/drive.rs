@@ -904,8 +904,8 @@ mod document_name_and_checks_window {
                 Floating::Controls => driver.click("Controls", 0).expect("the guide opens"),
                 Floating::AddPart => {
                     driver
-                        .click("Assemble parts", 0)
-                        .expect("the section opens");
+                        .click("Assemble", 0)
+                        .expect("the create bar's Assemble menu opens");
                     driver.settle().expect("settles");
                     driver.click("Add part…", 0).expect("the chooser opens");
                 }

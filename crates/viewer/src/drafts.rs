@@ -2003,8 +2003,14 @@ impl Drafts {
         };
     }
 
-    /// **The faces the forms latch**, the one list of them: what an
-    /// operation speaks again and a takeover moves.
+    /// **The faces the forms latch**, the one list of them: what a
+    /// takeover moves ([`Self::held`]) and an operation speaks again
+    /// ([`Self::respeak`]). The datum the profile-on-a-face form draws on
+    /// is a node, not a pick, so it is not on it: no takeover moves a
+    /// node; [`Self::respeak`] speaks it again beside these, and
+    /// [`Self::survive`] lets it go once the document holds no such
+    /// datum, which a face, a name judged where the form reads it, never
+    /// needs.
     fn latches(&mut self) -> [&mut Option<HeldPick>; 2] {
         [&mut self.on_face, &mut self.trace_face]
     }
@@ -2215,15 +2221,15 @@ impl Drafts {
     }
 
     /// **The form's survival step** for the datum it draws on: a datum the
-    /// document `doc` no longer holds (a delete, an undo of its insert) is
-    /// let go, and the sentence saying so answered, by the label it last
-    /// had. A latched face is a name, judged where the form reads it; a
+    /// document `doc` no longer holds as a datum (a delete, an undo of its
+    /// insert) is let go, and the sentence saying so answered, by the
+    /// label it last had. A latched face is a name, judged where the form reads it; a
     /// datum is a node, so it is judged here, once per frame as the open
     /// tool's picks are (`ViewerApp::survive_tools`).
     pub(crate) fn survive(&mut self, doc: &Doc<ProfileProgram>) -> Option<Sentence> {
         let datum = self
             .on_datum
-            .take_if(|datum| doc.node(datum.id()).is_none())?;
+            .take_if(|datum| !doc.node(datum.id()).is_some_and(Node::is_datum))?;
         Some(pncad::document::sentence!(
             format_args!(
                 "{}: the {} (",
@@ -2231,7 +2237,7 @@ impl Drafts {
                 FaceRole::DrawnOn.name()
             ),
             Speaker::TAG.mention(&datum),
-            ") is no longer in the document; the form let it go"
+            ") is no longer in the document as a datum; the form let it go"
         ))
     }
 

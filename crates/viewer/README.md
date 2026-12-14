@@ -2700,10 +2700,13 @@ holds its pick the way the seated tools hold theirs
   reads by name, or one in another space than the faces it traces) is
   declined in the door's words. A face is not dry-run, since its chart
   is read off the landed evaluation at the commit; a face whose body is
-  built from the profile is declined at the pick all the same, as the
-  cycle the commit would be refused as. The panel lists what moves with the
+  built from the profile, through its reads or through a space read by
+  name, is declined at the pick all the same, in the refusal the door's
+  own classification gives the read the commit adds
+  (`document::reading_refusal`). The panel lists what moves with the
   profile (`combine::moved_with`: every node reading it through
-  `Doc::upstream`, measures and assertions left out);
+  `Doc::upstream`, measures and assertions left out), read once per
+  document change (`DocSession::moved_with`);
 - an edge set (`Selection`) holds a `BlendTool`, a face list (`Open`) a
   `ShellTool`.
 

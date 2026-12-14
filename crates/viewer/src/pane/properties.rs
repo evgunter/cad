@@ -283,7 +283,7 @@ impl ViewerBehavior<'_> {
                     }
                 });
         }
-        let drawn = drawn_on_ui(ui, doc, node, tol, self.ops);
+        let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
         if let Some(tool) = repick.or(drawn) {
             self.tools.open_repick(tool);
         }
@@ -2219,11 +2219,12 @@ pub(crate) fn relation_rows(
 /// Nothing for any other node. The answer is the tool a click opened.
 fn drawn_on_ui(
     ui: &mut egui::Ui,
-    doc: &Doc<ProfileProgram>,
+    session: &crate::session::DocSession,
     node: RecipeNodeId,
     tol: pncad::geom_core::Tol,
     ops: &mut Vec<SessionOp>,
 ) -> Option<crate::combine::RepickTool> {
+    let doc = session.committed_doc();
     let Some(pncad::document::Node::Profile(profile)) = doc.node(node) else {
         return None;
     };
@@ -2242,9 +2243,9 @@ fn drawn_on_ui(
             opened = Some(tool);
         }
         if profile.on.is_some() {
-            // Said only on hover: the readers are a walk of the recipe.
+            // Said only on hover, read once per document change.
             let said = || {
-                let moves = crate::combine::moved_with(doc, node);
+                let moves = session.moved_with(node);
                 crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
             };
             if ui

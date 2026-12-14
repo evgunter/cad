@@ -2897,7 +2897,9 @@ pub enum EditError {
     /// drawn on a datum whose target is its own extrude's space. The
     /// schedule would not see it; a delete and the graph would.
     ReadsItsReader {
-        /// The node on the loop: the one placed into the space.
+        /// The node placed into the space: one on the loop whose space
+        /// read closes it, the edit's own where it is one
+        /// (`Doc::read_loop`).
         at: SpokenNode,
     },
     /// A selection this edit authors at `slot` is not one the
@@ -7610,7 +7612,7 @@ fn check_definition<P: crate::ProfilePayload>(new: &Doc<P>, id: VarId) -> Result
     // as well as one through definitions.
     if new.source(id).is_some() {
         expansion_refusal(new)?;
-        check_acyclic(new)?;
+        check_acyclic(new, None)?;
         return check_source_readers(new, id);
     }
     let Some(expr) = new.var(id).and_then(|v| v.def().defined()) else {
@@ -8040,7 +8042,7 @@ fn write_reads<P: crate::ProfilePayload>(
 ) -> Result<EditRecord, EditError> {
     check_written_node(doc, new, id, &rewritten, Writes::Reads)?;
     new.nodes.insert(id, rewritten);
-    check_acyclic(new)?;
+    check_acyclic(new, Some(id))?;
     reported.extend(stranded_by_repoint(doc, new, id));
     Ok(EditRecord {
         minted: None,
@@ -8200,12 +8202,62 @@ fn stranded_by_repoint<P: crate::ProfilePayload>(
     rows
 }
 
-/// Reject cycles in the recipe DAG (spec D3/D6): a read loop
-/// ([`Doc::read_cycle`], the one walk the load door asks too).
-fn check_acyclic<P: crate::ProfilePayload>(doc: &Doc<P>) -> Result<(), EditError> {
-    match doc.read_cycle() {
-        Some(at) => Err(EditError::WouldCycle { at: doc.spoken(at) }),
+/// Reject cycles in the recipe DAG (spec D3/D6): a loop of reads
+/// ([`Doc::read_loop`], the walk the load door asks too), named by
+/// `edited` where it is on the loop.
+fn check_acyclic<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    edited: Option<RecipeNodeId>,
+) -> Result<(), EditError> {
+    match doc.read_loop(edited, None, false) {
+        Some(found) => Err(loop_refusal(found, |at| doc.spoken(at))),
         None => Ok(()),
+    }
+}
+
+/// **The refusal of a loop of reads**, in the words every door gives
+/// it: a loop of reads alone is [`EditError::WouldCycle`], one a space
+/// read by name closes [`EditError::ReadsItsReader`], each at the node
+/// [`Doc::read_loop`] names, spoken by `spoken`.
+fn loop_refusal(
+    found: crate::doc::ReadLoop,
+    spoken: impl Fn(RecipeNodeId) -> SpokenNode,
+) -> EditError {
+    match found {
+        crate::doc::ReadLoop::Reads(at) => EditError::WouldCycle { at: spoken(at) },
+        crate::doc::ReadLoop::Space(at) => EditError::ReadsItsReader { at: spoken(at) },
+    }
+}
+
+/// **The loop refusal an edit after which `node` reads `read` would
+/// meet**, or `None`: the variant and the node the edit door's own
+/// classification gives ([`EditError::WouldCycle`],
+/// [`EditError::ReadsItsReader`]), asked of `doc` as it would be were
+/// `node` to read `read` besides what it reads now — the edge such an
+/// edit adds, and every loop it could close passes through it. A pick
+/// asks it before the write that answers it exists: a face whose chart
+/// is read off an evaluation, at the commit.
+#[must_use]
+pub fn reading_refusal<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    node: RecipeNodeId,
+    read: RecipeNodeId,
+) -> Option<EditError> {
+    doc.read_loop(Some(node), Some((node, read)), true)
+        .map(|found| loop_refusal(found, |at| doc.spoken(at)))
+}
+
+/// **The node an edit writes in place**, whose refusals it names
+/// first: the node of a [`DocEdit::SetParam`] (a re-target too), a
+/// [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`] or a
+/// [`DocEdit::SetDrawnOn`]. Every other edit names none.
+fn edited_node<P: crate::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId> {
+    match edit {
+        DocEdit::SetParam { node, .. }
+        | DocEdit::SetMembers { node, .. }
+        | DocEdit::SetLoftSections { node, .. }
+        | DocEdit::SetDrawnOn { node, .. } => Some(*node),
+        _ => None,
     }
 }
 
@@ -8831,7 +8883,8 @@ pub fn cascade_delete_order<P: crate::ProfilePayload>(
 /// deletes share ([`cascade_delete_order`] and
 /// [`crate::continuation::splice`]): in evaluation order, each node that
 /// reads a node the walk has taken — through [`Doc::upstream`] or a
-/// space it reads by name — is handed to `joins`, and is taken with
+/// space it reads by name, the edges of `Doc::inputs_of` — is handed
+/// to `joins`, which is the walk's own stop, and is taken with
 /// `id` where `joins` answers `true`. Answers the taken nodes in the
 /// order the door accepts their deletes: consumers first, `id` last, a
 /// `new_space()` (scheduled nowhere) after everything. Empty for an id
@@ -8853,9 +8906,8 @@ pub(crate) fn walk_readers<P: crate::ProfilePayload>(
         }
         let Some(node) = doc.node(n) else { continue };
         let reads_a_doomed = doc
-            .upstream(n)
+            .inputs_of(n, true)
             .into_iter()
-            .chain(doc.spaces_read(node).into_iter().map(|(_, at)| at))
             .any(|input| doomed.contains(&input));
         if reads_a_doomed && joins(n, node) {
             doomed.insert(n);
@@ -8938,7 +8990,7 @@ fn apply_spaced<P: Clone + crate::ProfilePayload>(
     edit: &DocEdit<P>,
     held: Option<RecipeNodeId>,
 ) -> Result<Applied<P>, EditError> {
-    let (doc, record, maintenance) = door(doc, held, |new, reported| {
+    let (doc, record, maintenance) = door(doc, held, edited_node(edit), |new, reported| {
         write_edit(doc, new, reported, edit)
     })?;
     Ok(Applied {
@@ -8955,7 +9007,8 @@ pub(crate) fn apply_insert<P: Clone + crate::ProfilePayload>(
     doc: &Doc<P>,
     node: &Node<P::Authored, Formula>,
 ) -> Result<(Applied<P>, RecipeNodeId), EditError> {
-    let (doc, minted, maintenance) = door(doc, None, |new, _| insert_into(doc, new, node, &[]))?;
+    let (doc, minted, maintenance) =
+        door(doc, None, None, |new, _| insert_into(doc, new, node, &[]))?;
     let id = minted.0;
     let applied = Applied {
         doc,
@@ -8971,6 +9024,7 @@ pub(crate) fn apply_insert<P: Clone + crate::ProfilePayload>(
 fn door<P: Clone + crate::ProfilePayload, T>(
     doc: &Doc<P>,
     held: Option<RecipeNodeId>,
+    edited: Option<RecipeNodeId>,
     write: impl FnOnce(&mut Doc<P>, &mut Vec<Maintenance>) -> Result<T, EditError>,
 ) -> Result<(Doc<P>, T, Vec<Maintenance>), EditError> {
     let mut new = doc.clone();
@@ -9171,20 +9225,17 @@ fn door<P: Clone + crate::ProfilePayload, T>(
             }
         }
     }
-    // D10 `[placement.spaces]`, on EVERY arm: a node placed into the
-    // space of what is built from it reads itself, through a space read
-    // by name (`Doc::reader_cycle`), a loop the reads alone do not close
-    // (a loop they close is the refusals' above, or evaluation's). The
-    // document before is walked only when the one after holds such a
-    // loop, so an edit is refused for the loop it makes, not for one a
-    // loaded file already held.
-    if let Some(at) = new.reader_cycle()
-        && new.read_cycle().is_none()
-        && doc.reader_cycle().is_none()
-    {
-        return Err(EditError::ReadsItsReader {
-            at: spoken_before_else_after(doc, &new, at),
-        });
+    // D3, on EVERY arm: the recipe reads no loop, counting a space read
+    // by name (D10 `[placement.spaces]`: a node placed into the space of
+    // what is built from it reads itself). An arm that writes reads
+    // refuses a loop of reads where it writes them, a more specific
+    // refusal first; this is the backstop every arm answers to, so the
+    // invariant is the one door's, not the named arms'. A loop is named
+    // by the node the edit wrote where it is on it ([`Doc::read_loop`]).
+    if let Some(found) = new.read_loop(edited, None, true) {
+        return Err(loop_refusal(found, |at| {
+            spoken_before_else_after(doc, &new, at)
+        }));
     }
     Ok((new, wrote, reported))
 }
@@ -9296,7 +9347,7 @@ fn insert_into<P: Clone + crate::ProfilePayload>(
     for &c in &minted {
         admit_written_constraint(new, id, c)?;
     }
-    check_acyclic(new)?;
+    check_acyclic(new, Some(id))?;
     // Last, the bundle's make-up, as `add_constraint` asks it: an empty
     // bundle pins nothing, so it refuses as any other unpinned one.
     if placement {
@@ -9745,7 +9796,7 @@ fn add_constraints<P: Clone + crate::ProfilePayload>(
     for &id in &ids {
         admit_written_constraint(new, placement, id)?;
     }
-    check_acyclic(new)?;
+    check_acyclic(new, Some(placement))?;
     // Last, the bundle's make-up.
     admit_bundle_make_up(new, placement)?;
     Ok((ids, fresh))

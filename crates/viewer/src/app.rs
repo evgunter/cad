@@ -16088,7 +16088,7 @@ mod properties_pane_tests {
             let held = driven.app.session.committed_doc().clone();
             let below = painted
                 .iter()
-                .find(|(run, _)| run == "variables")
+                .find(|(run, _)| run == crate::app::VARIABLES_TAB_TITLE)
                 .map(|(_, rect)| rect.bottom())
                 .unwrap_or_else(|| panic!("the variables list: {painted:?}"));
             let from = painted
@@ -16181,7 +16181,7 @@ mod properties_pane_tests {
             let held = driven.app.session.committed_doc().clone();
             let below = painted
                 .iter()
-                .find(|(run, _)| run == "variables")
+                .find(|(run, _)| run == crate::app::VARIABLES_TAB_TITLE)
                 .map(|(_, rect)| rect.bottom())
                 .unwrap_or_else(|| panic!("the variables list: {painted:?}"));
             let from = painted
@@ -17099,7 +17099,7 @@ mod properties_pane_tests {
                 .var;
             let below = painted
                 .iter()
-                .find(|(run, _)| run == "variables")
+                .find(|(run, _)| run == crate::app::VARIABLES_TAB_TITLE)
                 .map(|(_, rect)| rect.bottom())
                 .unwrap_or_else(|| panic!("the variables list: {painted:?}"));
             let at = painted
@@ -17494,7 +17494,8 @@ mod properties_pane_tests {
             let painted = driven.quiet();
             let unit = painted
                 .iter()
-                .filter(|(run, _)| run == "rad")
+                // The angle's unit is behind its row's doors (`…`).
+                .filter(|(run, _)| run == crate::widgets::DOORS)
                 .map(|(_, rect)| rect.center())
                 .max_by(|a, b| a.y.total_cmp(&b.y))
                 .unwrap_or_else(|| panic!("the angle's unit picker: {painted:?}"));
@@ -17622,7 +17623,8 @@ mod properties_pane_tests {
             let painted = driven.quiet();
             let unit = painted
                 .iter()
-                .find(|(run, _)| run == "m")
+                // A unit is behind its row's doors (`…`), a menu.
+                .find(|(run, _)| run == crate::widgets::DOORS)
                 .map(|(_, rect)| rect.center())
                 .unwrap_or_else(|| panic!("a unit picker: {painted:?}"));
             let _ = revolve;
