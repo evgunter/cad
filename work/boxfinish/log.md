@@ -4175,3 +4175,13 @@ Taken:
 - **A door-side answer has to reconcile two things.**
   - `run_checks` is closed to a dual by type (`Certifies + CertifiedBounds`, `NurbsLane::certified`), so a dual side would map to the base and run the base's checks on the value channel, as copy-out does, not the same function at `Dual64`.
   - `EdgeChecks` / `AtRest` carry no "did the half run" signal like `PcurveCache::through_the_door`'s `ran`.
+
+## 2026-12-14 00:10 UTC: approx-slot's fix pass in; main's 1e-12 sweep reds filed
+
+- **Approx-slot** (PR 9197): the fix pass is in at dbbc4b57d9, with every item taken as preferred.
+  - The identity carry reads; plants go through `SurfaceSlot::stale_for_tests`.
+  - Public `certify` runs the kernel's lane, and the closure form is `pub(crate) certify_by`.
+  - S1, S2 and S6 are folded. The lane left the `FaceSurface`/`ChartSurface` `New`/`Slot` split, as two inputs rather than one value stated twice.
+  - The delta read is sent to the reviewer.
+- **Main's reds:** three `sweep` rows red at 1e-12 on a clean main (`b1dd121d96`), whose holding rows are closed. Filed to GREEN as `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`.
+- **Main's CI:** "prime the build cache" keeps losing its runner to shutdown signals (runs 49169755523, 49175267477, 49180681788). That is infrastructure, not code.
