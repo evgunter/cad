@@ -339,7 +339,7 @@ macro_rules! asks_of_at {
                     }
                 };
                 Ok(part_distance::ask(
-                    (&x.read_as(false), &y.read_as(true)),
+                    (&x.face_read(false), &y.face_read(true)),
                     &sh,
                     &mut Regions { read: &mut read },
                     band,
@@ -356,7 +356,7 @@ asks_of_at!(Interval);
 
 impl<'w, T: Real> Window<'w, T> {
     /// This window as the part reading reads it, on side `side_b`.
-    fn read_as(&self, side_b: bool) -> FaceRead<'_> {
+    fn face_read(&self, side_b: bool) -> FaceRead<'_> {
         FaceRead {
             face: self.face,
             surface: &self.surface,
@@ -2351,7 +2351,7 @@ impl Sweep {
                         }
                     };
                     let asked = part_distance::ask(
-                        (&x.read_as(false), &y.read_as(true)),
+                        (&x.face_read(false), &y.face_read(true)),
                         sh,
                         &mut Regions { read: &mut read },
                         self.band,

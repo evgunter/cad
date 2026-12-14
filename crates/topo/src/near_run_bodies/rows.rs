@@ -290,7 +290,7 @@ fn band() -> f64 {
 /// The sine at which `S` leaves `P`: `5e-5`, and more at an ε past
 /// `1e-9`, by the root of the ratio, so that the control's narrow arm
 /// stays narrow.
-fn sine() -> f64 {
+fn wedge_sine() -> f64 {
     5e-5 * (tol().eps() / 1e-9).sqrt().max(1.0)
 }
 
@@ -303,13 +303,13 @@ fn in_band() -> f64 {
 
 /// The control's: its end five bands over `P`.
 fn clear() -> f64 {
-    5.0 * band() / sine()
+    5.0 * band() / wedge_sine()
 }
 
 /// `S`'s slope, its width `a` laid flat, and the height of the wall
 /// that closes the body above the narrow arm.
 fn slope(a_width: f64) -> (f64, f64, f64) {
-    let sine = sine();
+    let sine = wedge_sine();
     let t = sine / (1.0 - sine * sine).sqrt();
     let a = a_width * (1.0 - sine * sine).sqrt();
     (t, a, a * t + (1.0 - a))
