@@ -792,8 +792,9 @@ impl<T: Real> FaceJet<'_, T> {
                 let a = (forms.g * along_u - forms.f * along_v) / forms.a;
                 let b = (forms.e * along_v - forms.f * along_u) / forms.a;
                 let two = T::from_f64(2.0);
-                let second = a * a * forms.l + two * a * b * forms.m + b * b * forms.n;
-                let first = a * a * forms.e + two * a * b * forms.f + b * b * forms.g;
+                let (aa, bb) = (a.powi(2), b.powi(2));
+                let second = aa * forms.l + two * a * b * forms.m + bb * forms.n;
+                let first = aa * forms.e + two * a * b * forms.f + bb * forms.g;
                 -(second / first)
             }
         }
