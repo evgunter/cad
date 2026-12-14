@@ -893,15 +893,15 @@ fn an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone() {
 /// itself to (16 `u`, `RESOLUTION_ULPS`): `max(larger semi-axis,
 /// |centre|, |apex|)`.
 ///
-/// **A measured figure, not a pin**: the three envelopes read 50, 81
-/// and 95 `u`, and this is a tenth over the largest. It says the image
-/// has not got worse; it does not hold the image's construction, and
-/// was 48 while the carrier and its image were both built from one
-/// centre. The image is still built from the derived centre while the
-/// carrier is held on its arc, and the register of that is
-/// `work/pcert/the-cone-sections-image-is-built-from-its-derived-centre.md`,
-/// whose fix brings this back down.
-const FLAT_IMAGE_ULPS: f64 = 104.0;
+/// **A measured figure, not a pin**: the three envelopes read 16, 21
+/// and 11 `u` with the image built from the point the section stores
+/// (its slant the height polynomial, its vertex the stored curve's), at
+/// both ε, and this is half again over the largest. It says the image
+/// has not got worse; it does not hold the image's construction. It was
+/// 48 while the carrier and its image were both built from one centre,
+/// and 104 while the carrier was held on its arc and the image built
+/// from its derived centre.
+const FLAT_IMAGE_ULPS: f64 = 32.0;
 
 /// **A flat cone's section images and certifies at its own resolution**
 /// (`work/pcert/focal-section-image-on-a-flat-cone-misses-by-a-cos-squared-factor`).
