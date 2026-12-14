@@ -189,3 +189,18 @@
 - **Dropped.** A's citation of a "PR 7140 count condition": PR 7140's thread holds no such condition. The body says only that the count is taken before the reader lands.
 - **To Ev.** The diff `cbbaa53f8c3` states "no" (DL5.2 check, enclosure, reach and readers; "Float rounding" pole clause), with the fork-log row updated. The body was rewritten and the PR retitled. Ev was told at 17:31:25Z (comment 7707967328).
 - **Usage** (harness subagent totals, cumulative per designer at the end of round 8): A 254,292; B 271,883; C 99,426. These are as reported per resume, not summed across resumes.
+
+## Ev's answer
+
+- **Ev**, 2026-12-14T17:39:55Z (comment 7708209165), verbatim: "ok, i think this is good, though i am concerned that my questioning made it sound like i preferred the other answer, when i was really just probing because the reasons given for preferring the original one didn't seem solid".
+- **Merged** at 17:41Z (`5e15c6baf93`, head `00619e28e22`). The fork-log row's second half was filed with it:
+  - none of the first reports matched; A's round-4 reversal is the approved state in outline;
+  - usage, deduplicated by message id, first report / total: A 143,734 / 1,654,580; B 287,224 / 1,508,454; C 324,258 / 1,436,608;
+  - models: Fable 5.2 = A, Opus 5.5 = B and C, read from the transcripts.
+- **The orchestrator's answer to Ev's concern** (17:41:28Z, comment 7708253901):
+  - each move rested on the 8145 record and on counting the reader under both;
+  - A's round-4 turn came right after Ev's "this sounds like a lot of complexity";
+  - the round-6 brief's "if Ev's question changes your answer, say so" invited deference;
+  - the cost against "no" (the refusal zone) came out only in the closing rounds.
+  - Offered: a line in `docs/prompts/designer.md` (an `[ev]` PR), and a blind designer check.
+- **Follow-ons** are filed in PR 9286.
