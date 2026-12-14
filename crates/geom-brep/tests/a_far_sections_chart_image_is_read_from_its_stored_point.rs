@@ -434,7 +434,7 @@ fn certify_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> Res
 /// about the anchor `q`, as `(floor, top)`: the larger of the arc's own
 /// distance from the cone (`|ρ·cos α − h·sin α|` at 129 stations,
 /// `Interval` on the stored doubles) and, where the image mints, its
-/// own (`geom_brep::pcurve_cache::focal_oracle::cone_truth_bounds`). The
+/// own (`geom_brep::pcurve_cache::test_support_focal_oracle::cone_truth_bounds`). The
 /// floor is rigorous; the top is the stations' enclosures' upper end,
 /// wide where the stored coordinates are.
 fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, f64) {
@@ -468,7 +468,7 @@ fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, 
     });
     let (image_lo, image_hi) = match geom_brep::chart_pcurve(section, cone, band()) {
         Ok(geom_brep::Pcurve::FocalSection(image)) => {
-            geom_brep::pcurve_cache::focal_oracle::cone_truth_bounds(
+            geom_brep::pcurve_cache::test_support_focal_oracle::cone_truth_bounds(
                 &image,
                 section,
                 cone,

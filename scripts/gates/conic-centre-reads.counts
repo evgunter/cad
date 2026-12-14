@@ -16,7 +16,7 @@ crates/geom-brep/src/implicit.rs 5
 crates/geom-brep/src/pair_section/gap.rs 3
 crates/geom-brep/src/pair_section/winds.rs 2
 crates/geom-brep/src/pcurve_cache.rs 6
-crates/geom-brep/src/pcurve_cache/closed_bound.rs 3
+crates/geom-brep/src/pcurve_cache/closed_bound.rs 2
 crates/geom-brep/src/props/curved.rs 10
 crates/geom-brep/src/tangent.rs 1
 crates/geom/src/cover.rs 1

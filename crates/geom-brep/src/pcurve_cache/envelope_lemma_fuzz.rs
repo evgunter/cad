@@ -2307,7 +2307,12 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             (sampled_sup(&stored, &surface, &carrier, t0, t1), false)
         } else {
             (
-                super::focal_oracle::cone_truth_floor(&stored_image, &carrier, &surface, (t0, t1)),
+                super::test_support_focal_oracle::cone_truth_floor(
+                    &stored_image,
+                    &carrier,
+                    &surface,
+                    (t0, t1),
+                ),
                 true,
             )
         };
@@ -2861,7 +2866,7 @@ mod focal_section_term_rows {
 }
 
 /// One near-parabolic section's focal image judged against the rigorous
-/// floor under its true miss ([`cone_truth_floor`](super::focal_oracle::cone_truth_floor)).
+/// floor under its true miss ([`cone_truth_floor`](super::test_support_focal_oracle::cone_truth_floor)).
 ///
 /// - The `f64` envelope is computed as if exact (geom-core's README,
 ///   "Float rounding"), so it may stand under the floor by its own
@@ -2880,7 +2885,7 @@ fn judge_near_parabola(
     image: FocalImage<f64>,
     span: (f64, f64),
 ) -> (Option<f64>, f64) {
-    let floor = super::focal_oracle::cone_truth_floor(&image, carrier, cone, span);
+    let floor = super::test_support_focal_oracle::cone_truth_floor(&image, carrier, cone, span);
     let stored = Pcurve::FocalSection(image);
     let v_sup = stored.chart_box(span.0, span.1).v_reach();
     let envelope = focal_section_envelope(&image, carrier, cone, v_sup, span);
@@ -3003,7 +3008,7 @@ fn review_section(
 ///   the generator, the apex at the origin or `1`, `30`, `1e3` off,
 ///   spans of `0.05` to `5` over the smaller semi-axis.
 ///
-/// Each judged by [`cone_truth_floor`](super::focal_oracle::cone_truth_floor) (`Interval` on the stored
+/// Each judged by [`cone_truth_floor`](super::test_support_focal_oracle::cone_truth_floor) (`Interval` on the stored
 /// doubles, so its doubles are read exactly; [`judge_near_parabola`]):
 /// the envelope at or above it less [`ROUNDING_ULPS`] of the arc's
 /// scale, which the cancelling form passes, and no certificate past

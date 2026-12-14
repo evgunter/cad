@@ -34,6 +34,7 @@ pub fn cone_truth_bounds(
     surface: &Surface<f64>,
     (t0, t1): (f64, f64),
 ) -> (f64, f64) {
+    // from_f64: concrete — the stored doubles and the oracle's stations, each exact as a point
     let iv = Interval::from_f64;
     let embed = geom_core::lift::Embed;
     let chart: Surface<Interval> = surface.map_scalar(embed);
@@ -47,7 +48,7 @@ pub fn cone_truth_bounds(
         let e = iv(t) - iv(image.t0);
         let (se, _) = e.sin_cos();
         let (sh, _) = (e * iv(0.5)).sin_cos();
-        let lead = (beta * se).atan2((iv(1.0) - beta) + beta * sh * sh * iv(2.0));
+        let lead = (beta * se).atan2((iv(1.0) - beta) + beta * sh.powi(2) * iv(2.0));
         let u = iv(image.u0) + iv(image.sense) * (e + lead * iv(2.0));
         let point = chart.eval(u, slant.at(iv(t)));
         (point - curve.eval(iv(t))).norm()

@@ -9615,8 +9615,9 @@ fn run_focal_section_checks<T: Decide>(
 ///     [`focal_cone_vertex_envelope`], which carries the split and its
 ///     terms; it stands in for the coefficient terms below.
 ///   - *Torus*, `Ŝ(u, v) = O + (R + r·cos v)·ρ̂(u) + r·sin v·n̂`,
-///     `A = R`, the tube angle a free channel `v0 + va·cos t + vb·sin t
-///     + vl·t` ([`focal_section_identity`] refuses another kind), with
+///     `A = R`, the tube angle a free channel
+///     `v0 + va·cos t + vb·sin t + vl·t` ([`focal_section_identity`]
+///     refuses another kind), with
 ///     `v_r = v0 + vl·t0` the tube angle at the vertex.
 ///     **Meridional drift**: `v(t) = v_r + vl·E + va·cos t + vb·sin t`,
 ///     and reading `v* = v_r + s·E` (`s` the sign of `vl`) instead
@@ -15956,12 +15957,12 @@ pub use rate::NoSecondRate;
 pub use speed::{NoSpeedBound, harmonic_range};
 pub(crate) use stated::{EdgeSpan, StatedDoor};
 
-#[cfg(any(test, feature = "test-support"))]
-mod channel_moves;
 #[cfg(test)]
 mod envelope_lemma_fuzz;
 #[cfg(any(test, feature = "test-support"))]
-pub mod focal_oracle;
+mod test_support_channel_moves;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support_focal_oracle;
 
 /// The rows' door to the channel-taking checks: a harmonic image's two
 /// channels, or a panic naming the row that handed something else.
