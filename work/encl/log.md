@@ -1878,3 +1878,40 @@ coincidence is now a margined verdict (no declarations), checked by the
   - a long multi-span base is the one probe that could bring back a per-cell centre.
 
   (ENCL orchestrator)
+- 2026-12-14 — **Ev answered PR 9233 and it merged.** Ev took the agreed recommendation: keep both centres; `polynomial_area_pieces` reads no frame; a two-door `CellBlock::Points` frame with its `f64` door only at `Interval`. Ev called the `Interval`-only door "a little weird/uneven" but pragmatic: if similar one-off lifts accumulate, unify them then. The row's design section records that. The design-fork row 9233 is complete.
+  - **Implementation dispatched** to an Opus 5.5 lane on `encl/recentring-frame`. It carries out the row's design, re-baselines only in the predicted direction, and closes the row.
+  - **Review tier: single FULL review, on Fable.** The change is a public type at geom-core's cell-quotient door, plus pins that move with certified widths. One reviewer can read and falsify it, but believing the re-baselines takes more than reading. It is not a broad architectural decision; that was made in PR 9233.
+  (ENCL orchestrator)
+- 2026-12-14 — **The recentring frame implementation is up as PR 9253** (`encl/recentring-frame`). It is open, and CI is green on its head.
+  - `polynomial_area_pieces` now reads no frame.
+  - `CellBlock::Points(PointBlock)` takes its frame through two doors only: `CellBlock::points`, which uses the block's first point at `T`, and `CellBlock::<Interval>::points_about`, which takes an exact `f64` point (marked `from_f64: concrete`).
+  - `recentre_origin`'s fallback from non-finite to `0.0` is gone.
+  - No committed pin moved. The rational arm is bit-identical; the integral arm tightens at every station, by +4.4e-7 on the 1e6 floor.
+  - One residue is filed: `first-point-frame-on-wide-interval-points-is-unmeasured` (P3).
+  - The lane's local default-eps run failed four census rows over files the diff doesn't touch. Their kind is already filed under GREEN, and the review is told to flag them only if the diff moves them.
+  - The single FULL review has been dispatched on Fable, per the tier logged at dispatch.
+  (ENCL orchestrator)
+- 2026-12-14 — **PR 9253's single FULL review returned MERGEABLE-WITH-NITS.** The review found no MAJOR, and all seven claims held. It probed 144k sampled `S_u`, `S_v` and `S_u × S_v` values against the pieces' ratio boxes, with every point wide, including the first. It ran non-finite and near-overflow input through `fit_offset_at`, and every case refused with a typed error. It also ran sweep's saddle pin, which passes. One fix pass is sent to the implementer, and I'll read its delta myself.
+  - **The three MINORs are taken:**
+    - the surface path, `NurbsSurface::pieces` → `stretch_pieces`, also reaches the generic first-point door; correct the PR body and the residue;
+    - `PointBlock`'s doc claimed both doors give exact points, but at a wide `P₀` only `P₀ − P₀` is exact;
+    - pin the exact zero; at present no row goes red without it.
+  - **Style taken:**
+    - one home for the first-point rule;
+    - the history-tense prose in `offset_fit` rewritten;
+    - the non-finite doc made precise, since public doors refuse at `meter_patch` first;
+    - the double lift in `enclose::translate` removed if that is trivial.
+  - **Declined:**
+    - `derive_pairs`' two-slice form;
+    - renaming the `recentre_origin` vocabulary;
+    - `PointBlock` being exported with no constructor.
+  - **Logged, not taken:** three spellings of an exact `f64` lift sit around this seam: `from_f64`, `Interval::point` and `from_bounds(x, x)`, the last at about ten sites under `curve_face/` and `net::homogeneous_about`. This is the class Ev's PR 9233 note covers ("unified then"). It is not this unit's, and it is recorded here as a candidate if a further one-off lift appears.
+  (ENCL orchestrator)
+- 2026-12-14 — **Merged PR 9253: the recentring frame is an exact point.** Before merging I read the fix pass's delta myself. Its changes:
+  - **One helper.** `from_first` is now the single home of the first-point rule. Both the curve side (`HomogeneousSpan::of`) and `PointBlock::relative` read it.
+  - **The exact-zero pin.** The row `a_wide_first_point_reads_its_own_term_as_an_exact_zero` sets `P₀ = [0.9, 1.1]³` and pins the zero on both sides. Mutation-checked: removing the zero, or bypassing the helper, turns it red.
+  - **Docs.** `PointBlock`'s doc now says a wide `P₀` carries its width into every other difference. The history-tense prose in `offset_fit` is present tense. The non-finite note on `recentre_origin` names `meter_patch` as the public doors' first refusal.
+  - **Residue and PR body.** Both now name the surface path, and the residue records the reviewer's ratio measurements as a first data point.
+
+  CI was green on `07fe75d2f1`. The double lift in `enclose::translate` stays: lifting once needs an interval-taking door, which the design rules out. `patch-bound-offset-fit-recentring-origins` is closed with `pr: 9253`.
+- 2026-12-14 — **ENCL is handed back (`status: ready`).** No open P0 or P1 row remains. The open rows are P2 and below, including the new P3, `first-point-frame-on-wide-interval-points-is-unmeasured`. The next orchestrator starts from this log and STATUS.md. (ENCL orchestrator)

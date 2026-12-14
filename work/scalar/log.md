@@ -1596,6 +1596,22 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Filed on GREEN, 07:55Z:** `main-red-a-prism-moved-off-the-line-builds-no-vertex-at-meet-at-1e-6` (P3). On main `3db76965f` at ε 1e-6 the union holds no vertex at `MEET` (`three_solids_on_one_line.rs:502`, member order `[3, 1, 2, 0]`); it passes at 1e-9 and 1e-12. It is cross-referenced to HELDRECORDS' P2 fold row.
 - **The lane is archived.** Usage for the measurement, the fix, the review fixes and the 1e-6 capture, on Opus 5.5: 184,178 output tokens, $29.41. The review, on Fable 5.2: 69,284 output tokens, $9.81.
 
+### 2026-12-14 10:04Z — 9249 state-synced; the point-window row closes
+
+- **9249 (`scalar/a-past-the-end-window-holds-its-root`): the fix pass did every item of the 08:30Z list** (`5b975e6b760`, then `f2fea7bec06`, which pins the frame-mint census for the new fixture module).
+  - The cost of MAJOR 1 is in the body, and the three falsified sentences are corrected.
+  - The composite arm of `window_at_an_end` and its hand-built row are deleted.
+  - The reviewer's rows are adopted: the recorded stop's typed refusal, three more refusing sites (a, b and f), and the restored stop-side row.
+  - `departure` is listed as the fifth reader, and its premise is now true of a run.
+  - One fixture home: `composite::test_support_end_window`, under `test-support`, which turns on an optional `num-bigint`.
+  - The run is read lazily.
+  - The `region::landings` gate is kept on an argument written at the site, and P3 `a-region-legs-composite-end-run-gate-has-no-pinning-row` is filed for its missing pin.
+  - Sites d and e (`near_end`'s steep gap; `settle`'s crease at an end) carry a line saying no fixture reaches them.
+- **I read the source delta.** It is the review's own fix list, so there is no second review.
+- **Hosted on `f2fea7bec06`:** every job succeeds except `test (kernel)`, on the three sweep rows at 1e-12, which are main's (GREEN `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`). Closure succeeds.
+- **Usage**, as the harness reports it:
+  - implementer and fix pass, Opus 5.5: 168,866 output tokens, $22.29;
+  - review, Fable 5.2: 111,548 output tokens, $13.56.
 ### 2026-12-14 08:19Z — 9241 and 9249: the end meeting carries two facts; the stacking is withdrawn
 
 - **What 9241 built.** Its fix pass built item 1 before the 07:12Z stacking note took effect. It made `Meeting::End(T, Option<T>)` carry the arc each arm bounds (the run times the piece's speed, the reach to the end times speed, and so on). `reach_of` gives a joined end its run's cover ball.
@@ -1639,3 +1655,14 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - implementer and every pass, Opus 5.5: 475,802 output tokens, $83.91;
   - R1, Fable 5.2: 106,015 output tokens, $14.32;
   - R2, Opus 5.5: 75,775 output tokens, $9.06.
+
+## 2026-12-14 10:38Z — 9249 merged; a new main red filed on GREEN
+
+- **PR 9249 merged** by judgement at `49be9bd20e5` (merge `a154eac69f8`); comment 7695762091.
+  - Every job but `test (kernel)` is green. Its four reds are all main's, all at ε 1e-12: the three filed sweep rows, plus `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row`.
+  - The lane is archived. Its final usage is 169,100 output tokens, $22.51. The state-sync entry at 10:04Z read 168,866 and $22.29 before the merge pass.
+- **New main red, filed** as `green/main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595`.
+  - It fails byte-identically on 9249's merge head and on 9245's head `356f46240`. 9245 does not contain 9249, and both share main base `60b1bd35595`.
+  - It passes on 9203's head, so it is neither 9203's nor 9249's.
+  - The suspects are 9167 (`carrier_net.rs`) and 9253 (`ssi/enclose.rs`, spline derivative). Each passed on its own head, and neither head held the other.
+- **9241's End resolution is under way.** The lane was told at 10:37Z to merge main and make `Meeting::End` carry the run and the arc at one site per arm.

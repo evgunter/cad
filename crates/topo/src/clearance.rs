@@ -7420,10 +7420,12 @@ mod extent_rows {
         Pcurve::FocalSection(geom_brep::FocalImage {
             u0: 0.4,
             t0: 0.0,
-            v0: 2.0,
-            va: -0.6,
-            vb: 0.0,
-            vl: 0.0,
+            second: geom_brep::Channel::Free {
+                c: 2.0,
+                a: -0.6,
+                b: 0.0,
+                l: 0.0,
+            },
             beta: 0.3,
             sense,
         })

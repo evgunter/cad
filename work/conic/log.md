@@ -1053,3 +1053,12 @@
   - **The PR body** still says "6 moved signs". The reviewer's count (46 calls, 30 distinct: 32 outside, 13 apart, 1 depth) is the figure, and it was not re-measured. The a = 500 knife-edge is in the f64 row and passes.
   - **The lane's runs at 8d39bfbf8c:** the fast set over 6 crates, 11,968 rows, is green at the default ε and at 1e-6. At 1e-12 it has 3 reds, GREEN's `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`.
   - **The lane** is archived.
+- 2026-12-14, 10:59Z — (CONIC orchestrator) **chart-focal (PR 9238) merges after its delta, on the orchestrator's read of the last fix.**
+  - **The fix pass** (4bf16e6ba4) carries out the 08:58Z ruling D. The `f64` envelope is posed to be computed as if exact: `q`'s cancelling form is re-posed, and the own-rounding charges on H−C and R come out. Both sweep rows certify at 1e-12, the worst certified miss is 0.778 ε, and the q-cancel and heights-dropped mutants are killed. M2 (the kind/degree check, a cone's `Free` slant) and M3 (the mesh needle lattice) are taken.
+  - **The reviewer's delta** (claims 1–6): APPROVE-WITH-FIXES, with one MINOR: `ROUNDING_ULPS` forgave the lemma 192 u (16 u per jet order, three orders, a window factor of 4), a rounding budget the README does not grant a site. My fix (ef679f1236) makes it the admission rule's short chain, `SHORT_CHAIN_ULPS`. The draws read 0 u under, the cancelling form about 1,100 u under, so the row still tells them apart. The focal and envelope rows pass 67/67 at the default ε.
+  - **Hosted CI** on 4bf16e6ba4: every job is green except the kernel run. Every red it shows, and the one 1e-12 red in the lane's own runs, is main's. I ran the first and last below on main alone (56d8856e91) at ε 1e-12:
+    - `the_football_revolves::a_thin_lemons_lune_and_half_take_no_row` is red on main too, filed as GREEN's `main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595`;
+    - GREEN's three sweep rows, already filed on main (`main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`);
+    - `projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses` (slow set, not run at 1e-12 by any CI leg) is red on main with no seed set. A dated note goes on PCERT's `a-pinned-fuzz-witness-reads-the-environments-seed`.
+  - **Main merged** (clean, 90 commits).
+  - **State-sync.** The row closes, and PCERT's derived-centre row closes with it. A note goes on PCERT's log. The unit was single-reviewed, so there is no second-reviewer row.

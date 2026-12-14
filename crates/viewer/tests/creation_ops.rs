@@ -605,11 +605,13 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
         "the profile's row is an ordinary row"
     );
     match common::status_of(&rows, extrude) {
-        viewer::tree::RowStatus::Failed { message, .. } => assert!(
-            message
+        viewer::tree::RowStatus::Failed { failure, .. } => assert!(
+            failure
+                .line
                 .to_string()
                 .contains("profile has no loops — nothing to sweep"),
-            "the extrude's badge says it: {message}"
+            "the extrude's badge says it: {}",
+            failure.line
         ),
         other => panic!("the extrude's row is its own failure: {other:?}"),
     }

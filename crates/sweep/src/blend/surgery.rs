@@ -3127,9 +3127,13 @@ fn ring_clearance_pass<T: Decide + Bounds>(
     // where it was, so each edge of the outer cycle, and of a ring
     // carrying a requested edge, that the carve neither replaces nor
     // shortens must be clear of the strip.
+    // One screen over every support, so the bound it states clears them
+    // all ([`super::battery::ClearanceScreen`]).
+    let mut screen = super::battery::ClearanceScreen::default();
     for support in supports {
-        strip_clearance(body, support, opens, band)?;
+        strip_clearance(body, support, opens, band, &mut screen)?;
     }
+    screen.finish()?;
     // (e) A torus or frustum link between two junctions: each of its
     // supports' cycles against its strip there, within its own wedge, as a mixed
     // rim's link is read ([`support_boundary_clearance`]).
@@ -3224,6 +3228,7 @@ fn strip_clearance<T: Decide + Bounds>(
     support: &RequestedBoundary<T>,
     opens: &[AdmittedOpen<'_, T>],
     band: Band,
+    screen: &mut super::battery::ClearanceScreen,
 ) -> Result<(), BlendError> {
     let face = support.face();
     let revolved = |e: EdgeKey| {
@@ -3244,28 +3249,32 @@ fn strip_clearance<T: Decide + Bounds>(
         if mate {
             return Ok(());
         }
-        return Err(invariant_broken(
+        return Err(screen.stopped(invariant_broken(
             EntityId::Face(face),
             "a curved support reached the planar strip meter other than as a torus or \
              frustum link's mate between two junctions",
-        ));
+        )));
     }
     let outer = body
         .get_face(face)
-        .ok_or_else(|| unresolved(EntityId::Face(face), "a planar support"))?
+        .ok_or_else(|| unresolved(EntityId::Face(face), "a planar support"))
+        .map_err(|e| screen.stopped(e))?
         .outer;
     let mut boundary = Vec::new();
     for lp in core::iter::once(outer).chain(support.rings().iter().copied()) {
         let walk = loop_walk(body, lp)
-            .ok_or_else(|| unwalked(EntityId::Loop(lp), "a planar support's cycle"))?;
+            .ok_or_else(|| unwalked(EntityId::Loop(lp), "a planar support's cycle"))
+            .map_err(|e| screen.stopped(e))?;
         boundary.extend(walk.into_iter().map(|(_, _, edge)| edge));
     }
     // A torus or frustum link's strip is no rectangle; arm (e) reads it.
     for chord in support.chords().iter().filter(|c| !revolved(c.edge)) {
         let o = point_of(body, chord.from)
-            .ok_or_else(|| unresolved(EntityId::Vertex(chord.from), "a station's point"))?;
+            .ok_or_else(|| unresolved(EntityId::Vertex(chord.from), "a station's point"))
+            .map_err(|e| screen.stopped(e))?;
         let t = point_of(body, chord.to)
-            .ok_or_else(|| unresolved(EntityId::Vertex(chord.to), "a station's point"))?;
+            .ok_or_else(|| unresolved(EntityId::Vertex(chord.to), "a station's point"))
+            .map_err(|e| screen.stopped(e))?;
         let [x, y] = chord.feet;
         let d = UnitVec3::squared(t - o);
         let m = geom::Line { origin: o, dir: d }.offset(x).normalize();
@@ -3278,6 +3287,10 @@ fn strip_clearance<T: Decide + Bounds>(
         };
         let (low_d, high_d) = (along(d.get()), -along(-d.get()));
         let across = -along(-m);
+        let size = opens
+            .iter()
+            .find(|o| o.edge() == chord.edge)
+            .and_then(|o| super::battery::scaling_size(o.link().arm, &o.link().blend.record));
         for &edge in &boundary {
             if opens.iter().any(|op| op.edge() == edge)
                 || edge_touches(body, edge, chord.from)
@@ -3285,7 +3298,7 @@ fn strip_clearance<T: Decide + Bounds>(
             {
                 continue;
             }
-            let (carrier, window) = stored_piece(body, edge)?;
+            let (carrier, window) = stored_piece(body, edge).map_err(|e| screen.stopped(e))?;
             let reach = |u: Vec3<T>| match carrier {
                 Curve3::Line(_) | Curve3::Circle(..) => piece_along(carrier, window, o, u),
                 Curve3::Ellipse(..)
@@ -3303,13 +3316,30 @@ fn strip_clearance<T: Decide + Bounds>(
                      finite certified box",
                 )
             };
-            let (lo_m, hi_m) = reach(m).ok_or_else(unread)?;
-            let (lo_d, hi_d) = reach(d.get()).ok_or_else(unread)?;
+            let (lo_m, hi_m) = reach(m).ok_or_else(unread).map_err(|e| screen.stopped(e))?;
+            let (lo_d, hi_d) = reach(d.get())
+                .ok_or_else(unread)
+                .map_err(|e| screen.stopped(e))?;
             let margin = (lo_m - across)
                 .max(-hi_m)
                 .max(lo_d - high_d)
                 .max(low_d - hi_d);
-            face_clearance_margin(face, margin, margin + across, false, band)?;
+            // The claim's room is the first term's, `lo_m`: the strip's
+            // near side from the edge, against the setback `across`. Under
+            // `size · (lo_m − escalate) / across` that term decides positive
+            // ([`super::battery::ClearanceClaim::bound`]); the other three
+            // may still refuse there, so the bound is a candidate the blend
+            // door tries just under before stating it.
+            let claim = super::battery::ClearanceClaim {
+                size: size.map(|size| size.lo()),
+                setback: across.hi(),
+                room: lo_m.lo(),
+                room_kind: super::Room::ToAnotherEdge,
+            };
+            screen.meter(
+                face_clearance_margin(face, margin, margin + across, Some(claim), false, band),
+                claim.bound(band),
+            )?;
         }
     }
     Ok(())

@@ -1569,6 +1569,17 @@ impl PickIndex {
         self.stand_ins.get(&(node, body)).copied()
     }
 
+    /// **Each node a drawn body stands in for, beside the node that
+    /// body is**: `(stand-in, reader)`, once per pair, in node order.
+    pub fn stand_in_pairs(&self) -> Vec<(RecipeNodeId, RecipeNodeId)> {
+        let pairs: BTreeSet<(RecipeNodeId, RecipeNodeId)> = self
+            .stand_ins
+            .iter()
+            .map(|(&(node, _), &reader)| (node, reader))
+            .collect();
+        pairs.into_iter().collect()
+    }
+
     /// **The standing of the run this index was built from**: the one
     /// a reader asking what this picture draws reads it under.
     pub fn run_standing(&self) -> &crate::world::RunStanding {
@@ -1764,6 +1775,42 @@ impl PickIndex {
             return Ok(SceneMesh::nothing(self.key.delta()));
         }
         SceneMesh::build_parts_marked(&parts, self.key.delta(), focus, site)
+    }
+
+    /// **Where the patch `id` is drawn**: the mean of its triangles'
+    /// corners, under the display map its part is drawn with
+    /// ([`Self::scene_marked`]) — the point a failure's callout stands
+    /// on ([`crate::marks::SiteMark::anchors`]). `None` for an id no
+    /// drawn part carries.
+    pub fn patch_centre(&self, id: u32, display: &DisplayView) -> Option<Point3<f64>> {
+        let part = self.parts.iter().find(|part| {
+            !display.hides(part.node(), part.body())
+                && self
+                    .patches
+                    .in_target(part.node(), part.body())
+                    .contains(&id)
+        })?;
+        let ids = self.patches.in_target(part.node(), part.body());
+        let index = ids.iter().position(|&at| at == id)?;
+        let mesh = part.mesh();
+        let corners: Vec<Point3<f64>> = mesh
+            .patches
+            .get(index)?
+            .triangles
+            .iter()
+            .flatten()
+            .filter_map(|&i| mesh.positions.get(i as usize).copied())
+            .collect();
+        let n = corners.len() as f64;
+        let sum = corners.iter().fold([0.0; 3], |acc, p| {
+            [acc[0] + p.x, acc[1] + p.y, acc[2] + p.z]
+        });
+        let centre = Point3::new(sum[0] / n, sum[1] / n, sum[2] / n);
+        let map = crate::scene::composed(
+            display.space_frame(part.node()).map(|frame| frame.affine()),
+            crate::scene::composed(display.preview_carry(part.node()), in_space_of(part)),
+        );
+        (!corners.is_empty()).then(|| map.map_or(centre, |map| map.transform_point(centre)))
     }
 
     /// The nearest face a ray meets, as a stable name.
