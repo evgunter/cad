@@ -1205,3 +1205,22 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - **PR 9242:** merged main into it; two conflicts resolved.
   - C5 sentence: 8958's "reads as accounted … halves no further" is kept, with the region "centred on it, up to a share of its piece".
   - Fork log: kept both rows, 9223's and 9242's.
+
+## 2026-12-14 — PR 9242 approved and merged; build stage 1 dispatched; follow-ups filed
+
+- **Ev approved PR 9242** on the PR: "yes, sounds good! hopefully this will also let us reduce code duplication … the original question in this pr also sounds like you have a good resolution". That covers both the C5 re-wording and the enclosure-tightening unit.
+- **Fork log row:** Ev's decision, match "both", and A = Opus 5.5 / B = Fable 5.2 (bytes 155, 64), in `c2650cf196`.
+- **PR body:** answer added at the top, `[ev]` taken off the title.
+- **Merged** as `b1651becaf` (a docs-only commit on a green head); unsubscribed.
+- **Stage 1 of the build dispatched** to an Opus lane (`lane-osc1.md`, branch `sectarms/sweep-per-cell-decision`). It covers:
+  - the per-cell decision;
+  - retiring the clusters and the cap;
+  - telling `krawczyk_split`'s "no zero" apart from "unreadable".
+  
+  Stages 2 (the Hessian from the Bernstein nets) and 3 (the second-order slope, with the fixture row) follow it.
+- **PR 9256** (tracker only), merged as `c76a4397d8`:
+  - new item: the enclosure-tightening unit (P2/H);
+  - new item: the crease-pass slope (P3/M);
+  - closed: `charttail/cell-region…` (already fixed by `ef6d640f04`);
+  - updated: the consumers of `nurbs-interval-ders…`;
+  - updated: the arc item's note on the measured `Pinched`.
