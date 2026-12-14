@@ -1120,3 +1120,13 @@ Usage, per `get_session` at each phase's end:
 - On the tour, rocker and klein_bulb STL/STEP differ slightly (4/540 and 24/5532 triangles). The lane is attributing the difference against the pre-F1 merge.
 - The arc_held kind move (gap → straddle) is accepted, since production maps both to one subject.
 - **Friction, a refinement of 23:58Z:** `next` reaches a lane at its next tool boundary, so a lane blocked in a long foreground command does not see it. A blocking ruling goes `now`.
+
+### 2026-12-14 00:23Z — 9200 fix pass done; its delta re-review dispatched
+
+- Head `ca937706df`, with 9147's `7323dd190c` merged (no conflict).
+- **Item 1, option (a), as ruled.** `CrossRefusal.beside_ends: Vec<BesideEnd<T>>` carries one found and closed root, behind an end-rule window, readable only through `stored(..)` (the storing door). The kind is unchanged, and every reader is listed as unchanged. Rows at k = 1.5, 3 and 10 store at 1 − kε; k = 0.5 and 12 are unchanged; the table still refuses at k = 3; the drop-the-root mutant reds.
+- The corner-root row at 1e-12: the bound was wrong, not the reach (between 1 and 4 float steps).
+- The review's loft row is disabled red against a new SHELL row. Main refuses identically, at the seam's `pcurve_iso_boundary`; not bisected.
+- Item 6 (`level_row`) is a unit of its own (it needs the table's whole answer); recorded on the unit row.
+- Local runs: the fast sets (16,220) and the touched modules at three ε are green.
+- Delta re-review by the same reviewer (`session_013mPGJ3uKq5g5yQrPQfoLuq`) on `ca937706df`. The non-finite rule in `within_eps_along` was re-sent to the lane with `priority: next`, and the reviewer checks it too.
