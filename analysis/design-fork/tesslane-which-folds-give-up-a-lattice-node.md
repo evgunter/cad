@@ -470,3 +470,34 @@ Full text: `…-ci-corrected-lane.md` (received 22:28Z; lane's figures).
 - Sent to both, identical, as `addendum-19.md`: does the end rule
   cover two ends; what a rim asks when a floor set its count; the two
   meshings whose rounds rise.
+
+## Addendum 18 answered: both recommend the end lines and the strike (recorded 2026-12-14T22:30Z)
+
+Full texts, each with its `For Ev` in full and bracketed:
+`…-add18-A.md` (22:28Z), `…-add18-B.md` (22:29Z).
+
+- **A withdraws state (a)** (one division plus the signed removal),
+  refuted by the run. Both now recommend the candidate text with end
+  lines, and **both recommend striking the removal**, subject to the ci
+  set and pole map under the end-line rule: neither can name a face
+  that needs it.
+- **Principle:** B adds "strictly between two neighbouring lines".
+- **(c) against (b):** A holds (c), B holds (b) until one cell runs.
+  They state the same decision rule: (c) stands unless it folds a face
+  across a shared rim where (b) does not. B argues the neighbour is
+  safe where the shared rim is its far side from the axis and NOT where
+  it is its near side (an inner-equator rim), and names the cell: a
+  torus split along its inner equator, cut on the upper face only,
+  predicted to fold the lower inner face under (c). A names mid-step
+  cells at tubes 0.01 and 0.005 and a meridian-rim neighbour. Lane
+  asked for all three.
+- **Ends meeting as lines needs a word (both).** A: "of two of these
+  points that the fold read cannot tell apart, only one is laid: an end
+  before a division point", two ends left to the unit by keys. B:
+  "points the fold read cannot tell apart are laid once: a rim's own
+  end serves on that rim, and one line serves for all of them." B asks
+  how the one-rim controls meshed with two ends at one coordinate.
+- **Send-back bounds differ** (A: growth over 25 % or a face over 2×;
+  B: about a tenth overall or a face more than doubling). I apply the
+  stricter of each.
+- Both: the memo key must hold the run's division (a row for the unit).
