@@ -3402,7 +3402,7 @@ prefix `charttail/`; tag `(CHARTTAIL orchestrator)`; ab_band `14500-14599`.
 
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
-| P1 | `a-joint-on-the-singular-set-holds-the-line-it-walks` | unit | H +design | open | a joint on the chart's singular set holds the singular line it walks, stored with its element as a label, and the lift answers its chart point; the mesh's and props' own rules for it go |  |  |
+| P1 | `a-joint-on-the-singular-set-holds-the-line-it-walks` | unit | H | open | a joint on the chart's singular set holds the singular line it walks, stored with its element as a label, and the lift answers its chart point; the mesh's and props' own rules for it go |  |  |
 | P2 | `a-closed-collapsed-side-has-no-turn-or-side-reading` | issue | H | open | a spline net's collapsed side along a channel the net closes (a NURBS cone's apex) has no turn or side reading, so a half turn refuses Discontinuity and a gap the marks leave undecided refuses ClosedSide |  |  |
 | P2 | `a-landings-edge-parameter-is-spelled-three-times-in-the-region-doors` | issue | M | open | A landing's edge parameter is spelled three times in the region doors |  |  |
 | P2 | `a-planar-face-with-a-conic-trim-has-no-region-door` | issue | H | open | chart_region refuses a conic trim in a plane chart (NonPlanarTrim), so no recorded seat on an arc-bounded planar face verifies, and no region-confined census rung can back an event on one |  |  |
