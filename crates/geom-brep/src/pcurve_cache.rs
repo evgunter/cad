@@ -9390,13 +9390,8 @@ fn focal_cone_vertex_envelope<T: Real>(
             + gap.abs() * chord
             + drift(big_a)
     };
-    // `A` as the image's own, `sin α·v_V/(1 − e)`, leaves no gap at
-    // either `c`; as the slant's mean over the vertex and its opposite
-    // (on a section `v = v₀·(1 − e·cos E)`, so the two average `v₀`),
-    // it is read with no division, and holds where the image's `1 − e`
-    // is no section's, at the vertex's own radial or at the one its `A`
-    // and `e` state. The identity holds for any `A` and `c`, so each
-    // bound is one.
+    // The three splits the doc names; the identity holds for any `A`
+    // and `c`, so each is a bound.
     let own = vertex / short;
     let mean = sin_a * (v_v + v.at(t0 + T::pi())) * half;
     bound(own, vertex)
