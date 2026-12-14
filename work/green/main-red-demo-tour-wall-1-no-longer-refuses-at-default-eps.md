@@ -1,0 +1,41 @@
+---
+id: main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps
+kind: issue
+title: Main red (demos): demo-tour's wall 1, the two-hole plate cut, no longer refuses at default ε on main c2df2b2785, so certified_cells_run_green_at_default_eps fails
+status: open
+opened: 2026-12-14
+priority: P2
+---
+
+
+Filed by the CONIC orchestrator on 2026-12-14, from PR 9157's hosted
+run (run 49204343003, job `demos (tour + wild)`), and reproduced on
+main alone by the `conic/three-doors` lane.
+
+`demos/tour` `eps_regression::certified_cells_run_green_at_default_eps`
+(debug) panics at `demos/tour/src/walls.rs:90`:
+
+    wall 1 (the holes cut from the blank, the web read off the cut
+    part's bore walls, over 1e-9 of the study) NO LONGER REFUSES — the
+    two-hole plate can now say this. Retire the probe and re-author
+    crate::plate::plate as the cut
+    (work/tally/a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound.md).
+
+The lane's measurement:
+- On `conic/three-doors` at `e93649d84f`, before it merged main, the row
+  passes (935 s), so wall 1 still refuses there.
+- On `origin/main` `c2df2b2785` alone, in a separate worktree, the row
+  fails (1051 s) with the text above.
+
+So the wall moved on main, somewhere in the 160 commits between the
+lane's earlier merge base and `c2df2b2785`, most of them BOXFINISH's
+(lane partings, approx-slot, held_in/on_carrier). Main's own CI skips
+the demos job, so no main run shows it; every PR's merge-ref run does.
+
+What is owed is what the probe says: retire the wall-1 probe and
+re-author `crate::plate::plate` as the cut, under TALLY's
+`a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`. Each
+answer the cut plate now gives is judged against its oracle. That row
+may close with it. Which merge moved the wall is not measured; a bisect
+over `demos/tour` is about 17 min a step in debug.
+
