@@ -83,8 +83,7 @@ every cell it finds neither excluded nor regular, at any width, through
 `ssi::node::isolate`. The mutant "containment not required" (`proved`
 set on every round, not only where `K` lies strictly inside the box)
 survives all 21 rows of `pair_section::spline_implicit::sweep::` at the
-default ε. A cell whose `K ∩ X` does not narrow keeps its box, and a
-box over no zero still reads its determinant straddling zero there or
-its value past the band, so the mutant changes no verdict those rows
-reach. The cap no longer masks a strip of small gradient, so a row may
+default ε. Why was not traced cell by cell; the fix pass's reading
+above (a box over no zero keeps a determinant that straddles zero) is
+the likely one. The cap no longer masks a strip of small gradient, so a row may
 now be built on the sweep's own path rather than on a hand-built box.
