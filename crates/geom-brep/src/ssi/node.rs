@@ -16,9 +16,9 @@
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
 use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
-use geom_core::{Band, Bounds, Interval, Margin, Vec3};
+use geom_core::{Band, Bounds, CertifiedBounds, Interval, Margin, Vec3};
 
-use super::enclose::{NurbsBoxes, UvWindow};
+use super::enclose::{JetOrder, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
 use super::residual::ImplicitForm;
 
@@ -26,17 +26,36 @@ use super::residual::ImplicitForm;
 /// again (D9, a fixed rule).
 pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
 
-/// The wall's chart, read in interval arithmetic: its jet over a closed
-/// rectangle ([`NurbsBoxes::jet`]), off each span cell's Bernstein nets
-/// about the cell's own frame.
-pub(crate) type Jets<'a> = NurbsBoxes<'a, f64>;
+/// The wall's chart as the node reading reads it: its jet over a closed
+/// rectangle ([`NurbsBoxes::jet`]), off each span cell's Bernstein nets.
+pub(crate) trait JetSource {
+    /// [`NurbsBoxes::jet`].
+    fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>>;
+}
 
-/// The wall's jet over the closed box `(u, v)` ([`NurbsBoxes::jet`]);
-/// every channel refused where it does not read, so each reading taken
-/// from it refuses.
-pub(crate) fn jet(jets: &Jets<'_>, u: Interval, v: Interval) -> SurfaceJet<Interval> {
-    UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi())
-        .and_then(|w| jets.jet(w))
+impl<T: CertifiedBounds> JetSource for NurbsBoxes<'_, T> {
+    fn jet(&self, w: UvWindow, order: JetOrder) -> Option<SurfaceJet<Interval>> {
+        NurbsBoxes::jet(self, w, order)
+    }
+}
+
+/// The wall's chart, read in interval arithmetic ([`JetSource`]).
+pub(crate) type Jets<'a> = dyn JetSource + 'a;
+
+/// The wall's jet over the closed box `(u, v)` to `order`
+/// ([`NurbsBoxes::jet`]); every channel refused where it does not read,
+/// and where either side of the box is not certified, so each reading
+/// taken from it refuses.
+pub(crate) fn jet(
+    jets: &Jets<'_>,
+    u: Interval,
+    v: Interval,
+    order: JetOrder,
+) -> SurfaceJet<Interval> {
+    (u.is_certified() && v.is_certified())
+        .then(|| UvWindow::new(u.lo(), u.hi(), v.lo(), v.hi()))
+        .flatten()
+        .and_then(|w| jets.jet(w, order))
         .unwrap_or_else(|| {
             let r = Interval::refused();
             let v = Vec3::new(r, r, r);
@@ -60,9 +79,16 @@ pub(crate) struct Read {
     pub(crate) ceiling: f64,
 }
 
-/// Reads `φ` of `phi` over the box `(u, v)` of the wall's chart.
-pub(crate) fn read(jets: &Jets<'_>, phi: &ImplicitForm, u: Interval, v: Interval) -> Read {
-    let jet = jet(jets, u, v);
+/// Reads `φ` of `phi` over the box `(u, v)` of the wall's chart, its
+/// Hessian only at [`JetOrder::Second`] (refused below it, with the
+/// gradient too at [`JetOrder::Point`]).
+pub(crate) fn read(
+    jets: &Jets<'_>,
+    phi: &ImplicitForm,
+    (u, v): (Interval, Interval),
+    order: JetOrder,
+) -> Read {
+    let jet = jet(jets, u, v, order);
     let p = Vec3::new(jet.point.x, jet.point.y, jet.point.z);
     let q = phi.framed(crate::ssi::enclose::Box3 {
         x: p.x,
@@ -126,7 +152,7 @@ pub(crate) fn mid(x: Interval) -> f64 {
 /// `φ`'s Hessian over `x`, the hull of its readings over a
 /// `splits × splits` grid of `x`'s parts ([`krawczyk_split`]).
 fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u32) -> Read {
-    let whole = read(jets, phi, x[0], x[1]);
+    let whole = read(jets, phi, (x[0], x[1]), JetOrder::Second);
     if splits <= 1 {
         return whole;
     }
@@ -138,7 +164,7 @@ fn hessian_over(jets: &Jets<'_>, phi: &ImplicitForm, x: [Interval; 2], splits: u
     let mut hessian: Option<[[Interval; 2]; 2]> = None;
     for i in 0..splits {
         for j in 0..splits {
-            let h = read(jets, phi, part(i, 0), part(j, 1)).hessian;
+            let h = read(jets, phi, (part(i, 0), part(j, 1)), JetOrder::Second).hessian;
             hessian = Some(match hessian {
                 None => h,
                 Some(acc) => core::array::from_fn(|a| {
@@ -179,7 +205,12 @@ fn krawczyk_split(
     splits: u32,
 ) -> Option<Krawczyk> {
     let m = [mid(x[0]), mid(x[1])];
-    let at = read(jets, phi, Interval::point(m[0]), Interval::point(m[1]));
+    let at = read(
+        jets,
+        phi,
+        (Interval::point(m[0]), Interval::point(m[1])),
+        JetOrder::First,
+    );
     let over = hessian_over(jets, phi, x, splits);
     let certified = |i: &Interval| i.is_certified();
     if !(at.gradient.iter().all(certified) && over.hessian.iter().flatten().all(certified)) {
@@ -340,7 +371,7 @@ fn isolate_split(
 /// not decided.
 fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
     let undecided = Isolated::Undecided((mid(b[0]), mid(b[1])));
-    let at = read(jets, phi, b[0], b[1]);
+    let at = read(jets, phi, (b[0], b[1]), JetOrder::Second);
     if !at.value.is_certified() {
         return undecided;
     }
@@ -377,7 +408,9 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// How many parts along each axis the node box's `∇²φ` is read over
 /// (D9, [`krawczyk_split`]): a node box may reach past the box the
 /// march entered. One part passes every node, node-end and carry row
-/// at each ε, so whether the parts earn their reads is
+/// at the default ε and 1e-6, and each but the rim-arc carry row at
+/// 1e-12, which runs past 900 s there as it does at eight parts, so
+/// whether the parts earn their reads is
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 
@@ -456,7 +489,7 @@ fn settle_reach(
     unit: (f64, f64),
     band: Band,
 ) -> Option<f64> {
-    let p = jet(jets, at.last[0], at.last[1]).point;
+    let p = jet(jets, at.last[0], at.last[1], JetOrder::Point).point;
     let g = phi.gradient_sup(phi.framed(super::enclose::Box3 {
         x: p.x,
         y: p.y,
@@ -483,7 +516,9 @@ mod translation_rows {
     use geom_core::spline::KnotVector;
     use geom_core::{Bounds, Interval, Point3, Tol, Vec3};
 
-    use super::{Jets, read};
+    use super::read;
+    use crate::ssi::enclose::JetOrder;
+    use crate::ssi::enclose::NurbsBoxes;
     use crate::ssi::residual::ImplicitForm;
 
     /// The nearly osculating pair moved `t` along `x`: the biquadratic
@@ -517,9 +552,10 @@ mod translation_rows {
     /// 1 km and 100 km along `x`, its Hessian read over the box a
     /// sixty-fourth of the chart wide about the touch: each entry's width
     /// is the origin's, up to the rounding of the moved net's
-    /// coordinates, `2⁻⁴⁰·(1 + t)`. Read off the jet at the box's
-    /// parameters in the absolute frame, the width grew with `t`
-    /// (PR body). Red if the jet over a box is read about the origin.
+    /// coordinates, `2⁻⁴⁰·(1 + t)`, and at the origin each is below
+    /// `10⁻⁶` (`φ_uu` `7.93e-7`). Red against the interval
+    /// `ders` at the box's parameters, the reading this replaced: 0.054
+    /// at the origin, 70 at 10 m and `6.7e9` at 100 km.
     #[test]
     fn the_hessian_over_a_box_does_not_grow_with_the_pairs_distance() {
         let (lo, hi) = (0.5 - 1.0 / 128.0, 0.5 + 1.0 / 128.0);
@@ -527,8 +563,8 @@ mod translation_rows {
         let widths = |t: f64| {
             let (wall, sphere) = osculating(t);
             let form = ImplicitForm::of(&sphere).expect("a sphere");
-            let jets: Jets<'_> = Jets::new(&wall);
-            let h = read(&jets, &form, span, span).hessian;
+            let jets = NurbsBoxes::new(&wall);
+            let h = read(&jets, &form, (span, span), JetOrder::Second).hessian;
             assert!(
                 h.iter().flatten().all(|e| e.is_certified()),
                 "the Hessian at {t} m does not certify: {h:?}"
@@ -536,6 +572,10 @@ mod translation_rows {
             h.map(|row| row.map(|e| e.hi() - e.lo()))
         };
         let origin = widths(0.0);
+        assert!(
+            origin.iter().flatten().all(|w| *w < 1e-6),
+            "the Hessian at the origin reads {origin:?} wide"
+        );
         for t in [10.0, 1.0e3, 1.0e5] {
             let moved = widths(t);
             for (a, b) in origin.iter().flatten().zip(moved.iter().flatten()) {

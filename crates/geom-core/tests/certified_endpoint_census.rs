@@ -648,18 +648,16 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     (
         "crates/geom-brep/src/ssi/node.rs",
         28,
-        10,
-        "the 10 that ask are `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
-         test and its critical-value door, moved here from `sweep/critical.rs` by PR 6897. Of \
-         the other 14, `isolate_split`'s 8 compare the widths of a box and the next one \
-         `krawczyk_split` returns, which only choose whether to read again: each is `range` of \
+        14,
+        "the 14 that ask are `krawczyk_split`'s 8 and `read_point`'s 2, the node's Krawczyk \
+         test and its critical-value door, moved here from `sweep/critical.rs` by PR 6897, and \
+         `jet`'s 4, the closed rectangle the wall's jet is read over, read only once both its \
+         sides ask `is_certified()`. Of the other 14, `isolate_split`'s 8 compare the widths \
+         of a box and the next one `krawczyk_split` returns, which only choose whether to read again: each is `range` of \
          two `f64` ends or the meet of a box with an image `krawczyk_split` asks \
          `is_certified()` before it meets them; `read`'s 2 are the value's ceiling in metres, \
          which that door decides only after it asks `at.value.is_certified()`; `mid`'s 2 are \
-         the Krawczyk box's centre, a seed; `jet`'s 4 only name the closed rectangle the \
-         wall's jet is read over, and every box handed to it is a point, `range` of two `f64` \
-         ends, a grid part of one, or a meet with an image `krawczyk_split` asks \
-         `is_certified()` before it meets them. UNARGUED: `hessian_over`'s 2, the ends of \
+         the Krawczyk box's centre, a seed. UNARGUED: `hessian_over`'s 2, the ends of \
          `x`'s parts its grid reads",
     ),
     (

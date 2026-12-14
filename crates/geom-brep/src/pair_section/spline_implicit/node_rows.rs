@@ -1022,8 +1022,10 @@ fn carried_to(
 /// box the march entered.
 ///
 /// Red against: no mutant measured. The node box read with one reading
-/// of the Hessian over it (`node::NODE_BOX_SPLITS` 1) is green at each
-/// ε (`work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`).
+/// of the Hessian over it (`node::NODE_BOX_SPLITS` 1) is green here at
+/// each ε, as is every node, node-end and carry row but the rim-arc
+/// carry row at 1e-12, which runs past 900 s there with eight parts as
+/// well (`work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`).
 #[test]
 fn a_node_is_listed_and_carried_to_at_every_scale() {
     for s in [0.01, 1.0, 100.0] {
@@ -1102,8 +1104,9 @@ fn a_node_box_is_its_settle_reach() {
 /// edge reads a node).
 #[test]
 fn the_node_reading_decides_a_node_and_nothing_else() {
+    use crate::ssi::enclose::NurbsBoxes;
     use crate::ssi::exhaust::UvRect;
-    use crate::ssi::node::{Jets, Kind, decide};
+    use crate::ssi::node::{Kind, decide};
     use crate::ssi::residual::ImplicitForm;
     let about = |c: (f64, f64), h: f64| UvRect {
         u: (c.0 - h, c.0 + h),
@@ -1162,7 +1165,7 @@ fn the_node_reading_decides_a_node_and_nothing_else() {
         let Surface::Nurbs(net) = &wall else {
             panic!("a spline wall")
         };
-        let jets = Jets::new(net);
+        let jets = NurbsBoxes::new(net);
         let form = ImplicitForm::of(&level(h)).expect("a plane");
         let got = decide(&jets, &form, rect, band()).map(|d| d.kind);
         assert_eq!(got, want, "{what}");

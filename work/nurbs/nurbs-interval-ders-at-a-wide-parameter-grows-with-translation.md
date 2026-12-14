@@ -89,8 +89,10 @@ own question.
 ## Consumers after stage 2 (SECTARMS, 2026-12-14)
 
 The three readers above now read the wall's jet over a box from each
-span cell's Bernstein nets cut to the box, about the cell's own frame
-(`ssi::enclose::NurbsBoxes::jet`, over `geom_core::spline::CellJet`):
+span cell's Bernstein nets cut to the box, each read as its
+coefficients' hull (`ssi::enclose::NurbsBoxes::jet`, over
+`geom_core::spline::{CellPointNet, CellSecondNet}` and the regularity
+readings' `CellFirstQuotients`):
 `ssi::node::read` and `settle_reach` (which read `eval` at the decided
 box), and `sweep::critical::along_line` and `node_frame`. `ssi::node::Jets`
 no longer holds an interval net. On the osculating pair's box a

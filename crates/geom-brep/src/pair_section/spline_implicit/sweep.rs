@@ -252,8 +252,7 @@ pub(super) fn sweep(
         .filter(|_| cell.window().is_some())
     };
     let excluded = RefCell::new(Vec::new());
-    // The points decided so far; the wall's jet, read once; why the
-    // sweep stopped, once it has.
+    // The points decided so far; why the sweep stopped, once it has.
     let decided: RefCell<Vec<Critical>> = RefCell::new(Vec::new());
     let stopped: Cell<Option<Declined>> = Cell::new(None);
     let claimed = |cell: UvRect| decided.borrow().iter().any(|d| cell.contained_in(d.region));
@@ -418,7 +417,7 @@ pub(super) fn sweep(
                 u: (ku, ku),
                 v: (kv, kv),
             };
-            let read = critical::along_line(boxes, phi, (iv(point.u), iv(point.v)), true).0;
+            let read = critical::at_crossing(boxes, phi, (ku, kv));
             let Some(above) = side(point, read) else {
                 return Sweep::Declined(Declined::Floor((ku, kv)));
             };
