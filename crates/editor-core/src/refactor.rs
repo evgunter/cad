@@ -2220,6 +2220,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::ProfileProgramRefused { .. }
             | EditError::UnresolvedInput { .. }
             | EditError::WouldCycle { .. }
+            | EditError::ReadsItsReader { .. }
             | EditError::SelectionShape { .. }
             | EditError::PickPath { .. }
             | EditError::ProductRead { .. }
@@ -2230,6 +2231,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::SetLoftSectionsOnNonLoft { .. }
             | EditError::LoftShape { .. }
             | EditError::SetProgramOnNonProfile { .. }
+            | EditError::SetDrawnOnNonProfile { .. }
             | EditError::StepIdsRefused { .. }
             | EditError::SectionIdsRefused { .. }
             | EditError::LoftSectionsSpelled { .. }

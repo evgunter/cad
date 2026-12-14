@@ -813,7 +813,7 @@ pub(crate) const NEW_PROFILE_ON_FACE_DOOR: &str = "New profile on a face…";
 pub(crate) const ON_THE_FACE: &str = "on";
 
 /// What the `on` latch is, on its hover.
-const ON_THE_FACE_HOVER: &str = "the planar face the new profile is drawn on";
+const ON_THE_FACE_HOVER: &str = "the planar face, or the datum, the new profile is drawn on";
 
 /// The form's optional latch for a face the profile traces.
 pub(crate) const TRACE_FACE: &str = "trace (optional)";
@@ -831,8 +831,16 @@ pub(crate) const CURVED_FACE_PICKED: &str =
 /// flat face, which it latches as the face drawn on.
 pub(crate) const SELECTED_FACE_LATCHED: &str = "drawing on the selected face";
 
+/// What the profile-on-a-face form says when it opens on a selected
+/// datum, which it latches as the datum drawn on.
+pub(crate) const SELECTED_DATUM_LATCHED: &str = "drawing on the selected datum";
+
 /// What a latch button says on its hover while no face is selected.
 const PICK_A_FACE_FIRST: &str = "click a face in the viewport first";
+
+/// What the `on` latch's button says on its hover while nothing it takes
+/// is selected.
+const PICK_A_FACE_OR_DATUM_FIRST: &str = "click a face or a datum in the viewport first";
 
 /// What the button that lets the form's face to trace go says.
 pub(crate) const TRACE_NOTHING: &str = "trace nothing";
@@ -845,6 +853,10 @@ const MAX_TRACE_CROSSING: u32 = 4;
 /// What a traced path's latch button says: it takes the viewport's face
 /// pick.
 pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
+
+/// What the `on` latch's button says while a datum is selected: it takes
+/// the datum, in place of a face.
+pub(crate) const USE_THE_PICKED_DATUM: &str = "use the picked datum";
 
 /// **What the selection is, where it is a pick and not a face** — the
 /// profile-on-a-face form's word for a pick it cannot draw on: a click
@@ -1947,11 +1959,13 @@ impl ViewerBehavior<'_> {
     }
 
     /// **New plane, New axis, New frame**: three buttons, each inserting
-    /// a datum ([`SessionOp::AddDatum`]) at its space's origin, and
-    /// opening the placement editor on it with one mate row of its kind
-    /// (create, then edit; the kind is the tool's,
-    /// [`crate::tools::Tools::awaiting_datum`]). Each is a frame; a plane
-    /// or an axis is read off it through its role.
+    /// a datum ([`SessionOp::AddDatum`]), and opening the placement
+    /// editor on it with one mate row of its kind (create, then edit; the
+    /// kind is the tool's, [`crate::tools::Tools::awaiting_datum`]),
+    /// whose first pick is the selected face where the row reads it
+    /// ([`Self::datum_reads`]): the datum is seated on that face, else it
+    /// stands at its space's origin. Each is a frame; a plane or an axis
+    /// is read off it through its role.
     ///
     /// The space is the one the selected body is drawn in
     /// ([`crate::world::datum_space`]): its own where it is drawn itself,
@@ -1985,11 +1999,45 @@ impl ViewerBehavior<'_> {
                     Err(fault) => button.on_disabled_hover_text(fault.to_string()),
                 };
                 if let (true, Ok(space)) = (button.clicked(), &space) {
-                    self.tools.awaiting_datum(datum.kind());
+                    let face = match self.session.selection() {
+                        Selection::Face(face) if self.datum_reads(datum.kind(), face) => {
+                            Some(face.clone())
+                        }
+                        _ => None,
+                    };
+                    self.tools.awaiting_datum(datum.kind(), face);
                     self.push_labelled(DATUM_NOUN, SessionOp::AddDatum { space: *space });
                 }
             }
         });
+    }
+
+    /// **Whether a datum of `kind` is seated on `face` by its first mate
+    /// row**: a plane on a flat face, an axis on a face turned about one
+    /// (a cylinder, a cone, a torus, a spindle), read off the landed
+    /// evaluation; a frame on none, which a face alone does not fix. A
+    /// face it does not read is not fed to the row, so the editor opens
+    /// empty rather than holding a pick it cannot measure.
+    fn datum_reads(
+        &self,
+        kind: pncad::document::VarKind,
+        face: &crate::session::FaceSelection,
+    ) -> bool {
+        use pncad::document::VarKind as K;
+        use pncad::geom::SurfaceKind as S;
+        let Some((_, ev)) = self.session.landed_pair() else {
+            return false;
+        };
+        // Read where it is drawn (an instance's face is its part's name),
+        // else where it was minted.
+        let carrier = [face.node, face.name.node]
+            .into_iter()
+            .find_map(|at| pncad::select::face_carrier_kind(ev, at, &face.name).ok());
+        matches!(
+            (kind, carrier),
+            (K::Plane, Some(S::Plane))
+                | (K::Axis, Some(S::Cylinder | S::Cone | S::Torus | S::Spindle))
+        )
     }
 
     /// **New ring tube, New elbow tube, and their hollow twins**: the
@@ -2041,27 +2089,36 @@ impl ViewerBehavior<'_> {
         self.on_face_commit_ui(ui);
     }
 
-    /// **Open the profile-on-a-face form** from the create bar. A face
-    /// selected as the form opens is the face it draws on, and the form
-    /// says so; a face selected later is latched where the selection
-    /// lands (`Drafts::selection_landed`).
+    /// **Open the profile-on-a-face form** from the create bar. A face,
+    /// or a datum, selected as the form opens is what it draws on, and
+    /// the form says so; one selected later is latched where the
+    /// selection lands (`Drafts::selection_landed`).
     fn open_on_face(&mut self) {
         if self.drafts.on_face_open {
             return;
         }
         self.drafts.on_face_open = true;
-        if let Selection::Face(face) = self.session.selection()
-            && self.drafts.latch_on_face(
-                face,
-                self.session.doc(),
-                self.session
-                    .evaluation_arc()
-                    .map(|evaluation| &**evaluation),
-            )
-        {
+        let latched = match self.session.selection() {
+            Selection::Face(face) => self
+                .drafts
+                .latch_on_face(
+                    face,
+                    self.session.doc(),
+                    self.session
+                        .evaluation_arc()
+                        .map(|evaluation| &**evaluation),
+                )
+                .then_some(SELECTED_FACE_LATCHED),
+            Selection::Node(node) => self
+                .drafts
+                .latch_on_datum(*node, self.session.doc())
+                .then_some(SELECTED_DATUM_LATCHED),
+            _ => None,
+        };
+        if let Some(said) = latched {
             self.notices.push(frame::Message::new(
                 frame::Subject::Document,
-                SELECTED_FACE_LATCHED.to_owned(),
+                said.to_owned(),
                 frame::Retold::Again,
             ));
         }
@@ -2110,12 +2167,22 @@ impl ViewerBehavior<'_> {
             _ => None,
         };
         let doc = self.session.doc();
+        let datum = match self.session.selection() {
+            Selection::Node(node) if doc.node(*node).is_some_and(Node::is_datum) => Some(*node),
+            _ => None,
+        };
         let speaker = frame::landed_speaker(self.session.landed_pair());
+        // A datum drawn on traces nothing: its row alone.
+        let rows: &[(&str, bool)] = if self.drafts.on_datum.is_some() {
+            &[(ON_THE_FACE, true)]
+        } else {
+            &[(ON_THE_FACE, true), (TRACE_FACE, false)]
+        };
         // Each line below that can arrive, leave or change height is a
         // hold block of its own (`pane::hold`): a latch row whose face is
         // renamed wraps, a note arrives with a pick, the trace's line
         // with its run.
-        for (label, plane) in [(ON_THE_FACE, true), (TRACE_FACE, false)] {
+        for &(label, plane) in rows {
             super::hold::block(ui, ("latch", plane), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(label).on_hover_text(if plane {
@@ -2123,9 +2190,20 @@ impl ViewerBehavior<'_> {
                     } else {
                         TRACE_FACE_HOVER
                     });
-                    if ui
+                    if plane
+                        && let Some(datum) = datum
+                        && picked.is_none()
+                    {
+                        if ui.button(USE_THE_PICKED_DATUM).clicked() {
+                            self.drafts.latch_on_datum(datum, doc);
+                        }
+                    } else if ui
                         .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
-                        .on_disabled_hover_text(PICK_A_FACE_FIRST)
+                        .on_disabled_hover_text(if plane {
+                            PICK_A_FACE_OR_DATUM_FIRST
+                        } else {
+                            PICK_A_FACE_FIRST
+                        })
                         .clicked()
                         && let Some(face) = &picked
                     {
@@ -2148,7 +2226,13 @@ impl ViewerBehavior<'_> {
                     };
                     // After the button, so a long name wraps rather than
                     // pushing the button out of the pane.
-                    ui.label(crate::drafts::latch_said(held.as_ref(), speaker));
+                    let said = match &self.drafts.on_datum {
+                        Some(datum) if plane => {
+                            crate::tree::said(&pncad::document::sentence!(speaker.mention(datum)))
+                        }
+                        _ => crate::drafts::latch_said(held.as_ref(), speaker),
+                    };
+                    ui.label(said);
                 })
             });
         }
@@ -2554,25 +2638,32 @@ impl ViewerBehavior<'_> {
         self.tool_commit_row(ui, ToolKind::Split, None, formed(tool.op()));
     }
 
-    /// **The re-pick tool's panel**, drawn above every section while it
-    /// is open, since it is opened from a node's reads row rather than a
-    /// section's button: the slot and the node, what is held for it
-    /// ([`crate::combine::RepickTool`]), a split's half where the seat
-    /// holds a split, and the one committed edit, withheld while the
-    /// pick is missing.
+    /// **The re-pick tool's panel**, in the inspector's first rows
+    /// while it is open: the slot and the node, what is held for it
+    /// ([`crate::combine::RepickTool`]), what moves with a profile put
+    /// on another frame, a split's half where the seat holds a split,
+    /// and the one committed edit, withheld while the pick is missing.
     pub(crate) fn repick_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.repick().cloned() else {
             return;
         };
         let by = frame::landed_speaker(self.session.landed_pair());
-        crate::widgets::message(
-            ui,
-            ToolKind::Repick.says(&format_args!(
-                "pick what the {} of {} reads from now on",
-                tool.slot().label(),
-                crate::tree::said(&pncad::document::sentence!(by.node(tool.node()))),
+        let node = crate::tree::said(&pncad::document::sentence!(by.node(tool.node())));
+        // What moves with a profile put on another frame, read once per
+        // document change (`DocSession::moved_with`).
+        let moves = tool
+            .draws_on()
+            .then(|| self.session.moved_with(tool.node()));
+        let prompt = match &moves {
+            Some(_) => tool.says(&format_args!(
+                "pick the face or datum {node} is drawn on from now on"
             )),
-        );
+            None => tool.says(&format_args!(
+                "pick what the {} of {node} reads from now on",
+                tool.slot().label(),
+            )),
+        };
+        crate::widgets::message(ui, prompt);
         picks_line_ui(
             ui,
             ("line", 0),
@@ -2581,11 +2672,19 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
+        if let Some(moves) = &moves {
+            crate::widgets::message_toned(
+                ui,
+                crate::combine::moves_line(moves, by),
+                &self.theme,
+                Tone::Advisory,
+            );
+        }
         let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
         }
-        self.tool_commit_row(ui, ToolKind::Repick, None, formed(tool.op()));
+        self.tool_commit_row_as(ui, ToolKind::Repick, tool.commit(), None, formed(tool.op()));
     }
 
     /// The mirror tool's panel: the body and the plane it is reflected
@@ -2976,6 +3075,18 @@ impl ViewerBehavior<'_> {
         held: Option<(usize, Picked)>,
         work: Result<ClickWork<'_>, CommitFault>,
     ) -> bool {
+        self.tool_commit_row_as(ui, kind, kind.commit(), held, work)
+    }
+
+    /// [`Self::tool_commit_row`], its commit button reading `commit`.
+    pub(crate) fn tool_commit_row_as(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: ToolKind,
+        commit: String,
+        held: Option<(usize, Picked)>,
+        work: Result<ClickWork<'_>, CommitFault>,
+    ) -> bool {
         let noun = self.tool_noun(kind);
         if let Some(noun) = noun.filter(|_| kind.offers_label()) {
             self.creation_label_row(ui, noun);
@@ -2984,7 +3095,7 @@ impl ViewerBehavior<'_> {
         let closing = withheld_commit_row(
             ui,
             &self.theme,
-            kind.commit(),
+            commit,
             work.as_ref().err(),
             |ui, withheld| {
                 if let Some((count, picked)) = held {

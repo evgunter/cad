@@ -1081,13 +1081,15 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
         self.rows().into_iter().any(|(_, &e)| e == var)
     }
     /// **The program's lattice of verbs** ([`ProfileProgram::lattice`]),
-    /// the one question the edit door and the load door ask a program
-    /// (`[recipe.doors]`): no value moves it. A payload with no program
-    /// has nothing to ask.
+    /// and every trace a step reads one the profile traces
+    /// ([`ProfileProgram::trace_fault`]): the one question the edit door
+    /// and the load door ask a program (`[recipe.doors]`); no value
+    /// moves it. A payload with no program has nothing to ask.
     ///
     /// # Errors
     ///
-    /// [`ProgramRefusal::Transition`].
+    /// [`ProgramRefusal::Transition`], [`ProgramRefusal::Order`],
+    /// [`ProgramRefusal::Trace`].
     fn lattice(&self) -> Result<(), ProgramRefusal> {
         Ok(())
     }
@@ -1149,6 +1151,15 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     /// ids; the mint's own refusals.
     fn mint_step_ids(&mut self, _mint: &mut crate::Mint) -> Result<(), StepIdFault> {
         Ok(())
+    }
+    /// **This payload drawn on `on`**, its loops and step ids kept: the
+    /// value [`crate::DocEdit::SetDrawnOn`] writes. `None` for a payload
+    /// that carries no frame.
+    fn with_drawn_on(&self, _on: Option<DrawnOn>) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
     }
     /// **The partition this program's structure draws at generic
     /// values** — [`ProfileProgram::partition`], read off the program
@@ -2774,12 +2785,18 @@ impl LoopProgram {
     }
 
     fn any_step(&self, is: fn(&ProgramStep) -> bool) -> bool {
+        self.chain_steps().iter().any(is)
+    }
+
+    /// **The steps of the chain this loop writes**: a chain's own, a
+    /// block's body's; none for a complete-loop form.
+    fn chain_steps(&self) -> &[ProgramStep] {
         match self {
-            LoopProgram::Chain(steps) => steps.iter().any(is),
+            LoopProgram::Chain(steps) => steps,
             LoopProgram::Circle { .. }
             | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Rectangle { .. } => false,
-            LoopProgram::Each { body, .. } => body.any_step(is),
+            | LoopProgram::Rectangle { .. } => &[],
+            LoopProgram::Each { body, .. } => body.chain_steps(),
         }
     }
 
@@ -3476,6 +3493,49 @@ impl ProfileProgram {
         self.shape().map(|_| ())
     }
 
+    /// **The first step that reads a trace this profile does not
+    /// hold**: a trace read with the profile drawn on no frame
+    /// ([`crate::trace::TraceStepFault::Undrawn`]), or a crossing of a
+    /// face past the ones it traces
+    /// ([`crate::trace::TraceStepFault::NoSuchFace`]). Read off the
+    /// program and its `on` alone, so the doors refuse it rather than
+    /// evaluation.
+    ///
+    /// # Errors
+    ///
+    /// [`ProgramRefusal::Trace`].
+    pub fn trace_fault(&self) -> Result<(), ProgramRefusal> {
+        let traced = self.on.as_ref().map(|on| on.faces.len());
+        for (li, lp) in self.loops.iter().enumerate() {
+            for (si, step) in lp.chain_steps().iter().enumerate() {
+                if !crate::trace::step_reads_a_trace(step) {
+                    continue;
+                }
+                let faces = crate::trace::crossed_faces(step);
+                let (face, fault) = match traced {
+                    None => (
+                        faces.first().copied(),
+                        crate::trace::TraceStepFault::Undrawn,
+                    ),
+                    Some(traced) => match faces.iter().find(|&&at| at as usize >= traced) {
+                        Some(&at) => (
+                            Some(at),
+                            crate::trace::TraceStepFault::NoSuchFace { traced },
+                        ),
+                        None => continue,
+                    },
+                };
+                return Err(ProgramRefusal::Trace(crate::trace::TraceRefusal {
+                    loop_: program_index(li),
+                    step: u32::try_from(si).unwrap_or(u32::MAX),
+                    face,
+                    fault,
+                }));
+            }
+        }
+        Ok(())
+    }
+
     /// **The pieces each loop's structure can draw**, per kernel loop
     /// ([`ProfileProgram::walk`]) in drawing order, each spelled with
     /// the id its written step was minted (`names/README.md`, "N1, the
@@ -4131,7 +4191,7 @@ impl ProfilePayload for ProfileProgram {
     }
 
     fn lattice(&self) -> Result<(), ProgramRefusal> {
-        ProfileProgram::lattice(self)
+        ProfileProgram::lattice(self).and_then(|()| self.trace_fault())
     }
     fn blocks(&self) -> Vec<(u32, VarId)> {
         self.loops
@@ -4165,6 +4225,13 @@ impl ProfilePayload for ProfileProgram {
             loops,
             ids,
             on: self.on.clone(),
+        })
+    }
+    fn with_drawn_on(&self, on: Option<DrawnOn>) -> Option<Self> {
+        Some(Self {
+            loops: self.loops.clone(),
+            ids: self.ids.clone(),
+            on,
         })
     }
     fn mint_step_ids(&mut self, mint: &mut crate::Mint) -> Result<(), StepIdFault> {

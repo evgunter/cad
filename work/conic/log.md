@@ -995,3 +995,23 @@
   - **My read:** the production delta is `azimuth.rs`, `on_carrier.rs`, `chart_singularity.rs` and `validate.rs`. Tier 3 now reporting EveryPoint makes validation stricter only where the edge's own certification already refuses.
   - **Hosted CI** on 0b068d23e1: lint, slow set, closure, mesh, corrupt and app are green; the kernel run and gate ok are green too. Lane runs: the fast set over 6 crates (11,953 rows) is green at the default ε, with GREEN's three main reds at 1e-12; gates and clippy are clean.
   - **State-sync:** the row closes. Notes are left on the OVOID, BAND, EXCH, MSOLVE and SHELL logs for the rows filed there.
+- 2026-12-14, 08:58Z — (CONIC orchestrator) **chart-image (PR 9152) merges once its merge lane reports.**
+  - **The merge lane** (session_013mPGJ59YrtbojoNvHnGaRM) merged `conic/polynomial` at 4f7e12d290 and main at def791fbf6. It resolved three conflicts:
+    - the DOORS list in `conic-centre-reads.sh`;
+    - the union of `lib.rs` and `tests/all.rs`;
+    - in `pcurve_cache`, the incidence move onto main's bare `incident_as` (PR 9136).
+    One semantic fix: main's `second_rate_box` reads `harmonic_rates_of`. The census pins are re-taken. Gates, clippy and ruff are clean. The fast set is green at the default ε and 1e-6, with 12,392 rows. At 1e-12 there are 3 reds, all main's (on polynomial alone too).
+  - **Hosted CI on def791fbf6.** Every red is main's and already filed:
+    - kernel: GREEN's `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`. The 1e-12 leg runs the whole of sweep only when a PR's change filter takes sweep in, which is why 9222's run did not show it;
+    - slow set: CPAIR's stale window-oracle pin, and the `on_carrier` foot-seed census, which 9222 re-pins on main;
+    - demos: GREEN's `main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps`.
+    Lint, closure, mesh, corrupt input, app, python and step export are green.
+  - **My merge of main** (7ba5a8a1cf) brings in 9222 and 9144. It resolves two conflicts:
+    - the `lib.rs` re-exports, as a union;
+    - `Pcurve::stretched`: main's `Result<_, Unstretched>` beside chart-image's `Channel::Along`, which refuses as `NotAffine`, as its `None` did.
+    Checked locally: `cargo check --workspace --all-targets` passes, all gate scripts pass, and the stretch, restate and transform rows pass (94 of 94 in geom-brep, topo and sweep). The merge is on that evidence; the final head's hosted run is read after it.
+  - **State-sync.** The row closes. The focal image goes to 9238's row. A note is left on PCERT's log. The PR-9152 second-reviewer row is the last commit.
+  - The merge lane is archived. 9238 (chart-focal) is told to merge main once 9152 is in, and is retargeted to main.
+  - 2026-12-14, 08:48Z — (CONIC orchestrator) **Times corrected; 9167 told to merge main, which carries the foot-seed fix.**
+    - **Times.** Two entries above give the wrong time. The 08:30Z entry (9222) and the 08:58Z entry (9152) were written ahead of their merges: GitHub's `merged_at` is 08:21:01Z for 9222 and 08:46:47Z for 9152.
+    - **9167.** The lane read hosted CI once at 4e64eea8 and pushed 40cc157023 with the PastReach text shortened. It filed a GREEN row for the `on_carrier` foot-seed census, but PR 9222 already re-pinned that on main (4d9ad205643). The lane is told to merge main and delete that row, which never reached main. NOTE-3, Q1 and Q6 are still owed from 07:56Z.
