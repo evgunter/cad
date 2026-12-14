@@ -4950,6 +4950,97 @@ mod wiring {
         );
     }
 
+    /// The unit circle about the origin cut to `(0, 1)`, with `pad`, and
+    /// the shallow foot of a point a millimetre from its centre at angle
+    /// `theta`: in the box, shallow by its slope `s = 10⁻³` alone
+    /// (`L ÷ s ≈ 2·10³` past `R = 10³`), its reach along the carrier
+    /// about the band's zero over `s`, a micrometre. Returns the foot's
+    /// place and that reach.
+    fn a_shallow_foot_on_the_unit_circle(
+        pad: f64,
+        theta: f64,
+    ) -> (
+        super::CarriedComponent<f64>,
+        geom_core::Point3<f64>,
+        f64,
+        f64,
+    ) {
+        use geom_core::{Point3, Vec3};
+        let component = super::CarriedComponent {
+            witness: Point3::new(1.0, 0.0, 0.0),
+            boxes: Vec::new(),
+            runs: Vec::new(),
+            carrier: geom::Curve3::circle(
+                Point3::origin(),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            ),
+            span: (0.0, 1.0),
+            shape: super::ComponentShape::Open {
+                ends: super::ComponentEnds::cut(),
+            },
+            certificate: None,
+            winds: [false, false],
+            pad,
+            reach: 0.0,
+        };
+        let q = Point3::new(1e-3 * theta.cos(), 1e-3 * theta.sin(), 0.0);
+        let geom::one_foot::Settled::Admitted { t, along } = component.carrier.settle_foot(
+            q,
+            theta,
+            Some((0.0, 1.0)),
+            band(),
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        ) else {
+            panic!("the in-box shallow foot is admitted")
+        };
+        assert!(
+            along > 100.0 * band().escalate(),
+            "the foot's reach matters against the band: {along:e}"
+        );
+        (component, q, t, along)
+    }
+
+    /// **A polished foot is taken only where the window holds it with its
+    /// reach** ([`super::CarriedComponent::polished`],
+    /// `section_site_foot_window`): an in-box shallow foot (reach `a`,
+    /// about a micrometre) on a padded arc whose window is `2a`, its seed
+    /// `1.5a` from it. The seed moved within the window, but the foot and
+    /// whatever lies within its reach need not be: the seed stands, its
+    /// reach with it.
+    ///
+    /// Red against: the window read without the foot's reach
+    /// (`ONE_FOOT_MUTANT=window-without-reach`).
+    #[test]
+    fn a_polished_foot_is_taken_only_where_its_window_holds_its_reach() {
+        let (mut component, q, t, along) = a_shallow_foot_on_the_unit_circle(1.0, 0.5);
+        component.pad = 2.0 * along - band().escalate();
+        let seed = t + 1.5 * along;
+        let got = component.polished(q, (seed, 0.0), band());
+        assert_eq!(got, (seed, 0.0), "the foot at {t} (reach {along:e})");
+    }
+
+    /// **A site is inside an arc's span only past its foot's reach of the
+    /// stop** ([`super::CarriedComponent::within_span`]): an in-box
+    /// shallow foot (reach `a`, about a micrometre) on an arc whose stop
+    /// is `a/2` past the foot. The foot reads inside by `a/2`, but a
+    /// candidate within its reach lies past the stop: it is not read
+    /// inside.
+    ///
+    /// Red against: the span read without the foot's reach
+    /// (`ONE_FOOT_MUTANT=within-span-without-along`).
+    #[test]
+    fn a_site_is_inside_a_span_only_past_its_foots_reach() {
+        let (mut component, _, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
+        component.span = (0.0, t + 0.5 * along);
+        let got = component.within_span(t, along, band());
+        assert!(
+            !matches!(got, Ok(Some(_))),
+            "{got:?}: the foot at {t} (reach {along:e})"
+        );
+    }
+
     /// **A site read box by box reads the widest pad of the boxes it lies
     /// in, each widened by the band's escalation**
     /// ([`super::CarriedComponent::reads`]): an arc along `+x` read over

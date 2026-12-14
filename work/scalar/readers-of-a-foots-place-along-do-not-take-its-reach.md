@@ -17,5 +17,5 @@ Owed by PR 9203 (`one-foot-on-a-carrier`). A stored foot carries its reach along
 A shallow foot (the pose's band bracket, about 2K zeros long) makes the reach matter; each reader then decides for every candidate within it, or refuses naming it.
 - `pair_section::within_span`'s start side: it reads the reach at the stop end only, a candidate below the start standing a turn on; the start read in its own right is owed.
 - `pair_section::polished`: a refusal of the one foot (a dual's `FlatSlope` among them) keeps the witness and is not carried to a reader.
-- `ONE_FOOT_MUTANT`'s `window-without-reach`, `within-span-without-along` and `gap-along-zero` hooks have no row that reds under them yet: each needs a foot whose reach decides the reading (a shallow foot on a band-only path, or a re-anchor's corner whose reach is a band long).
+- `ONE_FOOT_MUTANT`'s `gap-along-zero` hook has no row that reds under it yet: it needs a re-anchor's corner whose foot is shallow in the box, its reach decisive against ε. (`window-without-reach` and `within-span-without-along` are pinned by pair_section's in-box shallow-foot rows on the unit circle; `foot-along-without-reach` by a line past the box, which leans on the box standing for `R`.)
 
