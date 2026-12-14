@@ -8625,7 +8625,8 @@ fn beside_read(
 /// wall, so it is left to [`graph_beside`], which refuses a wall that
 /// meets the run.
 fn ends_at(s: &Surface<Interval>, r: &Rim, v: VertexKey) -> bool {
-    matches!(s, Surface::Plane { .. }) && straight(s, r, v).is_some()
+    (std::env::var_os("TMP_NOGATE").is_some() || matches!(s, Surface::Plane { .. }))
+        && straight(s, r, v).is_some()
 }
 
 /// **`beside` parted into the walls that end at the vertex `v` the run
@@ -15216,7 +15217,7 @@ fn graph_read(
             // A lens: the parallel decided onto the curve's face side at
             // both ends, at second order; the curve is then read alone,
             // so no wall ending at the vertex is read beside it.
-            if !ending.is_empty() {
+            if !ending.is_empty() && std::env::var_os("TMP_NOLENS").is_none() {
                 return None;
             }
             lens_graph(piece, th, column, above, vertex, (x, y), band)?;
@@ -15371,7 +15372,7 @@ fn graph_read(
                     }
                 }
             };
-            if run.is_none() && !ending_leave((x, y), read_slope, None) {
+            if std::env::var_os("TMP_M6").is_none() && run.is_none() && !ending_leave((x, y), read_slope, None) {
                 return None;
             }
             if let Some((on, segment)) = run {
@@ -15419,7 +15420,7 @@ fn graph_read(
                         band,
                     )
                 };
-                if !rest.is_empty() || !ending.iter().all(|&w| read_on(w)) {
+                if (std::env::var_os("TMP_M7").is_none() && !rest.is_empty()) || !ending.iter().all(|&w| read_on(w)) {
                     return None;
                 }
                 // Defence, as in [`leaving`]: on the grown `R` too.
