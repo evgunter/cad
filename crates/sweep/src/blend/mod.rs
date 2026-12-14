@@ -2365,9 +2365,9 @@ impl From<BandError> for BlendError {
 /// **The clearance screen's failure in the blend's own terms**
 /// ([`BlendError::FaceClearanceUncertified`]): what the blend takes from
 /// the face beside the room the face has for it, as the caller that
-/// metered it measured them, and the size under which the whole screen
-/// clears where it can state one. A caller whose margin is no such
-/// difference states none of it.
+/// metered it measured them, and what the blend door has shown of a size
+/// that passes ([`ClearanceFit::shown`]). A caller whose margin is no
+/// such difference states none of it.
 #[derive(Clone, Debug)]
 pub struct ClearanceFit {
     /// The blend size the request set, where the setback scales with it.
@@ -2376,23 +2376,53 @@ pub struct ClearanceFit {
     pub setback_beside_room: geom_core::Compared,
     /// What the room is measured to.
     pub room: Room,
-    /// The blend size under which the whole clearance decision passes:
-    /// every pair both screens meter, and the rings the surgery reads,
-    /// checked by running the decision just under it
-    /// (`build::bound_that_holds`); `None` where it cannot be stated.
-    pub fits_under: Option<Told>,
-    /// The bound `fits_under` tells, in metres, before it is rounded for
-    /// a reader.
-    pub(crate) bound: Option<f64>,
+    /// What the blend door has shown of the sizes that pass the whole
+    /// clearance decision ([`ClearanceFit::shown`]); `None` where it
+    /// showed nothing.
+    pub(crate) passing: Option<Passing>,
+}
+
+/// **A size the clearance decision passes at, in metres, and how far it
+/// reaches**: the one record a refusal's stated size is told from, so
+/// the number told and the number tried are never two fields to keep
+/// equal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Passing {
+    /// The size, in metres.
+    pub(crate) metres: f64,
+    /// Whether every size under it passes too, or only it was shown to.
+    pub(crate) every_size_under: bool,
+}
+
+/// **What a refusal says of a size that passes** ([`BlendLever::Size`]):
+/// only what the blend door has shown true (`build::bound_that_holds`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum SizeShown {
+    /// Every size under this one passes: shown where the decision falls
+    /// as the size grows by construction, a size just under it built.
+    /// Offered at three figures of the reader's unit, rounded down.
+    Under(Told),
+    /// This size builds; a smaller one may not, where a ring the larger
+    /// size swallows is crossed by a smaller one. Told as the size the
+    /// door built, which types back exactly.
+    Builds(Told),
 }
 
 impl ClearanceFit {
-    /// States `bound` (metres) as the size under which the clearance
-    /// decision passes, offered at three figures of the reader's unit,
-    /// rounded down; `None` states none.
-    pub(crate) fn state_bound(&mut self, bound: Option<f64>) {
-        self.bound = bound;
-        self.fits_under = bound.map(|b| Told::at_most_figures(&b, geom_core::Dimension::Length, 3));
+    /// **What the door has shown of the sizes that pass**: the record of
+    /// [`Passing`], told.
+    #[must_use]
+    pub fn shown(&self) -> Option<SizeShown> {
+        let passing = self.passing?;
+        Some(if passing.every_size_under {
+            SizeShown::Under(Told::at_most_figures(
+                &passing.metres,
+                geom_core::Dimension::Length,
+                3,
+            ))
+        } else {
+            SizeShown::Builds(Told::given(&passing.metres, geom_core::Dimension::Length))
+        })
     }
 }
 
@@ -2423,10 +2453,11 @@ impl Room {
 #[derive(Clone, Debug)]
 pub enum BlendLever {
     /// The blend size: the fillet's radius or the chamfer's setback,
-    /// under `under` where the decision can state a size that passes it.
+    /// with the size the door has shown passes the decision, where it
+    /// showed one.
     Size {
-        /// The size under which this decision passes.
-        under: Option<Told>,
+        /// What the door has shown of a size that passes the decision.
+        shown: Option<SizeShown>,
     },
     /// The support face at the site, made larger, or the face the band
     /// reaches, moved clear.
@@ -2559,13 +2590,13 @@ impl BlendError {
                 levers: if *cross_chain {
                     vec![
                         BlendLever::Split,
-                        BlendLever::Size { under: None },
+                        BlendLever::Size { shown: None },
                         BlendLever::Geometry,
                     ]
                 } else {
                     vec![
                         BlendLever::Size {
-                            under: fit.as_ref().and_then(|fit| fit.fits_under.clone()),
+                            shown: fit.as_ref().and_then(|fit| fit.shown()),
                         },
                         BlendLever::Geometry,
                         BlendLever::Earlier,
@@ -3195,8 +3226,10 @@ mod recourse_tests {
                     setback_beside_room: Told::computed(&0.25, Dimension::Length)
                         .beside(&Told::computed(&0.2, Dimension::Length)),
                     room: super::Room::BetweenEdges,
-                    fits_under: Some(Told::at_most(&0.16, Dimension::Length)),
-                    bound: Some(0.16),
+                    passing: Some(super::Passing {
+                        metres: 0.16,
+                        every_size_under: true,
+                    }),
                 })),
                 cross_chain: false,
             },
@@ -3209,8 +3242,7 @@ mod recourse_tests {
                     setback_beside_room: Told::computed(&0.25, Dimension::Length)
                         .beside(&Told::computed(&0.2, Dimension::Length)),
                     room: super::Room::BetweenEdges,
-                    fits_under: None,
-                    bound: None,
+                    passing: None,
                 })),
                 cross_chain: true,
             },

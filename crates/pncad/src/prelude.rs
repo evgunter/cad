@@ -375,9 +375,10 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 // - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
 // - `ClearanceFit` and its `Room` are `FaceClearanceUncertified`'s: the
 //   setback against the room the face has for it, where the caller
-//   measured them, and the size under which the whole screen clears.
+//   measured them, and what the door has shown of a size that passes.
 //   `BlendLever` is `BlendError::story`'s answer, the levers a caller
-//   branches on to say what to change.
+//   branches on to say what to change, and `SizeShown` its size lever's:
+//   every size under a bound, or one size that builds.
 //
 // The Python half of the CUR3 treatment does NOT apply to these, and
 // that is measured rather than skipped: `BlendError` projects no arms
@@ -389,7 +390,7 @@ pub use geom_core::Sign;
 pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
     BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
-    KnifeRefusal, OddEdge, PairMiss, Room, UnbuiltEnd, UnsettledWedge,
+    KnifeRefusal, OddEdge, PairMiss, Room, SizeShown, UnbuiltEnd, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this

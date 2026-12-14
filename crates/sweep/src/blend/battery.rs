@@ -785,7 +785,7 @@ impl ClearanceClaim {
     }
 
     /// The refusal's fit, its numbers at four significant figures: the
-    /// whole screen's bound is set when the screen ends
+    /// whole screen's candidate bound is set when the screen ends
     /// ([`ClearanceScreen::finish`]).
     fn fit(self) -> super::ClearanceFit {
         let about = |x: f64| geom_core::Told::about(&x, geom_core::Dimension::Length, 4);
@@ -793,18 +793,19 @@ impl ClearanceClaim {
             size: self.size.map(about),
             setback_beside_room: about(self.setback).beside(&about(self.room)),
             room: self.room_kind,
-            fits_under: None,
-            bound: None,
+            passing: None,
         }
     }
 }
 
 /// **A clearance screen run whole**: every pair is metered, and the
 /// refusal it ends with is the binding pair's, the one whose size bound
-/// is least, with that bound on it, so a size under it clears every
-/// pair the screen metered. Where a failing pair states no bound, or a
-/// refusal of another kind stops the screen before its end, the first
-/// failure is returned with no bound.
+/// is least, with that bound on it as the candidate the blend door
+/// starts from. The screen promises nothing of it: what a refusal states
+/// of the sizes that pass is the door's, which keeps a number only
+/// where a size it built shows it (`build::bound_that_holds`). Where a
+/// failing pair states no bound, or a refusal of another kind stops the
+/// screen before its end, the first failure is returned with no bound.
 #[derive(Default)]
 pub(crate) struct ClearanceScreen {
     failed: Vec<(BlendError, Option<f64>)>,
@@ -844,7 +845,7 @@ impl ClearanceScreen {
     }
 
     /// **The screen's answer**: the binding failure, with the least
-    /// bound where every failure states one.
+    /// bound where every failure states one, as the door's candidate.
     ///
     /// # Errors
     ///
@@ -867,7 +868,10 @@ impl ClearanceScreen {
                 });
         let mut binding = self.failed.swap_remove(at).0;
         if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut binding {
-            fit.state_bound(Some(least));
+            fit.passing = Some(super::Passing {
+                metres: least,
+                every_size_under: true,
+            });
         }
         Err(binding)
     }

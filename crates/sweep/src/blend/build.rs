@@ -164,91 +164,171 @@ pub fn fillet_edges<F: topo::FinishedBody>(
 where
     F::Scalar: Bounds,
 {
-    fillet_edges_inner(body, edges, radius, tol)
-        .map_err(|error| {
-            bound_that_holds(error, |size| {
-                fillet_edges_inner(
-                    body,
-                    edges,
-                    // from_f64: owed(the-blend-doors-bound-retry-enters-its-size-at-f64) — the
-                    // size tried is the f64 bound a refusal states, built back at T
-                    <F::Scalar as geom_core::Real>::from_f64(size),
-                    tol,
-                )
-                .map(drop)
-            })
-        })
-        .map_err(|error| BlendRefusal {
-            verb: BlendKind::Fillet,
-            error,
-        })
+    shown_at_the_door(body, BlendKind::Fillet, radius, |radius| {
+        fillet_edges_inner(body, edges, radius, tol)
+    })
 }
 
-/// The fractions of a stated bound tried below it in turn when a size
-/// just under it does not build ([`bound_that_holds`]): fine first, so a
-/// bound that misses by its rounding or a band reads close to it, then
-/// wider, each four times the last below one. Past the last the refusal
-/// states no number.
-const STEPS_DOWN: [f64; 5] = [1.0, 0.999, 0.996, 0.984, 0.936];
+/// **A blend door's one run, and what its refusal shows of a size that
+/// passes**: `run` at the size asked, and where it is refused, the
+/// sizes [`bound_that_holds`] tries. Each try runs in a frame of its
+/// own (`k_stats::detached`) whose record is dropped: the node's record
+/// is what its own size took (NAMING-DESIGN N5), and a try's verdicts
+/// and escalations are the decisions of a size nobody asked for, which
+/// the refusal speaks for only through the number it states.
+fn shown_at_the_door<F: topo::FinishedBody, R>(
+    body: &F,
+    verb: BlendKind,
+    size: F::Scalar,
+    run: impl Fn(F::Scalar) -> Result<R, BlendError>,
+) -> Result<R, BlendRefusal> {
+    run(size)
+        .map_err(|error| {
+            bound_that_holds(error, rings_free(body), |metres| {
+                let (built, tried) = geom_core::k_stats::detached(|| {
+                    // from_f64: owed(the-blend-doors-bound-retry-enters-its-size-at-f64) — the
+                    // size tried is the f64 bound a refusal states, built back at T
+                    run(<F::Scalar as geom_core::Real>::from_f64(metres)).map(drop)
+                });
+                drop(tried);
+                built
+            })
+        })
+        .map_err(|error| BlendRefusal { verb, error })
+}
 
-/// The fraction of a bound a size is tried at: as near under it as a
-/// person typing "under" it reaches. A clearance margin falls as the
-/// size grows, so a size clearing here clears every size under it, the
-/// told bound's round-down among them.
-const JUST_UNDER: f64 = 0.99999;
+/// **Whether the clearance decision falls as the size grows, by
+/// construction**: a body with no ring, every face bounded by its outer
+/// loop alone. Each pair a screen meters, and the strip a cut-off reads,
+/// lose room as the size grows; a ring is what breaks that, swallowed
+/// whole by a larger blend and crossed by a smaller one.
+fn rings_free<T: geom_core::Real>(body: &topo::Body<T>) -> bool {
+    body.loops().all(|(key, ring)| {
+        body.get_face(ring.face)
+            .is_some_and(|face| face.outer == key)
+    })
+}
 
-/// **A clearance refusal's bound, kept only where the whole clearance
-/// decision takes it**: the bound a screen states covers the pairs that
-/// screen metered, and the decision is two screens and the rings the
-/// surgery reads, so the request is run again just under it
-/// ([`JUST_UNDER`]; `retry`, at a size in metres). Where that builds,
-/// the bound stands. Where any decision refuses there, clearance is not
-/// shown to hold: a refusal ahead of it would stand in front of a
-/// clearance refusal a smaller size meets. The next fraction of the
-/// bound down ([`STEPS_DOWN`]) is tried, or the smaller bound a
-/// clearance refusal there states; where the steps run out the refusal
-/// states no number. A bound stated is therefore one a size just under
-/// was built at. The refusal returned is the one the request itself
-/// met.
+/// The fractions of a candidate bound tried in turn ([`bound_that_holds`]):
+/// the bound itself, then fine steps under it, so a bound that misses by
+/// its rounding or a band reads close to it, then wider ones, down to a
+/// quarter of it. Past the last the refusal states no number.
+const STEPS_DOWN: [f64; 8] = [1.0, 0.999, 0.99, 0.95, 0.85, 0.7, 0.5, 0.25];
+
+/// How many halvings close the gap between the last size refused and
+/// the first that built ([`bound_that_holds`]): the widest step, from a
+/// half to a quarter, closes to a sixteenth of it, and the others finer.
+const HALVINGS: usize = 3;
+
+/// **A clearance refusal's size that passes, stated only as far as the
+/// door has shown it** (the screen's candidate, [`super::battery::ClearanceScreen`]).
+/// The candidate covers the pairs its screen metered; the decision is
+/// two screens and the rings the surgery reads, and other decisions
+/// stand in front of it, so the request is run again (`retry`, at a size
+/// in metres) at each fraction of the candidate in turn
+/// ([`STEPS_DOWN`]), or at the smaller candidate a clearance refusal
+/// there states, until one builds; then between it and the last size
+/// refused, halving ([`HALVINGS`]), the largest that builds kept.
+///
+/// - Where the decision falls as the size grows (`every_size_under`,
+///   [`rings_free`]), the size tried is the bound itself, and a build
+///   there shows every size under it builds: the refusal states "under"
+///   it, rounded down for a reader.
+/// - Elsewhere a smaller size can be refused where a larger one built
+///   (a ring the larger blend swallows and the smaller crosses), so the
+///   size tried is the bound rounded down to three figures of a metre,
+///   and a build there shows that size alone: the refusal states that
+///   it builds, as the number tried.
+///
+/// Where nothing tried builds, the refusal states no number. The
+/// refusal returned is the one the request itself met.
 fn bound_that_holds(
     mut error: BlendError,
+    every_size_under: bool,
     retry: impl Fn(f64) -> Result<(), BlendError>,
 ) -> BlendError {
-    let Some(first) = stated_bound(&error) else {
+    let Some(first) = candidate(&error) else {
         return error;
     };
+    let tried = |at: f64| {
+        if every_size_under {
+            at
+        } else {
+            three_figures_down(at)
+        }
+    };
     let mut at = first;
+    let mut refused = None;
+    let mut built = None;
     for step in STEPS_DOWN {
         at = at.min(first * step);
-        match retry(at * JUST_UNDER) {
+        match retry(tried(at)) {
             Ok(()) => {
-                set_bound(&mut error, Some(at));
-                return error;
+                built = Some(tried(at));
+                break;
             }
             Err(again) => {
-                if let Some(smaller) = stated_bound(&again).filter(|smaller| *smaller < at) {
+                refused = Some(at);
+                if let Some(smaller) = candidate(&again).filter(|smaller| *smaller < at) {
                     at = smaller;
                 }
             }
         }
     }
-    set_bound(&mut error, None);
+    if let (Some(mut lo), Some(mut hi)) = (built, refused) {
+        for _ in 0..HALVINGS {
+            let size = tried(geom_core::mid_param(lo, hi));
+            if size <= lo {
+                break;
+            }
+            if retry(size).is_ok() {
+                lo = size;
+            } else {
+                hi = size;
+            }
+        }
+        built = Some(lo);
+    }
+    if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut error {
+        fit.passing = built.map(|metres| super::Passing {
+            metres,
+            every_size_under,
+        });
+    }
     error
 }
 
-/// The bound a clearance refusal states, in metres.
-fn stated_bound(error: &BlendError) -> Option<f64> {
+/// The candidate a clearance refusal's screen states, in metres.
+fn candidate(error: &BlendError) -> Option<f64> {
     match error {
-        BlendError::FaceClearanceUncertified { fit: Some(fit), .. } => fit.bound,
+        BlendError::FaceClearanceUncertified { fit: Some(fit), .. } => {
+            fit.passing.map(|passing| passing.metres)
+        }
         _ => None,
     }
 }
 
-/// States `bound` on a clearance refusal; nothing on any other.
-fn set_bound(error: &mut BlendError, bound: Option<f64>) {
-    if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = error {
-        fit.state_bound(bound);
+/// **`x` rounded down to three significant figures of a metre**, the
+/// nearest double to that decimal: a number a person types back as it
+/// is told. Positive `x` only; others are returned as they are.
+fn three_figures_down(x: f64) -> f64 {
+    if !(x.is_finite() && x > 0.0) {
+        return x;
     }
+    // The decade `e` with 100 <= x / 10^e < 1000, read by stepping.
+    let (mut e, mut scaled) = (0_i32, x);
+    while scaled >= 1000.0 {
+        scaled /= 10.0;
+        e += 1;
+    }
+    while scaled < 100.0 {
+        scaled *= 10.0;
+        e -= 1;
+    }
+    // The three digits, through the decimal parser rather than a
+    // product, so the double is the decimal's own.
+    let digits = scaled.floor();
+    format!("{digits}e{e}").parse().unwrap_or(x)
 }
 
 /// [`fillet_edges`] behind the door: the whole request, refusing
@@ -572,24 +652,9 @@ pub fn chamfer_edges<F: topo::FinishedBody>(
 where
     F::Scalar: Bounds,
 {
-    chamfer_edges_inner(body, edges, distance, tol)
-        .map_err(|error| {
-            bound_that_holds(error, |size| {
-                chamfer_edges_inner(
-                    body,
-                    edges,
-                    // from_f64: owed(the-blend-doors-bound-retry-enters-its-size-at-f64) — the
-                    // size tried is the f64 bound a refusal states, built back at T
-                    <F::Scalar as geom_core::Real>::from_f64(size),
-                    tol,
-                )
-                .map(drop)
-            })
-        })
-        .map_err(|error| BlendRefusal {
-            verb: BlendKind::Chamfer,
-            error,
-        })
+    shown_at_the_door(body, BlendKind::Chamfer, distance, |distance| {
+        chamfer_edges_inner(body, edges, distance, tol)
+    })
 }
 
 /// [`chamfer_edges`] behind the door: the whole request, refusing

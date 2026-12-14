@@ -3359,6 +3359,7 @@ NOT_BOUND = {
     "ClearanceFit": INTERIOR,
     "Room": INTERIOR,
     "BlendLever": INTERIOR,
+    "SizeShown": INTERIOR,
     "SegmentKind": INTERIOR,
     "StepArg": INTERIOR,
     "StepSegmentsError": f"{GAP}: B-STEP-SEGMENTS the refusal of the door "

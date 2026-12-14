@@ -94,9 +94,12 @@ use crate::Real;
 use crate::tolerance::DEFAULT_EPS;
 
 /// How near, relative to it, a float lies to a round number when the
-/// difference is its own rounding and no length: a few ulps of a
-/// double.
-const NOISE: f64 = 1e-12;
+/// difference is its own rounding and no length: the float's own
+/// spacing, one machine epsilon of it. An offered bound snapped to the
+/// round number crosses its side by no more than that; anything wider
+/// is a real length at a fine enough tolerance (at ε 1e-12, a relative
+/// 1e-12 of a 12 m room is ten tolerances).
+const NOISE: f64 = f64::EPSILON;
 
 /// The significant figures of the grid where no length governs.
 const GRID_FIGURES: i64 = 4;
