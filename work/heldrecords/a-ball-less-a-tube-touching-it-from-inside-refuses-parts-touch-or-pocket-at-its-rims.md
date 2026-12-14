@@ -2,11 +2,12 @@
 id: a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims
 kind: issue
 title: Ball less a tube touching it from inside along its rims refuses at the parting: PartsTouch on five poses, Pocket on the thinner tube tilted, where it is two or three solids touching along the rims
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
-refs: [the-census-cannot-record-a-curved-seat-between-two-solids, the-boolean-parting-refuses-its-rarer-configurations, a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan]
+refs: [the-census-cannot-record-a-curved-seat-between-two-solids, the-boolean-parting-refuses-its-rarer-configurations, a-tube-touching-a-ball-from-inside-along-its-rim-refuses-the-extent-scan, census-cross-solid-curved-pairs-undecidable-on-shell-results]
+blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results]
 ---
 
 
@@ -91,3 +92,18 @@ curve, which is
 `work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`'s
 reader narrowed to a curve contact. Not built: the brief stops here and
 reports.
+
+## 2026-12-14 — parked on the census's cross-solid curved reader (HELDRECORDS orchestrator's call)
+
+Parked on REACHHOLD's
+`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`
+(P0), the backstop that refuses above. A narrowed copy built here would
+duplicate it. The ATREST curved-seat row stays a ref: the band rule
+does not let this row park on a P3, and the unblocking part is
+REACHHOLD's backstop.
+
+Both rims need a second piece of work behind `PartsTouch`: the
+`EdgeInFace { gap: Recorded }` division, where a record names the
+sphere face the parting divides. That gap is
+`work/parting/the-boolean-parting-refuses-its-rarer-configurations.md`'s
+`Recorded`, and these poses are now witnesses on that row.
