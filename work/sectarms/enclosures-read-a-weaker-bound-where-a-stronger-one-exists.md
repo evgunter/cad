@@ -5,6 +5,7 @@ title: Ten enclosure sites read a first-order or order-0 bound where the tree al
 status: dispatched
 opened: 2026-12-14
 branch: sectarms/enclosure-rect-box
+pr: 9281
 priority: P2
 cost: H
 ---

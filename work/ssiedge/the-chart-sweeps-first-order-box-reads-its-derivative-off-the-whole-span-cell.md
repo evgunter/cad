@@ -6,6 +6,7 @@ status: closed
 opened: 2026-10-02
 closed: 2026-12-14
 branch: sectarms/enclosure-rect-box
+pr: 9281
 priority: P2
 cost: M
 ---
