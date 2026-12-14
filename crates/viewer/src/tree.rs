@@ -725,10 +725,11 @@ fn cleared(
     // A face seat is its face, said; a body seat its read — a copy's
     // as the body it places ([`crate::world::copy_source`]), the
     // part the author picked.
-    let seat = |var: pncad::document::VarId| match doc.selection(var).and_then(|s| s.names.first())
-    {
-        Some(face) => crate::tree::said(&pncad::document::sentence!(by.name(face))),
-        None => crate::tree::said(&pncad::document::sentence!(
+    let seat = |var: pncad::document::VarId| match doc.selection(var) {
+        Some(selection) if !selection.names.is_empty() => {
+            said(&entities_said(&selection.names, None, by))
+        }
+        _ => crate::tree::said(&pncad::document::sentence!(
             by.read(
                 doc.defined_by(var)
                     .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
@@ -1042,6 +1043,23 @@ impl core::fmt::Display for DrawnBody {
 /// attribution walk cannot classify included (said as its own node's).
 pub fn feature_of(name: &StableName) -> RecipeNodeId {
     role_leaf(name).node
+}
+
+/// **The entities of a selection, said**: each as a pick of it on `on`
+/// is said ([`PickedName`]) where the body it reads is known, else by its
+/// name alone; several joined with `and`.
+pub fn entities_said(
+    names: &[StableName],
+    on: Option<DrawnBody>,
+    by: Speaker<'_>,
+) -> pncad::document::Sentence {
+    pncad::document::Sentence::joined(
+        names.iter().map(|name| match on {
+            Some(on) => pncad::document::Said(&PickedName::new(name, on), by).sentence(),
+            None => pncad::document::sentence!(by.name(name)),
+        }),
+        " and ",
+    )
 }
 
 /// **A picked entity in a sentence**: its name in the leaf role's words

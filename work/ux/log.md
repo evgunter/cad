@@ -2296,3 +2296,21 @@ Filed along the way:
 
 The two VNEWS verb-word rows it adopted were already closed; each
 carries an "Adopted by UX" note.
+
+## 2026-12-14 — 9155 merged
+
+PR 9155 (`ux/mate-picks`) merged at 6db1978b06, with 9151 merged in.
+Its review record:
+- a FULL review on Opus;
+- one delta on Opus, in the cloud;
+- round 2 given my own read.
+
+The merge of 9151 had to resolve three conflicts. To compile,
+`PlacementEditor::line`, `SeatReads::said` and `tree::entities_said`
+now return a `Sentence`. Pick arms say their pick by its speaker.
+`gate ok` is green on every job.
+
+It closes `a-mate-reads-as-unpicked-once-it-lands`. Filed along the
+way:
+- `a-copy-moved-into-a-bodys-space-lands-inside-it` (design);
+- `a-seat-kept-as-written-is-never-checked-for-loss` (P3).
