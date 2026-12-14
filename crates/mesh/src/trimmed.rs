@@ -889,6 +889,11 @@ pub(crate) fn tessellate_trimmed(
                         .map(|w| w[1] - w[0])
                         .collect();
                     let hu = gaps.iter().copied().fold(f64::MAX, f64::min);
+                    let hu = match (std::env::var_os("LANE_CLEAR_DIV"), crate::lane_div2::face_step(fk)) {
+                        (Some(_), Some(st)) if std::env::var_os("LANE_DIV2").is_some() => st,
+                        _ => hu,
+                    };
+                    if std::env::var_os("LANE_DUMP_DIV2").is_some() { eprintln!("CLEARU {fk:?} hu_deg={:.4} min_gap_deg={:.4}", hu.to_degrees(), gaps.iter().copied().fold(f64::MAX, f64::min).to_degrees()); }
                     for (k, &vv) in rows.iter().enumerate() {
                         let below = if k == 0 { v0 } else { rows[k - 1] };
                         let above = rows.get(k + 1).copied().unwrap_or(v1);

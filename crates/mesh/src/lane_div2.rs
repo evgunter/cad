@@ -17,6 +17,11 @@ const TAU: f64 = std::f64::consts::TAU;
 /// Each run face's laid columns, in its own chart u.
 pub(crate) static FACE_COLS: Mutex<Option<HashMap<FaceKey, Vec<f64>>>> = Mutex::new(None);
 
+pub(crate) static FACE_STEP: Mutex<Option<HashMap<FaceKey, f64>>> = Mutex::new(None);
+pub(crate) fn face_step(fk: FaceKey) -> Option<f64> {
+    FACE_STEP.lock().unwrap().as_ref().and_then(|m| m.get(&fk).copied())
+}
+
 pub(crate) fn face_cols(fk: FaceKey) -> Option<Vec<f64>> {
     FACE_COLS.lock().unwrap().as_ref().and_then(|m| m.get(&fk).cloned())
 }
@@ -331,6 +336,9 @@ pub(crate) fn divide(
     offs.sort();
     log(&format!("DIV2OFF\t{}", offs.join(" ")));
     log(&format!("DIV2BODY\truns={}\trims={}\tfaces={}\troute_disagree={disagree}\tnonaffine={nonaffine}\tend_served={end_served}\tlaid_once={once}\tcols_merged={merged_cols}", faces.iter().filter(|f| run_of[f] == **f).count(), rims.len(), faces.len()));
+    #[allow(clippy::cast_precision_loss)]
+    let steps: HashMap<FaceKey, f64> = faces.iter().map(|f| (*f, TAU / run_n[&run_of[f]].0 as f64)).collect();
+    *FACE_STEP.lock().unwrap() = Some(steps);
     *FACE_COLS.lock().unwrap() = Some(cols);
     Ok(())
 }
