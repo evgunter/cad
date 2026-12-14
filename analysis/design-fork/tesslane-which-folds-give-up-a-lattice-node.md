@@ -96,3 +96,13 @@ Both moved, apart. Both read M-f as the cause again (two rims chorded at differe
 ### Round 6 dispatched (2026-12-14T20:57Z)
 
 To both at once, `round6-for-{A,B}.md` @ eb8630b9c3: each shown the other's round 5; asked to compare the two final states on the merits for each result the rims-cut-alike body can give, and to give one text or state the split in two sentences.
+
+### Round 6 answers (files `…-round6-A.md`, `…-round6-B.md`, both queued 20:58Z)
+
+**They meet, conditionally on the rims-cut-alike body.** B moved; A held.
+
+- **If that body meshes with removal off:** both hold A's final state (each rim's chords cut at the face's other rims' chord points along the same axis; the lattice through all of them; the removal paragraph struck with its code). B gives the one text, A's sentence with a scope left blank for a count to fill ("On a torus face," or nothing). Neither would ask Ev on that body alone: both want the cut counted over the ci set first (A: ci set and pole map, removal off, outcomes, rounds, triangle counts, chord points added and on which surfaces; B: the ci set and the other arms with a rim along a chart axis, faces with two such rims whose points differ by surface kind, points added after closure, outcomes and triangle counts), and Ev asked once with cut, columns and strike together. B wants `For Ev` to say that the cut makes some meshes finer by the counted amount, that it revisits "one chord count for both rims" which fork 11 recorded as not chosen, and that it strikes a rule signed on PR 8761 the same day.
+- **If it refuses either way:** rim sentence stays one-rim, the two-rim face is a row; the removal turns on the single-rim runs. B's wording of the condition (A's with one word fixed, not yet shown to A): keep if either single-rim choice meshes tube 0.1 only with the removal, strike if both mesh without it or both refuse with it.
+- **If it meshes only with the removal:** both take B's round-5 state (one-rim sentence, removal kept in the every-lattice-node wording, the thin two-rim face a row). A adds a line to that row: cut plus removal meshed it.
+
+Each also stated the split as Ev should read it if the question had to go before the count; not needed while the count is minutes away. Run order asked of the implementer (B's, which A's agrees with): the rims-cut-alike body, then the count, then the other arms; the single-rim runs only if the body refuses.
