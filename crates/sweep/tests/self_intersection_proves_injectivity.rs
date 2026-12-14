@@ -568,9 +568,13 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
 }
 
 /// **The carvetail fold is refused on its two walls at their seam, and
-/// never read as holding.** In the [`carvetail`] loft the seam between
-/// walls 0 and 1 passes through wedge 0 at `v = ½`, where wall 1 lies
-/// along wall 0 and crosses it. The two walls share that seam, so their
+/// never read as holding.** In the [`carvetail`] loft wall 0 is the
+/// plane `y = 0` over `0 ≤ x ≤ 2`, and wall 1 is the ruled patch
+/// `(2 − 1.97 s, 0.347 s (1 − 2t), t)`, whose `y` changes sign at `t = ½`
+/// for every `s > 0`. So wall 1 crosses wall 0 transversally along the
+/// segment `z = ½`, `0.03 ≤ x ≤ 2`, from their seam at `(2, 0, ½)` into
+/// wall 0's interior: a crossing off the seam, not only a wedge inverted
+/// at it. The two walls share that seam, so their
 /// cells are read by distance only to clear them; the crossing is
 /// neither cleared nor certified, at both scalars. Where tier 3 reads the
 /// seam an end (ε = 1e-6) the second-order arm refuses the pair
@@ -578,8 +582,10 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
 /// pair under the per-cell floor until the pair budget refuses the two
 /// walls (`Budget { Pairs }`, the cost
 /// `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`).
-/// No reading convicts it yet (`work/embed/` "a real crossing between
-/// faces that meet is refused without a witness").
+/// The change of side (`topo::injective::shown_to_cross`) does not
+/// convict it: the walls are NURBS, with no closed-form side to decide a
+/// cell's ends against
+/// (`work/embed/a-crossing-between-free-form-faces-that-meet-has-no-side-to-read.md`).
 #[test]
 fn the_carvetail_fold_is_refused_at_its_seam_and_never_holds() {
     fn fold<T: Scalar>() -> (sweep::Lofted<T, Body<T>>, Vec<FaceKey>) {

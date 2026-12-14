@@ -942,20 +942,20 @@ fn a_mitre_between_two_cylinders_certifies_across_its_ellipse() {
     }
 }
 
-/// **The mitre folded back through the wall is refused on the two at
-/// their ellipse, and never holds.** The fold of [`mitred`], the wall
-/// against the band: they touch on the ellipse and cross along the
-/// second one, which runs into it. The two share the ellipse, so the
-/// cells about the crossing are read by distance only to clear them; the
-/// angle reading neither certifies nor convicts them, and the pair is
-/// refused `Uncertified { Departure }` at the ellipse (no reading points
-/// at the crossing yet: `work/embed/a-crossing-between-faces-that-share-an-edge-is-refused-without-a-witness.md`).
+/// **The mitre folded back through the wall is told it crosses it, and
+/// never holds.** The fold of [`mitred`], the wall against the band:
+/// they touch on the ellipse and cross along the second one, which runs
+/// into it. The two share the ellipse, so distance only clears their
+/// cells; the change of side (`injective::shown_to_cross`) convicts a
+/// band cell decided past the band on both sides of the wall's cylinder,
+/// with the point where the path meets it placed inside the wall's trim.
+/// The witness is a [`topo::clearance::Passage`] on the wall and the band.
 /// Red if a departure certificate discharges a wall–band cell pair whose
-/// cells hold the crossing — a presentation that reads less than a
-/// face's part of its cell, or a certificate that ignores it: the fold
-/// then holds.
+/// cells hold the crossing (the fold then holds), or if the change of
+/// side does not read the cylinder (the walk then runs to the pair
+/// budget).
 #[test]
-fn the_mitre_folded_back_through_the_wall_is_refused_at_its_ellipse() {
+fn the_mitre_folded_back_through_the_wall_is_told_it_crosses() {
     use topo::clearance::BoundVerdict;
     let tol = Tol::witness();
     let f = Frame::at(FRAMES[0].0, FRAMES[0].1);
@@ -976,31 +976,20 @@ fn the_mitre_folded_back_through_the_wall_is_refused_at_its_ellipse() {
         &report,
         &injectivity_of_a_sheet(&twin, "MixedDihedral", Some(twin_faces), true, BUDGET, tol),
     );
-    println!("[curvedep] fold: {:?} {:?}", report.verdict, report.receipt);
-    use topo::clearance::{CertificateArm, EngineRefusal, SharedCell};
-    let ellipse = body
-        .edges()
-        .map(|(k, _)| k)
-        .find(|&k| {
-            let [a, b] = topo::edge_faces(&body, k);
-            a != b && faces.contains(&a) && faces.contains(&b)
-        })
-        .expect("the wall and the band share the ellipse");
-    let BoundVerdict::Refused(EngineRefusal::Uncertified {
-        a,
-        b,
-        shared: SharedCell::Edge(at),
-        arm: CertificateArm::Departure,
-    }) = report.verdict
-    else {
+    let BoundVerdict::Crossed(passage) = report.verdict else {
         panic!(
-            "the band crosses the wall and is refused at Departure: {:?} {:?}",
+            "the band crosses the wall and is told so: {:?} {:?}",
             report.verdict, report.receipt
         )
     };
+    let (a, b) = passage.faces;
     assert!(
-        faces.contains(&a) && faces.contains(&b) && a != b && at == ellipse,
-        "refused on the wall and the band {faces:?} at the ellipse {ellipse:?}: {a:?} {b:?} {at:?}"
+        faces.contains(&a) && faces.contains(&b) && a != b,
+        "the passage is on the wall and the band {faces:?}: {passage:?}"
+    );
+    assert!(
+        passage.sides[0] * passage.sides[1] < 0.0,
+        "the passage's two ends lie on opposite sides: {passage:?}"
     );
 }
 

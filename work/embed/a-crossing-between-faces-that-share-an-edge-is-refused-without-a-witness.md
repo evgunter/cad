@@ -2,10 +2,10 @@
 id: a-crossing-between-faces-that-share-an-edge-is-refused-without-a-witness
 kind: issue
 title: a real crossing between faces that meet is refused without a witness, and walks to the depth floor first; whether a reading that is not distance's (such as a certified change of side away from the shared cell) can point at it
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-14
 priority: P2
-design: true
 ---
 
 
@@ -56,3 +56,15 @@ without reading a separation in the band as a coincidence. Such a
 reading would answer both halves: the missing witness and the walk to
 the depth floor. Not a zone (Ev on PR 4335: the extent "is a level
 set, not a decision. Nothing should read it").
+
+## Closed (2026-12-14)
+
+Ev approved the change of side on PR 9184 (`[topology.tiers]`, "A pair
+of cells shown to cross"). `injective::shown_to_cross`, read in
+`Bound::pair`'s routed arm, convicts a pair whose cell is decided past
+the band on both sides of the other face's surface, with the path's
+meeting point placed inside the other face's trim. The witness is
+`Crossing::Passage`. The tipped base, the seam cylinder, the mitre and
+the tongue crossings are told `Crosses` with a passage. Free-form
+carriers have no side and still refuse; that is
+`a-crossing-between-free-form-faces-that-meet-has-no-side-to-read`.

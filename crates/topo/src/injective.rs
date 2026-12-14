@@ -17001,11 +17001,11 @@ fn through_read(v: VertexKey, against: Option<&Presented<'_>>) -> bool {
 /// shown to cross"). One cell holds two stations whose points stand past
 /// the band on opposite sides of the other face's carrier, its signed
 /// distance read in closed form ([`implicit_of`]); the straight path
-/// between them in the cell's chart lies in the cell, and the cell is
-/// placed inside its own face; every point of the path's image, the
-/// points where it can meet that carrier among them, is placed in the
-/// other face's chart and that rectangle inside the other face, so off
-/// what the two cells share. `inside(side_b, u, v)` places a rectangle of
+/// between them in the cell's chart lies in the cell and is placed
+/// inside its own face; the path's pieces not decided past the band,
+/// which hold every point where it can meet that carrier, are placed in
+/// the other face's chart and inside the other face, so off what the two
+/// cells share ([`where_it_meets`]). `inside(side_b, u, v)` places a rectangle of
 /// `a`'s chart (`false`) or `b`'s (`true`) in its face. Read each way
 /// round; `None` where neither shows it: no closed-form side or chart
 /// placement for the other face's carrier, no two stations past the band
@@ -17020,7 +17020,9 @@ pub(crate) fn shown_to_cross(
 }
 
 /// [`shown_to_cross`] with `x`'s cell holding the path and `y`'s face
-/// crossed; `x_is_b` is which side of the pair `x` is.
+/// crossed; `x_is_b` is which side of the pair `x` is. The path read is
+/// the shortest between two stations decided on opposite sides that is
+/// placed inside its own face.
 fn passes(
     x: &Piece<'_>,
     y: &Piece<'_>,
@@ -17057,16 +17059,80 @@ fn passes(
         .iter()
         .filter_map(|&st| side(st).map(|(up, d)| (st, up, d)))
         .collect();
-    let (p, _, dp) = *read.iter().find(|r| r.1)?;
-    let (q, _, dq) = *read.iter().find(|r| !r.1)?;
-    let path = ((p.0.min(q.0), p.0.max(q.0)), (p.1.min(q.1), p.1.max(q.1)));
     let near_u = geom::mid_param(y.u.0, y.u.1);
-    let at = chart_placement(y.surface, x.surface.rect_enclosure(path.0, path.1), near_u)?;
-    (inside(x_is_b, u, v) && inside(!x_is_b, at.0, at.1)).then_some(crate::clearance::Passage {
-        faces: (x.face, y.face),
-        path: [p, q],
-        sides: [dp, dq],
-        at,
+    let mut pairs: Vec<_> = read
+        .iter()
+        .filter(|r| r.1)
+        .flat_map(|&(p, _, dp)| {
+            read.iter()
+                .filter(|r| !r.1)
+                .map(move |&(q, _, dq)| ((p, dp), (q, dq)))
+        })
+        .collect();
+    let length = |p: (f64, f64), q: (f64, f64)| (q.0 - p.0).abs() + (q.1 - p.1).abs();
+    pairs.sort_by(|l, r| length(l.0.0, l.1.0).total_cmp(&length(r.0.0, r.1.0)));
+    for ((p, dp), (q, dq)) in pairs {
+        let path = ((p.0.min(q.0), p.0.max(q.0)), (p.1.min(q.1), p.1.max(q.1)));
+        if !inside(x_is_b, path.0, path.1) {
+            continue;
+        }
+        let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+        let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
+            .ok()
+            .flatten()?;
+        let (a, b) = (along(s0), along(s1));
+        let enc = x
+            .surface
+            .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+        let at = chart_placement(y.surface, enc, near_u)?;
+        return inside(!x_is_b, at.0, at.1).then_some(crate::clearance::Passage {
+            faces: (x.face, y.face),
+            path: [p, q],
+            sides: [dp, dq],
+            at,
+        });
+    }
+    None
+}
+
+/// **Where the path `ends.0 → ends.1` of `x`'s chart can meet `psi`'s
+/// carrier**: the hull, in the path's parameter over its part `s`, of its
+/// pieces not decided past the band: `Ok(None)` where every piece is
+/// decided past it, `Err(())` where a value does not enclose. A piece
+/// not decided is kept whole where its value lies within the band (all
+/// of it can meet the carrier) or spans no more than the band (halving
+/// it moves the hull's end by less than a band's worth), and is halved
+/// otherwise, until its parameters no longer halve.
+fn where_it_meets(
+    x: &Piece<'_>,
+    psi: &Psi,
+    ends: ((f64, f64), (f64, f64)),
+    s: (f64, f64),
+    band: Band,
+) -> Result<Option<(f64, f64)>, ()> {
+    let (p, q) = ends;
+    let at = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
+    let (a, b) = (at(s.0), at(s.1));
+    let enc = x
+        .surface
+        .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
+    let value = psi.value(enc).ok_or(())?;
+    if matches!(
+        decide(SELF_INTERSECTION_DEPARTURE, Margin::of(value), band),
+        Ok(Sign::Positive | Sign::Negative)
+    ) {
+        return Ok(None);
+    }
+    let within = value.lo() > -band.escalate() && value.hi() < band.escalate();
+    let mid = geom::mid_param(s.0, s.1);
+    if within || value.hi() - value.lo() <= band.escalate() || !(s.0 < mid && mid < s.1) {
+        return Ok(Some(s));
+    }
+    let lo = where_it_meets(x, psi, ends, (s.0, mid), band)?;
+    let hi = where_it_meets(x, psi, ends, (mid, s.1), band)?;
+    Ok(match (lo, hi) {
+        (Some(l), Some(h)) => Some((l.0, h.1)),
+        (l, h) => l.or(h),
     })
 }
 

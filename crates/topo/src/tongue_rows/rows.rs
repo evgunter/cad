@@ -638,6 +638,54 @@ fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
     );
 }
 
+/// **A dip no deeper than the band is never told it crosses** (the
+/// dipped tongue at `y0 = 1e-2`, `g = 2e-2`, as built, at slopes `t` of
+/// `1e-3` and `1e-4`, its dip `d = band/(2t)` deep in `y`): `B` passes
+/// down through `A` along `y = z = 0` at the shallow slope `t`, half a
+/// band deep at most, in a strip `d` wide along the dip. A crossing no
+/// deeper than the band does not resolve (`[topology.tiers]`, "A pair of
+/// cells shown to cross"): no point of `B` stands past the band under
+/// `A`, and a path of `A`'s across `y = 0` whose ends stand past the
+/// band on either side of `B`'s plane meets it within the band out to
+/// `y = −band/t`, past `B`'s edge at `y = −d`, so that meeting is not
+/// placed inside `B`. Red if a side is read inside the band, if one side
+/// only is read past it, or if the meeting is placed at one point. Every
+/// setting that builds is read; the census of those that do not is
+/// pinned at each ε measured.
+#[test]
+fn a_dip_no_deeper_than_the_band_is_never_told_it_crosses() {
+    let (y0, g) = (1e-2, 2e-2);
+    let mut seen = Census::default();
+    for t in [1e-3, 1e-4] {
+        let d = band() / (2.0 * t);
+        let read = the_pair_read(|| the_dipped_tongue(t, y0, d, g, AS_BUILT));
+        seen.count(&read);
+        if let Ok(got) = read {
+            println!(
+                "the dip half a band deep at t = {t}, {SCALAR}: {:?} {:?}",
+                got.verdict, got.receipt
+            );
+            assert!(
+                !matches!(got.verdict, Embedding::Crosses(_)),
+                "{SCALAR}: the dip {d} deep at t = {t} is never told it crosses: {:?} {:?}",
+                got.verdict,
+                got.receipt
+            );
+        }
+    }
+    seen.pinned(
+        "the dip no deeper than the band",
+        &[
+            ("f64", 1e-6, census(0, [1, 1, 0, 0])),
+            ("Interval", 1e-6, census(0, [1, 1, 0, 0])),
+            ("f64", 1e-9, census(2, [0; 4])),
+            ("Interval", 1e-9, census(2, [0; 4])),
+            ("f64", 1e-12, census(2, [0; 4])),
+            ("Interval", 1e-12, census(2, [0; 4])),
+        ],
+    );
+}
+
 /// **The fast gate's guard on a crossing through a face's inside**: the
 /// face-through row's setting `t = 0.5`, `y0 = 0.2`, `xt = 2.5`, as
 /// built, where `B` runs down through `A`'s inside from about `x = 2.5`
