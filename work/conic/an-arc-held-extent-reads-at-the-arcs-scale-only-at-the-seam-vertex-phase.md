@@ -2,7 +2,9 @@
 id: an-arc-held-extent-reads-at-the-arcs-scale-only-at-the-seam-vertex-phase
 kind: issue
 title: An arc-held conic's extent reads at the arc's scale only at the seam-vertex phase; at the other phases it reads at u times the semi-axis
-status: open
+status: closed
+closed: 2026-12-14
+pr: 9159
 opened: 2026-12-14
 priority: P2
 cost: M
@@ -46,3 +48,10 @@ window `(−1e-9, 1e-9)` at the anchor of:
 That is the arc's scale at every phase. The off-vertex cost measured above
 came from a polynomial written at its anchor's phase, which no conic's
 position forms once PR 9159 lands. This row closes with it.
+
+## Closed (2026-12-14, PR 9159)
+
+With the position written at the anchor (PR 9159), an arc-held conic's
+extent reads at its arc's scale at every phase measured above. The
+off-vertex cost came from a polynomial written at its anchor's phase, which
+no conic's position forms any more.

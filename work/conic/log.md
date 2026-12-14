@@ -1064,3 +1064,22 @@
     - `projected::a_carrier_on_its_chart_pinned_where_the_frame_cost_refuses` (slow set, not run at 1e-12 by any CI leg) is red on main with no seed set. A dated note goes on PCERT's `a-pinned-fuzz-witness-reads-the-environments-seed`.
   - **Main merged** (clean, 90 commits).
   - **State-sync.** The row closes, and PCERT's derived-centre row closes with it. A note goes on PCERT's log. The unit was single-reviewed, so there is no second-reviewer row.
+- 2026-12-14, 12:02Z — (CONIC orchestrator) **anchor (PR 9159) merges: an arc-held ellipse is anchored at a general point of its arc.** It is the last unit this sitting started.
+  - **The triage lane** (session_013mPGJ4moQigCfPNB65ZfHC) carried out the 07:10Z rulings and the 02:28Z re-ruling, each change in its own commit:
+    - **A defect this PR introduced** (43e5e36fb0): `speeds_within` read the parameter as the anomaly. A held ellipse's speeds are now read from the major vertex's parameter. No review raised it; it is the second-reviewer row's later escape (rule 10).
+    - **The grazing lever** (8927f425b9): an end pin reads the carrier's resolution across the dihedral of the section plane and the divided face, `ρ / sin δ`. The sine my re-ruling named (ruling against carrier) is 1 at these vertices, and the lane derived the dihedral instead. The two ψ 1e-7 poses refuse as the kernel's limit, and a ψ 0.5 control builds. Re-posing the pin as a distance to the curve is filed P2.
+    - **The foot remainder** (8f0085b2d2): `Conic::readback_residual`, `miss²·a/(2b²)` about an anchor, is added to the end pin, on R1's delta MINOR.
+    - **The Interval re-pins** (79bfb31943): two `split_section_rings` rows pin the anchor's `Interval` loss at 1e-12, and the P2 names them.
+    - **The hosted reds on 5529bd222d** (4856911a32): a broken doc link; `route_rows`' "pipe cut on a tilt" bytes re-pinned (same K stream and counts, the section's new phase); three rows to the slow set. The football 1e-12 red is main's, GREEN's `main-red-a-thin-lemons-lune-refuses-limb-2-at-1e-12-on-60b1bd35595`.
+  - **My read in place of R1's short delta** (wind-down, usage): the three code fixes PASS. The lever and the remainder move only the kind of an end pin's refusal, kernel limit against input fault, and never a refusal to a certificate. The re-pins and the slow-set move are as argued.
+  - **My merge of main** (it carries 9238 and 9165). Two conflicts:
+    - the focal hunks in `pcurve_cache.rs` take 9238's form, whose slant is read from the polynomial about the stored point, so 9159's anomaly-aware rewrite of the old form goes;
+    - the centre-census pins are re-taken from a forced clippy run over the workspace: 122 reads in 46 files, at main's pins.
+
+    `cargo check --workspace --all-targets`, the gates, and the focal, cone-section, anchor, section-end, `split_section_rings` and `route_rows` rows were run on the merged head, rebuilt from touched sources. The gates pass, and 339 of the 340 rows pass. The red is main's: `section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds`, with the same margin (`1.000000108688064e-9`), is in GREEN's open `main-red-three-sweep-slow-rows-no-row-holds-at-de72f1dfce`.
+  - **State-sync.**
+    - The row closes, and so does `an-arc-held-extent-reads-at-the-arcs-scale-only-at-the-seam-vertex-phase`: at every phase measured, the extent now reads at the arc's scale.
+    - `a-construction-whose-centre-runs-off-still-stores-a-centre` loses its last blocker and is opened, not started.
+    - Notes go on the GREEN, PCERT, QUAD, SPLITDOOR and TESSLIE logs for the rows the lanes noted there.
+    - The PR-9159 second-reviewer row is the last commit. Its blind coding (byte 200) is excluded from the tally by rule 6(e), because the outage interrupted one review.
+  - Lane archived (41.79 USD at archive).
