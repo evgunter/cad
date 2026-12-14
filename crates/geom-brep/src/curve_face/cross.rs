@@ -107,8 +107,10 @@ pub enum Place<T: Real> {
 /// stored check admits no parameter outside it.
 ///
 /// - `arc` is the carrier's length over the bracket, in metres: at
-///   `f64` a float step or a few, at an enclosure scalar as far as the
-///   members' roots spread;
+///   `f64` a float step or a few for a steep crossing, about twice the
+///   band over the sine for a ring composite's shallow one (its band
+///   bracket), at an enclosure scalar as far as the members' roots
+///   spread;
 /// - `over` is the bracket's parameters, which hold every candidate.
 ///
 /// Each term is computed at the scalar: real numbers at `f64` (DESIGN
@@ -677,7 +679,10 @@ pub enum Each<R> {
     /// A searched root whose candidates lie along a stretch its scalars
     /// do not cover by a few readings: not read. At an enclosure scalar
     /// this is a crossing's usual reading (its bracket's ends are proved
-    /// apart); at `f64`, a line's cell the search could not close on.
+    /// apart); at `f64`, a ring composite's shallow crossing (its band
+    /// bracket, [`super::composite::Closing`]) and a line's cell the
+    /// search could not close on. A reader that reads the bracket whole
+    /// does so through [`Place::decide_bracket`].
     Stretch,
 }
 
@@ -739,7 +744,8 @@ impl<T: Decide> Place<T> {
     /// closed on ([`super::composite::Bracket`]), and a bisected conic
     /// root inside its bracket ([`crate::half_angle::Bisected`], on the
     /// copy of the turn the root is reported on): at `f64` two adjacent
-    /// scalars, or one. A line's
+    /// scalars, or one, for a steep crossing, and a stretch for a ring
+    /// composite's shallow one (its band bracket). A line's
     /// crossing of a spline chart is stored inside its closed advance
     /// ([`super::line_patch::Advance`]): at `f64` a few scalars. Each is
     /// read at every scalar it holds ([`every_scalar`]), asked of the
@@ -758,6 +764,17 @@ impl<T: Decide> Place<T> {
                 .map_or(Each::Stretch, |scalars| {
                     Each::Every(scalars.into_iter().map(read).collect())
                 }),
+        }
+    }
+
+    /// **A searched root's whole bracket, read at once**, for a reader
+    /// whose one reading holds every candidate between the bracket's two
+    /// ends (a reading of the stretch they bound, at `T`): `read` of the
+    /// ends, ascending. `None` for a solved root, which has no bracket.
+    pub fn decide_bracket<R: Selection>(&self, read: impl Fn((T, T)) -> R) -> Option<R> {
+        match self {
+            Self::Solved { .. } => None,
+            Self::Proposed(found) => Some(read(found.held.ends())),
         }
     }
 }

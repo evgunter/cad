@@ -17,7 +17,7 @@
 //!
 //! "The same" is decided here, never on a door's word: the carrier and
 //! each surface by content ([`Curve3::same_content_by`],
-//! [`Surface::same_content_by`]), and the interval, each value through
+//! [`Surface::shares_content_by`]), and the interval, each value through
 //! [`Real::same_value`]; the band exactly. That one method is the knob:
 //! a scalar whose values are never the same (a dual, `Sym`, `Probe`)
 //! reads no certificate and derives each where it is asked.
@@ -50,29 +50,6 @@ use geom::{Curve3, Surface};
 use geom_core::Real;
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
-
-/// **An edge's locus certificate as the scalar holds a record**
-/// ([`Real::Carries`]): the certificate where the scalar certifies, and
-/// at a dual nothing, by type. A door at a bare bound hands it on as it
-/// is; only a certifying door opens it.
-///
-/// ```compile_fail,E0308
-/// use geom_brep::{HeldLocus, LocusCertificate};
-/// use geom_core::Dual64;
-/// fn held(locus: LocusCertificate<Dual64>) -> HeldLocus<Dual64> {
-///     locus
-/// }
-/// ```
-///
-/// and the same holds one at a certifying scalar:
-///
-/// ```
-/// use geom_brep::{HeldLocus, LocusCertificate};
-/// fn held(locus: LocusCertificate<f64>) -> HeldLocus<f64> {
-///     locus
-/// }
-/// ```
-pub type HeldLocus<T> = <T as Real>::Carries<LocusCertificate<T>>;
 
 /// C2's limbs 2–3 over one support (module docs). Cheap to clone: the
 /// support is shared.
@@ -158,7 +135,7 @@ impl<T: Real> LocusCertificate<T> {
             band: held_band,
             recorded: _,
         } = &*self.0;
-        let surface = |a: &Surface<T>, b: &Surface<T>| a.same_content_by(b, T::same_value);
+        let surface = |a: &Surface<T>, b: &Surface<T>| a.shares_content_by(b, T::same_value);
         *held_band == band
             && p0.same_value(params.0)
             && p1.same_value(params.1)

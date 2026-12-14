@@ -3827,8 +3827,10 @@ pub enum BooleanError {
     /// they are (`closed` false). And a closed edge along the germ, whose
     /// far end is the site itself, where nothing reads whether its
     /// carrier lies on the partner's faces around the site
-    /// (`sectors::closed_reach`, `closed` true: a spline on either side,
-    /// a fat torus whose samples cannot certify a conic on it).
+    /// (`sectors::closed_reach`, `closed` true: a spline carrier the
+    /// composite door does not read clear or crossing, a carrier a spline
+    /// face's arm does not read meeting it at isolated points only, a fat
+    /// torus whose samples cannot certify a conic on it).
     ///
     /// A limit: a rule for the identity not built (row 2).
     GermEdgeCarrierUnsupported {
@@ -4919,6 +4921,27 @@ pub enum BooleanError {
     ///
     /// An abort: a kernel fault (row 4).
     GraftRecertify(geom_brep::CertifyError),
+    /// A row two spline faces share, picked from a face's edges to hand
+    /// the section reading as known (`spline_known`), whose image on one
+    /// of the two walls does not certify there: the face's own image of
+    /// the edge, or the image the side pick drew on the other wall. The
+    /// pick decides that the row is shared; its certificate checks it,
+    /// and a refusal is this finding, never a row left out (DL5.3).
+    ///
+    /// Classed by its payload, at the boolean's own reading, the one its
+    /// text is ended at ([`geom_brep::PcurveCertifyError::standing`]): a
+    /// reading in band ranks by its margin, a lane the certificate does
+    /// not cover is a limit, and a definite miss stands as that read's
+    /// defect ending stands.
+    KnownRowUncertified {
+        /// Operand A's face whose edge carries the row (the section
+        /// certificate reads A's faces against B's).
+        face: FaceKey,
+        /// The half-edge of that face whose carrier the row is.
+        half_edge: HalfEdgeKey,
+        /// The image's certificate's refusal.
+        error: geom_brep::PcurveCertifyError,
+    },
     /// The result sort could not read which piece of material a shell
     /// of the result belongs to ([`crate::pieces`]): a solid is one
     /// piece, and the result is not handed back under a guessed
@@ -5278,6 +5301,8 @@ pub enum BooleanErrorKind {
     UnrepresentableResult,
     /// [`BooleanError::GraftRecertify`].
     GraftRecertify,
+    /// [`BooleanError::KnownRowUncertified`].
+    KnownRowUncertified,
     /// [`BooleanError::Pieces`].
     Pieces,
     /// [`BooleanError::Revert`].
@@ -5543,6 +5568,7 @@ impl BooleanError {
             Self::ResultInvalid { .. } => BooleanErrorKind::ResultInvalid,
             Self::UnrepresentableResult => BooleanErrorKind::UnrepresentableResult,
             Self::GraftRecertify(_) => BooleanErrorKind::GraftRecertify,
+            Self::KnownRowUncertified { .. } => BooleanErrorKind::KnownRowUncertified,
             Self::Pieces(_) => BooleanErrorKind::Pieces,
             Self::Revert { .. } => BooleanErrorKind::Revert,
             Self::EdgeInFace { .. } => BooleanErrorKind::EdgeInFace,
@@ -5623,6 +5649,9 @@ impl BooleanError {
                 Refusal::Limit
             }),
             Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
+            Self::KnownRowUncertified { error, .. } => {
+                error.standing(geom_brep::recourse::Reading::Build)
+            }
             Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
             Self::EdgeInFace { .. } => Ok(Refusal::Limit),
@@ -5742,8 +5771,9 @@ fn unsettled_crossing(why: geom_brep::roots::Unsettled) -> &'static str {
         U::Degenerate => "it runs along a ruling of the face",
         U::Reach => {
             "where the crossing lies along the edge is known only to a stretch that reaches a \
-             boundary of the face, or another crossing, or has no bound: move the edge off \
-             that boundary"
+             boundary of the face, or another crossing, or has no bound (a crossing at so \
+             shallow an angle that the stretch is long): move the edge off that boundary, or \
+             steepen the crossing"
         }
         U::KernelLimit => {
             "the kernel cannot read whether it lies on the face to within the tolerance"
@@ -6791,6 +6821,17 @@ impl BooleanError {
                     read_at(e, at)
                 )
             }
+            Self::KnownRowUncertified {
+                face,
+                half_edge,
+                error,
+            } => write!(
+                f,
+                "a row two spline faces share, along half-edge {half_edge:?} of face {face:?}, \
+                 was picked to hand the section reading as known, and its image on a wall \
+                 does not certify there: {}",
+                read_at(error, at)
+            ),
             Self::Pieces(e) => write!(
                 f,
                 "the result could not be sorted into solids: {}",
@@ -11413,6 +11454,7 @@ mod tests {
                 BooleanErrorKind::ResultInvalid => "ResultInvalid",
                 BooleanErrorKind::UnrepresentableResult => "UnrepresentableResult",
                 BooleanErrorKind::GraftRecertify => "GraftRecertify",
+                BooleanErrorKind::KnownRowUncertified => "KnownRowUncertified",
                 BooleanErrorKind::Pieces => "Pieces",
                 BooleanErrorKind::Revert => "Revert",
                 BooleanErrorKind::EdgeInFace => "EdgeInFace",

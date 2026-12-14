@@ -1171,7 +1171,13 @@ BOUNDS_ALLOWLIST=(
   # (`StoresCrossing for Sym<T>`), which names the lane's bound to call
   # `NurbsLane::admit_stored`; that function reads the candidate's bracket
   # midpoint inside the lane's own block and adds no bound.
-  'crates/geom-brep/src/certify.rs 7 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound'
+  # certify.rs 7 -> 9: the edge door's two certify halves, `EdgeChecks`
+  # (the checks over a minted edge) and `AtRest` (the edge at rest). Each
+  # `run` restates the clause the trait declares (`geom_core::CertifyHalf`,
+  # the 2026-12-03 entry) to name `NurbsLane::certified`, and reads no
+  # bracket: it hands its arguments to the engine or to
+  # `EdgeCurve::recertify_stated`.
+  'crates/geom-brep/src/certify.rs 9 M7-8 2026-09-02, the lane split as a BOUND; the lane door value `NurbsLane::certified` and its wiring row at the same bound; 2026-10-25, the edge door split as a BOUND, the certifying doors and their engine (which reads limb 2 for a net stated on an analytic chart, PR 6826); 2026-12-02, the storing door (GERM U4d, `[ev]` PR 8020) admits at a `Sym` through `NurbsLane::admit_stored`, at the same bound; 2026-12-03 (PR 8100), the edge doors certify halves at the clause their trait declares (EdgeChecks, AtRest)'
   # 2026-12-03 (Ev's ruling on `[ev]` PR 8100; `geom-core` README DL5.3):
   # a certify half's `run` is declared `where T: Certifies +
   # CertifiedBounds`, once on the trait and once on the symbolic tier's
@@ -1181,10 +1187,6 @@ BOUNDS_ALLOWLIST=(
   # own file at its own pin; the trait's clause, not the impl's, is what
   # stops the call at a dual.
   'crates/geom-core/src/certify_half.rs 2 2026-12-03 (PR 8100), the certify half: the clause on CertifyHalf::run and the symbolic tiers forwarding of a half at the same clause'
-  # 2026-10-25, the edge door split as a BOUND (PR 5689): the certifying
-  # scalars' edge door bodies their policies run, at the certifying
-  # doors' own bound, and nothing else in the file.
-  'crates/topo/src/policy_lane.rs 2 2026-10-25, the edge door split as a BOUND; the certifying door bodies'
   # M9-2 PR-1, the chart-region overlap predicate.
   'crates/topo/src/chart_region.rs 28 M9-2 PR-1, the chart-region overlap predicate; the region door value `RegionLane::certified` and its wiring row at the same bound'
   # 2026-08-29, the advisory-check registry. Its bound is the same

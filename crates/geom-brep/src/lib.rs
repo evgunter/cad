@@ -161,9 +161,9 @@ pub use carrier_pose::{
 };
 pub use certify::{
     CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
-    EdgeCurveSpec, ForwardReading, IntersectionDraft, MintedEdge, NurbsLane, NurbsLaneOf,
-    RowRefusal, SpanTurn, SplineFoot, SplineFootOf, StatedImage, StatedSpan, WindingReading,
-    folded_parallelism, sample_param, schedule_param, side_row_certifies,
+    EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
+    SplineFoot, SplineFootOf, StatedImage, StatedSpan, WindingReading, certify_side_row,
+    folded_parallelism, is_side_row, sample_param, schedule_param,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
@@ -247,7 +247,7 @@ pub use locus::{
     Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
     tangent_locus_of_faces,
 };
-pub use locus_certificate::{Certified, HeldLocus, LocusCertificate};
+pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
@@ -258,11 +258,16 @@ pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
 };
 pub use offset_fit::{
-    BestBound, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb, approx_offset_surface,
-    approx_offset_surface_at, certify_offset, certify_offset_at, certify_offset_over,
-    certify_offset_over_at, fit_offset, fit_offset_at, recertify_approx, recertify_approx_at,
+    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb,
+    certify_minted, certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
+    classified_at_run, fit_offset, fit_offset_at, fit_offset_spec, recertify_approx,
+    recertify_approx_at, run_classification,
 };
-pub use offset_fit_lane::{OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList};
+#[cfg(any(test, feature = "test-support"))]
+pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surface_at};
+pub use offset_fit_lane::{
+    HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
+};
 pub use offset_meters::ChartArmRefusal;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,

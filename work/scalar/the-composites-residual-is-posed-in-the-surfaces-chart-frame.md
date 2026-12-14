@@ -12,9 +12,11 @@ refs: [9147]
 Filed by the composite-enclosure unit (PR 9147, F1), 2026-12-13.
 
 A crossing's lever is `L` over a lower bound on its sine, with `L`
-(`span_reach`, `crates/geom-brep/src/curve_face/composite/walk.rs:844`)
-the farthest control point's distance from the world origin, plus the
-surface's stated origin's distance from it, plus the surface's radii.
+(`lever_length`, `crates/geom-brep/src/curve_face/composite/walk.rs:846`)
+the larger of two sizes. One is the span's farthest point from the
+world origin (its cover's distance range) plus the chart frame's
+origin's distance from it. The other is the form's constants (the
+radius, or the larger of a torus's two radii).
 The world-origin terms are there because the walk writes the carrier
 in the surface's chart frame (`chart`,
 `crates/geom-brep/src/curve_face/composite/chart.rs:45`, then each

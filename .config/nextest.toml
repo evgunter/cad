@@ -34,6 +34,8 @@ failure-output = "immediate-final"
 # The band rows since the per-cell depth floor (PR 8930, hosted runner, default ε, the whole topo set):
 #  413.8 s  topo revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
 #  462.1 s  topo revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose
+# What refuses a face narrower than the band, its narrow bodies in three poses at both scalars (this box, opt 1, ε 1e-9, alone):
+#    3.0 s  topo narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_the_budget
 # The second-order arm's witnesses, each body asked at the door in the
 # program's four poses (this box, opt 1):
 #   14.2 s  sweep::all wedge_end_doors::a_box_over_the_cusp_line_answers_every_op
@@ -106,6 +108,23 @@ failure-output = "immediate-final"
 # A placement's constraint rows read off an opened assembly bench (PR
 # 8538's hosted run: 0.275 s alone, 0.352 s in the parallel pass):
 #    0.275 s  viewer::all tree_badges::a_placements_constraint_rows_are_its_bundle
+# The plate driven to a picked face with the Checks window open, then
+# an Escape another reader takes; and the scan of the viewer's sources
+# for an Escape read that does not consume it (PR 9146, local debug run
+# alone):
+#    0.72 s  viewer::all drive::document_name_and_checks_window::escape_putting_back_refused_text_leaves_checks_open
+#    0.67 s  viewer::all drive::document_name_and_checks_window::escape_abandoning_a_value_drag_leaves_checks_open
+#    0.52 s  viewer::all drive::document_name_and_checks_window::escape_during_an_orbit_leaves_checks_open
+#    0.53 s  viewer::all drive::document_name_and_checks_window::every_escape_read_is_the_escape_modules
+# The pcurve-posture census over topo's mutation doors, timed when this
+# lane's doc edit to its file made it "edited in this diff" (PR 9146's
+# hosted run: 0.318 s alone on a runner at 1.225x the median one):
+#    0.318 s  topo pcurves::staleness_posture::every_mutation_door_declares_its_pcurve_posture
+# and the two source scans' sibling, and the profile editor's Escape
+# rows over a held field (PR 9146 round 3, local debug run alone):
+#    1.34 s  viewer::all drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door
+#    1.05 s  viewer app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile
+#    0.90 s  viewer app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back
 # Eight collinear sites through every op, and every order of the flush
 # partner's fold onto the edge contact (PR 7782's hosted run):
 #    0.29 s  topo::all review_m3_pr55::e_eight_collinear_sites
@@ -1253,6 +1272,7 @@ not (
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose))) |
+  (binary_id(topo) & test(=narrow_faces_rows::a_face_narrower_than_the_band_is_refused_by_tier_3_a_distance_or_the_budget)) |
   (binary_id(topo) & (test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_a_straight_edge_at_a_grazing_slope) | test(=boolean::carrier_touch::carrier_touch_rows::a_span_leaving_the_rim_is_off_the_face_at_interval))) |
   (binary_id(topo) & (test(=pcurves::staleness_posture::no_production_code_in_any_crate_calls_the_minting_pass) | test(=finish::tests::no_at_rest_policy_impl_writes_its_own_finish_or_leaf) | test(=source_walk::tests::every_construction_door_is_a_crate_private_body_method) | test(=source_walk::tests::the_door_walk_reads_the_real_surface))) |
   (binary_id(sweep::all) & test(=completion_refuses_a_stale_row::a_fill_matches_the_whole_derivation)) |
@@ -1260,11 +1280,16 @@ not (
   (binary_id(sweep::all) & (test(=m5_s11_concave_sense::the_level_set_oracle_agrees_with_the_extruded_twin) | test(=one_segment_loop::one_segment_circles_revolve_at_interval) | test(=turning_orientation::an_inflecting_path_sweep_faces_out_through_the_reversal) | test(=vrev_acceptance_set::a_lofted_wall_reverses_exactly_at_every_section_count))) |
   (binary_id(sweep::all) & (test(=a_rim_arc_on_a_cylinder_beside_a_spline_wall::the_tube_walls_sub_arc_joints_are_smooth_edges) | test(=degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two) | test(=encl_curved_loft_shell::shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_row) | test(=one_segment_loop::a_lofted_one_segment_section_is_four_quarter_walls) | test(=one_segment_loop::every_one_segment_circle_stack_builds_at_every_degree) | test(=pinned_corners_at_the_loft_door::a_full_turns_pinned_vertex_builds) | test(=pinned_corners_build::a_pinned_sub_arc_joint_builds_as_a_pinned_corner))) |
   (binary_id(sweep::all) & (test(=pair_doors_read_apart::a_spline_cap_beside_a_rods_wall_unions_until_it_touches) | test(=pair_doors_read_apart::the_lumps_of_a_bar_through_a_ball_union_with_a_spline_cap_between_them) | test(=pair_doors_read_apart::a_split_between_the_lumps_clears_their_sphere_patches))) |
+  (binary_id(viewer::all) & test(=drive::pattern_member_pick::a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member)) |
   (binary_id(viewer::all) & test(=story_assembly::the_windmill_story)) |
   (binary_id(viewer::all) & test(=frame_policy::a_mate_refusal_draws_every_copy_it_does_not_reach)) |
   (binary_id(viewer::all) & test(=recipe_graph::the_graph_is_the_schedulers_dag_over_the_corpus)) |
   (binary_id(viewer::all) & test(=tree_badges::a_failures_words_have_one_drawer)) |
   (binary_id(viewer::all) & test(=tree_badges::a_placements_constraint_rows_are_its_bundle)) |
+  (binary_id(viewer::all) & (test(=drive::document_name_and_checks_window::escape_putting_back_refused_text_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_abandoning_a_value_drag_leaves_checks_open) | test(=drive::document_name_and_checks_window::escape_during_an_orbit_leaves_checks_open) | test(=drive::document_name_and_checks_window::every_escape_read_is_the_escape_modules))) |
+  (binary_id(viewer::all) & test(=drive::document_name_and_checks_window::every_floating_window_is_built_through_its_door)) |
+  (binary_id(topo) & test(=pcurves::staleness_posture::every_mutation_door_declares_its_pcurve_posture)) |
+  (binary_id(viewer) & (test(=app::properties_pane_tests::profile_editor_fields::escape_abandoning_a_variable_drag_below_the_profile) | test(=app::properties_pane_tests::profile_editor_fields::escape_in_the_profile_field_holding_refused_text_puts_it_back))) |
   (binary_id(viewer::all) & (test(=failure_site::a_folds_accumulated_shell_lights_its_members_faces) | test(=failure_site::a_failures_operand_is_lit_where_its_stand_in_answers_another_reader))) |
   (binary_id(editor-core::all) & (test(=a_node_failure_carries_its_site::a_fold_steps_accumulated_shell_reads_back_to_its_members_faces) | test(=a_node_failure_carries_its_site::a_folded_crossing_reads_as_member_cells_and_a_minted_vertex_is_said))) |
   (binary_id(editor-core::all) & (test(=member_read_shapes::keys_are_the_same_on_both_schedules) | test(=member_read_shapes::readers_across_ranks) | test(=member_read_shapes::a_familys_count_moves_under_its_readers) | test(=member_read_shapes::a_mirror_across_another_members_face) | test(=docm4_evaluation_identity::a_prior_under_the_other_symbols_setting_is_refused))) |
@@ -1590,7 +1615,7 @@ not (
   (binary_id(topo) & test(=injective::presentation_rows::every_sampled_face_point_lies_in_its_quadrant)) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::bodies_on_a_spindle_sheet_hold_by_kind_at_both_scalars) | test(=self_intersection_proves_injectivity::footballs_through_one_another_never_read_embedded) | test(=self_intersection_proves_injectivity::footballs_crossing_beside_an_apex_never_read_embedded))) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_notched_rod_holds_across_its_reflex_corners_in_every_pose) | test(=self_intersection_proves_injectivity::a_wedge_through_a_collar_holds_beside_the_seam_in_every_pose) | test(=self_intersection_proves_injectivity::the_wedge_through_a_collar_holds_at_other_scales) | test(=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_its_cavity_read_in_its_caps_poses) | test(=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_turned_six_ways) | test(=self_intersection_proves_injectivity::a_two_arc_lune_turned_then_hollowed_holds) | test(=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_moved_at_random) | test(=self_intersection_proves_injectivity::a_two_arc_lune_holds_at_both_scalars) | test(=self_intersection_proves_injectivity::the_revolve_built_lune_hollows_at_interval) | test(=self_intersection_proves_injectivity::a_ball_less_two_tilted_half_spaces_holds_its_larger_cap_read_in_a_pose) | test(=self_intersection_proves_injectivity::off_axis_sphere_bodies_hold_within_a_small_walk) | test(=self_intersection_proves_injectivity::a_lens_of_two_spheres_holds_at_both_scalars_read_in_its_poses) | test(=self_intersection_proves_injectivity::a_two_arc_lunes_hollow_holds_at_both_scalars_in_every_placement) | test(=self_intersection_proves_injectivity::a_lunes_cap_pushed_through_anothers_reads_violated) | test(=self_intersection_proves_injectivity::a_ball_crossing_or_touching_the_lunes_posed_cavity_sphere_reads_violated) | test(=self_intersection_proves_injectivity::a_ball_clear_of_the_lunes_posed_cavity_sphere_holds) | test(=self_intersection_proves_injectivity::a_sphere_faces_poses_are_built_once_per_ask))) |
-  (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap) | test(=self_intersection_proves_injectivity::a_split_cone_holds_through_its_wall_and_out_through_its_cap) | test(=self_intersection_proves_injectivity::a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds) | test(=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement) | test(=self_intersection_proves_injectivity::a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement) | test(=self_intersection_proves_injectivity::a_base_tipped_through_a_cut_cones_wall_never_reads_embedded) | test(=self_intersection_proves_injectivity::a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded) | test(=self_intersection_proves_injectivity::a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses) | test(=self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap))) |
+  (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_statement_through_its_cap) | test(=self_intersection_proves_injectivity::a_split_cone_holds_through_its_wall_and_out_through_its_cap) | test(=self_intersection_proves_injectivity::a_flap_through_a_cap_cut_cones_wall_at_its_two_arc_vertex_never_holds) | test(=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_holds_in_every_placement) | test(=self_intersection_proves_injectivity::a_cone_cut_out_through_its_cap_settles_its_census_in_every_placement) | test(=self_intersection_proves_injectivity::a_base_tipped_through_a_cut_cones_wall_never_reads_embedded) | test(=self_intersection_proves_injectivity::a_ball_at_the_base_cuts_rim_corner_is_never_read_embedded) | test(=self_intersection_proves_injectivity::a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses) | test(=self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap) | test(=self_intersection_proves_injectivity::a_section_seam_is_chosen_without_refusing_at_interval))) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_cone_cut_out_through_its_base_is_embedded_by_its_line_corner_at_the_rim) | test(=self_intersection_proves_injectivity::a_ball_through_a_cut_cones_wall_at_its_rim_corner_never_reads_embedded) | test(=self_intersection_proves_injectivity::a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose) | test(=self_intersection_proves_injectivity::a_cone_below_a_steep_cut_is_embedded_by_its_line_corner_alone))) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_wall_and_a_cap_sharing_two_arcs_of_one_ellipse_hold)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_flap_through_a_pencil_cuts_wall_at_its_seam_vertex_never_holds)) |

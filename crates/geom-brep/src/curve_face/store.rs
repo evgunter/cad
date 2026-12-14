@@ -19,11 +19,15 @@
 //!   - **the ring composite**: a parameter inside the bracket its walk
 //!     closed on about the metred residual's sign change
 //!     ([`super::composite::Bracket`]), whose point reads ON. The door
-//!     reads the residual's sign at the bracket's two ends again, as for
-//!     a conic below; that the bracket holds one crossing is the form's
-//!     monotonicity, which its type carries. A span end the walk reads as
-//!     the meeting is its own bracket and has no sign change to read. The
-//!     reach is the carrier's length over the bracket;
+//!     reads the residual's sign at the bracket's two ends again as the
+//!     walk read them ([`super::composite::Closing`]): proved for a steep
+//!     crossing, as for a conic below; decided past the band for a
+//!     shallow one; and for a shallow one joined to a span end, that end
+//!     decided within the band and the other past it. That the bracket
+//!     holds one crossing is the form's monotonicity, which its type
+//!     carries. A span end the walk reads as the meeting is its own
+//!     bracket and has no sign change to read. The reach is the carrier's
+//!     length over the bracket;
 //!   - **a conic's bisected root**: a parameter inside the bracket the
 //!     bisection closed on ([`crate::half_angle::Bisected`]), whose point
 //!     reads ON. The door reads the residual's sign at the bracket's two

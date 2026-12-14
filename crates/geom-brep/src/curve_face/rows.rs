@@ -582,6 +582,7 @@ fn every_door_name_carries_a_listed_prefix() {
         census.consts.iter().map(String::as_str).collect::<Vec<_>>(),
         [
             "composite/walk.rs: AT_CREASE",
+            "composite/walk.rs: BRACKET_BAND",
             "composite/walk.rs: PAST_THE_BAND",
             "composite/walk.rs: ROOT_ON",
             "composite/walk.rs: STRETCH",

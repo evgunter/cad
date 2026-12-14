@@ -5564,7 +5564,7 @@ mod per_solid_entry_tests {
             geom::NurbsSurface::new(kv(), kv(), control, vec![1.0; 4]).unwrap(),
         ));
         let key = body.get_face(top).unwrap().surface;
-        *body.surfaces.get_mut(key).unwrap() = patch.into();
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(patch).unwrap();
         crate::mint_pcurves_of(&mut body, &[top], tol).unwrap();
         let sel = SolidFaces::select(&body, body.faces().map(|(k, _)| k).collect()).unwrap();
         let geos: Vec<_> = sel
@@ -6112,7 +6112,14 @@ mod kind_arm_tests {
             let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
             let face = faces[0];
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = surface.into();
+            // An approximating face goes on with the certificate its fit derived.
+            *body.surfaces.get_mut(key).unwrap() = match surface {
+                Surface::Approx(_) => crate::test_support::stale_approx_slot::<f64>(
+                    &crate::fixtures::bowed_offset_fitted(),
+                    geom_core::Tol::witness(),
+                ),
+                plain => crate::SurfaceSlot::plain(plain).unwrap(),
+            };
             let sel = SolidFaces::select(&body, faces).unwrap();
             let read = face_geo_arms(&body, face, &sel.charts, Band::linear(tol).unwrap());
             let refused = matches!(read, Err(PointInSolidError::KindUnsupported { .. }));
