@@ -138,6 +138,12 @@ mod a_line_contact_band_is_minted_whatever_its_seams;
 mod a_line_contact_carves_alike_whatever_its_seams;
 #[path = "a_line_contact_fuses_its_caps_whatever_rings_they_hold.rs"]
 mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
+#[path = "rr3a_probes.rs"]
+mod rr3a_probes;
+#[path = "rr3b_probes.rs"]
+mod rr3b_probes;
+#[path = "rr4_probes.rs"]
+mod rr4_probes;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]
