@@ -1409,3 +1409,11 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - **Box3:** its three meets are kept, with the reason given in the body.
   - **New rows** are added.
   - **Plan:** the hull swap onto 9282's point reading comes after 9282 lands, then one delta re-review covers both. Groups 2–5 start meanwhile on their own branches.
+
+## 2026-12-14 17:21 — Safety check; enclosure groups ruled
+
+- **All four lanes alive:** fix4, enc, osc2 and wallregion each wrote files in the last minute.
+- **Enclosure groups:**
+  - 8–10 and 6+7 go from main; site 6 comes back to me as a design question.
+  - 2+4 and 3+5 are stacked on 9281's branch.
+- **Sites 2+4 measured 2–4× slower** on the node and carry rows, with no verdict moved. They land only if one of their bound items flips from a refusal to an answer. Otherwise they are recorded as "measured, not taken".
