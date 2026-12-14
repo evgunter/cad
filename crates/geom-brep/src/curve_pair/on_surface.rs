@@ -1310,7 +1310,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     &geom_core::RigidMotion::squared_about_stated(
                         at,
                         geom::Conic::axis_unit(&e),
-                        geom::Conic::u_ref(&e),
+                        e.plane_basis().0,
                     ),
                 ))
             }

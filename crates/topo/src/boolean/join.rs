@@ -7264,16 +7264,22 @@ mod frame_dispatch_tests {
                     let geom::Curve3::Ellipse(conic_k) = *e else {
                         panic!("{deg}°, {name}: the section carried a non-ellipse");
                     };
-                    let (center, axis, u_ref) =
-                        (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
+                    let (center, axis, u_ref) = (
+                        conic_k.frame().origin(),
+                        conic_k.axis(),
+                        conic_k.plane_basis().0,
+                    );
                     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                     // The eccentric anomaly of the pinch point, read
-                    // off the ellipse's own frame, then evaluated back:
-                    // an exact round trip iff the point is ON the
-                    // curve, and no projection lane is involved.
+                    // off the ellipse's own frame and turned into its
+                    // parameter by the anchor's anomaly (zero held at the
+                    // centre), then evaluated back: an exact round trip
+                    // iff the point is ON the curve, and no projection
+                    // lane is involved.
                     let v_ref = axis.cross(u_ref);
                     let w = pinch - center;
-                    let t = (w.dot(v_ref) / semi_v).atan2(w.dot(u_ref) / semi_u);
+                    let (s0, c0) = geom::Conic::principal_anomaly(&conic_k, 0.0);
+                    let t = (w.dot(v_ref) / semi_v).atan2(w.dot(u_ref) / semi_u) - s0.atan2(c0);
                     let d = (e.eval(t) - pinch).norm();
                     assert!(
                         d < 1e-12,

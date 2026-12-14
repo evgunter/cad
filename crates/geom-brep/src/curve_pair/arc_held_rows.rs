@@ -3634,7 +3634,7 @@ fn a_line_out_through_the_anchor_vertex_meets_it() {
     let thirty = 30.0 * band().zero();
     let (mut failed, mut met) = (Vec::new(), Vec::new());
     for f in poses() {
-        let (vertex, u) = (f.e.point_at(0.0), f.e.u_ref());
+        let (vertex, u) = (f.e.point_at(0.0), f.e.plane_basis().0);
         let half = 10.0 * f.r / f.b;
         let line = |start: Point3<f64>| Curve3::line(start, geom_core::UnitVec3::checked(u));
         let (bad, hit) = Case {
@@ -4004,8 +4004,8 @@ fn the_plane_door_reads_a_plane_grazing_an_arc_held_ellipse() {
         let run = (2.0 * band.escalate() * (0.3 * a).powi(2) / a).sqrt() / (0.3 * a);
         for sign in [-1.0, 1.0] {
             // The ellipse lies on the side of `−u_ref` from its vertex.
-            let n = f.e.u_ref() * sign;
-            let at = |off: f64| vertex + f.e.u_ref() * off;
+            let n = f.e.plane_basis().0 * sign;
+            let at = |off: f64| vertex + f.e.plane_basis().0 * off;
             let got = on_plane(&f.carrier, -half, half, &(at(0.0), n), band);
             assert!(
                 matches!(&got, Meet::Roots(Ok(r))
