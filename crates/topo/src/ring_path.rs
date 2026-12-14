@@ -1585,7 +1585,7 @@ impl<T: Decide> Quadric<T> {
 ///   decided arc length away can still be inside its reach.)
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a decision on the circle's stored centre (the meridian crest's radial and plane, a ruling's crossing of the circle's plane), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,

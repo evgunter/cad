@@ -845,7 +845,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
     /// carries no certificate (DL3).
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
 
     /// **Runs nothing** (DL5.3): the half's checks are the base
     /// evaluation's finding, and a dual pass does not make it again.
@@ -1262,12 +1262,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
 
 /// A dual's doors construct and never check (DL1, DL3): what it holds in
 /// a certifying door's record's place is [`crate::Uncertified`].
-impl<T: KinkJacobian, D: Tangent<T>> crate::real::TangentTransport for Dual<T, D> {
-    fn uncertified<C: Copy + core::fmt::Debug + Send + Sync + 'static>() -> crate::real::Uncertified
-    {
-        crate::real::Uncertified
-    }
-}
+impl<T: KinkJacobian, D: Tangent<T>> crate::real::TangentTransport for Dual<T, D> {}
 
 /// Span selection by **value channel**, verbatim — the ratified kink
 /// convention applied to the knot lattice (see

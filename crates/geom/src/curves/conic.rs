@@ -79,8 +79,8 @@
 //! as a first harmonic about that point, posed per placement inside one
 //! opaque value that answers at a parameter, over a window, at its
 //! extremes and at its roots ([`Conic::height_along`], [`Height`]). Its
-//! centre is a datum of the whole conic
-//! ([`Conic::center`], the origin of [`Conic::frame`]), and the stored
+//! centre is a datum of the whole conic ([`Conic::centre`], a
+//! [`Centre`] no decision reads), and the stored
 //! data are walked by name ([`Curve3::data`], whose datum for the stored
 //! point is [`CurveDatum::Center`] or [`CurveDatum::Anchor`]). A motion
 //! of the conic maps its one placement ([`Circle::placed`],
@@ -142,12 +142,16 @@
 //! - **Equal semi-axes are an ellipse.** Whether a configuration is a
 //!   circle or an ellipse is decided once by its pose (a section table's
 //!   tilt reading), never by comparing the semi-axes.
-//! - **The seam.** A caller seams an ellipse at the principal vertex
-//!   nearest the part of it in use ([`Ellipse::seamed_near`]), so the
-//!   parameter there is near zero. On an ellipse held at its centre, or
-//!   on its arc at that vertex, the parameter then resolves to the scale
-//!   of that part; held on its arc elsewhere, a point there holds to the
-//!   semi-axis's rounding ("Where a conic is held").
+//! - **The seam.** A section's arcs are seamed at an end of one axis
+//!   the ellipse decides ([`Ellipse::seamed_across`]), the end nearer the
+//!   arc, so every arc of one section is an exact restatement of the
+//!   others: a quarter turn rounds, and two arcs seamed a quarter apart
+//!   would state two curves. An arc's parameter then lies within a
+//!   quarter turn of zero. Re-seaming one ellipse at the principal vertex
+//!   nearest a part of it ([`Ellipse::seamed_near`]) puts the parameter
+//!   there near zero, at the cost of that rounding; held on its arc away
+//!   from the seam, a point holds to the semi-axis's rounding ("Where a
+//!   conic is held").
 //! - **One branch rule.** A point's parameter is its direction
 //!   ([`Conic::azimuth`]) read within half a turn of a reference
 //!   ([`Azimuth::near`]): a parameter the caller holds, or a span's middle
@@ -168,8 +172,8 @@ use geom_core::{
 
 use crate::azimuth::{self, Azimuth};
 use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
-use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
+use crate::curves::{Curve3, Line};
 use crate::frame::Frame;
 
 /// **A full circle**, `P(θ) = center + (u_ref·cos θ + v_ref·sin θ)·radius`.
@@ -218,6 +222,42 @@ pub struct Ellipse<T: Real> {
     semi_u: Size<T>,
     /// The semi-axis along `axis × u_ref`, likewise.
     semi_v: Size<T>,
+}
+
+/// **A conic's centre, a datum of the whole conic and not a point of
+/// it** ([`Conic::centre`]): stored on a conic held at its centre,
+/// derived on one held on its arc and then rounded at the semi-axes'
+/// scale ([module docs](self), "Where a conic is held").
+///
+/// It cannot be added to a vector, and no decision reads it: where the
+/// conic is, at a parameter, along it or against a point, is read from
+/// the point it stores. Its two doors, [`Self::axis_line`] and
+/// [`Self::coordinates`], are gated (`clippy.toml`
+/// `disallowed-methods`), each caller stating why, and the callers are a
+/// closed list: a reporter into a format that is centre-form by its own
+/// definition, and a mint of a new entity's datum (a surface about a
+/// conic's axis, a section loop's turning axis).
+#[derive(Clone, Copy, Debug)]
+pub struct Centre<T: Real> {
+    point: Point3<T>,
+    axis: UnitVec3<T>,
+}
+
+impl<T: Real> Centre<T> {
+    /// The line through the centre along the conic's stored axis.
+    #[must_use]
+    pub fn axis_line(&self) -> Line<T> {
+        Line {
+            origin: self.point,
+            dir: self.axis,
+        }
+    }
+
+    /// The centre's coordinates.
+    #[must_use]
+    pub fn coordinates(&self) -> Point3<T> {
+        self.point
+    }
 }
 
 /// An ellipse's principal frame with a chosen principal direction first
@@ -323,11 +363,29 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// their own.
     fn running_point(&self, theta: T) -> [Rounded<T>; 3];
 
-    /// **The centre**: the frame's origin. Stored where the conic is
-    /// held at it; derived from the anchor where it is held on its arc,
-    /// and then rounded at the semi-axes' own scale.
+    /// **The centre as a bare point**: the frame's origin. Stored where
+    /// the conic is held at it; derived from the anchor where it is held
+    /// on its arc, and then rounded at the semi-axes' own scale. A gated
+    /// read (`clippy.toml`), each caller owed a reading through the
+    /// conic's position; the centre as a datum, for a reporter or a mint
+    /// of a new entity's datum, is [`Self::centre`], spelt one letter
+    /// apart.
     fn center(&self) -> Point3<T> {
         self.frame().origin()
+    }
+
+    /// **The centre as a datum** ([`Centre`]): stored where the conic is
+    /// held at it; derived from the stored point where it is held on its
+    /// arc, and then rounded at the semi-axes' own scale. Never panics: a
+    /// reader does not choose the placement, so it may not fail by it.
+    /// Not [`Self::center`], one letter apart: that hands out the bare
+    /// point, a gated read owed a reading through the position.
+    fn centre(&self) -> Centre<T> {
+        let frame = self.frame();
+        Centre {
+            point: frame.origin(),
+            axis: frame.axis_unit(),
+        }
     }
 
     /// **`p` in the conic's unit coordinates**: its in-plane components
@@ -542,6 +600,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn center(&self) -> Point3<T> {
         (**self).center()
+    }
+    fn centre(&self) -> Centre<T> {
+        (**self).centre()
     }
     fn extent_along(&self, window: &ArcWindow<T>, origin: Point3<T>, n: Vec3<T>) -> (T, T) {
         (**self).extent_along(window, origin, n)
@@ -924,6 +985,12 @@ impl<T: Real> Circle<T> {
     #[must_use]
     pub fn frame(&self) -> Frame<T> {
         self.at
+    }
+
+    /// The centre as a datum ([`Conic::centre`]).
+    #[must_use]
+    pub fn centre(&self) -> Centre<T> {
+        Conic::centre(self)
     }
 
     /// The unit plane normal ([`Conic::axis`]).
@@ -1504,6 +1571,12 @@ impl<T: Real> Ellipse<T> {
         Conic::frame(self)
     }
 
+    /// The centre as a datum ([`Conic::centre`]).
+    #[must_use]
+    pub fn centre(&self) -> Centre<T> {
+        Conic::centre(self)
+    }
+
     /// The unit plane normal ([`Conic::axis`]).
     #[must_use]
     pub fn axis(&self) -> Vec3<T> {
@@ -1687,6 +1760,59 @@ impl<T: Real> Ellipse<T> {
         // The direction's cosine in the turned frame, `θ − π/2`, is `sin`.
         let back = T::zero() - turn.select_le_zero(cos, sin);
         self.quarter_turned_where(turn).half_turned_where(back)
+    }
+
+    /// **The same ellipse seamed at an end of one axis, the end picked
+    /// by the eccentric anomaly `theta`**, the axis read off this ellipse
+    /// alone and never off `theta`: the stored seam's for an ellipse held
+    /// on its arc, so on one as minted parameter zero stays at its anchor
+    /// or a half turn from it, and an arc near a minor vertex lies a
+    /// quarter turn from the seam, where a point holds to a few `u·a`, as
+    /// the anchored form holds any point that far from its anchor; the
+    /// minor axis for one held at its centre, so a quarter turn from the
+    /// seam lies at a major vertex, where the ellipse moves slowest. The
+    /// end is the one `theta`'s direction has a positive component toward,
+    /// so `theta`'s parameter on the result lies within a quarter turn of
+    /// zero. On an ellipse held at its centre the parameter's own rounding
+    /// then moves a point by at most `|θ|·speed ≈ 0.56·u·a` on a thin
+    /// ellipse, rising to `π/2·u·a` on a near-circle, under the `π·u·r` a
+    /// circle's parameter carries.
+    ///
+    /// Either axis and either end state this ellipse's point set, so both
+    /// are choices between sound statements, not decisions: each is made
+    /// on its sign alone ([`choose`], under ledger row F52), a tie keeping
+    /// the stored seam, and never refuses or hulls. One ellipse's stored
+    /// numbers always pick one axis, by one rounding where it turns, so
+    /// any two ellipses this seams from one ellipse are each among the
+    /// other's [restatements](Self::restatements).
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Self
+    where
+        T: Decide,
+    {
+        let (sin, cos) = theta.sin_cos();
+        let minor = match self.held {
+            Held::Arc { .. } => false,
+            Held::Centre => matches!(
+                choose(
+                    "conic_seam_axis",
+                    Margin::of(self.semi_u.get() - self.semi_v.get()),
+                    "F52"
+                ),
+                Pick::Positive
+            ),
+        };
+        // `θ`'s cosine in the frame turned a quarter on, `θ − π/2`, is
+        // `sin θ`.
+        let (axis, along) = if minor {
+            (self.quarter_turned_where(T::one()), sin)
+        } else {
+            (*self, cos)
+        };
+        match choose("conic_seam_end", Margin::of(along), "F52") {
+            Pick::Negative => axis.half_turned_where(T::one()),
+            Pick::Positive | Pick::Tie => axis,
+        }
     }
 
     fn basis(&self, theta: T) -> ((T, T), Vec3<T>) {
@@ -1932,6 +2058,57 @@ mod tests {
                 geom_core::Size::fixture(0.9),
             )),
         ]
+    }
+
+    /// **A conic's centre as a datum is its frame's origin and its stored
+    /// axis, to the bit, however the conic is held** ([`super::Centre`]):
+    /// through both doors, on a circle, on ellipses held at their centre
+    /// and on one held on its arc, as minted and re-seamed. The arc-held
+    /// one's is derived, a semi-axis back from its anchor, and asking for
+    /// it does not fail by the placement.
+    #[test]
+    fn a_centre_datum_is_the_frames_origin_and_stored_axis_however_the_conic_is_held() {
+        use super::{Ellipse, Frame};
+        let bits = |v: [f64; 3]| v.map(f64::to_bits);
+        let (anchor, n) = (
+            Point3::new(1.0e6, -3.0, 2.0),
+            Vec3::new(2.0, 2.0, 1.0) / 3.0,
+        );
+        let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
+        let arc = Ellipse::anchored_on(
+            Frame::new(anchor, n, u),
+            geom_core::Size::fixture(1.0e6),
+            geom_core::Size::fixture(0.4),
+        );
+        let held = [Curve3::Ellipse(arc), Curve3::Ellipse(arc.seamed_near(3.0))];
+        for curve in carriers().iter().chain(&held) {
+            let conic = curve.conic().unwrap();
+            let frame = conic.frame();
+            let line = conic.centre().axis_line();
+            let at = conic.centre().coordinates();
+            let origin = frame.origin();
+            assert_eq!(
+                bits([line.origin.x, line.origin.y, line.origin.z]),
+                bits([origin.x, origin.y, origin.z]),
+                "{curve:?}: the axis line stands at the frame's origin"
+            );
+            assert_eq!(
+                bits([at.x, at.y, at.z]),
+                bits([origin.x, origin.y, origin.z]),
+                "{curve:?}: the coordinates are the frame's origin"
+            );
+            let (dir, axis) = (line.dir.get(), conic.axis());
+            assert_eq!(
+                bits([dir.x, dir.y, dir.z]),
+                bits([axis.x, axis.y, axis.z]),
+                "{curve:?}: the axis line runs along the stored axis"
+            );
+        }
+        let back = (anchor - arc.centre().coordinates()).norm();
+        assert!(
+            (back - 1.0e6).abs() <= 1.0e6 * 4.0 * f64::EPSILON,
+            "an arc-held ellipse's centre is derived a semi-axis back from its anchor, not {back}"
+        );
     }
 
     /// The D9 evaluators written out, independent of the trait: a

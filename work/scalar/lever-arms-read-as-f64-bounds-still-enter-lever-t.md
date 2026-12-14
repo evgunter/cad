@@ -27,3 +27,20 @@ A lever door generic over where its arm comes from (an arm in `T`, or one read a
 ## The gate's entry, 2026-11-24
 
 `editor-core/src/coincide/replay.rs` `swept_along`: `Lever::unsourced(<Lane as Real>::from_f64(hi(arm.length()).log2().ceil().exp2()))`, a pair's reach read as an `f64` bound, rounded up to a power of two and entered as a `T` arm. `from-f64-is-split-by-where-the-number-comes-from` lists it `owed` to this row in `scripts/gates/from-f64-sites.tsv` (the old list filed it as a constant).
+
+## The pierce's two sites move, 2026-12-13
+
+From `a-dual-pierces-a-spline-face-on-the-value-channel`. The two
+`topo::boolean` sites this row named for a spline chart's arm
+(`vtxfac.rs` `read_vertex_on_face`'s lever and `sectors.rs`
+`charge_lever`, each `PierceLever::Within(T::from_computed(arm))`) are
+gone: the arm is read on the chart's value view through
+`geom_brep::ScalarLanes::chart_arm` and comes back at `T::Value`,
+built at each concrete scalar: the `f64` itself, `Interval::from_f64`
+(a `concrete` site: the arm is an exact `f64`), `Probe(arm)`, and a
+dual forwards to its base. `Sym`'s impl still enters it through
+`<Sym as Real>::from_computed`, an opaque unknown, marked `owed` to this
+row in `crates/geom-brep/src/within_band.rs`: the one site of the
+pierce's arm left here. The sector charges still compute with the arm
+as a scalar (at the value scalar now), which is what this row's lever
+door would change.

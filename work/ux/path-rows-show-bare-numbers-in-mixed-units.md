@@ -8,6 +8,7 @@ priority: P1
 cost: E
 closed: 2026-12-14
 pr: 9033
+branch: ux/editing
 ---
 
 ## Finding
