@@ -1048,3 +1048,13 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - ROUND 10 dispatched (problem branch @ 88faf8d067): six questions to settle one text.
 - PR 9312: 4th red job `test (app)` read: five rows of a_ring_outside_its_face_refuses (4 expected refusals now mesh; one count 11 for 9 on the row CLEAR of the lens) → the pushed head already cuts. Lane told; ONE PR comment posted (7714831093) covering all four red jobs as the WIP head's own.
 - PR 9299 R2 progress (boundary/R2-progress-2140Z.md): no MAJOR so far; oracle 440k soups clean; BUT quadratic time at a pole fan (8000-fan 57 s), over disjoint components (1331 cubes 15 s) and quadratic MEMORY along one line (16k triangles on one edge: OOM at 15 GB); one wrong reported point at subnormal scale. Reports to follow.
+
+## 21:45Z (clock)
+- Both designers answered addendum 11 (ev12/{A,B}-on-add11-2141Z.md): seam face needs no words; definition carries the pole/apex guards; differ on rimless face (A: one clause; B: none).
+- Lane: SCHEDULE NOTE = FEASIBLE as a post-pass over ChordPass (ev12/lane-schedule-note-2143Z.md; condition: an edge whose other side reads the span; costs: MAX_COUNT re-check, read N after the floors, patch memo key unread). Item-6 trace (ev12/lane-trace6-2142Z.md): rims agree by coincidence of span ratio and count; one pair's END vertices are an ulp apart on one ruling (8v1 start one ulp below π/2). Lane now: R3+R4 on probe, then the one-division arm.
+- Addendum 12 @ e49db4ee9a + round10 supplements @ c0844acc62 → both designers (fold into round 10).
+- Lane reports PR 9308 head 2ed66a9956 all green, frozen; idle on the unit until fork 12 decides.
+
+## 21:45Z (clock)
+- PR 9299 R1 REPORT IN (boundary/R1-report-{1,2}of2-2143Z.md): APPROVE-WITH-FIXES, no MAJOR; M1 rows don't pin exactness (2 mutants survive rows), M2 quadratic cost shapes (pole, line, components), M3/M4 false/stale docs of the old understanding, M5 branches that cannot go red, M6 refusal-order doc; N1 wrong refusal report at subnormal scale; N2 row still open (mine at state-sync); N3 stale counts; Style S1–S18 (S1 Iv dup of interval-transcendentals round.rs, S2 fifth Dy, S3 bvh dup). Rubric 3/3/4(2). WAIT for R2's full report before adjudicating; show R1 to no one.
+- B round 10 in (ev12/B-round10-2144Z.md): signs A's sentence with two changes ("a face's lattice reads"; "any rim OR LATTICE of its run"); equator computation restated; wide removal: signs nothing on that alone; rimless face unchanged, no words; least set = schedule note + the one-division arm (controls × 3 removals, ci, map) + R4 only if the arm leaves a regressed cell refusing + walked triangles; list of ratified sentences touched. Waiting: A round 10.
