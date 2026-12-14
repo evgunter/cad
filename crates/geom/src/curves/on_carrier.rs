@@ -147,7 +147,7 @@ pub struct Foot<'c, T: Real> {
 enum Held {
     /// The model: a closed form, or an end of the interval held at `T`.
     Model,
-    /// The one admission ([`one_foot`]): every candidate its check admits
+    /// The one admission ([`super::one_foot`]): every candidate its check admits
     /// lies within this many metres along the carrier.
     Admitted(f64),
     /// Nothing: the caller's seed, read at `T`, which no search admitted,
