@@ -1130,3 +1130,9 @@ Usage, per `get_session` at each phase's end:
 - Item 6 (`level_row`) is a unit of its own (it needs the table's whole answer); recorded on the unit row.
 - Local runs: the fast sets (16,220) and the touched modules at three ε are green.
 - Delta re-review by the same reviewer (`session_013mPGJ3uKq5g5yQrPQfoLuq`) on `ca937706df`. The non-finite rule in `within_eps_along` was re-sent to the lane with `priority: next`, and the reviewer checks it too.
+
+### 2026-12-14 00:33Z — 9200's non-finite rule lands; 9170's red is main's; 9203 conflicts
+
+- 9200 is at `7cb76104f7`. `within_eps_along` reads a non-finite margin through `ladder::decided` and keeps it, at reach 0 and at reach ε. The row is `a_gap_that_is_no_number_is_kept_with_a_reach_as_without`, and its mutant reds. `gap_within_eps_along` is `within_eps_along` mapped to `ReplaceFaceError`. The reviewer was told (`priority: next`) to review through `7cb7610` and settle the non-finite rule there.
+- 9170's `gate ok` red on `f6016f376f` is one slow-set row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`. It is main's red, filed on GREEN as `main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`, and the PR gets that annotation at merge. The lane's full local run was at 11,952 of 13,280 at 00:25Z.
+- 9203 (`d205cf4490`) conflicts with main in `crates/geom-brep/src/lib.rs`, from 9142's merge. The lane was told (`priority: next`) to merge main before its final push and confirm a run started.
