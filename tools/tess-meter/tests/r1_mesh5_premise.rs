@@ -146,7 +146,7 @@ fn patch(alpha: f64, uspan: f64, v0: f64, v1: f64, m: usize, k: usize) -> (usize
 fn nu_raw(delta: f64, rho_max: f64, alpha: f64, uspan: f64) -> (usize, f64) {
     // mesh::sizing::cone_grid_step: the sagitta on `ρ_max·cos α`.
     let rho = rho_max * alpha.cos();
-    let cap = core::f64::consts::FRAC_PI_4; // mesh::sizing::MAX_ANGULAR_STEP
+    let cap = core::f64::consts::FRAC_PI_4; // the reviewed tree's cap, not the kernel's today
     let hu = if delta < rho {
         let h = 2.0 * (1.0 - delta / rho).acos();
         if h < cap { h } else { cap }

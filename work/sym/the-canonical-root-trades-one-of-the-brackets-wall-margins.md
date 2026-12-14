@@ -4,6 +4,8 @@ kind: issue
 title: the canonical root trades one of the filleted bracket's carrier_on_surface margins: a theorem with rule G shut, numeric with it on
 status: open
 opened: 2026-11-22
+priority: P3
+cost: M
 ---
 
 
@@ -33,3 +35,17 @@ is the guess and is not measured), and whether it is another face of
 **The test that says it is closed.** `decide_3_no_predicate_loses_a_decision`
 holds with `("r2_filleted_bracket", "carrier_on_surface_1")` out of its
 `traded` set.
+
+## Measured on `boxfinish/fillet-radials` (2026-12-13, PR 9119)
+
+A note from BOXFINISH, not a close: this row is SYM's. With the
+bracket's line×line fillets building their tangent points and radials
+from the legs' held directors, `decide_3_split_rows_interval` reads the
+bracket's `carrier_on_surface_1` `[243, 0]` and
+`carrier_matches_mapped_source` `[333, 0]` on both columns (rule G and
+the read shut, and shipped), the same at ε 1e-6, 1e-9 and 1e-12: no
+margin is traded, so the closing test's condition holds there (the row
+passes whatever the `traded` set holds for the bracket, since neither
+column falls). `carrier_on_surface_2` left that set on the branch.
+Which margin the trade was, and which dial moved it, were not measured
+before it went.

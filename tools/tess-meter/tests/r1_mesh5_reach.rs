@@ -37,7 +37,7 @@ use topo::Body;
 /// REFUSED — at or above 2^24, or non-finite.
 fn cone_schedule(delta: f64, rho_max: f64, uspan: f64, vspan: f64) -> (usize, Option<f64>, f64) {
     let ds = delta * 0.5;
-    let cap = core::f64::consts::FRAC_PI_4; // mesh::sizing::MAX_ANGULAR_STEP
+    let cap = core::f64::consts::FRAC_PI_4; // the reviewed tree's cap, not the kernel's today
     let hu = if ds < rho_max {
         let h = 2.0 * (1.0 - ds / rho_max).acos();
         if h < cap { h } else { cap }
@@ -156,7 +156,11 @@ fn a_public_door_mints_the_removed_refusal() {
             let rho_max = r1;
             let vspan = h / half_angle.cos();
             let (nu, nv_old, _hu) = cone_schedule(delta, rho_max, theta, vspan);
-            let head = mesh::tessellate(&body, delta, Tol::witness());
+            let head = mesh::tessellate(
+                &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                delta,
+                Tol::witness(),
+            );
             let head_s = match &head {
                 Ok(m) => format!(
                     "Ok({} tris)",

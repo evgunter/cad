@@ -139,7 +139,7 @@ impl Dimension {
     /// and the value supplies both halves. This is the crate's one
     /// idiom for a rendered kind's article; `EntityKind::article` is
     /// its twin, and covers a whole `StableName` phrase as well.
-    pub(crate) fn article(self) -> &'static str {
+    pub const fn article(self) -> &'static str {
         match self {
             Self::Length | Self::Count | Self::Scalar => "a",
             Self::Angle => "an",
@@ -204,6 +204,10 @@ pub enum DimensionError {
     /// into recipe data would smuggle poison past every downstream
     /// check).
     NonFiniteLiteral,
+    /// A finite number offered as a count that no `i64` holds: a count
+    /// is exact, so an unrepresentable one is refused rather than
+    /// rounded to the nearest end of the range.
+    CountOutOfRange,
     /// A written quantity's display unit measures a different quantity
     /// than its dimension (`mm` can only suffix a `Length`; `deg` only
     /// an `Angle`; a `Scalar` takes no unit). LIB-SWITCH §4g: the
@@ -293,6 +297,10 @@ impl core::fmt::Display for DimensionError {
                 f.write_str("a count literal must be an integer (use Formula::count)")
             }
             Self::NonFiniteLiteral => f.write_str("a literal value must be finite"),
+            Self::CountOutOfRange => f.write_str(
+                "the count does not fit a 64-bit integer: counts are exact, so an \
+                 unrepresentable one is refused rather than rounded",
+            ),
             Self::DisplayUnitMismatch { unit, literal } => write!(
                 f,
                 "the display unit measures {unit} but the literal is {literal}"
@@ -1828,9 +1836,8 @@ pub struct ExprPath {
 /// count and the ratio an author writes are integers and enter as
 /// counts.
 ///
-/// It takes an `f64` and checks nothing. What holds it is its callers:
-/// each file's count is pinned in `scripts/gates/from-f64-sites.tsv`,
-/// so a new caller reds the gate until it is read.
+/// It takes an `f64` and checks nothing: a caller that names it states
+/// that the number it hands over is authored.
 ///
 /// What it is at each scalar: the number at `f64`; its point at an
 /// enclosure scalar; a literal at [`geom_core::Sym`], the nominal as
@@ -1842,6 +1849,8 @@ pub struct ExprPath {
 /// tangent run places. A variable on no axis is held at its nominal,
 /// and a symbolic identity over it is about the document as authored.
 pub(crate) fn authored<T: Real>(value: f64) -> T {
+    // from_f64: door — the document's parameter door: an authored nominal, a quantity literal, a
+    //   stated option
     T::from_f64(value)
 }
 
@@ -2024,30 +2033,58 @@ pub enum EvalError {
 // enum stays the machine contract; composing layers (the evaluation
 // service's `Expr` slot arm) FORWARD this rendering rather than
 // re-stating it.
-impl core::fmt::Display for EvalError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl crate::spoken::Say for EvalError {
+    fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
+        // Each variable as `<noun> <name>`, or `<noun> <id>` as one run
+        // ([`crate::Speaker::var_as`]).
+        let named = |f: &mut crate::Sentence, noun: &'static str, var: VarId| {
+            f.append(by.var_as(noun, var));
+            Ok::<(), core::fmt::Error>(())
+        };
         match self {
-            Self::UnresolvedVar { var } => write!(
-                f,
-                "variable {var} has no binding in the evaluation environment — it was \
-                 deleted, or never declared here. {}",
-                Recourse("point the reader at a live variable")
-            ),
-            Self::OutputRead { var } => write!(
-                f,
-                "variable {var} is an operation's output, a value the built geometry gives, and \
-                 a construction reads only what was written. {}",
-                Recourse("read a written variable here")
-            ),
-            Self::DefinitionRefused { var, source } => {
-                write!(f, "the definition of variable {var} refused: {source}")
+            Self::UnresolvedVar { var: read } => {
+                named(f, "variable", *read)?;
+                write!(
+                    f,
+                    " has no binding in the evaluation environment — it was deleted, or never \
+                     declared here. {}",
+                    Recourse("point the reader at a live variable")
+                )
             }
-            Self::VarKindMismatch { var, bound, read } => write!(
-                f,
-                "variable {var} is read as {read} but bound as {bound}. {}",
-                Recourse(format_args!("read {} {read} variable here", read.article()))
-            ),
+            Self::OutputRead { var: read } => {
+                named(f, "variable", *read)?;
+                write!(
+                    f,
+                    " is an operation's output, a value the built geometry gives, and a \
+                     construction reads only what was written. {}",
+                    Recourse("read a written variable here")
+                )
+            }
+            Self::DefinitionRefused {
+                var: defined,
+                source,
+            } => {
+                f.write_str("the definition of ")?;
+                named(f, "variable", *defined)?;
+                f.write_str(" refused: ")?;
+                // The nested refusal composed as a sentence, its variables
+                // mentions said by the same speaker: never its `Display`.
+                f.append(crate::spoken::Said(&**source, by).sentence());
+                Ok(())
+            }
+            Self::VarKindMismatch {
+                var: held,
+                bound,
+                read,
+            } => {
+                named(f, "variable", *held)?;
+                write!(
+                    f,
+                    " is read as {read} but bound as {bound}. {}",
+                    Recourse(format_args!("read {} {read} variable here", read.article()))
+                )
+            }
             Self::CountExprInContinuousEval => write!(
                 f,
                 "a count expression does not evaluate continuously. {}",
@@ -2071,12 +2108,15 @@ impl core::fmt::Display for EvalError {
                  count must fit i32 so its f64 embedding is exact. {}",
                 Recourse("promote only a count within a 32-bit integer")
             ),
-            Self::IndexOutsideMember { var } => write!(
-                f,
-                "index {var} has a value only in one member's evaluation, and it was read \
-                 outside one. {}",
-                Recourse("read the index where its reader is evaluated once per value")
-            ),
+            Self::IndexOutsideMember { var: index } => {
+                named(f, "index", *index)?;
+                write!(
+                    f,
+                    " has a value only in one member's evaluation, and it was read outside \
+                     one. {}",
+                    Recourse("read the index where its reader is evaluated once per value")
+                )
+            }
             Self::ModByNonPositive(by) => write!(
                 f,
                 "a mod's divisor evaluated to {by}, and a remainder is taken by a positive \
@@ -2095,6 +2135,17 @@ impl core::fmt::Display for EvalError {
                 Recourse("evaluate the formula as the document lowers it")
             ),
         }
+    }
+}
+
+/// Its sentence said by tag, as text: each variable its id. A sentence
+/// that nests one composes it as a sentence (`Said`), never through
+/// this.
+impl core::fmt::Display for EvalError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut said = crate::Sentence::new();
+        crate::spoken::Say::say(self, &mut said, crate::spoken::Speaker::TAG)?;
+        f.write_str(&said.key())
     }
 }
 

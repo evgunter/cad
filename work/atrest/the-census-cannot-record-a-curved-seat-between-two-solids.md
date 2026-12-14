@@ -36,3 +36,20 @@ along the rim. So `boolean/slit.rs` `part_riders` refuses that division
 whether curved faces of two parts touch, `PartsTouch` retires, and so do
 the tube-on-a-ball witnesses that wait on it
 (`work/heldrecords/the-partings-curved-face-gate-refuses-a-division-its-reason-does-not-cover.md`).
+
+## 2026-12-10 — a witness through the parting's `PartsTouch` (INSIDE `inside/region-arc-unsettled`)
+
+Five inside poses of `ball ∖ tube` (a tube whose rims lie on the ball,
+`crates/sweep/tests/a_tube_ending_on_a_ball.rs`) now reach the parting
+and refuse `EdgeInFace { gap: PartsTouch }`, which cites this row: the
+rims divide the sphere face between pieces that touch only along the
+rims, a curve contact rather than a seat. The P1 part is split off as
+`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`.
+
+## 2026-12-14 — a curve-contact witness (HELDRECORDS, `heldrecords/ball-tube-rims`)
+
+Measured on main `98ddaa265` (HELDRECORDS `heldrecords/ball-tube-rims`), with `crates/topo/src/boolean/slit.rs`'s `EdgeInFaceGap::PartsTouch` check switched off locally, not committed. The ball of radius `√2` less a `z`-axis tube inside it with one rim on the sphere (`crates/sweep/tests/a_tube_ending_on_a_ball.rs`, the inside poses: upright at `a = 1` and `0.7`, tilted at `a = 1`) builds two solids at the closed form (`8.706095181`, `9.956065530`). Tier 2 and the certificate pass, with one edge–edge record per rim arc. The pieces touch only along the rim. Tier 3′ refuses `CensusUndecidable { MayOverlap }` from `census::sweep_cross_solid_backstop`:
+- arm 1 (`Undecided::CurvedWithinReach`) fires on the five curved face pairs of the two pieces in reach;
+- arm 2 fires on the solid pair.
+
+The records license no deferral: they name edges, not face pairs or placements. Parked here: `work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md` (P1).

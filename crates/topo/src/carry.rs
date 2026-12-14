@@ -169,7 +169,7 @@ fn curve<T: Real>(b: &Body<T>, e: EdgeKey) -> Option<(HalfEdgeKey, &geom_brep::E
 
 /// **Whether two faces read as one to the embedding question** (module
 /// docs): every input it reads of either, place for place, one value.
-fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
+fn same_face<T: geom_core::CertifiedEnclosure>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     let same = T::same_value;
     let (Ok(sx), Ok(sy)) = (x.body.face_surface(x.face), y.body.face_surface(y.face)) else {
         return false;
@@ -248,7 +248,7 @@ fn same_face<T: Real>(x: &Side<'_, T>, y: &Side<'_, T>) -> bool {
     // over equal places, no door changes on a face it leaves today.
     x.boundary.sense == y.boundary.sense
         && x.boundary.loops == y.boundary.loops
-        && sx.same_content_by(sy, same)
+        && sx.shares_content_by(sy, same)
         // How the face meets itself (a seam's two uses, a closed edge): with
         // every place's geometry equal, it differs only where a door
         // re-keys one face's own edge into two of one curve, which none
@@ -287,7 +287,7 @@ pub(crate) struct Carry<'a, T: Real> {
     operands: Vec<Read<'a, T>>,
 }
 
-impl<'a, T: Real> Carry<'a, T> {
+impl<'a, T: geom_core::CertifiedEnclosure> Carry<'a, T> {
     /// `body`'s carry from `operands`.
     pub(crate) fn new(
         body: &'a Body<T>,

@@ -146,7 +146,9 @@ fn a_moved_leaf_asks_nothing() {
 /// material's graft ask no pair; the fold of the resting two into one
 /// box asks all its pairs but its two ends' own (the ends come from two
 /// operands, so their pair is asked), and the cut asks the plate's
-/// pairs with a new face or its trimmed top.
+/// pairs with a new face or its trimmed top. The glued class's re-chart
+/// (one face of a part re-described onto its record's carrier, read once
+/// over the operation's operands) asks that face against its part's six.
 #[test]
 fn a_cut_by_resting_parts_carves_and_grafts_asking_nothing() {
     let tol = Tol::witness();
@@ -168,8 +170,8 @@ fn a_cut_by_resting_parts_carves_and_grafts_asking_nothing() {
     assert_eq!(n, 6 + 2 * 5, "two pockets");
     assert_eq!(
         asked,
-        (pairs(6) - 2) + (pairs(n) - pairs(5)),
-        "the fold's and the cut's pairs alone"
+        6 + (pairs(6) - 2) + (pairs(n) - pairs(5)),
+        "the re-chart's, the fold's and the cut's pairs alone"
     );
 }
 

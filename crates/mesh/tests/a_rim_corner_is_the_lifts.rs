@@ -4,7 +4,10 @@
 //! ends, the face's chart window is a quarter turn and one ulp, and the
 //! lattice lays a row the face does not need; read off the lift
 //! (`topo::pcurves::Lift::joint_point`), the window is the quarter turn.
-//! Each face is pinned at its count.
+//! Each face is pinned at its count. The meridians themselves are stored
+//! a quarter turn and one ulp (the boss's seam, the donut's tube arcs),
+//! and they chord to the face's one row: two pieces, since a quarter
+//! turn is `16/9` of the angular cap however its last bit was read.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -12,7 +15,6 @@ use geom::SurfaceKind;
 use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled_z, brick, finished, revolved_about_y};
-use topo::Body;
 
 fn tol() -> Tol {
     Tol::witness()
@@ -20,7 +22,7 @@ fn tol() -> Tol {
 
 /// Each face of `kind`, with its triangle count at `delta`, in arena
 /// order.
-fn counts(body: &Body<f64>, kind: SurfaceKind, delta: f64) -> Vec<usize> {
+fn counts(body: &topo::AtRestBody<f64>, kind: SurfaceKind, delta: f64) -> Vec<usize> {
     let mesh = mesh::tessellate(body, delta, tol()).expect("the body meshes");
     mesh.patches
         .iter()
@@ -30,7 +32,7 @@ fn counts(body: &Body<f64>, kind: SurfaceKind, delta: f64) -> Vec<usize> {
 }
 
 /// A 4 × 4 × 1 block with a ball of radius 0.5 centred on its top face.
-fn hemisphere_boss() -> Body<f64> {
+fn hemisphere_boss() -> topo::AtRestBody<f64> {
     let block = finished(
         "block",
         brick::<f64>((0.0, 4.0), (0.0, 4.0), (0.0, 1.0), tol()),
@@ -47,12 +49,11 @@ fn hemisphere_boss() -> Body<f64> {
         .expect("a body")
         .body
         .clone()
-        .into_body()
 }
 
 /// A ring torus (tube radius 0.5 about a circle of radius 2) less the
 /// slab `y ≥ 0`.
-fn donut_less_a_slab() -> Body<f64> {
+fn donut_less_a_slab() -> topo::AtRestBody<f64> {
     let donut = finished(
         "donut",
         revolved_about_y(
@@ -73,12 +74,11 @@ fn donut_less_a_slab() -> Body<f64> {
         .expect("a body")
         .body
         .clone()
-        .into_body()
 }
 
 #[test]
 fn a_rim_corner_is_the_lifts() {
-    for (delta, boss, donut) in [(0.3, [26], [46, 46]), (1.0, [26], [34, 34])] {
+    for (delta, boss, donut) in [(0.3, [24], [44, 44]), (1.0, [24], [32, 32])] {
         assert_eq!(
             counts(&hemisphere_boss(), SurfaceKind::Sphere, delta),
             boss,

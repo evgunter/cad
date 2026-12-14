@@ -9,6 +9,7 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
 use crate::clearance::{Embedding, GATE_BUDGETS, embedded};
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::{AtRestBody, Body, BooleanResult, FaceKey, VertexKey};
 use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use std::collections::BTreeSet;
@@ -62,7 +63,9 @@ fn pinch(m: [f64; 3]) -> AtRestBody<f64> {
         tol(),
     );
     let cube = crate::finish(crate::Built::of(cube), tol()).expect("the cube finishes");
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     match crate::union::<AtRestBody<f64>>(&prism, &cube, tol()) {
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         Ok(BooleanResult::Body(r)) => r.body,
         other => panic!("{m:?}: the pinched union finishes at the gate: {other:?}"),
     }
@@ -166,7 +169,9 @@ fn bowtie(angle: f64) -> (Body<f64>, [VertexKey; 2]) {
         );
         crate::finish(crate::Built::of(c), tol()).expect("a cube finishes")
     };
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let mut out = match crate::union::<AtRestBody<f64>>(&cube(0.0), &cube(1.0), tol()) {
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         Ok(BooleanResult::Body(r)) => r.body.into_body(),
         other => panic!("the kissing cubes unite: {other:?}"),
     };

@@ -2,12 +2,15 @@
 id: each-space-runs-its-census-between-arrivals
 kind: unit
 title: Each ⊔ decides its operands' meetings: the census at each Assemble's door decides between arrivals and nothing inside one, confirms and matches what an arrival carries, and reports each finding once, at the ⊔ that decided it
-status: open
+status: closed
 opened: 2026-10-19
 priority: P1
 cost: M
 refs: [a-census-contact-is-a-row-and-a-record, 5903]
 blocked_on: []
+closed: 2026-12-09
+pr: 8799
+branch: atrest/each-assemble-decides-between-arrivals
 ---
 
 **Sequencing:** `docs/INTENT-STAGE3-SPEC.md` §12 ("Sequencing: the seat and census units"), step 6. Parked on the carry, whose solid-pair match is this unit's confirm-and-match arm; the carry waits on D′3 and E's core. The id keeps its pre-5494 wording ("each space"); ids are stable (`work/README.md`), and `scripts/work.py` has no rename.
@@ -29,3 +32,7 @@ Open measure: `assemble-aggregate-census-is-quadratic-in-solids` for a `⊔` wit
 ## Slate triage (2026-10-28, INTENT)
 
 Moved from `work/intent/` by `git mv`, id and body unchanged: residue of INTENT's D10 build that belongs to ATREST's charter (at-rest census work; ATREST's stage 5 C makes the census a check at each `⊔`, the same door). INTENT keeps D10's core (G and its riders, the stage-3 umbrellas, the carry, the refactor rows, the roots rename); Ev asked for INTENT's slate to be cut to its charter and its residue handed on (in chat, 2026-10-28).
+
+## Closed (2026-12-09, PR 8799)
+
+Re-read against main: every bullet was already built. D′3's door and its fix pass (`product::gather_into` discards what the census finds inside an arrival a door decided; an uncensused arrival's finish confirms its records; anything else is `AtRestEvidence::InsideArrival`, typed), `checks::at_rest::arrival_cell` (names by read), `checks::door_rows` / `product::assemble_gathers` (reported once), and G (#5954) made each family member its own arrival. The quadratic measure closed with PERF-12 (#2490); `Measure`'s door refuses a cross-space `Gap`. PR 8799 adds the three missing witnesses: `inside_an_uncensused_arrival_the_census_confirms_its_records`, `a_meeting_with_a_picked_piece_is_named_by_the_pick`, `a_gap_across_two_spaces_is_refused`. Open: the `InsideArrival` arm has no end-to-end witness (it fires only on a door defect); `the-in-arrival-census-check-retires` owns deleting it.

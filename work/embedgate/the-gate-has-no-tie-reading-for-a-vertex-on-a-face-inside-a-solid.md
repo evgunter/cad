@@ -26,3 +26,24 @@ Measured on `embedgate/record-ties` (PR 8650), 2026-12-06:
   - `census::self_touch::the_mould_of_a_pyramid_on_a_plate_holds_tier_three_prime` (slow set, `topo` lib): the pyramid's apex on the plate.
 - 13 `sweep::all` files run whole, 126 tests (the edge–edge `touch_union` files and the keel/slit files): 0.
 - Lane C's census on `embedgate/gate` estimated about 56 across the workspace with `sweep::all` extrapolated (`the-at-rest-gate-certifies-embedding`, `## Measured (lane C, 2026-12-06)`). This change leaves that kind as it was.
+
+## Measured on main (2026-12-10, the residue trace)
+
+Evidence from the residue trace of
+`embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`. The gate's
+ask runs on main `e4ad0b1383`, logged and passed. Each refused pair carries
+its trace: path and split reason, both cell regions, what `parted_on_faces`
+read, the shared set and both cells' `Local`, and the two carriers sampled
+over the cells (`embedwalk/residue-trace-probe`, MEASUREMENT ONLY).
+
+`topo` `a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ`
+holds no record, and its asks refuse `Budget(Depth)`. Assigned here by
+shape, not by a record (runs 48538232207 and 48542494378):
+- The refused pair is Plane `1v1` against Plane `12v1`, at 90°, sharing
+  nothing. Its distance lower bound is in the band (7e-10), and the
+  carriers' samples meet to 6e-6 at (1.501, 1.000, 1.0), cells being 7e-4.
+- Whether that touch is a vertex on a face, and so this kind, is not
+  read.
+- Of the same test's 1,730 log-and-pass asks, 30 refuse on a budget and
+  85 answer `Crosses` at a distance of 9.7e-16 to 1.9e-15. That is a sub-ε crossing
+  verdict, not a budget, and it is not traced here.

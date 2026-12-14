@@ -13,8 +13,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::analysis::{
-    BudgetKind, CertifiedRange, DifferenceKind, RangeField, RangeRefusal, RangeSide, RefusalReason,
-    Unproven, Unsettled, range::STALL_LEVELS,
+    BudgetKind, CertifiedRange, DifferenceKind, PartedAt, Parting, RangeField, RangeRefusal,
+    RangeSide, RefusalReason, Unproven, Unsettled, range::STALL_LEVELS,
 };
 use pncad::document::{
     Doc, FreeVar, ProfileProgram, RecipeNodeId, Say, Sentence, SlotId, Speaker, SpokenVar, VarId,
@@ -120,10 +120,7 @@ impl RangeReading {
     /// **The reading's lines**, each a sentence on its own, with the
     /// document's nodes and variables said as `doc` speaks them.
     pub fn lines(&self, doc: &Doc<ProfileProgram>) -> Vec<String> {
-        self.said_lines(doc)
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+        self.said_lines(doc).iter().map(crate::tree::said).collect()
     }
 
     /// [`Self::lines`] as sentences, each node and variable a mention
@@ -418,18 +415,46 @@ impl Say for Reason<'_> {
                 "{STALL_LEVELS} halvings past a width of {} decided nothing",
                 props::shown_text(self.unit, *width)
             ),
-            Unproven::FlipUnfounded => out.write_str(
-                "the proof refused this ground without naming anything that changes there",
-            ),
             Unproven::Floor(floor) => match floor {
                 RefusalReason::SliverTerminal { .. } => {
                     out.write_str("a decision here sits within tolerance of its boundary")
                 }
                 // The search reads a definite flip as a point proven
-                // different, never as a floor, so this arm says only
-                // what every floor says.
+                // different; a flip on the interval that holds the
+                // current value is a defect upstream it floors, so this
+                // arm says only what every floor says.
                 RefusalReason::FlipCrossing { .. } => {
                     out.write_str("the proof could not decide this ground")
+                }
+                RefusalReason::Parted { node, at } => {
+                    out.node(by.node(*node))?;
+                    let (walk, parting) = match at {
+                        PartedAt::Choices(p) => ("choices", p),
+                        PartedAt::Checks(p) => ("checks", p),
+                        PartedAt::Moved { .. } => {
+                            out.write_str(
+                                " checks the same things here as at the current value, one of \
+                                 them in another place against its choices",
+                            )?;
+                            return out.write_str(", with no decision answered the other way");
+                        }
+                    };
+                    match parting {
+                        Parting::Mark { site, .. } => write!(
+                            out,
+                            "'s {walk} part here from the current value's where the search for \
+                             {} found other candidates",
+                            site.words
+                        )?,
+                        Parting::Step { .. } => {
+                            write!(out, "'s {walk} part here from the current value's")?;
+                        }
+                        Parting::Ended { .. } => write!(
+                            out,
+                            "'s {walk} run out here in one run where the other's go on"
+                        )?,
+                    }
+                    out.write_str(", with no decision answered the other way")
                 }
                 RefusalReason::Bifurcation(_) => {
                     out.write_str("the solver's solution may branch here")
@@ -472,7 +497,9 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
-    use pncad::analysis::{BudgetKind, RangeRefusal, RefusalReason, Unproven, Unsettled};
+    use pncad::analysis::{
+        BudgetKind, PartedAt, Parting, RangeRefusal, RefusalReason, Unproven, Unsettled,
+    };
     use pncad::document::{
         Doc, DocEdit, FreeVar, NodeErrorClass, ProfileProgram, RecipeNodeId, Speaker, VarDecl,
         VarId, VarName, spoken_by,
@@ -573,11 +600,11 @@ mod tests {
                     side: Side::Above,
                     past: 0.003,
                     nominal: 0.002,
-                    reason: Unproven::FlipUnfounded,
+                    reason: Unproven::Floor(RefusalReason::Budget(BudgetKind::Resolution)),
                     more_time_helps: false,
                 },
-                "above: not decided past 3 mm: the proof refused this ground without naming \
-                 anything that changes there; more time will not help",
+                "above: not decided past 3 mm: the ground is as narrow as the number grid \
+                 allows; more time will not help",
             ),
             (
                 Said::BuildsDifferently(Side::Above, 0.0035),
@@ -677,10 +704,19 @@ mod tests {
             )
             .to_string()
         };
-        let flip = editor_core::drive::FlipEvidence {
-            verdicts: editor_core::FlipSet::default(),
-            structure: Vec::new(),
-        };
+        let flip = editor_core::drive::FlipEvidence::new(
+            editor_core::Turn::Verdict {
+                node,
+                role: geom_core::k_stats::Role::Choice,
+                flip: editor_core::VerdictFlip {
+                    predicate: "segment_gap",
+                    from: geom_core::Sign::Negative,
+                    to: geom_core::Sign::Positive,
+                },
+            },
+            Vec::new(),
+            std::collections::BTreeMap::new(),
+        );
         let fork = editor_core::WitnessBifurcation {
             kind: editor_core::BifurcationKind::FoldProximity,
             margin: editor_core::BranchMarginEvidence {
@@ -702,10 +738,6 @@ mod tests {
             (
                 Unproven::Stalled { width: 0.5 },
                 "4 halvings past a width of 0.5 decided nothing",
-            ),
-            (
-                Unproven::FlipUnfounded,
-                "the proof refused this ground without naming anything that changes there",
             ),
             (
                 Unproven::Floor(RefusalReason::SliverTerminal {
@@ -767,5 +799,61 @@ mod tests {
                 "the node is named as the document speaks it"
             );
         }
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Choices(Parting::Step { step: 3 })
+            })),
+            format!(
+                "{}'s choices part here from the current value's, with no decision answered \
+                 the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a parting names its node as the document speaks it, and the walk that parted"
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Checks(Parting::Ended { step: 2 })
+            })),
+            format!(
+                "{}'s checks run out here in one run where the other's go on, with no \
+                 decision answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a walk that runs out, not a record"
+        );
+        let query = pncad::geom_core::k_stats::QuerySite::new(
+            "hand_query",
+            "the faces whose boxes meet a face's",
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Choices(Parting::Mark {
+                    site: query.site(),
+                    step: 0
+                })
+            })),
+            format!(
+                "{}'s choices part here from the current value's where the search for the \
+                 faces whose boxes meet a face's found other candidates, with no decision \
+                 answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a mark names the query in its own words"
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Moved { step: 1 }
+            })),
+            format!(
+                "{} checks the same things here as at the current value, one of them in \
+                 another place against its choices, with no decision answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a moved check is the same checks in another order"
+        );
     }
 }

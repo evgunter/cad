@@ -2,11 +2,12 @@
 id: the-band-columns-twin-read-back-has-no-witness
 kind: issue
 title: the walk's band columns read a lifted image back through the sphere's twin, and no body reaches that arm
-status: open
+status: closed
 opened: 2026-11-21
 priority: P3
 cost: M
 refs: [the-pole-to-pole-band-reads-its-columns-off-the-area-vector-beside-the-lift]
+closed: 2026-12-10
 ---
 
 Found by PR 7303's review.
@@ -29,4 +30,8 @@ twin where their images lie half a turn apart at a pole
 on opposite sheets. Build one through the public doors, mesh it, and
 check its volume against props.
 
+## Closed (2026-12-10)
 
+PR 8613 removed the site: `walk::band_columns`, its twin read-back (`entry_u − π`) and its guard `TessellateError::LiftedColumnOff` were all retired with the curved lane. A rimless band now meshes on the chart lane. That lane evaluates each row's moved image, `LiftedRow::pcurve`, which already carries the lift's deck element, the twin included. It takes the row's ends from `Lift::joint_point` and `Lift::exit_point` (`trimmed::loop_polygon`), so the mesh never reads an image back through the twin.
+
+I swept `crates/mesh/src` for `twin`, `.lift.`, `deck` and `entry_exit_points`. The only mesh read of a deck is `memo.rs`' key, which hashes `image.deck()` and does not place a point; every other `twin` hit is unrelated (planar's signed-zero rows, test names). Whether the lift is right on a twin-crossing band is topo's question.

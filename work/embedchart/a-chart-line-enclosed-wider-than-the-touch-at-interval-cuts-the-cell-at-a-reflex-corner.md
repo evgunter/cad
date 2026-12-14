@@ -2,8 +2,10 @@
 id: a-chart-line-enclosed-wider-than-the-touch-at-interval-cuts-the-cell-at-a-reflex-corner
 kind: issue
 title: At Interval a chart line through a reflex corner is enclosed about a hundred ulps wide, past the touch, so the cell beside the corner is cut by it and refused at every depth
-status: parked
-blocked_on: [a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier]
+status: closed
+closed: 2026-12-14
+pr: 9301
+branch: embedchart/after-torus-carrier
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -140,3 +142,65 @@ The cause is not the enclosure's width. A cell holding a reflex corner already h
   - Option 5, a named refusal: kept only for reflex faces with no carrier.
 
 Parked on the EMBED row. When it lands, re-measure this row's 32 and close it or re-scope it.
+
+## 2026-12-10 — under the per-cell depth floor (EMBEDCONE, PR 8930)
+
+Evidence only. With the walk's depth floor read per cell on area
+(`topo::clearance::below_floor`), the coaxial seam's ops at `Interval`
+no longer refuse on their two tori. They refuse
+`Uncertified { Departure }` on a plane and a torus across an edge
+(`14v1` for `A ∪ B`, `13v1` for `B − A`) in every pose, swept `π/4`,
+`0.7` and `0.9` (hosted probe 48693466918). The refusal this row traces is not
+the one met first now, and that one is untraced. PR 8930 re-pins
+`a_reflex_corner_on_a_cells_side.rs`.
+
+At ε `1e-6` under the per-cell floor, the coaxial seam's `A ∪ B` at `Interval` refuses first as `Sliver { self_intersection_gap }` on a plane and a torus. That holds in every pose, swept `π/4`, `0.7` and `0.9` (hosted probe 48721844040). Its `B − A` still reads the departure there. PR 8930 pins both.
+
+## 2026-12-13: the torus carrier landed (PR 8652), from EMBED
+
+PR 8652 embeds the coaxial seam (π/4, 0.7, 0.9) at `Interval` in all 30 poses at the default ε and 1e-6, and at 1e-12 only `A ∪ B` as built and on non-dyadic coordinates; the rest refuse on a plane and a torus. The finding's reading of the chart line is untouched by that PR, so what remains is the 1e-12 residue.
+
+## Closed (2026-12-14, lane `embedchart/after-torus-carrier`)
+
+The carrier answers this row as its 2026-12-06 ruling designed. What
+remains is the carrier's own margin at 1e-12, and the bar's pins belong
+to another cause. Both are re-homed. Measured on main `98ddaa2650`,
+with probes `TMP_B` (each floor refusal traced with the carrier arm's
+reading) on `embedchart/after-torus-carrier-measure` @ `50d3ee6595`,
+dev opt-level 1.
+
+- **At the default ε and 1e-6**, all 32 of the refusals the ruling
+  counted embed: the coaxial seam's 30 and the mirrored vertex on the
+  face's 2. `a_reflex_corner_on_a_cells_side.rs` is green at the
+  default ε, 1e-6 and 1e-12 against its pins.
+- **The 1e-12 residue is not this row's reading.** At 1e-12, 24 of
+  the seam's 30 refuse, as do the mirrored vertex on the face's 2 and
+  the mirrored notched half donut's `T − P`. Each refuses at the floor
+  on a torus cell whose side lies inside the corner line's enclosure,
+  for example `u ∈ (0.7853974143833924, 0.785398163397449)` against
+  `[0.7853981633974446, 0.7853981633974518]`. That is this row's
+  reading. It is unpresented at every ε, and the ruling keeps it so:
+  `corner_cut`'s enclosure gate (`crates/topo/src/injective.rs:3595`,
+  38502a0886) halves a cell whose line is wider than the touch, by
+  design. What fails at 1e-12 is the carrier that reads this cell's
+  partner. Its value on the plane's shared curve is enclosed
+  ±1.22e-12 to ±9.75e-12, against a band zero of 1e-12, so
+  `is_zero` (`:2372`) refuses `sign_on`'s `Zero::Curve` arm (`:17311`).
+  At the default ε the band zero is 1e-9, and the same arm parts the
+  pair. So the cause is neither `corner_cut` nor the walk's ε (its
+  depth floor is per cell on area). It is the carrier's band reading:
+  EMBED's, filed as
+  `work/embed/the-torus-carriers-value-on-a-planes-shared-curve-is-enclosed-past-the-band-at-1e-12.md`
+  (P2).
+- **The bar's `Interval` refusals** (`T ∪ P` and `T − P`, all five
+  poses, at every ε) are not this row's: the ruling said so. Traced,
+  each is a torus cell 1.42e-13 off `π/2`, unpresented, against a plane
+  presented as a curve read past and run on along the next edge. The
+  carrier reads that curve as zero (±3.4e-12 against 1e-9), but its arm
+  reads no past or run-on curve (`:17295`, `:17311`). The notched half
+  donut's unmirrored `T − P` refuses the same way. Re-homed, as the
+  ruling asked, to
+  `work/embedchart/a-plane-curve-read-past-its-shared-edge-beside-an-unpresented-reflex-corner-cell-is-read-by-no-separator.md`
+  (P2). The test docs that name this row
+  (`a_reflex_corner_on_a_cells_side.rs`'s `at_interval`) are re-pointed
+  by the lane that moves those pins. This PR is tracker-only.

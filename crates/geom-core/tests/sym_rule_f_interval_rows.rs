@@ -50,8 +50,9 @@ fn how_i(rules: SymRules, build: impl FnOnce() -> Sym<Interval>) -> (String, Int
 /// — the argument's numerator is a positive constant and its
 /// denominator a `sqrt` atom, which is non-negative and NOT positive
 /// (`t² = 0` at `t = 0`). The predicate calls the FORM positive anyway,
-/// on the strength of `quotient`'s side condition: `D ≠ 0` at every
-/// point of a box clause 1 admits. This row is that condition's pin —
+/// on the strength of the form's side condition (`form::Form`'s "why
+/// the zero test stays a theorem"): `D ≠ 0` at every point of a box
+/// clause 1 admits. This row is that condition's pin —
 /// the fold at a point clear of zero, and no theorem over a box that
 /// holds `t = 0`, where the value channel divided by an interval
 /// containing zero.

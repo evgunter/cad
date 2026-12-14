@@ -826,9 +826,9 @@ fn a_partner_inside_the_ring_parts_it_in_the_union() {
 /// `[bearing(60, r, 0), bearing(150, 0.6, 0), bearing(20, 0.6, 0.7)]`
 /// relative to its apex. The ring's two edges are recorded edge–edge by
 /// the parting that made them (Ev, PR 5967 decision 2), and the union
-/// carries the record, so each result passes 3′ on its own records with
-/// no pair of lines on one segment left to the census's shared-bounds
-/// exemption: red where the parting records nothing, which refused
+/// carries the record, so each result passes 3′ on its own records, the
+/// census inferring none from shared bounds: red where the parting
+/// records nothing, which refused
 /// `UnrecordedContact` here
 /// (`work/heldrecords/a-union-beside-a-slit-misses-an-edge-overlap-record.md`).
 /// At every pose.

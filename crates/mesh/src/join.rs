@@ -21,7 +21,7 @@
 //!   function of its face and δ, these included.
 //! - **The census is the join's** ([`census`]): on shared ids, before any
 //!   patch is placed. A face splits a side it has inside where the side is
-//!   used past twice per chord carrying it, and where its face and the
+//!   used past twice, and where its face and the
 //!   face across both lay a triangle all of whose corners are points they
 //!   share. A face whose boundary chord carries the side keeps it. Nothing
 //!   is meshed again, no patch is chosen and nothing reads storage order.
@@ -56,14 +56,6 @@ pub(crate) type Side = (u32, u32);
 /// its shared id, or `None` where it is the patch's own point.
 pub(crate) fn shared_sides(t: [Option<u32>; 3]) -> impl Iterator<Item = Side> {
     (0..3).filter_map(move |q| Some(edge_key(t[q]?, t[(q + 1) % 3]?)))
-}
-
-/// **Whether a side is used past what its chords allow**: two triangle
-/// uses per chord carrying it, two where none does. The one spelling of
-/// that rule, for the census and for `tessellate::joined`'s check after
-/// the split.
-pub(crate) const fn overused(uses: usize, chords: usize) -> bool {
-    uses > 2 * if chords == 0 { 1 } else { chords }
 }
 
 /// **A patch's chart corners**, as its splits read them: those of its
@@ -142,9 +134,8 @@ impl Book {
 /// chord that carries a side keeps it. A face splits a side it has inside
 /// where either:
 ///
-/// - **the side is overused** ([`overused`]): some patches use it past
-///   twice per chord carrying it, which joined is an edge of four
-///   triangles; or
+/// - **the side is overused**: the patches use it past twice, which
+///   joined is an edge of four triangles; or
 /// - **the pair trigger**: the side is a side of one of the face's
 ///   triangles all of whose corners are chord points the face F shares
 ///   with one face G (an end of a chord segment of an edge whose two faces
@@ -175,14 +166,12 @@ pub(crate) fn census(
     faces: &[(FaceKey, Vec<[Option<u32>; 3]>)],
     chords: &[(Side, [FaceKey; 2])],
 ) -> Result<HashMap<FaceKey, Vec<Side>>, TessellateError> {
-    let mut carried: HashMap<Side, (usize, Vec<FaceKey>)> = HashMap::new();
+    let mut carried: HashMap<Side, Vec<FaceKey>> = HashMap::new();
     // Each shared id's faces across: the pairs (F, G), F ≠ G, of every
     // chord segment it is an end of.
     let mut across: HashMap<u32, Vec<(FaceKey, FaceKey)>> = HashMap::new();
     for &(s, [f, g]) in chords {
-        let c = carried.entry(s).or_default();
-        c.0 += 1;
-        c.1.extend([f, g]);
+        carried.entry(s).or_default().extend([f, g]);
         if f != g {
             for id in [s.0, s.1] {
                 let pairs = across.entry(id).or_default();
@@ -194,7 +183,7 @@ pub(crate) fn census(
             }
         }
     }
-    let held = |s: &Side, fk: FaceKey| carried.get(s).is_some_and(|c| c.1.contains(&fk));
+    let held = |s: &Side, fk: FaceKey| carried.get(s).is_some_and(|c| c.contains(&fk));
     // Each face's uses of each side, and the pair trigger's triangles: per
     // (F, G), F's triangles whose corners are all F–G chord points.
     let mut own: HashMap<FaceKey, HashMap<Side, usize>> = HashMap::new();
@@ -250,7 +239,7 @@ pub(crate) fn census(
         }
     }
     for (s, (total, faces_on)) in &users {
-        if overused(*total, carried.get(s).map_or(0, |c| c.0)) {
+        if crate::validate::EdgeUses::past(*total) {
             for &fk in faces_on {
                 if inside(fk, s) {
                     split.entry(fk).or_default().push(*s);
@@ -548,8 +537,8 @@ fn held(
 ///   own while the side spans under half a turn in each angle: the foot of
 ///   a chord's midpoint then lies, in `u`, between the chord's ends, within
 ///   half a turn of their mean. The rectangle and walked lanes lay no side
-///   wider than a quarter turn (`sizing::MAX_ANGULAR_STEP` caps every
-///   chord and lattice step), but the chart lane's triangulation is
+///   wider than a quarter turn (`sizing::MAX_ANGULAR_TURNS` bounds every
+///   angular count's pieces), but the chart lane's triangulation is
 ///   bounded by its certificate and fold reads, not by a width, so the
 ///   range is a test here, not a premise: a side whose regular ends are
 ///   half a turn or more apart in `u` (or, on a torus, in `v`) keeps the
@@ -1126,7 +1115,7 @@ mod tests {
 
     /// The pieces `held` reads while `body` meshes at δ with every side
     /// every face has inside split (`FORCED`), and the mesh.
-    fn forced(body: &topo::Body<f64>, delta: f64) -> (usize, crate::Mesh) {
+    fn forced(body: &topo::AtRestBody<f64>, delta: f64) -> (usize, crate::Mesh) {
         FORCED.with(|f| f.set(true));
         HELD.with(|n| n.set(0));
         let mesh = crate::tessellate(body, delta, Tol::witness());
@@ -1188,19 +1177,20 @@ mod tests {
     }
 
     /// A ball (`r` 1) or a cylinder, cone or torus about `y`, revolved.
-    fn revolved(profile: Vec<((f64, f64), f64)>) -> topo::Body<f64> {
-        sweep::test_support::revolved_about_y(
+    fn revolved(profile: Vec<((f64, f64), f64)>) -> topo::AtRestBody<f64> {
+        let body = sweep::test_support::revolved_about_y(
             profile
                 .into_iter()
                 .map(|((x, y), b)| (geom_core::Point2::new(x, y), b))
                 .collect(),
             sweep::Revolution::Full,
             Tol::witness(),
-        )
+        );
+        sweep::test_support::finished("the revolved body", body, Tol::witness())
     }
 
     /// `body` less the box `x ≥ 0.5`, which trims each of its curved faces.
-    fn less_box(body: topo::Body<f64>) -> topo::Body<f64> {
+    fn less_box(body: topo::AtRestBody<f64>) -> topo::AtRestBody<f64> {
         use sweep::test_support::{brick, finished};
         let tol = Tol::witness();
         let x = finished(
@@ -1208,8 +1198,8 @@ mod tests {
             brick::<f64>((0.5, 2.0), (-2.0, 2.0), (-2.0, 2.0), tol),
             tol,
         );
-        let out = topo::boolean::subtract(&finished("the body", body, tol), &x, tol).unwrap();
-        topo::Body::clone(&out.body().expect("a body is left").body)
+        let out = topo::boolean::subtract(&body, &x, tol).unwrap();
+        out.body().expect("a body is left").body.clone()
     }
 
     /// **Every lane reads the pieces of its split, through `split`.** With

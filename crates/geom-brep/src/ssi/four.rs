@@ -1028,8 +1028,8 @@ pub(crate) fn row_cover<T: CertifiedBounds>(
         let margin = scaled_unit(chord, pair.speeds)
             .map(|e| margin_of(&pair, pair.jacobian_closed(x), e))
             .and_then(|i| {
-                let m = super::enclose::tube_margin(i)?;
-                (m > 0.0).then_some((m, i.lo() > 0.0))
+                let m = super::enclose::tube_margin(i)?.clear()?;
+                Some((m, i.lo() > 0.0))
             });
         match margin {
             Some((m, positive)) => {
