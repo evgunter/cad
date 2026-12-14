@@ -2,10 +2,11 @@
 id: small-chrome-after-commit
 kind: issue
 title: after a commit focus lands on an unrelated tool button, and the theme button reads like a status
-status: open
+status: dispatched
 opened: 2026-12-11
 priority: P3
 cost: E
+branch: ux/chrome-tail
 ---
 
 ## Finding

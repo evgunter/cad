@@ -2698,12 +2698,25 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`), for a viewport pick on that drawn member. A
-graph pick of a family names the node: a list seat (a member, a
-subtract's tool) reads the family whole until the panel's member row
-chooses one, and a one-body seat (a subtract's kept body) offers "each
-member", which writes a binder the graph shows. A member read keeps its
-output, so a pick of a drawn half reads one half of one member. A family
+indices (`pattern[1]`). A graph pick of a family names the node, and
+reads the family whole at every seat. A click on one drawn member reads
+the family whole at a union's member and a subtract's tool, the seats
+that take a family as every member (`[repetition]`), so a click on one
+pin of a row cuts the row, never one hole of it silently. At an
+intersect's member and at a one-body seat the click reads the member
+clicked: a row intersected whole is empty wherever its members stand
+apart. Either read holds until the panel's member row chooses one
+member, or, where the seat takes every member, every member again. A
+change of operation decides a click again for its new seat and keeps
+the row's choice. The seat decides all of this in one place
+(`seats::Members::picked`, which a pick and a re-seat both ask). A
+combine homes on its first operand's space (`session::in_one_space`):
+a family whole in another space is moved only by its pattern, so the
+combine is refused `SpaceMismatch` at the edit door, while a lone body
+in another space is placed into the first's. A graph pick of a family at a one-body seat
+(a subtract's kept body) offers "each member", which writes a binder
+the graph shows. A member read keeps its output, so a pick of a drawn
+half reads one half of one member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
