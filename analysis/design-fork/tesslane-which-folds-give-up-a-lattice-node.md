@@ -844,3 +844,21 @@ Both replies are beside this file (`…-add31-A.md`, `…-add31-B.md`).
   reports (triangles against today's main: +0.63% overall, walked
   cones +9.43%, no face more than doubling; the scaled sliver cells),
   both beside this file word for word and unchecked by me.
+
+## Addendum 32: both yes; addendum 33 sent (2026-12-14 23:20Z)
+
+Both designers said yes to addendum 32 as written (the paragraph with
+the shorter closing sentence, the three smaller edits, the `For Ev`
+edits), and both read the lane's triangles as inside the bounds
+(`…-add32-A.md`, `…-add32-B.md`). Neither holds the PR on the ×100
+cell's untraced round or the corner dots; both ask whether the on-point
+×100 cell at δ 0.1 takes the round too (lane asked). B gives a line
+for the PR body on the round if it proves to be the sliver's: it could
+move the threshold named in the unit, not the sentence.
+
+The lane's trace of cell A's fold round on 1v11 is in
+(`…-held2-1v11-lane.md`, unchecked by me): two folded triangles, each
+two lattice nodes and one boundary vertex; the vertex is an imported
+rim end with a column on the face, and the node on that column is
+dropped by `BOUNDARY_CLEARANCE`. Addendum 33 (problem branch @
+29aac8e041) puts it to both with three questions.
