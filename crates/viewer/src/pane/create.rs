@@ -1481,22 +1481,23 @@ impl ViewerBehavior<'_> {
                 }
             }
             let reading = read_off.len();
-            if reading > 0
-                && tool.target() != Some(loaded)
-                && ui
-                    .button(format!(
-                        "strike the {reading} that read {}",
-                        crate::tree::said(
-                            &pncad::document::Said(
-                                &doc.spoken_space(old),
-                                pncad::document::Speaker::TAG
-                            )
-                            .sentence()
-                        )
-                    ))
-                    .clicked()
-            {
-                edited.strike_reading(doc, ev, old);
+            if reading > 0 && tool.target() != Some(loaded) {
+                // It arrives when a run lands, so it is a block of the
+                // hold: a row under a resting pointer stays put.
+                let space = crate::tree::said(
+                    &pncad::document::Said(
+                        &doc.spoken_space(old),
+                        pncad::document::Speaker::of(doc),
+                    )
+                    .sentence(),
+                );
+                let struck = super::hold::block(ui, "place strike", |ui| {
+                    ui.button(format!("strike the {reading} that read {space}"))
+                        .clicked()
+                });
+                if struck {
+                    edited.strike_reading(doc, ev, old);
+                }
             }
         }
         self.copy_of_row(ui, &tool);
@@ -1782,14 +1783,17 @@ impl ViewerBehavior<'_> {
         let button = self
             .session
             .repoint_button(source, self.session.selection().node());
-        ui.horizontal_wrapped(|ui| {
-            ui.label("copy of:");
-            crate::pane::properties::related_entry(ui, doc, &copied, self.ops);
-            if let Some(through) = &through {
-                ui.label(crate::pane::properties::THROUGH);
-                crate::pane::properties::related_entry(ui, doc, through, self.ops);
-            }
-            crate::widgets::repoint_button(ui, button, self.ops);
+        let ops = &mut *self.ops;
+        super::hold::block(ui, "place copy of", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("copy of:");
+                crate::pane::properties::related_entry(ui, doc, &copied, ops);
+                if let Some(through) = &through {
+                    ui.label(crate::pane::properties::THROUGH);
+                    crate::pane::properties::related_entry(ui, doc, through, ops);
+                }
+                crate::widgets::repoint_button(ui, button, ops);
+            });
         });
     }
 
@@ -1816,7 +1820,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Place.says(&format_args!(
                 "{what} is in {read}; this placement is into {into}",
                 read = crate::tree::said(
-                    &pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+                    &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
                 )
             )),
             &self.theme,
@@ -1826,7 +1830,7 @@ impl ViewerBehavior<'_> {
             .button(format!(
                 "Into {read}",
                 read = crate::tree::said(
-                    &pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+                    &pncad::document::Said(&read, pncad::document::Speaker::of(doc)).sentence()
                 )
             ))
             .clicked()
@@ -2224,12 +2228,18 @@ impl ViewerBehavior<'_> {
                         self.ops.extend(followed.map(SessionOp::Follow));
                     }
                     None => {
-                        crate::widgets::message_toned(
-                            ui,
-                            format!("the trace: {fault}"),
-                            &self.theme,
-                            Tone::Actionable,
+                        let by = frame::landed_speaker(self.session.landed_pair());
+                        let said = pncad::document::sentence!(
+                            "the trace: ",
+                            pncad::document::Said(fault, by)
                         );
+                        let followed = crate::widgets::sentence(
+                            ui,
+                            &said,
+                            self.session.doc(),
+                            Some((&self.theme, Tone::Actionable)),
+                        );
+                        self.ops.extend(followed.map(SessionOp::Follow));
                     }
                 }
             }
@@ -2735,14 +2745,18 @@ impl ViewerBehavior<'_> {
         crate::widgets::message_toned(ui, FREEZE_NOTE, &self.theme, Tone::Advisory);
         // Respoken as the run lands and as its body is renamed: a hold
         // block of its own.
+        // Said by the landed document, else the committed one: by label.
+        let doc = match self.session.landed_pair() {
+            Some((landed, _)) => landed,
+            None => self.session.committed_doc(),
+        };
         super::hold::block(ui, "blend target", |ui| {
-            ui.weak(match (target, self.session.landed_pair()) {
-                (Some(target), Some((landed, _))) => format!(
+            ui.weak(match target {
+                Some(target) => format!(
                     "{count} edges picked on {}",
-                    crate::tree::said(&Said(&target, Speaker::of(landed)).sentence())
+                    crate::tree::said(&Said(&target, Speaker::of(doc)).sentence())
                 ),
-                (Some(target), None) => format!("{count} edges picked on {target}"),
-                (None, _) => open_pick(EdgeRole::Blended.name()),
+                None => open_pick(EdgeRole::Blended.name()),
             })
         });
         self.all_edges_row(ui, target);

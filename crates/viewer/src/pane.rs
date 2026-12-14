@@ -274,16 +274,16 @@ pub(crate) mod headless {
         input: egui::RawInput,
         draw: &mut dyn FnMut(&mut egui::Ui),
     ) -> Vec<Landed> {
-        let mut hovers = crate::app::drive::Hovers::default();
+        let mut plain = crate::app::drive::PlainView::default();
         let mut output = ctx.run_ui(input, |ui| {
             draw(ui);
-            hovers = crate::app::drive::Hovers::of(ui.ctx());
+            plain = crate::app::drive::PlainView::of(ui.ctx());
         });
         let landed = landed_in(&output.shapes);
         output.textures_delta.clear();
         // Every headless pane frame is a probe of the tag check, as
         // every app frame is (`app::drive::tags_in_plain_view`).
-        let spelled = crate::app::drive::tags_in_plain_view(&landed, &hovers);
+        let spelled = crate::app::drive::tags_in_plain_view(&plain);
         assert!(
             spelled.is_empty(),
             "a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}"
@@ -441,14 +441,14 @@ pub(crate) mod headless {
                 events,
                 ..Default::default()
             };
-            let mut hovers = crate::app::drive::Hovers::default();
+            let mut plain = crate::app::drive::PlainView::default();
             let mut output = ctx.run_ui(input, |ui| {
                 ops.extend(draw(ui));
-                hovers = crate::app::drive::Hovers::of(ui.ctx());
+                plain = crate::app::drive::PlainView::of(ui.ctx());
             });
             let landed = landed_in(&output.shapes);
             output.textures_delta.clear();
-            let spelled = crate::app::drive::tags_in_plain_view(&landed, &hovers);
+            let spelled = crate::app::drive::tags_in_plain_view(&plain);
             assert!(
                 spelled.is_empty(),
                 "a tag painted outside any hover (GUI-DESIGN G4): {spelled:#?}"

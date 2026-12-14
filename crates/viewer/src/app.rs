@@ -13629,6 +13629,56 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A status arriving with a run, under an open tool, moves no row
+    /// under the pointer** (the hold's own case: a block that arrives
+    /// with a run, not with an edit the pointer made, here under the
+    /// room the hold reserves above the open tool). The boolean tool
+    /// holds the extrude while the pointer rests on the depth row's
+    /// doors; the depth is set to zero, and when the run lands the
+    /// extrude has failed and the inspector's status says so between the
+    /// tool and the row. With the pointer off the pane, the same landing
+    /// moves the row down (the premise: the status arrived above it).
+    #[test]
+    fn a_status_arriving_with_a_run_under_an_open_tool_moves_no_row_under_the_pointer() {
+        let fail = || SessionOp::SetSlot {
+            node: extrude(),
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(0.0),
+        };
+        let opened = || {
+            let mut pane = Driven::with(Vec::new());
+            pane.settle();
+            pane.app.tools.open(crate::tools::ToolKind::Boolean);
+            pane.select(Selection::Node(extrude()));
+            pane
+        };
+        let mut away = opened();
+        let was = depth_doors(&away.quiet());
+        away.app.perform_batch(vec![fail()]);
+        let landed = away.quiet();
+        let moved = depth_doors(&landed);
+        let status = landed
+            .iter()
+            .find(|(run, _)| run.starts_with("Extrude failed: "))
+            .map(|(_, rect)| rect.center());
+        assert!(
+            moved.y > was.y + 5.0 && status.is_some_and(|status| status.y < moved.y),
+            "premise: with the pointer away, the status arriving with the run pushes the row \
+             down: {was:?} then {moved:?}, the status at {status:?}"
+        );
+        let mut pane = opened();
+        let before = depth_doors(&pane.quiet());
+        pane.hovered(before);
+        pane.app.perform_batch(vec![fail()]);
+        pane.settled(quiescent, Some(before));
+        let after = depth_doors(&pane.hovered(before));
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the row under the pointer stays put while the run's landing adds the status above \
+             it: {before:?} then {after:?}"
+        );
+    }
+
     /// **Delta-4: the seated tools other than the boolean, growing above
     /// the name, move no row under the pointer**: Mirror and Pattern
     /// hold the extrude, which takes a label long enough that each

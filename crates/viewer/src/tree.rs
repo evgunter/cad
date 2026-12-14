@@ -830,10 +830,16 @@ pub fn display_said<T: pncad::document::Say + ?Sized>(
 /// one directly does not compile. It is a hint, not a guard:
 /// `fmt::Arguments` is `Plain` by fiat, so `format_args!` and
 /// `format!` take a sentence in, and so do `.to_string()` and
-/// `String::from`. What guards plain text is the painted-run check
-/// (`app::drive::tags_in_plain_view`), which fails any frame a test
-/// paints with a tag outside a hover, and the source scan
-/// (`plain_text_tests`) for the spellings it names.
+/// `String::from`. What guards plain text is two doors and a scan. The
+/// painted-run check (`app::drive::tags_in_plain_view`) sees the runs a
+/// tested frame paints: it fails any driven or headless frame that paints
+/// a tag outside a tooltip's layer, and sees nothing no test paints. The
+/// source census (`every_sentence_the_viewer_speaks_is_said_by_its_document`,
+/// in `tests/tree_badges.rs`) sees the source: every production
+/// `Speaker::TAG` is admitted with why no document says it, so a sentence
+/// that names a held node or a named variable speaks by its document
+/// whether a test paints it or not. The source scan (`plain_text_tests`)
+/// holds the spellings it names.
 pub trait Plain: core::fmt::Display {}
 
 impl Plain for str {}
@@ -869,8 +875,10 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
 /// document` — deleted, or another document's — a space with no name
 /// and no defining node `an unnamed space`, a variable read with no
 /// document to say it [`UNNAMED_VARIABLE`], the read a name's carry came
-/// through `a read`, a profile step no document places `a profile step
-/// not in this document`, and an id given as an aside nothing at all. Its
+/// through `a read`, a profile step or loft section no document places
+/// `a profile step` or `a loft section not in this document`, a variable
+/// called by a noun `an unnamed <noun>`, and an id given as an aside
+/// nothing at all. Its
 /// tag is [`by_tag_hover`]'s.
 pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
     match tagged {
@@ -882,6 +890,7 @@ pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
         pncad::document::ByTag::Carry(_) => "a read".to_owned(),
         pncad::document::ByTag::Aside(_) => String::new(),
         pncad::document::ByTag::Step(_) => "a profile step not in this document".to_owned(),
+        pncad::document::ByTag::Section(_) => "a loft section not in this document".to_owned(),
         pncad::document::ByTag::Var(noun, _) => format!("an unnamed {noun}"),
     }
 }
