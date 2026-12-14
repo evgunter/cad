@@ -76,7 +76,7 @@ use crate::dihedral::{
 };
 use crate::implicit::implicit_residual;
 use crate::keys::{SurfaceKey, SurfaceMiss};
-use crate::locus_certificate::LocusCertificate;
+use crate::locus_certificate::{HeldLocus, LocusCertificate};
 use crate::pcurve_cache::IncidenceDoor as _;
 use crate::pcurve_cache::{Pcurve, PcurveCertifyError, PcurveCheck, StatedDoor, chart_pcurve_over};
 use crate::recourse::{
@@ -2312,20 +2312,22 @@ pub struct Certificate<T: Real> {
     pub max_residual: T,
 }
 
-/// **A certified edge's turn**: its parameter interval, its extent
-/// decided forward from that interval, and where the extent stands
-/// against one period ([`Within`]) — never over one, which does not
-/// certify. Minted by check 2 alone, so a reader of a conic span reads
+/// **An edge's turn**: its parameter interval, its extent decided
+/// forward from that interval, and where the extent stands against one
+/// period ([`Within`]) — never over one, which the mint refuses. A
+/// selection, not a bound (the `geom-core` README, DL5.3): check 2
+/// decides it at the mint at every deciding scalar, a dual on its value
+/// channel. Minted by check 2 alone, so a reader of a conic span reads
 /// the interval and its extent from one source.
 #[derive(Clone, Copy, Debug)]
-pub struct CertifiedTurn<T> {
+pub struct SpanTurn<T> {
     params: (T, T),
     extent: Extent<T>,
     turn: Within,
 }
 
-impl<T: Copy> CertifiedTurn<T> {
-    /// The certified interval `(param_start, param_end)`.
+impl<T: Copy> SpanTurn<T> {
+    /// The interval `(param_start, param_end)`.
     pub fn params(&self) -> (T, T) {
         self.params
     }
@@ -2384,12 +2386,12 @@ pub struct EdgeCurve<T: Real> {
     param_start: T,
     param_end: T,
     /// Check 2's turn: the interval's extent against one period.
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
     certificate: T::Carries<Certificate<T>>,
-    /// The locus part of the certificate with its support
-    /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
-    /// description and at a scalar that does not certify.
-    locus: Option<LocusCertificate<T>>,
+    /// The locus part of the certificate with its support, held as the
+    /// certificate is ([`HeldLocus`]), where check 6 ran: `None` on
+    /// every other description and wherever a door left it behind.
+    locus: Option<HeldLocus<T>>,
 }
 
 /// The edge as it is stored. The reading is a function of the carrier
@@ -2462,7 +2464,7 @@ pub struct MintedEdge<T: Real> {
     reading: Option<Curve3<T>>,
     param_start: T,
     param_end: T,
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
 }
 
 impl<T: geom_core::TangentTransport> EdgeCurve<T> {
@@ -2693,7 +2695,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
             param_end: spec.param_end,
             turn,
             certificate: T::carried(certificate),
-            locus,
+            locus: locus.map(T::carried),
         })
     }
 
@@ -2753,7 +2755,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
             lane,
             stated,
             band,
-            self.locus.as_ref().as_slice(),
+            self.locus.as_ref().map(T::held).as_slice(),
         )
         .map(|checked| checked.certificate)
         .map_err(StatedSpan::at_a_door)
@@ -2995,10 +2997,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// there. Against an analytic face the check is the surface's residual
     /// at the carrier's point, decided within the band's zero; against a
     /// spline chart, the point's distance from its foot on the chart. A
-    /// conic's bisected root and a line's crossing of a spline chart are
-    /// admitted only inside the bracket their search proved holds the
-    /// crossing, and the reach each is admitted with is that bracket's
-    /// length (the door's module docs).
+    /// ring composite's crossing, a conic's bisected root and a line's
+    /// crossing of a spline chart are each admitted only inside the
+    /// bracket their search proved holds the crossing (where the residual
+    /// changes sign, its sign is read again at the bracket's two ends),
+    /// and the reach each is admitted with is that bracket's length (the
+    /// door's module docs).
     ///
     /// # Errors
     ///
@@ -3036,21 +3040,32 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 })
             }
         };
+        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
         // The sign change the search closed on, read again at the
-        // bracket's two ends: the residual it bisected, at the carrier's
-        // point, on the sign alone.
-        let changes_sign = |row| {
-            let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
-            match geom_core::k_stats::prove(
-                row,
-                geom_core::Margin::sign_of(side(bracket.0) * side(bracket.1)),
-            ) {
-                Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => Ok(()),
-                Ok(geom_core::Sign::Positive) => Err(StoreRefusal::Unbracketed(None)),
-                Err(diag) => Err(StoreRefusal::Unbracketed(Some(diag))),
+        // bracket's two ends, each at the scalar the search proved its
+        // side at: the residual it bisected, at the carrier's point, each
+        // end's sign read alone (a product of two small residuals can
+        // underflow to zero).
+        let changes_sign = |row, past_the_band: bool| {
+            use geom_core::Sign;
+            let (lo, hi) = found.held().ends();
+            // A shallow crossing's ends are read as its walk read them,
+            // decided past the band; a steep one's, proved.
+            let side = |at: T| {
+                let margin = geom_core::Margin::of(residual(at));
+                if past_the_band {
+                    geom_core::k_stats::decide(row, margin, band)
+                } else {
+                    geom_core::k_stats::prove(row, margin)
+                }
+            };
+            match (side(lo), side(hi)) {
+                (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) if !past_the_band => Ok(()),
+                (Ok(a), Ok(b)) if a != b && a != Sign::Zero && b != Sign::Zero => Ok(()),
+                (Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
+                (Err(diag), _) | (_, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
             }
         };
-        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
         let on_residual = |row| {
             decide_admit(row, candidate, band, |at: T| Checked {
                 residual: geom_core::Margin::of(residual(at)),
@@ -3067,16 +3082,19 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
-            (Door::SplineComposite, Held::Composite(closed)) => {
+            (Door::SplineComposite, Held::Composite(bracket)) => {
                 inside()?;
-                if closed.crosses() {
-                    changes_sign("spline_composite_stored_root_bracket")?;
+                if let crate::curve_face::composite::Bracket::Crossing(_, closing) = bracket {
+                    changes_sign(
+                        "spline_composite_stored_root_bracket",
+                        *closing == crate::curve_face::composite::Closing::Band,
+                    )?;
                 }
                 on_residual("spline_composite_root_on")
             }
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
                 inside()?;
-                changes_sign("conic_stored_root_bracket")?;
+                changes_sign("conic_stored_root_bracket", false)?;
                 on_residual("conic_stored_root_on")
             }
             (Door::SplineFace, Held::Advance(_)) => {
@@ -3395,21 +3413,6 @@ where
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
 ///         unimplemented!()
 ///     }
-///     fn chart_point_normal(
-///         self,
-///         _c: &geom::NurbsSurface<Dual64>,
-///         _sense: bool,
-///         _uv: (f64, f64),
-///         _p: Point3<Dual64>,
-///         _reach: geom_core::Lever<Dual64>,
-///         _name: &'static str,
-///         _b: geom_core::Band,
-///     ) -> Result<
-///         (geom_brep::OutwardNormal<Dual64>, geom_core::Lever<Dual64>),
-///         geom_brep::ChartPointRefusal,
-///     > {
-///         unimplemented!()
-///     }
 ///     fn tangent_witness(
 ///         self,
 ///         _c: &geom::Curve3<Dual64>,
@@ -3451,26 +3454,6 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal>;
-
-    /// [`crate::chart_point_normal_at`]: a chart's outward normal at a
-    /// chart point that is a place, at the scalar the build runs at.
-    /// The lane's scalar certifies, so it carries no tangent
-    /// ([`geom_core::Certifies`]'s `Value = Self`), which is what a
-    /// normal read at a place needs of it.
-    ///
-    /// # Errors
-    /// The reading's own.
-    #[allow(clippy::too_many_arguments)]
-    fn chart_point_normal(
-        self,
-        chart: &geom::NurbsSurface<T>,
-        sense: bool,
-        uv: (f64, f64),
-        p: Point3<T>,
-        reach: geom_core::Lever<T>,
-        name: &'static str,
-        band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal>;
 
     /// [`NurbsLane::tangent_witness`].
     ///
@@ -3515,19 +3498,6 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         (self.chart_arm)(chart, p, reach)
     }
 
-    fn chart_point_normal(
-        self,
-        chart: &geom::NurbsSurface<T>,
-        sense: bool,
-        uv: (f64, f64),
-        p: Point3<T>,
-        reach: geom_core::Lever<T>,
-        name: &'static str,
-        band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal> {
-        crate::chart_point_normal_at(chart, sense, uv, p, reach, name, band)
-    }
-
     fn tangent_witness(
         self,
         carrier: &Curve3<T>,
@@ -3564,19 +3534,6 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _p: Point3<T>,
         _reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        match self {}
-    }
-
-    fn chart_point_normal(
-        self,
-        _chart: &geom::NurbsSurface<T>,
-        _sense: bool,
-        _uv: (f64, f64),
-        _p: Point3<T>,
-        _reach: geom_core::Lever<T>,
-        _name: &'static str,
-        _band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal> {
         match self {}
     }
 
@@ -3741,10 +3698,11 @@ impl<T: Real> EdgeCurve<T> {
     }
 
     /// The locus part of the certificate with the support it was
-    /// derived over ([`LocusCertificate`]), where check 6 ran. A door
-    /// that keeps this edge's carrier, interval and surfaces hands it to
-    /// [`EdgeCurve::certify_carrying`].
-    pub fn locus_certificate(&self) -> Option<&LocusCertificate<T>> {
+    /// derived over, held as the scalar holds a record ([`HeldLocus`]).
+    /// A door that keeps this edge's carrier, interval and surfaces hands
+    /// it to the scalar's edge door, which opens it where it certifies
+    /// ([`EdgeCurve::certify_carrying`]).
+    pub fn locus_certificate(&self) -> Option<&HeldLocus<T>> {
         self.locus.as_ref()
     }
 
@@ -3752,7 +3710,7 @@ impl<T: Real> EdgeCurve<T> {
     /// stored carrier, as check 2 decided it at the mint: `None` on a
     /// carrier with no period (a line, a clamped spline). An edge on a
     /// periodic cubic carries its loop's, though it reads as a spline.
-    pub fn turn(&self) -> Option<&CertifiedTurn<T>> {
+    pub fn turn(&self) -> Option<&SpanTurn<T>> {
         self.turn.as_ref()
     }
 
@@ -3836,7 +3794,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: self.locus.clone(),
         })
     }
@@ -3893,7 +3851,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: self.locus.clone(),
         })
     }
@@ -3949,7 +3907,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start,
             param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: None,
         }
     }
@@ -4186,14 +4144,17 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-impl<T: Real> EdgeCurve<T> {
+impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
     /// **Which of this edge's stored fields differ from `other`'s**,
     /// every field named, the two `Debug` leaves out included: each
     /// scalar by its `Debug` ([`geom_core::scalar_map::stored_numbers`]),
     /// each certificate-kind field by its own. Empty where the two store
     /// the same numbers.
     #[must_use]
-    pub fn stored_differences<U: Real>(&self, other: &EdgeCurve<U>) -> Vec<&'static str> {
+    pub fn stored_differences<U: geom_core::CertifiedEnclosure>(
+        &self,
+        other: &EdgeCurve<U>,
+    ) -> Vec<&'static str> {
         use geom_core::scalar_map::stored_numbers as n;
         let Self {
             description,
@@ -4235,7 +4196,10 @@ impl<T: Real> EdgeCurve<T> {
         );
         differ(
             "locus",
-            match (locus, &other.locus) {
+            match (
+                locus.as_ref().map(T::held),
+                other.locus.as_ref().map(U::held),
+            ) {
                 (None, None) => true,
                 (Some(a), Some(b)) => a.stored_numbers_equal(b),
                 _ => false,
@@ -4970,7 +4934,7 @@ fn resolve_spec<T: Decide>(
 fn decide_turn<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     band: Band,
-) -> Result<Option<CertifiedTurn<T>>, CertifyError> {
+) -> Result<Option<SpanTurn<T>>, CertifyError> {
     let (t0, t1) = (spec.param_start, spec.param_end);
     // ---- Check 2: interval span (forward direction; winding bound) —
     // see the check-sequence docs. Spans are metered as arc length so
@@ -5055,7 +5019,7 @@ fn decide_turn<T: Decide>(
                 let rate = geom::carrier_speed::turn_defect_rate(periodic, t0, extent);
                 one_turn.turn(WINDING_ROWS, extent, rate, band)
             };
-            Some(CertifiedTurn {
+            Some(SpanTurn {
                 params: (t0, t1),
                 extent,
                 turn: wound(turn)?,
@@ -5599,11 +5563,7 @@ fn mint_checks<T: Decide>(
 
 /// What the mint derives: the canonical description, check 2's turn and
 /// a periodic carrier's reading.
-type Minted<T> = (
-    EdgeDescription<T>,
-    Option<CertifiedTurn<T>>,
-    Option<Curve3<T>>,
-);
+type Minted<T> = (EdgeDescription<T>, Option<SpanTurn<T>>, Option<Curve3<T>>);
 
 /// What the certification engine derives: the certificate, the
 /// canonical description, check 2's turn, a periodic carrier's reading,
@@ -5611,7 +5571,7 @@ type Minted<T> = (
 struct Checked<T: Real> {
     certificate: Certificate<T>,
     canonical: EdgeDescription<T>,
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
     reading: Option<Curve3<T>>,
     locus: Option<LocusCertificate<T>>,
 }
@@ -5650,7 +5610,7 @@ struct ReadSpec<T: Real> {
     on_view: Option<EdgeCurveSpec<T>>,
     /// Check 2's turn, decided on the stored loop: the view has no
     /// period to stand an extent against.
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
 }
 
 impl<T: Decide> ReadSpec<T> {
@@ -5678,11 +5638,7 @@ impl<T: Real> ReadSpec<T> {
 
     /// Check 2's turn for the spec the checks read: the stored loop's
     /// where the edge is on one, else the spec's own.
-    fn turn(
-        &self,
-        spec: &EdgeCurveSpec<T>,
-        band: Band,
-    ) -> Result<Option<CertifiedTurn<T>>, CertifyError>
+    fn turn(&self, spec: &EdgeCurveSpec<T>, band: Band) -> Result<Option<SpanTurn<T>>, CertifyError>
     where
         T: Decide,
     {
@@ -11388,6 +11344,100 @@ mod general_arm_rows {
             Margin::of(1.0_f64),
             band,
             &mut max,
+        );
+    }
+}
+
+/// **An edge's locus is compared by its stored numbers** (the review of
+/// PR 9108, F1): two copies of one certified edge whose loci are over
+/// pairs that differ in a plane's frame `v` alone, which a frame's
+/// `Debug` does not print, differ in `locus` (`EdgeCurve::stored_differences`).
+/// Red under a comparison of the locus by `Debug`.
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod a_locus_is_compared_by_its_numbers {
+    use super::*;
+
+    /// Two planes of one frame run back two ways (`reversed`,
+    /// `reversed_as_difference`), differing in the sign of a zero of `v`
+    /// alone: a frame's `Debug` does not print `v`, so the two print alike
+    /// and store other numbers (the review of PR 9108's witness).
+    fn planes_apart_in_v_alone() -> (geom::Surface<f64>, geom::Surface<f64>) {
+        use geom_core::{Point3, RigidMotion, Vec3};
+        let candidates = [
+            (Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, -2.0, 1.0)),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+            (Vec3::new(2.0, 1.0, 2.0), Vec3::new(1.0, 0.0, -1.0)),
+        ];
+        let plane = |m: RigidMotion<f64>| geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&m),
+        };
+        for (w, u) in candidates {
+            let m = RigidMotion::squared(Point3::new(0.0, 0.0, 0.0), w, u);
+            let (v, wv) = (m.v().get(), m.w().get());
+            if [wv.x, wv.y, wv.z].contains(&0.0) || ![v.x, v.y, v.z].contains(&0.0) {
+                continue;
+            }
+            let (a, b) = (plane(m.reversed()), plane(m.reversed_as_difference()));
+            assert_eq!(
+                format!("{a:?}"),
+                format!("{b:?}"),
+                "the witness: the two planes print alike"
+            );
+            return (a, b);
+        }
+        panic!("no candidate frame has a zero in v and none in w")
+    }
+
+    #[test]
+    fn a_pair_apart_in_a_frames_v_alone_is_not_the_same_support() {
+        let (a, b) = planes_apart_in_v_alone();
+        let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let edge = EdgeCurve::certify(
+            EdgeCurveSpec::line_between(p0, p1),
+            p0,
+            p1,
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            Band::linear(geom_core::Tol::witness()).expect("a band"),
+            NurbsLane::certified(),
+        )
+        .expect("the chord certifies");
+        let other = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::unit_y(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let over = |plane: &Surface<f64>| {
+            LocusCertificate::derived(
+                edge.carrier(),
+                edge.params(),
+                [plane, &other],
+                band,
+                Default::default(),
+            )
+        };
+        // The control: the helper the comparison reads.
+        assert!(
+            over(&a).stored_numbers_equal(&over(&a)) && !over(&a).stored_numbers_equal(&over(&b)),
+            "the control: one support compares the same, the two planes' do not"
+        );
+        let with = |plane: &Surface<f64>| EdgeCurve {
+            locus: Some(over(plane)),
+            ..edge.clone()
+        };
+        assert_eq!(
+            with(&a).stored_differences(&with(&a)),
+            Vec::<&str>::new(),
+            "the control: one locus is no difference"
+        );
+        assert_eq!(
+            with(&a).stored_differences(&with(&b)),
+            ["locus"],
+            "a locus over a pair apart in a plane's v alone"
         );
     }
 }

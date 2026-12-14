@@ -2530,3 +2530,4 @@ I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tie
 ## 2026-12-11 21:21Z: a note from ONEROUND (shared ground: `curve_face/`)
 
 (ONEROUND orchestrator) A ONEROUND unit is building in `curve_face/circle_torus.rs` and `curve_face/ellipse_torus.rs`: `work/oneround/a-conics-walk-against-a-torus-a-sphere-or-a-wall-reads-its-distance-from-the-surface.md` (`oneround/conic-distance-walk`). The walks there read the conic's distance from the surface in metres; `torus_walk_metered`'s meter and the root slack lose their rounding share to a tangent pose decided first. Design and status: `[ev]` PR 9001; nothing merges before Ev answers it.
+- 2026-12-13 — SCALAR's PR 9147 deletes `every_candidates`' run fallback, half of `a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus`; the end rule's own `Joined` read for every candidate at `Interval` remains, and the row stays open (dated section).

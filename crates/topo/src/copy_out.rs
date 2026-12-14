@@ -31,11 +31,8 @@
 //! **What is shown, at which scalar.** At `Dual64` a copy is the plain
 //! build's body bit for bit (but for the certificate-kind fields below),
 //! on every node body of the corpus. At `Dual<Interval>` it is on the
-//! bodies `sweep`'s review rows name, but for a rod filleted on a crease:
-//! there the dual squares a frame by the plain formula where `Interval`
-//! encloses it (`work/scalar/a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it.md`),
-//! so its copy is held to finish only, by a row that goes red the day
-//! the two agree.
+//! bodies `sweep`'s review rows name, a rod filleted on a crease
+//! included.
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
@@ -386,7 +383,7 @@ fn rekeyed<K: Key, A, B: Clone, E>(
 /// arena, a key and what differs. Empty where the two are one body.
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
-pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
+pub fn stored_differences<T: geom_core::CertifiedEnclosure, U: geom_core::CertifiedEnclosure>(
     a: &Body<T>,
     b: &Body<U>,
 ) -> Vec<String> {
@@ -482,7 +479,7 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
 /// reader that names a spline or approximating payload by its address
 /// reads as one surface.
 #[cfg(any(test, feature = "test-support"))]
-fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
+fn sharing<T: geom_core::Real>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
     let payload = |slot: &SurfaceSlot<T>| match slot {
         SurfaceSlot::Described(s) => payload_of(s),
         SurfaceSlot::Pending => None,
