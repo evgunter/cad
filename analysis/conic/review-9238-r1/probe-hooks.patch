@@ -1,0 +1,100 @@
+diff --git a/crates/geom-brep/src/pcurve_cache.rs b/crates/geom-brep/src/pcurve_cache.rs
+index 18a1feb45..bcc35f2d7 100644
+--- a/crates/geom-brep/src/pcurve_cache.rs
++++ b/crates/geom-brep/src/pcurve_cache.rs
+@@ -9331,6 +9331,12 @@ fn focal_cone_vertex_envelope<T: Real>(
+     let bb = beta.powi(2);
+     let ecc = (beta + beta) / (one + bb);
+     let root = (one - bb) / (one + bb);
++    #[cfg(test)]
++    let root = if REVIEW_PICK.with(std::cell::Cell::get) & 4 != 0 {
++        (one - beta) * (one + beta) / (one + bb)
++    } else {
++        root
++    };
+     // `1 − e = (1 − β)²/(1 + β²)`, with no cancellation near a parabola.
+     let short = (one - beta).powi(2) / (one + bb);
+     let v_v = v.at(t0);
+@@ -9377,7 +9383,19 @@ fn focal_cone_vertex_envelope<T: Real>(
+     // The identity holds for any `A`, so each is a bound.
+     let own = vertex / short;
+     let mean = sin_a * (v_v + v.at(t0 + T::pi())) * half;
+-    bound(own).min(bound(mean)) + (cos_a.abs() + sin_a.abs()) * slope.abs() * w
++    let (b_own, b_mean) = (bound(own), bound(mean));
++    #[cfg(test)]
++    let (b_own, b_mean) = match REVIEW_PICK.with(std::cell::Cell::get) & 3 {
++        1 => (b_own, b_own),
++        2 => (b_mean, b_mean),
++        _ => (b_own, b_mean),
++    };
++    b_own.min(b_mean) + (cos_a.abs() + sin_a.abs()) * slope.abs() * w
++}
++
++#[cfg(test)]
++thread_local! {
++    pub(crate) static REVIEW_PICK: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+ }
+ 
+ /// **A spiric image's copies of its carrier's three scalars**, decided
+@@ -15459,6 +15477,9 @@ pub(crate) use stated::{EdgeSpan, StatedDoor};
+ 
+ #[cfg(test)]
+ mod envelope_lemma_fuzz;
++#[cfg(test)]
++#[allow(clippy::all, clippy::pedantic, clippy::disallowed_methods)]
++mod review_9238;
+ 
+ /// The rows' door to the channel-taking checks: a harmonic image's two
+ /// channels, or a panic naming the row that handed something else.
+diff --git a/crates/geom/src/curves/conic.rs b/crates/geom/src/curves/conic.rs
+index 9d1158e95..5b1e460b9 100644
+--- a/crates/geom/src/curves/conic.rs
++++ b/crates/geom/src/curves/conic.rs
+@@ -1067,6 +1067,24 @@ impl<T: Real> Held<T> {
+     }
+ }
+ 
++impl<T: Real> Ellipse<T> {
++    /// REVIEW-9238 probe accessor: origin, u, v, (a, b), phase.
++    #[doc(hidden)]
++    #[allow(clippy::type_complexity)]
++    pub fn review_raw(&self) -> (Point3<T>, Vec3<T>, Vec3<T>, (T, T), Option<(T, T)>) {
++        (
++            self.at.origin(),
++            self.at.u_ref(),
++            self.at.v_ref(),
++            (self.semi_u.get(), self.semi_v.get()),
++            match self.held {
++                Held::Centre => None,
++                Held::Arc { phase } => Some(phase),
++            },
++        )
++    }
++}
++
+ impl<T: Real> Ellipse<T> {
+     /// **The ellipse's period**: its parameter is the eccentric anomaly,
+     /// an angle ([`crate::conic_period`]), so every ellipse repeats.
+diff --git a/crates/geom/src/curves/conic/polynomial.rs b/crates/geom/src/curves/conic/polynomial.rs
+index 4734c6e12..5751e5bf8 100644
+--- a/crates/geom/src/curves/conic/polynomial.rs
++++ b/crates/geom/src/curves/conic/polynomial.rs
+@@ -746,6 +746,18 @@ impl<T: Real> ConicPoly<T> {
+     pub(super) fn first(&self) -> (T, T, T) {
+         (self.c[0][0].value, self.c[1][0].value, self.c[0][1].value)
+     }
++
++    /// REVIEW-9238 probe accessor: `(h, p, q)` and the held phase.
++    #[doc(hidden)]
++    pub fn review_first(&self) -> ((T, T, T), Option<(T, T)>) {
++        (
++            self.first(),
++            match self.held {
++                Held::Centre => None,
++                Held::Arc { phase } => Some(phase),
++            },
++        )
++    }
+ }
+ 
+ /// **A first-degree polynomial along a conic** (a height above a plane,

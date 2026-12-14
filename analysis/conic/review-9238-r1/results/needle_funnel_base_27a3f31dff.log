@@ -1,0 +1,29 @@
+   Compiling num-traits v0.2.19
+   Compiling scalar-map-derive v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/scalar-map-derive)
+   Compiling quantity v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/quantity)
+   Compiling interval-transcendentals v0.1.0 (/root/.local/share/cad-work/review-9238/wtbase/interval-transcendentals)
+   Compiling equivalent v1.0.2
+   Compiling foldhash v0.2.0
+   Compiling allocator-api2 v0.2.21
+   Compiling smallvec v1.15.2
+   Compiling num-integer v0.1.46
+   Compiling hashbrown v0.16.1
+   Compiling robust v1.2.0
+   Compiling num-bigint v0.4.8
+   Compiling test-utils v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/test-utils)
+   Compiling spade v2.15.1
+   Compiling geom-core v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/geom-core)
+   Compiling bvh v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/bvh)
+   Compiling profile v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/profile)
+   Compiling geom v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/geom)
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/geom-brep)
+   Compiling topo v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/topo)
+   Compiling sweep v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/sweep)
+   Compiling mesh v0.0.0 (/root/.local/share/cad-work/review-9238/wtbase/crates/mesh)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12m 38s
+────────────
+ Nextest run ID dcd570e9-17d4-4918-be45-720dfd541a56 with nextest profile: ci
+    Starting 1 test across 2 binaries (529 tests skipped)
+        PASS [   0.280s] (1/1) mesh::all reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+────────────
+     Summary [   0.286s] 1 test run: 1 passed, 529 skipped

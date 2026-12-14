@@ -1,0 +1,29 @@
+  Extracting 2 binaries to /tmp/nextest-archive-EzAiS1
+   Extracted 5 files to /tmp/nextest-archive-EzAiS1 in 0.48s
+────────────
+ Nextest run ID 207693f1-7fd4-447b-9bad-cb1448e011a1 with nextest profile: ci
+    Starting 1 test across 2 binaries (3401 tests skipped)
+        SLOW [> 60.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>120.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>180.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>240.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>300.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>360.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>420.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>480.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>540.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>600.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>660.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>720.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>780.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>840.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>900.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>960.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>1020.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>1080.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>1140.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>1200.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>1260.000s] (───) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        PASS [1283.196s] (1/1) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+────────────
+     Summary [1283.204s] 1 test run: 1 passed (1 slow), 3401 skipped

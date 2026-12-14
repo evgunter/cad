@@ -1,0 +1,67 @@
+   Compiling num-traits v0.2.19
+   Compiling allocator-api2 v0.2.21
+   Compiling foldhash v0.2.0
+   Compiling equivalent v1.0.2
+   Compiling robust v1.2.0
+   Compiling smallvec v1.15.2
+   Compiling hashbrown v0.16.1
+   Compiling num-integer v0.1.46
+   Compiling spade v2.15.1
+   Compiling num-bigint v0.4.8
+   Compiling geom-core v0.0.0 (/home/user/cad/crates/geom-core)
+   Compiling bvh v0.0.0 (/home/user/cad/crates/bvh)
+   Compiling profile v0.0.0 (/home/user/cad/crates/profile)
+   Compiling geom v0.0.0 (/home/user/cad/crates/geom)
+   Compiling geom-brep v0.0.0 (/home/user/cad/crates/geom-brep)
+   Compiling topo v0.0.0 (/home/user/cad/crates/topo)
+   Compiling sweep v0.0.0 (/home/user/cad/crates/sweep)
+   Compiling mesh v0.0.0 (/home/user/cad/crates/mesh)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 10m 30s
+────────────
+ Nextest run ID b5bb7e75-246f-43df-bf48-7ae09bdab750 with nextest profile: ci
+    Starting 1 test across 2 binaries (529 tests skipped)
+        FAIL [   0.169s] (1/1) mesh::all reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+  stdout ───
+
+    running 1 test
+    test reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice ... FAILED
+
+    failures:
+
+    failures:
+        reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 261 filtered out; finished in 0.16s
+
+  stderr ───
+
+    thread 'reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice' (24712) panicked at crates/mesh/tests/reach_probes.rs:1586:9:
+    assertion `left == right` failed: the halves' triangles, above and below
+      left: [554, 362]
+     right: [554, 358]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [   0.171s] 1 test run: 0 passed, 1 failed, 529 skipped
+        FAIL [   0.169s] (1/1) mesh::all reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+  stdout ───
+
+    running 1 test
+    test reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice ... FAILED
+
+    failures:
+
+    failures:
+        reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 261 filtered out; finished in 0.16s
+
+  stderr ───
+
+    thread 'reach_probes::a_quarter_turn_needle_funnel_keeps_its_ungraded_lattice' (24712) panicked at crates/mesh/tests/reach_probes.rs:1586:9:
+    assertion `left == right` failed: the halves' triangles, above and below
+      left: [554, 362]
+     right: [554, 358]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+error: test run failed
