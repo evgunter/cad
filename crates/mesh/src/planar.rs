@@ -37,7 +37,10 @@
 //!   numerical luck. That holds for a side traversed an odd number of
 //!   times; an even one (a slit) separates nothing, and loops with no
 //!   odd side bound no region and refuse
-//!   ([`TessellateError::BoundaryBoundsNoRegion`]). The fill bounds the
+//!   ([`TessellateError::BoundaryBoundsNoRegion`]). A ring wound with
+//!   its outer loop refuses before the fill
+//!   ([`TessellateError::TrimLoopOrientation`],
+//!   `region::require_ring_against_outer`). The fill bounds the
 //!   face only where its chorded loops nest as its loops do; where a
 //!   ring's polygon lands outside the polygon it is nested in, the face
 //!   refuses ([`TessellateError::ChordedLoopsDoNotBoundFace`]).
@@ -553,8 +556,10 @@ fn triangulate_chart(
     // outer loop whose width the band does not decide
     // ([`TessellateError::OuterLoopEnclosesNoArea`]) and the Newell
     // normal is oriented BY the outer walk (#284), so the area is
-    // positive and the flip false, unless the projection's rounding
-    // undoes a width at the band's edge. The sign read stays: it makes
+    // positive and the flip false, unless the face's width is near its
+    // coordinates' own spacing (its reach times 2⁻⁵²), where the
+    // projection's rounding can undo it; every such face measured went on
+    // to refuse `BoundaryBoundsNoRegion`. The sign read stays: it makes
     // that claim checkable rather than assumed, and a replayed chart (the
     // #111 stored chart, the fill and pinch rows) may carry any frame. A
     // loop that reads no area is not flipped.

@@ -2,7 +2,8 @@
 //! statement of the rule, for a reader that holds a face's `sense` bit
 //! and a polygon in its chart's `(u, v)` plane. The file also holds the
 //! read of the orientation a polygon of float points HAS
-//! ([`PolygonOrientation::of_polygon`]), exact over its points.
+//! ([`PolygonOrientation::of_polygon`]): exact where its coordinates span
+//! at most `2⁹⁶¹`, and past that never a wrong sign.
 //!
 //! # The rule
 //!
@@ -61,24 +62,25 @@ impl PolygonOrientation {
     }
 
     /// **The orientation the polygon `points` draws**: the sign of the
-    /// area of the closed polygon through those float points, `None` where
-    /// a coordinate is not finite.
+    /// area of the closed polygon through those float points. `None` for
+    /// an area of zero, where a coordinate is not finite, and for the
+    /// small areas the last sentence below names.
     ///
     /// Twice the area is a sum of `2n` products of coordinates (`n` the
     /// count of points), each formed and summed error-free
-    /// ([`geom_core::exact::Expansion`]), after one exact power-of-two
-    /// scaling that puts the largest coordinate in `[2⁴⁷⁶, 2⁴⁷⁷)`, where
-    /// no count of such products overflows. Where every nonzero
-    /// coordinate is at least `2⁻⁹⁶¹` times the largest, each scales to at
-    /// least `2⁻⁴⁸⁵` and every product keeps its residual, so the sign is
-    /// exact and `None` means an area of exactly zero (a retraced loop,
-    /// wherever it lies). Past that span a product's residual can
-    /// underflow and a coordinate scaled down can round, which moves twice
-    /// the scaled area by at most `n·2⁻⁵⁹⁵`; the sign is read only where
-    /// the sum clears four times that, so it is never wrong, and **for a
-    /// polygon whose coordinates span more than `2⁹⁶¹`, twice an area
-    /// below `n·2⁻¹⁵⁴⁴` times the largest coordinate squared may read as
-    /// none**.
+    /// ([`geom_core::exact::Expansion`]), after a power-of-two scaling
+    /// that puts the largest coordinate in `[2⁴⁷⁶, 2⁴⁷⁷)`, where no count
+    /// of such products overflows. Where every nonzero coordinate is at
+    /// least `2⁻⁹⁶¹` times the largest, each scales exactly to at least
+    /// `2⁻⁴⁸⁵` and every product keeps its residual, so the sign is exact
+    /// and `None` means an area of exactly zero (a retraced loop, wherever
+    /// it lies). Past that span a product's residual can underflow, and a
+    /// coordinate scaled down below the normal range rounds, which moves
+    /// twice the scaled area by at most `n·2⁻⁵⁹⁵`; the sign is read only
+    /// where the sum's leading component clears four times that, so it is
+    /// never wrong, and **for a polygon whose coordinates span more than
+    /// `2⁹⁶¹`, twice an area below `n·2⁻¹⁵⁴⁴` times the largest coordinate
+    /// squared may read as none**.
     #[must_use]
     pub fn of_polygon(points: &[[f64; 2]]) -> Option<Self> {
         // The largest and the smallest nonzero magnitude, in one fold.
@@ -97,7 +99,10 @@ impl PolygonOrientation {
         let k = SCALED_TOP - exponent(largest);
         let exact = exponent(smallest) + k >= EXACT_FLOOR;
         // Two factors, each normal, reach a subnormal largest.
-        let (first, second) = (pow2(k.min(1000)), pow2(k - k.min(1000)));
+        let (first, second) = (
+            geom_core::pow2(k.min(1000)),
+            geom_core::pow2(k - k.min(1000)),
+        );
         let at = |i: usize| {
             let [u, v] = points[i % points.len()];
             (u * first * second, v * first * second)
@@ -170,27 +175,27 @@ const EXACT_FLOOR: i32 = -485;
 /// [`EXACT_FLOOR`]: each of its two products loses at most `2⁻¹⁰⁷⁵` to its
 /// own rounding, and at most `2·2⁴⁷⁷·2⁻¹⁰⁷⁵` to its factors' rounding when
 /// they were scaled down (each by at most `2⁻¹⁰⁷⁵`, against a factor below
-/// `2⁴⁷⁷`): `2^(SCALED_TOP − 1072)` a product at most, `2⁻⁵⁹⁵` a point.
-/// Read against four times the loss, a sum the loss can turn reads none,
-/// and one past six times it reads its sign: `n·2⁻¹⁵⁴⁴` of a largest
-/// coordinate squared, which is at least `2⁹⁵²` scaled.
-const LOSS_PER_POINT: f64 = f64::from_bits(((SCALED_TOP - 1071 + 1023) as u64) << 52);
+/// `2⁴⁷⁷`): `2^(SCALED_TOP − 1072)` a product at most, `2⁻⁵⁹⁵` a point,
+/// `B = n·2⁻⁵⁹⁵` in all.
+///
+/// The components below the expansion's leading one sum to at most half
+/// of it. Grow-Expansion keeps an expansion nonadjacent (Shewchuk, Lemma
+/// 12): no two components overlap or touch in their bits, so those below
+/// the leading one sum to less than half its lowest set bit. Compress
+/// leaves the leading component the rounded sum of all of them.
+/// So the sum lies within `[top/2, 3·top/2]`. Read where `|top| > 4B`, the
+/// sum exceeds `2B`, past the loss, and its sign is the area's; an area
+/// whose twice exceeds `7B` leaves a sum above `6B`, whose leading
+/// component exceeds `4B`, and reads its sign. Against a largest
+/// coordinate squared of at least `2⁹⁵²` scaled, `7B` is below
+/// `n·2⁻¹⁵⁴⁴` of it.
+const LOSS_PER_POINT: f64 = geom_core::pow2(SCALED_TOP - 1071);
 
-/// The exponent `e` of a positive finite `x`: `2^e ≤ x < 2^(e+1)`.
+/// The exponent `e` of a positive finite `x`: `2^e ≤ x < 2^(e+1)`,
+/// subnormals included (`frexp` answers `x = m·2^(e+1)` with `m` in
+/// `[½, 1)`).
 fn exponent(x: f64) -> i32 {
-    let biased = i32::try_from((x.to_bits() >> 52) & 0x7ff).unwrap_or(0);
-    if biased == 0 {
-        // Subnormal: its leading bit sits among the fraction's.
-        let lead = 63 - i32::try_from(x.to_bits().leading_zeros()).unwrap_or(63);
-        lead - 1074
-    } else {
-        biased - 1023
-    }
-}
-
-/// `2^k`, exactly, for `k` from −1022 to 1023.
-fn pow2(k: i32) -> f64 {
-    f64::from_bits(u64::try_from(k + 1023).unwrap_or(0) << 52)
+    libm::frexp(x).1 - 1
 }
 
 #[cfg(test)]

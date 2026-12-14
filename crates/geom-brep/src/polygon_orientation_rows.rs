@@ -5,7 +5,9 @@
 
 use num_bigint::{BigInt, Sign};
 
-use super::{PolygonOrientation, pow2};
+use geom_core::pow2;
+
+use super::PolygonOrientation;
 
 use PolygonOrientation::{Clockwise, CounterClockwise};
 
@@ -122,6 +124,38 @@ fn nudged(x: f64, k: usize) -> f64 {
     }
 }
 
+/// `count` polygons of 1 to 12 points, each coordinate of random sign
+/// and fraction with its exponent uniform over −1074..=1023: spans of
+/// every width, a few in a hundred landing near the loss threshold. A
+/// fixed seed, as a fixture's name: the polygons are too many to write
+/// out, and each is read against the oracle, not against a stored
+/// answer.
+fn scattered(count: usize) -> Vec<(String, Vec<[f64; 2]>)> {
+    let mut state: u64 = 0x5eed_0fa4_ea00;
+    let mut next = || {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    };
+    let mut coordinate = || {
+        let bits = next();
+        let exponent = i32::try_from(bits % 2098).unwrap() - 1074;
+        #[allow(clippy::cast_precision_loss)]
+        let fraction = 1.0 + (bits >> 12) as f64 * pow2(-52);
+        let magnitude = fraction * pow2(exponent);
+        if bits & 1 == 0 { magnitude } else { -magnitude }
+    };
+    (0..count)
+        .map(|k| {
+            let n = 1 + k % 12;
+            let points = (0..n).map(|_| [coordinate(), coordinate()]).collect();
+            (format!("scattered polygon {k}"), points)
+        })
+        .collect()
+}
+
 /// **Every family reads as the doc says**, against the sign the
 /// coordinates' own bits give in big integers. A written-down
 /// enumeration, no seed: side counts about the expansion's compress
@@ -211,6 +245,7 @@ fn every_family_reads_its_exact_sign_or_the_docs_none() {
             vec![[0.0, 0.0], [1.0, 0.0], [0.0, 0.0], [a, t], [b, a]],
         ));
     }
+    family.extend(scattered(2000));
     for (what, points) in &family {
         holds(what, points);
         let reversed: Vec<[f64; 2]> = points.iter().rev().copied().collect();
@@ -337,4 +372,75 @@ fn a_loop_wound_round_many_times_reads_its_sign() {
         PolygonOrientation::of_polygon(&points),
         Some(CounterClockwise)
     );
+}
+
+/// **The loss threshold is four times the loss, neither less nor more**:
+/// two polygons whose coordinates span the whole exponent range. Read
+/// against a threshold far below the loss, the first reads
+/// counter-clockwise where its area is clockwise; read against one far
+/// above it, the second reads none for an area above the doc's bound.
+#[test]
+fn the_loss_threshold_reads_no_wrong_sign_and_no_needless_none() {
+    let wrong_sign = [
+        [5.836_787_145_748_743_6e-248, 5.115_783_369_439_569e-287],
+        [1.391_867_736_515_619_6e-106, 2.210_367_487_192_876_5e227],
+        [-5.094_076_205_988_781_6e-172, 5.110_383_548_863_945e21],
+        [-2.896_726_300_460_46e-74, 6.217_550_341_634_604e-60],
+        [-5.136_528_659_811_456e-265, 2.759_919_281_423_357e97],
+        [2.521_602_983_305_560_6e-186, -1.511_157_274_518_286_5e23],
+        [-2.932_235_342_902_765_7e-117, -7.833_138_320_634_66e281],
+    ];
+    assert_eq!(
+        oracle(&wrong_sign),
+        Some(Clockwise),
+        "the first fixture's own area"
+    );
+    holds("the first", &wrong_sign);
+    let needless_none = [
+        [2.085_924_839_766_513_8e93, -1.848_519_040_885_585_5e-273],
+        [-1.052_027_180_309_674_7e211, 2.475_880_078_570_760_5e27],
+        [-1.323_836_658_528_823_3e-72, 8.079_938_515_820_432e-305],
+        [-2.101_653_745_824_694_2e189, -5.653_910_607_290_83e73],
+        [-3.925_593_227_096_992e-149, 1.142_987_391_282_275e-100],
+        [4.000_481_670_964_358e307, 287_716_596_231.0],
+        [-1.878_834_066_219_066_6e109, 3.430_964_277_000_937e-222],
+        [-5.915_260_930_833_874e-272, 1.320_138_978_415_434e-162],
+    ];
+    assert!(
+        !may_read_none(&needless_none),
+        "the second fixture is above the bound"
+    );
+    holds("the second", &needless_none);
+}
+
+/// **Just past the exact span a product's residual is lost**: a polygon
+/// whose smallest coordinates are `2⁻⁹⁶²` times its largest, out along
+/// a spike to (1, 0), whose twice-area is `−t²ε²` with `t = 2⁻⁹⁶²`.
+/// Its products' residuals underflow, so it reads none, not
+/// counter-clockwise. Red where the exact span is drawn one step wide.
+#[test]
+fn just_past_the_span_a_lost_residual_reads_none() {
+    let t = pow2(-962);
+    let e1 = ONE_UP;
+    let (e2, e3) = (e1.next_up(), e1.next_up().next_up());
+    let o = [0.0, 0.0];
+    let points = [
+        o,
+        [1.0, 0.0],
+        o,
+        [t * e1, 0.0],
+        [0.0, t * e3],
+        o,
+        [0.0, t * e2],
+        [t * e1, 0.0],
+        o,
+        [0.0, t * e2],
+        [t * e1, 0.0],
+        o,
+        [t, 0.0],
+        [0.0, t * e2],
+    ];
+    assert!(!inside_the_span(&points), "the fixture is past the span");
+    assert_eq!(oracle(&points), Some(Clockwise), "the fixture's own area");
+    assert_eq!(PolygonOrientation::of_polygon(&points), None);
 }
