@@ -15,3 +15,8 @@
   - C delivered (agent's own write): 161,475 tokens, 24 tool uses, 249 s.
   - A delivered: 248,257 tokens, 45 tool uses, 625 s. The harness refused A's file write ("subagents should return findings as text"), so the orchestrator saved A's report, as returned, to `A/report.md`.
   - B: pending.
+  - B delivered: 295,028 tokens, 60 tool uses, 893 s. The harness refused B's file write too; the orchestrator saved B's report, as returned.
+- **First reports, compared** (copies in `round-1/`).
+  - All three recommend one final state. `CoMeeting` carries a searched crossing's point with its reach. The region path decides the start, the end and the order of crossings on that span, with the reach as DL5.2's allowance (`Crossings::closest` reading spans, as `first_count_as` does). The section side moves onto the same reach, which lets shallow and `Interval` crossings reach the leg. No ratified text changes. All three also name `landings`' window-middle arm as the same class.
+  - **Split, one point: the fault class of a straddle.** A: blocked (`CrossingUnread`) past the band on both sides, a graze within the band. B: `InBand`, by `RayFault`'s rule (a reading a tighter ε could decide otherwise is never `Blocked`; a band bracket scales with ε). C: `CrossingUnread`, PR 9176's spelling, flagged as open (steep two-scalar brackets do not narrow with ε; shallow ones do).
+  - Further: B says the measured case is no wrong answer (the bracket's other scalar fails `admit_stored`, so it is not a crossing the door could store). That does not change the final state.
