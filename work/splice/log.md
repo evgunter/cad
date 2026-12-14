@@ -2564,3 +2564,5 @@ Gates include demo-tour and topo's slow gates. H opens its PRs but does not merg
 To tell Ev: subtract nodes now publish their tools' contact rows.
 
 2026-12-14 19:26Z — **Ev on 9292: "sounds good"** (option A, drop the step-1 reuse). The row is set to dispatched for decision 2 alone, `[ev]` is off the title, and the answer is in the body. Merging at 4caf65af0d once its gate is green.
+
+2026-12-14 19:30Z — **PR 9292 MERGED** (e71b100601) with a green gate. DM4 now reads "A decision has one form", without the step-1 reuse.
