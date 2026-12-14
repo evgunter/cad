@@ -9058,11 +9058,12 @@ fn run_focal_section_checks<T: Decide>(
 /// `sup |S(P(t)) − C(t)|` over a span with `|t| ≤ reach`, for the
 /// stored image `P` on a cone or torus chart `S` whose second channel
 /// stays within `|v| ≤ v_sup` there, in the image's fields, the chart's
-/// data and the carrier's harmonic form `c + a·cos t + b·sin t + l·t`.
+/// data and the carrier: on a cone the heights of the point it stores,
+/// on a torus its harmonic form `c + a·cos t + b·sin t + l·t`.
 ///
 /// Term by term, with `σ` the sign of `sense`, `E = t − t0`,
-/// `E_max = reach + |t0|`, `e = 2β/(1 + β²)` and
-/// `q = √(1 − e²) = (1 − β²)/(1 + β²)`:
+/// `E_max = reach + |t0|`, and `e = 2β/(1 + β²)` and
+/// `q = √(1 − e²)` formed with no cancellation ([`kepler`]):
 ///
 /// - **Frame.** The chart's orthonormal twin `Ŝ`
 ///   ([`orthonormal_chart`]) is within [`frame_defect`] of `S` over the
@@ -9091,7 +9092,9 @@ fn run_focal_section_checks<T: Decide>(
 ///     [`focal_cone_vertex_envelope`], which carries the split and its
 ///     terms; it stands in for the coefficient terms below.
 ///   - *Torus*, `Ŝ(u, v) = O + (R + r·cos v)·ρ̂(u) + r·sin v·n̂`,
-///     `A = R`, with `v_r = v0 + vl·t0` the tube angle at the vertex.
+///     `A = R`, the tube angle a free channel `v0 + va·cos t + vb·sin t
+///     + vl·t` ([`focal_section_identity`] refuses another kind), with
+///     `v_r = v0 + vl·t0` the tube angle at the vertex.
 ///     **Meridional drift**: `v(t) = v_r + vl·E + va·cos t + vb·sin t`,
 ///     and reading `v* = v_r + s·E` (`s` the sign of `vl`) instead
 ///     moves the point by `r·(√(va² + vb²) + ||vl| − 1|·E_max)`
@@ -9104,17 +9107,17 @@ fn run_focal_section_checks<T: Decide>(
 ///     **meridional-phase remainder** `√((r·cos v_r + R·e)² + r²·sin² v_r)`
 ///     — zero in ℝ exactly when the vertex is on the outer equator and
 ///     `e = −r/R`, the Villarceau circle's.
-/// - **Coefficients.** `H` is `h_c + h_a·cos t + h_b·sin t + h_l·t`
+/// - **Coefficients** (the torus's). `H` is `h_c + h_a·cos t + h_b·sin t + h_l·t`
 ///   (rotating `cos E`, `sin E` by `t0`), so
 ///   `sup |H − C| ≤ |h_c − c| + σ(h_a − a, h_b − b) + |h_l − l|·reach`,
 ///   `σ` the exact sup of a `cos t`/`sin t` pair
 ///   ([`EnvelopeStatement::MapResidualClosedForm`]).
 ///
-/// Every term is rounding-scale on a minted image, so the envelope is
-/// the exact image's distance from the carrier plus the drift every
-/// banded check-1 gate admitted.
+/// On a torus every term is rounding-scale on a minted image, so the
+/// envelope is the exact image's distance from the carrier plus the
+/// drift every banded check-1 gate admitted.
 ///
-/// The coefficient terms are full-period sups by construction: a short
+/// The torus's coefficient terms are full-period sups by construction: a short
 /// arc pays the far side's coefficient error. That is the contract; on
 /// the suites' certificates it costs at most about 2.2× against the
 /// span's own miss (`focal-section-envelope-bounds-the-whole-ellipse-not-the-span`).
