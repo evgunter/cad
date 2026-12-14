@@ -99,3 +99,66 @@ fn the_tie_pair_is_parted_and_the_body_refuses_at_its_horn() {
         "the tie's pair, the wall and the cylinder: {got:?}"
     );
 }
+
+/// REVIEW PROBE (claim 8, the live path): the same body with the
+/// cylinder pushed `δ` through the brick's wall, so the rim crosses the
+/// wall's foot beside the tie by `δ`. Prints what the union and the door
+/// say at each `δ`; asserts only that no body pushed past the band's
+/// escalation is `Embedded`, whole or at its tie pair.
+#[test]
+fn review_a_tie_whose_rim_is_pushed_through_the_wall() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let eps = band.zero();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    for f in [0.0, 0.5, 2.0, 5.0, 20.0, 200.0, -0.5, -2.0, -20.0] {
+        let delta = f * eps;
+        let brick = sweep::test_support::finished(
+            "a brick",
+            sweep::test_support::brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 1.0), tol()),
+            tol(),
+        );
+        let can = sweep::test_support::finished(
+            "a cylinder",
+            sweep::test_support::cylinder_of_arcs_at(
+                4,
+                1.0,
+                Point2::new(0.0, 1.0 - delta),
+                -1.0,
+                1.0,
+                tol(),
+            ),
+            tol(),
+        );
+        let b = match topo::union(&brick, &can, tol()) {
+            Ok(topo::BooleanResult::Body(bb)) => bb.body,
+            other => {
+                eprintln!("REVIEW tie δ={f}ε: the union: {:.300}", format!("{other:?}"));
+                continue;
+            }
+        };
+        let faces: Vec<_> = b.faces().map(|(k, _)| k).collect();
+        let n = faces.len();
+        let whole = topo::clearance::embedded(&b.geometric(), faces.clone(), band, budgets).verdict;
+        eprintln!("REVIEW tie δ={f}ε: faces {n}; whole: {:.400}", format!("{whole:?}"));
+        let pair: Vec<_> = faces
+            .iter()
+            .copied()
+            .filter(|k| ["FaceKey(3v1)", "FaceKey(12v1)"].contains(&format!("{k:?}").as_str()))
+            .collect();
+        if pair.len() == 2 {
+            let got = topo::clearance::embedded(&b.geometric(), pair, band, budgets).verdict;
+            eprintln!("REVIEW tie δ={f}ε: pair 3v1×12v1: {:.400}", format!("{got:?}"));
+            assert!(
+                !(f.abs() >= 20.0 && matches!(got, Embedding::Embedded)),
+                "δ={f}ε: the tie pair pushed past the band is Embedded"
+            );
+        }
+        assert!(
+            !(f.abs() >= 20.0 && matches!(whole, Embedding::Embedded)),
+            "δ={f}ε: the body pushed past the band is Embedded"
+        );
+    }
+}

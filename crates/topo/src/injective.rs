@@ -1647,7 +1647,8 @@ fn curving_on(
 ) -> Option<Interval> {
     let (fw, fww) = p.along_twice_on(axis, x, y);
     let second = psi.second(p.image(x, y), fw, fww)?;
-    Some(second / (psi.gradient_norm() * fw.norm_squared()))
+    let grad = if review_mutant("g1") { at(1.0) } else { psi.gradient_norm() };
+    Some(second / (grad * fw.norm_squared()))
 }
 
 /// **How a face presented by its corner point curves off a separator**
@@ -1834,6 +1835,20 @@ fn end_parted(
     read
 }
 
+/// REVIEW PROBE: a mutant chosen at run time by `CD_MUTANT`.
+pub(crate) fn review_mutant(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("CD_MUTANT").unwrap_or_default()) == name
+}
+/// REVIEW PROBE: the radius named, `r3` reading the largest magnitude.
+fn review_radius(k: Interval) -> f64 {
+    if review_mutant("r3") {
+        if least_curvature(k).is_some() { 1.0 / k.lo().abs().max(k.hi().abs()) } else { f64::INFINITY }
+    } else {
+        least_curvature(k).map_or(f64::INFINITY, |k| 1.0 / k)
+    }
+}
+
 /// **What a contact's two readings concluded over a cell**
 /// ([`contact_depth`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1913,31 +1928,63 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
     let Some(here) = curving_on(psi, p, s.axis(), p.side_box(s, (mid, mid))) else {
         return Depth::Split;
     };
-    let reach = least_curvature(here).map_or(f64::INFINITY, |k| 1.0 / k);
+    let reach = review_radius(here);
     let point = sine_along(psi, p, s, (mid, mid));
-    if !curves_off(here)
-        || !point.is_some_and(|sine| {
-            least_curvature(here).is_some_and(|k| {
-                crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, sine, k, 1.0, band)
+    let m1 = review_mutant("m1");
+    if std::env::var("CD_TRACE").is_ok() {
+        let (bx, by) = p.side_box(s, span);
+        let (fx, fy, _) = p.jet_on(bx, by);
+        let fw = match s.axis() { Axis::U => fx, Axis::V => fy };
+        let boxed = psi.rate(p.image(bx, by), fw) / (psi.gradient_norm() * fw.norm());
+        let (cx, cy, _) = p.jet();
+        let cw = match s.axis() { Axis::U => cx, Axis::V => cy };
+        let cell = psi.rate(p.whole(), cw) / (psi.gradient_norm() * cw.norm());
+        let along = sine_along(psi, p, s, span);
+        eprintln!("CD_TRACE span={span:?} point={point:?} along={along:?} side_box={boxed:?} cell_box={cell:?} kappa={kappa:?} here={here:?}");
+    }
+    if !review_mutant("m6")
+        && (!curves_off(here)
+            || !point.is_some_and(|sine| {
+                least_curvature(here).is_some_and(|k| {
+                    m1 || crate::order_two::depth_within(
+                        SELF_INTERSECTION_SECOND_ORDER,
+                        sine,
+                        k,
+                        1.0,
+                        band,
+                    )
                     .is_some()
-            })
-        })
+                })
+            }))
     {
         return Depth::Refuse(reach);
     }
     // Over the cell.
-    let Some(least) = least_curvature(kappa).filter(|_| curves_off(kappa)) else {
+    let over = if review_mutant("r1") {
+        least_curvature(here).filter(|_| curves_off(here))
+    } else if review_mutant("m4") {
+        let mx = geom::mid_param(p.x.0, p.x.1);
+        let my = geom::mid_param(p.y.0, p.y.1);
+        curving_on(psi, p, s.axis(), ((mx, mx), (my, my)))
+            .and_then(least_curvature)
+            .filter(|_| curves_off(kappa))
+    } else {
+        least_curvature(kappa).filter(|_| curves_off(kappa))
+    };
+    let Some(least) = over else {
         return Depth::Split;
     };
+    let cap = if review_mutant("r4") { 1 } else { CONTACT_PIECES };
     let mut pieces = vec![span];
     let mut read = 0;
     while let Some(t) = pieces.pop() {
         read += 1;
-        if read > CONTACT_PIECES {
+        if read > cap {
+            if std::env::var("CD_TRACE").is_ok() { eprintln!("CD_TRACE ran out of pieces at cap {cap}"); }
             return Depth::Split;
         }
         let within = sine_along(psi, p, s, t).is_some_and(|sine| {
-            crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, sine, least, 1.0, band)
+            m1 || crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, sine, least, 1.0, band)
                 .is_some()
         });
         if within {
@@ -1950,6 +1997,7 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
         pieces.push((t.0, m));
         pieces.push((m, t.1));
     }
+    if std::env::var("CD_TRACE").is_ok() { eprintln!("CD_TRACE within after {read} pieces"); }
     Depth::Within
 }
 
@@ -1991,11 +2039,23 @@ fn sine_along(psi: &Psi, p: &Presented<'_>, s: Side, t: (f64, f64)) -> Option<In
     let q = p.image(bx, by);
     let still = fw * at(0.0);
     let mixed = (psi.second(q, fw + ft, still)? - psi.second(q, fw - ft, still)?) / at(4.0);
-    let slope = mixed + psi.rate(q, fxy * turn);
+    let mut slope = mixed + psi.rate(q, fxy * turn);
+    if review_mutant("r2") {
+        let (fx, fy, fxy) = p.jet_on(mx, my);
+        let (fw, ft) = pick(fx, fy);
+        let q = p.image(mx, my);
+        let still = fw * at(0.0);
+        let mixed = (psi.second(q, fw + ft, still)? - psi.second(q, fw - ft, still)?) / at(4.0);
+        slope = mixed + psi.rate(q, fxy * turn);
+    }
     let half = (t.1 - t.0) / 2.0;
-    let speed = psi.gradient_norm() * fw.norm();
+    let grad = if review_mutant("g1") { at(1.0) } else { psi.gradient_norm() };
+    let speed = grad * fw.norm();
     if !speed.is_certified() || speed.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
         return None;
+    }
+    if review_mutant("m2") {
+        return Some(psi.rate(q, fw) / speed);
     }
     Some((g + slope * Interval::from_bounds(-half, half)) / speed)
 }
@@ -2030,6 +2090,9 @@ fn corner_depth(
     let Some(least) = least_curvature(kappa).filter(|_| curves_off(kappa)) else {
         return Depth::Split;
     };
+    if review_mutant("k1") {
+        return Depth::Within;
+    }
     let (xs, ys) = Side::by_axis(s, t);
     let (x, y) = (p.bound(xs), p.bound(ys));
     let (ax, ay, _) = p.jet_on((x, x), (y, y));
@@ -2309,7 +2372,7 @@ fn tied_parted(
     // the ray at the vertex, a point.
     let rate = y.slope - x.slope;
     let read = |bend: Interval| {
-        let kappa = bend * toward;
+        let kappa = if review_mutant("s1") { -(bend * toward) } else { bend * toward };
         let signed = definite_as(
             SELF_INTERSECTION_SECOND_ORDER,
             Margin::sign_of(kappa),
@@ -2317,19 +2380,20 @@ fn tied_parted(
         ) == Some(Sign::Positive);
         signed
             && kappa.is_certified()
-            && crate::order_two::depth_within(
-                SELF_INTERSECTION_SECOND_ORDER,
-                rate,
-                kappa.lo(),
-                1.0,
-                band,
-            )
-            .is_some()
+            && (review_mutant("m1")
+                || crate::order_two::depth_within(
+                    SELF_INTERSECTION_SECOND_ORDER,
+                    rate,
+                    kappa.lo(),
+                    1.0,
+                    band,
+                )
+                .is_some())
     };
     // The contact's point first: the bends at the vertex.
     let here = y.bend_at - x.bend_at;
-    if !read(here) {
-        return Depth::Refuse(least_curvature(here).map_or(f64::INFINITY, |k| 1.0 / k));
+    if !review_mutant("m6") && !read(here) {
+        return Depth::Refuse(review_radius(here));
     }
     let over = x
         .bends
@@ -14302,14 +14366,15 @@ fn lens_bends(
         Band::enclosure_sign(),
     ) == Some(Sign::Positive)
         && bend.is_certified()
-        && crate::order_two::depth_within(
-            SELF_INTERSECTION_SECOND_ORDER,
-            slope,
-            bend.lo(),
-            1.0,
-            band,
-        )
-        .is_some()
+        && (review_mutant("m1")
+            || crate::order_two::depth_within(
+                SELF_INTERSECTION_SECOND_ORDER,
+                slope,
+                bend.lo(),
+                1.0,
+                band,
+            )
+            .is_some())
 }
 
 /// **What [`walk_from_vertex`] read of a curve leaving a vertex.**
@@ -55764,6 +55829,7 @@ mod contact_depth_rows {
         let alpha = (1.2 * band().zero()).sqrt().asin();
         assert_eq!(read(1.0, alpha, 1.2, &still), Depth::Split);
     }
+    include!("injective/review_probe_contact.rs");
 }
 
 #[cfg(test)]

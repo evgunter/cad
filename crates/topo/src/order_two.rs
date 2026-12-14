@@ -44,6 +44,9 @@ pub(crate) fn depth_within(
     let point = |x: f64| Interval::from_bounds(x, x);
     let r = point(first.lo().abs().max(first.hi().abs()));
     let depth = r.powi(2) / (point(least_second) * point(2.0)) * point(metres_per_unit);
+    if crate::injective::review_mutant("r5") {
+        return (depth.hi() <= band.escalate()).then_some(depth);
+    }
     matches!(decide(site, Margin::of(depth), band), Ok(Sign::Zero)).then_some(depth)
 }
 
