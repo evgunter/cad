@@ -2032,7 +2032,7 @@ impl ViewerBehavior<'_> {
                                 let mut followed = None;
                                 for node in &overflowed {
                                     let name = crate::tree::spelled(&doc.spoken(*node));
-                                    if crate::widgets::message_link(ui, &name).clicked() {
+                                    if ui.link(name).clicked() {
                                         followed = Some(*node);
                                     }
                                 }
