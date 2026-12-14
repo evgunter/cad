@@ -133,7 +133,7 @@ crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
 crates/geom/src/pole_form.rs	test	2	oracle
-crates/geom/tests/curves/anchored_resolution.rs	test	2	oracle
+crates/geom/tests/curves/anchored_resolution.rs	test	3	oracle
 crates/geom/tests/curves/arc_window_adversarial.rs	test	6	oracle
 crates/geom/tests/curves/curve3_r1_probes.rs	test	1	oracle
 crates/geom/tests/curves/derivative_at_is_ders1s.rs	test	3	oracle
