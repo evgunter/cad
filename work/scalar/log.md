@@ -1432,3 +1432,17 @@ Both reviewers re-read `900679ed4` against rulings 1, 2, 3 and 5. Both read APPR
   - Lane `scalar/a-past-the-end-window-holds-its-root`, Opus 5.5, stacked on 9147 at `4f4c808c51a`. Brief: `briefs/a-past-the-end-window-holds-its-root.md` @ `1919e1e5519`.
   - **Tier: SINGLE FULL, Fable 5.2.** A window's containment of a root, with four readers to re-check. It is correctness at risk, but bounded to one site and its readers, not a broad design.
 - **`[ev]` 9223:** Ev asked whether mapping an admitted value is unsound. The answer, on the PR: yes, by rounding no term pays, by a curve the check never saw, and by tangents invented at a dual. The sentence spells out what DL5.2 and C4 already imply, and it can go if Ev prefers.
+
+### 2026-12-14 05:33Z — 9225's review is in; its fix list sent
+
+The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, five MINOR and three NOTE. Every finding is TAKEN. The fix list is `briefs/fix-a-stretched-line-keeps-its-general-image-review.md` (`scalar/briefs` `162ec907cad`).
+- **Three guarantees no row pinned**, each shown by a mutant that stays green on topo's and sweep's whole fast sets:
+  - a closed-form row on a squared line is carried, not dropped (the reviewer's row pins it);
+  - the joints go with a dropped row;
+  - a move that drops nothing runs no completion.
+- **The last one is taken structurally, where it can be.** The door's completion reads what the map dropped, rather than a bool. Failing that, a reason at the site and a filed row.
+- **"Nothing maps a net row" gets one home, on the row type.** Today it lives in one `matches!` at one call site, while the public `PcurveCache::stretched` would carry a net row's certificate for any other caller.
+- **Class: prose that says a motion cannot re-mint or refuse for rows.** Eight sentences across topo, editor-core and pncad are falsified by the change. The lane sweeps for the class, `work/` and README pages included.
+- **Class: refusal text that is true of no cause.** The residual `Corrupt { UNSTRETCHED }` now fires only for a `Fitted` description or a collapsing knot scale, and its text describes neither. Each gets a true text and kind.
+- **The new P2 rounding row** is cross-linked with `a-lifted-rows-shift-rounding-is-charged-by-no-reader`, not merged. It also takes the reviewer's adjacent, older observation: frame axes squared with the length discarded.
+- No re-review follows, since nothing is MAJOR. 9225 merges on its fix pass's CI, my read and the state-sync.
