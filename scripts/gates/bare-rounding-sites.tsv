@@ -277,3 +277,4 @@ demos/tour/src/skinned.rs	test	2	oracle
 demos/tour/src/twopeg.rs	test	1	oracle
 interval-transcendentals/src/arith.rs	test	1	oracle
 tools/tess-meter/tests/derivations.rs	test	1	oracle
+crates/editor-core/tests/a_stated_bound_is_a_size_that_builds.rs	test	1	oracle

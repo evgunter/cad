@@ -23,7 +23,9 @@ mod anchor;
 mod carry;
 pub(crate) mod class;
 mod counters;
+mod failure;
 mod framed;
+pub use failure::{DECLARE_A_CUSP, Failure, FailureLever, WrittenUnits, failure_notation};
 pub mod measure;
 pub mod members;
 mod memo;
@@ -3027,14 +3029,17 @@ impl crate::spoken::Say for NodeErrorKind {
                 loop_,
                 member,
                 error,
-            } => match error.vocabulary() {
-                profile::Vocabulary::Path => write!(f, "the path refused at {error}"),
-                _ => write!(
-                    f,
-                    "profile loop {loop_}{} refused at {error}",
-                    AtMember(member)
-                ),
-            },
+            } => {
+                let told = crate::spoken::ToldText::new(error.clone());
+                match error.vocabulary() {
+                    profile::Vocabulary::Path => say!(f, "the path refused at ", told),
+                    _ => say!(
+                        f,
+                        format_args!("profile loop {loop_}{} refused at ", AtMember(member)),
+                        told
+                    ),
+                }
+            }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
             Self::SpaceMismatch { a, b } => say!(
@@ -3102,8 +3107,13 @@ impl crate::spoken::Say for NodeErrorKind {
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
             // Said at the first entry of its site that has a name: the
             // site puts the entity the refusal is about first, and an
-            // entry with no name has nothing to say it by.
+            // entry with no name has nothing to say it by. A surface that
+            // draws the site on lines of its own draws the failure value
+            // instead (`NodeError::failure`), whose headline spells none.
             Self::Blend { verb, error, site } => {
+                let told = crate::spoken::ToldText::new(
+                    error.told_at(geom_brep::recourse::Reading::Build),
+                );
                 match site.entries.iter().find_map(|e| match &e.cited {
                     SiteName::Named(name) => Some(name),
                     _ => None,
@@ -3112,13 +3122,10 @@ impl crate::spoken::Say for NodeErrorKind {
                         f,
                         format_args!("the {verb} op refused at "),
                         by.name(name),
-                        format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
+                        ": ",
+                        told
                     ),
-                    None => write!(
-                        f,
-                        "the {verb} op refused: {}",
-                        error.render(geom_brep::recourse::Reading::Build)
-                    ),
+                    None => say!(f, format_args!("the {verb} op refused: "), told),
                 }
             }
             // No cause is guessed here: the kernel's refusal names its
