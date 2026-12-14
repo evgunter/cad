@@ -24,3 +24,16 @@ conic far from the origin (`|P| > 64·b`) is charged less than its read
 back can miss, and an end pin there can read the kernel's rounding as the
 input's. Charging it moves centre-held verdicts, each to be judged
 against an oracle (PR 7523, decision 3).
+
+## The re-posing the arc-held form took
+
+PR 9159's fix pass dropped the arc-held read-back charge
+(`READBACK_ROUNDINGS`, `Conic::readback_length`) for a re-posing: an
+ellipse held on its arc reads a point back at the foot of its
+perpendicular to second order (`Ellipse::param_in`: the radial read
+moved by `−(F/2)·(a² − b²)·sin φ·cos φ / |P′(φ)|²`, `F` the level read
+about the anchor), so a point's distance across the arc is not carried
+along it. The same step about a centre would close this row, with `F`
+read about the centre (whose own rounding is `u·a`, inside the
+semi-axes' term already charged). It moves centre-held bits and
+verdicts, so it is left to this row.
