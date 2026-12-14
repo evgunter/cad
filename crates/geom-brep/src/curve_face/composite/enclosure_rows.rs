@@ -12,7 +12,6 @@ use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
 use crate::curve_face::{Each, Held, Place, Proposal, StoreRefusal};
 use crate::curve_pair::Span;
-use crate::exact_q::Q;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -114,106 +113,7 @@ fn crossing_at(
     }
 }
 
-fn sign(q: &Q) -> i8 {
-    let zero = Q::of(0.0);
-    match (q.le(&zero), zero.le(q)) {
-        (true, true) => 0,
-        (true, false) => -1,
-        _ => 1,
-    }
-}
-
-/// The carrier's point at `t`, exactly: de Boor's algorithm on the
-/// homogeneous net, over the rationals.
-fn point(net: &NurbsCurve3<f64>, t: f64) -> [Q; 3] {
-    let kv = net.knot_values();
-    let p = kv.degree();
-    let knots: Vec<f64> = kv.values().to_vec();
-    let n = net.control().len();
-    // The span `k` with `knots[k] ≤ t < knots[k + 1]`, the last one at
-    // the domain's end.
-    let k = (p..n).rev().find(|&k| knots[k] <= t).unwrap();
-    let k = if k == n { n - 1 } else { k };
-    let q = |x: f64| Q::of(x);
-    let mut d: Vec<[Q; 4]> = (0..=p)
-        .map(|j| {
-            let i = k - p + j;
-            let (c, w) = (net.control()[i], net.weights()[i]);
-            let w = q(w);
-            [q(c.x).mul(&w), q(c.y).mul(&w), q(c.z).mul(&w), w]
-        })
-        .collect();
-    let t = q(t);
-    for r in 1..=p {
-        for j in (r..=p).rev() {
-            let i = k - p + j;
-            let (a, b) = (q(knots[i]), q(knots[i + p + 1 - r]));
-            let alpha = t.sub(&a).div(&b.sub(&a));
-            let one_minus = Q::of(1.0).sub(&alpha);
-            d[j] = core::array::from_fn(|c| d[j - 1][c].mul(&one_minus).add(&d[j][c].mul(&alpha)));
-        }
-    }
-    let [x, y, z, w] = d[p].clone();
-    [x.div(&w), y.div(&w), z.div(&w)]
-}
-
-fn dot(a: &[Q; 3], b: &[Q; 3]) -> Q {
-    a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
-}
-
-fn exact(v: Vec3<f64>) -> [Q; 3] {
-    [Q::of(v.x), Q::of(v.y), Q::of(v.z)]
-}
-
-/// **The sign of the surface's residual at the carrier's point at `t`**,
-/// exactly, as `crate::implicit_residual` writes it on the model's data:
-/// its frame's origin and axis as stored, its radii as stored.
-pub(super) fn exact_side(net: &NurbsCurve3<f64>, surface: &Surface<f64>, t: f64) -> i8 {
-    let p = point(net, t);
-    let local = |origin: Point3<f64>| {
-        let o = exact(origin - Point3::origin());
-        let q: [Q; 3] = core::array::from_fn(|k| p[k].sub(&o[k]));
-        q
-    };
-    let axial = |origin: Point3<f64>, axis: Vec3<f64>| {
-        let q = local(origin);
-        let a = exact(axis);
-        let h = dot(&q, &a);
-        let w: [Q; 3] = core::array::from_fn(|k| q[k].sub(&a[k].mul(&h)));
-        (h, dot(&w, &w))
-    };
-    match surface {
-        Surface::Plane { frame } => sign(&axial(frame.origin(), frame.axis()).0),
-        Surface::Cylinder { frame, radius, .. } => {
-            let (_, rho2) = axial(frame.origin(), frame.axis());
-            let r = Q::of(radius.get());
-            sign(&rho2.sub(&r.mul(&r)))
-        }
-        Surface::Sphere { frame, radius, .. } => {
-            let q = local(frame.origin());
-            let r = Q::of(radius.get());
-            sign(&dot(&q, &q).sub(&r.mul(&r)))
-        }
-        Surface::Torus { frame, .. } => {
-            let (major, minor) = surface.revolved_radii();
-            let (h, rho2) = axial(frame.origin(), frame.axis());
-            let (big, small) = (Q::of(major), Q::of(minor));
-            // `(ρ − R)² + h² − r² = S − 2Rρ`, `S = ρ² + h² + R² − r²`:
-            // negative where `S ≤ 0`, else the sign of `S² − 4R²ρ²`.
-            let s = rho2
-                .add(&h.mul(&h))
-                .add(&big.mul(&big))
-                .sub(&small.mul(&small));
-            if sign(&s) <= 0 {
-                -1
-            } else {
-                let four_r2 = Q::of(4.0).mul(&big).mul(&big);
-                sign(&s.mul(&s).sub(&four_r2.mul(&rho2)))
-            }
-        }
-        _ => panic!("no exact residual written for this surface"),
-    }
-}
+pub(super) use super::test_support_end_window::exact_side;
 
 /// The fixtures: straight Bézier pieces against planes, rings thin and
 /// far, a cylinder a kilometre across, at sines from `10⁻³` to `0.7`; a

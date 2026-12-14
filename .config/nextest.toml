@@ -1254,6 +1254,8 @@ not (
   (binary_id(sweep) & test(=swept::tests::the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign)) |
   (binary_id(sweep::all) & (test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola) | test(=a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_pair_budget_by_an_outer_plane_and_the_cavitys_cone))) |
   (binary_id(sweep::all) & (test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_f64) | test(=a_shallow_dome_holds_at_its_circle::a_shallow_dome_holds_along_its_circle_at_interval))) |
+  (binary_id(geom-brep) & test(=curve_face::ellipse_torus::torus_rows::a_large_ellipse_beside_its_stored_point_is_answered_truly)) |
+  (binary_id(geom-brep) & test(=carrier_net::stored_curve_rows::a_conics_net_encloses_the_curve_its_stored_numbers_state)) |
   (binary_id(geom-brep) & test(=extent::tests::a_pieced_locus_reads_each_stations_distance_as_its_covers_do)) |
   (binary_id(geom-brep) & test(=curve_pair::section_side_oracle_rows::a_far_curved_edges_reading_never_answers_against_its_crossing)) |
   (binary_id(geom-brep) & test(=curve_pair::section_side_oracle_rows::a_near_curved_edges_reading_is_its_crossings)) |
