@@ -1245,3 +1245,41 @@ Usage, per `get_session` at each phase's end:
   - Two real roots 10ε below a touch are now a band reading.
   - Under (b), both import in step-import as on main, with the vertex free.
 - **Next:** the same reviewer reads items 2–3 on the lane's new head. 9200 merges after 9147.
+
+### 2026-12-14 01:53Z — the admitted-fit map fork ends agreed; `[ev]` PR 9223 opened. The stretched line is P0, and its fix is dispatched
+
+- **The fork ended agreed after five rounds.** The record is on `analysis/design-fork/scalar-an-admitted-fits-map`.
+  - Both designers hold:
+    - no map and no carry;
+    - a fit is kept as admitted or derived again;
+    - what a reader computes on another sheet or at another scalar is a reading: in no `Admits`, never stored in a body, with the band plus its computation's rounding as its allowance;
+    - `admit` goes private, and the door's entry returns the held value.
+  - The carry fell on C4's own history: `[ev]` PR 5142 replaced "a whole-period renaming of a certified image is the same row and certifies" with C4's sentence. It also fell on DL5.2's "cannot have the `T` without its check".
+  - One DL5.3 sentence, written by A and signed by B as written, is `[ev]` PR 9223. Its fork-log row has the recommendation half.
+- **Left to the unit's spec: the lift's representation.** The designers' build preferences crossed three times, and both call it reversible.
+  - The moved image as a reading, with three holders.
+  - Or the stored row beside its deck element behind accessors, with two holders.
+  - The facts are settled by the calls: only `spline_trim`, clearance's `ChartCurve` and `quad_lane` need a whole curve; `pcurves_rings`, `chart_region` and `cover` need points, boxes or closed forms; `memo` needs identity bytes.
+  - It reopens only if `quad_lane` or the mesher's `General` path evaluates the wall at lifted coordinates without reducing them.
+- **Owed by the arm unit** (`an-admitted-fit-is-a-pcurve-arm-of-its-own`), from both reports:
+  - `CertifiedEnclosure::admit` is public and takes no evidence.
+  - `PcurveCache::restated` checks a fit again where its support moved, instead of fitting it again.
+  - `real::Unadmitted` and `solved::Unadmitted` clash by name.
+  - `EdgeDescriptionSpec::chart_image` accepts a fit.
+  - `certify_general` builds the `Pcurve` inside `enter`, before the check.
+  - `derived_pcurve_of` labels a fit `ChartImage::Stated`. I put that one to 9209's delta read as a claim.
+- **Filed (P2, M):** `a-lifted-rows-shift-rounding-is-charged-by-no-reader`. At `f64`, `Deck::apply` rounds every lifted row (`c + k·L`, `phase + kτ`), and `spline_trim`'s net arm enters control points as exact. `k` is uncapped (DR-263). The class covers every row kind.
+- **The seam P1's own hole, noted for pcert.** The mint can state a seam-crossing side as one net running a period past the knot rectangle. That fit is then admitted against the extension (pcert `a-closed-spline-charts-image-across-its-seam-is-read-on-the-extension`).
+- **The stretched line is P0** (`a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt`).
+  - Phase 1 (`50113f732`, test code only):
+    - a single rotation never squares a line direction (0 of 7,754,400);
+    - a chain of one rotation does, in 3,190 of 3,456 chains (first at step 12, median 78).
+  - Red rows: an imported off-iso diagonal on a parabolic-cylinder wall, jogged 7°, refuses at step 26 through both `transform_rigid` and `moved_by`. A stated `Chart(General)` lamina refuses at step 21.
+  - A sibling found by reading: the `SharedRow` arm never stretches its images, a silent drift at rounding size.
+  - **Phase 2 dispatched** (`briefs/fix-a-stretched-line-keeps-its-general-image.md` @ `3d2715a1aff`, same lane, Opus 5.5):
+    - a net row is dropped and derived again, never mapped (the fork's rule). The lane checks first that `moved_by` tolerates a missing row, and stops if not;
+    - a `Chart` description's net is restated by a knot scale;
+    - `SharedRow` takes the stretch;
+    - the rounding is treated as `IsoLine`'s `rate / k` already is.
+  - The lane's lean, a knot scale for fits too, is declined.
+  - **Tier: SINGLE FULL, Fable 5.2.** A map's contract changes across rows and descriptions, and correctness rests on on-demand derivation.
