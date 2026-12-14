@@ -454,6 +454,14 @@ fn the_bar_on_the_meridian_plane_at_f64() {
 /// ([`at_interval`]). `T ∪ P` refused on its two tori across their
 /// shared parallel while the walk's depth floor was one count per
 /// pair.
+///
+/// What refuses is the torus cell at the convex vertex where the shared
+/// meridian `u = π` meets the band's parallel `v = π/2`, the cell on the
+/// meridian's non-face side within its touch and past the parallel by
+/// `1.42e-13`. It holds none of the face, but the band wraps `u`, so its
+/// `v` extent is not read and no line covers the cell's strip past the
+/// parallel: it is unpresented
+/// (`work/embedchart/a-plane-curve-read-past-its-shared-edge-beside-an-unpresented-reflex-corner-cell-is-read-by-no-separator.md`).
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
     embedded_in_every_pose(
@@ -526,9 +534,12 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
 /// corner on a cell's side), so each half holds the corner at a corner
 /// (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
 /// At `Interval` every pose but the mirrored refuses on a plane and the
-/// torus: the meridian's end at the corner, a rounding wide, reads as
-/// reaching the cell, which is the clip-end row's shape
-/// (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`).
+/// torus: at the vertex where the shared meridian meets the parallel
+/// `9v1`, the parallel's end is read by the reach as its joint's
+/// enclosure, which crosses the cell's side by `6e-16`, while the touch
+/// reads the meridian's held value, so the parallel clips a cell it
+/// does not cover
+/// (`work/embedsmooth/the-reach-reads-a-joints-enclosure-and-the-touch-its-held-value-so-ks-tie-is-open-again.md`).
 /// The mirrored pose at `Interval` is parted by the torus's carrier,
 /// but at 1e-12.
 #[test]
