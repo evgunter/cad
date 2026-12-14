@@ -1015,3 +1015,27 @@
   - 2026-12-14, 08:48Z — (CONIC orchestrator) **Times corrected; 9167 told to merge main, which carries the foot-seed fix.**
     - **Times.** Two entries above give the wrong time. The 08:30Z entry (9222) and the 08:58Z entry (9152) were written ahead of their merges: GitHub's `merged_at` is 08:21:01Z for 9222 and 08:46:47Z for 9152.
     - **9167.** The lane read hosted CI once at 4e64eea8 and pushed 40cc157023 with the PastReach text shortened. It filed a GREEN row for the `on_carrier` foot-seed census, but PR 9222 already re-pinned that on main (4d9ad205643). The lane is told to merge main and delete that row, which never reached main. NOTE-3, Q1 and Q6 are still owed from 07:56Z.
+- 2026-12-14, 09:24Z — (CONIC orchestrator) **poly-torus (PR 9167) merges after its last small pass, on the orchestrator's read.**
+  - **The last pass** (4c529c4f6a):
+    - `PastReach` states its fact once, in topo's at-rest text, and `PAST_REACH_RECOURSE` is now the kernel-limit recourse alone. The concision row is green locally.
+    - `meridian_rows` reads `pose::STORED_FRAME_REACH`.
+    - The net row's 2× allowance gives its reason at the site.
+    - The torus-jets row says that no row pins its 12 lost answers.
+    - The radius-1500 red is GERM's row, so nothing new is filed for it.
+  - **The orchestrator's merge of main** brings in 9222 and 9152, with two conflicts:
+    - `Curve3::clearance`'s `#[expect]`: main moved the circle's read into `circle_clearance`, so the `#[expect]` stays there, with its reason pointing at CONIC's row;
+    - `bare-rounding-sites.tsv`: `circle_lane_rows` takes this PR's count of 3, and `pcurve_cache.rs` test takes main's 9.
+    The `on_carrier` foot-seed GREEN row this PR had filed is deleted: 9222 re-pinned the census on main.
+  - **Checked locally:** clippy `-D warnings` on geom, geom-brep and topo; all gate scripts; and the concision, meridian, net, `on_carrier` rows, `within_band` and pose rows (197 of 197). Hosted CI at 4e64eea8 had one red of its own (the concision row), now fixed; its other reds are main's (the radius-1500 row, the window-oracle pin, and the foot-seed census, fixed on main since).
+  - **State-sync:** the row closes. Notes go on GREEN's log (three main-red filings) and GERM's (the Taylor-terms row). The lane is archived.
+  - 2026-12-14, 08:58Z — (CONIC orchestrator) **chart-focal (9238) M1(b): the f64 envelope is computed as if exact; only the polynomial's bound against the stored numbers is charged.**
+    - **The lane's fork.** At ε 1e-12, two sweep rows go from certified to escalated on check 4:
+      - `a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling`, margin 3.06e-12;
+      - `steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt`, margin 1.56e-12.
+      The arithmetic part is about 2e-14 in each. The rest is the envelope's own-rounding charge: 24u × Σ|terms| per order, about 135 u at the arc's scale. The lane offered three options: re-baseline (A), an Interval re-run (B), or a fitted multiple (C).
+    - **Ruled D, by the ratified text.** `crates/geom-core/README.md` "Float rounding" says a computation is posed well-conditioned "and at `f64` is then computed as if exact"; the admission rule "is the one statement about rounding, and no site charges it".
+      - My 05:06Z wording, "the f64 envelope answers for its own arithmetic", contradicted that. The 14 wrong certificates were a conditioning fault (`q`'s cancelling form), and re-posing `q` answered them.
+      - The own-rounding charges on H−C and R come out. The carrier heights' `ConicPoly` `.error` stays: it is the polynomial's distance from the stored numbers (the seed-0x2 far-centre trial needs it).
+      - The exact-oracle rows are stated against Kε: a miss between ε and Kε is inside the admission headroom.
+      - If anything certifies past Kε, the form at fault is re-posed. If that is not found within about 30 minutes, the fallback is A plus a P2 row.
+    - **Class.** An orchestrator ruling phrased against ratified text is carried out literally by the lane. Before ruling on rounding, quote the README sentence the ruling applies.

@@ -1365,6 +1365,32 @@ impl<T: Decide> Walked<T> {
     }
 }
 
+/// **Whether a crossing window is an end's**, for a reader that holds
+/// that end's own record of the meeting: the plane-crossing door's
+/// placement window (a root in band of an end, or two roots in band of
+/// each other there), a band's reach about a root, whose centre the span
+/// reads at an end or in band of one. No other door's window is: the
+/// ring composite's at an end is the end's run, which runs past the
+/// band's escalation into the span (`composite`'s `end_run`), and holds
+/// a meeting no end's record reads.
+pub fn window_at_an_end<T: Decide>(
+    span: &Span<'_, T>,
+    w: &Undecided<T, CrossWhy>,
+    band: Band,
+) -> bool {
+    let CrossWhy::Method {
+        door: Door::PlaneCrossing,
+        fault: MeetFault::Escalated(_) | MeetFault::Unsettled(Unsettled::Tangency),
+    } = w.why
+    else {
+        return false;
+    };
+    matches!(
+        span.place_param(geom::mid_param(w.window.0, w.window.1), band),
+        Ok(Standing::End(_)) | Err(_)
+    )
+}
+
 /// **The pose, then the door's one method** ([`super::cross()`]).
 ///
 /// Every root is placed by the span's end rule ([`place`]): a root a run
