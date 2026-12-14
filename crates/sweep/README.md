@@ -577,8 +577,9 @@ where two faces meet by one key, `blend::Meet`: an edge, or a contact
 record of the operand (`topo::Contact`) whose two cells, on two pieces
 of material or on one piece and itself, touch along a line. The
 battery lowers a contact to one `Link` per void crescent at the line
-(`blend::contact`), each keyed by the contact and an internal crescent
-index and joined to no other link. Its supports are the faces that
+(`blend::contact`), each keyed by the contact and which crescent
+(`blend::Crescent`), the two held as a pair and joined to no other
+link. Its supports are the faces that
 bound the crescent on either side: the side's face, or of an edge on
 the line the face of its seam that leaves the line toward the crescent.
 Its ends are the contact's two end records, the touches of its sides'
@@ -599,13 +600,17 @@ carve (`open::contact`) folds the two solids into one, cuts each
 support's strip along its trimlines, joins the two caps across the line
 (a cross-shell `kfmrh`, then each end arc an `mekr` or `mef`), merges the
 strips and end slivers into one annulus and splits it into the two
-bands; the piece sort at finish counts the solids. What reaches the line
+bands; the piece sort at finish counts the solids. A foot is sought on
+the rim of every face on its support's surface facing the same way, so
+where a circle's chart is split changes nothing. What reaches the line
 is read off the carve's own record, and a self-touching cap's two faces
-are told apart by `fillet3_contact_cap_ring`. The contact's cells and its
+are told apart by `fillet3_contact_cap_ring`, each loop's turn about the
+cap's plane read as a length (twice its area over its length). The contact's cells and its
 end records' cells are read as removed in the source, so the carry
 consumes those records. A transverse touch, an oblique or curved cap, a
-touch that is not straight and a contact without two recorded ends
-refuse `BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
+touch that is not straight, a contact without two recorded ends, and a
+contact sharing a piece with another meet in the same request refuse
+`BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
 still a seam of its own solid, and its blend is the identity.
 
 **A rim's ball is decided to exist before any arm reads it.** At a
