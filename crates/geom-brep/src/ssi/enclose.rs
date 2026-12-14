@@ -953,9 +953,10 @@ impl ChartPhi<'_> {
     }
 
     /// [`ChartPhi::over`] for a reader that decides on it: `f` over the
-    /// wall's first-order box where `decides` takes that reading, and
-    /// [`ChartPhi::over_image`] over the narrowed box otherwise
-    /// ([`NurbsBoxes::rect_box_unless`]).
+    /// wall's first-order box where `decides` takes that reading, `f`
+    /// over the narrowed box where it takes that one, and
+    /// [`ChartPhi::mean_met`] over the narrowed box otherwise, each
+    /// dearer than the last.
     pub(crate) fn over_unless<T: CertifiedBounds>(
         self,
         boxes: &NurbsBoxes<'_, T>,
@@ -970,23 +971,27 @@ impl ChartPhi<'_> {
         if decides(direct) {
             return direct;
         }
-        self.over_image(boxes, w, boxes.narrowed(w, first))
+        let image = boxes.narrowed(w, first);
+        let narrowed = self.0.value(self.0.framed(image));
+        if decides(narrowed) {
+            return narrowed;
+        }
+        self.mean_met(boxes, w, narrowed)
     }
 
-    /// `φ` over the window `w`, `image` an enclosure of the wall's points
-    /// there: `f` over `image`, met with the mean-value form about `w`'s
-    /// middle, `φ(m) + φ_u·(u − u_m) + φ_v·(v − v_m)`, its partials read
-    /// over `w` ([`ChartPhi::partial`]). The direct reading's width is
-    /// first order in `w` with the slope of `S` per coordinate; the
-    /// mean-value form's is first order with `φ`'s own slope, and second
-    /// order where that slope vanishes (beside a node or a touch).
-    pub(crate) fn over_image<T: CertifiedBounds>(
+    /// `direct`, `f` over an enclosure of the wall's points over the
+    /// window `w`, met with the mean-value form about `w`'s middle,
+    /// `φ(m) + φ_u·(u − u_m) + φ_v·(v − v_m)`, its partials read over `w`
+    /// ([`ChartPhi::partial`]). The direct reading's width is first order
+    /// in `w` with the slope of `S` per coordinate; the mean-value form's
+    /// is first order with `φ`'s own slope, and second order where that
+    /// slope vanishes (beside a node or a touch).
+    pub(crate) fn mean_met<T: CertifiedBounds>(
         self,
         boxes: &NurbsBoxes<'_, T>,
         w: UvWindow,
-        image: Box3,
+        direct: Interval,
     ) -> Interval {
-        let direct = self.0.value(self.0.framed(image));
         let (u0, u1, v0, v1) = (w.u.start(), w.u.end(), w.v.start(), w.v.end());
         if u0 == u1 && v0 == v1 {
             return direct;

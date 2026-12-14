@@ -210,8 +210,9 @@ impl<'a> Reader<'a> {
 
     /// [`Self::enclosed`], `None` where the image is cleared: on the
     /// wall's first-order box where `f` over it clears, and otherwise on
-    /// the narrowed box ([`NurbsBoxes::narrowed`]), `φ` read there with
-    /// its mean-value form ([`ChartPhi::over_image`]).
+    /// the narrowed box ([`NurbsBoxes::narrowed`]), `f` over it, then met
+    /// with its mean-value form ([`ChartPhi::mean_met`]), each read
+    /// only where the one before does not clear.
     fn image(&self, rect: UvRect, within: Option<Box3>) -> Result<Option<Box3>, CarryError> {
         let uv = rect
             .window()
@@ -223,7 +224,11 @@ impl<'a> Reader<'a> {
             return Ok(None);
         }
         let image = held(self.boxes.narrowed(uv, first));
-        let f = ChartPhi(form).over_image(&self.boxes, uv, image);
+        let direct = form.value(form.framed(image));
+        if self.clears(direct, image) {
+            return Ok(None);
+        }
+        let f = ChartPhi(form).mean_met(&self.boxes, uv, direct);
         Ok((!self.clears(f, image)).then_some(image))
     }
 
