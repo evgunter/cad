@@ -1077,3 +1077,36 @@ unchecked by me). Version 8 is not sent to Ev.
 Addendum 41 (problem branch @ 78078286af) puts the regression to both
 with four questions, and shows each the other's answer on the cut's
 point.
+
+## Addendum 41 answered: the cut's point agreed; the regression's means differs; addendum 42 sent (2026-12-14 23:57Z)
+
+Replies beside this file (`…-add41-A.md`, `…-add41-B.md`), and the
+lane's numbers on the failing triangle (`…-failing-triangle-lane.md`,
+unchecked by me).
+
+- **The cut's point: B moved to A.** "No chord point of a rim…" in the
+  principle; a cut's point on a rim is a line as the rim's ends are.
+  What moved B, in its words: its round-12 argument is refuted, and
+  leaving it to the unit would have the page false once both rules are
+  on one branch. A took B's sentence that the two rules have not been
+  run together. No line for Ev.
+- **The regression's diagnosis: the same from both, independently.**
+  The principle stands; the probe's reading of it as a distance is
+  wrong, since the fold read judges a triangle whose third corner is
+  not known when the rim is laid; no multiple of the allowance. Both
+  call it a hold on the PR.
+- **The means: they differ, first round on it.** A: a division point
+  within `BOUNDARY_CLEARANCE` of the division's step of a rim's end is
+  not laid anywhere in the run; the end serves. B: lines closer than a
+  fixed small fraction of the step (2⁻²⁰ or 2⁻³⁰) are one line, a new
+  named constant; computed, the failing window widens as the tube
+  thins.
+- **Lane:** the failing triangle is not reversed; its normal is 1.03
+  times `normal_bound` and its dots 0.948 to 0.956 of the bound.
+
+To the lane (about 23:56Z): the window against thinness; A's rule and
+B's at two fractions as data over the sweep, a thin tube, the
+controls, the ci set and the pole map. My two readings (multiples of
+the allowance; the triangle's own resolution) are dropped, both
+designers having rejected them. Addendum 42 (problem branch @
+bde00efd39) shows each the other's reply with three questions.
