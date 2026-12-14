@@ -31,3 +31,14 @@ Agreement on the recommended final state: **no**. Both correct the same premise.
 ## Round 1 (dispatched 2026-12-14T20:33Z)
 
 Each handed the other's first report whole (A also B's; B also A's addendum), via `analysis/tesslane/fork12-problem/round1-for-{A,B}.md` at `bfa3d07e44`, with the list of measurements the implementer's probe is running (count predicate; columns at the rim's chord points hacked; the wide removal exactly; the columns hack over the suites; third corners; two rims chorded differently).
+
+### Round 1 answers (files `…-round1-A.md`, `…-round1-B.md`)
+
+- **B (20:31Z):** moved. Now both changes as one final state: aligned columns at the cause, and the removal's trigger widened to every lattice node of a fold (takes A's argument that the signed removal makes folds it sends to a cure that cycles). Holds: one question, not two (the count predicate covers tube 0.05); removal alone is fragile (computed: the equator clears the chord by 0.0077 at tube 0.1 and not below tube 0.096). Asked for tubes 0.09 and 0.095.
+- **A (20:31Z):** moved. Now holds B's first answer: aligned columns (checked the predicate by hand on four cells; it explains the r 0.02 cells its own reading could not). Withdraws the wider trigger as a cure; keeps it only as text conditional on the suites measurement: the signed removal stays for now, struck if no face takes a removal round once columns are aligned, widened only if a removal then leaves a fold of lattice nodes. Asked for: every arm with a rim along an axis, the outer half, cells near a count boundary.
+
+Both now hold aligned columns. They differ on the removal: B widens it now, A keeps it as signed pending the measurement. Positions moved and did not meet.
+
+## Round 2 (dispatched 2026-12-14T20:35Z)
+
+Each handed the other's round 1 answer whole (`round2-for-{A,B}.md` at `dd512d3184`), asked for one final state written as a conditional on the measurements, each branch written out.
