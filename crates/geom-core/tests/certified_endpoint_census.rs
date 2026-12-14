@@ -856,8 +856,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        366,
-        142,
+        384,
+        160,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
@@ -882,7 +882,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          whose refusal reads the cell whole, and the pieces' two ends are parameter reads, \
          as in (2)), and a spline edge's chosen plane (`spline_plane`'s normal norm, its \
          low end read behind its own ask, so a normal whose enclosure may hold zero is \
-         no plane). The others are \
+         no plane), a strip's rectangle (`strip_rect`, an edge end's place in the chart, no \
+         rectangle where it does not certify), and the change of side's readings (`passes`' \
+         stations and `where_it_meets`' pieces, a value that does not certify read as no \
+         side and no meeting, and `chart_placement`'s place in the other chart, none where \
+         it does not certify). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \

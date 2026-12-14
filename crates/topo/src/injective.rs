@@ -1500,7 +1500,7 @@ pub(crate) fn strip(
 /// **A piece's rectangle grown to hold the shared edge `i`**: the hull
 /// of the rectangle and the edge's two ends in the chart, on a plane
 /// whose edge is a line. `None` on any other face or edge, or where an
-/// end does not read finite.
+/// end's place does not certify or read finite.
 fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
     let Surface::Plane { frame } = p.surface else {
         return None;
@@ -1514,9 +1514,10 @@ fn strip_rect(p: &Piece<'_>, i: usize) -> Option<((f64, f64), (f64, f64))> {
     for t in [*t0, *t1] {
         let d = carrier.eval(t) - origin;
         let (cu, cv) = (d.dot(u_ref), d.dot(v_ref));
-        if ![cu.lo(), cu.hi(), cv.lo(), cv.hi()]
-            .iter()
-            .all(|c| c.is_finite())
+        if !(cu.is_certified() && cv.is_certified())
+            || ![cu.lo(), cu.hi(), cv.lo(), cv.hi()]
+                .iter()
+                .all(|c| c.is_finite())
         {
             return None;
         }
@@ -17640,7 +17641,9 @@ fn passes(
         (m(u), m(v)),
     ];
     let side = |(su, sv): (f64, f64)| {
-        let s = psi.value(x.surface.point_eval(su, sv))?;
+        let s = psi
+            .value(x.surface.point_eval(su, sv))
+            .filter(|s| s.is_certified())?;
         match decide(SELF_INTERSECTION_DEPARTURE, Margin::of(s), band) {
             Ok(Sign::Positive) => Some((true, s.lo())),
             Ok(Sign::Negative) => Some((false, s.hi())),
@@ -17690,7 +17693,7 @@ fn passes(
 /// **Where the path `ends.0 → ends.1` of `x`'s chart can meet `psi`'s
 /// carrier**: the hull, in the path's parameter over its part `s`, of its
 /// pieces not decided past the band: `Ok(None)` where every piece is
-/// decided past it, `Err(())` where a value does not enclose. A piece
+/// decided past it, `Err(())` where a value does not certify. A piece
 /// not decided is kept whole where its value lies within the band (all
 /// of it can meet the carrier) or spans no more than the band (halving
 /// it moves the hull's end by less than a band's worth), and is halved
@@ -17708,7 +17711,7 @@ fn where_it_meets(
     let enc = x
         .surface
         .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
-    let value = psi.value(enc).ok_or(())?;
+    let value = psi.value(enc).filter(|v| v.is_certified()).ok_or(())?;
     if matches!(
         decide(SELF_INTERSECTION_DEPARTURE, Margin::of(value), band),
         Ok(Sign::Positive | Sign::Negative)
