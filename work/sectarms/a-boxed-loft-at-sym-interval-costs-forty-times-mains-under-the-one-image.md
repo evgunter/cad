@@ -1,7 +1,7 @@
 ---
 id: a-boxed-loft-at-sym-interval-costs-forty-times-mains-under-the-one-image
 kind: issue
-title: A boxed loft at Sym<Interval> costs about forty times main's under the one image function
+title: A boxed loft at Sym<Interval> costs over a hundred times main's under the one image function
 status: open
 opened: 2026-12-14
 ---
@@ -10,8 +10,8 @@ opened: 2026-12-14
 `editor-core::all eval10_section_reads_the_nominal::a_box_over_a_section_width_lofts_the_family_it_spans`
 (`crates/editor-core/tests/eval10_section_reads_the_nominal.rs:241`)
 lofts a square section whose width is a ±1 cm box, at `Sym<Interval>`.
-On `origin/main` it is a fast-set row (under its 1.0 s bar: other
-PRs' `closure.yml` runs pass it). On PR 7537's heads since it merged
+Without this PR it is a fast-set row: 0.27 s in another PR's
+`closure.yml` run on 2026-12-14 (run 49262186595). On PR 7537's heads since it merged
 main at `56fc46e64b` it costs 34–46 s alone on the hosted runner
 (`closure.yml` runs 49241779693, 49257681332, 49264525360), so it is
 red there against the fast-set bar. PR 7537 moved it to the slow set
