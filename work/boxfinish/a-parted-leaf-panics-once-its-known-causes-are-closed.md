@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-05
 priority: P1
 cost: E
-blocked_on: [the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same, an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door]
+blocked_on: [an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door, the-f64-cavity-gate-refuses-thirty-two-valid-shells, a-chart-singularitys-in-span-order-is-zero-at-f64-and-positive-at-the-box-lane-on-die-composed, the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets, the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently]
 ---
 
 
@@ -19,12 +19,20 @@ the typed refusal". This is that row; `docs/ERROR-DESIGN.md` E6 holds
 the text.
 
 **Until this row closes** a parted leaf is refused as a typed `Parted`
-naming the node and step ("no input should lead to a known panic":
-three causes of a parting are known and open today).
+naming the node and what parted, `at` (the walk, the choices or the
+checks, how it parted and the step along that walk; PR 9198), since
+"no input should lead to a known panic": three causes of a parting are
+known and open today. What already stops loud is narrower:
+`drive::difference` stops where the parted node has no record in one
+run, or its records part in no walk. Both runs built any node that gets
+there: a failed node has, by then, returned, been sent to bisection or
+been named as a turn in `classify_replay`'s failure arm; a poisoned
+node has a failed ancestor; and the witness builds every node
+(`does_not_build`).
 
 **What this row does**: replaces the typed `Parted` arm of the drive's
-classification by `unreachable!` naming the node, the step and why a
-correct kernel never parts; deletes `Parted` from the refusal reasons,
+classification by `unreachable!` naming the node, what parted (`at`)
+and why a correct kernel never parts; deletes `Parted` from the refusal reasons,
 the measure accounting and every reader of them.
 
 **What must hold first, each as a row that runs in CI** (the
@@ -67,3 +75,10 @@ These are the pair walk and the solid rays, which
 closes; that row's lane is expected to turn the test (its doc says
 so). (BOXFINISH parted-gate lane)
 
+
+**The two-lanes row closed (PR 9112, 2026-12-13).** It repaired five
+causes of the parity test's pins. The four still pinned are now these
+blockers: the f64 cavity gate (`vessel`, `cup`); after PR 8474,
+`die_composed`'s in-span reading (ovoid); the narrow phase's axis key, with the
+pose's clear screen behind it (`axis_projection`).
+(BOXFINISH lane-partings)

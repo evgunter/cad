@@ -150,9 +150,11 @@ What that costs, measured against exact rationals (ellipses of semi-axes
 So a re-seamed ellipse holds a point near its anchor to the semi-axis's
 rounding, a centre-form ellipse's resolution, because the parameter
 itself carries the quarter turn. The one production caller that re-seams
-is `SectionConic::seamed_near` (`crates/topo/src/chord_join.rs`), which
-`chord_arc` calls with the chord's middle; `Curve3::seamed_near` is the
-door under it.
+is `SectionConic::seamed_across` (`crates/topo/src/chord_join.rs`), which
+`chord_arc` calls with the chord's middle; `geom::Ellipse::seamed_across`
+is the door under it. It never quarter-turns an ellipse held on its
+arc, only a half turn, so a section's anchor is at its seam or a half
+turn from it (PR 9138).
 
 Closing it is this row's general form: parameter zero stays AT the
 anchor through a re-seam, a point is summed by the chord from it, and

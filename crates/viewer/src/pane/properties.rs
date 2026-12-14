@@ -92,15 +92,15 @@ impl ViewerBehavior<'_> {
         super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
-        super::hold::block(ui, "status", |ui| {
-            if let Standing::Node {
-                node,
-                present: true,
-            } = &standing
-            {
-                self.node_status_ui(ui, *node);
-            }
-        });
+        // Its status draws each of its pieces as a block of its own
+        // (`pane::status::status_ui`).
+        if let Standing::Node {
+            node,
+            present: true,
+        } = &standing
+        {
+            self.node_status_ui(ui, *node);
+        }
         // On a row of its own, so it is whole in a narrow pane.
         super::hold::block(ui, "delete", |ui| {
             if let Standing::Node {
@@ -119,10 +119,12 @@ impl ViewerBehavior<'_> {
         });
         // The acts that take the selection, each live only while it
         // would produce something: Extrude and Revolve on a profile,
-        // the product's door, the steps a placed copy offers.
+        // the product's door, the steps a placed copy offers. The
+        // product's and the copy's each draw their sentence and their
+        // act as blocks apart.
         super::hold::block(ui, "sweep", |ui| self.sweep_ui(ui));
-        super::hold::block(ui, "product", |ui| self.product_ui(ui));
-        super::hold::block(ui, "placement", |ui| self.placement_ui(ui));
+        self.product_ui(ui);
+        self.placement_ui(ui);
         match self.session.selection().clone() {
             Selection::None => {
                 ui.weak("select a feature");
@@ -907,42 +909,63 @@ impl ViewerBehavior<'_> {
         // answering a different question from the click it is standing
         // in for. Reading the same document makes the agreement
         // structural instead of circumstantial.
-        let doc = self.session.committed_doc();
+        //
         // The refusal is discarded HERE, at the party that decides the
         // two refusals are one answer, rather than by a door that
         // answered a `bool` and could not have offered anything else.
         // It is the op's own admission, read through the session's one
         // spelling of it.
-        if self.session.body_toggle_refusal(node).is_some() {
-            return;
-        }
-        let mut on = self.toggles.body_on(node);
-        if body_toggle(ui, &mut on) {
-            self.ops.push(SessionOp::SetBodyOn { node, on });
-        }
+        let shown = self.session.body_toggle_refusal(node).is_none();
+        // The toggle, then why there is no probe and the probe or its
+        // recourse: each a block (`pane::hold`), so nothing pointable is
+        // under a sentence that changes in its own block. The node is
+        // not named again: the fold's heading says what this is, under
+        // the selection's own name.
+        super::hold::block(ui, "display toggle", |ui| {
+            if !shown {
+                return;
+            }
+            let mut on = self.toggles.body_on(node);
+            if body_toggle(ui, &mut on) {
+                self.ops.push(SessionOp::SetBodyOn { node, on });
+            }
+        });
+        self.free_move_ui(ui, node, shown);
+    }
+
+    /// The free-move probe of `node`, or why it has none and its
+    /// recourse, where `shown` ([`Self::display_ui`]): the sentence and
+    /// what is pointed at, blocks apart.
+    fn free_move_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, shown: bool) {
+        let doc = self.session.committed_doc();
         // The evaluation the op reads (DI5: free-move moves a shown
         // space, and a body with no value has no picture to move).
-        match free_move_check(
-            doc,
-            &self.session.run_standing(),
-            self.session.space_evaluation(),
-            node,
-        ) {
-            Err(fault) => {
-                // The typed ineligibility, shown where the control
-                // would be — the same sentence the op would refuse
-                // with. Advisory for every fault that reaches here: a
-                // body in the world (the document working as written),
-                // a picture not known yet (an evaluation still on its
-                // way), a space no drawn body is in, neither of which
-                // asks anything of the reader, or a node the evaluation
-                // refused, whose failure its status at the top of this
-                // pane already says — here it only says why there is no
-                // probe.
+        let check = shown.then(|| {
+            free_move_check(
+                doc,
+                &self.session.run_standing(),
+                self.session.space_evaluation(),
+                node,
+            )
+        });
+        // The typed ineligibility, shown where the control would be —
+        // the same sentence the op would refuse with. Advisory for every
+        // fault that reaches here: a body in the world (the document
+        // working as written), a picture not known yet (an evaluation
+        // still on its way), a space no drawn body is in, neither of
+        // which asks anything of the reader, or a node the evaluation
+        // refused, whose failure its status at the top of this pane
+        // already says — here it only says why there is no probe.
+        super::hold::block(ui, "probe said", |ui| {
+            if let Some(Err(fault)) = &check {
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
-                // The recourse the sentence names, where it is one: a
-                // copy placed into the world is given a space of its
-                // own, which the probe then moves.
+            }
+        });
+        super::hold::block(ui, "probe act", |ui| match &check {
+            // The recourse the sentence names, where it is one: a copy
+            // placed into the world is given a space of its own, which
+            // the probe then moves.
+            Some(Err(fault)) => {
                 if matches!(fault, crate::display::AdmissionFault::InTheWorld { .. })
                     && doc
                         .node(node)
@@ -952,15 +975,16 @@ impl ViewerBehavior<'_> {
                     self.ops.push(SessionOp::IntoOwnSpace { placement: node });
                 }
             }
-            Ok(key) => {
+            Some(Ok(key)) => {
                 let current = self
                     .unseen_display
                     .moved
-                    .get(&key)
+                    .get(key)
                     .map_or([0.0; 3], |frame| frame.translation);
                 free_move_probe(ui, node, current, *self.notation, self.ops);
             }
-        }
+            None => {}
+        });
     }
 
     /// **The copy the selection is on, and the steps it offers**
@@ -972,11 +996,31 @@ impl ViewerBehavior<'_> {
         let Some(node) = self.session.selection().seat_node() else {
             return;
         };
+        // Each offer's sentence and its button are blocks of their own
+        // (`pane::hold`), keyed by what the offer offers (its button's
+        // label, and how many like it came before): a sentence that
+        // changes, or an offer arriving ahead, moves no button.
+        let mut seen: Vec<(String, usize)> = Vec::new();
         for offer in self.session.placement_offers(node) {
-            crate::widgets::message(ui, offer.said);
-            if ui.button(offer.label).clicked() {
-                self.ops.push(offer.op);
-            }
+            let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
+                Some((_, count)) => {
+                    *count += 1;
+                    *count
+                }
+                None => {
+                    seen.push((offer.label.clone(), 0));
+                    0
+                }
+            };
+            let key = ("placement", offer.label.clone(), count);
+            super::hold::block(ui, (key.clone(), "said"), |ui| {
+                crate::widgets::message(ui, offer.said);
+            });
+            super::hold::block(ui, (key, "act"), |ui| {
+                if ui.button(offer.label).clicked() {
+                    self.ops.push(offer.op);
+                }
+            });
         }
     }
 
@@ -1025,28 +1069,39 @@ impl ViewerBehavior<'_> {
         let read = crate::world::body_read(doc, node, body)
             .and_then(|read| crate::world::read_var(doc, &read));
         let standing = self.session.run_standing();
-        if let Some(var) = read.filter(|var| crate::world::product_reads(doc).contains(var)) {
-            crate::widgets::message(ui, "in the product");
-            if ui.button(TAKE_OUT_OF_THE_PRODUCT).clicked() {
-                self.ops.push(SessionOp::SetProduct {
-                    bodies: crate::world::product_without(doc, var),
-                });
+        let in_product = read.filter(|var| crate::world::product_reads(doc).contains(var));
+        // What the body's standing says and the button that changes it
+        // are blocks apart (`pane::hold`): the sentence arriving moves
+        // no button under the pointer.
+        super::hold::block(ui, "product said", |ui| {
+            if in_product.is_some() {
+                crate::widgets::message(ui, "in the product");
             }
-        } else if read.is_some() {
-            // A node that makes a body is offered the door; it is live
-            // only while the add would put a body in the product.
-            let waits = if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
-                Some(PRODUCT_WAITS_FOR_A_VALUE)
-            } else if !crate::world::is_drawn(doc, &standing, node) {
-                Some(PRODUCT_WAITS_FOR_A_PICTURE)
-            } else {
-                None
-            };
-            if crate::widgets::gated_button(ui, egui::Button::new(ADD_TO_THE_PRODUCT), waits, None)
-            {
-                self.ops.push(SessionOp::AddToProduct { node, body });
+        });
+        // A node that makes a body is offered the door, greyed with what
+        // it waits for until the add would put a body in the product.
+        let op = super::hold::block(ui, "product act", |ui| match in_product {
+            Some(var) => {
+                ui.button(TAKE_OUT_OF_THE_PRODUCT)
+                    .clicked()
+                    .then(|| SessionOp::SetProduct {
+                        bodies: crate::world::product_without(doc, var),
+                    })
             }
-        }
+            None if read.is_some() => {
+                let waits = if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
+                    Some(PRODUCT_WAITS_FOR_A_VALUE)
+                } else if !crate::world::is_drawn(doc, &standing, node) {
+                    Some(PRODUCT_WAITS_FOR_A_PICTURE)
+                } else {
+                    None
+                };
+                crate::widgets::gated_button(ui, egui::Button::new(ADD_TO_THE_PRODUCT), waits, None)
+                    .then_some(SessionOp::AddToProduct { node, body })
+            }
+            None => None,
+        });
+        self.ops.extend(op);
     }
 
     /// **One row per value**: a scalar slot on its own, or a 3-vector's
@@ -2573,17 +2628,19 @@ pub(crate) fn slot_doors(
     slot: SlotId,
 ) -> FieldVocabulary<impl Fn(SlotValue) -> SessionOp, impl Fn(String) -> SessionOp> {
     FieldVocabulary {
-        // A lone `0` is the constant zero, not a value typed
-        // (DESIGN `[variables.literals]`, GUI-DESIGN G4): it reads the
-        // constant, as the text door reads `0`, and draws no offer. A
-        // zero with a unit (`0 mm`) is text, and is the person's.
-        number: move |value| match value {
-            SlotValue::Continuous(0.0) => SessionOp::SetSlotExpression {
-                node,
-                slot,
-                text: "0".to_owned(),
-            },
-            value => SessionOp::SetSlot { node, slot, value },
+        // A lone `0` reads the constant, as the text door reads `0`
+        // (`props::is_lone_zero`): a count's `0` too, the integer
+        // constant.
+        number: move |value| {
+            if props::is_lone_zero(value) {
+                SessionOp::SetSlotExpression {
+                    node,
+                    slot,
+                    text: "0".to_owned(),
+                }
+            } else {
+                SessionOp::SetSlot { node, slot, value }
+            }
         },
         text: move |text| SessionOp::SetSlotExpression { node, slot, text },
     }
@@ -3520,6 +3577,38 @@ mod tests {
     use pncad::document::RecipeNodeId;
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, test_utils::refusal::tagged(4));
+
+    /// **A slot's number door reads a lone `0` as the constant, a
+    /// count's too** (intended: G4's lone `0` is the constant at any
+    /// dimension, and a count's zero is the integer constant): a zero,
+    /// of either sign or a count, goes through the text door as `0`; any
+    /// other number, and so `0 mm` too, which is text before it reaches
+    /// either door, does not.
+    #[test]
+    fn a_slots_number_door_reads_a_lone_zero_as_the_constant() {
+        use crate::props::SlotValue;
+        use pncad::document::SlotId;
+        let doors = super::slot_doors(NODE, SlotId::Distance);
+        for zero in [
+            SlotValue::Continuous(0.0),
+            SlotValue::Continuous(-0.0),
+            SlotValue::Count(0),
+        ] {
+            assert!(
+                matches!(
+                    (doors.number)(zero),
+                    SessionOp::SetSlotExpression { ref text, .. } if text == "0"
+                ),
+                "{zero:?} is the constant"
+            );
+        }
+        for value in [SlotValue::Continuous(0.002), SlotValue::Count(3)] {
+            assert!(
+                matches!((doors.number)(value), SessionOp::SetSlot { .. }),
+                "{value:?} is a value typed"
+            );
+        }
+    }
 
     /// **An assertion's shape row answers the shape a click chose**: a
     /// clearance's row offers every shape, and a click on `between`

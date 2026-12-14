@@ -258,6 +258,356 @@ are not recorded this sitting, designer rows are.
     reach (a datum-based part, a path sweep, loft, shell, patterns,
     assembly).
   Review tiers are set as each lane reports.
+- Lane sessions (2026-12-13): `ux/inspector` session_013mPGJ6LFaW4sHvzdXXuDFi;
+  `ux/profile-rows` session_013mPGJ3n8yusyHGR9SchW6K; `ux/failure-at-site`
+  session_013mPGJ5TNvebAtktttjTiMJ; `ux/draw-on-datum`
+  session_013mPGJ6GZL218kXueB2Ar6c; `ux/chrome-tail`
+  session_013mPGJ1dUXmh1mV97WEmM8X; drive 2 session_013mPGJ2GMKNs5KaG2vewBZX.
+  Each reports by `send_message` to the orchestrator's session.
+- 2026-12-13 — Paused at the user's request, then restarted. The six
+  lane sessions above had their opening briefs cancelled by the pause
+  before they ran, so they were archived (nothing pushed) and restarted
+  with the same briefs: `ux/inspector` session_013mPGJ52yUiUy17cJ2o6J8B;
+  `ux/profile-rows` session_013mPGJ3SFegu9Z7Uo6zZR75; `ux/failure-at-site`
+  session_013mPGJ3ANuvL9Yy1chUW2xM; `ux/draw-on-datum`
+  session_013mPGJ6FpvKxnEh7KUVD8Db; `ux/chrome-tail`
+  session_013mPGJ5LJ2HU3SBSnte9GPR; drive 2 session_013mPGJ3umMjxsG5eQpb5CUB.
+  The two reviews and two designers resumed where they stopped.
+
+## 2026-12-13: 9035 after Ev's D3 comment
+
+Designers C and D (see the analysis branch for models) reported independently and agreed:
+take Ev's suggestion, withdraw D1 and D2, keep D3. Both found that
+the first round missed PR 7075 (`[recipe.doors]`), where Ev approved
+that a crossed profile's edit lands and "the outline goes red"; I
+checked the 7075 comments before acting on it. No further round was
+needed. The PR was revised in place: the README's live-edit rule went
+back to main's text plus one sentence citing `[recipe.doors]`, and the
+item narrowed to the stand-in. The fork-log row records the round, and
+the body carries C's and D's `For Ev` sections. Ev has been asked to
+confirm D3 alone.
+
+Since Ev had approved D3 itself, its build is dispatched now:
+`ux/failed-profile-loops` (session_013mPGJ3VxQ6QEebdmbjT7Qk), based on
+the lane base plus `ux/ev-draft-holds`. It attaches to
+`ux/failure-at-site`'s callout rather than writing a second one, and
+both lanes were told.
+
+Filed from the designers' side findings:
+`placement-hold-predates-the-door-rule` (P3, design) and
+`a-door-refused-draft-has-three-stale-behaviours` (P3).
+
+## 2026-12-13: exploratory drive 2 adopted; three design forks
+
+Drive 2's findings (cherry-picked as 6482c8a03b) filed ten rows. Four
+are P1:
+- `a-loft-between-a-rectangle-and-a-circle-refuses`
+- `a-mate-reads-as-unpicked-once-it-lands`
+- `a-part-with-no-product-is-offered-then-fails`
+- `a-row-of-holes-lights-the-checks`
+
+It also added evidence to three existing rows. Re-banded
+`a-profile-cannot-be-re-seated-on-a-datum` to P0 and widened it to
+creation: no part can be started on a datum, which the drive hit on its
+first revolve. The draw-on-datum lane was told to do creation first.
+`doors/the-viewer-cannot-author-a-sweep` reads P0 from the window too,
+but its band is DOORS' call; noted there, not changed.
+
+`a-mate-reads-as-unpicked-once-it-lands` is dispatched to `ux/mate-picks`
+(session_013mPGJ3AGxXXp9hNnvHUmyC). Review tier at report.
+
+Three P1 rows are design forks, and their designers were dispatched
+together (draws on `analysis/design-fork/<id>`, protocol 97a6ab3606):
+- `a-row-of-holes-lights-the-checks`: two designers.
+- `a-part-with-no-product-is-offered-then-fails`: three.
+- `a-loft-between-a-rectangle-and-a-circle-refuses`: three.
+
+Each was handed the problem and where to look, not options.
+
+## 2026-12-13: 9033 reviewed; the part fork goes to Ev
+
+**PR 9033 (`ux/editing`).** The review was FULL tier, on Opus: the unit is mostly chrome, so it can be read and believed, but it fixes reflow, where a driven picture was needed. The reviewer reported 4 MAJOR, 7 should-fix and 6 nits, and every one is accepted. The MAJORs:
+- the hold does not cover a status line leaving with the pane at the top;
+- a new circle lands at the origin whenever the preview is an Err;
+- inline notes reflow the rows mid-pane;
+- the zero exclusion narrows GUI-DESIGN G4.
+
+For the last one the fix pass conforms to G4 as written (defaults are never offered) rather than asking Ev. The reviewer's tests are on `ux/editing-reviewer-tests`; seven fail at 106e40b355 by design. The fix pass runs on `ux/editing` in its own session, session_013mPGJ5C2CdCGKMSgPWbtaN. Its brief weighs reserved space against scroll compensation: one criterion, no row under the pointer moves on any frame, covers M1, M3, S1 and S2. The inspector and profile-rows lanes were told about the shared functions. The "hides the part" half of `a-half-typed-value-hides-the-part-and-moves-the-pane` is carried by 9035's D3, not by 9033.
+
+**PR 8981 (`ux/viewport`).** CI on 7c586260d8 is red on `review_gui2_r2::cursors_across_the_pane_never_disagree_with_the_id_map`. The test expects no refusal from random cursors, but a cursor on a box edge gets the documented `Ambiguous` refusal. Seed: CAD_FUZZ_SEED=0x2f0e96e2580253ad. It is likely the test's own fault, but not yet reproduced on main. The reviewer was given it and the driven face-pick miss (`a-visible-face-reads-nothing-under-the-cursor`) as claims to falsify.
+
+**Drive 2 follow-up** (f17d908b3d, cherry-picked). It unelided the findings and drove three variants. It filed `subtracting-a-pattern-takes-only-the-member-clicked` (P1) and `a-visible-face-reads-nothing-under-the-cursor` (P2).
+
+**Part fork → `[ev]` PR 9149** (`ux/ev-part-product`, protocol 97a6ab3606). The three designers converged after two rounds. Fork-log row 9149 holds the recommendation half; labels and tokens are kept privately for the second commit. The row's file exists on both this branch and the PR branch, so expect a trivial add/add conflict when the second of them merges: take 9149's version.
+
+**Loft and holes forks.** Both are in round 2. Each crossed in round 1, so round 2 asks the question beneath each split.
+
+## 2026-12-13: the holes and loft forks go to Ev
+
+**The holes fork → `[ev]` PR 9153** (`ux/ev-holes-checks`). Two designers converged after four rounds:
+- connectedness reads each `⊔`'s arrivals and the product, with a derived count, as a caution; this edits CHECKS.md DS6;
+- "takes nothing" is reported at the operation, as a caution; a fused family whose copies all stand apart is exempt;
+- the combine re-targets the placement instead of stacking an identity copy;
+- a pick on a member in a list seat reads the whole family;
+- the bottom-plane cautions are a COINCIDE defect.
+
+The two designers swapped places on where to ask about the datum. That is a question of how to ask Ev, so I decided it: question 2 on the same PR, not blocking the merge. Fork-log row 9153 is in the two-designer table.
+
+**The loft fork → `[ev]` PR 9154** (`ux/ev-loft-circle`). Three designers converged after four rounds. The sweep README gains the circle clause: a whole circle is cut at the points facing its neighbour's vertices, and this waits on PR 7454. Unequal vertex counts refuse as a limitation that names match points. A circle between two sections with corners refuses, with a `circle_split` lead. Two notes:
+- **LATHE's by-run row.** It removes the station workaround for 5-to-4; the recommendation is to accept that. The skin cannot tell a written station from a fillet's run-in; all three designers checked this in code.
+- **Left to the build.** Two G6 wording details.
+
+Fork-log row 9154 is in the three-designer table, beside 9149. Expect an adjacent-insert conflict in DESIGN-FORK-LOG.md when the second of them merges; keep both rows.
+
+The relay row (a circle between two cornered sections, with its coincidence decision) is still to be filed. A side-rows lane (`ux/side-rows`) is filing the designers' off-question findings.
+
+**Review tiers (2026-12-13).**
+- PR 9151 (`ux/inspector`): FULL, on Opus. It is a large Properties restructure that adds a create bar and a Variables pane and removes three tests. Believing it takes more than reading it, and the user asked for Opus reviews.
+- PR 9146 (`ux/chrome-tail`): STYLE, on Opus. These are four small chrome rows. The Escape latch and the typed name's lifetime are checked as claims.
+
+Both reviews started while CI ran, on the heads at dispatch; a delta review follows if a head moves materially.
+
+**Side rows** (`ux/side-rows` d9a3e77c93, merged here). The designers' off-question findings are filed:
+- `borders/the-empty-product-is-still-described-as-an-empty-world` (P3);
+- `ux/a-drives-dump-does-not-show-a-disabled-control` (P3);
+- `carverest/a-loft-slab-blames-the-user-for-a-pole-count-compatible-strips-rule-out` (P3);
+- `coincide/two-caps-flush-on-one-constant-plane-are-not-shown-identically-zero` (P1, because it blocks 9153's recommendation; COINCIDE's budget was already 39/30);
+- `refs/a-negative-extrude-names-its-sketch-plane-cap-the-end-cap` (P2);
+- `ux/a-combine-drops-a-free-moved-operand-back-where-the-model-has-it` (P2, design).
+
+Two findings were appended to existing rows: `a-failure-reads-in-kernel-vocabulary` (EmptyProduct's recourse) and `coincide/the-coincidence-doors-construction-facts-have-no-one-source` (the rung-1 walk on a face).
+
+**PR 8981 review (FULL, Opus).** Nothing MAJOR in the PR's own code. CI is red on a fuzz sweep that treats an edge's documented `Ambiguous` tie as a failure. It reproduces on main at merge-base 3220734c95 and runs here only because 8981 edits that test file. All findings are accepted:
+- should-fix: the curved-face message sticks after the latch; the trace preview is drawn off the face; two tests have no teeth; the view_toggles harness cannot see a datum; the doctail row is fixed;
+- the nits;
+- style Q1 and Q7: the screen view becomes `DisplayView` state, so a `None` no longer hides every datum.
+
+The reviewer's probes are on `ux/viewport-reviewer-tests`. The fix pass first went to cloud session session_013mPGJ27s5UetSyu1D7TYag, which the session limit never started; it was archived unstarted, and the fix pass runs as a local lane in the `merge-viewport` worktree.
+
+The driven face miss was a coordinate slip in the drive (`vclick` takes fractions of the viewport rect, not the window), so `a-visible-face-reads-nothing-under-the-cursor` is closed. The doctail row `an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part` closes in 8981's state-sync commit.
+
+**PR 9146 (`ux/chrome-tail`) reported gate ok** at d1cb46db6d. It settles VSEAM's `design: true` row `a-new-documents-typed-name-is-kept-nowhere` the "keep" way. That is an easy-to-reverse GUI choice, which Ev's PR 8205 rule says to pick and build, so it is not a fork. The lane filed `escape-does-not-close-the-add-part-chooser` (P3); it was left alone because ux/inspector owns `pane/create.rs` right now. The STYLE review on Opus is running.
+
+## 2026-12-13: 9151 reviewed; fix pass sent
+
+PR 9151 (inspector) FULL review on Opus at 9bf2a3be45 found 2 MAJOR:
+M1, a node's tag is spelled in plain view while the Place tool is
+open (`placement.rs` `said_target`, with sibling sites in create.rs);
+M2, selecting a variable by its row moves the Variables pane under
+the pointer, which is the row's own defect come back. It also found
+S1–S6 (an untested hidden-form guard, the wrong reason for an open
+path, Discard above Cancel, a doubled "Read by", the header scrolled
+away on a failed run, weakened tests), five layout differences from
+the README, style points and N1–N8. All are accepted. The fix pass
+went to the inspector lane with reviewer tests A–C. The class behind
+M1 (a plain-text path that can reach `Speaker::TAG`) is asked to
+become typed or one checked door; if that is too big for the pass, it
+is filed. The mate-picks lane (PR 9155) was told to ship the
+`reconcile` fix and to file item 5 (a body inside another) as a
+design row rather than pick a fix.
+
+## 2026-12-13: 9155 (mate-picks) review tier
+
+PR 9155: FULL, Opus. The own change is about 209 lines, but its
+claim is that one per-frame path was the only one rewriting a side,
+which takes more than a read to believe. The lane reports one root
+(`reconcile` via `seat_mut`) for drive items 1–4, and files item 5 as
+a design row, `a-copy-moved-into-a-bodys-space-lands-inside-it`.
+
+## 2026-12-13: 9146 reviewed; fix pass sent
+
+PR 9146 (chrome-tail) STYLE review on Opus at d1cb46db6d found no
+MAJOR. Should-fix 1 is a class: one Escape does two things whenever
+something other than a focused text field takes it. The cases are an
+open menu, a field putting back its held value, an abandoned value
+drag, and an orbit; each also closed Checks. The latch knew only
+about text focus. The fix asked for is the class, not the four
+instances: the windows close only on an Escape nothing else took.
+Should-fix 2: the VSEAM typed-name row still read `design: true`
+while carrying its answer. The decision (keep) was the orchestrator's
+and is logged above; the row is closed in the fix pass. Nits 3–10
+are all accepted. The layout shift that puts `Pattern tool…` under a
+still pointer goes as evidence onto the moving-control row.
+
+## 2026-12-13: 9155 reviewed; fix pass sent
+
+PR 9155 (mate-picks) FULL review on Opus at 4ca5036487. The root
+cause holds: `reconcile` was the only per-frame path rewriting a
+side. The review found one MAJOR: the new text for a landed mate is
+derived by a heuristic (`written_entity`'s `.last()`), so a frame
+mate names the vertex at all four seats, which is false where main
+said a vague but true `as written`. Should-fix: two copies of one
+part read alike, because the held body was dropped; a new site of
+the plain-text tag class at `placement.rs:872`; a landed datum side
+still says `as written`; and re-seating one seat of a loaded frame
+side drops the other seat. The class behind the root cause, a
+converting accessor named like a plain one, is to be closed by type
+or name, not by the instance. Everything is accepted. 9155 now
+stacks on ux/inspector (9151) so its written arm goes through the
+same plain-text door. The reviewer's tests are on
+`ux/mate-picks-reviewer-tests`.
+
+## 2026-12-13: four reviews started while CI queues
+
+The lanes' gates sit queued behind the account's runs (profile-rows
+reported about 50 minutes queued). That wait is a runner-queue
+finding, not a CI-duration one. So the reviews start on each lane's
+PR head now rather than at `gate ok`:
+- 9163 (failed-profile-loops): FULL, Opus.
+- 9164 (draw-on-datum): FULL, Opus.
+- 9161 (profile-rows): FULL, Opus; it stacks on inspector, which is
+  mid fix pass.
+- 9168 (failure-at-site): FULL, Fable, as the user's cross-model
+  exception. It reshapes how a node's failure is carried from
+  editor-core to every viewer surface, an architectural change whose
+  impact is broad, so a second model's read is worth its cost.
+
+Each lane holds its head unless CI goes red on its own change.
+
+## 2026-12-13: the disk filled; the 9161 review is deferred
+
+At about 09:10 the session's disk allowance ran out (about 70 GB,
+with `df` reading 0 free). The cause was four local reviews building
+at once beside the 8981 fix pass's workspace target (27 GB). Two
+review targets also ran past the brief's 6 GB budget (14 GB and
+9.8 GB). The Fable reviewer of 9168 lost a probe build to it.
+
+The 9161 (profile-rows) review was stopped and its target deleted.
+Its head had already moved, and it will move again when the inspector
+fix pass lands, so its review restarts on that head instead. The
+other reviewers were told the budget again, and the fix pass was
+asked to trim.
+
+This is a friction finding: on this box, four concurrent local
+builds of the viewer's test targets do not fit in one session's
+allowance. Local reviews run at most three at a time, and a
+workspace-wide fix pass counts as two.
+
+## 2026-12-13: 9164 reviewed; fix pass sent
+
+PR 9164 (draw-on-datum) FULL review on Opus at 727451b750. The
+review's viewer probes never compiled because the disk filled, so its
+viewer-side findings are read from code. Findings:
+- Draw free on a profile that reads a traced face commits, then fails
+  at evaluation, while four docs, the Python stub among them, promise
+  a refusal at the door. Treated as MAJOR.
+- Draw on seats a datum picked in the graph with no dry run, so a
+  frame the door will refuse is offered (G6).
+- Three new plain-text sites spell node tags (G4); 9164 now stacks on
+  ux/inspector to go through its one door.
+- The README was not updated.
+- An issue the PR body claims to have filed is not in the tree.
+- A datum in the boss's own space is admitted, though cascade delete
+  and the graph read it as a read.
+
+Everything is accepted. A class shows twice (9155 and 9164): new
+plain-text lines keep spelling tags while the inspector fix is in
+flight. Both lanes now stack on it; the class door itself is in the
+9151 fix pass. The reviewer's tests are on
+`ux/draw-on-datum-reviewer-tests`.
+
+## 2026-12-13: 9163 reviewed; fix pass sent
+
+PR 9163 (failed-profile-loops) FULL review on Opus at 358ee1403d
+found two MAJOR. One is CI red on the lane's own code (a failure read
+outside the one drawer). The other: a failed profile on a body now
+refuses free-moving that body's space, because the box check reads
+`committed`, which now holds stand-ins with no value.
+
+The second is the class: a stand-in is a third kind of committed
+profile, encoded as a bool plus an Option, so a reader can forget it.
+The fix is an enum that makes every reader say.
+
+Six should-fix:
+- a resolve fault keeps no loops, so `DeleteVar` makes the part vanish
+  again;
+- a one-step refusal lights nothing;
+- the callout sits on a corner;
+- a stale window shows before a run lands;
+- the promised callout is unbuilt;
+- the stale-premise sweep is half done.
+
+`NodeError::written` on every literal is also a silent break hazard
+with open PR 9101 (`boxfinish/turn-engine`). A typed payload on the
+profile kinds removes it. Everything is accepted. The reviewer's
+tests are on `ux/failed-profile-loops-reviewer-tests`.
+
+## 2026-12-13: 9168 reviewed; fix pass sent
+
+PR 9168 (failure-at-site) FULL review on Fable at 76cf6b9f72, the
+cross-model exception. The viewer findings come from reading only:
+the disk had filled, and the review build had grown past budget.
+
+One MAJOR: the stated "fits under" bound is the first failing pair's,
+not the decision's, so on a parallelogram a size under the stated
+bound still fails. The fix is to bound by the minimum over every
+failing pair, after the whole screen. The review also found seven
+should-fix:
+- paths still say a failure outside the one value, in metres;
+- a dead second value is still carried;
+- a kernel address stands on the *where:* line;
+- the cusp failure loses its site;
+- edge and vertex sites anchor no callout;
+- callouts overlap and block picking;
+- the headline's setback/width quantities are false for three of its
+  four callers.
+
+The class behind the first should-fix: any `Run::Told` that misses
+the failure value falls back to canonical metres through a default
+arm. The fix makes that impossible rather than rarer. Everything is
+accepted. The reviewer's tests are on
+`ux/failure-at-site-reviewer-tests`.
+
+## 2026-12-13: 9161 reviewed; fix pass sent; 8981 delta reviewed
+
+PR 9161 (profile-rows) FULL review on Opus at ba26b88fee. It ran
+under a 6 GB target cap and without the `app` feature, so the
+app-level findings come from reading. No MAJOR. Should-fix:
+- a stale segment pick can fire on a later frame;
+- "start at" is shown for rows where nothing starts;
+- the prose class about `Verb`'s `Display` was not swept;
+- a no-doors sentence is false for most rows;
+- the handle menu offers moves the lattice refuses;
+- the click is resolved by a parallel nearest-segment search, beside
+  an unused `step_of_segment` and two other distance copies.
+
+The lane's "three CI failures are inspector's" did not hold up: no
+9161 run ever completed a test job, and the one completed red was its
+own lint. Everything is accepted.
+
+PR 8981's delta review found nothing MAJOR; every mutated test goes
+red. One should-fix remains: the datum-frame seam test cannot fail at
+an origin datum. A small second round went to the local lane, with
+nits and the double computation of the frame's view. The orchestrator
+owes doctail a note: 8981 removes the refusal its row describes. The
+note goes in at 8981's state-sync.
+
+## 2026-12-13: 9033 delta reviewed; second round sent
+
+The 9033 delta review on Opus at cb8e63049d found the hold sound for
+one change at a time, and every fix it switched off turned its test
+red. It found three new MAJORs:
+- two blocks changing in one frame cancel in the hold's arithmetic,
+  so the row moves 63 px;
+- typing `0` in the GUI stores a literal, so the offer row's main
+  complaint returns;
+- the status region shares a block with the forms under it.
+
+The second is answered at the door: a lone `0` writes the constant
+zero, as G4 and DESIGN say. A value filter on offers was not used.
+Default zeros stay tracked in `a-template-zero-is-written-as-a-typed-literal`.
+Should-fix: `placed_among` keeps a stale outline; an S6 test is
+missing; egui's two-pass cap. The tool-form row goes in as
+`design: true`. The reviewer's tests are on
+`ux/editing-delta-reviewer-tests`.
+
+## 2026-12-13: PR 8981 merged
+
+PR 8981 (`ux/viewport`) merged to main as 62d7bc347e, after the state-sync
+commit c962edcc5c on the green head 5468770b60. Lanes stacked on
+ux/viewport (editing, inspector, mate-picks, profile-rows,
+failed-profile-loops, draw-on-datum, failure-at-site) bring main in at
+their next merge, and the branch stays until none stacks on it.
 ## 2026-12-13: 8981 state-sync
 
 PR 8981 (`ux/viewport`) merges at 5468770b60 with `gate ok` green.
@@ -274,3 +624,611 @@ whose refusal this PR removes (note left on DOCTAIL's log).
 `the-viewport-has-no-scale-or-orientation` (partly done) stay open.
 The latent fuzz red on main is fixed here, and the skip is bounded to
 the documented tie.
+
+## 2026-12-14 — 9033 merged
+
+PR 9033 (`ux/editing`) merged at its round-5 head 69456210fc. It went
+through FULL review (Opus) and deltas 2–3 (Opus), then delta 4 (Fable,
+the cross-model exception for the reflow hold), and round 5 got the
+orchestrator's read.
+
+Round 5 changed four things:
+- status pieces and placement offers are keyed by what they are, with
+  a count of the like before them;
+- each offer is a block on its own line (`widgets::offer_control`);
+- a give-back the pane cannot make is clamped to the pane's offset and
+  reserved;
+- `block` debug-asserts that it is drawn after this pass's reserve.
+
+One reviewer test was re-premised: `rev5_a_shrink_after_…` left the
+pointer inside the block that then shrank, which the rule leaves
+unheld. It is now `a_shrink_after_the_person_scrolled_back_over_a_held_scroll_is_reserved`,
+red without the clamp.
+
+Closes seven rows:
+- `a-half-typed-value-hides-the-part-and-moves-the-pane` (the reflow
+  half; the vanishing half is carried by
+  `a-profile-edit-that-fails-lands-anyway`);
+- `a-new-circle-loop-lands-on-the-last-one`
+- `a-path-ending-on-its-start-does-not-close`
+- `bad-input-is-reported-far-from-the-field`
+- `path-rows-show-bare-numbers-in-mixed-units`
+- `same-value-as-offers-every-coincidence`
+- `the-variable-name-field-opens-without-focus`
+
+Filed the residue the PR disclosed: `a-landed-path-row-holds-two-units`
+(P2), a defaulted field beside a typed one under review 6302's rule.
+
+The ux/orchestrator branch is NOT merged here. It carries main from
+after this branch's base, so it would re-earn the gate. Its tracker
+content goes to main in a tracker PR of its own.
+## 2026-12-13: cloud lanes do not read their queue while they poll CI
+
+Four lanes (9151, 9161, 9163, 9164) each sent a gate report on their
+original work after a fix pass had been sent to them, sometimes more
+than an hour earlier. Each had polled CI in a loop that never yielded
+a turn, so `send_message` deliveries sat unread. The cost is the CI
+queue time, up to an hour, before the fix pass even starts. This is a
+friction finding. A lane brief should say to end the turn while
+waiting on CI (or check the inbox between polls) rather than loop in
+one turn. That wording belongs in the lane brief template, which is
+`docs/prompts/` ground and waits for Ev, so it is noted here, not
+changed.
+
+## 2026-12-13: Ev approved 9035 (D3 alone); merged; the account's limit
+
+The account's weekly usage limit stopped every lane at about 11:15
+UTC. They resumed when usage came back, at about 20:15 UTC.
+
+Ev approved PR 9035's revision at 15:08Z ("sounds great!"): D3 alone.
+A failed profile draws its loops; D1 and D2 are withdrawn, so an edit
+the door takes lands. The fork row's second half went in (Ev's
+decision, match, and the four designers' models from the analysis
+branch), and 9035 merged as 2d21a274ed (docs and work only). D3's
+build is PR 9163 (failed-profile-loops), in its fix pass. PRs 9149,
+9153 and 9154 still wait on Ev.
+
+## 2026-12-13: 9151 delta review
+
+Inspector's fix pass landed at 0f06c0b470: M1, M2, S1–S6, the style
+items, N1–N8 and reviewer tests A–C, plus the `cfg(feature = "app")`
+line and a merge of ux/editing (status, sweep, product and placement
+become separate hold blocks under the pinned name/Delete row). Delta
+review on Opus, the same tier as the first round: it re-runs reviewer
+tests A–C, hunts the rest of M1's class (a tag in plain view), and
+reads the ux/editing merge's resolution. It is the fourth local
+review. The build mutex serializes them, and 40 GB of disk was free.
+
+## 2026-12-13: 9155 delta review, in its own session
+
+Mate-picks' fix pass is at 17f95c202d. Its previous head, 543b9da06a,
+was green; the new head adds only a clean merge of ux/inspector. The
+fix pass itself sits in the resolution of the merge commit b35f9d36bb,
+which also merges the reviewer tests and ux/inspector (placement.rs
++489/-156). The lane was asked to keep fixes in ordinary commits.
+
+The delta review runs on Opus, the same tier as the first round.
+Four reviews already share this box's build mutex, so this one is a
+cloud session of its own (session_013mPGJ2yM8ifQWJafFfPAPg). It
+reports by message and pushes its tests to
+`ux/mate-picks-reviewer-tests-2`.
+
+## 2026-12-13: 9163 delta review and its second fix round
+
+The delta review ran at 73e65b9a6f, and still applies to 552a16ccd,
+which only merges main. No new MAJOR. M1 and M2 are fixed. Its tests
+are on `ux/failed-profile-loops-reviewer-tests-2` (4110d79cd7: six
+tests, four red at head).
+
+The second round sent to the lane:
+- S1: a loop whose geometry is unresolved, after DeleteVar, lights
+  nothing.
+- S6: half-swept; two missed premises, `drawn_plane` and `NoSpace`.
+- The site lane now covers hovered and selected edges. This reverses
+  9168's rule; 9163 owns the fix, and the 9168 lane was told.
+- The S1 re-resolve runs outside `k_stats::detached`.
+- The style point: one rule and one drawer for where a cut loop stops.
+- Two nits.
+
+Q7 was reversed: the written loops move off `NodeError` into a side
+table on the evaluation (or, failing that, `WrittenLoops` is sealed).
+The lane's decline ruled out a wrapper kind only. The field's churn is
+live: open PR 9198 (`boxfinish/parted-at`) builds a `NodeError`
+literal without it, so whichever lands second breaks. A side table
+needs no word to boxfinish.
+
+Two class findings:
+- **A sweep by regex sees only the call shapes it spells.** S6's
+  `evaluation\.value\(node\)\?` missed `.and_then(|e| e.value(node))`,
+  and two premises with it. A lane's sweep names its pattern in the
+  PR body, so a reviewer can check its reach.
+- **A field added to a struct that other crates build by literal
+  breaks every open PR that builds one.** With no `Default` or
+  builder, the break shows only when the second PR lands, and a CI run
+  on a stale merge ref can miss it. Prefer data the struct's readers
+  can reach without a new field, or a constructor.
+
+## 2026-12-13: 9155 delta review and its second fix round
+
+The delta review ran at 17f95c202d. It found no MAJOR. F1 (a landed
+frame mate named the vertex at every seat) and F4 (a landed datum mate
+read `to: as written`) are fixed, verified by behaviour; claims 1–7
+held. Its one test is on `ux/mate-picks-reviewer-tests-2` (ec5485ffb)
+and passes at head. It guards the flip and offset a kept-written seat
+goes back under, which none of the lane's tests could catch, as the
+reviewer's mutant showed. The second round sent to the lane:
+- adopt the test;
+- two docs that overstate (`ProposedMate` sites, the README's "a
+  pick's words");
+- three style items: two homes for "say an entity of a selection",
+  including `tree.rs:728`'s `names.first()`, which is F1's heuristic
+  outside placement.rs; a bool parameter; and `format!`-built English;
+- file a row for the pre-existing gap that a written seat is never
+  checked for loss.
+
+## 2026-12-13: 9146 delta review and its second fix round
+
+The delta review ran at 86a1ef0848. It found one MAJOR, which the fix
+pass introduced: `properties.rs` consumes Escape through
+`take_escape`, so every Escape reader drawn later in the frame misses
+it. egui's `DragValue` and `drag_gesture_ops` then commit an edit or a
+drag the user meant to abandon. The reviewer showed it with two
+probes, and a third showed that label selection is no longer cleared.
+Its tests are on `ux/chrome-tail-reviewer-tests-2` (f1eaeeb0a3: three
+red at head).
+
+Round 2 sent to the lane:
+- **Escape design:** no reader consumes Escape; a reader that acts
+  records a claim; the window-closer runs last in the frame and acts
+  only on an unclaimed press; presses are counted one way. A held
+  button claims only during a real drag.
+- **Tests:** a test per reader that bites, and the source scan made
+  structural (one home for Escape reads).
+- **Invariants as types:** the document's name becomes one enum
+  field, and the floating windows become one list.
+- **Names and docs:** `.`, `..` and Windows-reserved names and
+  characters are refused; four stale docs are fixed.
+
+Class finding: **a consumed input event is gone for every later
+reader in the frame**, not only for the one the consumer meant to
+starve. In an immediate-mode UI, the order readers draw in is the
+order they read in, and a widget drawn later (egui's own included)
+cannot know a reader before it ate the key. Arbitrate by a per-frame
+claim read at frame end, never by consuming.
+
+Tier for round 2's delta review: the same, FULL on Opus. The Escape
+rule is now on its second design and is cross-cutting, but the
+reviewer's probes and mutation hooks give a second Opus round a
+concrete instrument.
+
+## 2026-12-13: 9161 delta review
+
+Profile-rows' fix pass is at 9ae2f4f2cc. It covers should-fix 1–6,
+the nits, and merges of ux/inspector (which carries ux/editing); each
+step row gets its own hold block. The delta review runs here on Opus,
+the same tier as the first round. The first review ran no app-level
+tests (its target hit the budget), so this round is told to test app
+behaviour by running it. It also checks whether the lane's
+`raw_door_census` red is on main's own tree.
+
+## 2026-12-13: 9033 delta review 2 and its third fix round
+
+The delta review ran at d910c6f546. Round 2's B, C and E are fixed,
+and each fails when reverted. Round 1's MAJOR A turned out to be a
+measuring artifact. The review found one MAJOR, which round 2
+introduced. Its six tests are on `ux/editing-reviewer-tests-2`
+(38a46a0a25), all red at head.
+
+Round 3 sent to the lane:
+- **The MAJOR: the profile row block swallows the row's doors.** It
+  wraps the refused sentence and the doors under it, so a refusal
+  arriving above a pointed-at door is "inside what changed" and is not
+  held. That re-opens round 1's M3 for profile rows.
+- A pass-2 change is judged against the discarded pass.
+- `row_outline` re-derives geometry from rows and misreads arcs.
+- The hold doc.
+- One home for "a lone `0` is the constant". The profile field still
+  writes a literal, deferred to the template-zero row, which I
+  corrected here: it had said profile fields were fixed.
+
+Class finding: **a hold block holds nothing a person points at below
+a part of the same block that changes height.** A block is all-or-
+nothing to the hold. The 9151 and 9161 delta reviewers, whose units
+carry these blocks, were sent the shape to check.
+
+Tier for round 3's delta review: **FULL on Fable 5.2**, as a
+cross-model read. Each Opus round on this unit's hold found a MAJOR
+in code the round before had written, and `pane::hold` is the shared
+mechanism every UX lane now stacks on. That makes it the especially
+tricky unit the user named as a candidate for a cross-model review.
+
+## 2026-12-13: 9151 delta review and its second fix round
+
+The delta review ran at 0f06c0b470. M2, S1, S3, S4, S6 and N1–N8 are
+fixed. Tests A–C bite (mutants turn each red), the ux/editing merge
+dropped nothing, and the non-app build is clean. Its tests are on
+`ux/inspector-reviewer-tests-2` (7ca75f6391, four red at head).
+
+Two MAJORs:
+- **M1's class is not closed.** The kernel writes an absent node as
+  `node <tag>` and a nameless space as `the space <id>` in plain
+  words, which `tree::said` passes through. Variable ids show as
+  `#22:…`, held-pick lines spell read and node tags, the Delete hover
+  spells one, and two tests pin a tag as the expected text. The scan
+  misses `impl Display` helpers, and its `production()` stops at the
+  first test module, so the end of `widgets.rs` is never scanned.
+- ux/editing's profile-row hold shape (33 px here). It reaches 9151
+  by merge and is fixed in 9033's round 3. The status and placement
+  blocks, both ux/editing's, likely share the shape; that went to
+  the 9033 lane as an addendum.
+
+**Unilateral call: 9151 restores Ev's ratified inspector order.** To
+fix S5 (the hold scrolls the name and Delete away when a failure
+arrives above the pointer), the fix pass pinned name and Delete above
+the open tool, split the status off, and put the range under the row.
+That changes the layout Ev ratified on 8950. The pin also cut Delete
+off in a narrow pane. Restoring the order needs nothing from Ev. S5's
+cost stands, filed as a design row
+(`the-selections-name-scrolls-away-when-a-failure-arrives-above-the-pointer`,
+P3, design) that goes to designers and then to Ev when it is taken
+up. The alternative, an `[ev]` question on 9151 now, would hold the
+merge train (9155, 9161 and 9164 stack on it) on an answer, while
+three forks already wait.
+
+Class finding: **a respelling door that knows one run kind lets every
+other spelling of the same thing through.** `said` respelled mentions,
+while the kernel had two more plain-word spellings of a node and a
+space. A G4 sweep has to start from every place the kernel spells an
+identifier, not from the viewer's call sites.
+
+## 2026-12-13: 9161 delta review and its second fix round
+
+The delta review ran at 9ae2f4f2cc. It ran the app tests and 11 drive
+scripts, which the first review could not, and found:
+- **MAJOR, the lane's own:** a click on a lone circle, a rectangle or
+  a `far end` row opens nothing. Focus goes to a selectable label,
+  because `first_field_after` guesses the first field by what senses
+  drag.
+- **should-fix:**
+  - an empty 12 px strip under every committed row, so the list jumps
+    on every edit;
+  - the move check fails open on mixed lists and fails closed on
+    lists that are already refused.
+- Seven nits.
+- **Inherited:** ux/editing's hold shape (389 → 422 px), which is
+  fixed in 9033's round 3.
+
+Its tests are on `ux/profile-rows-reviewer-tests-2` (94105e1a4f, four
+red at head). The second round went to the lane.
+
+The lane's `raw_door_census` red is inherited from main and already
+GREEN's row. The reviewer traced a likely cause: a rustfmt-wrapped
+attribute stops `attributes_above` before the module's cfg. That
+went onto `work/green/log.md` as a note.
+
+Class finding: **guessing a widget's id from what it senses lands
+on the wrong widget as soon as a row holds a selectable label.** The
+code that draws a row knows its first field's id, so it should return
+it.
+
+## 2026-12-13: 9155 round 2, orchestrator's read
+
+Round 2 is at 6f0b585d72: the reviewer's flip-and-offset test, docs
+and README bounded, `world::read_body` as the one home for a written
+selection's body, and one home for saying a selection's entities. The
+clearance seat now names every entity, not the first.
+`WrittenReads::of` is split into `whole` and `seats`, nested built
+poses read in parentheses, and the loss-check gap is filed
+(`a-seat-kept-as-written-is-never-checked-for-loss`, P3).
+
+Tier: **orchestrator's read**, no third review. The round is docs, one
+test, and a refactor that can be read and believed, with one wording
+change at the clearance seat. One rename was asked for: the new
+`tree::selection_said` shares a name with `DocSession::selection_said`,
+which means something else.
+
+## 2026-12-13: 9163 round 2, delta review
+
+Round 2 is at 22b42b9428:
+- the written loops move into a side table, `Evaluation::written`,
+  so `NodeError` is main's again;
+- an unresolved loop is lit at its anchor;
+- the re-resolve is detached;
+- the site is a 3 pt band under the picks;
+- `drawn_plane` and `NoSpace` read the stand-in;
+- there is one stop rule and one cross drawer;
+- the free-move limit is filed (`a-failed-free-profile-cannot-be-free-moved`).
+
+The delta review runs here on Opus at the same tier. It tests the
+lane's four claims, then mutates each previous fix back.
+
+## 2026-12-13: 9146 round 2, delta review
+
+Round 2 is at 525b0fc8db, with `gate ok` green on the first run. Every
+Escape read now lives in `widgets::escape`. Readers claim and nothing
+consumes; egui's takers are latched at frame end, and the window-closer
+runs last. The name is one `session::Backing` enum, the floating
+windows are one `app::Floating` list, and a `FileNameFault` refusal
+covers names that are not one portable file name. The delta review
+runs here on Opus, at the tier set in the last entry.
+
+Noted, not filed: `cargo clippy -p viewer --all-targets` without the
+`app` feature fails on dead code in `parts.rs` (`StoreRead::scanned`)
+and `tree.rs` (`test_constraint_row`), on main as well. CI's clippy
+runs with all features, so it never sees this. Two lanes (9146 and
+9151's delta reviewer) reported it independently.
+
+## 2026-12-13: 9033 round 3, delta review 3 on Fable 5.2
+
+Round 3 is at 7df55fec5b:
+- A profile row's block is its fields alone; the refused sentence is
+  its own block, and the doors are in none. The display block is
+  split the same way.
+- Every pass is judged against the frame's start.
+- `row_outline` is gone: each loop is placed against `sketch::preview`
+  of that loop alone, and memory is keyed by its first committed step.
+- `props::is_lone_zero` is the one home for a lone `0`.
+- A new defect is filed: `a-closing-arc-is-drawn-as-its-chord` (P2).
+- The lane's account says nothing of the status and placement blocks
+  from the addendum, so the lane was asked.
+
+Delta review 3 runs on Fable 5.2, as the round-2 entry set out: a
+cross-model read of `pane::hold`. It is told to enumerate every
+`hold::block` site against the rule.
+
+## 2026-12-13: 9155 round 2 done; its ux/inspector merge waits
+
+9155 is at d78b682001, with `gate ok` green on every job. The rename
+asked for is in: `tree::entities_said`. 9151's round 2 is in progress
+at c1cd0c6bc and reworks `PlacementEditor::line` and the plain-text
+door, which is where 9155 conflicts. 9155 holds until 9151's round 2
+is final, then merges that head once and routes `entities_said`
+through the typed plain-text door. Merging twice would resolve the
+same conflict twice.
+
+## 2026-12-13: 9161 round 2, delta review in its own session
+
+9161's round 2 is at 65ecdeeb52. It fixes the MAJOR:
+`ArgDoors::field` answers its field's id, and the guess-by-sense
+helpers are gone. It also:
+- removes the empty offers strip;
+- reworks the move check: it skips blank rows, fails open only past
+  a Written row, and greys only a refusal the list does not already
+  have, keyed by (verb, tip state);
+- maps a pending-fillet chain by its longest open-replaying prefix,
+  behind a leg-count guard.
+
+The lane declined "one unmappable loop unmaps every loop": with a pen
+step the editor draws no preview at all, so there is nothing per loop
+to map. The README says so, and the decline is accepted.
+
+The delta review runs on Opus at the same tier, in its own cloud
+session (session_013mPGJ4mSauqNBT6awHzYho), because three reviews
+already share this box. Its tests go to
+`ux/profile-rows-reviewer-tests-3`.
+
+## 2026-12-13: 9033 delta review 3 (Fable) and round 4
+
+Delta review 3 ran at 7df55fec5b, on Fable 5.2. The round's own fixes
+hold: the row split, the per-frame `base`, `drawn_alone` and the keyed
+memory. It read all 14 `hold::block` sites. It found:
+- **MAJOR: the addendum was not done.** The status block holds links
+  and recourse buttons under lines that change height (81 → 165 px),
+  with no act of the person needed. Placement and product share the
+  shape.
+- **should-fix:**
+  - the new "one home" for a lone zero has a dead arm, regresses
+    placement on `0.0`, and duplicates the kernel's `Formula::is_zero`;
+  - the filed chord defect is not real (the slot's close is refused
+    for an undeclared tangent seam), and the lane's D test cannot go
+    red for arcs;
+  - a last-pass change can displace the row for good.
+- Nits.
+
+Its tests are on `ux/editing-reviewer-tests-3` (4aff0515e5, five red).
+Round 4 went to the lane. The template-zero row now names the ignored
+test.
+
+The cross-model read earned its place: Fable found the addendum gap
+and the zero rule's kernel home, which the lane's account did not
+mention. (This is not a reviewer-experiment row. The user asked that
+reviewer experiments not be recorded this sitting; this is the tier
+choice logged at dispatch.)
+
+Two class findings:
+- **"One home" minted beside an existing kernel home is a second
+  spelling.** Before adding a home for a rule, grep the kernel for it.
+- **A lane's account that silently omits an item from its brief**
+  (the addendum) is a gap the orchestrator has to check against the
+  brief, item by item, before dispatching the next review.
+
+## 2026-12-13: 9168 fix pass, delta review on Fable 5.2
+
+Failure-at-site's fix pass is at cb979d5e51, `gate ok` green. MAJOR 1
+is fixed. `battery::ClearanceScreen` meters the pairwise screen and the
+strip meter whole and returns the least bound. A failing pair that
+states no bound returns the first failure unbounded. Each caller claims
+only what it measured: `ClearanceFit`, `Room`.
+
+Every frame holds the working notation, and told runs are said in it.
+Message is gone, and there is one failure value per row. Anchors and
+callouts are reworked, so callouts stack and can be put away.
+
+Items 4 (the site said as its kernel address) and 5 (a profile failure
+cites no site) are filed, not fixed, and so are a Python door and a
+verb row. I checked the lane's account against the brief item by item,
+the check the 9033 entry above calls for. Nothing from the brief is
+missing.
+
+The delta review runs on Fable 5.2, the same tier as the FULL review,
+a cross-model read chosen because the bound is kernel correctness that
+the user sees as a number. It is told to judge each filed row as a
+deferral.
+
+## 2026-12-13: 9163 round-2 delta review and round 3
+
+The round-2 delta review ran at 22b42b9428. It found no MAJOR. Claims
+(b), (c), (e), (f), (g) and (i) hold, and each previous fix turned red
+when mutated back. The side table and the one stop rule are endorsed.
+Its tests are on `ux/failed-profile-loops-reviewer-tests-3`
+(1a16abf1a5, two red at head).
+
+Round 3 sent to the lane:
+- A stand-in that is only a lit point cannot be picked, fitted or
+  boxed. Three readers of the drawing read only `loops`, and the S6
+  sweeps missed that shape.
+- Two crosses are drawn at one tip.
+- Stale docs and a stale PR body.
+- A family refused in a member drops its written loops.
+- Two style items and three nits.
+
+Tier for round 3: **orchestrator's read**. The items are small and
+named, and two rounds of review have settled the design.
+
+Class finding: **when a value gains a part (here lit points beside
+loops), every reader of the value is a site to sweep.** That means the
+readers of the drawing, not only the producers or the readers of the
+evaluation the sweep began from.
+
+## 2026-12-13: 9161 round-2 delta review and round 3
+
+The round-2 delta review ran in its own session at 65ecdeeb52. The
+MAJOR is fixed: the reviewer drove every leg kind and arc form in the
+app, and its pinning test is kept. Round 2's move check is still wrong
+both ways. It compares first refusals by (verb, tip state), but the
+replay stops at the first refusal. A second refusal of the same kind
+gets through, and a repair that unmasks a later refusal is greyed.
+Round 2 also hid the doors on a row that shows only a marker. Its
+tests are on `ux/profile-rows-reviewer-tests-3` (66466748c, three red).
+
+**Unilateral call: the move-check rule.** The lane has now built
+two rules for this, and both were broken. Round 3 is given one: a move
+is greyed exactly when it shortens the list's replayable prefix. The
+first refusal comes from the preview's replay, so geometric refusals
+count as well. This rule is monotone and can be judged from what the
+replay knows. A move past the first refusal is offered, and the README
+says so. The lane is to report a counterexample before building
+anything else.
+
+Round 3 also covers the marker-row doors, the README's Written bound,
+perf (refusals computed only while a menu or a drag is live), the leg
+map's guard moved to where the map is read as an identity, the Written
+phrase derived structurally, and `step_rows_ui` split.
+
+Class finding: **a check judged from a replay that stops at the first
+error can see only that error.** "Does this change add a refusal?" is
+answerable only as "does it move the first refusal earlier?"
+
+## 2026-12-13: 9146 round-2 delta review and round 3
+
+The round-2 delta review (Opus 5.5, local) ran at 525b0fc8db. The
+consumption class from delta 1 is closed: nothing in viewer consumes
+input any more. Every taker the lane lists turns a test red when it
+is removed. Claims 2–4 held. The MAJOR's class is still open in its
+drag case. An abandoned drag below standing refused text is neither
+cancelled nor committed: the revert above acts on that Escape, its
+note stops being drawn, and the field below changes id. egui never
+reports `drag_stopped`, so the preview stays and New… and Open are
+refused. The same missing check lets one Escape do two things
+(should-fix 1). The profile editor's focus rule regressed so that
+Escape takes two presses (should-fix 2). The nits are the end-of-pass
+latch, two unguarded doors, the scan's stated bound and a test-only
+cfg bug, and the names. The review's tests are on
+`ux/chrome-tail-reviewer-tests-3` (5ab5742fdf, seven red).
+
+Round 3 was sent. `escape::take` yields whenever egui held a
+drag, popup or selection on the frame before. Draggable fields get ids
+salted from their slot. A backstop ends any preview that has outlived
+its gesture. The two focus rules become one helper. The device list is
+written once, as data. `Backing::Named` holds a checked `FileName`.
+`Floating` becomes one keyed set behind one opener.
+
+**Unilateral call:** a name with a leading dot is refused. The file
+would be hidden on macOS and Linux, and macOS's save panel refuses it.
+
+**Tier:** the next round is a delta review on Opus 5.5, of the MAJOR,
+both should-fixes, the latch and the doors.
+
+Class findings:
+- **"Theirs come first" is not a claim rule when theirs don't consume
+  the event.** egui sees the Escape and leaves it in the queue, so
+  every later taker has to ask whether an earlier one could have taken
+  it. Ordering alone lets one key do two things.
+- **A widget with an auto id, below content that comes and goes,
+  changes id when that content toggles.** A gesture in flight on it is
+  orphaned. Anything pointable gets an id salted from what it edits.
+- **A test that checks only the committed result cannot see a preview
+  left standing.** After an abandoned gesture, assert the whole
+  session: `doc == committed_doc`.
+
+## 2026-12-13: 9151 round 2 back; delta review 2 dispatched
+
+Round 2 is at c1cd0c6bce. The kernel's tag-only sayings (`node <tag>`,
+`the space <id>`, the read a name came through) became a `ByTag` run
+that the viewer respells. Held-pick lines are sentences. `tree::Plain`
+types plain text. The ratified inspector order is restored, S2 asks
+the draft first, and slot readings got hold blocks. The hosted python
+census is red on the new `ByTag` name, and the lane is fixing it. The
+lane was told not to merge ux/editing's round 3, and to wait for the
+final head.
+
+**Tier:** delta review 2 runs on Opus 5.5, locally, at c1cd0c6bce. It
+covers the class claim, whether `tree::Plain` holds, whether the
+kernel's text is byte-identical, the words, VR2 against G4, the 27
+expectation changes, the order under the hold, and the full app suite.
+
+## 2026-12-13: 9164 fix pass back; delta review dispatched
+
+The fix pass is at 3f2fd13fe7, and its gate is green. Every finding
+of the first review is answered:
+- Trace steps are refused at every edit door and at the load door.
+- Draw on dry-runs the frame it holds.
+- A datum in the profile's own space is refused as `WouldCycle`.
+- The README is updated.
+
+The pass also builds the P0 creation path: New profile on a face…
+latches a datum and commits `SessionOp::DrawOnDatum`.
+
+**Tier:** a delta review on Opus 5.5, in its own cloud session
+(session_013mPGJ67HxeoY2KRTGVGyrj), because two local reviews already
+fill this box. It covers the new creation path, whether the load
+door's refusal breaks any shipped document, `frame_reads_its_reader`
+in both directions, and the gate admissions. Its tests go to
+`ux/draw-on-datum-reviewer-tests-2`.
+
+## 2026-12-13: pattern member pick dispatched
+
+`subtracting-a-pattern-takes-only-the-member-clicked` (P1) is
+dispatched to `ux/pattern-member-pick`, in its own cloud session
+(session_013mPGJ1q5HZ3pXfEVtouECN), off main. It builds item 4 of PR
+9153, which that PR gives Ev as a fix for information: in a list seat,
+a viewport pick on a drawn pattern member reads the family whole, as a
+graph pick already does, until the panel's member row chooses one.
+Ev's answers on 9153 do not touch this item, so it does not wait.
+
+**Tier:** a FULL review on Opus 5.5. It is a correctness change in the
+Boolean tool's operand reading, but it can be checked by driving it.
+
+`a-profile-edit-that-fails-lands-anyway` is marked dispatched to
+`ux/failed-profile-loops`, which is building it as PR 9163. The board
+still showed it as open.
+
+## 2026-12-14 — 9212 merged
+
+PR 9212 (`ux/pattern-member-pick`) merged at 38d4d93da4 on a green
+gate, after the orchestrator's read of round 2:
+- "every member" now arrives last in the row, with a test that the
+  clicked button keeps its rect;
+- the row's answer goes through one door, `Tools::choose_members`;
+- `MemberRow` is a struct.
+
+Closes `subtracting-a-pattern-takes-only-the-member-clicked`.
+
+Review record:
+- FULL review on Opus. Its tests are on
+  `ux/pattern-member-pick-reviewer-tests`, merged into the branch.
+- Fix round 1 re-decides a clicked read at each re-seat (`Chosen`),
+  splits `Seat::IntersectMember` out (a click there reads the member
+  clicked, a unilateral call put to Ev as an FYI on 9153), and gives
+  back "every member".
+- Round 2 is the sideways-arrival fix.
