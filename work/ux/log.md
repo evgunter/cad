@@ -2296,3 +2296,117 @@ Filed along the way:
 
 The two VNEWS verb-word rows it adopted were already closed; each
 carries an "Adopted by UX" note.
+
+## 2026-12-14 — 9155 merged
+
+PR 9155 (`ux/mate-picks`) merged at 6db1978b06, with 9151 merged in.
+Its review record:
+- a FULL review on Opus;
+- one delta on Opus, in the cloud;
+- round 2 given my own read.
+
+The merge of 9151 had to resolve three conflicts. To compile,
+`PlacementEditor::line`, `SeatReads::said` and `tree::entities_said`
+now return a `Sentence`. Pick arms say their pick by its speaker.
+`gate ok` is green on every job.
+
+It closes `a-mate-reads-as-unpicked-once-it-lands`. Filed along the
+way:
+- `a-copy-moved-into-a-bodys-space-lands-inside-it` (design);
+- `a-seat-kept-as-written-is-never-checked-for-loss` (P3).
+
+## 2026-12-14 — 9164 merges main after 9161; a racy row from 9161
+
+ux/draw-on-datum merged main twice: 9151, then 9161 (head 258c4a7e1;
+merge ref green). The 9151 conflicts were resolved onto main's
+inspector.
+
+**Class finding.** A viewer row that clicks a control which exists
+only while a background seam is mid-run races that seam. The row is
+`a_row_shown_as_written_offers_the_doors_of_its_slot`, in its last
+block: the range… stop. On main the proving lasts about 6 frames,
+and on this branch 4–5, varying from run to run. 9164's lazier
+`read_loop` makes each replay cheaper, so the stop is sometimes gone
+by the time `click_at`'s press lands.
+
+The rule: such a row must hold "still running" by construction, with
+a seam that does not finish on its own, never by counting frames. It
+is the only such row today; the grep was for `"stop"` in the viewer
+tests. The fix rides 9164 as a test-only commit after its gate.
+
+## 2026-12-14 — 9168 delta 3 → round 4
+
+Narrow delta 3 ran on Fable at 4abc526cdd. Its tests are on
+`ux/failure-at-site-reviewer-tests-4` at c6ae5acb91. Verdict:
+- broken: claims 1, 3 and 5;
+- held: claims 2, 4 and 6;
+- claim 7: leaders held; offers held by reading only.
+
+Rulings for round 4:
+- **Every refusal states the point the door built, on every body.**
+  "Under X" goes, along with `rings_free` and `every_size_under`.
+- A try's symbolic record is framed out of `NodeError.sym`, along
+  with its verdicts, escalations and marks.
+- No search where the refusal cannot state a number (`cross_chain`).
+- The cost guard counts tries; no wall-clock assertion anywhere.
+- The screen's candidate and the door's shown size become separate
+  types.
+- The callout's offers are held by a test or a `hold::block`.
+
+Class findings:
+- **No size bound is "every size under" by construction.** A ring-free
+  body still refuses mid sizes under a bound that built. On the saw
+  (two teeth cut in a wall), a far vertex is met only at mid sizes.
+  A refusal states only sizes the door built.
+- **A frame that detaches a try must detach every per-node record.**
+  `k_stats::detached` framed verdicts, escalations and marks, but not
+  the symbolic session, so the tries' decisions reached the node's E12
+  receipt. A record added later must not be missable by a try.
+- **A search ahead of a refusal multiplies its cost unevenly.** It costs
+  up to 53× a build on holed plates (243 ms against 4.6 ms), and a
+  refusal that states nothing still paid for a search. The lane files
+  `a-blend-refusals-search-can-cost-fifty-builds` if the tail stays
+  over about 10 builds once the no-number searches are cut.
+- A row that matches only one arm of a told size goes green when
+  the arm stops being produced (`a_bound_holds_on_a_holed_plate`).
+  Removing `Under` dissolves this instance.
+
+Next: my read of round 4. The reviewer's red rows are the falsifiers
+for both MAJORs, so no fresh delta unless round 4 reaches beyond them.
+
+## 2026-12-14 — 9164 merged
+
+PR 9164 (ux/draw-on-datum) merges at 95759eef43. Review record:
+- FULL on Opus;
+- deltas 1 and 2;
+- my read of round 3, approved;
+- then two merges of main (9151, 9161), whose conflicts were resolved
+  onto main's inspector.
+
+It closes:
+- `a-profile-cannot-be-re-seated-on-a-datum` (P0);
+- `new-plane-ignores-the-picked-face` (P2).
+
+The racy range-stop row from 9161 had two causes, both fixed here as
+test-only changes:
+- **The search ran on a thread.** `Driven` assembles through the real
+  startup, so its ranger is `ThreadRanger`. Class: a `Driven` row that
+  asserts a seam's mid-run state races a worker thread unless it
+  installs an inline or held seam. Rows that read only the settled
+  state through `quiet()` are unaffected. The row now holds the
+  search with a test-only `HeldRanger` (InlineRanger, answering
+  nothing until stop).
+- **The hold moves rows on a scrolling pane.** With the search held,
+  every inspector row moved down 36 (the proving block's two lines)
+  as the pointer arrived on `stop`. This happens only when the pane is
+  taller than its window. It is filed as
+  `the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`.
+  I set it to P1: it breaks the track's own invariant on the common
+  case, a real inspector taller than its window. It is dispatched to
+  `ux/hold-on-scroll`.
+
+The gate's remaining reds are inherited:
+- the three sweep 1e-12 rows
+  (`work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md`);
+- demos `eps_regression::certified_cells_run_green_at_default_eps`
+  (`work/green/main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps.md`).
