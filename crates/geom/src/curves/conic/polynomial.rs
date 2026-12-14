@@ -904,7 +904,7 @@ impl<T: Real> ConicPoly<T> {
     /// over the window, not the turn, so a window beside the stored point
     /// carries its own small offsets' rounding; an end's own reading
     /// (the jet's bound there, and [`Self::at`]'s distance from it); a
-    /// crest's own chain ([`Self::extremes_rounded`]'s).
+    /// crest or trough inside it read where it stands ([`Self::crests_in`]).
     ///
     /// Short of half a turn the window holds at most one crest or trough,
     /// and holds it where the slope ([`Self::slope`], which no position
@@ -924,15 +924,7 @@ impl<T: Real> ConicPoly<T> {
         };
         let (r0, r1) = (end(t0), end(t1));
         let (s0, s1) = (self.slope(t0), self.slope(t1));
-        let sup = |p: T, q: T| {
-            let (lo, hi) = match self.held {
-                Held::Centre => window.extent(T::zero(), p, q),
-                Held::Arc { phase } => offset_extent(window, p, q, phase),
-            };
-            lo.abs().max(hi.abs())
-        };
-        let (trough, crest) =
-            self.extremes_at((sup(T::one(), T::zero()), sup(T::zero(), T::one())));
+        let (trough, crest) = self.crests_in((t0, t1));
         let wider = r0.error.max(r1.error);
         let ends = (
             exact(r0.value.min(r1.value)).with_charge(wider),
@@ -948,6 +940,39 @@ impl<T: Real> ConicPoly<T> {
             Rounded::select_le_zero(wide, lo, exact(wide_lo).with_charge(all)),
             Rounded::select_le_zero(wide, hi, exact(wide_hi).with_charge(all)),
         )
+    }
+
+    /// **The trough and the crest, read where they stand**, at the copies
+    /// of their parameters nearest the window `(t0, t1)`'s middle: `θc = atan2(q, p)`
+    /// (the crest about either placement, the placement moving only the
+    /// constant) and `θc + π`, each through [`Self::at`], so about an
+    /// anchor its operands are the evaluator's offsets there and not the
+    /// whole swing. The bound is the jet's at that parameter
+    /// ([`Self::jet_at`]) and [`Self::at`]'s distance from it, and the
+    /// parameter's own error at second order: the slope vanishes at an
+    /// extreme, so `δθ` off it moves the height by at most
+    /// `swing·δθ²/2`, `δθ` the coefficients' bounds over the swing and a
+    /// short chain's rounding of the angle. Read only for a window that
+    /// holds the extreme ([`Self::extent_rounded`]).
+    fn crests_in(&self, (t0, t1): (T, T)) -> (Rounded<T>, Rounded<T>) {
+        let [_, p, q] = self.first_rounded();
+        let swing = self.swing();
+        let tau = T::tau();
+        let middle = crate::mid_param(t0, t1);
+        let crest_at = q.value.atan2(p.value);
+        let nearest = |theta: T| {
+            let turns = ((middle - theta) / tau + T::from_f64(0.5)).floor();
+            theta + tau * turns
+        };
+        let read = |theta: T| {
+            let theta = nearest(theta);
+            let (v, j) = (self.at(theta), self.jet_at(theta)[0]);
+            let off = (p.error + q.error) / swing.max(T::from_f64(f64::MIN_POSITIVE))
+                + rounding_charge(theta.abs() + T::one());
+            let second = swing * off.powi(2) * T::from_f64(0.5);
+            exact(v).with_charge(j.error + (v - j.value).abs() + second)
+        };
+        (read(crest_at + T::pi()), read(crest_at))
     }
 
     /// **The `(lo, hi)` of the height over `window`**: an end reads as
