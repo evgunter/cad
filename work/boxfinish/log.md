@@ -4208,3 +4208,19 @@ Taken:
   - The outage no-row rule is already `docs/DESIGN-FORK-PROTOCOL.md` rule 8 on main, so nothing was put back.
   - This sitting keeps Ev's instruction as given: Opus reviews, two-Opus designers on forks that are not especially tricky (no row), and the dual-tier units held until 2026-12-19 15:00Z.
 - **PR 9097:** Ev was unclear on the original design considerations. I answered in a comment, from the start: E6's induction; the side reader's route on the record (PR 7700); "a reader owns its attempts" and its two soundness conditions; PR 8457 finding condition 1 false; why fixing the readings is the only option that is both sound and does not refuse proved boxes. I also added a short "Where this comes from" section to the body.
+## 2026-12-14 02:13 UTC: approx-slot closes
+
+- **Delta read:** APPROVE on dbbc4b57d9.
+  - keep-always reds 11 and keep-never reds the identity-carry row.
+  - All three stale plants bite.
+  - `certify` cannot be forged from outside the crate.
+  - The lane's New/Slot reason was accepted as true.
+- **The last short pass** (35a6026b45, merged with main as 7792d6d8db), which I read myself, takes every item:
+  - D1: the certified case holds `Arc<ApproxSurface>`. A crate-level `Described` (plain | approx) is what the mint returns, so the five impossible arms are gone. An exact offset of Approx refuses as `ApproxNesting`.
+  - D2: the by-value compares are renamed `same_values`.
+  - D3: `chord_join`'s kind check spells out all eight arms.
+  - D4 and NOTE-B are fixed.
+  - NOTE-C: `SurfaceSlot` leaves `NOT_DOORS` entirely, since no production code calls `certify`.
+- **Filed:** the curve/surface `same_content` naming mismatch, as P3 row `same-content-means-by-value-on-a-curve-and-by-address-on-a-surface`.
+- **Hosted run 49194012915:** green except main's filed reds (three 1e-12 sweep rows, and fan-mev in the slow set).
+- **Two-doors (PR 9104):** at the reset it carries the coupling notes from the 22:15Z entry.

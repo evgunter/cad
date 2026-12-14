@@ -33,7 +33,9 @@ fn an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap() {
     let Surface::Approx(a) = approx.face(cap).unwrap().surface().unwrap() else {
         panic!("approx cap")
     };
-    let (nurbs, ncap) = box_with_spline_cap(Surface::Nurbs(Arc::new(a.fit().clone())));
+    let (nurbs, ncap) = box_with_spline_cap(crate::common::approx::plain(Surface::Nurbs(
+        Arc::new(a.fit().clone()),
+    )));
     let moved: Body<f64> = topo::transform_rigid(&approx, &m).unwrap();
     assert!(matches!(
         moved.face(cap).unwrap().surface().unwrap(),
