@@ -2534,3 +2534,12 @@ I read the sectors diff: `ReadBy` provenance, `BoundsOverlap::{Overlap,Touch,Tie
 - 2026-12-13 — SCALAR's PR 9147 deletes `every_candidates`' run fallback, half of `a-joined-ends-run-is-certified-from-the-proposed-root-on-a-torus`; the end rule's own `Joined` read for every candidate at `Interval` remains, and the row stays open (dated section).
 
 2026-12-14 18:15Z — Ev asked on 8684 (2026-12-09 04:07): "can you remind me what the judgment step is for?" This session was not woken until 12-14, so the answer is about five days late. Answered from REFERENCES.md "Contact is judged pairwise…": each pair's decisions depend only on that pair, the fold decides no carrier pair, refusals are order-free, and rows are kept in member space. Also covered the order effects that remain, the n(n−1)/2 cost with its escalate-to-Ev clause, and why step 1 is the one step that is a judgement. 8684 waits on Ev.
+
+2026-12-14 18:17Z — **Ev ruled on 8684:**
+- Decision 1 (first step = list-order judgement): "yes but only if it doesn't require weird information flow or weird special cases".
+- Decision 2 (a handed verdict builds what deciding builds): "sounds good".
+
+**What I did:**
+- Rewrote the DM4 paragraph principle-first per CLAUDE.md's new rule (PR 9181), as "A decision has one form, and is made once", with today's means marked.
+- Reopened the reuse row with the ruling and Ev's condition. If the build needs a new channel or a further special case, the lane stops and raises an `[ev]` PR. Decision 2 goes first.
+- Took `[ev]` off the title and put the answer at the top of the body. Merging once the gate is green, then dispatching an implementer.
