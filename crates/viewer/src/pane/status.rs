@@ -573,7 +573,7 @@ mod tests {
     /// refusal under it, leaves that line where it was on every frame.
     #[test]
     fn a_failures_words_changing_move_no_line_under_the_pointer() {
-        let carried = "node 000000000007 failed: the carried refusal";
+        let carried = "Fillet failed: the carried refusal";
         let row = |message: &str| TreeRow {
             status: RowStatus::Failed {
                 failure: Box::new(pncad::document::Failure::said(
@@ -644,8 +644,8 @@ mod tests {
     #[test]
     fn a_failures_carried_refusals_are_said_under_it_one_step_in_per_level() {
         let carried = [
-            ("bracket.pncad", "node 000000000007 failed: the first level"),
-            ("boss.pncad", "node 000000000003 failed: the second level"),
+            ("bracket.pncad", "Fillet failed: the first level"),
+            ("boss.pncad", "Shell failed: the second level"),
         ];
         let row = TreeRow {
             status: RowStatus::Failed {
@@ -714,10 +714,7 @@ mod tests {
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let row = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
         let link = tree::link_wording(&spoken(placer, Some("Extrude")));
-        assert_eq!(
-            link, "see Extrude 000000000003",
-            "the node as the document speaks it"
-        );
+        assert_eq!(link, "see Extrude", "the node by its kind (GUI-DESIGN G4)");
         assert_eq!(clicking(&row, &link), Some(Selection::Node(placer)));
         assert_eq!(
             clicking(&row, FAILURE),
@@ -745,8 +742,8 @@ mod tests {
                     FAILURE.into(),
                 )),
                 carried: [
-                    ("bracket.pncad", "node 000000000007 failed: the first level"),
-                    ("boss.pncad", "node 000000000003 failed: the second level"),
+                    ("bracket.pncad", "Fillet failed: the first level"),
+                    ("boss.pncad", "Shell failed: the second level"),
                 ]
                 .map(|(document, line)| CarriedLine {
                     document: document.to_owned(),
@@ -822,7 +819,7 @@ mod tests {
                 )),
                 carried: vec![CarriedLine {
                     document: "bracket.pncad".to_owned(),
-                    line: "node 000000000007 failed: the first level".into(),
+                    line: "Fillet failed: the first level".into(),
                 }],
                 site: Vec::new(),
             },
@@ -1019,13 +1016,10 @@ mod tests {
             },
             ..placer_refused_row(None)
         };
-        let held = ("boss.pncad", "node 000000000003 failed: the inner level");
+        let held = ("boss.pncad", "Shell failed: the inner level");
         let (top, tops) = line_tops(
             &said(&[held]),
-            &said(&[
-                ("bracket.pncad", "node 000000000007 failed: the outer level"),
-                held,
-            ]),
+            &said(&[("bracket.pncad", "Fillet failed: the outer level"), held]),
             "the inner level",
         );
         assert!(
@@ -1178,7 +1172,7 @@ mod tests {
     }
 
     /// A site entry's line.
-    const SITE: &str = "the top face of Extrude 000000000005";
+    const SITE: &str = "the top face of Extrude";
 
     /// `row`'s status section, drawn in the default notation; what a
     /// click in it asked for.
@@ -1557,7 +1551,7 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "FAILED".to_owned(),
-                failure.line.to_string()
+                crate::tree::said(&failure.line)
             ],
             "the status: the badge and the words"
         );
@@ -1852,10 +1846,7 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "POISONED".to_owned(),
-                format!(
-                    "upstream failure at Measure {} — its status says why",
-                    test_utils::refusal::tag(fixture.failed.0.digest())
-                )
+                "upstream failure at Measure — its status says why".to_owned()
             ],
         );
     }
@@ -1987,8 +1978,8 @@ mod tests {
             Some("Place"),
         );
         let carried = [
-            ("bracket.pncad", "node 000000000007 failed: the first level"),
-            ("boss.pncad", "node 000000000003 failed: the second level"),
+            ("bracket.pncad", "Fillet failed: the first level"),
+            ("boss.pncad", "Shell failed: the second level"),
         ];
         let failed = TreeRow {
             status: RowStatus::Failed {

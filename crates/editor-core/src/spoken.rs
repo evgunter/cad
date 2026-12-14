@@ -62,7 +62,7 @@ pub mod sentence;
 
 use sentence::Readers;
 pub use sentence::{
-    Lines, Mention, Mentioned, Put, Run, SaidName, SaidNode, SaidVar, Sentence, ToldText,
+    ByTag, Lines, Mention, Mentioned, Put, Run, SaidName, SaidNode, SaidVar, Sentence, ToldText,
 };
 
 use crate::DocumentId;
@@ -275,7 +275,10 @@ impl Say for SpokenSpace {
                 f.write_str("the space of ")?;
                 f.node(by.mention(node))
             }
-            (None, None) => write!(f, "the space {}", self.id),
+            (None, None) => {
+                f.by_tag(sentence::ByTag::Space(self.id));
+                Ok(())
+            }
         }
     }
 }
@@ -1314,7 +1317,8 @@ impl<'a> Speaker<'a> {
     pub fn read(self, var: crate::var::VarId) -> Sentence {
         Sentence::written(|out| {
             let Some(doc) = self.doc else {
-                return write!(out, "{}", ReadTag(var));
+                out.by_tag(ByTag::Read(var));
+                return Ok(());
             };
             if let Some(name) = doc.speak_var(var) {
                 return out.var(self.var(&SpokenVar::new(var, Some(name))));
@@ -1328,8 +1332,92 @@ impl<'a> Speaker<'a> {
                     out.node(self.node(node))?;
                     write!(out, "'s {port}")
                 }
-                None => write!(out, "{var}"),
+                None => out.var(self.var(&SpokenVar::new(var, None))),
             }
+        })
+    }
+
+    /// **The variable `var` as this speaker's document holds it**: under
+    /// its name where it has one, by its id where it has none or the
+    /// speaker has no document.
+    #[must_use]
+    pub fn held_var(self, var: crate::var::VarId) -> SpokenVar {
+        SpokenVar::new(var, self.doc.and_then(|doc| doc.speak_var(var)))
+    }
+
+    /// **The variable `var`, mentioned as this speaker's document holds
+    /// it** ([`Self::held_var`]): its name, else its id (`#<ordinal>:<hex>`,
+    /// the text its `Display` writes), which a reader that keeps ids out of
+    /// plain view says in words of its own.
+    pub fn said_var(self, var: crate::var::VarId) -> SaidVar {
+        self.var(&self.held_var(var))
+    }
+
+    /// **The variable `var` called by `noun`**: `<noun> <name>` where this
+    /// speaker's document names it, else `<noun> <id>` as one
+    /// [`ByTag::Var`] run, which a reader says in words of its own (`an
+    /// unnamed <noun>`).
+    #[must_use]
+    pub fn var_as(self, noun: &'static str, var: crate::var::VarId) -> Sentence {
+        Sentence::written(|out| {
+            let held = self.held_var(var);
+            if held.name().is_some() {
+                write!(out, "{noun} ")?;
+                out.var(self.var(&held))
+            } else {
+                out.by_tag(ByTag::Var(noun, var));
+                Ok(())
+            }
+        })
+    }
+
+    /// **An operand, said**: [`crate::Operand`]'s words, each node it
+    /// reads as [`Self::node_as`] says it and each variable as
+    /// [`Self::held`] does.
+    #[must_use]
+    pub fn operand(self, operand: &crate::Operand) -> Sentence {
+        use crate::Operand;
+        Sentence::written(|out| match operand {
+            Operand::Node(node) => out.node(self.node_as(*node, "node")),
+            Operand::Output { node, port } => {
+                write!(out, "port {port} of ")?;
+                out.node(self.node_as(*node, "node"))
+            }
+            Operand::Var(var) => out.var(self.said_var(*var)),
+            Operand::Name(name) => write!(out, "{name}"),
+            Operand::Select { body, names } => {
+                let member = if body.at.is_empty() {
+                    ""
+                } else {
+                    "a member of "
+                };
+                write!(out, "the selection of {} names in {member}", names.len())?;
+                out.append(self.operand(&body.read));
+                Ok(())
+            }
+            Operand::Pick { placement, of } => {
+                match of.as_slice() {
+                    [piece] => {
+                        out.write_str("the pick of ")?;
+                        out.var(self.said_var(*piece))?;
+                    }
+                    _ => write!(out, "the pick of a {}-step path", of.len())?,
+                }
+                out.write_str(" in ")?;
+                out.append(self.operand(placement));
+                Ok(())
+            }
+            Operand::Source(body) => {
+                let member = if body.at.is_empty() {
+                    ""
+                } else {
+                    "a member of "
+                };
+                write!(out, "a source of {member}")?;
+                out.append(self.operand(&body.read));
+                Ok(())
+            }
+            Operand::Pose(_) => write!(out, "{operand}"),
         })
     }
 
@@ -1463,7 +1551,7 @@ impl<'a> Speaker<'a> {
     pub fn output(self, var: crate::var::VarId) -> Sentence {
         Sentence::written(|out| {
             let Some(doc) = self.doc else {
-                return write!(out, "{var}");
+                return out.var(self.var(&SpokenVar::new(var, None)));
             };
             if let Some(name) = doc.speak_var(var) {
                 out.write_str("`")?;
@@ -1475,7 +1563,7 @@ impl<'a> Speaker<'a> {
                     write!(out, "the {port} of ")?;
                     out.node(self.node(node))
                 }
-                None => write!(out, "{var}"),
+                None => out.var(self.var(&SpokenVar::new(var, None))),
             }
         })
     }
@@ -1488,7 +1576,8 @@ impl<'a> Speaker<'a> {
                 return out.write_str("the world");
             }
             let Some(doc) = self.doc else {
-                return write!(out, "the space {var}");
+                out.by_tag(ByTag::Space(var));
+                return Ok(());
             };
             if let Some(name) = doc.speak_var(var) {
                 out.write_str("`")?;
@@ -1500,7 +1589,10 @@ impl<'a> Speaker<'a> {
                     out.write_str("the space of ")?;
                     out.node(self.node(node))
                 }
-                None => write!(out, "the space {var}"),
+                None => {
+                    out.by_tag(ByTag::Space(var));
+                    Ok(())
+                }
             }
         })
     }

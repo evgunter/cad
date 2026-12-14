@@ -523,7 +523,7 @@ pub fn is_new_space(node: &Node<ProfileProgram>) -> bool {
 }
 
 /// **Every glyph [`kind_glyph`] answers.** The chrome draws only glyphs
-/// its bundled fonts hold (the rule beside `GLYPH_REMOVE`), and the
+/// its bundled fonts hold (the rule beside `GLYPH_HANDLE`), and the
 /// pane's tests hold each of these to it.
 pub const KIND_GLYPHS: [&str; 9] = ["🖊", "⌖", "■", "⊞", "▣", "⊟", "🛠", "⬣", "⚖"];
 

@@ -6400,13 +6400,14 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             band,
         )
         // The section IS a row of both charts; what can fail is the
-        // admission's reading of it at this scalar, a capability of the
-        // certificate rather than a contradiction of the carve, so it
-        // refuses at the requested link as an unbuilt geometry.
+        // pick's reading of it at this scalar, a capability of the
+        // reading rather than a contradiction of the carve, so it
+        // refuses at the requested link as an unbuilt geometry. The
+        // row's certificate checks the pick where the edge is described.
         .ok_or_else(|| {
             unbuilt_geometry(
                 EntityId::Edge(link),
-                "a junction's section does not certify as the shared row of its two bands",
+                "a junction's section is not read as a row of both its bands at this tolerance",
             )
         })?;
         EdgeDescriptionSpec::Intersection { pair, selector }

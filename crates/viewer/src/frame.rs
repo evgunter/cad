@@ -498,8 +498,8 @@ impl Message {
     /// refusal without ever being asked whether it could.
     ///
     /// A mention whose spelling carries the mark — a label typed with
-    /// it — is rewritten as words, since its spelling is the kernel's
-    /// and only words can be rewritten; it is then no link.
+    /// it — is rewritten as words, since only words can be rewritten;
+    /// it is then no link.
     pub fn new(subject: Subject, said: impl Into<Sentence>, retold: Retold) -> Self {
         let unmarked =
             |words: &str| Sentence::from(words.replace(NOTICE_MARK, LIST_SEPARATOR.trim()));
@@ -514,8 +514,9 @@ impl Message {
                     kept.told(told.clone());
                     kept
                 }
+                Run::ByTag(tagged) => Sentence::from(tagged.clone()),
                 Run::Mention(mention) => {
-                    let spelled = Sentence::from(mention.clone()).to_string();
+                    let spelled = crate::tree::said(&Sentence::from(mention.clone()));
                     if spelled.contains(NOTICE_MARK) {
                         unmarked(&spelled)
                     } else {
@@ -574,9 +575,9 @@ impl Message {
         &self.said
     }
 
-    /// The sentence shown on the line, as text.
+    /// The sentence shown on the line, as text ([`crate::tree::said`]).
     pub fn text(&self) -> String {
-        self.said.to_string()
+        crate::tree::said(&self.said)
     }
 
     /// Whether anything will say its news again.
@@ -1580,8 +1581,9 @@ pub fn maintenance_notices(rows: &[Maintenance]) -> impl Iterator<Item = Message
         Maintenance::values_dropped(rows).map(|said| {
             Message::new(
                 Subject::Document,
-                (pncad::document::Said(&said, pncad::document::Speaker::TAG).sentence())
-                    .to_string(),
+                crate::tree::said(
+                    &pncad::document::Said(&said, pncad::document::Speaker::TAG).sentence(),
+                ),
                 Retold::Never,
             )
         }),
@@ -1663,7 +1665,14 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // there to say so again.
         Maintenance::BoundDropped { .. } => Retold::Never,
     };
-    Some(Message::new(Subject::Document, row.to_string(), retold))
+    // The sentence itself, its mentions kept: the line draws each node
+    // by its name with its tag on hover (G4), never the kernel's
+    // spelling.
+    Some(Message::new(
+        Subject::Document,
+        pncad::document::Said(row, pncad::document::Speaker::TAG).sentence(),
+        retold,
+    ))
 }
 
 /// **Destructured rather than field-read**, so a field added to
@@ -1935,9 +1944,10 @@ impl Badge {
         &self.said
     }
 
-    /// [`Badge::said`] spelled as text.
+    /// [`Badge::said`] spelled as text, as the viewer names a node
+    /// ([`crate::tree::said`]).
     pub fn label(&self) -> String {
-        self.said.to_string()
+        crate::tree::said(&self.said)
     }
 
     /// Whether a reader may need to act on it.
@@ -2691,7 +2701,7 @@ fn coincidence_cells(
             .iter()
             .filter_map(|cell| match cell {
                 NamedCell::Entity { name, .. } => Some((
-                    pncad::document::sentence!(by.name(name)).to_string(),
+                    crate::tree::said(&pncad::document::sentence!(by.name(name))),
                     Selection::Node(instance),
                 )),
                 NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
@@ -2721,13 +2731,13 @@ fn coincidence_cells(
                 let Some(on) = on else {
                     let node = landed.operation_of(*input)?;
                     return Some((
-                        pncad::document::sentence!(by.name(name)).to_string(),
+                        crate::tree::said(&pncad::document::sentence!(by.name(name))),
                         Selection::Node(node),
                     ));
                 };
-                let label = Said(&crate::tree::PickedName::new(name, on), by)
-                    .sentence()
-                    .to_string();
+                let label = crate::tree::said(
+                    &Said(&crate::tree::PickedName::new(name, on), by).sentence(),
+                );
                 let (node, body, name) = (on.node(), on.body(), name.clone());
                 Some(match name.kind {
                     EntityKind::Face => {
@@ -2739,12 +2749,12 @@ fn coincidence_cells(
             NamedCell::Tool { input, .. } => {
                 let node = landed.operation_of(*input)?;
                 Some((
-                    pncad::document::sentence!(by.node(node)).to_string(),
+                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
                     Selection::Node(node),
                 ))
             }
             NamedCell::Piece { profile, .. } => Some((
-                pncad::document::sentence!(by.node(*profile)).to_string(),
+                crate::tree::said(&pncad::document::sentence!(by.node(*profile))),
                 Selection::Node(*profile),
             )),
         })
@@ -2820,13 +2830,13 @@ pub fn check_rows(
             let (select, button) = match finding_node(finding, landed) {
                 Some(node) => (
                     Selection::Node(node),
-                    (pncad::document::sentence!(by.node(node))).to_string(),
+                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
                 ),
                 None => {
                     let FindingSubject::Var(var) = finding.subject else {
                         unreachable!("only a variable's finding is about no node")
                     };
-                    (Selection::Variable(var), by.read(var).to_string())
+                    (Selection::Variable(var), crate::tree::said(&by.read(var)))
                 }
             };
             CheckRow {
@@ -2884,20 +2894,20 @@ pub fn placement_offers(
             let said = if copy == node {
                 format!(
                     "a placed copy of {}: a feature on it belongs to this copy alone",
-                    pncad::document::sentence!(by.node(original))
+                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
                 )
             } else {
                 format!(
                     "on the placed copy {} of {}: it belongs to that copy alone",
-                    pncad::document::sentence!(by.node(copy)),
-                    pncad::document::sentence!(by.node(original))
+                    crate::tree::said(&pncad::document::sentence!(by.node(copy))),
+                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
                 )
             };
             return vec![PlacementOffer {
                 said,
                 label: format!(
                     "Go to the original body, {}",
-                    pncad::document::sentence!(by.node(original))
+                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
                 ),
                 op: SessionOp::Follow(crate::session::Selection::Node(original)),
             }];
@@ -2912,11 +2922,11 @@ pub fn placement_offers(
                 said: format!(
                     "{} copies {}, which this body is built on",
                     said.counted,
-                    pncad::document::sentence!(by.read(row.body))
+                    crate::tree::said(&pncad::document::sentence!(by.read(row.body)))
                 ),
                 label: repoint_label(
                     &said.named,
-                    &pncad::document::sentence!(by.node(node)).to_string(),
+                    &crate::tree::said(&pncad::document::sentence!(by.node(node))),
                 ),
                 op: SessionOp::RepointPlacements {
                     source: row.source,
@@ -2957,7 +2967,7 @@ fn repointed(
             let copy = placements
                 .first()
                 .map_or_else(|| by.read(source), |&copy| sentence!(by.node(copy)));
-            let named = sentence!("the copy ", copy).to_string();
+            let named = crate::tree::said(&sentence!("the copy ", copy));
             Repointed {
                 counted: named.clone(),
                 named,
@@ -3007,7 +3017,7 @@ pub fn repoint_button(
     RepointButton {
         label: repoint_label(
             &said.named,
-            &pncad::document::sentence!(by.node(node)).to_string(),
+            &crate::tree::said(&pncad::document::sentence!(by.node(node))),
         ),
         op: crate::world::repoint_check(doc, source, node, tol)
             .map(|()| SessionOp::RepointPlacements {
@@ -3318,7 +3328,7 @@ pub fn index_badge(
     };
     let detail = unreported
         .iter()
-        .map(ToString::to_string)
+        .map(crate::tree::said)
         .collect::<Vec<_>>()
         .join("\n");
     Some(Badge::read(UndrawnBody::SUBJECT, label, Tone::Actionable).detailed(detail))
@@ -3789,7 +3799,6 @@ mod tests {
         };
         let report = coincidence_report(&doc, split, vec![cell(0), cell(1)]);
         let rows = check_rows(&report, &doc, None);
-        let s = test_utils::refusal::tag(split.0.digest());
         let face = |body| {
             Selection::Face(FaceSelection {
                 name: name.clone(),
@@ -3800,11 +3809,8 @@ mod tests {
         assert_eq!(
             rows.iter().map(|row| row.cells.clone()).collect::<Vec<_>>(),
             [vec![
-                (format!("the face of Split {s}"), face(0)),
-                (
-                    format!("the face of Split {s}, on body 1 of Split {s}"),
-                    face(1)
-                ),
+                ("the face of Split".to_owned(), face(0)),
+                ("the face of Split, on body 1 of Split".to_owned(), face(1)),
             ]],
             "each half's button says its half and selects it"
         );
@@ -4078,7 +4084,7 @@ mod tests {
         let badge = product_badge(Some(&lineage), &empty_doc()).expect("a lineage fault badges");
         assert_eq!(
             badge.label(),
-            lineage.spoken(&empty_doc()),
+            crate::tree::said(&lineage.spoken(&empty_doc())),
             "the fault renders itself"
         );
         assert_eq!(
@@ -4278,10 +4284,9 @@ mod tests {
         // line instead of to the notices is erased by its own cause.
         let notice = superseded_text(&[pinned(7)]).expect("a supersession is news");
         assert!(
-            notice.contains("InstantiatePart 000000000007"),
-            "the notice names which of the user's placements went, as the \
-             document speaks it — the absent-node arm says `node N` and is \
-             right to: {notice}"
+            notice.contains("InstantiatePart is in the world"),
+            "the notice names which of the user's placements went, by its \
+             kind (GUI-DESIGN G4): {notice}"
         );
 
         let acting = [SessionOp::Undo];
@@ -4344,7 +4349,7 @@ mod tests {
         .expect("news");
         assert_eq!(
             gone,
-            "free move: a committed placement was discarded — node 000000000004 is not in the document"
+            "free move: a committed placement was discarded — node is not in the document"
         );
     }
 
@@ -4366,9 +4371,7 @@ mod tests {
         let gone = gone_body(4);
         let notice = dropped_hide_text(core::slice::from_ref(&gone)).expect("news");
         assert_eq!(
-            notice,
-            "hide: a hide was dropped with what it was on — node 000000000004 is not in the \
-             document",
+            notice, "hide: a hide was dropped with what it was on — node is not in the document",
             "its own preamble, not the free-move one, and the fault rendering itself"
         );
 
@@ -4413,7 +4416,7 @@ mod tests {
             dropped_hide_text(&two).expect("two dropped hides are news"),
             format!(
                 "hide: 2 hides were dropped with what they were on — {}{LIST_SEPARATOR}{}",
-                two[0].cause, two[1].cause
+                two[0].cause, two[1].cause,
             ),
             "the plural agrees, and the two faults are joined by the one separator"
         );
@@ -4429,7 +4432,7 @@ mod tests {
         assert_eq!(
             one,
             "free move: a committed placement was discarded — \
-             InstantiatePart 000000000003 is in the world, the product's space, so the \
+             InstantiatePart is in the world, the product's space, so the \
              free-move probe refuses. Free-move moves another shown space"
         );
 
@@ -4439,7 +4442,7 @@ mod tests {
             both,
             format!(
                 "free move: 2 committed placements were discarded — {}{LIST_SEPARATOR}{}",
-                two[0].cause, two[1].cause
+                two[0].cause, two[1].cause,
             ),
             "every word of the preamble agreeing with itself in number, and \
              the two faults joined by the one separator rather than composed \

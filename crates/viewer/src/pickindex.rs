@@ -475,10 +475,12 @@ impl Say for IdMapError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for IdMapError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -502,10 +504,12 @@ impl Say for PickIndexError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PickIndexError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -550,10 +554,12 @@ impl Say for UndrawnBody {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for UndrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1198,7 +1204,7 @@ enum Line {
 /// The line a cursor walk answers with.
 enum Near {
     Edge(EdgePick),
-    Profile(RecipeNodeId),
+    Profile(ProfilePick),
     Datum(RecipeNodeId),
 }
 
@@ -2191,6 +2197,43 @@ impl PickIndex {
         )
     }
 
+    /// **Where on a profile's outline a cursor is**: the profile
+    /// [`PickIndex::hovered_for`] answers for the same cursor, with the
+    /// loop and the polyline segment of its drawing the cursor was
+    /// nearest — the same measurement, occlusion and radius, so the
+    /// segment is the one the pick chose. `None` where the cursor
+    /// means anything other than a profile.
+    ///
+    /// # Errors
+    ///
+    /// As [`PickIndex::hovered_for`].
+    pub fn profile_pick_for(
+        &self,
+        eval: &Evaluation<f64>,
+        camera: &Camera,
+        viewport: ViewportSize,
+        cursor: [f64; 2],
+        display: &DisplayView,
+        kinds: PickKinds,
+    ) -> Result<Option<ProfilePick>, PickError> {
+        if !kinds.admits(PickedKind::Profile) {
+            return Ok(None);
+        }
+        let front = self.seed(eval, camera, viewport, cursor, display)?;
+        let lines = Lines {
+            front: &front,
+            edges: kinds.admits(PickedKind::Edge),
+            outlines: true,
+            datums: kinds.admits(PickedKind::Datum),
+        };
+        Ok(
+            match self.near(eval, camera, viewport, cursor, display, lines)? {
+                Some(Near::Profile(pick)) => Some(pick),
+                Some(Near::Edge(_) | Near::Datum(_)) | None => None,
+            },
+        )
+    }
+
     /// **The faces under a cursor**, whichever entity the priority rule
     /// would answer with — the ray path's own answer, un-narrowed:
     /// empty for a miss, one face ordinarily, and the whole
@@ -2356,7 +2399,7 @@ impl PickIndex {
                 }
                 return Ok(Some(Hovered::Edge(edge.selection())));
             }
-            Some(Near::Profile(node)) => return Ok(Some(Hovered::Profile(node))),
+            Some(Near::Profile(pick)) => return Ok(Some(Hovered::Profile(pick.node))),
             Some(Near::Datum(node)) => return Ok(Some(Hovered::Datum(node))),
             None => {}
         }
@@ -2640,7 +2683,11 @@ impl PickIndex {
             return Ok(Some(match line {
                 Line::Outline(rank) => match &outlines[rank] {
                     (node, true, _) => Near::Datum(*node),
-                    (node, false, _) => Near::Profile(*node),
+                    (node, false, _) => Near::Profile(ProfilePick {
+                        node: *node,
+                        loop_: candidate.boundary,
+                        segment: candidate.segment,
+                    }),
                 },
                 Line::Edge(rank) => {
                     let part = bodies[rank];
@@ -2837,6 +2884,20 @@ impl PickIndex {
 /// arithmetic still means something", not a tuned constant, and the
 /// answer on either side of it is the same segment endpoint.
 const PARALLEL_REL: f64 = 1.0e-12;
+
+/// **A cursor on a profile's drawn outline** ([`PickIndex::profile_pick_for`]):
+/// the profile, the loop of its drawing, and the segment of that loop's
+/// polyline the cursor was nearest (its index in
+/// [`crate::sketch::PreviewLoop::points`], the segment starting there).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfilePick {
+    /// The profile node.
+    pub node: RecipeNodeId,
+    /// The loop, in the order its drawing lists them.
+    pub loop_: usize,
+    /// The polyline segment, by the point it starts at.
+    pub segment: usize,
+}
 
 /// A successful edge pick: the stable name, where it was drawn, and
 /// how near the cursor came. No arena key — the name IS the reference
@@ -3284,7 +3345,7 @@ impl pncad::document::Say for VertexNameFault {
         by: pncad::document::Speaker<'_>,
     ) -> core::fmt::Result {
         match self {
-            Self::Lookup(error) => write!(f, "{error}"),
+            Self::Lookup(error) => pncad::document::say!(f, Said(error, by)),
             Self::Unnamed(error) => pncad::document::say!(f, Said(error, by)),
         }
     }
@@ -3293,7 +3354,7 @@ impl pncad::document::Say for VertexNameFault {
 /// Its sentence, each node said by tag.
 impl core::fmt::Display for VertexNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, pncad::document::Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3336,10 +3397,12 @@ impl Say for PatchNameFault {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PatchNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3405,10 +3468,12 @@ impl Say for EdgeNameFault {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for EdgeNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3470,10 +3535,12 @@ impl Say for EdgeNamesRefused {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for EdgeNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3520,10 +3587,12 @@ impl Say for VertexNamesRefused {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for VertexNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3560,10 +3629,12 @@ impl Say for PickError {
     }
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for PickError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3613,8 +3684,8 @@ mod tests {
             assert_eq!(
                 copy.to_string(),
                 format!(
-                    "node 000000000007 is not drawn: {}",
-                    Said(&error, Speaker::TAG.about(node)).sentence()
+                    "a node not in this document is not drawn: {}",
+                    crate::tree::said(&Said(&error, Speaker::TAG.about(node)).sentence())
                 ),
                 "the copy's sentence for {error:?}"
             );
@@ -3661,14 +3732,16 @@ mod tests {
             badge.label(),
             format!(
                 "picture: {}",
-                Said(
-                    &UndrawnBody {
-                        node: copy,
-                        error: refusal
-                    },
-                    Speaker::of(&doc).within(&eval)
+                crate::tree::said(
+                    &Said(
+                        &UndrawnBody {
+                            node: copy,
+                            error: refusal
+                        },
+                        Speaker::of(&doc).within(&eval)
+                    )
+                    .sentence()
                 )
-                .sentence()
             ),
             "the copy, by name, in the build's own words"
         );
@@ -3701,7 +3774,10 @@ mod tests {
         );
         assert_eq!(
             PatchNameFault::Unnamed { id: 9, error }.to_string(),
-            format!("id 9, a drawn patch: {error}")
+            format!(
+                "id 9, a drawn patch: {}",
+                crate::tree::said(&Said(&error, Speaker::TAG).sentence())
+            )
         );
     }
 
