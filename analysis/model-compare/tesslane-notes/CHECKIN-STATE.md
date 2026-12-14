@@ -1154,3 +1154,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 22:19Z (clock)
 - FORK 12: THE SENTENCE HAS NO OPEN WORDS (A's origin fragment, B yes as written). Current text: ev12/COMPOSITE-current.txt (assembled by me from the signed pieces; to be shown to both ONCE for a final yes with the run's brackets). Closed-loop-with-twist run: not claimed; one line in the PR body; unit refuses typed or leaves one rim out. patch_memo row = a row the PR edits.
 - OPEN = measurement only: lane's corrected arm (memo statement STILL owed).
+
+## 22:27Z (clock)
+- FORK 12, LANE at corrected n (ev12/lane-corrected-cells-2226Z.md, probe @ 3ed0b285ce): MEMO: no fork cell/control/pole-map/R3 run used a memo (plain tessellate → None). n=8 two-rim. FOLD RETURNS on two-rim tube 0.05 (c 0.8/0.85), tube 0.02 c 0.617, mid-step cells; refuses off/SIGNED/WIDE alike → A's state (a) REFUTED. Variants (c) own-face end lines and (b) run-shared BOTH mesh all, no round; (c) 182 tris vs (b) 210. Controls mesh.
+- addendum-18.md @ 1bf3deb626 to both (identical): candidate text with the mirror clause + (c); 6 questions incl. For Ev in full with brackets. Next addendum = 19.
+- Lane: ci + pole map under plain and (c) (report (c) first), neighbour-across-the-rim log, ends within allowance, origin through shared rims + route consistency, duplicate trace → E-res in space, memo key paragraph, then repeat_columns/patch_memo paragraphs.
