@@ -1403,3 +1403,9 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - a width-pin row;
   - doc corrections.
 - **Merge order: 9282 lands first.** 9281 then merges main and meets `rect_box` with 9282's point-only jet reading instead of its own `net_hull`. The enclosure lane is told.
+- **PR 9281 fix pass pushed** (`90ea1dbcca`).
+  - **In-band escalation:** in-band poses now escalate (`Declined::InBand`; a `Floor` decline carrying in-band escalates only when the reading is empty). The gap-ladder row is green, and only one sweep-level row moved.
+  - **Duplication:** `RectRead` is the one two-step reading, `net_hull` is `rect_enclosure`, and `image` goes through `enclosed_unless`.
+  - **Box3:** its three meets are kept, with the reason given in the body.
+  - **New rows** are added.
+  - **Plan:** the hull swap onto 9282's point reading comes after 9282 lands, then one delta re-review covers both. Groups 2–5 start meanwhile on their own branches.
