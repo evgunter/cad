@@ -17,3 +17,18 @@ verbatim:
 
 The Opus designers' exact served model is to be confirmed from
 `last_served_model` when they report.
+
+Served models, confirmed: A and C `claude-opus-5-5` (Opus 5.5) and B
+`claude-fable-5-2` (Fable 5.2), as reported by `last_served_model`.
+
+Each session's usage through round 3 (first report plus three rounds),
+as the harness reports it:
+- A: output 31,451; cache write 103,397; cache read 3,641,818;
+  context in use 172,230.
+- B: output 29,351; cache write 107,989; cache read 3,036,366;
+  context in use 178,335.
+- C: output 24,109; cache write 94,135; cache read 3,039,214;
+  context in use 162,969.
+
+All three converged in round 3. PR 9154 was revised in place at
+c388ca0558 and its body rewritten.
