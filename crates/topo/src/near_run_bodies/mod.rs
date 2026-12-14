@@ -84,7 +84,7 @@ mod cap_rows {
                 read.iter().all(|r| matches!(
                     r,
                     Some(EngineRefusal::Budget {
-                        stop: CellBudget::RunCuts { .. },
+                        stop: CellBudget::WitnessCells { .. },
                         ..
                     })
                 )),

@@ -552,8 +552,8 @@ fn piece_of(
 
 /// **The cells the wholeness ask reads, at most**: the budget of its
 /// search for a point away from the face's boundary, spent one cell's
-/// region at a time ([`a_point_clear_of`]). Spent with cells above the
-/// band's scale still unread, the ask refuses as [`CellBudget::RunCuts`].
+/// region at a time ([`a_point_clear_of`]). Spent with no point found,
+/// the ask refuses as [`CellBudget::WitnessCells`].
 const WITNESS_CELLS: u32 = RUN_CUTS;
 
 /// **How far the part `at` stands from the face of window `face`**,
@@ -882,9 +882,10 @@ fn across_its_longer_side(
 /// each face with no part has a point clear of the other; else the
 /// first finding. A part read inside the band is refused as a
 /// [`EngineRefusal::Sliver`] naming the shared cell, the part's side and
-/// key and the distance found; a reading undecided at its budget, or a
-/// face with no part and no point found clear, as
-/// [`CellBudget::RunCuts`] on the two faces, which names no part.
+/// key and the distance found; a part's reading undecided at its budget
+/// as [`CellBudget::RunCuts`] on the two faces, which names no part; and
+/// a face with no part and no point found clear as
+/// [`CellBudget::WitnessCells`].
 pub(super) fn ask(
     (x, y): (&FaceRead<'_>, &FaceRead<'_>),
     sh: &Shared,
@@ -915,7 +916,13 @@ pub(super) fn ask(
                 .map(|(_, &p)| p)
                 .collect();
             if !a_point_clear_of(own, &at, face, theirs, region, band) {
-                return Some(budget);
+                return Some(EngineRefusal::Budget {
+                    stop: CellBudget::WitnessCells {
+                        max_witness_cells: WITNESS_CELLS,
+                    },
+                    a: x.face,
+                    b: y.face,
+                });
             }
             continue;
         }

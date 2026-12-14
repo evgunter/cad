@@ -1117,8 +1117,9 @@ impl EngineRefusal {
                 second(f)?;
                 write!(
                     f,
-                    ", the part {:?} of the {} face stands {:e} to {:e} from it, wholly \
-                     inside {predicate}'s ambiguity band, so no refinement can decide it",
+                    ", a point of the part {:?} of the {} face was found {:e} to {:e} from a \
+                     point of the other face, a distance {predicate} does not decide past \
+                     its band",
                     n.stranger,
                     n.of.name(),
                     n.length.0,
@@ -1163,9 +1164,20 @@ impl EngineRefusal {
                         pair(f)?;
                         write!(
                             f,
-                            ", the run to the nearest part of a face's boundary that does not \
-                             meet it was cut {max_run_cuts} times, its budget, and the margin \
-                             it enters is still undecided"
+                            ", the distance from a part of one face's boundary that does not \
+                             meet it to the other face was cut {max_run_cuts} times, its \
+                             budget, and is still neither past the band nor within it"
+                        )
+                    }
+                    CellBudget::WitnessCells { max_witness_cells } => {
+                        f.write_str("beside a cell shared by ")?;
+                        pair(f)?;
+                        write!(
+                            f,
+                            ", a face with no part off the shared cell was searched for a \
+                             point more than the band from the other face over \
+                             {max_witness_cells} of its cells, its budget, and none was \
+                             decided so"
                         )
                     }
                 }
@@ -1393,11 +1405,11 @@ impl core::fmt::Display for MinSeparationRefusal {
 
 impl core::error::Error for MinSeparationRefusal {}
 
-/// **A part of a face within the band of a cell it shares with
-/// another** ([`EngineRefusal::Sliver`]): beside the shared cell, the
-/// nearest part of one face's boundary that does not meet it (a
-/// stranger) stands within the band of it. The cell is the other face's
-/// too, so a part of one face stands within the band of the other.
+/// **A part of a face found within the band of another face it shares
+/// a cell with** ([`EngineRefusal::Sliver`]): beside the shared cell, a
+/// part of one face's boundary that does not meet it (a stranger) was
+/// found at a distance from the other face that is not decided past the
+/// band.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NearPart {
     /// The cell the two faces share.
@@ -1406,8 +1418,9 @@ pub struct NearPart {
     pub of: Which,
     /// The stranger.
     pub stranger: StrangerPart,
-    /// The distance between the two points found, one on the shared
-    /// cell and one on the stranger, `(lo, hi)`.
+    /// The distance between the two points found, one on the stranger
+    /// and one on the other face, `(lo, hi)`: a distance from above of
+    /// the stranger's least, not the least itself.
     pub length: (f64, f64),
 }
 
@@ -1440,12 +1453,22 @@ pub enum CellBudget {
     /// work bound like the other two, typed separately because widening
     /// a budget does not move it.
     Resolution,
-    /// The injectivity question's run beside a shared cell, a bracket of
-    /// one face's distance to its nearest stranger, was cut this many
-    /// times, its constant, and the margin it enters is still undecided.
+    /// The injectivity question's part reading beside a shared cell, a
+    /// bracket of the distance from a part of one face's boundary that
+    /// does not meet the cell to the other face, was cut this many times
+    /// against that face's cells, its budget, and the bracket is still
+    /// neither past the band nor within it.
     RunCuts {
         /// The bound.
         max_run_cuts: u32,
+    },
+    /// The injectivity question's wholeness search, for a face with no
+    /// part off what it shares with the other, read this many of its
+    /// cells, its budget, and decided no point of the face more than the
+    /// band from the other face.
+    WitnessCells {
+        /// The bound.
+        max_witness_cells: u32,
     },
 }
 
@@ -2218,8 +2241,8 @@ impl Sweep {
             let mut frontier: Vec<Task> = Vec::with_capacity(candidates.len());
             // The candidate the sweep ended on, before any walk.
             let mut ended_at = None;
-            // The first part an ask read within the band, held for the walk
-            // to outrank with a crossing.
+            // The first refusal an ask gave, held for the walk to outrank
+            // with a crossing.
             let mut held: Option<EngineRefusal> = None;
             for (k, &(i, j)) in candidates.iter().enumerate() {
                 let (Some(x), Some(y), Some(&a), Some(&b), Some(sh)) = (
@@ -2325,23 +2348,13 @@ impl Sweep {
                         &mut Regions { read: &mut read },
                         self.band,
                     );
-                    match asked {
-                        None => {}
-                        // **A proved crossing outranks a part in the band**:
-                        // the named refusal is held and the pair is walked; the
-                        // verdict is the walk's crossing where it proves one,
-                        // else the held refusal.
-                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
-                            held.get_or_insert(r);
-                        }
-                        Some(r) => {
-                            receipt.refused += 1;
-                            if q.refuse_below(r).is_break() {
-                                ended_at = Some(k);
-                                break;
-                            }
-                            continue;
-                        }
+                    // **A proved crossing outranks what an ask refuses**: a
+                    // part named in the band, or a reading spent at its
+                    // budget, is held and the pair is walked; the verdict is
+                    // the walk's crossing where it proves one, else the held
+                    // refusal, which no certification of the walk's lifts.
+                    if let Some(r) = asked {
+                        held.get_or_insert(r);
                     }
                 }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {

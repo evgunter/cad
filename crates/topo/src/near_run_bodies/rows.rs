@@ -1221,8 +1221,8 @@ fn the_split_top(h: f64) -> Built {
 /// asks alone ([`crate::clearance::AsksOf`], no walk: the two faces lie
 /// in one plane, which tier 3 and the walk read as faces to merge): at
 /// `h` half a band no point of `B` stands more than the band from `A`,
-/// and the asks refuse on the run-cut budget (the wholeness refusal's
-/// type today); at `h = 0.3` a point of `B` clears and the asks pass. Red
+/// and the asks refuse as the wholeness search's spent budget
+/// ([`crate::clearance::CellBudget::WitnessCells`]); at `h = 0.3` a point of `B` clears and the asks pass. Red
 /// where wholeness is skipped or asked only of a face that has a part.
 #[test]
 fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
@@ -1237,7 +1237,7 @@ fn a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness() {
         matches!(
             thin,
             Some(EngineRefusal::Budget {
-                stop: crate::clearance::CellBudget::RunCuts { .. },
+                stop: crate::clearance::CellBudget::WitnessCells { .. },
                 ..
             })
         ),

@@ -18,6 +18,16 @@ use crate::entity::{EdgeKey, VertexKey};
 /// **The cuts one part's reading may make**: counted per part and face.
 /// Reaching it is a typed refusal
 /// ([`crate::clearance::CellBudget::RunCuts`]), never a silent stop.
+///
+/// Two earlier stops fall back to a sound reading rather than refuse:
+/// the part's bracket to the other face's boundary and to its trim, each
+/// stepped to `RUN_CUTS / 4` cuts, keep the bracket they reached; and
+/// placement past `PLACEMENT_PIECES` piece reads hands the part to the
+/// cell reading. So a part costs at most `1.5 · RUN_CUTS` cuts (a half
+/// on the boundary and the trim, a whole on the cells) and
+/// `PLACEMENT_PIECES` piece reads, and the wholeness search, which reads
+/// a point as a part, at most
+/// `WITNESS_CELLS × (1.5 · RUN_CUTS + PLACEMENT_PIECES)`.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
 /// One edge of a face's boundary, by key: its end vertices and its
