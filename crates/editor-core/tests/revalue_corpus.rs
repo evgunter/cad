@@ -242,6 +242,16 @@ fn compare_decisions(
     let ((d0, f0), (d1, f1)) = (streams(p0), streams(p1));
     let common = in_step(&d0, &d1);
     let parts = common < d0.len().max(d1.len());
+    if parts {
+        let lo = common.saturating_sub(6);
+        for (k, d) in d0.iter().enumerate().skip(lo).take(10) {
+            eprintln!("DIAG p0 #{} {} {:?} {:?}", k + 1, d.predicate, d.value, d.sign);
+        }
+        for (k, d) in d1.iter().enumerate().skip(lo).take(10) {
+            eprintln!("DIAG p1 #{} {} {:?} {:?}", k + 1, d.predicate, d.value, d.sign);
+        }
+        eprintln!("DIAG parted at {common} of {} / {}", d0.len(), d1.len());
+    }
     if parts && !prefix {
         return None;
     }
