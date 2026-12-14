@@ -74,7 +74,10 @@ use crate::datum::{AnalyticData, DatumValue};
 use crate::frame::Frame;
 
 use crate::azimuth;
-pub use approx::{ApproxSurface, ApproxWindow, OffsetCertificate, SurfaceDescription, SurfaceSpec};
+pub use approx::{
+    ApproxSurface, ApproxWindow, OffsetCertificate, OffsetClassification, SurfaceDescription,
+    SurfaceSpec,
+};
 pub use half_angle::{HalfAngle, HalfAngleRefusal};
 pub use nurbs::{NurbsSurface, RunSide, SpanBeside, SurfaceJet, SurfaceJet3, SurfaceWindow};
 pub use projection::{SurfaceProjection, SurfaceProjectionInconclusive};
@@ -279,18 +282,13 @@ pub enum Surface<T: Real> {
 
     /// An **approximating** surface: a fitted NURBS standing in for a
     /// surface the kernel cannot represent exactly, carrying the
-    /// intensional description of what it approximates and a
-    /// certificate bounding the distance between them
+    /// intensional description of what it approximates
     /// ([`ApproxSurface`]).
     ///
     /// The fit **is** the geometry: every evaluator, box and mesh arm
-    /// delegates to it, and the certificate says how far that stands
-    /// from the intent. The description is what re-certification
-    /// measures against — the validator re-derives per face and never
-    /// trusts the stored certificate.
-    ///
-    /// The payload is certified by construction ([`ApproxSurface`] has
-    /// no other door).
+    /// delegates to it. The certificate bounding its distance from the
+    /// description is a fact a body holds about a face, on the face's
+    /// surface slot, and is read there by its support (O5).
     ///
     /// **Its own kind, not `Nurbs`** ([`SurfaceKind::Approx`]), and its
     /// fit as geometry: evaluation, boxes, pcurves and sections read the
@@ -331,14 +329,16 @@ pub enum SurfaceKind {
 }
 
 impl<T: Real> Surface<T> {
-    /// **Whether `other` is this surface by content, each value read by
-    /// `same`**: one kind, and every value that states an analytic
-    /// surface one by `same`. A spline or approximating surface is the
-    /// same allocation (`Arc::ptr_eq`): no reader compares their content
-    /// today. The one home of the walk, beside
-    /// [`crate::Curve3::same_content_by`].
+    /// **Whether `other` shares this surface's content, each value read
+    /// by `same`**: one kind, and every value that states an analytic
+    /// surface one by `same`; a spline or approximating surface is the
+    /// same allocation (`Arc::ptr_eq`). A payload is answered by its
+    /// address here, and by value only through its own `same_values`
+    /// ([`NurbsSurface::same_values`], [`ApproxSurface::same_values`]),
+    /// which the slot's carry reads. [`crate::Curve3::same_content_by`]
+    /// reads a curve's payload by value instead.
     #[must_use]
-    pub fn same_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+    pub fn shares_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
         let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
         let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
         let frame = |f: &Frame<T>, g: &Frame<T>| {
@@ -395,6 +395,22 @@ impl<T: Real> Surface<T> {
             ) => false,
         }
     }
+    /// The approximating surface this is, or `None` for every other
+    /// kind.
+    #[must_use]
+    pub fn approx(&self) -> Option<&Arc<ApproxSurface<T>>> {
+        match self {
+            Self::Approx(a) => Some(a),
+            Self::Plane { .. }
+            | Self::Cylinder { .. }
+            | Self::Cone { .. }
+            | Self::Sphere { .. }
+            | Self::Torus { .. }
+            | Self::Spindle { .. }
+            | Self::Nurbs(_) => None,
+        }
+    }
+
     /// Which variant this surface is.
     ///
     /// **No wildcard arm**: a new [`Surface`] variant is a compile error
@@ -1877,19 +1893,9 @@ mod tests {
     /// the geometry, so the lifted surface evaluates to the source —
     /// and the description, window and certificate ride along verbatim.
     #[test]
-    fn approx_lifts_as_its_payload_with_its_record() {
+    fn approx_lifts_as_its_payload() {
         let Surface::Nurbs(fit) = arch_sheet_nurbs() else {
             panic!("fixture is a NURBS");
-        };
-        let certificate = OffsetCertificate {
-            distance: 0.25,
-            cells: 4,
-            samples: 3,
-            on_locus_max: 1e-9,
-            hull_sup: 2e-9,
-            normal_floor: 0.5,
-            curvature_reach: 1.5,
-            rounds: 2,
         };
         let spec = SurfaceSpec {
             description: SurfaceDescription::Offset {
@@ -1899,15 +1905,13 @@ mod tests {
             fit: (*fit).clone(),
             window: ApproxWindow::of(&*fit),
         };
-        let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
+        let approx = ApproxSurface::new(spec);
         let s = Surface::Approx(Arc::new(approx));
         let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Approx(lifted) = &sd else {
             panic!("an approximating surface lifted to another variant");
         };
         assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        assert_eq!(lifted.certificate().hull_sup, certificate.hull_sup);
-        assert_eq!(lifted.certificate().rounds, certificate.rounds);
         let SurfaceDescription::Offset { d, .. } = lifted.description();
         assert_eq!(d.value, 0.25);
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {

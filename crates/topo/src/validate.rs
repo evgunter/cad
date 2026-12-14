@@ -212,8 +212,8 @@
 //! - **`_structural`** holds no certified lane (H5 ruling 3): check 7
 //!   through the closed form, and at tier 3′ no chart-region door in the
 //!   census. Check 2 is the scalar's at every door: each edge certified
-//!   again through [`crate::AtRestPolicy::reattach_edge`], every check at
-//!   a certifying scalar (its locus read by its support) and the mint at
+//!   again through [`geom_brep::EdgeCurve::reattach`], every check at
+//!   a certifying scalar (its locus read by its support) and nothing at
 //!   a dual. Every door without it
 //!   has a twin with it. At tier 3 the twin also GATES check 7
 //!   differently: it runs the battery in one call, so check 7 waits on
@@ -398,7 +398,6 @@ use std::borrow::Cow;
 
 use geom::Surface;
 
-use crate::SurfaceSlot;
 use geom_brep::recourse::{
     Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass, Standing,
 };
@@ -1141,7 +1140,7 @@ pub enum ValidationError {
         to: GeomRef,
     },
     /// Tier 3: a face's surface slot is pending
-    /// ([`crate::SurfaceSlot::Pending`]) at rest; a describing door
+    /// ([`crate::SurfaceSlot::pending`]) at rest; a describing door
     /// (`Body::set_face_surface`) must give it a surface before rest.
     UncertifiableSurface {
         /// The face whose surface is pending.
@@ -1157,12 +1156,11 @@ pub enum ValidationError {
     /// Tier 3: a face's **approximating** surface failed to
     /// re-certify against its own stored description at rest.
     ///
-    /// The stored certificate holds no record of the support it was
-    /// derived over, so it is not read (O5): the two-limb bound is
-    /// derived again per validation call from the description and the
-    /// fit, and classified against the
-    /// **run's** ε_precision (O3's ratified claim is what tier 3
-    /// verifies; the surface stores no tolerance). A fit that has
+    /// Raised where the slot's certificate is not read (O5: its support
+    /// is not the face's surface, or it was classified at another
+    /// target): the two-limb bound is derived again from the
+    /// description and the fit, and classified against the **run's**
+    /// ε_precision (O3's ratified claim is what tier 3 verifies). A fit that has
     /// drifted from what it claims to approximate — coarsened, edited,
     /// grafted onto another base — reports here, naming the limb that
     /// caught it, and so does one minted looser than the ε this run
@@ -2659,7 +2657,8 @@ pub enum ValidationError {
     /// A finished body an isometry could not move
     /// ([`crate::FinishedBody::moved`]): the data map met a state the
     /// gate refuses (a reference that does not resolve, a null scaffold,
-    /// a pending surface), which a finished body never holds.
+    /// a pending surface), which a finished body never holds, or an
+    /// image it cannot restate ([`crate::TransformError::Unrestated`]).
     Unmovable {
         /// What the map met, as a clause.
         found: &'static str,
@@ -3782,6 +3781,10 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Stand
             "the check's certified bound on how far it strays from its faces does not clear the \
              tolerance, the kernel's approximation limit"
         }
+        CertifyError::AnalyticRung3(A::PastReach { .. }) => {
+            "its curve lies past the reach within which a face's stored frame is read, the \
+             kernel's approximation limit"
+        }
         CertifyError::AnalyticRung3(A::NoOffsetBound { .. }) => {
             "its curve's distance from a face has no certified bound (it reaches a cone's \
              other nappe, or no chart of the face places it)"
@@ -4718,6 +4721,13 @@ pub(crate) fn classify_point_in_solid(
             NOT_YET_ENDING.into(),
             Ok(Refusal::Limit),
         ),
+        S::SplineCrossingUnread { .. } => (
+            "a test ray from a point the check read crossed a spline edge of a curved face \
+             where the kernel could not tell which side of the edge it passes"
+                .into(),
+            NOT_YET_ENDING.into(),
+            Ok(Refusal::Limit),
+        ),
         S::PartialSphereFace { .. }
         | S::PartialConeFace { .. }
         | S::PartialTorusFace { .. }
@@ -5391,6 +5401,13 @@ impl ValidationError {
                         f,
                         "whether {what} lies in a face on that surface cannot be read: it is off \
                          the face's boundary, and no side is read through a spline chart yet{}",
+                        ended(ending)
+                    ),
+                    Undecided::EveryPoint => write!(
+                        f,
+                        "where {what} lies on a face's boundary on that surface cannot be named: \
+                         it is within the tolerance of every point of a circle edge, whose \
+                         vertices lie off that circle{}",
                         ended(ending)
                     ),
                 }
@@ -7364,9 +7381,9 @@ construction_facts!(
 /// A face that needed the quadrature is refused typed
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
-/// certified again through [`crate::AtRestPolicy::reattach_edge`], every
-/// check at a certifying scalar (its locus read by its support) and its
-/// mint at a dual.
+/// certified again through [`geom_brep::EdgeCurve::reattach`], every
+/// check at a certifying scalar (its locus read by its support) and
+/// nothing at a dual.
 /// Check 10 (shell winding) reads each shell's role off the same sums,
 /// and refuses a several-shell solid one of whose shells needed the
 /// quadrature or reads no role ([`ValidationError::ShellRoleUndecided`]).
@@ -8436,9 +8453,9 @@ pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
 /// at all, which the vector then says.
 ///
 /// Check 2 certifies every edge again through the scalar's edge door
-/// ([`crate::AtRestPolicy::reattach_edge`]): every check at a certifying
-/// scalar (its locus read by its support), at every door alike, and the
-/// mint at a dual.
+/// ([`geom_brep::EdgeCurve::reattach`]): every check at a certifying
+/// scalar (its locus read by its support), at every door alike, and
+/// nothing at a dual.
 ///
 /// `offset_fit` is check 1's re-derivation door for an `Approx` face
 /// ([`geom_brep::OffsetFitLane`]), handed in for a THIRD reason: what
@@ -8512,71 +8529,81 @@ pub(crate) fn tier3_local_checks_marked<
     // reads only what no type holds, a datum that is no number.
     // ------------------------------------------------------------------
     for (face_key, face) in body.faces.iter() {
-        match body.surfaces.get(face.surface) {
-            Some(SurfaceSlot::Pending) => {
+        // Cascade discipline: a face whose surface key does not resolve
+        // is tier 1's `DanglingGeometry`, already reported, and the
+        // coarse gate means we never reach here in that case.
+        let Some(slot) = body.surfaces.get(face.surface) else {
+            continue;
+        };
+        match slot.described() {
+            Err(_) => {
                 errors.push(ValidationError::UncertifiableSurface { face: face_key });
             }
             // A net is real geometry only if every control point is a
             // finite number; one that is not describes no locus, exactly
             // as an infinite radius does not. Real geometry's checks are
             // elsewhere — its seams at check 2, its flux at check 7.
-            Some(SurfaceSlot::Described(Surface::Nurbs(payload))) => {
+            Ok(Surface::Nurbs(payload)) => {
                 if !payload.is_finite() {
                     errors.push(ValidationError::PoisonedSurfaceDescription { face: face_key });
                 }
                 errors.extend(surface_crease_errors(face_key, payload));
             }
-            // The approximating surface's re-derivation (O5): the
-            // two-limb certificate is recomputed from the stored
-            // description and fit on EVERY call, and the stored
-            // certificate is not read. A grid per face is a real cost
-            // where edges pay a line schedule; the alternative —
-            // trust-on-read for surfaces only — would make this the one
-            // unchecked claim in tier 3.
+            // The approximating surface's certificate, read by its
+            // support (O5): the slot's own where the face's surface is
+            // the surface it was derived on and its classification the
+            // run's, derived again on the stored description and fit
+            // wherever a door moved it (or no lane is here to read it).
             //
-            // **Classified against the RUN's ε, exactly as every edge
-            // carrier is**: the surface stores no tolerance, and O3's
-            // ratified claim is `≤ ε_precision`; see
+            // **A derivation classifies against the RUN's ε, exactly as
+            // every edge carrier is**: the surface stores no tolerance,
+            // and O3's ratified claim is `≤ ε_precision`; see
             // `geom_brep::OffsetFitLane::recertify` for the argument,
             // and for why ε-tightening turning a loosely-minted surface
             // red is D4's blessed behaviour rather than a regression.
             // The witness travels; the value is read once, inside the
-            // door, so this site cannot hand it a number of its own.
-            // Nor its band: the door meters at `Band::linear(tol)`,
-            // which it derives itself, NOT at this battery's `band`
-            // (the split the function's docs state).
-            Some(SurfaceSlot::Described(Surface::Approx(approx))) => match offset_fit {
-                Some(lane) => {
-                    if let Err(error) = lane.recertify(approx, tol) {
-                        errors.push(ValidationError::ApproxCertification {
-                            face: face_key,
-                            error,
-                        });
+            // door. Nor its band: the door meters at `Band::linear(tol)`,
+            // which it derives itself, NOT at this battery's `band`.
+            // A slot holding no certificate has none to read: it derives.
+            Ok(Surface::Approx(held_by)) => {
+                match slot.offset().unwrap_or(crate::ApproxRead::Derive(held_by)) {
+                    crate::ApproxRead::Read(classified, _)
+                        if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
+                    {
+                        offset_read_tally::read();
+                    }
+                    crate::ApproxRead::Read(_, approx) | crate::ApproxRead::Derive(approx) => {
+                        offset_read_tally::derived();
+                        match offset_fit {
+                            Some(lane) => {
+                                if let Err(error) = lane.recertify(approx, tol) {
+                                    errors.push(ValidationError::ApproxCertification {
+                                        face: face_key,
+                                        error,
+                                    });
+                                }
+                            }
+                            None => {
+                                errors.push(ValidationError::ApproxLaneUnsupported {
+                                    face: face_key,
+                                    scalar: T::NAME,
+                                });
+                            }
+                        }
                     }
                 }
-                None => {
-                    errors.push(ValidationError::ApproxLaneUnsupported {
-                        face: face_key,
-                        scalar: T::NAME,
-                    });
-                }
-            },
+            }
             // Every analytic kind: its datums that are no number. Every
             // scalar datum a kind stores is held inside its convention by
             // its type, decided where the surface was minted.
-            Some(SurfaceSlot::Described(
+            Ok(
                 surface @ (Surface::Plane { .. }
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
-            )) => errors.extend(surface_datum_errors(face_key, surface)),
-            // Cascade discipline: a face whose surface key does not
-            // resolve is tier 1's `DanglingGeometry`, already reported,
-            // and the coarse gate means we never reach here in that
-            // case.
-            None => {}
+            ) => errors.extend(surface_datum_errors(face_key, surface)),
         }
     }
 
@@ -8621,8 +8648,8 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         // Re-certification runs through the scalar's edge door
-        // (`AtRestPolicy::reattach_edge`): every check at a certifying
-        // scalar, at every door alike, and the mint at a dual, the wedge
+        // (`EdgeCurve::reattach`): every check at a certifying scalar, at
+        // every door alike, and nothing at a dual, the wedge
         // levered at the edge's two faces' reach. The edge's locus
         // certificate is read only where the door compares its support
         // with the edge as it stands, and derived again elsewhere. It meters the chart image the body stores where
@@ -8648,7 +8675,7 @@ pub(crate) fn tier3_local_checks_marked<
         for (face, run) in faces.into_iter().zip(runs) {
             facts.keep_edge_run(face, edge_key, run);
         }
-        if let Err(error) = crate::policy_lane::recertify_stated(
+        if let Err(error) = crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,
             curve,
             p_start,
@@ -9391,10 +9418,12 @@ pub(crate) fn tier3_local_checks_marked<
                         });
                     }
                 },
-                // A reading in band is undecided. Any other refusal (an
-                // edge on a sampled carrier, a loop the placement cannot
-                // read) exempts a pole, and leaves a sheet's apex not
-                // shown clear.
+                // A reading in band is undecided, and so is a point within
+                // the band of every point of a circle edge (its vertices
+                // off the circle, which the edge's certification refuses
+                // too). Any other refusal (an edge on a sampled carrier, a
+                // loop the placement cannot read) exempts a pole, and
+                // leaves a sheet's apex not shown clear.
                 Err(why) => match Undecided::of(&why) {
                     Some(reading) => {
                         errors.push(ValidationError::ChartSingularityUndecided {
@@ -10517,7 +10546,7 @@ pub(crate) enum RingOuterVerdict {
 /// the walk. Check 9 and the shell verb treat it as a refusal; the
 /// split's hole nesting (`splitting::finish`) reads it as "not decided
 /// disjoint" and leaves the hole its own face.
-pub(crate) fn ring_outer_contact<T: Decide>(
+pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -10535,7 +10564,7 @@ pub(crate) fn ring_outer_contact<T: Decide>(
 /// whatever face they bound — the split's section loops, read before
 /// their faces wear the section plane. `None` is the recorded residue
 /// of a face with no plane: the edge-pair arm sees nothing.
-pub(crate) fn ring_outer_contact_about_as<T: Decide>(
+pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -10732,7 +10761,7 @@ pub(crate) fn ring_outer_contact_about_as<T: Decide>(
 /// end of the edge counts as inside
 /// an arc's trim because arm 1 has already reported a vertex standing
 /// on a vertex.
-fn vertex_on_edge_interior<T: Decide>(
+fn vertex_on_edge_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: geom_core::Point3<T>,
@@ -10765,7 +10794,11 @@ fn vertex_on_edge_interior<T: Decide>(
 /// arc's [`window`]. A line's END is outside, because a vertex there is
 /// arm 1's; an arc's is inside, [`window`]'s own convention, which arm
 /// 1 has also already answered.
-fn edge_trim<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Band) -> Window {
+fn edge_trim<T: geom::StoresFoot>(
+    segment: MeetSegment<T>,
+    p: geom_core::Point3<T>,
+    band: Band,
+) -> Window {
     match segment {
         MeetSegment::Line { a, b } => match decide(
             "ring_outer_segment_side",
@@ -10813,7 +10846,7 @@ fn edge_trim<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: 
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn ring_outer_meeting<T: Decide>(
+fn ring_outer_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -11018,7 +11051,7 @@ fn arc_centre<T: Real>(circle: &geom::Circle<T>) -> geom_core::Point3<T> {
 /// `normal`. Two lines are decided by orientation, with no meeting
 /// point computed; a pair with an arc computes its candidate meeting
 /// points in closed form and hands them to [`meet_at`].
-fn segments_meet<T: Decide>(
+fn segments_meet<T: geom::StoresFoot>(
     first: MeetSegment<T>,
     second: MeetSegment<T>,
     normal: geom_core::Vec3<T>,
@@ -11269,7 +11302,7 @@ fn lines_meet<T: Decide>(
 /// than a meeting, and a candidate definitely past either trim is
 /// still ruled out, which is what keeps a near-tangency far from both
 /// edges from escalating.
-fn meet_at<T: Decide>(
+fn meet_at<T: geom::StoresFoot>(
     existence: Option<Indeterminate>,
     candidates: &[geom_core::Point3<T>],
     first: MeetSegment<T>,
@@ -11312,7 +11345,11 @@ fn meet_at<T: Decide>(
 /// nothing about the trim, and deciding it first let an in-band radius
 /// escalate a point half a turn away from the arc. An end's
 /// neighbourhood reads inside.
-fn window<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Band) -> Window {
+fn window<T: geom::StoresFoot>(
+    segment: MeetSegment<T>,
+    p: geom_core::Point3<T>,
+    band: Band,
+) -> Window {
     match segment {
         MeetSegment::Line { a, b } => {
             let len = (b - a).norm();
@@ -12191,9 +12228,9 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     ///
     /// [`crate::MoveError::Map`] where the data map refuses.
     /// [`crate::MoveError::NotFinished`] holding the session-box finding,
-    /// or the band's where the tolerance forms none; under a reflection,
-    /// beside completion's refusal of a row the image derives again
-    /// ([`crate::mirror`] drops the rows).
+    /// or the band's where the tolerance forms none, beside completion's
+    /// refusal of a row the image derives again: a reflection's rows
+    /// ([`crate::mirror`] drops them) and a stretched line's net rows.
     pub fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, crate::MoveError>
     where
         T: crate::props::AtRestPolicy,
@@ -19064,7 +19101,7 @@ mod tests {
                 t1: T::from_f64(t1),
             }
         }
-        fn read<T: Decide>(first: Arc, second: Arc, band: Band) -> &'static str {
+        fn read<T: geom::StoresFoot>(first: Arc, second: Arc, band: Band) -> &'static str {
             let n = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
             match segments_meet(seg::<T>(first), seg::<T>(second), n, band) {
                 EdgePair::Apart => "Apart",
@@ -19155,7 +19192,9 @@ mod tests {
     #[test]
     fn arcs_tangent_apart_in_the_band_read_apart_off_their_trims() {
         use geom_core::Interval;
-        fn read<T: Decide>(band: Band) -> (Result<CirclePair, Indeterminate>, &'static str) {
+        fn read<T: geom::StoresFoot>(
+            band: Band,
+        ) -> (Result<CirclePair, Indeterminate>, &'static str) {
             let gap = T::from_f64(Tol::witness().eps() / 4.0);
             let (c1, c2) = (
                 Point3::new(T::zero(), T::zero(), T::zero()),
@@ -21702,5 +21741,36 @@ mod lone_vertex_ring_ladder {
                 assert_eq!(words(&body, tol), want, "{name} at d = {d:e}");
             }
         }
+    }
+}
+
+/// **How often the finish read an approximating slot's certificate and
+/// how often it derived one** (O5): what a row reads to see the finish
+/// read by support. Counts in test builds only, on the thread the finish
+/// runs on (check 1 walks the faces on its caller's thread), so rows
+/// run as threads of one process do not share counts.
+pub(crate) mod offset_read_tally {
+    #[cfg(any(test, feature = "test-support"))]
+    thread_local! {
+        static TALLY: core::cell::Cell<(usize, usize)> = const { core::cell::Cell::new((0, 0)) };
+    }
+
+    /// One read of a slot's certificate.
+    pub(crate) fn read() {
+        #[cfg(any(test, feature = "test-support"))]
+        TALLY.with(|t| t.set((t.get().0 + 1, t.get().1)));
+    }
+
+    /// One derivation on a moved support.
+    pub(crate) fn derived() {
+        #[cfg(any(test, feature = "test-support"))]
+        TALLY.with(|t| t.set((t.get().0, t.get().1 + 1)));
+    }
+
+    /// `(reads, derivations)` on this thread since the last take, which
+    /// resets them.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn take() -> (usize, usize) {
+        TALLY.with(|t| t.replace((0, 0)))
     }
 }

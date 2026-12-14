@@ -27,7 +27,7 @@ that cannot see roughly that much of what it is named for, and "can only
 miss a writer" is the failure, not a mitigation.
 
 **Owed.** Cut each gated module at its own extent
-(`test_utils::source::attributed_extent`, or the `cfg_test_extents` walk
+(`test_utils::source::attributed_extent`, or the `test_only_extents` walk
 `source::test_mounted` already makes) instead of at the end of the file,
 and keep the planted writer as a row. A related copy count is on
 `work/ciw/production-view-blankers-four-copies-with-four-rules.md`.

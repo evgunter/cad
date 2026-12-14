@@ -29,3 +29,14 @@ is in a pane, no row under it moves on any frame when something arrives or
 leaves — reusing `pane::hold` (its blocks are keyed, not tied to the
 Properties pane, but its state is one per context and would need a key per
 pane).
+
+## Evidence: a closing tool form (PR 9146)
+
+Found while driving `small-chrome-after-commit`. On `die_tool` at
+1280×800, `Combine bodies` → `Boolean tool…` → a pick → `Commit
+boolean` (the pointer at y=340): the form closes, the tool buttons below
+it move up, and `Pattern tool…` lands at y=350, under a pointer that has
+not moved. It is drawn hovered, and a quick second click would hit it.
+The arriving-and-leaving block here is the open tool's form, so the
+criterion above should cover a form that closes as well as a note that
+arrives.

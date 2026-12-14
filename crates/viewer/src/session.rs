@@ -105,8 +105,9 @@ pub use op::{
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
-    AnywayChoice, BundleRefusal, GestureFrameFault, HeadChoice, NodeKindWanted, ParseRefusal,
-    Refusal, SaveChoice, Step, admits, admits_read,
+    AnywayChoice, BundleRefusal, FILE_NAME_BYTES, FileName, FileNameFault, GestureFrameFault,
+    HeadChoice, NodeKindWanted, ParseRefusal, RESERVED_FILE_NAMES, Refusal, SaveChoice, Step,
+    admits, admits_read,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -523,7 +524,8 @@ pub struct DocSession {
     /// it — one value, so that replacing that document is one
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
-    path: Option<PathBuf>,
+    /// What the document is called and where it lives.
+    backing: Backing,
     /// Layer-3 display state — hide and free-move — with its one home
     /// here (the seam-friction inventory rule). Never persisted; reset
     /// by `Open`; pruned against every new document value.
@@ -583,6 +585,12 @@ pub struct DocSession {
     /// [`DocSession::generation`], which every route that changes the
     /// shown document moves ([`DocSession::request_eval`]).
     offers: crate::generation::GenerationMemo<RecipeNodeId, PlacementOffers>,
+    /// **What moves with the profile last asked of, with the generation
+    /// and profile it was read for** ([`DocSession::moved_with`]): the
+    /// Draw on panel asks every frame and the Draw free hover on every
+    /// hovered frame, and the readers are a walk of the whole recipe, so
+    /// it is read once per document change and profile.
+    moved: crate::generation::GenerationMemo<RecipeNodeId, Vec<RecipeNodeId>>,
     /// **The delete last rehearsed, with the history state and node it
     /// was rehearsed for** ([`DocSession::priced_delete`]): the delete
     /// button asks its wording and its refusal every frame, and one
@@ -1293,7 +1301,7 @@ impl DocSession {
             generation: Generation::FIRST,
             exhausted: None,
             derived: Derived::none(),
-            path: None,
+            backing: Backing::Untitled,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
             held_layout: None,
@@ -1304,6 +1312,7 @@ impl DocSession {
             read_head: None,
             notation: Notation::DEFAULT,
             offers: crate::generation::GenerationMemo::default(),
+            moved: crate::generation::GenerationMemo::default(),
             priced: std::sync::Mutex::new(None),
             repoints: crate::generation::GenerationMap::default(),
             bundles: crate::generation::GenerationMemo::default(),
@@ -1425,7 +1434,7 @@ impl DocSession {
     pub fn cancel_doors(&self) -> [CancelDoor; 2] {
         [
             CancelDoor::of(
-                "Cancel drag",
+                refuse::CANCEL_DRAG,
                 SessionOp::CancelGesture,
                 self.gesture.held().is_some(),
                 Refusal::NoGesture,
@@ -1870,7 +1879,15 @@ impl DocSession {
 
     /// The file this session is backed by, if any.
     pub fn path(&self) -> Option<&Path> {
-        self.path.as_deref()
+        match &self.backing {
+            Backing::File(path) => Some(path),
+            Backing::Untitled | Backing::Named(_) => None,
+        }
+    }
+
+    /// What the document is called and where it lives.
+    pub fn backing(&self) -> &Backing {
+        &self.backing
     }
 
     /// The layer-3 display state (hide, free-move).
@@ -1968,6 +1985,16 @@ impl DocSession {
                 node,
                 self.tol,
             )
+        })
+    }
+
+    /// **What moves with `profile` put on another frame or taken off
+    /// one** ([`crate::combine::moved_with`]) in the committed document,
+    /// read once per generation and profile and kept
+    /// (`DocSession::moved`).
+    pub fn moved_with(&self, profile: RecipeNodeId) -> Vec<RecipeNodeId> {
+        self.moved.get_or(self.generation, &profile, || {
+            crate::combine::moved_with(self.committed_doc(), profile)
         })
     }
 
@@ -2098,13 +2125,36 @@ impl DocSession {
         Some(row)
     }
 
+    /// **Each failed node's row, built once for the frame**: the rows
+    /// drawn `Failed` ([`tree::failed_rows`]) of the landed run, in the
+    /// rows' order, each with its offers. What the viewport's callouts,
+    /// the status section and the fields a failure's leads open all
+    /// read, so one failure is said from one row.
+    pub fn failed_rows(&self) -> Vec<(RecipeNodeId, TreeRow)> {
+        let Some(run) = &self.derived.landed else {
+            return Vec::new();
+        };
+        tree::failed_rows(&run.doc, &run.evaluation)
+            .into_iter()
+            .filter_map(|id| Some((id, self.node_row(id)?)))
+            .collect()
+    }
+
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
     /// each box wearing its node's row ([`Self::tree_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {
+        self.recipe_graph_sharing(&[])
+    }
+
+    /// [`Self::recipe_graph`], each node among `built` wearing the row
+    /// the frame already built and dressed for it ([`Self::failed_rows`]),
+    /// as it is: the rest are built and dressed here.
+    pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, TreeRow)]) -> RecipeGraph {
         let (doc, run) = self.rows_pair();
         let evaluation = run.map(|run| &*run.evaluation);
-        let mut graph = RecipeGraph::of(doc, evaluation, self.part_files());
-        self.dress(run, graph.rows_mut());
+        let mut graph = RecipeGraph::sharing(doc, evaluation, self.part_files(), built);
+        let shared = |row: &TreeRow| built.iter().any(|(id, _)| *id == row.id);
+        self.dress(run, graph.rows_mut().filter(|row| !shared(row)));
         graph
     }
 
@@ -2160,14 +2210,14 @@ impl DocSession {
         // run, and what it offers is read only off a current one.
         let current = self.current();
         for row in &mut rows {
-            row.offers = match current.and_then(|current| current.node(row.id)) {
-                Some(ran) => crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn,
-                None => tree::own_error(row.id, &run.evaluation)
-                    .map(|error| crate::recourse::node_words(&error.kind))
-                    .into_iter()
-                    .flatten()
-                    .map(crate::recourse::Offer::Unoffered)
-                    .collect(),
+            // Off the failure value the row already holds: one build of it
+            // per row per frame.
+            row.offers = match (&row.status, tree::own_error(row.id, &run.evaluation)) {
+                (tree::RowStatus::Failed { failure, .. }, Some(error)) => {
+                    let ran = current.filter(|current| current.node(row.id).is_some());
+                    crate::recourse::failure_offers(ran, failure, &error.kind)
+                }
+                _ => Vec::new(),
             };
             let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
                 continue;
@@ -2543,9 +2593,9 @@ impl DocSession {
     ///
     /// The order is the value gesture first. Both drags can be open at
     /// once, and when both refuse the same operation the value
-    /// gesture's refusal is the one shown — *"finish the drag first"*
-    /// names the drag whose preview the operation would have landed
-    /// against, which is the nearer of the two answers.
+    /// gesture's refusal is the one shown: it names the drag whose
+    /// preview the operation would have landed against, which is the
+    /// nearer of the two answers.
     ///
     /// **Rule 1 is the one answer neither table spells**, for either
     /// drag. A begin that arrives under an open gesture is refused by
@@ -2809,6 +2859,7 @@ impl DocSession {
             op @ (SessionOp::AddProfile { .. }
             | SessionOp::AddDatum { .. }
             | SessionOp::DrawOnFace { .. }
+            | SessionOp::DrawOnDatum { .. }
             | SessionOp::AddExtrude { .. }
             | SessionOp::AddRevolve { .. }
             | SessionOp::AddTube { .. }
@@ -2860,7 +2911,13 @@ impl DocSession {
             SessionOp::SetBoundShape { node, shape } => {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }
+            SessionOp::DrawFree { node } => {
+                self.commit_written(DocEdit::SetDrawnOn { node, on: None })
+            }
             SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
+                Ok(read) if slot == OperandSlot::Frame => self.commit_written(
+                    crate::combine::draw_on_write(self.committed_doc(), node, read.read),
+                ),
                 Ok(read) => {
                     let set = crate::combine::repick_write(node, slot, read.read);
                     if read.at.is_empty() {
@@ -2914,6 +2971,7 @@ impl DocSession {
                 traced,
                 chains,
             } => self.draw_on_face(&face, &traced, chains),
+            SessionOp::DrawOnDatum { datum } => self.draw_on_datum(datum),
             SessionOp::AddExtrude { profile, distance } => self.add_extrude(profile, distance),
             SessionOp::AddRevolve {
                 profile,
@@ -3610,7 +3668,7 @@ impl DocSession {
     /// `target` is the caller's check — a driven slot, a variable the
     /// document does not declare — and runs inside the slot's closure
     /// rather than ahead of it, so a begin arriving under an open drag
-    /// is answered *finish the drag first* rather than told about a
+    /// is answered that a drag is still open rather than told about a
     /// field it was never going to open.
     fn start(
         &mut self,
@@ -3810,7 +3868,7 @@ impl DocSession {
                 // resolution (DirResolver's docs carry the posture).
                 self.resolver = Some(Arc::new(DirResolver::new(docio::file_dir(path))));
                 self.history = history;
-                self.path = Some(path.to_path_buf());
+                self.backing = Backing::File(path.to_path_buf());
                 self.read_head = Some(self.committed_pin());
                 self.clear_for_new_document();
                 self.reread_store(None);
@@ -3883,12 +3941,7 @@ impl DocSession {
     /// where the session read none.
     fn replaces_at(&self, path: &Path) -> Replaces {
         match self.read_head {
-            Some(pin)
-                if self
-                    .path
-                    .as_deref()
-                    .is_some_and(|own| docio::same_file(own, path)) =>
-            {
+            Some(pin) if self.path().is_some_and(|own| docio::same_file(own, path)) => {
                 Replaces::Head(pin)
             }
             _ => Replaces::Overwrite,
@@ -4027,10 +4080,10 @@ impl DocSession {
     /// **The session is now backed by `path`.** The directory rule
     /// follows the file: a save into another folder rebinds the
     /// resolver to it and re-evaluates, since a reference that failed
-    /// may resolve there (the memo serves the rest). Answers whether it
-    /// did.
+    /// may resolve there (the memo serves the rest), and the name typed
+    /// at New… gives way to the file's. Answers whether it rebound.
     fn bind_file(&mut self, path: &Path) -> bool {
-        self.path = Some(path.to_path_buf());
+        self.backing = Backing::File(path.to_path_buf());
         let dir = docio::file_dir(path);
         let rebinds = self.resolver.as_deref().map(DirResolver::dir) != Some(dir.as_path());
         if rebinds {
@@ -4042,17 +4095,20 @@ impl DocSession {
 
     /// Replace the session with a fresh empty document under a fresh
     /// random id — the [`SessionOp::NewDocument`] semantics (that arm's
-    /// docs say what is cleared). Both refusals, a blank name and
-    /// unavailable randomness, come before anything is replaced.
+    /// docs say what is cleared). Every refusal — a blank name, a name
+    /// that is not one file name, unavailable randomness — comes before
+    /// anything is replaced.
     ///
     /// The same two doors as [`DocSession::open`] — a new history and
     /// [`DocSession::clear_for_new_document`] — with the file-shaped
     /// fields going the other way: no path and no resolver, because
-    /// nothing backs this document until it is saved.
+    /// nothing backs this document until it is saved — only the name it
+    /// was given ([`Backing::Named`]) until then.
     fn new_document(&mut self, name: &str) -> OpOutcome {
-        if let Err(refusal) = Refusal::new_document_name(name) {
-            return OpOutcome::refused(refusal);
-        }
+        let name = match Refusal::new_document_name(name) {
+            Ok(name) => name,
+            Err(refusal) => return OpOutcome::refused(refusal),
+        };
         // The `Err` arm is UNTESTED, and labelled as such: `getrandom`
         // has no injection seam.
         let id = match pncad::workspace::random_document_id() {
@@ -4061,7 +4117,7 @@ impl DocSession {
         };
         self.history = History::new(Doc::empty(id, self.tol), self.tol)
             .unwrap_or_else(|error| unreachable!("an empty document saves: {error}"));
-        self.path = None;
+        self.backing = Backing::Named(name);
         self.resolver = None;
         self.store = Arc::new(parts::StoreRead::unbacked());
         self.read_head = None;
@@ -4154,6 +4210,23 @@ impl DocSession {
                 loops,
                 ids: Vec::new(),
                 on: None,
+            }))
+        }))
+    }
+
+    /// **An empty profile drawn on `datum`'s frame**
+    /// ([`SessionOp::DrawOnDatum`]).
+    /// The frame is the datum's one output, read whole, so a node that
+    /// is no datum is the insert door's to refuse, by kind.
+    fn draw_on_datum(&self, datum: RecipeNodeId) -> Result<Creating, Refusal> {
+        Ok(creating(move |run| {
+            run.insert(Node::Profile(ProfileProgram {
+                loops: Vec::new(),
+                ids: Vec::new(),
+                on: Some(pncad::document::DrawnOn {
+                    frame: Operand::Node(datum),
+                    faces: Vec::new(),
+                }),
             }))
         }))
     }
@@ -4577,6 +4650,7 @@ impl DocSession {
                     self.tol,
                 )))
             }
+            Repicked::Frame(var) => plain(Ok(Operand::Var(var))),
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
                 plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
             }
@@ -5434,6 +5508,7 @@ impl DocSession {
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
             | DocEdit::SetLoftSections { .. }
+            | DocEdit::SetDrawnOn { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
             | DocEdit::SetYields { .. }
@@ -7460,13 +7535,25 @@ pub enum SketchTraceFault {
     Picked(Arc<Refusal>),
 }
 
+impl pncad::document::Say for SketchTraceFault {
+    fn say(
+        &self,
+        out: &mut pncad::document::Sentence,
+        by: pncad::document::Speaker<'_>,
+    ) -> core::fmt::Result {
+        use pncad::document::{Said, say};
+        match self {
+            Self::Unevaluated => say!(out, "the document has not been evaluated yet"),
+            Self::Trace(e) => say!(out, Said(&**e, by)),
+            Self::Picked(refusal) => say!(out, refusal.said(by, None)),
+        }
+    }
+}
+
+/// Its sentence, each node by its tag.
 impl core::fmt::Display for SketchTraceFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Unevaluated => f.write_str("the document has not been evaluated yet"),
-            Self::Trace(e) => write!(f, "{e}"),
-            Self::Picked(refusal) => write!(f, "{refusal}"),
-        }
+        crate::tree::display_said(self, pncad::document::Speaker::TAG, f)
     }
 }
 
@@ -7711,6 +7798,19 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
     }
 }
 
+/// **What a session's document is called and where it lives** — one
+/// value, so the toolbar's name and the file Save As… offers read the
+/// same answer and no reader decides which of two fields wins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Backing {
+    /// No file and no name: the document the viewer starts on.
+    Untitled,
+    /// No file yet, and the name **New…** was given.
+    Named(FileName),
+    /// The file it was opened from or last saved to.
+    File(PathBuf),
+}
+
 /// Exhaustive by destructuring; the shared rule is
 /// `crates/viewer/README.md`'s. [`Derived`] renders as ONE field, so
 /// its members travel with their declaration rather than being listed
@@ -7746,7 +7846,7 @@ impl core::fmt::Debug for DocSession {
             requested_doc: _,
             requested_resolver: _,
             derived,
-            path,
+            backing,
             display: _,
             landed_withdrawals: _,
             held_layout: _,
@@ -7757,6 +7857,7 @@ impl core::fmt::Debug for DocSession {
             read_head,
             notation,
             offers: _,
+            moved: _,
             priced: _,
             repoints: _,
             bundles: _,
@@ -7772,7 +7873,7 @@ impl core::fmt::Debug for DocSession {
                 "gesture",
                 &gesture.held().map(|_| format_args!("<Gesture>")),
             )
-            .field("path", path)
+            .field("backing", backing)
             .field(
                 "resolver",
                 &resolver.as_ref().map(|_| format_args!("<DirResolver>")),
@@ -7943,13 +8044,7 @@ mod tests {
             .expect("the op refuses a deleted instance")
             .to_string();
         assert_eq!(said, got);
-        assert_eq!(
-            said,
-            format!(
-                "node {} is not in the document",
-                test_utils::refusal::tag(instance.0.digest())
-            )
-        );
+        assert_eq!(said, "node is not in the document");
     }
 
     /// **No witness is named in a run its pair was not certified for**:

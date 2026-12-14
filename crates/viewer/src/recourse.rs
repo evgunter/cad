@@ -87,17 +87,16 @@ pub enum Lead {
         label: String,
     },
     /// **A slot's field, for a failure whose lever it is**: the node
-    /// selected and the field focused, the bound under which the
-    /// failing decision passes stated beside it. The value is the
+    /// selected and the field focused, a value the failing decision's
+    /// door built stated beside it. The value is the
     /// person's: a bound is not a value anyone would keep.
     Slot {
         /// The node.
         node: RecipeNodeId,
         /// The slot.
         slot: SlotId,
-        /// The value under which the decision passes, where it states
-        /// one.
-        under: Option<pncad::geom_core::Told>,
+        /// A value the decision's door built, where it built one.
+        builds: Option<pncad::geom_core::Told>,
         /// The units the failure is told in, the field's written unit
         /// first ([`pncad::document::Failure::notation`]), which the
         /// bound is said in.
@@ -182,21 +181,21 @@ impl Offer {
         }))
     }
 
-    /// **The bound a lead states beside its control** — "under 50 mm"
-    /// beside a radius whose failing decision passes under 50 mm — told
-    /// in the failure's notation for a reader working in `notation`;
-    /// `None` for any other offer.
+    /// **The value a lead states beside its control** — "49.9 mm
+    /// builds" beside a radius whose door built 49.9 mm in the refused
+    /// one's place — told in the failure's notation for a reader working
+    /// in `notation`; `None` for any other offer.
     pub fn bound(&self, notation: crate::props::Notation) -> Option<String> {
         use pncad::geom_core::Tell as _;
         let Self::Lead(Lead::Slot {
-            under: Some(under),
+            builds: Some(size),
             written,
             ..
         }) = self
         else {
             return None;
         };
-        Some(format!("under {}", under.told_in(written.over(notation))))
+        Some(format!("{} builds", size.told_in(written.over(notation))))
     }
 
     /// The control's label, `None` for words.
@@ -334,13 +333,16 @@ fn finding_offers(current: Current<'_>, finding: &CheckFinding) -> Vec<Offer> {
     // names, which are keyed by the `⊔` that gathered them.
     let assertion = finding.carried_assertion().map(|carried| match carried {
         CarriedAssertion::Claim(quieting) => Offer::commit(
-            format!("Assert {}", quieting.said(by)),
+            format!("Assert {}", crate::tree::said(&quieting.said(by))),
             SessionOp::AssertQuieting {
                 quieting: quieting.clone(),
             },
         ),
         CarriedAssertion::Pair(pair) => Offer::Lead(Lead::AssertGap {
-            label: format!("Assert a negative Gap between {}…", pair.said(by)),
+            label: format!(
+                "Assert a negative Gap between {}…",
+                crate::tree::said(&pair.said(by))
+            ),
             pair: Box::new(pair.clone()),
         }),
     });
@@ -399,7 +401,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                     add(
                         format!(
                             "Add {} to the product",
-                            pncad::document::sentence!(by.node(node))
+                            crate::tree::said(&pncad::document::sentence!(by.node(node)))
                         ),
                         node,
                     )
@@ -414,7 +416,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 add(
                     format!(
                         "Move {} into the world",
-                        pncad::document::sentence!(by.node(node))
+                        crate::tree::said(&pncad::document::sentence!(by.node(node)))
                     ),
                     node,
                 )
@@ -614,65 +616,71 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
     }
 }
 
-/// **A node's own failure's offers**: its levers as data, in the order
-/// its decision names them ([`pncad::document::Failure::levers`]); the
-/// placement editor a refused bundle's recourse names; and the words for
-/// an act no door here takes.
+/// **A node's own failure's offers**, its failure value built here
+/// ([`failure_offers`]).
 fn node_offers(current: Current<'_>, error: &NodeError) -> Vec<Offer> {
     let doc = current.doc();
-    let failure = error.failure(doc, Speaker::of(doc));
-    let written = failure.written;
+    failure_offers(
+        Some(current),
+        &error.failure(doc, Speaker::of(doc)),
+        &error.kind,
+    )
+}
+
+/// **A node's own failure's offers, from its failure value**: its levers
+/// as data, in the order its decision names them
+/// ([`pncad::document::Failure::levers`]); the placement editor a
+/// refused bundle's recourse names; and the words for an act no door
+/// here takes. Read off a run that is not `current`, an act that edits
+/// the document is said in words, and a lead, which opens a field and
+/// edits nothing, is still offered.
+pub fn failure_offers(
+    current: Option<Current<'_>>,
+    failure: &pncad::document::Failure,
+    kind: &NodeErrorKind,
+) -> Vec<Offer> {
     let mut offers: Vec<Offer> = failure
         .levers
-        .into_iter()
-        .map(|lever| lever_offer(doc, lever, written))
+        .iter()
+        .map(|lever| lever_offer(current, lever, failure.written))
         .collect();
-    offers.extend(kind_offers(&error.kind));
+    match current {
+        Some(_) => offers.extend(kind_offers(kind)),
+        None => offers.extend(node_words(kind).into_iter().map(Offer::Unoffered)),
+    }
     offers
 }
 
 /// **A failure's lever as this viewer offers it**: a slot's field
 /// opened, its bound stated beside it; a cusp declared in one click,
-/// since the failure determines it whole; plain words for the rest.
+/// since the failure determines it whole, where the run is current;
+/// plain words for the rest.
 fn lever_offer(
-    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-    lever: FailureLever,
+    current: Option<Current<'_>>,
+    lever: &FailureLever,
     written: pncad::document::WrittenUnits,
 ) -> Offer {
     match lever {
-        FailureLever::Slot { node, slot, under } => Offer::Lead(Lead::Slot {
+        FailureLever::Slot { node, slot, builds } => Offer::Lead(Lead::Slot {
             written,
-            label: lever_label(&FailureLever::Slot {
-                node,
-                slot,
-                under: None,
-            }),
-            node,
-            slot,
-            under,
+            label: format!("{}…", lever.words()),
+            node: *node,
+            slot: *slot,
+            builds: builds.clone(),
         }),
         FailureLever::DeclareCusp {
             profile,
             loop_,
             step,
-        } => match crate::sketch::declare_cusp(doc, profile, loop_, step) {
-            Some(op) => Offer::commit(DECLARE_A_CUSP, op),
-            None => Offer::Unoffered(Unoffered::Said("declare a cusp at the junction")),
+        } => match current
+            .and_then(|current| crate::sketch::declare_cusp(current.doc(), *profile, *loop_, *step))
+        {
+            Some(op) => Offer::commit(lever.words(), op),
+            None => Offer::Unoffered(Unoffered::Said(pncad::document::DECLARE_A_CUSP)),
         },
         FailureLever::Words(words) => Offer::Unoffered(Unoffered::Said(words)),
-        // `FailureLever` is the evaluation layer's closed set, matched
-        // whole: a lever it gains fails to compile here.
     }
 }
-
-/// The control's label for a lever that opens a field: the slot's name
-/// and the ellipsis every control that opens a form wears.
-fn lever_label(lever: &FailureLever) -> String {
-    format!("{}…", lever.words())
-}
-
-/// The label of the control that declares a cusp a failure names.
-pub const DECLARE_A_CUSP: &str = "Declare a cusp here";
 
 /// **The offers a node's failure `kind` makes** apart from its levers.
 fn kind_offers(kind: &NodeErrorKind) -> Vec<Offer> {
@@ -765,6 +773,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::OfferIsNamed(_)
         | Refusal::ConstantRefused { .. }
         | Refusal::EmptyName
+        | Refusal::NotAFileName(_)
         | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }

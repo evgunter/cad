@@ -1607,9 +1607,9 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                pncad::document::Said(space, pncad::document::Speaker::TAG)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+                )
             })
             .collect();
         let spaces = match said.split_last() {

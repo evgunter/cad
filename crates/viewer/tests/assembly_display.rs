@@ -71,9 +71,13 @@ fn a_session_with_no_backing_file_resolves_nothing_and_refuses_typed() {
     session.pump();
     for row in asm::instance_rows(&session) {
         match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("this document has no file"),
-                "the refusal names the missing file: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure
+                    .line
+                    .to_string()
+                    .contains("this document has no file"),
+                "the refusal names the missing file: {}",
+                failure.line
             ),
             other => panic!("an unresolvable instantiate row must fail typed, got {other:?}"),
         }
@@ -94,9 +98,10 @@ fn a_missing_part_document_refuses_typed_and_badges_the_row() {
     let status_of = |id: RecipeNodeId| common::status_of(&rows, id);
     for post in [bench.post_a, bench.post_b] {
         match status_of(post) {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("no document with id"),
-                "the store's own refusal reaches the badge: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure.line.to_string().contains("no document with id"),
+                "the store's own refusal reaches the badge: {}",
+                failure.line
             ),
             other => panic!("a missing part must fail its instance row, got {other:?}"),
         }
@@ -123,9 +128,10 @@ fn the_directory_rule_a_document_never_resolves_against_another_directory() {
     session.pump();
     for row in asm::instance_rows(&session) {
         match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("no document with id"),
-                "unresolvable — the parts are not beside THIS file: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure.line.to_string().contains("no document with id"),
+                "unresolvable — the parts are not beside THIS file: {}",
+                failure.line
             ),
             other => panic!("expected a typed resolution failure, got {other:?}"),
         }
@@ -145,9 +151,10 @@ fn a_directory_that_will_not_scan_refuses_each_resolution_typed() {
     // own refusal about the offending file.
     for row in asm::instance_rows(&session) {
         match &row.status {
-            RowStatus::Failed { message, .. } => assert!(
-                message.to_string().contains("junk.pncad"),
-                "the scan refusal names the offending file: {message}"
+            RowStatus::Failed { failure, .. } => assert!(
+                failure.line.to_string().contains("junk.pncad"),
+                "the scan refusal names the offending file: {}",
+                failure.line
             ),
             other => panic!("expected a typed store refusal, got {other:?}"),
         }
@@ -478,7 +485,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
         display::drawing_check(doc, absent)
             .expect_err("absent refuses")
             .to_string(),
-        "node 00000000270f is not in the document",
+        "node is not in the document",
     );
     assert_eq!(
         display::drawing_check(&measured, measure)

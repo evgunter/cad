@@ -62,6 +62,10 @@ pub use editor_core::{
     ParamBoxVerdict, ReasonClass, Receipt, RefusalReason, RefusedLeaf, Unsettled, drive,
 };
 
+/// Where a [`RefusalReason::Parted`] leaf's records part: the walk, the
+/// choices or the checks, and how along it.
+pub use editor_core::resolve::{PartedAt, Parting};
+
 /// The driver's symbolic tier ([`DriveConfig::symbolic`]) and its
 /// shipped dials: a cell that replays one leaf at `Sym<Interval>` hands
 /// the session these, or it measures a tier the driver does not run.

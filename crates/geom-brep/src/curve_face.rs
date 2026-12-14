@@ -328,7 +328,7 @@ pub struct Located<T: geom_core::Real> {
 /// [`BoundaryRefusal`], as its variants say: the first member's refusal
 /// in the pass's order. A refusal's meetings are not read: a stretch
 /// that escalates holds meetings whose stretch is undecided.
-pub fn read<T: Decide>(
+pub fn read<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
@@ -345,7 +345,7 @@ pub fn read<T: Decide>(
 /// the span it can meet ([`Span::window_near`]), and every other member is
 /// read as [`read`] reads it. So the reading is exact outside the
 /// windows, and says nothing inside them.
-pub fn located<T: Decide>(
+pub fn located<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
@@ -359,7 +359,7 @@ pub fn located<T: Decide>(
 /// reader of the span against the face's trim reads, where an end's
 /// meeting takes its stretch (C5's curve × face clause). A pass read only
 /// for its meetings ([`read`], [`located`]) reads no stretch.
-pub fn located_stretched<T: Decide>(
+pub fn located_stretched<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
@@ -558,7 +558,7 @@ enum Member<'s, 'a, T: geom_core::Real> {
 
 /// [`read`] and [`located`]'s one walk; `past` reads on past a member's
 /// refusal.
-fn pass<T: Decide>(
+fn pass<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
@@ -649,7 +649,7 @@ fn pass<T: Decide>(
 /// # Errors
 ///
 /// [`read`]'s.
-pub fn boundary<T: Decide>(
+pub fn boundary<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     edges: &[(Point3<T>, Span<'_, T>)],
     lone: &[Point3<T>],
@@ -756,8 +756,8 @@ pub fn cross<T: crate::ScalarLanes>(
 
 pub(crate) use cross::Held;
 pub use cross::{
-    Along, CrossRefusal, CrossWhy, Crossings, Each, JoinedKind, Meeting, MeetingKind, OnChart,
-    OnSpan, OwnPlace, Place, Proposal, Selection, own_place,
+    Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, JoinedKind, Meeting, MeetingKind,
+    OnChart, OnSpan, OwnPlace, Place, Proposal, Selection, Shared, own_place, window_at_an_end,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{Candidates, StoreRefusal, Stored, StoresCrossing};

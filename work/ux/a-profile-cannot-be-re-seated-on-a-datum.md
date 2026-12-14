@@ -1,13 +1,15 @@
 ---
 id: a-profile-cannot-be-re-seated-on-a-datum
 kind: issue
-title: a profile cannot be put on a datum once made: Draw on… seats faces only, and a free profile has no frame to re-pick
-status: dispatched
+title: a part cannot be built on a datum: no profile can be started on one, nor an existing profile put on one
+status: closed
 opened: 2026-12-13
-priority: P1
+priority: P0
 cost: M
 refs: [the-revolve-axis-is-not-drawn, new-plane-ignores-the-picked-face]
 branch: ux/draw-on-datum
+closed: 2026-12-14
+pr: 9164
 ---
 
 
@@ -46,3 +48,45 @@ and editor-core already evaluates a profile drawn on a datum
 Clicking a datum in a revolve's axis pick is the later half (the
 revolve row, parked on SELFREF U7); this row is the re-seat it leads
 to.
+
+## Evidence: a profile cannot be started on a datum either (exploratory drive 2, 2026-12-13)
+
+The brief "a plane placed off a face, a profile on it, an extrude, then
+moved by moving the datum" could not be made at all from the GUI:
+
+```text
+click "Add feature"
+click "New profile"
+click "Add rectangle loop"
+click "Extrude*"
+click "Zoom to fit"
+vclick 0.466 0.465            # the box's top face
+click "New plane"             # Datum 1, at the origin (new-plane-ignores-the-picked-face)
+clickat 1060 697              # slide along z value
+key A ctrl
+type "5 mm"
+key Enter                     # the datum now stands 2 mm above the top
+click "New profile on a face…"
+click "use the picked face"   # with Datum 1 selected
+```
+
+The `on` row stays `none picked`; hovering the button says "click a
+face in the viewport first", and the form "no face to draw on picked
+yet: click one in the viewport". With Datum 1 selected, `New profile`
+instead draws the new profile on the world XY plane, coincident with
+the box's bottom and hidden by it (`a8a.png` of the drive: a faint line
+along the bottom edge). No other door seats a profile on a datum. Since
+the re-seat this row builds is the only way onto a datum, a
+datum-based part cannot be authored at all until it lands; by the
+bands (Ev, 2026-12-10) that reads as P0, and the row should also cover
+the creation path (`New profile on a face…` accepting a datum, or
+`New profile` drawing on a selected datum).
+
+## Re-banded P0 (2026-12-13)
+
+Drive 2 found no way to start a profile on a datum either, so a
+datum-based part cannot be authored at all: P0 by the bands ("something
+the GUI cannot author at all"). The row now covers the creation path
+too. The one seat that takes a face to draw on (`FaceRole::DrawnOn`)
+learns to take a datum. The profile-on-a-face form then accepts a
+picked or selected datum. The **Draw on…** re-pick does too.

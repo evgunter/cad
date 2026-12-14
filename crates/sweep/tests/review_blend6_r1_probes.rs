@@ -19,7 +19,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Band, BandError, Dimension, Indeterminate, MarginDiag, Sign, Tol, Told};
+use geom_core::{Band, BandError, Indeterminate, MarginDiag, Sign, Tol};
 use sweep::blend::build::fillet_edges;
 use sweep::blend::{
     BlendError, BlendKind, BlendRefusal, BlendSite, ClassifiedMargin, Convexity, KnifeRefusal,
@@ -58,22 +58,14 @@ fn seeds() -> Vec<BlendError> {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
-            fit: Box::new(sweep::blend::ClearanceFit {
-                setback_beside_gap: Told::computed(&0.25, Dimension::Length)
-                    .beside(&Told::computed(&0.2, Dimension::Length)),
-                fits_under: None,
-            }),
+            fit: None,
             cross_chain: false,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
-            fit: Box::new(sweep::blend::ClearanceFit {
-                setback_beside_gap: Told::computed(&0.25, Dimension::Length)
-                    .beside(&Told::computed(&0.2, Dimension::Length)),
-                fits_under: None,
-            }),
+            fit: None,
             cross_chain: true,
         },
         BlendError::WedgeUnsettled {

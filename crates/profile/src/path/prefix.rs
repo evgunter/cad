@@ -12,7 +12,7 @@
 use geom_core::{Point2, Tol};
 
 use super::program::{
-    ConstructedLoop, ReplayError, ReplayErrorKind, Step, Target, replay, replay_recording,
+    ConstructedLoop, ReplayError, ReplayErrorKind, Step, Target, replay_recording,
 };
 use super::{PathErrorKind, Settles, StepForm, chain_shape};
 use crate::structure::{Piece, PieceRole, ReplayStructure};
@@ -56,6 +56,22 @@ pub fn replay_provisionally_closed(
     steps: &[Step<f64>],
     tol: Tol,
 ) -> Result<Closed, ReplayError<f64>> {
+    replay_provisionally_closed_by(steps, tol, &replay_recording)
+}
+
+/// A replay of a whole chain with its record: what
+/// [`replay_provisionally_closed_by`] runs each spelling of the close
+/// through.
+pub type Recorded = Result<(ConstructedLoop<f64>, ReplayStructure), ReplayError<f64>>;
+
+/// [`replay_provisionally_closed`], each spelling of the close
+/// replayed through `replay_with` — `replay_recording` itself, or a
+/// reader's wrapper around it that counts the replays run.
+pub fn replay_provisionally_closed_by(
+    steps: &[Step<f64>],
+    tol: Tol,
+    replay_with: &dyn Fn(&[Step<f64>], Tol) -> Recorded,
+) -> Result<Closed, ReplayError<f64>> {
     let closed_by = |straight_on: bool, seam_declared: bool| {
         let start = if seam_declared {
             Target::StartArriving
@@ -69,7 +85,7 @@ pub fn replay_provisionally_closed(
         } else {
             Step::LineTo(start)
         });
-        replay_recording(&closed, tol).map(|(replayed, structure)| Closed {
+        replay_with(&closed, tol).map(|(replayed, structure)| Closed {
             replayed,
             structure,
             steps: closed,
@@ -116,6 +132,8 @@ pub struct Closed {
 pub struct Prefix {
     /// The prefix's replay.
     pub replayed: ConstructedLoop<f64>,
+    /// The replay's record of which step drew which piece.
+    pub structure: ReplayStructure,
     /// Whether the author's own steps close it; otherwise its last
     /// leg, back to the start, is the provisional close, which no
     /// drawing of the prefix draws.
@@ -172,22 +190,36 @@ pub fn loop_start(steps: &[Step<f64>]) -> Option<Point2<f64>> {
 /// on an arrival no `line_to` completes. `stop` is the step that raised
 /// the refusal ([`ReplayError::raised_at`]), which the replay reached.
 pub fn drawable_prefix(steps: &[Step<f64>], stop: usize, tol: Tol) -> Option<Prefix> {
+    drawable_prefix_by(steps, stop, tol, &replay_recording)
+}
+
+/// [`drawable_prefix`], each provisional close replayed through
+/// `close_with` ([`replay_provisionally_closed_by`]).
+pub fn drawable_prefix_by(
+    steps: &[Step<f64>],
+    stop: usize,
+    tol: Tol,
+    close_with: &dyn Fn(&[Step<f64>], Tol) -> Recorded,
+) -> Option<Prefix> {
     let start = loop_start(steps);
     (1..=stop.min(steps.len())).rev().find_map(|end| {
         let prefix = &steps[..end];
-        let drawn = |replayed, closes| Prefix {
+        let drawn = |(replayed, structure), closes| Prefix {
             replayed,
+            structure,
             closes,
             steps: end,
         };
-        replay(prefix, tol)
+        replay_recording(prefix, tol)
             .ok()
             .or_else(|| {
                 let closed = closed_on_start(prefix, start?)?;
-                replay(&closed, tol).ok()
+                replay_recording(&closed, tol).ok()
             })
             .map(|replayed| drawn(replayed, true))
-            .or_else(|| drew_only_its_leg(prefix, tol).map(|replayed| drawn(replayed, false)))
+            .or_else(|| {
+                drew_only_its_leg(prefix, tol, close_with).map(|replayed| drawn(replayed, false))
+            })
     })
 }
 
@@ -242,12 +274,16 @@ fn closed_on_start(prefix: &[Step<f64>], start: Point2<f64>) -> Option<Vec<Step<
 /// the namer's answer and not this module's. A close that resolves a
 /// pending fillet fills that fillet's pieces beside its leg, and one
 /// that closes on a seam fillet retrims the first piece.
-fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f64>> {
+fn drew_only_its_leg(
+    prefix: &[Step<f64>],
+    tol: Tol,
+    close_with: &dyn Fn(&[Step<f64>], Tol) -> Recorded,
+) -> Option<(ConstructedLoop<f64>, ReplayStructure)> {
     let Closed {
         replayed,
         structure,
         steps,
-    } = replay_provisionally_closed(prefix, tol).ok()?;
+    } = replay_provisionally_closed_by(prefix, tol, close_with).ok()?;
     let close = prefix.len();
     let forms: Vec<StepForm> = steps.iter().map(Step::form).collect();
     // The replay walked these steps and lowered them, so the walk
@@ -270,7 +306,7 @@ fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f
         Settles::Retrim(_) => false,
     });
     let drew_it = structure.owned(close).count() == 1;
-    (fills_only_its_leg && drew_it).then_some(replayed)
+    (fills_only_its_leg && drew_it).then_some((replayed, structure))
 }
 
 #[cfg(test)]

@@ -44,10 +44,10 @@
 //! **They read the index through its public doors only** —
 //! `ids`, `name_of`, `ids_of_node`, `ids_of_target`, `edges_of_target`,
 //! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `parts`,
-//! `stands_in_for`, `stand_in_site` and `run_standing` — so no layout inside `PickIndex` is
-//! reachable from here and none of these answers can be tightened by
-//! reaching past one. That property is what made the module separable,
-//! and keeping it is what keeps the two files independent.
+//! `stands_in_for`, `stand_in_site` and `run_standing` — so no layout
+//! inside `PickIndex` is reachable from here and none of these answers
+//! can be tightened by reaching past one. That property is what made
+//! the module separable, and keeping it is what keeps the two files independent.
 //!
 //! # A mark is a value, recomputed, and never retained
 //!
@@ -127,11 +127,12 @@ pub struct SiteMark {
     /// Each named operand entry that lights nothing, by its failed node
     /// and its place in that node's site, and why.
     pub unlit: std::collections::BTreeMap<(RecipeNodeId, usize), Unlit>,
-    /// **Where each failed node's callout stands**: the drawn centre of
-    /// the first face its site lights ([`PickIndex::patch_centre`]), or
-    /// for a profile standing in as its loops the failing place on them
-    /// ([`PickIndex::stand_in_site`]). A failed node with neither docks
-    /// its callout at the viewport's edge.
+    /// **Where each failed node's callout stands**: on the first entity
+    /// its site lights, as drawn: a face's centre
+    /// ([`PickIndex::patch_centre`]), the middle of an edge's polyline, a
+    /// vertex itself; or, for a profile standing in as its loops, the
+    /// failing place on them ([`PickIndex::stand_in_site`]). A failed
+    /// node with none docks its callout at the viewport's edge.
     pub anchors: std::collections::BTreeMap<RecipeNodeId, [f64; 3]>,
     /// The failed profiles drawn as the loops they wrote with a place
     /// lit on them ([`PickIndex::stand_in_site`]): what a hover on
@@ -263,6 +264,15 @@ pub fn site(
                             body,
                         });
                         let lit = !ids.is_empty();
+                        // The middle of its drawn polyline.
+                        if let Some(middle) = ids.first().and_then(|&id| {
+                            let drawn = index.edge_polyline_for(id, display);
+                            drawn.get(drawn.len() / 2).copied()
+                        }) {
+                            mark.anchors
+                                .entry(failed)
+                                .or_insert([middle.x, middle.y, middle.z]);
+                        }
                         mark.edges.extend(ids);
                         lit
                     }
@@ -272,7 +282,12 @@ pub fn site(
                             node,
                             body,
                         };
-                        let lit = !index.vertex_legs_for(&vertex, display).is_empty();
+                        let legs = index.vertex_legs_for(&vertex, display);
+                        let lit = !legs.is_empty();
+                        // Every leg starts at the drawn vertex.
+                        if let Some([at, _]) = legs.first() {
+                            mark.anchors.entry(failed).or_insert([at.x, at.y, at.z]);
+                        }
                         if lit && !mark.vertices.contains(&vertex) {
                             mark.vertices.push(vertex);
                         }

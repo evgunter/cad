@@ -7,7 +7,9 @@
 //!   kernel ([`geom_core::Story`]), kept here as told text.
 //! - **Where**: the site the refusal carries ([`NodeErrorKind::site`]),
 //!   which the viewer lights and the site lines say; the headline says
-//!   "this face" and spells no address of its own.
+//!   "this face" and spells no address of its own. A profile refusal
+//!   cites no entity yet: its junction is said by the lever that edits
+//!   it ([`FailureLever::DeclareCusp`]'s step).
 //! - **How far**: the told quantities, said in [`Failure::notation`]
 //!   (geom-core README, "A number told to a person").
 //! - **What to change**: the decision's levers resolved to what they
@@ -25,16 +27,17 @@ use crate::{Doc, ProfilePayload, Sentence};
 /// document: a lever as data, which each door offers its own way.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FailureLever {
-    /// A slot's value: the field it is typed in, with the bound that
-    /// passes the decision stated beside it where the decision states
-    /// one. A lead, never a value typed for the person.
+    /// A slot's value: the field it is typed in, with a value the
+    /// decision's door built stated beside it where it built one. A
+    /// lead, never a value typed for the person.
     Slot {
         /// The node.
         node: RecipeNodeId,
         /// Its slot.
         slot: SlotId,
-        /// The value under which the decision passes.
-        under: Option<geom_core::Told>,
+        /// A value that builds, where the door built one: that value,
+        /// and nothing of the values under it.
+        builds: Option<geom_core::Told>,
     },
     /// A cusp declared at a profile loop's junction: an act the failure
     /// determines whole.
@@ -56,16 +59,18 @@ impl FailureLever {
     #[must_use]
     pub fn words(&self) -> String {
         match self {
-            Self::Slot {
-                slot: SlotId::ChamferDistance,
-                ..
-            } => "setback".to_owned(),
+            // The slot's own name, as its field is labelled.
             Self::Slot { slot, .. } => slot.label(),
-            Self::DeclareCusp { .. } => "declare a cusp here".to_owned(),
+            Self::DeclareCusp { .. } => DECLARE_A_CUSP.to_owned(),
             Self::Words(words) => (*words).to_owned(),
         }
     }
 }
+
+/// The words of the act that declares a cusp a failure names
+/// ([`FailureLever::DeclareCusp`]): its control's label, and what a
+/// door with no control says.
+pub const DECLARE_A_CUSP: &str = "declare a cusp here";
 
 /// **A node's failure, whole** ([`NodeError::failure`]).
 #[derive(Debug, Clone, PartialEq)]
@@ -74,6 +79,9 @@ pub struct Failure {
     pub node: RecipeNodeId,
     /// The failure as one line: the node, and its headline.
     pub line: Sentence,
+    /// The failure's title, where its headline is drawn under it: the
+    /// node, failed.
+    pub title: Sentence,
     /// The decision's headline where its story is written, else the
     /// whole refusal.
     pub headline: Sentence,
@@ -111,14 +119,16 @@ impl WrittenUnits {
 }
 
 impl Failure {
-    /// **A failure known only by its line** (a carried refusal's, or a
-    /// suite's): the line is its headline too, with no account, no
-    /// levers and nothing written.
+    /// **A failure known only by its line**, for a suite that draws one
+    /// by hand: the line is its headline too, with no account, no levers
+    /// and nothing written.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn said(node: RecipeNodeId, line: Sentence) -> Self {
         Self {
             node,
             headline: line.clone(),
+            title: crate::sentence!(Speaker::TAG.node(node), " failed"),
             line,
             account: None,
             levers: Vec::new(),
@@ -192,20 +202,26 @@ impl NodeError {
                     story
                         .levers
                         .into_iter()
-                        .filter_map(|lever| match lever {
+                        .map(|lever| match lever {
                             // A block's member is not a junction of the
                             // written loop: its cusp is written once for
-                            // every member, so it is not this act.
-                            profile::PathLever::DeclareCusp if !member.is_empty() => None,
-                            profile::PathLever::DeclareCusp => Some(FailureLever::DeclareCusp {
+                            // every member, so the one-click act is not
+                            // this one, and it is said in words.
+                            profile::PathLever::DeclareCusp if !member.is_empty() => {
+                                FailureLever::Words(
+                                    "declare the cusp in the block's loop, which writes it for \
+                                     every member",
+                                )
+                            }
+                            profile::PathLever::DeclareCusp => FailureLever::DeclareCusp {
                                 profile: self.node,
                                 loop_: *loop_,
                                 step: error.step(),
-                            }),
+                            },
                             profile::PathLever::Geometry => {
-                                Some(FailureLever::Words(geom_core::move_lever!(
+                                FailureLever::Words(geom_core::move_lever!(
                                     "so the path turns at the junction rather than reversing"
-                                )))
+                                ))
                             }
                         })
                         .collect(),
@@ -221,6 +237,7 @@ impl NodeError {
         Failure {
             node: self.node,
             line: crate::sentence!(by.node(self.node), " failed: ", &headline),
+            title: crate::sentence!(by.node(self.node), " failed"),
             headline,
             account,
             levers,
@@ -252,13 +269,13 @@ fn blend_lever(
 ) -> FailureLever {
     use sweep::blend::{BlendKind, BlendLever};
     match lever {
-        BlendLever::Size { under } => FailureLever::Slot {
+        BlendLever::Size { builds } => FailureLever::Slot {
             node,
             slot: match verb {
                 BlendKind::Fillet => SlotId::Radius,
                 BlendKind::Chamfer => SlotId::ChamferDistance,
             },
-            under,
+            builds,
         },
         BlendLever::Geometry => {
             FailureLever::Words("enlarge the face, or move the face the band reaches clear of it")
@@ -286,8 +303,12 @@ pub fn failure_notation<P: ProfilePayload>(
     let written = |(node, slot): (RecipeNodeId, SlotId)| -> Option<UnitDef> {
         doc.slot_expansion(node, slot)?.display_unit()
     };
-    let own: Vec<UnitDef> = doc
-        .node(node)
+    let held = doc.node(node);
+    debug_assert!(
+        held.is_some(),
+        "a failure's units were asked of a document that does not hold its node {node:?}"
+    );
+    let own: Vec<UnitDef> = held
         .map(|n| n.slots())
         .unwrap_or_default()
         .into_iter()

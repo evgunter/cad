@@ -31,18 +31,34 @@ tube, split, boolean, shell, mate arms), so it reaches the reader in
 metres, and `Recourse:` sentences it writes itself (`StoodBy::recourse`,
 `ProfileLaneReplay`) are prose a door cannot offer.
 
-## Census (as of the branch `ux/failure-at-site`'s merge base)
+## Census (at `ux/failure-at-site`'s head, 2026-12-13)
 
 Pattern A, a unit written after a formatted number
-(`\{[^}"]*\} m\b`, `\} m[ ,.)]`, `\} rad\b`): 7 lines.
+(`\{[^}"]*\} m\b`, `\} m[ ,.)]`, `\} rad\b`): 7 lines, of
+which 2 sit in a test module (after the file's first
+`#[cfg(test)]`) and are no refusal. The 5 production lines:
 
-- `crates/editor-core/src/mate.rs`: 4
-- `crates/editor-core/src/coincide/replay.rs`: 1
-- `crates/editor-core/src/resolve/pick.rs`: 1
-- `crates/editor-core/src/clearance.rs`: 1
+- `crates/editor-core/src/clearance.rs:475`
+- `crates/editor-core/src/mate.rs:1178`
+- `crates/editor-core/src/mate.rs:1195`
+- `crates/editor-core/src/mate.rs:1201`
+- `crates/editor-core/src/mate.rs:1202`
+
+The production hits are refusals that format their own unit word:
+`crates/editor-core/src/mate.rs:1178`, `:1195`, `:1201-1202` (a mate's
+lever and reach said in "m"), and `crates/editor-core/src/clearance.rs:475`
+(a clearance report line). Beyond the pattern, the readers of
+`NodeError::kind_spoken` hand a node's whole sentence on with its told
+runs and no notation, so their surface says them in its working
+notation, never the failing node's own units (the unit rule):
+`crates/editor-core/src/drive.rs:1412` and `:2281`,
+`crates/editor-core/src/eval/mod.rs:611`, and
+`crates/pncad/src/analysis.rs:230`. The viewer's `session/range.rs`
+("fails (…)") draws one of these.
 
 Pattern B, a recourse written as prose (`Recourse: ` literals and
-`*_RECOURSE: &str` constants): 87 lines.
+`*_RECOURSE: &str` constants): 87 lines, by file. Each is a
+lever said in words, which a door cannot offer:
 
 - `crates/editor-core/src/mate.rs`: 20
 - `crates/editor-core/src/decision.rs`: 16
@@ -52,19 +68,23 @@ Pattern B, a recourse written as prose (`Recourse: ` literals and
 - `crates/editor-core/src/pose.rs`: 5
 - `crates/editor-core/src/coincide.rs`: 5
 - `crates/editor-core/src/clearance.rs`: 3
-- `crates/editor-core/src/names/emit.rs`: 3
 - `crates/editor-core/src/program.rs`: 3
+- `crates/editor-core/src/names/emit.rs`: 3
+- `crates/editor-core/src/part.rs`: 2
 - `crates/editor-core/src/spoken/sentence.rs`: 2
 - `crates/editor-core/src/meta/mod.rs`: 2
-- and 7 more files
+- `crates/editor-core/src/mate/reach.rs`: 2
+- `crates/editor-core/src/edit.rs`: 1
+- `crates/editor-core/src/measure.rs`: 1
+- `crates/editor-core/src/expr.rs`: 1
+- `crates/editor-core/src/persist/mod.rs`: 1
+- `crates/editor-core/src/eval/wire/pose.rs`: 1
 
 **What the patterns cannot match.** A unit written by a separate
 `write_str`, a `concat!`, or a helper (`Measured`, `ClassifiedMargin`'s
-`Display`, `{:e}` margins with no unit word: 39 `{:e}` lines
-here, the second pass); a recourse built from `format!` pieces with no
-`Recourse:` literal; and test-module messages, which the patterns count
-and which are no refusal (triage drops them). The counts are a census,
-not a hit list of defects.
+`Display`, a `{:e}` margin with no unit word); a recourse built from
+`format!` pieces with no `Recourse:` literal. The first-`#[cfg(test)]`
+split misfiles a production item written after a file's test module.
 
 ## What to do
 

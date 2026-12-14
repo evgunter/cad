@@ -1023,9 +1023,9 @@ fn two_copies_into_two_spaces_draw_an_outline_in_each() {
     );
     let said = refused.refusal.as_ref().expect("refused").to_string();
     for space in &in_spaces.spaces {
-        let name = pncad::document::Said(space, pncad::document::Speaker::TAG)
-            .sentence()
-            .to_string();
+        let name = viewer::tree::said(
+            &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+        );
         assert!(said.contains(&name), "{said:?} names {name:?}");
     }
 }

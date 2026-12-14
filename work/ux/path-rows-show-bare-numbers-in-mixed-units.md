@@ -2,10 +2,11 @@
 id: path-rows-show-bare-numbers-in-mixed-units
 kind: issue
 title: path step rows show bare numbers with no unit, a defaulted coordinate in metres beside a typed one in mm
-status: review
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: E
+closed: 2026-12-14
 pr: 9033
 branch: ux/editing
 ---
