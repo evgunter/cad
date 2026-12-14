@@ -1093,40 +1093,35 @@ impl<P: PickedEntity> core::fmt::Display for HeldPick<P> {
 /// ([`node_kind_noun`]'s word): `Kind N`, where N counts the live nodes
 /// of that kind at this moment, plus one — three extrudes, labelled or
 /// not, propose `Extrude 4` — stepping past any N whose `Kind N` a node
-/// of that kind already carries, so the proposal repeats no label of
-/// its kind. Only a proposal: the kernel mints no label, and this is
-/// stored only if the person commits it. `None` for a `noun` no label
-/// can hold (one with a control character).
+/// of the document already carries ([`counted_label`]). Only a
+/// proposal: the kernel mints no label, and this is stored only if the
+/// person commits it. `None` for a `noun` no label can hold (one with a
+/// control character).
 #[must_use]
 pub fn proposed_label(doc: &Doc<ProfileProgram>, noun: &str) -> Option<Label> {
-    let of_kind = || {
-        doc.ids().into_iter().filter(|&id| {
+    let of_kind = doc
+        .ids()
+        .into_iter()
+        .filter(|&id| {
             doc.node(id)
                 .is_some_and(|node| node_kind_noun(node) == noun)
         })
-    };
-    let taken: Vec<&str> = of_kind()
-        .filter_map(|id| doc.label(id))
-        .map(Label::as_str)
-        .collect();
-    let text = (of_kind().count() + 1..)
-        .map(|n| format!("{noun} {n}"))
-        .find(|text| !taken.contains(&text.as_str()))?;
-    Label::new(text).ok()
+        .count();
+    counted_label(doc, noun, of_kind)
 }
 
 /// **The label an instance of the part `part` is given at its pick**:
 /// `stem N`, `stem` the part's file name without its extension, counted
 /// as [`proposed_label`] counts a kind, the part being the instances'
-/// kind — `pin 1`, `pin 2` — and stepping past any `stem N` an instance
-/// of that part already carries. `None` for a stem no label can hold.
+/// kind — `pin 1`, `pin 2` ([`counted_label`]). `None` for a stem no
+/// label can hold.
 #[must_use]
 pub fn proposed_instance_label(
     doc: &Doc<ProfileProgram>,
     part: pncad::document::DocumentId,
     stem: &str,
 ) -> Option<Label> {
-    let of_part: Vec<RecipeNodeId> = doc
+    let of_part = doc
         .ids()
         .into_iter()
         .filter(|&id| {
@@ -1135,15 +1130,25 @@ pub fn proposed_instance_label(
                 Some(Node::InstantiatePart { doc_ref, .. }) if doc_ref.id == part
             )
         })
-        .collect();
-    let taken: Vec<&str> = of_part
-        .iter()
-        .filter_map(|&id| doc.label(id))
+        .count();
+    counted_label(doc, stem, of_part)
+}
+
+/// **The one count-and-step of a proposed label**: `stem N` for the
+/// first N from `counted + 1` whose text no node of `doc` carries. A
+/// stem is a person's word (a part's file name, or a kind word), so it
+/// can meet a label of any kind: every label the document holds is
+/// stepped past, not only its own kind's.
+fn counted_label(doc: &Doc<ProfileProgram>, stem: &str, counted: usize) -> Option<Label> {
+    let taken: std::collections::BTreeSet<&str> = doc
+        .ids()
+        .into_iter()
+        .filter_map(|id| doc.label(id))
         .map(Label::as_str)
         .collect();
-    let text = (of_part.len() + 1..)
+    let text = (counted + 1..)
         .map(|n| format!("{stem} {n}"))
-        .find(|text| !taken.contains(&text.as_str()))?;
+        .find(|text| !taken.contains(text.as_str()))?;
     Label::new(text).ok()
 }
 

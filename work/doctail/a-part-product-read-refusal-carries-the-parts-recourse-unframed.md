@@ -10,40 +10,45 @@ opened: 2026-12-14
 ## Finding
 
 Found by the class sweep of the part-product lane (branch
-`ux/part-product`, row `work/ux/a-part-with-no-product-is-offered-then-fails.md`,
-decision 6 of PR 9149).
+`ux/part-product`, PR 9272; row
+`work/ux/a-part-with-no-product-is-offered-then-fails.md`, decision 6
+of PR 9149: every host failure from a part's product says the fix is
+in the part).
 
-`PartFault::PartProduct` now says a part's product fault in the host
-as the part's ("… Recourse: open the part and …") for the three
-classes whose act is the part author's and whose sentence states one
-recourse of its own: `EmptyProduct`, `StrandedProduct` and
-`ProductOutsideWorld` (`crates/editor-core/src/eval/parts.rs`,
-`product_recourse`, `ProductRecourse::InThePart`).
+`PartFault::PartProduct` says a part's product fault in the host as
+the part's (`crates/editor-core/src/eval/parts.rs`, `product_recourse`):
 
-`ProductInvalid` stays `Carried`: each of the gate's findings ends in
-its own recourse ("this is a kernel defect or a damaged file; report
-it"), so an "open the part and …" after them is a second recourse,
-which `refusal_concision_chains::every_node_refusal_renders_within_the_budget`
-refuses.
+- `EmptyProduct`, `StrandedProduct`, `ProductOutsideWorld`: the
+  part's own recourse is replaced by "Recourse: open the part and …"
+  (`ProductRecourse::InThePart`).
+- `ProductInvalid`: "in the part, the product does not finish:", and
+  each gate finding's own `Recourse: X` is said as `Recourse: open the
+  part and X` (`ProductRecourse::FindingsInThePart`,
+  `product.rs` `act_in_the_part`). The finding text is rewritten as
+  a string, because `topo::ValidationError` offers no account apart
+  from its ending: the session-box arms write their recourse even into
+  the payload `Display` (`crates/topo/src/validate.rs`, `particulars`,
+  `SESSION_BOX`). `every_gate_finding_is_said_in_the_host_as_the_parts_act`
+  holds it over every `validation_error_samples` shape.
 
-Two other `Carried` classes forward the gather's sentence whole:
+Two classes still forward the gather's sentence whole:
 
-- **`ReadRefused`.** `product_recourse`'s own comment says it is "the
-  part document's own to repair" (a yielded half one of whose members'
-  halves is empty, or a family that is no one value). Its sentence is
-  `ProductError::ReadRefused`'s, "the body the slot reads: " and then
-  the read's `NodeErrorKind` with that refusal's own recourse
+- **`ReadRefused`.** The part document's own to repair (a yielded half
+  one of whose members' halves is empty, or a family that is no one
+  value). Its sentence is "the body the slot reads: " and then the
+  read's `NodeErrorKind` with that refusal's own recourse
   (`crates/editor-core/src/product.rs`, `fmt_said`). In the host's
-  window that recourse reads as the host's act. Framing it needs the
-  nested kind said without its recourse, which `NodeErrorKind` does
-  not offer today; that is why the lane left it.
+  window that recourse reads as the host's act. **Blocker:** a
+  `NodeErrorKind` says no account apart from its recourse, so the act
+  cannot be framed.
 - **`Graft`.** It forwards the kernel's graft refusal
-  (`topo::BooleanError::render`), whose recourse is the kernel's, not
-  the part author's. Probably right as it stands; listed so the
-  decision is made rather than inherited.
+  (`topo::BooleanError::render`). **Blocker:** the same, for
+  `BooleanError`; and whether its recourse is the part author's act at
+  all is undecided.
 
 ## Recourse
 
-Say `ReadRefused` in the host as "the part has no product: the body
-the slot reads: <problem>. Recourse: open the part and <act>", with
-the act the nested refusal names, and decide `Graft` explicitly.
+Give `NodeErrorKind` and `BooleanError` an account apart from their
+ending (or a typed ending), then say both classes in the host as
+"… Recourse: open the part and <act>". The same split on
+`ValidationError` would retire `act_in_the_part`'s string rewrite.

@@ -2622,51 +2622,79 @@ pub fn checks_badge(report: Option<&ChecksReport>, refused: Option<&str>) -> Bad
 }
 
 /// **The document's product, as the toolbar always says it** (D10
-/// `[operations]`), beside `checks:`: the node each body the product
-/// reads is made by, each a link to it — `product: Extrude 1` — or
-/// `product: none` and what that means. It is the one place a document
-/// says, before another document adds it, whether it is a part.
+/// `[operations]`), beside `checks:`: the original body of each body the
+/// product reads ([`crate::world::original_of`]), each a link to it —
+/// `product: Extrude 1` — or `product: none` and what that means. It is
+/// the one place a document says, before another document adds it,
+/// whether it is a part.
 ///
-/// [`Tone::Advisory`]: an empty product is no fault, only a fact, and
-/// a fact always on screen never appears suddenly. `None` while the
+/// "none" is said by the predicate the Add part chooser greys a row by:
+/// the slot is empty ([`Doc::product`]). A set slot is never "none"; one
+/// whose read names no body (it is gone) says nothing here, and the red
+/// badge says it once the run lands.
+///
+/// [`Tone::Advisory`]: an empty product is no fault, only a fact, and a
+/// fact always on screen never appears suddenly. `None` while the
 /// product is broken: the red badge ([`product_badge`]) stands in its
 /// place and says why, so `broken` is that badge's presence.
 ///
-/// A body the product reads is named by the node that made it, not by
-/// the copy that places it in the world: the copy is the product's own
-/// bookkeeping, and the feature is what the author made.
+/// **Bounded.** Each body is named once, with how many copies of it the
+/// product reads where that is more than one (`Extrude 1 ×2`), and past
+/// [`PRODUCT_NAMED`] bodies the rest are counted, the whole list on
+/// hover.
 #[must_use]
 pub fn product_entry(doc: &Doc<ProfileProgram>, broken: bool) -> Option<Badge> {
     if broken {
         return None;
     }
-    let made_by: Vec<RecipeNodeId> = crate::world::product_reads(doc)
-        .into_iter()
-        .filter_map(|var| {
-            let at = doc.operation_of(var)?;
-            Some(match doc.node(at) {
-                Some(pncad::document::Node::Place { source, .. }) => {
-                    doc.operation_of(source.read).unwrap_or(at)
-                }
-                _ => at,
-            })
-        })
-        .collect();
+    if doc.product().is_none() {
+        return Some(
+            Badge::read(Subject::Document, sentence!(PRODUCT_NONE), Tone::Advisory).detailed(
+                format!(
+                    "{PRODUCT_MEANS}. It reads none: select a body and press Add to the product"
+                ),
+            ),
+        );
+    }
+    let mut bodies: Vec<(RecipeNodeId, usize)> = Vec::new();
+    for var in crate::world::product_reads(doc) {
+        let Some(copy) = doc.operation_of(var) else {
+            continue;
+        };
+        let original = crate::world::original_of(doc, copy);
+        match bodies.iter_mut().find(|(node, _)| *node == original) {
+            Some((_, copies)) => *copies += 1,
+            None => bodies.push((original, 1)),
+        }
+    }
+    if bodies.is_empty() {
+        return None;
+    }
     let by = Speaker::of(doc);
-    let (said, detail) = if made_by.is_empty() {
-        (
-            sentence!(PRODUCT_NONE),
-            format!("{PRODUCT_MEANS}. It reads none: select a body and press Add to the product"),
-        )
+    let named = |&(node, copies): &(RecipeNodeId, usize)| match copies {
+        1 => sentence!(by.node(node)),
+        n => sentence!(by.node(node), format_args!(" ×{n}")),
+    };
+    let shown = bodies.iter().take(PRODUCT_NAMED).map(named);
+    let said = match bodies.len().checked_sub(PRODUCT_NAMED) {
+        Some(rest) if rest > 0 => sentence!(
+            "product: ",
+            Sentence::joined(shown, ", "),
+            format_args!(" and {rest} more")
+        ),
+        _ => sentence!("product: ", Sentence::joined(shown, ", ")),
+    };
+    let detail = if bodies.len() > PRODUCT_NAMED {
+        let all = Sentence::joined(bodies.iter().map(named), ", ");
+        format!("{PRODUCT_MEANS}. It reads {all}")
     } else {
-        let names = made_by.into_iter().map(|node| sentence!(by.node(node)));
-        (
-            sentence!("product: ", Sentence::joined(names, ", ")),
-            PRODUCT_MEANS.to_owned(),
-        )
+        PRODUCT_MEANS.to_owned()
     };
     Some(Badge::read(Subject::Document, said, Tone::Advisory).detailed(detail))
 }
+
+/// How many bodies [`product_entry`] names before it counts the rest.
+pub const PRODUCT_NAMED: usize = 3;
 
 /// What [`product_entry`] says of a document whose product reads
 /// nothing.
@@ -4156,6 +4184,103 @@ mod tests {
         assert!(
             product_entry(&part, true).is_none(),
             "the red badge stands in its place"
+        );
+
+        // A set slot whose read is gone is never "none": the chooser
+        // offers it, so the entry does not say it cannot be added.
+        let product = part.product().expect("the part has a product");
+        let copy = part.operation_of(product).expect("the product is a copy");
+        let (stranded, _) = crate::test_support::edited(
+            &part,
+            pncad::document::DocEdit::DeleteNode { id: copy },
+            tol,
+        );
+        assert!(stranded.product().is_some(), "the premise: the slot is set");
+        assert!(
+            product_entry(&stranded, false).is_none(),
+            "a set slot that names no body is the red badge's to say"
+        );
+    }
+
+    /// **The entry names each body once and is bounded**: a body the
+    /// product reads two copies of is said once with its count, and past
+    /// [`PRODUCT_NAMED`] bodies the rest are counted, the whole list on
+    /// hover.
+    #[test]
+    fn the_product_entry_counts_copies_and_bounds_its_list() {
+        use crate::session::{DocSession, SessionOp};
+        let tol = pncad::geom_core::Tol::witness();
+        let (part, block, boss) = crate::test_support::boss_on_block("frame-entry-copies", tol);
+        // A second copy of the block, placed in the world beside the one
+        // the product reads.
+        let (part, second) = crate::test_support::inserted(
+            &part,
+            pncad::document::Node::place(
+                pncad::document::BodyRead::plain(pncad::document::Operand::from(block)),
+                pncad::document::Operand::Var(pncad::document::VarId::WORLD),
+                pncad::document::stand().bundle(),
+            ),
+            tol,
+        );
+        let mut session = DocSession::inline(part, tol);
+        session.pump();
+        for node in [second, boss] {
+            let added = session.perform(SessionOp::AddToProduct { node, body: None });
+            assert!(added.refusal.is_none(), "{:?}", added.refusal);
+            session.pump();
+        }
+        let doc = session.committed_doc();
+        let by = Speaker::of(doc);
+        let [block, boss] = [block, boss].map(|node| sentence!(by.node(node)).to_string());
+        assert_eq!(
+            product_entry(doc, false).expect("a product").label(),
+            format!("product: {block} ×2, {boss}"),
+            "two copies of the block, said once with their count"
+        );
+
+        let mut session = DocSession::inline(Doc::empty_derived("frame-entry-many", tol), tol);
+        let mut made = Vec::new();
+        for k in 0..5 {
+            let profile = session
+                .perform(SessionOp::AddProfile {
+                    loops: vec![
+                        pncad::document::LoopProgram::circle(0.01 * f64::from(k), 0.0, 0.002)
+                            .expect("a circle"),
+                    ],
+                })
+                .made
+                .expect("a profile");
+            session.pump();
+            let extrude = session
+                .perform(SessionOp::AddExtrude {
+                    profile,
+                    distance: crate::test_support::len(0.001),
+                })
+                .made
+                .expect("an extrude");
+            session.pump();
+            let added = session.perform(SessionOp::AddToProduct {
+                node: extrude,
+                body: None,
+            });
+            assert!(added.refusal.is_none(), "{:?}", added.refusal);
+            session.pump();
+            made.push(extrude);
+        }
+        let doc = session.committed_doc();
+        let entry = product_entry(doc, false).expect("a product");
+        let by = Speaker::of(doc);
+        assert!(
+            entry.label().ends_with(" and 2 more"),
+            "five bodies, three named: {}",
+            entry.label()
+        );
+        let last = sentence!(by.node(made[4])).to_string();
+        assert!(
+            !entry.label().contains(&last)
+                && entry.detail().is_some_and(|detail| detail.contains(&last)),
+            "the rest on hover: {:?}",
+            entry.detail()
         );
     }
 

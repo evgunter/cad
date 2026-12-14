@@ -24,7 +24,7 @@ use pncad::document::{Doc, DocumentId, Node, NodeResult, RecipeNodeId, SlotId};
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
 use viewer::display::{AdmissionFault, DisplayFault};
-use viewer::parts::{PartChooser, PartEntry, Standing, StoreRead};
+use viewer::parts::{PartChooser, PartEntry, Reach, Standing, StoreRead};
 use viewer::recourse::Offer;
 use viewer::session::{DocSession, Refusal, SessionOp};
 use viewer::tree::{self, RowStatus};
@@ -389,43 +389,51 @@ fn a_gesture_in_flight_refuses_the_door() {
     );
 }
 
+/// **An unreadable sibling is its own greyed row, in the scan's own
+/// words, and the parts beside it stay addable**: the strict scan
+/// refuses the folder (a write door's posture), the chooser's read sets
+/// the file aside, lists it with the scan's `Header` refusal, and the
+/// post inserts.
 #[test]
-fn an_unreadable_sibling_refuses_with_the_scans_own_header_message() {
+fn an_unreadable_sibling_is_its_own_row_in_the_scans_own_words() {
     let tol = Tol::witness();
     let bench = asm::bench("gauth3-header", tol);
     let (mut session, _) = authored_session(&bench, "gauth3-header-asm", tol);
 
-    // A file CLAIMING to be a document with no readable header: the
-    // scan refuses the whole store, which is the posture the workspace
-    // documents and the arm the catalogue's `# Errors` names.
     std::fs::write(
         bench.dir.join("not-really.pncad"),
         "this is not a document\n",
     )
     .expect("the junk file writes");
-    let expected = Workspace::open(&bench.dir).expect_err("the scan refuses");
+    let expected = Workspace::open(&bench.dir).expect_err("the strict scan refuses");
     assert!(
         matches!(expected, pncad::workspace::WorkspaceError::Header { .. }),
         "{expected:?}"
     );
 
-    // The catalogue is the session's read, so the folder is re-read.
-    let reread = session.perform(SessionOp::Reevaluate);
+    let reread = session.perform(SessionOp::ReadFolder);
     assert!(reread.refusal.is_none(), "{:?}", reread.refusal);
-    match PartChooser::opened(session.part_census()).offered() {
-        Err(refusal @ Refusal::Workspace(_)) => {
-            assert_eq!(refusal.to_string(), expected.to_string());
-        }
-        other => panic!("the catalogue shows the scan's refusal, got {other:?}"),
-    }
+    let chooser = PartChooser::opened(session.part_census());
+    let entries = chooser.offered().expect("the listing reads past the file");
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry.id == bench.post.id && entry.refusal().is_none()),
+        "the post is addable: {entries:?}"
+    );
+    let unread = chooser.unread();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].file_name(), "not-really.pncad");
+    assert_eq!(unread[0].refusal().to_string(), expected.to_string());
+
     let outcome = session.perform(SessionOp::AddInstance { id: bench.post.id });
-    assert!(outcome.committed.is_empty());
-    match outcome.refusal {
-        Some(refusal @ Refusal::Workspace(_)) => {
-            assert_eq!(refusal.to_string(), expected.to_string());
-        }
-        other => panic!("expected the scan's refusal, got {other:?}"),
-    }
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    assert!(
+        !tree::has_faults(&session.tree_rows()),
+        "the instance resolves past the file: {:?}",
+        session.tree_rows()
+    );
 }
 
 #[test]
@@ -1524,8 +1532,9 @@ fn a_save_into_a_folder_holding_another_version_reads_that_folder() {
 /// **What one read of a folder holds** (`StoreRead::taken`): the head
 /// of each part the open document references and, through a nested
 /// assembly, each part that one references; the head of a document no
-/// reference names, which the chooser lists, refused as a part where
-/// its product is empty; and never the open document's own, even where
+/// reference names where the read reaches the folder (the chooser's),
+/// refused as a part where its product is empty, and none where it
+/// reaches only the references (every other read's); and never the open document's own, even where
 /// a part refers back to it. Red if any of those is otherwise, or if a
 /// part that refers back loops the read.
 #[test]
@@ -1541,7 +1550,7 @@ fn a_read_holds_the_heads_of_the_folder_through_nesting_and_not_its_own() {
         .expect("the directory scans")
         .create(&loose, &[], pncad::workspace::Missing::Refuse, tol)
         .expect("the loose document stores");
-    let read = StoreRead::taken(Some(&resolver), &assembly, None, tol);
+    let read = StoreRead::taken(Some(&resolver), &assembly, None, Reach::Folder, tol);
     assert_eq!(
         read.head(bench.post.id),
         Some(bench.post.pin),
@@ -1565,12 +1574,26 @@ fn a_read_holds_the_heads_of_the_folder_through_nesting_and_not_its_own() {
         ),
         other => panic!("an empty product is no part: {other:?}"),
     }
+    // A read for the references alone (a save's, an add's) loads no
+    // document no reference names: the chooser's reach is its own.
+    let referenced = StoreRead::taken(Some(&resolver), &assembly, None, Reach::Referenced, tol);
+    assert!(
+        !referenced.looked_at(loose.id()) && !referenced.reaches_the_folder(),
+        "a referenced read reaches no unreferenced document"
+    );
+    assert_eq!(referenced.head(bench.post.id), Some(bench.post.pin));
 
     // An outer assembly placing the bench's: the posts and the shelf are
     // read through it.
     let (mut outer, _) = authored_session(&bench, "versions-read-outer", tol);
     common::instance_in(&mut outer, assembly.id());
-    let read = StoreRead::taken(Some(&resolver), outer.committed_doc(), None, tol);
+    let read = StoreRead::taken(
+        Some(&resolver),
+        outer.committed_doc(),
+        None,
+        Reach::Folder,
+        tol,
+    );
     assert!(
         read.head(assembly.id()).is_some(),
         "the nested assembly's head"
@@ -1592,7 +1615,7 @@ fn a_read_holds_the_heads_of_the_folder_through_nesting_and_not_its_own() {
     common::instance_in(&mut post, assembly.id());
     let saved = post.perform(SessionOp::Save(post_file(&bench)));
     assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
-    let read = StoreRead::taken(Some(&resolver), &assembly, None, tol);
+    let read = StoreRead::taken(Some(&resolver), &assembly, None, Reach::Folder, tol);
     assert!(read.head(bench.post.id).is_some(), "the post is read");
     assert!(
         !read.looked_at(assembly.id()),
@@ -1802,5 +1825,34 @@ fn an_instances_own_copy_side_links_nowhere_either_way() {
             .all(|&(reader, _)| reader != shelf),
         "the instance is no reader of itself: {:?}",
         index.read_by(shelf)
+    );
+}
+
+/// **Only the chooser's read reaches every document of the folder**: a
+/// save reads the referenced parts alone, and `ReadFolder` (the
+/// chooser's opening and Rescan) reads the rest. Red if a save loads the
+/// whole folder again.
+#[test]
+fn a_save_reads_only_the_referenced_parts_and_the_chooser_reads_the_folder() {
+    let tol = Tol::witness();
+    let bench = asm::bench("versions-reach", tol);
+    let (mut session, path) = authored_session(&bench, "versions-reach-host", tol);
+    assert!(
+        !session.store_read().reaches_the_folder(),
+        "the save's read reaches the references alone"
+    );
+    assert!(!session.store_read().looked_at(bench.post.id));
+    let read = session.perform(SessionOp::ReadFolder);
+    assert!(read.refusal.is_none(), "{:?}", read.refusal);
+    assert!(session.store_read().reaches_the_folder());
+    assert_eq!(
+        session.store_read().head(bench.post.id),
+        Some(bench.post.pin)
+    );
+    let saved = session.perform(SessionOp::Save(path));
+    assert!(saved.refusal.is_none(), "{:?}", saved.refusal);
+    assert!(
+        !session.store_read().reaches_the_folder(),
+        "a save after it reaches the references alone again"
     );
 }

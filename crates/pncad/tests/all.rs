@@ -3309,6 +3309,50 @@ fn workspace_duplicate_id_refuses_naming_both_paths() {
     }
 }
 
+/// **A reader's scan sets aside a head whose header does not read**
+/// (`Workspace::open_reporting`): the strict scan refuses the folder for
+/// an empty `.pncad` and a non-document one, the reporting scan answers
+/// each beside a store holding the readable document, and two files of
+/// one id still refuse it whole.
+#[test]
+fn workspace_open_reporting_sets_aside_unreadable_heads_and_refuses_a_duplicate() {
+    let dir = WsDir::new("reporting");
+    let (doc, text) = ws_doc("ws-reporting");
+    dir.write("good.pncad", &text);
+    let empty = dir.write("empty.pncad", "");
+    let junk = dir.write("junk.pncad", "this is not a document\n");
+    assert!(
+        matches!(
+            pncad::workspace::Workspace::open(&dir.0),
+            Err(pncad::workspace::WorkspaceError::Header { .. })
+        ),
+        "the strict scan refuses the folder"
+    );
+    let (ws, set_aside) =
+        pncad::workspace::Workspace::open_reporting(&dir.0).expect("the reporting scan reads");
+    assert_eq!(
+        ws.documents().keys().copied().collect::<Vec<_>>(),
+        [doc.id()]
+    );
+    let paths: Vec<_> = set_aside
+        .iter()
+        .map(|error| match error {
+            pncad::workspace::WorkspaceError::Header { path, .. } => path.clone(),
+            other => panic!("a head's own refusal: {other:?}"),
+        })
+        .collect();
+    assert_eq!(paths, [empty, junk], "each unreadable head, in scan order");
+
+    dir.write("copy.pncad", &text);
+    assert!(
+        matches!(
+            pncad::workspace::Workspace::open_reporting(&dir.0),
+            Err(pncad::workspace::WorkspaceError::DuplicateId { .. })
+        ),
+        "two heads of one id still refuse the folder"
+    );
+}
+
 /// Row 7 — a version not held at resolve: the document's file was
 /// rewritten by hand since the reference was pinned, so no store door
 /// kept the pinned version; typed refusal carrying the pin, the head,

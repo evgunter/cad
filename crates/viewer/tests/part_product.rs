@@ -204,6 +204,79 @@ mod driven {
         std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
     }
 
+    /// **While the product is broken the red badge stands in the
+    /// entry's place, and once it is mended the entry is back**: the
+    /// plate's product copy deleted past the app (a stranded slot), then
+    /// its extrude added to the product again through the chrome. Goes
+    /// red if the toolbar draws both, or neither.
+    #[test]
+    fn a_broken_product_shows_the_red_badge_in_the_entrys_place_until_mended() {
+        let tol = pncad::tolerance::witness();
+        let dir = common::tempdir("part-product-broken");
+        let (plate, extrude) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        let product = plate.product().expect("the plate has a product");
+        let copy = plate.operation_of(product).expect("the product is a copy");
+        let (stranded, _) = common::edited(
+            &plate,
+            pncad::document::DocEdit::DeleteNode { id: copy },
+            tol,
+        );
+        // Opened from its file: a document whose product refuses is not
+        // one the app starts on.
+        let path = dir.join("plate.pncad");
+        pncad::workspace::Workspace::open(&dir)
+            .expect("the store opens")
+            .save_at(
+                &stranded,
+                &path,
+                pncad::workspace::Replaces::Overwrite,
+                &[],
+                pncad::workspace::Missing::Refuse,
+                tol,
+            )
+            .expect("the plate stores");
+        let mut driver = started(&dir, "broken");
+        driver.open(&path).expect("the plate opens");
+        let entries = |driver: &Driver| -> Vec<String> {
+            driver
+                .screen()
+                .iter()
+                .filter(|landed| landed.text.starts_with("product: ") && landed.visible().is_some())
+                .map(|landed| landed.text.clone())
+                .collect()
+        };
+        let broken = entries(&driver);
+        assert_eq!(
+            broken.len(),
+            1,
+            "one product line on the toolbar: {}",
+            driver.dump()
+        );
+        assert!(
+            broken[0].contains("gone"),
+            "and it is the red badge's: {broken:?}"
+        );
+
+        let tag = pncad::document::sentence!(
+            pncad::document::Speaker::of(driver.session().doc()).node(extrude)
+        )
+        .to_string();
+        click(&mut driver, &tag, 0);
+        click(&mut driver, "Add to the product", 0);
+        let mended = entries(&driver);
+        assert_eq!(
+            mended.len(),
+            1,
+            "one product line on the toolbar: {}",
+            driver.dump()
+        );
+        assert!(
+            !mended[0].contains("gone") && mended[0].contains(&tag),
+            "the standing entry names the extrude: {mended:?}"
+        );
+        std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
+    }
+
     /// **The no-product row's Open opens that document**, in place of
     /// the one the chooser was drawn over.
     #[test]

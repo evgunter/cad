@@ -17,8 +17,8 @@
 //! # One read of the folder, held by the session
 //!
 //! Reading a folder costs a scan of every `.pncad` header and a load of
-//! every file in it, so the session reads its folder ONCE at a time and
-//! holds the answer as a value ([`StoreRead`]). Every
+//! each file whose head it takes, so the session reads its folder ONCE
+//! at a time and holds the answer as a value ([`StoreRead`]). Every
 //! question the session asks the folder between two reads is answered
 //! by that one value: the chooser lists from it ([`PartCensus`]), and
 //! says from it which documents have no product; a reference's standing
@@ -36,6 +36,14 @@
 //!   act: adding an instance pins the head of the read it takes, and an
 //!   accept moves onto it ([`StoreRead::pin_of`]);
 //! - at a landing that contradicts it.
+//!
+//! **How far a read reaches** ([`Reach`]): every read takes the head of
+//! each part the open document references, through nested assemblies.
+//! Only the chooser needs the head of every OTHER document in the folder
+//! (to say which has no product), so only its reads reach them: the read
+//! at its opening and at its Rescan (`SessionOp::ReadFolder`). A read
+//! taken while it is open that reaches less (a save, an add) is followed
+//! by the chooser asking for the folder again.
 //!
 //! The last is there because one more reader sits outside the read: the
 //! evaluation resolves a reference against the folder as it is when it
@@ -146,7 +154,10 @@ fn catalogue(folder: &Folder, open: DocumentId) -> Vec<PartEntry> {
             unpickable: match folder.heads.get(&id) {
                 Some(Ok(head)) => (!head.has_product).then_some(Unpickable::NoProduct),
                 Some(Err(error)) => Some(Unpickable::Unread(Arc::clone(error))),
-                None => unreachable!("a read looks at every document its folder holds: {id:?}"),
+                // A read that did not reach the folder, which the chooser
+                // replaces at once ([`StoreRead::reaches_the_folder`]);
+                // a pick reads the part's head before it acts.
+                None => None,
             },
         })
         .collect();
@@ -187,9 +198,9 @@ impl Standing {
 /// document in it and of each the open document references, through
 /// nested assemblies.
 ///
-/// A head is read for every document the folder holds, since the
-/// chooser says which of them has no product, and for every referenced
-/// id. It is a load of the file, a parse: whether the product slot
+/// A head is read for every referenced id and, where the read reaches
+/// the whole folder ([`Reach::Folder`]), for every document the folder
+/// holds, since the chooser says which of them has no product. It is a load of the file, a parse: whether the product slot
 /// reads anything is a fact of the document, so no head is evaluated.
 /// A part whose file is missing or refuses to load has no head here,
 /// and the read keeps the store's refusal in its place, for a door that
@@ -224,6 +235,16 @@ impl Unread {
     }
 }
 
+/// **How far one read reaches into its folder** (the module docs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    /// The heads of the parts the open document references.
+    Referenced,
+    /// Those, and the head of every other document in the folder: what
+    /// the Add part chooser lists from.
+    Folder,
+}
+
 /// What a clean scan of the folder answered.
 #[derive(Debug)]
 struct Folder {
@@ -234,6 +255,45 @@ struct Folder {
     /// Each document the read looked at: its head, or the store's
     /// refusal where its file is missing or did not load.
     heads: BTreeMap<DocumentId, Result<Head, Arc<WorkspaceError>>>,
+    /// How far the read reached.
+    reach: Reach,
+    /// The `.pncad` files whose header did not read, each answered as
+    /// itself rather than refusing the folder.
+    unread: Vec<UnreadFile>,
+}
+
+/// **A `.pncad` file the scan could not read as a document**, which the
+/// chooser lists greyed with the store's refusal, as it lists a
+/// document whose body does not load.
+#[derive(Clone, Debug)]
+pub struct UnreadFile {
+    /// The file.
+    pub path: PathBuf,
+    /// The store's refusal of it.
+    pub error: Arc<WorkspaceError>,
+}
+
+impl UnreadFile {
+    fn of(error: WorkspaceError) -> Self {
+        let path = match &error {
+            WorkspaceError::Header { path, .. } | WorkspaceError::Io { path, .. } => path.clone(),
+            other => unreachable!("only a head's own refusal is set aside: {other:?}"),
+        };
+        Self {
+            path,
+            error: Arc::new(error),
+        }
+    }
+
+    /// The file's own name, as the chooser labels it.
+    pub fn file_name(&self) -> String {
+        file_name(&self.path)
+    }
+
+    /// Why it cannot be picked: the store's refusal of it.
+    pub fn refusal(&self) -> Refusal {
+        Refusal::Workspace(Arc::clone(&self.error))
+    }
 }
 
 /// What a read holds of one document's head.
@@ -262,30 +322,34 @@ impl StoreRead {
 
     /// **Read `resolver`'s folder for `doc`**, and for the part `also`
     /// where one is about to be referenced: the scan, then the head of
-    /// each document it found, of each part `doc` references and,
-    /// through each head, of each part that one references in turn.
-    /// With no resolver, the [`Self::unbacked`] read.
+    /// each part `doc` references and, through each head, of each part
+    /// that one references in turn, and as far as `reach` says, of each
+    /// document the scan found. With no resolver, the [`Self::unbacked`]
+    /// read.
     #[must_use]
     pub fn taken(
         resolver: Option<&DirResolver>,
         doc: &ProfileDoc,
         also: Option<DocumentId>,
+        reach: Reach,
         tol: Tol,
     ) -> Self {
         let Some(resolver) = resolver else {
             return Self::unbacked();
         };
         let read = resolver
-            .workspace()
+            .listing()
             .map_err(|error| Unread::Refused(Arc::new(error)))
-            .map(|workspace| {
+            .map(|(workspace, set_aside)| {
                 let mut heads = BTreeMap::new();
                 // The open document is never its own part, so it is never
                 // loaded as one, even where a part refers back to it.
                 let mut seen = BTreeSet::from([doc.id()]);
                 let mut owed = referenced(doc);
                 owed.extend(also);
-                owed.extend(workspace.documents().keys().copied());
+                if reach == Reach::Folder {
+                    owed.extend(workspace.documents().keys().copied());
+                }
                 while let Some(id) = owed.pop() {
                     if !seen.insert(id) {
                         continue;
@@ -306,6 +370,8 @@ impl StoreRead {
                     open: doc.id(),
                     documents: workspace.documents().clone(),
                     heads,
+                    reach,
+                    unread: set_aside.into_iter().map(UnreadFile::of).collect(),
                 }
             });
         Self::of(Some(resolver.dir().to_path_buf()), read)
@@ -429,6 +495,30 @@ impl StoreRead {
             .map_err(Unread::refusal)
     }
 
+    /// **The `.pncad` files this read's scan could not read as
+    /// documents** ([`UnreadFile`]), by file name; none where it read no
+    /// folder.
+    #[must_use]
+    pub fn unread_files(&self) -> Vec<UnreadFile> {
+        let mut files = self
+            .read
+            .as_ref()
+            .map(|folder| folder.unread.clone())
+            .unwrap_or_default();
+        files.sort_by_key(UnreadFile::file_name);
+        files
+    }
+
+    /// **Whether this read reached every document of its folder**
+    /// ([`Reach::Folder`]): true too for a read with nothing more to
+    /// reach, of no folder or whose scan refused.
+    #[must_use]
+    pub fn reaches_the_folder(&self) -> bool {
+        self.read
+            .as_ref()
+            .map_or(true, |folder| folder.reach == Reach::Folder)
+    }
+
     /// **Whether this read's folder holds the document `open`**: false
     /// for a clean scan that did not find it, which means its file has
     /// gone from under the session; true where there is no scan to ask.
@@ -470,6 +560,8 @@ impl StoreRead {
         let read = documents
             .map(|documents| Folder {
                 open: DocumentId::derive("parts-scanned-open"),
+                reach: Reach::Folder,
+                unread: Vec::new(),
                 heads: documents
                     .keys()
                     .map(|&id| {
@@ -568,6 +660,12 @@ impl PartChooser {
     /// instead of a list ([`StoreRead::catalogue`]).
     pub fn offered(&self) -> Result<Vec<PartEntry>, Refusal> {
         self.census.read.catalogue(self.census.open)
+    }
+
+    /// The `.pncad` files of the read's folder that do not read as
+    /// documents, each listed as its own greyed row.
+    pub fn unread(&self) -> Vec<UnreadFile> {
+        self.census.read.unread_files()
     }
 
     /// **How loud the chooser's answer is drawn** — read off the scan,
@@ -683,7 +781,13 @@ mod tests {
         assert!(!missing.exists(), "the fixture path names no directory");
         let tol = Tol::witness();
         let doc = Doc::empty_derived("parts-three-states-open", tol);
-        let read = StoreRead::taken(Some(&DirResolver::new(missing)), &doc, None, tol);
+        let read = StoreRead::taken(
+            Some(&DirResolver::new(missing)),
+            &doc,
+            None,
+            super::Reach::Referenced,
+            tol,
+        );
         let refused = read.files().clone();
         assert_eq!(
             refused,

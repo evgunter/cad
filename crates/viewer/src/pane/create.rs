@@ -15,7 +15,7 @@ use crate::combine::{AssertionMeasure, BooleanTool, PatternOutputChoice};
 use crate::drafts::{CommitFault, Drafts};
 use crate::forms::{PatternLayoutChoice, boolean_op_label, split_half_label};
 use crate::frame::{self, Tone};
-use crate::parts::{PartChooser, PartEntry, Unpickable};
+use crate::parts::{PartChooser, PartEntry, Unpickable, UnreadFile};
 use crate::placement::{MATE_KINDS, PlacementEditor};
 use crate::props::{Notation, WorkingNotation as _};
 use crate::seats::{EdgeRole, NONE_PICKED, Seat, Seats, open_pick, seat_line};
@@ -585,6 +585,19 @@ fn part_entry(ui: &mut egui::Ui, theme: &Theme, entry: &PartEntry) -> Option<Par
     pick
 }
 
+/// **A `.pncad` file that does not read as a document**, as the chooser
+/// lists it: as [`part_entry`] lists a document that does not load —
+/// its `add` disabled, its name, and the store's refusal in plain view —
+/// so one damaged file costs its own row and not the listing.
+fn unread_entry(ui: &mut egui::Ui, theme: &Theme, file: &UnreadFile) {
+    let refusal = file.refusal();
+    ui.horizontal(|ui| {
+        crate::app::refusable_button(ui, PICK_PART, Some(&refusal));
+        ui.add(egui::Label::new(file.file_name()).truncate());
+    });
+    crate::widgets::message_toned(ui, crate::shown(&refusal), theme, Tone::Advisory);
+}
+
 /// What [`part_entry`]'s pick button says.
 const PICK_PART: &str = "add";
 
@@ -827,7 +840,7 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
         // `PartChooser::tone` says why a folder that lost the open
         // document's own file is loud. The sentence says it to the
         // reader.
-        Ok(entries) if entries.is_empty() => {
+        Ok(entries) if entries.is_empty() && chooser.unread().is_empty() => {
             crate::widgets::message_toned(
                 ui,
                 if chooser.own_file_gone() {
@@ -845,6 +858,9 @@ fn part_listing(ui: &mut egui::Ui, theme: &Theme, chooser: &PartChooser) -> Opti
                 if let Some(pick) = part_entry(ui, theme, entry) {
                     chosen = Some(pick);
                 }
+            }
+            for file in &chooser.unread() {
+                unread_entry(ui, theme, file);
             }
         }
         // The refusing layer's own sentence — the store's or the
@@ -1679,6 +1695,11 @@ impl ViewerBehavior<'_> {
         }
         if let Some(chooser) = self.part_chooser.as_mut() {
             chooser.follow(self.session.store_read(), self.session.committed_doc().id());
+        }
+        // A read taken while the chooser is open (a save, an add) reaches
+        // only the referenced parts; the listing needs the whole folder.
+        if !self.session.store_read().reaches_the_folder() {
+            self.ops.push(SessionOp::ReadFolder);
         }
         let mut chosen: Option<PartPick> = None;
         let mut reread = false;

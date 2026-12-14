@@ -494,6 +494,11 @@ impl PartFault {
                         ". ",
                         InThePart(act)
                     ),
+                    ProductRecourse::FindingsInThePart => say!(
+                        f,
+                        "the part has no product: ",
+                        crate::Said(&error.in_the_part_said(by), by)
+                    ),
                     ProductRecourse::Carried => say!(
                         f,
                         "the part has no product: ",
@@ -590,6 +595,9 @@ enum ProductRecourse {
     /// The act that repairs the product, which is made in the part: the
     /// gather's own recourse would read, in the host, as the host's.
     InThePart(&'static str),
+    /// The gather's sentence ends each of its findings in that
+    /// finding's own recourse: each act is said as made in the part.
+    FindingsInThePart,
     /// The gather's sentence forwards a refusal whose own recourse
     /// stands.
     Carried,
@@ -609,10 +617,8 @@ fn product_recourse(kind: crate::product::ProductErrorKind) -> ProductRecourse {
         K::ProductOutsideWorld => {
             ProductRecourse::InThePart("set its product to a body in the world")
         }
-        // Each finding of the gate ends in its own recourse, the
-        // kernel's or the file's, so a second one would compete with it.
-        K::ProductInvalid
-        | K::Graft
+        K::ProductInvalid => ProductRecourse::FindingsInThePart,
+        K::Graft
         // The part's product reads a yielded half one of whose members'
         // halves is empty, or a family that is no one value: the part
         // document's own to repair.
@@ -1654,8 +1660,8 @@ mod tests {
              open the part and set its product to a body in the world",
             "the read outside the world"
         );
-        // The gate's findings each end in their own recourse, so the
-        // part adds none of its own.
+        // A finding whose ending is a defect names no act: the header
+        // places it in the part, and no second recourse is added.
         let finding = topo::ValidationError::ScaffoldAtRest {
             edge: topo::EdgeKey::default(),
         };
@@ -1663,9 +1669,10 @@ mod tests {
             findings: topo::NotFinished::for_tests(vec![finding]),
         });
         assert!(
-            invalid.starts_with("the part has no product: the product does not finish:\n  ")
-                && !invalid.contains("open the part"),
-            "the findings, each with its own recourse, and no second one: {invalid}"
+            invalid.starts_with(
+                "the part has no product: in the part, the product does not finish:\n  "
+            ) && !invalid.contains("Recourse:"),
+            "the findings under a header in the part, and no recourse added: {invalid}"
         );
     }
 
@@ -1701,6 +1708,36 @@ mod tests {
             said.contains("open the part"),
             "the act is said to be in the part: {said}"
         );
+    }
+
+    /// **Every finding the gate can refuse a part's product with is said
+    /// in the host with its act in the part**: over one sample of every
+    /// [`topo::ValidationError`] shape, the tolerance family's and the
+    /// census escalations' run-time recourses included, each recourse
+    /// the sentence states reads "open the part and …", and the sentence
+    /// opens in the part. Goes red if a finding's ending is spelled
+    /// otherwise than `Recourse: …` and so reaches the host unframed.
+    #[test]
+    fn every_gate_finding_is_said_in_the_host_as_the_parts_act() {
+        use crate::product::{ProductError, ProductRefusal};
+        for (label, finding) in topo::test_support::validation_error_samples() {
+            let said = PartFault::PartProduct {
+                refusal: ProductRefusal::from(ProductError::ProductInvalid {
+                    findings: topo::NotFinished::for_tests(vec![finding]),
+                }),
+                held: Arc::default(),
+            }
+            .to_string();
+            assert!(
+                said.starts_with("the part has no product: in the part, "),
+                "{label}: {said}"
+            );
+            assert_eq!(
+                said.matches("Recourse: ").count(),
+                said.matches("Recourse: open the part and ").count(),
+                "{label}: every act is the part's: {said}"
+            );
+        }
     }
 
     /// **A table never descends, and the store asks once per key.** An

@@ -647,14 +647,31 @@ enum Owed {
 /// The folder's heads, read into an id → head map, after the store's
 /// format is checked. See [`Workspace::open`].
 fn scan(store: &dyn Backend) -> Result<BTreeMap<DocumentId, PathBuf>, WorkspaceError> {
+    scan_with(store, Err)
+}
+
+/// [`scan`], with each head that does not read (its file, or its `id:`
+/// header) handed to `unread`, which refuses the scan or sets it aside.
+fn scan_with(
+    store: &dyn Backend,
+    mut unread: impl FnMut(WorkspaceError) -> Result<(), WorkspaceError>,
+) -> Result<BTreeMap<DocumentId, PathBuf>, WorkspaceError> {
     check_format(store)?;
     let mut by_id: BTreeMap<DocumentId, PathBuf> = BTreeMap::new();
     for path in store.heads()? {
-        let text = store.read_head(&path)?;
-        let id = header_document_id(&text).map_err(|error| WorkspaceError::Header {
-            path: path.clone(),
-            error: Box::new(error),
-        })?;
+        let id = store.read_head(&path).and_then(|text| {
+            header_document_id(&text).map_err(|error| WorkspaceError::Header {
+                path: path.clone(),
+                error: Box::new(error),
+            })
+        });
+        let id = match id {
+            Ok(id) => id,
+            Err(error) => {
+                unread(error)?;
+                continue;
+            }
+        };
         if let Some(first) = by_id.get(&id) {
             return Err(WorkspaceError::DuplicateId {
                 id,
@@ -714,6 +731,30 @@ impl Workspace {
     /// [`WorkspaceError::DuplicateId`] naming both claimants.
     pub fn open(dir: impl AsRef<Path>) -> Result<Self, WorkspaceError> {
         Self::over(Arc::new(DirBackend::new(dir.as_ref().to_path_buf())))
+    }
+
+    /// **The store of directory `dir`, read past its unreadable heads**:
+    /// [`Self::open`]'s scan, except that a `.pncad` whose file or `id:`
+    /// header does not read is set aside, its refusal answered beside
+    /// the store, rather than refusing the whole folder. For a reader
+    /// that lists or resolves what the folder holds: a write door still
+    /// scans as [`Self::open`] does, since a head it cannot read may
+    /// hold the id it writes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::open`], less the per-file `Header` and `Io` refusals
+    /// of a head, which are answered in the list.
+    pub fn open_reporting(
+        dir: impl AsRef<Path>,
+    ) -> Result<(Self, Vec<WorkspaceError>), WorkspaceError> {
+        let store: Arc<dyn Backend> = Arc::new(DirBackend::new(dir.as_ref().to_path_buf()));
+        let mut set_aside = Vec::new();
+        let by_id = scan_with(&*store, |unread| {
+            set_aside.push(unread);
+            Ok(())
+        })?;
+        Ok((Self { store, by_id }, set_aside))
     }
 
     /// An empty store held in memory, its files spelled as bare names.

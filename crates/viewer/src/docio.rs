@@ -95,6 +95,24 @@ impl DirResolver {
     pub fn workspace(&self) -> Result<Workspace, pncad::workspace::WorkspaceError> {
         Workspace::open(&self.dir)
     }
+
+    /// **The store, opened past its unreadable heads**
+    /// ([`Workspace::open_reporting`]): what a reader that lists or
+    /// resolves the folder's documents opens, so one `.pncad` whose
+    /// header does not read is answered as itself, beside the rest,
+    /// rather than refusing the folder. A write still opens
+    /// [`Self::workspace`].
+    ///
+    /// # Errors
+    ///
+    /// The scan's refusals of the folder as a whole: `Io` on the
+    /// directory, `StoreFormat`, `DuplicateId`.
+    pub fn listing(
+        &self,
+    ) -> Result<(Workspace, Vec<pncad::workspace::WorkspaceError>), pncad::workspace::WorkspaceError>
+    {
+        Workspace::open_reporting(&self.dir)
+    }
 }
 
 impl PartResolver for DirResolver {
@@ -103,7 +121,7 @@ impl PartResolver for DirResolver {
         // word as the store's own resolution carries it; the fault
         // classification is `Unresolved` because the reference itself
         // was never reached.
-        let workspace = self.workspace().map_err(|error| {
+        let (workspace, _) = self.listing().map_err(|error| {
             ResolveFailure::unresolved(pncad::document::sentence!(error.sentence()))
         })?;
         workspace

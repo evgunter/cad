@@ -262,6 +262,10 @@ enum Ending {
     OwnRecourse,
     /// The problem alone, for a carrier that says its own recourse.
     Problem,
+    /// The sentence as a document holding the product only as a copy
+    /// says it: each act it names is made in the product's own
+    /// document, and says so.
+    InThePart,
 }
 
 /// Said by its own speaker: the one it was made with.
@@ -284,6 +288,15 @@ impl ProductError {
         BareSentence(self, by, Ending::Problem)
     }
 
+    /// The sentence as a document that holds the product only as a copy
+    /// says it, where the recourses are the findings' own: each finding's
+    /// act is said as made in the part ("open the part and …"), and a
+    /// finding whose ending names no act stands under a header that
+    /// places the product in the part.
+    pub(crate) fn in_the_part_said<'a>(&'a self, by: Speaker<'a>) -> BareSentence<'a> {
+        BareSentence(self, by, Ending::InThePart)
+    }
+
     /// **The refusal as the frame holding the gathered document says
     /// it**: each node as `doc` holds it now ([`crate::Doc::spoken`]).
     #[must_use]
@@ -302,15 +315,21 @@ impl ProductError {
     ) -> core::fmt::Result {
         let recourse = |f: &mut crate::Sentence, act: &str| match ending {
             Ending::OwnRecourse => write!(f, ". {}", crate::sentence::Recourse(act)),
-            Ending::Problem => Ok(()),
+            Ending::Problem | Ending::InThePart => Ok(()),
         };
-        // The findings are the at-rest gate's.
+        // The findings are the at-rest gate's, each ended by its own
+        // recourse; in a document holding the product as a copy, that
+        // act is the part's.
         let list = |f: &mut crate::Sentence, errors: &[ValidationError]| {
             crate::finding::render_lines(
                 f,
-                errors
-                    .iter()
-                    .map(|e| e.render(geom_brep::recourse::Reading::AtRest).to_string()),
+                errors.iter().map(|e| {
+                    let line = e.render(geom_brep::recourse::Reading::AtRest).to_string();
+                    match ending {
+                        Ending::InThePart => act_in_the_part(&line),
+                        Ending::OwnRecourse | Ending::Problem => line,
+                    }
+                }),
             )
         };
         let piece = |id: RecipeNodeId| by.node_as(id, "piece");
@@ -360,7 +379,10 @@ impl ProductError {
                 // here is a graft defect, an image's rounding, or the
                 // aggregate past the box in its frame; the findings say
                 // which.
-                f.write_str("the product does not finish:")?;
+                f.write_str(match ending {
+                    Ending::InThePart => "in the part, the product does not finish:",
+                    Ending::OwnRecourse | Ending::Problem => "the product does not finish:",
+                })?;
                 list(f, findings.as_slice())
             }
             Self::ContactLineage { node, what } => say!(
@@ -375,6 +397,24 @@ impl ProductError {
                 )
             ),
         }
+    }
+}
+
+/// **A rendered refusal whose recourse is an act, said as made in the
+/// part**: its last `Recourse: X` becomes `Recourse: open the part and
+/// X`. A refusal that ends in no act (a defect ending) is returned as it
+/// stands; the sentence carrying it places it in the part.
+fn act_in_the_part(line: &str) -> String {
+    const RECOURSE: &str = "Recourse: ";
+    match line.rfind(RECOURSE) {
+        Some(at) => {
+            let (account, act) = line.split_at(at);
+            format!(
+                "{account}{RECOURSE}open the part and {}",
+                &act[RECOURSE.len()..]
+            )
+        }
+        None => line.to_owned(),
     }
 }
 
