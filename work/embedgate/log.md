@@ -238,3 +238,4 @@
   - `cusp()` reads a flat pair across a tie as a wedge 0/2π.
   - Parts 1 and 2 are routed to EMBEDCHART (its engine). Part 3 is ours, and the lane takes it after the 8781 fix pass.
   - The 4 EdgeFace Departure-at-vertex refusals are a different class: the presentations fail where a slit ends and the face's rim runs straight through. Filed P1/H as `the-question-refuses-a-pair-at-a-slits-end-where-its-face-rim-runs-straight-through`.
+- 2026-12-14 (orchestrator): EMBEDCHART filed parts 1–2 as `work/embedchart/a-chain-of-collinear-shared-line-edges-has-no-departure-separator-and-its-straight-corner-presents-as-two-pieces` (P1) and dispatched a lane, which re-measures the 15 with the gate merged in. Send it the branch name of the `cusp` fix (part 3) when that exists.
