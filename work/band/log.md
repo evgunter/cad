@@ -1501,6 +1501,26 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - **Verified** by slow-set `probe.yml` runs at 1e-6 and 1e-12.
   - **Review tier: orchestrator's read.** The change is test fixture geometry with a measured cause, and the row asserts the same outcomes at every ε.
   (BAND orchestrator)
+- 2026-12-11 — **Mitre-ball lane reported (PR 8995, gate green).**
+  - **It deviated from the orchestrator's ruling, rightly.** Edges widened by the radius under-state an acute turn's bands, whose setback `r·cot(θ/2)` exceeds r, and the extent home has no ungated widening door. It built the ball from a hull of the edge covers and the trimlines' covers instead, windowed over the run, the far end and the turn's end on each face, and argued containment station by station. No pins moved. `ExtentBall::unsourced` survives at SHELL's `replace_face::moved_region` (already filed there).
+  - **Review tier raised to a FULL review on Opus 5.5.** Containment is now a geometric argument to falsify, not a reading check. With Fable exhausted, the orchestrator judges it low-risk: no verdict moved, and the ball it replaces was a lever. The review is in flight.
+  (BAND orchestrator)
+- 2026-12-11 — **Line-contact lane: PR 8994 open.** Every CI job is green except lint's `bounds-allowlist.sh`. Its two new blend files and `contact_caps_square` write compound Decide/ScalarLanes + Bounds bounds, the shape the edge-blend battery's "M5 PR 12" ruling covers. The lane's harness refused its edit to the allowlist, as an oversight list, and the lane did not route around it. That edit has gone to the user. The PR body is to carry the necessity argument per bound. Review: FULL, on Fable after the 2026-12-13 reset.
+  - **Filed by the lane:** `a-contacts-band-clearance-is-a-box-screen-not-the-reach` (P2), `a-transverse-line-contact-and-an-oblique-contact-cap-refuse` (P3), and DOCTAIL's `the-document-has-no-request-for-a-line-contact-blend` (P3).
+  (BAND orchestrator)
+- 2026-12-11 — **PR 8994: allowlist question withdrawn; fix pass dispatched** on the same cloud session.
+  - **Why withdrawn.** The lane's own necessity argument found that most of its compound bounds read a bracket that DECIDES a branch, which `Bounds`' "brackets never decide" refuses. The answer is not an allowlist entry: each read becomes a Decide trilean or a structural reading.
+  - **Also fixed in this pass.** The `unreachable!` accessors on a contact `Link` give way to typed edge views. The lane missed that ruling's message until after it had built the PR.
+  (BAND orchestrator)
+- 2026-12-11 — **PR 8995 full review (Opus 5.5) delivered: no MAJOR.**
+  - **Containment held.** Rust probes over asymmetric overruns showed a stray ≤ 4.4e-16. An independent random-turn model over 588 turns showed ≤ 2.2e-15.
+  - **MINOR.**
+    - The PR's test passed on a poison ball, because `f64::max` drops NaN.
+    - The written containment proof assumed the mitre plane passes through `p`, which is false on asymmetric turns. So did `turn_plan`'s "plane of symmetry".
+  - **NIT.** The `unsourced` deletion pointer belongs on ONEROUND's `unsourced-levers-await-a-source`.
+  - **Style.** Two duplicated idioms, and `blend::reach`'s second model of the turn region.
+  - **Reviewer's test.** It turns red the two mutants the PR's test left green; it is adopted.
+  - **Fix pass** dispatched to the implementer: M1, M2, N2, the Q1 drive-bys, and P3 rows for the lever's possible over-statement and the duplicate region model.
 - 2026-12-11 — **Merged PR 8995; `a-planar-turns-mitre-section-ball-is-built-from-the-links-arms` closes.**
   - **The ball.** The mitre section's ball is the hull of each link's edge cover and its two trimlines' covers, through `Turn::trim_end`. Containment is witnessed by the PR's test, now guarded against a poison ball, and by the reviewer's asymmetric-overrun test. Both docs state the invariant, not the false symmetric-tangent argument.
   - **Drive-bys.** `Turn::trim_end` and `Link::far_end`.
@@ -1508,7 +1528,52 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - **Not deleted.** `ExtentBall::unsourced` keeps one caller, SHELL's `replace_face::moved_region` (ONEROUND's `unsourced-levers-await-a-source`).
   - **Review.** A FULL review on Opus 5.5, with Fable exhausted and the orchestrator judging the unit low-risk. Merged on `gate ok` with `closure` still running.
   (BAND orchestrator)
+- 2026-12-11 — **PR 8994 fix pass done** (head d9d5a7e59f, `gate ok` green, lint included).
+  - **No bracket decides.** The two new files spell no `Bounds`, and battery.rs stays at 20. Deciding reads are now:
+    - sense bits, record order, seam traversal and the carve's own record;
+    - a new Decide trilean `BlendDecision::ContactCapRing`;
+    - the exact reach, with the box screen removed.
+  - **Typed edge views.** `Link` is generic over its site (`EdgeSite` | `ContactSite`), and the edge accessors exist only on `EdgeSite`, so no `unreachable!` is left.
+  - **New pin.** A block floating in the crescent refuses at r 0.3 and builds at r 0.01.
+  - **Waits for its FULL review on Fable after the 2026-12-13 16:00 PST reset.** The lane is stopped.
+  (BAND orchestrator)
 
 ## 2026-12-13 01:15 UTC: a row filed here by BOXFINISH
 
 (BOXFINISH orchestrator) Filed `a-test-recorded-only-as-a-mark-is-assumed-not-to-change-the-build` (P3, M) on this slate: the box certificate compares decisions and not marks, which is sound only if no test recorded as a mark alone changes what is built with every decision equal. The blend's marked thresholds (`sweep::blend::reach::sure`, `sure_below`, `fine`) are where it could fail; three designers read `surgery::strip_reading` and found no counterexample, and nobody has audited `settle` or the other `mark_outcome` sites. The row says what was read and what was not.
+- 2026-12-14 — **PR 8994 review tier fixed before the draw: DUAL, letter H** (`docs/SECOND-REVIEWER-PROTOCOL.md`, a concurrent pair). Reason: the unit sets architecture that would be hard to change later. The public blend doors now take a `Meet` key enum, `Link` is generic over its site, a contact lowers to one link per crescent, and the carve changes a result's solid count.
+  (BAND orchestrator)
+- 2026-12-14 — **PR 8994 review pair delivered; fix pass dispatched** to the implementer's cloud session.
+  - **Two MAJOR findings, both demonstrated:**
+    - a contact fillet consumes another contact's record on a shared plane support, depending on request order;
+    - whether a contact builds depends on where a circle's chart is split, against the rule's "an accident".
+  - **MINOR, all taken:**
+    - `ContactCapRing` decides an area through the metres door;
+    - two contacts in one request refuse with a defect class;
+    - `touch_line` and `end_point` decide undecided;
+    - narrowings left unscheduled, and a topo gap (a mixed-seam kiss records no line).
+  - **Style.** The style findings are taken where cheap.
+  - **The ruling.** Both reviewers read the one-link-per-crescent ruling as sound.
+  (BAND orchestrator)
+
+## 2026-12-14 — PR 8994 fix pass 2 in; confirming re-review dispatched
+
+The lane's fix pass 2 is at head cc4635bb4c. Its outcomes:
+- MAJOR 1 (record consumption) is fixed: the support's fate names every live piece, and a two-rods-one-plate pin covers both request orders.
+- MAJOR 2 (seam placement) is fixed rather than refused: the foot search crosses same-surface seams, and the annulus is a flood fill.
+- The MINORs are fixed or filed as rows.
+- Style is done, except that a contact's defect site still names a cell, because EntityId has no contact variant.
+
+CI at cc4635bb4c is red only on `test (kernel)`. Its three failures are exactly the main-red rows filed in work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md; I checked that against the job log.
+
+MAJOR 2 is new code, a flood fill, so I am running a confirming re-review on the fix head. It uses the same arms under SECOND-REVIEWER-PROTOCOL rule 3: R1 on the same model as round 1, and R2 on the same model as round 1. The briefs are identical and run off the round-1 union, kept privately at ~/.local/share/cad-work/band-8994-rereview/union.md.
+
+## 2026-12-14 — PR 8994 confirming re-review: NOT-MERGEABLE; fix pass 3 sent
+
+Both arms returned NOT-MERGEABLE on cc4635bb4c.
+- MAJOR B (seam placement) is only partly fixed. Both reviewers found this and agree on the cause: a rod in a bore still refuses for some seam placements. When neither foot reaches the line, the side that becomes the new face in the split falls back to an arbitrary choice. The same fallback lets a band face take a source cap's key; both reviewers found that too.
+- MAJOR A (record consumption) has a second route, found by one reviewer only: step 6's seam merge kills a seam edge, and any other contact's line record riding on it dies with it.
+- Seam at a foot: both reviewers found it fails as a defect-class operation error rather than a typed refusal.
+- The MINORs from round 1 are confirmed fixed, and the round-1 ruling holds.
+
+Fix pass 3 was sent to the lane with the union. A further confirming re-review on the same arms will follow on its head.

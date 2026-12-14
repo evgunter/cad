@@ -591,3 +591,10 @@ Usage, per `get_session` at each phase's end:
 - **Usage**, as the harness reports it:
   - implementer and fix pass, Opus 5.5: 200,514 output tokens, $36.75;
   - review, Fable 5.2: 69,247 output tokens, $15.73.
+
+### 2026-12-14 03:34Z — 9170 state-synced
+
+- The fix pass at `0cbc07a03` did all ten items. A picked arc rim now comes back unchecked from `picked_pcurve_of` to the two readers that certify it (`seam_intersection`'s shared row, the boolean's `certify_side_row`), so no `.ok()?` drops a picked row on a certificate's refusal. `KnownRowUncertified` stands as its payload's `standing(Build)` and cites operand A's face and half-edge. The review's five rows are ported with a definite-off row; under the reviewer's mutant five of the six go red.
+- I read the source delta. It is the review's own fix list, so there is no second review; it merges on its gate. What moved: no body that built before refuses; the band helper at `Interval` 1e-12 refuses as the shared row's in-band finding rather than "does not certify"; the sheath row's on-row checks go from 100 to 52 because each rim is certified once.
+- `gate ok` is red on one slow row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, main's own (`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`), annotated on the PR at merge.
+- Filed: `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f` on GREEN (P1; the lane found two `sweep` slow rows red on main with no open row), and `a-duals-skipped-measured-step-refuses-as-the-general-lane` here (P4, site 3's naming residue). The unit's row is closed in this commit.
