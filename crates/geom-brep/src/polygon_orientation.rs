@@ -1,6 +1,8 @@
 //! **The orientation of a face's boundary polygon in the face's chart**: the one
 //! statement of the rule, for a reader that holds a face's `sense` bit
-//! and a polygon in its chart's `(u, v)` plane.
+//! and a polygon in its chart's `(u, v)` plane. The file also holds the
+//! read of the orientation a polygon of float points HAS
+//! ([`PolygonOrientation::of_polygon`]), exact over its points.
 //!
 //! # The rule
 //!
@@ -58,44 +60,43 @@ impl PolygonOrientation {
         }
     }
 
-    /// The orientation a polygon HAS, read off its signed area in the chart
-    /// (the shoelace sum, or any positive multiple of it). `None` for a
-    /// polygon of no area, or of a poisoned one: it has neither.
-    #[must_use]
-    pub fn of_signed_area(area: f64) -> Option<Self> {
-        if area > 0.0 {
-            Some(Self::CounterClockwise)
-        } else if area < 0.0 {
-            Some(Self::Clockwise)
-        } else {
-            None
-        }
-    }
-
     /// **The orientation the polygon `points` draws**: the sign of the
-    /// exact area of the closed polygon through those float points.
-    /// `None` exactly when that area is zero (a retraced loop, wherever it
-    /// lies), or where a coordinate is not finite.
+    /// area of the closed polygon through those float points, `None` where
+    /// a coordinate is not finite.
     ///
-    /// Exact: twice the area is a sum of products of coordinates, each
-    /// formed and summed error-free ([`geom_core::exact::Expansion`]),
-    /// after one power-of-two scaling that is itself exact and keeps every
-    /// product clear of overflow and of the subnormal range. The one
-    /// precondition, for that last clause: every nonzero coordinate is at
-    /// least `2⁻⁹⁸⁴` times the largest.
+    /// Twice the area is a sum of `2n` products of coordinates (`n` the
+    /// count of points), each formed and summed error-free
+    /// ([`geom_core::exact::Expansion`]), after one exact power-of-two
+    /// scaling that puts the largest coordinate in `[2⁴⁷⁶, 2⁴⁷⁷)`, where
+    /// no count of such products overflows. Where every nonzero
+    /// coordinate is at least `2⁻⁹⁶¹` times the largest, each scales to at
+    /// least `2⁻⁴⁸⁵` and every product keeps its residual, so the sign is
+    /// exact and `None` means an area of exactly zero (a retraced loop,
+    /// wherever it lies). Past that span a product's residual can
+    /// underflow and a coordinate scaled down can round, which moves twice
+    /// the scaled area by at most `n·2⁻⁵⁹⁵`; the sign is read only where
+    /// the sum clears four times that, so it is never wrong, and **for a
+    /// polygon whose coordinates span more than `2⁹⁶¹`, twice an area
+    /// below `n·2⁻¹⁵⁴⁴` times the largest coordinate squared may read as
+    /// none**.
     #[must_use]
     pub fn of_polygon(points: &[[f64; 2]]) -> Option<Self> {
-        let largest = points
-            .iter()
-            .flatten()
-            .try_fold(0.0_f64, |m, c| c.is_finite().then(|| m.max(c.abs())))?;
+        // The largest and the smallest nonzero magnitude, in one fold.
+        let (largest, smallest) =
+            points
+                .iter()
+                .flatten()
+                .try_fold((0.0_f64, f64::INFINITY), |(hi, lo), c| {
+                    let a = c.abs();
+                    c.is_finite()
+                        .then(|| (hi.max(a), if a > 0.0 { lo.min(a) } else { lo }))
+                })?;
         if largest == 0.0 {
             return None;
         }
-        // Scale the largest coordinate to [2⁵⁰⁰, 2⁵⁰¹) by powers of two,
-        // so every coordinate scales exactly; two factors, each normal,
-        // reach a subnormal largest.
-        let k = 500 - exponent(largest);
+        let k = SCALED_TOP - exponent(largest);
+        let exact = exponent(smallest) + k >= EXACT_FLOOR;
+        // Two factors, each normal, reach a subnormal largest.
         let (first, second) = (pow2(k.min(1000)), pow2(k - k.min(1000)));
         let at = |i: usize| {
             let [u, v] = points[i % points.len()];
@@ -113,7 +114,17 @@ impl PolygonOrientation {
             }
         }
         // The last component carries the sign; none means zero.
-        Self::of_signed_area(twice.components().last().copied().unwrap_or(0.0))
+        let top = twice.components().last().copied().unwrap_or(0.0);
+        if !exact && top.abs() <= 4.0 * points.len() as f64 * LOSS_PER_POINT {
+            return None;
+        }
+        if top > 0.0 {
+            Some(Self::CounterClockwise)
+        } else if top < 0.0 {
+            Some(Self::Clockwise)
+        } else {
+            None
+        }
     }
 
     /// Whether the polygon's region lies to the LEFT of each of its
@@ -143,6 +154,28 @@ impl PolygonOrientation {
     }
 }
 
+/// The exponent the largest coordinate is scaled to. A scaled product is
+/// below `2⁹⁵⁴`, so `2·usize::MAX` of them sum below `2¹⁰¹⁹`, and an
+/// expansion's running sums (each under twice the sum of what it has
+/// added) stay finite.
+const SCALED_TOP: i32 = 476;
+
+/// The least scaled exponent at which every product keeps its residual:
+/// two factors of exponents `a + b ≥ −970` have a product whose residual
+/// is a multiple of `2^(a+b−104) ≥ 2⁻¹⁰⁷⁴`. A coordinate at or above
+/// `2^EXACT_FLOOR` scaled is also normal, so its scaling was exact.
+const EXACT_FLOOR: i32 = -485;
+
+/// What one point can move twice the scaled area by, beyond
+/// [`EXACT_FLOOR`]: each of its two products loses at most `2⁻¹⁰⁷⁵` to its
+/// own rounding, and at most `2·2⁴⁷⁷·2⁻¹⁰⁷⁵` to its factors' rounding when
+/// they were scaled down (each by at most `2⁻¹⁰⁷⁵`, against a factor below
+/// `2⁴⁷⁷`): `2^(SCALED_TOP − 1072)` a product at most, `2⁻⁵⁹⁵` a point.
+/// Read against four times the loss, a sum the loss can turn reads none,
+/// and one past six times it reads its sign: `n·2⁻¹⁵⁴⁴` of a largest
+/// coordinate squared, which is at least `2⁹⁵²` scaled.
+const LOSS_PER_POINT: f64 = f64::from_bits(((SCALED_TOP - 1071 + 1023) as u64) << 52);
+
 /// The exponent `e` of a positive finite `x`: `2^e ≤ x < 2^(e+1)`.
 fn exponent(x: f64) -> i32 {
     let biased = i32::try_from((x.to_bits() >> 52) & 0x7ff).unwrap_or(0);
@@ -159,6 +192,10 @@ fn exponent(x: f64) -> i32 {
 fn pow2(k: i32) -> f64 {
     f64::from_bits(u64::try_from(k + 1023).unwrap_or(0) << 52)
 }
+
+#[cfg(test)]
+#[path = "polygon_orientation_rows.rs"]
+mod rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -329,15 +366,6 @@ mod tests {
             assert_eq!(orientation.to_interior(-2_i32) < 0, left, "{orientation:?}");
             assert_eq!(orientation.interior_is_on(true), left, "{orientation:?}");
             assert_eq!(orientation.interior_is_on(false), !left, "{orientation:?}");
-        }
-    }
-
-    /// A polygon of no area has neither orientation, so no reader takes
-    /// one off it; nor off a poisoned area.
-    #[test]
-    fn no_area_is_no_orientation() {
-        for area in [0.0, -0.0, f64::NAN] {
-            assert_eq!(PolygonOrientation::of_signed_area(area), None, "{area}");
         }
     }
 

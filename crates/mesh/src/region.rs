@@ -29,10 +29,13 @@ use crate::types::TessellateError;
 /// other way from its outer loop (the interior-left rule,
 /// `crates/topo/README.md` "Topology conventions"), on either lane and
 /// wherever the ring lies. Both lanes read it before they fill, on
-/// loops that have an orientation ([`PolygonOrientation::of_polygon`],
-/// exact); a loop with none is each lane's own: the chart lane carries
-/// it on as a polygon with no orientation (`trimmed::trim_orientation`),
-/// the planar lane meshes it (a slit's two traversals have no area).
+/// loops that have an orientation ([`PolygonOrientation::of_polygon`]);
+/// a loop with none is each lane's own. The chart lane carries
+/// it on as a polygon with no orientation (`trimmed::trim_orientation`)
+/// and refuses it once the loops bound a region. The planar lane's frame
+/// refuses an outer loop whose width the band does not decide
+/// ([`TessellateError::OuterLoopEnclosesNoArea`]), and fills a ring with
+/// none as its sides fall (a slit's two traversals bound nothing).
 ///
 /// # Errors
 ///

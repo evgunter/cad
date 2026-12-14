@@ -1244,8 +1244,12 @@ failure-output = "immediate-final"
 # scan over the same files for other words.
 #    0.398 s viewer::all tree_badges::every_select_in_the_viewer_is_a_pick_and_every_link_follows
 #    (same) viewer::all tree_badges::every_sentence_the_viewer_speaks_is_said_by_its_document
+# A square at the largest finite scale walked round 2^20 times, against
+# the exact orientation's overflow (this box, dev, alone):
+#    2.4 s  geom-brep polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign
 default-filter = """
 not (
+  (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |
   (binary_id(editor-core::all) & test(=union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last)) |
@@ -1807,6 +1811,14 @@ test-group = 'section-trims'
 
 [profile.ci.junit]
 path = "junit.xml"
+
+# The exact orientation's many-sided loop runs in seconds. A sum that
+# overflows keeps a NaN component per term and walks the rest of the loop
+# in quadratic time, so it would hang rather than fail; the bound turns
+# that into a red row.
+[[profile.default.overrides]]
+filter = 'binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)'
+slow-timeout = { period = "10s", terminate-after = 3 }
 
 # The corner presentation's "stays" rows run in milliseconds. A lax
 # `leaves_line` that admits an undecided piece instead of refusing it walks

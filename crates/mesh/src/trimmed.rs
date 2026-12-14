@@ -2970,10 +2970,10 @@ fn sort_nodes(nodes: &mut [Node]) {
 /// says. Every ring is checked against the outer loop on every arm, by
 /// the ring rule both lanes read before they fill
 /// (`region::require_ring_against_outer`), each loop's orientation read
-/// exactly by [`PolygonOrientation::of_polygon`].
+/// by [`PolygonOrientation::of_polygon`].
 ///
-/// `None` where a loop's exact area is zero, or a coordinate is not
-/// finite: it has no orientation. Whether such loops bound a
+/// `None` where a loop's area reads no sign (`of_polygon`: an area of
+/// zero, among others): it has no orientation. Whether such loops bound a
 /// region at all is not this area's to say; the constraint pass decides
 /// it on the boundary's parities (`region::require_a_region`), and a face
 /// whose loops do bound one refuses for the orientation it lacks
@@ -5751,8 +5751,9 @@ pub(super) mod tests {
                         a.0 * b.1.sin() - b.0 * a.1.sin()
                     })
                     .sum::<f64>();
+            let equal_area: Vec<[f64; 2]> = polygon.iter().map(|p| [p.0, p.1.sin()]).collect();
             assert_eq!(
-                PolygonOrientation::of_signed_area(area),
+                PolygonOrientation::of_polygon(&equal_area),
                 Some(PolygonOrientation::of_face(face.sense)),
                 "face {fk:?}: the polygon is oriented as its face's sense says ({area})"
             );
@@ -5863,6 +5864,73 @@ pub(super) mod tests {
                 );
             }
         }
+    }
+
+    /// **Loops that bound a region, one of them with no orientation,
+    /// refuse `TrimLoopOrientation`** on a chart, through the attempt: a
+    /// ring retraced along itself has no area, so [`super::trim_orientation`]
+    /// reads none; its sides are each traversed twice and the outer
+    /// square's once, so the loops bound a region
+    /// (`region::require_a_region`), and the attempt refuses for the
+    /// orientation the polygon lacks rather than wind the face by a
+    /// guess.
+    #[test]
+    fn a_retraced_ring_inside_a_square_refuses_for_its_orientation() {
+        use geom_core::{Band, Point3, Tol, Vec3};
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let row = crate::chart_table::ChartRow::Analytic(
+            crate::chart_table::AnalyticRow::new(&sphere, 1.0).unwrap(),
+        );
+        let tol = crate::sizing::SizingTols {
+            delta: 1e-2,
+            eps: crate::sizing::Eps::at(Tol::witness()),
+            band: Band::linear(Tol::witness()).unwrap(),
+        };
+        let outer = [(0.5, 0.2, 0), (1.5, 0.2, 1), (1.5, 0.8, 2), (0.5, 0.8, 3)];
+        let retraced = [(0.8, 0.4, 4), (1.2, 0.4, 5), (1.2, 0.6, 6), (1.2, 0.4, 5)];
+        let polygon = super::TrimPolygon::of_loops(&outer, &[&retraced]);
+        let orientation = super::trim_orientation(FaceKey::default(), true, false, &polygon);
+        assert_eq!(
+            orientation,
+            Ok(None),
+            "the retraced ring has no orientation"
+        );
+        let face = super::TrimmedFace {
+            fk: FaceKey::default(),
+            sense: true,
+            orientation: orientation.unwrap(),
+            metric: 1.0,
+            surface: &sphere,
+            row: &row,
+            singular: &HashSet::new(),
+            polygon: &polygon,
+            creases: None,
+            shared: &[],
+            tol: &tol,
+            runs: &[],
+            clearance: super::BOUNDARY_CLEARANCE,
+        };
+        let refused = face.attempt(
+            &mut super::Rounds::default(),
+            &mut Vec::new(),
+            &mut super::AttemptMeasure::fresh(),
+            &mut super::Falsification {
+                worst_ratio: 0.0,
+                ratio_samples: 0,
+            },
+        );
+        assert!(
+            matches!(refused, Err(TessellateError::TrimLoopOrientation { .. })),
+            "the loops bound a region and the ring has no orientation: {:?}",
+            refused.err()
+        );
     }
 
     /// The rod sliver (`sweep::test_support::rod_sliver`, its one home).

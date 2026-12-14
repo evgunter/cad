@@ -336,8 +336,8 @@ pub enum TessellateError {
     /// orientation); or, on a trimmed face's chart, a loop whose signed
     /// area reads neither way while
     /// the loops bound a region, so it has no orientation to wind the
-    /// face by: decided on the polygon's exact area being zero, or a
-    /// coordinate not finite (`PolygonOrientation::of_polygon`), after the
+    /// face by: decided on the polygon's area reading no sign
+    /// (`PolygonOrientation::of_polygon`), after the
     /// boundary's parities have found a side of odd count (`trimmed`'s
     /// `attempt`). Meshing it would ship the complement, or the face
     /// wound inward, as a closed manifold mesh, so it refuses. A valid

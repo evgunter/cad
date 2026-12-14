@@ -549,18 +549,15 @@ fn triangulate_chart(
     // on exactly the reversed faces the multiply was meant to serve.
     //
     // The sign is the exact area's ([`PolygonOrientation::of_polygon`]).
-    // A clockwise outer loop is an ordinary input — it is what a
-    // reversed face looks like — so the code reads the sign rather than
-    // assuming it. An outer loop of no area has no orientation and is
-    // not flipped.
-    //
-    // Under the boundary-derived frame (#284) the Newell normal is
-    // oriented BY the outer walk, so the outer loop's area is positive by
-    // construction and the flip is expected false — for charts built
-    // by [`tessellate_planar`]. The sign read stays: it is what makes
-    // that claim checkable rather than assumed, and replayed charts
-    // (this fn's other caller is the #111 stored-chart regression) may
-    // carry any frame.
+    // On a chart [`tessellate_planar`] builds, the frame has refused an
+    // outer loop whose width the band does not decide
+    // ([`TessellateError::OuterLoopEnclosesNoArea`]) and the Newell
+    // normal is oriented BY the outer walk (#284), so the area is
+    // positive and the flip false, unless the projection's rounding
+    // undoes a width at the band's edge. The sign read stays: it makes
+    // that claim checkable rather than assumed, and a replayed chart (the
+    // #111 stored chart, the fill and pinch rows) may carry any frame. A
+    // loop that reads no area is not flipped.
     let flip = outer == Some(PolygonOrientation::Clockwise);
 
     let inside = classify_faces(&cdt, &sides);
