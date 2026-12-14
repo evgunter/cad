@@ -161,9 +161,9 @@ pub use carrier_pose::{
 };
 pub use certify::{
     CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
-    EdgeCurveSpec, ForwardReading, IntersectionDraft, MintedEdge, NurbsLane, NurbsLaneOf,
-    RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
-    WindingReading, folded_parallelism, sample_param, schedule_param, side_row_certifies,
+    EdgeCurveSpec, ForwardReading, IntersectionDraft, NurbsLane, NurbsLaneOf, RowRefusal, SpanTurn,
+    SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan, WindingReading,
+    folded_parallelism, sample_param, schedule_param, side_row_certifies,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
 pub use curvature_arm::{
@@ -247,7 +247,7 @@ pub use locus::{
     Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
     tangent_locus_of_faces,
 };
-pub use locus_certificate::{Certified, HeldLocus, LocusCertificate};
+pub use locus_certificate::{Certified, LocusCertificate};
 pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};

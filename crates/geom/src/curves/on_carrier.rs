@@ -13,7 +13,8 @@
 //!
 //! - a line: in closed form;
 //! - a circle: the angle of the point about the centre, exact, the
-//!   radius's sign read into it;
+//!   radius's sign read into it. A point on the axis, whose angle is
+//!   undefined, takes a chosen parameter (below);
 //! - an ellipse, a spiric oval, a spline: the one foot
 //!   ([`Curve3::settle_foot`], [`super::one_foot`]) from a seed (an
 //!   ellipse's unit-coordinate angle, a spiric's [`Curve3::param_near`]
@@ -42,8 +43,11 @@
 //! is the seed, admitted by nothing ([`Foot::unsettled`] says why).
 //!
 //! **Nearest.** On a line and a circle the foot is the point's nearest
-//! point of the whole carrier ([`Foot::nearest`]). On an ellipse, a
-//! spiric oval and a spline it is a stationary point, a minimum of the
+//! point of the whole carrier ([`Foot::nearest`]), except a point on a
+//! circle's axis: every point of the circle is nearest, the parameter is
+//! chosen (an enclosure's middle, the seed at a point scalar), the gap is
+//! read there, and `Foot::nearest` is `None`. On an ellipse, a spiric
+//! oval and a spline it is a stationary point, a minimum of the
 //! distance, which may be a far branch's (a spline's hairpin, or a seed
 //! on the wrong side): a reading that rests on the foot being nearest —
 //! that the point lies off a span because its foot does — reads a
@@ -133,6 +137,9 @@ pub struct Foot<'c, T: Real> {
     t: T,
     gap: T,
     held: Held,
+    /// The parameter was chosen, not found: the point's angle about a
+    /// circle is undefined ([`Curve3::foot`]'s nearest kinds).
+    chosen: bool,
 }
 
 /// What holds a foot's parameter.
@@ -175,10 +182,11 @@ impl<'c, T: Decide> Foot<'c, T> {
 
     /// **The parameter of the point's nearest point of the whole
     /// carrier**, where the kind makes the foot that point (module docs:
-    /// a line, a circle); `None` on every other kind. A closed carrier's
-    /// is not reduced to any branch.
+    /// a line, a circle); `None` on every other kind, and on a foot whose
+    /// parameter was chosen (a point on a circle's axis). A closed
+    /// carrier's is not reduced to any branch.
     pub fn nearest(&self) -> Option<T> {
-        self.carrier.foot_is_nearest().then_some(self.t)
+        (self.carrier.foot_is_nearest() && !self.chosen).then_some(self.t)
     }
 
     /// **Of two feet of one point on one carrier, the one whose gap is
@@ -597,8 +605,12 @@ impl<T: Decide> Curve3<T> {
 
     /// **The parameter of `q`'s nearest point of the whole carrier**,
     /// where the kind makes the foot that point: [`Self::param_near`] on
-    /// the kinds it is nearest on (a line, a circle), the same parameter
-    /// as [`Foot::nearest`]. `None` on every other kind.
+    /// the kinds it is nearest on (a line, a circle), `None` on every
+    /// other kind. For a point on a circle's axis it is not
+    /// [`Foot::nearest`] (which is `None` there): every parameter is
+    /// nearest, and this reads `near` at a point scalar and a whole turn
+    /// about it at an enclosure, so its readers see the two lanes apart
+    /// there.
     pub fn nearest(&self, q: Point3<T>, near: T) -> Option<T> {
         if !self.foot_is_nearest() {
             return None;
@@ -672,6 +684,21 @@ impl<T: Decide> Curve3<T> {
             unreachable!("only a spline reads no parameter near a point")
         };
         if self.foot_is_nearest() {
+            // `gap` is `|q − C(t)|`, an upper bound on the distance at any
+            // parameter, so where the point's angle is undefined (its
+            // direction about the centre holds zero length: exactly zero
+            // at a point scalar, a window of a whole turn at an enclosure)
+            // a parameter is chosen and the gap read there, at every
+            // scalar. What is lost is the claim: `Foot::nearest` is `None`.
+            if self
+                .azimuth(q)
+                .is_some_and(|a| !geom_core::structure_nonzero(a.length()))
+            {
+                return Foot {
+                    chosen: true,
+                    ..self.foot_at(q, at_a_point(seed))
+                };
+            }
             return self.foot_at(q, seed);
         }
         let Some(hold) = hold else {
@@ -715,6 +742,7 @@ impl<T: Decide> Curve3<T> {
             } else {
                 Held::Seed(None)
             },
+            chosen: false,
         }
     }
 
@@ -1109,6 +1137,58 @@ pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
     let two = T::from_f64(2.0);
     let g2 = gx.powi(2) + gy.powi(2);
     two * f / (g2.sqrt() + (g2 + T::from_f64(4.0) * f.abs() / small.powi(2)).sqrt())
+}
+
+/// **`x` held to the run `(lo, hi)`, its ends in either order**: the
+/// run's end itself, bit for bit, where `x`'s bracket reaches it (onto
+/// the end's own bracket or past it), and `x` otherwise. At a point
+/// scalar this is `x.max(lo).min(hi)`. At an enclosure, `min` against an
+/// end returns neither operand, so a reader that asks whether a held
+/// parameter is the end itself would not see it held. So an `x` that
+/// straddles an end returns the end, which does not enclose what
+/// `max`/`min` would have given: sound, since an iterate held this way
+/// certifies nothing (a foot polish's, and a pair polish's downstream).
+/// An `x` reaching both ends returns the higher one. A bracket that is poison falls back to that
+/// `max`/`min`, as do two ends whose brackets overlap.
+pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
+    let (Some(xb), Some(lb), Some(hb)) = (
+        x.structure_bracket(),
+        lo.structure_bracket(),
+        hi.structure_bracket(),
+    ) else {
+        return x.max(lo.min(hi)).min(lo.max(hi));
+    };
+    let ((low, low_b), (high, high_b)) = if lb.1 <= hb.0 {
+        ((lo, lb), (hi, hb))
+    } else if hb.1 <= lb.0 {
+        ((hi, hb), (lo, lb))
+    } else {
+        return x.max(lo.min(hi)).min(lo.max(hi));
+    };
+    if xb.1 >= high_b.0 {
+        high
+    } else if xb.0 <= low_b.1 {
+        low
+    } else {
+        x
+    }
+}
+
+/// **`t` at a point**: its bracket's middle where the scalar holds a
+/// wider value, `t` itself where it is one: a circle's parameter where
+/// the point's angle is undefined, every parameter of the circle being
+/// equally near. It is chosen, not solved, and certifies nothing
+/// (`Foot::nearest` is `None` there).
+fn at_a_point<T: Decide>(t: T) -> T {
+    match t.structure_bracket() {
+        Some((lo, hi)) if t.point_value().is_none() => {
+            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — at_a_point: an
+            //   undefined angle's chosen parameter at an enclosure scalar, a place OnCarrier::On
+            //   hands on as its t
+            T::from_computed(crate::mid_param(lo, hi))
+        }
+        _ => t,
+    }
 }
 
 /// Whether `a` is decided smaller than `b`: a heuristic's choice
