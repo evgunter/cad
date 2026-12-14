@@ -86,7 +86,7 @@ variable and makes the slot read it, as one undo step. **keep
 separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
-slot whose variable has no name has **name…** behind its `⋯`, which
+slot whose variable has no name has **name…** behind its `…`, which
 opens an empty field, which takes the keyboard as it opens; nothing is
 stored until you type a name and press **Name** or Enter. Text a slot's
 field refuses stays in the field, with why said under it — an unknown
@@ -97,7 +97,7 @@ In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
 it is edited:
 `[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
-unit its value is written in — with its `range?` door behind its `⋯`. A
+unit its value is written in — with its `range…` door behind its `…`. A
 defined variable's field says its formula and what it reads,
 `[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
 row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
@@ -137,17 +137,69 @@ the node carries no parameters. The document's variables are the
 sized to its rows up to a cap, as the recipe graph's pane is; it does
 not move when the selection changes.
 
-A value is one row, `distance [10 mm] ⋯`: the unit is part of what the
+A value is one row, `distance [10 mm] …`: the unit is part of what the
 field shows and takes. Its doors (name its variable, set a range, pick
-a unit) sit behind the `⋯`, which a right-click on the field also
+a unit) sit behind the `…`, which a right-click on the field also
 opens. A door that has not been used draws nothing; one that has
 shows its state on the row (`= t`, `5..20 mm`). A profile's path is
-one row per step, `⠿ 1  line to  [10 mm] [0 mm]`: the verb is the
-viewer's phrase for it (one exhaustive match on `profile::Verb`), the
-verb menu shows each verb's sentence beside it, the step's number is
-drawn at its vertex, and the handle drags the step or opens a menu of
-insert after, remove and each field's doors. One `written in` row
-heads the editor and says what a bare number typed there is read as.
+one row per step, `☰ 1  line to  [10 mm] [0 mm]`. The verb is the
+viewer's phrase for it at that row's tip (one exhaustive match on
+`profile::Verb`; `at` reads "start at" only where it starts the chain),
+and the verb menu shows each verb's sentence beside it. The handle
+drags the step to another row, or opens a menu: insert a step after,
+remove it, move it a place earlier or later, and each field's doors.
+A move is greyed, with why, exactly when the moved path would build
+fewer of its steps than the path does: a move that repairs an order is
+offered, and one past the path's first refused step cannot be judged
+and is offered too. Moves are judged one at a time, so a reorder that
+passes through a worse order on its way to a better one is greyed at
+that move; remove the step and insert it where it goes instead.
+
+A row shown as written has no step of its own to replay: its lowered
+form depends on the pen of the rows before it. A move touching it, or
+any row after it, is left to the draft's own refusal. A move before it
+is judged in two halves. What the path builds now is read off the
+landed run, which replays the whole path: the step its evaluation
+refuses, capped by what the rows before the written one build as an
+open path. Reading it replays nothing. While the draft is ahead of its
+run (an edit not landed yet, or a run owed), it counts no steps, so no
+such move is greyed until the run lands. What the moved path builds is
+the open replay of the moved rows before the written one. That count
+is never less than what the whole moved path builds:
+- a refusal the open replay raises before its last row is the whole
+  path's too;
+- a step left pending on the rows after them is counted taken (a
+  fillet whose arrival the written row ends);
+- so is a geometric refusal raised by their last row, which the row
+  after may settle (a cusp's leg, doubling back until the next leg
+  takes it off).
+
+So a greyed move always builds less than the path does: what the moved
+path builds ≤ its open count < what the path builds now. The moves let
+through that still break the path are the breaks the open replay
+cannot see:
+- at or past the written row;
+- at a fillet the rows from the written one on decide;
+- at a refusal the written row or a later step raises, though it names
+  an earlier step;
+- at or past where the rows before already stop;
+- at the last row before the written one, where its own geometric
+  refusal is one the open replay cannot tell from one the written row
+  settles. Measured once, at `b6cc8740d`, over the corpus of
+  `reviewer5_every_let_through_before_a_written_row_is_a_disclosed_class`:
+  2 of 55,309 moves, each a `line to` doubling straight back over the
+  leg before it.
+
+Each step's number
+is drawn in the viewport at its own point; clicking a segment of the
+edited profile opens that step's row with the keyboard in its first
+field, and the step being edited, or the row under the pointer, is
+lit over its segments. A chain refused part-way is numbered only where
+the steps it draws can be mapped, and a click elsewhere on it opens no
+row. A profile with a step that runs against a trace or a written
+coordinate is drawn by its evaluation, not by the editor, so none of
+its loops is numbered or opens a row from a click. One `written in` row heads the editor and says what a bare number
+typed there is read as.
 
 **Extrude** and **Revolve** each insert their node at default values,
 labelled "Extrude N" or "Revolve N", and select it, so its values in
@@ -1019,7 +1071,7 @@ neither.
 
 | Module | Holds |
 |---|---|
-| `forms` | What the panels offer for authoring, and how a typed field behaves. The vocabularies — `ShapeKind` (the profile editor's add-loop templates), `PatternLayoutChoice` — mirror a kernel or session enum, and the MIRROR is what is hand-maintained: the two enums declare themselves and their `ALL` in one declaration (**Closed vocabularies are declared once**, below), so no membership list here can fall behind its own enum (the placement editor's `MATE_KINDS`, a deliberately partial mirror of `VarKind`, lives beside the tool in `placement`). A kernel vocabulary this crate offers WHOLE is not mirrored at all: the boolean form draws one button per entry of `topo::BooleanOp::ALL` and writes only the labels, at an exhaustive match, a body seat holding a split picked in the graph does the same over `select::SplitHalf::ALL` (`split_half_label`, declared in `tree` because an empty half's readout names the half with the same word), and the profile editor's step list does the same over `profile::Verb::ALL` (whose `Display` is its word), `profile::ArcMode::ALL` and `profile::TargetKind::ALL`, editing the kernel's own `Step` rather than a copy of it. `FieldWriting` — how one field is written: the unit `props::rendering_unit` gives a dimension in a notation, at `props::drag_tick`'s tick for it — mirrors nothing and is a product decision on its own (how much of a unit one pixel of drag is worth). Both are decisions the toolkit does not make, which is what puts them here rather than in `app` |
+| `forms` | What the panels offer for authoring, and how a typed field behaves. The vocabularies — `ShapeKind` (the profile editor's add-loop templates), `PatternLayoutChoice` — mirror a kernel or session enum, and the MIRROR is what is hand-maintained: the two enums declare themselves and their `ALL` in one declaration (**Closed vocabularies are declared once**, below), so no membership list here can fall behind its own enum (the placement editor's `MATE_KINDS`, a deliberately partial mirror of `VarKind`, lives beside the tool in `placement`). A kernel vocabulary this crate offers WHOLE is not mirrored at all: the boolean form draws one button per entry of `topo::BooleanOp::ALL` and writes only the labels, at an exhaustive match, a body seat holding a split picked in the graph does the same over `select::SplitHalf::ALL` (`split_half_label`, declared in `tree` because an empty half's readout names the half with the same word), and the profile editor's step list does the same over `profile::Verb::ALL` (its phrase for each, `sketch::verb_phrase`, an exhaustive match), `profile::ArcMode::ALL` and `profile::TargetKind::ALL`, editing the kernel's own `Step` rather than a copy of it. `FieldWriting` — how one field is written: the unit `props::rendering_unit` gives a dimension in a notation, at `props::drag_tick`'s tick for it — mirrors nothing and is a product decision on its own (how much of a unit one pixel of drag is worth). Both are decisions the toolkit does not make, which is what puts them here rather than in `app` |
 | `drafts` | `Drafts`, `ProfileEdit`, `RowEdit` and `CommitFault`: the in-flight form state (`ProfileEdit` is a committed profile's program held as written, which the profile editor's step lists edit through each step's view at plain numbers, and `RowEdit` a change to the shape of one of its step lists), its defaults and the editor's loop templates, and its lowering of typed field values to `Expr`, `LoopProgram` and the profile-on-a-face form's `SessionOp` — the same layer as `session::author`, and today the larger half of it |
 | `frame` | The per-frame policies the viewport runs, as values: hand one the values a frame holds and it answers the same way every time, with no window, no session and no process around it — which is what makes a rule about the chrome testable at all, and why the frame loop still decides WHEN to call one and no longer decides what it MEANS. What the chrome has to say and which of its two channels says it (`Subject`, `Message`, `StatusUpdate`, `RankedVerdict`, `Badge`, the doors that build one and the two that spend one — `deliver` for a policy's `StatusUpdate`, `apply` for the ranking's `RankedVerdict`, each taking only its own type, so the compiler rejects a policy's verdict at the ranked door — though a hand-built `RankedVerdict::Show` still passes, which is `work/vnews/the-status-field-is-lent-bare-so-a-pane-can-write-around-both-doors.md`), `frame_status`'s ranking over a frame's news, the badge family including `product_badge`, the draft a refused batch leaves behind (`retype_draft`), the Checks window's rows (`check_rows`, each with its finding's offers), what a folded event stream amounts to (`folded_is_a_camera_event`, `fold_status`), and what a frame says about work outstanding (`progress`). **The charter's exclusions are the half that was missing**: a concern that reads ambient process state is a function of the machine and lives in `platform`; a concern that carries state across frames is not a function of one frame and lives in `idpass`. Both are consumed here (`cursor_status` takes an `idpass::IdStep`) and neither is decided here. This row used to say the charter argues for taking each concern out of `app` and **not** for their being one module — `work/view/frame-module-has-eight-concerns-and-no-holds-row.md` owned the split that sentence deferred, and the split is taken: the charter above is now true of what is here, so the row covers the module rather than confessing that it cannot |
 | `recourse` | **What a failure offers** — the one map from a failure to the acts its recourse names that this viewer can take (`offers`, DESIGN `[one-way.places]`, "A refusal's recourse"), by exhaustive matches over every failure kind with no catch-all arm (a lint error in the module): a check's finding, a product fault and a node's own failure, each a `Ran` only `session::Current` hands out, and only while its run is the committed document's; a refused batch; and a cancel. What it answers is `Offers`: the acts drawn beside the failure — a `Commit` (one click, one undo, its op filled from what the failure carries, so a coincidence's is `SessionOp::AssertQuieting` over the kernel's own `Quieting`), a `Lead` (the form its act is authored in, filled with what the failure determines: the assertion tool seated with an interference's pair, a refused bundle's placement editor) or an `Unoffered` act no door here takes, said in words (the tolerance, read off any run by `node_words`) — and the `Heard` leads a refusal opens as it is heard (the add-variable form on a name, a held target's placement editor). `widgets::offer_controls` is the one drawer, `Drafts::take_lead` and `take_heard` the one taker each, and `ViewerApp::perform_batch` drops a drawn offer an earlier op of its frame outran |
@@ -1112,14 +1164,20 @@ tool's loads are built from the landed run alone, so `PickIndexError`,
 `UndrawnBody`, `IdMapError`, `EdgeNameFault`, `EdgeNamesRefused`, `PickError`,
 `DrawnBody`, `BlendEvent`, `PatchNameFault`, `idpass::IdAnswer` and
 `idpass::Disagreement` carry no document and implement `Say`; their
-`Display` says each node by its tag. The frame that draws one speaks
+`Display` is plain text as the viewer writes it (`tree::display_said`),
+where a node no document says is words (`a node not in this
+document`), its tag on the hover of a drawn sentence (GUI-DESIGN G4).
+VR2 reads an unnamed variable "as a hex tag in diagnostics, as a node
+does", which defers to the node's rule: the kernel keeps the hex, and
+the viewer, following G4, says an unnamed variable by its reader or as
+"an unnamed variable", its id on hover. The frame that draws one speaks
 it from the landed document (`DocSession::landed_pair`), the one whose
 ids it is spelled in: `frame::pick_refusal`, `frame::index_badge`,
 `frame::held_edges_badge`, `frame::tool_notice` (through
 `ToolNotice::said`), `Disagreement::notice`, the blend panel's target
 line and the profile-on-a-face form's latch readouts. A value carried past the frame
 that made it keeps the document it is spelled in (`frame::Spelled`),
-and is said by its tags from any other: the held-edge refusal the
+and is said in words from any other, its tags on hover: the held-edge refusal the
 viewport leaves for the next frame's toolbar is one, since an `Open`
 between the two lands another document. `BlendEvent::TargetLost`
 names its node by the last label the document gave it, since no later
@@ -2401,7 +2459,17 @@ is its preview.
   re-pointed by each later one (`Drafts::selection_landed`), as is a
   flat face selected when the form opens, which it says; a curved face
   is not latched and says so, and the trace's button takes the face it
-  latches back from the face drawn on. A
+  latches back from the face drawn on. The form draws on a datum too
+  (`Drafts::latch_on_datum`): a datum selected when it opens ("drawing
+  on the selected datum"), or selected or picked while it is open, is
+  latched in place of a face, and the `on` row's button reads **use the
+  picked datum** while one is selected. A datum latched over a face
+  lets the face drawn on and the face traced go, and the form says
+  which. A datum traces nothing, so the trace row is hidden while one
+  is latched, and the commit is `SessionOp::DrawOnDatum`: an empty
+  profile drawn on the datum's frame. A latched datum the document no
+  longer holds is let go and said (`Drafts::survive`, beside the open
+  tool's survival step). A
   profile with no loops is the empty region: it evaluates and draws
   nothing, and a sweep of it refuses at the sweep's own door as the
   empty profile (`empty_profile`: an extrusion's or revolution's
@@ -2432,7 +2500,13 @@ is its preview.
 - **New plane**, **New axis** and **New frame** each insert a datum
   (`SessionOp::AddDatum`, DESIGN `[placement.datums]`) into the selected
   body's space, or the world with nothing selected, at its origin, and
-  open the placement editor on it with one mate row of that kind. The
+  open the placement editor on it with one mate row of that kind. A
+  face selected when the button is clicked is that row's first pick,
+  as a click on it would be, where the row reads it
+  (`ViewerBehavior::datum_reads`): New plane takes a flat face, New
+  axis a face turned about an axis (a cylinder, a cone, a torus, a
+  spindle), New frame none; the datum is then seated on the face, and
+  any other face is not fed, so the editor opens empty. The
   datum is a frame whatever the button: a row's near side is the
   datum's own xy plane, z axis, origin or frame (`placement::datum_side`),
   every pick fills its far side (its row stays focused across each
@@ -2656,7 +2730,14 @@ A node's operand slots are written after its insert by the **re-pick
 tool** (`ToolKind::Repick`, `combine::RepickTool`). Its door is the
 Properties pane's reads rows: each `Seat::Operand` row whose slot the
 tool covers carries a `Re-pick tool…` button, which opens the tool
-aimed at that node and slot (`Tools::open_repick`); it has no button
+aimed at that node and slot (`Tools::open_repick`). At a profile's
+`Frame` the tool is **Draw on** (`RepickTool::name`): the row's button
+reads `Draw on…`, and a profile's Properties carry a second door under
+its relations (`pane::properties::drawn_on_ui`), `Draw on…` for every
+profile, a free one included, which has no frame row, beside **Draw
+free** on a profile drawn on a frame (`SessionOp::DrawFree`, one
+`DocEdit::SetDrawnOn` writing it free, its hover saying what moves).
+It has no button
 of its own in the palette, and `Tools::open` by kind opens nothing for
 it, because a re-pick with no slot has nothing to aim at. The tool
 holds its pick the way the seated tools hold theirs
@@ -2667,9 +2748,23 @@ holds its pick the way the seated tools hold theirs
 - a plane (`Tool`, `Plane`) holds a `PlaneSeat`, the plane half of the
   mirror's and the split's `PlaneSeats`: a face read as its plane, or a
   `Plane` variable;
-- a face reference (`Frame`, `Traced`, `Cleared`, `Measured`) holds a
-  face pick and the body it was picked on; `Frame` is written as the
-  chart the profile form lays on a face;
+- a face reference (`Traced`, `Cleared`, `Measured`) holds a face pick
+  and the body it was picked on;
+- a profile's frame (`Frame`) holds a face, written as the chart the
+  profile form lays on a face, or a datum picked whole or a `Frame`
+  variable, read as it is (`combine::HeldFrame`). A datum or variable
+  is dry-run through the door at the pick, and one the door refuses (a
+  datum that reads the profile, through its reads or through a space it
+  reads by name, or one in another space than the faces it traces) is
+  declined in the door's words. A face is not dry-run, since its chart
+  is read off the landed evaluation at the commit; a face whose body is
+  built from the profile, through its reads or through a space read by
+  name, is declined at the pick all the same, in the refusal the door's
+  own classification gives the read the commit adds
+  (`document::reading_refusal`). The panel lists what moves with the
+  profile (`combine::moved_with`: every node reading it through
+  `Doc::upstream`, measures and assertions left out), read once per
+  document change (`DocSession::moved_with`);
 - an edge set (`Selection`) holds a `BlendTool`, a face list (`Open`) a
   `ShellTool`.
 
@@ -2696,7 +2791,11 @@ It commits one `SessionOp::Repick`, which the session lowers against
 the document it enters (`DocSession::repicked`, through the same
 `require_read`, `tool_plane`, `asserted` and selection doors the
 inserts use) into one `DocEdit::SetParam` with a `SlotValue::Read` on
-`SlotId::Operand` — one undo step. A member of a family (`xs[i]`) is
+`SlotId::Operand` — one undo step; at a free profile's frame, into one
+`DocEdit::SetDrawnOn` putting it on the frame whole, tracing nothing
+(`combine::draw_on_write`, the one place a free profile is told apart).
+A profile taken from a face to free and back to a face so loses the
+faces it traced. A member of a family (`xs[i]`) is
 gated as the subtract's `from` is, and its indices are written beside
 the read as the seat's own Count slots (`DocEdit::SetStructuralParam`
 on `SlotId::Index`), in the same step. A refused pick is the door's own
@@ -2704,7 +2803,8 @@ refusal. A boolean's members and cuts are `DocEdit::SetMembers`'s, and
 a `Place`'s seats, its `Source` among them, the placement editor's; the
 tool is not offered on those rows. Its cursor rule is the open tool's,
 not its kind's: `Tools::pick_kinds` asks the held pick (faces for a
-plane or a reference, edges for a selection, any for a seat). The slot
+plane or a reference, faces and datums for a frame, edges for a
+selection, any for a seat). The slot
 door writes a read with no role, so it cannot write a frame's `xy` at a
 plane slot (`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`);
 a plane picked as a variable or a datum whole is dry-run through the
@@ -2984,7 +3084,17 @@ chooses the placement**: it seats nothing, and no row is focused when
 the editor opens. With no row focused a pick starts a new mate row, so
 mating a copy cold from the picture takes three picks (the copy, then
 the two seats); a loaded mate is re-seated by clicking its row first
-(`PlacementEditor::focus`). **Each change is offered live**: a pick seated, a kind or
+(`PlacementEditor::focus`), a seat at a time where the bundle wrote the
+side seat by seat: a frame's `Through` re-seated at one seat keeps its
+other seat as written (`placement::SeatHold`), read back under the
+row's sense and offset. A side the bundle wrote in another form, and
+both sides of a mate whose `on` it wrote turned over, are read whole: a
+pick on one seat of such a side empties its other seat. A loaded mate's
+row says what each seat reads as written (`placement::SeatReads`): an
+entity on a known body as a pick of it is said, an entity on an unknown
+body by its name, a datum or a variable by name, and a pose built of
+other reads by what it is built of (`the frame through … and …`); a side
+read whole is said whole under the side's name. **Each change is offered live**: a pick seated, a kind or
 a sense chosen, a row added or struck, a value field committed, each
 offered to the document's door as it is made (`PlacementEditor::offer`) once
 the picture answers the committed document and, taken, written as one

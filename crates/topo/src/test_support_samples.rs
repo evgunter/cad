@@ -338,6 +338,11 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
             face,
             cause: uncrossable(),
         },
+        S::SplineCrossingUnread {
+            face,
+            r#loop: Default::default(),
+            edge: Default::default(),
+        },
         S::WallOutlineUnsupported { face },
         S::RootCountDisagrees {
             face,

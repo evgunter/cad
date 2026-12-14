@@ -186,7 +186,7 @@ fn opening_a_file_that_is_not_a_document_refuses_at_the_persistence_door() {
     let file = dir.join("junk.pncad");
     std::fs::write(&file, "not a document").expect("the fixture file is writable");
     match docio::open(&file, tol) {
-        Err(DocIoError::Persist(_)) => {}
+        Err(DocIoError::Persist { .. }) => {}
         other => panic!("expected a persistence refusal, got {other:?}"),
     }
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");

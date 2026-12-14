@@ -851,9 +851,147 @@
   - Defect found by the triage: `curve_pair::pose::speeds_within` read a held ellipse's parameter as the eccentric anomaly, so its basin curvature read 0.0104 where the truth is 1e4. It is fixed with an oracle row, and it was the 1e-6 cut-rod red. r1 reads the triage's code fixes as a short delta.
   - Class: a charge removed by a re-posing can have covered another lever by accident (here the read-back's 1/ψ growth covered the grazing ruling's). When a charge goes, check what else read it.
   - Class (orchestrator): I ruled on a premise ("the vertex is u off the plane") taken from a lane's report without its oracle. A ruling that names a cause carries the figure that shows it.
+- 2026-12-14, 04:05Z — (CONIC orchestrator) **Three-doors (PR 9157) merges: doors one and two are on the conic, and its row closes.**
+  - Tier: single, FULL (Fable 5.2), as dispatched. The last delta read (c09770c4db) was APPROVE-WITH-FIXES with no MAJOR. The small pass (e93649d84f) and the tilt row stated from the band (1d9cded40d, test only) are the orchestrator's read. The merge of main `c2df2b2785` (5fd96f998b) is clean, with no conflict resolution.
+  - Every red on the hosted run of 5fd96f998b (run 49204343003) is main's and filed:
+    - the window oracle's pinned red (`work/green/main-red-the-window-oracles-pinned-red-reads-radius-as-a-size.md`);
+    - three sweep rows at ε 1e-12 (`work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md`);
+    - demo-tour's wall 1, which no longer refuses (`work/green/main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps.md`, filed now). It passes on the branch before the main merge and fails on `c2df2b2785` alone.
+  - The lane's own suites on the head: default ε and 1e-6 11865/11865; 1e-12 11862/11865, the three filed main rows. Gates, clippy and census are clean.
+  - Door three is the `Level` P2 row's, which now lists door three's remaining readers. The two opaque statements of one conic are filed P2: `a-conics-statement-and-its-position-are-two-opaque-readings-of-one-stored-conic`.
+  - **A contract change for EMBED's readers**, noted on EMBED's log: `topo::injective`'s `one_conic` and its plane dedup read the doors.
 - 2026-12-14, 02:33Z — (CONIC orchestrator) **9157 three-doors: the small pass is read, and hosted CI finds a gain.**
   - The orchestrator's read of e93649d84f passes. The round arm is keyed on equal stored semi-axes, a row holds the tilt term (mutant MT reds it), the re-squared-normal twin is pinned, and the docs are fixed.
   - Hosted reds that are the PR's: the new tilted-circles row asserts a tilt of 1e-7, which at ε 1e-6 sits inside the band, so it is restated from the band. Also, the tour's wall 1 (the two-hole plate's web, read off its bore walls) no longer refuses. That is likely MAJOR-A's fix letting one circle under two seams read a gap of 0, so it is a gain to retire and re-author once its owner is confirmed against main.
   - The other reds are main's and filed: the window oracle's pin, and three sweep rows at 1e-12 (`main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`), one of which was polynomial's hosted red 1.
   - Class: a lane that runs its suites at two ε misses a row stated in absolute units that only fails at the third. A row's magnitudes are stated from the band.
   - 9150 E1, adjudicated: the ellipse-lane row demanded the corners of the sin/cos enclosures of α, which the old loose constant covered by coincidence. Its reference is restated as the exact sin/cos of the stored α, matching r1's oracle (0.965 of the bound). The bound answers for the truth of the stored numbers, and at an Interval scalar the enclosure carries α's width itself. r1 reads this together with E3. Polynomial's other hosted reds are main's. Four sweep pins its code moves are re-baselined, each with its oracle.
+- 2026-12-14, 03:02Z — (CONIC orchestrator) **9165 poly-sweep: fix pass in, delta dispatched.**
+  - The end face's small readings are now read in one home in geom (`polynomial/norm.rs`: `norm_over`, `distance_over`, `segment_distance_over`). Each is a component at a parameter located on the jets, never a square about the stored point. Sweep's own range and least-distance readers are gone.
+  - Accuracy: arc-held holds 4e-15 m per metre of arc, and centre-held 1.6e-14·(a+1), the review's table now a row. Six verdicts moved, all from not-clear to clear, each below the exact value by an oracle. Every failure of the whole sweep suite at both ε is the base's.
+  - The reviewer reads c6f9c7385e as a delta, due 04:30Z. In parallel, the lane writes E3 for polynomial on a side branch.
+- 2026-12-14, 03:19Z — (CONIC orchestrator) **9222 axis-nearest: reported, single FULL review dispatched.**
+  - `Curve3::nearest` names no parameter at a point on a circle's axis, at every scalar, by the test `Foot::nearest` already used, now one door, `Curve3::equidistant`. Each reader decides on the one distance √(r²+h²): `nearest_on_edge` reads it, and `foot_on` refuses an equidistant circle.
+  - `die_composed`'s 11 axis points now log alike at both lanes, and the answer is Off as before, within 1.3e-16 of an exact oracle. The parity pin is struck, and OVOID's row closes at merge.
+  - Build time is main's within noise. The row's "3 s / 66 s" did not reproduce: the whole row takes about 106 s on main.
+  - Hosted CI is green on the head. One FULL review (Fable) reads the frozen head, including the four slow rows the lane's cap left unnamed.
+  - Contract change for concurrent lanes: `Curve3::nearest` is `None` on a circle's axis. A new reader reads `equidistant` for that case.
+- 2026-12-14, 03:28Z — (CONIC orchestrator) **9165 poly-sweep: delta read, the box lane held to f64's bar.**
+  - The delta read of c6f9c7385e is APPROVE-WITH-FIXES. At f64 every reading is sound against an exact oracle (600 cases), and the small readings hold their digits. The reviewed red row is green, and 18 replacement mutants are red.
+  - Ruled blocking: at `Interval` a centre-held conic in the box still loses its small distances. The direction the component is read along is carried as an enclosure, so its width (about u·a²/δ) is the same law as the square the unit removed.
+    - The box lane is held to f64's bar: a reading the f64 lane makes and the box lane loses parts the lanes.
+    - The direction is read as a point, which is sound for the lower end because |h·m|/‖m‖ ≤ ‖h‖ for any m. A row at `Interval` holds it.
+  - The moved signs are 46 calls (30 distinct), not 6. All go from not-clear to clear, each below the exact value. Class: a lane's count of moved verdicts is taken from an instrumented log over every call, not from the rows it watched.
+  - Same reviewer reads the Interval fix as a short delta, after E3 goes to polynomial.
+- 2026-12-14, 04:03Z — (CONIC orchestrator) **9157 three-doors merged; 9238 chart-focal reported, review dispatched.**
+  - PR 9157 merged at 6cfcd28ae8. Its state-sync and the class entries are on its own branch (`work/conic/log.md`, 04:05Z). The merge of main into its head resolved without conflict, and a local `cargo check --workspace --all-targets` on the merged head was clean before the merge.
+  - 9144 (poly-topo) now owes a conversion to the gated `Conic::plane()` in its small pass, since 9157 landed first (ruled 2026-12-13).
+  - PR 9238 (`conic/chart-focal`, stacked on 9152): a cone section's focal image and its envelope lemma are read from the point the section stores.
+    - The near-parabolic arcs certify to a = 4.2e8 at ε 1e-12, where the base refused from 4.2e4. The one refusal left, at 4.2e9, is a true miss of the stored image (1.29e-12 m).
+    - Over 58 rows no envelope falls below the exact oracle. `FLAT_IMAGE_ULPS` falls from 104 to 32.
+    - PCERT's `the-cone-sections-image-is-built-from-its-derived-centre` closes at merge.
+    - Tier: single FULL review (Fable), as set at dispatch. The lemma is new and decides certification.
+- 2026-12-14, 04:33Z — (CONIC orchestrator) **9222 axis-nearest reviewed; 9152's test fixes on its branch.**
+  - The FULL review of 9222 is APPROVE-WITH-FIXES. Over an 8,400-case differential, main against the head, no answer kind changes, and every claim holds. The four slow rows the lane's cap left unnamed were rows still in flight: uncapped, the whole run of geom and geom-brep is 4,119 of 4,121, and the two reds are main's.
+  - MAJOR, ruled disclose-and-narrow:
+    - On a circle whose frame is not a coordinate frame, a point on its axis as doubles compute it stands about 1e-16 off the axis. f64 names a noise angle, while the box reads every point equally near. Records part and answers agree: tilted partings went 24 → 57 of 480, and z-axis partings 10 → 0.
+    - That is C6 as ratified: a structure decision is read off the value channel at a point scalar and certified for every member at an enclosure.
+    - OVOID's row narrows rather than closes, so BOXFINISH's parted-leaf row stays blocked on it. The class is filed on OVOID, with the question whether parity there needs a change to C6, which would be Ev's.
+  - Structural fix asked: one three-way door in geom (a nearest parameter, every point equally near, or no closed-form nearest point). It replaces sweep's private `Foot` and an `unreachable!` held across crates.
+  - 9152's four test fixes are on `conic/chart-image` at bb7407d5ba, with the fast set green at all three ε (orchestrator's read). 9152 now waits only for 9150.
+  - Class: a row that asserts two lanes read alike, built only on coordinate frames, holds the one family where the reading cannot part.
+- 2026-12-14, 06:12Z — (CONIC orchestrator) **polynomial (PR 9150) merges: the first reviewer's last delta read is APPROVE.**
+  - **The read**, on the frozen head 41056c7275:
+    - E1 is resolved. The row is green, its reference (the exact sine and cosine of the stored α) is right, and the bound holds against the reviewer's own oracle.
+    - The door sweep is byte-identical to the previous head's: 189 refusals became answers and 0 answers were flagged wrong.
+    - The skewed-frame heights reach 0.999999999984 of their bound, and never pass it.
+    - `extent_rounded` reaches 0.42 of its bound over 37,422 windows.
+  - **The three notes:**
+    - f1: `exact_q::sin_cos` claimed every finite `x`, but it has no argument reduction, so `x = 1e5` hangs. It is fixed here: the doc now states `|x| ≤ 4` within `2⁻¹⁴⁰`, and it refuses past that.
+    - f2: `one_placement` skips the phase check at `Sym` and `Probe`. Filed P3 as `two-phases-combine-unchecked-at-the-symbolic-and-recording-scalars`.
+    - f3: an arc-held extent is at the arc's scale only at phase (1, 0); at a = 1e9 the other phases read about 5e-7 m. That is sound and older than this PR. Filed P2 as `an-arc-held-extent-reads-at-the-arcs-scale-only-at-the-seam-vertex-phase`, for anchor (PR 9159) to check, since its general anchors make the off-vertex phases common.
+  - **The row closes.** Its remaining readers are carried by the torus (9167), topo (9144), blend (9165) and level rows. PR 7523's choice 5, the arc-held first degree at `Interval`, was never re-measured; it goes to the P2 row on arc-held `Interval` seam turns.
+  - **Hosted CI on 41056c7275:** only main's filed reds. Those are the three sweep rows at 1e-12 (a GREEN row), and in the slow set the window oracle's `pinned_red` and `a_torus_section_read_square`.
+  - **Class (the orchestrator's own):** this log named the draw's arm and the reviewers' models at dispatch and adjudication (20:56Z, 21:38Z and 21:51Z on 12-13). That is the exposure rule 5 of `docs/SECOND-REVIEWER-PROTOCOL.md` forbids until the row lands. A unit in the experiment is logged by its reviewers' slots (r1, r2) only, and the arm and models go in the row. The PR-9150 row records the exposure for each round.
+  - **Next:** chart-image (9152) merges polynomial, retargets to main, and lands with its row. Poly-topo (9144) gets its small pass. Poly-sweep (9165), poly-torus (9167), anchor (9159) and chart-focal (9238) merge the new main.
+- 2026-12-14, 05:06Z — (CONIC orchestrator) **9238 chart-focal: review NOT-MERGEABLE on three narrow MAJORs; fix pass ruled.**
+  - The lemma's identity holds, and every ladder verdict and oracle figure reproduces. Off the ladder there are three findings.
+  - **An f64 wrong certificate at ε 1e-12.** `q` is formed in the cancelling form `(1 − β²)/(1 + β²)`, under a comment that says the neighbouring `1 − e` is formed with no cancellation.
+    - Over 300,000 near-parabolic sections, 14 certificates have a true miss past ε, the worst 1.576e-12 against a certified 4.41e-13.
+    - Ruled: re-pose `q` once for both arms. The f64 envelope answers for its own arithmetic, so no row reads below the truth. A near-parabolic exact-oracle row holds it.
+  - **The cone's focal lane checked neither the kind nor the degree of its channel.** `Interval` certified an `Angle` image whose true miss is 2e-5 to 0.16 m.
+    - Ruled: the lane refuses another kind or degree, typed. A cone refuses a `Free` slant, as the plane does (9152's item J), so each carrier kind has one spelling.
+  - **A mesh lattice row moved (358 → 362).** It is traced and judged, and re-baselined if right.
+  - Hosted lint is red on ruff in the analysis scripts, on 9152's too. It is fixed on `conic/chart-image` as its own commit.
+  - Classes:
+    - A lane re-posed one cancelling form at a site and left its twin, under a comment claiming none.
+    - When a type gains kinds, every lane that reads it checks the kind; its doc's promise of a refusal is not the refusal.
+    - A lane's suites skipped a crate its diff edits (mesh), and its local gates skipped the lint job's ruff step.
+- 2026-12-14, 05:48Z — (CONIC orchestrator) **9150 polynomial: fix pass complete, last delta read dispatched.**
+  - E1: the ellipse form row's oracle reads the exact sine and cosine of the stored half-angle, and the body and commit say why ("Float rounding": a bound answers for the stored numbers' exact form). The bound is unchanged, bar the height pair's distance now charged with its own rounding.
+  - The jets figure: the height bound is attained, not under-covered. A new row reads its worst entry at 0.99999999999996 of the bound against an exact oracle.
+  - E3, poly-sweep's window-scale crest in `extent_rounded`, is merged. So is main with PR 9157, with one hand conflict named. Each sweep verdict that moved has its oracle in the body; the one refusal that became an answer is held to closed-form volumes.
+  - r1 reads it as a third delta on the frozen head, with hosted CI running in parallel. Then come the second-reviewer row, the merge, and the cascade (9152, 9144, 9165, 9167, 9159, 9238).
+- 2026-12-14, 07:00Z — (CONIC orchestrator) **polynomial (PR 9150) merged; the stack retargets to main.**
+  - PR 9150 merged at `1d8bb5ad07`. Its head, `83674f5c62`, carries the state-sync and then a merge of main: 180 commits, with conflicts in only two pins (`mutants::SITES` 59; `bare-rounding-sites.tsv`). Locally all 74 gate scripts and `cargo check --workspace --all-targets` were green. Its PR-9150 second-reviewer row is the last commit. The hosted run on that head is read at the next check-in; a red in it that is 9150's gets fixed on main first.
+  - PRs 9152, 9165, 9167, 9144 and 9159 are retargeted from `conic/polynomial` to `main`. Each lane is told to merge main and re-take its census pins. 9238 stays on `conic/chart-image` until the 9152 merge lane's head is green.
+  - **Class:** a stacked PR whose base moves under it conflicts with that base, and then hosted CI creates no run at all. A suite that was red therefore stays unseen (PR 9152: four test rows red on its fix heads, found 15 h later by the lane stacked on it). The PR-9152 row records the instance. Rule for this sitting: at each check-in, a stacked PR whose `mergeable_state` is `dirty` gets its base merged.
+- 2026-12-14, 07:45Z — (CONIC orchestrator) **poly-topo (PR 9144) merges after its small pass, on the orchestrator's read.**
+  - The review was a single FULL review: APPROVE on 0bb34f96c5 (2026-12-13 20:15Z), with items owed at its next base merge. The small pass took them all, at 354467198a:
+    - the merges of polynomial and then main, with the census pins re-taken;
+    - the plane read through the gated `Conic::plane()` in one scope, same bits;
+    - an F4 row that goes red under `roots(0)` (5.07e-13 to 2.03e-9 off);
+    - the depth-gap row renamed for what it pins, densified, with two mutants red;
+    - the two stale work rows corrected;
+    - the squared-distance sweep, with no hit.
+  - **Runs.** The fast set over the six crates on the base-merged head is green at default ε and 1e-6. At 1e-12 it has 3 reds, main's filed GREEN row. After the main merge the default run is 11958/11958. Clippy, all 74 gates and ruff pass. On 354467198a, hosted lint, the slow set, mesh and merge ref were green before the merge, and kernel ran during it.
+  - **The row closes.** The Centre callers go to the P2 reporters row, `path_resolution` to the Level row, and far conic nesting to its P3 row.
+- 2026-12-14, 07:00Z — (CONIC orchestrator) **axis-nearest (PR 9222) fix pass in; its delta read is dispatched.**
+  - **The pass, at `4d9ad20564`.** Hosted CI is green on every job, the slow set included.
+    - MAJOR-1 is disclosed and narrowed under C6, not re-decided. OVOID's row narrows, and the class is filed on OVOID (`a-point-on-a-circles-axis-as-doubles-compute-it-parts-the-lanes-on-a-tilted-frame`, P2), with the C6 question for Ev if OVOID needs parity. A tilted answer-alike row is added.
+    - One three-way door in geom: `Curve3::nearest` → `Nearest { At, Every { clearance }, Unread }`. sweep's private `Foot`, `equidistant` and an `unreachable!` are gone.
+    - The On branch is a typed refusal, `Unread::EveryPoint` → `Refusal::Unsettled`.
+    - Rows now kill the mutants X1, X9 and N5. `Azimuth::is_undirected` is the one rule.
+    - Filed: two BAND rows (P3) and a CONIC row, `a-point-direction-read-about-a-circles-centre-names-an-angle-on-its-axis-at-readers-that-spell-it-themselves` (P2).
+  - **Delta read**, on the frozen head `4d9ad20564`, goes to the same reviewer, with claims (a) to (f) (the `Every` clearance bound; every `Nearest` match; the partings census against `79e62f7fc3`; the mutants; one undirected rule; disclosure). The lane merges main (9150) meanwhile, and I read that merge myself.
+  - **Class:** a lane whose container was replaced mid-pass had a fresh clone with no upstream, so its pushes failed silently until it noticed. A lane's report should name its head as `git ls-remote` gives it. I check `ls-remote` before archiving.
+  - **Main red, carried by this PR:** main's `333d76d4` left `on_carrier/rows.rs`'s seed census listing `ssi/exhaust.rs` at 2 reads; it has 1. Nightly is red on it until 9222 merges, which sets it to 1.
+- 2026-12-14, 07:10Z — (CONIC orchestrator) **anchor (PR 9159): triage report and rulings.**
+  - **The pass, at `1125f5261b`.**
+    - A real defect was fixed (`43e5e36fb0`). `curve_pair::pose::speeds_within` read the parameter as the eccentric anomaly. On an arc-held ellipse the basin's curvature therefore read 0.0104 where the truth is 1e4, and the basin passed where it must refuse. It now reads from `MajorFrame::phase`, with a row; a class sweep found no other hit.
+    - Every 1e-12 fast-set red is the base's.
+    - The grazing split's pads clear, judged against exact volumes, and its row is re-pinned. One `two_rims` pose moved to an in-band escalation, judged by a 60-digit oracle and pinned.
+  - **Ruled.**
+    - Merge main now: the PR targets main and was dirty, so hosted CI had run nothing.
+    - The seam split's two ψ 1e-7 poses read `SectionUnresolved`, as the base does. The end pin's resolution owes the grazing lever through the existing `carrier_resolution` site; the head misread the kernel's rounding (u/ψ = 2.2204e-9) as the input's. The re-posing as a distance to the carrier is filed P2.
+    - Two `split_section_rings` rows at 1e-12 `Interval` move from certified to a sound refusal (pin `[0, 1.11e-12]`). That is accepted as a disclosed loss, re-pinned, and witnessed on `an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval` (now P2).
+    - Then r1 reads a short delta.
+  - **Class:** a ruling sent at 02:28Z never reached the lane, which reported at 07:05Z still awaiting it. A message to a busy lane can be lost: an interrupt cancels queued input. From now on, a lane's next report must acknowledge each ruling sent since its last report, and an unacknowledged ruling is re-sent at the next check-in.
+- 2026-12-14, 07:20Z — (CONIC orchestrator) **axis-nearest (PR 9222): the delta read is APPROVE-WITH-FIXES; a small pass follows.**
+  - **The read**, on `4d9ad2056`, found no MAJOR.
+    - No answer kind moves against main or against the first head over 8,400 cases.
+    - The `Every` clearance is a true lower bound over 1,476 boxes. The asked mutants go red, and the tilted row can fail.
+  - **The fixes** (my read plus hosted green; no further review):
+    - `is_undirected`'s two arms disagree at underflow: z partings went 0 → 15 and tilted 57 → 63, all at ρ = 1e-300. One quantity, so a zero-width box agrees with its point. The disclosed figures are refreshed.
+    - `EveryPoint`'s plumbing gets rows killing E2, E3 and E4. Tier 3 (`validate.rs:9401`) must not pass it silently.
+    - `read_in_as` goes through `is_undirected`, or is filed; editor-core's own spelling is filed on its program.
+    - The width bound is stated as proven, not as the fixture's 6r. Line and T2 rows are added.
+  - **The C6 wording:** C6's letter is a carrier's combinatorial structure. The parting is that clause's *principle* applied to a direction's zero test, which is my ruling's reading, and the OVOID rows will say so. The question to Ev, filed on OVOID, stands.
+  - 2026-12-14, 07:56Z — (CONIC orchestrator) **Wind-down: the user asks for no new units; started units land, then CONIC goes back to `ready`. 9167's second delta read is APPROVE-WITH-FIXES.**
+    - **Wind-down.** Weekly usage is low, so no new unit is dispatched. Units in flight land: 9152, 9238, 9159, 9165, 9167 and 9222. 9160 stays held: its row is parked on ONEROUND's threading row, and that row is itself parked. Then `program.md` goes to `ready`.
+    - **9167, second delta read** at 4e64eea8 (probes conic/review-9167 aef194fe1; the reviewer is archived).
+      - MAJOR-1: the `PastReach` refusal renders 77–81 words against the 75-word standard. The `validate.rs` arm and `PAST_REACH_RECOURSE` say the same fact twice. Hosted "closure tests" is red on it.
+      - NOTE-1: main's `conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band` reads Miss on 2 true roots (seed 0x4edbb3d7e4308b81, effort 1), the same on origin/main d950dab7. It is already filed on GERM's row `a-circle-of-radius-1500-certifies-miss-on-two-true-roots-at-eps-1e-12`, so the lane files nothing and names that row in the PR body.
+      - NOTE-3: the net row's allowance is 2× the first-order bound, and the factor is unexplained at the site. Q1: `meridian_rows` re-declares `STORED_FRAME_REACH`. Q6: the 12 lost answers are unpinned.
+      - Claims (a)–(f) hold. The 12 lost answers are sound refusals (the exact oracle finds no crossing for any of them). The other hosted reds are main's (the `on_carrier` seed census, the window-oracle pin).
+      - The final small pass is sent: MAJOR-1, NOTE-3, Q1 if cheap, NOTE-1 cited, Q6 as one line on the P2 row. Then my read and the merge.
+- 2026-12-14, 08:30Z — (CONIC orchestrator) **axis-nearest (PR 9222) merges after its small pass, on the orchestrator's read.**
+  - **The small pass** (0b068d23e1) answers items 1–8 of 07:20Z:
+    - `is_undirected` tests each component with `structure_nonzero`, and forms no square. The two lanes now agree at ρ = 1e-300. At 5e-324 they still part, because the box rounds outward; that is filed as the OVOID class row's second member.
+    - Tier 3 reports `Unread::EveryPoint` as `Undecided::EveryPoint` (Unsettled), and no longer exempts it. Mutants E2, E3 and E4 are killed by rows; U1, U2 and L1 are red.
+    - `read_in_as` reads `is_undirected`. editor-core's mate test is filed on MSOLVE (P3).
+    - `Nearest::Every`'s clearance is documented as a one-sided bound that decides Off, never On. "C6" is worded as its principle applied to a direction's zero test, not its letter.
+    - The census is 0/57 again against 79e62f7, and 0 of 8,400 answer kinds moved against main.
+  - **My read:** the production delta is `azimuth.rs`, `on_carrier.rs`, `chart_singularity.rs` and `validate.rs`. Tier 3 now reporting EveryPoint makes validation stricter only where the edge's own certification already refuses.
+  - **Hosted CI** on 0b068d23e1: lint, slow set, closure, mesh, corrupt and app are green; the kernel run and gate ok are green too. Lane runs: the fast set over 6 crates (11,953 rows) is green at the default ε, with GREEN's three main reds at 1e-12; gates and clippy are clean.
+  - **State-sync:** the row closes. Notes are left on the OVOID, BAND, EXCH, MSOLVE and SHELL logs for the rows filed there.

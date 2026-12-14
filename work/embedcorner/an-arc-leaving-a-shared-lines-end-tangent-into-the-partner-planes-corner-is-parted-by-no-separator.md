@@ -2,13 +2,13 @@
 id: an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator
 kind: issue
 title: Where a plane face's shared line runs on tangent into an arc, the arc leaves the vertex into the partner plane's corner along its carrier, both faces are presented, and no first-order separator parts the pair, so it splits Departure to the depth floor
-status: parked
+status: closed
 opened: 2026-12-10
+closed: 2026-12-14
 priority: P1
 cost: H
 design: true
-refs: [a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair, a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it]
-blocked_on: [a-straight-angle-corner-of-one-face-is-read-one-order-up]
+refs: [a-straight-angle-corner-of-one-face-is-read-one-order-up, a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair, a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path, a-plane-corner-where-a-line-runs-on-tangent-into-an-arc-reads-no-leaving, the-fillet-junction-boxes-refuse-departure-at-the-shared-edge-once-parted-beside-it]
 ---
 
 ## Finding
@@ -111,3 +111,27 @@ Three designers weighed this row together with its two siblings (`analysis/desig
 Forms 2 and 3 meet a question for Ev once presented: an edge leaving a vertex tangent into another face's corner, and whether tier 3 keeps that as a fact. It goes to Ev after `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10.
 
 **Row 1** (`…-read-whole-on-the-distance-path`): stale on main. Neither box witness refuses on a budget now. `join2_r1_probes` is re-measured in `a-plane-corner-is-read-whatever-the-pair-shares`'s lane.
+
+## Its trigger fired (2026-12-14, EMBED orchestrator)
+
+`embed/corner-order-up` merged as PR 9110, so this row is no longer parked. The outcome above expects its 44 asks to read `Embedded` on main now; re-measuring them there and closing the row is EMBEDCORNER's.
+
+## Closed (2026-12-14, EMBEDCORNER lane corner-unshared)
+
+Measured locally on main `0d6a635923` (PR 9076's merge; it holds EMBED's PR 9110 and EMBEDCORNER's PRs 9069 and 9076), with EMBEDWALK's gate-log instrument (`c35a079c5`, `e8fce50e3`, `d134adc17`) cherry-picked on. The run is MEASUREMENT ONLY, on the unpushed probe branch `embedcorner/remeasure-probe`, at the default ε. Asks are compared position by position with EMBED's `embed/corner-order-up` (`42d8d1c18d`) under the same instrument, as PR 9076 measured it.
+
+| test | asks | Embedded | Crosses | Departure at an edge | Departure at a vertex | Budget(Depth) |
+|---|---:|---:|---:|---:|---:|---:|
+| `a_box_along_the_junction_at_rest` | 352 | 352 | 0 | 0 | 0 | 0 |
+| `a_box_along_the_junction_turned` | 352 | 352 | 0 | 0 | 0 | 0 |
+| `a_box_along_an_inflection_ruling` | 454 | 394 | 20 | 0 | 40 | 0 |
+
+**Every witness certifies.**
+- **At rest:** the 12 asks of the Witnesses table (`6v3/12v5`, `5v1/12v5`, `4v1/12v5`, `3v3/10v3`, `5v3/12v5`, `4v1/6v3`) read `Embedded`. So do all 352 of the test's asks.
+- **Turned:** the 6 `Budget` asks read `Embedded`, as do all 352.
+- **Inflection ruling:** the row's 6 asks (`11v7/12v3`, `5v1/8v5`, `5v3/12v3`) read `Embedded`. No Plane/Plane ask refuses or reads `Crosses`.
+- **Design A's 44 Plane/Plane asks** (12 at rest, 12 turned, 20 on the inflection ruling) read `Embedded`, as the design fork expected once PR 9110 landed.
+
+**What is left on the inflection ruling is not this row's.** All 60 non-`Embedded` asks are Plane/Cylinder at the cylinder `6v1`:
+- 20 `Crosses` at d ≈ 5.72e-11 (`valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`);
+- 40 `Departure` at a vertex, forms 2 and 3 of `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`.
