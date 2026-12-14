@@ -201,18 +201,20 @@
 //! within that tolerance, over `ψ`'s lean across the partner, of the
 //! vertex: the stored vertex's own tolerance, not a new one.
 //!
-//! A plane through a shared line concedes the band on a second shared
-//! line it holds only to the band ([`Banded`]): a line edge whose
-//! direction's enclosure may be, and is not shown to be, the one the
-//! plane is built along. No membership is read there. `ψ` over a side
-//! on it, or a corner point on it, is read by its value, a distance, and
-//! decided zero at the band, as the carrier arm reads every zero side
-//! ([`sign_on`]): so beside that side the sign proved is the
-//! departure's. The concession is relative to the carrier arm's: there
-//! one face is the separator, and a point within `zero` of it goes
-//! unread; here the second edge may lie up to `zero` off the plane on
-//! either face's side, so the two faces may meet unread within up to
-//! `2·zero` over the sum of the sines they leave the plane at.
+//! A plane concedes the band on a shared edge it holds only to the band
+//! ([`Banded`]): a second shared line whose direction's enclosure may
+//! be, and is not shown to be, the one the plane is built along, and a
+//! spline edge the plane was chosen near, whose control points are one
+//! plane only to rounding (a meridian turned off the axes, or a body
+//! moved). No membership is read there. `ψ` over a side on it, a corner
+//! point on it, or the regular side of a corner beside a pole, is read
+//! by its value, a distance, and decided zero at the band, as the
+//! carrier arm reads every zero side ([`sign_on`]): so beside that side
+//! the sign proved is the departure's. The concession is relative to the
+//! carrier arm's: there one face is the separator, and a point within
+//! `zero` of it goes unread; here the edge may lie up to `zero` off the
+//! plane on either face's side, so the two faces may meet unread within
+//! up to `2·zero` over the sum of the sines they leave the plane at.
 //!
 //! The second-order arm concedes the first-order terms of its Taylor
 //! reading ([`curving`], [`tied_parted`] with [`tied_curve`], [`lens_parts`]): the zero lies on the
@@ -16454,8 +16456,8 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
 /// **The cells a separator the engine builds vanishes on**, by its
 /// construction from them ([`planes_through`], [`graphs_of`]): edges by
 /// key, vertices, whether it holds each listed edge's whole carrier, a
-/// line, a circle, or a spline's whole curve (a plane through it does,
-/// and a sphere through a circle; the
+/// line or a circle (a plane through it does, and a sphere through a
+/// circle; the
 /// graph separator vanishes on its edge over its piece alone), the edge
 /// its graph runs on along past its own edge's end, where it does
 /// ([`graph_run`]), and apart from all of these the cells it holds only
@@ -16472,15 +16474,22 @@ struct On {
     banded: Banded,
 }
 
-/// **Shared cells a plane holds to the band and not by construction**
+/// **Shared cells a plane holds only to the band, not by construction**
 /// ([`planes_through`]): a line edge whose direction's enclosure meets
-/// that of the line the plane is built through ([`line_alike`]), and its
-/// ends, where the members need not be parallel. Membership proves
-/// nothing on them, so [`sign_on`] reads `ψ` over a side
-/// ([`Zero::Side`]) or a corner point ([`Zero::Point`]) on them by its
-/// value, a distance ([`side_on`]), as the carrier arm does; a side that
-/// may run past its edges ([`Zero::Past`], [`Zero::Corner`]) is not read
-/// on them.
+/// that of the line the plane is built through ([`line_alike`]), where
+/// the members need not be parallel; a spline edge the plane was chosen
+/// near ([`spline_plane`]), whose control points are one plane only to
+/// rounding, if at all; and their ends. Membership proves nothing on
+/// them, so [`sign_on`] reads `ψ` over a side ([`Zero::Side`]) or a
+/// corner point ([`Zero::Point`]) on them by its value, a distance
+/// ([`side_on`]), as the carrier arm does, and a corner of a regular side
+/// on its edges and a collapsed side ([`Zero::Corner`]) by that value
+/// along its regular side: a spline's meridian beside its pole, or a
+/// banded ruling beside a cone's apex, read by one bound ("The corner's
+/// concession", which needs only that value and the collapsed side's
+/// `Φ_x = 0`). A side that may run past its edges
+/// ([`Zero::Past`], a corner's side not on its edges) is not read on
+/// them.
 #[derive(Clone, Debug, Default)]
 struct Banded {
     edges: Vec<EdgeKey>,
@@ -16581,19 +16590,25 @@ impl On {
 /// corner, the sine falls to zero at it while that quotient does not,
 /// and the reading answers nothing (the second-order arm's).
 ///
-/// **The corner's concession.** Where the regular side is zero by
-/// membership, the side's image lies within the chart's rounding `ε` of
-/// the stored edge the plane holds, so `|ψ∘Φ(x₀, y)| ≤ |n|·ε`, not
-/// zero. With `m = min n·Φ_xy` and `M = max |Φ_xy|`,
-/// `ψ∘Φ(x, y) ≥ −|n|·ε + (x − x₀)(y − y₀)·m`: the sign proved can fail
-/// only where `(x − x₀)(y − y₀) < |n|·ε/m`, a region hugging both
+/// **The corner's concession.** The regular side is not zero exactly:
+/// the bound needs only `|ψ∘Φ(x₀, y)| ≤ |n|·z` along it, and the
+/// collapsed side's `Φ_x = 0`, not `ψ`'s value there. Where the regular
+/// side is zero by membership, its image lies within the chart's
+/// rounding `ε` of the stored edge the plane holds, so `z = ε`. Where it
+/// lies on an edge the plane holds only to the band ([`Banded`]), `z` is
+/// read, not inferred: `ψ`'s value along the side over `|n|`, enclosed
+/// over the side itself ([`on_side`]), decided within the band's zero
+/// ([`side_on`]), which for a linear band is `ε`. With
+/// `m = min n·Φ_xy` and `M = max |Φ_xy|`,
+/// `ψ∘Φ(x, y) ≥ −|n|·z + (x − x₀)(y − y₀)·m`: the sign proved can fail
+/// only where `(x − x₀)(y − y₀) < |n|·z/m`, a region hugging both
 /// sides, not a strip along one. Its image is no wider than a side's:
 /// such a point lies
-/// `|Φ(x, y) − Φ(x₀, y)| ≤ (x − x₀)(y − y₀)·M < ε·|n|·M/m` from the
-/// regular side's image, which is `ε` over the sine bound above
-/// (`m / (|n|·M)`), the strip width a side on its edges concedes. So a corner read on its edges
-/// concedes what a side does: a meeting within the conceded strip of the
-/// shared edge.
+/// `|Φ(x, y) − Φ(x₀, y)| ≤ (x − x₀)(y − y₀)·M < z·|n|·M/m` from the
+/// regular side's image, which is `z` over the sine bound above
+/// (`m / (|n|·M)`), the strip width a side on its edges concedes. So a
+/// corner read on its edges concedes what a side does: a meeting within
+/// the conceded strip of the shared edge.
 ///
 /// **Where `ψ` is zero.** A separator the engine builds carries the
 /// cells it vanishes on (`on`), and a zero side, corner point or curve
@@ -16608,15 +16623,16 @@ impl On {
 ///   and that is the side's own chart line. One of two sides at a corner
 ///   whose edges cover it in the rectangle ([`Along::on_edges`]) is on
 ///   them, and is zero under a plane listing them as a side on its edges
-///   is: a spline's row beside its collapsed side, whose chart line is
-///   no line or circle;
-/// - **a side or corner point on a cell a plane holds only to the band**
-///   ([`Banded`]), a side on its edges ([`Zero::Side`]) or a corner
-///   point ([`Zero::Point`]), is zero where `ψ`'s value over it, a
-///   distance, is decided zero at the band ([`side_on`]), as in the
-///   carrier arm. A side that may run past its edges is not read there:
-///   [`past_read`]'s argument holds a side past a cell the separator
-///   vanishes on, not one it is only near;
+///   is, whatever its chart line;
+/// - **a side, corner point or corner on a cell a plane holds only to
+///   the band** ([`Banded`]), a side on its edges ([`Zero::Side`]), a
+///   corner point ([`Zero::Point`]), or a regular side on its edges
+///   beside a collapsed side at a listed vertex ([`Zero::Corner`]), is
+///   zero where `ψ`'s value over the side or point, a distance, is
+///   decided zero at the band ([`side_on`]), as in the carrier arm. A
+///   side that may run past its edges is not read there: [`past_read`]'s
+///   argument holds a side past a cell the separator vanishes on, not one
+///   it is only near;
 /// - **under the graph separator** every side and curve is read by one
 ///   rule, [`Along::under_graph`]: a whole one where its parameters lie
 ///   in the graph's piece, one whose chart line is not its edge's own
@@ -16678,7 +16694,7 @@ fn sign_on(
                         Some(p) => a.under_graph(p, on.run.as_ref()),
                         None => a.on_edges || (on.whole && a.whole),
                     })
-                    || (!whole && on.banded(a) && side_on(psi, p, s, band, true))
+                    || (!whole && a.on_edges && on.banded(a) && side_on(psi, p, s, band, true))
             },
         )
     };
@@ -16709,18 +16725,36 @@ fn sign_on(
         }
         Zero::Corner((s, a), (t, b)) => {
             let n = psi.linear()?;
+            // The sine's limit at a collapsed side (the bound is in this
+            // function's docs, "Two sides, one of them collapsed"); two
+            // regular sides, or two collapsed ones, are not read by it.
+            if a.collapsed().is_some() == b.collapsed().is_some() {
+                return None;
+            }
             // A regular side lying on its edges, which the plane lists,
             // is zero as a side on its edges is.
             let side = |s: Side, a: &Along| {
                 zero_on(s, a, true) || (a.on_edges && on.is_some_and(|on| on.holds(a, false)))
             };
-            if !(side(*s, a) && side(*t, b)) {
-                return None;
-            }
-            // The sine's limit at a collapsed side (the bound is in this
-            // function's docs, "Two sides, one of them collapsed"); two
-            // regular sides, or two collapsed ones, are not read by it.
-            if a.collapsed().is_some() == b.collapsed().is_some() {
+            // A regular side on its edges, held to the band, is zero
+            // where `ψ`'s value along it is ("The corner's concession").
+            // The collapsed side's vertex is asked to be listed only so
+            // the corner's zero lies on the plane's cells; the bound
+            // reads no value there.
+            let banded = || {
+                let ((r, regular), collapsed) = if a.collapsed().is_some() {
+                    ((*t, b), a)
+                } else {
+                    ((*s, a), b)
+                };
+                on.is_some_and(|on| {
+                    regular.on_edges
+                        && on.banded(regular)
+                        && (on.holds(collapsed, false) || on.banded(collapsed))
+                        && side_on(psi, p, r, band, true)
+                })
+            };
+            if !((side(*s, a) && side(*t, b)) || banded()) {
                 return None;
             }
             let sine = n.dot(fxy) / (n.norm() * fxy.norm());
@@ -18569,15 +18603,15 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// edges' own carriers**: planes, and a sphere through a circle, each
 /// with the cells it vanishes on ([`On`]):
 ///
-/// - where every shared edge is a planar conic or a planar spline, each
-///   one's own plane in turn: a conic's `n` its stored axis, `q` its
-///   stored centre; a spline's through three of its control points
-///   ([`spline_plane`]). It lists that edge, every other whose plane is
-///   the same value ([`one_plane`]), and their ends; a plane already
-///   listed is not built twice. A spline's normal is a computed
-///   enclosure, never one value, so two coplanar spline edges are never
-///   merged: each gets its own plane, and a cell holding both is read
-///   by neither;
+/// - where every shared edge is a planar conic or a spline, each one's
+///   plane in turn: a conic's `n` its stored axis, `q` its stored centre,
+///   listing that edge, every other conic whose plane is the same value
+///   ([`one_plane`]), and their ends; a plane already listed is not built
+///   twice. A spline's is chosen through three of its control points
+///   ([`spline_plane`]) and holds that edge and its ends only to the band
+///   ([`Banded`]): no spline edge is listed by membership, and two
+///   coplanar spline edges each get their own plane, a cell holding both
+///   read by neither;
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
@@ -18617,17 +18651,18 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   ([`Zero::Past`]): the sphere through it, as for a side through a
 ///   vertex, leaned at the shared vertex the cell holds.
 ///
-/// Every value is computed at the lane scalar from the stored carrier,
-/// so each member of a family has its own `n` and `q` in these
-/// enclosures, normal to its own edge and on it: the plane vanishes on
-/// the listed cells for every member. On a banded cell it vanishes in no
-/// member that is shown, and [`sign_on`] reads its value there. The headings, the bisector and the
-/// wedges only choose a direction; any direction is exact. A shared
+/// Every value of a plane that lists a cell is computed at the lane
+/// scalar from the stored carrier, so each member of a family has its
+/// own `n` and `q` in these enclosures, normal to its own edge and on
+/// it: the plane vanishes on the listed cells for every member. On a
+/// banded cell it vanishes in no member that is shown, and [`sign_on`]
+/// reads its value there. The headings, the bisector, the wedges and a
+/// spline's control points only choose a plane; any choice is exact. A shared
 /// vertex off the lines a plane was built through is not listed. Where
 /// these are tried among the other separators is [`departure`]'s list.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a decision on the conic's centre: the plane of a conic edge, and the sphere through a circle centred on its axis, are separators whose signs are read, each owed a reading through the position (work/conic/the-topo-readers-of-a-conics-position-ask-the-polynomial.md; the sphere, work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn planes_through(
     x: &Piece<'_>,
@@ -18652,12 +18687,14 @@ fn planes_through(
         run: None,
         banded: Banded::default(),
     };
+    // A planar edge's plane, and whether it holds the edge by
+    // construction (a conic's) or only to the band (a spline's).
     let conic = |r: &Rim| match r.arc.as_ref()? {
         (conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)), _) => {
             let frame = conic.frame()?;
-            Some((frame.origin(), frame.axis()))
+            Some((frame.origin(), frame.axis(), true))
         }
-        (Curve3::Nurbs(net), _) => spline_plane(net),
+        (Curve3::Nurbs(net), _) => spline_plane(net).map(|(q, n)| (q, n, false)),
         _ => None,
     };
     // The one edge a side through the shared vertex names
@@ -18684,17 +18721,25 @@ fn planes_through(
     if !rims.is_empty()
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
-        let one = |i: usize, j: usize| one_plane(frames[i], frames[j]);
+        let one = |i: usize, j: usize| {
+            let ((q, n, a), (p, m, b)) = (frames[i], frames[j]);
+            a && b && one_plane((q, n), (p, m))
+        };
         let mut held: Vec<(Psi, On)> = frames
             .iter()
             .enumerate()
             .filter(|&(i, _)| !(0..i).any(|j| one(j, i)))
-            .map(|(i, &(q, n))| {
+            .map(|(i, &(q, n, exact))| {
                 let on = |j: usize| j == i || one(i, j);
                 let pick = |f: &dyn Fn(usize) -> bool| -> Vec<&Rim> {
                     (0..rims.len()).filter(|&j| f(j)).map(|j| rims[j]).collect()
                 };
-                (Psi::Linear { n, q }, through(&pick(&on)))
+                let on = if exact {
+                    through(&pick(&on))
+                } else {
+                    banded_on(On::default(), &[rims[i]])
+                };
+                (Psi::Linear { n, q }, on)
             })
             .collect();
         // A circle a side through the shared vertex names, or the one
@@ -18711,7 +18756,7 @@ fn planes_through(
         let vertex = anchor(x, near).map(pmid);
         if let Some((r, side, other)) = about
             && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
-            && let [(q, n)] = frames[..]
+            && let [(q, n, _)] = frames[..]
         {
             let lean = || {
                 let at_v = vertex?;
@@ -18902,93 +18947,38 @@ fn sphere_height(
 /// `1/PLANE_LEAN` radii out, its values cancelling in the enclosures.
 const PLANE_LEAN: f64 = 1e-9;
 
-/// **The plane a spline edge lies in**, where it lies in one: `q` its
-/// first control point `P₀` and `n` the unit normal along the cross
-/// product `(P_a − P₀) × (P_b − P₀)` of the runs to two others, enclosed
-/// at the lane scalar. Every control point is a point, one value for
-/// every member, and every one is decided on the plane through `P₀`,
-/// `P_a` and `P_b` exactly: the determinant
-/// `det(P_a − P₀, P_b − P₀, P_k − P₀)` summed as an exact expansion of
-/// the stored coordinates is zero ([`geom_core::exact::triple_product`]),
-/// and the cross product of the two runs is not zero exactly, so the
-/// three are not on one line and the plane is one plane. A rational
-/// B-spline's point is an affine combination of its control points, its
-/// basis functions times the weights over their sum, which sum to one;
-/// so every point of the curve over its whole domain lies in the control
-/// points' plane. A degree-2 edge has three control points, always one
-/// plane: every quadratic spline edge, a conic stated as a rational
-/// quadratic included, gets one.
+/// **A plane near a spline edge**: `q` its first control point `P₀` as
+/// stored and `n` the unit normal along the cross product
+/// `(P_a − P₀) × (P_b − P₀)` of the runs to two others, enclosed at the
+/// lane scalar from the middles of the control points' enclosures. Which
+/// two is a choice: the farthest from `P₀`, then the one leaning
+/// furthest off that run. `None` where every control point is on one
+/// line at `f64`, or the cross product's enclosure holds zero.
 ///
-/// **Exactness.** Every product the expansions form is of two or three
-/// stored coordinates. Each nonzero coordinate is held within
-/// `[2⁻³⁰⁰, 2³⁰⁰]` in magnitude, as [`geom_core::exact::line_side`]
-/// states its own range: its lowest set bit is then at least `2⁻³⁵²`,
-/// so every product's lowest bit is at least `2⁻¹⁰⁵⁶`, above the least
-/// subnormal, and every error-free product's residual is representable
-/// (the precondition of [`geom_core::exact::two_product`]). A
-/// coordinate outside that range reads no plane.
+/// It chooses a plane and decides nothing: [`planes_through`] lists the
+/// edge it was built near as a cell it holds only to the band
+/// ([`Banded`]), so [`sign_on`] reads `ψ` along a side on that edge by
+/// its value. A plane chosen off the edge, or an edge in no plane, reads
+/// past the band there and certifies nothing.
 ///
 /// **Scale.** `n` is the cross product over its own norm, so `ψ` is a
 /// distance as every other plane's is (a conic's unit axis): its value
-/// read against the band ([`sign_on`]'s `Zero::None`) is metres. The
-/// enclosure holds the true unit normal, so the zero set is the exact
-/// plane.
-///
-/// `None` on a net held as enclosures, on one whose points are not all
-/// on one plane, on a coordinate out of range, and where a product
-/// overflows. Which two points span it is a choice (the farthest from
-/// `P₀`, then the one leaning furthest off that run); any two off one
-/// line span the same plane.
+/// read against the band is metres.
 fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, Vec3<Interval>)> {
-    use geom_core::exact::{Expansion, triple_product};
-    let value = |x: Interval| one_value(x, x, false).then(|| mid(x));
-    let points: Vec<[f64; 3]> = net
-        .control()
-        .iter()
-        .map(|p| Some([value(p.x)?, value(p.y)?, value(p.z)?]))
-        .collect::<Option<_>>()?;
-    let ranged = |x: f64| x == 0.0 || (2f64.powi(-300)..=2f64.powi(300)).contains(&x.abs());
-    if !points.iter().flatten().all(|&x| ranged(x)) {
-        return None;
-    }
+    let points: Vec<Point3<f64>> = net.control().iter().map(|&p| pmid(p)).collect();
     let (&o, rest) = points.split_first()?;
-    let run = |p: [f64; 3]| Vec3::new(p[0] - o[0], p[1] - o[1], p[2] - o[2]);
-    let widest = |key: &dyn Fn([f64; 3]) -> f64| {
+    let widest = |key: &dyn Fn(Point3<f64>) -> f64| {
         rest.iter()
             .copied()
             .max_by(|&p, &q| key(p).total_cmp(&key(q)))
     };
-    let a = widest(&|p| run(p).norm_squared())?;
-    let b = widest(&|p| run(a).cross(run(p)).norm_squared())?;
-    let on = |k: [f64; 3]| {
-        let mut det = triple_product(a, b, k);
-        for t in [
-            triple_product(o, b, k),
-            triple_product(a, o, k),
-            triple_product(a, b, o),
-        ] {
-            det.add_expansion(&t.negated());
-        }
-        det.is_finite() && det.components().is_empty()
-    };
-    if !rest.iter().all(|&k| on(k)) {
-        return None;
-    }
-    // `(a − o) × (b − o) = a × b − a × o − o × b`, each component an
-    // exact expansion: not all zero, so the three span a plane.
-    let spans = (0..3).any(|i| {
-        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
-        let mut c = Expansion::default();
-        for (p, q) in [(a, b), (o, a), (b, o)] {
-            c.add_expansion(&Expansion::product(p[j], q[k]));
-            c.add_expansion(&Expansion::product(p[k], q[j]).negated());
-        }
-        c.is_finite() && !c.components().is_empty()
-    });
-    let lift = |p: [f64; 3]| Point3::new(at(p[0]), at(p[1]), at(p[2]));
+    let a = widest(&|p| (p - o).norm_squared())?;
+    let b = widest(&|p| (a - o).cross(p - o).norm_squared())?;
+    let lift = |p: Point3<f64>| Point3::new(at(p.x), at(p.y), at(p.z));
     let q = lift(o);
     let n = (lift(a) - q).cross(lift(b) - q);
-    spans.then(|| (q, n * (at(1.0) / n.norm())))
+    let norm = n.norm();
+    (norm.is_certified() && norm.lo() > 0.0).then(|| (q, n * (at(1.0) / norm)))
 }
 
 /// **Whether two planar conics' lifted frames hold one plane, as one
@@ -40312,21 +40302,19 @@ mod presentation_rows {
         assert!(!one_plane((o, wide), (o, wide)), "one bracket twice");
     }
 
-    /// **A spline edge's plane is built only where its control points are
-    /// one plane exactly, and its normal is a unit** ([`spline_plane`]):
-    /// a cubic on the plane `x = y` gets that plane, which holds every
-    /// control point, with a unit normal at a thousand times the scale
-    /// too; with one point an ulp off it, with every point on one line,
-    /// with a point held as an enclosure wider than a point, or with
-    /// coordinates whose products leave the normal range (four points off
-    /// one plane, read as one by products that round below it), it gets
-    /// none. Red if the points are compared at `f64` or within the band,
-    /// if three points on a line are read as spanning a plane, if a
-    /// bracket is read by its middle, if the normal is the bare cross
-    /// product (its norm the net's span squared), or if a product's
-    /// residual below the normal range is trusted.
+    /// **A spline edge's plane is chosen near its control points, with a
+    /// unit normal** ([`spline_plane`]): the dome's meridian turned 30°
+    /// about `z`, its points `(ρ·cos 30°, ρ·sin 30°, z)` rounded to `f64`
+    /// and so one plane only to rounding, gets a plane each of them lies
+    /// within `1e-14` of, the enclosure's width included, as does the
+    /// same net held as enclosures a micrometre wide; at a thousand times
+    /// the scale they lie within `1e-11` of a plane whose normal is a
+    /// unit; every point on one line gets none.
+    /// Red if a plane is built only where the points are one plane
+    /// exactly, or only on a net of points, or if the normal is the bare
+    /// cross product (its norm the net's span squared).
     #[test]
-    fn a_spline_edge_has_a_plane_only_where_its_points_are_one_plane_exactly() {
+    fn a_spline_edge_gets_a_plane_chosen_near_its_points() {
         let net = |ctrl: &[[f64; 3]]| {
             geom::NurbsCurve3::new(
                 geom_core::spline::KnotVector::clamped(
@@ -40340,25 +40328,32 @@ mod presentation_rows {
             .expect("the curve")
             .map_scalar(at)
         };
-        let t = 0.3;
-        let on = [
-            [1.0, 1.0, 0.0],
-            [1.2, 1.2, 0.5],
-            [0.6, 0.6, 1.0],
-            [t, t, 1.0],
-        ];
-        let curve = net(&on);
-        let (q, n) = spline_plane(&curve).expect("a plane");
-        for p in curve.control() {
-            let v = n.dot(*p - q);
-            assert!(
-                v.lo() <= 0.0 && 0.0 <= v.hi(),
-                "the plane holds {p:?}: n {n:?}"
-            );
-        }
-        let mut off = on;
-        off[3][0] = t.next_up();
-        assert!(spline_plane(&net(&off)).is_none(), "a point an ulp off");
+        let (sin, cos) = 30f64.to_radians().sin_cos();
+        let meridian = [(1.0, 0.0), (1.2, 0.5), (0.6, 1.0), (0.0, 1.0)]
+            .map(|(rho, z): (f64, f64)| [rho * cos, rho * sin, z]);
+        let near = |curve: &geom::NurbsCurve3<Interval>, within: f64| {
+            let (q, n) = spline_plane(curve).expect("a plane");
+            for p in curve.control() {
+                let v = n.dot(*p - q);
+                assert!(
+                    -within <= v.lo() && v.hi() <= within,
+                    "{p:?} lies within {within:e} of the plane: {v:?}"
+                );
+            }
+            n
+        };
+        near(&net(&meridian), 1e-14);
+        let wide = net(&meridian).map_points(|p| Point3 {
+            x: p.x + Interval::from_bounds(-1e-6, 1e-6),
+            ..p
+        });
+        near(&wide, 2e-6);
+        let big = meridian.map(|p| p.map(|x| 1000.0 * x));
+        let norm = near(&net(&big), 1e-11).norm();
+        assert!(
+            1.0 - 1e-12 < norm.lo() && norm.hi() < 1.0 + 1e-12,
+            "a unit normal at any scale: {norm:?}"
+        );
         let line = [
             [0.0, 0.0, 0.0],
             [1.0, 2.0, 3.0],
@@ -40366,28 +40361,6 @@ mod presentation_rows {
             [3.0, 6.0, 9.0],
         ];
         assert!(spline_plane(&net(&line)).is_none(), "every point on a line");
-        let wide = curve.map_points(|p| Point3 {
-            x: p.x + Interval::from_bounds(-1e-12, 1e-12),
-            ..p
-        });
-        assert!(spline_plane(&wide).is_none(), "a point held as a bracket");
-        let big = on.map(|p| p.map(|x| 1000.0 * x));
-        let (_, n) = spline_plane(&net(&big)).expect("a plane at a thousand times");
-        let norm = n.norm();
-        assert!(
-            1.0 - 1e-12 < norm.lo() && norm.hi() < 1.0 + 1e-12,
-            "a unit normal at any scale: {norm:?}"
-        );
-        let tiny = [
-            [0.0, 0.0, 0.0],
-            [1.0, 0.0, 0.0],
-            [0.0, 1e-170, 0.0],
-            [0.0, 0.0, 1e-170],
-        ];
-        assert!(
-            spline_plane(&net(&tiny)).is_none(),
-            "four points off one plane, their products below the normal range"
-        );
     }
 
     /// **Two line edges are parallel where a point-scalar body states
@@ -40516,6 +40489,121 @@ mod presentation_rows {
                     "the banded {arm} at {what}: {got:?}"
                 );
             }
+        }
+    }
+
+    /// **A corner beside a pole on a cell a plane holds only to the band
+    /// is signed only where `ψ`'s value along its regular side, a
+    /// distance, is within the band** ([`Banded`], [`sign_on`]'s
+    /// `Zero::Corner` arm): a spline chart whose `v`-high side collapses
+    /// to a pole, `Φ(u, v) = (1 − v)·u·(1, 0, 0) + v·(0, 0, 1)`, its corner
+    /// at `u = 0` beside the pole, against planes whose `n` is twice
+    /// unit, `δ` off the regular side, the meridian from the origin to the
+    /// pole. Its edge is held to the band, the pole listed to the band. At
+    /// `δ` a third and three quarters of the band it is signed departing;
+    /// a plane chosen ten bands off the edge, to either side, fails the
+    /// side's reading and refuses (at `−10` bands `ψ` is negative along
+    /// the meridian while the cell's `n·Φ_xy` reads positive, so a corner
+    /// signed without the value read would sign it wrongly); a regular
+    /// side that is not on its edges refuses at any `δ`, and so does the
+    /// corner under a plane that lists no pole. Red if the banded corner
+    /// is read with no value read along its side (ten bands either way),
+    /// by `ψ`'s value not over its gradient's norm (three quarters), on a
+    /// side that may run past its edges, or beside a vertex the plane
+    /// does not list.
+    #[test]
+    fn a_banded_corner_beside_a_pole_is_signed_only_within_the_band() {
+        use geom_core::spline::{KnotVector, Knots};
+        let zero = band().zero();
+        let knots = || {
+            Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"))
+                .lift(Interval::from_f64)
+        };
+        let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
+        let pole = p3(0.0, 0.0, 1.0);
+        let s = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(
+                knots(),
+                knots(),
+                vec![p3(0.0, 0.0, 0.0), pole, p3(1.0, 0.0, 0.0), pole],
+                vec![iv0(1.0); 4],
+            )
+            .expect("the patch"),
+        ));
+        let corner = |on_edges: bool| {
+            let meridian = Along {
+                edges: vec![edge(1)],
+                vertex: None,
+                whole: false,
+                params: None,
+                on_edges,
+                stops: Vec::new(),
+                open: false,
+            };
+            Presented {
+                surface: &s,
+                map: Map::Chart,
+                x: (0.0, 0.1),
+                y: (0.9, 1.0),
+                zero: Zero::Corner((Side::XLo, meridian), (Side::YHi, Along::at(vertex(7)))),
+                corner: false,
+                cache: Cache::default(),
+            }
+        };
+        let banded = |pole: u64| {
+            banded_on(
+                On::default(),
+                &[&Rim {
+                    key: edge(1),
+                    arc: None,
+                    stated: None,
+                    ends: [vertex(6), vertex(pole)],
+                    uses: Vec::new(),
+                }],
+            )
+        };
+        let (on, unlisted) = (banded(7), banded(8));
+        // `ψ = 2·(x + δ)`: `δ` off the meridian, positive over the cell.
+        let plane = |d: f64| Psi::Linear {
+            n: Vec3::new(iv0(2.0), iv0(0.0), iv0(0.0)),
+            q: Point3::new(at(-d), iv0(0.0), iv0(0.0)),
+        };
+        let read =
+            |d: f64, on_edges: bool| sign_on(&plane(d), Some(&on), &corner(on_edges), None, band());
+        for (what, d, signed) in [
+            ("a third of the band", zero / 3.0, true),
+            (
+                "three quarters of the band, twice that as ψ",
+                0.75 * zero,
+                true,
+            ),
+            ("a plane ten bands off the edge", 10.0 * zero, false),
+            (
+                "a plane ten bands off the edge's other side",
+                -10.0 * zero,
+                false,
+            ),
+        ] {
+            let got = read(d, true);
+            assert_eq!(
+                matches!(got, Some(Departs::At(..))),
+                signed,
+                "the banded corner at {what}: {got:?}"
+            );
+            assert!(
+                signed || got.is_none(),
+                "the banded corner at {what}: {got:?}"
+            );
+            let past = read(d, false);
+            assert!(
+                past.is_none(),
+                "a regular side not on its edges at {what}: {past:?}"
+            );
+            let off_pole = sign_on(&plane(d), Some(&unlisted), &corner(true), None, band());
+            assert!(
+                off_pole.is_none(),
+                "a plane listing no pole at {what}: {off_pole:?}"
+            );
         }
     }
 

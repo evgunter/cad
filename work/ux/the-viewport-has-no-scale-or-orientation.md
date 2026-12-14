@@ -22,3 +22,18 @@ seam) with nothing saying what green means.
 An orientation triad in a corner, a ground grid with its spacing
 labelled in the working unit, the sketch plane drawn while a profile
 is being edited, and a legend (or hover) for the edge colours.
+
+## Landed (`ux/viewport`)
+
+An orientation triad in the viewport's lower-left corner (each world
+axis as it points on screen, labelled, the ones pointing away dimmed)
+and a scale bar in its lower-right (the longest 1-2-5 length under
+120 pt at the orbit target's depth, said in the working unit)
+(`pane::viewport::paint_bearings`). Neither uses red.
+
+The green edges are profile outlines (`Theme::profile`) lying on body
+edges: the plate's section at its bottom face, the revolve's profile at
+its seam.
+
+Still open: a ground grid, the sketch plane drawn while a profile is
+edited, and a legend (or hover) for the line colours.

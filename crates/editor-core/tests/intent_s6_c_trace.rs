@@ -36,6 +36,14 @@ pub(crate) fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
 /// The cylinder's radius, meters, as the boss scene of stage 6 A types
 /// it (`corpus/boss_tangent_by_value.rs`).
 pub(crate) const RADIUS: f64 = 0.5;
+
+/// **The radius's half-width over a box: 0.1 mm on a 0.5 m radius**, a
+/// tolerance at the part's scale. It was ε/4096 while the `Interval` half
+/// of the dual row ran over the box; at the pair the `Sym` row holds to
+/// about 1 mm and fails at about 4 mm (measured 2026-12-13). The dual row
+/// binds no box (it seeds at a point); the width only declares the
+/// radius's distribution, the same document as the `Sym` row's.
+const RADIUS_HALF_WIDTH: f64 = 1.0e-4;
 /// The cylinder's height.
 const HEIGHT: f64 = 1.0;
 /// The boss's reach along `x`, and its back wall.
@@ -297,17 +305,14 @@ fn moving_the_cylinders_radius_moves_the_boss_with_it() {
     );
 }
 
-/// **The wall moves with the radius, to first order and over a box**:
-/// its derivative by the radius is one at `Dual`, and at `Interval` over
-/// a box on the radius its height encloses the box. The value-typed
+/// **The wall moves with the radius, to first order**: its derivative
+/// by the radius is one at `Dual` (over a box,
+/// [`the_traced_wall_reads_the_radius_atom_at_sym`]). The value-typed
 /// boss's wall (stage 6 A) has derivative zero.
 #[test]
-fn the_traced_wall_moves_with_the_radius_at_dual_and_interval() {
-    use geom_core::{Bounds, Dual, Interval};
-    // A box narrow enough that every decision the boss's validation
-    // makes across it lands inside the band: the trace's root and its
-    // tangent widen it some hundredfold at `Interval`.
-    let width = Tol::witness().eps() / 4096.0;
+fn the_traced_wall_moves_with_the_radius_at_dual() {
+    use geom_core::Dual;
+    let width = RADIUS_HALF_WIDTH;
     let scene = traced_boss(RADIUS, Some(width), boss_steps());
     let r = scene.doc.var_named("r").expect("the radius");
 
@@ -338,44 +343,6 @@ fn the_traced_wall_moves_with_the_radius_at_dual_and_interval() {
         1.0,
         "the wall moves one for one with the radius",
     );
-
-    let boxed = EvalOptions {
-        param_box: Some(std::sync::Arc::new(editor_core::analysis::ParamBox::of(
-            &editor_core::analysis::analyzed_box(
-                &scene.doc,
-                &editor_core::analysis::AnalysisPolicy::default(),
-            ),
-        ))),
-        ..EvalOptions::default()
-    };
-    let ev = evaluate::<Interval>(
-        &scene.doc,
-        None,
-        &CancelToken::new(),
-        &boxed,
-        Tol::witness(),
-    );
-    assert!(
-        ev.node_error(scene.boss).is_none(),
-        "the boss builds over the box: {:?}",
-        ev.node_error(scene.boss).map(|e| e.kind.to_string())
-    );
-    let wall = vertices(&ev, scene.boss)
-        .into_iter()
-        .map(|p| p[1])
-        .max_by(|a, b| a.hi().total_cmp(&b.hi()))
-        .expect("vertices");
-    assert!(
-        wall.lo() <= RADIUS - width * 0.99 && wall.hi() >= RADIUS + width * 0.99,
-        "the wall's height encloses the radius's box: {wall:?}"
-    );
-    // The enclosure is wider than the box (the root and the tangent
-    // widen it), and still inside the zero band, where the margin of
-    // the tangency it constructs is decided.
-    assert!(
-        wall.hi() - wall.lo() < Tol::witness().eps(),
-        "and inside the band: {wall:?}"
-    );
 }
 
 /// **The wall is the radius at `Sym` too**: over a box on the radius,
@@ -386,7 +353,7 @@ fn the_traced_wall_moves_with_the_radius_at_dual_and_interval() {
 #[test]
 fn the_traced_wall_reads_the_radius_atom_at_sym() {
     use geom_core::{Bounds, Interval, Sym};
-    let width = Tol::witness().eps() / 4096.0;
+    let width = RADIUS_HALF_WIDTH;
     let scene = traced_boss(RADIUS, Some(width), boss_steps());
     let boxed = EvalOptions {
         param_box: Some(std::sync::Arc::new(editor_core::analysis::ParamBox::of(

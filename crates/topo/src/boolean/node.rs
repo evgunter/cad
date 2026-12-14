@@ -690,7 +690,7 @@ pub(super) fn bisector_datum<T: Decide>(
     plane: usize,
     (piercing, faces): (Operand, (crate::entity::FaceKey, crate::entity::FaceKey)),
     p: geom_core::Point3<T>,
-    (pierced, n_pierced): (&geom::Surface<T>, geom_brep::OutwardNormal<T>),
+    (pierced, n_pierced): (&geom::Surface<T>, geom_brep::OutwardNormal<T::Value>),
     band: Band,
 ) -> Result<Option<geom_brep::OutwardNormal<T>>, BooleanError> {
     use geom_core::{Margin, Sign};
@@ -745,8 +745,8 @@ pub(super) fn bisector_datum<T: Decide>(
     let (radial_hat, _) = radial.direction_and_length();
     let outward = wall_sense(
         n_pierced.vec(),
-        radial_hat,
-        geom_brep::uniform_curvature_arm(pierced),
+        radial_hat.map(geom_core::Real::without_tangent),
+        geom_brep::uniform_curvature_arm(pierced).without_tangent(),
         band,
     )?;
     let grows = (other == Sign::Positive) == (piercing == Operand::A);

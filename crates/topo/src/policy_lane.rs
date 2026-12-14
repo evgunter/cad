@@ -22,9 +22,7 @@
 //! policy does not, or omit the certificate at one whose policy does.
 
 use geom::Surface;
-use geom_brep::{
-    Certificate, CertifyError, EdgeCurve, EdgeCurveSpec, LocusCertificate, NurbsLane, StatedImage,
-};
+use geom_brep::{Certificate, CertifyError, EdgeCurve, EdgeCurveSpec, NurbsLane, StatedImage};
 use geom_core::{Band, Decide, Point3, TangentTransport};
 
 use crate::geometry::{SurfaceKey, SurfaceMiss};
@@ -139,7 +137,7 @@ pub(crate) fn certify_stated<T: AtRestPolicy>(
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
-    locus: &[&LocusCertificate<T>],
+    locus: &[&geom_brep::HeldLocus<T>],
 ) -> Result<EdgeCurve<T>, CertifyError> {
     T::attach_edge(spec, start, end, surfaces, reach, band, stated, locus)
         .map_err(|error| origin.read(error))
@@ -188,10 +186,11 @@ pub(crate) fn certifying_attach<T: geom_core::Certifies + geom_core::CertifiedBo
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
     stated: Option<&StatedImage<T>>,
-    locus: &[&LocusCertificate<T>],
+    locus: &[&geom_brep::HeldLocus<T>],
 ) -> Result<EdgeCurve<T>, CertifyError> {
     let lane = NurbsLane::certified();
-    EdgeCurve::certify_carrying(spec, start, end, surfaces, reach, band, lane, stated, locus)
+    let kept: Vec<_> = locus.iter().map(|held| T::held(*held)).collect();
+    EdgeCurve::certify_carrying(spec, start, end, surfaces, reach, band, lane, stated, &kept)
 }
 
 /// **A certifying scalar's edge door at rest**
