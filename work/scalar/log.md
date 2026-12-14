@@ -1337,3 +1337,19 @@ Usage, per `get_session` at each phase's end:
   
   Notes go on tally's and reachhold's logs at state-sync; both tracks are `ready` with no orchestrator.
 - **The owed rows** go in this pass, since the PR waits on 9147 and 9200: `gap-along-zero`, an in-box `foot-along`, `within_span`'s start side, and polished's `FlatSlope`.
+
+**2026-12-14 02:43Z, PR 9147's delta pair in; one fix list sent.** Both reviews read `ad27299cd` and both are NOT-MERGEABLE-AS-IS. The fix list is `briefs/fix-the-composite-states-its-enclosure-delta.md` (`d4897d8d564`, eleven rulings, both reports verbatim), and the lane's gate fixes (`082aeacac`) are cleared to push with it.
+- **The two MAJORs, both demonstrated.**
+  - A shallow crossing near an end that reads ON becomes `Meeting::End`, so a face reading drops the pierce silently once the part stands a metre or more from the origin. SPLICE's row is green only at the origin.
+  - A shallow crossing within a knot's run is lost, or windowed outside its root.
+
+  Ruled: a joined meeting with its band bracket, placed or refused typed, never silent; and a placed knot crossing, with every erring two-piece arm windowing its whole run.
+- **A soundness miss past the box.** On a 1000 km part, with `L` far past the session box, a band bracket missed the root and the door admitted it.
+  - Ruled: the composite refuses where `L` passes the box, since that run is not admitted. This retracts my sequencing call on the F1 build ("no third tier").
+  - `[ev]` 9181's body now carries the fact. Its sentences stand, since R is at least the box in every admitted run.
+- **Classes, each with a home.**
+  - A row at the origin hides a pose-dependent path: the end-rule rows get offset twins.
+  - Every `?` in a two-piece arm windows one piece: swept in this pass.
+  - A refusal that F1 moved is listed with its matchers in the body.
+  - Splice's joined-ends row went stale: a dated section in this pass.
+- After the pass, the same pair re-reads the two MAJORs, the box refusal and the pins. Blind coding of the delta pair is running.
