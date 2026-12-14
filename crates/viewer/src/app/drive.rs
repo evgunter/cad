@@ -377,6 +377,15 @@ fn spells_a_tag(text: &str) -> bool {
 mod tag_tests {
     use super::spells_a_tag;
 
+    /// **Delta-3: an id shown whole without its `#`** (`FullId`,
+    /// `MintId`'s `Display`, the machine channel's spelling) is an id in
+    /// words all the same. Nothing paints it at b95bf57720; the probe
+    /// pins what the check is blind to.
+    #[test]
+    fn an_id_shown_whole_without_its_hash_is_found() {
+        assert!(spells_a_tag("node 3:3fa9c1d2a0b1c3d4"));
+    }
+
     #[test]
     fn a_tag_or_an_id_in_words_is_found_and_numbers_are_not() {
         for spelled in [
