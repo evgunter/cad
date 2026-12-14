@@ -1081,6 +1081,9 @@ pub struct CrossRefusal<T: Real> {
 pub struct BesideEnd<T: Real> {
     window: (T, T),
     proposal: Proposal<T>,
+    /// The window's index among the windows the door's reading handed
+    /// [`finish`]: which window it is, whatever its values.
+    source: usize,
 }
 
 impl<T: Real> BesideEnd<T> {
@@ -1091,7 +1094,11 @@ impl<T: Real> BesideEnd<T> {
     }
 
     /// The root's parameter on the value channel: where it lies, to
-    /// choose among roots by, never a value to store.
+    /// choose among roots by, never a value to store. Its one reader is
+    /// the corner's root along a spline edge (topo's `plane_spline_root`),
+    /// which picks the root nearest its seed by it: a comparison, whose
+    /// pick is then stored through [`Self::stored`] (DL5.1, "only
+    /// compared").
     #[must_use]
     pub fn value(&self) -> T::Value {
         self.proposal.candidate()
@@ -1368,39 +1375,36 @@ pub fn cross<T: crate::ScalarLanes>(
         })
         .collect::<Vec<_>>();
     let placed = place(span, &walked.roots, &walked.reaches(), &on, band);
-    let beside = placed.beside_ends(door, &walked.held);
+    let beside = placed.beside_ends(door, &walked.held, windows.len());
     let (meetings, placed) = placed.read(door, None, &walked.held);
-    finish(
+    finish_tracked(
         span,
         pose,
         meetings,
         windows.into_iter().chain(placed).collect(),
         band,
     )
-    .map_err(|refusal| carrying(span, refusal, beside, band))
+    .map_err(|(refusal, sources)| carrying(refusal, &sources, beside))
 }
 
 /// **The refusal with the span-end windows that carry their root**: each
-/// of `beside` whose window the refusal holds as the placement made it,
-/// held to the span and neither merged with another window nor widened
-/// over a meeting, so it holds that one root and nothing else.
-fn carrying<T: Decide>(
-    span: &Span<'_, T>,
+/// of `beside` whose own window the refusal holds as the placement made
+/// it (`sources`, [`finish_tracked`]): held to the span in one piece,
+/// neither widened over a meeting nor merged with another window, so it
+/// holds that one root and nothing else.
+fn carrying<T: Real>(
     mut refusal: CrossRefusal<T>,
+    sources: &[Option<usize>],
     beside: Vec<BesideEnd<T>>,
-    band: Band,
 ) -> CrossRefusal<T> {
     refusal.beside_ends = beside
         .into_iter()
         .filter_map(|b| {
-            let [window] = super::on_span(span, b.window, band)[..] else {
-                return None;
-            };
-            refusal
-                .windows
-                .iter()
-                .any(|w| w.window.0.same_value(window.0) && w.window.1.same_value(window.1))
-                .then_some(BesideEnd { window, ..b })
+            let at = sources.iter().position(|s| *s == Some(b.source))?;
+            Some(BesideEnd {
+                window: refusal.windows[at].window,
+                ..b
+            })
         })
         .collect();
     refusal
@@ -1480,12 +1484,32 @@ pub(super) fn finish<T: Decide>(
     windows: Vec<Undecided<T, CrossWhy>>,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
-    let mut windows: Vec<Undecided<T, CrossWhy>> = windows
+    finish_tracked(span, pose, meetings, windows, band).map_err(|(refusal, _)| refusal)
+}
+
+/// A refusal beside each of its windows' sources ([`finish_tracked`]).
+type Tracked<T> = (CrossRefusal<T>, Vec<Option<usize>>);
+
+/// [`finish`], each window of the refusal beside the index of the window
+/// handed in that it is, where it is that window as the reading made it:
+/// held to the span in one piece, not widened over a meeting, not merged
+/// with another. `None` for any other.
+pub(super) fn finish_tracked<T: Decide>(
+    span: &Span<'_, T>,
+    pose: Pose<T>,
+    meetings: Vec<(Meeting<T>, T)>,
+    windows: Vec<Undecided<T, CrossWhy>>,
+    band: Band,
+) -> Result<Crossings<T>, Tracked<T>> {
+    let mut windows: Vec<(Undecided<T, CrossWhy>, Option<usize>)> = windows
         .into_iter()
-        .flat_map(|w| {
-            super::on_span(span, w.window, band)
+        .enumerate()
+        .flat_map(|(source, w)| {
+            let pieces = super::on_span(span, w.window, band);
+            let whole = (pieces.len() == 1).then_some(source);
+            pieces
                 .into_iter()
-                .map(move |window| Undecided { window, why: w.why })
+                .map(move |window| (Undecided { window, why: w.why }, whole))
         })
         .collect();
     if windows.is_empty() {
@@ -1497,25 +1521,45 @@ pub(super) fn finish<T: Decide>(
     let speed = span.speeds().0.get();
     let mut found = Vec::with_capacity(meetings.len());
     for (meeting, t) in meetings {
-        match windows.iter().position(|w| {
+        match windows.iter().position(|(w, _)| {
             super::undecided_over(core::slice::from_ref(w), (t, t), speed, band).is_some()
         }) {
             // Taken into the window as a window of its own escalation
             // about it (W2), held to the span.
             Some(k) => {
-                let (lo, hi) = windows[k].window;
+                let (w, source) = &mut windows[k];
+                let (lo, hi) = w.window;
                 let reach = super::escalation_reach(span, band);
                 let (t0, t1) = super::ascending(span.params());
-                windows[k].window = ((t - reach).max(t0).min(lo), (t + reach).min(t1).max(hi));
+                w.window = ((t - reach).max(t0).min(lo), (t + reach).min(t1).max(hi));
+                *source = None;
             }
             None => found.push(meeting),
         }
     }
-    Err(CrossRefusal {
-        found,
-        windows: merged(span, windows, band),
-        beside_ends: Vec::new(),
-    })
+    let (windows, sources) = merged_tracked(span, windows, band).into_iter().unzip();
+    Err((
+        CrossRefusal {
+            found,
+            windows,
+            beside_ends: Vec::new(),
+        },
+        sources,
+    ))
+}
+
+/// [`merged_tracked`] with no sources, for the rows that read the merge
+/// alone.
+#[cfg(test)]
+pub(super) fn merged<T: Decide>(
+    span: &Span<'_, T>,
+    windows: Vec<Undecided<T, CrossWhy>>,
+    band: Band,
+) -> Vec<Undecided<T, CrossWhy>> {
+    merged_tracked(span, windows.into_iter().map(|w| (w, None)).collect(), band)
+        .into_iter()
+        .map(|(w, _)| w)
+        .collect()
 }
 
 /// **W4**: windows that overlap, or stand apart by a gap that is not
@@ -1524,22 +1568,25 @@ pub(super) fn finish<T: Decide>(
 /// ([`CrossWhy::fault`]) ahead of anything else, otherwise the earlier
 /// window's (by its start, `curve_face_window`; a level start keeps the
 /// one read first).
-pub(super) fn merged<T: Decide>(
+///
+/// Each window comes and goes beside its source index (the window handed
+/// in it is), which a merge drops.
+fn merged_tracked<T: Decide>(
     span: &Span<'_, T>,
-    windows: Vec<Undecided<T, CrossWhy>>,
+    windows: Vec<(Undecided<T, CrossWhy>, Option<usize>)>,
     band: Band,
-) -> Vec<Undecided<T, CrossWhy>> {
+) -> Vec<(Undecided<T, CrossWhy>, Option<usize>)> {
     let speed = span.speeds().0.get();
     let positive = |gap: T| matches!(super::window_gap(gap, speed, band), Ok(Sign::Positive));
     let before =
         |a: &Undecided<T, CrossWhy>, b: &Undecided<T, CrossWhy>| positive(b.window.0 - a.window.1);
-    let mut out: Vec<Undecided<T, CrossWhy>> = Vec::with_capacity(windows.len());
-    for mut window in windows {
+    let mut out: Vec<(Undecided<T, CrossWhy>, Option<usize>)> = Vec::with_capacity(windows.len());
+    for (mut window, mut source) in windows {
         while let Some(k) = out
             .iter()
-            .position(|o| !before(o, &window) && !before(&window, o))
+            .position(|(o, _)| !before(o, &window) && !before(&window, o))
         {
-            let held = out.remove(k);
+            let (held, _) = out.remove(k);
             let why = match (held.why.fault(), window.why.fault()) {
                 (Some(_), _) => held.why,
                 (None, Some(_)) => window.why,
@@ -1553,12 +1600,13 @@ pub(super) fn merged<T: Decide>(
                 ),
                 why,
             };
+            source = None;
         }
         let at = out
             .iter()
-            .position(|o| before(&window, o))
+            .position(|(o, _)| before(&window, o))
             .unwrap_or(out.len());
-        out.insert(at, window);
+        out.insert(at, (window, source));
     }
     out
 }
@@ -1644,12 +1692,15 @@ impl<T: Decide> Placed<T> {
     /// [`Self::read`] takes the windows: each window with the proposal
     /// of the root it holds, where `held` (by the root's index) says a
     /// search found it. A closed form's root carries nothing.
-    fn beside_ends(&self, door: Door, held: &[Held<T>]) -> Vec<BesideEnd<T>> {
+    /// `first` is the index the first of [`Self::refused`]'s windows
+    /// takes among the windows handed [`finish`].
+    fn beside_ends(&self, door: Door, held: &[Held<T>], first: usize) -> Vec<BesideEnd<T>> {
         self.end_roots
             .iter()
             .filter_map(|&(k, root, t, point)| {
                 held.get(root).map(|&held| BesideEnd {
                     window: self.refused[k].0,
+                    source: first + k,
                     proposal: Proposal {
                         t,
                         held,

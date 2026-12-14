@@ -472,3 +472,87 @@ fn at_interval_a_whole_turn_from_a_root_at_its_seam_reads_both_crossings() {
         );
     }
 }
+
+/// **A span-end window carries its root only while it is the window the
+/// placement made** ([`super::cross::finish_tracked`]): one left as it was
+/// keeps its source; one that took a found meeting in, and so was widened
+/// over it, or one merged with another, keeps none, so no carried root
+/// stands for a window that now holds a second root or an unread stretch.
+/// Windows apart from each other each keep their own.
+///
+/// Mutants: the widening, or the merge, leaving the source in place.
+#[test]
+fn a_window_widened_over_a_meeting_or_merged_keeps_no_source() {
+    use super::cross::finish_tracked;
+    use super::{CrossWhy, Meeting, MeetingKind, Pose, Undecided};
+    use crate::curve_pair::MeetFault;
+    use crate::roots::Unsettled;
+    let line = Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x()));
+    let span = Span::new(&line, (0.0, 1.0));
+    let window = |lo: f64, hi: f64| Undecided {
+        window: (lo, hi),
+        why: CrossWhy::Method {
+            door: Door::SplineComposite,
+            fault: MeetFault::Unsettled(Unsettled::Reach),
+        },
+    };
+    let meeting = |t: f64| {
+        (
+            Meeting {
+                place: Place::Solved {
+                    t,
+                    point: line.eval(t),
+                },
+                on_span: OnSpan::Inside,
+                kind: MeetingKind::Cross,
+                chart: None,
+            },
+            t,
+        )
+    };
+    let sources = |meetings, windows| {
+        finish_tracked(&span, Pose::Apart, meetings, windows, band())
+            .err()
+            .map(|(_, sources)| sources)
+    };
+    assert_eq!(
+        sources(vec![], vec![window(0.9, 1.0)]),
+        Some(vec![Some(0)]),
+        "a window left as it was keeps its source"
+    );
+    assert_eq!(
+        sources(vec![meeting(0.95)], vec![window(0.9, 1.0)]),
+        Some(vec![None]),
+        "a window that took a meeting in keeps none"
+    );
+    assert_eq!(
+        sources(vec![], vec![window(0.9, 1.0), window(0.92, 0.98)]),
+        Some(vec![None]),
+        "a merged window keeps none"
+    );
+    assert_eq!(
+        sources(vec![], vec![window(0.1, 0.2), window(0.9, 1.0)]),
+        Some(vec![Some(0), Some(1)]),
+        "windows apart each keep their own"
+    );
+}
+
+/// **A reach in metres is rounded outward a step** ([`super::Along::metres`]),
+/// so the `f64` bounds the arc at every scalar; a zero arc stays zero.
+///
+/// Mutant: the outward step dropped (the reach is the arc to nearest).
+#[test]
+fn a_reach_in_metres_is_rounded_outward() {
+    use super::Along;
+    let arc = 0.5f64;
+    assert_eq!(
+        Along::stated(arc, (0.0, 1.0)).metres().to_bits(),
+        arc.next_up().to_bits(),
+        "one step above the arc"
+    );
+    assert_eq!(
+        Along::stated(0.0f64, (0.25, 0.25)).metres().to_bits(),
+        0.0f64.to_bits(),
+        "a span end's zero reach"
+    );
+}

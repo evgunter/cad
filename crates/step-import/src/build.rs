@@ -2546,39 +2546,15 @@ fn rooted(
             // tolerance of the carrier it is read on.
             let printed_edge = (&spec.carrier, (spec.t0, spec.t1));
             let edge = span_on(carrier, printed_edge).map_or(printed_edge, |span| (carrier, span));
-            match root_on(surface, carrier, printed, edge, band) {
-                Ok(Ok(point)) => return Ok(Rooted::At(point)),
-                Ok(Err(topo::CornerVerdict::Fault { what })) => {
-                    return Ok(Rooted::Fault(format!(
-                        "face #{}'s surface along edge #{e}: a kernel fault: {what}",
-                        solid.faces[f].id
-                    )));
+            let at = || format!("face #{}'s surface along edge #{e}", solid.faces[f].id);
+            match root_read(root_on(surface, carrier, printed, edge, band), at) {
+                RootRead::At(point) => return Ok(Rooted::At(point)),
+                RootRead::Fault(what) => return Ok(Rooted::Fault(what)),
+                RootRead::Unsupported(what) => {
+                    unsupported.get_or_insert(what);
                 }
-                Ok(Err(topo::CornerVerdict::Unsupported { what })) => {
-                    unsupported.get_or_insert_with(|| {
-                        format!(
-                            "face #{}'s surface along edge #{e}: {what}",
-                            solid.faces[f].id
-                        )
-                    });
-                }
-                // A reading that did not run to an answer, or a crossing the
-                // door could not keep, fixes nothing and decides nothing.
-                Ok(Err(
-                    verdict @ (topo::CornerVerdict::Unread { .. }
-                    | topo::CornerVerdict::Unstored { .. }),
-                )) => {
-                    unsupported.get_or_insert_with(|| {
-                        format!(
-                            "face #{}'s surface along edge #{e}: {verdict}",
-                            solid.faces[f].id
-                        )
-                    });
-                }
-                Ok(Err(topo::CornerVerdict::NoRoot | topo::CornerVerdict::Graze { .. })) => {
-                    decided = true;
-                }
-                Err(source) => {
+                RootRead::Decided => decided = true,
+                RootRead::Unsettled(source) => {
                     unsettled.get_or_insert(source);
                 }
             }
@@ -2591,6 +2567,44 @@ fn rooted(
         Some(what) if !decided => Rooted::Unsupported(what),
         _ => Rooted::Unfixed,
     })
+}
+
+/// What one construction's root read says of the vertex ([`root_read`]).
+#[derive(Debug)]
+enum RootRead {
+    /// A definite root: the vertex.
+    At(Point3<f64>),
+    /// A kernel fault: nothing decided reads past it.
+    Fault(String),
+    /// The construction does not fix the vertex here, in words: it does
+    /// not solve this root, or its reading did not run to an answer or
+    /// keep the crossing it found.
+    Unsupported(String),
+    /// A definite no-root or a decided graze: the vertex is free of it.
+    Decided,
+    /// A reading in the band.
+    Unsettled(geom_core::Indeterminate),
+}
+
+/// **One construction's root answer, read** ([`rooted`]): `at` words
+/// where it was asked. A fault fails loud; a limit of the reading (an
+/// unread stretch, a crossing the door could not keep) fixes nothing and
+/// decides nothing; only a definite no-root or a graze is decided.
+fn root_read(
+    answer: Result<Result<Point3<f64>, topo::CornerVerdict<f64>>, geom_core::Indeterminate>,
+    at: impl FnOnce() -> String,
+) -> RootRead {
+    use topo::CornerVerdict as C;
+    match answer {
+        Ok(Ok(point)) => RootRead::At(point),
+        Ok(Err(C::Fault { what })) => RootRead::Fault(format!("{}: a kernel fault: {what}", at())),
+        Ok(Err(C::Unsupported { what })) => RootRead::Unsupported(format!("{}: {what}", at())),
+        Ok(Err(verdict @ (C::Unread { .. } | C::Unstored { .. }))) => {
+            RootRead::Unsupported(format!("{}: {verdict}", at()))
+        }
+        Ok(Err(C::NoRoot | C::Graze { .. })) => RootRead::Decided,
+        Ok(Err(C::Undecided { source })) | Err(source) => RootRead::Unsettled(source),
+    }
 }
 
 /// **The root of `surface` along `carrier` from `printed`, settled**
@@ -2819,6 +2833,64 @@ mod unit_direction_rows {
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
+
+    /// **A construction's root answer is read by what it is**: a kernel
+    /// fault fails loud, a limit of the reading (an unread stretch, a
+    /// crossing the door could not keep) decides nothing, a reading in the
+    /// band is unsettled, and only a definite no-root or a graze is
+    /// decided.
+    ///
+    /// Mutants: a fault read as decided or unsupported; `Unread` or
+    /// `Unstored` read as decided.
+    #[test]
+    fn a_root_answer_is_read_by_what_it_is() {
+        use geom_brep::curve_face::{CrossWhy, Door, StoreRefusal};
+        use geom_brep::curve_pair::MeetFault;
+        use topo::CornerVerdict as C;
+        let at = || "here".to_owned();
+        let diag = geom_core::k_stats::decide(
+            "row",
+            geom_core::Margin::of(0.5e-9),
+            geom_core::Band::new(1e-10, 1e-9).unwrap(),
+        )
+        .unwrap_err();
+        let read = |v: C<f64>| root_read(Ok(Err(v)), at);
+        assert!(
+            matches!(read(C::Fault { what: "x" }), RootRead::Fault(w) if w.contains("kernel fault")),
+            "a fault fails loud"
+        );
+        let unread = C::Unread {
+            why: CrossWhy::Method {
+                door: Door::SplineComposite,
+                fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Reach),
+            },
+        };
+        assert!(
+            matches!(read(unread), RootRead::Unsupported(_)),
+            "an unread stretch decides nothing"
+        );
+        assert!(
+            matches!(
+                read(C::Unstored {
+                    why: StoreRefusal::NoFoot
+                }),
+                RootRead::Unsupported(_)
+            ),
+            "a crossing not kept decides nothing"
+        );
+        assert!(
+            matches!(read(C::NoRoot), RootRead::Decided),
+            "a definite no-root"
+        );
+        assert!(
+            matches!(read(C::Undecided { source: diag }), RootRead::Unsettled(_)),
+            "a reading in the band is unsettled"
+        );
+        assert!(
+            matches!(root_read(Err(diag), at), RootRead::Unsettled(_)),
+            "an escalation is unsettled"
+        );
+    }
 
     /// **A carrier's signature parts an ellipse held at a point as its
     /// centre from one held there on its arc**: one frame and one pair of

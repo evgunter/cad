@@ -185,6 +185,14 @@ pub enum CornerVerdict<T: Real> {
         /// The door's refusal.
         why: geom_brep::curve_face::StoreRefusal,
     },
+    /// The root's reading is in the band (the table's or the door's), on
+    /// a derived section, which contributes no root: the section is held
+    /// to each corner within ε whatever roots it. On any other section
+    /// the reading escalates.
+    Undecided {
+        /// The reading.
+        source: Indeterminate,
+    },
     /// A kernel fault the crossing table or the storing door met: no
     /// reader sets it aside.
     Fault {
@@ -215,6 +223,11 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
                 f,
                 "the edge's crossing with the moved surface could not be kept: {}",
                 why.said()
+            ),
+            Self::Undecided { source } => write!(
+                f,
+                "the edge's crossing with the moved surface reads in the band ({})",
+                source.predicate.unwrap_or("unnamed")
             ),
             Self::Fault { what } => write!(
                 f,
@@ -1773,7 +1786,7 @@ pub(crate) fn plane_spline_root(
                 fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
                 ..
             } => Ok(Err(CornerVerdict::Unsupported {
-                what: "the edge lies in the moved plane",
+                what: "the edge lies within the band of the moved plane along its whole carrier",
             })),
             why => by_kind(why),
         };
