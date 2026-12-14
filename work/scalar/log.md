@@ -1320,3 +1320,20 @@ Usage, per `get_session` at each phase's end:
 - **A behaviour move, ruled.** A non-derived corner's band reading moves from an abort to `Refusal::Margin`. The class move stays: it is a margin question, and a tighter ε decides the near shapes. `shell::offending_face` must keep naming the vertex's face, with a row.
 - **Class, to check and file:** a decided `Graze` against a cylinder or cone leaves the vertex free, and no at-rest check reads a curved face. The lane checks it and files on the gate owner's slate if it holds.
 - Fix list `briefs/fix-the-door-takes-the-enclosure-second-read.md` (`fddefc91004`). The same reviewer re-reads the wiring and the face only.
+
+**2026-12-14 02:38Z, PR 9203's fix pass in (head `a8d2104347`); tour wall 1 ruled.**
+- **The report.** Every ruling is applied. Locally, the ci profile passes 15 101 of 15 101 on five crates, and the gates are clean. 9147's F1 merged only at `7323dd190`: its final heads conflict with 9200's, so the merge order is 9147, then 9200, then 9203.
+- **Hosted:**
+  - viewer is red on 9200's dead `replace_face::corner_arm`, passed to 9200's pass;
+  - demos is red on tour wall 1.
+- **Tour wall 1.** The cut plate's 1e-9 whole box refuses at 9200's head and certifies at this one, so the one foot moved it. `tally`'s P1 `a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound` says no one measured which decision refused it after PR 5842.
+  - Ruled, soundness first. The cut's certified web over the box must contain the f64 nominal and agree with the uncut document's enclosure; if not, STOP, because it would be a wrong answer.
+  - Then the lane names the foot read that moved, and runs the real study (±0.05 mm, 512 leaves) for its certified count.
+  - It retires the probe, pinning the 1e-9 whole box as certified.
+  - It adds the evidence to the tally row as a dated section.
+- **Not in this PR:**
+  - re-authoring `plate::plate` as the cut: that is reachhold's parked P1 `the-plate-document-never-cuts-its-holes`;
+  - closing the tally row: reachhold's row would then sit parked on a closed blocker.
+  
+  Notes go on tally's and reachhold's logs at state-sync; both tracks are `ready` with no orchestrator.
+- **The owed rows** go in this pass, since the PR waits on 9147 and 9200: `gap-along-zero`, an in-box `foot-along`, `within_span`'s start side, and polished's `FlatSlope`.
