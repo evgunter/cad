@@ -1716,3 +1716,16 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - Row: `docs/second-reviewer-log/rows/PR-9241.md`. Arm FF, letter H. Tally +1 R1: the window's section side read at its middle alone, unilateral, MAJOR and demonstrated.
   - The row's merge time is corrected on this branch: it was drafted before the merge.
 - **The recorded end's lane** (13:08Z) is told to open against `main` and merge it in.
+
+## 2026-12-14 17:24Z — [ev] 9181: Ev's two questions; round 6 turns all three designers to "no"
+
+- **Ev's questions** (17:04Z, comment 7707155273):
+  - was the "no" alternative contrasted with the current state on PR 8145, or not considered;
+  - which final state is simpler in the long run, given that the reader would be built under either answer.
+- **Round 6** (brief `42b8a85cdf0`): all three designers answered.
+  - **8145 did not contrast today's "no".** It weighed a different "no", one with a stretch as the claim, and lost it on grounds that do not reach today's.
+  - **"No" is simpler in the long run.** With the reader counted under both, "yes" is "no" plus a test per root-placing door, a tier past R, and one sentence. B and C changed their answer to "no"; A held it.
+  - **B's correction to the orchestrator's 17:13Z comment.** A 12-band miss was measured on 2026-12-04 at 11:14Z (`60f462f2638`), about eight hours after 8145 merged. It was read then as form-evaluation noise.
+- **Ev answered** at 17:21Z (comment 7707654979).
+- **Round 7, the closing round** (brief `cdf980266f5`), dispatched: the draft "no" text for the diff (DL5.2 twice, "Float rounding" once), for the three to sign or amend.
+- **ONEROUND told** on its log: 9001 and 9203 rest on the same standard.
