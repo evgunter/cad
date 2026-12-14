@@ -64,3 +64,7 @@ Each handed the other's round 2 answer whole (`round3-for-{A,B}.md` at `b5e936ed
 A asked to sign or refuse B's two amendments. If it signs, the designers agree and the recommendation waits only on the implementer's measurements.
 
 Times above are the session messages' queue times where a designer's answer is quoted, and `date -u` at dispatch for the rounds (the round headings were first written a few minutes ahead of the clock and are corrected here).
+
+### Round 4 answer (file `…-round4-A.md`, 20:34Z)
+
+A signs both amendments. **The designers agree after four rounds**: the rim sentence (B's amended wording of A's round 2 text); strike the removal paragraph when, with columns aligned, no face needs removal for its outcome at any δ run; else the any-node wording (budget gone), or the signed wording if the any-node one is measured to cost an outcome. The whole answer is conditional on the implementer's measurements, which both asked for and neither has seen.
