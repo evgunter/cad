@@ -120,6 +120,33 @@ fn ball_inside_the_prism(c: [f64; 3], inside: f64) -> f64 {
     simpson(floor, leaves) + simpson(leaves, core::f64::consts::FRAC_PI_2)
 }
 
+/// The volume half-width each run of
+/// [`a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest`]
+/// that measures reads, at ε `1e-9` and `1e-6`, measured in debug on
+/// `sectarms/join-spline-edge-in-face`. Either union and the prism less
+/// the ball read one enclosure each; the prism's first order reads one
+/// about twenty times the ball's first, on the flat wall, and forty on
+/// the flared one.
+const BALL_ROW_PAD: [(&str, [f64; 2]); 6] = [
+    ("the flat wall: prism ∪ ball", [6.30e-6, 1.49e-4]),
+    ("the flat wall: ball ∪ prism", [3.15e-7, 7.49e-6]),
+    ("the flat wall: prism ∖ ball", [6.30e-6, 1.49e-4]),
+    ("the flared wall: prism ∪ ball", [1.03e-5, 2.56e-4]),
+    ("the flared wall: ball ∪ prism", [2.59e-7, 6.63e-6]),
+    ("the flared wall: prism ∖ ball", [1.03e-5, 2.56e-4]),
+];
+
+/// Four times run `what`'s [`BALL_ROW_PAD`] at `eps`, where one was
+/// measured.
+fn ball_row_guard(what: &str, eps: f64) -> Option<f64> {
+    let column = [1e-9, 1e-6].iter().position(|&e| e == eps)?;
+    let (_, pads) = BALL_ROW_PAD
+        .iter()
+        .find(|(run, _)| *run == what)
+        .unwrap_or_else(|| panic!("{what}: no measured pad"));
+    Some(4.0 * pads[column])
+}
+
 /// **A ball across the prism's wall and its bottom cap is joined, and its
 /// union builds at the volume an independent quadrature gives.** The ball
 /// meets the wall in an arc from the wall's bottom rim back to it, which
@@ -144,6 +171,9 @@ fn ball_inside_the_prism(c: [f64; 3], inside: f64) -> f64 {
 /// lane's image of the arc on the wall misses its foot path by more than
 /// that ε
 /// (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung.md`).
+///
+/// Each measured run's enclosure is guarded at four times its
+/// [`BALL_ROW_PAD`], so the bracket cannot widen far and still pass.
 ///
 /// Red against: a certificate with no arm for a sphere beside a spline
 /// (`CertifyError::Unimplemented`); the join reading a spline × sphere
@@ -209,6 +239,10 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
                             .expect("the body measures")
                             .met()
                             .expect("the measure settles");
+                    println!(
+                        "{what}: V = {} ± {:e}, want {want}",
+                        measured.volume, measured.volume_pad
+                    );
                     topo::test_support::assert_volume_near(
                         &what,
                         measured.volume,
@@ -216,6 +250,13 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
                         want,
                         1e-9,
                     );
+                    if let Some(guard) = ball_row_guard(&what, t.eps()) {
+                        assert!(
+                            measured.volume_pad <= guard,
+                            "{what}: the volume's half-width {:e} is past its guard {guard:e}",
+                            measured.volume_pad
+                        );
+                    }
                 }
                 None => {
                     let refusal = run.expect_err("the wall's two-edge piece has no volume lane");
