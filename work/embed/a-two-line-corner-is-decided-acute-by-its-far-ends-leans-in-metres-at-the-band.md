@@ -1,7 +1,7 @@
 ---
 id: a-two-line-corner-is-decided-acute-by-its-far-ends-leans-in-metres-at-the-band
 kind: issue
-title: present_plane's in_quadrant decides a two-line corner acute by its far ends' leans in metres against the band, a rate times an edge's length
+title: present_plane's in_quadrant decides a two-line corner acute by its far ends' leans in metres against the band, so a thin spike is refused or cut by the band
 status: open
 opened: 2026-12-12
 priority: P2
@@ -37,10 +37,15 @@ it. Measured in the review of `embed/widths-as-signs` (PR 9120):
   `3.2e-7`; at a rim of 1 from `3.2e-9`; at a rim of `1e3` from
   `3.2e-11` (the band's threshold on the far end's lean, `rim · θ`);
 - `in_quadrant` read by sign (`quadrant:sign`): every spike reads
-  `Pair`, and three rows go red, `a_spike_or_a_slit_is_cut_by_its_sides_sign_and_not_at_a_rounding`,
+  `Pair`, and three rows go red at the default ε,
+  `a_spike_or_a_slit_is_cut_by_its_sides_sign_and_refused_where_not_decided_acute`,
   `a_spike_is_structural_only_in_a_cell_holding_its_vertex` and
   `two_spikes_at_one_vertex_are_refused_without_a_split`, which rest on
-  it (their docs say so).
+  it (their docs say so). At ε 1e-6 six go red: those three and the
+  three acute rows (`an_acute_corner_on_a_shared_rim_reads_apart_down_to_the_band`,
+  `an_acute_corners_ray_off_a_shared_vertex_is_read_off_its_edges`,
+  `an_acute_sectors_pieces_are_bounded_by_the_cells_projections`),
+  whose in-band legs are pinned per θ.
 
 ## What would replace it
 
@@ -48,7 +53,7 @@ The same two facts of position by their signs alone, as the unit above
 reads the strip end's far ends: `enclosure_sign_as(lean(n, w),
 SELF_INTERSECTION_CORNER)` and `enclosure_sign_as(lean(e, w), …)`, so a
 corner is acute exactly where both enclosures are strictly positive.
-Owed before it changes: the three rows above re-stated on what they
+Owed before it changes: the six rows above re-stated on what they
 then read (a thin spike's refusal moved to the distances between what
 does not meet), and a measurement on the populations that unit used (topo, sweep's embedding modules, the tour, both scalars, default
 ε and 1e-12) of which cells move between the quadrant and the sector,
