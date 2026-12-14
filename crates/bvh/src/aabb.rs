@@ -11,6 +11,10 @@
 //! - poison (NaN anywhere) yields a poison box, and a poison box can
 //!   never prove disjointness — [`Aabb::overlaps`] answers `true`, so
 //!   poisoned geometry is never pruned (fail-safe direction of D4 ¶2).
+//!   Poison is whole-box: a NaN in one lane says nothing trustworthy
+//!   was computed, so the constructors spread it to every bound
+//!   ([`Aabb::whole_poison`]) and the queries read a box with ANY NaN
+//!   bound as poison ([`Aabb::is_poison`]), plain-data boxes included.
 //!
 //! Raw `f64` comparisons are deliberate and sound here: the boxes are
 //! conservative by construction, and overlap tests only ever *prune* —
@@ -36,8 +40,8 @@ pub enum Axis {
 ///
 /// Plain public data (D2): the fields carry the convention. An
 /// inverted box (`min > max` on some axis) is *empty* — it overlaps
-/// nothing; a NaN bound makes the box *poison* — it overlaps
-/// everything (module docs: poison never prunes).
+/// nothing; a NaN bound — any one — makes the box *poison*: it
+/// overlaps everything (module docs: poison never prunes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Aabb {
     /// Lower x bound.
@@ -103,7 +107,7 @@ impl Aabb {
             b.max_y = pmax(b.max_y, p.y.hi());
             b.max_z = pmax(b.max_z, p.z.hi());
         }
-        Some(b)
+        Some(b.whole_poison())
     }
 
     /// The hull of two boxes (used for internal-node boxes; poison
@@ -117,6 +121,7 @@ impl Aabb {
             max_y: pmax(self.max_y, other.max_y),
             max_z: pmax(self.max_z, other.max_z),
         }
+        .whole_poison()
     }
 
     /// Outward padding by `pad` meters on every face, then one ulp
@@ -138,6 +143,27 @@ impl Aabb {
             max_x: (self.max_x + pad).next_up(),
             max_y: (self.max_y + pad).next_up(),
             max_z: (self.max_z + pad).next_up(),
+        }
+        .whole_poison()
+    }
+
+    /// Whether any bound is NaN — the box is poison (module docs).
+    pub fn is_poison(&self) -> bool {
+        [
+            self.min_x, self.min_y, self.min_z, self.max_x, self.max_y, self.max_z,
+        ]
+        .iter()
+        .any(|v| v.is_nan())
+    }
+
+    /// The box, or [`Aabb::poison`] where [`Aabb::is_poison`]: poison in
+    /// one lane made poison in all, so a reader of the bounds cannot
+    /// take a finite lane of a poisoned box for a certified one.
+    pub fn whole_poison(self) -> Self {
+        if self.is_poison() {
+            Self::poison()
+        } else {
+            self
         }
     }
 
@@ -174,16 +200,17 @@ impl Aabb {
     }
 
     /// Closed-box overlap, outward-safe: `true` unless the boxes are
-    /// **definitely** disjoint on some axis. Every comparison is a
-    /// strict `<` between finite-or-NaN `f64`s, so a NaN bound (poison)
-    /// can never witness disjointness — poison never prunes.
+    /// **definitely** disjoint on some axis. A box with any NaN bound
+    /// is poison and overlaps everything, whatever its other lanes say.
     pub fn overlaps(&self, other: &Self) -> bool {
-        !(self.max_x < other.min_x
-            || other.max_x < self.min_x
-            || self.max_y < other.min_y
-            || other.max_y < self.min_y
-            || self.max_z < other.min_z
-            || other.max_z < self.min_z)
+        self.is_poison()
+            || other.is_poison()
+            || !(self.max_x < other.min_x
+                || other.max_x < self.min_x
+                || self.max_y < other.min_y
+                || other.max_y < self.min_y
+                || self.max_z < other.min_z
+                || other.max_z < self.min_z)
     }
 
     /// The lower bound on `axis`.
@@ -221,7 +248,8 @@ impl Aabb {
     /// bound on the entities' distance.
     ///
     /// Per axis the gap is `max(0, other.min - self.max, self.min -
-    /// other.max)`, spelled so a NaN bound cannot be laundered by
+    /// other.max)`, spelled so a NaN difference (`∞ − ∞` between two
+    /// infinite bounds) cannot be laundered by
     /// `f64::max` (which IGNORES NaN and would hand back the other
     /// operand as a separation).
     ///
@@ -248,12 +276,16 @@ impl Aabb {
     /// a true lower bound for every configuration this cannot separate,
     /// and it is the direction that never prunes and never over-claims.
     /// NaN is therefore mapped to zero rather than propagated — a poison
-    /// box may not be shown far from anything (module docs).
+    /// box may not be shown far from anything (module docs), whatever
+    /// its finite lanes say.
     pub fn separation_lo(&self, other: &Self) -> f64 {
+        if self.is_poison() || other.is_poison() {
+            return 0.0;
+        }
         let gap = |a_min: f64, a_max: f64, b_min: f64, b_max: f64| -> f64 {
             let lo = b_min - a_max;
             let hi = a_min - b_max;
-            // NaN first, and on BOTH operands: `f64::max` would drop it.
+            // `∞ − ∞` first, on BOTH operands: `f64::max` would drop it.
             if lo.is_nan() || hi.is_nan() {
                 return 0.0;
             }

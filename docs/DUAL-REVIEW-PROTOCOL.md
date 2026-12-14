@@ -177,6 +177,13 @@ under.
     bound what a second review can buy from above; escapes from a
     sequential unit its single review let through are what the
     sequential arm costs, counted per difficulty letter.
+12. **When Fable is unavailable** (Ev, in chat, 2026-12-09). This
+    protocol's own reviewers are both Opus, so a Fable outage does not
+    touch a pair run under it. Where its instrument runs another
+    experiment's pairs (`docs/SECOND-REVIEWER-PROTOCOL.md`), that
+    experiment's outage rule governs them: no draw is taken and no row
+    is recorded for a unit with a review dispatched while Fable's usage
+    limit is exhausted.
 
 ## Seams
 

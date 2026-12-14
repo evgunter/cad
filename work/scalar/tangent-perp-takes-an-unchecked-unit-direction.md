@@ -2,10 +2,13 @@
 id: tangent-perp-takes-an-unchecked-unit-direction
 kind: issue
 title: geom-brep tangent.rs perp takes a unit direction it does not check — carrier-derived, so no caller holds the witness yet
-status: open
+status: closed
 opened: 2026-09-15
 priority: P1
 cost: E
+pr: 8856
+branch: scalar/tangent-perp-unit
+closed: 2026-12-13
 ---
 
 ## Where this came from
@@ -63,3 +66,7 @@ for. Parked on that row.
 ## Opened (2026-12-02)
 
 Its trigger fired: `carriers-hold-their-frame-as-unitvec3-and-rigidmotion-and-check-1s-frame-half-goes` closed with the carrier-frames work (PRs 7131 through 8010). The carriers now hold their directions and frames as `UnitVec3` / `RigidMotion`, so a carrier-derived direction reaches this site as a witness to hold. Nothing else gates it.
+
+## Closed (2026-12-13)
+
+By PR 8856 (merged 2026-12-10, `36c659a284`): `tangent.rs` `perp` takes its axis as a `UnitVec3`. The row sat in `review` after the merge; closed by the SCALAR orchestrator at the next sitting.

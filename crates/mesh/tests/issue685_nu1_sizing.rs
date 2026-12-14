@@ -25,7 +25,7 @@ use profile::RawLoop as _;
 
 /// The wedge's cone-patch triangle count at one δ, through the full
 /// acceptance battery.
-fn cone_patch_triangles(body: &topo::Body<f64>, delta: f64) -> usize {
+fn cone_patch_triangles(body: &topo::AtRestBody<f64>, delta: f64) -> usize {
     let mesh = check_mesh_acceptance(body, delta, None);
     mesh.patches
         .iter()

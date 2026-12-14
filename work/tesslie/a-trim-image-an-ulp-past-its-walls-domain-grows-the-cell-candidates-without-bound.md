@@ -4,6 +4,8 @@ kind: issue
 title: mesh::trimmed's per-cell candidates grow without bound (a 10 GiB allocation) on a trim image an ulp past its spline wall's domain
 status: open
 opened: 2026-11-18
+priority: P3
+cost: M
 ---
 
 

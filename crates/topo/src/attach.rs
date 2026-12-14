@@ -375,7 +375,7 @@ impl<T: Decide> Body<T> {
                 (spec.param_start, spec.param_end),
             );
             let reach = reach_read.bounds();
-            let curve = crate::policy_lane::certify_stated(
+            let curve = crate::policy_lane::attach(
                 origin,
                 spec.clone(),
                 p_start,
@@ -386,7 +386,7 @@ impl<T: Decide> Body<T> {
                 None,
                 edge_data
                     .certified()
-                    .and_then(geom_brep::EdgeCurve::locus_certificate)
+                    .map(geom_brep::EdgeCurve::certificate)
                     .as_slice(),
             )
             .map_err(|error| EulerOpError::DescriptionUncertified {
@@ -463,7 +463,8 @@ impl<T: Decide> Body<T> {
         let keys: Vec<SurfaceKey> = charts
             .into_iter()
             .map(|chart| match chart.surface {
-                ChartSurface::New(surface) => self.add_surface(surface),
+                ChartSurface::New(surface) => self.add_slot(crate::euler::plain_resolved(surface)),
+                ChartSurface::Slot(slot) => self.add_slot(slot),
                 ChartSurface::Shared(key) => key,
             })
             .collect();
@@ -617,6 +618,7 @@ impl<T: Decide> Body<T> {
         match slot {
             Slot::Minted(chart) => match charts.get(chart).map(|c| &c.surface) {
                 Some(ChartSurface::New(surface)) => Ok(surface),
+                Some(ChartSurface::Slot(slot)) => slot.described(),
                 Some(ChartSurface::Shared(_)) | None => Err(SurfaceMiss::Stale),
             },
             Slot::Kept(k) => proven(&self.surfaces, k, GeomRef::Surface).described(),
@@ -683,19 +685,16 @@ impl<T: Decide> Body<T> {
                     Reading::Residuals {
                         door, band, charts, ..
                     } => match self.slot_surface(charts, sides.after[side]) {
-                        Ok(&Surface::Plane { frame, .. }) => {
-                            let (origin, normal) = (frame.origin(), frame.axis());
-                            Some((*door, origin, normal, *band))
-                        }
+                        Ok(surface @ Surface::Plane { .. }) => Some((*door, surface, *band)),
                         _ => None,
                     },
                     Reading::Keys => None,
                 };
-                let Some((door, origin, normal, band)) = plane else {
+                let Some((door, plane, band)) = plane else {
                     out.push(edge);
                     break;
                 };
-                self.edge_on_plane(door, edge, curve, (face, side), (origin, normal, band))?;
+                self.edge_on_plane(door, edge, curve, (face, side), (plane, band))?;
             }
         }
         Ok(out)
@@ -713,22 +712,22 @@ impl<T: Decide> Body<T> {
         }
     }
 
-    /// Whether `edge`, described by `curve`, lies on the plane through
-    /// `origin` with `normal` under `band`: its ends, in the order its
-    /// half on `face` (`side` 0 for `he_plus`) runs them, then its
-    /// interior certification samples — tier 3's planar residual
-    /// checks, asked of `face`'s boundary before it moves. Pure.
+    /// Whether `edge`, described by `curve`, lies on `plane` under
+    /// `band`: its ends, in the order its half on `face` (`side` 0 for
+    /// `he_plus`) runs them, then its interior certification samples
+    /// ([`edge_sample_residuals`]) — tier 3's planar residual checks,
+    /// asked of `face`'s boundary before it moves. Pure.
     fn edge_on_plane(
         &self,
         door: RechartDoor,
         edge: EdgeKey,
         curve: &EdgeCurve<T>,
         (face, side): (FaceKey, usize),
-        (origin, normal, band): (Point3<T>, geom_core::Vec3<T>, Band),
+        (plane, band): (&Surface<T>, Band),
     ) -> Result<(), EulerOpError> {
-        let on_plane = |p: Point3<T>, on: EntityId| match decide(
+        let on_plane = |residual: T, on: EntityId| match decide(
             "rechart_boundary_residual",
-            Margin::of(geom::plane_offset(origin, normal, p)),
+            Margin::of(residual),
             band,
         ) {
             Ok(Sign::Zero) => Ok(()),
@@ -747,13 +746,13 @@ impl<T: Decide> Body<T> {
             ends.reverse();
         }
         for (vertex, point) in ends {
-            on_plane(point, EntityId::Vertex(vertex))?;
-        }
-        for i in 1..(geom_brep::CERT_SAMPLES - 1) {
             on_plane(
-                curve.carrier().eval(curve.sample_param(i)),
-                EntityId::Edge(edge),
+                geom_brep::implicit_residual(plane, point),
+                EntityId::Vertex(vertex),
             )?;
+        }
+        for residual in edge_sample_residuals(curve, plane, 1..(geom_brep::CERT_SAMPLES - 1)) {
+            on_plane(residual, EntityId::Edge(edge))?;
         }
         Ok(())
     }
@@ -961,8 +960,8 @@ impl<T: Decide> Body<T> {
             let kept = self
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
-                .and_then(geom_brep::EdgeCurve::locus_certificate);
-            let curve = crate::policy_lane::certify_stated(
+                .map(geom_brep::EdgeCurve::certificate);
+            let curve = crate::policy_lane::attach(
                 origin,
                 spec,
                 p_start,
@@ -1739,6 +1738,24 @@ impl<T: Decide> Body<T> {
     }
 }
 
+/// **An edge's residuals against `surface` at its certification
+/// samples `at`** ([`geom_brep::sample_param`] over its certified
+/// interval; [`geom_brep::implicit_residual`], a plane's offset on a
+/// plane): the one spelling of the residual reading the re-chart's
+/// planar boundary check takes of an unvouched side (its interior
+/// samples) and the one-record class reading takes of a cell
+/// (`crate::one_record`'s `worst_cell`, every sample, as the edge
+/// certificate's per-sample check reads a carried edge's carrier).
+pub(crate) fn edge_sample_residuals<'a, T: Decide>(
+    curve: &'a EdgeCurve<T>,
+    surface: &'a Surface<T>,
+    at: core::ops::Range<u32>,
+) -> impl Iterator<Item = T> + 'a {
+    at.map(move |i| {
+        geom_brep::implicit_residual(surface, curve.carrier().eval(curve.sample_param(i)))
+    })
+}
+
 /// The **description-adjacency coherence** check (module docs), one
 /// home for [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) and the minting doors that take a
 /// caller's description ([`Body::mef`](crate::construction::Construct::mef)): the write gate's surface-only
@@ -1784,6 +1801,18 @@ impl<T: Real> Rechart<T> {
         }
     }
 
+    /// `face` onto a chart minted as `slot`, which its own door made
+    /// ([`SurfaceSlot`]): the re-chart an approximating surface takes,
+    /// with its certificate. A [`Rechart::new`] on one is refused in the
+    /// plan phase ([`crate::EulerOpError::ApproxUncertified`]).
+    #[must_use]
+    pub fn of_slot(slot: SurfaceSlot<T>, face: FaceKey, sense: bool) -> Self {
+        Self {
+            surface: ChartSurface::Slot(slot),
+            faces: vec![Wearer { face, sense }],
+        }
+    }
+
     /// `face` onto the surface the body already holds at `key`
     /// ([`FaceSurface::Shared`]'s), stating `sense` against its normal.
     #[must_use]
@@ -1808,6 +1837,10 @@ impl<T: Real> Rechart<T> {
                 surface: surface.clone(),
                 sense,
             },
+            ChartSurface::Slot(slot) => FaceSurface::Slot {
+                slot: slot.clone(),
+                sense,
+            },
             ChartSurface::Shared(key) => FaceSurface::Shared { key: *key, sense },
         }
     }
@@ -1816,7 +1849,7 @@ impl<T: Real> Rechart<T> {
     /// chart at `index` in the call's list.
     fn slot(&self, index: usize) -> Slot {
         match self.surface {
-            ChartSurface::New(_) => Slot::Minted(index),
+            ChartSurface::New(_) | ChartSurface::Slot(_) => Slot::Minted(index),
             ChartSurface::Shared(key) => Slot::Kept(key),
         }
     }
@@ -1936,6 +1969,7 @@ fn rekeyed<T: geom_core::Real>(
 #[derive(Clone, Debug)]
 enum ChartSurface<T: Real> {
     New(Surface<T>),
+    Slot(SurfaceSlot<T>),
     Shared(SurfaceKey),
 }
 
@@ -2065,7 +2099,9 @@ impl Slot {
     pub(crate) fn of_spec<T: Real>(spec: &FaceSurface<T>, own: SurfaceKey) -> Self {
         match spec {
             FaceSurface::Inherit => Self::Kept(own),
-            FaceSurface::New { .. } | FaceSurface::Pending { .. } => Self::Minted(0),
+            FaceSurface::New { .. } | FaceSurface::Slot { .. } | FaceSurface::Pending { .. } => {
+                Self::Minted(0)
+            }
             FaceSurface::Shared { key, .. } => Self::Kept(*key),
         }
     }
@@ -2073,7 +2109,7 @@ impl Slot {
 
 /// Where a keys-only door's moving boundary lands ([`Body::vouch_move`]):
 /// the key it leaves, the surface its face wears after the move, and
-/// whether that slot is pending ([`SurfaceSlot::Pending`]), which no
+/// whether that slot is pending ([`SurfaceSlot::pending`]), which no
 /// description names and no certificate vouches on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Landing {
@@ -2088,7 +2124,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn landing_of_spec(&self, old: SurfaceKey, spec: &FaceSurface<T>) -> Landing {
         let chartless = match spec {
             FaceSurface::Inherit => self.wears_no_chart(old),
-            FaceSurface::New { .. } => false,
+            FaceSurface::New { .. } | FaceSurface::Slot { .. } => false,
             FaceSurface::Pending { .. } => true,
             FaceSurface::Shared { key, .. } => self.wears_no_chart(*key),
         };

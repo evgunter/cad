@@ -49,6 +49,9 @@ GATE_ROW_CITATION_ERE='work/[a-z0-9-]+/[A-Za-z0-9_.-]*[A-Za-z0-9]'
 # `gate_base_file`'s copy of a file at the merge base, named and removed
 # the same way.
 GATE_BASE_FILE=${TMPDIR:-/tmp}/gate-base.$$
+# `gate_base_tree`'s copy of the merge base's tree, named and removed
+# the same way.
+GATE_BASE_TREE=${TMPDIR:-/tmp}/gate-base-tree.$$
 # Where a gate keeps a view too large to hold in a shell variable
 # (`$GATE_VIEW_FILE.<name>`), named and removed the same way.
 GATE_VIEW_FILE=${TMPDIR:-/tmp}/gate-view.$$
@@ -175,13 +178,97 @@ gate_ladder_entry_points() {
 # this returns 1 and the caller says in its green line that it compared
 # nothing. Set but unreadable is not a pass.
 gate_base_file() {
-  [ -n "${GATE_BASE:-}" ] || return 1
-  if ! git cat-file -e "$GATE_BASE^{tree}" 2>/dev/null; then
-    gate_error "$(gate_name): the base GATE_BASE=$GATE_BASE is not a commit in the repository at $PWD, so $1 cannot be compared with it; fetch it (git fetch --depth=1 origin $GATE_BASE). An unread base is not a pass"
-    exit 1
-  fi
+  gate_base_require || return 1
   if ! git show "$GATE_BASE:./$1" > "$GATE_BASE_FILE" 2>/dev/null; then
     gate_error "$(gate_name): $1 does not exist at the base $GATE_BASE, so there is no pin to compare with; a gate that is new in this change has no base to hold, so land it before its first pin moves"
+    exit 1
+  fi
+}
+
+# gate_base_require — `GATE_BASE` names a commit or tree in the root's
+# repository, or the gate stops: an unread base is not a pass. Status 1,
+# and nothing compared, when it is unset.
+gate_base_require() {
+  [ -n "${GATE_BASE:-}" ] || return 1
+  if ! git cat-file -e "$GATE_BASE^{tree}" 2>/dev/null; then
+    gate_error "$(gate_name): the base GATE_BASE=$GATE_BASE is not a commit in the repository at $PWD, so nothing can be compared with it; fetch it (git fetch --depth=1 origin $GATE_BASE). An unread base is not a pass"
+    exit 1
+  fi
+}
+
+# gate_base_tree PATHSPEC... — the merge base's copy of the paths a
+# census reads, extracted under `$GATE_BASE_TREE`, so a count that only
+# falls is held against THE SAME COUNTER run on the base's tree rather
+# than against a table every change must edit. Each PATHSPEC is a
+# `:(glob)` pattern (`crates/*/src/**`); one whose leading directory the
+# base does not hold is skipped, so a tree without `benches/` is no
+# error. Status 1 when `GATE_BASE` is unset (the caller says in its green
+# line that it compared nothing); set but unreadable, or an extraction
+# that fails, stops the gate.
+gate_base_tree() {
+  gate_base_require || return 1
+  local p lead specs=()
+  for p in "$@"; do
+    lead=${p%%[*?[]*}
+    lead=${lead%/}
+    if [ -z "$lead" ] || git cat-file -e "$GATE_BASE:./$lead" 2>/dev/null; then
+      specs+=(":(glob)$p")
+    fi
+  done
+  rm -rf "$GATE_BASE_TREE"
+  mkdir -p "$GATE_BASE_TREE"
+  [ "${#specs[@]}" -gt 0 ] || return 0
+  if ! git archive --format=tar "$GATE_BASE" -- "${specs[@]}" | tar -x -C "$GATE_BASE_TREE"; then
+    gate_error "$(gate_name): the base $GATE_BASE's tree could not be extracted ($*), so nothing can be compared with it — an unread base is not a pass"
+    exit 1
+  fi
+}
+
+# gate_base_renames PATH... — `OLD NEW` for every file git's rename
+# detection moved under PATH between the base and the working tree, so a
+# base count follows its file. Stops the gate if git cannot list them.
+gate_base_renames() {
+  local raw
+  if ! raw=$(git diff -M --name-status "$GATE_BASE" -- "$@" 2>/dev/null); then
+    gate_error "$(gate_name): git could not list the renames since the base $GATE_BASE, so a moved file's count could not be followed — that is not a pass"
+    exit 1
+  fi
+  awk '$1 ~ /^R/ { print $2, $3 }' <<<"$raw"
+}
+
+# THE BASE'S CENSUS. A gate whose counts only fall defines
+# `census_of_tree [--counts-only]`: run from a tree's root, it reads that
+# tree and prints its counter's `COUNT KIND N PATH` lines (and, unless
+# `--counts-only`, the rest of its report). The base's half runs in the
+# background while the gate reads its own tree.
+#
+# gate_base_census_start SPEC... — extracts the base's SPECs
+# (`gate_base_tree`) and starts `census_of_tree --counts-only` there,
+# into `$GATE_VIEW_FILE.census-base`. Status 1 when `GATE_BASE` is unset.
+GATE_BASE_CENSUS_PID=
+gate_base_census_start() {
+  gate_base_tree "$@" || return 1
+  ( cd "$GATE_BASE_TREE" && census_of_tree --counts-only ) > "$GATE_VIEW_FILE.census-base" &
+  GATE_BASE_CENSUS_PID=$!
+}
+
+# gate_base_census_compare NOW OUT PATH... — waits for the base's census
+# and writes to OUT `census_ratchet.py`'s RAISED and CITED lines: NOW's
+# counts against the base's, a base count following git's renames under
+# PATH. Not in a command substitution: the census is this shell's child.
+gate_base_census_compare() {
+  local now=$1 out=$2 status=0
+  shift 2
+  wait "$GATE_BASE_CENSUS_PID" || status=$?
+  GATE_BASE_CENSUS_PID=
+  if [ "$status" -ne 0 ]; then
+    gate_error "$(gate_name): the counter failed on the base $GATE_BASE's tree (exit $status; its own message is above, if it had one) — the base was not read, which is not a pass"
+    exit 1
+  fi
+  gate_base_renames "$@" > "$GATE_VIEW_FILE.renames"
+  if ! python3 "$GATE_LIB_DIR/census_ratchet.py" "$now" "$GATE_VIEW_FILE.census-base" \
+      "$GATE_VIEW_FILE.renames" > "$out"; then
+    gate_error "$(gate_name): census_ratchet.py failed (its own message is above, if it had one), so the counts were not compared with the base's — that is not a pass"
     exit 1
   fi
 }
@@ -253,7 +340,8 @@ gate_grep() {
 # otherwise delete its own evidence on the way out.
 gate_matcher_marker_cleanup() {
   if [ "${BASHPID:-$$}" = "$$" ]; then
-    rm -f "$GATE_MATCHER_FAILED" "$GATE_BASE_FILE" "$GATE_VIEW_FILE".*
+    if [ -n "$GATE_BASE_CENSUS_PID" ]; then kill "$GATE_BASE_CENSUS_PID" 2>/dev/null || true; fi
+    rm -rf "$GATE_MATCHER_FAILED" "$GATE_BASE_FILE" "$GATE_BASE_TREE" "$GATE_VIEW_FILE".*
   fi
   return 0
 }

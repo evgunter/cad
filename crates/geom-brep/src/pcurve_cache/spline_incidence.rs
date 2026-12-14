@@ -95,6 +95,7 @@
 use geom::{Curve3, NurbsSurface};
 use geom_core::k_stats::{decide, decide_reported, straddle};
 use geom_core::running::{Rounded, Tracked};
+use geom_core::spline::plan_inputs::refine_in_place;
 use geom_core::spline::{Knots, SpanLocate};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, Point3, Real, Sign, Vec3, rounding_charge,
@@ -267,7 +268,7 @@ fn read_samples_as<T: Decide<Value = T>>(
         }
     }
     match pending {
-        None => Ok(Incidence::On(None)),
+        None => Ok(Incidence::On),
         Some(cause) => Err(incidence_escalated(cause)),
     }
 }
@@ -445,6 +446,8 @@ fn blend<T, C: Carry<T>>(x: Control<C>, y: Control<C>, t: C) -> Control<C> {
 impl<'a, T: Decide<Value = T>> Net<'a, T> {
     fn of(chart: &'a NurbsSurface<T>, band: Band) -> Option<Self> {
         let (lo, hi) = shadow_box(chart.control());
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Net::of: the
+        //   cell walk's translation origin, data (its row closed without it)
         let centre = Vec3::new(
             T::from_computed(geom_core::bracket_mid((lo[0], hi[0]))),
             T::from_computed(geom_core::bracket_mid((lo[1], hi[1]))),
@@ -704,6 +707,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         );
         // In step with `topo`'s spline trim floor (`Patch::floor`): the
         // read first, then the cut, then the clamp.
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — Net::floor: a
+        //   cut's rounding charged as a T operand
         (gap - read - T::from_computed(cut_rounding(cell))).max(T::zero())
     }
 }
@@ -869,6 +874,8 @@ impl<T: Decide, C: Carry<T>> Cell<T, C> {
             Fraction::ThreeEighths => (0.375, C::exact(T::from_f64(0.375))),
             // The cut point is a place: the step to the scalar is this
             // evaluator's own.
+            // from_computed: place-step — Cell::split_at's cut point, a place stepped inside the
+            //   module's own evaluator
             Fraction::At(r) => (r.value, C::placed(T::from_computed(r.value), r)),
         };
         let mut left = self.net.clone();
@@ -1019,15 +1026,18 @@ fn box_key<T: SpanLocate>(cell: &Cell<T>, q: [f64; 3], pu: usize, pv: usize) -> 
 }
 
 /// **A homogeneous row refined to a Bézier cut along `knots`**: every
-/// interior knot raised to the degree by Boehm's insertion, through the
-/// kernel's insertion plans ([`geom_core::spline::plan_inputs::refine_plan`])
-/// applied in the scalar ([`geom_core::spline::CurvePlan::apply_homogeneous`]):
-/// each ratio formed from the held knots, each step a [`blend`], so an
-/// enclosure holds the exact refined row and the `f64` bound follows the
-/// arithmetic. Not [`geom_core::spline::RingRefinement`]: it refines one
-/// `Interval` channel ([`geom_core::spline::CurvePlan::apply_certified`]),
-/// and this cut runs at every scalar, carrying the `f64` bound beside each
-/// point. `None` where a knot has no value or a plan refuses.
+/// interior knot raised to the degree by Boehm's insertion, each ratio
+/// formed from the held knots and each step a [`blend`], so an enclosure
+/// holds the exact refined row and the `f64` bound follows the
+/// arithmetic. On point knots the insertions run in place
+/// ([`refine_in_place`]); knots wider than a point take the kernel's
+/// insertion plans ([`geom_core::spline::plan_inputs::refine_plan`])
+/// applied in the scalar
+/// ([`geom_core::spline::CurvePlan::apply_homogeneous`]). Not
+/// [`geom_core::spline::RingRefinement`]: it refines one `Interval`
+/// channel ([`geom_core::spline::CurvePlan::apply_certified`]), and this
+/// cut runs at every scalar, carrying the `f64` bound beside each point.
+/// `None` where a knot has no value or an insertion refuses.
 pub(crate) fn refined<T: Decide, C: Carry<T>>(
     knots: &Knots<T>,
     row: Vec<Control<C>>,
@@ -1045,7 +1055,16 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
     if add.is_empty() {
         return Some(row);
     }
+    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
+    let unread =
+        |row: Vec<Control<C>>| (row.iter().all(|h| !h[3].value().is_poison())).then_some(row);
     // Every knot an insertion meets is one of the held breakpoints.
+    let none = |_: f64| T::from_f64(f64::NAN);
+    if let Some(row) =
+        refine_in_place(knots, &row, &add, &none, |x, y, t| blend(x, y, C::ratio(t))).ok()?
+    {
+        return unread(row);
+    }
     let held = Held::of(&runs);
     let fresh = |v: f64| held.at(v);
     let unit = geom_core::spline::Weights::new(vec![T::one(); row.len()]).ok()?;
@@ -1053,7 +1072,6 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
     let mut values: Vec<T> = knots.values().to_vec();
     // The `f64` knots `values` was read from through `held`, once it has been.
     let mut read: &[f64] = &[];
-    let poison: Control<C> = [C::exact(T::from_f64(f64::NAN)); 4];
     let mut row = row;
     for plan in &plans {
         let pairs: Vec<(Control<C>, T)> = row.iter().map(|c| (*c, c[3].value())).collect();
@@ -1071,7 +1089,7 @@ pub(crate) fn refined<T: Decide, C: Carry<T>>(
         values = held.carried(read, &values, next);
         read = next;
     }
-    (row.iter().all(|h| !h[3].value().is_poison())).then_some(row)
+    unread(row)
 }
 
 /// **The held breakpoint for a knot's `f64` value**: the first run, in

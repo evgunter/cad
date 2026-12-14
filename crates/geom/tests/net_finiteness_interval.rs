@@ -85,8 +85,8 @@ fn the_masquerade_lifts_to_the_interval_scalar_channel_by_channel() {
 }
 
 /// The box doors at the interval scalar: the same screen, and the same
-/// executed consequence — a box poisoned on one axis and finite on the
-/// others prunes on the finite ones.
+/// consequence to rule out — a box poisoned on one axis and finite on
+/// the others would prune on the finite ones.
 #[test]
 fn a_net_poisoned_in_one_channel_yields_the_poison_box_at_interval() {
     let control: Vec<Point3<Interval>> = (0..4)

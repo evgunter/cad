@@ -267,9 +267,11 @@ fn planes_through_the_axis_nearly_along_it_split() {
 }
 
 /// **A section ellipse reads back its major direction**, wherever its
-/// seam is: a chord nearly along the axis is seamed at a minor vertex,
-/// across the axis, and `edge_pose`'s `u_ref` is still the direction
-/// along it.
+/// principal frame stands: a section held on its arc keeps the frame it
+/// was minted with through every chord's re-seam, so each section edge
+/// is also read with its principal frame a quarter turn on, across the
+/// axis, and `edge_pose`'s `u_ref` and the turned carrier's major
+/// direction are still the direction along it.
 #[test]
 fn a_near_axial_sections_readback_u_ref_is_its_major_direction() {
     let tol = Tol::witness();
@@ -281,7 +283,7 @@ fn a_near_axial_sections_readback_u_ref_is_its_major_direction() {
         tol,
     )
     .expect("the plane splits the cylinder");
-    let mut seamed_across = 0;
+    let mut read = 0;
     for body in [res.above.body(), res.below.body()].into_iter().flatten() {
         for view in body.edge_views() {
             let edge = view.key();
@@ -290,23 +292,27 @@ fn a_near_axial_sections_readback_u_ref_is_its_major_direction() {
             else {
                 continue;
             };
-            let frame = the_ellipse.frame();
-            let u_ref = frame.u_ref();
-            if u_ref.z.abs() < 0.5 {
-                seamed_across += 1;
-            }
+            let turned = the_ellipse.quarter_turned_where(1.0);
+            assert!(
+                turned.plane_basis().0.z.abs() < 0.5,
+                "edge {edge:?}: the turned frame is not across the axis"
+            );
+            let turned_major = geom::Curve3::Ellipse(turned)
+                .major_frame()
+                .expect("an ellipse has a major frame")
+                .major_dir;
             let pose = topo::readback::edge_pose(body, edge).expect("an ellipse has a pose");
             let major = pose.u_ref.expect("an ellipse fixes a u_ref");
-            assert!(
-                major.z.abs() > 0.999,
-                "edge {edge:?}: u_ref {major:?} is not along the axis"
-            );
+            for (what, dir) in [("edge_pose", major), ("turned", turned_major)] {
+                assert!(
+                    dir.z.abs() > 0.999,
+                    "edge {edge:?}, {what}: u_ref {dir:?} is not along the axis"
+                );
+            }
+            read += 1;
         }
     }
-    assert!(
-        seamed_across > 0,
-        "no section chord is seamed across the axis: the row reads nothing"
-    );
+    assert!(read > 0, "no section ellipse: the row reads nothing");
 }
 
 /// **FLUX's quadrature pose builds**: the cylinder against a slab whose

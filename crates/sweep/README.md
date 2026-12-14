@@ -572,6 +572,68 @@ and a cylinder meeting a plane in a circle, a knife's supports are
 never either on a valid body, and a knife meets
 `ChamferArmUnsupported` as any other curved pair does.
 
+**A blend site is an edge or a recorded line contact.** A request names
+where two faces meet by one key, `blend::Meet`: an edge, or a contact
+record of the operand (`topo::Contact`) whose two cells, on two pieces
+of material or on one piece and itself, touch along a line. The
+battery lowers a contact to one `Link` per void crescent at the line
+(`blend::contact`), each keyed by the contact and which crescent
+(`blend::Crescent`), the two held as a pair and joined to no other
+link. Its supports are the faces that
+bound the crescent on either side: the side's face, or of an edge on
+the line the face of its seam that leaves the line toward the crescent.
+Its ends are the contact's two end records, the touches of its sides'
+boundary cells where the line leaves them, each running into one plane
+cap per side, square to the line. The two caps of an end are one plane
+by geometry, not by surface key: predicate 6 decides, in one reading
+per end, the two caps' distances from the touch and their tilts off
+square levered at the farther cap's reach from it, summed where the
+caps lie on two stored planes and the larger where they lie on one
+(`fillet3_contact_caps_one_plane`), so every point of either cap lies
+within the band of the other's plane, and of the one plane square to
+the line through the touch. A union
+that left them on two coplanar stored planes builds as one that left
+them on one, and caps that are not one plane over their extent refuse.
+A side's sheet is smooth (a face, or
+a seam of one surface), so the touch is tangent and each crescent is a
+slit's, read by the knife's arm and room (`fillet3_knife_room`); the
+chamfer meets `ChamferArmUnsupported` there as at every knife.
+Predicates 1 and 3 read the link along its line, and predicate 6 decides
+each cap square to it (`fillet3_cap_transverse`). Predicate 2's reach
+reads a contact's link as a straight link's (`reach::straight_reach`),
+its window between the line's two end points and capped by the plane its
+caps share; the two crescents read as one chain, so neither meters the
+other's band, and a feature wholly inside a contact's band refuses, since
+it has no crease to consume one along. A contact's link is typed by its
+site (`Link<T, B, ContactSite<T>>`), so no edge-only stage takes it. The
+carve (`open::contact`) folds the two solids into one, cuts each
+support's strip along its trimlines, joins the two caps across the line
+(a cross-shell `kfmrh` that keeps the cap whose touch lies on one of
+its rings, carries every ring of the cap that goes, and restates that
+cap's rims on the plane of the cap that stays, then each end arc
+an `mekr` or `mef`), merges the
+strips and end slivers into one annulus and splits it into the two
+bands; the piece sort at finish counts the solids. A foot is sought on
+the rim of every face on its support's surface facing the same way, so
+a seam between the line and a foot does not decide the build (a seam
+at a foot, and a seam whose merge would carry another contact's record
+the census cannot read, refuse typed). The rim also splits at
+the touch, so each side of each cut is told structurally: a trimline's
+new face is the run that leaves its foot along the cap's cycle toward
+the touch before the other crescent's foot, an end arc's the run that
+holds a touch vertex. Making a support one face again across an edge
+another contact's record holds carries that record onto the merged
+face, as the coplanar merge does. A self-touching cap's two faces
+are told apart by `fillet3_contact_cap_ring`, each loop's turn about the
+cap's plane read as a length (twice its area over its length). The contact's cells and its
+end records' cells are read as removed in the source, so the carry
+consumes those records. A transverse touch, an oblique or curved cap, a
+touch that is not straight, a contact without two recorded ends, a
+contact sharing a piece with another meet in the same request, a foot
+on a seam of its rim, and a carried record the census cannot read on
+the merged face refuse `BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
+still a seam of its own solid, and its blend is the identity.
+
 **A rim's ball is decided to exist before any arm reads it.** At a
 rim the ball's centre is the crossing of the supports' `r`-offsets that
 returns the rim as `r → 0`, and past some radius the offsets do not
@@ -745,9 +807,10 @@ edge lies in its foot is where that face's two trimlines cross, and on
 `E` running between the two, so `E` takes two struts and that arc and
 the fusion four struts. The patch meets each band along that band's
 section, a row of both charts. It builds where every link is
-plane–plane and `E` is square to the odd edge (`cap_transverse`'s
-circle). An oblique `E` refuses `ObliqueMixedCorner { vertex, odd }`
-for either verb (the fillet's link would be a canal surface, the
+plane–plane and `E` is square to the odd edge (`fillet3_cap_transverse`
+decides it, as for `cap_transverse`'s circle). An oblique `E` refuses
+`ObliqueMixedCorner { vertex, odd, margin }`, carrying the lean that
+decision read, for either verb (the fillet's link would be a canal surface, the
 chamfer's is not built:
 `work/band/an-all-three-mixed-corner-chamfer-at-an-oblique-shared-face-refuses.md`),
 outside `UnbuiltEnd`, since the pair's chain through the corner is a

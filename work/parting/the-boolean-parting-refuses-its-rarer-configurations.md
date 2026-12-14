@@ -114,3 +114,11 @@ wedge reader's, with the torus's bend for a curved wall).
 ## Slate triage
 
 2026-11-01: moved from `work/cleave/` by CLEAVE's split on its semantic seams (Ev, in chat: CLEAVE measured 114 budget points against 30). PARTING holds the parting's reading of edges lying in faces and the cuts on spline faces; id and body unchanged. (CLEAVE orchestrator)
+
+## 2026-12-10 — a `Pocket` witness on a sphere (INSIDE `inside/region-arc-unsettled`)
+
+`ball ∖ tube` with one rim of the tube of radius 0.7 on the ball,
+tilted (`crates/sweep/tests/a_tube_ending_on_a_ball.rs`, the inside
+poses), refuses `EdgeInFace { gap: Pocket }`. The P1 part is split off
+as
+`work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`.

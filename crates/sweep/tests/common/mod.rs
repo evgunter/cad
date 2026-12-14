@@ -158,6 +158,10 @@ pub mod orient;
 /// than into it: nothing here evaluates a surface.
 pub mod cap_rims;
 
+/// An escalation read by its valid margin in band, for the rows that pin
+/// one.
+pub mod escalation;
+
 /// The Euler–Poincaré census — a built body's ring count and genus,
 /// through the kernel's census door. A check several suites make of
 /// a body they built, so it routes beside [`orient`].
@@ -349,6 +353,11 @@ pub mod op_census;
 /// their two causes: what a re-pinned row checks of its refusal, so
 /// beside [`op_census`].
 pub mod frame_cost;
+
+/// The gate's ask over a union's solids, refused at the departure arm
+/// past the clearance walk's depth floor: what two pinned rows check of
+/// their unions, so beside [`frame_cost`].
+pub mod departure_floor;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};

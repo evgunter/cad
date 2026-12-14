@@ -2,10 +2,12 @@
 id: an-oblique-caps-inside-reading-charges-a-ring-its-major-semi-axis
 kind: issue
 title: blend: at an oblique cap the sliver's inside reading charges an elliptic cycle its major semi-axis across the section's minor, so a cycle up to a·(√(1+s²)−1) inside the arc reads a bound
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-13
 priority: P3
 cost: M
+pr: 9165
 ---
 
 
@@ -41,3 +43,17 @@ own axes against the section's; flip the pinned rows to absorptions at
 the closed form.
 
 Moved from BANDMETER to BAND on 2026-11-20, by `git mv`, when BANDMETER merged into BAND: BANDMETER held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one BAND carries.
+
+## Closed
+
+By PR 9165 (`conic/poly-sweep`), on 2026-12-13. `SectionFrame::outside`
+and `depth` read a conic edge in the section's scaled frame as a
+distance there (`geom::Position::norm_over` over the section's two unit
+rows, through the component at a located parameter), not as its
+centre's scaled radius less `major/minor`. An elliptic cycle at a lean
+is read to its own digits, so the charge `a·(√(1 + s²) − 1)` is gone.
+The pinned row
+`band_concave_bar::a_bar_a_hair_across_the_fills_boundary_crosses_and_one_inside_is_absorbed`
+now absorbs the hair-inside bar at every lean (0, 0.3, 1, −1) at
+`ΔV = +(A − π·a²)/2`. The PR's review confirmed that volume oracle at
+leans 0.3, 1 and −1. Nothing of the finding remains.

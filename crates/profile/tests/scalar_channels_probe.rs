@@ -30,19 +30,30 @@ use geom_core::k_stats::{self, Probe, SampleOutcome};
 
 #[test]
 fn probe_records_margin_distributions_without_changing_decisions() {
-    // Two accepting fixtures so every predicate fires: the all-arc
-    // annulus and a plate (line outer, arc hole — line/arc pairs and
-    // rays through lines).
+    // Three accepting fixtures so every predicate fires: the all-arc
+    // annulus, a plate (line outer, arc hole — line/arc pairs and rays
+    // through lines), and an L with a hole whose circle crosses the
+    // carrier of the L's inner edge on y = 1 at x ≈ 0.5 ± 0.31, off that
+    // edge's span [1, 2], so `line_span` reads each crossing. An
+    // adjacent line pair's shared vertex is not read, so neither plate
+    // alone reaches `line_span`.
     let plate = profile(vec![
         common::rect(0.0, 0.0, 6.0, 6.0),
         common::circle_h(3.0, 3.0, 1.0),
     ]);
+    let l_plate = profile(vec![common::l_profile(), common::circle_h(0.5, 0.75, 0.4)]);
     k_stats::start_recording();
     let outcome = lift::<Probe>(&annulus()).validate(tol());
     let outcome2 = lift::<Probe>(&plate).validate(tol());
+    let outcome3 = lift::<Probe>(&l_plate).validate(tol());
     let samples = k_stats::take_samples();
     assert!(outcome.is_ok(), "Probe must decide exactly like f64");
     assert!(outcome2.is_ok(), "Probe must decide exactly like f64");
+    assert!(
+        outcome3.is_ok(),
+        "Probe must decide exactly like f64: {:?}",
+        outcome3.as_ref().err()
+    );
     assert!(!samples.is_empty(), "validation must have recorded margins");
 
     // The recording is per-predicate and internally consistent with the

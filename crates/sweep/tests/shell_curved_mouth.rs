@@ -701,6 +701,87 @@ fn a_whole_side_wall_disconnects_the_caps() {
     }
 }
 
+/// **The lineage divides a band's seam into exactly its pieces.** The
+/// rim's `seam_pieces` map each piece to the source seam it divides:
+/// on an outer wall the first piece keeps the seam's own key, on a void
+/// it is the cavity twin's cut seam. Either way the seam's fate lists
+/// exactly those edges, the seam itself only where it kept its key.
+fn assert_seam_divided(what: &str, shelled: &topo::Shelled<f64>) {
+    let rim = &shelled.naming.rims[0];
+    let mut seams: Vec<topo::EdgeKey> = rim.seam_pieces.iter().map(|&(_, s)| s).collect();
+    seams.dedup();
+    let [seam] = seams[..] else {
+        panic!(
+            "{what}: the band divides one seam, got {:?}",
+            rim.seam_pieces
+        )
+    };
+    let mut want: Vec<topo::Cell> = rim
+        .seam_pieces
+        .iter()
+        .map(|&(piece, _)| topo::Cell::Edge(piece))
+        .collect();
+    want.sort();
+    assert_eq!(want.len(), 2, "{what}: one seam piece per band");
+    match shelled.lineage().fate(topo::Cell::Edge(seam)) {
+        topo::Fate::Divided(division) => {
+            let edges = |cells: &[topo::Cell]| -> Vec<topo::Cell> {
+                let mut edges: Vec<topo::Cell> = cells
+                    .iter()
+                    .copied()
+                    .filter(|c| matches!(c, topo::Cell::Edge(_)))
+                    .collect();
+                edges.sort();
+                edges
+            };
+            match rim.side {
+                // The outer seam keeps its key: its division is its two
+                // pieces and the ring corners they end on, nothing else.
+                topo::RimShell::Outer => {
+                    let mut got = division.pieces.clone();
+                    got.sort();
+                    assert_eq!(
+                        got, want,
+                        "{what}: the seam {seam:?} divides into its pieces"
+                    );
+                    assert!(
+                        !division.minted.is_empty(),
+                        "{what}: the pieces end on ring corners the division mints"
+                    );
+                    for corner in &division.minted {
+                        let topo::Cell::Vertex(v) = *corner else {
+                            panic!("{what}: a minted cell {corner:?} is no corner");
+                        };
+                        assert!(
+                            want.iter().any(|piece| {
+                                let topo::Cell::Edge(e) = *piece else {
+                                    return false;
+                                };
+                                shelled
+                                    .body
+                                    .edge_vertices(e)
+                                    .is_some_and(|(a, b)| a == v || b == v)
+                            }),
+                            "{what}: the minted corner {v:?} ends a piece"
+                        );
+                    }
+                }
+                // A void's operand seam dies with its face, so its
+                // division also names the rims; its EDGE pieces are the
+                // twin's two.
+                topo::RimShell::Void => {
+                    assert_eq!(
+                        edges(&division.pieces),
+                        want,
+                        "{what}: the seam {seam:?} divides into its pieces"
+                    );
+                }
+            }
+        }
+        other => panic!("{what}: the seam {seam:?} is stated divided, got {other:?}"),
+    }
+}
+
 /// The faces of `body` on a cylinder of radius `radius`, read off the
 /// stored surface.
 fn walls_of(body: &Body<f64>, radius: f64) -> Vec<FaceKey> {
@@ -861,6 +942,7 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
                 lineage.fate(topo::Cell::Edge(e))
             );
         }
+        assert_seam_divided(what, &shelled);
 
         let want = outer - cavity;
         let props = topo::mass_properties(&cut, tol, topo::test_support::pinned_resolution(tol))
@@ -919,6 +1001,7 @@ fn a_voids_band_wall_opens_to_two_bands_of_its_twin() {
         );
         let rim = &shelled.naming.rims[0];
         assert_eq!(rim.side, topo::RimShell::Void, "{what}: a void designation");
+        assert_seam_divided(what, &shelled);
         assert!(
             body.get_face(wall[0]).is_none(),
             "{what}: the designated face dies"

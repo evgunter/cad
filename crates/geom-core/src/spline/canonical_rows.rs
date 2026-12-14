@@ -10,6 +10,21 @@
 use super::compose::{CanonicalSurface, TorusPose};
 use crate::real::Real;
 
+/// **What [`CanonicalSurface::piece_rows`] forms on one piece**: the
+/// composite's numerator and denominator rows, and the numerator's term
+/// magnitude.
+#[derive(Clone, Debug)]
+pub struct PieceRows<S> {
+    /// The numerator's Bernstein row.
+    pub num: Vec<S>,
+    /// The denominator's Bernstein row.
+    pub den: Vec<S>,
+    /// An upper bound on the magnitude of every term the numerator's
+    /// coefficients are summed from: the magnitude their rounding scales
+    /// with.
+    pub terms: S,
+}
+
 impl<S: Real> CanonicalSurface<S> {
     /// **The form's numerator and denominator rows on one Bézier piece**,
     /// at the scalar `S`: `g` the piece's weighted coordinate rows
@@ -27,6 +42,16 @@ impl<S: Real> CanonicalSurface<S> {
     /// piece's own `f64` data ([`TorusPose::of`]); the other forms read
     /// no pose.
     ///
+    /// **With them, the numerator's term magnitude** ([`PieceRows::terms`]):
+    /// an upper bound on the magnitude of every term the numerator's
+    /// coefficients are summed from, formed in the same pass as the terms
+    /// themselves, each operation's magnitude row from its operands'
+    /// (a product's from the operands' magnitude rows, a sum's or a
+    /// difference's as the sum of its operands', a scale's by the
+    /// constant's magnitude). It is the magnitude the rows' rounding scales
+    /// with: a coefficient computed in `S`'s arithmetic stands within a
+    /// few units of rounding of it from the real one.
+    ///
     /// [`super::compose::canonical_composite`] is the same form over a
     /// curve's every span in certification arithmetic, and is not built
     /// on these rows: its products are `compose`'s own Bernstein product
@@ -36,27 +61,50 @@ impl<S: Real> CanonicalSurface<S> {
     /// homes are by precision
     /// (`work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`).
     #[must_use]
-    pub fn piece_rows(&self, g: [&[S]; 3], w: &[S], pose: TorusPose) -> Option<(Vec<S>, Vec<S>)> {
-        let mul = |a: &[S], b: &[S]| super::derivative::row_product(a, b);
-        let add = |a: &[S], b: &[S]| -> Vec<S> { a.iter().zip(b).map(|(x, y)| *x + *y).collect() };
-        let sub = |a: &[S], b: &[S]| -> Vec<S> { a.iter().zip(b).map(|(x, y)| *x - *y).collect() };
-        let scale = |c: S, a: &[S]| -> Vec<S> { a.iter().map(|x| c * *x).collect() };
-        let radial = || Some(add(&mul(g[0], g[0])?, &mul(g[1], g[1])?));
-        let squares = || Some(add(&radial()?, &mul(g[2], g[2])?));
-        let w2 = || mul(w, w);
-        Some(match *self {
-            Self::Plane => (g[2].to_vec(), w.to_vec()),
+    pub fn piece_rows(&self, g: [&[S]; 3], w: &[S], pose: TorusPose) -> Option<PieceRows<S>> {
+        /// A row and the magnitude row of the terms it is summed from.
+        #[derive(Clone)]
+        struct Row<S> {
+            v: Vec<S>,
+            m: Vec<S>,
+        }
+        let of = |a: &[S]| Row {
+            v: a.to_vec(),
+            m: a.iter().map(|x| x.abs()).collect(),
+        };
+        let mul = |a: &Row<S>, b: &Row<S>| -> Option<Row<S>> {
+            Some(Row {
+                v: super::derivative::row_product(&a.v, &b.v)?,
+                m: super::derivative::row_product(&a.m, &b.m)?,
+            })
+        };
+        let both = |a: &Row<S>, b: &Row<S>, op: fn(S, S) -> S| Row {
+            v: a.v.iter().zip(&b.v).map(|(x, y)| op(*x, *y)).collect(),
+            m: a.m.iter().zip(&b.m).map(|(x, y)| *x + *y).collect(),
+        };
+        let add = |a: &Row<S>, b: &Row<S>| both(a, b, |x, y| x + y);
+        let sub = |a: &Row<S>, b: &Row<S>| both(a, b, |x, y| x - y);
+        let scale = |c: S, a: &Row<S>| Row {
+            v: a.v.iter().map(|x| c * *x).collect(),
+            m: a.m.iter().map(|x| c.abs() * *x).collect(),
+        };
+        let (gx, gy, gz, w) = (of(g[0]), of(g[1]), of(g[2]), of(w));
+        let radial = || Some(add(&mul(&gx, &gx)?, &mul(&gy, &gy)?));
+        let squares = || Some(add(&radial()?, &mul(&gz, &gz)?));
+        let w2 = || mul(&w, &w);
+        let (num, den) = match *self {
+            Self::Plane => (gz.clone(), w.v.clone()),
             Self::Cylinder { radius } => {
                 let w2 = w2()?;
-                (sub(&radial()?, &scale(radius.powi(2), &w2)), w2)
+                (sub(&radial()?, &scale(radius.powi(2), &w2)), w2.v)
             }
             Self::Sphere { radius } => {
                 let w2 = w2()?;
-                (sub(&squares()?, &scale(radius.powi(2), &w2)), w2)
+                (sub(&squares()?, &scale(radius.powi(2), &w2)), w2.v)
             }
             Self::Cone { cos2, sin2 } => (
-                sub(&scale(cos2, &radial()?), &scale(sin2, &mul(g[2], g[2])?)),
-                w2()?,
+                sub(&scale(cos2, &radial()?), &scale(sin2, &mul(&gz, &gz)?)),
+                w2()?.v,
             ),
             // Posed as the caller read the piece (`TorusPose::of`), as
             // `compose` poses each span: the two are the same polynomial.
@@ -73,26 +121,30 @@ impl<S: Real> CanonicalSurface<S> {
                         )
                     }
                     TorusPose::Core(k) => {
+                        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                        //   selection: the torus pose's core anchor (TorusPose::Core), an exact
+                        //   point the caller read from the piece's f64 data; the form is the same
+                        //   polynomial about any point, at every valuation
                         let k = [S::from_f64(k[0]), S::from_f64(k[1])];
-                        let shift = |gd: &[S], kd: S| -> Vec<S> {
-                            gd.iter().zip(w).map(|(g, w)| *g - kd * *w).collect()
-                        };
-                        let (px, py) = (shift(g[0], k[0]), shift(g[1], k[1]));
+                        let shift = |gd: &Row<S>, kd: S| sub(gd, &scale(kd, &w));
+                        let (px, py) = (shift(&gx, k[0]), shift(&gy, k[1]));
                         let two = S::from_f64(2.0);
-                        let dot: Vec<S> = px
-                            .iter()
-                            .zip(&py)
-                            .map(|(x, y)| two * k[0] * *x + two * k[1] * *y)
-                            .collect();
+                        let dot = add(&scale(two * k[0], &px), &scale(two * k[1], &py));
                         let c = k[0].powi(2) + k[1].powi(2) - major.powi(2) - r2;
-                        let p2 = add(&add(&mul(&px, &px)?, &mul(&py, &py)?), &mul(g[2], g[2])?);
-                        let a = add(&add(&scale(c, &w2), &mul(&dot, w)?), &p2);
-                        let axial = sub(&mul(g[2], g[2])?, &scale(r2, &w2));
+                        let p2 = add(&add(&mul(&px, &px)?, &mul(&py, &py)?), &mul(&gz, &gz)?);
+                        let a = add(&add(&scale(c, &w2), &mul(&dot, &w)?), &p2);
+                        let axial = sub(&mul(&gz, &gz)?, &scale(r2, &w2));
                         add(&mul(&a, &a)?, &scale(four_r2, &mul(&axial, &w2)?))
                     }
                 };
-                (num, mul(&w2, &w2)?)
+                (num, mul(&w2, &w2)?.v)
             }
+        };
+        let terms = num.m.iter().copied().fold(S::zero(), S::max);
+        Some(PieceRows {
+            num: num.v,
+            den,
+            terms,
         })
     }
 
@@ -123,10 +175,10 @@ mod tests {
     fn width(torus: CanonicalSurface<Interval>, points: [[f64; 3]; 3], pose: TorusPose) -> f64 {
         let row = |d: usize| points.map(|p| Interval::point(p[d])).to_vec();
         let w = vec![Interval::point(1.0); 3];
-        let (num, _) = torus
+        let rows = torus
             .piece_rows([&row(0), &row(1), &row(2)], &w, pose)
             .unwrap();
-        num.iter().map(|c| c.hi() - c.lo()).fold(0.0, f64::max)
+        rows.num.iter().map(|c| c.hi() - c.lo()).fold(0.0, f64::max)
     }
 
     /// **Each piece is posed the narrower way.** On a ring of 100 by
@@ -172,6 +224,79 @@ mod tests {
             assert!(
                 chosen * 100.0 < theirs,
                 "R {major}, r {minor}: posed {pose:?}, width {chosen:e} against {theirs:e}"
+            );
+        }
+    }
+
+    /// **The term magnitude bounds the rows' rounding.** On a piece of
+    /// each form, a cubic through points of the form's own scale with
+    /// weights off one, at `Interval` with point data: every numerator
+    /// coefficient's enclosure is within sixteen units of rounding of the
+    /// term magnitude ([`super::PieceRows::terms`]) from its midpoint,
+    /// the factor the ring composite's slope lever reads it with
+    /// (`geom_brep::curve_face::composite`). Measured, the widest stands
+    /// at under ten.
+    #[test]
+    fn the_term_magnitude_bounds_the_rows_rounding() {
+        let p = |v: f64| Interval::point(v);
+        let forms = [
+            ("plane", CanonicalSurface::Plane, 1.0),
+            (
+                "cylinder 1 km",
+                CanonicalSurface::Cylinder { radius: p(1e3) },
+                1e3,
+            ),
+            (
+                "sphere 1 m",
+                CanonicalSurface::Sphere { radius: p(1.0) },
+                1.0,
+            ),
+            (
+                "cone",
+                CanonicalSurface::Cone {
+                    cos2: p(0.75),
+                    sin2: p(0.25),
+                },
+                10.0,
+            ),
+            (
+                "torus 100 × 0.1",
+                CanonicalSurface::Torus {
+                    major: p(100.0),
+                    minor: p(0.1),
+                },
+                100.0,
+            ),
+        ];
+        let unit = f64::EPSILON / 2.0;
+        for (label, form, scale) in forms {
+            let points = [
+                [0.71, -0.3, 0.13],
+                [0.69, 0.11, -0.2],
+                [0.73, 0.37, 0.07],
+                [0.68, 0.62, 0.17],
+            ]
+            .map(|q| q.map(|c| c * scale));
+            let row = |d: usize| points.map(|q| p(q[d])).to_vec();
+            let w = [1.0, 0.9, 1.1, 1.0].map(p).to_vec();
+            let pose = form.pose(
+                [
+                    &points.map(|q| q[0]),
+                    &points.map(|q| q[1]),
+                    &points.map(|q| q[2]),
+                ],
+                &[1.0, 0.9, 1.1, 1.0],
+                |x| x.lo(),
+            );
+            let rows = form
+                .piece_rows([&row(0), &row(1), &row(2)], &w, pose)
+                .unwrap();
+            let terms = rows.terms.hi();
+            let widest = rows.num.iter().map(|c| c.hi() - c.lo()).fold(0.0, f64::max);
+            let factor = widest / 2.0 / (unit * terms);
+            assert!(
+                factor <= 16.0,
+                "{label}: the rows round {factor} units of the term magnitude {terms:e}"
             );
         }
     }

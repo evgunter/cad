@@ -165,7 +165,11 @@ fn outcome(body: &Body<f64>, d: f64, tol: Tol) -> String {
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
     let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        mesh::tessellate(body, d, tol)
+        mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            d,
+            tol,
+        )
     }));
     std::panic::set_hook(hook);
     match out {

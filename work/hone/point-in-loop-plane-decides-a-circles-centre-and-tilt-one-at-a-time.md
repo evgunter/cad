@@ -2,7 +2,8 @@
 id: point-in-loop-plane-decides-a-circles-centre-and-tilt-one-at-a-time
 kind: issue
 title: point_in_loop_plane decides a conic's centre and its tilt off the plane one at a time, not their sum
-status: open
+status: closed
+closed: 2026-12-09
 opened: 2026-10-11
 priority: P2
 cost: E
@@ -36,3 +37,15 @@ the gate serves.
 - Moved to HONEPAIR (`work/honepair/`) by `git mv`, id and body unchanged: the P2 track opened for one verdict decided on one margin at its own reach: rows that decide two margins one at a time, compose two readings, or lever a reading at the wrong extent. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPAIR to HONE on 2026-11-20, by `git mv`, when HONEPAIR merged into HONE: HONEPAIR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Closed
+
+Stale on `origin/main` at f1ad5e4675 (vetted 2026-12-09, HONE vetting lane).
+`certify_plane` (`crates/topo/src/splitting/containment.rs`) no longer
+decides a conic's centre offset and its axis tilt as two rows. Each
+edge is read at its cover's range along the normal
+(`step_cover`, then `Cover::range_along(normal)`), so the two
+`point_in_loop_plane` margins per edge are the lowest and highest the
+arc itself stands off the plane, which is the one margin the row asked
+for (`|off(centre)| + tilt·radius` is an upper bound on it). Landed
+with PR 6596 (cover-levers).

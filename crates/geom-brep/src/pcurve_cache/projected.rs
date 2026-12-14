@@ -156,6 +156,13 @@
 //! (`SWEEP_CUTS` a piece, graded toward both ends by `SWEEP_GRADE`
 //! halvings), so a whole turn certifies and a sweep past one refuses.
 //!
+//! **The rate** (`ProjectedImage::rate_box`) is read per piece the asked
+//! span overlaps. At `f64` a break is the start of the piece after it,
+//! so a span ending exactly on an interior break reads that piece at the
+//! one point too. A span is read with no side, so that point's box holds
+//! the derivative there from both sides; only a point read from a side
+//! (`Pcurve::rate_from`) reads one.
+//!
 //! # An end on the pole
 //!
 //! A sphere's pole is a vertex of every face whose closure holds it, so a
@@ -342,6 +349,9 @@ impl<T: SpanLocate> FramedCarrier<T> {
     fn piece_span(&self, a: f64, b: f64) -> (T, T) {
         match self {
             Self::Net(net) => (net_param(net, a), net_param(net, b)),
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a circle image's partition break on its unit piece parameter, a point the
+            //   partition chose
             Self::Conic { origin, span, .. } | Self::Line { origin, span, .. } => (
                 *origin + *span * T::from_f64(a),
                 *origin + *span * T::from_f64(b),
@@ -785,8 +795,12 @@ fn net_param<T: SpanLocate>(net: &NurbsCurve3<T>, v: f64) -> T {
 }
 
 /// [`net_param`] over a net's held knots, whichever its dimension.
-fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
+pub(super) fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
     match knots.value_at(v) {
+        // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — an edge end:
+        //   held_param (net_param over a net's held knots): a parameter that is no net breakpoint:
+        //   an edge enclosure's f64 end (a computed value, laundered), or a partition or halving
+        //   break (a genuine constant)
         Ok(k) => k.unwrap_or_else(|| T::from_f64(v)),
         Err(e) => {
             unreachable!("a carrier's door admits only point knots (`CarrierKnotNotAPoint`): {e}")
@@ -1024,7 +1038,13 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     } => (point, &zero, &zero, dir, origin, span),
                     FramedCarrier::Net(_) => unreachable!("matched above"),
                 };
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a circle image's partition break on its unit piece parameter, a point
+                //   the partition chose
                 let mut ta = *origin + *span * T::from_f64(s0);
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a circle image's partition break on its unit piece parameter, a point
+                //   the partition chose
                 let mut tb = *origin + *span * T::from_f64(s1);
                 if s0 <= knots[0] {
                     ta = ta.min(t0);
@@ -1276,11 +1296,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
         let ta = if first {
             t0
         } else {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a projected image's piece break on its unit piece parameter, the clip of a
+            //   span to its piece, a point the partition chose
             (origin + span * T::from_f64(k_lo)).max(t0)
         };
         let tb = if last {
             t1
         } else {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a projected image's piece break on its unit piece parameter, the clip of a
+            //   span to its piece, a point the partition chose
             (origin + span * T::from_f64(k_hi)).min(t1)
         };
         (ta, tb)
@@ -1374,7 +1400,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// ([`NoSpeedBound::OutsideDomain`]), as a general image's does:
     /// there the image is the end span's polynomial extended, and each
     /// piece's box reads only what of `[t0, t1]` lies on its own knots.
-    pub(super) fn rate_box(&self, t0: T, t1: T) -> Result<ChartWindow<T>, NoSpeedBound> {
+    /// A net read at a point is read from `side`, or from both sides with
+    /// none (`rate::point_rate`); a span with an end exactly on an
+    /// interior break can read the neighbouring piece at that one point,
+    /// from both sides where no side is given (a span is always read with
+    /// none).
+    pub(super) fn rate_box(
+        &self,
+        t0: T,
+        t1: T,
+        side: Option<geom::ParamSide>,
+    ) -> Result<ChartWindow<T>, NoSpeedBound> {
         use super::rate::{div_pos, mul, positive, sqr, sub, window};
         if self.pole.is_some() {
             return Err(NoSpeedBound::ThroughSingularSet);
@@ -1395,7 +1431,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
         let mut acc: Option<ChartWindow<T>> = None;
         for k in lo..=hi {
             let b = self.frame_box_clipped(k, t0, t1);
-            let d = self.frame_rate_clipped(k, t0, t1)?;
+            let d = self.frame_rate_clipped(k, t0, t1, side)?;
             let (u, v) = match self.chart {
                 ProjectedChart::Plane => (d.x, d.y),
                 ref chart => {
@@ -1441,8 +1477,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
     /// it, in the frame [`Self::frame_box_clipped`] reads the point in:
     /// a conic's `−a·sin t + b·cos t` and a line's direction rotated as
     /// [`Self::conic_box`] rotates the point, a net's stretches' quotient
-    /// rate (`rate::net_rate`) rotated as the net's box is.
-    fn frame_rate_clipped(&self, k: usize, t0: T, t1: T) -> Result<FrameBox<T>, NoSpeedBound> {
+    /// rate (`rate::net_rate`), or at a point its derivative from `side`
+    /// or both (`rate::point_rate`), rotated as the net's box is. A
+    /// point is a part whose two ends are one number; a part one ulp
+    /// wide is a stretch, as wide as `net_rate`'s quotient makes it.
+    fn frame_rate_clipped(
+        &self,
+        k: usize,
+        t0: T,
+        t1: T,
+        side: Option<geom::ParamSide>,
+    ) -> Result<FrameBox<T>, NoSpeedBound> {
         let knots = self.breaks.knots();
         let (k_lo, k_hi) = (knots[k + 1], knots[k + 2]);
         let first = k_lo <= knots[0];
@@ -1461,21 +1506,28 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 // `part` lies in the piece, and a net image's pieces cut
                 // its knot domain, so no domain test is owed here: the
                 // asked span's is `rate_box`'s, before any piece clips it.
-                let homogeneous = |i: usize| {
-                    let (c, w) = (net.control()[i], net.weights()[i]);
-                    [c.x * w, c.y * w, c.z * w, w]
+                let [x, y, z] = if part.start() == part.end() {
+                    super::rate::point_rate(net.knot_values(), part.start(), side, |t, side| {
+                        let d = net.ders1_from(t, side).1;
+                        [d.x, d.y, d.z]
+                    })
+                } else {
+                    let homogeneous = |i: usize| {
+                        let (c, w) = (net.control()[i], net.weights()[i]);
+                        [c.x * w, c.y * w, c.z * w, w]
+                    };
+                    let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
+                        .ok_or(NoSpeedBound::NotASpan)?;
+                    let mut acc: Option<[(T, T); 3]> = None;
+                    for (controls, ends) in stretches {
+                        let r = super::rate::net_rate(&controls, ends)?;
+                        let r = [r[0], r[1], r[2]];
+                        acc = Some(acc.map_or(r, |o| {
+                            core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
+                        }));
+                    }
+                    acc.ok_or(NoSpeedBound::NotASpan)?
                 };
-                let stretches = net_stretches_over(net.knot_values(), part, homogeneous)
-                    .ok_or(NoSpeedBound::NotASpan)?;
-                let mut acc: Option<[(T, T); 3]> = None;
-                for (controls, ends) in stretches {
-                    let r = super::rate::net_rate(&controls, ends)?;
-                    let r = [r[0], r[1], r[2]];
-                    acc = Some(acc.map_or(r, |o| {
-                        core::array::from_fn(|i| (o[i].0.min(r[i].0), o[i].1.max(r[i].1)))
-                    }));
-                }
-                let [x, y, z] = acc.ok_or(NoSpeedBound::NotASpan)?;
                 let (x, y) = if matches!(self.chart, ProjectedChart::Plane) {
                     (x, y)
                 } else {
@@ -1864,9 +1916,9 @@ pub(crate) fn face_locus<T: Decide>(
 /// read by the mint's lane choice (`chart_image`, through [`has_lane`])
 /// and by check 4's gates here. A spline net on any analytic chart; a
 /// circle or an ellipse on a sphere, cylinder, cone or torus, whose
-/// incidence term is the chart's form along the conic, a trigonometric
-/// polynomial, bounded
-/// by its harmonics' sups (`implicit::conic_form_sup`); and a line on a
+/// incidence term is the chart's form along the conic, the polynomial
+/// along it, bounded by its range over the turn
+/// (`implicit::conic_form_sup`); and a line on a
 /// cylinder or a cone, whose incidence term is the chart's form along
 /// the line, a quadratic, bounded by its Bernstein coefficients over the
 /// edge.
@@ -2502,8 +2554,14 @@ pub(super) fn hull_sector<T: Decide>(
 /// `Sym` an unknown.
 fn axial_floor<T: Real>(z: (f64, f64), locus: Locus) -> T {
     match locus {
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Nappe(Nappe::Opening) => T::from_computed(z.0),
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Nappe(Nappe::Mirror) => T::zero() - T::from_computed(z.1),
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Carrier => T::from_computed(abs_z(z).0),
     }
 }
@@ -2688,6 +2746,8 @@ impl<S: Real> Meters<S> {
     /// the apexes.
     fn sheet_apex_reach(major: S, minor: S, rho_hi: S, z: (f64, f64)) -> S {
         let height = geom::sheet_apex(major, minor).height;
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — sheet_apex_reach:
+        //   a hull bound as a T operand
         let (z0, z1) = (S::from_computed(z.0), S::from_computed(z.1));
         let reach = |apex: S| {
             let along = (z0 - apex).abs().max((z1 - apex).abs());
@@ -2712,6 +2772,8 @@ impl<S: Real> Meters<S> {
         positive: impl Fn(S) -> bool,
     ) -> Option<S> {
         let (near, far) = abs_z(z);
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — sheet_at_height:
+        //   a bound as a T operand
         let (near, far) = (S::from_computed(near), S::from_computed(far));
         let h = geom::sheet_apex(major, minor).height;
         let inside = positive(major) && positive(near - h) && positive(minor - far);
@@ -2730,6 +2792,8 @@ impl<S: Real> Meters<S> {
     /// NaN (a part whose composite did not certify).
     pub(crate) fn apex_part(self, f: S, span: &SpanHull) -> Option<S> {
         match self {
+            // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — apex_part:
+            //   a span bound as a T operand
             Self::Spindle { .. } => span
                 .meters
                 .is_finite()
@@ -2812,6 +2876,8 @@ impl<S: Real> Meters<S> {
                 // keeps one sign (every apple), its greatest everywhere,
                 // weighted by the sheet's sign `σ = sgn R` (±1, exact).
                 let (near, far) = abs_z(z);
+                // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — over_at:
+                //   a hull height squared at T
                 let z2 = |at: f64| S::from_computed(at).powi(2);
                 let (lo, hi) = ((rho + major).powi(2), (rho_hi + major).powi(2));
                 let least = lo.min(hi) + z2(near) - minor.powi(2);
@@ -3018,14 +3084,20 @@ pub(super) fn net_incidence<T: Decide>(
                 "a knot span's radial or axial floor is not certified",
             ));
         }
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let rho = T::from_computed(span.rho_lo);
         let floor = (rho - d).max(T::zero());
         rho_floor = Some(rho_floor.map_or(floor, |m| m.min(floor)));
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let f = T::from_computed(span.f_sup);
         // Not [`Meters::part_bound`]: this reading is at the lane scalar
         // `T`, and decides each lever at the band, escalating where the
         // band cannot tell, where `part_bound` reads interval enclosures
         // and takes a lever positive only where its lower end is.
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let over = meters.over(
             f,
             (rho, T::from_computed(span.rho_hi)),
@@ -3227,6 +3299,8 @@ pub(crate) fn offset_rounds<T: Decide>(
             hull.uncleared(band, &mut uncleared);
             OffsetRead {
                 offset: Offset::Miss {
+                    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — offset_rounds:
+                    //   Offset::Miss's floor held as T
                     floor: T::from_computed(floor),
                     bound: bound(&hull.data.0),
                 },
@@ -3684,12 +3758,9 @@ pub(super) fn projected_envelope<T: Decide>(
                 },
             ));
             let rho_floor = (rho_twin - d).max(T::zero());
-            let Some(form_sup) = crate::implicit::conic_form_sup(&twin, conic) else {
+            let Some(f) = crate::implicit::conic_form_sup(&twin, conic) else {
                 return Err(refuse("the conic's chart has no form along it"));
             };
-            let f = form_sup.bound();
-            #[cfg(test)]
-            let f = super::mutants::form_uncharged(form_sup.harmonics).unwrap_or(f);
             // The sphere's conversion reads `|ξ|`, which the axis floor
             // also bounds; it is read at `0`, its whole-turn form.
             let rho = match meters {

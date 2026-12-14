@@ -7766,3 +7766,133 @@ Picked up the track (`status: active`). Fable's usage is out; Ev, in chat: run e
 - 2026-12-06 — **Glued-class fork: agreed, with Ev as `[ev]` PR 8544.** After one round all three designers recommend the same rule: an act leaving faces on one record reads every cell it moves and acts only where SOME record the class wears holds them all within ε. It is minted at `OneRecord` only, refuses typed otherwise, and blames the input. A withdrew "every record" once the probe's follow-up measured it refusing the 0.9ε bump (max D 7.8ε against a min D of 0.9ε). Every built fold scene leaves each point at most 0.96ε from its plane, so the fold row's scenes are not wrong answers. The PR edits three sentences of `docs/DESIGN.md` (`[verdicts.closeness]`, `[coincidence.door]`, `[verdicts.consumers]`), and the fork-log row's first half rides it. A background poll waits on Ev's comments there.
 - 2026-12-06 — **P0 fix lane dispatched before Ev rules** (stacked on `topo/ev-glued-class-reads`, branch `topo/glued-class-read`): the designers are unanimous and the row is a live wrong answer, so it builds now and merges only after Ev rules. Tier: **dual review**, both on Opus 5.5. The reason is an architectural change to the coincidence token every glue mints through. Fable is out and Ev asked for Opus, so under `docs/SECOND-REVIEWER-PROTOCOL.md` rule 12 there is no draw and no row.
 - 2026-12-06 — **Filed and dispatched: `the-n-ary-folds-build-or-refuse-turns-on-member-order`** (P1 M, design). It was split off PR 8544, whose designers agreed it is separate. Draw: 242 (two designers), 247 (seat A is the Fable seat), recorded on `analysis/design-fork/fold-member-order`; both seats run Opus 5.5.
+- 2026-12-06 — **Member-order fork agreed and with Ev as `[ev]` PR 8547**, stacked on 8544. Both designers recommend deciding each glued class over the n-ary operator's members once, before the fold, with 8544's reading, and keeping the first-listed qualifying record. The class's faces wear that record for every reading the fold makes. Rank is offered as the alternative tie-break. Measured on `topo/fold-order-probe` @ `664c846a55`: on the lever scene, order today decides both build-or-refuse and the face count (one order builds 7 faces where the rest build 6). A correction found while weighing it is now on 8544: a definite class with Zero links refuses because which link to leave unglued would be a guess, not because no valid body exists. The fork-log row's first half rides 8547. A background poll waits on Ev's comments.
+
+## 2026-12-09 — PR 8543 merged; 8544/8547 answered
+
+- PR 8543 (wedge_reach torn half): the Opus FULL review approved with fixes. Its probe logged no `holds_loop` miss on a healthy body across topo/sweep/step-import, and both mutants red the rows. Fix pass @ 7d9b80206b: widened the filed row (P3 M) with the missed drop sites and the related scope; `edge_faces` now reads each half once; one shared sheet builder. Merged as 7f6c868da7. The P1 torn-body fuzz row is closed.
+- PR 8544: the three designers converged in two rounds on Ev's ε question. Within one act, the read is the moved face's own description against the kept one over its region (reading vertices alone leaves 2ε). The bound is per operation, read through lineage, which also settles 8547's order question. Drift across operations is Ev's call ((a) state the bound per operation, (b) sticky, (c) a kept-record preference). DESIGN is updated, and the answer is posted. Rounds: ~/.local/share/cad-work/df-glued/rounds.log.
+- PR 8547: the history lane found that the DESIGN order sentence reflects the last resolution (PR 4323, then D′ 5494, then 5737) and that the code drifted; posted on the PR.
+
+## 2026-12-09 — P0 lane stopped at the curved-region finding
+
+- PR 8550 @ 0e56a004fe: the region clause, as built, reads every curved pair `Unread`. That refuses 38 closure rows (cylinder, sphere, torus); no plane row moved. Ruling: option 2. Bound the curved pairs over the region in closed form (cylinders via `cylinder_pair_data`/F40, spheres, coaxial tori), which is what 8544's text already says, so it is no new fork. Lane resumed.
+- The lane filed the per-operation lineage half of 8544 as P1 `one-operation-compounds-its-acts-class-reads`.
+
+## 2026-12-09 — PR 8550 review tier
+
+- PR 8550 (`topo/glued-class-read`, the P0 class reading) @ d6d99c79e6: letter **H**, tier **DUAL**, a concurrent pair. Reason: it changes the coincidence token every merge and glue mints through, and it adds closed-form displacement bounds per curved kind. A missed unsound bound would let geometry move silently, and the change is hard to unwind later. Fable's limit has reset, so this runs under SECOND-REVIEWER-PROTOCOL as written: R1 is Fable and R2 is drawn.
+
+## 2026-12-09 — PR 8550 dual review in (arm FF, draw 89)
+
+- Both reviews say APPROVE-WITH-FIXES. The union fix list went to the implementer; it is at ~/.local/share/cad-work/topo-rv8550/fixlist.md. MUSTs:
+  - the origin-census slow-set red (`mint`), which is this PR's;
+  - the plane arm sampling curved edges (a rim 1.05ε off mints);
+  - the cone bound being unsound for directed axes;
+  - pinning the refusal side with rows killed by mutants;
+  - the kernel-defect wording still reachable at the band edge.
+- The record is on `analysis/second-reviewer/topo-glued-class-read`; a blinded coder is running.
+- Ev has not answered on 8544 or 8547 yet. 8550 merges only after 8544 lands.
+
+## 2026-12-10 — PR 8550 fix pass in; hand-back (ready)
+
+- **PR 8550 fix pass at 4929905701.** Every MUST and SHOULD is done, except MUST 5, which took the fallback: the texts now say the mint and the gate can disagree at the band edge, and row `a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate` is raised to P1 (on the 8550 branch).
+  - The mutant-to-row table is in the PR body. Every mutant the reviews named is killed.
+  - The three-ε fast sweep is green (11 751 tests), and so is the closure lane.
+  - `test (kernel)` is red only on three base reds that have open rows.
+  - Filed `work/green/main-red-step-import-perf12-census-goldens-at-1e-9` (P2 E, unverified on main).
+- **Holding:**
+  - 8550 merges after Ev rules on 8544, which carries its DESIGN text. 8550's DESIGN hunks are identical to 8544's.
+  - 8544 asks Ev whether the bound is per operation or a fork across operations.
+  - 8547 asks Ev to confirm the history (the text is his last ruling; the code drifted).
+  - No Ev reply since 12-09 14:48Z.
+- **Rows coupled to that ruling, not dispatched:**
+  - P1 `one-operation-compounds-its-acts-class-reads` (8544's lineage half, filed on the 8550 branch);
+  - P1 `the-n-ary-folds-build-or-refuse-turns-on-member-order` (8547);
+  - P1 `a-fold-step-glues-a-pair-its-door-reads-in-band` (likely closed by 8550, since the fold step now refuses `ClassUnheld`; check after merge);
+  - P1 `the-merge-reads-two-planes-beside-the-face-pair-door-…` (merge_faces.rs, coupled with 8550);
+  - the P1 band-edge row above.
+- **Next sitting:**
+  - On Ev's answer, merge 8544 (add fork-log row 8544's second commit, all designers Opus 5.5) and 8547 (likewise).
+  - Merge 8550 once main is merged in and `gate ok` passes on the base reds, or the open rows have cleared them.
+  - Then work the P1 rows above, in that order: band-edge, lineage, member order, two planes.
+- The track goes back `ready`: P2 and lower rows are dispatchable, but every P0 and P1 row waits on Ev or on 8550.
+
+## 2026-12-10 — Ev ruled; 8544, 8547 and 8550 merged; P1 dispatch
+
+- **Ev ruled on 8544, 2026-12-10:** option (a), the bound is per operation. Cross-operation drift is filed as a P3 design row: neither sticky records nor a kept-record preference; it would need "more information along than one record".
+- Ev merged 8547 into 8544's branch. 8544 merged at 6da113d7ee, with both fork-log rows completed.
+- **PR 8550 (P0) merged at ce57ce8209.** `gate ok` was red only on three slow-set rows inherited from main, each annotated on the PR with its open issue.
+- **Closed:**
+  - the P0 `a-merge-flattens-…`;
+  - P1 `a-fold-step-glues-a-pair-…` (answered by the class reading);
+  - `main-red-offset-axial-…` (the census no longer names the file).
+- **Dispatched, three lanes on Opus 5.5:**
+  - **Lane L** (`topo/op-lineage-class`): P1 `one-operation-compounds-its-acts-class-reads` together with P1 `the-n-ary-folds-build-or-refuse-turns-on-member-order`. Both touch nary.rs/ops.rs and one ruling covers them, as 8547's clause plus 8544's lineage sentence. Tier: DUAL, letter H, because it changes what every n-ary fold and Boolean output merge reads.
+  - **Lane E** (`topo/band-edge-cert`): P1 `a-cell-the-class-reading-holds-at-the-band-edge-escalates-its-certificate`. Tier: single FULL review, because it decides where two instruments meet at the band edge, a correctness risk.
+  - **Lane P** (`topo/merge-face-pair-door`): P1 `the-merge-reads-two-planes-beside-the-face-pair-door-…`. Tier: single FULL review, because it changes which verdict the merge's grouping reads.
+
+## 2026-12-10 — Lane L handed back: PR 8925 under dual review on Opus
+
+- **Lane L** opened [PR 8925](https://github.com/evgunter/cad/pull/8925), frozen for review at `6e8c7be50c`.
+  - The n-ary fold reads each class once across the members (`one_description_per_class`, `mint_across`), keeps the first-listed record that holds, and refuses with `NaryRefusal::Class` before any step otherwise. The Boolean glue no longer acts: the output merge reads each class once on the untouched result. `ClassOffer` is gone.
+  - Measured: n-ary builds alike in every member order of every scene; the stairs refuse alike in 24 of 24 orders.
+  - Its one red CI row is the fan-mev euler row, an inherited main red (`work/green/main-red-the-fan-mev-…`). It is selected because the diff touches euler.rs.
+  - Disclosed for review: the worn-outside census of `[topo.one-record.kept]` against "first-listed" in `[operations.operators]`. Filed P2 `a-second-act-in-one-operation-reads-the-firsts-output`.
+- **Review:** the protocol draw was 163 (FF), but both Fable reviewers hit the Fable limit on their first request (it resets 2026-12-14). Per Ev's standing instruction they were re-run on Opus, as an OO pair with unchanged briefs. The record is on `analysis/second-reviewer/topo-op-lineage-class`.
+
+## 2026-12-10 — Lane E handed back: PR 8924 under single FULL review; 8925 in its fix pass
+
+- **Lane E** opened [PR 8924](https://github.com/evgunter/cad/pull/8924), frozen at `2c65ce39da`, with `gate ok` green.
+  - The class reading now reads each moved cell with the write gate's own instruments: `implicit_residual` for vertices and samples, and the new `ScalarLanes::edge_within_band` for each certified edge. A refusal at the gate is a kernel defect again; the hedged texts are restored.
+  - Across the half-dome grid at three ε, nothing refuses `OneRecordUncertified`.
+  - Filed P2 `a-merges-planar-join-re-reads-a-held-vertex-through-the-chord-it-mints` and P3 `the-class-reading-does-not-take-the-gates-tangent-touch-or-spline-limbs`.
+  - Review: one Opus FULL reviewer.
+- **8925:** both Opus reviews gave APPROVE-WITH-FIXES with no MAJOR. The adjudicated fix list went back to lane L's implementer. The README worn-outside census gives way to DESIGN's "first-listed": git blame shows it was written by 8550's implementer commits, never ratified by Ev.
+
+## 2026-12-11 — 8925 merged; lane P's PR 8935 sent back to tighten the door before review
+
+- **[PR 8925](https://github.com/evgunter/cad/pull/8925) merged** at a2462a4410, annotated with its inherited fan-mev red.
+  - The fix pass did every MUST and SHOULD except MUST 3 (a real-Boolean row). That one is argued unreachable: every real-Boolean scene tried refuses at the classifier before the merge runs.
+  - The worn-outside census is gone, so first-listed governs.
+  - Closed `one-operation-compounds-its-acts-class-reads` and `the-n-ary-folds-build-or-refuse-turns-on-member-order`. Lane L's clone and target are reclaimed.
+- **Lane P opened [PR 8935](https://github.com/evgunter/cad/pull/8935)**, `gate ok` green.
+  - Routing the merge through the face-pair door makes six valid apex splits refuse at three ε. These are random base 2 of `split_through_an_apex`, a slow-set row the gate did not select.
+  - The cause: the door bounds two planes' displacement over the ball enclosing both faces, while the class reading reads the faces' boundaries. That is one fact read two ways.
+  - Ruled here, not taken to Ev: the row's PR 7140 condition is a valid class newly refusing, and the cause is an instrument, not a design choice. `[coincidence.door]` (Ev, 8544) reads "over the region each face covers". The geom-core consumed-extent clause defines the reach as the face's region read as its cover, with the ball only its payload.
+  - Lane P is tightening the door's plane arm to one boundary reader, shared with `worst_cell`, in the same PR. It will measure every door consumer, then go to a single FULL review. If the tightening proves unsound, it hands back with the evidence and the question goes to Ev.
+
+## 2026-12-11 — 8924 merged
+
+- **[PR 8924](https://github.com/evgunter/cad/pull/8924) merged** at dcddfa55af. `gate ok` was green with no inherited reds.
+  - Fix pass: the gate and the class reading now share named readers (`geom_brep::edge_operand`, `attach::edge_sample_residuals`), and the defect texts list the readings the class does not take, once.
+  - Rows added: an `EdgeUnread` row. Valid planar input does reach it: a half disc offered a plane tilted just past ε.
+  - The `no_samples` row proved unbuildable: the reader bounds from above, so a sample can only beat it by rounding. Filed P3.
+  - Moved the `bounds-allowlist` pin for within_band.rs from 8 to 10, argued in the entry.
+  - Closed the P1 band-edge row; the chord reading is its own P2.
+- Lane P was told to build its shared door reader on 8924's `worst_cell`.
+
+## 2026-12-11 — 8935 merged; P0 and P1 done; hand-back
+
+- **[PR 8935](https://github.com/evgunter/cad/pull/8935) merged** at 2ff36e5fe9, with every CI job green and no inherited reds.
+  - The review was one Opus FULL reviewer. It found two MAJORs: claimed mutant kills that did not happen, and `pair_door_reading_over` trusting a caller's bound.
+  - The fix pass did every MUST and SHOULD:
+    - five rows, and every mutant now kills;
+    - `FacesReach` is built only from geometry;
+    - one `PlaneGap` and one boundary walk, shared with `worst_cell`;
+    - the grouping holds `Continuation`.
+  - MAY 9 (min of the two bounds) was not done: it would loosen moved-face scenes without measurement.
+  - Closed the P1 merge-door row and HONEONE's `the-face-pair-doors-plane-displacement-is-read-over-the-ball-not-the-faces`. Filed CHARTTAIL P3 `chart-region-reads-two-planes-over-two-faces-…`.
+  - A side effect is noted on BOXFINISH's `an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget`: its editor-core scene now reads OneConstruction in both orders, the cause that row calls right.
+- **The P0 and P1 rows are all closed.** The track is handed back as `ready`. P2/P3 rows remain dispatchable: the second-act sweep, the margin-ladder behaviour change, the minted chord, the re-chart cost, and the class reading's untaken limbs.
+- **Fable was out from 2026-12-10, resetting 12-14.** Every review this stretch ran on Opus, per Ev's standing instruction. 8925's dual pair was OO and uncoded.
+- 2026-12-11 — (ONEROUND orchestrator) Note for TOPO: an overlap, found after the fact. ONEROUND was building the one-record rule on `oneround/ev-one-record-per-set` (PR 7926, approved by Ev 2026-12-02; unit PR 8330) when `[topo.one-record]` landed on main (PRs 8544, 8550, 8925, 8924). ONEROUND's unit is retired; nothing of it merges. Its lane measured its bodies on main and is opening one PR against main (`oneround/one-record-rows-on-main`) that pins main's answers on them and files what it found true of main on the owning slates, some on yours: an edge stored as the intersection of two nearly parallel planes (the walled body's A∖B, edge 3v5); a torus class read over both whole tori (`ClassUnheld` Definite at 2.0e-8 for a face under 2ε off); the revolve's untyped refusals for an unheld class; and a design row for what Ev approved on PR 8220 and main does not do (a Boolean that glues before it computes: a wedge tilted ±0.5ε and a hundred-deep tool refuse `CornerBound` on main). The comparison is in `work/oneround/log.md`, 2026-12-11.
+
+## 2026-12-13 16:35 UTC: note from BOXFINISH — an approximating face's certificate moves to its slot
+
+BOXFINISH has dispatched `work/boxfinish/an-approximating-faces-certificate-sits-on-its-slot-and-is-read-by-its-support.md` on branch `boxfinish/approx-slot`. It implements `[ev]` PR 9095:
+- `Surface::Approx` stops holding its `OffsetCertificate`. The certificate moves to the face's surface slot (`topo/src/geometry.rs`), as `T::Carries<…>`.
+- `SurfaceImage`, `ApproxSurface::map_scalar`, `OffsetCertificate::rounds` and `carrying_rounds` go.
+- `topo::validate` reads the certificate by its support, as O5 says.
+
+Touched ground: `geom/src/surfaces/approx.rs`, `topo`'s slot, validator, `copy_out` and `transform`. A live row of yours that relies on the certificate being on the surface value is coupled; say so on the PR.

@@ -18,18 +18,19 @@
 //!    non-square `Q` against its own spelling, a `Q` with a zero in the
 //!    box, a negative `D` no form shows negative, a grlex tie-break, the
 //!    division's reach at the budget.
-//! 2. **The declines**: `N | D`, a constant `D`, a shared factor neither
-//!    half divides, and two near misses — one whose remainder is a
+//! 2. **The declines**: `N | D`, a constant `D`, and two near misses — one whose remainder is a
 //!    CONSTANT, the shape a division that dropped its remainder would
 //!    call exact.
 //! 3. **The negative rows**: a sign-carrying square's quotient root is
 //!    `|R|` and never `R`, on boxes where the TIER is asked (the value
 //!    channel cannot classify the residual), asserted as a refusal.
-//! 4. **The trade** (`sym/root.rs`'s header): with the dial on the root
-//!    is `sqrt(Q)`, so it meets `sqrt(Q)` even where the split proves
-//!    `D`'s sign, and it NO LONGER meets the split spelling
-//!    `sqrt(N)/sqrt(D)` it met with the dial off —
+//! 4. **The trade** (`sym/root.rs`'s header): the root is `sqrt(Q)`, so
+//!    it meets `sqrt(Q)` even where the split proves `D`'s sign, and it
+//!    does NOT meet the split spelling `sqrt(N)/sqrt(D)` —
 //!    `work/decide/the-exact-quotient-re-keys-a-root-the-split-met`.
+//!    Since the normal form is in lowest terms the trade is the form's
+//!    and not the dial's: `N/D` is `Q` before any root sees it, so the
+//!    dial on and off read alike on every row here.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -141,11 +142,17 @@ fn both(what: &str, shape: Shape) -> (String, String) {
     )
 }
 
-/// A fold: a theorem with the dial on, and not with it off.
+/// A fold: a theorem with the dial on, and with it off — every form is
+/// in lowest terms before a root is minted over it, so `D` divides `N`
+/// only where it is one and the normal form has already taken the
+/// quotient the dial was written for.
 fn assert_folds(what: &str, shape: Shape) {
     let (on, off) = both(what, shape);
     assert_eq!(on, "proven", "{what}: the exact quotient takes it");
-    assert_ne!(off, "proven", "{what}: without the quotient it stands");
+    assert_eq!(
+        off, "proven",
+        "{what}: lowest terms takes it without the dial"
+    );
 }
 
 /// A decline: the same answer with the dial on and off, and no theorem.
@@ -330,11 +337,14 @@ fn a_constant_denominator_is_not_the_rewrites() {
     assert_eq!(on, off, "a constant D is not the rewrite's");
 }
 
-/// **Not a GCD.** `(1 + t)(2 + t)/((1 + t)(3 + t))` shares `(1 + t)`
-/// but neither half divides the other.
+/// **The GCD takes what the division could not.**
+/// `(1 + t)(2 + t)/((1 + t)(3 + t))` shares `(1 + t)` but neither half
+/// divides the other: the exact quotient declines it, and the normal
+/// form's lowest terms cancels it as the quotient is formed, so the
+/// two roots are one atom with the dial on and off.
 #[test]
-fn a_shared_factor_neither_half_divides_is_not_taken() {
-    assert_declines("sqrt((1+t)(2+t)/((1+t)(3+t))) - sqrt((2+t)/(3+t))", |p| {
+fn a_shared_factor_neither_half_divides_is_taken_by_lowest_terms() {
+    assert_folds("sqrt((1+t)(2+t)/((1+t)(3+t))) - sqrt((2+t)/(3+t))", |p| {
         let t = p("t", 0.5, 1.0);
         let q = (lit(1.0) + t) * (lit(2.0) + t) / ((lit(1.0) + t) * (lit(3.0) + t));
         q.sqrt() - ((lit(2.0) + t) / (lit(3.0) + t)).sqrt()
@@ -526,11 +536,11 @@ fn r_product(p: Params, lo: f64, hi: f64, magnitude: bool) -> Sym<Interval> {
 /// **The meeting the rule gives up — pinned as the trade.** The split
 /// spelling of `sqrt(N/D)`, `sqrt(N)/sqrt(D)`, and the product
 /// `sqrt(N/D)·sqrt(D)` against `sqrt(N)`, with `N = Q·D` and `D`
-/// manifestly positive. With the dial off the split keys both sides
-/// alike and each is a theorem; with it on `sqrt(N/D)` is `sqrt(Q)`,
-/// and `sqrt(N)` for `N = Q·D` is its own atom, so each is refused.
-/// Meeting both spellings needs a factorisation of `N`. A change that
-/// makes these meet reds here, on purpose.
+/// manifestly positive. `N/D` is the form `Q` in lowest terms, so
+/// `sqrt(N/D)` is `sqrt(Q)` with the dial on or off, and `sqrt(N)` for
+/// `N = Q·D` is its own atom, so each is refused. Meeting both
+/// spellings needs a factorisation of `N`. A change that makes these
+/// meet reds here, on purpose.
 #[test]
 fn the_split_spelling_is_what_the_quotient_trades() {
     let rows: [(&str, Shape); 2] = [
@@ -551,7 +561,10 @@ fn the_split_spelling_is_what_the_quotient_trades() {
     ];
     for (what, shape) in rows {
         let (on, off) = both(what, shape);
-        assert_eq!(off, "proven", "{what}: the split meets it");
+        assert_eq!(
+            off, "refused",
+            "{what}: lowest terms re-keys the root away from it"
+        );
         assert_eq!(
             on, "refused",
             "{what}: the quotient re-keys the root away from it"
@@ -573,7 +586,9 @@ fn the_quotient_spelling_with_a_signed_denominator_meets() {
 }
 
 /// **Rule G's conjunction.** `root_quotient` on with `canonical_root`
-/// off is inert: the step is reached only through rule G's door.
+/// off is inert: the step is reached only through rule G's door. The
+/// shape itself is proven either way, because `(2+t)(1+t)/(1+t)` is the
+/// form `2+t` in lowest terms before any root is minted over it.
 #[test]
 fn the_quotient_without_rule_g_is_inert() {
     let shape: Shape = |p| {
@@ -595,5 +610,5 @@ fn the_quotient_without_rule_g_is_inert() {
         shape,
     );
     assert_eq!(lone, shut);
-    assert_ne!(lone, "proven");
+    assert_eq!(lone, "proven", "lowest terms, not the dial");
 }
