@@ -857,8 +857,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        374,
-        149,
+        368,
+        143,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
@@ -879,7 +879,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          reach of a collapsed side's line (`ends_on_collapse`, both asked), a contact's \
          depth (`least_curvature`'s curvature, `sine_along`'s and `corner_depth`'s \
          speeds, `tied_parted`'s and `lens_bends`'s bends, and a presented face's normal \
-         in `shared_normal`, each splitting or reading nothing where it does not certify), \
+         in `shared_normal`, the speeds and the norm asked once in `positive`, each splitting \
+         or reading nothing where it does not certify), \
          and a sphere \
          cell's pole slivers (`sphere_pole_slivers` and `pole_boxes`: the turn copies, the \
          twin latitudes, and the boundary's joints, piece boxes and latitude lines, each \
