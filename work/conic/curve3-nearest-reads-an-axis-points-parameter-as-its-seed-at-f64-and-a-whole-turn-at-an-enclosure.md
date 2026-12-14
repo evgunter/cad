@@ -2,10 +2,11 @@
 id: curve3-nearest-reads-an-axis-points-parameter-as-its-seed-at-f64-and-a-whole-turn-at-an-enclosure
 kind: issue
 title: Curve3::nearest reads a point on a circle's axis as its seed at f64 and a whole turn at an enclosure, so chart_singularity's in-span reading parts the lanes; the Foot repair applied to it walks every axis point
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: conic/axis-nearest
 ---
 
 
