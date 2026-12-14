@@ -66,8 +66,9 @@
 //! it ([`TessellateError::DomainUnread`]). On every analytic arm a trim polygon wound
 //! against the face refuses typed
 //! ([`TessellateError::TrimLoopOrientation`]), and a triangle folded
-//! over the chord beside it gets a point inside it and the face is
-//! rebuilt, or refuses ([`TessellateError::FoldedTriangle`]). A side
+//! over the chord beside it has its lattice node taken out, or gets a
+//! point inside it, and the face is rebuilt, or refuses
+//! ([`TessellateError::FoldedTriangle`]). A side
 //! this face and a face across both make is split where the patches join
 //! (`crate::join`); the lane reads nothing about the faces across.
 //! A **fitted** (rung-3) chart image still refuses typed on every chart:
@@ -266,13 +267,15 @@
 //!
 //! # The retry loop
 //!
-//! The lane rebuilds a face for two causes, each on its own budget: a
-//! triangle folded over the chord beside it is split by a point inside
-//! it, at most [`MAX_FOLD_ROUNDS`] times, and (below) a triangle read
-//! over δ adds a point, at most
+//! The lane rebuilds a face for two causes, three counts each on its own
+//! budget: a triangle folded over the chord beside it takes its lattice
+//! node out (below), at most [`MAX_REMOVAL_ROUNDS`] times, or is split
+//! by a point inside it, at most [`MAX_FOLD_ROUNDS`] times; and (below)
+//! a triangle read over δ adds a point, at most
 //! [`crate::correction::MAX_CORRECTION_ROUNDS`] times.
-//! Lattice nodes are a fixed, (v, u)-sorted list computed once, before
-//! the loop, and every arm appends, so indices only grow.
+//! Lattice nodes are a (v, u)-sorted list laid once, before the loop;
+//! a rebuild takes nodes out of it or appends cure points after it
+//! ([`Candidates`]).
 //! An attempt's interior positions belong to that attempt: the patch
 //! this lane returns is the ACCEPTED attempt's, and a retried attempt's
 //! points are dropped with it.
@@ -300,9 +303,9 @@
 //!   tried**, whatever the certificates read
 //!   ([`TessellateError::FoldedTriangle`]): the fold arm returns before
 //!   the correction is consulted.
-//! - **A fold's point and a correction's point are both kept.** Neither
-//!   cure removes a point, so a face's candidates only grow, and a
-//!   correction's point outlives every later fold round.
+//! - **A fold's point and a correction's point are both kept.** Only a
+//!   lattice node is ever taken out, so a correction's point outlives
+//!   every later fold round.
 //! - **The two budgets are two counts**: a correction's rebuild does not
 //!   spend or reset the fold's, nor the other way round, and the fold
 //!   count runs across every correction round.
@@ -311,6 +314,33 @@
 //!   may fold, so a face's rebuilds can run fold, correction, fold: the
 //!   order says which cause an attempt acts on, not that every fold
 //!   round comes before every correction round.
+//!
+//! ## Taking a lattice node out
+//!
+//! A lattice node that a triangle wound against its face joins to two
+//! boundary points is taken out for good, and the face is triangulated
+//! again; no point is added for that fold (`crates/mesh/README.md`
+//! `[mesh.sizing]`, "The lattice keeps clear of the boundary"). Every
+//! other fold, one of boundary points alone or with a point a cure
+//! added among its corners included, takes the point inside it. Only a
+//! node of the lattice is taken out: a point a cure added would come
+//! back with the next cure, and the two would cycle. A node's place is
+//! barred once it is out, and the correction takes no side whose middle
+//! is a barred place ([`crate::correction::point`]).
+//!
+//! Within one attempt the removal comes first: while a fold that names
+//! a node stands, the attempt's other folds wait for the triangulation
+//! without the nodes it takes out, since a point added inside one of
+//! them now would stay in the face. A round takes at least one node out
+//! and none comes back, so the rounds end; a fold that names a node
+//! after [`MAX_REMOVAL_ROUNDS`] refuses
+//! [`TessellateError::FoldedTriangle`].
+//!
+//! **The certificate covers the cell a node left** as it covers every
+//! other: the triangles that now span it are emitted and read like any
+//! other, and one read over δ adds the correction's point, so a face is
+//! accepted only with every triangle of its last triangulation
+//! certified at δ.
 //!
 //! # The correction
 //!
@@ -383,10 +413,11 @@ use crate::types::{SphereTrimCause, TessellateError};
 /// (`work/tesslane/the-sphere-arm-triangulates-in-one-affine-image-of-its-chart.md`).
 /// Read through [`budget`].
 ///
-/// **The ceiling on one face's triangulations is the two budgets' sum
+/// **The ceiling on one face's triangulations is the three budgets' sum
 /// and one**: each rebuild raises one count, a count is raised only
 /// below its budget, so a face is triangulated at most
-/// `MAX_FOLD_ROUNDS + MAX_CORRECTION_ROUNDS + 1` times before it
+/// `MAX_FOLD_ROUNDS + MAX_REMOVAL_ROUNDS + MAX_CORRECTION_ROUNDS + 1`
+/// times before it
 /// is accepted or refuses.
 const MAX_FOLD_ROUNDS: usize = 32;
 
@@ -419,15 +450,94 @@ fn mid_cure(e: TessellateError, fk: FaceKey, curing: bool) -> TessellateError {
     }
 }
 
+/// **The rounds that take lattice nodes out of one face**: each takes
+/// out every lattice node a folded triangle joins to two boundary points
+/// (module docs, "Taking a lattice node out"), and such a fold left after
+/// this many refuses [`TessellateError::FoldedTriangle`]. A round takes
+/// at least one node out and none comes back, so a face's rounds are at
+/// most its lattice's nodes; the budget is the typed refusal's backstop
+/// under that, its own count beside the fold's and the correction's.
+/// Its value is a margin over the rounds measured: the most a face of
+/// the suites takes is two. Read through [`removal_budget`].
+const MAX_REMOVAL_ROUNDS: usize = 16;
+
+/// The removal budget: [`MAX_REMOVAL_ROUNDS`], or under `cfg(test)` an
+/// override a row sets (`tests::REMOVALS`).
+fn removal_budget() -> usize {
+    #[cfg(test)]
+    if let Some(k) = tests::REMOVALS.with(std::cell::Cell::get) {
+        return k;
+    }
+    MAX_REMOVAL_ROUNDS
+}
+
 /// The rebuilds one face has spent, by cause.
 #[derive(Default)]
 struct Rounds {
     folds: usize,
+    removals: usize,
     corrections: usize,
-    /// Whether the last rebuild was asked by a fold and the census has
+    /// Whether the last rebuild was asked by a fold (a node taken out or
+    /// a point added) and the census has
     /// not yet read the attempt that follows: the cure's own debris before
     /// it (a triangle of this face inside the rounding) is the fold's.
     curing_a_fold: bool,
+}
+
+/// **The points a face's attempts lay besides its boundary**: the
+/// lattice nodes still laid, then every point a cure added, in the order
+/// added. A lattice node is taken out for good ([`Self::take_out`]), and
+/// its place is barred ([`Self::barred`]). An index is one attempt's:
+/// it names the same point until a node is taken out, which happens only
+/// between attempts.
+struct Candidates {
+    points: Vec<(f64, f64)>,
+    /// How many of `points`, from the first, are lattice nodes.
+    nodes: usize,
+    /// Each taken-out node's place, by its coordinates' bits.
+    barred: HashSet<(u64, u64)>,
+}
+
+impl Candidates {
+    fn of(nodes: Vec<(f64, f64)>) -> Self {
+        Self {
+            nodes: nodes.len(),
+            points: nodes,
+            barred: HashSet::new(),
+        }
+    }
+
+    /// Whether candidate `k` is a lattice node.
+    fn is_node(&self, k: usize) -> bool {
+        k < self.nodes
+    }
+
+    /// Whether `(u, v)` is the place of a node taken out. `-0.0` is `0.0`.
+    fn barred(&self, (u, v): (f64, f64)) -> bool {
+        self.barred.contains(&place(u, v))
+    }
+
+    /// Takes the lattice nodes `out` out, for good.
+    fn take_out(&mut self, mut out: Vec<usize>) {
+        out.sort_unstable();
+        out.dedup();
+        for &k in out.iter().rev() {
+            assert!(self.is_node(k), "candidate {k} is no lattice node");
+            let (u, v) = self.points.remove(k);
+            self.barred.insert(place(u, v));
+            self.nodes -= 1;
+        }
+    }
+
+    /// Appends the points a cure adds.
+    fn extend(&mut self, points: impl IntoIterator<Item = (f64, f64)>) {
+        self.points.extend(points);
+    }
+}
+
+/// A chart point's key: its coordinates' bits, `-0.0` read as `0.0`.
+fn place(u: f64, v: f64) -> (u64, u64) {
+    ((u + 0.0).to_bits(), (v + 0.0).to_bits())
 }
 
 /// **How far a lattice node keeps from the face's boundary**, in its own
@@ -752,9 +862,9 @@ pub(crate) fn tessellate_trimmed(
     // (`TrimmedFace::lay`), decided once, here. The retry loop appends
     // fold points, each strictly inside a kept triangle, and correction
     // points, each on a kept triangle's free side.
-    let mut candidates = trimmed.lay(&lattice);
+    let mut candidates = Candidates::of(trimmed.lay(&lattice));
     let mut rounds = Rounds::default();
-    for _ in 0..=budget(MAX_FOLD_ROUNDS) + crate::correction::budget() {
+    for _ in 0..=budget(MAX_FOLD_ROUNDS) + removal_budget() + crate::correction::budget() {
         // THIS ATTEMPT's columns, cleared at its FIRST line: a
         // discarded attempt's triangles must not contribute to numbers
         // that describe the mesh the face exits on, and every path out
@@ -840,7 +950,7 @@ pub(crate) fn tessellate_trimmed(
     outcome.unwrap_or_else(|| {
         unreachable!(
             "the last attempt accepts or refuses: `TrimmedFace::attempt` asks for a \
-             rebuild only within its cause's budget, and the loop runs both budgets' \
+             rebuild only within its cause's budget, and the loop runs every budget's \
              rounds and one more"
         )
     })
@@ -952,8 +1062,12 @@ struct Emitted {
     /// The points of the triangles read over δ ([`crate::correction`]).
     refine: crate::correction::Pass,
     /// A point inside each kept triangle wound against the face
-    /// ([`TrimmedFace::folded`]), to insert and rebuild.
+    /// ([`TrimmedFace::folded`]) and no lattice node between two
+    /// boundary points, to insert and rebuild.
     folds: Vec<(f64, f64)>,
+    /// The candidate index of each lattice node a kept triangle wound
+    /// against the face joins to two boundary points, to take out.
+    out: Vec<usize>,
     /// Each kept triangle's chart corners, for the face's offers
     /// (`crate::join`).
     book: crate::join::Book,
@@ -1030,6 +1144,7 @@ impl TrimmedFace<'_> {
     /// triangle that is the middle three times, at the azimuth of the
     /// side's end that is no apex. Three constraint sides take
     /// [`Self::inside_point`].
+    #[allow(clippy::too_many_arguments)] // the triangle read in both planes, and the barred places
     fn correction_point(
         plane: CdtPlane,
         surface: &Surface<f64>,
@@ -1038,7 +1153,8 @@ impl TrimmedFace<'_> {
         apex: [bool; 3],
         p: [Point3<f64>; 3],
         free: [bool; 3],
-    ) -> (f64, f64) {
+        barred: impl Fn((f64, f64)) -> bool,
+    ) -> Option<(f64, f64)> {
         let middle = |k: usize| {
             let j = (k + 1) % 3;
             match plane {
@@ -1053,9 +1169,14 @@ impl TrimmedFace<'_> {
                 }
             }
         };
-        crate::correction::point(surface, p, free, middle, || {
-            Self::inside_point(plane, uv, at, apex)
-        })
+        crate::correction::point(
+            surface,
+            p,
+            free,
+            middle,
+            || Self::inside_point(plane, uv, at, apex),
+            barred,
+        )
     }
 
     /// The lattice the face lays ([`lay`]) at its clearance.
@@ -1096,12 +1217,12 @@ impl TrimmedFace<'_> {
     fn attempt(
         &self,
         rounds: &mut Rounds,
-        candidates: &mut Vec<(f64, f64)>,
+        candidates: &mut Candidates,
         measure: &mut AttemptMeasure,
         falsification: &mut Falsification,
     ) -> Result<Next, TessellateError> {
         let fk = self.fk;
-        let mut at = self.insert_points(candidates)?;
+        let mut at = self.insert_points(&candidates.points)?;
         let sides = self.constrain_boundary(&mut at)?;
         crate::region::require_a_region(fk, &sides)?;
         let Some(orientation) = self.orientation else {
@@ -1113,6 +1234,7 @@ impl TrimmedFace<'_> {
             triangles,
             refine,
             folds,
+            out,
             book,
             inside,
         } = self.emit(&at, &sides, orientation, candidates, measure, falsification)?;
@@ -1124,6 +1246,20 @@ impl TrimmedFace<'_> {
         // where the CDT runs (`TrimmedFace::inside_point`) is inserted and
         // the face rebuilt, which takes the fold apart; one the retry
         // budget does not clear refuses typed.
+        //
+        // A fold that joins a lattice node to two boundary points takes
+        // the node out instead (module docs, "Taking a lattice node
+        // out"), and while any such fold stands the attempt's other folds
+        // wait for the triangulation without those nodes.
+        if !out.is_empty() {
+            if rounds.removals == removal_budget() {
+                return Err(TessellateError::FoldedTriangle { face: fk });
+            }
+            rounds.removals += 1;
+            rounds.curing_a_fold = true;
+            candidates.take_out(out);
+            return Ok(Next::Rebuild);
+        }
         if !folds.is_empty() {
             if rounds.folds == budget(MAX_FOLD_ROUNDS) {
                 return Err(TessellateError::FoldedTriangle { face: fk });
@@ -1384,7 +1520,7 @@ impl TrimmedFace<'_> {
         at: &Cdt,
         sides: &Sides,
         orientation: PolygonOrientation,
-        candidates: &[(f64, f64)],
+        candidates: &Candidates,
         measure: &mut AttemptMeasure,
         falsification: &mut Falsification,
     ) -> Result<Emitted, TessellateError> {
@@ -1417,14 +1553,14 @@ impl TrimmedFace<'_> {
             }
         }
         used.sort_unstable_by(|&a, &b| {
-            let ((ua, va), (ub, vb)) = (candidates[a], candidates[b]);
+            let ((ua, va), (ub, vb)) = (candidates.points[a], candidates.points[b]);
             va.total_cmp(&vb).then(ua.total_cmp(&ub))
         });
         used.dedup();
         let mut interior: Vec<Point3<f64>> = Vec::with_capacity(used.len());
         let mut grid_ids: HashMap<usize, PatchVertex> = HashMap::new();
         for &k in &used {
-            let (u, v) = candidates[k];
+            let (u, v) = candidates.points[k];
             #[allow(clippy::cast_possible_truncation)]
             let id = PatchVertex::Local(interior.len() as u32);
             interior.push(surface.eval(u, v));
@@ -1454,6 +1590,7 @@ impl TrimmedFace<'_> {
         // (`correction::Pass`).
         let mut refine = crate::correction::Pass::new();
         let mut folds = Vec::new();
+        let mut out = Vec::new();
         let mut book = crate::join::Book::default();
         // Each run's CDT vertex ([`Run`]).
         let run_at: HashMap<usize, &Run> = self
@@ -1524,7 +1661,9 @@ impl TrimmedFace<'_> {
                         !cdt.exists_constraint(vs[k].fix(), vs[(k + 1) % 3].fix())
                     });
                     let p = corners.map(|c| c.id.position(shared, interior));
-                    Self::correction_point(plane, surface, &uv, developed, apex, p, free)
+                    Self::correction_point(plane, surface, &uv, developed, apex, p, free, |at| {
+                        candidates.barred(at)
+                    })
                 }
             };
             let mut a_fold = false;
@@ -1666,8 +1805,10 @@ impl TrimmedFace<'_> {
                         }
                     }
                 }
-                if crate::correction::fires(verdict) {
-                    refine.push(correction_point());
+                if crate::correction::fires(verdict)
+                    && let Some(at) = correction_point()
+                {
+                    refine.push(at);
                 }
                 let wound = crate::tessellate::Wound(flip);
                 book.push(
@@ -1678,7 +1819,12 @@ impl TrimmedFace<'_> {
                 );
             }
             if a_fold {
-                folds.push(inside_point());
+                match lattice_node_between_boundary_points(vs.map(|vtx| meta[vtx.fix().index()].2))
+                    .filter(|&k| candidates.is_node(k))
+                {
+                    Some(k) => out.push(k),
+                    None => folds.push(inside_point()),
+                }
             }
         }
 
@@ -1687,9 +1833,27 @@ impl TrimmedFace<'_> {
             triangles,
             refine,
             folds,
+            out,
             book,
             inside,
         })
+    }
+}
+
+/// The one candidate among a triangle's corners `slots` when the other
+/// two are boundary points: the corner a fold of it can give up
+/// (module docs, "Taking a lattice node out").
+fn lattice_node_between_boundary_points(slots: [Slot; 3]) -> Option<usize> {
+    let grid: Vec<usize> = slots
+        .iter()
+        .filter_map(|s| match *s {
+            Slot::Grid(k) => Some(k),
+            Slot::Boundary(_) => None,
+        })
+        .collect();
+    match grid[..] {
+        [k] => Some(k),
+        _ => None,
     }
 }
 
@@ -3977,6 +4141,12 @@ pub(super) mod tests {
         /// through the real call path at a budget no body reaches by
         /// itself. The correction's seams are `correction::tests`'.
         pub(crate) static LAST_ATTEMPT: std::cell::Cell<Option<usize>> =
+            const { std::cell::Cell::new(None) };
+        /// The removal budget, when a row sets it (`super::removal_budget`).
+        /// A row cannot do without it: no body of the suites spends the
+        /// shipped budget, and its refusal is read through the real call
+        /// path.
+        pub(crate) static REMOVALS: std::cell::Cell<Option<usize>> =
             const { std::cell::Cell::new(None) };
     }
 

@@ -366,7 +366,10 @@ pub enum TessellateError {
     /// past the 3-D chord beside it (within the boundary arc's sagitta)
     /// makes a triangle that folds over that chord. The mesh would
     /// still be closed and manifold, so the per-triangle winding census
-    /// refuses it.
+    /// reads it and the chart lane cures it: a lattice node the fold
+    /// joins to two boundary points is taken out, and any other fold gets
+    /// a point inside it. A fold left when the cure's budgets are spent,
+    /// or the cure's own debris, refuses as this.
     FoldedTriangle {
         /// The face whose patch folds.
         face: FaceKey,
@@ -677,8 +680,9 @@ impl TessellateError {
             ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \
-                 it and is wound against the face in 3-D — the mesh would be \
-                 closed and wrong, so it is refused; a finer δ may clear it",
+                 it and is wound against the face in 3-D, and neither taking its \
+                 lattice node out nor a point inside it cleared the fold — the mesh \
+                 would be closed and wrong, so it is refused; a finer δ may clear it",
             ),
             Self::UnresolvedWinding { unresolved, .. } => {
                 let crate::validate::Unresolved {

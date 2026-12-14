@@ -48,6 +48,9 @@
 //! first is refused in `TrimmedFace::insert_points` and the second in
 //! `constrain_boundary`, which finds a side realised through it.
 //!
+//! A point at the place of a lattice node the fold cure took out is not
+//! tried at all ([`point`]).
+//!
 //! What reaches them is stated to what was tried and no further. The
 //! rule's point is a free side's middle or a triangle's centroid, so in
 //! exact arithmetic it is never an existing vertex nor on a constraint;
@@ -148,11 +151,17 @@ pub(crate) fn chart_centroid(uv: &[[f64; 2]; 3]) -> (f64, f64) {
 /// from corner `k` to corner `k + 1` is no constraint. `middle(k)` is
 /// that side's middle in the chart, taken where the lane's triangulation
 /// runs; `inside` is the lane's point inside the triangle, asked only
-/// where all three sides are constraints.
+/// where all three sides are constraints. `barred` says whether a chart
+/// point is the place of a lattice node the fold cure took out
+/// (`trimmed`, "Taking a lattice node out"): the point is never one, so
+/// a free side whose middle is barred gives way to the next farthest,
+/// and `None` answers a triangle with no point left to add, which then
+/// stays over δ.
 ///
 /// A side's distance is its chord's middle against the surface at the
 /// side's middle, one surface evaluation for each free side. The side
-/// chosen is the free one whose distance is greatest; a side along a
+/// chosen is the free one whose distance is greatest and whose middle
+/// is not barred; a side along a
 /// ruling of a ruled chart has its chord on the surface, a distance of
 /// nothing, and is chosen last. A constraint side is never chosen: a boundary side's
 /// middle is the neighbouring face's to place, and a crease link's is the
@@ -173,7 +182,8 @@ pub(crate) fn point(
     free: [bool; 3],
     middle: impl Fn(usize) -> (f64, f64),
     inside: impl FnOnce() -> (f64, f64),
-) -> (f64, f64) {
+    barred: impl Fn((f64, f64)) -> bool,
+) -> Option<(f64, f64)> {
     let sag = |k: usize| {
         let (a, b) = (p[k], p[(k + 1) % 3]);
         let (u, v) = middle(k);
@@ -184,13 +194,20 @@ pub(crate) fn point(
         .sqrt()
     };
     let sags: [Option<f64>; 3] = core::array::from_fn(|k| free[k].then(|| sag(k)));
-    match (0..3)
+    // Farthest first, and among equal distances the later side first.
+    let mut order: Vec<(usize, f64)> = (0..3)
+        .rev()
         .filter_map(|k| sags[k].map(|s| (k, s)))
-        .max_by(|a, b| a.1.total_cmp(&b.1))
-    {
-        Some((k, _)) => middle(k),
-        None => inside(),
+        .collect();
+    order.sort_by(|a, b| b.1.total_cmp(&a.1));
+    if order.is_empty() {
+        let at = inside();
+        return (!barred(at)).then_some(at);
     }
+    order
+        .iter()
+        .map(|&(k, _)| middle(k))
+        .find(|&at| !barred(at))
 }
 
 /// **Whether a triangle's verdict asks for a point**: on
@@ -349,7 +366,7 @@ pub(crate) mod tests {
         let (s, uv, p) = triangle();
         let middle = |k: usize| chart_middle(&uv, k);
         let inside = || chart_centroid(&uv);
-        let at = |free: [bool; 3]| point(&s, p, free, middle, inside);
+        let at = |free: [bool; 3]| point(&s, p, free, middle, inside, |_| false).unwrap();
         assert_eq!(at([true; 3]), middle(0), "the side that sags most");
         assert_eq!(
             at([false, true, true]),
