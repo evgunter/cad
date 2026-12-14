@@ -402,14 +402,14 @@ fn the_meridian_rung_at_any_pose_scale_and_band() {
 /// The span [`door`] reads.
 const DOOR_SPAN: (f64, f64) = (0.3, 2.1);
 
-/// The reach the within-band reader reads a stored frame within
-/// ([`crate::curve_face::pose::STORED_FRAME_REACH`], the session box
-/// until the run's own reach is handed down:
-/// `work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
-const STORED_FRAME_REACH: f64 = geom_core::tolerance::SESSION_BOX_EXTENT;
+/// The reach the within-band reader reads a stored frame within: the
+/// door's own, the session box until the run's reach is handed down
+/// (`work/conic/the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down.md`).
+use crate::curve_face::pose::STORED_FRAME_REACH;
 
 /// The span's lever from the torus's stored centre, as the reach door
-/// measures it: the middle point's largest coordinate from the centre,
+/// measures it, read here independently of the door so a change to its
+/// measure moves this row: the middle point's largest coordinate from the centre,
 /// plus half the span's arc.
 fn lever(circle: Circle, torus: Torus, (t0, t1): (f64, f64)) -> f64 {
     let p = circle.carrier().eval(0.5 * (t0 + t1)) - torus.c;

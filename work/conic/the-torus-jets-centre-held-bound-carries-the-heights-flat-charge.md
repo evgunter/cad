@@ -30,6 +30,6 @@ Each now refuses `Unsettled::Tangency`, except the last at ε 1e-12, which is `E
 - ρ 1e7 at 100ε, ε 1e-9 (3);
 - ρ 1e7 at 1e5ε, ε 1e-12 (3, `Exhausted`).
 
-The rest refuse `Unsettled::Tangency`.
+The rest refuse `Unsettled::Tangency`. No row pins these 12; the probe above is their only measurement.
 
 **The fix**: form `Position::height`'s pair (and its constant's dot) in running arithmetic, as `conic/polynomial` did for `Position::squared_distance`. Only bounds move, never a value's bits. Every first-degree reader gains; the torus jet's bound then falls to the operations' own rounding.

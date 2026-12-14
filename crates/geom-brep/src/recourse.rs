@@ -1169,10 +1169,7 @@ pub fn fitted_door_recourse(at: impl Into<ReadAt>) -> String {
 
 /// The recourse for a surface whose stored frame a reading reaches past
 /// the rounding's reach ([`crate::AnalyticRung3Refusal::PastReach`]).
-pub const PAST_REACH_RECOURSE: &str = concat!(
-    "The face's stored frame is read too far from its stored point. ",
-    geom_core::kernel_limit_recourse!()
-);
+pub const PAST_REACH_RECOURSE: &str = geom_core::kernel_limit_recourse!();
 
 /// The recourse for a fitted-grade image handed to the closed-form door
 /// ([`crate::PcurveCertifyError::FittedGradeAtClosedFormDoor`]).

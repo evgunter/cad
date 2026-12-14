@@ -1724,6 +1724,9 @@ mod stored_curve_rows {
                         // (`Frame::rounding`), which stands within
                         // `(axis, seam)` of them: the curve it means is
                         // within `a·|κ|·seam + b·|σ|·(axis + seam)` of this one.
+                        // That bound is first-order (`Frame::rounding`); twice it
+                        // holds the second-order rest and the allowance's own `f64`
+                        // reading, and the row also passes at once it.
                         let u = d3(frame.u_ref());
                         let v = cross(&d3(frame.axis()), &u);
                         let (axis_off, seam_off) = frame.rounding();
