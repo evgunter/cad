@@ -2410,3 +2410,7 @@ The gate's remaining reds are inherited:
   (`work/green/main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96.md`);
 - demos `eps_regression::certified_cells_run_green_at_default_eps`
   (`work/green/main-red-demo-tour-wall-1-no-longer-refuses-at-default-eps.md`).
+
+Tier for `ux/hold-on-scroll` (lane session_013mPGJ3HJPPpYrqmodjduZ2):
+a single FULL review on Opus. The hold's arithmetic is subtle but
+local, and the row it adds is the falsifier.
