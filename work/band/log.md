@@ -1650,3 +1650,10 @@ Fix pass 4 was sent with the union. CI's only reds remain the three work/green r
   - a new public variant `ContactUnbuilt::RunsOnASeam`, so the seam-runner refusal is distinguishable.
 
   I accept the variant without asking Ev: it is a refusal class within the existing enum's design, like `Caps` before it, not an API shape change. S9 is already tracked under HELDRECORDS. Sent to the same reviewer for a delta re-read, asking it to push on whether the chord is the right guard line and on plane walls split across the strip.
+
+- 2026-12-14 — PR 9300 re-review of fix pass 1: MERGEABLE-WITH-NITS. M1 and M2 are demonstrated closed across p1–p5, q1–q7 and new s1–s3 at three ε, with no defect-class refusal, no order disagreement and no wrong volume. The chord is the right guard line for a cylinder wall. A plane wall broken across the strip refuses typed at the reach (`FaceClearance`) before the carve. Arcs from 89° to 162° build exact. The remaining nits:
+  - N1, a stale step-6 header: I fixed it myself (a1e0f51f53).
+  - N2: a wall face wholly inside the crescent now refuses `Foot` where pass 0 built. This is typed and main refuses it too; accepted.
+  - N3: `Escalated` vs `Foot` near a foot depending on form. Typed and disclosed; accepted.
+
+  Merging once CI on a1e0f51f53 is green.
