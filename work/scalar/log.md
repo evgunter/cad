@@ -1579,4 +1579,5 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - `refs` both ways between `a-stretched-lines-restated-image-rounds-uncharged` and `a-lifted-rows-shift-rounding-is-charged-by-no-reader`.
 - **The ε 1e-6 red the lane met:** `three_solids_on_one_line::a_prism_moved_off_the_line_builds_or_escalates_typed_in_every_member_order`. It is equally red at the merge base `a5b01a29e3`, and no row says it is red at 1e-6. The lane is capturing the failure on main, and it goes on GREEN when that is in.
 - **The arm unit (9245)** stacks on this ground. Its choice 2 restates a stated `General` by `knots_scaled` and refits a `Fitted` row. It splits `RowStretch::NotCarried` by arm when it merges main.
-- **Usage** (Opus 5.5, through the fix pass) is in the lane's final report.
+- **Filed on GREEN, 07:55Z:** `main-red-a-prism-moved-off-the-line-builds-no-vertex-at-meet-at-1e-6` (P3). On main `3db76965f` at ε 1e-6 the union holds no vertex at `MEET` (`three_solids_on_one_line.rs:502`, member order `[3, 1, 2, 0]`); it passes at 1e-9 and 1e-12. It is cross-referenced to HELDRECORDS' P2 fold row.
+- **The lane is archived.** Usage for the measurement, the fix, the review fixes and the 1e-6 capture, on Opus 5.5: 184,178 output tokens, $29.41. The review, on Fable 5.2: 69,284 output tokens, $9.81.
