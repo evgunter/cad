@@ -179,8 +179,10 @@ pub(super) enum Point {
     /// A critical point decided Zero, not yet in the sweep's list.
     Decided(Box<Critical>),
     /// Nothing decided here: no zero proved alone in the box, a zero
-    /// decided past the band, one a region already listed holds, or a
-    /// node whose frame does not read over the box it contracted to.
+    /// decided past the band, one a region already listed holds, one
+    /// whose box was still narrowing at the operator's last round (its
+    /// point and frame are read over the box it settles to, from a
+    /// narrower cell), or a node whose frame does not read over that box.
     Open,
     /// A zero proved alone but not decided, at this chart point.
     Undecided((f64, f64)),
@@ -200,7 +202,8 @@ pub(super) fn decide(
     let d = match crate::ssi::node::isolate(jets, phi, x, band) {
         Isolated::NoZero | Isolated::Unproved | Isolated::Past => return Point::Open,
         Isolated::Undecided(at) => return Point::Undecided(at),
-        Isolated::Decided(d) => d,
+        Isolated::Decided(d) if d.settled => d,
+        Isolated::Decided(_) => return Point::Open,
     };
     let b = d.last;
     let rect = |b: [Interval; 2]| UvRect {

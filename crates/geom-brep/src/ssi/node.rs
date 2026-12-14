@@ -229,6 +229,10 @@ pub(crate) struct Decided {
     pub(crate) hessian: [[Interval; 2]; 2],
     /// `φ`'s value's margin over `last`, decided Zero.
     pub(crate) margin: geom_core::MarginDiag,
+    /// Whether a last round left `last` no narrower: where not, the
+    /// operator stopped at its round limit, and `last` is wider than it
+    /// contracts to.
+    pub(crate) settled: bool,
 }
 
 /// **What [`isolate`] reads of `∇φ`'s zeros in a box.**
@@ -337,6 +341,7 @@ fn isolate_split(jets: &Jets, phi: &ImplicitForm, x: UvRect, splits: u32, band: 
         kind,
         hessian: at.hessian,
         margin,
+        settled,
     })
 }
 
