@@ -412,6 +412,26 @@ fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
     let Err(refusal) = crate::curve_face::cross(&span, &fx.surface, band()) else {
         return false;
     };
+    // Numbers past the box: no pose reads there (`walk::lever_length`).
+    let posed = |w: &crate::curve_face::Undecided<f64, crate::curve_face::CrossWhy>| {
+        matches!(
+            w.why,
+            crate::curve_face::CrossWhy::Method {
+                fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                    row: "spline_composite_posed"
+                }),
+                ..
+            }
+        )
+    };
+    if refusal.windows.iter().all(posed) {
+        assert!(
+            past_the_box(fx),
+            "{}: only numbers past the box refuse the pose: {refusal:?}",
+            fx.label
+        );
+        return true;
+    }
     let walked = super::method(&span, &fx.surface, band());
     let inside = !walked.held.is_empty()
         && walked.held.iter().all(|held| {
@@ -435,6 +455,35 @@ fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
         walked.held
     );
     true
+}
+
+/// **Whether a fixture's numbers pass the session box**, per coordinate:
+/// a control point's coordinate (the net's hull holds the span) plus the
+/// surface's chart origin's, or the form's radius, past
+/// `SESSION_BOX_EXTENT`.
+fn past_the_box(fx: &Fx) -> bool {
+    let box_extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+    let Some((origin, _)) = crate::pcurve_cache::projected::chart_frame(&fx.surface) else {
+        return true;
+    };
+    let most = |pick: fn(&Point3<f64>) -> f64| {
+        fx.net
+            .control()
+            .iter()
+            .map(|p| pick(p).abs())
+            .fold(0.0, f64::max)
+            + pick(&origin).abs()
+    };
+    let radius = match &fx.surface {
+        Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
+        Surface::Torus { .. } => fx.surface.revolved_radii().0,
+        _ => 0.0,
+    };
+    most(|p| p.x)
+        .max(most(|p| p.y))
+        .max(most(|p| p.z))
+        .max(radius)
+        > box_extent
 }
 
 /// The bracket a proposal holds, at its outer ends.
@@ -643,10 +692,11 @@ fn a_span_end_on_the_surface_is_its_own_bracket() {
     );
 }
 
-/// **A near end whose residual reads the far side is the end's
-/// meeting.** A straight cubic crosses a cylinder a kilometre across at a
-/// sine of `10⁻³` at `t = 0.37`, and the span starts 195 float steps
-/// before that: within the band of the crossing. The form, read at the
+/// **A steep near end whose residual reads the far side is the end's
+/// meeting.** A straight cubic crosses a cylinder of a metre's radius at
+/// a sine of `10⁻²` at `t = 0.37` (posed steep: `L ÷ s` about 140 against
+/// the box), and the span starts 195 float steps before that: within the
+/// band of the crossing. The form, read at the
 /// start, is on the near side of its change, so the walk locates a
 /// crossing on the start's piece; the residual, read at the start, is
 /// already on the far side, so it has no change on the piece. The start
@@ -659,14 +709,7 @@ fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
     let d = unit(Vec3::new(0.61, 0.33, -0.2));
     let q = Point3::new(0.13, -0.27, 0.41);
     let line = segment(3, q - d * (0.37 * 0.5), q + d * (0.63 * 0.5));
-    let fx = crossing_at(
-        "near end",
-        "cylinder",
-        (1000.0, 0.0),
-        1e-3,
-        line.clone(),
-        0.37,
-    );
+    let fx = crossing_at("near end", "cylinder", (1.0, 0.0), 1e-2, line.clone(), 0.37);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(line));
     let mut start = 0.37f64;
     for _ in 0..195 {
@@ -825,7 +868,7 @@ fn offset_circle(radius: f64, d: f64, (from, to): (f64, f64)) -> (Surface<f64>, 
 }
 
 /// **The slope's verdict is read only where its own pose holds**
-/// (`walk::slope_lever`). A circle crossing a cylinder of a kilometre at
+/// (`walk::slope_lever`). A circle crossing a cylinder of 800 m at
 /// the shallow sine `d ÷ R`, read with a zero of `2·10⁻¹³` m: the slope
 /// row's terms stand at `R²`, its least coefficient at `R · d`. Where
 /// `d` keeps the lever within the box, the crossing is placed, its
@@ -884,17 +927,17 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
         )
     };
     assert_eq!(
-        read("inside", offset_circle(1e3, 1e-9, once)),
+        read("inside", offset_circle(800.0, 1e-9, once)),
         (true, false),
         "inside its lever the shallow crossing is placed"
     );
     assert_eq!(
-        read("past", offset_circle(1e3, 1e-11, once)),
+        read("past", offset_circle(800.0, 1e-11, once)),
         (false, true),
         "past its lever the slope's verdict is a window"
     );
     assert_eq!(
-        read("twice, past", offset_circle(1e3, 1e-11, twice)),
+        read("twice, past", offset_circle(800.0, 1e-11, twice)),
         (false, true),
         "a double crossing past its lever is the same window"
     );

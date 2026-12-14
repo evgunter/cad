@@ -752,6 +752,17 @@ impl<T: Decide> Place<T> {
                 }),
         }
     }
+
+    /// **A searched root's whole bracket, read at once**, for a reader
+    /// whose one reading holds every candidate between the bracket's two
+    /// ends (a reading of the stretch they bound, at `T`): `read` of the
+    /// ends, ascending. `None` for a solved root, which has no bracket.
+    pub fn decide_bracket<R: Selection>(&self, read: impl Fn((T, T)) -> R) -> Option<R> {
+        match self {
+            Self::Solved { .. } => None,
+            Self::Proposed(found) => Some(read(found.held.ends())),
+        }
+    }
 }
 
 /// **What a meeting is** ([`Meeting`]).

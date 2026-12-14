@@ -3207,24 +3207,36 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         // side at: the residual it bisected, at the carrier's point, each
         // end's sign read alone (a product of two small residuals can
         // underflow to zero).
-        let changes_sign = |row, past_the_band: bool| {
+        // How the walk read a bracket's two ends: proved (a steep
+        // crossing, a conic), decided past the band (a shallow crossing),
+        // or one a span end read within the band and the other decided
+        // past it (a joined one, `true` where the span end is the start).
+        #[derive(Clone, Copy)]
+        enum Read {
+            Proved,
+            Band,
+            Joined(bool),
+        }
+        let changes_sign = |row, how: Read| {
             use geom_core::Sign;
             let (lo, hi) = found.held().ends();
-            // A shallow crossing's ends are read as its walk read them,
-            // decided past the band; a steep one's, proved.
+            // Each end is read as the walk read it.
             let side = |at: T| {
                 let margin = geom_core::Margin::of(residual(at));
-                if past_the_band {
-                    geom_core::k_stats::decide(row, margin, band)
-                } else {
-                    geom_core::k_stats::prove(row, margin)
+                match how {
+                    Read::Proved => geom_core::k_stats::prove(row, margin),
+                    Read::Band | Read::Joined(_) => geom_core::k_stats::decide(row, margin, band),
                 }
             };
-            match (side(lo), side(hi)) {
-                (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) if !past_the_band => Ok(()),
-                (Ok(a), Ok(b)) if a != b && a != Sign::Zero && b != Sign::Zero => Ok(()),
-                (Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
-                (Err(diag), _) | (_, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
+            let off = |s: Sign| s != Sign::Zero;
+            match (how, side(lo), side(hi)) {
+                (Read::Proved, Ok(Sign::Zero), _) | (Read::Proved, _, Ok(Sign::Zero)) => Ok(()),
+                (_, Ok(a), Ok(b)) if a != b && off(a) && off(b) => Ok(()),
+                // The span end within the band, the other end past it.
+                (Read::Joined(true), Ok(Sign::Zero), Ok(b)) if off(b) => Ok(()),
+                (Read::Joined(false), Ok(a), Ok(Sign::Zero)) if off(a) => Ok(()),
+                (_, Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
+                (_, Err(diag), _) | (_, _, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
             }
         };
         let on_residual = |row| {
@@ -3246,16 +3258,21 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             (Door::SplineComposite, Held::Composite(bracket)) => {
                 inside()?;
                 if let crate::curve_face::composite::Bracket::Crossing(_, closing) = bracket {
+                    use crate::curve_face::composite::Closing;
                     changes_sign(
                         "spline_composite_stored_root_bracket",
-                        *closing == crate::curve_face::composite::Closing::Band,
+                        match *closing {
+                            Closing::Proved => Read::Proved,
+                            Closing::Band => Read::Band,
+                            Closing::Joined { at_start } => Read::Joined(at_start),
+                        },
                     )?;
                 }
                 on_residual("spline_composite_root_on")
             }
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
                 inside()?;
-                changes_sign("conic_stored_root_bracket", false)?;
+                changes_sign("conic_stored_root_bracket", Read::Proved)?;
                 on_residual("conic_stored_root_on")
             }
             (Door::SplineFace, Held::Advance(_)) => {

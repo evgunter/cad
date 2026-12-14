@@ -1,0 +1,72 @@
+//! Review rows (delta round) on the ring composite at `ad27299cd`.
+
+#![allow(clippy::unwrap_used, clippy::panic)]
+
+use geom::{NurbsCurve3, Surface};
+use geom_core::spline::KnotVector;
+use geom_core::{Band, Point3, Vec3};
+
+use crate::curve_pair::Span;
+
+/// **A shallow crossing beside an interior knot is found, or lies in a
+/// window.** A cubic B-spline along a straight line at a sine of `10⁻³`
+/// to the ground, its knot at `½`, the piece before the knot covering a
+/// tenth of the line and the piece after nine tenths. The ground is
+/// moved so that the crossing stands a fifth of a zero band before the
+/// knot's point, in the piece before the knot: both pieces read within
+/// the band at the knot, and the walk closes the crossing on the run
+/// that spans it. The crossing is posed shallow (`L ÷ s` past the box at
+/// `L ≈ 1.2 m`), so the run's ends are read against the band.
+///
+/// The table either finds the crossing or holds its root inside a
+/// window: a meeting outside every window that is not reported is lost.
+/// Red at `ad27299cd`: at ε `10⁻⁹` the run's end reads in the band's gap,
+/// the walk's window is the piece after the knot alone, `(0.4999999633,
+/// 1)` once placed, and the root at `0.4999997576` is in no window and
+/// no meeting. The same at a sine of `10⁻⁵` and ε `10⁻¹²`.
+#[test]
+fn a_shallow_crossing_before_a_knot_is_found_or_held_in_a_window() {
+    for (sin, delta, zero) in [(1e-3, -0.2, 1e-9), (1e-5, -0.3, 1e-12), (1e-3, -0.5, 1e-9)] {
+        let band = Band::new(zero, 10.0 * zero).unwrap();
+        let d = Vec3::new((1.0f64 - sin * sin).sqrt(), 0.0, sin);
+        let shares = [0.0, 0.05, 0.1, 0.6, 1.0];
+        let control: Vec<Point3<f64>> = shares.iter().map(|&s| Point3::origin() + d * s).collect();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let net = NurbsCurve3::new(kv, control, vec![1.0; 5]).unwrap();
+        let knot = net.eval(0.5);
+        let height = knot.z + delta * zero;
+        let ground = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(knot.x, knot.y, height),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+        };
+        // The root, by bisecting the carrier's height above the ground.
+        let (mut lo, mut hi) = (0.0f64, 1.0f64);
+        for _ in 0..200 {
+            let c = 0.5 * (lo + hi);
+            if net.eval(c).z < height {
+                lo = c;
+            } else {
+                hi = c;
+            }
+        }
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+        let span = Span::new(&carrier, (0.0, 1.0));
+        let (found, windows): (Vec<f64>, Vec<(f64, f64)>) =
+            match crate::curve_face::cross(&span, &ground, band) {
+                Ok(c) => (c.meetings.iter().map(|m| m.place.value()).collect(), vec![]),
+                Err(r) => (
+                    r.found.iter().map(|m| m.place.value()).collect(),
+                    r.windows.iter().map(|w| w.window).collect(),
+                ),
+            };
+        let near = 2.0 * zero / sin;
+        assert!(
+            found.iter().any(|t| (t - lo).abs() < near)
+                || windows.iter().any(|&(a, b)| a <= lo && lo <= b),
+            "sine {sin:e}, ε {zero:e}: the root {lo:.17} is neither found {found:?} nor in a window {windows:?}"
+        );
+    }
+}

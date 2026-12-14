@@ -128,6 +128,11 @@ const FLOOR_SHARE: f64 = 1.0 / 1_099_511_627_776.0;
 /// bisection ([`closed`]), which halves to adjacent scalars.
 const BISECTIONS: u32 = 64;
 
+/// The most steps a shallow bracket's undecided end takes outward within
+/// its monotone stretch ([`closed`]), each doubling the bracket: from a
+/// float step, past the stretch's whole length.
+const WIDENINGS: usize = 1100;
+
 /// One piece of the composite: its parameter's ends at the scalar, their
 /// `f64` shadow, the numerator's and denominator's Bernstein rows, and
 /// the carrier's own homogeneous rows in the chart frame (`w·x`, `w·y`,
@@ -254,7 +259,9 @@ fn read<T: crate::ScalarLanes>(
         // piece does not read stays open, and is a window where the next
         // piece opens or the walk ends.
         let pending = open.as_ref().is_some_and(|o| o.0 == piece.shadow.0);
-        let bounds = (piece.a, piece.b);
+        // The window a refusal holds: the piece, or the stretch of the
+        // pieces an arm read with it.
+        let window = std::cell::Cell::new((piece.a, piece.b));
         let visit = || -> Result<Step<Piece<T>, CompositeRefusal>, CompositeRefusal> {
             if clear(&piece, &read) {
                 return Ok(Step::Settled);
@@ -269,6 +276,12 @@ fn read<T: crate::ScalarLanes>(
                 return Err(Unsettled::Meter { row: POSED }.into());
             }
             let shallow = |left: Sign, part: &Piece<T>| -> Result<bool, CompositeRefusal> {
+                // Where `L` itself passes the box, a sign decided past the
+                // band is read on numbers that round past the headroom,
+                // and is not the model's: no pose reads there.
+                if !posed(far) {
+                    return Err(Unsettled::Meter { row: POSED }.into());
+                }
                 Ok(!posed(far * root_lever(part, left, meters, &read)?))
             };
             let (ra, rb) = (
@@ -280,8 +293,9 @@ fn read<T: crate::ScalarLanes>(
                 (Reading::Past(l), Reading::Past(_)) => {
                     let speed = sup_speed(&piece).ok_or(Unsettled::Reach)?;
                     let shallow = shallow(l, &piece)?;
+                    let whole = (piece.a, piece.b);
                     let (t, bracket) =
-                        closed(net, surface, band, (piece.a, piece.b), (speed, shallow))?;
+                        closed(net, surface, band, (whole, whole), (speed, shallow, None))?;
                     meetings.push(Meeting::Crossing(t, bracket));
                 }
                 (Reading::Near(_), Reading::Near(_)) => {
@@ -329,6 +343,9 @@ fn read<T: crate::ScalarLanes>(
                         ));
                         return Ok(Step::Settled);
                     };
+                    // Whatever the arm refuses, its window holds the run
+                    // it read: both pieces.
+                    window.set((before.a, piece.b));
                     // Every point of the two pieces within the band lies
                     // between their runs at the knot.
                     let run = (
@@ -345,8 +362,13 @@ fn read<T: crate::ScalarLanes>(
                             return Err(Unsettled::Reach.into());
                         };
                         let shallow = shallow(l, &before)? || shallow(l, &piece)?;
-                        let (t, bracket) =
-                            closed(net, surface, band, run, (first.max(second), shallow))?;
+                        let (t, bracket) = closed(
+                            net,
+                            surface,
+                            band,
+                            (run, (before.a, piece.b)),
+                            (first.max(second), shallow, None),
+                        )?;
                         Meeting::Crossing(t, bracket)
                     });
                 }
@@ -358,7 +380,7 @@ fn read<T: crate::ScalarLanes>(
             // A fault is the reading's, never a stretch's.
             Err(refusal @ CompositeRefusal::Contradiction(_)) => Step::Stop(refusal),
             Err(refusal) => {
-                windows.push((bounds, refusal.fault()));
+                windows.push((window.get(), refusal.fault()));
                 Step::Settled
             }
         }
@@ -733,8 +755,10 @@ fn cut<T: Decide>(
 /// is bisected ([`crate::half_angle::Bisected::closed`]). The residual is
 /// the surface's own distance, posed where its root is decided (DESIGN
 /// `[simple.conditioned]`): the form's sign change is a search step and
-/// is not the bracket. `speed` bounds the carrier's speed over
-/// `[lo, hi]`. With the bracket, its middle: the candidate proposed.
+/// is not the bracket. `speed` bounds the carrier's speed over `outer`,
+/// the monotone stretch (one piece, or the two at a knot) that holds
+/// `[lo, hi]` and no other crossing. With the bracket, its middle: the
+/// candidate proposed.
 ///
 /// How the bracket is read is the crossing's pose ([`posed`]):
 ///
@@ -745,8 +769,20 @@ fn cut<T: Decide>(
 ///   past the band (`spline_composite_bracket_band`), the ordinary `f64`
 ///   verdict, and the bracket's ends moved out to where it is
 ///   ([`Closing::Band`]): about two zero bands over the crossing's sine
-///   long, the root's reach. The piece's slope is posed one-signed across
-///   it ([`slope_lever`]), so it holds one meeting.
+///   long, the root's reach. An end of `[lo, hi]` the residual reads
+///   within the band, or in its gap, steps outward within `outer`, each
+///   step doubling the bracket, until its side is decided past the band
+///   (the form and the residual read the band apart by their rounding, so
+///   where the form first reads past the band the residual can still read
+///   inside it). The piece's slope is posed one-signed across `outer`
+///   ([`slope_lever`]), so the bracket holds one meeting.
+/// - **joined** (shallow, `joined` naming an end of `[lo, hi]` that is a
+///   span end): that end read within the band, its side not decided, and
+///   the other decided past it. Band-decided sides cannot show that the
+///   end's zero holds the residual's change, so the bracket keeps the
+///   span end as its end ([`Closing::Joined`]), and the meeting is the
+///   end's by its run where the end rule joins it, read with its bracket
+///   (`cross::place`).
 ///
 /// # Errors
 ///
@@ -757,8 +793,8 @@ fn closed<T: Decide>(
     net: &NurbsCurve3<T>,
     surface: &Surface<T>,
     band: Band,
-    (lo, hi): (T, T),
-    (speed, shallow): (T, bool),
+    ((lo, hi), outer): ((T, T), (T, T)),
+    (speed, shallow, joined): (T, bool, Option<bool>),
 ) -> Result<(T, Bracket<T>), CompositeRefusal> {
     let residual = |t: T| crate::implicit_residual(surface, net.eval(t));
     let side = |t: T| {
@@ -772,11 +808,46 @@ fn closed<T: Decide>(
             prove(BRACKET_SIDE, Margin::sign_of(residual(t))).map(Some)
         }
     };
+    let decided = |read: &Result<Option<Sign>, Indeterminate>| matches!(read, Ok(Some(_)));
+    let (mut lo, mut hi) = (lo, hi);
+    let (mut l, mut r) = (side(lo), side(hi));
+    if shallow {
+        // Each end not decided past the band steps outward within
+        // `outer`, the bracket doubling, a joined end excepted.
+        for _ in 0..WIDENINGS {
+            let lo_out = !decided(&l)
+                && joined != Some(true)
+                && lo.value_channel() > outer.0.value_channel();
+            let hi_out = !decided(&r)
+                && joined != Some(false)
+                && hi.value_channel() < outer.1.value_channel();
+            if !lo_out && !hi_out {
+                break;
+            }
+            let width = hi - lo;
+            if lo_out {
+                lo = (lo - width).max(outer.0);
+                l = side(lo);
+            }
+            if hi_out {
+                hi = (hi + width).min(outer.1);
+                r = side(hi);
+            }
+        }
+    }
     let row = if shallow { BRACKET_BAND } else { BRACKET_SIDE };
-    let start = match (side(lo), side(hi)) {
-        (Ok(Some(l @ Sign::Positive)), Ok(Some(Sign::Negative)))
-        | (Ok(Some(l @ Sign::Negative)), Ok(Some(Sign::Positive))) => l,
-        (Err(diag), _) | (_, Err(diag)) => return Err(CompositeRefusal::Escalated(diag)),
+    // The sign at `lo`, and the end a joined bracket keeps.
+    let (start, kept) = match (&l, &r) {
+        (Ok(Some(a @ Sign::Positive)), Ok(Some(Sign::Negative)))
+        | (Ok(Some(a @ Sign::Negative)), Ok(Some(Sign::Positive))) => (*a, None),
+        // The span end within the band, the other end decided.
+        (Ok(None), Ok(Some(b @ (Sign::Positive | Sign::Negative)))) if joined == Some(true) => {
+            (b.flip(), Some(true))
+        }
+        (Ok(Some(a @ (Sign::Positive | Sign::Negative))), Ok(None)) if joined == Some(false) => {
+            (*a, Some(false))
+        }
+        (Err(diag), _) | (_, Err(diag)) => return Err(CompositeRefusal::Escalated(diag.clone())),
         _ => return Err(Unsettled::Meter { row }.into()),
     };
     let read = |t: T| match side(t) {
@@ -788,16 +859,42 @@ fn closed<T: Decide>(
         Err(diag) => Side::of(Err(diag), start),
     };
     let bisected = Bisected::closed(&read, (lo, hi), speed);
-    let (lo, hi) = bisected.ends();
-    let closing = if shallow {
-        Closing::Band
-    } else {
-        Closing::Proved
+    let (a, b) = bisected.ends();
+    let closing = match kept {
+        // The bracket kept the span end where no point beside it read
+        // decided: its other ends are decided past the band.
+        Some(true) if a.value_channel() == lo.value_channel() => Closing::Joined { at_start: true },
+        Some(false) if b.value_channel() == hi.value_channel() => {
+            Closing::Joined { at_start: false }
+        }
+        _ if shallow => Closing::Band,
+        _ => Closing::Proved,
     };
-    Ok((
-        geom_core::mid_param(lo, hi),
-        Bracket::Crossing(bisected, closing),
-    ))
+    // A joined bracket's middle reads between the band's zero and its
+    // escalation: its candidate is a point the residual reads ON, halved
+    // from the decided end toward the span end, which reads ON.
+    let t = match closing {
+        Closing::Joined { at_start } => {
+            let on = |t: T| {
+                matches!(
+                    decide(ROOT_ON, Margin::of(residual(t)), band),
+                    Ok(Sign::Zero)
+                )
+            };
+            let (mut kept, mut far) = if at_start { (a, b) } else { (b, a) };
+            for _ in 0..BISECTIONS {
+                let m = geom_core::mid_param(kept, far);
+                if on(m) {
+                    kept = m;
+                    break;
+                }
+                far = m;
+            }
+            kept
+        }
+        _ => geom_core::mid_param(a, b),
+    };
+    Ok((t, Bracket::Crossing(bisected, closing)))
 }
 
 /// **How a crossing's bracket was read** ([`closed`]), so the storing
@@ -808,6 +905,14 @@ pub(crate) enum Closing {
     Proved,
     /// Each end's side decided past the band.
     Band,
+    /// One end a span end read within the band, at the start or the
+    /// stop, and the other decided past it: the crossing's change lies
+    /// in the bracket or at the end, which band-decided sides do not
+    /// tell apart.
+    Joined {
+        /// Whether the span end is the bracket's start.
+        at_start: bool,
+    },
 }
 
 /// **The run's admission read as a length** (`geom-core` README, "Float
@@ -833,27 +938,32 @@ fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
 }
 
 /// **The length `L` a crossing's lever is read over**, from above: the
-/// largest magnitude the residual's terms are summed from. The carrier
-/// is written in the surface's chart frame from world coordinates, so
-/// its coordinates there round at the span's farthest point from the
-/// world's origin, read off its cover over `[t0, t1]`
-/// ([`geom::Curve3::cover_over`], [`geom::cover::Cover::distance_range`]),
-/// plus the chart frame's `origin`'s distance from it. The form's own
-/// constants are terms of their own size: the radius on a cylinder or a
-/// sphere, the larger of the two radii on a torus (`meters`, the chart's).
-/// `L` is the larger of the two. A carrier with no cover has no bound:
-/// infinite, so its crossings read shallow.
+/// largest magnitude the residual's terms are formed from, per
+/// coordinate, as the session box bounds a point (each coordinate within
+/// it) and as rounding falls on each coordinate. The carrier is written
+/// in the surface's chart frame from world coordinates, each less the
+/// chart frame's `origin`'s: that coordinate's terms are at most
+/// `|Pᵢ| + |Oᵢ|`, `|Pᵢ|` read off the span's cover over `[t0, t1]`
+/// ([`geom::Curve3::cover_over`], its world box
+/// [`geom::cover::Cover::box_in`]). The form's own constants are terms of
+/// their own size: the radius on a cylinder or a sphere, the larger of
+/// the two radii on a torus (`meters`, the chart's). `L` is the largest
+/// of these. A carrier with no cover has no bound: infinite, and it is
+/// read past the box.
 fn lever_length<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     origin: Point3<T>,
     meters: Meters<T>,
 ) -> T {
-    let world = Point3::origin();
     let Ok(covered) = carrier.cover_over(geom::cover::ParamWindow::new(t0, t1)) else {
         return T::lit(geom_core::lit!(f64::INFINITY));
     };
-    let (_, written) = covered.distance_range(&geom::cover::Site::Point(world));
+    let (least, most) = covered.box_in(&geom::cover::BoxAxes::World);
+    let coordinate = |lo: T, hi: T, o: T| lo.abs().max(hi.abs()) + o.abs();
+    let written = coordinate(least.x, most.x, origin.x)
+        .max(coordinate(least.y, most.y, origin.y))
+        .max(coordinate(least.z, most.z, origin.z));
     let constants = match meters {
         Meters::Plane | Meters::Cone { .. } => T::zero(),
         Meters::Cylinder { radius } | Meters::Sphere { radius } => radius.abs(),
@@ -861,7 +971,7 @@ fn lever_length<T: Decide>(
             major.abs().max(minor.abs())
         }
     };
-    (written + (origin - world).norm()).max(constants)
+    written.max(constants)
 }
 
 /// **A crossing's place's lever, per metre of `L`** ([`lever_length`]):
@@ -1054,26 +1164,42 @@ fn near_end<T: Decide>(
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
             let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
             let shallow = shallow(if at_start { s } else { far }, piece)?;
-            let (t, bracket) =
-                match closed(net, surface, band, (piece.a, piece.b), (speed, shallow)) {
-                    Ok(closed) => closed,
-                    // The residual at the end, within the band, reads the far
-                    // side's sign, or (a shallow crossing) no side past the
-                    // band: the piece holds none of the residual's change
-                    // apart from the end, and `f`'s parts from it by rounding
-                    // alone. The crossing is the end's own, where the end
-                    // reads ON; an end read off is no meeting.
-                    Err(CompositeRefusal::Unsettled(Unsettled::Meter {
-                        row: BRACKET_SIDE | BRACKET_BAND,
-                    })) => {
-                        return Ok(match decide(ROOT_ON, off(end).1, band) {
-                            Ok(Sign::Zero) => Meeting::End(end),
-                            Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
-                            Err(diag) => Meeting::Stretch((end, end), MeetFault::Escalated(diag)),
-                        });
-                    }
-                    Err(refusal) => return Err(refusal),
-                };
+            let whole = (piece.a, piece.b);
+            let (t, bracket) = match closed(
+                net,
+                surface,
+                band,
+                (whole, whole),
+                (speed, shallow, Some(at_start)),
+            ) {
+                Ok(closed) => closed,
+                // Steep, the residual at the end, within the band, proved
+                // the far side's sign: the piece holds none of the
+                // residual's change apart from the end, and `f`'s parts
+                // from it by rounding alone. The crossing is the end's own,
+                // where the end reads ON; an end read off is no meeting.
+                Err(CompositeRefusal::Unsettled(Unsettled::Meter { row: BRACKET_SIDE })) => {
+                    return Ok(match decide(ROOT_ON, off(end).1, band) {
+                        Ok(Sign::Zero) => Meeting::End(end),
+                        Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
+                        Err(diag) => Meeting::Stretch((end, end), MeetFault::Escalated(diag)),
+                    });
+                }
+                // Shallow, both ends decided past the band on one side: no
+                // change of the residual, no meeting. Anything else is the
+                // piece's window: band-decided sides cannot show that the
+                // end's own zero holds a change (a joined bracket is
+                // `closed`'s answer where they show one beside it).
+                Err(
+                    refusal @ CompositeRefusal::Unsettled(Unsettled::Meter { row: BRACKET_BAND }),
+                ) => {
+                    return match decide(ROOT_ON, off(end).1, band) {
+                        Ok(Sign::Positive | Sign::Negative) => Ok(Meeting::Past),
+                        _ => Err(refusal),
+                    };
+                }
+                Err(refusal) => return Err(refusal),
+            };
             // A crossing bracketed within the band's zero of the end, by
             // its arc, where the end's own point reads ON, is the end's
             // meeting: read of the end, whichever parameter of the bracket

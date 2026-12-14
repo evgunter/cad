@@ -759,8 +759,16 @@ pub(super) fn joined_on_face<T: geom_brep::ScalarLanes + Bounds>(
         Place::Proposed(found) => found.door(),
         Place::Solved { .. } => geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
     };
-    let each = place.decide_each(|t| walk_joined(y, (face, surface), span, end, t, band));
-    let Some(walked) = every_candidates_walk(each) else {
+    let each = place.decide_each(|t| walk_joined(y, (face, surface), span, end, (t, t), band));
+    // A bracket whose candidates lie along a stretch (a shallow crossing's
+    // band bracket) is read whole: the run's piece that holds all of it.
+    let walked = match each {
+        geom_brep::curve_face::Each::Stretch => place.decide_bracket(|bracket| {
+            walk_joined(y, (face, surface), span, end, bracket, band)
+        }),
+        each => every_candidates_walk(each),
+    };
+    let Some(walked) = walked else {
         return reach(door);
     };
     match walked {
@@ -805,14 +813,18 @@ fn every_candidates_walk(each: geom_brep::curve_face::Each<Walked>) -> Option<Wa
     }
 }
 
-/// **The stretch reading of a joined end's one root at `t`**
-/// ([`joined_on_face`]): the run from the end's parameter to `t`, walked
-/// ([`super::carrier_touch::Walk::read_run`]). A root past the run's part
-/// on the span, in the end's stretch, or in a piece off the face, is the
-/// end vertex's (`Ok(Ok(true))`, the end rule); a root strictly inside
-/// the span in a piece the face holds, or inside the `within` of any of
-/// the span's meetings with the boundary, is a meeting there
-/// (`Ok(Ok(false))`). A root in a run no placement reads, and a run the
+/// **The stretch reading of a joined end's one root in `[lo, hi]`**
+/// ([`joined_on_face`]): the run from the end's parameter past the
+/// farther of the two, walked
+/// ([`super::carrier_touch::Walk::read_run`]); `lo = hi` for a root at
+/// one parameter. A root past the run's part on the span, in the end's
+/// stretch, or in a piece off the face, is the end vertex's
+/// (`Ok(Ok(true))`, the end rule); a root strictly inside the span in a
+/// piece the face holds, or inside the `within` of any of the span's
+/// meetings with the boundary, is a meeting there (`Ok(Ok(false))`).
+/// Every parameter of `[lo, hi]` must stand so in one piece, and `lo` and
+/// `hi` inside the span (so every parameter between them is), or the
+/// root refuses. A root in a run no placement reads, and a run the
 /// reading holds, refuse by `door`'s typed limit; a member the pass
 /// cannot read refuses with the pass's own why (`Ok(Err(why))`).
 ///
@@ -829,7 +841,7 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
     (face, surface): (FaceKey, &geom::Surface<T>),
     span: &Span<'_, T>,
     end: geom_brep::curve_pair::SpanEnd,
-    t: T,
+    (lo, hi): (T, T),
     band: Band,
 ) -> Result<Result<bool, CrossWhy>, &'static str> {
     use super::stretch_reading::{At, Side};
@@ -845,7 +857,7 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
         geom_brep::curve_pair::SpanEnd::Start => span.params().0,
         geom_brep::curve_pair::SpanEnd::Stop => span.params().1,
     };
-    let walked = (at.min(t), at.max(t));
+    let walked = (at.min(lo), at.max(hi));
     let read = match super::carrier_touch::Walk::read_run(y, face, surface, span, walked, band) {
         Ok(RunOutcome::Read(read)) => read,
         Ok(RunOutcome::Held) => return refused(RUN_ACROSS_THE_TRIM),
@@ -872,12 +884,11 @@ fn walk_joined<T: geom_brep::ScalarLanes + Bounds>(
     };
     // A root past the run's part on the span is the end's (the end rule),
     // as is one in the end's stretch or in a piece off the face.
-    match read.at(t) {
+    let inside = |t: T| matches!(span.place_param(t, band), Ok(geom_brep::curve_pair::Place::Inside));
+    match read.at_every((lo, hi)) {
         At::Past | At::On(Side::End | Side::Out | Side::Clear) => Ok(Ok(true)),
-        At::On(Side::In | Side::Meeting) => match span.place_param(t, band) {
-            Ok(geom_brep::curve_pair::Place::Inside) => Ok(Ok(false)),
-            _ => refused(RUN_ACROSS_THE_TRIM),
-        },
+        At::On(Side::In | Side::Meeting) if inside(lo) && inside(hi) => Ok(Ok(false)),
+        At::On(Side::In | Side::Meeting) => refused(RUN_ACROSS_THE_TRIM),
         // A root the order cannot place in the run, or in a run no
         // placement reads: never the vertex's.
         At::Unproved | At::On(Side::Unplaced) => refused(RUN_ACROSS_THE_TRIM),
