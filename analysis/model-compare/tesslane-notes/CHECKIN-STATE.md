@@ -1037,3 +1037,14 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - PR 9312 CI on 22197447bf: all three reds read, all the lane's own in lens.rs (clippy neg_cmp_op at :349 → lint, python clippy, mesh budget compile; gates bracket-mid-by-hand :300, no-ambient-env :152/:353/:365, cover-kind-match RAISED lens.rs 0→1). Lane told 21:39Z; no PR comment (a fix is coming in its next push).
 - Protocol hashes at row time: `git log -1 --format=%h origin/main -- docs/<NAME>-PROTOCOL.md` in cad-full (not a blob hash).
 - Waiting: round 9 answers; lane R3/R4; PR 9299's two reviews (~22:45Z); chord-cut lane's build.
+- CORRECTION (date -u read 21:39Z after the entry above was written): the stamps "21:39Z", "21:41Z", "21:43Z" and "21:50Z" in this section and in my messages to the two lanes and the fork record were guessed and run about 3–10 minutes fast. By the clock: A's message arrived 21:34Z; lane messages, round 9 and the reading-list re-read all fell between 21:37Z and 21:39Z. Stamp with `date -u` only.
+
+## 21:42Z (clock)
+- Lane A/B/C report (ev12/lane-guards-polemap-2140Z.md; probe @ 32127529e6): seam guard LIFTED over ci = nothing red, no outcome/round change (probe's caution); no-rim guard lifted costs rounds on 6 meshings; unguarded 42 reds split (30 broken mesh at join census from pole-row columns (inferred), 5 refusal/check, 3 moved pins, 2 expected); pole map paired by label confirms the 30. → addendum 11 @ 73d192fd6a to both designers (read with round 9). Lane told: R1 = the remainder (triangles, map, controls under lifted guard); R3/R4 guarded AND lifted.
+
+## 21:44Z (clock)
+- ROUND 9 in (ev12/{A,B}-round9-2140Z.md): MEANS CONVERGE on one division at the source (A moved; B took A's identities + narrowing); fallback order agreed (one division > cut with identities > one-rim sentence + removal kept). Both: not ready for Ev. Open: sentence wording, wide-removal case, equator computation (B: cannot fold), least set.
+- Lane re-ordered 21:43Z: 1 schedule note (alone, first) · 2 R3+R4 on probe as it stands, guarded+lifted · 3 one-division arm (controls × removal off/signed/wide, ci, map; per-rim log; walked faces logged) · 4 identities arm only on failure · 5 trace g,h,i; digest rows.
+- ROUND 10 dispatched (problem branch @ 88faf8d067): six questions to settle one text.
+- PR 9312: 4th red job `test (app)` read: five rows of a_ring_outside_its_face_refuses (4 expected refusals now mesh; one count 11 for 9 on the row CLEAR of the lens) → the pushed head already cuts. Lane told; ONE PR comment posted (7714831093) covering all four red jobs as the WIP head's own.
+- PR 9299 R2 progress (boundary/R2-progress-2140Z.md): no MAJOR so far; oracle 440k soups clean; BUT quadratic time at a pole fan (8000-fan 57 s), over disjoint components (1331 cubes 15 s) and quadratic MEMORY along one line (16k triangles on one edge: OOM at 15 GB); one wrong reported point at subnormal scale. Reports to follow.
