@@ -1055,12 +1055,14 @@ impl MemberValues {
     /// family's size, and every refused member is in a count when not
     /// in a name, so no refusal goes unsaid.
     #[must_use]
-    pub fn refusals(&self) -> Vec<String> {
+    pub fn refusals(&self, doc: &Doc<ProfileProgram>) -> Vec<String> {
         // Distinct refusals in the order their first member stands,
-        // each with its members.
+        // each with its members, each spoken by `doc` (G4).
         let mut groups: Vec<(String, Vec<&[i64]>)> = Vec::new();
         for (at, error) in self.refused() {
-            let said = error.to_string();
+            let said = crate::tree::said(
+                &pncad::document::Said(error, pncad::document::Speaker::of(doc)).sentence(),
+            );
             match groups.iter_mut().find(|(held, _)| *held == said) {
                 Some((_, members)) => members.push(at),
                 None => groups.push((said, vec![at])),

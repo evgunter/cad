@@ -13328,7 +13328,13 @@ mod properties_pane_tests {
             .expect("w declared");
         let fault =
             crate::props::SlotFault::Eval(pncad::document::EvalError::OutputRead { var: w });
-        let lines = crate::pane::properties::reading_faults("the depth", &Err(fault));
+        // The fault is spoken by the document it was read from, which
+        // holds `w` under its name.
+        let lines = crate::pane::properties::reading_faults(
+            "the depth",
+            &Err(fault),
+            driven.app.session.doc(),
+        );
         assert!(
             lines
                 .iter()

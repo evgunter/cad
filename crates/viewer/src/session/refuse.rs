@@ -1177,16 +1177,13 @@ impl Refusal {
                 Self::undeclared_said(&SpokenVar::new(*id, None), by),
                 format_args!(" — {UNKNOWN_VAR_RECOURSE}")
             ),
-            Self::ConstantRefused { var: held, source } => {
-                let source = source.to_string();
-                say!(
-                    out,
-                    "the value typed for ",
-                    var(held),
-                    " does not evaluate: ",
-                    source
-                )
-            }
+            Self::ConstantRefused { var: held, source } => say!(
+                out,
+                "the value typed for ",
+                var(held),
+                " does not evaluate: ",
+                Said(source, by)
+            ),
             Self::NotOffered(held) => say!(
                 out,
                 var(held),

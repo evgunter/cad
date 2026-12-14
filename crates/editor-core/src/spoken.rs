@@ -1337,6 +1337,14 @@ impl<'a> Speaker<'a> {
         })
     }
 
+    /// **The variable `var` as this speaker's document holds it**: under
+    /// its name where it has one, by its id where it has none or the
+    /// speaker has no document.
+    #[must_use]
+    pub fn held_var(self, var: crate::var::VarId) -> SpokenVar {
+        SpokenVar::new(var, self.doc.and_then(|doc| doc.speak_var(var)))
+    }
+
     /// The document whose ids this speaker says, `None` by tag.
     #[must_use]
     pub fn document(self) -> Option<DocumentId> {

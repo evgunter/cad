@@ -1438,7 +1438,16 @@ impl Tell for PreviewError {
     fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Lowering(error) => write!(f, "{error}"),
-            Self::Resolve { slot, source } => write!(f, "{}: {source}", slot.label()),
+            // The evaluator's refusal as the viewer writes a sentence:
+            // its variables never by id (G4).
+            Self::Resolve { slot, source } => write!(
+                f,
+                "{}: {}",
+                slot.label(),
+                crate::tree::said(
+                    &pncad::document::Said(source, pncad::document::Speaker::TAG).sentence()
+                )
+            ),
             Self::Transition {
                 loop_,
                 step,

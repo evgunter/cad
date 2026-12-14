@@ -516,7 +516,8 @@ impl ViewerBehavior<'_> {
     /// What a definition reads at each member, or why it reads nothing,
     /// under its row, `said` naming it ([`reading_notes`]).
     fn reading_notes_ui(&self, ui: &mut egui::Ui, said: &str, row: &props::DefinedRow) {
-        for line in reading_notes(said, &row.value, row.dimension, *self.notation) {
+        let doc = self.session.doc();
+        for line in reading_notes(said, &row.value, row.dimension, *self.notation, doc) {
             crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
         }
     }
@@ -2663,6 +2664,7 @@ pub(crate) fn reading_notes(
     value: &Result<props::Reading, props::SlotFault>,
     dimension: Dimension,
     notation: Notation,
+    doc: &Doc<ProfileProgram>,
 ) -> Vec<String> {
     let values = match value {
         Ok(props::Reading::PerMember(members)) => Some(format!(
@@ -2673,7 +2675,7 @@ pub(crate) fn reading_notes(
     };
     values
         .into_iter()
-        .chain(reading_faults(subject, value))
+        .chain(reading_faults(subject, value, doc))
         .collect()
 }
 
@@ -2682,18 +2684,26 @@ pub(crate) fn reading_notes(
 /// evaluate, each refusal among its members with the members it
 /// refused at. Empty for a reading that refused nowhere: the part of
 /// [`reading_notes`] that is about refusals.
+///
+/// Each fault is spoken by `doc`, the document the reading was read
+/// from: a variable it holds by its name, one it does not in words, never
+/// by its id (G4).
 pub(crate) fn reading_faults(
     subject: &str,
     value: &Result<props::Reading, props::SlotFault>,
+    doc: &Doc<ProfileProgram>,
 ) -> Vec<String> {
     match value {
         Ok(props::Reading::One(_)) => Vec::new(),
         Ok(props::Reading::PerMember(members)) => members
-            .refusals()
+            .refusals(doc)
             .into_iter()
             .map(|line| format!("{subject} {line}"))
             .collect(),
-        Err(error) => vec![format!("{subject}: {error}")],
+        Err(error) => vec![format!(
+            "{subject}: {}",
+            crate::tree::said(&Said(error, Speaker::of(doc)).sentence())
+        )],
     }
 }
 
@@ -2721,7 +2731,7 @@ fn slot_notes(
     on_screen: &Doc<ProfileProgram>,
     notation: Notation,
 ) -> Option<Selection> {
-    for line in reading_notes(&row.label, &row.value, row.dimension, notation) {
+    for line in reading_notes(&row.label, &row.value, row.dimension, notation, on_screen) {
         crate::widgets::message_toned(ui, line, theme, Tone::Advisory);
     }
     let mut clicked = None;
@@ -3213,7 +3223,8 @@ mod layout_tests {
                 "step",
                 &Err(fault.clone()),
                 Dimension::Length,
-                Notation::DEFAULT
+                Notation::DEFAULT,
+                &pncad::document::Doc::empty_derived("refused", pncad::tolerance::witness())
             ),
             [format!("step: {fault}")]
         );
@@ -4068,9 +4079,10 @@ mod variable_lines {
             ],
         );
         let value = Ok(Reading::PerMember(members));
-        let faults = reading_faults("w", &value);
+        let doc = pncad::document::Doc::empty_derived("refused", pncad::tolerance::witness());
+        let faults = reading_faults("w", &value, &doc);
         assert!(!faults.is_empty(), "the refused member is said");
-        let notes = reading_notes("w", &value, Dimension::Length, Notation::DEFAULT);
+        let notes = reading_notes("w", &value, Dimension::Length, Notation::DEFAULT, &doc);
         assert_eq!(
             notes[1..],
             faults[..],

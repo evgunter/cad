@@ -2036,7 +2036,9 @@ pub enum EvalError {
 impl crate::spoken::Say for EvalError {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         use crate::sentence::Recourse;
-        let var = |var: &VarId| by.var(&crate::spoken::SpokenVar::new(*var, None));
+        // Each variable as the speaker's document holds it: by its name
+        // where it has one (by tag, its id, as the words always said).
+        let var = |var: &VarId| by.var(&by.held_var(*var));
         match self {
             Self::UnresolvedVar { var: read } => {
                 f.write_str("variable ")?;
@@ -2064,7 +2066,11 @@ impl crate::spoken::Say for EvalError {
             } => {
                 f.write_str("the definition of variable ")?;
                 f.var(var(defined))?;
-                write!(f, " refused: {source}")
+                f.write_str(" refused: ")?;
+                // The nested refusal composed as a sentence, its variables
+                // mentions said by the same speaker: never its `Display`.
+                f.append(crate::spoken::Said(&**source, by).sentence());
+                Ok(())
             }
             Self::VarKindMismatch {
                 var: held,
@@ -2133,9 +2139,9 @@ impl crate::spoken::Say for EvalError {
     }
 }
 
-/// Its sentence said by tag, as text: each variable its id. Spelled
-/// without a sentence's `Display`, so it may be formatted inside a
-/// sentence being said, as every refusal's words may.
+/// Its sentence said by tag, as text: each variable its id. A sentence
+/// that nests one composes it as a sentence (`Said`), never through
+/// this.
 impl core::fmt::Display for EvalError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let mut said = crate::Sentence::new();
