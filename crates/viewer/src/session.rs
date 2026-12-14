@@ -67,7 +67,7 @@ use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 
 use crate::blend::BlendKindChoice;
@@ -1052,7 +1052,7 @@ struct Gathered {
     /// path that must not pay one, so a change that made
     /// [`DocSession::landed_body`] gather, or that stopped `land`
     /// keeping the body, reds there.
-    body: Arc<Body<f64>>,
+    body: Arc<AtRestBody<f64>>,
 }
 
 /// Exhaustive by destructuring, through [`Gathered`] too; the shared
@@ -1844,7 +1844,7 @@ impl DocSession {
     /// `None` has two causes and they are not the same question:
     /// nothing has landed, or the gather REFUSED, so no product exists
     /// ([`DocSession::product_fault`] says so).
-    pub fn landed_body(&self) -> Option<&Body<f64>> {
+    pub fn landed_body(&self) -> Option<&AtRestBody<f64>> {
         Some(&self.derived.landed.as_ref()?.gather.as_ref().ok()?.body)
     }
 
@@ -4200,7 +4200,8 @@ impl DocSession {
     /// door the commit draws through ([`pncad::document::chart_on_face`],
     /// [`the_forms_chart`]), read as that
     /// profile would read it, and sampled across a square the traced
-    /// body spans. Nothing is written.
+    /// body spans; and the plane that profile stands on
+    /// ([`SketchTrace::plane`]). Nothing is written.
     ///
     /// # Errors
     ///
@@ -4209,7 +4210,7 @@ impl DocSession {
         &self,
         on: &FaceSelection,
         face: &FaceSelection,
-    ) -> Result<pncad::trace::TraceMarks, SketchTraceFault> {
+    ) -> Result<SketchTrace, SketchTraceFault> {
         let (doc, ev) = self.name_run().ok_or(SketchTraceFault::Unevaluated)?;
         let picked = |face: &FaceSelection| {
             SketchTraceFault::Picked(Arc::new(Refusal::PickedMember {
@@ -4227,16 +4228,43 @@ impl DocSession {
             self.tol,
         );
         let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node, face.body).unwrap_or(1.0);
-        pncad::trace::sketch_trace(
+        let marks = pncad::trace::sketch_trace(
             doc,
             ev,
-            frame,
-            traced,
+            frame.clone(),
+            traced.clone(),
             (pncad::geom_core::Point2::origin(), half),
             SKETCH_TRACE_RAYS,
             self.tol,
         )
-        .map_err(|fault| SketchTraceFault::Trace(Arc::new(fault)))
+        .map_err(|fault| SketchTraceFault::Trace(Arc::new(fault)))?;
+        // The plane the points stand on is the form's profile's, so it is
+        // read off that profile: inserted as the commit inserts it, with
+        // no loop yet, and evaluated with `ev` as its memo.
+        let mut probe = Recording::start(doc, self.tol);
+        let plane = probe
+            .insert(Node::Profile(ProfileProgram {
+                loops: Vec::new(),
+                ids: Vec::new(),
+                on: Some(pncad::document::DrawnOn {
+                    frame,
+                    faces: vec![traced],
+                }),
+            }))
+            .ok()
+            .and_then(|node| {
+                let scratch = probe.doc();
+                let ev = pncad::document::evaluate(
+                    scratch,
+                    Some(ev),
+                    &pncad::document::CancelToken::new(),
+                    &self.eval_options(),
+                    self.tol,
+                );
+                let plane = sketch::drawn_plane(scratch, Some(&ev), node)?;
+                Some((plane, sketch::edited_frame(scratch, node)))
+            });
+        Ok(SketchTrace { marks, plane })
     }
 
     /// Write the path editor's program over a committed profile's
@@ -7405,6 +7433,20 @@ const SKETCH_TRACE_RAYS: u32 = 24;
 /// more, so the body's own outline is inside the window.
 const TRACE_WINDOW_MARGIN: f64 = 1.25;
 
+/// **A face's trace as the profile-on-a-face form shows it**
+/// ([`DocSession::sketch_trace`]).
+#[derive(Debug, Clone)]
+pub struct SketchTrace {
+    /// The points, in the coordinates of the plane the form's profile is
+    /// drawn on.
+    pub marks: pncad::trace::TraceMarks,
+    /// That plane in its space ([`sketch::drawn_plane`]), and the
+    /// picture it is drawn in ([`sketch::edited_frame`]): where the
+    /// form's profile stands once it is inserted. `None` where that
+    /// profile has no value, and the points are drawn nowhere.
+    pub plane: Option<(pncad::profile::SketchPlane<f64>, crate::display::FrameKey)>,
+}
+
 /// **Why a face's trace could not be shown** ([`DocSession::sketch_trace`]).
 #[derive(Debug, Clone)]
 pub enum SketchTraceFault {
@@ -7535,6 +7577,26 @@ fn body_reach(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f6
         .map(|p| p.x.abs().max(p.y.abs()))
         .reduce(f64::max)
         .filter(|&r| r > 0.0)
+}
+
+/// **The shortest edge of `node`'s body at output `index`**, metres,
+/// read as the distance between each edge's two vertices: a closed
+/// edge (one vertex) measures nothing and is passed over. Read through
+/// the body door as [`body_reach`] is.
+#[cfg(feature = "app")]
+pub(crate) fn shortest_edge(ev: &Evaluation<f64>, node: RecipeNodeId, index: u32) -> Option<f64> {
+    let (var, at) = ev.body_read_of(node, index)?;
+    let framed = ev.read_body(var, at).ok()?.ok()?;
+    let body = framed.body();
+    let point = |v| pncad::topo::readback::vertex_point(body, v).ok();
+    body.edges()
+        .filter_map(|(edge, _)| {
+            let (a, b) = body.edge_vertices(edge)?;
+            let (a, b) = (point(a)?, point(b)?);
+            Some(((b.x - a.x).powi(2) + (b.y - a.y).powi(2) + (b.z - a.z).powi(2)).sqrt())
+        })
+        .filter(|length| length.is_finite() && *length > 0.0)
+        .reduce(f64::min)
 }
 
 /// [`DocSession::space_evaluation`], over the two session fields it
@@ -7809,6 +7871,31 @@ mod tests {
             );
         }
         assert!(body_reach(ev, pattern, 2).is_none(), "no third member");
+    }
+
+    /// **A body's shortest edge is read off its body**
+    /// (`shortest_edge`, what a blend's default size is a quarter of):
+    /// a square block extruded lower than it is wide reads its height,
+    /// and a node with no body reads nothing.
+    #[cfg(feature = "app")]
+    #[test]
+    fn a_blocks_shortest_edge_is_its_shorter_side() {
+        use crate::test_support::{CLEARANCE_HEIGHT, CLEARANCE_SIDE};
+        let tol = Tol::witness();
+        let (doc, [block, _], _) = crate::test_support::two_blocks_apart(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let ev = session.evaluation().expect("the blocks landed");
+        let shortest = super::shortest_edge(ev, block, 0).expect("the block has edges");
+        let want = CLEARANCE_SIDE.min(CLEARANCE_HEIGHT);
+        assert!(
+            (shortest - want).abs() < 1e-12,
+            "the block's shortest edge is {want}, read {shortest}"
+        );
+        assert!(
+            super::shortest_edge(ev, block, 1).is_none(),
+            "no second output"
+        );
     }
 
     /// **The hide admission is asked of the document the op reads, not

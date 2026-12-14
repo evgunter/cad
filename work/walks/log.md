@@ -81,3 +81,29 @@ Main reds fixed by WALKS this sitting: 7544, 7567, 7751 (slit's `pole_beyond` re
 
 No P0 or P1 row remains on WALKS. Tail: `pending-face-refusals-keep-the-placeholder-name` (P3), `unclaimed-half-edge-reads-the-3532-table-does-not-list` (P3), `sweep-reach-respells-a-loops-vertices` (P3), `three-unread-arms-lost-their-lone-ring-witness` (P3), `not-valids-pcurve-finding-names-no-edge-…` (P3), `point-in-loop-certifies-a-unit-axis-…` (P4); `void-birth-marking-at-insert-void` deferred. Track handed back `ready` per the sitting rule.
 - 2026-12-03 — (GREEN U27, PR 8085) Filed `a-spline-capped-boxs-chart-move-leaves-its-caps-pcurve-unminted` (P1). Red at every ε since the 11-26 nightly, and the window holds 7495 and 7497. `shell_general_door::a_spline_capped_box_moves_every_chart_onto_its_closed_form` is pinned red at every ε on it.
+- 2026-12-12 — **Sitting opens (DOCTAIL's orchestrator, working the
+  unowned P1 E rows one at a time on the last of Opus usage); the track
+  goes `active`.** One unit takes both P1 rows, since both read
+  `Pcurve Unminted` after PR 7497 (`walks/finish-completes`):
+  `main-red-the-finish-completes-merge-reds-the-spiric-reimport-and-the-seam-split-census`
+  (still red on nightly 48936269506) and
+  `a-spline-capped-boxs-chart-move-leaves-its-caps-pcurve-unminted`.
+  Branch `walks/finish-mints-gapped-faces`, Opus 5.5 implementer.
+  **Tier: single FULL review on Opus 5.5** — pcurve minting in the finish
+  carries a real chance of correctness bugs; Ev ruled Opus reviews are fine
+  for these rows (2026-12-12, in chat), with Fable's usage out.
+  (WALKS orchestrator, sitting in)
+- 2026-12-12 — **PR 9052 (`walks/finish-mints-gapped-faces`) merges**,
+  closing both P1 rows: test-only. The spiric and spline-capped box rows
+  validated the offset doors' unfinished bodies (since 7497 the finish
+  completes the rows), and the seam-split census's refusal arrives by a
+  new route. Opus 5.5 implementer; single FULL review on Opus 5.5:
+  claims 1–2 verified from the code; MINOR-1 (the widened predicate
+  admitted any half-edge at any margin — now the ellipse's half-edge
+  within 4 ulps), MINOR-2 (the seam-vertex row's ψ guard restored) and
+  MINOR-3 (a `#[cfg(test)]` row in `offset_together.rs` passing vacuously,
+  deleted, with the stale "closing pcurve pass" prose) all fixed. Filed:
+  WALKS `the-unmintable-neighbour-probes-pin-a-closing-mint-…` (by the
+  lane), PCERT `a-pcurve-residual-exceeded-carries-no-margin` (P3 E).
+  Not explained: the seam family's answered count at 1e-12 went 28 → 18.
+  **Track handed back `ready`.** (WALKS orchestrator, sitting in)

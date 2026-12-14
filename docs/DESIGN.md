@@ -325,7 +325,7 @@ of them is a defect.
 | Topology construction | the Euler operators | [topology.operators] |
 | A vertex's neighbourhood cut by a surface: its sector walk, the cuts and their germs, the germs' order, the null-edge plan and the mint at a vertex | `topo::star`; a verb supplies its sides and which circle carries its chords | [one-way] |
 | A cavity's birth | `topo::insert_void` | [topology.conventions] |
-| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's or pcurve row's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion and re-derives them under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
+| A body's at-rest validity | one gate, for native and imported bodies alike: the scalar's `finish`, the one place a body's verdict is derived; a certificate is a fact about its support and is read wherever that support is bit-identical and derived wherever it is not, so a finish carries the embedding fact of each face pair it finds unchanged in a finished operand, and asks the rest, and an edge's, a pcurve row's or an approximating face's certificate is carried by every door that keeps its support; a finished body moved by an isometry stays finished and asks only the session box again; the finish also completes a body's pcurve rows before its verdict, and the same completion runs early where a reader inside the pipeline needs the rows: it drops rows on dead half-edges, keeps every stored row and derives each missing one, so no producer mints to close and a stale row is refused rather than replaced; in construction state a door keeps a stored row current or drops it; a move carries the rows under a motion and re-derives them under a reflection;  doors take and return finished bodies, and none re-gates. One exception, Ev on PR 6371: at the box scalars (`Interval`, `Sym`) the doors that end in the scalar's leaf (`AtRestPolicy::leaf`) return tier 2 alone, and the consumer that takes a finished body finishes it (`topo::take`), until `work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`. Those doors are the sweep doors (extrude, revolve, loft, sweep, the tube) and the `⊔` graft | [topology.tiers], [import] |
 | Contact records across an op | one lineage, one carry | [topology.records] |
 | Which description a glued pair keeps | decided once, at the glue | [coincidence.booleans] |
 | An edge's geometry | one intensional description; every representation a certified cache | [edges] |
@@ -1390,10 +1390,14 @@ revolve mints from an ellipse arc centred on its axis with a principal
 direction along it, and a sphere stays its own kind. Most
 mechanical geometry is analytic; analytic×analytic intersections have
 closed forms, while NURBS×NURBS is a numerical marching problem. A
-further variant, `Approx`, is the certified approximating class
+further variant, `Approx`, is the approximating class
 (OFFSET-DESIGN O2): a fitted NURBS carrying the intensional description
-of what it approximates plus a certificate bounding the distance,
-re-derived per face and never trusted from storage.
+of what it approximates. It is geometry, as every other variant is. The
+certificate bounding the distance between the fit and the description
+is a fact a body holds about a face. It sits on that face's surface
+slot, as an edge's certificate sits on its edge record; only a door
+that certifies or carries one can put an approximating surface on a
+slot; and it is read by its support (O5).
 
 **Extensibility:** surface kinds form a *closed enum*, not open trait
 objects. Intersection requires pairwise dispatch, and a closed enum
@@ -1563,16 +1567,21 @@ suits the slot.
   ([placement.values]).
 - *Poses:* `Point`, `Direction`, `Axis`, `Plane`, `Pivot`, `Flag`, `Frame`
   ([variables.poses]).
-- *2-D poses:* `Point2`, `Direction2`, in one profile's coordinates
-  ([variables.poses]).
+- *2-D poses:* `Point2`, `Direction2`, `Axis2`, in one profile's
+  coordinates ([variables.poses]). An `Axis2` is a line of the
+  profile: a directed line in its plane, the same line wherever along
+  it its point sits. Every profile has two, its x and y axes; a
+  straight piece gives the line along it; any other is one of the two
+  axes moved (PATHS-DESIGN §1b).
 - *Shapes:* `Body`; `Bodies`, an ordered list of bodies whose length
   is a `Count`; `Profile`; and `Path`. An operation defines a shape; a
   **source** or a pick reads one ([placement.placement]). A
   `Profile` is 2-D shape whose numbers are read only against each
   other; a sweep reads a profile and, at most, a heading and a tilt in
   the profile's own axes (an extrude's signed depth, above or below the
-  profile's plane, and its slant) or a point and a heading (a revolve's axis line),
-  or a path and a heading (a path sweep). A `Path` is a planar open
+  profile's plane, and its slant) or a line in the profile's plane (a
+  revolve's axis, one `Axis2`; the sign of its angle is the way it
+  turns), or a path and a heading (a path sweep). A `Path` is a planar open
   chain of line and arc legs whose numbers are read only against each
   other, written in the PATHS steps with no closing step. A path sweep
   places the path's own start frame on the profile: its start at the
@@ -1658,7 +1667,7 @@ no ray form yet: it is read off a role or spun from one, so every
 number a 3-D pose, a construction's axis or a placement holds today is
 a `Length` along one freedom or an `Angle` about one. A face reads as a plane and a vertex as a point; no reader
 takes a carrier's reference direction. A 2-D value (a profile's step,
-a revolve's axis line) is a `Point2` or `Direction2` in the
+a revolve's axis) is a `Point2`, `Direction2` or `Axis2` in the
 coordinates of one profile, scoped to it as a selection is to its body:
 it is read only by that profile's later steps, by a node that reads
 that profile, or by a profile drawn on the same frame. Its plane is
@@ -2803,7 +2812,8 @@ these. All are shipped in `editor-core` except where noted:
   nothing resolves a label). A node is spoken as its label and tag,
   `"base plate" (3fa9c1d2a0b1)`, or as its kind and tag when it has no
   label, `Extrude 3fa9c1d2a0b1`: the label and the tag already say
-  which node, so the kind is not repeated. A sentence carries each node
+  which node, so the kind is not repeated. How the viewer draws a
+  node is GUI-DESIGN G4's. A sentence carries each node
   it names as a mention (its id, kind and label, and the document its
   id is spelled in) rather than as text, so the viewer draws it as a
   link to the node when the document on screen is the mention's. A

@@ -984,12 +984,13 @@ const TRACE_TICK: f64 = 0.02;
 /// on the origin), metres: a millimetre.
 const TRACE_TICK_FLOOR: f64 = 1.0e-3;
 
-/// **A face's trace, drawn on the profile's plane**: each point of it
-/// [`pncad::trace::sketch_trace`] read, as a short leg along the
-/// trace's tangent there, headed with the trace. Display only: no
-/// verdict, and nothing reads the points back.
+/// **A face's trace, drawn on `plane`** — the plane the form's profile
+/// is drawn on, in whose coordinates [`pncad::trace::sketch_trace`]
+/// read each point ([`crate::session::SketchTrace::plane`]): each point
+/// as a short leg along the trace's tangent there, headed with the
+/// trace. Display only: no verdict, and nothing reads the points back.
 #[must_use]
-pub fn trace_preview(marks: &pncad::trace::TraceMarks) -> ProfilePreview {
+pub fn trace_preview(marks: &pncad::trace::TraceMarks, plane: SketchPlane<f64>) -> ProfilePreview {
     let span = marks
         .marks
         .iter()
@@ -1013,7 +1014,7 @@ pub fn trace_preview(marks: &pncad::trace::TraceMarks) -> ProfilePreview {
         })
         .collect();
     ProfilePreview {
-        plane: profile_plane(),
+        plane,
         loops,
         invalid: None,
     }
@@ -1243,11 +1244,16 @@ impl ProfilePreview {
     pub fn hold(&self) -> Option<PreviewHold<'_>> {
         if let Some(refused) = self.loops.iter().find_map(|drawn| drawn.end.refusal()) {
             Some(PreviewHold::Refusal(refused))
-        } else if let Some(open) = self.loops.iter().find(|drawn| drawn.end.is_unfinished()) {
+        } else if let Some((at, open)) = self
+            .loops
+            .iter()
+            .enumerate()
+            .find(|(_, drawn)| drawn.end.is_unfinished())
+        {
             Some(
                 open.end
                     .unfinished_refusal()
-                    .map_or(PreviewHold::OpenChain, PreviewHold::Unfinished),
+                    .map_or(PreviewHold::OpenChain(at), PreviewHold::Unfinished),
             )
         } else {
             self.invalid.as_ref().map(PreviewHold::Invalid)
@@ -1264,8 +1270,8 @@ pub enum PreviewHold<'a> {
     /// is written; what it is not yet is a loop, and the commit door
     /// refuses a program that does not close. Its sentence says which
     /// of the two this is, rather than leaving a disabled button with
-    /// a lattice refusal beside it.
-    OpenChain,
+    /// a lattice refusal beside it. The loop's index.
+    OpenChain(usize),
     /// What is drawn of a loop is the prefix before a written step's
     /// refusal ([`LoopEnd::Refused`]), and the sentence is that
     /// refusal's own.
@@ -1295,7 +1301,7 @@ impl PreviewHold<'_> {
     #[must_use]
     pub fn tone(&self) -> Tone {
         match self {
-            Self::OpenChain | Self::Unfinished(_) => Tone::Advisory,
+            Self::OpenChain(_) | Self::Unfinished(_) => Tone::Advisory,
             Self::Refusal(refused) => refused.tone(),
             Self::Invalid(_) => Tone::Actionable,
         }
@@ -1311,12 +1317,33 @@ impl core::fmt::Display for PreviewHold<'_> {
 impl Tell for PreviewHold<'_> {
     fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::OpenChain => {
-                f.write_str("the chain does not close yet — its last step has to target the start")
-            }
+            Self::OpenChain(loop_) => not_closed(f, *loop_, None),
             Self::Refusal(refused) | Self::Unfinished(refused) => refused.tell(notation, f),
             Self::Invalid(invalid) => write!(f, "does not validate: {invalid}"),
         }
+    }
+}
+
+/// **What a loop that does not close says**, in the editor's words: the
+/// row, and the end its target picker names ([`START_LABEL`]). The one
+/// sentence for it, whether the preview drew the chain or could not.
+/// `state` is the tip the program ended at, where it is known: a loop
+/// that has no rows yet is told to get them.
+fn not_closed(
+    f: &mut core::fmt::Formatter<'_>,
+    loop_: usize,
+    state: Option<TipState>,
+) -> core::fmt::Result {
+    if state == Some(TipState::Entry) {
+        write!(
+            f,
+            "loop {loop_} is not closed: it has no rows yet, and its last row has to end at {START_LABEL:?}"
+        )
+    } else {
+        write!(
+            f,
+            "loop {loop_} is not closed: its last row has to end at {START_LABEL:?}"
+        )
     }
 }
 
@@ -1423,12 +1450,7 @@ impl Tell for PreviewError {
                     "loop {loop_} step {step}: {}",
                     not_well_typed(verb, *state)
                 ),
-                None => write!(
-                    f,
-                    "loop {loop_} never closes — it ends with the tip {}, and the last verb \
-                     has to target the start",
-                    tip_state_words(*state)
-                ),
+                None => not_closed(f, *loop_, Some(*state)),
             },
             Self::Unflattenable { loop_, vertex } => write!(
                 f,
@@ -1766,10 +1788,9 @@ fn preview_replayed(
         .zip(ends)
         .enumerate()
         .map(|(loop_, (lp, end))| {
-            let lp = lp.as_loop();
             let arcs = lp.segments().iter().map(|s| match *s {
-                pncad::profile::Segment::Line => None,
-                pncad::profile::Segment::Arc(arc) => Some(arc),
+                pncad::profile::ConstructedSegment::Line { .. } => None,
+                pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
             });
             let (points, vertices) = flatten(lp.vertices(), arcs, chord).map_err(|vertex| {
                 refusals
@@ -2042,7 +2063,7 @@ pub struct CommittedProfile {
     /// One polyline per loop, in the value's canonical order (outer
     /// first). A profile's every one ends `LoopEnd::Closed`: a validated
     /// profile has no open chain. A datum's square closes and its two
-    /// axes do not ([`DATUM_HALF`]).
+    /// axes do not, all at a unit half side ([`ShownDatum`]).
     pub loops: Vec<PreviewLoop>,
     /// Whether this is a datum's square rather than a profile's loops:
     /// what a pick of it is ([`crate::pickindex::PickedKind::Datum`]).
@@ -2206,16 +2227,25 @@ fn shown_placings(
         .collect()
 }
 
-/// **Half the side of the square a datum is drawn as**, metres: a
-/// display aid's size, not the document's.
-pub const DATUM_HALF: f64 = 0.01;
+/// **Half the side of the square a datum is drawn as, in PIXELS**, at
+/// its origin's depth: a display aid's size, the screen's and not the
+/// document's, for [`TIP_MARK_PX`]'s reason — a datum sized in metres is
+/// a speck beside a large part and swamps a small one.
+pub const DATUM_HALF_PX: f64 = 36.0;
+
+/// **Half the side of a datum's square where no view sizes it**, metres:
+/// what a reader with no camera ([`crate::display::DisplayView::screen`]
+/// unset) draws and measures it at, so a datum is never invisible for
+/// want of a view.
+pub const DATUM_HALF_UNSEEN: f64 = 0.01;
 
 /// **A datum's picture** (D10 `[placement.datums]`), a display aid in
 /// its space: its xy plane as a square about its origin, its x and y
-/// axes across it, drawn on the plane its frame is, so the pick index
-/// measures a cursor against the same outline. `None` for a node with
-/// no datum value; [`committed`] asks it of a datum
-/// ([`crate::world::outline_kind`]).
+/// axes across it, drawn on the plane its frame is, at a half side of
+/// one metre — the unit [`ShownDatum::sized`] scales to
+/// [`DATUM_HALF_PX`] on screen, for the viewport and the pick index
+/// alike. `None` for a node with no datum value; [`committed`] asks it
+/// of a datum ([`crate::world::outline_kind`]).
 fn datum_drawing(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
@@ -2225,7 +2255,7 @@ fn datum_drawing(
         return None;
     };
     let frame = datum.frame();
-    let h = DATUM_HALF;
+    let h = 1.0;
     let open = |points: Vec<[f64; 2]>| PreviewLoop {
         vertices: (0..points.len()).collect(),
         points,
@@ -2250,6 +2280,349 @@ fn datum_drawing(
     })
 }
 
+/// **A datum's drawing as the picture shows it, before it is sized**:
+/// its loops and its z axis in world coordinates at a unit half side,
+/// carried as `display` carries its space ([`shown_datum`]), and its
+/// origin carried the same way. A display map is rigid, so the carried
+/// drawing is still the unit one about the carried origin.
+#[derive(Clone, Debug)]
+pub struct ShownDatum {
+    /// The datum's origin, where the picture shows it.
+    pub origin: Point3<f64>,
+    /// The square, the x and y axes, and the z axis standing off the
+    /// plane, at a unit half side about [`ShownDatum::origin`].
+    pub unit: Vec<Vec<Point3<f64>>>,
+}
+
+impl ShownDatum {
+    /// **The drawing at [`DATUM_HALF_PX`] on screen**: every point
+    /// scaled about the origin by what that many pixels measure at the
+    /// origin's depth ([`crate::screen::View::screen_metres_at`]); at
+    /// [`DATUM_HALF_UNSEEN`] without a view, or where the view lends the
+    /// origin no length.
+    pub fn sized(&self, view: Option<crate::screen::View>) -> Vec<Vec<Point3<f64>>> {
+        let half = view
+            .and_then(|view| view.screen_metres_at(self.origin, DATUM_HALF_PX))
+            .unwrap_or(DATUM_HALF_UNSEEN);
+        let at = self.origin;
+        self.unit
+            .iter()
+            .map(|lp| lp.iter().map(|&p| at + (p - at) * half).collect())
+            .collect()
+    }
+}
+
+/// **A datum's drawing as `display` shows it** ([`ShownDatum`]), or
+/// `None` where `display` hides it. `drawing` is a datum's
+/// [`CommittedProfile`]; its z axis is drawn twice its half side.
+pub fn shown_datum(
+    drawing: &CommittedProfile,
+    display: &crate::display::DisplayView,
+) -> Option<ShownDatum> {
+    let frame = drawing.plane.frame();
+    let origin = frame.origin();
+    let mut unit: Vec<Vec<Point3<f64>>> = drawing
+        .loops
+        .iter()
+        .map(|lp| lp.drawn_on(&drawing.plane))
+        .collect();
+    unit.push(vec![origin, origin + frame.w().get() * 2.0]);
+    let shown = |polylines: &[Vec<Point3<f64>>]| {
+        display
+            .outline(drawing.node, drawing.frame, drawing.copy, polylines)
+            .map(std::borrow::Cow::into_owned)
+    };
+    let origin = *shown(&[vec![origin]])?.first()?.first()?;
+    Some(ShownDatum {
+        origin,
+        unit: shown(&unit)?,
+    })
+}
+
+/// **A revolve's axis as the picture shows it** — a display aid drawn
+/// while the revolve or the profile it reads is the selection
+/// ([`revolve_axes`]): the axis the node's `axis` output answers, on the
+/// profile's plane where each drawing of the profile stands, spanning
+/// the profile's extent along it, and the way the revolve turns about it.
+#[derive(Clone, Debug)]
+pub struct RevolveAxis {
+    /// The axis's two ends, world: tail, then head along its direction.
+    pub ends: [Point3<f64>; 2],
+    /// The profile's plane's normal there, world: square to the axis.
+    pub normal: pncad::geom_core::Vec3<f64>,
+    /// Whether the revolve turns right-handed about the axis's
+    /// direction: the sign of its angle as it evaluates (the kernel
+    /// turns a positive angle right-handed, `sweep::revolve`),
+    /// right-handed where the angle has no one value.
+    pub right_handed: bool,
+}
+
+/// How long a revolve axis's dash is, in PIXELS; its gaps and its dot
+/// are fractions of it ([`RevolveAxis::polylines`]).
+pub const AXIS_DASH_PX: f64 = 14.0;
+
+/// The radius of the arrow drawn around a revolve axis, in PIXELS.
+pub const AXIS_TURN_PX: f64 = 9.0;
+
+/// The most dashes a revolve axis is drawn with: past it, zoomed in on
+/// a long axis, the dashes lengthen instead of multiplying.
+pub const AXIS_DASHES_MAX: u32 = 256;
+
+/// **An arrowhead's two barbs at `tip`**, `size` long, pointing along
+/// the unit `along` and spread across the unit `across`: the one
+/// arrowhead every display aid draws — a step's heading mark, a revolve
+/// axis's head and its turn.
+pub(crate) fn arrowhead(
+    tip: Point3<f64>,
+    along: pncad::geom_core::Vec3<f64>,
+    across: pncad::geom_core::Vec3<f64>,
+    size: f64,
+) -> [[Point3<f64>; 2]; 2] {
+    [1.0, -1.0].map(|side| {
+        [
+            tip,
+            tip - along * (0.8 * size) + across * (side * 0.45 * size),
+        ]
+    })
+}
+
+impl RevolveAxis {
+    /// **The drawing's polylines, sized against `view`**: the axis as a
+    /// dash-dot line with an arrowhead at its head, and three quarters
+    /// of a circle about its head with an arrowhead the way the revolve
+    /// turns. Empty without a view, or where the view lends the axis no
+    /// length.
+    pub fn polylines(&self, view: Option<crate::screen::View>) -> Vec<Vec<Point3<f64>>> {
+        let [tail, head] = self.ends;
+        let (d, length) = (head - tail).direction_and_length();
+        let Some(px) = view.and_then(|view| view.screen_metres_at(head, 1.0)) else {
+            return Vec::new();
+        };
+        if !(length.is_finite() && length > 0.0) {
+            return Vec::new();
+        }
+        let (n, _) = self.normal.direction_and_length();
+        let p = n.cross(d);
+        let mut out = Vec::new();
+        // Dash, gap, dot, gap, along the axis from its tail, at most
+        // `AXIS_DASHES_MAX` periods of it.
+        let dash = AXIS_DASH_PX * px;
+        let period = dash * (1.0 + 0.3 + 0.12 + 0.3);
+        let stretch = (length / (period * f64::from(AXIS_DASHES_MAX))).max(1.0);
+        let (dash, period) = (dash * stretch, period * stretch);
+        let (gap, dot) = (dash * 0.3, dash * 0.12);
+        for k in 0..AXIS_DASHES_MAX {
+            let t = period * f64::from(k);
+            if t >= length {
+                break;
+            }
+            let end = (t + dash).min(length);
+            out.push(vec![tail + d * t, tail + d * end]);
+            let dot_at = end + gap;
+            if dot_at < length {
+                out.push(vec![
+                    tail + d * dot_at,
+                    tail + d * (dot_at + dot).min(length),
+                ]);
+            }
+        }
+        out.extend(arrowhead(head, d, p, AXIS_DASH_PX * px * 0.75).map(Vec::from));
+        // The turn: right-handed about `d` runs from `p` toward `n`.
+        let r = AXIS_TURN_PX * px;
+        let sense = if self.right_handed { 1.0 } else { -1.0 };
+        let at = |theta: f64| {
+            let (sin, cos) = pncad::geom_core::Real::sin_cos(theta);
+            head + (p * cos + n * sin) * r
+        };
+        let sweep = 1.5 * std::f64::consts::PI;
+        let legs = 24;
+        out.push(
+            (0..=legs)
+                .map(|k| at(sense * sweep * f64::from(k) / f64::from(legs)))
+                .collect(),
+        );
+        let theta = sense * sweep;
+        let end = at(theta);
+        let (sin, cos) = pncad::geom_core::Real::sin_cos(theta);
+        let tangent = (p * -sin + n * cos) * sense;
+        let radial = p * cos + n * sin;
+        out.extend(arrowhead(end, tangent, radial, r * 0.75).map(Vec::from));
+        out
+    }
+}
+
+/// **The revolve axes drawn while `selected` is the selection**: the
+/// selected revolve's, or, for a selected profile, each revolve's that
+/// reads it — one per place the picture draws the profile
+/// ([`committed`]'s drawings of it), as `display` shows the profile's
+/// outline there ([`crate::display::DisplayView::outline`]: none where it
+/// is hidden, carried where it is moved). The axis is the revolve's `axis` output,
+/// read against `evaluation` ([`editor_core::eval::bound_pose`]); a
+/// revolve whose axis or profile has no value draws nothing.
+pub fn revolve_axes(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    selected: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+    tol: Tol,
+) -> Vec<RevolveAxis> {
+    let revolves: Vec<RecipeNodeId> = match doc.node(selected) {
+        Some(Node::Revolve { .. }) => vec![selected],
+        Some(Node::Profile(_)) => {
+            let Some(read) = doc.output(selected, 0) else {
+                return Vec::new();
+            };
+            doc.ids()
+                .into_iter()
+                .filter(|&id| {
+                    matches!(doc.node(id), Some(Node::Revolve { profile, .. }) if *profile == read)
+                })
+                .collect()
+        }
+        _ => return Vec::new(),
+    };
+    revolves
+        .into_iter()
+        .flat_map(|revolve| revolve_axis(doc, evaluation, revolve, display, chord, tol))
+        .collect()
+}
+
+/// [`revolve_axes`]' drawings of one revolve's axis.
+fn revolve_axis(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    revolve: RecipeNodeId,
+    display: &crate::display::DisplayView,
+    chord: f64,
+    tol: Tol,
+) -> Vec<RevolveAxis> {
+    use pncad::document::pose::PoseValue;
+    let read = || -> Option<_> {
+        let node = doc.node(revolve)?;
+        let Node::Revolve { profile, .. } = node else {
+            return None;
+        };
+        let (profile, _) = doc.defined_by(*profile)?;
+        // The revolve's one axis-kind output.
+        let port = node.outputs().iter().position(|port| {
+            port.kind == pncad::document::PortKind::Of(pncad::document::VarKind::Axis)
+        })?;
+        let axis = doc.output(revolve, u8::try_from(port).ok()?)?;
+        let PoseValue::Axis(line) = editor_core::eval::bound_pose(
+            doc,
+            evaluation,
+            pncad::document::OperandSlot::Axis,
+            axis,
+            tol,
+        )
+        .ok()?
+        else {
+            return None;
+        };
+        Some((profile, line))
+    };
+    let Some((profile, line)) = read() else {
+        return Vec::new();
+    };
+    let right_handed = revolve_angle(doc, revolve).is_none_or(|angle| angle >= 0.0);
+    let Some(Ok(drawn)) = drawing(doc, evaluation, chord, profile) else {
+        return Vec::new();
+    };
+    // The axis and the drawing both stand in the profile's space, the
+    // drawing on the frame the profile is drawn on ([`drawn_plane`]).
+    let (foot, dir) = (line.foot(), line.dir().get());
+    // The span of the profile's points along the axis, and a margin.
+    let (lo, hi) = drawn
+        .loops
+        .iter()
+        .flat_map(|lp| lp.points.iter().copied())
+        .map(|[x, y]| (drawn.plane.to_world(Point2::new(x, y)) - foot).dot(dir))
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+            (lo.min(t), hi.max(t))
+        });
+    if lo > hi {
+        return Vec::new();
+    }
+    let margin = 0.15 * (hi - lo);
+    let [tail, head] = [foot + dir * (lo - margin), foot + dir * (hi + margin)];
+    // The tail, the head, and the tail stood off along the plane's
+    // normal: three points each drawing carries as it carries the
+    // profile's outline, the normal read back off the carried pair.
+    let marked = [vec![tail, head, tail + drawn.plane.normal().get()]];
+    let shown = crate::world::shown_spaces(doc, &crate::world::RunStanding::of(evaluation));
+    shown_placings(doc, evaluation, &shown, doc.node_space(profile))
+        .into_iter()
+        .filter_map(|(space, copy, placing)| {
+            let placed = marked.clone().map(|lp| {
+                lp.into_iter()
+                    .map(|p| placing.transform_point(p))
+                    .collect::<Vec<_>>()
+            });
+            let key = crate::display::FrameKey::drawn(space, profile);
+            let carried = display.outline(profile, key, copy, &placed)?;
+            let [tail, head, off] = carried.first()?[..] else {
+                return None;
+            };
+            Some(RevolveAxis {
+                ends: [tail, head],
+                normal: off - tail,
+                right_handed,
+            })
+        })
+        .collect()
+}
+
+/// **A revolve's angle as it evaluates** under the document's
+/// variables ([`crate::props::formula_row`]), radians; `None` where it
+/// has no one value.
+fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64> {
+    let expr = doc.slot_expansion(revolve, SlotId::RevolveAngle)?;
+    let row = crate::props::formula_row(doc, SlotId::RevolveAngle, String::new(), &expr);
+    match row.value.ok()?.one()? {
+        crate::props::SlotValue::Continuous(angle) => Some(angle),
+        crate::props::SlotValue::Count(_) => None,
+    }
+}
+
+/// **The plane a profile's loops stand on in its space**: its own `xy`
+/// ([`profile_plane`]) carried by the frame it is drawn on, where it is
+/// drawn on one (a face's chart, a datum:
+/// [`editor_core::eval::ProfileValue::drawn_frame`]); `Err` for a
+/// frame that does not compose.
+fn on_its_frame(
+    profile: &editor_core::eval::ProfileValue<f64>,
+) -> Result<SketchPlane<f64>, pncad::geom_core::RigidMotionError> {
+    let plane = *profile.validated.plane();
+    profile.drawn_frame().map_or(Ok(plane), |frame| {
+        frame.compose(plane.frame()).map(SketchPlane::from_frame)
+    })
+}
+
+/// **The plane `node`'s loops are drawn on in its space**
+/// ([`on_its_frame`]), which an edit preview of it is drawn on too. A
+/// free profile stands on its own `xy` ([`profile_plane`]) whatever its
+/// value says; a profile drawn on a frame stands where its value puts
+/// it, and with no value — its frame refused, or no run of it landed —
+/// on no plane anything here can name: `None`, so nothing is drawn
+/// rather than a drawing on its space's `xy`, off its face.
+pub fn drawn_plane(
+    doc: &Doc<ProfileProgram>,
+    evaluation: Option<&Evaluation<f64>>,
+    node: RecipeNodeId,
+) -> Option<SketchPlane<f64>> {
+    let value = evaluation
+        .and_then(|evaluation| evaluation.value(node))
+        .and_then(|value| match &value.payload {
+            ValuePayload::Profile(profile) => Some(profile),
+            _ => None,
+        });
+    match value {
+        Some(profile) => on_its_frame(profile).ok(),
+        None => crate::world::is_free_profile(doc, node).then(profile_plane),
+    }
+}
+
 /// `node`'s drawing: `None` for a node with no validated profile
 /// value, `Err` for one whose loops cannot be flattened; [`committed`]
 /// asks it of a profile ([`crate::world::outline_kind`]).
@@ -2261,6 +2634,9 @@ fn drawing(
 ) -> Option<Result<CommittedProfile, ()>> {
     let ValuePayload::Profile(profile) = &evaluation.value(node)?.payload else {
         return None;
+    };
+    let Ok(plane) = on_its_frame(profile) else {
+        return Some(Err(()));
     };
     let loops = profile
         .validated
@@ -2282,7 +2658,7 @@ fn drawing(
         loops
             .map(|loops| CommittedProfile {
                 node,
-                plane: *profile.validated.plane(),
+                plane,
                 loops,
                 datum: false,
                 frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
@@ -2462,6 +2838,593 @@ pub fn fresh_step_at(verb: Verb, state: Option<TipState>) -> Step<f64> {
     step
 }
 
+/// **The size a step is placed at where nothing is drawn**: a round
+/// centimetre, a fifth of the frame an empty viewport shows.
+pub const NOTHING_DRAWN: f64 = 0.01;
+
+/// **The share of what is already there a created value is sized at**:
+/// an extrude's depth of its profile's longer side, a blend's size of
+/// the body's shortest edge, a step's corner of the legs beside it — a
+/// quarter, small enough to sit inside what it is measured on, large
+/// enough to see.
+pub const SCALED_SHARE: f64 = 0.25;
+
+/// **The box `boxes` span together**, `[min, max]`; `None` for none.
+pub fn span(boxes: impl IntoIterator<Item = [[f64; 2]; 2]>) -> Option<[[f64; 2]; 2]> {
+    boxes.into_iter().reduce(|[lo, hi], [a, b]| {
+        [
+            [lo[0].min(a[0]), lo[1].min(a[1])],
+            [hi[0].max(b[0]), hi[1].max(b[1])],
+        ]
+    })
+}
+
+/// **A box's longer side**, where it is a positive, finite length.
+pub fn longer_side([lo, hi]: [[f64; 2]; 2]) -> Option<f64> {
+    Some((hi[0] - lo[0]).max(hi[1] - lo[1])).filter(|side| side.is_finite() && *side > 0.0)
+}
+
+/// **A step of `verb` placed where its row stands**, between the steps
+/// `before` and `after` it in its loop: [`fresh_step_at`]'s step, its
+/// numbers set by what is drawn around it ([`placed`]).
+#[must_use]
+pub fn placed_step(
+    verb: Verb,
+    state: Option<TipState>,
+    around: (&[Step<f64>], &[Step<f64>]),
+    within: Option<[[f64; 2]; 2]>,
+    tol: Tol,
+) -> Step<f64> {
+    placed(fresh_step_at(verb, state), around, within, tol)
+}
+
+/// **`shape` with its numbers placed where its row stands**, between
+/// the steps `before` and `after` it in its loop — its verb, arc modes
+/// and target forms kept, every number set by what is drawn around it
+/// rather than a fixed number that may double back:
+///
+/// - A point it runs to: off the middle of the leg it splits, bent out
+///   of the loop by a quarter of that leg, where a step follows it; at
+///   the open end of a chain, a quarter turn left off the leg it ends
+///   and as long (along `+x` off a lone `at`), so legs picked one after
+///   another draw a square — the last of them closing on the start,
+///   [`Target::Start`], where it lands there. A `continue_to` runs on
+///   along the heading, the one ray it may land on.
+/// - A chain's first `at`, and a complete loop: on the origin, or the
+///   middle of `within` (the profile's drawn extent).
+/// - A length, a radius, a corner: the leg it sits on, or the loop's or
+///   the profile's size, by [`SCALED_SHARE`] where it has to fit beside
+///   the legs.
+/// - A direction (`angle`, `toward`, `turn`): along the leg the row
+///   splits, so the step after it still runs along it; off an open
+///   end, the way a placed leg would aim. A side or a bulge: to the
+///   left.
+///
+/// Each placing is previewed in the loop, and the first that adds no
+/// refusal to it is the one written: bent the other way (into a
+/// concave notch's mouth rather than across it), aimed ahead or right,
+/// then smaller, by a half and a tenth. Some steps no placing makes
+/// valid where they are put, and they are written at the first placing
+/// with their row showing the refusal like any other written step's:
+/// a step that leaves the tip where the step after it has no row (a
+/// fillet's open arrival before a leg — the verb is refused, not a
+/// number); a joint declared where the joint is not one (`tangent` or
+/// `cusp` at a square corner); and the compound fillets (`fillet_arc`,
+/// `arc_fillet_arc`), whose arcs are placed at one mode's numbers and
+/// whose fillet the corner beside them may leave no room for. Where nothing is drawn at all, sizes are
+/// [`NOTHING_DRAWN`].
+#[must_use]
+pub fn placed(
+    shape: Step<f64>,
+    (before, after): (&[Step<f64>], &[Step<f64>]),
+    within: Option<[[f64; 2]; 2]>,
+    tol: Tol,
+) -> Step<f64> {
+    let site = Site::of(before, after, within, tol);
+    let chord = 0.01 * site.room;
+    let standing = |row: Option<Step<f64>>| {
+        let steps: Vec<Step<f64>> = before
+            .iter()
+            .copied()
+            .chain(row)
+            .chain(after.iter().copied())
+            .collect();
+        Standing::of(&steps, tol, chord)
+    };
+    let first = site.place(shape, Placing::FIRST);
+    // A step that leaves the tip where the step after it has no row —
+    // a fillet's open arrival before a leg, say — is refused by its
+    // verb, which no number moves: it is written as first placed.
+    let mut through: Vec<Step<f64>> = before.to_vec();
+    through.push(first);
+    let typed = after.first().is_none_or(|next| {
+        admits_at(tip_state_at(&through, through.len(), tol), next.verb()).is_ok()
+    });
+    if !typed {
+        return first;
+    }
+    let without = standing(None);
+    Placing::all()
+        .map(|placing| site.place(shape, placing))
+        .find(|&step| {
+            let with = standing(Some(step));
+            with == Standing::Clean || with <= without
+        })
+        .unwrap_or(first)
+}
+
+/// **`now` re-placed where its form moved from `was`'s** — a target
+/// switched from the start to a point, an arc switched to another mode
+/// — at [`placed`]'s numbers for the parts whose form moved, every
+/// other number kept as it was written. `None` where no form moved.
+#[must_use]
+pub fn replaced(
+    was: &Step<f64>,
+    now: &Step<f64>,
+    around: (&[Step<f64>], &[Step<f64>]),
+    within: Option<[[f64; 2]; 2]>,
+    tol: Tol,
+) -> Option<Step<f64>> {
+    let parts = |step: &Step<f64>| -> [Option<(ArcMode, Option<TargetKind>)>; 3] {
+        let spec = |spec: &ArcData<f64>| Some((spec.mode(), spec.target().map(Target::kind)));
+        let target = |at: &Target<f64>| Some((ArcMode::Radius, Some(at.kind())));
+        match step {
+            Step::LineTo(at)
+            | Step::ContinueTo(at)
+            | Step::TangentArcTo(at)
+            | Step::ArcOnto(at) => [target(at), None, None],
+            Step::ArcTo(arc)
+            | Step::FilletArc { spec: arc, .. }
+            | Step::ArcFillet { spec: arc, .. } => [None, spec(arc), None],
+            Step::ArcFilletArc {
+                spec: arc, spec2, ..
+            } => [None, spec(arc), spec(spec2)],
+            Step::At(_)
+            | Step::Angle(_)
+            | Step::Toward { .. }
+            | Step::Tangent
+            | Step::Cusp
+            | Step::Turn(_)
+            | Step::Line(_)
+            | Step::FarEndTo(_)
+            | Step::Fillet { .. }
+            | Step::CloseTo
+            | Step::Circle { .. }
+            | Step::CircleSplit { .. }
+            | Step::Rectangle { .. } => [None, None, None],
+        }
+    };
+    let (from, to) = (parts(was), parts(now));
+    if from == to {
+        return None;
+    }
+    let mut placed = placed(*now, around, within, tol);
+    // The parts whose form held keep what was written in them.
+    match (&mut placed, now) {
+        (Step::FilletArc { radius, spec }, Step::FilletArc { radius: r, spec: s })
+        | (Step::ArcFillet { spec, radius }, Step::ArcFillet { spec: s, radius: r }) => {
+            *radius = *r;
+            if from[1] == to[1] {
+                *spec = *s;
+            }
+        }
+        (
+            Step::ArcFilletArc {
+                spec,
+                radius,
+                spec2,
+            },
+            Step::ArcFilletArc {
+                spec: s,
+                radius: r,
+                spec2: s2,
+            },
+        ) => {
+            *radius = *r;
+            if from[1] == to[1] {
+                *spec = *s;
+            }
+            if from[2] == to[2] {
+                *spec2 = *s2;
+            }
+        }
+        _ => {}
+    }
+    Some(placed)
+}
+
+/// **How a loop stands under its preview**, worst last: what a placing
+/// may not make worse ([`placed`]). A chain that has not closed yet,
+/// or whose provisional close cannot be had, is still being written,
+/// and stands clean.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Standing {
+    Clean,
+    Invalid,
+    Refused,
+}
+
+impl Standing {
+    fn of(steps: &[Step<f64>], tol: Tol, chord: f64) -> Self {
+        match preview(profile_plane(), &[steps.to_vec()], tol, chord) {
+            Err(error) if error.is_unfinished() => Self::Clean,
+            Err(_) => Self::Refused,
+            Ok(drawn) => match drawn.hold() {
+                None | Some(PreviewHold::OpenChain(_) | PreviewHold::Unfinished(_)) => Self::Clean,
+                Some(PreviewHold::Invalid(_)) => Self::Invalid,
+                Some(PreviewHold::Refusal(_)) => Self::Refused,
+            },
+        }
+    }
+}
+
+/// **Which way a placed leg leaves the pen at a chain's open end**,
+/// against the heading there.
+#[derive(Clone, Copy, Debug)]
+enum Aim {
+    Left,
+    Ahead,
+    Right,
+}
+
+/// **One way of placing a step's numbers** ([`placed`]): where an
+/// open-ended leg heads, which side a bend or an arc takes, the share
+/// of the room it takes, and whether a point that lands on the chain's
+/// start is written as the start.
+#[derive(Clone, Copy, Debug)]
+struct Placing {
+    aim: Aim,
+    /// `1.0` out of the loop (left), `-1.0` into it (right).
+    side: f64,
+    share: f64,
+    snap: bool,
+}
+
+impl Placing {
+    const FIRST: Self = Self {
+        aim: Aim::Left,
+        side: 1.0,
+        share: 1.0,
+        snap: true,
+    };
+
+    /// Every placing, in the order they are tried: the first, then the
+    /// other side, the other aims, smaller by a half and a tenth, and
+    /// last the first with a point on the start left a point.
+    fn all() -> impl Iterator<Item = Self> {
+        [1.0, 0.5, 0.1]
+            .into_iter()
+            .flat_map(|share| {
+                [Aim::Left, Aim::Ahead, Aim::Right]
+                    .into_iter()
+                    .flat_map(move |aim| {
+                        [1.0, -1.0].into_iter().map(move |side| Self {
+                            aim,
+                            side,
+                            share,
+                            snap: true,
+                        })
+                    })
+            })
+            .chain([Self {
+                snap: false,
+                ..Self::FIRST
+            }])
+    }
+}
+
+/// **What is drawn around a row** ([`placed`]): where the chain before
+/// it ends and heads, where the leg after it ends, where the chain
+/// starts, which way the loop winds, and how much room there is.
+struct Site {
+    /// The end of the chain before the row, if it draws one.
+    pen: Option<[f64; 2]>,
+    /// The direction a leg leaves the pen along, unit length.
+    heading: Option<[f64; 2]>,
+    /// The end of the leg after the row: the first step after it that
+    /// moves the pen, or the chain's start where the loop closes first.
+    next: Option<[f64; 2]>,
+    /// Where the chain starts, once it has a point.
+    start: Option<[f64; 2]>,
+    /// The length of the chain's last leg before the row.
+    last_leg: Option<f64>,
+    /// Whether the loop drawn without the row winds counter-clockwise.
+    ccw: bool,
+    /// Where a loop with nothing before it is placed.
+    centre: [f64; 2],
+    /// The size of what is drawn: the loop's own, else the profile's,
+    /// else [`NOTHING_DRAWN`] — a length that sits inside it.
+    room: f64,
+}
+
+impl Site {
+    fn of(
+        before: &[Step<f64>],
+        after: &[Step<f64>],
+        within: Option<[[f64; 2]; 2]>,
+        tol: Tol,
+    ) -> Self {
+        let pen = |steps: &[Step<f64>]| {
+            pncad::profile::path::program::pen(steps, None, tol)
+                .ok()
+                .flatten()
+                .map(|tip| ([tip.at.x, tip.at.y], tip.heading))
+        };
+        let here = pen(before);
+        let start = (1..=before.len()).find_map(|k| pen(&before[..k]).map(|(at, _)| at));
+        // The steps after the row up to the first that moves the pen: a
+        // turn, a direction, a fillet's open arrival or a declaration
+        // draws no leg, and splitting at it would place a step on its
+        // own end.
+        let next = (1..=after.len()).find_map(|k| {
+            let through: Vec<Step<f64>> = before.iter().chain(&after[..k]).copied().collect();
+            match pen(&through) {
+                Some((at, _)) if Some(at) != here.map(|(here, _)| here) => Some(Some(at)),
+                Some(_) => None,
+                None => replay(&through, tol).is_ok().then_some(start),
+            }
+        });
+        // The loop's leg ends without the row, for which way it winds
+        // and how much room it takes.
+        let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
+        let points: Vec<[f64; 2]> = (1..=whole.len())
+            .filter_map(|k| pen(&whole[..k]).map(|(at, _)| at))
+            .collect();
+        let area: f64 = points
+            .iter()
+            .zip(points.iter().cycle().skip(1))
+            .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+            .sum();
+        let room = span(points.iter().map(|&at| [at, at]))
+            .and_then(longer_side)
+            .map(|side| 0.5 * side)
+            .or_else(|| within.and_then(longer_side).map(|side| SCALED_SHARE * side))
+            .unwrap_or(NOTHING_DRAWN);
+        let centre = within.map_or([0.0, 0.0], |[lo, hi]| {
+            [
+                pncad::geom::mid_param(lo[0], hi[0]),
+                pncad::geom::mid_param(lo[1], hi[1]),
+            ]
+        });
+        // The chain's last leg, from the leg end before the pen's.
+        let last_leg = (1..before.len())
+            .rev()
+            .find_map(|k| pen(&before[..k]))
+            .zip(here)
+            .map(|((from, _), (to, _))| libm::hypot(to[0] - from[0], to[1] - from[1]))
+            .filter(|length| length.is_finite() && *length > 0.0);
+        Self {
+            last_leg,
+            pen: here.map(|(at, _)| at),
+            heading: here
+                .and_then(|(_, heading)| heading)
+                .and_then(|ray| unit([ray.get().x, ray.get().y])),
+            next: next.flatten(),
+            start,
+            ccw: area >= 0.0,
+            centre,
+            room,
+        }
+    }
+
+    /// `shape`, its numbers set by `placing`.
+    fn place(&self, shape: Step<f64>, placing: Placing) -> Step<f64> {
+        let mut step = shape;
+        let size = placing.share * self.size();
+        let left = placing.side > 0.0;
+        let side = if left { ArcSide::Left } else { ArcSide::Right };
+        let ahead = matches!(step, Step::ContinueTo(_));
+        let target = self.target(placing, ahead);
+        let point = |at: &mut Target<f64>| {
+            if let Target::Point(p) = at {
+                *at = match self.start {
+                    Some(start)
+                        if placing.snap
+                            && libm::hypot(target[0] - start[0], target[1] - start[1])
+                                <= 1.0e-9 * self.room =>
+                    {
+                        Target::Start
+                    }
+                    _ => {
+                        *p = Point2::from_array(target);
+                        *at
+                    }
+                };
+            }
+        };
+        let spec = |spec: &mut ArcData<f64>| match spec {
+            ArcData::Radius { r, side: s } => {
+                *r = size;
+                *s = side;
+            }
+            ArcData::Sweep { r, side: s, .. } => {
+                *r = size;
+                *s = side;
+            }
+            ArcData::ArcLen { r, len, side: s } => {
+                *r = size;
+                *len = size;
+                *s = side;
+            }
+            ArcData::Bulge { target: at, b } => {
+                point(at);
+                *b = placing.side * b.abs();
+            }
+            ArcData::Via { q, target: at } => {
+                point(at);
+                *q = Point2::from_array(self.bulge(target, placing.side));
+            }
+            ArcData::Center {
+                c,
+                target: at,
+                winding,
+            } => {
+                point(at);
+                let [x, y] = self.pen();
+                *c = Point2::new(
+                    pncad::geom::mid_param(x, target[0]),
+                    pncad::geom::mid_param(y, target[1]),
+                );
+                *winding = if left { ArcSweep::Ccw } else { ArcSweep::Cw };
+            }
+        };
+        let corner = placing.share * self.corner();
+        // The way a direction-binding step points: along the leg it
+        // splits, so the step after it still runs along it; off an
+        // open end, where the placed leg would aim.
+        let toward = self.toward(placing);
+        match &mut step {
+            Step::At(at) => *at = Point2::from_array(self.centre),
+            Step::Angle(theta) => {
+                *theta = pncad::geom::Azimuth::of(toward[1], toward[0]).near(0.0);
+            }
+            Step::Toward { dx, dy } => {
+                *dx = toward[0];
+                *dy = toward[1];
+            }
+            Step::Turn(angle) => {
+                *angle = match (self.split(), self.heading) {
+                    (Some(_), Some(h)) => pncad::geom::Azimuth::of(
+                        h[0] * toward[1] - h[1] * toward[0],
+                        h[0] * toward[0] + h[1] * toward[1],
+                    )
+                    .near(0.0),
+                    _ => placing.side * core::f64::consts::FRAC_PI_2,
+                };
+            }
+            Step::Line(len) => *len = size,
+            Step::LineTo(at)
+            | Step::ContinueTo(at)
+            | Step::TangentArcTo(at)
+            | Step::ArcOnto(at) => {
+                point(at);
+            }
+            Step::FarEndTo(at) => *at = Point2::from_array(target),
+            Step::ArcTo(arc) => spec(arc),
+            Step::Fillet { radius } => *radius = corner,
+            Step::FilletArc { radius, spec: arc } | Step::ArcFillet { spec: arc, radius } => {
+                *radius = corner;
+                spec(arc);
+            }
+            Step::ArcFilletArc {
+                spec: arc,
+                radius,
+                spec2,
+            } => {
+                *radius = corner;
+                spec(arc);
+                spec(spec2);
+            }
+            Step::Circle { centre, radius } | Step::CircleSplit { centre, radius, .. } => {
+                *centre = Point2::from_array(self.centre);
+                *radius = 0.5 * placing.share * self.room;
+            }
+            Step::Rectangle {
+                centre,
+                width,
+                height,
+            } => {
+                *centre = Point2::from_array(self.centre);
+                *width = placing.share * self.room;
+                *height = placing.share * self.room;
+            }
+            // No number of its own to place.
+            Step::Tangent | Step::Cusp | Step::CloseTo => {}
+        }
+        step
+    }
+
+    /// **The unit direction a direction-binding step binds**: the leg
+    /// the row splits, else the way `placing` aims off the open end.
+    fn toward(&self, placing: Placing) -> [f64; 2] {
+        if let Some((_, leg, length)) = self.split() {
+            return [leg[0] / length, leg[1] / length];
+        }
+        let pen = self.pen();
+        let at = self.target(placing, false);
+        unit([at[0] - pen[0], at[1] - pen[1]]).unwrap_or([1.0, 0.0])
+    }
+
+    /// Where the step starts: the chain's end, else where a loop starts.
+    fn pen(&self) -> [f64; 2] {
+        self.pen.unwrap_or(self.centre)
+    }
+
+    /// The leg the row splits, where a step follows it.
+    fn split(&self) -> Option<([f64; 2], [f64; 2], f64)> {
+        let (pen, next) = (self.pen?, self.next?);
+        let leg = [next[0] - pen[0], next[1] - pen[1]];
+        let length = libm::hypot(leg[0], leg[1]);
+        (length.is_finite() && length > 0.0).then_some((pen, leg, length))
+    }
+
+    /// **The length a step sits at**: half the leg it splits, else the
+    /// room around it.
+    fn size(&self) -> f64 {
+        self.split()
+            .map_or(self.room, |(_, _, length)| 0.5 * length)
+    }
+
+    /// **A fillet's radius at the row**: [`SCALED_SHARE`] of the length
+    /// a step sits at there ([`Self::size`]), or of the leg the corner
+    /// ends, whichever is shorter, so it fits the legs beside it.
+    fn corner(&self) -> f64 {
+        SCALED_SHARE
+            * self
+                .last_leg
+                .map_or(self.size(), |leg| leg.min(self.size()))
+    }
+
+    /// **The point a step runs to** ([`placed`]) — along the heading,
+    /// `ahead`, for a step that may land only on its ray.
+    fn target(&self, placing: Placing, ahead: bool) -> [f64; 2] {
+        let pen = self.pen();
+        let heading = self.heading.unwrap_or([0.0, -1.0]);
+        if let Some((pen, leg, length)) = self.split() {
+            if ahead {
+                let reach = 0.5 * placing.share * length;
+                return [pen[0] + reach * heading[0], pen[1] + reach * heading[1]];
+            }
+            // Outward is right of the way a counter-clockwise loop runs.
+            let out = if self.ccw {
+                [leg[1], -leg[0]]
+            } else {
+                [-leg[1], leg[0]]
+            };
+            let bend = placing.side * SCALED_SHARE * placing.share;
+            return [
+                pen[0] + 0.5 * leg[0] + bend * out[0],
+                pen[1] + 0.5 * leg[1] + bend * out[1],
+            ];
+        }
+        let [dx, dy] = match (ahead, placing.aim) {
+            (true, _) | (false, Aim::Ahead) => heading,
+            (false, Aim::Left) => [-heading[1], heading[0]],
+            (false, Aim::Right) => [heading[1], -heading[0]],
+        };
+        let reach = placing.share * self.last_leg.unwrap_or(self.room);
+        [pen[0] + reach * dx, pen[1] + reach * dy]
+    }
+
+    /// **A point on the way to `to`** for an arc through one: off the
+    /// chord's middle, to its left (`side` positive) or right.
+    fn bulge(&self, to: [f64; 2], side: f64) -> [f64; 2] {
+        let pen = self.pen();
+        let chord = [to[0] - pen[0], to[1] - pen[1]];
+        let bend = side * SCALED_SHARE;
+        [
+            pen[0] + 0.5 * chord[0] - bend * chord[1],
+            pen[1] + 0.5 * chord[1] + bend * chord[0],
+        ]
+    }
+}
+
+/// `v` scaled to unit length; `None` for a zero or non-finite one.
+fn unit([x, y]: [f64; 2]) -> Option<[f64; 2]> {
+    let length = libm::hypot(x, y);
+    (length.is_finite() && length > 0.0).then(|| [x / length, y / length])
+}
+
 /// The first form `forms` admits, as a spec: its mode's starting
 /// numbers ([`fresh_arc`]) at its first admitted target form.
 pub fn fresh_spec(forms: &SpecForms) -> Option<ArcData<f64>> {
@@ -2488,6 +3451,10 @@ fn spec_target_mut(spec: &mut ArcData<f64>) -> Option<&mut Target<f64>> {
         ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
     }
 }
+
+/// What the editor's target picker calls [`TargetKind::Start`]: the
+/// end that closes a loop.
+pub const START_LABEL: &str = "Start (close)";
 
 /// One replay refusal as this module's own, naming the loop it came
 /// from.
@@ -2730,6 +3697,117 @@ mod tests {
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
 
+    /// **Legs picked one after another at a chain's open end draw a
+    /// square**: off a lone `at` on the origin the first runs along `+x`
+    /// for [`super::NOTHING_DRAWN`], each after it turns a quarter left
+    /// off the leg before and runs as long, and the fourth, landing on
+    /// the start, closes on it: the loop previews whole and valid.
+    #[test]
+    fn line_to_rows_picked_at_the_open_end_draw_a_square() {
+        let tol = Tol::witness();
+        let mut steps = vec![super::placed_step(Verb::At, None, (&[], &[]), None, tol)];
+        let s = super::NOTHING_DRAWN;
+        for want in [[s, 0.0], [s, s], [0.0, s]] {
+            let step = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, tol);
+            let Step::LineTo(Target::Point(at)) = step else {
+                panic!("a line_to to a point: {step:?}")
+            };
+            assert!(
+                (at.x - want[0]).abs() < 1e-12 && (at.y - want[1]).abs() < 1e-12,
+                "after {} steps the leg runs to {want:?}, not ({}, {})",
+                steps.len(),
+                at.x,
+                at.y
+            );
+            steps.push(step);
+        }
+        let last = super::placed_step(Verb::LineTo, None, (&steps, &[]), None, tol);
+        assert!(
+            matches!(last, Step::LineTo(Target::Start)),
+            "the fourth closes on the start: {last:?}"
+        );
+        steps.push(last);
+        let drawn = super::preview(super::profile_plane(), &[steps], tol, 1.0e-4)
+            .expect("the square previews");
+        assert!(
+            drawn.hold().is_none(),
+            "whole and valid: {:?}",
+            drawn.hold().map(|h| h.to_string())
+        );
+    }
+
+    /// **Every verb the lattice admits at a row is placed so the loop
+    /// gains no refusal**, at an empty loop's entry, after a lone `at`,
+    /// at a chain's open end, between two legs of a closed square, and
+    /// before a turn that draws no leg — except where the step after
+    /// the row has no row at the tip the verb leaves (a fillet's open
+    /// arrival before a leg: the verb, not a number, is refused), and
+    /// the cases listed, whose geometry no placing gives
+    /// ([`super::placed`]'s doc).
+    #[test]
+    fn every_admitted_verb_is_placed_without_a_new_refusal() {
+        use super::Standing;
+        let tol = Tol::witness();
+        let square = test_support::square_path();
+        let turned = [
+            Step::At(Point2::new(0.0, 0.0)),
+            line_to(0.01, 0.0),
+            Step::Turn(core::f64::consts::FRAC_PI_2),
+            Step::Line(0.01),
+            Step::LineTo(Target::Start),
+        ];
+        type Site<'a> = (&'a str, &'a [Step<f64>], &'a [Step<f64>]);
+        let sites: [Site<'_>; 5] = [
+            ("an empty loop", &[], &[]),
+            ("after a lone at", &square[..1], &[]),
+            ("an open end", &square[..3], &[]),
+            ("between legs", &square[..2], &square[2..]),
+            ("before a turn", &turned[..2], &turned[2..]),
+        ];
+        // A joint declared at a square corner is not the joint there,
+        // whatever the numbers; the compound fillets' arcs are placed
+        // at one mode's numbers, which the corner beside them leaves
+        // no room for.
+        let known = |site: &str, verb: Verb| {
+            matches!(
+                (site, verb),
+                ("between legs" | "before a turn", Verb::Tangent | Verb::Cusp)
+                    | (_, Verb::FilletArc | Verb::ArcFilletArc)
+            )
+        };
+        let mut refused = Vec::new();
+        for (name, before, after) in sites {
+            let state = super::tip_state_at(before, before.len(), tol);
+            let whole: Vec<Step<f64>> = before.iter().chain(after).copied().collect();
+            let without = Standing::of(&whole, tol, 1.0e-4);
+            for &verb in Verb::ALL {
+                if super::admits_at(state, verb).is_err() || known(name, verb) {
+                    continue;
+                }
+                let step = super::placed_step(verb, state, (before, after), None, tol);
+                let with: Vec<Step<f64>> = before
+                    .iter()
+                    .copied()
+                    .chain([step])
+                    .chain(after.iter().copied())
+                    .collect();
+                let typed = after.first().is_none_or(|next| {
+                    let left = super::tip_state_at(&with, before.len() + 1, tol);
+                    super::admits_at(left, next.verb()).is_ok()
+                });
+                let standing = Standing::of(&with, tol, 1.0e-4);
+                if typed && standing != Standing::Clean && standing > without {
+                    refused.push(format!("{name}: {verb} as {step:?} ({standing:?})"));
+                }
+            }
+        }
+        assert!(
+            refused.is_empty(),
+            "placed with a new refusal:\n{}",
+            refused.join("\n")
+        );
+    }
+
     /// **Every verb's hover is its meaning, then the states it
     /// follows** — two lines, the second naming each state the table
     /// gives the verb a row at, in [`super::tip_state_words`]'s
@@ -2933,11 +4011,11 @@ mod tests {
     fn a_drawn_previews_hold_is_read_off_one_partition() {
         let open_and_invalid = planted(false, Some(ProfileError::PlaneNotFinite));
         let hold = open_and_invalid.hold();
-        assert!(matches!(hold, Some(PreviewHold::OpenChain)), "{hold:?}");
+        assert!(matches!(hold, Some(PreviewHold::OpenChain(_))), "{hold:?}");
         assert_eq!(hold.map(|hold| hold.tone()), Some(Tone::Advisory));
 
         let open = planted(false, None);
-        assert!(matches!(open.hold(), Some(PreviewHold::OpenChain)));
+        assert!(matches!(open.hold(), Some(PreviewHold::OpenChain(_))));
         assert_eq!(open.hold().map(|hold| hold.tone()), Some(Tone::Advisory));
 
         let invalid = planted(true, Some(ProfileError::PlaneNotFinite));
@@ -3021,6 +4099,49 @@ mod tests {
     /// The preview of one path loop per entry, on the xy plane.
     fn previewed(loops: Vec<Vec<Step<f64>>>) -> Result<ProfilePreview, PreviewError> {
         super::preview(SketchPlane::xy(), &loops, Tol::witness(), 1.0e-4)
+    }
+
+    /// **A slot closing on an undeclared tangent seam is refused there,
+    /// and one whose seam is declared closes with its closing arc drawn
+    /// as an arc**: `tangent_arc_to(Start)` at a tangent seam draws the
+    /// prefix; `tangent_arc_to(StartArriving)` closes, the closing cap
+    /// reaching x = 15 mm.
+    #[test]
+    fn a_slot_closes_with_its_arc_only_where_its_seam_is_declared() {
+        let p = Point2::new;
+        let pt = |x, y| Target::Point(p(x, y));
+        let typed = vec![
+            Step::At(p(0.020, 0.015)),
+            Step::LineTo(pt(0.040, 0.015)),
+            Step::Tangent,
+            Step::TangentArcTo(pt(0.040, 0.025)),
+            Step::Line(0.020),
+            Step::Tangent,
+            Step::TangentArcTo(Target::Start),
+        ];
+        let span = |loops: Vec<Vec<Step<f64>>>| {
+            previewed(loops).map(|drawn| {
+                let xs = drawn.loops[0].points.iter().map(|at| at[0]);
+                (
+                    xs.clone().fold(f64::INFINITY, f64::min),
+                    xs.fold(f64::NEG_INFINITY, f64::max),
+                    format!("{:?}", drawn.loops[0].end),
+                    drawn.invalid.is_some(),
+                )
+            })
+        };
+        let mut declared = typed.clone();
+        declared[6] = Step::TangentArcTo(Target::StartArriving);
+        let typed = span(vec![typed]).expect("the typed slot previews");
+        assert!(
+            typed.2.starts_with("Refused"),
+            "the issue's slot does not close: its close is refused, and the prefix is drawn: {typed:?}"
+        );
+        let declared = span(vec![declared]).expect("the declared slot previews");
+        assert!(
+            declared.2 == "Closed" && declared.0 < 0.0155,
+            "a slot whose seam is declared closes, its closing cap drawn to x = 15 mm: {declared:?}"
+        );
     }
 
     /// A drawn loop's own vertices, as points.
@@ -3335,7 +4456,7 @@ mod tests {
         };
         assert_eq!(
             said(vec![two_legs(0.0, 0.1), unclosable.clone()]),
-            Some(PreviewHold::OpenChain.to_string())
+            Some(PreviewHold::OpenChain(0).to_string())
         );
         let named = PreviewError::Transition {
             loop_: 0,
@@ -3550,7 +4671,7 @@ mod tests {
                 assert_eq!(got.len(), vertices.len(), "{steps:?}: {got:?}");
                 for (got, want) in got.iter().zip(&vertices) {
                     assert!(
-                        (got[0] - want[0]).hypot(got[1] - want[1]) < 1.0e-12,
+                        libm::hypot(got[0] - want[0], got[1] - want[1]) < 1.0e-12,
                         "{steps:?}: {got:?}"
                     );
                 }

@@ -54,6 +54,8 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "a_duals_edge_door_reads_no_stated_image.rs"]
+mod a_duals_edge_door_reads_no_stated_image;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
 mod a_plane_against_a_torus_routes_as_its_pose_reads;
 #[path = "a_plane_torus_closed_form_serves_its_circles_within_the_band_at_any_lever.rs"]
@@ -113,8 +115,6 @@ mod cone_pair_section;
 mod conic_sizes_are_decided;
 #[path = "coplanar_ellipses_one_locus.rs"]
 mod coplanar_ellipses_one_locus;
-#[path = "curved_torus_arc_residual.rs"]
-mod curved_torus_arc_residual;
 #[path = "cylinder_green_conditioning.rs"]
 mod cylinder_green_conditioning;
 #[path = "cylinder_pair_section.rs"]
@@ -296,8 +296,6 @@ mod review_m5_pr7b_ssi;
 mod review_m5_pr9_jet_probe;
 #[path = "review_m6_3_chart_probes.rs"]
 mod review_m6_3_chart_probes;
-#[path = "review_m6_surgery_rider.rs"]
-mod review_m6_surgery_rider;
 #[path = "review_pr12_meridian_probe.rs"]
 mod review_pr12_meridian_probe;
 #[path = "review_r1_rational_probes.rs"]

@@ -104,21 +104,41 @@ mod driven {
             .click("New profile", 0)
             .expect("the profile is added");
         driver.settle().expect("settles");
-        driver.click("Add path loop", 0).expect("the path template");
+        // A half disc on the x axis: a path loop's blank row made an
+        // `at`, an arc picked after it (to the leg `+x` off the origin,
+        // bulged to a semicircle), and a line picked after that, which
+        // is placed on the start.
+        driver
+            .click("Add path loop", 0)
+            .expect("the path loop's blank row");
         driver.settle().expect("settles");
-        driver.click("line_to", 0).expect("a line row");
-        driver.click("arc_to", 0).expect("an arc row");
-        driver.settle().expect("settles");
-        driver.click("0.5", 0).expect("the arc's field");
+        let pick = |driver: &mut Driver, add: Option<usize>, verb: &str| {
+            if let Some(after) = add {
+                driver.click("+", after).expect("a blank row added");
+                driver.settle().expect("settles");
+            }
+            driver
+                .click("pick a verb", 0)
+                .expect("the blank row's verbs");
+            driver.settle().expect("settles");
+            driver.click(verb, 0).expect("the verb picked");
+            driver.settle().expect("settles");
+        };
+        pick(&mut driver, None, "at");
+        pick(&mut driver, Some(0), "arc_to");
+        driver.click("0.5", 0).expect("the arc's bulge");
         driver.type_text("1").expect("typed");
         driver
             .key(egui::Key::Enter, egui::Modifiers::NONE)
             .expect("entered");
         driver.settle().expect("settles");
-        driver.click("×", 2).expect("a row removed");
-        driver.settle().expect("settles");
-        driver.click("×", 2).expect("another row removed");
-        driver.settle().expect("settles");
+        // The line is placed a quarter turn off the arc's end and as
+        // long as its chord, which is the start: it closes on it.
+        pick(&mut driver, Some(1), "line_to");
+        assert!(
+            driver.shows("Start (close)"),
+            "the line placed off the arc's end closes on the start"
+        );
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
             // The profile's graph box, by the prefix its fresh tag follows.
             let row = driver
@@ -488,5 +508,205 @@ mod missed_pick_bounds {
         // A pick on the plate's copy seats the copy (Ev, PR 6353).
         assert!(dump.contains("member 1: Place "), "the premise: {dump}");
         assert!(!dump.contains("no pick taken"), "{dump}");
+    }
+}
+
+/// **A row of holes cut with an unfused pattern, as an author makes it**
+/// (`work/ux/subtracting-a-pattern-takes-only-the-member-clicked.md`,
+/// drive 2): a plate, a pin, a `Pattern` of the pin with `fused` off,
+/// and the Boolean tool with the plate as the body kept and one pin
+/// clicked in the viewport as the body removed. The tool seat is a
+/// list seat, so the click reads the pattern whole, never the one member
+/// clicked. The cut of every member that the same-space rows in
+/// `subtract_tool_seat` assert waits here on the combine's re-target.
+#[cfg(feature = "app")]
+mod pattern_member_pick {
+    use crate::common;
+    use pncad::document::{Node, RecipeNodeId};
+    use viewer::app::drive::Driver;
+    use viewer::session::Selection;
+
+    /// A click in the viewport at its fractions `(fx, fy)`.
+    fn vclick(driver: &mut Driver, fx: f32, fy: f32) {
+        let at = driver.in_viewport(fx, fy).expect("the viewport");
+        driver
+            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        driver.settle().expect("settles");
+    }
+
+    /// **What a click at each point of a grid over the viewport selects**,
+    /// with no tool open: `(fx, fy, node, drawn body)` for every point
+    /// that met a face. The selection is cleared after each click.
+    fn scan(driver: &mut Driver) -> Vec<(f32, f32, RecipeNodeId, u32)> {
+        let mut hits = Vec::new();
+        for i in 1..12 {
+            for j in 1..12 {
+                let (fx, fy) = (i as f32 / 12.0, j as f32 / 12.0);
+                vclick(driver, fx, fy);
+                if let Selection::Face(face) = driver.session().selection() {
+                    hits.push((fx, fy, face.node, face.body));
+                }
+                driver
+                    .key(egui::Key::Escape, egui::Modifiers::NONE)
+                    .expect("deselect");
+            }
+        }
+        hits
+    }
+
+    /// **Type `value` into the field after the `nth` painting of
+    /// `label`** on its row (the value run nearest to its right): click
+    /// it, select all, type, and enter.
+    fn field(driver: &mut Driver, label: &str, nth: usize, value: &str) {
+        let screen = driver.screen();
+        let at = screen
+            .iter()
+            .filter(|landed| landed.text == label)
+            .filter_map(|landed| landed.visible())
+            .nth(nth)
+            .unwrap_or_else(|| panic!("{label} is not on screen:\n{}", driver.dump()));
+        let to = screen
+            .iter()
+            .filter_map(|landed| landed.visible())
+            .filter(|rect| {
+                (rect.center().y - at.center().y).abs() < 3.0 && rect.left() >= at.right()
+            })
+            .min_by(|a, b| a.left().total_cmp(&b.left()))
+            .unwrap_or_else(|| panic!("no field after {label}:\n{}", driver.dump()))
+            .center();
+        driver
+            .click_at(to, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        driver
+            .key(egui::Key::A, egui::Modifiers::CTRL)
+            .expect("select all");
+        driver.type_text(value).expect("typed");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
+        driver.settle().expect("settles");
+    }
+
+    /// Click the first visible painting of `label`: exactly `label`, or
+    /// where it ends in `*`, any text starting with the rest (the
+    /// scripted driver's rule, `examples/drive.rs`).
+    fn click(driver: &mut Driver, label: &str) {
+        let at = match label.strip_suffix('*') {
+            None => driver.find(label, 0).ok(),
+            Some(prefix) => driver
+                .screen()
+                .iter()
+                .filter(|landed| landed.text.starts_with(prefix))
+                .find_map(|landed| landed.visible().map(|rect| rect.center())),
+        };
+        let at = at.unwrap_or_else(|| panic!("{label} is not on screen:\n{}", driver.dump()));
+        driver
+            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        driver.settle().expect("settles");
+    }
+
+    #[test]
+    fn a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_reads_every_member() {
+        let tol = pncad::tolerance::witness();
+        let mut driver = Driver::start(
+            common::tempdir("drive-pattern-member-pick").join("prefs.toml"),
+            tol,
+        )
+        .expect("the app starts");
+        click(&mut driver, "Add feature");
+        click(&mut driver, "New profile");
+        click(&mut driver, "Add rectangle loop");
+        click(&mut driver, "Extrude*");
+        click(&mut driver, "New profile");
+        click(&mut driver, "Add circle loop");
+        field(&mut driver, "radius = ", 0, "1 mm");
+        field(&mut driver, "x = ", 0, "-3 mm");
+        click(&mut driver, "Extrude*");
+        field(&mut driver, "= ", 0, "10 mm");
+        click(&mut driver, "Zoom to fit");
+
+        // Where the plate and the pin are drawn, found by clicking.
+        let plate = driver
+            .session()
+            .committed_doc()
+            .ids()
+            .iter()
+            .copied()
+            .find(|&id| {
+                matches!(
+                    driver.session().committed_doc().node(id),
+                    Some(Node::Extrude { .. })
+                )
+            })
+            .expect("the plate");
+        let hits = scan(&mut driver);
+        let pin_at = hits
+            .iter()
+            .find(|hit| hit.2 != plate)
+            .unwrap_or_else(|| panic!("the pin is drawn somewhere: {hits:?}"));
+        let pin_at = (pin_at.0, pin_at.1);
+        click(&mut driver, "Combine bodies");
+        click(&mut driver, "Pattern tool…");
+        vclick(&mut driver, pin_at.0, pin_at.1);
+        click(&mut driver, "Commit pattern");
+        let pattern = driver
+            .session()
+            .committed_doc()
+            .ids()
+            .last()
+            .copied()
+            .expect("the pattern");
+
+        // A point on the plate, and one on a member other than the one
+        // standing where the pin stood.
+        let hits = scan(&mut driver);
+        let plate_at = hits
+            .iter()
+            .find(|hit| hit.2 == plate)
+            .unwrap_or_else(|| panic!("the plate is drawn: {hits:?}"));
+        let member_at = hits
+            .iter()
+            .find(|hit| hit.2 == pattern && hit.3 != 0)
+            .unwrap_or_else(|| panic!("a member other than 0 is drawn: {hits:?}"));
+        click(&mut driver, "Boolean tool…");
+        click(&mut driver, "subtract");
+        vclick(&mut driver, plate_at.0, plate_at.1);
+        vclick(&mut driver, member_at.0, member_at.1);
+        assert!(
+            driver.dump().contains(", every member"),
+            "the pin clicked reads the pattern whole: {}",
+            driver.dump()
+        );
+        let before = driver.session().committed_doc().ids().len();
+        click(&mut driver, "Commit boolean");
+
+        // The pin was drawn on a free profile, so the pattern stands in
+        // the pin's space and the plate in its own. A family read whole
+        // is moved only by its pattern (`session::in_one_space`), so the
+        // subtract is refused in the two spaces' names rather than
+        // landing one hole silently. That the combine re-targets the
+        // pattern into the plate's space instead is decision 3 of
+        // `[ev]` PR 9153 (`work/ux/a-row-of-holes-lights-the-checks.md`);
+        // once it lands this row asserts the three holes.
+        let doc = driver.session().committed_doc();
+        assert_eq!(
+            doc.ids().len(),
+            before,
+            "nothing lands: no subtract, and no placed copy of the one member clicked"
+        );
+        assert!(
+            !doc.ids()
+                .iter()
+                .any(|&id| matches!(doc.node(id), Some(Node::Subtract { .. }))),
+            "no subtract of one member landed"
+        );
+        let dump = driver.dump();
+        assert!(
+            dump.contains("the edit was refused")
+                && dump.contains("only a placement relates two spaces"),
+            "the refusal is said: {dump}"
+        );
     }
 }

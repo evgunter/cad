@@ -3103,10 +3103,9 @@ fn past_the_window<T: geom_core::Real>(
 /// against a cylinder or sphere the residual is convex (both-inside
 /// means no wall crossing, both-outside clears through the span
 /// minimum), against a torus or a cone the certified roots decide, and
-/// for a CONIC carrier (a circle or an ellipse, `geom::Conic`) the
-/// ARC's residual range is enclosed two ways (the carrier's exact
-/// harmonic bounds and the arc's own chord-dip bound), so a definitely
-/// one-sided arc clears. What definitely MEETS the face is split by
+/// for a CONIC carrier (a circle or an ellipse, `geom::Conic`) the arc
+/// is posed against the face by [`geom_brep::curve_face::cross()`], whose
+/// pose clears a definitely one-sided arc. What definitely MEETS the face is split by
 /// kind, and the third paragraph below is the statement of record: a
 /// LINE, a CIRCLE or an ELLIPSE carrier against a CYLINDER wall, a
 /// SPHERE, a TORUS or a CONE is routed through the certified roots and
@@ -3133,9 +3132,7 @@ fn past_the_window<T: geom_core::Real>(
 /// CIRCLE carrier: an edge whose parent face is declared one carrier with
 /// `face`, on a carrier the ladder calls the same, lies on `face`'s
 /// carrier, so its clearance is zero by that certificate
-/// ([`on_declared_shared_carrier`]). The sampled enclosure cannot say so
-/// of a coincident pair — it is `±charge` about an identically-zero
-/// residual and reads definitely negative.
+/// ([`on_declared_shared_carrier`]).
 ///
 /// **The one-sided cover rung** (C4's cover clause at the crossing
 /// layer): a zero-clearance incidence whose edge has a parent face
@@ -5668,7 +5665,8 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
 /// A meeting at an end is the end's, which the lane reads by its vertex.
 /// Each crossing inside the span is a proposal, stored through the
 /// storing door before it is placed (DUAL-DESIGN DL5.2): admitted where
-/// the scalar certifies, lifted at a dual. A window the face may hold,
+/// the scalar certifies, by its base's check on the value channel at a
+/// dual. A window the face may hold,
 /// and a crossing the door does not admit, are the lane's refusal:
 /// `escalated`'s where it was read in the band,
 /// [`BooleanError::SplineCrossingUnsettled`] otherwise. A composite
@@ -7560,8 +7558,8 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
     } else {
         point_param(y, y_is, edge, &curve, p)?
     };
-    // The edge's certificate holds its turn, which is never over one
-    // ([`geom_brep::CertifiedTurn`]), so the branch about the span's
+    // The edge's turn, which its mint decided, is never over one
+    // ([`geom_brep::SpanTurn`]), so the branch about the span's
     // middle is the one inside it.
     let t = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params()).branch(t);
     split_logged(y, y_is, edge, t, Some(p), by, tol, contacts)
@@ -11115,12 +11113,14 @@ mod junction_end_rows {
     }
 
     fn rim(center: Point3<f64>, radius: f64) -> crate::rim_wedge::Rim<f64> {
-        crate::rim_wedge::Rim::about(
-            center,
-            geom_core::UnitVec3::exact_z(),
+        crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                center,
+                geom_core::UnitVec3::exact_z(),
+                Vec3::new(1.0, 0.0, 0.0),
+            )),
             geom_core::Size::fixture(radius),
-            Vec3::new(1.0, 0.0, 0.0),
-        )
+        ))
     }
 
     /// The pipe's ruling `x = 1` up to the rim, against the bend, its face

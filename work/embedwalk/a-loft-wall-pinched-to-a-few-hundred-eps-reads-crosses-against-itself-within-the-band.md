@@ -168,3 +168,68 @@ loft's rulings pair the two sections at equal parameters (the sections
 are one profile placed twice). The monotone arm's failing eigenvalue
 across the pinch was not logged on these heads. The residue trace
 measured `9.3e-9` at one cell.
+
+## Fixed in part (2026-12-11, `embedwalk/loft-crosses`): no `Crosses`; the 36 asks refuse `Budget(Pairs)`
+
+**The change** (`clearance.rs`, the verdict door's verifier in
+`embedded`, and `Enclosure::joins`). The verifier takes the station
+pairs in order of their separation's upper end, as before, and passes
+over a pair the face itself joins within the band: one face read
+against its own whole patch (`Region::Whole`, so every chart rectangle
+between two of its points lies in the face), whose chart path from one
+station to the other, read as 1, 4, 16 or 64 legs, has every
+restricted control point of every leg's rectangle (`rect_net`) decided
+within the band of the path's middle point at `SELF_INTERSECTION_GAP`.
+The first pair it does not pass over is confirmed or declined as
+before. A declined offer is what it was: the exhibit arm splits on, and
+the definite-reading arm keeps `WitnessUnverified`. So the guard never
+yields `Embedded`. Within the one cell pair offered, the verifier keeps
+any pair whose path leaves the band, or that it cannot read. That is a
+claim about the verifier on that offer, not about the walk: where every
+confirming pair of an offered cell pair is joined, the offer declines,
+and whether the walk then reaches a cell pair holding a true crossing
+within its budget is the walk's own matter (the regression below).
+
+**A ball, not a path length.** "Proposed fix" above bounds the image's
+length, an enclosure of `∫|S′|` along the segment. The criterion built
+departs from it: it asks that the image lie in the ball of radius
+`band.zero()` about the path's middle point. That containment is what
+"one point at the band" says, a length bound is only a sufficient
+condition for it, and the hulls of `rect_net`'s restricted control
+points decide it with no enclosure of the derivative.
+
+**Cost.** One `joins` call reads at most 85 leg rectangles (1 + 4 + 16
++ 64), each afresh (`NurbsSurface::without_rect_memo`), so the walk's
+per-question memo does not grow by them. An offer calls `joins` once
+per confirming station pair; on the pinch every pair confirms and
+joins. Measured on the elbow row's three asks (probe counters,
+48903741742): 833 to 12,408 `joins` calls an ask, at most 23 in one
+offer, and one leg read a call bar 56, against about 65,500 splits.
+
+**What moved** (hosted `probe.yml`, `sweep`, harness
+`embedwalk/loft-crosses-probe36b`, 48862784070): all 36 asks refuse
+`Budget(Pairs)` on Nurbs `6v1` against itself. None reads `Crosses`.
+Each takes about 7 s to reach the budget. The 26 that read `Crosses`
+on main (this row's 48828295598) are refusals now, as expected.
+
+**A single rectangle was not enough.** The first cut read the one chart
+rectangle the two stations span, about the first station
+(48856516099). That withdrew the in-plane asks. The tilted ones still
+read `Crosses` (17 of 36), at stations a few `1e-10` apart in `u` and a
+few `1e-3` in `v`. There the ruling is oblique to the `u` iso, so the
+rectangle's corner stands past the band while the path does not.
+
+**Still open.** All 36 now spend the pair budget at the pinch: the
+`Budget(Pairs)` half of this row, a design question (`## Traced`,
+"Proposed fix", second bullet), is unchanged and is now the whole
+residue.
+
+**A regression it brings.** A true crossing of one face whose nearest
+exhibit is a joined artifact now costs more, and can refuse: on a thin
+fold (`thin_fold`, a loop a few bands high) asked against itself the
+guard withdraws the artifact pair that main confirmed, and the genuine
+pair sits in a cell pair the walk reaches late or not at all (PR 8991's
+review: at ε `1e-12` it refuses `Uncertified { arm: Monotone }` after
+about 64,760 splits where main read `Crosses`; at the default ε it
+still reads `Crosses`, after 60,269 splits, about 21 s an ask). Filed
+as `work/embedwalk/a-one-face-crossing-beside-a-joined-pair-refuses-or-costs-the-walk.md`.

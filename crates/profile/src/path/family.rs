@@ -139,9 +139,9 @@ use super::arc_fillet::{self, ArcCarrierScalar, carrier_tangent};
 use super::program::{ArcData, ClosedLoop, Step, Target};
 use super::verbs::{self, ArcLen, Center, DirectedPoint, PendingArc, Radius, Sweep, Via};
 use super::{
-    Core, FirstSeg, Flavor, HasAng, HasPos, Incoming, NoAng, NoPos, Open, PAIRED, PartialPath,
-    PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_end_tip,
-    linear_band, seam_joint,
+    Core, Emitted, Flavor, HasAng, HasPos, Incoming, Leaving, NoAng, NoPos, Open, PAIRED,
+    PartialPath, PathError, Plain, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state,
+    leg_end_tip, linear_band, seam_joint,
 };
 
 // ------------------------------------------------------------------
@@ -267,10 +267,14 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             centre,
             radius,
             winding,
-            crate::Facts::Registered,
+            crate::Held::ByConstruction,
         )
         .through(through);
-        core.push_arc(anchor, arc, PieceRole::RunOut)?;
+        core.push(
+            anchor,
+            Emitted::ArcLeg(Leaving::Arc(arc)),
+            PieceRole::RunOut,
+        )?;
         let chord = (anchor - head).norm_squared().sqrt();
         leg_end_tip(anchor, dir, radius.min(chord))
     } else {
@@ -355,10 +359,10 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             centre,
             radius,
             winding,
-            crate::Facts::Registered,
+            crate::Held::ByConstruction,
         )
         .through(through);
-        core.close_leaving(Some(arc), FirstSeg::Arc, PieceRole::RunOut)?;
+        core.close_leaving(Emitted::ArcLeg(Leaving::Arc(arc)), PieceRole::RunOut)?;
         let chord = (start_pos - head).norm_squared().sqrt();
         seam_joint(
             core,
@@ -379,8 +383,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
         let leaving = core.resolving(bound_at, true, |core| {
             let leaving = core.record_fillet_arc(trims.arc.radius, bound_at)?;
             core.close_leaving(
-                Some(trims.fillet().decided()),
-                FirstSeg::Arc,
+                Emitted::ArcLeg(Leaving::Arc(trims.fillet().decided())),
                 PieceRole::Arc,
             )?;
             core.not_drawn(PieceRole::RunOut)?;
@@ -1067,14 +1070,14 @@ pub trait PointIncoming<T: ArcCarrierScalar> {
 /// centred the radius off the tip along its normal; a `Center` carrier
 /// is the authored centre, on which the tip lies only to the door's
 /// `path_arc_center_equidistant` decision.
-fn head_on_circle<T: Real>(wire: &ArcData<T>) -> crate::Facts {
+fn head_on_circle<T: Real>(wire: &ArcData<T>) -> crate::Held {
     match wire {
         ArcData::Bulge { .. }
         | ArcData::Via { .. }
         | ArcData::Radius { .. }
         | ArcData::Sweep { .. }
-        | ArcData::ArcLen { .. } => crate::Facts::Registered,
-        ArcData::Center { .. } => crate::Facts::Decided,
+        | ArcData::ArcLen { .. } => crate::Held::ByConstruction,
+        ArcData::Center { .. } => crate::Held::ByDecision,
     }
 }
 
@@ -1385,7 +1388,7 @@ fn entry_arc_open<T: ArcCarrierScalar>(
             resolver: arc_fillet::resolve::<T>,
             circle_radius: (spec.p - spec.c).norm(),
             // The chain is seeded at the anchor itself.
-            head_on_circle: crate::Facts::Registered,
+            head_on_circle: crate::Held::ByConstruction,
             through: None,
         },
         tol,
@@ -1466,7 +1469,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
                 resolver: arc_fillet::resolve::<T>,
                 circle_radius: leg.arc.radius,
                 // The leg's end is its start rotated about the centre.
-                head_on_circle: crate::Facts::Registered,
+                head_on_circle: crate::Held::ByConstruction,
                 through: None,
             },
             tol,
@@ -1483,9 +1486,22 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         self.core.arc_leaves_no_bound_arrival()?;
         let (at, ang) = self.dep()?;
         let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
-        self.core.push_arc(
+        // The centre is the start moved `σ·r` along the departure's left
+        // normal and the end is the start turned through the sweep, so
+        // each end's radial is its tangent turned
+        // ([`crate::radial_from_tangent`]).
+        self.core.push(
             leg.end,
-            crate::BuiltArc::new(leg.arc, crate::Facts::Registered).sensed(leg.winding),
+            Emitted::ArcLeg(Leaving::Arc(
+                crate::BuiltArc::new(
+                    leg.arc,
+                    crate::Facts::Registered {
+                        radials: [ang, leg.end_dir]
+                            .map(|u| crate::radial_from_tangent(u, leg.winding)),
+                    },
+                )
+                .sensed(leg.winding),
+            )),
             PieceRole::Leg,
         )?;
         let arm = leg.arc.radius.min(leg.chord);
@@ -1705,7 +1721,7 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
                         resolver: arc_fillet::resolve::<T>,
                         circle_radius,
                         // The anchor is the chain head itself.
-                        head_on_circle: crate::Facts::Registered,
+                        head_on_circle: crate::Held::ByConstruction,
                         through: None,
                     },
                     tol,

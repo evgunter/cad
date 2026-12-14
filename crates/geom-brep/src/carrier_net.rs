@@ -301,6 +301,8 @@ struct SpanBasis {
 /// [`SpanBasis`] over `[a, b]` at degree `n`.
 fn span_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
     let m = geom::mid_param(a, b);
+    // from_f64: concrete — the span's ends and midpoint, f64 data the expansion is taken about,
+    //   each held exactly
     let (ia, ib, im) = (
         Interval::from_f64(a),
         Interval::from_f64(b),
@@ -315,6 +317,7 @@ fn span_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
     // `s` are the binomial expansion.
     let w = ib - ia;
     let binom = geom_core::spline::pieces::binomial;
+    // from_f64: concrete — a binomial coefficient, an exact small integer
     let choose: Vec<Vec<Interval>> = (0..=n)
         .map(|i| (0..=i).map(|k| Interval::from_f64(binom(i, k))).collect())
         .collect();
@@ -866,6 +869,8 @@ pub(crate) fn carrier_span<T: CertifiedBounds>(
         return (net.domain(), net.knot_values().domain());
     }
     let (lo, hi) = outer_ends(params);
+    // from_computed: owed(census-rows-whose-bracket-read-re-enters-the-scalar-are-filed-as-payload-or-selection) — carrier_span:
+    //   a bracket read re-entered, filed Payload
     ((lo, hi), (T::from_computed(lo), T::from_computed(hi)))
 }
 
@@ -921,6 +926,7 @@ fn enclosing_net<T: CertifiedBounds>(
         knots.extend_from_slice(breaks);
         knots.push(last);
         let at = |t: f64| {
+            // from_f64: concrete — a place on the f64 line the net is framed along, held exactly
             let p = o + d * Interval::from_f64(t);
             frame.map_or(p, |f| f.point(p))
         };

@@ -107,6 +107,11 @@ mated one.
   lone `0` is a constant, not a variable (DESIGN
   `[variables.literals]`), so typing it draws no offer, and a default
   `0` is never the one offered.
+- A node is named by its label alone, or by its kind when it has none,
+  never by its tag. The name has a look of its own that marks it as a
+  node, it is a link to the node, and its hover gives the rest: its
+  kind, its tag, and whatever else tells two nodes apart. Plain text
+  outside the viewer keeps DESIGN's `"label" (tag)` spelling.
 
 ## Colour (G5)
 
@@ -152,9 +157,10 @@ arrow leaves it: selecting a space marks the nodes in it, and
 selecting a node marks the space it is in, both derived from the
 recipe alone. Which box a failure belongs to is one answer every surface
 reads; it is wider than the DAG where a mate solve refuses across
-placements (GQ2). A failure is said in words once, in its node's
-status, which a click on the box's status opens with the node's
-properties; every other surface points at that box (G4). A box
+placements (GQ2). A failure is one value. Every surface that shows
+it draws that value, never words of its own: the viewport draws its
+headline and offers at its site, and the node's properties draw it
+whole, which a click on the box's status opens (G4). A box
 selects as a viewport pick does, and seats an open tool the same
 way. The graph holds no edit doors: edits stay in the forms.
 
@@ -185,7 +191,8 @@ the letter. Ask:
   own picture and no other. A body is left out as an input only while
   every node that builds from it has a value; one that a node with no
   value reads as a body is drawn, marked as standing in for that node,
-  with the places the failure names marked on it. A body that has a value and still cannot
+  with the places the failure names marked on it. A profile with no
+  value stands in the same way, as the loops it writes. A body that has a value and still cannot
   be drawn (not a body, or a tessellation the kernel refused) is held
   undrawn the same way, and said loudly, naming its node, because no
   node's status reports it. The index refuses as a whole only

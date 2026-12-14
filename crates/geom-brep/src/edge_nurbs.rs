@@ -2402,6 +2402,8 @@ fn limb2_enclosure_as<T: Decide>(
     } else {
         ("ssi_hull_sup", Rung3Limb::HullSup)
     };
+    // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — limb2_enclosure_as:
+    //   a bound hulled into T
     let enclosure = T::from_computed(floor)
         .enclosure_hull(T::from_computed(upper))
         .free_identity(identity);
@@ -2707,6 +2709,10 @@ fn edge_piece<T: SpanLocate>(
     KnotVector::clamped(knots, p)
         .ok()
         .and_then(|kv| {
+            // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — an edge
+            //   end: edge_piece: a piece end that is no carrier breakpoint is the f64 end of the
+            //   edge's parameter enclosure, a computed value entered as a constant (breakpoints
+            //   keep their held values)
             let held = carrier.knot_values().restructure(kv, T::from_f64);
             NurbsCurve3::new(held, control, vec![carrier.weights()[0]; n]).ok()
         })
@@ -3196,6 +3202,8 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
         } else if at >= 1.0 {
             self.ends.1
         } else {
+            // from_computed: place-step — Schedule::station: a place stepped inside its own
+            //   evaluator (the places unit's note)
             T::from_computed(t0 + (t1 - t0) * at)
         }
     }
@@ -3792,6 +3800,9 @@ pub const PXN_IMAGE_DEGREE: usize = 1;
 /// A chart foot the projection measured, at the caller's scalar: two
 /// computed values, so at `Sym` two unknowns.
 fn measured_foot<T: Real>(foot: Point2<f64>) -> (T, T) {
+    // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — measured_foot:
+    //   a chart foot the plane x NURBS image is built on; checked by the image's limbs, not at the
+    //   foot
     (T::from_computed(foot.x), T::from_computed(foot.y))
 }
 
@@ -3833,6 +3844,10 @@ fn on_carrier_domain<T: SpanLocate>(
     t1: f64,
 ) -> Result<NurbsCurve2<T>, SplineError> {
     let image = image.on_domain(t0, t1)?;
+    // from_computed: owed(the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t) — on_carrier_domain:
+    //   a fit's knots and poles, stored as Pcurve::General and certified afterwards
+    // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
+    //   on_carrier_domain: the interpolation's unit weights, a constant of its form
     NurbsCurve2::new(
         image.knot_values().lift(T::from_computed),
         image

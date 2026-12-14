@@ -48,8 +48,7 @@
 #
 # THE KEY is (file, enclosing function, class): a row per function, so a
 # site that moves between functions, or a function whose class changes,
-# changes a line. WHAT THIS GATE DOES NOT ENFORCE, stated as
-# `engine-leaves.counts` states its own: a raised count, a new row, or a
+# changes a line. WHAT THIS GATE DOES NOT ENFORCE: a raised count, a new row, or a
 # swap within one function of a site of one class for one of another
 # (an in-frame read for a turn) passes; the table's diff is read in
 # review, and that is where it is held.

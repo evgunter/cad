@@ -2,11 +2,12 @@
 id: an-unproven-plane-pairs-recourse-follows-operand-order-under-the-term-budget
 kind: issue
 title: An unproven plane pair that is not one construction reads Budget where main read OneConstruction, because the placement term of the sign-free offset is cubic in the normals; and the reason follows the order of a union's members through the margin the union recorded
-status: review
+status: closed
 opened: 2026-11-24
 priority: P2
 cost: M
 branch: sym/lowterms
+closed: 2026-12-11
 ---
 
 
@@ -148,3 +149,7 @@ each side: every plane pair `unproven/Numeric/OneConstruction` save the one
 `SameConstruction` pair, in both orders, and no row names the budget
 (probe run 48736053019, `coincidence_door` whole with the slow set).
 - 2026-12-11 — (TOPO orchestrator) **PR 8935 moved this row's scene.** After the face-pair door began reading two planes over the faces (merged at 2ff36e5fe9), `editor-core coincidence_door::two_blocks_resting_on_one_floor_are_one_plane_at_their_bases` reads `unproven/Numeric/OneConstruction` for its three plane pairs in both member orders, where main read `.../Budget`. That is the cause this row says is right, and it no longer follows member order there. Whether the row is settled is for its program to judge; the PR changed the row's pins.
+
+## Closed
+
+Closed 2026-12-11 by PR 8960 (`sym/lowterms`), merged.

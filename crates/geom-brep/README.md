@@ -262,10 +262,16 @@ scalar's type, never an argument a door may omit. An edge door is two
 functions: minting the canonical description is construction, generic
 over any scalar that decides; certifying it (the sampled checks and
 limbs 1–3) is bounded on the certification trait and takes its lane as a
-plain argument. The scalar's policy names what its edges carry: a
-certifying scalar's door mints and certifies; a tangent-transport
-scalar's door (DUAL-DESIGN DL1, DL3) only mints, and no code path at that
-scalar can call a certifying function. A pcurve door is two functions
+plain argument. The edge door (`EdgeCurve::attach`) is the mint, then
+the edge's checks over the minted edge, a certify half run through the
+scalar (geom-core DL5.3): the minted edge is the one source of the spec
+the checks read, check 2's turn and the canonical description. A
+certifying scalar runs the checks and holds their certificate, check 6's
+locus certificate inside it; a tangent-transport scalar (DUAL-DESIGN
+DL1, DL3) runs nothing past the mint and holds no certificate, and no
+code path at that scalar can call a certifying function. At rest
+(`EdgeCurve::reattach`) a certifying scalar mints the edge's spec again
+and runs every check over it; a tangent-transport scalar runs nothing. A pcurve door is two functions
 in the same way: deriving the image (its class, its coefficients) is
 construction, and the four checks, the envelope, the certificate object
 and the incidence read that ends a door's refusal are certification
@@ -911,8 +917,11 @@ the azimuth is the projection's Kepler true anomaly, and, as for
 `Harmonic`, the envelope alone is the certified statement — the
 harmonic closed form of the Kepler decomposition plus its remainder,
 drift and frame terms — with the schedule its cross-check), `Projected`
-(the projected image above, on an analytic chart), `Fitted` and `General`
-(on a spline chart; the general curve-in-UV at the honest fitted grade). Carrier-primary
+(the projected image above, on an analytic chart), `General` (on a spline
+chart; a curve in UV the description states, at the honest fitted grade)
+and `Fitted` (on a spline chart, at the same grade; a fit, which is a
+proposal held as its door admitted it, `Real::Admits`, with no values
+at a dual: geom-core DL5.3). Carrier-primary
 stands: the 3-D carrier is the authoritative machinery and the edge's
 parameter stays chart-neutral. A two-surface edge is `EdgeDescription::Intersection { pair, selector }`,
 a curve of the pair's intersection picked by a structural selector where
@@ -1442,7 +1451,7 @@ the one the equation the root solves determines, `−(∂F/∂p)/F′` for a res
 a line's crossing of a spline chart at a dual is not built and refuses
 typed as such (`StoreRefusal::NotBuilt`). The storing door hands the
 parameter back with what bounds its other candidates
-(`curve_face::Stored`, `curve_face::Bounded`). The ring composite
+(`curve_face::Stored`, `curve_face::Candidates`). The ring composite
 states how far along the carrier another candidate its check would
 admit lies (`curve_face::Along`), and its crossing is admitted with
 that reach (`geom_core::solved::Reach`), a reach with no finite bound
@@ -2117,7 +2126,9 @@ enters a face's term at a lever beyond the face.
   the origin rounds no coordinate taking it. `at` is kept as the
   corner plus an offset, so a reading levered from another point takes
   `(lever − from) + offset`, never a rounded absolute coordinate. Every planar reader takes it:
-  `props::planar_face`, and `topo`'s `props::face_anchored`,
+  `props::planar_face`, `topo`'s `props::closed_form_of` and
+  `props::rounding_bound` (each sliding through `props::loops_anchor` and
+  `surface_anchored_at` under its own `#[expect]`),
   `props::quad_lane::planar_face_about`, `plane_cap`,
   `polygon_face_about` and the carried faces' vector area.
 - **`[geom-brep.face-anchored.datum]` One re-anchoring.**
@@ -2130,7 +2141,9 @@ enters a face's term at a lever beyond the face.
   torus's centre and a cone's apex. The coincidence verdict re-anchors
   a cylinder pair at the foot of its extent's centre
   (`carrier_eq::at_consumed_extent`), and a face's measure at its
-  anchor's `at` (`topo`'s `props::face_anchored`), at every scalar. A
+  anchor's `at` (`topo`'s `props::closed_form_of` and
+  `props::rounding_bound`, each through `props::loops_anchor` and
+  `surface_anchored_at` under its own `#[expect]`), at every scalar. A
   cylinder face's closed form takes its axis origin as the point its
   vector area is summed about and its flux levered from, so an origin
   standing far along the axis rounds the term at that distance

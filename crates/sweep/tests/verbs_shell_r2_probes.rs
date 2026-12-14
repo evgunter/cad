@@ -107,7 +107,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, h: f64) -> Option<Body<f64>> {
 }
 
 /// Report an opened body's shape, or the typed refusal.
-fn report(what: &str, opened: &Result<Body<f64>, ShellError<f64>>) {
+fn report(what: &str, opened: &Result<topo::AtRestBody<f64>, ShellError<f64>>) {
     match opened {
         Ok(cup) => {
             let tier3 = topo::validate_geometric(cup, Tol::witness());
@@ -162,7 +162,7 @@ fn r2_partial_revolve_axis_touching_cap() {
         let chart = plane_chart_at_y(&body, h);
         println!("theta={theta}: cap chart has {} face(s)", chart.len());
         let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-            .map(|shelled| shelled.body.into_body());
+            .map(|shelled| shelled.body);
         report(&format!("partial axis-touching theta={theta}"), &opened);
         if let Ok(cup) = &opened {
             assert_eq!(
@@ -222,7 +222,7 @@ fn r2_partial_revolve_annular_cap() {
     let chart = plane_chart_at_y(&body, h);
     println!("partial annular: cap chart has {} face(s)", chart.len());
     let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-        .map(|shelled| shelled.body.into_body());
+        .map(|shelled| shelled.body);
     report("partial annular cap", &opened);
     if let Ok(cup) = &opened {
         assert_eq!(topo::validate_geometric(cup, tol), Ok(()));
@@ -255,7 +255,7 @@ fn r2_axis_at_one_end_only() {
             continue;
         }
         let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-            .map(|shelled| shelled.body.into_body());
+            .map(|shelled| shelled.body);
         report(name, &opened);
         if let Ok(cup) = &opened {
             assert_eq!(topo::validate_geometric(cup, tol), Ok(()), "{name}");
@@ -289,7 +289,7 @@ fn r2_stepped_meridian_vase_mints_one_annular_rim() {
     let chart = plane_chart_at_y(&body, h);
     println!("vase: mouth chart has {} face(s)", chart.len());
     let opened = topo::shell_open(&finished("the operand", body.clone(), tol), t, &chart, tol)
-        .map(|shelled| shelled.body.into_body());
+        .map(|shelled| shelled.body);
     report("stepped vase", &opened);
     // This meridian is OBLIQUE at two of its steps, which revolve into
     // CONES, so the SEALED offset used to meet #1081's re-anchor door
@@ -400,7 +400,7 @@ fn r2_two_holed_designation_refuses_typed() {
     let top = plane_chart_at_z(&body, 0.6);
     println!("two-holed: top chart {} face(s)", top.len());
     let opened = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .map(|shelled| shelled.body.into_body());
+        .map(|shelled| shelled.body);
     report("two-holed designation", &opened);
     match opened {
         Err(ShellError::OpenFaceRimNotExpressible { what, .. }) => {
@@ -438,7 +438,7 @@ fn r2_one_holed_extrusion_opens() {
         extruded(vec![outer, circle_loop(0.5, 0.5, 0.2)], 0.6).expect("a holed rectangle extrudes");
     let top = plane_chart_at_z(&body, 0.6);
     let opened = topo::shell_open(&finished("the operand", body.clone(), tol), 0.05, &top, tol)
-        .map(|shelled| shelled.body.into_body());
+        .map(|shelled| shelled.body);
     report("one-holed extrusion", &opened);
     if let Ok(cup) = &opened {
         assert_eq!(topo::validate_geometric(cup, tol), Ok(()));
@@ -501,7 +501,12 @@ fn r2_check9_gap_ladder_on_a_near_ring() {
                 }
             }
         };
-        let meshes = mesh::tessellate(&body, 1e-3, tol).is_ok();
+        let meshes = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            1e-3,
+            tol,
+        )
+        .is_ok();
         println!("  gap={gap}: check9={ring_meets} | meshes={meshes}");
         if gap >= 1e-7 {
             assert!(
@@ -537,7 +542,12 @@ fn r2_check9_vertex_on_outer_edge_interior() {
         };
         let v = topo::validate_geometric(&body, tol);
         let saw_check9 = matches!(&v, Err(es) if es.iter().any(|e| matches!(e, topo::ValidationError::RingMeetsOuter { .. })));
-        let meshes = mesh::tessellate(&body, 1e-3, tol).is_ok();
+        let meshes = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            1e-3,
+            tol,
+        )
+        .is_ok();
         println!(
             "  vertex-on-edge gap={gap}: check9_fired={saw_check9} tier3_ok={} meshes={meshes}",
             v.is_ok()
@@ -560,7 +570,12 @@ fn r2_check9_tangent_ring() {
         };
         let v = topo::validate_geometric(&body, tol);
         let saw_check9 = matches!(&v, Err(es) if es.iter().any(|e| matches!(e, topo::ValidationError::RingMeetsOuter { .. })));
-        let meshes = mesh::tessellate(&body, 1e-3, tol).is_ok();
+        let meshes = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            1e-3,
+            tol,
+        )
+        .is_ok();
         println!(
             "  tangent gap={gap}: check9_fired={saw_check9} tier3_ok={} meshes={meshes}",
             v.is_ok()
@@ -591,7 +606,16 @@ fn r2_check9_offcentre_collinear_overlap() {
             println!(
                 "  offcentre collinear: check9_fired={saw} tier3_ok={} meshes={}",
                 v.is_ok(),
-                mesh::tessellate(&body, 1e-3, tol).is_ok()
+                mesh::tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        body.clone(),
+                        geom_core::Tol::witness()
+                    ),
+                    1e-3,
+                    tol
+                )
+                .is_ok()
             );
         }
         None => println!("  offcentre collinear: the PROFILE gate refused it"),
