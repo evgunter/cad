@@ -373,6 +373,13 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   whether the pair's kinds have no arm, or its arm's supports were
 //   decided off one axis, by how much.
 // - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
+// - `Meet` is where a link's faces meet, an edge or a line contact:
+//   `BlendSite::Link`'s and the knife's, ball's, arms' and repeat's,
+//   and the key a blend request names its sites by.
+// - `ContactUnbuilt` is `ContactUnbuilt`'s: why a line contact's band
+//   is not built.
+// - `Crescent` is `BlendSite::Link`'s: which of a line contact's two
+//   void crescents the link fills (the first on an edge).
 // - `ClearanceFit` and its `Room` are `FaceClearanceUncertified`'s: the
 //   setback against the room the face has for it, where the caller
 //   measured them, and a size the door built in the refused one's place.
@@ -389,7 +396,8 @@ pub use geom_core::Sign;
 pub use sweep::blend::battery::Convexity;
 pub use sweep::blend::{
     BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
-    KnifeRefusal, OddEdge, PairMiss, Room, UnbuiltEnd, UnsettledWedge,
+    ContactUnbuilt, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
+    UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this
