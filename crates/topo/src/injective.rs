@@ -56531,6 +56531,46 @@ mod tied_rows {
         );
     }
 
+    /// **A corner leaving its separator at a rate is read by its depth**
+    /// ([`corner_depth`]): [`an_obtuse_corner_reads_its_mixed_term_through_the_charts_mixed_derivative`]'s
+    /// sphere and frame, against the plane through the tangent point
+    /// `(1, 0, 0)` with its normal turned `β` about `z`. The corner stays on
+    /// the carrier, but leaves it at `g_a = sin β`, `g_b = −0.5·sin β`, and
+    /// still curves off it one sign. At `β = 0` the depth is zero and the
+    /// pair parts; at `β = 10⁻²` it is about `10⁻⁴ m`, past ε at every row,
+    /// and the cell splits, for a smaller cell narrows `L` and `S`. Red if
+    /// the corner's depth is dropped and its sign alone parts it.
+    #[test]
+    fn a_corner_leaving_its_separator_at_a_rate_is_read_by_its_depth() {
+        let sphere = Surface::Sphere {
+            frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(iv0(1.0), Tol::witness()),
+        };
+        let p = || Presented {
+            surface: &sphere,
+            map: Map::Affine {
+                o: [at(0.0), at(0.0)],
+                a: [at(1.0), at(0.3)],
+                b: [at(-0.5), at(1.0)],
+            },
+            x: (0.0, 0.002),
+            y: (0.0, 0.002),
+            zero: Zero::Point(Side::XLo, Side::YLo, key(2)),
+            corner: false,
+            cache: Cache::default(),
+        };
+        let read = |beta: f64| {
+            let psi = Psi::Carrier(Implicit::Plane {
+                o: p3(1.0, 0.0, 0.0),
+                n: v3(beta.cos(), beta.sin(), 0.0),
+            });
+            let other = Presentation::Of(Box::new(p()));
+            end_parted(&psi, &other, (key(1), &[key(2)], &[]), band())
+        };
+        assert_eq!(read(0.0), Depth::Within, "tangent at the corner: parted");
+        assert_eq!(read(1e-2), Depth::Split, "leaving at 1e-2: split");
+    }
+
     /// **A corner's vertex is read off the edge's rim** ([`second_order_edge`]):
     /// the cylinder's piece unpresented, the plane presented by its corner
     /// at key 2, and the shared ruling (key 1) a rim of the cylinder's
