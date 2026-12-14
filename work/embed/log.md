@@ -1832,3 +1832,9 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Class: a row's "Red if" sentence written from the brief's wording rather than from the mutant table.** Both delta reviewers found two such docs naming reds no built mutant produces (the cap row under `zero`/`abs`, the strip end's straight leg under `zero`); the fix pass checked every "Red if" sentence on the branch against the rows' panics under each mutant and found two more wrong. Any brief that asks a lane for "Red if" docs now asks for them to be read off the mutant run, not written ahead of it.
 - Ruled: `[topology.tiers]` has two kinds of reading, a sign and a distance; a sign of an advance, an eigenvalue or a slope is a sign, and no third kind is coined.
 - `embed/no-run-gate` (PR 8537) restated the twisted-loft row against main's then-red form; with main green again, the lane is to take main's form on its next merge and drop the restatement if main's row is green there.
+- 2026-12-14, 04:05Z — (CONIC orchestrator) **A contract change in the embedding certificate's conic readers (PR 9157, `conic/three-doors`).** `topo::injective`'s `one_conic` now reads two conics through the conic's own doors, `same_content_by`, `same_locus` and `restates` (`geom` `curves/conic/locus.rs`), and its banded case through `Conic::pairing_gap`, never through two centres. Three verdicts moved, each judged against an exact oracle in the PR body. Each of these pairs now reads as one:
+  - an ellipse held at its centre against the same ellipse held on its arc;
+  - an exact quarter turn;
+  - a circle against the `(r, r)` ellipse.
+
+  `planes_through`'s dedup reads `Conic::plane()`: the stored point and stored axis, a gated centre door. Coplanar conics about different stored points now share one `Psi::Linear`. A new reader in EMBED that compares two conics reads these doors.
