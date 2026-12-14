@@ -326,6 +326,14 @@ macro_rules! each_cited {
                     _,
                 ) => {}
             },
+            // The section certificate reads A's faces against B's, so the
+            // row's face and half-edge are operand A's.
+            BooleanError::KnownRowUncertified {
+                face, half_edge, ..
+            } => {
+                $c!(Operand::A, Face, *face);
+                $c!(Operand::A, HalfEdge, *half_edge);
+            }
             BooleanError::TornComponent { operand, shell }
             | BooleanError::ShellWitnessExhausted { operand, shell, .. }
             | BooleanError::CoincidentShell { operand, shell, .. } => {

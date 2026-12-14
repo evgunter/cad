@@ -16,9 +16,18 @@
 //!   (`geom_core::solved::Reach`); a reach with no finite bound admits
 //!   nothing. What the check admits, by the searched door:
 //!
-//!   - **the ring composite**: any parameter whose point reads ON, and
-//!     the reach is the stretch on which one does (the band over a floor
-//!     on the crossing's sine);
+//!   - **the ring composite**: a parameter inside the bracket its walk
+//!     closed on about the metred residual's sign change
+//!     ([`super::composite::Bracket`]), whose point reads ON. The door
+//!     reads the residual's sign at the bracket's two ends again as the
+//!     walk read them ([`super::composite::Closing`]): proved for a steep
+//!     crossing, as for a conic below; decided past the band for a
+//!     shallow one; and for a shallow one joined to a span end, that end
+//!     decided within the band and the other past it. That the bracket
+//!     holds one crossing is the form's monotonicity, which its type
+//!     carries. A span end the walk reads as the meeting is its own
+//!     bracket and has no sign change to read. The reach is the carrier's
+//!     length over the bracket;
 //!   - **a conic's bisected root**: a parameter inside the bracket the
 //!     bisection closed on ([`crate::half_angle::Bisected`]), whose point
 //!     reads ON. The door reads the residual's sign at the bracket's two
@@ -145,8 +154,7 @@ impl StoreRefusal {
                 "the point found lies neither on the face nor off it at this tolerance".to_owned()
             }
             Self::Unadmitted(Unadmitted::Unbounded { .. }) => {
-                "where the crossing lies along the edge has no bound: it is too shallow, or the \
-                 face too large beside the tolerance"
+                "the stretch of the edge the crossing was found on has no bound on its length"
                     .to_owned()
             }
             Self::NoFoot => "the point found has no foot on the face to be checked at".to_owned(),

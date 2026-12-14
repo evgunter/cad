@@ -308,7 +308,15 @@ variants that hold one hold it in a type that is the value where the
 scalar certifies and has no values at a dual (`Real::Admits`). Only the
 door that admits a proposal makes one; its readers are written for
 every scalar, a dual's arm being unreachable because there is nothing
-to reach it with; and nothing at run time says so. A solved value the model does determine (a
+to reach it with; and nothing at run time says so. Nothing maps one. A
+body keeps an admitted value as it was admitted, or derives it again
+through that door. On another sheet of its chart it is read beside its
+deck element (C4 in `crates/geom-brep/README.md`), and at another
+scalar only where that scalar certifies; what a reader computes from it
+there is held in no `Admits` and is never stored in a body, and takes
+the stored value's band as its allowance, with the rounding of that
+computation beside it. The door's entry returns the value already held,
+so no other code makes one. A solved value the model does determine (a
 crossing parameter a body stores) is owed to a dual with the tangent of
 the equation it solves; where that construction is not built, the dual
 build refuses there as not implemented.

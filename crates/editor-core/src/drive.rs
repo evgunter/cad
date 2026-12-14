@@ -559,10 +559,14 @@ pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
     ev: &Evaluation<T>,
 ) -> VerdictVector {
     let mut vector = VerdictVector::of(ev);
+    vector.rows.retain(|row| certifies(doc, row.node));
     vector
-        .rows
-        .retain(|row| !matches!(doc.node(row.node), Some(Node::Assertion(_))));
-    vector
+}
+
+/// Whether [`certifying_vector`] keeps `node`'s row: every node but a
+/// [`Node::Assertion`].
+fn certifies<P>(doc: &Doc<P>, node: RecipeNodeId) -> bool {
+    !matches!(doc.node(node), Some(Node::Assertion(_)))
 }
 
 /// **The flip evidence a [`RefusalReason::FlipCrossing`] carries**: the
@@ -2243,7 +2247,7 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             // at a node the certifying vector holds: a report node's
             // failure is never the reason a leaf refuses, so settling it
             // would let the leaf certify past it.
-            _ if !matches!(doc.node(node), Some(Node::Assertion(_)))
+            _ if certifies(doc, node)
                 && compare_at(witness, leaf, node)
                     .records
                     .as_ref()
