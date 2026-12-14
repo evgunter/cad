@@ -904,7 +904,7 @@ impl<T: Real> ConicPoly<T> {
     /// over the window, not the turn, so a window beside the stored point
     /// carries its own small offsets' rounding; an end's own reading
     /// (the jet's bound there, and [`Self::at`]'s distance from it); a
-    /// crest or trough inside it read where it stands ([`Self::crests_in`]).
+    /// crest or trough inside it read where it stands.
     ///
     /// Short of half a turn the window holds at most one crest or trough,
     /// and holds it where the slope ([`Self::slope`], which no position
@@ -914,17 +914,59 @@ impl<T: Real> ConicPoly<T> {
     /// which cancels to a few ulps of the swing, and is charged what a
     /// misjudged one costs, an end read for a crest: a short chain's
     /// charge of the swing.
+    ///
+    /// The trough and the crest are each read at their parameter: the
+    /// direction `(−p, −q)` or `(p, q)` (the crest about either placement,
+    /// the placement moving only the constant) turned back by the
+    /// window's middle, read through [`Azimuth::about`], and turned
+    /// forward. That copy is the one within half a turn of the middle,
+    /// and an extreme a window short of half a turn holds lies within a
+    /// quarter turn of it, clear of the read's cut. The height there is
+    /// read through [`Self::at`], so about an anchor its operands are the
+    /// evaluator's offsets there, not the whole swing. Its bound is the
+    /// jet's at that parameter ([`Self::jet_at`]) and [`Self::at`]'s
+    /// distance from it, plus the parameter's own error at second order:
+    /// the slope vanishes at an extreme, so `δθ` off it moves the height
+    /// by at most `swing·(1 − cos δθ) ≤ swing·δθ²/2`. `δθ` is read
+    /// off the slope there ([`Self::jet_at`]'s, with its bound), which
+    /// within a quarter turn of the extreme is `swing·sin δθ`, at least
+    /// `2·swing·|δθ|/π`. The coefficients' bounds hold the parameter
+    /// within that quarter turn while they stay within half the swing.
+    /// Past that, `δθ` is any half turn. With no swing, the middle stands
+    /// in for the parameter.
     #[must_use]
     pub fn extent_rounded(&self, window: &ArcWindow<T>) -> (Rounded<T>, Rounded<T>) {
         let (ta, tb) = window.span();
         let (t0, t1) = (ta.min(tb), ta.max(tb));
-        let end = |t: T| {
+        // A reading at `t`, charged `beyond` past its own.
+        let read = |t: T, beyond: T| {
             let (v, j) = (self.at(t), self.jet_at(t)[0]);
-            exact(v).with_charge(j.error + (v - j.value).abs())
+            exact(v).with_charge(j.error + (v - j.value).abs() + beyond)
         };
-        let (r0, r1) = (end(t0), end(t1));
+        let (r0, r1) = (read(t0, T::zero()), read(t1, T::zero()));
         let (s0, s1) = (self.slope(t0), self.slope(t1));
-        let (trough, crest) = self.crests_in((t0, t1));
+        let [_, p, q] = self.first_rounded();
+        let swing = self.swing();
+        let middle = crate::mid_param(t0, t1);
+        let (cm, sm) = (middle.cos(), middle.sin());
+        let extreme = |(y, x): (T, T)| {
+            let (along, across) = (x * cm + y * sm, y * cm - x * sm);
+            let theta = middle + Azimuth::of(across, along).about(Quarter(0));
+            let theta = Real::select_le_zero(swing, middle, theta);
+            // How far the extreme lies: within half a turn of it the slope
+            // is `swing·sin δθ` and `|sin δθ| ≥ 2|δθ|/π` short of a quarter
+            // turn, which the coefficients' bounds hold it to while they
+            // stay within half the swing; past that, any half turn.
+            let tiny = swing.max(T::from_f64(f64::MIN_POSITIVE));
+            let slope = self.jet_at(theta)[1];
+            let near = T::pi() * T::from_f64(0.5) * (slope.value.abs() + slope.error) / tiny;
+            let loose = (p.error + q.error) / tiny - T::from_f64(0.5);
+            let off = Real::select_le_zero(loose, near, T::pi()).min(T::pi());
+            read(theta, swing * off.powi(2) * T::from_f64(0.5))
+        };
+        let zero = T::zero();
+        let trough = extreme((zero - q.value, zero - p.value));
+        let crest = extreme((q.value, p.value));
         let wider = r0.error.max(r1.error);
         let ends = (
             exact(r0.value.min(r1.value)).with_charge(wider),
@@ -939,51 +981,6 @@ impl<T: Real> ConicPoly<T> {
         (
             Rounded::select_le_zero(wide, lo, exact(wide_lo).with_charge(all)),
             Rounded::select_le_zero(wide, hi, exact(wide_hi).with_charge(all)),
-        )
-    }
-
-    /// **The trough and the crest, read where they stand**: each at its
-    /// parameter, the direction `(p, q)` (the crest about either
-    /// placement, the placement moving only the constant) or `(−p, −q)`
-    /// turned back by the window `(t0, t1)`'s middle and read through
-    /// [`Azimuth::about`], then turned forward. That copy is the one
-    /// within half a turn of the middle, and an extreme a window short of
-    /// half a turn holds lies within a quarter turn of it, clear of the
-    /// read's cut. The height there is read through [`Self::at`], so about
-    /// an anchor its operands are the evaluator's offsets there, not the
-    /// whole swing. The bound is the jet's at that parameter
-    /// ([`Self::jet_at`]) and [`Self::at`]'s distance from it, plus the
-    /// parameter's own error at second order: the slope vanishes at an
-    /// extreme, so `δθ` off it moves the height by at most `swing·δθ²/2`,
-    /// with `δθ` the coefficients' bounds over the swing plus a short
-    /// chain's rounding of the angle, and never past half a turn
-    /// (`swing·(1 − cos δθ) ≤ swing·δθ²/2` at every `δθ`). With no swing, the middle stands in
-    /// for the parameter. Read only for a window that holds the extreme
-    /// ([`Self::extent_rounded`]).
-    fn crests_in(&self, (t0, t1): (T, T)) -> (Rounded<T>, Rounded<T>) {
-        let [_, p, q] = self.first_rounded();
-        let swing = self.swing();
-        let middle = crate::mid_param(t0, t1);
-        let (cm, sm) = (middle.cos(), middle.sin());
-        // Turned back by the window's middle: an extreme a window short of
-        // half a turn holds lies within a quarter turn of its middle, so
-        // its direction turned back reads clear of the angle's cut.
-        let read = |(y, x): (T, T)| {
-            let (along, across) = (x * cm + y * sm, y * cm - x * sm);
-            let theta = middle + Azimuth::of(across, along).about(Quarter(0));
-            let theta = Real::select_le_zero(swing, middle, theta);
-            let (v, j) = (self.at(theta), self.jet_at(theta)[0]);
-            // No parameter lies further than half a turn from the extreme.
-            let off = ((p.error + q.error) / swing.max(T::from_f64(f64::MIN_POSITIVE))
-                + rounding_charge(theta.abs() + T::one()))
-            .min(T::pi());
-            let second = swing * off.powi(2) * T::from_f64(0.5);
-            exact(v).with_charge(j.error + (v - j.value).abs() + second)
-        };
-        let zero = T::zero();
-        (
-            read((zero - q.value, zero - p.value)),
-            read((q.value, p.value)),
         )
     }
 
