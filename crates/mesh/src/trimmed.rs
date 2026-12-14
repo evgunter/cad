@@ -8128,14 +8128,23 @@ mod lane_scratch {
                 sweep::Revolution::Full,
                 tol,
             );
+            let k: f64 = std::env::var("LANE_SCALE").map(|x| x.parse().unwrap()).unwrap_or(1.0);
+            let sh: f64 = std::env::var("LANE_SHIFT").map(|x| x.parse().unwrap()).unwrap_or(0.0);
+            let body = if k == 1.0 { body } else {
+                sweep::test_support::revolved_about_y(vec![(Point2::new(k, -r * k), 1.0), (Point2::new(k, r * k), 1.0)], sweep::Revolution::Full, tol)
+            };
             let t = sweep::test_support::finished("torus", body, tol);
             let x = sweep::test_support::finished(
                 "box",
-                sweep::test_support::brick::<f64>((c, 2.0), (ylo, 2.0), (-2.0, 2.0), tol),
+                sweep::test_support::brick::<f64>((c * k, 2.0 * k), (ylo * k, 2.0 * k), (-2.0 * k, 2.0 * k), tol),
                 tol,
             );
             let out = topo::boolean::subtract(&t, &x, tol).unwrap();
-            out.body().expect("a body").body.clone()
+            let b = out.body().expect("a body").body.clone();
+            if sh == 0.0 { b } else {
+                let m = topo::transform_rigid(&b, &geom_core::RigidMotion::translation(geom_core::Vec3::new(sh, sh, sh)).unwrap()).unwrap();
+                sweep::test_support::finished("moved", m, tol)
+            }
         })
         .ok()
     }
