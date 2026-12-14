@@ -2,8 +2,10 @@
 id: the-chart-sweeps-first-order-box-reads-its-derivative-off-the-whole-span-cell
 kind: issue
 title: ssi: the chart sweep's first-order box reads its derivative off the whole span cell, so on a one-span wall it never tightens below the cell
-status: open
+status: closed
 opened: 2026-10-02
+closed: 2026-12-14
+branch: sectarms/enclosure-rect-box
 priority: P2
 cost: M
 ---
@@ -90,3 +92,37 @@ the wall's speed spread. That reader tightens with this row's first
 step, and its pad tripwires
 (`carry_rows::a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres`)
 are among what moves.
+
+## Closed by the restricted net hull (2026-12-14)
+
+Site 1 of `sectarms/enclosures-read-a-weaker-bound-where-a-stronger-one-exists`
+(branch `sectarms/enclosure-rect-box`) closes this by a different road
+from the one "Next" names. `NurbsBoxes::rect_box` still reads the
+first-order box off the whole span cell, and where that box does not
+decide, it meets it with the hull of the wall's net restricted to the
+window (`NurbsSurface::rect_net`), axis by axis. That hull narrows with
+the window on a one-span wall, so the box does too: on the dome
+`y = −4s(1−s)t(1−t)` at `h = 1/256` the box reads 2.0× the true range
+at the apex where it read 1024×, and 1.0× at a generic point where it
+read 3.6× (`ssi::enclose` test
+`the_point_box_beside_a_domes_apex_is_its_ranges_width`).
+`cell_deriv_box` stays, as the first-order box's derivative: the meet
+is what narrows the box, and a cut derivative would only change which
+side of the meet speaks.
+
+What this row measured, on that branch:
+
+- `hull_slack_wall` was rebuilt so the mode holds on the tighter box.
+  Its near miss now sits off every dyadic cut in `u` and on a trough
+  in `v` that keeps it off the wall's sides. The row
+  `an_unseeded_chart_run_refuses_typed_rather_than_receipting_an_unprovable_domain`
+  passes at the default ε, 1e-6 and 1e-12.
+- The flat wall with weights `8, ¼, 1, 4` against the edge plane at
+  `0.3ε` answers its region (1.1 s; it refused the cell budget at
+  14 s on main). The net is added to `a_walls_weights_move_no_answer`,
+  which passes at the three ε.
+- The 41-column zigzag certifies at a 4 m extent and still refuses
+  the budget at 1 m. That is now a row of its own:
+  `the-41-column-zigzag-wall-exhausts-the-chart-sweeps-cell-budget-at-a-one-metre-extent`.
+- The dome tilt cuts at d = 1, 1.5, 2 and 3 answer one branch each, as
+  on main.
