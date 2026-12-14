@@ -20103,6 +20103,9 @@ fn cusp(
     y_sense: bool,
     band: Band,
 ) -> Option<SharedCell> {
+    if std::env::var("TMP_NOCUSP").is_ok() {
+        return None;
+    }
     let [(i, _)] = near.edges.as_slice() else {
         return None;
     };
