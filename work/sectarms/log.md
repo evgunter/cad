@@ -1157,3 +1157,17 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - demos: tour wall 1, reproduced with `slit.rs` put back to main's version.
 - **Merged** as `76f6484f93` over the inherited reds; unsubscribed.
 - **The join unit's last layer** (retire `GermLane::PlaneWall`/`WallPlane` for a NURBS wall): an Opus lane is dispatched with brief `lane-join2.md`, on branch `sectarms/join-retire-plane-wall`. The 1e-12 row still waits on PR 7537.
+
+## 2026-12-14 — osculating fork: A back, designers agree; `[ev]` PR 9242 opened
+
+- **A's first report:** the same final state as B, in three parts.
+  1. A mean-value slope through φ's Hessian.
+  2. That Hessian read from the Bernstein derivative nets (today's `Jets` widens with distance from the origin).
+  3. A per-cell Krawczyk decision at any width, with the region centred on the point; clusters and cap deleted.
+- **A's measurements:** the node is listed in 21.3k cells, and the `spline_implicit` set passes with fewer cells. Deciding above the floor alone declines as today does.
+- **They agree** on the final state, so there is no reconciliation round.
+- **`[ev]` PR 9242** (branch `sectarms/ev-osculating-node`) carries:
+  - the C5 re-wording;
+  - both "For Ev" sections verbatim, labelled A and B;
+  - the log row's recommendation half, labels only.
+- Subscribed to the PR.
