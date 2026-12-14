@@ -1355,8 +1355,15 @@ impl RepickTool {
                         // chart: the door's own classification is asked
                         // of the read the commit adds, so a face so built
                         // is declined in the refusal the commit would give.
+                        // The commit's frame selects the face on the body
+                        // of the node `world::seat_read` seats, the read
+                        // asked here (`session::picked_body`); the face's
+                        // name is a name in that body, no read, and its
+                        // node is that body's or one it reads, so it
+                        // closes no loop the body does not.
+                        let (seated, _) = crate::world::seat_read(doc, face.node, Some(face.body));
                         if let Some(refusal) =
-                            pncad::document::reading_refusal(doc, self.node.id(), face.node)
+                            pncad::document::reading_refusal(doc, self.node.id(), seated)
                         {
                             return Some(RepickEvent::Refused(Box::new(refusal)));
                         }
