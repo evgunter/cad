@@ -224,27 +224,21 @@ pub struct Reads<'a, V: Real> {
     pub far: &'a dyn Fn(f64, f64) -> f64,
 }
 
-/// **`f` handed the reads of `carrier`** ([`Reads`]): its jet and speed
-/// bound at places, and its farthest from the origin read off its cover
-/// (infinite where it has none, a line's).
+/// **`f` handed the reads of `carrier`** ([`Reads`]): its jet, its speed
+/// bound and the largest coordinate magnitude of its cover over a
+/// bracket, at places.
 pub fn with_reads<V: Decide<Value = V>, R>(
     carrier: &crate::Curve3<V>,
     f: impl FnOnce(&Reads<'_, V>) -> R,
 ) -> R {
     let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
     let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
-    let inf_norm = |p: Point3<V>| {
-        [p.x, p.y, p.z]
-            .into_iter()
-            .map(|x| {
-                x.structure_bracket()
-                    .map_or(f64::INFINITY, |(l, h)| l.abs().max(h.abs()))
-            })
-            .fold(0.0, f64::max)
-    };
-    // The whole carrier's cover where it has one; a line's, which has
-    // none, is its two points and the length between them.
-    let whole = carrier.cover().ok().map(|c| {
+    // The rounding scale of the carrier's points: the largest coordinate
+    // magnitude of the region it occupies over the whole of its domain or
+    // period (a conic's frame and semi-axes, a spline's net), which every
+    // evaluation reads whatever the bracket; a line, which has no domain,
+    // over the bracket. Infinite where it has no cover.
+    let inf_norm = |c: crate::cover::Cover<V>| {
         let (lo, hi) = c.box_in(&crate::cover::BoxAxes::World);
         [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z]
             .into_iter()
@@ -253,11 +247,18 @@ pub fn with_reads<V: Decide<Value = V>, R>(
                     .map_or(f64::INFINITY, |(l, h)| l.abs().max(h.abs()))
             })
             .fold(0.0, f64::max)
+    };
+    let (d0, d1) = carrier.domain();
+    let whole = (mid(d1) > mid(d0)).then(|| {
+        carrier
+            .cover_over_at(mid(d0), mid(d1))
+            .map_or(f64::INFINITY, inf_norm)
     });
     let far = |a: f64, b: f64| {
         whole.unwrap_or_else(|| {
-            inf_norm(carrier.eval_at(a)).max(inf_norm(carrier.eval_at(b)))
-                + (b - a).abs() * speed_hi(a.min(b), a.max(b))
+            carrier
+                .cover_over_at(a.min(b), a.max(b))
+                .map_or(f64::INFINITY, inf_norm)
         })
     };
     let jet = |s: f64| carrier.jet_at(s);

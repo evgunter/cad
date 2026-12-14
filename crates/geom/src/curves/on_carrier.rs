@@ -953,7 +953,7 @@ impl<T: Decide> Curve3<T> {
     /// domain, a repeating kind's one period ([`Curve3::period`], which
     /// states which kinds repeat), a line's nothing (a line's clearance is
     /// closed-form).
-    fn domain(&self) -> (T, T) {
+    pub(crate) fn domain(&self) -> (T, T) {
         match (self, self.period()) {
             (Self::Nurbs(n), _) => n.knot_values().domain(),
             (Self::Periodic(p), _) => p.base_span_in(),

@@ -216,6 +216,16 @@ impl<T: SpanLocate<Value = T>> Curve3<T> {
         (c, d1, self.deriv2(at))
     }
 
+    /// **The region the carrier occupies between the places `a` and `b`**
+    /// ([`Curve3::cover_over`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Curve3::cover_over`]'s.
+    pub fn cover_over_at(&self, a: f64, b: f64) -> crate::cover::Covered<T> {
+        self.cover_over(crate::cover::ParamWindow::new(at_place(a), at_place(b)))
+    }
+
     /// The sup of the speed over every parameter between the places `a`
     /// and `b` ([`crate::carrier_speed::speed_between`]).
     #[must_use]
