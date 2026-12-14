@@ -691,6 +691,65 @@ mod inspector_holds {
         );
     }
 
+    /// **delta-6 review (claim 5): the re-rested hold drive can go
+    /// red.** [`a_refusal_in_a_profile_row_moves_no_control_under_the_pointer`]
+    /// checks only that `Clear` stays put and that `zz` stands; it
+    /// passes as well if no sentence ever arrives between the row and
+    /// `Clear`. Here the same refusal is committed twice: once with the
+    /// pointer on the row's own `width = ` label (above what arrives,
+    /// so nothing is held), where `Clear` must move down — the sentence
+    /// arrives between them — and once with the pointer on `Clear`,
+    /// where it must not.
+    #[test]
+    fn reviewer6_the_profile_row_refusal_arrives_above_clear_and_is_held_only_under_the_pointer() {
+        let shift = |rest_on: &str| -> f32 {
+            let mut d = empty("rev6-hold-profile", egui::vec2(1400.0, 900.0));
+            profile_with(&mut d, "Add rectangle loop");
+            let width = right_of(&d, "width = ");
+            let rest = d.find(rest_on, 0).expect("the resting place");
+            d.click_at(
+                width,
+                egui::PointerButton::Primary,
+                egui::Modifiers::default(),
+                1,
+            )
+            .expect("the width field");
+            d.key(
+                egui::Key::A,
+                egui::Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                },
+            )
+            .expect("select all");
+            d.move_to(rest);
+            d.settle().expect("settles");
+            let before = d.find("Clear", 0).expect("the loop's Clear");
+            d.type_text("zz").expect("types");
+            d.key(egui::Key::Enter, egui::Modifiers::NONE)
+                .expect("commits");
+            assert!(d.dump().contains("zz"), "premise: {}", d.dump());
+            let after = d.find("Clear", 0).expect("the Clear, after");
+            eprintln!(
+                "rest on {rest_on}: Clear {before:?} -> {after:?}\n{}",
+                d.dump()
+            );
+            after.y - before.y
+        };
+        let unheld = shift("width = ");
+        assert!(
+            unheld > 1.0,
+            "control: with the pointer above it, Clear moves down as the row's \
+             sentence arrives between them (moved {unheld})"
+        );
+        let held = shift("Clear");
+        assert!(
+            held.abs() <= 1.0,
+            "with the pointer on it, Clear stays put (moved {held})"
+        );
+    }
+
     /// **A slot row's refused note is a block of its own**
     /// (`pane::hold`), so the fold under an extrude's distance row is
     /// held when a refusal arrives above it.

@@ -19239,6 +19239,61 @@ mod properties_pane_tests {
         );
     }
 
+    /// **delta-6 review (claim 4): an offer can stand under a held
+    /// profile row.** The lane says no profile field produces an offer,
+    /// so no driven test exercises the `("offers", node, slots)` block.
+    /// But the slot door is the session's, not the editor's: a
+    /// `SetSlot` at one of the profile's own slots (the API, which the
+    /// GUI is a thin client over) to a value another of its slots
+    /// holds opens an offer, and the editor, open on that profile with
+    /// its draft untouched, draws the offers line under the row. The
+    /// square runs (0,0) → (10,0) → (10,20) → (0,20) → start; row 3's
+    /// y is set to 20 mm, the value row 2's y already holds.
+    #[test]
+    fn reviewer6_a_slot_set_through_the_session_opens_an_offer_under_the_held_row() {
+        use pncad::document::StepArg;
+        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let (mut driven, profile) = with_profile_added(vec![
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile { loops: vec![chain] },
+        ]);
+        driven.quiet();
+        let slot = SlotId::Profile {
+            loop_: 0,
+            step: 3,
+            arg: StepArg::TargetY,
+        };
+        driven.perform(SessionOp::SetSlot {
+            node: profile,
+            slot,
+            value: crate::props::SlotValue::Continuous(0.02),
+        });
+        driven.settle();
+        assert!(
+            !driven.app.session.offered(profile, slot).is_empty(),
+            "premise: the session offers row 2's y to row 3's"
+        );
+        let shown: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+        assert!(
+            shown
+                .iter()
+                .any(|run| run.contains(crate::pane::properties::OFFERED)),
+            "the held row draws the offers line its hold block keys: {shown:?}"
+        );
+    }
+
     /// The plate fixture with `ops` performed and settled, and the
     /// last node it then holds: the profile the ops added.
     fn with_profile_added(ops: Vec<SessionOp>) -> (Driven, RecipeNodeId) {
