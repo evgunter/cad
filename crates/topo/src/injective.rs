@@ -12114,7 +12114,7 @@ fn beside_leave(
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> bool {
-    leaving_edge(
+    let got = leaving_edge(
         piece,
         (w, th.corner.vertex),
         column,
@@ -12127,8 +12127,15 @@ fn beside_leave(
         band,
     )
     .is_some_and(|l| {
-        l.leaves == Leaves::Face && onward.is_none_or(|up| line_advances(&l, column, toward(up)))
-    })
+        (l.leaves == Leaves::Face || std::env::var_os("TMP_MUT_LEAVE").is_some())
+            && onward.is_none_or(|up| {
+                std::env::var_os("TMP_MUT_SIDE").is_some() || line_advances(&l, column, toward(up))
+            })
+    });
+    if std::env::var_os("TMP_PFWL").is_some() {
+        eprintln!("[pfwl] beside_leave w={w} onward={onward:?} -> {got}");
+    }
+    got
 }
 
 /// **The corner's other edge leaves the curve read through it toward
