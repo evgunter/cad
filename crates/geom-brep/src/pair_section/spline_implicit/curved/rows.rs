@@ -118,16 +118,10 @@ fn read(a: &Surface<f64>, b: &Surface<f64>) -> Result<Components<f64>, SectionEr
     }
 }
 
-/// Whether a reading refused at the whole reading's accounting cell
-/// budget, the cause the value carries being that refusal's own text: a
-/// gap to the partner the exclusion's zero test cannot resolve within
-/// the budget, and no tube holds.
-fn unaccounted_at_the_budget(got: &Result<Components<f64>, SectionError>) -> bool {
-    let budget = crate::ssi::SsiError::CellBudget {
-        budget: crate::ssi::exhaust::SSI_MAX_CELLS,
-    }
-    .to_string();
-    matches!(got, Err(SectionError::Unaccounted { cause }) if *cause == budget)
+/// Whether a reading answered the certified empty: no component, and
+/// nothing refused.
+fn certified_empty(got: &Result<Components<f64>, SectionError>) -> bool {
+    matches!(got, Ok(Components::Counted(c)) if c.is_empty())
 }
 
 /// **An exact sphere patch on its sphere lies on it.** The hull's
@@ -588,13 +582,14 @@ fn a_wall_leaving_a_large_cylinder_in_the_band_is_held_tangent() {
 /// excluded top would be ringed by cells read regular, which the join
 /// does not walk (SPLICE's
 /// `the-plane-spline-sweep-declines-a-loop-free-dome-beside-a-saddle`), so
-/// the pose would decline either way. Read whole, the section is empty,
-/// but the top stands only `4ε` off the sphere: the accounting's zero
-/// test, on boxes of the wall that close on the top only as fast as
-/// their cells shrink, cannot clear the cells about it before its cell
-/// budget runs out, and no tube holds them, so it refuses there,
-/// unaccounted. Red against the sweep's exclusion read on the raw form
-/// rather than in metres.
+/// the pose would decline either way. Read whole, the section is empty:
+/// the accounting's zero test reads the form over the wall's box met
+/// with its restricted net, which closes on the top fast enough to clear
+/// every cell about it, so the reading answers the certified empty, as
+/// the plane lane answers a wall turning back in band of its plane. Red
+/// against the sweep's exclusion read on the raw form rather than in
+/// metres (the sweep reads the pose apart), and against the whole
+/// reading claiming a component.
 #[test]
 fn a_touch_with_a_large_sphere_at_a_side_is_no_exclusion() {
     let (gx, gy) = ([-0.25, 0.25, -0.25], [0.0, 0.0, -1.0]);
@@ -603,9 +598,15 @@ fn a_touch_with_a_large_sphere_at_a_side_is_no_exclusion() {
         (pt(0.5 * i as f64, 0.5 * j as f64, gx[i] + gy[j]), 1.0)
     });
     let above = 100.0 + 4.0 * band().zero();
-    let got = read(&half_dome, &sphere(pt(0.5, 0.0, above), 100.0));
+    let ball = sphere(pt(0.5, 0.0, above), 100.0);
+    let swept = super::swept(&half_dome, &ball, band());
     assert!(
-        unaccounted_at_the_budget(&got),
+        matches!(swept, super::Sweep::Declined(_)),
+        "the sweep declines at the top in band: {swept:?}"
+    );
+    let got = read(&half_dome, &ball);
+    assert!(
+        certified_empty(&got),
         "a half dome touching a large sphere within the band reads {got:?}"
     );
 }
@@ -688,19 +689,23 @@ fn a_dome_touching_a_sphere_is_one_touch() {
 /// under the unit sphere raised half way between the band's zero and its
 /// escalation: the top is a critical point whose value is in band, so it
 /// is no touch, and the sweep declines there. Read whole, the section is
-/// empty, but the top stands within the band of the sphere: the
-/// accounting's zero test cannot clear the cells about it before its
-/// cell budget runs out, and no tube holds them, so it refuses there,
-/// unaccounted. Red against the
-/// value read past the band's zero rather than decided zero (it would
-/// read a touch).
+/// empty, and the accounting's zero test, on the wall's box met with its
+/// restricted net, clears the cells about the top: the certified empty.
+/// Red against the value read past the band's zero rather than decided
+/// zero (the sweep would decide a touch and the section list it).
 #[test]
 fn a_top_in_band_of_a_sphere_is_not_decided() {
     let b = band();
     let lift = 0.5 * (b.zero() + b.escalate());
-    let got = read(&dome(), &sphere(pt(0.5, 0.5, 1.0 + lift), 1.0));
+    let ball = sphere(pt(0.5, 0.5, 1.0 + lift), 1.0);
+    let swept = super::swept(&dome(), &ball, b);
     assert!(
-        unaccounted_at_the_budget(&got),
+        matches!(swept, super::Sweep::Declined(_)),
+        "the sweep declines at a top {lift:e} under the sphere: {swept:?}"
+    );
+    let got = read(&dome(), &ball);
+    assert!(
+        certified_empty(&got),
         "a top {lift:e} under the sphere reads {got:?}"
     );
 }
