@@ -2219,11 +2219,15 @@ introduces a square root), so the kernel fits one and carries the
 intent beside the fit (`geom/src/surfaces/approx.rs`):
 `SurfaceDescription::Offset { base: Arc<NurbsSurface>, d }` is the
 intensional layer and its only inhabitant (the canal blend is the next,
-not built); `SurfaceSpec { description, fit, window }` is the
-uncertified input; `ApproxSurface::certify(spec, certifier)` is the sole
-door and its fields are private, so an uncertified approximating surface
-is unrepresentable. The certifier is injected because the derivation
-lives one crate up (`offset_fit.rs`) and is `f64`-only. The certifier
+not built); `SurfaceSpec { description, fit, window }` is what an
+`ApproxSurface` is made of, and the surface is geometry. Its certificate
+sits on the face's slot (`topo`'s `SurfaceSlot`), whose cases are
+private: `SurfaceSlot::certify(spec, certifier)` runs a certifier,
+`SurfaceSlot::carried` carries a slot under an isometry, and
+`SurfaceSlot::plain` refuses the approximating kind, so no face wears
+an approximating surface without a certificate a door derived or
+carried. The certifier is injected because the derivation lives one
+crate up (`offset_fit.rs`) and is `f64`-only. The certifier
 carries its own target, and every production certifier's is the run's
 `Tol`, so the surface stores no tolerance and every re-derivation
 classifies at the ε of the run that performs it (D4 ¶1). The base is an
