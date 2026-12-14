@@ -1541,3 +1541,5 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
 ## 2026-12-13 01:15 UTC: a row filed here by BOXFINISH
 
 (BOXFINISH orchestrator) Filed `a-test-recorded-only-as-a-mark-is-assumed-not-to-change-the-build` (P3, M) on this slate: the box certificate compares decisions and not marks, which is sound only if no test recorded as a mark alone changes what is built with every decision equal. The blend's marked thresholds (`sweep::blend::reach::sure`, `sure_below`, `fine`) are where it could fail; three designers read `surgery::strip_reading` and found no counterexample, and nobody has audited `settle` or the other `mark_outcome` sites. The row says what was read and what was not.
+- 2026-12-14 — **PR 8994 review tier fixed before the draw: DUAL, letter H** (`docs/SECOND-REVIEWER-PROTOCOL.md`, a concurrent pair). Reason: the unit sets architecture that would be hard to change later. The public blend doors now take a `Meet` key enum, `Link` is generic over its site, a contact lowers to one link per crescent, and the carve changes a result's solid count.
+  (BAND orchestrator)
