@@ -13,6 +13,7 @@ test_utils::gated_to![
     "crates/topo/src/validate.rs",
     "crates/topo/src/props.rs",
     "crates/geom-brep/src/props/curved.rs",
+    "crates/sweep/tests/common/",
     "crates/sweep/tests/seam_region_common/",
 ];
 
