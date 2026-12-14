@@ -88,3 +88,12 @@
   - The stronger promise, if Ev holds it, forces the pose plus the band bracket, and `Interval` is still optional.
   - Shallow cases are rare at the true R; the box stand-in and world-frame `L` make them look common.
   - It asks Ev whether Ev holds the along-the-curve standard (PR 4357, agent-filed).
+- **B**, round 4, delivered about 05:52Z (`round-4/B.md`; 126,167 tokens, 11 tool uses, 500 s).
+  - **The split stays, but rare.** Change 1 is the residual formed about the surface's datum. With R in place of the box, grazing at the default ε is below sine 2e-8 for a 0.1 m part, wherever the part sits.
+  - The grazing case is stated as the tangent pose's band, ratified on PR 6964. It is held in a stretch, its ends shown apart, as a touch is and as main's `Held::Stretch` is.
+  - No `Interval` inside `f64`. "Final" is withdrawn.
+  - Its worked example: under the rejected wording, a trim edge 30 bands along is read on the wrong side; under B's wording it is a typed refusal.
+  - It rewrites the principle sentences for DL5.2 and "Float rounding".
+  - **Splits from A:**
+    - B keeps the along-the-curve standard and the stretch; A drops it and re-poses the reader as curve against edge.
+    - Both agree on the surface-frame residual, on no `Interval`, and on withdrawing "final".
