@@ -184,46 +184,51 @@ where
         })
 }
 
-/// How many times a stated clearance bound is tried before it is given
-/// up ([`bound_that_holds`]).
-const BOUND_ROUNDS: usize = 4;
+/// The fractions of a stated bound tried below it in turn when a size
+/// just under it does not build ([`bound_that_holds`]): fine first, so a
+/// bound that misses by its rounding or a band reads close to it, then
+/// wider, each four times the last below one. Past the last the refusal
+/// states no number.
+const STEPS_DOWN: [f64; 5] = [1.0, 0.999, 0.996, 0.984, 0.936];
 
-/// The fraction of a stated bound a size is tried at: the size a person
-/// typing "under" it would be refused at if the bound did not hold.
-const JUST_UNDER: f64 = 0.999;
-
-/// The fraction a bound steps down by when clearance refuses just under
-/// it and states no smaller bound of its own: a decided face-clearance
-/// predicate that a screen's metered pairs do not cover.
-const STEP_DOWN: f64 = 0.98;
+/// The fraction of a bound a size is tried at: as near under it as a
+/// person typing "under" it reaches. A clearance margin falls as the
+/// size grows, so a size clearing here clears every size under it, the
+/// told bound's round-down among them.
+const JUST_UNDER: f64 = 0.99999;
 
 /// **A clearance refusal's bound, kept only where the whole clearance
 /// decision takes it**: the bound a screen states covers the pairs that
 /// screen metered, and the decision is two screens and the rings the
-/// surgery reads, so the request is run again just under it (`retry`, at
-/// a size in metres). Where it passes, or another decision refuses
-/// first, the bound stands; where clearance refuses again, the smaller
-/// of its own bound and this one stepped down ([`STEP_DOWN`]) is tried
-/// in its place, and where the rounds run out the refusal states no
-/// number. A bound stated is therefore one a size just under was built
-/// past every clearance predicate at. The refusal returned is the one
-/// the request itself met.
+/// surgery reads, so the request is run again just under it
+/// ([`JUST_UNDER`]; `retry`, at a size in metres). Where that builds,
+/// the bound stands. Where any decision refuses there, clearance is not
+/// shown to hold: a refusal ahead of it would stand in front of a
+/// clearance refusal a smaller size meets. The next fraction of the
+/// bound down ([`STEPS_DOWN`]) is tried, or the smaller bound a
+/// clearance refusal there states; where the steps run out the refusal
+/// states no number. A bound stated is therefore one a size just under
+/// was built at. The refusal returned is the one the request itself
+/// met.
 fn bound_that_holds(
     mut error: BlendError,
     retry: impl Fn(f64) -> Result<(), BlendError>,
 ) -> BlendError {
-    let mut bound = stated_bound(&error);
-    for _ in 0..BOUND_ROUNDS {
-        let Some(at) = bound else {
-            return error;
-        };
+    let Some(first) = stated_bound(&error) else {
+        return error;
+    };
+    let mut at = first;
+    for step in STEPS_DOWN {
+        at = at.min(first * step);
         match retry(at * JUST_UNDER) {
-            Ok(()) => return error,
-            Err(again) if !is_clearance(&again) => return error,
+            Ok(()) => {
+                set_bound(&mut error, Some(at));
+                return error;
+            }
             Err(again) => {
-                let smaller = stated_bound(&again).filter(|smaller| *smaller < at * STEP_DOWN);
-                bound = Some(smaller.unwrap_or(at * STEP_DOWN));
-                set_bound(&mut error, bound);
+                if let Some(smaller) = stated_bound(&again).filter(|smaller| *smaller < at) {
+                    at = smaller;
+                }
             }
         }
     }
@@ -244,23 +249,6 @@ fn set_bound(error: &mut BlendError, bound: Option<f64>) {
     if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = error {
         fit.state_bound(bound);
     }
-}
-
-/// Whether `error` is the clearance decision's: a face the band's
-/// material may take or reach, a ring it crosses, or that decision left
-/// undecided.
-fn is_clearance(error: &BlendError) -> bool {
-    matches!(
-        error,
-        BlendError::FaceClearanceUncertified { .. }
-            | BlendError::FaceClearance { .. }
-            | BlendError::RingClearance { .. }
-            | BlendError::WhollyInside { .. }
-            | BlendError::Escalated {
-                decision: BlendDecision::FaceClearance,
-                ..
-            }
-    )
 }
 
 /// [`fillet_edges`] behind the door: the whole request, refusing

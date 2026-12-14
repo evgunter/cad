@@ -381,11 +381,17 @@ fn review_try(
     }
 }
 
+/// Whether `e` is the clearance decision's: its refusal, or the same
+/// predicate left undecided in its band.
 fn review_is_clearance(e: &NodeError) -> bool {
     matches!(
         &e.kind,
         editor_core::NodeErrorKind::Blend {
-            error: sweep::blend::BlendError::FaceClearanceUncertified { .. },
+            error: sweep::blend::BlendError::FaceClearanceUncertified { .. }
+                | sweep::blend::BlendError::Escalated {
+                    decision: sweep::blend::BlendDecision::FaceClearance,
+                    ..
+                },
             ..
         }
     )
