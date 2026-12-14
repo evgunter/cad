@@ -1955,3 +1955,33 @@ Class findings:
   keeps.
 - **A noise constant must be the size its doc says.** A relative
   1e-12 is thousands of ulps, and it is a real length at eps 1e-12.
+
+## 2026-12-14 — 9161 round 5: the move check reads the whole path
+
+The lane showed that delta 4's two move tests cannot both pass under
+any rule. Both read only the rows before the written row and the move,
+yet one `before` and one move need opposite answers depending on the
+written row. With "head at 90°" the whole path goes from 8 built to 2;
+with "head at 0°" it builds 2 either way.
+
+Unilateral call, approved: the check's `now` becomes min(the open
+prefix, the evaluation's refused step). The tests pass
+`replayable_prefix(whole)` as the evaluation's stand-in. That makes
+direction (a), no move that keeps the prefix greyed, provable for
+every input:
+- The open replay counts a step pending on later rows as built, so
+  open(moved) ≥ whole(moved).
+- Hence greyed ⇒ whole(moved) ≤ open(moved) < now ≤ whole(now).
+
+Direction (b) stays the disclosed let-through zone.
+
+Conditions sent to the lane:
+- the evaluation is the frame's draft, or `now` stays conservative;
+- the counterexample pair is pinned as a test;
+- the bound argument goes in the README;
+- no new replay.
+
+Class finding: **a test whose inputs underdetermine the answer cannot
+be satisfied by any rule.** When two tests trade reds under every
+candidate rule, check what the check can see before searching for a
+better rule.
