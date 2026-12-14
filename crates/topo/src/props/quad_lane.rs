@@ -1212,8 +1212,8 @@ impl RectanglePatch {
 }
 
 /// [`RectanglePatch`] of a face whose loop walks a rectangle of its
-/// chart; `None` where the loop is no rectangle of it: a `General` image
-/// bounds it, or its iso images walk a polygon of more than four sides
+/// chart; `None` where the loop is no rectangle of it: a net image
+/// (fitted or general) bounds it, or its iso images walk a polygon of more than four sides
 /// ([`trim_rectangle`]), the trimmed lane's.
 fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     body: &Body<T>,
@@ -1225,7 +1225,7 @@ fn rectangle_patch<T: Decide + Bounds + CertifiedEnclosure>(
     if hes
         .iter()
         .filter_map(|he| body.pcurve(*he))
-        .any(|c| matches!(c.pcurve(), Pcurve::General(_)))
+        .any(|c| c.pcurve().net().is_some())
     {
         return Ok(None);
     }
@@ -1820,7 +1820,13 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     for ((le, he), &row) in outer.iter().zip(hes).zip(&rows) {
         let row = row.ok_or_else(unminted)?;
         let cache = body.pcurve(*he).ok_or_else(unminted)?;
-        let image = &lift.rows()[row].pcurve;
+        let lifted = &lift.rows()[row].image;
+        let image = lifted.form();
+        // A fit read beside its deck element (DL5.3) is its stored net
+        // moved by the element's translation at every read.
+        let (du, dv) = lifted
+            .beside()
+            .map_or((ring(T::zero()), ring(T::zero())), |(_, by)| (ring(by.x), ring(by.y)));
         let (t0, t1) = cache.params();
         // The chord runs between the row's two joints in the lift: a
         // corner's meet where an iso row meets an iso column, the
@@ -1831,7 +1837,13 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
             // An iso image is its chord: a straight segment of the
             // chart, so there is no arc to bound.
             Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
-            Pcurve::General(image) => {
+            // A stated net and a fit read alike: the envelope pad
+            // (`Σ L·e`) charges the row's certified envelope, which bounds
+            // how far another admissible fit could lie (DL5.2).
+            Pcurve::General(_) | Pcurve::Fitted(_) => {
+                let Some(image) = image.net() else {
+                    unreachable!("a fitted or a general image draws a net")
+                };
                 // The engine subdivides the WHOLE stored image, so
                 // a cache whose carrier interval is a sub-range of
                 // its image's domain would have the lane integrate
@@ -1860,7 +1872,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                     || !(r0.lo() == r0.hi() && r1.lo() == r1.hi() && r0.lo() == d0 && r1.hi() == d1)
                 {
                     return Err(PropsError::QuadratureUnsupported {
-                        what: "a General trim image whose carrier interval is not its \
+                        what: "a net trim image whose carrier interval is not its \
                                own knot domain — the trimmed lane subdivides the \
                                stored image whole, and a sub-range would integrate \
                                along chart the face does not bound",
@@ -1871,18 +1883,10 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
                     image
                         .control()
                         .iter()
-                        .map(|p| (ring(p.x), ring(p.y)))
+                        .map(|p| (ring(p.x) + du, ring(p.y) + dv))
                         .collect(),
                     image.weights_f64_interim().to_vec(),
                 )?)
-            }
-            Pcurve::Fitted(_) => {
-                return Err(PropsError::QuadratureUnsupported {
-                    what: "a NURBS-face half-edge carries a FITTED pcurve — \
-                           the trimmed lane certifies the General class, whose \
-                           agreement with its carrier is a measurement; nothing \
-                           ships that mints a Fitted image on a spline chart",
-                });
             }
             Pcurve::Harmonic { .. } => {
                 return Err(PropsError::QuadratureUnsupported {

@@ -944,9 +944,10 @@ is refused at the structural act that made the two faces adjacent, and
 a rung that cannot decide or a region that does not read refuses typed,
 naming the lane. The chart collapse and its fence are
 `docs/PCURVE-UNIFY-DESIGN.md`, not restated here. Volume and
-area read a face carrying a `General` pcurve through the trimmed
-quadrature lane (`crates/topo/src/props/quad_lane.rs`), and tessellation through the
-mesher's trimmed path; a rational `General` image refuses typed there.
+area read a face carrying a `General` or a `Fitted` pcurve through the
+trimmed quadrature lane (`crates/topo/src/props/quad_lane.rs`), which charges each
+row's envelope, and tessellation through the mesher's trimmed path; a
+rational net image refuses typed there.
 
 ### Dispatch
 

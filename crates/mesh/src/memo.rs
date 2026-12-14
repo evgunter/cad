@@ -760,7 +760,7 @@ pub(crate) struct EdgeInputs {
     /// pcurve schedule).
     pub(crate) chord_params: Vec<f64>,
     /// The half-edge's stored pcurve, if any (the chart lane's).
-    pub(crate) pcurve: Option<Pcurve<f64>>,
+    pub(crate) pcurve: Option<topo::pcurves::LiftedImage<f64>>,
 }
 
 /// Everything a face's lane reads — the memo key, as a value. The
@@ -812,11 +812,11 @@ impl FaceInputs {
         // stored row in the new gauge, so it is not a function of the
         // ring's own lift bit for bit, and the key folds the image the lane
         // reads. The other lanes read no image, so there is none.
-        let mut lifted: HashMap<topo::HalfEdgeKey, Pcurve<f64>> = domain
+        let mut lifted: HashMap<topo::HalfEdgeKey, topo::pcurves::LiftedImage<f64>> = domain
             .map(|lift| {
                 crate::trimmed::every_loop(lift)
                     .flat_map(|l| l.rows().iter())
-                    .map(|row| (row.half_edge, row.pcurve.clone()))
+                    .map(|row| (row.half_edge, row.image.clone()))
                     .collect()
             })
             .unwrap_or_default();
@@ -946,9 +946,15 @@ impl FaceInputs {
                         }
                         match &e.pcurve {
                             None => w.u8(0),
-                            Some(p) => {
+                            Some(topo::pcurves::LiftedImage::Placed(p)) => {
                                 w.u8(1);
                                 w.pcurve(p);
+                            }
+                            Some(topo::pcurves::LiftedImage::Beside { stored, by }) => {
+                                w.u8(2);
+                                w.pcurve(stored);
+                                w.f64(by.x);
+                                w.f64(by.y);
                             }
                         }
                     }
@@ -1168,9 +1174,11 @@ impl KeyWriter {
                     }
                 }
             }
-            Pcurve::Fitted(c) => {
+            Pcurve::Fitted(_) => {
                 self.u8(1);
-                self.nurbs2(c);
+                if let Some(c) = p.net() {
+                    self.nurbs2(c);
+                }
             }
             Pcurve::General(c) => {
                 self.u8(2);

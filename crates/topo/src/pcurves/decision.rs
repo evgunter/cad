@@ -1924,18 +1924,28 @@ fn decide_joint_by<T: Decide>(
     // moved by the periods of each channel it closes in, and the
     // joint's chart-space gap is read on that lift.
     if spline {
-        let mut lifted = sheet.clone();
-        if let Some(p) = u_period {
-            lifted = lifted.shift_branch(ku, p);
-        }
-        if let Some(p) = periods.v() {
-            lifted = shift_v_branch(&lifted, kv, p);
-        }
+        // A fit is read beside its deck element (DL5.3: nothing maps it):
+        // its stored point plus the periods; every other image is moved.
+        let entry = if matches!(sheet, Pcurve::Fitted(_)) {
+            let p = sheet.eval(entry_t);
+            let du = u_period.map_or(T::zero(), |p| p.times(ku));
+            let dv = periods.v().map_or(T::zero(), |p| p.times(kv));
+            geom_core::Point2::new(p.x + du, p.y + dv)
+        } else {
+            let mut lifted = sheet.clone();
+            if let Some(p) = u_period {
+                lifted = moved(lifted.shift_branch(ku, p));
+            }
+            if let Some(p) = periods.v() {
+                lifted = moved(shift_v_branch(&lifted, kv, p));
+            }
+            lifted.eval(entry_t)
+        };
         let free = match rule {
             AzimuthRule::OnCollapsedSides { free } => free,
             _ => [false; 2],
         };
-        spline_gap_closes(chart, lifted.eval(entry_t), prev, free, band)?;
+        spline_gap_closes(chart, entry, prev, free, band)?;
     }
     Ok(Deck {
         u: ku,
@@ -2236,6 +2246,11 @@ pub(crate) fn branches_astride_as<T: Decide>(
         .decide(name, gap - period.half(), meter, band)
         .map_err(|stop| stop.miss)?;
     Ok([j, j + 1])
+}
+
+/// An image other than a fit, moved: only a fit refuses a shift.
+fn moved<T: Real>(image: Option<Pcurve<T>>) -> Pcurve<T> {
+    image.unwrap_or_else(|| unreachable!("a fit alone refuses a branch shift, and it is read beside"))
 }
 
 /// **A spline chart's joint gap**: the entry `entry` and the

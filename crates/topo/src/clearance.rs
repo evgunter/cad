@@ -177,6 +177,7 @@ use geom_core::{
 };
 
 use crate::Body;
+use crate::pcurves::LiftedImage;
 use crate::FaceContainment;
 use crate::cell_region::{
     Ball, BoundaryStop, CellRegion, cell_region_lifted, centre, lift_boundary, station_region,
@@ -4583,7 +4584,10 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
     let mut path: Vec<[(Interval, Interval); 2]> = Vec::with_capacity(rows.rows().len());
     let point = |p: Point2<T>| (Interval::from_certified(p.x), Interval::from_certified(p.y));
     for (i, row) in rows.iter().enumerate() {
-        if !matches!(&row.pcurve, Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) {
+        if !matches!(
+            row.image.placed(),
+            Some(Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. })
+        ) {
             return false;
         }
         // The lift's joints, in chain order: a row/column corner is the
@@ -4787,7 +4791,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         &rows,
                         lift,
                         |he| starts.get(&he).copied(),
-                        |p, t| {
+                        |p: &LiftedImage<T>, t| {
                             let q = p.eval(t);
                             [lift.of(q.x), lift.of(q.y)]
                         },
@@ -4817,8 +4821,8 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                         row.half_edge,
                         (
                             image,
-                            iso_of(&row.pcurve, lift),
-                            row_at_interval(&row.pcurve, (lift.of(t0), lift.of(t1)), lift),
+                            row.image.placed().and_then(|p| iso_of(p, lift)),
+                            row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift),
                         ),
                     );
                 }
@@ -4942,7 +4946,7 @@ pub(crate) fn chart_use(
         Use {
             plus,
             image: Some([end(t0), end(t1)]),
-            curve: row_at_interval(pcurve, (t0, t1), lift)
+            curve: row_at_interval(&LiftedImage::Placed(pcurve.clone()), (t0, t1), lift)
                 .and_then(|(row, span)| injective::ChartCurve::of(row, span, closed)),
             iso: iso_of(pcurve, lift).map(|(held, at, angle)| Iso {
                 held,
@@ -4987,17 +4991,29 @@ struct Row {
 /// so the box holds the row for every member of its numbers and of `t0`,
 /// `t1`. `None` where that box does not certify.
 fn row_of<T: CertifiedBounds>(
-    pcurve: &Pcurve<T>,
+    image: &LiftedImage<T>,
     (t0, t1): (Interval, Interval),
     ends: [[Interval; 2]; 2],
     lift: Lift<'_, T>,
     (joint, meets): (Option<Point3<Interval>>, bool),
 ) -> Option<Row> {
-    let monotone = monotone_axes(pcurve);
+    let monotone = monotone_axes(image.form());
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
-        let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+        let w = match image {
+            LiftedImage::Placed(pcurve) => pcurve.chart_box_read(lift.sealed(), t0, t1),
+            LiftedImage::Beside { stored, by } => {
+                let w = stored.chart_box_read(lift.sealed(), t0, t1);
+                let (du, dv) = (lift.of(by.x), lift.of(by.y));
+                geom_brep::ChartWindow {
+                    u_min: w.u_min + du,
+                    u_max: w.u_max + du,
+                    v_min: w.v_min + dv,
+                    v_max: w.v_max + dv,
+                }
+            }
+        };
         let boxed = [
             injective::bounds(w.u_min, w.u_max)?,
             injective::bounds(w.v_min, w.v_max)?,
@@ -5013,7 +5029,7 @@ fn row_of<T: CertifiedBounds>(
     Some(Row {
         ends,
         axes,
-        held: iso_of(pcurve, lift).map(|(held, ..)| held),
+        held: image.placed().and_then(|p| iso_of(p, lift)).map(|(held, ..)| held),
         joint,
         meets,
     })
@@ -5028,16 +5044,16 @@ fn lifted_rows<T: CertifiedBounds>(
     rows: &crate::pcurves::Lift<T>,
     lift: Lift<'_, T>,
     start: impl Fn(HalfEdgeKey) -> Option<Point3<Interval>>,
-    point: impl Fn(&Pcurve<T>, T) -> [Interval; 2],
+    point: impl Fn(&LiftedImage<T>, T) -> [Interval; 2],
 ) -> Vec<Option<Row>> {
     rows.iter()
         .enumerate()
         .map(|(i, row)| {
             let (t0, t1) = row.params();
             let (entry, exit) = row.entry_exit();
-            let end = |t: T| point(&row.pcurve, t);
+            let end = |t: T| point(&row.image, t);
             row_of(
-                &row.pcurve,
+                &row.image,
                 (lift.of(t0), lift.of(t1)),
                 [end(entry), end(exit)],
                 lift,
@@ -5225,14 +5241,33 @@ type Image = (
 /// it lies on a coordinate line: what reads it as a line takes
 /// [`iso_of`], and what reads its closed form (a closed edge's curve read
 /// through its vertex, `injective::present_curved`'s join) takes this.
+///
+/// A fit is read, not crossed (DL5.3): its held net crossed as a bare net,
+/// moved by the translation of the deck element it is read beside, and
+/// held as a net image in the certificate's chart curve alone, never in a
+/// body. The certificate reads every net row by its enclosures, and
+/// charges the stored row's envelope beside it (`injective`'s
+/// `pcurve_envelope`).
 fn row_at_interval<T: CertifiedBounds>(
-    p: &Pcurve<T>,
+    image: &LiftedImage<T>,
     (t0, t1): (Interval, Interval),
     lift: Lift<'_, T>,
 ) -> Option<(Pcurve<Interval>, (f64, f64))> {
-    match p {
-        Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
-        _ => Some((p.map_scalar(lift.sealed()), (t0.lo(), t1.hi()))),
+    let span = (t0.lo(), t1.hi());
+    let read = |net: &std::sync::Arc<geom::NurbsCurve2<T>>, (du, dv): (T, T)| {
+        let (du, dv) = (lift.of(du), lift.of(dv));
+        let net = net
+            .map_scalar(|x| lift.of(x))
+            .map_points(|p| Point2::new(p.x + du, p.y + dv));
+        Pcurve::General(std::sync::Arc::new(net))
+    };
+    match image {
+        LiftedImage::Placed(Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) => None,
+        LiftedImage::Placed(fit @ Pcurve::Fitted(_)) => {
+            Some((read(fit.net()?, (T::zero(), T::zero())), span))
+        }
+        LiftedImage::Placed(p) => Some((p.map_scalar(lift.sealed())?, span)),
+        LiftedImage::Beside { stored, by } => Some((read(stored.net()?, (by.x, by.y)), span)),
     }
 }
 
@@ -5249,7 +5284,7 @@ fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoIma
     ) {
         return None;
     }
-    let p = p.map_scalar(lift.sealed());
+    let p = p.map_scalar(lift.sealed())?;
     let held = p.coordinate_line()?.line;
     let angle = match p {
         Pcurve::Harmonic { u, v } => matches!(

@@ -609,6 +609,9 @@ fn reflected_image<T: Real>(
                     geom_brep::ChartMapRefusal::WallReflected => {
                         "a spiric wall image reached a reflection that cannot restate it"
                     }
+                    geom_brep::ChartMapRefusal::Admitted => {
+                        "a fitted image is on an analytic chart, which holds no fit"
+                    }
                 },
             }),
         OrientationClass::Plane | OrientationClass::Net => Ok(p.clone()),

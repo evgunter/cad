@@ -188,6 +188,89 @@ pub(crate) fn loop_rows<T: Decide>(body: &Body<T>, r#loop: LoopKey) -> Vec<HalfE
     }
 }
 
+/// **A half-edge's image on the sheet its lift names.** An image that
+/// takes a map is moved there as data; a fit ([`Pcurve::Fitted`]), which
+/// nothing maps (`geom-core` README, DL5.3), is read beside its deck
+/// element: the stored row, and the chart translation the element names,
+/// summed at every read and stored nowhere (C4).
+#[derive(Clone, Debug)]
+pub enum LiftedImage<T: Real> {
+    /// The image on the lift's sheet, as data: moved by the deck, or a
+    /// fit on the sheet it is stored on.
+    Placed(Pcurve<T>),
+    /// A fit read off the sheet it is stored on: its point at `t` is the
+    /// stored row's plus `by`.
+    Beside {
+        /// The stored row, a fit.
+        stored: Pcurve<T>,
+        /// The chart translation the deck element names.
+        by: geom_core::Vec2<T>,
+    },
+}
+
+impl<T: Real> LiftedImage<T> {
+    /// The image as data where it is placed on the sheet; `None` for a
+    /// fit read beside its deck element, which a reader reads through
+    /// [`LiftedImage::eval`] and [`LiftedImage::beside`] or refuses.
+    #[must_use]
+    pub fn placed(&self) -> Option<&Pcurve<T>> {
+        match self {
+            Self::Placed(image) => Some(image),
+            Self::Beside { .. } => None,
+        }
+    }
+
+    /// The stored fit and the translation it is read beside; `None` for a
+    /// placed image.
+    #[must_use]
+    pub fn beside(&self) -> Option<(&Pcurve<T>, geom_core::Vec2<T>)> {
+        match self {
+            Self::Placed(_) => None,
+            Self::Beside { stored, by } => Some((stored, *by)),
+        }
+    }
+
+    /// The image's form, a fit read beside its deck element included.
+    #[must_use]
+    pub fn form(&self) -> &Pcurve<T> {
+        match self {
+            Self::Placed(image) | Self::Beside { stored: image, .. } => image,
+        }
+    }
+}
+
+impl<T: geom_core::SpanLocate> LiftedImage<T> {
+    /// The chart point at the carrier parameter `t` on the lift's sheet.
+    #[must_use]
+    pub fn eval(&self, t: T) -> Point2<T> {
+        match self {
+            Self::Placed(image) => image.eval(t),
+            Self::Beside { stored, by } => {
+                let p = stored.eval(t);
+                Point2::new(p.x + by.x, p.y + by.y)
+            }
+        }
+    }
+
+    /// A conservative chart box of the image over `[t0, t1]` on the
+    /// lift's sheet ([`Pcurve::chart_box`]).
+    #[must_use]
+    pub fn chart_box(&self, t0: T, t1: T) -> geom_brep::ChartWindow<T> {
+        match self {
+            Self::Placed(image) => image.chart_box(t0, t1),
+            Self::Beside { stored, by } => {
+                let w = stored.chart_box(t0, t1);
+                geom_brep::ChartWindow {
+                    u_min: w.u_min + by.x,
+                    u_max: w.u_max + by.x,
+                    v_min: w.v_min + by.y,
+                    v_max: w.v_max + by.y,
+                }
+            }
+        }
+    }
+}
+
 /// One half-edge of a [`Lift`].
 #[derive(Clone, Debug)]
 pub struct LiftedRow<T: Real> {
@@ -196,9 +279,9 @@ pub struct LiftedRow<T: Real> {
     /// The deck transformation the lift moves the half-edge's image by:
     /// the joint elements summed along the chain ([`lift_decks`]).
     pub lift: Deck,
-    /// The image moved by `lift`: the chart curve the chain draws on
-    /// this half-edge.
-    pub pcurve: Pcurve<T>,
+    /// The image on the sheet `lift` names: the chart curve the chain
+    /// draws on this half-edge.
+    pub image: LiftedImage<T>,
     /// The carrier interval `(t0, t1)` the image is over, in the edge's
     /// forward order: the edge's span. Private, with `stored`: a row is
     /// made by a read of a body's stored row or by a suite's statement,
@@ -276,7 +359,7 @@ impl<T: Decide> LiftedRow<T> {
             half_edge: HalfEdgeKey::default(),
             lift: Deck::IDENTITY,
             stored: pcurve.coordinate_line().map(|held| held.line),
-            pcurve,
+            image: LiftedImage::Placed(pcurve),
             params: (t0, t1),
             plus,
         }
@@ -288,7 +371,7 @@ impl<T: Decide> LiftedRow<T> {
     /// rate's sign is the way the chain runs along the line. `None` where
     /// the image lies on no coordinate line.
     pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
-        let line = self.pcurve.coordinate_line()?;
+        let line = self.image.placed()?.coordinate_line()?;
         Some(HeldLine {
             rate: if self.plus { line.rate } else { -line.rate },
             ..line
@@ -300,7 +383,7 @@ impl<T: Decide> LiftedRow<T> {
     #[must_use]
     pub fn entry_exit_points(&self) -> (Point2<T>, Point2<T>) {
         let (entry, exit) = self.entry_exit();
-        (self.pcurve.eval(entry), self.pcurve.eval(exit))
+        (self.image.eval(entry), self.image.eval(exit))
     }
 }
 
@@ -421,7 +504,8 @@ impl<T: Real> Lift<T> {
             .iter()
             .map(|row| {
                 let (t0, t1) = row.params;
-                row.pcurve
+                row.image
+                    .placed()?
                     .closed_form_span_box(t0, t1)
                     .map(|b| ((b.u_min, b.u_max), (b.v_min, b.v_max)))
             })
@@ -820,15 +904,15 @@ impl<T: Decide> Lift<T> {
             .zip(lift_decks(&elements))
             .filter_map(|((half_edge, row), lift)| Some((half_edge, row?, start.compose(lift))))
             .map(|(half_edge, row, lift)| {
-                let pcurve = surface
+                let image = surface
                     .zip(periods)
-                    .and_then(|(surface, periods)| lift.apply(row.pcurve(), surface, periods))
+                    .and_then(|(surface, periods)| lift.lifted(row.pcurve(), surface, periods))
                     .ok_or(LiftGap { half_edge })?;
                 Ok(LiftedRow {
                     half_edge,
                     lift,
                     stored: row.pcurve().coordinate_line().map(|held| held.line),
-                    pcurve,
+                    image,
                     params: row.params(),
                     plus: is_plus(body, half_edge),
                 })
@@ -935,14 +1019,14 @@ impl<T: Decide> Lift<T> {
             walked.into_iter().zip(lift_decks(&elements)).enumerate()
         {
             let (half_edge, params) = (charted[i].0, (charted[i].2, charted[i].3));
-            let pcurve = lift
-                .apply(image.pcurve(), surface, periods)
+            let image_on_sheet = lift
+                .lifted(image.pcurve(), surface, periods)
                 .ok_or(LiftRefusal::Joint(PinMiss::Discontinuity))?;
             rows.push(LiftedRow {
                 half_edge,
                 lift,
                 stored: image.pcurve().coordinate_line().map(|held| held.line),
-                pcurve,
+                image: image_on_sheet,
                 params,
                 plus: is_plus(body, half_edge),
             });
@@ -1011,8 +1095,9 @@ pub(crate) fn lift_of_halves<T: Decide>(
 }
 
 /// Each of `halves`' images as its loop's lift places it
-/// ([`lift_of_halves`]'s rows), `None` for a half with no row and for
-/// every half where the loop has no lift to read.
+/// ([`lift_of_halves`]'s rows), `None` for a half with no row, for a fit
+/// its lift reads beside its deck element ([`LiftedImage::Beside`]), and
+/// for every half where the loop has no lift to read.
 ///
 /// # Panics
 ///
@@ -1025,7 +1110,7 @@ pub(crate) fn lifted_images<T: Decide>(
     match lift_of_halves(body, halves) {
         Some((lift, rows)) => rows
             .into_iter()
-            .map(|row| row.map(|row| lift.rows[row].pcurve.clone()))
+            .map(|row| row.and_then(|row| lift.rows[row].image.placed().cloned()))
             .collect(),
         None => vec![None; halves.len()],
     }

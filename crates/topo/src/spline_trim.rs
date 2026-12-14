@@ -883,8 +883,16 @@ impl TrimChart {
             } else {
                 [exit, entry]
             };
-            let mut run = image_pieces(&row.pcurve, row.params(), ends, self.scale)
+            let mut run = image_pieces(row.image.form(), row.params(), ends, self.scale)
                 .ok_or(SplineTrimGap::NoPieces)?;
+            // A fit read beside its deck element (DL5.3): the stored
+            // fit's pieces, moved by the periods the element names, as a
+            // ring's are ([`Piece::shifted`]).
+            if row.image.beside().is_some() {
+                let along = |k: i32, period: Option<f64>| period.map_or(0.0, |p| f64::from(k) * p);
+                let (du, dv) = (along(row.lift.u, self.periods[0]), along(row.lift.v, self.periods[1]));
+                run = run.iter().map(|p| p.shifted(du, dv)).collect();
+            }
             if !walks_forward(body, row.half_edge) {
                 run = run.into_iter().rev().map(Piece::reversed).collect();
             }
@@ -1319,7 +1327,8 @@ pub(crate) fn image_pieces<T: Decide>(
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => {
             Some(vec![Piece::segment(end(a), end(b))])
         }
-        Pcurve::Fitted(image) | Pcurve::General(image) => {
+        Pcurve::Fitted(_) | Pcurve::General(_) => {
+            let image = pcurve.net()?;
             let mut run =
                 bezier_pieces(&image.value_view(), t0.value_channel(), t1.value_channel())?;
             if !tracks::<T>() {

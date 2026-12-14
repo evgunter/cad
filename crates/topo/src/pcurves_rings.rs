@@ -20,7 +20,7 @@
 //! ([`crate::spline_trim`], `Trim::place_in_cover`): the rows' Bézier
 //! pieces, metered by the chart's cells, which the spline trim places
 //! its own rings by too. An analytic chart's are [`Outer::side`]'s: the
-//! lifted rows' chart boxes ([`Pcurve::chart_box`]), every clearance
+//! lifted rows' chart boxes ([`geom_brep::Pcurve::chart_box`]), every clearance
 //! decided in metres through the chart's inf-side arms, so a point
 //! within the band of the outer loop, along the chart, is undecided
 //! rather than read on a side.
@@ -28,7 +28,7 @@
 //!
 //! **Every row's box tightens.** Halving a piece clears it of a point
 //! only where the piece's box over the half shrinks with the half: every
-//! image form's [`Pcurve::chart_box`] is read over the span asked
+//! image form's [`geom_brep::Pcurve::chart_box`] is read over the span asked
 //! (a projected image per piece clipped to the span, an `IsoArc` by its
 //! two ends' images, a `Fitted` or `General` image by its restriction's
 //! Bézier controls, a `Spiric` by `f` and `sin t` over the span). A box
@@ -40,11 +40,11 @@
 //! is still undecided: that is the reading, not a box.
 
 use geom::Surface;
-use geom_brep::{ChartWindow, Pcurve};
+use geom_brep::ChartWindow;
 use geom_core::predicate::Band;
 use geom_core::{Decide, Indeterminate, InfSpeed, Margin, Point2, Real, Sign};
 
-use super::{ChartPeriods, Lift, LiftGap, polar_arm};
+use super::{ChartPeriods, Lift, LiftGap, LiftedImage, polar_arm};
 use crate::body::Body;
 use crate::chain_parity::{ChainPiece, Gap, PieceBox, RayQuery, ray_parity_as};
 use crate::entity::{FaceKey, LoopKey};
@@ -515,7 +515,7 @@ fn reference_point<T: Decide>(lift: &Lift<T>, reader: &Outer<'_, T>, band: Band)
     pick_reference(
         lift.rows()
             .iter()
-            .map(|row| (&row.pcurve, row.entry_exit())),
+            .map(|row| (&row.image, row.entry_exit())),
         |q| reader.lever(q, band),
     )
 }
@@ -523,7 +523,7 @@ fn reference_point<T: Decide>(lift: &Lift<T>, reader: &Outer<'_, T>, band: Band)
 /// [`reference_point`]'s rule over `rows`, each a pcurve and its span in
 /// the loop's order, ranked by `lever`.
 fn pick_reference<'a, T: Decide + 'a>(
-    rows: impl IntoIterator<Item = (&'a Pcurve<T>, (T, T))>,
+    rows: impl IntoIterator<Item = (&'a LiftedImage<T>, (T, T))>,
     lever: impl Fn(Point2<T>) -> f64,
 ) -> Point2<T> {
     let mut best: Option<(f64, Point2<T>)> = None;
@@ -547,7 +547,7 @@ fn pick_reference<'a, T: Decide + 'a>(
 /// within the band, or a run along a pole or apex row).
 #[derive(Clone)]
 enum Piece<'a, T: Real> {
-    Image { pcurve: &'a Pcurve<T>, span: (T, T) },
+    Image { pcurve: &'a LiftedImage<T>, span: (T, T) },
     Segment(Point2<T>, Point2<T>),
 }
 
@@ -655,12 +655,12 @@ impl<'a, T: Decide> Outer<'a, T> {
             .iter()
             .map(|row| {
                 let (entry, exit) = row.entry_exit();
-                (row.pcurve.eval(entry), row.pcurve.eval(exit))
+                (row.image.eval(entry), row.image.eval(exit))
             })
             .collect();
         for (i, row) in lift.rows().iter().enumerate() {
             pieces.push(Piece::Image {
-                pcurve: &row.pcurve,
+                pcurve: &row.image,
                 span: row.params(),
             });
             let next = ends[(i + 1) % ends.len()].0;
