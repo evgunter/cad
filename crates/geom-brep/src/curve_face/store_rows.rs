@@ -932,20 +932,20 @@ fn a_dual_keeps_the_reach_its_base_admits_with() {
         frame: geom::Frame::new(o, n, n.cross(Vec3::unit_x()).normalize()),
     };
     let (base, _) = stored(&spline(), (0.5, 1.0), &plane);
-    let at = |arc: f64, lift: &dyn Fn(f64) -> Dual64| {
+    let at = |speed: f64, lift: &dyn Fn(f64) -> Dual64| {
         let (carrier, surface) = (
             spline().map_scalar(geom_core::lift::Stated(lift)),
             plane.map_scalar(geom_core::lift::Stated(lift)),
         );
-        let along = super::Along::stated(lift(arc), Some(lift(2.0)), (lift(0.5), lift(1.0)));
+        let along = super::composite::Bracket::stated(lift(0.5), lift(1.0), lift(speed));
         let found = Proposal::stated_within(&carrier, lift(base), along);
         let span = Span::new(&carrier, (lift(0.5), lift(1.0)));
         Place::Proposed(found)
             .stored(&span, &surface, band())
             .map(|s| s.into_parts().2)
     };
-    let plain = |arc: f64| {
-        let along = super::Along::stated(arc, Some(2.0), (0.5, 1.0));
+    let plain = |speed: f64| {
+        let along = super::composite::Bracket::stated(0.5, 1.0, speed);
         let carrier = spline();
         let found = Proposal::stated_within(&carrier, base, along);
         Place::Proposed(found)
@@ -1023,7 +1023,7 @@ fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
         let carrier = carrier.map_scalar(geom_core::lift::Embed);
         let surface = surface.map_scalar(geom_core::lift::Embed);
         let t = wide(read.base);
-        let held = super::Along::stated(point(0.0), None, (point(t.lo()), point(t.hi())));
+        let held = super::composite::Bracket::stated(point(t.lo()), point(t.hi()), point(0.0));
         let found = Proposal::stated_within(&carrier, t, held);
         Place::Proposed(found)
             .stored(
@@ -1037,7 +1037,7 @@ fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
     };
     let (carrier, surface) = (carrier.map_scalar(geom_core::lift::Embed), rising);
     let t = wide(read.base);
-    let held = super::Along::stated(constant(0.0), None, (constant(t.lo()), constant(t.hi())));
+    let held = super::composite::Bracket::stated(constant(t.lo()), constant(t.hi()), constant(0.0));
     let found = Proposal::stated_within(&carrier, DualInterval::constant(t), held);
     let dual = Place::Proposed(found)
         .stored(

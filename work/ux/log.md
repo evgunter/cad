@@ -2266,3 +2266,33 @@ and stays open: the inspector names the variable, but the profile
 editor still closes. What is left of the id class is on
 `a-nested-refusal-without-a-sentence-spells-its-ids`. 9155, 9161 and
 9164 stack on this PR and now merge main.
+
+## 2026-12-14 — 9161 merged
+
+PR 9161 (`ux/profile-rows`) merged at e79d50b17b, with 9151 merged
+in. Its review record:
+- a FULL review on Opus;
+- deltas 1–5 on Opus (delta 3 local, the rest in the cloud);
+- round 6 given my own read.
+
+The move check it lands:
+- `now` = min(the open replay's count before a written row, the
+  landed run's refused step);
+- `open_prefix` counts a pending step, and a geometric refusal raised
+  at its own last step, as built;
+- so no move that keeps or repairs the whole path's prefix is greyed.
+
+The let-throughs fall in classes the README names, with a dated corpus
+count.
+
+It closes two rows:
+- `the-profile-editor-reads-as-code`
+- `clicking-a-profile-segment-does-not-open-its-step`
+
+Filed along the way:
+- `a-path-refusal-in-the-editor-names-its-verb-by-method`
+- `a-unit-pick-on-a-point-is-two-undo-steps`
+- `an-unclosed-chain-of-filleted-sides-draws-nothing`
+
+The two VNEWS verb-word rows it adopted were already closed; each
+carries an "Adopted by UX" note.
