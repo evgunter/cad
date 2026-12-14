@@ -2583,3 +2583,18 @@ To tell Ev: subtract nodes now publish their tools' contact rows.
 - **Style:** S1 the Tangent arms are duplicated; S2 parallel side tables; S3 "a margin-bearing decision has a row" held by convention; S4 the nary.rs:9 doc is stale.
 - **Main-reds:** `revalue_boss_union_apart_to_its_parting`'s GREEN row has a stale count, and `a_holed_cylinder_wall_drops…` overflows its stack with no open row holding it.
 Waiting for R1.
+
+2026-12-14 23:40Z — **9310 R1 (Opus): APPROVE-WITH-FIXES, no MAJOR.**
+- Mutants M1/M2 survive (the kept side dropped or inverted), and so does M5 (the tangent row only on its touch). M6 (the guard's parting) is killed in sweep by the coaxial kiss rows. M7 (the old wire.rs rule) is killed by the order row.
+- m2: the order-freedom pin runs only in the slow set. m3: the junction rim is unscheduled. m4: the first verdict's kept side wins.
+- Style: s1 two arms per class; s2 an invariant held by convention; s4 `Junction.rim` is never Some.
+
+**Adjudication** (union with R2), sent to lane H:
+- F1: delete the inert handed kept side (R2 M-a, R1 m1), since it has no reader, and re-word the DM4 means-clause.
+- F2: settle the restated-relation flip (R2 m-b): state it and pin it, or fix it.
+- F3: witness M5, witness M4/M3 if reachable, and cite M6.
+- F4: drop `Junction.rim` and file a P2 for the handed junction's two forms.
+- F5: the nary.rs:9 doc and claim 4's wording.
+- F6: fold the tangent arms if a single overlap-source helper does it.
+- F7: rows for the convention invariant (P3), a GREEN row for the stack overflow, and the stale revalue count.
+Not taken: R1 m2 (noted in the body), m4 (moot), s3; R2 S2.
