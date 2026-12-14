@@ -536,8 +536,12 @@ fn holds_until_parting(
         Some(parting),
         "{name}: the apart move parts elsewhere than its owed parting ({found:?})"
     );
+    // The one flip admitted is at the last decision in step: its sign is
+    // what parts the builds, under its own predicate or another than the
+    // parting's (`cut_cylinder` flips `period_near_mark` and parts at
+    // `period_run_behind`).
     let early: Vec<&str> = (found.flips.iter())
-        .filter(|(k, p, _, _)| (*k, *p) != (found.compared, parting))
+        .filter(|(k, _, _, _)| *k != found.compared)
         .map(|(_, p, _, _)| *p)
         .collect();
     assert!(
@@ -626,6 +630,27 @@ fn revalue_boss_union_apart_to_its_parting() {
     );
 }
 
+/// `cut_cylinder` under the apart move, to where it parts: decision 971,
+/// a `period_near_mark` margin of exactly 0 at the nominal since the
+/// arc-held ellipse's parameter was anchored at zero (PR 9159), which the
+/// move reads one rounding positive. The builds part at the next
+/// decision.
+#[test]
+fn revalue_cut_cylinder_apart_to_its_parting() {
+    holds_until_parting(
+        "cut_cylinder",
+        (0, 0),
+        PerRow {
+            at_1e6: 0,
+            at_1e9: 0,
+            at_1e12: 0,
+        },
+        &[],
+        "period_run_behind",
+        "work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md",
+    );
+}
+
 // The corpus documents this row runs: those a debug build replays twice
 // at `Sym<f64>` in seconds. The others (`die`, `cup`, `tube_ring`, …) run
 // through `revalue_census`; `kiss_carry` changes branch under both moves
@@ -658,10 +683,17 @@ rows! {
     // part after it, from decision 6036 of 15539
     // (`work/inlane/under-the-guided-lift-plate-params-apart-move-parts-at-a-point-exactly-on-its-loop.md`).
     revalue_plate_param: "plate_param", InStep, 3938, [];
-    // Apart: the cutter's placement reads a variable, so both builds run
-    // its map and decide its transform and unit norms alike (were `p0`
-    // to snap it at rest, the builds would part at `pose_unit_norm`).
-    revalue_cut_cylinder: "cut_cylinder", Apart, 1302, [];
+    // In step: the cutter's placement reads a variable, so both builds
+    // run its map and decide its transform and unit norms alike (were
+    // `p0` to snap it at rest, the builds would part at
+    // `pose_unit_norm`). It was apart until the arc-held ellipse's
+    // parameter was anchored at zero (PR 9159): a `period_near_mark`
+    // margin is then exactly 0 at the nominal, decision 971, and the
+    // apart move parts the builds just after it
+    // (`work/conic/cut-cylinders-apart-move-parts-at-a-period-mark-exactly-zero-at-its-anchor-since-9159.md`).
+    // [`revalue_cut_cylinder_apart_to_its_parting`] holds the apart move
+    // up to there.
+    revalue_cut_cylinder: "cut_cylinder", InStep, 999999, [];
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
     revalue_measured_web: "measured_web", Apart, 716, [];
     revalue_declared_tangency: "declared_tangency", Apart, 1217, [];
