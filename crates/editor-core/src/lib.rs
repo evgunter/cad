@@ -101,8 +101,8 @@ pub mod witness;
 pub use analysis::{
     AnalysisPolicy, AnalysisPolicyError, AnalyzedBox, AnalyzedParam, AxisScalar, BoxAxis,
     DEFAULT_QUANTILE_MASS, MeasureUnavailable, NotCarried, OffsetInterval, ParamBox, ParamBoxError,
-    SeedError, SeedScalar, Seeding, Unseedable, analyzed_box, box_mass, is_axis, sample_offset,
-    seed_env, std_deviation, tail_mass, var_env_over,
+    SeedError, SeedScalar, Seeding, SpanRefusal, Unseedable, analyzed_box, box_mass, is_axis,
+    sample_offset, seed_env, std_deviation, tail_mass, var_env_over,
 };
 pub use appearance::{
     AppearanceKey, AppearanceLoss, AppearanceLossCause, AppearanceMap, AppearanceRecord,
@@ -254,8 +254,8 @@ pub use resolve::{
     ResolveRefusal, Resolved, RunCtx, RunStatus, TieWitness, Tombstone, UnnamedEntity,
     UpstreamCause, VerdictFlip, appearance_rebind_suggestions, apply_with_names, body_name,
     derivation_nodes, derivation_reads, diff_verdicts, edge_name, enrich_appearance_loss,
-    enrich_appearance_loss_with_prior, entity_name, face_name, first_turn, rebind_suggestions,
-    resolve, resolve_with_prior, stranded_at, vertex_name,
+    enrich_appearance_loss_with_prior, entity_name, face_name, rebind_suggestions, resolve,
+    resolve_with_prior, stranded_at, vertex_name,
 };
 pub use resolve::{
     NodeVerdicts, SummaryDelta, SummaryDiff, SummaryDivergence, SummaryShift, VerdictRow,

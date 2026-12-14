@@ -2,10 +2,12 @@
 id: a-half-typed-value-hides-the-part-and-moves-the-pane
 kind: issue
 title: a half-typed circle that crosses the outline fails the profile, the part vanishes, and a status block pushes Remove loop under the next click
-status: open
+status: review
 opened: 2026-12-11
 priority: P1
 cost: M
+pr: 9033
+branch: ux/editing
 ---
 
 ## Finding
