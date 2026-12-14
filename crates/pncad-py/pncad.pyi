@@ -6044,6 +6044,11 @@ class Mesh:
         interior grid points."""
 
     @property
+    def chordal(self) -> Length:
+        """δ, the chordal budget the mesh was tessellated at: what a
+        refusal to write it names."""
+
+    @property
     def triangles(self) -> list[tuple[int, int, int]]:
         """Every patch's triangles, concatenated in the fixed export
         order — the same walk the STL writers make, so these and an

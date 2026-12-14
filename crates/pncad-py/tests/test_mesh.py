@@ -27,6 +27,7 @@ from pncad import (
     Open,
     Start,
     TubeWindow,
+    Via,
     circle,
     deg,
     evaluate,
@@ -427,6 +428,59 @@ class TestStlExport(unittest.TestCase):
         # the format's 80 bytes.
         self.assertEqual(refusal.len, 81)
         self.assertIsNone(refusal.character)
+
+
+class TestAMeshThatBoundsNoRegionIsNotWritten(unittest.TestCase):
+    """The writers take a mesh only where each solid's mesh bounds a
+    region on the coordinates the file holds. The unit ball's equatorial
+    ring outside a rod of radius √0.99, 0.2 tall and 0.005 thick, meshed
+    coarser than it is thick, lays its sphere's chords across its bore's:
+    the export refuses, naming the budget and where it failed, and a
+    fine budget writes."""
+
+    def setUp(self):
+        doc = Doc()
+        r = math.sqrt(1.0 - 0.1 * 0.1)
+        outline = (
+            Open.at((r * m, -0.1 * m))
+            .arc_to(Via((1.0 * m, 0 * m), (r * m, 0.1 * m)))
+            .line_to(Start)
+        )
+        axis = (
+            (Formula.length_in(0, m), Formula.length_in(0, m)),
+            Formula.turn_over(4),
+        )
+        ring = doc.insert(
+            Node.revolve(doc.insert(Node.profile(outline)), *axis, Formula.angle_in(360, deg))
+        )
+        self.body = body_of(doc, ring)
+
+    def test_a_coarse_budget_refuses_naming_it(self):
+        mesh = self.body.tessellate(0.1 * m)
+        for write in (mesh.to_stl_binary, mesh.to_stl_ascii):
+            with self.subTest(write=write.__name__):
+                with self.assertRaises(pncad.StlError) as caught:
+                    write()
+                refusal = caught.exception
+                self.assertIn(refusal.variant, ("winding", "side"))
+                self.assertEqual(refusal.chordal.meters, 0.1)
+                self.assertTrue(str(refusal).endswith("a finer δ may separate the faces"))
+                self.assertEqual(len(refusal.at), 3)
+                self.assertTrue(all(isinstance(x, pncad.Length) for x in refusal.at))
+                self.assertTrue(refusal.patches)
+                self.assertTrue(all(0 <= i < mesh.patch_count for i in refusal.patches))
+                if refusal.variant == "winding":
+                    self.assertNotIn(refusal.winding, (0, 1))
+                else:
+                    self.assertNotEqual((refusal.behind, refusal.front), (1, 0))
+                for absent in ("triangle", "index", "count", "character", "len", "detail", "edge"):
+                    self.assertIsNone(getattr(refusal, absent), absent)
+
+    def test_a_fine_budget_writes(self):
+        mesh = self.body.tessellate(1 * mm)
+        self.assertEqual(mesh.chordal.meters, 0.001)
+        data = mesh.to_stl_binary()
+        self.assertEqual(len(data), 84 + 50 * mesh.triangle_count)
 
 
 class TestCrossCheckOnBooleanGeometry(unittest.TestCase):

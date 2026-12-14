@@ -970,17 +970,22 @@ let step = step_string(&result.body, &StepOptions {
 }, tol)?;
 assert!(step.starts_with("ISO-10303-21;"));
 
+// The STL writers take a mesh only where each solid's mesh bounds a
+// region on the coordinates the file holds. `read_bounds` reads that,
+// and refuses naming δ and what failed: a body thinner than δ can mesh
+// with its faces crossing, and a finer δ may separate them.
+let bounds = read_bounds(&mesh)?;
 // STL's two formats carry different things, so they take different
 // options. The binary format's 80 bytes are free text — conventionally
 // the producer; the ASCII format's `solid <name>` names the part. Each
 // is a validated newtype, so a name that cannot be written is refused
 // here rather than when you export.
 let mut stl = Vec::new();
-write_binary(&mesh, &BinaryOptions {
+write_binary(&bounds, &BinaryOptions {
     header: BinaryHeader::new("bracket, exported by the tour")?,
 }, &mut stl)?;
 let mut stl_text = Vec::new();
-write_ascii(&mesh, &AsciiOptions {
+write_ascii(&bounds, &AsciiOptions {
     solid_name: SolidName::new("bracket")?,
 }, &mut stl_text)?;
 assert!(String::from_utf8(stl_text)?.starts_with("solid bracket\n"));

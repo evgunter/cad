@@ -387,6 +387,13 @@ impl Mesh {
             .collect()
     }
 
+    /// δ, the chordal budget the mesh was tessellated at: what a refusal
+    /// to write it names.
+    #[getter]
+    fn chordal(&self) -> Length {
+        Length(pncad::quantity::Length::from_meters(self.inner.chordal))
+    }
+
     /// Every triangle, as index triples into `positions`, in the fixed
     /// export order. Winding is OUTWARD (counterclockwise seen from
     /// outside the material), which is what makes a divergence-theorem

@@ -81,7 +81,7 @@ impl Iv {
     /// The midpoint, for reporting where a failure is.
     pub(crate) fn estimate(self) -> f64 {
         if self.lo.is_finite() && self.hi.is_finite() {
-            self.lo / 2.0 + self.hi / 2.0
+            geom_core::mid_param(self.lo, self.hi)
         } else if self.lo.is_finite() {
             self.lo
         } else {
@@ -364,8 +364,9 @@ mod tests {
     #[test]
     fn a_cancellation_rounding_hides_is_decided_exactly() {
         fn f<R: Ring>() -> R {
-            let a = R::coord(1.0).add(&R::coord(f64::EPSILON / 2.0));
-            let b = R::coord(1.0).sub(&R::coord(f64::EPSILON / 2.0));
+            let half_ulp = 2f64.powi(-53);
+            let a = R::coord(1.0).add(&R::coord(half_ulp));
+            let b = R::coord(1.0).sub(&R::coord(half_ulp));
             a.mul(&b).sub(&R::coord(1.0))
         }
         assert_eq!(f::<Iv>().sign(), None, "the enclosure holds zero");

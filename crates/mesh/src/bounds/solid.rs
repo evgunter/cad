@@ -769,7 +769,7 @@ impl Read<'_> {
                 .map(|j| {
                     weighted(
                         &[&corners[0], &corners[1], &corners[2]],
-                        &[1 + j * j, 1 + j, 1],
+                        &[1 + j.pow(2), 1 + j, 1],
                     )
                 })
                 .find(|o| self.held_by(o) == [t])
@@ -832,7 +832,7 @@ impl Read<'_> {
         let (o, stack) = (0_i64..)
             .take(2 * self.live.len() + 1)
             .find_map(|j| {
-                let o = weighted(&three, &[1 + j * j, 1 + j, 1]);
+                let o = weighted(&three, &[1 + j.pow(2), 1 + j, 1]);
                 let held = self.held_by(&o);
                 let flat = held.iter().all(|&w| {
                     let p = &self.tris[w].p;
@@ -933,7 +933,7 @@ fn before_in_turn(line: &Line, reference: &Arm, a: &Arm, x: &Arm) -> bool {
 fn rays() -> impl Iterator<Item = [i64; 3]> {
     (0_i64..).map(|n| {
         let s = if n % 2 == 1 { (n + 1) / 2 } else { -(n / 2) };
-        [1, s, s * s]
+        [1, s, s.pow(2)]
     })
 }
 
