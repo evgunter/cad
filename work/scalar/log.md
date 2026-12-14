@@ -1149,3 +1149,11 @@ Usage, per `get_session` at each phase's end:
   - three `sweep` rows at 1e-12, filed in the PR on GREEN.
 - **The fix list (`6556d6b29ab`) arrived only at that turn's end.** It went with the default priority, so it was not folded into the second half as planned. The lane started on it at 00:55Z: the sealed `B`, the lift token, the census, the `Sym` rows, the pair-lane and residual-lane fast rows and their mutant, the docs, and the sweep list.
 - The delta read (`session_013mPGJ3yfGe4MDpnQ86p4Bc`) goes out when that pass reports. It reads the second half whole, not only the fix list.
+
+### 2026-12-14 01:10Z — `[ev]` PR 9208 answered and merged: an admitted fit is a pcurve arm of its own
+
+- **Ev's answer** (01:01Z): "this is basically what we already do for surfaces right? if so sounds good".
+- **My reply** (comment 7684152736): yes, `Surface::Approx` beside `Surface::Nurbs`, one dimension down. There is one difference. An approximating surface's fit is the face's geometry (O2) and is held at `T`. A fitted pcurve is a proposal (PR 7641), and DL5.3 holds it in `T::Admits`, which has no values at a dual. That follows from what each fit is, so no row is filed for the surface side.
+- **The design-fork row's second half** is committed: Ev's decision and the mapping (bytes 250 and 14; A = Opus 5.5, B = Fable 5.2).
+- **The PR body** leads with the answer. Merged as `022a1f610d`: docs and tracker only, on a green head plus a clean merge of main.
+- **`an-admitted-fit-is-a-pcurve-arm-of-its-own`** (P1, H) is re-parked on `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t` (PR 9209), which it builds on. Its `design` flag stays for the one question left inside it: `T::Admits` has no map.
