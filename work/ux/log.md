@@ -1685,3 +1685,28 @@ and `reader_census`'s source and scope ledgers. They are filed on
 GREEN's slate as
 `main-red-three-test-utils-censuses-unheld-at-e9e7d098f`. Their sites
 are editor-core, topo and geom-core, none of them ux's.
+
+## 2026-12-14 — 9164 round 2 back; narrow delta dispatched
+
+PR 9164's round 2 is at 861b68a4b5. The lane fixed:
+- the datum latch on delete (`Drafts::survive`);
+- the reader-cycle invariant in the apply funnel and at the load door
+  (`Doc::reader_cycle`, `EditError::ReadsItsReader`), with the two
+  named-door checks removed;
+- `Doc::readers` as one walk, which `moved_with` shares;
+- the README;
+- the tool-named NodeGone;
+- the face decline at the pick;
+- the replace notice;
+- S2, S3 and S5.
+
+One python red at de9ec6d779 was the funnel check shadowing
+`construction_reads_observed`. 861b68a puts the specific refusals
+first. The head conflicts with main again since 9033, so the lane is
+merging main.
+
+**Tier:** a NARROW delta on Opus (cloud, session_013mPGJ2EhM87i5EMcMLP8uU),
+scoped to items 1, 2 and 5. The apply-funnel change touches every edit,
+so believing it takes more than reading it. Its tests go to
+`ux/draw-on-datum-reviewer-tests-3`. The rest of the round got the
+orchestrator's read.
