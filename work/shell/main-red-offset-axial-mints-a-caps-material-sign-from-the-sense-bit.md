@@ -35,7 +35,7 @@ into `supports_scope`, and the signed distance in `cutters`
 
 `topo`'s `face_normal::tests::no_source_file_folds_the_bit_by_hand`
 (slow set) names it: `(("crates/topo/src/offset_axial.rs",
-"T::one()"), 1)`. On main after PR 9299 it is the gate's only hit.
+"T::one()"), 1)`. On main after PR 9305 it is the gate's only hit.
 
 ## Why it is not simply sanctioned or routed
 

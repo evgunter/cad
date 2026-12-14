@@ -4,6 +4,7 @@ kind: issue
 title: face_normal's no_source_file_folds_the_bit_by_hand is red on main: an unnamed fold of the sense bit in sweep/src/blend/battery.rs (axis) and in topo/src/injective.rs (1.0)
 status: open
 opened: 2026-12-03
+pr: 9305
 ---
 
 
