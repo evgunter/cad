@@ -1254,6 +1254,8 @@ pub(crate) fn image_miss<T: Decide>(miss: f64, band: Band) -> SsiError {
     let limb = CHART_IMAGE_HULL.value_limb;
     match decide_reported(
         CHART_IMAGE_HULL.value,
+        // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — image_miss:
+        //   a wall image's measured miss hulled into T for limb 2's decision on it
         Margin::of(T::from_computed(miss)),
         band,
     ) {
@@ -1272,6 +1274,9 @@ pub(crate) fn off_wall<T: Decide>(distance: f64, band: Band) -> Option<SsiError>
     let limb = SsiLimb::OnLocus;
     match decide_reported(
         "ssi_on_locus_foot",
+        // from_computed: owed(a-bound-a-sym-identity-is-proved-over-has-no-allowance-spelling) — off_wall:
+        //   a wall image's foot distance from its carrier hulled into T for limb 1's
+        //   decision on it
         Margin::of(T::from_computed(distance)),
         band,
     ) {
@@ -3218,12 +3223,14 @@ pub(crate) fn located_image_refusal(
             read,
             distance,
             all,
+            every_sheet,
         } => match *read {
             SsiError::CertificateLimb { limb, margin } => Located {
                 error: SsiError::WallImage(crate::WallImageStop::OffWall {
                     t,
                     distance,
                     margin,
+                    every_sheet,
                 }),
                 at: Some(Box::new(Spans {
                     refusal: LimbRefusal {
@@ -3244,6 +3251,7 @@ pub(crate) fn located_image_refusal(
                     read: Box::new(read),
                     distance,
                     all,
+                    every_sheet,
                 }
                 .into_lane::<SsiError>(),
             ),

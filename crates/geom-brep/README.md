@@ -350,8 +350,10 @@ extent and either surface's curvature radius there. The wall's image of
 the carrier is the wall's pcurve row, from the one image function the
 pcurve mint and the trace also call. Limbs 1 and 2 on a spline chart
 are that row's certificate. An image whose refinement reaches its cap
-ends as a cap reached, never as a refusal of the edge
-(`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
+is to end as a cap reached, never as a refusal of the edge (Ev, PR
+8918): that rule is decided and not built
+(`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`), and
+until it is, the cap refuses as below.
 
 **A spline wall's image of a carrier is one function** of the carrier,
 the wall and the band (`carrier_image::carrier_image`), and reads
@@ -370,7 +372,8 @@ of the wall there across which the wall is less smooth than the image,
 a break at the crossing (the knot at the image's degree, so its own
 control point stands on the line). Past a fixed number of rounds or
 knots it refuses, whatever the miss then reads, carrying the last
-round's sampled miss in limb 2's words: a reading, not a bound. **Nothing is stored to pick the path and no caller passes a start.**
+round's sampled miss in limb 2's words: a reading, not a bound. That
+refusal is the interim the cap rule above replaces. **Nothing is stored to pick the path and no caller passes a start.**
 The path is entered at one point of the carrier, a function of the
 carrier alone: the middle of a spline's knot domain, the middle of a
 periodic spline's period whichever interval of it an edge spans, and,
@@ -1021,8 +1024,8 @@ naming the lane. The chart collapse and its fence are
 area read a face carrying a `General` pcurve through the trimmed
 quadrature lane (`crates/topo/src/props/quad_lane.rs`), and tessellation through the
 mesher's trimmed path; a rational `General` image refuses typed there,
-and the quadrature lane refuses a face under an image of 1024 knot
-spans or more (`TRIM_IMAGE_SPANS`).
+and the quadrature lane refuses a face under an image of more than
+1024 knot spans (`TRIM_IMAGE_SPANS`).
 
 ### Dispatch
 

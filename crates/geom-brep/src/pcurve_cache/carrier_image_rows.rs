@@ -149,6 +149,21 @@ struct Minted<T: geom_core::Real> {
     certified: Result<(), PcurveCertifyError>,
 }
 
+/// Whether a mint's refusal is the band's undecided reading of the
+/// image: its general lane escalated, or the chart foot's incidence
+/// undecided.
+fn undecided_in_band(e: &PcurveCertifyError) -> bool {
+    matches!(
+        e,
+        PcurveCertifyError::Escalated {
+            check: super::PcurveCheck::GeneralLane,
+            ..
+        } | PcurveCertifyError::Incidence(super::IncidenceRefusal(
+            super::IncidenceShape::Undecided { .. }
+        ))
+    )
+}
+
 fn mint<T: geom_core::Certifies>(
     lane: FittedLane<T>,
     carrier: &Curve3<f64>,
@@ -1077,9 +1092,7 @@ fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_band() {
         // zero and the far edge, as it did before the image held such a
         // carrier.
         let minted = mint::<f64>(FittedLane::certified(), &circle, span, &wall).certified;
-        let undecided = minted
-            .as_ref()
-            .is_err_and(|e| format!("{e:?}").contains("Indeterminate"));
+        let undecided = minted.as_ref().is_err_and(undecided_in_band);
         assert!(
             if short > zero {
                 undecided
@@ -1319,9 +1332,7 @@ fn a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band() {
             // the image held such a carrier: the band reads the
             // carrier's end as neither on the wall nor off it.
             let minted = mint::<f64>(FittedLane::certified(), &line, span, &wall).certified;
-            let undecided = minted
-                .as_ref()
-                .is_err_and(|e| format!("{e:?}").contains("Indeterminate"));
+            let undecided = minted.as_ref().is_err_and(undecided_in_band);
             assert!(
                 if over > zero {
                     undecided
@@ -1518,12 +1529,8 @@ fn an_ambiguous_branch_ends_below_the_far_edge_its_ending_names() {
     );
     let below = read(0.9 * apart);
     assert!(
-        !matches!(below, Err(ImageRefusal::AmbiguousBranch { .. })),
-        "a far edge below the sheets' distance: {below:?}"
-    );
-    assert!(
-        crate::AMBIGUOUS_BRANCH_ENDING.contains("far edge is below the distance"),
-        "the ending names the far edge"
+        below.is_ok(),
+        "a far edge below the sheets' distance: one sheet within it, and its image: {below:?}"
     );
 }
 
@@ -1539,6 +1546,13 @@ fn a_wall_image_stops_display_is_one_sentence() {
             t: 0.3,
             distance: 1e-3,
             margin: geom_core::MarginDiag::value(1e-3),
+            every_sheet: true,
+        },
+        crate::WallImageStop::OffWall {
+            t: 0.3,
+            distance: 1e-3,
+            margin: geom_core::MarginDiag::value(1e-3),
+            every_sheet: false,
         },
         crate::WallImageStop::AmbiguousBranch {
             t: 0.5,
@@ -2002,4 +2016,38 @@ fn every_lane_carries_where_an_image_stopped() {
             ),
         }
     }
+}
+
+/// **A carrier rising off its sheet under a crease is off the wall by
+/// its path's reading, the other sheets unread** (C2). A line on the
+/// floor of [`valley_over_floor`] rising at 45° towards the crease,
+/// which hangs one and a half times the band's far edge above the
+/// floor. The path follows the floor until the carrier stands past the
+/// band's far edge above it; there the crease is within the band of the
+/// carrier, a point the inversion does not read (it is stationary on
+/// neither panel) and leaves unsettled. The refusal is the path's own
+/// foot off past the band, and says the other sheets went unread.
+///
+/// Red against: a stop that reads an unsettled stretch with no foot as
+/// the wall read on every sheet (`every_sheet: true`), or as a foot lost
+/// to another sheet.
+#[test]
+fn a_carrier_rising_under_a_crease_is_off_its_sheet_with_the_others_unread() {
+    use crate::carrier_image::{ImageRefusal, carrier_image};
+    let far = band().escalate();
+    let hung = valley_over_floor(1.5 * far);
+    let line = Curve3::line(
+        Point3::new(0.5, 0.5, 0.0),
+        geom::stated_direction(Vec3::new(0.0, 1.0, 1.0) * (1.0 / 2.0_f64.sqrt())),
+    );
+    let got = carrier_image(&line, (-10.0 * far, 10.0 * far), &hung, band());
+    let Err(ImageRefusal::OffWall {
+        t,
+        every_sheet: false,
+        ..
+    }) = got
+    else {
+        panic!("off the floor under the crease, the crease unread: {got:?}")
+    };
+    assert!(t > 0.0, "refused rising towards the crease: t = {t:e}");
 }

@@ -11,7 +11,7 @@
 //!   inclusion–exclusion, every op that builds implying one shared
 //!   `V(O ∩ B)`. `V(O)` is the operand's closed form where it has one
 //!   (its measure holds it), and otherwise its measure. Every body is
-//!   measured at [`RESOLUTION`], its bracket held within the band, and
+//!   measured at `op_census::resolution`, its bracket held within the band, and
 //!   each reading is held to its oracle within the band beyond the
 //!   brackets on both sides;
 //! - a placement marked to build builds every op;
@@ -54,8 +54,8 @@ use geom_core::Tol;
 use topo::AtRestBody;
 
 use crate::common::op_census::{
-    Run, assert_one_meet, band, kernel_invariant, measure, names_its_own_face, result_volume,
-    six_runs,
+    COARSE, Run, Stops, Unmeasured, assert_one_meet, band, kernel_invariant, measure,
+    names_its_own_face, result_volume, six_runs,
 };
 use crate::common::torus_walls::vessel_cavity;
 use sweep::test_support::{finished, loft_prism, lofted_cylinder};
@@ -137,6 +137,7 @@ fn census(
     operand: &AtRestBody<f64>,
     closed_form: Option<f64>,
     placements: &[Placement],
+    pins: &Unmeasured,
 ) -> Vec<String> {
     let tol = Tol::witness();
     let (measured, measured_pad) = measure(&format!("{name}: the operand"), operand);
@@ -186,7 +187,8 @@ fn census(
                     lines.push(format!("{line}refuses {e:?}"));
                 }
                 Ok(result) => {
-                    let Some((got, got_pad)) = result_volume(&format!("{line}the result"), &result)
+                    let Some((got, got_pad)) =
+                        result_volume(&format!("{line}the result"), &result, pins)
                     else {
                         lines.push(format!("{line}builds, not measured to its band at this ε"));
                         continue;
@@ -215,7 +217,7 @@ fn census(
     lines
 }
 
-fn loft_prism_census() -> Vec<String> {
+fn loft_prism_census(pins: &Unmeasured) -> Vec<String> {
     // The prism's box is `[−1.375, 1.375] × [−1, 1] × [0, 2]`; its
     // section at `z ∈ [0.5, 1.5]` holds `[−1, 1]²`.
     let tol = Tol::witness();
@@ -239,10 +241,11 @@ fn loft_prism_census() -> Vec<String> {
                 false,
             ),
         ],
+        pins,
     )
 }
 
-fn lofted_cylinder_census() -> Vec<String> {
+fn lofted_cylinder_census(pins: &Unmeasured) -> Vec<String> {
     // The unit-radius lofted cylinder, `z ∈ [0, 2]`.
     let tol = Tol::witness();
     let v = core::f64::consts::PI * 2.0;
@@ -261,6 +264,7 @@ fn lofted_cylinder_census() -> Vec<String> {
                 false,
             ),
         ],
+        pins,
     )
 }
 
@@ -277,7 +281,7 @@ fn cavity() -> AtRestBody<f64> {
 /// plane `y = 0.3672`; the torus band (centre `y = 0.125`, radii 0.0938
 /// and 0.0703) over `y ∈ [0.0703, 0.1797]`, whose rims on the cut planes
 /// are the two spirics. Every cut stands clear of the band.
-fn cavity_census() -> Vec<String> {
+fn cavity_census(pins: &Unmeasured) -> Vec<String> {
     let cavity = cavity();
     census(
         "vessel cavity",
@@ -298,14 +302,56 @@ fn cavity_census() -> Vec<String> {
                 true,
             ),
         ],
+        pins,
     )
 }
 
+/// **The results this census builds and cannot measure to its band**
+/// ([`Unmeasured`]): the lofted cylinder cut by a slab through its wall,
+/// at the 1e-6 row, where ε is the finest resolution the row measures
+/// to. Each reads within its own bracket of its oracle (6.7884435760
+/// against the closed form 6.7884435930 for the union, ± 1.1e-5 against
+/// a band of 6.8e-6).
+const UNMEASURED: &[(&str, &[f64], Stops)] = &[
+    (
+        "lofted cylinder / slab through the wall / O∪B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∪O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder / slab through the wall / O∖B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder / slab through the wall / O∩B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∩O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder / slab through the wall / B∖O",
+        COARSE,
+        Stops::Wide,
+    ),
+];
+
 #[test]
 fn no_spline_or_spiric_operand_builds_wrong() {
-    let mut lines = loft_prism_census();
-    lines.extend(lofted_cylinder_census());
-    lines.extend(cavity_census());
+    let pins = Unmeasured::new(UNMEASURED);
+    let mut lines = loft_prism_census(&pins);
+    lines.extend(lofted_cylinder_census(&pins));
+    lines.extend(cavity_census(&pins));
+    pins.all_read();
     for line in &lines {
         println!("{line}");
     }

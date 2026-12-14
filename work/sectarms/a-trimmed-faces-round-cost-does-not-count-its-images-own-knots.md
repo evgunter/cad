@@ -40,11 +40,14 @@ round's blocks costs what it did. Before this a walk to a resolution
 that one face could not meet ran until a budget that read a sixtieth of
 its work stopped it: the census cell `lofted cylinder × a cylinder rod
 across the wall / O∪B` measured for over an hour at ε = 1e-12 before
-its refusal.
+its refusal. That refusal was the face's area enclosure, refused from
+its first reading at a near-vertical chord of the trim whose affine
+reading rounded below the chart (`chord_polygon_area`); PR 7537 reads
+the chord inside its own ends, and the cell measures.
 
 **What still stands in for the rest.** A face's first round is admitted
 whatever it costs, so the lane refuses, typed, a face under an image of
-1024 knot spans or more (`TRIM_IMAGE_SPANS`,
+more than 1024 knot spans (`TRIM_IMAGE_SPANS`,
 `PropsError::QuadratureUnsupported`): such a body stops at its result's
 volume rather than being measured in first rounds no budget admits.
 That is a limit on bodies the kernel can build and validate, and it

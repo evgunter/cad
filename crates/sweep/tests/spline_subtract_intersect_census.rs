@@ -55,7 +55,8 @@ use sweep::test_support::{
 use topo::{AtRestBody, BooleanResult, SolidContainment};
 
 use crate::common::op_census::{
-    Run, assert_one_meet, band, kernel_invariant, result_volume, six_runs,
+    COARSE, Run, Stops, Unmeasured, assert_one_meet, band, kernel_invariant, result_volume,
+    six_runs,
 };
 
 fn tol() -> Tol {
@@ -202,6 +203,7 @@ fn sample_box(bodies: [&topo::Body<f64>; 2]) -> (Point3<f64>, Point3<f64>) {
 /// of `vb`, `meet` the closed-form `V(O ∩ B)` where there is one.
 /// Returns the census lines.
 fn case(
+    pins: &Unmeasured,
     name: &str,
     o: &AtRestBody<f64>,
     vo: f64,
@@ -226,7 +228,7 @@ fn case(
             Ok(r) => {
                 // `None` where the result is pinned as not measured to
                 // its band at this row; its points are read all the same.
-                let measured = result_volume(&format!("{line}the result"), &r);
+                let measured = result_volume(&format!("{line}the result"), &r, pins);
                 if let Some((v, pad)) = measured {
                     let m = keep.meet(vo, vb, v);
                     if let Some(want) = meet {
@@ -283,8 +285,86 @@ type Box3 = ((f64, f64), (f64, f64), (f64, f64));
 /// and a point on its wall.
 type Operand<'a> = (&'a str, &'a AtRestBody<f64>, f64, [f64; 3], [f64; 3]);
 
+/// **The results this census builds and cannot measure to its band**
+/// ([`Unmeasured`]). At the 1e-6 row ε is the finest resolution the row
+/// measures to, and a trimmed spline wall's bracket there is wider than
+/// the band on these; each reads within its own bracket of its oracle.
+/// The wavy loft's meet stops at its floor short of the resolution.
+const UNMEASURED: &[(&str, &[f64], Stops)] = &[
+    (
+        "lofted cylinder × a brick across the wall / B∪O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / O∪B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / B∪O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a cylinder rod across the wall / O∖B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / O∪B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / B∪O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / O∖B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / O∩B",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / B∩O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "lofted cylinder × a slab through every wall / B∖O",
+        COARSE,
+        Stops::Wide,
+    ),
+    (
+        "wavy loft × a slab through every wall / O∩B",
+        COARSE,
+        Stops::Panics(AT_ITS_FLOOR),
+    ),
+    (
+        "wavy loft × a slab through every wall / B∩O",
+        COARSE,
+        Stops::Panics(AT_ITS_FLOOR),
+    ),
+    (
+        "wavy loft × a slab through every wall / B∖O",
+        COARSE,
+        Stops::Wide,
+    ),
+];
+
+/// What `topo::test_support::volume_at` says of a measure that stopped
+/// at its floor short of the resolution.
+const AT_ITS_FLOOR: &str = "the measurement did not meet its resolution: it stopped at `floor`";
+
 #[test]
 fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
+    let pins = &Unmeasured::new(UNMEASURED);
     let t = tol();
     let prism = finished("the loft prism", loft_prism(t), t);
     let lcyl = finished("the lofted cylinder", lofted_cylinder(2.0, t), t);
@@ -339,7 +419,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
         partners.push(("a slab through every wall".into(), slab, vs, None));
         for (pn, pb, vb, meet) in partners {
             let pb = finished(&pn, pb, t);
-            lines.extend(case(&format!("{on} × {pn}"), o, vo, &pb, vb, meet));
+            lines.extend(case(pins, &format!("{on} × {pn}"), o, vo, &pb, vb, meet));
         }
     }
     // The reviewers' placements (PR 6476): the prism's box is
@@ -426,6 +506,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
         let (bk, vb) = brick(x, y, z);
         let bk = finished(pn, bk, t);
         lines.extend(case(
+            pins,
             &format!("loft prism × {pn}"),
             &prism,
             9.0,
@@ -476,6 +557,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
     for (pn, pb, vb, meet) in cylinder_placements {
         let pb = finished(&pn, pb, t);
         lines.extend(case(
+            pins,
             &format!("lofted cylinder × {pn}"),
             &lcyl,
             vc,
@@ -487,6 +569,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
     let (h, vh) = brick((-4.0, 4.0), (0.0, 4.0), (-4.0, 4.0));
     let h = finished("the half-space", h, t);
     lines.extend(case(
+        pins,
         "saddle × its tangent half-space",
         &saddle,
         8.0,
@@ -494,6 +577,7 @@ fn every_op_of_a_spline_operand_refuses_typed_or_builds_right() {
         vh,
         Some(0.5),
     ));
+    pins.all_read();
     for line in &lines {
         println!("{line}");
     }

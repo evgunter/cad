@@ -159,7 +159,9 @@ const CREASE_SNAP: f64 = 1e-13;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WallImageStop {
     /// The carrier stands off the wall past the tolerance band: no point
-    /// of the wall is within the band of it.
+    /// of the wall is within the band of it, or, where `every_sheet` is
+    /// false, none the wall's search read, which left a stretch of the
+    /// wall within the band unsettled.
     OffWall {
         /// The carrier's parameter there.
         t: f64,
@@ -168,6 +170,9 @@ pub enum WallImageStop {
         distance: f64,
         /// What limb 1's classifier saw of that distance.
         margin: geom_core::MarginDiag,
+        /// Whether the wall's search read every sheet there
+        /// ([`ImageRefusal::OffWall`]'s).
+        every_sheet: bool,
     },
     /// Several points of the wall lie within the band's far edge of the
     /// carrier, farther apart than the band's zero: sheets of the wall
@@ -189,10 +194,27 @@ pub enum WallImageStop {
 impl core::fmt::Display for WallImageStop {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::OffWall { t, distance, .. } => write!(
+            Self::OffWall {
+                t,
+                distance,
+                every_sheet: true,
+                ..
+            } => write!(
                 f,
                 "at its parameter {t:e} the carrier stands {distance:e} m off the wall, past the \
                  tolerance band, so it has no image on it"
+            ),
+            Self::OffWall {
+                t,
+                distance,
+                every_sheet: false,
+                ..
+            } => write!(
+                f,
+                "at its parameter {t:e} the carrier stands {distance:e} m off the foot its path \
+                 followed on the wall, past the tolerance band, and the wall's search within the \
+                 band read no other point of it but left a stretch unsettled, so it has no image \
+                 the wall is read to hold"
             ),
             Self::AmbiguousBranch { t, apart } => write!(
                 f,
@@ -248,7 +270,10 @@ pub(crate) enum ImageRefusal {
     },
     /// The carrier stands off the wall past the band at the parameter
     /// `t`: no point of the wall, on any sheet, is within the band of it
-    /// there, by the all-answers inversion.
+    /// there, by the all-answers inversion; or, where `every_sheet` is
+    /// false, the path's own foot stands off past the band and the
+    /// inversion read no other foot within the band but left a stretch
+    /// of the wall there unsettled ([`stopped`]).
     OffWall {
         /// The parameter nearest the entry where the path left the band.
         t: f64,
@@ -265,6 +290,9 @@ pub(crate) enum ImageRefusal {
         /// wall is within the band of the carrier, `t` among them: where
         /// a caller that can refine the carrier refines it.
         all: Vec<f64>,
+        /// Whether the inversion read every sheet at `t`: false where it
+        /// left a stretch unsettled.
+        every_sheet: bool,
     },
     /// Several points of the wall lie within the band of the carrier at
     /// the parameter `t`, farther apart than the band: sheets of the
@@ -335,13 +363,18 @@ impl ImageRefusal {
                 last_distance,
             } => E::foot(t, node, last_distance),
             Self::OffWall {
-                t, read, distance, ..
+                t,
+                read,
+                distance,
+                every_sheet,
+                ..
             } => match *read {
                 crate::ssi::SsiError::CertificateLimb { margin, .. } => {
                     E::stop(WallImageStop::OffWall {
                         t,
                         distance,
                         margin,
+                        every_sheet,
                     })
                 }
                 read => E::unread(read),
@@ -375,6 +408,8 @@ impl<T: geom_core::Real> Read<'_, T> {
         } else if at == 1.0 {
             self.ends.1
         } else {
+            // from_computed: place-step — Read::point: a place stepped inside the image's own
+            //   evaluator of its carrier
             T::from_computed(self.param(at))
         })
     }
@@ -924,7 +959,12 @@ where
 {
     let foot = follow(read, wall, near, at, band, FOLLOW_HALVINGS)
         .map_err(|stop| stopped(read, wall, band, &stop, node))?;
-    let on = |q: Point2<f64>| wall.eval(T::from_computed(q.x), T::from_computed(q.y));
+    let on = |q: Point2<f64>| {
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — miss: a chart
+        //   point of the wall image's foot path, read as a place of the wall; the image is
+        //   evidence its certificate decides
+        wall.eval(T::from_computed(q.x), T::from_computed(q.y))
+    };
     let here = on(p);
     let d = mid((here - on(foot.uv)).norm());
     if d.is_nan() {
@@ -1017,6 +1057,7 @@ where
                     read: Box::new(read),
                     distance: d,
                     all: vec![t],
+                    every_sheet: true,
                 }),
                 None => Err(unsettled(d)),
             }
@@ -1107,7 +1148,10 @@ where
 
 /// Whether no point of the wall is within the band of the carrier at
 /// the unit fraction `at`, on any sheet: the all-answers inversion reads
-/// no foot there and leaves nothing unsettled.
+/// no foot there and leaves nothing unsettled. A node the path reached
+/// and lost is read by [`stopped`] instead, where the path's own foot
+/// stands beside a stretch left unsettled; a node past it has no foot
+/// of its own, so only every sheet read puts it off the wall.
 fn off_every_sheet<T>(read: &Read<'_, T>, wall: &NurbsSurface<T>, band: Band, at: f64) -> bool
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
@@ -1207,6 +1251,7 @@ where
                 read: limb,
                 distance,
                 mut all,
+                every_sheet,
             }),
             _,
         ) => {
@@ -1220,6 +1265,7 @@ where
                 read: limb,
                 distance,
                 all,
+                every_sheet,
             })
         }
         (Some(refusal), _) | (None, Some(refusal)) => Err(refusal),
@@ -1252,6 +1298,7 @@ where
         read: Box::new(limb),
         distance,
         all: vec![t],
+        every_sheet: true,
     })
 }
 
@@ -1313,11 +1360,12 @@ struct Stopped {
 ///   still under the carrier ([`ImageRefusal::Foot`]);
 /// - no foot within the band: the carrier is off the wall there
 ///   ([`ImageRefusal::OffWall`]), at the nearest foot's distance
-///   ([`standoff`]). That holds too where the inversion reads no foot
-///   and leaves a stretch unsettled, as it does of a foot standing at
-///   the band's far edge itself: the path's reading of its own foot
-///   stands, as limb 1 reads one, so a caller that refines the carrier
-///   where it is off the wall is told where.
+///   ([`standoff`]). Where the inversion reads no foot but leaves a
+///   stretch unsettled, as it does of a foot standing at the band's far
+///   edge itself, the path's reading of its own foot stands, as limb 1
+///   reads one, so a caller that refines the carrier where it is off the
+///   wall is told where; the refusal says the other sheets went unread
+///   (`every_sheet: false`).
 fn stopped<T>(
     read: &Read<'_, T>,
     wall: &NurbsSurface<T>,
@@ -1338,13 +1386,10 @@ where
         Stop::Unsettled(last_distance) => lost(*last_distance),
         Stop::Off(limb, uv, reached) => {
             // Lost to another sheet: the inversion reads a foot within
-            // the band's far edge (or cannot be asked). Where it reads
-            // none and only leaves a stretch unsettled, as it does of a
-            // foot standing at the far edge itself, the path's reading
-            // of its own foot stands.
-            let lost_to_a_sheet = wall
-                .invert_within(read.point(stop.at), band.escalate())
-                .map_or(true, |found| !found.feet.is_empty());
+            // the band's far edge (or cannot be asked).
+            let found = wall.invert_within(read.point(stop.at), band.escalate());
+            let lost_to_a_sheet = found.as_ref().map_or(true, |found| !found.feet.is_empty());
+            let every_sheet = found.is_ok_and(|found| found.unsettled.is_empty());
             if lost_to_a_sheet {
                 return if across_seam(wall, *uv, band).is_some() {
                     ImageRefusal::ClosedSide { t }
@@ -1360,6 +1405,7 @@ where
                 read: Box::new(read),
                 distance,
                 all: vec![t],
+                every_sheet,
             }
         }
     }

@@ -116,8 +116,10 @@ fn a_ball_across_a_lofted_wall_is_joined_and_its_chord_certifies_at_rest() {
 /// of radius `0.21` about `(0.3, 0.95, 0.2)` cuts a wall in two rim arcs
 /// about a rung apart. What the row holds is where each run stops, in
 /// union, subtract and swapped union: past the carry, the join and the
-/// inside/outside test, built, or stopped at the result's checks or at
-/// `ε = 1e-12` at the chord's certificate (`builds_or_stops_past_the_join`). That each arc's
+/// inside/outside test, built, or stopped at the result's checks
+/// (`builds_or_stops_past_the_join`). At `ε = 1e-12` each stops at its
+/// result's volume, by name: the carried arc's image holds more knot
+/// spans than the trimmed quadrature lane measures a face under. That each arc's
 /// sites are read in its own cells is `geom-brep`'s to show
 /// (`pair_section::spline_implicit::cells::rows`); a run that read a
 /// site on both arcs would abort in the join, before either stop.
@@ -144,6 +146,16 @@ fn a_ball_across_two_close_arcs_of_a_lofted_wall_passes_the_carry_and_the_join()
         ("prism ∖ ball", topo::subtract(&prism, &ball, t)),
         ("ball ∪ prism", topo::union(&ball, &prism, t)),
     ] {
+        if t.eps() == 1e-12 {
+            assert!(
+                matches!(&run, Err(BooleanError::ResultInvalid { findings })
+                    if format!("{findings:?}").contains("more knot spans than the trimmed lane")),
+                "{what}: at ε = 1e-12 the run stops at its result's volume, on its arc's \
+                 image: {:?}",
+                run.map(|_| ())
+            );
+            continue;
+        }
         builds_or_stops_past_the_join(what, run, t);
     }
 }

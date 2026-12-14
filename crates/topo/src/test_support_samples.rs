@@ -469,6 +469,7 @@ fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
             t: 0.25,
             distance: 1e-7,
             margin: MarginDiag::value(1e-7),
+            every_sheet: true,
         },
         geom_brep::WallImageStop::AmbiguousBranch {
             t: 0.25,

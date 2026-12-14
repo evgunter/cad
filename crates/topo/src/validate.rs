@@ -3686,12 +3686,18 @@ const TWO_SHEETS: &str = "two sheets of its spline face are farther apart than t
      is not fixed";
 
 /// Why a wall has no image of a curve, by where the image stopped
-/// (`geom_brep::WallImageStop`): off the face is `off`, the caller's
-/// word for a curve its description misplaces; a closed side is the
-/// kernel's not-yet.
+/// (`geom_brep::WallImageStop`): off every sheet of the face is `off`,
+/// the caller's word for a curve its description misplaces; off the
+/// sheet its path followed, with a stretch of the face's search left
+/// unsettled, is undecided; a closed side is the kernel's not-yet.
 fn wall_image_reason(stop: &geom_brep::WallImageStop, off: &'static str) -> &'static str {
     match stop {
-        geom_brep::WallImageStop::OffWall { .. } => off,
+        geom_brep::WallImageStop::OffWall {
+            every_sheet: true, ..
+        } => off,
+        geom_brep::WallImageStop::OffWall {
+            every_sheet: false, ..
+        } => geom_core::undecided!("whether another sheet of its spline face holds the curve"),
         geom_brep::WallImageStop::AmbiguousBranch { .. } => TWO_SHEETS,
         geom_brep::WallImageStop::ClosedSide { .. } => {
             "the kernel cannot yet check an edge of this kind"

@@ -10,180 +10,84 @@
 use geom_core::Tol;
 use topo::{AtRestBody, BooleanError, BooleanResult, Operand};
 
-/// The resolution (mean boundary displacement, m) every body here is
-/// measured at: the width at which a reading's bracket lies within
-/// [`band`] of the volumes the censuses hold, at every ε row, the
-/// results in [`UNMEASURED`] aside. It is no finer than the coarsest
-/// row's ε, 1e-6, below which the kernel measures no body at that row.
-pub const RESOLUTION: f64 = 1e-6;
+/// **The resolution (mean boundary displacement, m) every body here is
+/// measured at**: the finer of [`FINE_RESOLUTION`] and the row's ε, the
+/// finest a row measures any body to (`ResolutionFinerThanEps`).
+pub fn resolution() -> f64 {
+    FINE_RESOLUTION.max(Tol::witness().eps())
+}
+
+/// The resolution a trimmed spline wall's bracket lies within [`band`]
+/// at, wherever ε allows it. A resolution is a mean displacement of the
+/// boundary, so the bracket it leaves grows with the area a quadrature
+/// lane measures, whatever the volume: the lofted cylinder less a brick
+/// across its wall reads ± 7.6e-6 at 1e-6 m and ± 1.7e-6 at 3e-7 m,
+/// against a band of 6.2e-6. At the 1e-6 row ε is the finer bound.
+const FINE_RESOLUTION: f64 = 3e-7;
 
 /// What [`measure`] says of a bracket wider than its band.
 const WIDER_THAN_ITS_BAND: &str = "a bracket wider than its band";
 
-/// What `topo::test_support::volume_at` says of a measure that stopped
-/// at its floor short of the resolution.
-const SHORT_OF_ITS_RESOLUTION: &str = "the measurement did not meet its resolution";
-
-/// What the mass-property door says of a quadrature bracket it refused
-/// on the way to a resolution.
-const A_REFUSED_BRACKET: &str = "a quadrature enclosure with a non-finite width or area";
-
 /// The 1e-6 row alone.
-const COARSE: &[f64] = &[1e-6];
+pub const COARSE: &[f64] = &[1e-6];
 
-/// The default row and the 1e-6 row.
-const DEFAULT_AND_COARSE: &[f64] = &[1e-9, 1e-6];
+/// **How a result the census cannot measure to its band stops** at the
+/// rows it is pinned at ([`Unmeasured`]).
+#[derive(Clone, Copy, Debug)]
+pub enum Stops {
+    /// Its bracket is wider than its band: the reading is returned with
+    /// its own pad, so its oracle still holds it within that bracket.
+    Wide,
+    /// The measure stops with a panic saying this, whatever the volume.
+    Panics(&'static str),
+}
 
-/// The default row and the 1e-12 row.
-const DEFAULT_AND_FINE: &[f64] = &[1e-9, 1e-12];
-
-/// The 1e-12 row alone.
-const FINE: &[f64] = &[1e-12];
-
-/// Every ε row.
-const EVERY: &[f64] = &test_utils::pinned_red::EVERY_ROW;
-
-/// **The results the census builds and cannot measure to its band**,
-/// each by its measure's name, the ε rows it stops at and what the stop
-/// says (a result may have one entry per stop): at those rows [`result_volume`] holds each to stopping there,
-/// so it is not held to its volume oracle
+/// **The results a census builds and cannot measure to its band**, each
+/// by its measure's name, the ε rows it stops at and how
 /// (`work/sectarms/a-census-band-asks-a-resolution-finer-than-the-coarse-rows-tolerance.md`).
-/// At any other row each is measured like any other result, and a pin
-/// goes red the day its result is measured to the band.
-///
-/// Each is a lofted operand joined to, or cut by, a partner through its
-/// wall, which builds since the plane's carried arc is imaged on the
-/// wall (PR 7537; main refuses each by the image's miss): a trimmed
-/// spline wall, measured to [`RESOLUTION`] and no further. A resolution
-/// is a mean displacement of the boundary, so the bracket it leaves
-/// grows with the area a quadrature lane measures, whatever the volume
-/// (the lofted cylinder joined to a slab through its wall: 6.7884435760
-/// against the closed form 6.7884435930, ± 1.1e-5 at 1e-6 m against a
-/// band of 6.8e-6). At 1e-12 the mass-property door refuses the cylinder
-/// rod's three wide results outright, on a quadrature bracket it could
-/// not close, each after some twenty minutes.
-const UNMEASURED: &[(&str, &[f64], &str)] = &[
-    (
-        "lofted cylinder / slab through the wall / O∪B",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder / slab through the wall / B∪O",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder / slab through the wall / O∖B",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder / slab through the wall / O∩B",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder / slab through the wall / B∩O",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder / slab through the wall / B∖O",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a brick across the wall / O∪B",
-        DEFAULT_AND_FINE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a brick across the wall / O∖B",
-        DEFAULT_AND_FINE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a brick across the wall / B∪O",
-        EVERY,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / O∪B",
-        DEFAULT_AND_COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / B∪O",
-        DEFAULT_AND_COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / O∖B",
-        DEFAULT_AND_COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / O∪B",
-        FINE,
-        A_REFUSED_BRACKET,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / B∪O",
-        FINE,
-        A_REFUSED_BRACKET,
-    ),
-    (
-        "lofted cylinder × a cylinder rod across the wall / O∖B",
-        FINE,
-        A_REFUSED_BRACKET,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / O∪B",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / B∪O",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / O∖B",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / O∩B",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / B∩O",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "lofted cylinder × a slab through every wall / B∖O",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-    (
-        "wavy loft × a slab through every wall / O∩B",
-        COARSE,
-        SHORT_OF_ITS_RESOLUTION,
-    ),
-    (
-        "wavy loft × a slab through every wall / B∩O",
-        COARSE,
-        SHORT_OF_ITS_RESOLUTION,
-    ),
-    (
-        "wavy loft × a slab through every wall / B∖O",
-        COARSE,
-        WIDER_THAN_ITS_BAND,
-    ),
-];
+/// At those rows [`result_volume`] holds each to stopping there, and at
+/// any other row it is measured like any other result, so a pin goes red
+/// the day its result is measured to the band. Each census holds its own
+/// table and asks [`Unmeasured::all_read`] at its end, so a pin whose
+/// name no result of this row carries is red too.
+pub struct Unmeasured {
+    cells: &'static [(&'static str, &'static [f64], Stops)],
+    read: std::cell::RefCell<Vec<bool>>,
+}
+
+impl Unmeasured {
+    /// The pins `cells`, none yet read.
+    pub fn new(cells: &'static [(&'static str, &'static [f64], Stops)]) -> Self {
+        Self {
+            cells,
+            read: std::cell::RefCell::new(vec![false; cells.len()]),
+        }
+    }
+
+    /// How the result `what` stops at this row, if it is pinned at it.
+    fn at(&self, what: &str) -> Option<Stops> {
+        let eps = Tol::witness().eps();
+        let i = self.cells.iter().position(|&(cell, rows, _)| {
+            what.starts_with(cell) && test_utils::kernel_limit::at_row(eps, rows)
+        })?;
+        self.read.borrow_mut()[i] = true;
+        Some(self.cells[i].2)
+    }
+
+    /// # Panics
+    ///
+    /// Where a pin at this row named no result the census read.
+    pub fn all_read(&self) {
+        let eps = Tol::witness().eps();
+        let read = self.read.borrow();
+        for (&(cell, rows, _), &was) in self.cells.iter().zip(read.iter()) {
+            assert!(
+                was || !test_utils::kernel_limit::at_row(eps, rows),
+                "{cell}: pinned at ε = {eps:e}, and no result of this row carries the name"
+            );
+        }
+    }
+}
 
 /// How far a volume `v` may read from its oracle beyond the brackets.
 pub fn band(v: f64) -> f64 {
@@ -197,7 +101,7 @@ pub fn band(v: f64) -> f64 {
 ///
 /// Where the measure refuses or its bracket is wider than its band.
 pub fn measure(what: &str, body: &AtRestBody<f64>) -> (f64, f64) {
-    let m = topo::test_support::volume_at(what, body, Tol::witness(), RESOLUTION);
+    let m = topo::test_support::volume_at(what, body, Tol::witness(), resolution());
     assert!(
         m.volume_pad <= band(m.volume),
         "{what}: V = {} ± {:e}, {WIDER_THAN_ITS_BAND} {:e}",
@@ -295,34 +199,44 @@ pub fn six_runs<'a>(o: &'a AtRestBody<f64>, b: &'a AtRestBody<f64>) -> [Run<'a>;
 }
 
 /// A built result's volume and bracket: `0` for an empty result, and
-/// `None` at a row where the result is pinned as one the census cannot
-/// measure to its band ([`UNMEASURED`]).
+/// for a result `pins` holds at this row, as [`Stops`] says: a wide
+/// reading with its own pad, or `None` where the measure stops.
 ///
 /// # Panics
 ///
 /// As [`measure`]; and at a pinned row where the result is measured
 /// within its band, or stops otherwise.
-pub fn result_volume(what: &str, r: &BooleanResult<f64>) -> Option<(f64, f64)> {
+pub fn result_volume(what: &str, r: &BooleanResult<f64>, pins: &Unmeasured) -> Option<(f64, f64)> {
     let body = match r {
         BooleanResult::Empty => return Some((0.0, 0.0)),
         BooleanResult::Body(b) => &b.body,
     };
-    let eps = Tol::witness().eps();
-    let (rows, says) = UNMEASURED
-        .iter()
-        .find(|&&(cell, rows, _)| {
-            what.starts_with(cell) && test_utils::kernel_limit::at_row(eps, rows)
-        })
-        .map_or((&[][..], ""), |&(_, rows, says)| (rows, says));
-    let mut got = None;
-    test_utils::pinned_red::row(
-        eps,
-        rows,
-        what,
-        &[what, says],
-        std::panic::AssertUnwindSafe(|| got = Some(measure(what, body))),
-    );
-    got
+    match pins.at(what) {
+        None => Some(measure(what, body)),
+        Some(Stops::Wide) => {
+            let m = topo::test_support::volume_at(what, body, Tol::witness(), resolution());
+            assert!(
+                m.volume_pad > band(m.volume),
+                "{what}: pinned as {WIDER_THAN_ITS_BAND}, and it is within: V = {} ± {:e}",
+                m.volume,
+                m.volume_pad
+            );
+            Some((m.volume, m.volume_pad))
+        }
+        Some(Stops::Panics(says)) => {
+            let eps = Tol::witness().eps();
+            test_utils::pinned_red::row(
+                eps,
+                &[eps],
+                what,
+                &[what, says],
+                std::panic::AssertUnwindSafe(|| {
+                    let _ = measure(what, body);
+                }),
+            );
+            None
+        }
+    }
 }
 
 /// **Inclusion–exclusion over the ops that built**: each `(op, V(O ∩ B),

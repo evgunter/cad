@@ -24,42 +24,52 @@ wall measures 6.7884435760 m³ against the closed form
 `2π + 1 − 0.5·0.9894834285 = 6.7884435930` (1.7e-8 apart), its bracket
 ± 1.09e-5 against a band of 6.79e-6.
 
-The assertion and the band are unchanged. The results that build and
-are not bracketed to the band are listed in `UNMEASURED`, each with the
-ε rows it stops at, and `result_volume` holds each to stopping there by
-`test_utils::pinned_red::row`: the pin is red the day one is measured to
-its band, or stops otherwise. At a pinned row such a result is not held
-to its volume oracle or to the shared `V(O ∩ B)`; in
-`spline_subtract_intersect_census` its point membership is still read.
+The assertion and the band are unchanged. Each body is measured at
+the finer of 3e-7 m and the row's ε (`op_census::resolution`), the
+finest that brackets the brick and rod cells within the band wherever
+ε allows it (the brick union at the default ε: ± 1.74e-6 at 3e-7 m,
+± 7.55e-6 at 1e-6 m, against a band of 6.35e-6). So the results pinned
+are those of the 1e-6 row, where ε is the finest resolution the row
+measures to. Each census lists its own (`UNMEASURED` in
+`spline_spiric_operands.rs` and `spline_subtract_intersect_census.rs`,
+read through `op_census::Unmeasured`), with how each stops:
 
-What is open: those results' volumes are unread at the pinned rows.
-Either the measure brackets a trimmed spline wall more tightly at a
-given resolution, or the census holds such a body by another oracle, or
-its band follows the resolution and the measured area. Widening the
-band is a change to what the census holds every other cell to, and was
-not made in the PR that met this.
+- a bracket wider than its band (`Stops::Wide`): the reading is
+  returned with its own pad, so it is still held to its volume oracle
+  and to the shared `V(O ∩ B)` within that bracket, and the pin is red
+  the day it is measured within its band;
+- the wavy loft's meet stops at its floor short of the resolution
+  (`Stops::Panics`), and is not read.
 
-Measured on PR 7537's head after its trim-cost fix and the merge of
-main's in-place trim refinement (opt-level 2), pad against band; the
-default row is ε 1e-9:
+A census asks at its end that every pin at its row named a result it
+read, so a renamed placement is red rather than silently unpinned.
 
-| result | ε rows | pad | band |
-|---|---|---|---|
-| lofted cylinder / slab through the wall / O∪B, B∪O, O∖B | 1e-6 | 1.09e-5 – 1.10e-5 | 5.79e-6 – 6.79e-6 |
-| … (the same three) | 1e-9, 1e-12: measured | 2.68e-6 | 5.79e-6 – 6.79e-6 |
-| … / O∩B, B∩O, B∖O | 1e-6 | 1.46e-6 – 1.64e-6 | 1e-6 |
-| lofted cylinder × a brick across the wall / O∪B, O∖B | 1e-9, 1e-12 | 7.55e-6 | 6.22e-6 – 6.35e-6 |
-| … / B∪O | all | 7.59e-6 – 7.65e-6 | 6.35e-6 |
-| lofted cylinder × a cylinder rod across the wall / O∪B, B∪O, O∖B | 1e-9, 1e-6 | 7.36e-6 – 7.54e-6 | 6.25e-6 – 6.32e-6 |
-| … (the same three) | 1e-12 | the mass-property door refuses: "a quadrature enclosure with a non-finite width or area", each after some twenty minutes | |
-| lofted cylinder × a slab through every wall / O∪B, B∪O, O∖B | 1e-6 | 1.09e-5 – 1.10e-5 | 5.79e-6 – 7.29e-6 |
-| … (the same three) | 1e-9: measured | 2.68e-6 | 5.79e-6 – 7.29e-6 |
-| … / O∩B, B∩O, B∖O | 1e-6 | 1.46e-6 – 1.64e-6 | 1e-6 – 1.005e-6 |
-| wavy loft × a slab through every wall / B∖O | 1e-6 | 2.24e-6 | 1e-6 |
-| wavy loft × a slab through every wall / O∩B, B∩O | 1e-6 | stops at its floor short of the resolution | |
+What is open: at the 1e-6 row these results' brackets are wider than
+the band. Either the measure brackets a trimmed spline wall more
+tightly at a given resolution, or the census holds such a body by
+another oracle, or its band follows the resolution and the measured
+area. Widening the band is a change to what the census holds every
+other cell to, and was not made in the PR that met this.
 
-The refusal at 1e-12 is typed (`PropsError::QuadratureUnsupported`,
-`crates/geom-brep/src/props/quad/run.rs:755`, `mean_boundary_displacement`):
-some bracket on the rod's trimmed wall came back non-finite. Which one,
-and why only at 1e-12, is not traced; the image at 1e-12 holds the most
-knots, and each refusal costs some twenty minutes before it is reached.
+Measured on PR 7537's head, opt-level 2, pad against band at the 1e-6
+row:
+
+| result | pad | band |
+|---|---|---|
+| lofted cylinder / slab through the wall / O∪B, B∪O, O∖B | 1.09e-5 – 1.10e-5 | 5.79e-6 – 6.79e-6 |
+| … / O∩B, B∩O, B∖O | 1.46e-6 – 1.64e-6 | 1e-6 |
+| lofted cylinder × a brick across the wall / B∪O | 7.65e-6 | 6.35e-6 |
+| lofted cylinder × a cylinder rod across the wall / O∪B, B∪O, O∖B | 7.36e-6 | 6.25e-6 – 6.32e-6 |
+| lofted cylinder × a slab through every wall / O∪B, B∪O, O∖B | 1.09e-5 – 1.10e-5 | 5.79e-6 – 7.29e-6 |
+| … / O∩B, B∩O, B∖O | 1.46e-6 – 1.64e-6 | 1e-6 – 1.005e-6 |
+| wavy loft × a slab through every wall / B∖O | 2.24e-6 | 1e-6 |
+| wavy loft × a slab through every wall / O∩B, B∩O | stops at its floor short of the resolution | |
+
+At 1e-12 the rod's three results were refused by the mass-property
+door on a non-finite area enclosure, each after some twenty minutes:
+the lofted cylinder's trim held a near-vertical chord (`1.1e-28` wide,
+`0.35` high) whose affine reading rounded below the chart at its low
+end, and the rational chart's hull refused there
+(`props::quad::trimmed::chord_polygon_area`). PR 7537 reads such a
+chord inside its own ends; the rod union at 1e-12 now measures
+6.3224860940 ± 1.74e-6 at 3e-7 m against the closed form 6.3224860242.

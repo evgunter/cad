@@ -705,7 +705,9 @@ pub enum SsiError {
     /// wall image does not run from its own crossing's chart point to
     /// the far crossing's. It is the trigger of a fallback and never a
     /// verdict: the caller marches from the crossing, and where the
-    /// march refuses too this is carried beside the march's refusal.
+    /// march refuses too the march's refusal stands alone, since a
+    /// candidate that was no branch says nothing of the branch
+    /// (`ends::neither`).
     HermiteCandidate {
         /// Which of the two it was.
         what: &'static str,
@@ -5688,6 +5690,7 @@ mod ending_tests {
                     t: 0.3,
                     distance: 1.0e-3,
                     margin: MarginDiag::value(1.0e-3),
+                    every_sheet: true,
                 }),
             ),
             (

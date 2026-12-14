@@ -2033,8 +2033,17 @@ fn chord_polygon_area(
         let Some(span_u) = ParamRange::spanning(ua, ub) else {
             return Interval::refused();
         };
+        let Some(rise) = ParamRange::spanning(va, vb) else {
+            return Interval::refused();
+        };
         let slope = (vb - va) / (ub - ua);
-        let ell = |u: f64| va + (u - ua) * slope;
+        // `ℓ` is affine, so over a cut inside the chord's own `u` range it
+        // lies between the chord's two ends. Read along a near-vertical
+        // chord the extrapolation rounds past them by the slope's
+        // rounding (a chord `1.1e-28` wide and `0.35` high reads
+        // `−5.6e-17` at its low end, below the chart), and a hull asked
+        // there refuses.
+        let ell = |u: f64| (va + (u - ua) * slope).clamp(rise.start(), rise.end());
         let mut chord = Interval::zero();
         for w in chord_area_cuts(span_u.start(), span_u.end(), &ku).windows(2) {
             let (p, q) = (w[0], w[1]);
@@ -2465,6 +2474,50 @@ mod tests {
     };
     use geom_core::Bounds;
     use geom_core::Tol;
+
+    /// **A near-vertical chord's area is read inside the chart.** The
+    /// triangle with a chord from `(1.1e-28, 0.35)` down to the corner, a
+    /// chord of the lofted cylinder's trim at ε = 1e-12, under `g ≡ 1`
+    /// and a cell reading that refuses outside the unit chart, as a
+    /// rational chart's block hulls do: the area is the triangle's,
+    /// `0.175`.
+    ///
+    /// Red against reading `ℓ` at the chord's low end unclamped, which
+    /// rounds to `−5.6e-17` and asks the hull below the chart.
+    #[test]
+    fn a_near_vertical_chords_area_is_read_inside_the_chart() {
+        let inside = |r: ParamRange| r.start() >= 0.0 && r.end() <= 1.0;
+        let cell_reading = |u: ParamRange, v: ParamRange| {
+            if inside(u) && inside(v) {
+                (Interval::from_bounds(1.0, 1.0), 0.0, 0.0)
+            } else {
+                (Interval::refused(), f64::INFINITY, f64::INFINITY)
+            }
+        };
+        let g_at = |_: f64, _: f64| Interval::from_bounds(1.0, 1.0);
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let cell = |a, b| TrimCell {
+            edge: 0,
+            a,
+            b,
+            hull: None,
+            lune_area: 0.0,
+            var: (0.0, 0.0),
+            slack: 0.0,
+        };
+        let top = (1.104_405_267_309_416_5e-28, 0.35);
+        let cells = [
+            cell(top, (0.0, 0.0)),
+            cell((0.0, 0.0), (1.0, 0.0)),
+            cell((1.0, 0.0), top),
+        ];
+        let area = chord_polygon_area(&cell_reading, &g_at, &kv, &kv, &cells);
+        let area = if area.hi() < 0.0 { -area } else { area };
+        assert!(
+            area.is_certified() && area.lo() <= 0.175 + 1e-12 && area.hi() >= 0.175 - 1e-12,
+            "the triangle's area: {area:?}"
+        );
+    }
 
     // ---------------------------------------------------------------
     // TRIM-2 PR-1 — the trimmed-region lane (Q1–Q7)
