@@ -2096,7 +2096,7 @@ fn piece_rung(
 /// [`divide`] reads it ([`crossing_named`]). A record [`divide`] would
 /// refuse is no cut here: where the edge is found lying in `f`,
 /// [`divide`] reads it again and refuses.
-fn cuts<T: Decide>(
+fn cuts<T: geom::StoresFoot>(
     body: &Body<T>,
     named: &[&Contact],
     e: EdgeKey,
@@ -3802,7 +3802,7 @@ fn divide<T: Decide + crate::props::AtRestPolicy>(
 /// and [`EdgeInFaceGap::CrossedCurve`] where the meeting has no closed
 /// form; [`BooleanError::Escalated`] where the meeting or the vertex's
 /// place is in band.
-fn crossing_named<T: Decide>(
+fn crossing_named<T: geom::StoresFoot>(
     body: &Body<T>,
     record: &Contact,
     edge: EdgeKey,
@@ -3941,7 +3941,7 @@ fn span_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<(geom::Curve3<T>, (T
 ///
 /// `outside` as above; [`BooleanError::Escalated`] where the reading is
 /// in band.
-fn on_span<T: Decide>(
+fn on_span<T: geom::StoresFoot>(
     span: &Span<'_, T>,
     point: Point3<T>,
     band: Band,

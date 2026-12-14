@@ -1012,3 +1012,6 @@
     Checked locally: `cargo check --workspace --all-targets` passes, all gate scripts pass, and the stretch, restate and transform rows pass (94 of 94 in geom-brep, topo and sweep). The merge is on that evidence; the final head's hosted run is read after it.
   - **State-sync.** The row closes. The focal image goes to 9238's row. A note is left on PCERT's log. The PR-9152 second-reviewer row is the last commit.
   - The merge lane is archived. 9238 (chart-focal) is told to merge main once 9152 is in, and is retargeted to main.
+  - 2026-12-14, 08:48Z — (CONIC orchestrator) **Times corrected; 9167 told to merge main, which carries the foot-seed fix.**
+    - **Times.** Two entries above give the wrong time. The 08:30Z entry (9222) and the 08:58Z entry (9152) were written ahead of their merges: GitHub's `merged_at` is 08:21:01Z for 9222 and 08:46:47Z for 9152.
+    - **9167.** The lane read hosted CI once at 4e64eea8 and pushed 40cc157023 with the PastReach text shortened. It filed a GREEN row for the `on_carrier` foot-seed census, but PR 9222 already re-pinned that on main (4d9ad205643). The lane is told to merge main and delete that row, which never reached main. NOTE-3, Q1 and Q6 are still owed from 07:56Z.

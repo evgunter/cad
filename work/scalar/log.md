@@ -1618,3 +1618,24 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Class, from a style finding (`sure`): a row pair across crates copies its fixture.** `thin_ring`, `steps`, `ROOT` and `LEN` are in both geom-brep's `end_window_rows.rs` and topo's `classify.rs`, and topo's copy of the `ROOT` pin is checked by nothing in topo. The fix pass gives this pair one home. Look for other cross-crate pairs when reviewing a unit that adds one.
 - **Argued down:** the `option_env!` mutant switch nothing runs follows five such mutants on main.
 - **For 9241:** the reviewer measured the run at ≥ 9 bands even at sine 1, so a reach read off it refuses every end meeting. 9241's arc stays the reach (08:19Z).
+### 2026-12-14 09:09Z — 9203 state-synced; `stored-solved-values-...` closes
+
+- **9203 (`scalar/one-foot-on-a-carrier`): the three feet on a carrier are one foot and one admission.** With 9200's door half (merged 08:27Z), this closes `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`.
+- **The merge pass**, sent at 08:28Z and reported at 09:08Z:
+  - main merged at `161c20dd2ec`, with three conflicts (`within_band.rs`, `on_carrier.rs`'s module doc, the bare-rounding tsv);
+  - `mint::computed_foot`'s marker moved to `an-admitted-fit-is-a-pcurve-arm-of-its-own` (`a810c6ec974`), with no other marker owed to the closing row;
+  - the `thin_far` pin comments rewritten without PR numbers (`1d6cdc4b890`).
+  - `thin_far`'s counts are unchanged at the merge (928, 384), with the same 224 refused reads. I read both commits.
+- **Hosted on `1d6cdc4b890`:** every job succeeds except two, and their reds are all main's.
+  - `test (kernel)`: the three sweep rows at 1e-12 (GREEN `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`).
+  - The slow set:
+    - the window oracle's pinned red (GREEN `main-red-the-window-oracles-pinned-red-reads-radius-as-a-size`);
+    - `offer_rows::every_withdrawn_tolerance_stays_withdrawn` (GREEN `main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`);
+    - `square_search::the_square_wall_arm_agrees_with_the_traced_section`, a seeded fuzzer mismatch at seed `0x820c58c0765c2621`, on a strip crossing at a tube's top read tangent at the fold half (GREEN `main-red-the-square-wall-arm-search-mismatches-the-traced-section-at-a-seed`, beside GERM's and SECTTORUS's rows on the same strip).
+  - The lane reported `square_search` as passing on this run; the hosted log shows it red.
+  - Closure succeeds. 9200's dead `corner_arm` viewer red is gone with the merge.
+- **The second-reviewer row is this PR's last commit** (DUAL H, arm FO, a fair pair, tally +0 / +0).
+- **Usage**, as the harness reports it:
+  - implementer and every pass, Opus 5.5: 475,802 output tokens, $83.91;
+  - R1, Fable 5.2: 106,015 output tokens, $14.32;
+  - R2, Opus 5.5: 75,775 output tokens, $9.06.
