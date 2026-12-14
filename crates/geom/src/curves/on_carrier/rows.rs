@@ -566,7 +566,7 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
         ),
         (
             "geom-brep/src/ssi/exhaust.rs",
-            2,
+            1,
             "a cell's own `seed()`, not a foot's",
         ),
         (
