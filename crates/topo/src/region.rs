@@ -120,7 +120,7 @@ impl RegionRefusal {
 /// circle's foot is its nearest point, so its span walk never runs.
 pub(crate) fn circle_edge_hit<T: Decide>(
     circle: &geom::Curve3<T>,
-    turn: Option<&geom_brep::CertifiedTurn<T>>,
+    turn: Option<&geom_brep::SpanTurn<T>>,
     rows: ConicRows,
     p: Point3<T>,
     band: Band,
@@ -553,10 +553,10 @@ pub(crate) struct RegionEdge<T: geom_core::Real> {
     pub(crate) carrier: geom::Curve3<T>,
     pub(crate) t0: T,
     pub(crate) t1: T,
-    /// The certified turn of `[t0, t1]` on a periodic carrier
-    /// ([`geom_brep::CertifiedTurn`]), the interval and extent a conic
+    /// The turn of `[t0, t1]` on a periodic carrier, as the edge's mint
+    /// decided it ([`geom_brep::SpanTurn`]), the interval and extent a conic
     /// reading reads; `None` on a line or a spline.
-    pub(crate) turn: Option<geom_brep::CertifiedTurn<T>>,
+    pub(crate) turn: Option<geom_brep::SpanTurn<T>>,
     /// Whether the loop runs `t0 → t1` (its `he_plus`).
     pub(crate) forward: bool,
     /// Whether the edge is one of a slit's two edges ([`mark_slits`]):
@@ -1431,7 +1431,7 @@ pub(crate) fn part_null_edge(body: &mut Body<f64>, to: Point3<f64>) {
 macro_rules! fixture_turns {
     ($($name:ident: $t:ty),*) => {$(
         #[cfg(test)]
-        pub(crate) fn $name(t0: f64, t1: f64) -> Option<geom_brep::CertifiedTurn<$t>> {
+        pub(crate) fn $name(t0: f64, t1: f64) -> Option<geom_brep::SpanTurn<$t>> {
             let lift = <$t as geom_core::Real>::from_f64;
             let band = Band::new(1e-9, 1e-8).ok()?;
             let circle = geom::Curve3::circle(Point3::new(lift(0.0), lift(0.0), lift(0.0)), Vec3::new(lift(0.0), lift(0.0), lift(1.0)), geom_core::Size::fixture(lift(1.0)), Vec3::new(lift(1.0), lift(0.0), lift(0.0)));

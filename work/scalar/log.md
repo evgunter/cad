@@ -516,6 +516,10 @@ unchanged; the move priced the unpriced rows and re-priced legacy `D`.
 
 **2026-12-13 01:33 UTC, note from BOXFINISH: designers are weighing how a record moves between scalars.** (BOXFINISH orchestrator) PR 8523 adds a third spelling of a scalar crossing (`geom_core::scalar_map::MapScalar::crossed_to`, the body copy-out's map) beside the inherent `map_scalar` on each geometry family (`crates/geom/src/scalar_lift.rs`) and the value view's `OverScalar::map`, and the three disagree on what crosses with a record (an approximating surface's certificate is carried by the first, dropped by the third). The row is BOXFINISH's (`a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`, P1, design; it arrives with PR 8523), and two designers were dispatched on it at 01:32Z. The designers were pointed at this slate's `unitvec3-map-scalar-takes-any-closure…`, `a-value-view-door-may-return-a-number…`, `the-value-view-audit-left-four-reader-chains-untraced` and `f64-data-left-lifted-when-the-built-at-t-unit-closed` as evidence. Whatever is recommended is posted here before anything on this ground is built.
 
+### 2026-12-13 10:58Z — 9136 state-synced
+
+- The fix pass at `9a2c67f05` did all six items, and the first held without its stop condition. The cylinder's cross-section family is read on its axial class gate (`Axial::{Tilted, Section, Dropped}`). A circle tilted within the band refuses, and one tilted past it reads no family; the new row covers tilts from 1e-7 to 3e-5. The README's and `IsoReading`'s "the cylinder's cross-section records nothing" sentences are gone. `MarginDiag::worst_of` is the fold's one home.
+- I read the delta; there is no second review, since the fix list is the review's own. The change moves a classification, so 9136 merges on a green hosted gate, not on my read alone. Its row is closed in this commit.
 **2026-12-13 10:05Z, PR 9145 (rows for a line crossing a chart its closing cannot narrow) ready to merge.**
 - Tier SINGLE FULL, on Fable 5.2. The review gave APPROVE-WITH-FIXES with no MAJOR, adjudicated at 09:55Z. Its usage: 70,586 output tokens, $9.30.
 - The fix pass ran in the implementer's session, unarchived (Opus 5.5), and reached head `f84a9f6be`. It took every item:
@@ -569,3 +573,28 @@ Usage, per `get_session` at each phase's end:
   - whether `spline_composite_slope` can be misread past R.
   A moved row comes to me before it is re-baselined.
 - **Notes left** on ONEROUND's log (cut the threading out of its WIP branch as its own unit) and on CONIC's log (PR 9160's lever test, and one L helper).
+
+### 2026-12-13 22:35Z — 9142 (the edge door folds into the certify bridge): fix pass 2 in; state-sync
+
+- Fix pass 2 at `dc3c095d58`: the second review's A–D and style items taken, its row ported; main merged with PR 9108, keeping this PR's shape (under it a dual holds no edge certificate, so `HeldLocus`, `certify_carrying`, `locus_certificate`, `EdgeCurve::uncertified` and `TangentTransport::uncertified` go); `d789b14355`'s lint red (a row read knots through the interim accessor) fixed; `work/green/` row filed for main's seat4/7/8 digest pins.
+- Row `the-edge-door-folds-into-the-certify-bridge` closed. BOXFINISH's design row on what a dual's edge door owes checks 3–6 stays open; this PR's interim gap is recorded there and on the PR body.
+- The experiment row rides this commit.
+### 2026-12-13 21:55Z — PR 9148 (a dual pierces on the value channel): state-sync
+
+- **Review.** Tier SINGLE FULL, Fable 5.2. Verdict APPROVE-WITH-FIXES with no MAJOR. All nine findings were taken.
+- **Fix pass** at `464285a305` (main merged in). Its moves: an undecided nappe escalates as main did, now pinned by an enumeration row; the arm's entries are owed at every scalar (the gate counts 121 owed, up from 119); dual rows reach the germs and the charge; `geom::Line::without_tangent` is the one home for a line on the value channel.
+- **Hosted CI on that head.** Kernel, lint, corrupt input, mesh, tools and closure are green. `gate ok` is red only through the slow set's two main reds, both open GREEN rows:
+  - `every_withdrawn_tolerance_stays_withdrawn` (`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`);
+  - `no_source_file_folds_the_bit_by_hand` (`main-red-face-normals-hand-fold-census-names-step-imports-one-record`).
+- **Behaviour moved, at f64 too:** a spline face at a cone apex now always reaches `CurvedBooleanUnsupported`, where main could raise `VertexNearConeAxis` first. Every reader of `VertexNearConeAxis` is on a plane or analytic face, and those still hand their datum.
+- **Filed:** `the-pierces-spline-lever-value-is-pinned-by-no-row` (P2) and `four-spellings-of-an-aggregate-on-the-value-channel` (P3).
+- **Usage**, as the harness reports it:
+  - implementer and fix pass, Opus 5.5: 200,514 output tokens, $36.75;
+  - review, Fable 5.2: 69,247 output tokens, $15.73.
+
+### 2026-12-14 03:34Z — 9170 state-synced
+
+- The fix pass at `0cbc07a03` did all ten items. A picked arc rim now comes back unchecked from `picked_pcurve_of` to the two readers that certify it (`seam_intersection`'s shared row, the boolean's `certify_side_row`), so no `.ok()?` drops a picked row on a certificate's refusal. `KnownRowUncertified` stands as its payload's `standing(Build)` and cites operand A's face and half-edge. The review's five rows are ported with a definite-off row; under the reviewer's mutant five of the six go red.
+- I read the source delta. It is the review's own fix list, so there is no second review; it merges on its gate. What moved: no body that built before refuses; the band helper at `Interval` 1e-12 refuses as the shared row's in-band finding rather than "does not certify"; the sheath row's on-row checks go from 100 to 52 because each rim is certified once.
+- `gate ok` is red on one slow row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, main's own (`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`), annotated on the PR at merge.
+- Filed: `main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f` on GREEN (P1; the lane found two `sweep` slow rows red on main with no open row), and `a-duals-skipped-measured-step-refuses-as-the-general-lane` here (P4, site 3's naming residue). The unit's row is closed in this commit.

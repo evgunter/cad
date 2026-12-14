@@ -157,7 +157,6 @@ pub mod pole_form;
 mod projection_policy;
 pub mod rows;
 mod scalar_lift;
-pub use scalar_lift::SurfaceImage;
 pub mod surfaces;
 // Test fixtures; see the module's docs. `doc(hidden)` because the
 // rustdoc gate runs `--all-features`.
@@ -189,7 +188,7 @@ pub use curves::{
     SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
     ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
     spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
-    spiric_window_rate_bounds,
+    spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};
@@ -204,10 +203,10 @@ pub use projection_policy::{
 };
 pub use surfaces::{
     AnalyticPairs, AnglePeriods, ApproxSurface, ApproxWindow, HalfAngle, HalfAngleRefusal,
-    NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate, Radius,
-    RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex, SheetSide, SpanBeside,
-    SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface, SurfaceData,
-    SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind, SurfacePairing,
-    SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow, meridian_side,
-    sheet_apex, sheet_distance,
+    NotARadius, NotARing, NotARingTorus, NotASheet, NurbsSurface, OffsetCertificate,
+    OffsetClassification, Radius, RadiusNotPositive, RadiusRefusal, RingTorus, RunSide, SheetApex,
+    SheetSide, SpanBeside, SpindleEnd, SpindleMiss, SpindleSheet, SpineMiss, SpineRegular, Surface,
+    SurfaceData, SurfaceDatum, SurfaceDescription, SurfaceJet, SurfaceJet3, SurfaceKind,
+    SurfacePairing, SurfaceProjection, SurfaceProjectionInconclusive, SurfaceSpec, SurfaceWindow,
+    meridian_side, sheet_apex, sheet_distance,
 };

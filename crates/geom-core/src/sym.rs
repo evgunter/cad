@@ -5432,7 +5432,7 @@ impl<T: Real> Real for Sym<T> {
 
     /// The lane scalar's: the tier changes how a margin decides, not
     /// whether the scalar certifies.
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = T::Carries<C>;
 
     /// The lane scalar's door, handed the half as it runs at `Sym<T>`.
     /// The half is a `CertifyHalf<Sym<T>>` and runs at the tier, not at
@@ -5629,13 +5629,13 @@ impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
         self.value().certified_bracket()
     }
 
-    fn carried<C: Copy + core::fmt::Debug + Send + Sync + 'static>(
+    fn carried<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         record: C,
     ) -> <Self as Real>::Carries<C> {
         T::carried(record)
     }
 
-    fn held<C: Copy + core::fmt::Debug + Send + Sync + 'static>(
+    fn held<C: Clone + core::fmt::Debug + Send + Sync + 'static>(
         held: &<Self as Real>::Carries<C>,
     ) -> &C {
         T::held(held)

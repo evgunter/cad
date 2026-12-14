@@ -696,7 +696,11 @@ fn a_dual_interval_over_a_box_of_width_refuses_at_its_axis_door() {
                 Some(NodeResult::Failed(e)) if matches!(
                     &e.kind,
                     NodeErrorKind::ParamBox {
-                        source: ParamBoxError::AxisUnrepresentable { scalar, .. }
+                        source: ParamBoxError::AxisUnbound {
+                            scalar,
+                            why: editor_core::analysis::SpanRefusal::Unrepresentable,
+                            ..
+                        }
                     } if scalar == "Dual<Interval>"
                 )
             ),

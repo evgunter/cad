@@ -680,12 +680,17 @@ fn a_defined_variable_carries_its_inputs_enclosure() {
         vec![w],
         "only the free variable is an axis"
     );
-    let env = var_env_over::<geom_core::Sym<Interval>, _>(&doc, &boxed).expect("the box binds");
-    let span = |var| match env.bindings.get(&var) {
-        Some(ParamValue::Continuous { value, .. }) => (value.value().lo(), value.value().hi()),
-        other => panic!("{other:?}"),
-    };
-    let ((wl, wh), (hl, hh)) = (span(w), span(h));
+    // A span of width binds at the pair inside a symbolic session, and
+    // is read there (a value read after its session ends is read as
+    // plain `Interval`).
+    let ((wl, wh), (hl, hh)) = crate::fixture::in_session(|| {
+        let env = var_env_over::<geom_core::Sym<Interval>, _>(&doc, &boxed).expect("the box binds");
+        let span = |var| match env.bindings.get(&var) {
+            Some(ParamValue::Continuous { value, .. }) => (value.value().lo(), value.value().hi()),
+            other => panic!("{other:?}"),
+        };
+        (span(w), span(h))
+    });
     assert!(wl < wh, "w varies");
     assert_eq!((hl, hh), (2.0 * wl, 2.0 * wh));
 }

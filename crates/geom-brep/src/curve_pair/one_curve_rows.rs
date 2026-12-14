@@ -409,3 +409,23 @@ fn a_near_circle_at_radius_a_thousand_past_the_zero_is_not_one_curve() {
         );
     }
 }
+
+/// **Two circles of one centre and radius, their planes tilted, are not
+/// one curve**: the unit circle about `ẑ` and the same circle about an
+/// axis turned `100·z` rad (`z` the band's zero), which stand `100·z` m
+/// apart at their widest, past the band's escalation edge at every `ε`.
+/// The one-curve gap counts the tilt through the chord between the
+/// normals; red where the circles' gap reads only their radii (the
+/// review's mutant MT), which reads them one.
+#[test]
+fn two_circles_tilted_out_of_one_plane_are_not_one_curve() {
+    let tilt: f64 = 100.0 * band().zero();
+    let a = circle([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 1.0);
+    let b = circle([0.0, 0.0, 0.0], [0.0, -tilt.sin(), tilt.cos()], 1.0);
+    let (Some(ka), Some(kb)) = (a.conic(), b.conic()) else {
+        panic!("two circles");
+    };
+    for (e, f) in [(ka, kb), (kb, ka)] {
+        assert_eq!(one_curve(e, f, band()), Ok(false), "a tilt of {tilt:e} rad");
+    }
+}

@@ -1283,11 +1283,13 @@ impl Tools {
         }
     }
 
-    /// **The member pick `seat` of the open boolean tool reads**, by
-    /// its index values, where it reads a family nothing copies, whole
-    /// or one member ([`crate::combine::BooleanTool::choose_member`]); a
-    /// no-op for every other tool, whose seats read a family whole.
-    pub fn choose_member(&mut self, seat: usize, at: Vec<i64>) {
+    /// **The members pick `seat` of the open boolean tool reads**: one
+    /// member by its index values (`Some`), or every member again
+    /// (`None`), where it reads a family nothing copies
+    /// ([`crate::combine::BooleanTool::choose_members`]) — the member
+    /// row's one door. A no-op for every other tool, whose seats read a
+    /// family whole.
+    pub fn choose_members(&mut self, seat: usize, at: Option<Vec<i64>>) {
         match &mut self.open {
             None
             | Some(
@@ -1302,7 +1304,7 @@ impl Tools {
                 | OpenTool::Shell(_)
                 | OpenTool::Repick(_),
             ) => {}
-            Some(OpenTool::Boolean(tool)) => tool.choose_member(seat, at),
+            Some(OpenTool::Boolean(tool)) => tool.choose_members(seat, at),
         }
     }
 

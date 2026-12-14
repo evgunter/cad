@@ -24,7 +24,7 @@ crates/geom-brep/src/chart_singularity.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	test	4	oracle
 crates/geom-brep/src/curve_face/circle_torus.rs	prod	3	re-pose
-crates/geom-brep/src/curve_face/conic_quadric.rs	prod	1	re-pose
+crates/geom-brep/src/curve_face/conic_quadric.rs	prod	2	re-pose
 crates/geom-brep/src/curve_face/conic_quadric/circle_sphere_rows.rs	test	3	oracle
 crates/geom-brep/src/curve_face/conic_quadric/cone_rows.rs	test	4	oracle
 crates/geom-brep/src/curve_face/conic_quadric/in_band_sweep.rs	test	1	oracle
@@ -38,13 +38,14 @@ crates/geom-brep/src/curve_face/pose.rs	test	3	oracle
 crates/geom-brep/src/curve_face/window_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_pair/one_curve_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_pair/pose.rs	prod	6	re-pose,far-centre
+crates/geom-brep/src/curve_pair/pose.rs	test	1	oracle
 crates/geom-brep/src/curve_pair/pose/level_rows.rs	test	1	oracle
 crates/geom-brep/src/curve_pair/pose/window.rs	prod	2	re-pose
 crates/geom-brep/src/extent.rs	prod	1	re-pose
 crates/geom-brep/src/extent.rs	test	1	oracle
 crates/geom-brep/src/half_angle.rs	prod	1	re-pose
 crates/geom-brep/src/half_angle.rs	test	8	oracle
-crates/geom-brep/src/implicit.rs	prod	57	re-pose,far-centre
+crates/geom-brep/src/implicit.rs	prod	50	re-pose,far-centre
 crates/geom-brep/src/implicit.rs	test	12	oracle
 crates/geom-brep/src/intersect.rs	prod	8	re-pose
 crates/geom-brep/src/intersect.rs	test	1	oracle
@@ -125,8 +126,8 @@ crates/geom/src/curves.rs	test	3	oracle
 crates/geom/src/curves/conic.rs	prod	12	far-centre
 crates/geom/src/curves/conic.rs	test	10	oracle
 crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
-crates/geom/src/curves/conic/polynomial.rs	prod	28	re-pose,far-centre
-crates/geom/src/curves/conic/polynomial_rows.rs	test	4	oracle
+crates/geom/src/curves/conic/polynomial.rs	prod	38	re-pose,far-centre
+crates/geom/src/curves/conic/polynomial_rows.rs	test	11	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
