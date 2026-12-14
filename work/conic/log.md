@@ -1028,3 +1028,14 @@
     The `on_carrier` foot-seed GREEN row this PR had filed is deleted: 9222 re-pinned the census on main.
   - **Checked locally:** clippy `-D warnings` on geom, geom-brep and topo; all gate scripts; and the concision, meridian, net, `on_carrier` rows, `within_band` and pose rows (197 of 197). Hosted CI at 4e64eea8 had one red of its own (the concision row), now fixed; its other reds are main's (the radius-1500 row, the window-oracle pin, and the foot-seed census, fixed on main since).
   - **State-sync:** the row closes. Notes go on GREEN's log (three main-red filings) and GERM's (the Taylor-terms row). The lane is archived.
+  - 2026-12-14, 08:58Z — (CONIC orchestrator) **chart-focal (9238) M1(b): the f64 envelope is computed as if exact; only the polynomial's bound against the stored numbers is charged.**
+    - **The lane's fork.** At ε 1e-12, two sweep rows go from certified to escalated on check 4:
+      - `a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling`, margin 3.06e-12;
+      - `steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt`, margin 1.56e-12.
+      The arithmetic part is about 2e-14 in each. The rest is the envelope's own-rounding charge: 24u × Σ|terms| per order, about 135 u at the arc's scale. The lane offered three options: re-baseline (A), an Interval re-run (B), or a fitted multiple (C).
+    - **Ruled D, by the ratified text.** `crates/geom-core/README.md` "Float rounding" says a computation is posed well-conditioned "and at `f64` is then computed as if exact"; the admission rule "is the one statement about rounding, and no site charges it".
+      - My 05:06Z wording, "the f64 envelope answers for its own arithmetic", contradicted that. The 14 wrong certificates were a conditioning fault (`q`'s cancelling form), and re-posing `q` answered them.
+      - The own-rounding charges on H−C and R come out. The carrier heights' `ConicPoly` `.error` stays: it is the polynomial's distance from the stored numbers (the seed-0x2 far-centre trial needs it).
+      - The exact-oracle rows are stated against Kε: a miss between ε and Kε is inside the admission headroom.
+      - If anything certifies past Kε, the form at fault is re-posed. If that is not found within about 30 minutes, the fallback is A plus a P2 row.
+    - **Class.** An orchestrator ruling phrased against ratified text is carried out literally by the lane. Before ruling on rounding, quote the README sentence the ruling applies.
