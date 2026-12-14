@@ -48,7 +48,7 @@ use super::Phi;
 use crate::ssi::enclose::{JetOrder, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::node::Jets;
-use crate::ssi::node::{Isolated, Krawczyk, krawczyk, mid, range};
+use crate::ssi::node::{Isolated, Krawczyk, krawczyk, mid, range, read};
 use crate::ssi::section::sign;
 
 pub(in crate::pair_section) use crate::ssi::node::Kind;
@@ -192,6 +192,35 @@ pub(super) fn at_crossing(
         z: p.z,
     });
     phi.floor_metres(phi.value(q), q)
+}
+
+/// **`∇φ` over a cell at second order**, by the mean-value form about
+/// its middle `m`: `∇φ(m) + H·(X − m)`, `H` `φ`'s Hessian over the
+/// closed cell `X`. Sound where `∇φ` is continuous over the cell, as it
+/// is inside a piece between creases: where a knot inside the cell
+/// breaks the second derivatives, `H` hulls each span's. About a
+/// critical point whose Hessian is small beside either surface's
+/// curvature, this is the reading that shrinks with the cell's distance
+/// from the point; the first-order one is as wide as the curvature.
+pub(super) fn about_middle(jets: &Jets<'_>, phi: Phi<'_>, cell: UvRect) -> [Interval; 2] {
+    let x = [
+        Interval::from_bounds(cell.u.0, cell.u.1),
+        Interval::from_bounds(cell.v.0, cell.v.1),
+    ];
+    let m = x.map(|x| Interval::point(mid(x)));
+    let g = read(jets, phi, (m[0], m[1]), JetOrder::First).gradient;
+    let h = read(jets, phi, (x[0], x[1]), JetOrder::Second).hessian;
+    let d = [x[0] - m[0], x[1] - m[1]];
+    [0, 1].map(|k| g[k] + h[k][0] * d[0] + h[k][1] * d[1])
+}
+
+/// Two enclosures of one quantity met, `second` only where it certifies.
+pub(super) fn met(first: Interval, second: Interval) -> Interval {
+    if second.is_certified() {
+        first.meet(second)
+    } else {
+        first
+    }
 }
 
 /// **What the sweep reads of a cell's critical point** ([`decide`]).

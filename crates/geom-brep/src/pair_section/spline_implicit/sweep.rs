@@ -19,7 +19,7 @@
 //!   boxes ([`NurbsBoxes::deriv_box_closed`], [`NurbsBoxes::speed_sup`])
 //!   and `∇f` over the cell's box (the plane's unit normal), its
 //!   numerator met with `∇φ`'s mean-value form about the cell's middle
-//!   ([`second_order`]), levered by the feature extent, is decided off
+//!   ([`critical::about_middle`]), levered by the feature extent, is decided off
 //!   zero (`spline_sweep_regular`), as the march decides
 //!   transversality;
 //! - **claimed** where a decided critical point's region holds it;
@@ -94,14 +94,12 @@
 use std::cell::{Cell, OnceCell, RefCell};
 
 use geom_core::bisect::{Budget, Exhausted, Step, bisect_within};
-use geom_core::interval::certification::Certification;
 use geom_core::k_stats::decide;
 use geom_core::{Band, Interval, Margin, Sign, Vec3};
 
 use crate::ssi::SsiError;
-use crate::ssi::enclose::{JetOrder, NurbsBoxes, UvWindow};
+use crate::ssi::enclose::{NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::{SweepFloor, UvRect, sweep_chart_regular};
-use crate::ssi::node::{self, Jets};
 use crate::ssi::residual::ImplicitForm;
 
 mod critical;
@@ -218,17 +216,12 @@ pub(super) fn sweep(
         let d = boxes.deriv_box_closed(w, along_u);
         let speed = Interval::from_certified(speed);
         let first = sine(n, length, Vec3::new(d.x, d.y, d.z), speed);
-        let second = second() / (length * speed);
-        let slope = if second.is_certified() {
-            first.meet(second)
-        } else {
-            first
-        };
+        let slope = critical::met(first, second() / (length * speed));
         off_as("spline_sweep_regular", Margin::levered(slope, extent))
     };
     let regular = |cell: UvRect| {
         let second = OnceCell::new();
-        let partial = |k: usize| second.get_or_init(|| second_order(boxes, phi, cell))[k];
+        let partial = |k: usize| second.get_or_init(|| critical::about_middle(boxes, phi, cell))[k];
         cell.window().is_some_and(|w| {
             slope_off(w, true, &|| partial(0)) || slope_off(w, false, &|| partial(1))
         })
@@ -445,31 +438,6 @@ pub(super) fn sweep(
         }
         declined => declined,
     }
-}
-
-/// **`∇φ` over a cell at second order**, by the mean-value form about
-/// its middle `m`: `∇φ(m) + H·(X − m)`, `H` `φ`'s Hessian over the
-/// closed cell `X` ([`node::read`]). Sound where `∇φ` is continuous over
-/// the cell, as it is inside a piece between creases: where a knot
-/// inside the cell breaks the second derivatives, `H` hulls each span's.
-/// About a critical point whose Hessian is small beside either surface's
-/// curvature, this is the reading that shrinks with the cell's distance
-/// from the point; the first-order one is as wide as the curvature.
-fn second_order(boxes: &NurbsBoxes<'_, f64>, phi: Phi<'_>, cell: UvRect) -> [Interval; 2] {
-    let jets: &Jets<'_> = boxes;
-    let iv = |r: (f64, f64)| Interval::from_bounds(r.0, r.1);
-    let (x, m) = (
-        [iv(cell.u), iv(cell.v)],
-        [
-            geom::mid_param(cell.u.0, cell.u.1),
-            geom::mid_param(cell.v.0, cell.v.1),
-        ],
-    );
-    let at = |k: usize| Interval::point(m[k]);
-    let g = node::read(jets, phi, (at(0), at(1)), JetOrder::First).gradient;
-    let h = node::read(jets, phi, (x[0], x[1]), JetOrder::Second).hessian;
-    let d = [x[0] - at(0), x[1] - at(1)];
-    [0, 1].map(|k| g[k] + h[k][0] * d[0] + h[k][1] * d[1])
 }
 
 /// How far a cell is widened about itself, each way, as a fraction of
