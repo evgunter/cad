@@ -125,13 +125,36 @@ fn stated(doc: &ProfileDoc, e: &NodeError) -> Option<f64> {
     let n = failure.notation(Notation::DEFAULT);
     failure.levers.iter().find_map(|l| match l {
         FailureLever::Slot {
-            under: Some(under), ..
+            shown: Some(sweep::blend::SizeShown::Under(under)),
+            ..
         } => {
             let told = geom_core::Tell::told_in(under, n).to_string();
             Some(
                 told.trim_end_matches(" mm")
                     .parse()
                     .unwrap_or_else(|_| panic!("the bound reads in mm: {told}")),
+            )
+        }
+        _ => None,
+    })
+}
+
+/// The one size a failure shows builds on its size lever, in mm as told
+/// (`SizeShown::Builds`): stated where a smaller size may be refused
+/// while that one builds, so only it is held to building.
+fn builds(doc: &ProfileDoc, e: &NodeError) -> Option<f64> {
+    let failure = e.failure(doc, Speaker::of(doc));
+    let n = failure.notation(Notation::DEFAULT);
+    failure.levers.iter().find_map(|l| match l {
+        FailureLever::Slot {
+            shown: Some(sweep::blend::SizeShown::Builds(size)),
+            ..
+        } => {
+            let told = geom_core::Tell::told_in(size, n).to_string();
+            Some(
+                told.trim_end_matches(" mm")
+                    .parse()
+                    .unwrap_or_else(|_| panic!("the size reads in mm: {told}")),
             )
         }
         _ => None,
@@ -155,7 +178,8 @@ const UNDER: [f64; 5] = [1.0, 0.999, 0.99, 0.9, 0.5];
 
 /// Every request of `requests` at every size of `sizes`, as a fillet
 /// and as a chamfer: where the refusal states a bound, each fraction of
-/// [`UNDER`] of it must build. Returns (bounds stated, the breaks).
+/// [`UNDER`] of it must build, and where it states one size that builds,
+/// that size must. Returns (sizes stated, the breaks).
 fn sweep(
     label: &str,
     s: &Solid,
@@ -171,6 +195,17 @@ fn sweep(
                 let Some((d, e)) = refused(s, request, size, chamfer) else {
                     continue;
                 };
+                if let Some(shown) = builds(&d, &e) {
+                    stated_count += 1;
+                    if let Some((d2, e2)) = refused(s, request, shown, chamfer) {
+                        broken.push(format!(
+                            "{label}#{i} {what} {size} mm: said {shown} mm builds, and it is \
+                             refused: {}",
+                            line_of(&d2, &e2)
+                        ));
+                    }
+                    continue;
+                }
                 let Some(bound) = stated(&d, &e) else {
                     if verbose() {
                         println!("{label}#{i} {what} {size}: no bound | {}", line_of(&d, &e));
@@ -464,8 +499,9 @@ fn the_told_bound_is_three_figures_of_the_readers_unit_and_not_above_the_bound()
 }
 
 /// **A bound a hair under a round number is not told as that number**:
-/// the bound is offered to be typed back, and the door tried it only
-/// from 0.99999 of it down, so the number told is not above it.
+/// the bound is offered to be typed back, and the door tried the bound
+/// itself, so the number told is not above it by more than the float's
+/// own spacing.
 #[test]
 fn a_bound_a_hair_under_a_round_number_is_not_told_as_the_round_number() {
     let mut broken = Vec::new();

@@ -108,7 +108,7 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
     let Some(FailureLever::Slot {
         node,
         slot: SlotId::Radius,
-        under: Some(under),
+        shown: Some(sweep::blend::SizeShown::Under(under)),
     }) = failure.levers.first()
     else {
         panic!(
@@ -296,7 +296,8 @@ fn a_size_just_under_the_stated_bound_passes_on_a_parallelogram() {
             .expect("the premise: a 150 mm blend on the obtuse corner fails");
         let failure = error.failure(&failed_doc, Speaker::of(&failed_doc));
         let Some(FailureLever::Slot {
-            under: Some(under), ..
+            shown: Some(sweep::blend::SizeShown::Under(under)),
+            ..
         }) = failure.levers.first()
         else {
             panic!("chamfer={chamfer}: a bound is stated: {:?}", failure.levers);
@@ -415,7 +416,8 @@ fn review_probe(
     let head = failure.headline(n).to_string();
     let bound = failure.levers.iter().find_map(|l| match l {
         FailureLever::Slot {
-            under: Some(under), ..
+            shown: Some(sweep::blend::SizeShown::Under(under)),
+            ..
         } => Some(geom_core::Tell::told_in(under, n).to_string()),
         _ => None,
     });
@@ -429,7 +431,7 @@ fn review_probe(
             .trim_end_matches(" mm")
             .parse()
             .unwrap_or_else(|_| panic!("bound reads mm: {b}"));
-        for k in [0.999, 0.99999] {
+        for k in [0.99999, 0.999, 0.5] {
             match review_try(base, extrude, edges, b * k, chamfer) {
                 None => line.push_str(&format!(" | {k}x builds")),
                 Some((d2, e2)) => {
@@ -437,7 +439,8 @@ fn review_probe(
                     let n2 = f2.notation(Notation::DEFAULT);
                     let b2 = f2.levers.iter().find_map(|l| match l {
                         FailureLever::Slot {
-                            under: Some(under), ..
+                            shown: Some(sweep::blend::SizeShown::Under(under)),
+                            ..
                         } => Some(geom_core::Tell::told_in(under, n2).to_string()),
                         _ => None,
                     });
@@ -526,9 +529,12 @@ fn a_bound_holds_on_single_edges_of_a_plate_and_a_parallelogram() {
     let r = review_sweep("L", &doc, ex, &reqs, &[70.0, 45.0, 25.0]);
     total = (total.0 + r.0, total.1 + r.1);
     println!("TOTAL hard={} soft={}", total.0, total.1);
+    // A range is stated only where every size under it builds: a refusal
+    // there by any decision, clearance or another, breaks it.
     assert_eq!(
-        total.0, 0,
-        "a size under a stated bound failed the clearance screen again"
+        total,
+        (0, 0),
+        "a size under a stated bound was refused (by clearance, by another decision)"
     );
 }
 
@@ -562,9 +568,12 @@ fn a_bound_holds_on_a_holed_plate() {
         total = (total.0 + r.0, total.1 + r.1);
     }
     println!("TOTAL hard={} soft={}", total.0, total.1);
+    // A range is stated only where every size under it builds: a refusal
+    // there by any decision, clearance or another, breaks it.
     assert_eq!(
-        total.0, 0,
-        "a size under a stated bound failed the clearance screen again"
+        total,
+        (0, 0),
+        "a size under a stated bound was refused (by clearance, by another decision)"
     );
 }
 
@@ -583,9 +592,12 @@ fn a_bound_holds_on_two_edge_requests() {
         total = (total.0 + r.0, total.1 + r.1);
     }
     println!("TOTAL hard={} soft={}", total.0, total.1);
+    // A range is stated only where every size under it builds: a refusal
+    // there by any decision, clearance or another, breaks it.
     assert_eq!(
-        total.0, 0,
-        "a size under a stated bound failed the clearance screen again"
+        total,
+        (0, 0),
+        "a size under a stated bound was refused (by clearance, by another decision)"
     );
 }
 
@@ -594,7 +606,8 @@ fn review_bound_mm(d: &ProfileDoc, e: &NodeError) -> Option<f64> {
     let n = failure.notation(Notation::DEFAULT);
     failure.levers.iter().find_map(|l| match l {
         FailureLever::Slot {
-            under: Some(under), ..
+            shown: Some(sweep::blend::SizeShown::Under(under)),
+            ..
         } => {
             let told = geom_core::Tell::told_in(under, n).to_string();
             Some(
@@ -607,12 +620,32 @@ fn review_bound_mm(d: &ProfileDoc, e: &NodeError) -> Option<f64> {
     })
 }
 
-/// The 80 x 50 plate, 100 tall, with a 5 mm hole at its middle; one
-/// long top edge filleted at 60 mm. The pairwise screen stands down on
-/// the hole's ring (`battery::strip_decided`), so the number it states
-/// does not cover that ring: the bound told is the one a size just
-/// under it was built at, never the screen's "under 50 mm" that
-/// `fillet3_face_clearance` refuses under another refusal.
+/// The size a failure shows builds on its size lever, in mm as told:
+/// `Builds`' one size, never a range.
+fn review_builds_mm(d: &ProfileDoc, e: &NodeError) -> Option<f64> {
+    let failure = e.failure(d, Speaker::of(d));
+    let n = failure.notation(Notation::DEFAULT);
+    failure.levers.iter().find_map(|l| match l {
+        FailureLever::Slot {
+            shown: Some(sweep::blend::SizeShown::Builds(size)),
+            ..
+        } => {
+            let told = geom_core::Tell::told_in(size, n).to_string();
+            Some(
+                told.trim_end_matches(" mm")
+                    .parse()
+                    .unwrap_or_else(|_| panic!("mm: {told}")),
+            )
+        }
+        _ => None,
+    })
+}
+
+/// The 80 x 50 plate, 100 tall, with a 5 mm hole at its middle; every
+/// edge filleted and chamfered at 60 mm. The hole's ring is one a larger
+/// blend can swallow and a smaller one cross, so the clearance decision
+/// does not fall with the size: no refusal states a range ("under X"),
+/// and the size one states builds, typed back as told.
 #[test]
 fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
     let (doc, ex, edges) = review_solid(
@@ -634,34 +667,30 @@ fn a_size_under_the_stated_bound_builds_on_a_holed_plate() {
             let Some((d, e)) = review_try(&doc, ex, &req, 60.0, chamfer) else {
                 continue;
             };
-            let Some(bound) = review_bound_mm(&d, &e) else {
+            if let Some(bound) = review_bound_mm(&d, &e) {
+                broken.push(format!(
+                    "chamfer={chamfer} {edge:?}: a ringed body states a range, under {bound} mm"
+                ));
+            }
+            let Some(size) = review_builds_mm(&d, &e) else {
                 continue;
             };
             stated += 1;
-            if let Some((d2, e2)) = review_try(&doc, ex, &req, bound * 0.999, chamfer) {
-                // The largest size that does build, by bisection.
-                let (mut lo, mut hi) = (0.5, bound * 0.999);
-                let builds_lo = review_try(&doc, ex, &req, lo, chamfer).is_none();
-                for _ in 0..12 {
-                    let mid = 0.5 * (lo + hi);
-                    if review_try(&doc, ex, &req, mid, chamfer).is_none() {
-                        lo = mid
-                    } else {
-                        hi = mid
-                    }
-                }
+            if let Some((d2, e2)) = review_try(&doc, ex, &req, size, chamfer) {
                 broken.push(format!(
-                    "chamfer={chamfer} {edge:?}: said under {bound} mm; {} mm is refused: {} (builds at 0.5: {builds_lo}; largest building size found ~{lo:.2} mm)",
-                    bound * 0.999,
+                    "chamfer={chamfer} {edge:?}: said {size} mm builds, and it is refused: {}",
                     e2.failure(&d2, Speaker::of(&d2)).line(Notation::DEFAULT)
                 ));
             }
         }
     }
-    assert!(stated > 0, "the premise: some edge states a bound");
+    assert!(
+        stated > 0,
+        "the premise: some edge states a size that builds"
+    );
     assert!(
         broken.is_empty(),
-        "{} of {stated} stated bounds were followed by a refusal:\n{}",
+        "{} breaks over {stated} stated sizes:\n{}",
         broken.len(),
         broken.join("\n")
     );
@@ -800,7 +829,8 @@ fn the_bound_told_in_inches_is_not_above_the_bound() {
         let n = failure.notation(Notation::DEFAULT);
         let head = failure.headline(n).to_string();
         let Some(FailureLever::Slot {
-            under: Some(under), ..
+            shown: Some(sweep::blend::SizeShown::Under(under)),
+            ..
         }) = failure.levers.first()
         else {
             panic!("a bound: {head}")
