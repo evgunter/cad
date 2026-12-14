@@ -1320,3 +1320,11 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 2026-12-14 23:56Z
 - Fork 12: 41 answered. Cut's point AGREED (principle "chord point"; cut point is a line; honesty sentence; row + order question). Regression diagnosis agreed; means differ (A: 1/16 step, end serves, division point dropped run-wide; B: fraction 2^-20/2^-30 one line, new constant). Addendum 42 sent (problem @ bde00efd39); record @ 8a6132c870. Lane running M1 (thinness), M2 (A, B@2^-20, B@2^-30), M3 (panic text, pole-map source).
 - Pending text edits for v9: A's figure (two-hundredth); principle word; means sentence for the cut; For Ev chord-cut paragraph; laid-once clause per whichever means; "Other ratified text edited" gains the clearance pointer.
+
+## 2026-12-14 23:57Z
+- B answered 42 (ev12/B-add42-2357Z.md): takes A's rule for a division point beside an end (had misread it as round 11's); adds: two undroppable lines (two ends; end + cut point; floor point) closer than a small fixed fraction of the step are one line (new constant) — A's "laid once within rounding" leaves the same window between two ends. Asked lane (priority now) for the two-ends cell and (A), (A)+fraction at 2^-20/2^-30. Waiting for A on 42.
+- Lane 1(b): window at fixed multiple of allowance (1.5x refuses, 2x meshes ~1.2), same at x100; r 0.05 moves dot 3%; lattice sliver <1 at r 0.05 (one fold round). ev12/lane-1b-window-2355Z.md. Not yet forwarded to designers (send with M1).
+- PR 9312 reviewer progress 23:56Z: no MAJOR; 1,450 probe readings OK; five d9 golden pairs red in its container at the frozen head, base runs building.
+
+## 2026-12-14 23:59Z
+- Fork 12: designers crossed on 42 (A -> fraction with line-at-end clause; B -> sixteenth + fraction for undroppables). M1: window does not widen with thinness. Addendum 43 sent (problem @ c036763c9b): one assembled single-threshold rule + 5 questions. Record @ ba63488820. Lane runs (A), (A+F), (F) + two-ends cell + small far rim.
