@@ -26,8 +26,6 @@ That is C6's own sentence (`crates/geom-brep/README.md`): "a numerical routine's
 - **The body.** `topo::pcurves::mint` (`derive_general_image`, through `FittedLane::general_image` and `pcurve_cache::general_image_lane`) stores the image as `Pcurve<T>::General(Arc<NurbsCurve2<T>>)`, and the SSI trace's as `Pcurve<T>::Fitted`. `Pcurve<T>` is a body's stored description, `T` by type.
 - **The certificate.** `ssi::certify::incidence_limbs` reads `IncidenceOperand::Chart(&NurbsSurface<T>, &NurbsCurve2<T>)`: limb 2 is the composite hull of `|S(P(t)) − C(t)|`, the wall composed with the image as two nets at one scalar. `edge_nurbs`'s own callers (`plane_nurbs_limbs`, the pair lane's `exact_chart_image`) hand the image to the same reader.
 
-- **A candidate iso line.** `topo::pcurves::mint::computed_foot` lifts a measured chart foot a candidate `Pcurve::IsoLine` is built from; the candidate is judged whole at the probe (`probe_pick`). A fitted proposal, admitted by the image's door as this row's lift is; moved here from `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`, whose design fork sorted it so. Reached only where `T::fitted_lane()` is `Some`, but bounded `Real`.
-
 So an image typed `NurbsCurve2<f64>` would be lifted by each of those readers instead (the composition needs the image's poles at `T`), which moves the conversion downstream and multiplies it. Keeping it `f64` by type means `Pcurve<T>`'s two fitted arms hold `f64` nets and the composition takes a mixed pair: a redesign of the fitted lane, and a change to C6's sentence above, which is ratified text.
 
 ## The question
