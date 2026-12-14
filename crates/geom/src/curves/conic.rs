@@ -78,7 +78,7 @@
 //! [`Conic::unit_in_plane`]), and the conic's height along a direction
 //! as a first harmonic about that point, posed per placement inside one
 //! opaque value that answers at a parameter, over a window, at its
-//! extremes and at its roots ([`Conic::height_along`], [`Height`]). Its
+//! extremes and at its roots ([`Conic::height_along`], [`ConicPoly`]). Its
 //! centre is a datum of the whole conic ([`Conic::centre`], a
 //! [`Centre`] no decision reads), and the stored
 //! data are walked by name ([`Curve3::data`], whose datum for the stored
@@ -127,10 +127,11 @@
 //!   the stored numbers state then leaves the plane through its stored
 //!   point normal to its axis by `a·|u_ref·axis|·(1 − cos θ)` from the seam
 //!   (8.3e-9 m at `θ = 0.5` on a semi-axis of 1e9).
-//!   [`Conic::height_of`], [`Conic::along`] and every [`Height`] reading
-//!   take the frame as square, so they read that plane and not the stated
-//!   curve's departure from it
-//!   (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`).
+//!   [`Conic::height_of`] and [`Conic::along`] take the frame as square,
+//!   so they read that plane and not the stated curve's departure from it
+//!   (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`);
+//!   a [`ConicPoly`] is read off the stated directions, so it is the
+//!   stated curve's.
 //! - **Sizes are [`Size`]s** (DESIGN `[sizes]`). A radius and both
 //!   semi-axes are lengths, in metres, finite and strictly positive:
 //!   the constructors ([`Circle::new`], [`Ellipse::new`]) take them
@@ -511,16 +512,22 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     }
 
     /// **The `(lo, hi)` of `(P(θ) − origin)·n` over `window`**:
-    /// [`Self::height_along`]'s [`Height::extent`]. `n` need not be unit.
+    /// [`Self::height_along`]'s [`ConicPoly::extent`]. `n` need not be unit.
     fn extent_along(&self, window: &ArcWindow<T>, origin: Point3<T>, n: Vec3<T>) -> (T, T) {
         self.height_along(origin, n).extent(window)
     }
 
     /// **The conic's height along `n` from `o`**, `(P(θ) − o)·n`, a first
-    /// harmonic in `θ` stated from the point the conic stores ([`Height`]).
+    /// harmonic in `θ` stated from the point the conic stores ([`ConicPoly`]).
     /// `n` need not be unit. Its parts are [`Self::along`]'s, read with the
     /// frame taken as square ("A unit frame, by its type").
-    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T>;
+    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> ConicPoly<T> {
+        self.position().height(o, n)
+    }
+
+    /// **Where the conic is**: its opaque [`Position`] about the point it
+    /// stores, from which a reader builds the [`ConicPoly`] it asks.
+    fn position(&self) -> Position<T>;
 
     /// **The cover of the arc over `window`**, stated from the point
     /// the conic stores. This body is a conic held at its centre's
@@ -587,21 +594,7 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// of its own size, so its cross with `â` cancels nothing. Away from parallel both
     /// forms are as good, so the choice at `â·n = 0` is free.
     fn along(&self, n: Vec3<T>) -> (T, T) {
-        let (a, b) = self.semi_axes();
-        let axis = self.axis();
-        let across = |m: Vec3<T>| axis.cross(m).cross(axis);
-        // `|n|·â`, so the difference rounds at `n`'s own scale.
-        let scaled = axis * n.norm();
-        let (facing, away) = (across(n - scaled), across(n + scaled));
-        let key = axis.dot(n);
-        let d = Vec3::new(
-            key.select_le_zero(away.x, facing.x),
-            key.select_le_zero(away.y, facing.y),
-            key.select_le_zero(away.z, facing.z),
-        );
-        // `(â × m) × â` is `m`'s part across the plane only for a unit
-        // `â`; the frame's axis is unit by the conic's convention.
-        (a * self.u_ref().dot(d), b * self.v_ref().dot(d))
+        self.position().along(n)
     }
 
     /// **The conic's belly across the plane through `o` with unit
@@ -743,8 +736,12 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn level_at(&self, p: Point3<T>) -> (T, (T, T)) {
         (**self).level_at(p)
     }
-    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {
+    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> ConicPoly<T> {
         (**self).height_along(o, n)
+    }
+
+    fn position(&self) -> Position<T> {
+        (**self).position()
     }
     fn unit_of(&self, w: Vec3<T>) -> (T, T) {
         (**self).unit_of(w)
@@ -796,8 +793,9 @@ fn offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (T, T) {
     (-(T::from_f64(2.0) * sh.powi(2) - (T::one() - c0)), s - s0)
 }
 
-/// A sine or a cosine as computed, charged an ulp.
-fn transcendental<T: Real>(x: T) -> Rounded<T> {
+/// **A sine or a cosine as computed, charged an ulp**: the one home of
+/// that charge for every running reading of a conic's parameter.
+pub fn transcendental<T: Real>(x: T) -> Rounded<T> {
     Rounded {
         value: x,
         error: T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF) * x.abs(),
@@ -847,7 +845,7 @@ fn offset_extent<T: Real>(window: &ArcWindow<T>, p: T, q: T, phase: (T, T)) -> (
 
 /// **The trough and the crest of `p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)`
 /// over the whole turn**, `−(A + k)` and `A − k`, each through
-/// [`over_anchor`]: [`offset_extent`]'s and [`Height::extremes`]'.
+/// [`over_anchor`]: [`offset_extent`]'s and [`ConicPoly::extremes`]'.
 fn offset_crests<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (T, T) {
     let amp = (p.powi(2) + q.powi(2)).sqrt();
     let k = p * c0 + q * s0;
@@ -858,7 +856,7 @@ fn offset_crests<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (T, T) {
 /// The row a harmonic's crest angle records its cut side under.
 const CREST_ROW: &str = "conic_harmonic_crest";
 
-/// **[`Height::roots`] about the centre**: `c₀ + p·cos θ + q·sin θ`,
+/// **[`ConicPoly::roots`] about the centre**: `c₀ + p·cos θ + q·sin θ`,
 /// `c₀` already less the level, about the crest's angle ([`crest_roots`]).
 fn centred_roots<T: Decide>(c0: T, p: T, q: T) -> [T; 2] {
     let swing = (p.powi(2) + q.powi(2)).sqrt();
@@ -891,7 +889,7 @@ pub fn crest_roots<T: Real>(at_hi: T, (cross_lo, cross_hi): (T, T)) -> [T; 2] {
     [at_hi + psi, at_hi - psi]
 }
 
-/// **[`Height::roots`] about an anchor at the anomaly `phase`**:
+/// **[`ConicPoly::roots`] about an anchor at the anomaly `phase`**:
 /// `h + p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)`, `h` the anchor's
 /// height less the level. In `φ = θ − θ₀` it is
 /// `h + P·(cos φ − 1) + Q·sin φ`, and with `t = tan(φ/2)`
@@ -1184,22 +1182,21 @@ impl<T: Real> Conic<T> for Circle<T> {
         self.at
     }
 
+    fn position(&self) -> Position<T> {
+        Position::new(
+            self.at.origin(),
+            (self.at.u_ref(), self.at.v_ref(), self.at.axis()),
+            self.semi_axes(),
+            Held::Centre,
+        )
+    }
+
     fn statement(&self) -> Statement<T> {
         Statement {
             at: self.at,
             phase: None,
             semi: (self.radius, self.radius),
             circle: true,
-        }
-    }
-
-    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {
-        let (p, q) = self.along(n);
-        Height {
-            at: crate::frame::plane_offset(o, n, self.at.origin()),
-            p,
-            q,
-            held: Held::Centre,
         }
     }
 
@@ -1290,143 +1287,6 @@ impl<T: Real> Conic<T> for Circle<T> {
             minor: self.radius.get(),
             major_dir: self.at.u_ref(),
             phase: T::zero(),
-        }
-    }
-}
-
-/// **A conic's height along a direction from a point**, `(P(θ) − o)·n`
-/// ([`Conic::height_along`]): a first harmonic in the conic's parameter,
-/// stated from the point the conic stores and posed per placement, which
-/// no reader sees. Held at its centre it is `c₀ + p·cos θ + q·sin θ`, `c₀`
-/// the centre's height; held on its arc
-/// `h + p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)`, `h` the anchor's height,
-/// read through the evaluator's offsets, so beside the anchor every
-/// reading below holds at the arc's scale however far the centre lies.
-/// Opaque: its `Debug` names the type and no field.
-#[derive(Clone, Copy)]
-pub struct Height<T: Real> {
-    /// The stored point's height.
-    at: T,
-    /// `(a·(u_ref·n), b·(v_ref·n))`, [`Conic::along`].
-    p: T,
-    q: T,
-    held: Held<T>,
-}
-
-impl<T: Real> core::fmt::Debug for Height<T> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Height").finish_non_exhaustive()
-    }
-}
-
-impl<T: Real> Height<T> {
-    /// The height at `theta`.
-    #[must_use]
-    pub fn at(&self, theta: T) -> T {
-        match self.held {
-            Held::Centre => {
-                let (s, c) = theta.sin_cos();
-                self.at + self.p * c + self.q * s
-            }
-            Held::Arc { phase } => {
-                let (ku, kv) = offsets(theta, phase);
-                self.at + (self.p * ku + self.q * kv)
-            }
-        }
-    }
-
-    /// `dH/dθ` at `theta`, `q·cos θ − p·sin θ`: no position enters it.
-    #[must_use]
-    pub fn slope(&self, theta: T) -> T {
-        let (s, c) = theta.sin_cos();
-        self.q * c - self.p * s
-    }
-
-    /// The swing `√(p² + q²)`: half the height's range over a turn.
-    #[must_use]
-    pub fn swing(&self) -> T {
-        (self.p.powi(2) + self.q.powi(2)).sqrt()
-    }
-
-    /// **The least and the greatest height over the whole conic**: about
-    /// the centre its height less and plus the swing, about the anchor its
-    /// height plus the trough's and the crest's offsets, each formed with
-    /// no cancellation.
-    #[must_use]
-    pub fn extremes(&self) -> (T, T) {
-        match self.held {
-            Held::Centre => {
-                let swing = self.swing();
-                (self.at - swing, self.at + swing)
-            }
-            Held::Arc { phase } => {
-                let (trough, crest) = offset_crests(self.p, self.q, phase);
-                (self.at + trough, self.at + crest)
-            }
-        }
-    }
-
-    /// **The `(lo, hi)` of the height over `window`**: an end reads as
-    /// [`Self::at`] does, and a crest or trough inside the window as
-    /// [`Self::extremes`] does.
-    #[must_use]
-    pub fn extent(&self, window: &ArcWindow<T>) -> (T, T) {
-        match self.held {
-            Held::Centre => window.extent(self.at, self.p, self.q),
-            Held::Arc { phase } => {
-                let (lo, hi) = offset_extent(window, self.p, self.q, phase);
-                (self.at + lo, self.at + hi)
-            }
-        }
-    }
-}
-
-impl<T: Decide> Height<T> {
-    /// The angle of the height's crest, in the angle window
-    /// ([`Azimuth::principal_as`]).
-    #[must_use]
-    pub fn crest(&self) -> T {
-        Azimuth::of(self.q, self.p).principal_as(CREST_ROW, geom_core::Band::least())
-    }
-
-    /// **Where the height equals `level`**: `[falling, rising]`, the root
-    /// past the crest and the one before it, posed per placement. About
-    /// the centre each is read from the extreme that has crossed `level`
-    /// the less, to that extreme's own relative precision, the crest's
-    /// angle plus and less the half-chord. About the anchor the roots
-    /// solve the evaluator's own form in `t = tan(φ/2)`, `φ = θ − θ₀` the
-    /// angle from the anchor, by the pair that cancels nothing where the
-    /// slope at the anchor is decided, so a root beside the anchor reads
-    /// to its own relative precision however far the centre lies. Where
-    /// that slope is undecided its enclosure widens the roots, by its
-    /// width against the square root (ledger row F49). Where the height
-    /// does not reach `level`, both are its extreme nearer it.
-    #[must_use]
-    pub fn roots(&self, level: T) -> [T; 2] {
-        let h = self.at - level;
-        match self.held {
-            Held::Centre => centred_roots(h, self.p, self.q),
-            Held::Arc { phase } => anchored_roots(h, self.p, self.q, phase),
-        }
-    }
-
-    /// **[`Self::roots`] with the extremes as the caller read them**:
-    /// `(lo, hi)`, the height's least and greatest less `level`, the one
-    /// nearer zero read to its own digits (`geom-brep`'s
-    /// `nearer_by_belly`, through [`Conic::belly_along`]). About the centre
-    /// the half-chord is read from the extreme that has crossed the less,
-    /// as a fraction of the swing ([`crest_roots`]), so a shallow crossing
-    /// of a far-centred conic reads its roots to the belly's precision,
-    /// where `c₀ ∓ A` formed here would cancel; about the anchor the
-    /// roots are [`Self::roots`]', the extremes unread.
-    #[must_use]
-    pub fn roots_from(&self, level: T, (lo, hi): (T, T)) -> [T; 2] {
-        match self.held {
-            Held::Centre => {
-                let two = self.swing() + self.swing();
-                crest_roots(self.crest(), ((T::zero() - lo) / two, hi / two))
-            }
-            Held::Arc { phase } => anchored_roots(self.at - level, self.p, self.q, phase),
         }
     }
 }
@@ -1987,14 +1847,13 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         Ellipse::semi_sizes(self)
     }
 
-    fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {
-        let (p, q) = self.along(n);
-        Height {
-            at: crate::frame::plane_offset(o, n, self.at.origin()),
-            p,
-            q,
-            held: self.held,
-        }
+    fn position(&self) -> Position<T> {
+        Position::new(
+            self.at.origin(),
+            (self.at.u_ref(), self.at.v_ref(), self.at.axis()),
+            self.semi_axes(),
+            self.held,
+        )
     }
 
     fn height_of(&self, p: Point3<T>) -> T {
@@ -3450,3 +3309,6 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod door_rows;
+
+mod polynomial;
+pub use polynomial::{ConicPoly, MAX_DEGREE, Position};

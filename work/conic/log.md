@@ -900,3 +900,39 @@
   - Structural fix asked: one three-way door in geom (a nearest parameter, every point equally near, or no closed-form nearest point). It replaces sweep's private `Foot` and an `unreachable!` held across crates.
   - 9152's four test fixes are on `conic/chart-image` at bb7407d5ba, with the fast set green at all three ε (orchestrator's read). 9152 now waits only for 9150.
   - Class: a row that asserts two lanes read alike, built only on coordinate frames, holds the one family where the reading cannot part.
+- 2026-12-14, 06:12Z — (CONIC orchestrator) **polynomial (PR 9150) merges: the first reviewer's last delta read is APPROVE.**
+  - **The read**, on the frozen head 41056c7275:
+    - E1 is resolved. The row is green, its reference (the exact sine and cosine of the stored α) is right, and the bound holds against the reviewer's own oracle.
+    - The door sweep is byte-identical to the previous head's: 189 refusals became answers and 0 answers were flagged wrong.
+    - The skewed-frame heights reach 0.999999999984 of their bound, and never pass it.
+    - `extent_rounded` reaches 0.42 of its bound over 37,422 windows.
+  - **The three notes:**
+    - f1: `exact_q::sin_cos` claimed every finite `x`, but it has no argument reduction, so `x = 1e5` hangs. It is fixed here: the doc now states `|x| ≤ 4` within `2⁻¹⁴⁰`, and it refuses past that.
+    - f2: `one_placement` skips the phase check at `Sym` and `Probe`. Filed P3 as `two-phases-combine-unchecked-at-the-symbolic-and-recording-scalars`.
+    - f3: an arc-held extent is at the arc's scale only at phase (1, 0); at a = 1e9 the other phases read about 5e-7 m. That is sound and older than this PR. Filed P2 as `an-arc-held-extent-reads-at-the-arcs-scale-only-at-the-seam-vertex-phase`, for anchor (PR 9159) to check, since its general anchors make the off-vertex phases common.
+  - **The row closes.** Its remaining readers are carried by the torus (9167), topo (9144), blend (9165) and level rows. PR 7523's choice 5, the arc-held first degree at `Interval`, was never re-measured; it goes to the P2 row on arc-held `Interval` seam turns.
+  - **Hosted CI on 41056c7275:** only main's filed reds. Those are the three sweep rows at 1e-12 (a GREEN row), and in the slow set the window oracle's `pinned_red` and `a_torus_section_read_square`.
+  - **Class (the orchestrator's own):** this log named the draw's arm and the reviewers' models at dispatch and adjudication (20:56Z, 21:38Z and 21:51Z on 12-13). That is the exposure rule 5 of `docs/SECOND-REVIEWER-PROTOCOL.md` forbids until the row lands. A unit in the experiment is logged by its reviewers' slots (r1, r2) only, and the arm and models go in the row. The PR-9150 row records the exposure for each round.
+  - **Next:** chart-image (9152) merges polynomial, retargets to main, and lands with its row. Poly-topo (9144) gets its small pass. Poly-sweep (9165), poly-torus (9167), anchor (9159) and chart-focal (9238) merge the new main.
+- 2026-12-14, 05:06Z — (CONIC orchestrator) **9238 chart-focal: review NOT-MERGEABLE on three narrow MAJORs; fix pass ruled.**
+  - The lemma's identity holds, and every ladder verdict and oracle figure reproduces. Off the ladder there are three findings.
+  - **An f64 wrong certificate at ε 1e-12.** `q` is formed in the cancelling form `(1 − β²)/(1 + β²)`, under a comment that says the neighbouring `1 − e` is formed with no cancellation.
+    - Over 300,000 near-parabolic sections, 14 certificates have a true miss past ε, the worst 1.576e-12 against a certified 4.41e-13.
+    - Ruled: re-pose `q` once for both arms. The f64 envelope answers for its own arithmetic, so no row reads below the truth. A near-parabolic exact-oracle row holds it.
+  - **The cone's focal lane checked neither the kind nor the degree of its channel.** `Interval` certified an `Angle` image whose true miss is 2e-5 to 0.16 m.
+    - Ruled: the lane refuses another kind or degree, typed. A cone refuses a `Free` slant, as the plane does (9152's item J), so each carrier kind has one spelling.
+  - **A mesh lattice row moved (358 → 362).** It is traced and judged, and re-baselined if right.
+  - Hosted lint is red on ruff in the analysis scripts, on 9152's too. It is fixed on `conic/chart-image` as its own commit.
+  - Classes:
+    - A lane re-posed one cancelling form at a site and left its twin, under a comment claiming none.
+    - When a type gains kinds, every lane that reads it checks the kind; its doc's promise of a refusal is not the refusal.
+    - A lane's suites skipped a crate its diff edits (mesh), and its local gates skipped the lint job's ruff step.
+- 2026-12-14, 05:48Z — (CONIC orchestrator) **9150 polynomial: fix pass complete, last delta read dispatched.**
+  - E1: the ellipse form row's oracle reads the exact sine and cosine of the stored half-angle, and the body and commit say why ("Float rounding": a bound answers for the stored numbers' exact form). The bound is unchanged, bar the height pair's distance now charged with its own rounding.
+  - The jets figure: the height bound is attained, not under-covered. A new row reads its worst entry at 0.99999999999996 of the bound against an exact oracle.
+  - E3, poly-sweep's window-scale crest in `extent_rounded`, is merged. So is main with PR 9157, with one hand conflict named. Each sweep verdict that moved has its oracle in the body; the one refusal that became an answer is held to closed-form volumes.
+  - r1 reads it as a third delta on the frozen head, with hosted CI running in parallel. Then come the second-reviewer row, the merge, and the cascade (9152, 9144, 9165, 9167, 9159, 9238).
+- 2026-12-14, 07:00Z — (CONIC orchestrator) **polynomial (PR 9150) merged; the stack retargets to main.**
+  - PR 9150 merged at `1d8bb5ad07`. Its head, `83674f5c62`, carries the state-sync and then a merge of main: 180 commits, with conflicts in only two pins (`mutants::SITES` 59; `bare-rounding-sites.tsv`). Locally all 74 gate scripts and `cargo check --workspace --all-targets` were green. Its PR-9150 second-reviewer row is the last commit. The hosted run on that head is read at the next check-in; a red in it that is 9150's gets fixed on main first.
+  - PRs 9152, 9165, 9167, 9144 and 9159 are retargeted from `conic/polynomial` to `main`. Each lane is told to merge main and re-take its census pins. 9238 stays on `conic/chart-image` until the 9152 merge lane's head is green.
+  - **Class:** a stacked PR whose base moves under it conflicts with that base, and then hosted CI creates no run at all. A suite that was red therefore stays unseen (PR 9152: four test rows red on its fix heads, found 15 h later by the lane stacked on it). The PR-9152 row records the instance. Rule for this sitting: at each check-in, a stacked PR whose `mergeable_state` is `dirty` gets its base merged.
