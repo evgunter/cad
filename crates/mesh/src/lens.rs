@@ -267,7 +267,7 @@ fn read_face(
                 if in_lens(face, chain, j, forward, p, t) {
                     fired.get_or_insert(ek);
                     let (a, b) = (chain.ts[j], chain.ts[j + 1]);
-                    let off = (t - 0.5 * (a + b)).abs();
+                    let off = (t - geom_core::mid_param(a, b)).abs();
                     let entry = cuts.entry((ek, j)).or_insert((off, t));
                     if (off, t) < *entry {
                         *entry = (off, t);
@@ -294,14 +294,14 @@ fn read_face(
 fn feet(chain: &Chain<'_>, p: Point3<f64>) -> Vec<(usize, f64)> {
     let ts = &chain.ts;
     let last = ts.len() - 1;
-    if let Curve3::Circle(_) = chain.carrier {
+    if chain.carrier.as_circle().is_some() {
         let Some(azimuth) = chain.carrier.azimuth(p) else {
             unreachable!("a circle reads an azimuth")
         };
         if azimuth.is_undirected() {
             return Vec::new();
         }
-        let t = azimuth.near(0.5 * (ts[0] + ts[last]));
+        let t = azimuth.near(geom_core::mid_param(ts[0], ts[last]));
         // The chord whose span holds `t` strictly.
         let j = ts.partition_point(|&s| s < t);
         return if j == 0 || j > last || ts[j] == t {
@@ -318,7 +318,7 @@ fn feet(chain: &Chain<'_>, p: Point3<f64>) -> Vec<(usize, f64)> {
         if at_start < 0.0 && at_end > 0.0 {
             let (mut lo, mut hi) = (ts[j], ts[j + 1]);
             loop {
-                let mid = 0.5 * (lo + hi);
+                let mid = geom_core::mid_param(lo, hi);
                 if mid <= lo || mid >= hi {
                     break;
                 }
