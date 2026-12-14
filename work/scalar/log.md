@@ -1756,7 +1756,7 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - The session-box row is narrowed to `posed` and `slope_lever`, and the local-residual row is noted.
   - CONIC is not told separately: 9001 is ONEROUND's, and its log note stands.
 
-## 2026-12-14 17:52Z — designer prompt: Ev's questions are probes (PR 9287, merged by Ev)
+## 2026-12-14 17:51Z — designer prompt: Ev's questions are probes (PR 9287, merged by Ev)
 
 - Opened at 17:44Z as `[ev]` PR 9287, after Ev's concern on 9181. It adds one paragraph to `docs/prompts/designer.md` §2: "Ev's questions probe the reasons; they are not a lean". A designer changes its answer only on an argument or a fact it can state without the question, and names it.
 - Ev merged it at 17:48:00Z (`d65f19d6078`) without comment.
