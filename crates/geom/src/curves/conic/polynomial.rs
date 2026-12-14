@@ -32,7 +32,7 @@ use super::{
     CREST_ROW, Held, anchored_roots, centred_roots, crest_roots, offset_crests, offset_extent,
     offsets, running_offsets, running_sin_cos,
 };
-use crate::azimuth::Azimuth;
+use crate::azimuth::{Azimuth, Quarter};
 use crate::curves::boxes::ArcWindow;
 
 /// **A compensated dot's second-order term, per unit of its products**:
@@ -957,22 +957,26 @@ impl<T: Real> ConicPoly<T> {
     fn crests_in(&self, (t0, t1): (T, T)) -> (Rounded<T>, Rounded<T>) {
         let [_, p, q] = self.first_rounded();
         let swing = self.swing();
-        let tau = T::tau();
         let middle = crate::mid_param(t0, t1);
-        let crest_at = q.value.atan2(p.value);
-        let nearest = |theta: T| {
-            let turns = ((middle - theta) / tau + T::from_f64(0.5)).floor();
-            theta + tau * turns
-        };
-        let read = |theta: T| {
-            let theta = nearest(theta);
+        let (cm, sm) = (middle.cos(), middle.sin());
+        // Turned back by the window's middle: an extreme a window short of
+        // half a turn holds lies within a quarter turn of its middle, so
+        // its direction turned back reads clear of the angle's cut.
+        let read = |(y, x): (T, T)| {
+            let (along, across) = (x * cm + y * sm, y * cm - x * sm);
+            let theta = middle + Azimuth::of(across, along).about(Quarter(0));
+            let theta = Real::select_le_zero(swing, middle, theta);
             let (v, j) = (self.at(theta), self.jet_at(theta)[0]);
             let off = (p.error + q.error) / swing.max(T::from_f64(f64::MIN_POSITIVE))
                 + rounding_charge(theta.abs() + T::one());
             let second = swing * off.powi(2) * T::from_f64(0.5);
             exact(v).with_charge(j.error + (v - j.value).abs() + second)
         };
-        (read(crest_at + T::pi()), read(crest_at))
+        let zero = T::zero();
+        (
+            read((zero - q.value, zero - p.value)),
+            read((q.value, p.value)),
+        )
     }
 
     /// **The `(lo, hi)` of the height over `window`**: an end reads as
