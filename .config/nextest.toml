@@ -1124,7 +1124,7 @@ failure-output = "immediate-final"
 #   topo clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it
 # The contact-depth unit's (PR 8634), each alone, gate env: the lens at two
 # angles and radii, each built and its whole body asked, which is what the
-# pencil's curvature read too low turns red (LENSCOST s); the brick on a
+# pencil's curvature read too low turns red (1.19 to 1.76 s alone here, 0.746 s on the hosted run 49257114076); the brick on a
 # tangent cylinder, its whole body walked to its horn's refusal in four
 # poses and its tie pair asked alone, over the 1 s ceiling (BRICKCOST s):
 #   topo clearance::lens_pencil_rows::the_lens_is_read_with_no_length_at_any_angle_and_radius
