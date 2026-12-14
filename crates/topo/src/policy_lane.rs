@@ -297,9 +297,9 @@ pub(crate) mod origin_census {
     ];
 
     /// Qualifiers whose door-named function by path is not an edge door:
-    /// this module, whose entries share the doors' names, and the two
-    /// other types with a `certify`/`recertify` of their own.
-    pub(super) const NOT_DOORS: [&str; 3] = ["policy_lane", "PcurveCache", "ApproxSurface"];
+    /// this module, whose entries share the doors' names, and the other
+    /// type with a `certify`/`recertify` of its own.
+    pub(super) const NOT_DOORS: [&str; 2] = ["policy_lane", "PcurveCache"];
 
     /// Whether `attr` (`#[cfg(..)]`, as written) gates its item to test
     /// builds.
