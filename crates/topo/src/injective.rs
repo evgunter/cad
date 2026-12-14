@@ -4992,9 +4992,20 @@ fn vacuous(
             .filter(|&(s, _, _)| s.axis() != held)
             .map(|(s, at, e)| Clip::line(s, at, vec![e]))
             .collect();
+        let tmp_ro = run_on(b, lines, &c, &partners);
+        if std::env::var_os("TMP_CC").is_some() {
+            eprintln!(
+                "TMP_VAC rect {rect:?} side {side:?} line {line:?} edge {:?} run_through {:?} touches {touches} partners {:?} run_on {tmp_ro:?} covered {:?} outside {:?} beside {:?}",
+                b.edges.get(ei).map(|e| (e.key, e.ends)),
+                c.edges.iter().filter_map(|&i| b.edges.get(i)).map(|e| e.key).collect::<Vec<_>>(),
+                partners.iter().map(|p| (p.side, p.at, p.edges.iter().filter_map(|&i| b.edges.get(i)).map(|e| (e.key, e.ends)).collect::<Vec<_>>())).collect::<Vec<_>>(),
+                tmp_ro.as_ref().map(|r| covered(axis.of(rect), r, lines.periodic[axis.index()])),
+                outside.iter().map(|&(s, l, e)| (s, l, b.edges.get(e).map(|e| e.key))).collect::<Vec<_>>(),
+                beside.iter().map(|&(s, l, e, k)| (s, l, b.edges.get(e).map(|e| e.key), k)).collect::<Vec<_>>(),
+            );
+        }
         touches
-            && run_on(b, lines, &c, &partners)
-                .is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]))
+            && tmp_ro.is_some_and(|r| covered(axis.of(rect), &r, lines.periodic[axis.index()]))
     })
 }
 
