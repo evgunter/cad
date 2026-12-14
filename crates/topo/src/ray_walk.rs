@@ -105,10 +105,12 @@ pub(crate) enum RayFault<E> {
     Unread,
     /// An escalation about this ray alone, kept as evidence with its
     /// diagnostics, which say which kind: a margin in the band, which a
-    /// tighter tolerance could decide, or an enclosure reaching past the
-    /// band's edge, which only a narrower box could. No reader of the
-    /// fault tells the two apart; a reader of the diagnostics does
-    /// ([`geom_core::ladder::in_band`]).
+    /// tighter tolerance could decide; an enclosure reaching past the
+    /// band's edge, which only a narrower box could; or a reading over a
+    /// reach longer than the band (a straddle of a crossing whose reach is
+    /// a float step on a coarse edge), which only a looser band or a finer
+    /// parametrization moves. No reader of the fault tells them apart; a
+    /// reader of the diagnostics does ([`geom_core::ladder::in_band`]).
     InBand(E),
     /// A limit of the reader this ray meets that no tolerance moves — a
     /// face or an edge it has no exact reading for, met on definite

@@ -72,8 +72,11 @@ pub enum Rung<A, E> {
     /// The reading decided, and its decision leaves the question to the
     /// later rungs.
     Passes,
-    /// The reading did not decide, on a margin a tighter tolerance would
-    /// decide: kept.
+    /// The reading did not decide, on a margin: one a tighter tolerance
+    /// would decide, an enclosure reaching past the band's edge, which a
+    /// narrower box would, or a reading over a reach longer than the
+    /// band (a float step on a coarse edge), which only a looser band or
+    /// a finer parametrization moves. Kept.
     InBand(E),
     /// The reading met a limit no tolerance moves: kept, and ranked ahead
     /// of an in-band one ([`Evidence`]).
@@ -89,7 +92,10 @@ pub enum Rung<A, E> {
 /// [`Rung::Blocked`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kept<E> {
-    /// A margin a tighter tolerance would decide.
+    /// A margin in band: one a tighter tolerance would decide, an
+    /// enclosure reaching past the band's edge, or a reading over a
+    /// reach longer than the band, which only a looser band or a finer
+    /// parametrization moves ([`Rung::InBand`]).
     InBand(E),
     /// A limit no tolerance moves.
     Blocked(E),
