@@ -8522,7 +8522,7 @@ fn beside_wall<'a>(
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
-    if matches!(walls.len(), 3 | 4) {
+    if matches!(walls.len(), 3 | 4) && (walls.len() == 3 || std::env::var("REVA_M1").is_err()) {
         // A corner of two of the walls, the rest beside it.
         return pairs(walls)
             .into_iter()
@@ -8614,7 +8614,7 @@ fn beside_read(
                 && at_v
                     .iter()
                     .filter(|w| !pair.contains(w))
-                    .all(|&w| b.edges.get(w).is_some_and(|r| straight(s, r, v).is_some()))
+                    .all(|&w| std::env::var("REVA_M4").is_ok() || b.edges.get(w).is_some_and(|r| straight(s, r, v).is_some()))
         })
 }
 
@@ -8727,7 +8727,7 @@ fn unread_corners(
             let reads = |s: &Surface<Interval>, cb: &Boundary, whole: bool| {
                 lines(cb, &at_v)
                     || corner_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
-                    || beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band)
+                    || (std::env::var("REVA_M2").is_err() && beside_read(s, cb, whole, &at_v, near_edges, near_vertices, v, band))
             };
             on_shared(&v)
                 && at_v.len() > 1
@@ -15129,7 +15129,7 @@ fn graph_read(
         })
     };
     let (ending, beside_rest): (Vec<usize>, Vec<usize>) =
-        beside.iter().copied().partition(|w| at_vertex(w));
+        beside.iter().copied().partition(|w| std::env::var("REVA_M3").is_err() && at_vertex(w));
     if !beside_rest
         .iter()
         .all(|&w| graph_beside(piece, &read, w, band))
@@ -15169,12 +15169,15 @@ fn graph_read(
                 .iter()
                 .all(|&w| beside_leave(piece, w, th, column, slope, side, above, vertex, r, band))
         };
-        if th.conic && !ending_leave((x, y), read_slope, None) {
+        if std::env::var("REVA_M9").is_err() && th.conic && !ending_leave((x, y), read_slope, None) {
             return None;
         }
         // An arc of the curve's own conic is on the run read: nothing
         // leaves it ([`Reading::Conic`]).
         if th.corner.lens {
+            if !ending.is_empty() && std::env::var("REVA_STAMP").is_ok() {
+                eprintln!("REVA lens-arm with ending walls {ending:?}");
+            }
             // A lens: the parallel decided onto the curve's face side at
             // both ends, at second order; the curve is then read alone.
             lens_graph(piece, th, column, above, vertex, (x, y), band)?;
@@ -15289,6 +15292,9 @@ fn graph_read(
                     band,
                 );
                 if th.notch {
+                    if !ending.is_empty() && std::env::var("REVA_STAMP").is_ok() {
+                        eprintln!("REVA notch-arm with ending walls {ending:?}");
+                    }
                     // A notch: the curve continued past the vertex is the
                     // first piece's zero, and the other edge leaves onto
                     // its far side. The corner's other premises are
@@ -15326,7 +15332,10 @@ fn graph_read(
                     }
                 }
             };
-            if run.is_none() && !ending_leave((x, y), read_slope, None) {
+            if run.is_none() && !ending.is_empty() && std::env::var("REVA_STAMP").is_ok() {
+                eprintln!("REVA norun-arm with ending walls {ending:?}");
+            }
+            if std::env::var("REVA_M6").is_err() && run.is_none() && !ending_leave((x, y), read_slope, None) {
                 return None;
             }
             if let Some((on, segment)) = run {
@@ -15367,7 +15376,7 @@ fn graph_read(
                         w,
                         th,
                         column,
-                        on.slope,
+                        if std::env::var("REVA_M8").is_ok() { curve_slope } else { on.slope },
                         Some(onward),
                         above,
                         vertex,
@@ -15375,7 +15384,7 @@ fn graph_read(
                         band,
                     )
                 };
-                if !rest.is_empty() || !ending.iter().all(|&w| read_on(w)) {
+                if (std::env::var("REVA_M7").is_err() && !rest.is_empty()) || !ending.iter().all(|&w| read_on(w)) {
                     return None;
                 }
                 // Defence, as in [`leaving`]: on the grown `R` too.
@@ -33895,6 +33904,55 @@ mod presentation_rows {
             !matches!(got, Read::Of(..)),
             "a line past the vertex across the ellipse: {got:?}"
         );
+    }
+
+    /// Review A probes of [`beside_leave`]: the disc (or its outside) on
+    /// the circle's two halves pinched at `(1, 0)` by two lines.
+    #[test]
+    fn reva_probes_of_walls_ending_at_the_vertex() {
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1, 2, 3],
+            vertices: vec![vertex(1)],
+        };
+        let pinched = |inside: bool, ends: [(f64, f64); 2]| {
+            let mut b = halves(inside, 11, None);
+            for (k, end) in ends.into_iter().enumerate() {
+                let n = 3 + k as u64;
+                b.edges.push(segment(20 + n, [1, n], (1.0, 0.0), end));
+                b.vertices
+                    .insert(vertex(n), Point3::new(iv0(end.0), iv0(end.1), iv0(0.0)));
+            }
+            b.with_runs()
+        };
+        let read_of = |b: &Boundary| {
+            read(present_plane(
+                &piece_on(&s, b, &local, 1),
+                &[0, 1],
+                &[],
+                band(),
+            ))
+        };
+        // Outside the disc: two lines out of it, the control.
+        let got = read_of(&pinched(false, [(1.4, 0.4), (1.4, -0.4)]));
+        eprintln!("REVA outside control: {got:?}");
+        // Outside the disc: one line tangent at V, x = 1, which lies on the
+        // face's side at order two only.
+        let got = read_of(&pinched(false, [(1.0, 0.4), (1.4, -0.4)]));
+        eprintln!("REVA outside tangent: {got:?}");
+        assert!(!matches!(got, Read::Of(..)), "tangent wall read: {got:?}");
+        // Inside: a line near-tangent, x = 1 - 2.5e-6 y, which leaves the
+        // disc at y = 5e-6, inside the cell.
+        let got = read_of(&pinched(true, [(1.0 - 1e-6, 0.4), (0.6, -0.4)]));
+        eprintln!("REVA inside near-tangent crossing: {got:?}");
+        assert!(!matches!(got, Read::Of(..)), "near-tangent crossing read: {got:?}");
+        // Inside: mirrored, the crossing line below.
+        let got = read_of(&pinched(true, [(0.6, 0.4), (1.0 - 1e-6, -0.4)]));
+        eprintln!("REVA inside near-tangent crossing mirrored: {got:?}");
+        assert!(!matches!(got, Read::Of(..)), "mirrored crossing read: {got:?}");
+        // Inside: both lines strictly in, steep, the control.
+        let got = read_of(&pinched(true, [(0.9, 0.4), (0.9, -0.4)]));
+        eprintln!("REVA inside steep control: {got:?}");
     }
 
     /// **A corner of two shared arcs is typed unread where no run reads
