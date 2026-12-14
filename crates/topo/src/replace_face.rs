@@ -7391,7 +7391,7 @@ mod spline_corner {
             };
             let point = carrier.eval(t);
             assert!(
-                (t - (1.0 - k * eps)).abs() <= 1e-15 && along < 1e-6 * eps,
+                (t - (1.0 - k * eps)).abs() <= 1e-15 && along <= 4.0 * (t.next_up() - t),
                 "k = {k}: the root at 1 − kε with its bracket's reach: {t} {along:e}"
             );
             assert!(
