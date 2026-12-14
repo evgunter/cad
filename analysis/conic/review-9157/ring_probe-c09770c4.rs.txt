@@ -1,0 +1,39 @@
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::disallowed_methods, clippy::print_stdout)]
+mod probe_9157 {
+    use super::*;
+    use geom_core::Tol;
+
+    /// Reviewer probe, PR 9157 at c09770c4: one circle under two seams, and a twin a
+    /// rounding apart (axis re-squared; radius an ulp on), the piece's arc opposite the loop's.
+    #[test]
+    fn probe_9157_one_circle_two_seams() {
+        let tol = Tol::witness();
+        let mk = |o, z, x| geom::Frame::of_motion(&geom_core::RigidMotion::squared(o, z, x));
+        let o = Point3::new(1.0, 2.0, 3.0);
+        for eps in [1e-9, 1e-12] {
+            let band = Band::linear_at(tol, eps).unwrap();
+            for r in [1.0, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8] {
+                let frame = mk(o, Vec3::unit_z(), Vec3::new(0.6, 0.8, 0.0));
+                let u = frame.u_ref();
+                let tilted = mk(o, Vec3::new(0.3, -0.4, 0.86), Vec3::new(0.7, 0.2, 0.1));
+                for (which, base, pf, pr) in [
+                    ("same", frame, frame, r),
+                    ("swapped", frame, mk(o, Vec3::unit_z(), Vec3::new(u.y, u.x, 0.0)), r),
+                    ("other", frame, mk(o, Vec3::unit_z(), Vec3::new(0.37, -0.91, 0.0)), r),
+                    ("tilted-other", tilted, mk(o, tilted.axis(), tilted.u_ref() * 0.3 + tilted.v_ref()), r),
+                    ("axis-resquared", tilted, mk(o, tilted.axis() * 3.0, tilted.u_ref() * 0.3 + tilted.v_ref()), r),
+                    ("radius-ulp", frame, frame, r * (1.0 + f64::EPSILON)),
+                ] {
+                    let conic = ConicArc::of_frame(base, (r, r), (0.5, 1.0), None);
+                    let circle = geom::Circle::new(pf, geom_core::Size::fixture(pr));
+                    let mid = geom::Conic::param_in(&circle, geom::Conic::point_at(conic.conic(), 0.75 + core::f64::consts::PI), (-10.0, 10.0));
+                    let piece = CircleArc { circle, span: (mid - 0.4, mid + 0.4) };
+                    let got = misses_in_plane(&piece, &conic, resolution(&[o, o]), band);
+                    println!("PROBE eps={eps:e} r={r:e} {which}: {:?}", got.map_err(|_| "Indeterminate"));
+                }
+            }
+        }
+    }
+}

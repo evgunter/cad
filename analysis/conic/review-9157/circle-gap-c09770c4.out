@@ -1,0 +1,16 @@
+pairs 29683, NaN 0, order-asymmetric bits 0
+circle arm: charged gap under the sampled locus distance by > 16 u*scale: 0; worst (sampled - charged)/(u*scale) = 1.36; worst gap/sampled = 1.9780
+ellipse arm on the ellipses of the radii twice: larger than circle arm in 14707 (worst 10.2 u*scale), smaller in 7585 (worst 11.9 u*scale); ellipse arm charged under the sampled distance by > 16 u*scale in 0 (worst 0.0)
+--- circle against a near-circular ellipse (general arm) beside circle against circle (circle arm), same frames
+d=0e0: ellipse arm under (circle arm - r*d) by > 16 u*(r+g) in 8/3000, worst 50.8
+d=1e-15: ellipse arm under (circle arm - r*d) by > 16 u*(r+g) in 0/3000, worst 12.2
+d=1e-12: ellipse arm under (circle arm - r*d) by > 16 u*(r+g) in 0/3000, worst 0.0
+d=1e-9: ellipse arm under (circle arm - r*d) by > 16 u*(r+g) in 0/3000, worst 0.0
+d=1e-6: ellipse arm under (circle arm - r*d) by > 16 u*(r+g) in 0/3000, worst 0.0
+--- one circle, the twin's axis re-squared (a rounding apart), same centre and radius
+r=1e0: gap nonzero in 1418/2000, worst 2.5438405243138006e-16
+r=1e3: gap nonzero in 1366/2000, worst 2.5438405243138007e-13
+r=1e6: gap nonzero in 1395/2000, worst 2.5438405243138006e-10
+r=1e7: gap nonzero in 1400/2000, worst 2.618455766672135e-9
+r=1e8: gap nonzero in 1381/2000, worst 2.7194799110210364e-8
+r=1e9: gap nonzero in 1376/2000, worst 2.7194799110210364e-7
