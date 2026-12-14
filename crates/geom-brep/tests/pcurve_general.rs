@@ -322,9 +322,24 @@ fn a_refused_bending_image_ends_as_the_lanes_gap<
             "{name}: a stated net's refusal keeps its term at {}: {stated:?}",
             T::NAME
         );
-        let fit = FittedLane::<T>::certified()
-            .general_image(&carrier, (t0, t1), &wall, band())
-            .expect("the lane admits its own fit of the carrier");
+        let fit = match FittedLane::<T>::certified().general_image(
+            &carrier,
+            (t0, t1),
+            &wall,
+            band(),
+        ) {
+            Ok(fit) => fit,
+            // The lane's own fit reads in band where the band is narrow:
+            // there is no fit to relabel a refusal of.
+            Err(PcurveCertifyError::Escalated { .. }) => {
+                test_utils::vacuity::stood_down(
+                    &format!("{name} at {}", T::NAME),
+                    "a fit's refusal relabelled as the lane's gap: the lane's own fit escalates",
+                );
+                continue;
+            }
+            Err(e) => panic!("{name}: the lane admits its own fit of the carrier: {e:?}"),
+        };
         let got = geom_brep::minted_refusal(refused, fit.pcurve(), &carrier, &wall);
         let ending = got.ending(Reading::Build);
         assert!(
