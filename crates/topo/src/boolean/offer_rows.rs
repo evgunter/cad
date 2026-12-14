@@ -2169,6 +2169,7 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::OneRecordUncertified
         | BooleanErrorKind::Join
         | BooleanErrorKind::GraftRecertify
+        | BooleanErrorKind::KnownRowUncertified
         | BooleanErrorKind::Pieces
         | BooleanErrorKind::Revert
         | BooleanErrorKind::EdgeInFace

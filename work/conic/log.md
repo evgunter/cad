@@ -860,3 +860,26 @@
   - The lane's own suites on the head: default ε and 1e-6 11865/11865; 1e-12 11862/11865, the three filed main rows. Gates, clippy and census are clean.
   - Door three is the `Level` P2 row's, which now lists door three's remaining readers. The two opaque statements of one conic are filed P2: `a-conics-statement-and-its-position-are-two-opaque-readings-of-one-stored-conic`.
   - **A contract change for EMBED's readers**, noted on EMBED's log: `topo::injective`'s `one_conic` and its plane dedup read the doors.
+- 2026-12-14, 02:33Z — (CONIC orchestrator) **9157 three-doors: the small pass is read, and hosted CI finds a gain.**
+  - The orchestrator's read of e93649d84f passes. The round arm is keyed on equal stored semi-axes, a row holds the tilt term (mutant MT reds it), the re-squared-normal twin is pinned, and the docs are fixed.
+  - Hosted reds that are the PR's: the new tilted-circles row asserts a tilt of 1e-7, which at ε 1e-6 sits inside the band, so it is restated from the band. Also, the tour's wall 1 (the two-hole plate's web, read off its bore walls) no longer refuses. That is likely MAJOR-A's fix letting one circle under two seams read a gap of 0, so it is a gain to retire and re-author once its owner is confirmed against main.
+  - The other reds are main's and filed: the window oracle's pin, and three sweep rows at 1e-12 (`main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`), one of which was polynomial's hosted red 1.
+  - Class: a lane that runs its suites at two ε misses a row stated in absolute units that only fails at the third. A row's magnitudes are stated from the band.
+  - 9150 E1, adjudicated: the ellipse-lane row demanded the corners of the sin/cos enclosures of α, which the old loose constant covered by coincidence. Its reference is restated as the exact sin/cos of the stored α, matching r1's oracle (0.965 of the bound). The bound answers for the truth of the stored numbers, and at an Interval scalar the enclosure carries α's width itself. r1 reads this together with E3. Polynomial's other hosted reds are main's. Four sweep pins its code moves are re-baselined, each with its oracle.
+- 2026-12-14, 03:02Z — (CONIC orchestrator) **9165 poly-sweep: fix pass in, delta dispatched.**
+  - The end face's small readings are now read in one home in geom (`polynomial/norm.rs`: `norm_over`, `distance_over`, `segment_distance_over`). Each is a component at a parameter located on the jets, never a square about the stored point. Sweep's own range and least-distance readers are gone.
+  - Accuracy: arc-held holds 4e-15 m per metre of arc, and centre-held 1.6e-14·(a+1), the review's table now a row. Six verdicts moved, all from not-clear to clear, each below the exact value by an oracle. Every failure of the whole sweep suite at both ε is the base's.
+  - The reviewer reads c6f9c7385e as a delta, due 04:30Z. In parallel, the lane writes E3 for polynomial on a side branch.
+- 2026-12-14, 03:19Z — (CONIC orchestrator) **9222 axis-nearest: reported, single FULL review dispatched.**
+  - `Curve3::nearest` names no parameter at a point on a circle's axis, at every scalar, by the test `Foot::nearest` already used, now one door, `Curve3::equidistant`. Each reader decides on the one distance √(r²+h²): `nearest_on_edge` reads it, and `foot_on` refuses an equidistant circle.
+  - `die_composed`'s 11 axis points now log alike at both lanes, and the answer is Off as before, within 1.3e-16 of an exact oracle. The parity pin is struck, and OVOID's row closes at merge.
+  - Build time is main's within noise. The row's "3 s / 66 s" did not reproduce: the whole row takes about 106 s on main.
+  - Hosted CI is green on the head. One FULL review (Fable) reads the frozen head, including the four slow rows the lane's cap left unnamed.
+  - Contract change for concurrent lanes: `Curve3::nearest` is `None` on a circle's axis. A new reader reads `equidistant` for that case.
+- 2026-12-14, 03:28Z — (CONIC orchestrator) **9165 poly-sweep: delta read, the box lane held to f64's bar.**
+  - The delta read of c6f9c7385e is APPROVE-WITH-FIXES. At f64 every reading is sound against an exact oracle (600 cases), and the small readings hold their digits. The reviewed red row is green, and 18 replacement mutants are red.
+  - Ruled blocking: at `Interval` a centre-held conic in the box still loses its small distances. The direction the component is read along is carried as an enclosure, so its width (about u·a²/δ) is the same law as the square the unit removed.
+    - The box lane is held to f64's bar: a reading the f64 lane makes and the box lane loses parts the lanes.
+    - The direction is read as a point, which is sound for the lower end because |h·m|/‖m‖ ≤ ‖h‖ for any m. A row at `Interval` holds it.
+  - The moved signs are 46 calls (30 distinct), not 6. All go from not-clear to clear, each below the exact value. Class: a lane's count of moved verdicts is taken from an instrumented log over every call, not from the rows it watched.
+  - Same reviewer reads the Interval fix as a short delta, after E3 goes to polynomial.

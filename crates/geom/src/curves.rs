@@ -247,8 +247,8 @@ impl<T: Real> Curve3<T> {
     /// **Whether `other` is this carrier by content, each value read by
     /// `same`**: one kind, and every value that states it one by `same`
     /// (a spline's knots, control points and weights by
-    /// [`NurbsCurve3::same_content`], a periodic loop's data and sense by
-    /// [`PeriodicNurbs3::same_content`]). The one home of the walk;
+    /// [`NurbsCurve3::same_values`], a periodic loop's data and sense by
+    /// [`PeriodicNurbs3::same_values`]). The one home of the walk;
     /// [`Self::same_content`] reads it with plain constants, and a
     /// certificate's support compare reads it with
     /// [`geom_core::Real::same_value`].
@@ -282,8 +282,8 @@ impl<T: Real> Curve3<T> {
                     && same(a.minor_radius(), b.minor_radius())
                     && same(*offset, *off)
             }
-            (Self::Nurbs(n), Self::Nurbs(m)) => n.same_content(m, &same),
-            (Self::Periodic(n), Self::Periodic(m)) => n.same_content(m, &same),
+            (Self::Nurbs(n), Self::Nurbs(m)) => n.same_values(m, &same),
+            (Self::Periodic(n), Self::Periodic(m)) => n.same_values(m, &same),
             (
                 Self::Line(_)
                 | Self::Circle(_)
