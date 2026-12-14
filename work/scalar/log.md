@@ -1193,3 +1193,20 @@ Usage, per `get_session` at each phase's end:
   - The PR files a P2 row stating the question, not an answer. Reading the bracket's ends against the span by parameter is a different claim from distance to the end point, since a carrier can come back near its own end.
   - It is not 9200's lane, which is mid fix pass.
 - **Next:** the body, the tour attribution, the report. Then forward the head to 9176, 9200 and 9203.
+
+### 2026-12-14 01:24Z — the admitted-fit map fork: first reports in, round 2 sent; a P1 filed and its measurement dispatched
+
+- **First reports** (both on `analysis/design-fork/scalar-an-admitted-fits-map`, recorded before reconciling).
+  - **Agreed:**
+    - no general map on `Admits`;
+    - clone under rigid motion and split, and check again where needed;
+    - fit again at another scalar (copy-out's target fits its own; a dual is owed none);
+    - a read at `Interval` makes no row;
+    - the public, evidence-free `CertifiedEnclosure::admit` goes private, and `admit_net` is the maker;
+    - DL5.3 gains one sentence.
+  - **Split on the whole-period sheet move** (the loop lift, `Deck::apply`). One designer carries the admission through a gate-listed carry door. The other makes the moved net a reading, never admitted: it lies outside the knot rectangle the check holds an image to. That designer also raises how a reading is typed: a type parameter on `Pcurve`, or typed refusals in one type.
+- **Round 2.** Each designer was shown the other's report by label, from a path outside `analysis/`. Each was asked to settle the knot-rectangle crux in the code, say what moved it, take up the reading-type fork, and give its final state.
+- **Filed (P1, M):** `a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt`. Both designers found it off the question.
+  - `topo::transform::map_isometry` reads a squared line's rows through `Pcurve::stretched`, which answers `None` for a 2-D NURBS image. The mint's general lane makes exactly that for a straight edge on no iso line of a spline wall, so the motion refuses as `Corrupt`.
+  - If an ordinary rotation squares a line, this is P0.
+  - A measurement-first lane is dispatched: `session_013mPGJ4yvRPWgfEX4KrV1qy`, branch `scalar/a-stretched-line-keeps-its-general-image`, Opus 5.5 as configured. It stops before any fix, since the fitted case's fix is the fork's answer.
