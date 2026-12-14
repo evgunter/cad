@@ -122,6 +122,43 @@ pub(crate) mod headless {
         [clicked.join("\n"), after.join("\n")].join("\n")
     }
 
+    /// **Where the first painting of `target` sits before its click and
+    /// on each of the two frames after it** — for a row that must not
+    /// move a control from under the pointer that just clicked it. Its
+    /// [`Landed::allocated`] boxes, on ONE context: the frame laid out,
+    /// the frame clicked, the frame after. `None` where it was not
+    /// painted.
+    ///
+    /// Panics when `target` was not painted on the first frame.
+    pub(crate) fn rects_around_clicking(
+        target: &str,
+        mut draw: impl FnMut(&mut egui::Ui),
+    ) -> [Option<egui::Rect>; 3] {
+        let ctx = egui::Context::default();
+        let mut run = |input: egui::RawInput| {
+            frame(&ctx, input, &mut draw)
+                .into_iter()
+                .find(|landed| landed.text == target)
+                .map(|landed| landed.allocated)
+        };
+        let before = run(egui::RawInput::default());
+        let at = before
+            .unwrap_or_else(|| panic!("`{target}` was not painted"))
+            .center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let clicked = run(egui::RawInput {
+            events: vec![egui::Event::PointerMoved(at), press(true), press(false)],
+            ..Default::default()
+        });
+        let after = run(egui::RawInput::default());
+        [before, clicked, after]
+    }
+
     /// Everything `draw` paints while the pointer RESTS on the `nth`
     /// (zero-based) painting of the text `target` — for what a widget
     /// says only on hover. egui draws that through two hooks, one read
