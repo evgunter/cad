@@ -783,6 +783,23 @@ pub(crate) fn tessellate_trimmed(
                 }
                 None => rows,
             };
+            if std::env::var_os("LANE_UEDGE").is_some() {
+                for row in every_loop(lift).flat_map(Lift::rows) {
+                    let Some(h) = row.pcurve.coordinate_line() else { continue };
+                    if h.line.axis != geom_brep::ChartAxis::U { continue; }
+                    let Some(he) = body.get_half_edge(row.half_edge) else { continue };
+                    let ek = he.edge;
+                    let idx: Vec<usize> = (0..polygon.points.len()).filter(|&i| polygon.edges[i] == ek).collect();
+                    let vs: Vec<f64> = idx.iter().flat_map(|&i| [polygon.points[i].1, polygon.points[polygon.next(i)].1]).collect();
+                    let (lo, hi) = vs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+                    if !(hi > lo) { continue; }
+                    let carrier = crate::boundary::edge_curve(body, ek).map(|c| match c.carrier() { geom::Curve3::Line(..) => "straight", _ => "curved" }).unwrap_or("?");
+                    let rows_in = rows.iter().filter(|&&r| r > lo && r < hi).count();
+                    let pts: Vec<f64> = { let mut x: Vec<f64> = idx.iter().map(|&i| polygon.points[i].1).filter(|&v| v > lo && v < hi).collect(); x.sort_by(f64::total_cmp); x.dedup(); x };
+                    let on_row = pts.iter().filter(|&&v| rows.iter().any(|&r| r == v)).count();
+                    crate::lane_probe::uedge(&format!("UEDGE\t{fk:?}\t{ek:?}\t{}\t{carrier}\tchords={}\trows_in_span={rows_in}\tinterior_pts={}\tpts_on_a_row={on_row}\tvspan_deg={:.3}", crate::lane_div2::kind_pub(surface), idx.len(), pts.len(), (hi - lo).to_degrees()));
+                }
+            }
             let onediv = std::env::var_os("LANE_ONEDIV").is_some()
                 && (matches!(surface, Surface::Torus { .. }) || std::env::var_os("LANE_ONEDIV_ALL").is_some());
             let mut cols: Vec<f64> = polygon

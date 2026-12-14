@@ -29,6 +29,8 @@ fn log(line: &str) {
     f.write_all(format!("{test}\t{label}\t{line}\n").as_bytes()).unwrap();
 }
 
+pub(crate) fn kind_pub(s: &Surface<f64>) -> &'static str { kind(s) }
+
 fn kind(s: &Surface<f64>) -> &'static str {
     match s {
         Surface::Torus { .. } => "torus",

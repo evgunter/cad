@@ -65,3 +65,11 @@ pub fn set_label(l: &str) {
 pub fn label() -> String {
     LABEL_G.lock().unwrap().clone()
 }
+
+pub(crate) fn uedge(line: &str) {
+    let Some(p) = std::env::var_os("LANE_UEDGE") else { return };
+    use std::io::Write as _;
+    let test = std::env::var("NEXTEST_TEST_NAME").unwrap_or_else(|_| "?".into());
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap();
+    f.write_all(format!("{test}\t{line}\n").as_bytes()).unwrap();
+}
