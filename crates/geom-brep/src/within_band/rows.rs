@@ -342,16 +342,16 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
     // (`carrier_net`'s `Harmonic::over`). That bound carries
     // `Position::height`'s flat coefficient charge
     // (`work/conic/the-torus-jets-centre-held-bound-carries-the-heights-flat-charge.md`),
-    // so the enclosure alone refuses more of these circles than it did
-    // when the net was read about their centres, and the closed forms keep
+    // so the enclosure alone refuses some of these circles it read when
+    // the net was read about their centres, and the closed forms keep
     // them; five kilometres out the meridian is read by neither.
     let rows: [Needed; 9] = [
         ((origin, 5.0, 0.012), [&[], &[]], [&[], &[]]),
         (
             (origin, 200.0, 0.3),
             [
-                &[OUT, IN, MERIDIAN, SMALL, SPHERE],
-                &[OUT, IN, MERIDIAN, SMALL, SPHERE, PLANE],
+                &[OUT, IN, MERIDIAN, SPHERE],
+                &[OUT, IN, MERIDIAN, SPHERE, PLANE],
             ],
             [&[], &[]],
         ),
@@ -365,30 +365,24 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         // stage reads it; at `Interval` neither reads its outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [
-                &[OUT, IN, SMALL, SPHERE, PLANE],
-                &[IN, SMALL, SPHERE, PLANE],
-            ],
+            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE, PLANE]],
             [&[MERIDIAN], &[OUT, MERIDIAN]],
         ),
         (
             (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),
-            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE, PLANE]],
+            [&[SPHERE], &[SPHERE, PLANE]],
             [&[], &[]],
         ),
         (
             (origin, 450.0, 1e-4),
-            [
-                &[OUT, IN, SMALL, SPHERE, PLANE],
-                &[OUT, IN, SMALL, SPHERE, PLANE],
-            ],
+            [&[OUT, IN, SMALL, SPHERE], &[OUT, IN, SMALL, SPHERE, PLANE]],
             [&[], &[]],
         ),
         (
             (origin, 90.0, 0.9),
             [
-                &[OUT, "torus × coaxial", MERIDIAN, SPHERE],
-                &[OUT, "torus × coaxial", MERIDIAN, SPHERE],
+                &["torus × coaxial", MERIDIAN, SPHERE],
+                &["torus × coaxial", MERIDIAN, SPHERE],
             ],
             [&[], &[]],
         ),
@@ -399,7 +393,7 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
         ),
         (
             (Vec3::new(2e4, 2e4, 0.0), 300.0, 1e-5),
-            [&[OUT, IN, SMALL, SPHERE, PLANE], &[SMALL, SPHERE, PLANE]],
+            [&[OUT, IN, SMALL, SPHERE], &[SMALL, SPHERE, PLANE]],
             [&[], &[OUT, IN]],
         ),
     ];
