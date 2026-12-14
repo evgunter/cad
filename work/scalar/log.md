@@ -1729,3 +1729,29 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Ev answered** at 17:21Z (comment 7707654979).
 - **Round 7, the closing round** (brief `cdf980266f5`), dispatched: the draft "no" text for the diff (DL5.2 twice, "Float rounding" once), for the three to sign or amend.
 - **ONEROUND told** on its log: 9001 and 9203 rest on the same standard.
+
+## 2026-12-14 17:43Z — [ev] 9181 ruled "no" and merged; follow-on rows filed
+
+- **Rounds 7 and 8 (closing).**
+  - Round 7: all three amended the draft "no" text.
+  - Round 8: one merged text. A and B signed with one clause fixed; C corrected the check sentence, the bracket's means and Edit 4's `f64` scope against the code, and A and B signed those.
+  - The diff `cbbaa53f8c3` states "no", the body was rewritten and the PR retitled. Ev was told at 17:31Z.
+- **Ev approved** at 17:39Z (comment 7708209165): "ok, i think this is good, though i am concerned that my questioning made it sound like i preferred the other answer, when i was really just probing because the reasons given for preferring the original one didn't seem solid".
+- **Merged** at 17:41Z (`5e15c6baf93`), with the fork-log row's second half filled (`00619e28e22`).
+- **Answer to Ev's concern** (comment 7708253901):
+  - each move rested on the 8145 record and the mechanism count;
+  - one designer's round-4 turn followed a probe, and the briefs invited deference;
+  - the cost against "no" (the refusal zone) came out in the closing rounds.
+  - Offered: briefs that present Ev's questions as probes; one line in `docs/prompts/designer.md` as an `[ev]` PR; a blind designer check.
+- **Class, mine:** a brief that relays Ev's questions says they probe the reasons and are no lean, and does not invite a designer to change on the question alone.
+- **State-sync (this PR).**
+  - Six rows filed:
+    - the span end's run on the steep path (P2);
+    - roots apart at the other doors (P2);
+    - two solved corners (P2);
+    - `Interval` against an `f64` root outside its bracket (P2);
+    - the composite's root pose and stretch as an interim to remove (P2, after the three re-posings);
+    - feet unexamined (P3).
+  - `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1) gains its ruled scope: the trim wiring, the refusal-zone count before landing, and `meet` near parallel.
+  - The session-box row is narrowed to `posed` and `slope_lever`, and the local-residual row is noted.
+  - CONIC is not told separately: 9001 is ONEROUND's, and its log note stands.
