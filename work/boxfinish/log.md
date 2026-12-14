@@ -4243,6 +4243,28 @@ I read the diff myself (orchestrator's-read tier). Hosted run 49199949950 is gre
   - The curve's by-value compares are renamed `same_values`, matching the surfaces' by-value compares named in PR 9197.
   - `Surface::same_content_by` is renamed `shares_content_by` and keeps its address semantics. Otherwise `Curve3::same_content_by` (by value) and the surface's (by address) would share a name, and pcurve_cache and locus_certificate call them side by side.
 
+## 2026-12-14 06:52 UTC: PR 9097, Ev's second round answered
+
+- **Ev's answers so far:** decision 1 "probably this is good"; decision 3 "if it's sound it's probably good"; kinds 1 and 2 "sounds good"; kind 3 unclear. On the `[verdicts]` sentence, Ev recalled answering "yes of course" to the same question elsewhere.
+- **My answers, in one comment:**
+  - Drop and keep fail on two different rays the door cannot tell apart: an answer proved before the undecided reading, and an answer resting on a pick at it.
+  - Kind 3, concretely: the walk reads every feature before counting, and the fix reads each feature as the count reaches it.
+  - The "yes of course" was PR 9184 (EMBED's crossing-by-change-of-side paragraph). That is a neighbouring question, not this one: it reads two distances past the band, while this sentence says within the band is itself decided.
+  - Why decision 3 is sound.
+- **Waiting on:** Ev's yes or no on the sentence (decision 2), which gates kind 1. Kinds 2 and 3 are built after PR 8457.
+
+## 2026-12-14 07:34 UTC: PR 9097, decision 2 re-placed on Ev's answer
+
+- **Ev's answer:** the concept is good, but the sentence sat before the context that explains it. Ev suggested the principle instead: up to ε reads as zero, between ε and K·ε is indeterminate, above K·ε is definite, and a check that something is indeterminate is not forbidden.
+- **The change:** the sentence leaves the ray's parenthesis. `[verdicts]`'s band bullet now states that principle, and that "not past K·ε" is decided wherever it holds, at a point and over a box. The ray is named as the current case, per the new CLAUDE.md note that a ratified detail is its current means (Ev, PR 9181).
+- Committed as `0d8aa2ea97` on the `[ev]` branch, with the body's decision 2 and a comment updated to match.
+
+## 2026-12-14 07:46 UTC: PR 9097, the band leads `[verdicts]`
+
+- **Ev's answer:** drop the ray sentence, avoid box or interval wording, and lead the section with why the band exists.
+- **The change** (`ca93ba0e46`):
+  - `[verdicts]` gains a first bullet. The band keeps numerical particulars from making a topological difference: zero up to ε, indeterminate to K·ε, definite above. Asking which part of the band a length lies in is decided wherever it holds, "at whatever scalar it is read".
+  - The f64 bullet and the ray parenthesis are back to main's text.
 ## 2026-12-14 07:52 UTC: PR 9097 approved and merged
 
 - **Ev's answers:** "looks good!" on the re-placed `[verdicts]` bullet, after "probably good" on decision 1 and "if it's sound it's probably good" on decision 3. I explained the soundness in a comment.
