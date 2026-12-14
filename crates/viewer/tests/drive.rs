@@ -994,8 +994,11 @@ mod pattern_member_pick {
         driver
             .click_at(to, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
             .expect("clicked");
+        // Command, not Ctrl: egui's select-all reads `Modifiers::command`
+        // (Ctrl on Linux and Windows, ⌘ on macOS), which a bare `CTRL`
+        // does not set.
         driver
-            .key(egui::Key::A, egui::Modifiers::CTRL)
+            .key(egui::Key::A, egui::Modifiers::COMMAND)
             .expect("select all");
         driver.type_text(value).expect("typed");
         driver
@@ -1040,7 +1043,10 @@ mod pattern_member_pick {
         field(&mut driver, "radius = ", 0, "1 mm");
         field(&mut driver, "x = ", 0, "-3 mm");
         click(&mut driver, "Extrude*");
-        field(&mut driver, "= ", 0, "10 mm");
+        // The new extrude's distance is its creation default, which holds
+        // the keyboard and so draws as the text being edited, with no
+        // `= ` beside it: found by its row's name instead.
+        field(&mut driver, "distance", 0, "10 mm");
         click(&mut driver, "Zoom to fit");
 
         // Where the plate and the pin are drawn, found by clicking.
