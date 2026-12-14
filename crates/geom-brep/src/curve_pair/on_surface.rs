@@ -40,6 +40,8 @@
 //! a caller hands [`Charted::record`] are one record's stays the
 //! caller's: each reads both off one face.
 
+use std::borrow::Cow;
+
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
 use geom_core::k_stats::decide;
@@ -1111,7 +1113,8 @@ pub struct CoMeeting<T: Real> {
     pub on_edge: OnEdge<T::Value>,
     /// `false` where the section reading could not tell the curve from
     /// another of its plane's at the point (a point both share: the axis,
-    /// where a chart's angle has no direction). Such a meeting may be
+    /// where a chart's angle has no direction), or at some candidate of a
+    /// searched meeting whose others read one side. Such a meeting may be
     /// none of the curve's: the caller reads it where its own reach
     /// decides it, and otherwise sets it aside.
     pub sided: bool,
@@ -1135,8 +1138,11 @@ pub enum Met<T: Real> {
 #[derive(Clone, Debug)]
 pub enum MeetRefusal<T: Real> {
     /// The crossing reading left windows, in the parameter of the curve
-    /// `read` names as read across the other's plane: the meetings it
-    /// decided outside them, on both sections and placed on the edge.
+    /// `read` names as read across the other's plane, or a searched
+    /// meeting's candidates read on both sides of the other's section, or
+    /// along a stretch, which leaves a window over them
+    /// ([`crate::roots::Unsettled::Reach`]): the meetings decided outside
+    /// every window, on both sections and placed on the edge.
     Windows {
         /// Which curve was read across the other's plane.
         read: Read,
@@ -1178,6 +1184,58 @@ pub enum CoSurface<T: Real> {
     /// caller reads, after what it reads first (a pole, an end).
     Roots(Vec<Meeting<T>>),
 }
+
+/// **What every candidate's section side makes of a meeting**
+/// ([`OnSurface::meet`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    /// On the curve's own section (`sided`), or not told from another
+    /// curve of the plane.
+    Kept {
+        /// Whether the reading told it.
+        sided: bool,
+    },
+    /// Off the curve's own section.
+    Dropped,
+    /// Left in a window over its candidates.
+    Unread,
+}
+
+/// **A meeting's side, as every candidate of its place reads it**
+/// ([`crate::curve_face::Each::shared`]): one side every candidate reads
+/// is the meeting's; the section's bound at some candidates and one side
+/// at the rest is what the reading cannot tell, as a lone `Zero` is,
+/// which a tighter tolerance could decide; both sides, or a stretch, no
+/// tolerance moves, and the meeting is left unread over its candidates.
+///
+/// # Errors
+///
+/// A reading in band at any candidate.
+fn side_of(
+    sides: crate::curve_face::Each<Result<Sign, Indeterminate>>,
+) -> Result<Side, Indeterminate> {
+    use crate::curve_face::Shared;
+    Ok(match sides.shared(|side| side) {
+        Shared::Agreed(Sign::Positive) => Side::Kept { sided: true },
+        Shared::Agreed(Sign::Negative) => Side::Dropped,
+        Shared::Agreed(Sign::Zero) => Side::Kept { sided: false },
+        Shared::Differ(sides)
+            if !(sides.contains(&Sign::Positive) && sides.contains(&Sign::Negative)) =>
+        {
+            Side::Kept { sided: false }
+        }
+        Shared::Refused(diag) => return Err(diag),
+        Shared::Differ(_) | Shared::Stretch => Side::Unread,
+    })
+}
+
+/// What [`OnSurface::meet`] keeps of a reading's meetings: those on
+/// both sections, and a window over each whose candidates it could not
+/// read alike.
+type Kept<T> = (
+    Vec<CoMeeting<T>>,
+    Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
+);
 
 impl<'a, T: Decide> OnSurface<'a, T> {
     /// The span `(t0, t1)` of `carrier`, an edge of a face whose surface
@@ -1270,7 +1328,8 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         }
     }
 
-    /// **`curve` over `span` across the edge's plane** ([`Self::plane`]):
+    /// **`carrier`, a curve's on the edge's surface, over `span` across
+    /// the edge's plane** ([`Self::plane`]):
     /// the pair read the other way, by the crossing reading of the curve's
     /// span against that plane, in the curve's own parameter. A whole
     /// turn (`endless`) has no ends. [`Self::meet`] places each meeting on
@@ -1284,7 +1343,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// curve unread.
     pub(super) fn under(
         &self,
-        curve: &SurfaceCurve<T>,
+        carrier: &Curve3<T>,
         span: (T, T),
         endless: bool,
         band: Band,
@@ -1294,8 +1353,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     {
         let frame = self.plane().ok_or(AcrossRefusal::NoPlane)?;
         let plane = geom::Surface::Plane { frame };
-        let carrier = curve.carrier();
-        let span = super::Span::new(&carrier, span);
+        let span = super::Span::new(carrier, span);
         let span = if endless { span.endless() } else { span };
         co_surface(&span, &plane, band)
     }
@@ -1333,7 +1391,11 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// Each meeting is kept where it lies on both curves' own sections of
     /// their planes: the read curve's by construction, the other's decided
     /// on `row`, and one that reading cannot tell kept unsided
-    /// ([`CoMeeting::sided`]) for the caller to place. It is then placed on the edge's span by the span's own
+    /// ([`CoMeeting::sided`]) for the caller to place. A searched
+    /// crossing's side is the one every candidate of its place reads
+    /// ([`crate::curve_face::Each::shared`]); candidates on both sides, or
+    /// along a stretch, leave the meeting in a window
+    /// ([`MeetRefusal::Windows`]). It is then placed on the edge's span by the span's own
     /// reading, and a meeting past the span is none. `span` gives the
     /// curve's span and whether it is a whole turn with no ends; it is
     /// asked only where the curve is read across the edge's plane.
@@ -1359,12 +1421,13 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         let read = direction(curve.family(), self.carrier.kind());
         // The read span's ends: a meeting an end holds by its run is at
         // that end's point.
-        let (reading, ends) = match read {
+        let (reading, ends, read_carrier) = match read {
             Read::EdgeOverLeg => (
                 self.across(curve, band),
                 super::Span::new(self.carrier, self.span)
                     .ends()
                     .collect::<Vec<_>>(),
+                Cow::Borrowed(self.carrier),
             ),
             Read::LegOverEdge => {
                 let (span, endless) = span();
@@ -1374,31 +1437,36 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 } else {
                     super::Span::new(&carrier, span).ends().collect()
                 };
-                (self.under(curve, span, endless, band), ends)
+                (
+                    self.under(&carrier, span, endless, band),
+                    ends,
+                    Cow::Owned(carrier),
+                )
             }
         };
+        let read_carrier: &Curve3<T> = &read_carrier;
         // A region's reading decides on its meetings (which side a point
         // stands, how many crossings a leg holds) and stores none: a
-        // meeting's section is decided through the place's one door
-        // ([`crate::curve_face::Place::decide`]), and what it hands on is
-        // on the value channel. A spline edge's proposed crossing holds no
-        // `T`.
-        let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
+        // meeting's section is decided through the place's door
+        // ([`crate::curve_face::Place::decide_each`]), and what it hands
+        // on is on the value channel. A spline edge's proposed crossing
+        // holds no `T`.
+        let keep = |meetings: Vec<Meeting<T>>| -> Result<Kept<T>, MeetRefusal<T>> {
+            use crate::curve_face::{CrossWhy, Each, Place as Found, Undecided};
             let section = self.section();
             let mut out = Vec::new();
+            let mut windows = Vec::new();
             for m in meetings {
                 let section_at = |point| match read {
                     Read::EdgeOverLeg => curve.section_of(point, row, band),
                     Read::LegOverEdge => section.of_its_own(point, row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is
-                // the span's; any other is at its place, decided through the
-                // door. The surface crossed is a plane, so the one searched
-                // door that proposes here is the ring composite's (a line's
-                // and a conic's roots of a plane are closed forms); its
-                // meeting's side is read at the candidate's point alone,
-                // with no reach: not shown every candidate's
-                // (`work/scalar/a-legs-section-side-of-a-searched-crossing-is-read-at-the-candidate-alone.md`).
+                // the span's; any other is read at every parameter the door
+                // could store it at, at the read carrier's point there. The
+                // surface crossed is a plane, so the one searched door that
+                // proposes here is the ring composite's (a line's and a
+                // conic's roots of a plane are closed forms).
                 let joined_at = match m.on_span {
                     OnSpan::Joined { end, .. } => Some(
                         ends.get(usize::from(end == SpanEnd::Stop))
@@ -1407,14 +1475,36 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     ),
                     OnSpan::Inside | OnSpan::End(_) => None,
                 };
-                let own = match joined_at {
-                    Some(point) => section_at(point),
-                    None => m.place.decide(|_, point| section_at(point)),
+                let sides = match joined_at {
+                    Some(point) => Each::One(section_at(point)),
+                    None => m.place.decide_each(|t| section_at(read_carrier.eval(t))),
                 };
-                let sided = match own.map_err(MeetRefusal::Section)? {
-                    Sign::Positive => true,
-                    Sign::Negative => continue,
-                    Sign::Zero => false,
+                let sided = match side_of(sides).map_err(MeetRefusal::Section)? {
+                    Side::Kept { sided } => sided,
+                    Side::Dropped => continue,
+                    // Candidates on both sides, or along a stretch: the
+                    // meeting is not read, a window over every candidate.
+                    Side::Unread => {
+                        let (window, door) = match m.place {
+                            Found::Proposed(found) => (found.along().over(), found.door()),
+                            Found::Solved { t, .. } => (
+                                (t, t),
+                                crate::curve_face::route(
+                                    read_carrier.kind(),
+                                    geom::SurfaceKind::Plane,
+                                )
+                                .door,
+                            ),
+                        };
+                        windows.push(Undecided {
+                            window,
+                            why: CrossWhy::Method {
+                                door,
+                                fault: super::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
+                            },
+                        });
+                        continue;
+                    }
                 };
                 let on_edge = match read {
                     Read::EdgeOverLeg => match m.on_span {
@@ -1443,17 +1533,29 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     sided,
                 });
             }
-            Ok(out)
+            Ok((out, windows))
+        };
+        // The crossing reading's windows, then the meetings this reading
+        // left unread over their candidates.
+        let refused = |found, mut windows: Vec<_>, unread| {
+            windows.extend(unread);
+            MeetRefusal::Windows {
+                read,
+                found,
+                windows,
+            }
         };
         match reading {
             Ok(CoSurface::InPlane) => Ok(Met::InPlane),
             Ok(CoSurface::Touch) => Ok(Met::Touch),
-            Ok(CoSurface::Roots(meetings)) => Ok(Met::Meets(keep(meetings)?)),
-            Err(AcrossRefusal::Windows(refusal)) => Err(MeetRefusal::Windows {
-                read,
-                found: keep(refusal.found)?,
-                windows: refusal.windows,
-            }),
+            Ok(CoSurface::Roots(meetings)) => match keep(meetings)? {
+                (found, unread) if unread.is_empty() => Ok(Met::Meets(found)),
+                (found, unread) => Err(refused(found, Vec::new(), unread)),
+            },
+            Err(AcrossRefusal::Windows(refusal)) => {
+                let (found, unread) = keep(refusal.found)?;
+                Err(refused(found, refusal.windows, unread))
+            }
             Err(AcrossRefusal::OffRecord { edge, curve }) => {
                 Err(MeetRefusal::OffRecord { edge, curve })
             }
@@ -2274,5 +2376,78 @@ mod tests {
         }
         // The witness the row guards against: re-squaring moves some axes.
         assert!(moved > 0, "no stored axis moves when squared again");
+    }
+
+    /// **What every candidate's side makes of a meeting** ([`side_of`]),
+    /// for every fold of a few scalars' readings, beside the built rows
+    /// (`section_side_rows`), which reach two of them. Mutants: a reader of the first scalar
+    /// alone, or the last, keeps or drops where two sides differ; a
+    /// stretch read at the candidate keeps or drops it; a refusal after
+    /// two sides is lost to the reach; the bound beside a side is
+    /// refused rather than unsided.
+    #[test]
+    fn every_candidates_side_is_the_meetings() {
+        use crate::curve_face::Each;
+        use Sign::{Negative, Positive, Zero};
+        let in_band = || Indeterminate {
+            margin: geom_core::MarginDiag::value(5e-9),
+            band: b(),
+            // UNDECIDED-NAME: a fixture diag; the row reads where it lands, not the name
+            predicate: Some("test_on_surface_side_of"),
+            terminal_sliver: false,
+        };
+        let side = |each: Each<Result<Sign, Indeterminate>>| side_of(each).ok();
+        let kept = |sided| Some(Side::Kept { sided });
+        assert_eq!(side(Each::One(Ok(Positive))), kept(true));
+        assert_eq!(side(Each::One(Ok(Zero))), kept(false));
+        assert_eq!(side(Each::One(Ok(Negative))), Some(Side::Dropped));
+        assert_eq!(
+            side(Each::Every(vec![Ok(Positive), Ok(Positive)])),
+            kept(true)
+        );
+        assert_eq!(
+            side(Each::Every(vec![Ok(Negative), Ok(Negative)])),
+            Some(Side::Dropped)
+        );
+        for two in [[Negative, Positive], [Positive, Negative]] {
+            assert_eq!(
+                side(Each::Every(two.map(Ok).to_vec())),
+                Some(Side::Unread),
+                "two sides: {two:?}"
+            );
+        }
+        assert_eq!(
+            side(Each::Every(vec![Ok(Positive), Ok(Positive), Ok(Negative)])),
+            Some(Side::Unread),
+            "the last differs"
+        );
+        for beside in [
+            [Zero, Positive],
+            [Positive, Zero],
+            [Zero, Negative],
+            [Negative, Zero],
+        ] {
+            assert_eq!(
+                side(Each::Every(beside.map(Ok).to_vec())),
+                kept(false),
+                "the bound beside one side: {beside:?}"
+            );
+        }
+        assert_eq!(
+            side(Each::Every(vec![Ok(Zero), Ok(Negative), Ok(Positive)])),
+            Some(Side::Unread),
+            "the bound and both sides"
+        );
+        assert_eq!(side(Each::Stretch), Some(Side::Unread), "a stretch");
+        assert!(
+            side_of(Each::Every(vec![
+                Ok(Negative),
+                Ok(Positive),
+                Err(in_band())
+            ]))
+            .is_err(),
+            "a refusal at any scalar is the reading's"
+        );
+        assert!(side_of(Each::Every(vec![Ok(Positive), Err(in_band())])).is_err());
     }
 }

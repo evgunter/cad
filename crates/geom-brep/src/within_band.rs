@@ -257,8 +257,8 @@ fn closed_form_lies<T: Decide>(
         | geom::Surface::Cone { .. } => {
             let (first, cone) = match pose::quadric_harmonics(span, &conic, surface)? {
                 pose::QuadricHarmonics::First(first) => (first, None),
-                pose::QuadricHarmonics::Lane { h, noise, cone } => {
-                    match pose::lane_first_as("within_band_second_harmonic", (&h, noise), band) {
+                pose::QuadricHarmonics::Lane { h, cone } => {
+                    match pose::lane_first_as("within_band_second_harmonic", &h, band) {
                         Ok(Some(first)) => (first, cone),
                         Ok(None) | Err(_) => return None,
                     }

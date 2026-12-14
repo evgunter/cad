@@ -10,10 +10,8 @@
 //!
 //! Mutants (`PCERT_RADIAL_PAIR_MUTANT`): `circle-incidence` reds the
 //! rows standing a measured distance off a cylinder, cone or torus and
-//! the search; `charge-circular` (the cone's charge read at the first
-//! semi-axis for both) reds the coefficient rows; `ellipse-term-dropped`
-//! (the second harmonic's `a² − b²` part dropped) reds the coefficient
-//! rows and the search.
+//! the search; `ellipse-term-dropped` (the torus's second harmonic's
+//! `a² − b²` part dropped) reds the coefficient rows and the search.
 
 use core::f64::consts::{FRAC_PI_2, TAU};
 
@@ -21,7 +19,7 @@ use geom_core::{Bounds, Interval};
 use test_utils::fuzz;
 
 use super::circle_lane_rows::{
-    certifies_projected, certifies_projected_at, cone, cone_coefficient_excess, cylinder, derived,
+    certifies_projected, certifies_projected_at, cone, cone_form_within, cylinder, derived,
     lemma_envelopes, other_charts_within, torus, world, world_dir,
 };
 use super::harmonic_sup_rows::{band, sampled_residual, zero};
@@ -211,13 +209,7 @@ fn takes_the_general_lane(
 /// `b − zero` of the escalation band. A minor semi-axis inside the band
 /// takes the lane too, and ends at the meter, as on every lane.
 ///
-/// At ε 1e-12 the needle certifies at `f64` and its `Interval`
-/// certificate escalates `pcurve_envelope`, margin in `(1.0e-12,
-/// 1.05e-12]` (measured 1.023e-12 and 1.029e-12, on either nappe and
-/// span). Its cause is a bracket one: a frame built at Interval from
-/// bracket inputs, a rigid-motion claim (fork 274). Mutant F1X alone
-/// turns this pin red (nappe −1 certifies), and mutant A alone does not;
-/// nappe 1 certifies only under both. It certifies at ε 1e-9 and 1e-6.
+/// It certifies at every ε, at `f64` and at `Interval`, on both nappes.
 #[test]
 fn an_in_band_cone_section_certifies_through_the_projected_lane() {
     let cone = cone(0.5);
@@ -226,8 +218,7 @@ fn an_in_band_cone_section_certifies_through_the_projected_lane() {
         for span in [(0.3, 2.5), (-1.0, TAU - 1.0)] {
             let what = format!("nappe {sigma}, span {span:?}");
             takes_the_general_lane(&what, &needle, span, &cone, true);
-            // Both causes of the frame cost at ε 1e-12 (PR 7131).
-            certifies_projected_at(&what, &needle, span, &cone, Some((1.0e-12, 1.05e-12)));
+            certifies_projected_at(&what, &needle, span, &cone, None);
         }
         let thin = cone_needle(&cone, sigma, 1.2, (0.3, 0.5 * band().escalate(), 0.0), 0.0);
         let (image, image_i) = derived(&thin, (0.3, 2.5), &cone);
@@ -415,17 +406,16 @@ fn drawn_ellipse(s: &mut fuzz::Rng, centre: Point3<f64>, n: Vec3<f64>, big: f64)
 /// ellipse, and the charts' centre, axis, radius and tube radius.
 type OtherChartsRow = (String, Curve3<f64>, Point3<f64>, Vec3<f64>, f64, f64);
 
-/// **An ellipse's form coefficients stay within their charge on every
-/// chart**, exactly ([`cone_coefficient_excess`] on the cone,
+/// **An ellipse's form stays within its bound on every chart**, exactly ([`cone_form_within`] on the cone,
 /// [`other_charts_within`] on the sphere, wall and torus): the extremes
 /// written down (a needle cone of half-angle `1e-4` and a flat one of
 /// `π/2 − 1e-4`, `1e5` off the origin, a torus of tube ratio `1e-4`, and
 /// a cone's exact section near the parabola, each with an ellipse of
 /// ratio `1e-6` stored larger-second), and draws of the circle rows'
 /// search widened to ellipses of ratio down to `1e-6`, stored either
-/// way round. Red under `charge-circular` and `ellipse-term-dropped`.
+/// way round. Red under `ellipse-term-dropped`.
 #[test]
-fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
+fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
     let far = 1e5;
     let at = Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far);
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
@@ -499,7 +489,7 @@ fn an_ellipses_coefficients_stay_within_their_charge_on_every_chart() {
         others.push((what, carrier, at, axis, r, small));
     }
     for (what, surface, carrier) in cones {
-        let (within, charge) = cone_coefficient_excess(&surface, &carrier);
+        let (within, charge) = cone_form_within(&surface, &carrier);
         assert!(
             within,
             "{what}: the cone's coefficients' exact excess is over their charge {charge:e} — {}",

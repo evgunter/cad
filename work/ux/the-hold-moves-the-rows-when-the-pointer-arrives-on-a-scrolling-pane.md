@@ -2,8 +2,11 @@
 id: the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane
 kind: issue
 title: The hold moves the rows when the pointer arrives on a pane taller than its window
-status: open
+status: dispatched
 opened: 2026-12-14
+priority: P1
+cost: M
+branch: ux/hold-on-scroll
 ---
 
 

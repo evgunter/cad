@@ -437,6 +437,20 @@ pub enum PointInSolidError {
         /// The loop, and the edge whose reading ran out.
         cause: crate::splitting::Uncrossable,
     },
+    /// Every test ray that could settle met a curved face where it
+    /// crosses a spline edge of the face's boundary at a crossing the
+    /// kernel held only to candidates on both sides of the ray's path, or
+    /// along a stretch of the edge
+    /// ([`geom_brep::roots::Unsettled::Reach`]): which side of the edge
+    /// the ray passes there is not decided. No tolerance moves it.
+    SplineCrossingUnread {
+        /// The curved face whose boundary the ray crossed.
+        face: FaceKey,
+        /// The edge's loop.
+        r#loop: crate::entity::LoopKey,
+        /// The spline edge.
+        edge: crate::entity::EdgeKey,
+    },
     /// A ray's hit on a `Cylinder` wall face could land inside it, and
     /// the face's region cannot be read
     /// ([`crate::ruled_region::ruled_face_region`]'s `None`): a boundary
@@ -567,6 +581,7 @@ impl PointInSolidError {
             self,
             Self::PartialConeFace { .. }
                 | Self::EdgeCarrierUnsupported { .. }
+                | Self::SplineCrossingUnread { .. }
                 | Self::WallOutlineUnsupported { .. }
                 | Self::RootCountDisagrees { .. }
         )
@@ -623,6 +638,10 @@ impl PointInSolidError {
             Self::EdgeCarrierUnsupported { .. } => {
                 "a probe ray from the material witness met a flat face bounded by a \
                  spline or torus-section edge, whose outline cannot be crossed exactly"
+            }
+            Self::SplineCrossingUnread { .. } => {
+                "a probe ray from the material witness crossed a spline edge of a curved \
+                 face where the kernel could not tell which side of the edge it passes"
             }
             Self::WallOutlineUnsupported { .. } => {
                 "a probe ray from the material witness met a cylinder wall edged by a \
@@ -766,6 +785,14 @@ impl PointInSolidError {
                  within reach of that edge, which cannot be crossed exactly. The solid \
                  itself is fine. Recourse: test a point farther from that face",
                 cause.carrier.word()
+            ),
+            Self::SplineCrossingUnread { .. } => write!(
+                f,
+                "cannot tell what is inside the solid: every test ray that could settle \
+                 crossed a spline edge of a curved face where the kernel held the crossing \
+                 only to places on both sides of the ray's path, so which side of the edge \
+                 the ray passes is not decided. The solid itself is fine. Recourse: test a \
+                 point farther from that edge"
             ),
             Self::WallOutlineUnsupported { .. } => write!(
                 f,
@@ -2500,7 +2527,8 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// An in-band reading sets the ray aside; an edge whose reading ran out
+/// An in-band reading sets the ray aside; an edge whose reading ran out,
+/// or a crossing of it left unread over its candidates,
 /// at this hit blocks it (another ray may miss it); an arc wound past a
 /// turn refuses the query.
 fn region_hit(
@@ -2512,7 +2540,9 @@ fn region_hit(
         Err(RegionRefusal::RayExhausted) => Ok(None),
         Err(e @ RegionRefusal::Escalated(_)) => Err(RayFault::InBand(e.of_face(face))),
         Err(e @ RegionRefusal::WoundPastPeriod) => Err(RayFault::Fatal(e.of_face(face))),
-        Err(e @ RegionRefusal::Unreadable(_)) => Err(RayFault::Blocked(e.of_face(face))),
+        Err(e @ (RegionRefusal::Unreadable(_) | RegionRefusal::CrossingUnread { .. })) => {
+            Err(RayFault::Blocked(e.of_face(face)))
+        }
     }
 }
 
@@ -4201,9 +4231,12 @@ fn root_held<T: geom_brep::ScalarLanes>(
         Err(RegionRefusal::RayExhausted) => Ok(None),
         Err(e @ RegionRefusal::Escalated(_)) => Err(RayFault::InBand(e.of_face(face))),
         Err(e @ RegionRefusal::WoundPastPeriod) => Err(RayFault::Fatal(e.of_face(face))),
-        // An edge whose reading ran out at this hit: a limit of the
+        // An edge whose reading ran out at this hit, or a crossing of it
+        // left unread over its candidates: a limit of the
         // reader this ray met, which another ray may miss.
-        Err(e @ RegionRefusal::Unreadable(_)) => Err(RayFault::Blocked(e.of_face(face))),
+        Err(e @ (RegionRefusal::Unreadable(_) | RegionRefusal::CrossingUnread { .. })) => {
+            Err(RayFault::Blocked(e.of_face(face)))
+        }
     }
 }
 
