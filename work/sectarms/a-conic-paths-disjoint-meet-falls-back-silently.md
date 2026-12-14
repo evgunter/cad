@@ -5,7 +5,7 @@ title: A conic path's met point or tangent falls back to its evaluation where th
 status: open
 opened: 2026-12-14
 priority: P3
-cost: S
+cost: E
 ---
 
 
