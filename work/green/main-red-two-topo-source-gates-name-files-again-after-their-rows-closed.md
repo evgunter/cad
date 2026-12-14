@@ -46,3 +46,5 @@ with what it negates; `one_record_rows.rs` reads through the crate's
 own door. Name the merge that brought each back.
 
 Filed by the BOXFINISH orchestrator from PR 8523's hosted run.
+
+**2026-12-14, seen by SPLICE lane H** on `splice/handed-verdict-one-form`, which branches from main at `9d7ab2580`. Neither file is touched by that branch. `live::tests::the_public_surface_door_is_read_only_outside_the_crate` names `crates/topo/src/chord_join.rs` beside `crates/topo/src/one_record_rows.rs`.
