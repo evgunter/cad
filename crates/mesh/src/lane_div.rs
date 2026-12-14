@@ -139,7 +139,7 @@ pub(crate) fn divide(
     }
     // Lay each rim edge once, from the first face that holds it.
     let mut done: HashSet<EdgeKey> = HashSet::new();
-    let (mut eps_cmp, mut eps_dropped, mut nonaffine, mut origin_mismatch) = (0usize, 0usize, 0usize, 0usize);
+    let (mut eps_cmp, mut eps_dropped, mut nonaffine, mut origin_mismatch, mut joined_near) = (0usize, 0usize, 0usize, 0usize, 0usize);
     for r in &rims {
         // Origin check: every face holding this edge reads the same u at t.
         for &j in &by_edge[&r.ek] {
@@ -165,15 +165,20 @@ pub(crate) fn divide(
         let kmax = (hi / step).ceil() as i64 + 1;
         for k in kmin..=kmax {
             #[allow(clippy::cast_precision_loss)]
-            let u = TAU * (k as f64) / n as f64;
+            let u = TAU * ((k as f64) / n as f64);
             if !(u > lo && u < hi) { continue; }
             // A division point at an end vertex is that vertex.
             let mut drop = false;
+            let all = std::env::var_os("LANE_DIV_EPS_ALL").is_some();
             for e in 0..2 {
-                let eu = end_u[e];
-                let d = ((u - eu + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0).abs();
-                if d == 0.0 { drop = true; }
-                else if !joined[e] && d <= eps * eu.abs().max(1.0) { eps_cmp += 1; eps_dropped += 1; drop = true; }
+                for (eu, own) in [(end_u[e], false), ([ua, ub][e], true)] {
+                    let d = ((u - eu + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0).abs();
+                    if d == 0.0 { drop = true; }
+                    else if (!joined[e] || all) && d <= eps * eu.abs().max(1.0) {
+                        eps_cmp += 1; eps_dropped += 1; drop = true;
+                        if joined[e] { joined_near += 1; log(&format!("JOINEDNEAR\t{:?}\t{:?}\tdiv_u={u:e}\theld_u={:e}\town_end_u={:e}\tvs_own={own}", r.fk, r.ek, end_u[e], [ua, ub][e])); }
+                    }
+                }
             }
             if drop { continue; }
             interior.push(u);
@@ -203,7 +208,7 @@ pub(crate) fn divide(
         chords.params.insert(r.ek, out_ts);
         chords.ids.insert(r.ek, out_ids);
     }
-    log(&format!("DIVBODY\truns={}\trims={}\teps_compared={eps_cmp}\teps_dropped={eps_dropped}\tnonaffine={nonaffine}\torigin_mismatch={origin_mismatch}", run_n.len(), rims.len()));
+    log(&format!("DIVBODY\truns={}\trims={}\teps_compared={eps_cmp}\teps_dropped={eps_dropped}\tnonaffine={nonaffine}\torigin_mismatch={origin_mismatch}\tjoined_near={joined_near}", run_n.len(), rims.len()));
     *FACE_N.lock().unwrap() = Some(face_n);
     Ok(())
 }

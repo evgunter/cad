@@ -825,7 +825,7 @@ pub(crate) fn tessellate_trimmed(
                     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
                     let (k0, k1) = ((u0 / std::f64::consts::TAU * n as f64).floor() as i64 - 1, (u1 / std::f64::consts::TAU * n as f64).ceil() as i64 + 1);
                     #[allow(clippy::cast_precision_loss)]
-                    let d: Vec<f64> = (k0..=k1).map(|k| std::f64::consts::TAU * (k as f64) / n as f64).filter(|&u| u > u0 && u < u1).collect();
+                    let d: Vec<f64> = (k0..=k1).map(|k| std::f64::consts::TAU * ((k as f64) / n as f64)).filter(|&u| u > u0 && u < u1).collect();
                     note(&format!("div n={n} cols {}", d.len() + 1));
                     Some(d)
                 } else if seam && std::env::var_os("LANE_NOGUARD_SEAM").is_none() { note("seam-kept"); None }
