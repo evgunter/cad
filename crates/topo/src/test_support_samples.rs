@@ -788,6 +788,10 @@ fn certify_errors() -> Vec<CertifyError> {
 fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
     use geom_brep::AnalyticRung3Refusal as A;
     vec![
+        A::PastReach {
+            operand: geom::SurfaceKind::Cylinder,
+            reach: 1e3,
+        },
         A::KernelLimit {
             operand: geom::SurfaceKind::Plane,
             bound: 7.5e-5,
@@ -3224,6 +3228,7 @@ mod tests {
                     },
                     // Capability gaps with no other door's twin (D3).
                     AK::NoOffsetBound | AK::NoTubeEnclosure => not_yet(definite, at),
+                    AK::PastReach => geom_brep::recourse::PAST_REACH_RECOURSE.to_owned(),
                 }
             };
             let nested = CertifyError::AnalyticRung3(refusal);

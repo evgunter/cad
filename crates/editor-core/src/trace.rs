@@ -281,6 +281,18 @@ fn on_trace<S>(t: &ProgramTarget<S>) -> bool {
     matches!(t, ProgramTarget::OnTrace { .. })
 }
 
+/// **The faces, by place, whose traces `step`'s targets run onto**, in
+/// target order: every one, so a step of two targets is read whole.
+pub(crate) fn crossed_faces<S>(step: &ProgramStep<S>) -> Vec<u32> {
+    targets(step)
+        .into_iter()
+        .filter_map(|target| match target {
+            ProgramTarget::OnTrace { face, .. } => Some(*face),
+            _ => None,
+        })
+        .collect()
+}
+
 /// **Whether `step` reads a face's trace**: only a profile drawn on a
 /// frame has one to read.
 pub(crate) fn step_reads_a_trace<S>(step: &ProgramStep<S>) -> bool {
@@ -296,23 +308,33 @@ pub(crate) fn step_runs_from_the_pen<S>(step: &ProgramStep<S>) -> bool {
 
 /// Whether a target of `step` is one `is` names.
 fn step_targets<S>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> bool {
-    let spec_reads = |spec: &ProgramArcData<S>| match spec {
-        ProgramArcData::Bulge { target, .. }
-        | ProgramArcData::Via { target, .. }
-        | ProgramArcData::Center { target, .. } => is(target),
-        ProgramArcData::Radius { .. }
-        | ProgramArcData::Sweep { .. }
-        | ProgramArcData::ArcLen { .. } => false,
-    };
+    targets(step).into_iter().any(is)
+}
+
+/// **The targets `step` writes**, in order.
+fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
+    fn spec_target<S>(spec: &ProgramArcData<S>) -> Option<&ProgramTarget<S>> {
+        match spec {
+            ProgramArcData::Bulge { target, .. }
+            | ProgramArcData::Via { target, .. }
+            | ProgramArcData::Center { target, .. } => Some(target),
+            ProgramArcData::Radius { .. }
+            | ProgramArcData::Sweep { .. }
+            | ProgramArcData::ArcLen { .. } => None,
+        }
+    }
     match step {
         ProgramStep::LineTo(t)
         | ProgramStep::ContinueTo(t)
         | ProgramStep::TangentArcTo(t)
-        | ProgramStep::ArcOnto(t) => is(t),
+        | ProgramStep::ArcOnto(t) => vec![t],
         ProgramStep::ArcTo(spec)
         | ProgramStep::FilletArc { spec, .. }
-        | ProgramStep::ArcFillet { spec, .. } => spec_reads(spec),
-        ProgramStep::ArcFilletArc { spec, spec2, .. } => spec_reads(spec) || spec_reads(spec2),
+        | ProgramStep::ArcFillet { spec, .. } => spec_target(spec).into_iter().collect(),
+        ProgramStep::ArcFilletArc { spec, spec2, .. } => spec_target(spec)
+            .into_iter()
+            .chain(spec_target(spec2))
+            .collect(),
         ProgramStep::AlongTrace { .. }
         | ProgramStep::At(_)
         | ProgramStep::Angle(_)
@@ -323,7 +345,7 @@ fn step_targets<S>(step: &ProgramStep<S>, is: fn(&ProgramTarget<S>) -> bool) -> 
         | ProgramStep::Line(_)
         | ProgramStep::Fillet(_)
         | ProgramStep::FarEndTo(_)
-        | ProgramStep::CloseTo => false,
+        | ProgramStep::CloseTo => Vec::new(),
     }
 }
 

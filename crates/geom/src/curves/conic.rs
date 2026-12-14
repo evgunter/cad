@@ -3741,4 +3741,4 @@ mod door_rows;
 mod phase_rows;
 
 mod polynomial;
-pub use polynomial::{ConicPoly, MAX_DEGREE, Position};
+pub use polynomial::{ConicPoly, MAX_DEGREE, Position, jet_product};

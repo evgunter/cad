@@ -410,7 +410,10 @@ fn a_seam_split_at_a_grazing_tilt_refuses_its_vertex_as_the_kernels_limit() {
         };
         let got = at(1e-7);
         assert!(
-            matches!(got, Err(SplitError::Join(JoinError::SectionUnresolved { .. }))),
+            matches!(
+                got,
+                Err(SplitError::Join(JoinError::SectionUnresolved { .. }))
+            ),
             "φ {phi} ψ 1e-7: the kernel's limit, not the input's: {:?}",
             got.err()
         );

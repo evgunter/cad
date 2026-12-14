@@ -2548,17 +2548,168 @@ impl<P> Doc<P> {
         }
     }
 
-    /// **A node on a loop of reads**, `None` where the reads are
-    /// acyclic: an iterative three-colour walk of [`Self::upstream`] in
-    /// id order, the first node met again while its own walk is open.
-    /// The edit door refuses an edit that makes one
-    /// (`EditError::WouldCycle`) and the load door a file that holds one
-    /// (`SnapshotError::ReadCycle`), both by this walk.
-    pub(crate) fn read_cycle(&self) -> Option<RecipeNodeId>
+    /// **The node at which the recipe reads itself, counting a space read
+    /// by name** (D10 `[placement.spaces]`), or `None`: [`Self::read_loop`]
+    /// over [`Self::upstream`] and, besides, each space a node reads by
+    /// name ([`Self::spaces_read`]: a placement's or a datum's target).
+    /// The schedule does not see such a read, since a target is no input
+    /// to its evaluation, but a delete does: it takes the node placed
+    /// into a space with the node defining it
+    /// ([`crate::edit::cascade_delete_order`]). The graph draws no arrow
+    /// for it (a seat reading a space draws none), yet a frame read off a
+    /// datum placed into the space of what is drawn on it reads that
+    /// drawing back. The edit doors refuse an edit that leaves one
+    /// (`EditError::ReadsItsReader`), and the load door a file that holds
+    /// one.
+    pub fn reader_cycle(&self) -> Option<RecipeNodeId>
     where
         P: crate::ProfilePayload,
     {
-        use std::collections::BTreeMap;
+        self.read_loop(None, None, true).map(ReadLoop::at)
+    }
+
+    /// **Every node that reads `node`, directly or through another
+    /// reader**, `node` left out: the closure of [`Self::inputs_of`] in
+    /// the reader direction, walked once over the reverse of those
+    /// edges. It changes only when the document does: a reader drawn
+    /// every frame holds it per revision.
+    pub fn readers(&self, node: RecipeNodeId, spaces: bool) -> BTreeSet<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        let mut read_by: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
+        for reader in self.ids() {
+            for input in self.inputs_of(reader, spaces) {
+                read_by.entry(input).or_default().push(reader);
+            }
+        }
+        let mut reached = BTreeSet::new();
+        let mut stack = vec![node];
+        while let Some(at) = stack.pop() {
+            for &reader in read_by.get(&at).into_iter().flatten() {
+                if reader != node && reached.insert(reader) {
+                    stack.push(reader);
+                }
+            }
+        }
+        reached
+    }
+
+    /// **What `id` reads, as edges of the recipe**: [`Self::upstream`],
+    /// then, where `spaces`, each operation defining a space it reads by
+    /// name ([`Self::spaces_read`]) not already among them. The one
+    /// spelling of the edge set every walk over readers takes: the loop
+    /// checks ([`Self::read_loop`]), [`Self::readers`], and a delete's
+    /// walk (`edit::walk_readers`). Empty for a node this document does
+    /// not hold.
+    pub(crate) fn inputs_of(&self, id: RecipeNodeId, spaces: bool) -> Vec<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        let mut inputs = self.upstream(id);
+        if spaces && let Some(node) = self.nodes.get(&id) {
+            for (_, at) in self.spaces_read(node) {
+                if !inputs.contains(&at) {
+                    inputs.push(at);
+                }
+            }
+        }
+        inputs
+    }
+
+    /// **The loop of reads the recipe holds, classified**, or `None`:
+    /// first a loop of [`Self::upstream`] alone ([`ReadLoop::Reads`]),
+    /// then one closed only by a space read by name ([`ReadLoop::Space`]).
+    /// Asked of the document as it stands, or, with `also`, as it would
+    /// be were `also.0` to read `also.1` besides what it reads: the
+    /// question a pick asks before the write that answers it exists.
+    /// Without `spaces` only the first is asked.
+    ///
+    /// The node named is the edit's, not the walk's: a loop of reads
+    /// names `edited` where it is on the loop, else the node the walk
+    /// met again; a loop through a space names the node placed into
+    /// that space — one whose space read closes a loop — `edited` where
+    /// it is one, else the lowest id.
+    pub(crate) fn read_loop(
+        &self,
+        edited: Option<RecipeNodeId>,
+        also: Option<(RecipeNodeId, RecipeNodeId)>,
+        spaces: bool,
+    ) -> Option<ReadLoop>
+    where
+        P: crate::ProfilePayload,
+    {
+        let inputs = |id: RecipeNodeId, spaces: bool| {
+            let mut inputs = self.inputs_of(id, spaces);
+            if let Some((reader, read)) = also
+                && reader == id
+                && !inputs.contains(&read)
+            {
+                inputs.push(read);
+            }
+            inputs
+        };
+        if let Some(cycle) = self.cycle_over(|id| inputs(id, false)) {
+            let at = edited
+                .filter(|edited| cycle.contains(edited))
+                .unwrap_or(cycle[0]);
+            return Some(ReadLoop::Reads(at));
+        }
+        if !spaces {
+            return None;
+        }
+        self.cycle_over(|id| inputs(id, true))?;
+        // A loop through a space and none through reads alone: every
+        // such loop crosses a space read that is no read, and its reader
+        // is the node placed. One whose space read closes a loop is one
+        // whose space's definer is reached back from it.
+        let placed: Vec<RecipeNodeId> = self
+            .ids()
+            .into_iter()
+            .filter(|&id| {
+                let reads = inputs(id, false);
+                let closing: Vec<RecipeNodeId> = inputs(id, true)
+                    .into_iter()
+                    .filter(|at| !reads.contains(at))
+                    .collect();
+                !closing.is_empty() && self.reaches(id, &closing, |n| inputs(n, true))
+            })
+            .collect();
+        let at = edited
+            .filter(|edited| placed.contains(edited))
+            .or_else(|| placed.first().copied())?;
+        Some(ReadLoop::Space(at))
+    }
+
+    /// Whether a walk of `inputs` from any of `from` reaches `to`.
+    fn reaches(
+        &self,
+        to: RecipeNodeId,
+        from: &[RecipeNodeId],
+        inputs: impl Fn(RecipeNodeId) -> Vec<RecipeNodeId>,
+    ) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut stack = from.to_vec();
+        while let Some(at) = stack.pop() {
+            if at == to {
+                return true;
+            }
+            if seen.insert(at) {
+                stack.extend(inputs(at));
+            }
+        }
+        false
+    }
+
+    /// **A loop of `inputs`**, `None` where there is none: an iterative
+    /// three-colour walk in id order of roots, answering the open walk
+    /// from the node met again, each node reading the next and the last
+    /// the first. A node's inputs are asked once, when the walk enters
+    /// it, so no table of every node's inputs is built first.
+    fn cycle_over(
+        &self,
+        inputs: impl Fn(RecipeNodeId) -> Vec<RecipeNodeId>,
+    ) -> Option<Vec<RecipeNodeId>> {
         #[derive(Clone, Copy, PartialEq)]
         enum Color {
             White,
@@ -2571,25 +2722,27 @@ impl<P> Doc<P> {
             if color.get(&root) != Some(&Color::White) {
                 continue;
             }
-            // Stack of (node, next-input-index) frames.
-            let mut stack = vec![(root, 0usize)];
+            // Stack of (node, its inputs, next-input-index) frames.
+            let mut stack = vec![(root, inputs(root), 0usize)];
             color.insert(root, Color::Grey);
-            while let Some(&mut (id, ref mut next)) = stack.last_mut() {
-                let inputs = self.upstream(id);
-                if *next >= inputs.len() {
-                    color.insert(id, Color::Black);
+            while let Some((id, ins, next)) = stack.last_mut() {
+                let Some(&input) = ins.get(*next) else {
+                    color.insert(*id, Color::Black);
                     stack.pop();
                     continue;
-                }
-                let input = inputs[*next];
+                };
                 *next += 1;
                 match color.get(&input) {
                     Some(Color::Grey) => {
-                        return Some(input);
+                        let from = stack
+                            .iter()
+                            .position(|(at, _, _)| *at == input)
+                            .unwrap_or(0);
+                        return Some(stack[from..].iter().map(|(at, _, _)| *at).collect());
                     }
                     Some(Color::White) => {
                         color.insert(input, Color::Grey);
-                        stack.push((input, 0));
+                        stack.push((input, inputs(input), 0));
                     }
                     // Black (done) or a ref outside the map (dangling —
                     // reported by ref checks, not the cycle walk).
@@ -3853,6 +4006,25 @@ pub(crate) fn strict_ancestors<P: crate::ProfilePayload>(
         walk_strict_ancestors(doc, from, &mut seen, |_| Ok(()));
     match walked {
         Ok(()) => seen,
+    }
+}
+
+/// **A loop of reads, as its refusal names it** ([`Doc::read_loop`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReadLoop {
+    /// A loop of [`Doc::upstream`] alone, named by a node on it.
+    Reads(RecipeNodeId),
+    /// A loop only a space read by name closes, named by the node
+    /// placed into that space.
+    Space(RecipeNodeId),
+}
+
+impl ReadLoop {
+    /// The node the refusal names.
+    pub(crate) fn at(self) -> RecipeNodeId {
+        match self {
+            Self::Reads(at) | Self::Space(at) => at,
+        }
     }
 }
 

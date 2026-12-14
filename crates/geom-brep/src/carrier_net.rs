@@ -7,9 +7,13 @@
 //! A line is its own degree-1 net: the controls enclose the carrier at
 //! the breaks, and linear interpolation of them is the line.
 //!
-//! The curved kinds are `C(t) = P₀ + U·α(t) + V·β(t)` (circle and
-//! ellipse: `α = cos`, `β = sin`; spiric: `α = √((R + r·cos t)² − d²)`,
-//! `β = sin`). On a span `[a, b]` with node `m` each coordinate is its
+//! The curved kinds are `C(t) = P₀ + U·α(t) + V·β(t)`. A circle or an
+//! ellipse is read about each span's node `m`, from the polynomial along
+//! it ([`geom::Position::height`]): `P₀ = C(m)`, `U = C′(m)`,
+//! `V = C″(m)`, `α = sin(t − m)`, `β = 1 − cos(t − m)`, each coordinate
+//! read about the point the conic stores, never its centre. A spiric is
+//! `α = √((R + r·cos t)² − d²)`, `β = sin`, about its centre. On a span
+//! `[a, b]` with node `m` each coordinate is its
 //! Taylor polynomial of degree [`ORDER`] at `m` plus the Lagrange
 //! remainder, which lies in `c_{n+1}([a, b])·(t − m)^{n+1}` where
 //! `c_{n+1}([a, b])` is the `(n+1)`-th Taylor coefficient computed with
@@ -30,7 +34,8 @@
 //! [`framed_carrier_net`] is the same net written in a [`Frame`] (an
 //! analytic operand's chart frame) in certification arithmetic, the
 //! frame applied to the carrier's own data before anything is expanded:
-//! a closed form's centre and axes, a spline's controls. A closed form's
+//! a conic's coordinates read in the frame, a spiric's centre and axes,
+//! a spline's controls. A closed form's
 //! and a spline's controls then round at their distance from the frame's
 //! origin, never at their distance from the world origin. A line is the
 //! exception: its points at the breaks are evaluated in world
@@ -77,17 +82,59 @@ struct EnclosingNet {
 }
 
 /// The carrier `C(t) = P₀ + U·α(t) + V·β(t)` in the scalar's
-/// certified enclosures.
-struct Harmonic {
+/// certified enclosures, over one span ([`Harmonic::over`]).
+#[derive(Clone, Copy)]
+struct Placed {
     p0: Vec3<Interval>,
     u: Vec3<Interval>,
     v: Vec3<Interval>,
     alpha: Alpha,
 }
 
+/// **A curved closed form as the net expands it.** A conic is read about
+/// each span's node `m`: its coordinates in the frame (the world's where
+/// none is given) are each a polynomial of degree one along it
+/// ([`geom::Position::height`] along the frame's axis from its origin,
+/// about the point the conic stores), whose jet at `m` gives `C(m)`,
+/// `C′(m)` and `C″(m)`, and `C(m + s) = C(m) + C′(m)·sin s +
+/// C″(m)·(1 − cos s)` exactly ([`Alpha::Node`]). A spiric is one
+/// placement for every span.
+enum Harmonic {
+    Conic(Box<[geom::ConicPoly<Interval>; 3]>),
+    Spiric(Box<Placed>),
+}
+
+impl Harmonic {
+    /// The carrier over the span `[a, b]`.
+    fn over(&self, a: f64, b: f64) -> Placed {
+        match self {
+            Self::Spiric(placed) => **placed,
+            Self::Conic(coords) => {
+                // from_f64: concrete — the span's node, f64 data the expansion is taken about, held exactly
+                let m = Interval::from_f64(geom::mid_param(a, b));
+                // At `Interval` each value encloses the jet of the curve
+                // the frame means, the polar factor of its stored axes
+                // (`Frame::rounding`); the first-order `error` beside it
+                // carries the stored axes' skew from it, which a frame
+                // does not mean, so it is read nowhere here.
+                let jets = coords.map(|c| c.jet_at(m));
+                let at = |k: usize| Vec3::new(jets[0][k].value, jets[1][k].value, jets[2][k].value);
+                Placed {
+                    p0: at(0),
+                    u: at(1),
+                    v: at(2),
+                    alpha: Alpha::Node,
+                }
+            }
+        }
+    }
+}
+
 /// Which function `α` is.
+#[derive(Clone, Copy)]
 enum Alpha {
-    Cos,
+    /// `α = sin s`, `β = 1 − cos s` in `s = t − m`, `m` the span's node.
+    Node,
     /// `√((major + minor·cos t)² − offset²)`.
     Spiric {
         major: Interval,
@@ -109,14 +156,11 @@ fn lift_p<T: CertifiedBounds>(p: Point3<T>) -> Vec3<Interval> {
 }
 
 /// `None` for a line or a spline carrier, neither of which is a
-/// harmonic. Written in `frame` where one is given: each stored point
-/// is framed before it is combined with anything (a spiric's centre and
-/// its offset along `u_ref` separately), so no sum rounds at the world
-/// origin's scale; the axes are formed and then framed.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// harmonic. Written in `frame` where one is given: a conic's coordinates
+/// are read in it ([`Harmonic`]), each the stored point's offset from the
+/// frame's origin plus the placement's, so no sum rounds at the world
+/// origin's scale; a spiric's centre and its offset along `u_ref` are
+/// framed separately, and its axes formed and then framed.
 fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> Option<Harmonic> {
     let i = Interval::from_certified;
     let pt = |p: Point3<T>| frame.map_or(lift_p(p), |f| f.point(lift_p(p)));
@@ -132,13 +176,20 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
                 ),
                 _ => return None,
             };
-            let (u, v) = lifted.conic()?.semi_diameters();
-            Some(Harmonic {
-                p0: pt(carrier.conic()?.frame().origin()),
-                u: vc(u),
-                v: vc(v),
-                alpha: Alpha::Cos,
-            })
+            let position = lifted.conic()?.position();
+            let (origin, axes) = frame.map_or_else(
+                || {
+                    (
+                        Vec3::new(Interval::zero(), Interval::zero(), Interval::zero()),
+                        [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()],
+                    )
+                },
+                |f| (f.origin, f.axes),
+            );
+            let origin = Point3::origin() + origin;
+            Some(Harmonic::Conic(Box::new(
+                axes.map(|axis| position.height(origin, axis)),
+            )))
         }
         Curve3::Spiric {
             frame,
@@ -154,7 +205,7 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
             let lifted = frame.map_scalar(i);
             let (axis, u_ref) = (lifted.axis(), lifted.u_ref());
             let (minor, offset) = (i(minor_radius), i(*offset));
-            Some(Harmonic {
+            Some(Harmonic::Spiric(Box::new(Placed {
                 p0: pt(center) + vc(u_ref * offset),
                 u: vc(axis.cross(u_ref)),
                 v: vc(axis * minor),
@@ -163,7 +214,7 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
                     minor,
                     offset,
                 },
-            })
+            })))
         }
         Curve3::Line(_) | Curve3::Nurbs(_) | Curve3::Periodic(_) => None,
     }
@@ -253,7 +304,11 @@ fn sqrt(a: &Series) -> Series {
 fn alpha_beta(alpha: &Alpha, x: Interval, terms: usize) -> (Series, Series) {
     let (sin, cos) = sin_cos_series(x, terms);
     match alpha {
-        Alpha::Cos => (cos, sin),
+        Alpha::Node => {
+            let mut versine: Series = cos.iter().map(|c| -*c).collect();
+            versine[0] = versine[0] + Interval::one();
+            (sin, versine)
+        }
         Alpha::Spiric {
             major,
             minor,
@@ -309,6 +364,11 @@ fn span_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
         Interval::from_f64(m),
     );
     let (am, bm) = (ia - im, ib - im);
+    // A node's `α` and `β` are read in `s = t − m`.
+    let shift = match alpha {
+        Alpha::Node => im,
+        Alpha::Spiric { .. } => Interval::zero(),
+    };
     // `(t − m)^{n+1}` over the span.
     let reach = am
         .enclosure_hull(bm)
@@ -333,8 +393,8 @@ fn span_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
         })
         .collect();
     SpanBasis {
-        at_node: alpha_beta(alpha, im, n + 2),
-        over_span: alpha_beta(alpha, ia.enclosure_hull(ib), n + 2),
+        at_node: alpha_beta(alpha, im - shift, n + 2),
+        over_span: alpha_beta(alpha, ia.enclosure_hull(ib) - shift, n + 2),
         reach,
         terms,
         choose,
@@ -372,7 +432,7 @@ fn basis_key(alpha: &Alpha, a: f64, b: f64, n: usize) -> [u64; 10] {
             })
     };
     match alpha {
-        Alpha::Cos => [0, 0, 0, 0, 0, 0, 0, a.to_bits(), b.to_bits(), n as u64],
+        Alpha::Node => [2, 0, 0, 0, 0, 0, 0, a.to_bits(), b.to_bits(), n as u64],
         Alpha::Spiric {
             major,
             minor,
@@ -401,6 +461,7 @@ fn basis_key(alpha: &Alpha, a: f64, b: f64, n: usize) -> [u64; 10] {
 /// coordinate, enclosing the carrier over the span, and the widest of
 /// them before the remainder is added ([`CarrierNet::rounding`]).
 fn span_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> ([Vec<Interval>; 3], f64) {
+    let h = h.over(a, b);
     let basis = span_basis(&h.alpha, a, b, n);
     let SpanBasis {
         at_node,
@@ -825,6 +886,7 @@ fn factored_basis(alpha: &Alpha, a: f64, b: f64, n: usize) -> FactoredBasis {
 /// through [`FactoredBasis`], enclosing the carrier over the span, and
 /// the widest of them before the remainders are added.
 fn factored_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> ([Vec<Interval>; 3], f64) {
+    let h = h.over(a, b);
     let FactoredBasis { alpha, beta, rest } = factored_basis(&h.alpha, a, b, n);
     let mut rounding = 0.0_f64;
     let mut coords = |p0: Interval, u: Interval, v: Interval| -> Vec<Interval> {
@@ -1056,9 +1118,14 @@ mod tests {
                 Interval::from_f64(m),
             );
             let (am, bm) = (ia - im, ib - im);
+            let h = h.over(a, b);
+            let shift = match h.alpha {
+                super::Alpha::Node => im,
+                super::Alpha::Spiric { .. } => Interval::zero(),
+            };
             let terms = ORDER + 2;
-            let at_node = alpha_beta(&h.alpha, im, terms);
-            let over_span = alpha_beta(&h.alpha, ia.enclosure_hull(ib), terms);
+            let at_node = alpha_beta(&h.alpha, im - shift, terms);
+            let over_span = alpha_beta(&h.alpha, ia.enclosure_hull(ib) - shift, terms);
             let reach = am.enclosure_hull(bm).powi(7);
             let w = ib - ia;
             let binom = geom_core::spline::pieces::binomial;
@@ -1573,6 +1640,192 @@ mod tests {
         assert!(
             rounded_off > 0,
             "the f64 framing rounds somewhere, so a point lift misses"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod stored_curve_rows {
+    //! A conic's net against the exact curve its stored numbers state,
+    //! read in exact dyadics ([`crate::exact_dyadic`]).
+
+    use crate::exact_dyadic::{Dy, cross, sin_cos};
+    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+    use test_utils::fuzz;
+
+    fn d3(v: Vec3<f64>) -> [Dy; 3] {
+        [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)]
+    }
+
+    fn unit(s: &mut fuzz::Rng) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(s.range(-1.0, 1.0), s.range(-1.0, 1.0), s.range(-1.0, 1.0));
+            if (0.2..1.0).contains(&v.norm()) {
+                return v.normalize();
+            }
+        }
+    }
+
+    /// **A conic's net encloses the curve its stored numbers state**: a
+    /// circle, an ellipse held at its centre and one held on its arc at
+    /// its vertex, of semi-axes `1` to `1e8` stored up to `1e3` off the
+    /// origin, each over four spans of half-width `1e-6` to `1` about a
+    /// parameter (the vertex, held on its arc), in the world and in a
+    /// turned frame beside the arc ([`super::carrier_net`],
+    /// [`super::framed_carrier_net`]). At 17 parameters a span, each
+    /// coordinate's Bernstein form at the scalar's parameter encloses the
+    /// exact point `S + U·κ(t) + V·σ(t)` of the stored numbers. Red where
+    /// an arc-held conic's net is expanded about its derived centre, whose
+    /// rounding at the semi-axes' scale its enclosure does not carry.
+    #[test]
+    fn a_conics_net_encloses_the_curve_its_stored_numbers_state() {
+        let mut s = fuzz::start("carrier_net::stored_curve_rows::encloses");
+        let fi = Interval::from_f64;
+        let mut misses = Vec::new();
+        for held in ["circle", "centre", "arc"] {
+            for a in [1.0, 1e3, 1e6, 1e8] {
+                for w in [1e-6, 1e-2, 1.0] {
+                    for _ in 0..6 {
+                        let far = 1e3;
+                        let at =
+                            Point3::new(s.range(-far, far), s.range(-far, far), s.range(-far, far));
+                        let (normal, toward) = (unit(&mut s), unit(&mut s));
+                        let b = if held == "circle" {
+                            a
+                        } else {
+                            a * s.range(0.1, 1.0)
+                        };
+                        let size = geom_core::Size::fixture;
+                        let (curve, frame) = match held {
+                            "circle" => {
+                                let c = geom::Circle::new(
+                                    geom::Frame::new(at, normal, toward),
+                                    size(a),
+                                );
+                                (geom::Curve3::Circle(c), c.frame())
+                            }
+                            "centre" => {
+                                let e = geom::Ellipse::new(
+                                    geom::Frame::new(at, normal, toward),
+                                    size(a),
+                                    size(b),
+                                );
+                                (geom::Curve3::Ellipse(e), e.frame())
+                            }
+                            _ => {
+                                let e =
+                                    geom::Ellipse::anchored(at, normal, toward, size(a), size(b));
+                                (geom::Curve3::Ellipse(e), e.frame())
+                            }
+                        };
+                        // The stored axes, `v_ref = axis × u_ref` formed
+                        // exactly. The frame means their polar factor `R`
+                        // (`Frame::rounding`), which stands within
+                        // `(axis, seam)` of them: the curve it means is
+                        // within `a·|κ|·seam + b·|σ|·(axis + seam)` of this one.
+                        // That bound is first-order (`Frame::rounding`); twice it
+                        // holds the second-order rest and the allowance's own `f64`
+                        // reading, and the row also passes at once it.
+                        let u = d3(frame.u_ref());
+                        let v = cross(&d3(frame.axis()), &u);
+                        let (axis_off, seam_off) = frame.rounding();
+                        let skew = |t: f64| {
+                            let (sn, cs) = t.sin_cos();
+                            let ph = if held == "arc" { 1.0 } else { 0.0 };
+                            2.0 * (a * (cs - ph).abs() * seam_off
+                                + b * sn.abs() * (axis_off + seam_off))
+                        };
+                        let phase = if held == "arc" { 1.0 } else { 0.0 };
+                        let stored = d3(at - Point3::origin());
+                        let truth = |t: f64| -> [Dy; 3] {
+                            let (sn, cs) = sin_cos(t);
+                            let k = cs.sub(&Dy::of(phase));
+                            core::array::from_fn(|i| {
+                                stored[i]
+                                    .add(&u[i].mul(&Dy::of(a)).mul(&k))
+                                    .add(&v[i].mul(&Dy::of(b)).mul(&sn))
+                            })
+                        };
+                        let mid = if held == "arc" {
+                            0.0
+                        } else {
+                            s.range(0.0, 5.0)
+                        };
+                        let breaks: Vec<f64> = (0..=4)
+                            .map(|i| mid - w + 2.0 * w * f64::from(i) / 4.0)
+                            .collect();
+                        let o = curve.eval(mid) + unit(&mut s) * s.range(0.0, 2.0);
+                        let e0 = unit(&mut s);
+                        let e1 = {
+                            let x = unit(&mut s);
+                            (x - e0 * x.dot(e0)).normalize()
+                        };
+                        let axes = [e0, e1, e0.cross(e1).normalize()];
+                        let framed_in = super::Frame::of(o, axes);
+                        let (od, axes) = (d3(o - Point3::origin()), axes.map(d3));
+                        for framed in [false, true] {
+                            let domain = (breaks[0], breaks[4]);
+                            let net = if framed {
+                                super::framed_carrier_net(&curve, domain, &breaks, &framed_in)
+                            } else {
+                                super::carrier_net(&curve, domain, &breaks)
+                            };
+                            let Ok(net) = net else {
+                                panic!("{held} a {a:e} w {w:e}: the net refused")
+                            };
+                            let (knots, _, coords) = net.operand();
+                            let p = knots.degree();
+                            for (k, pair) in breaks.windows(2).enumerate() {
+                                for j in 0..=16 {
+                                    let t = (pair[0] + (pair[1] - pair[0]) * f64::from(j) / 16.0)
+                                        .clamp(pair[0], pair[1]);
+                                    let c = truth(t);
+                                    let si = (fi(t) - fi(pair[0])) / (fi(pair[1]) - fi(pair[0]));
+                                    for d in 0..3 {
+                                        let want = if framed {
+                                            (0..3).fold(Dy::zero(), |acc, i| {
+                                                acc.add(&c[i].sub(&od[i]).mul(&axes[d][i]))
+                                            })
+                                        } else {
+                                            c[d].clone()
+                                        };
+                                        let control = &coords[d][k * p..=k * p + p];
+                                        let value = control.iter().enumerate().fold(
+                                            Interval::zero(),
+                                            |acc, (i, bz)| {
+                                                acc + *bz
+                                                    * fi(geom_core::spline::pieces::binomial(p, i))
+                                                    * si.powi(i32::try_from(i).unwrap())
+                                                    * (Interval::one() - si)
+                                                        .powi(i32::try_from(p - i).unwrap())
+                                            },
+                                        );
+                                        let slack = skew(t);
+                                        let held_in = value.is_certified()
+                                            && Dy::of(value.lo()).sub(&Dy::of(slack)).le(&want)
+                                            && want.le(&Dy::of(value.hi()).add(&Dy::of(slack)));
+                                        if !held_in {
+                                            misses.push(format!(
+                                                "{held} a {a:e} w {w:e} framed {framed} span {k} t {t} channel {d}: [{:e}, {:e}] against {:e}",
+                                                value.lo(),
+                                                value.hi(),
+                                                want.to_f64()
+                                            ));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            misses.is_empty(),
+            "{} readings miss the stored curve, first {:?}",
+            misses.len(),
+            misses.iter().take(6).collect::<Vec<_>>()
         );
     }
 }
