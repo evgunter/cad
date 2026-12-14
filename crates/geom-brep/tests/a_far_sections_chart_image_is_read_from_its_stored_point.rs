@@ -126,6 +126,266 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
     }
 }
 
+/// The near-parabolic section's arc against its cone moved `k ε` off
+/// along its axis (`k ε / sin α`): the lane reads its incidence.
+fn against_moved_cone(
+    delta: f64,
+    k: f64,
+) -> Result<geom_brep::props::FaceContribution<f64>, PropsError> {
+    let (_, section, q) = near_parabola(delta);
+    let Curve3::Ellipse(e) = section else {
+        panic!("an ellipse")
+    };
+    let (a, b) = e.semi_axes();
+    let t = e.param_in(q, (-3.0, 3.0));
+    let half = 0.5 / b.min(a);
+    #[allow(clippy::disallowed_methods)]
+    let moved = Surface::Cone {
+        frame: Frame::new(
+            Point3::new(0.0, 0.0, 1.0 + k * band().zero() / 0.5_f64.sin()),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
+        half_angle: geom::HalfAngle::fixture(0.5),
+    };
+    let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
+    curved_face_loops(&moved, &[&[edge]], true, band())
+}
+
+#[test]
+fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
+    let eps = band().zero();
+    for delta in [1e-1_f64, 1e-4, 1e-8] {
+        match against_moved_cone(delta, 5.0) {
+            Err(PropsError::Escalated { cause, .. }) => {
+                let geom_core::ErrorTextReading::Value(m) =
+                    cause.margin.diagnostic_f64_for_error_text()
+                else {
+                    panic!("δ = {delta:e}: 5 ε off reads no margin: {cause:?}")
+                };
+                assert!(
+                    (4.0 * eps..6.0 * eps).contains(&m),
+                    "δ = {delta:e}: 5 ε off reads {m:e}"
+                );
+            }
+            other => panic!("δ = {delta:e}: 5 ε off is not in band: {other:?}"),
+        }
+        for k in [30.0, 300.0] {
+            assert!(
+                matches!(
+                    against_moved_cone(delta, k),
+                    Err(PropsError::OffSurface {
+                        what: "props_cone_ellipse_on_cone"
+                    })
+                ),
+                "δ = {delta:e}: {k} ε off is not off the cone: {:?}",
+                against_moved_cone(delta, k)
+            );
+        }
+    }
+}
+
+/// The unit circle about the origin in the plane `z = 0`, and its plane
+/// image's two heights with `δ·f(t − m)` added to the first, `f` one of
+/// `1`, `sin`, `cos − 1`, written through the circle's own heights
+/// (`cos t`, `sin t` are its heights along `x`, `y`).
+#[allow(clippy::disallowed_methods)]
+fn perturbed_circle(kind: &str, delta: f64, m: f64) -> (Curve3<f64>, Surface<f64>, Pcurve) {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let carrier = Curve3::Circle(geom::Circle::new(frame, Size::fixture(1.0)));
+    let plane = Surface::Plane { frame };
+    let Ok(Pcurve::Harmonic {
+        u: Channel::Along(fu),
+        v,
+    }) = geom_brep::chart_pcurve(&carrier, &plane, band())
+    else {
+        panic!("a circle on its plane images as its two heights")
+    };
+    let Some(conic) = carrier.conic() else {
+        unreachable!("a circle")
+    };
+    let p = conic.position();
+    let (cos, sin) = (
+        p.height(Point3::origin(), Vec3::unit_x()),
+        p.height(Point3::origin(), Vec3::unit_y()),
+    );
+    let (sm, cm) = m.sin_cos();
+    let moved = match kind {
+        "constant" => fu.shifted(delta),
+        // sin(t − m) = cos m·sin t − sin m·cos t
+        "sine" => fu
+            .sum(&sin.scaled(delta * cm))
+            .sum(&cos.scaled(-delta * sm)),
+        // cos(t − m) − 1 = cos m·cos t + sin m·sin t − 1
+        "bend" => fu
+            .sum(&cos.scaled(delta * cm))
+            .sum(&sin.scaled(delta * sm))
+            .shifted(-delta),
+        _ => unreachable!(),
+    };
+    let image = Pcurve::Harmonic {
+        u: Channel::Along(moved),
+        v,
+    };
+    (carrier, plane, image)
+}
+
+type Pcurve = geom_brep::Pcurve<f64>;
+use geom_brep::Channel;
+
+/// **Each term of the plane envelope holds a miss of its own** over a
+/// span `m ± w`: an image moved by a constant (the value at the middle),
+/// by `sin(t − m)` (the first derivative's `sin s`) and by
+/// `cos(t − m) − 1` (the second's `1 − cos s`), each sized so its sup
+/// over the span is `0.9 ε`, which certifies, and `2 ε`, which does not.
+/// Read at `Interval`, where the closed form is the whole statement (the
+/// sampled schedule, which would catch a `2 ε` miss on its own, runs at
+/// `f64` only): an envelope read as zero certifies the constant's
+/// `2 ε`; one that drops `D′·sin s`, the sine's; one that drops
+/// `D″·(1 − cos s)`, the bend's; one read at the middle alone, the
+/// sine's and the bend's.
+#[test]
+fn each_term_of_the_plane_envelope_holds_its_own_miss() {
+    let eps = band().zero();
+    let (m, w) = (0.7_f64, 0.1_f64);
+    for (kind, unit) in [
+        ("constant", 1.0),
+        ("sine", w.sin()),
+        ("bend", 1.0 - w.cos()),
+    ] {
+        for (k, certifies) in [(0.9, true), (2.0, false)] {
+            let (carrier, plane, image) = perturbed_circle(kind, k * eps / unit, m);
+            let iv = <geom_core::Interval as geom_core::Real>::from_f64;
+            let embed = geom_core::lift::Embed;
+            let got = geom_brep::PcurveCache::certify(
+                image.map_scalar(embed),
+                iv(m - w),
+                iv(m + w),
+                &carrier.map_scalar(embed),
+                &plane.map_scalar(embed),
+                band(),
+            );
+            assert_eq!(
+                got.is_ok(),
+                certifies,
+                "{kind} moved to {k} ε over the span, at Interval: {:?}",
+                got.map(|c| geom_core::Bounds::hi(c.certificate().envelope))
+            );
+        }
+    }
+}
+
+/// Certify `image` of `carrier` on `plane` over `m ± w` at `Interval`,
+/// where check 4's closed form is the whole statement: the envelope's
+/// upper end, or the refusal.
+fn envelope_at_interval(
+    image: &Pcurve,
+    carrier: &Curve3<f64>,
+    plane: &Surface<f64>,
+    (m, w): (f64, f64),
+) -> Result<f64, geom_brep::PcurveCertifyError> {
+    let iv = <geom_core::Interval as geom_core::Real>::from_f64;
+    let embed = geom_core::lift::Embed;
+    geom_brep::PcurveCache::certify(
+        image.map_scalar(embed),
+        iv(m - w),
+        iv(m + w),
+        &carrier.map_scalar(embed),
+        &plane.map_scalar(embed),
+        band(),
+    )
+    .map(|c| geom_core::Bounds::hi(c.certificate().envelope))
+}
+
+/// **The plane envelope holds the carrier's distance off the plane**:
+/// the unit circle's image on `z = 0`, certified against the same
+/// circle stated `0.9 ε` above that plane, reads an envelope of at least
+/// that distance (the miss's normal component, `−G_n`), at both ε. An
+/// envelope that dropped the normal component would read zero here.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn the_plane_envelope_holds_the_carriers_distance_off_its_plane() {
+    let eps = band().zero();
+    let (m, w) = (0.7_f64, 0.1_f64);
+    let (_, plane, image) = perturbed_circle("constant", 0.0, m);
+    let lifted = Frame::new(
+        Point3::new(0.0, 0.0, 0.9 * eps),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+    );
+    let off = Curve3::Circle(geom::Circle::new(lifted, Size::fixture(1.0)));
+    let envelope = envelope_at_interval(&image, &off, &plane, (m, w))
+        .unwrap_or_else(|e| panic!("0.9 ε off its plane certifies at Interval: {e:?}"));
+    assert!(
+        envelope >= 0.9 * eps * (1.0 - 1e-6),
+        "the envelope {envelope:e} holds the carrier's 0.9 ε = {:e} off the plane",
+        0.9 * eps
+    );
+}
+
+/// **The plane envelope charges the chart frame's rounding at the
+/// carrier's offset from the chart's origin**: the unit circle in
+/// a generic plane whose origin sits `L` away along the plane's `u`. Its image's
+/// heights are about that origin, so image and check form the same
+/// heights and the miss reads zero; the frame's rounding, charged at the
+/// offset's size, is what stands between that zero and the heights'
+/// rounding at `L`'s scale.
+///
+/// - At `f64` the jets are values, so the charge is the envelope's only
+///   term: at `L = 1e3` it certifies with an envelope of at least the
+///   frame's measured rounding times `L` (about 6e-13 m), at both ε. An
+///   envelope that dropped the charge would read zero.
+/// - At `Interval` the jets' own widths carry the rounding as well: at
+///   `L = 1e9` the envelope passes ε and does not certify.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn the_plane_envelope_charges_a_far_chart_origins_rounding() {
+    let (m, w) = (0.7_f64, 0.1_f64);
+    // A generic frame, whose stored axes the frame's rounding measures
+    // off a rotation (an axis-aligned frame's is zero).
+    let (n, u) = (
+        Vec3::new(
+            0.552_224_005_079_454_5,
+            0.311_002_641_842_427_3,
+            0.773_515_355_362_152_8,
+        ),
+        Vec3::new(
+            0.681_651_412_537_234_2,
+            -0.702_621_773_621_506,
+            -0.204_142_095_166_485_82,
+        ),
+    );
+    let carrier = Curve3::Circle(geom::Circle::new(
+        Frame::new(Point3::origin(), n, u),
+        Size::fixture(1.0),
+    ));
+    let far_plane = |far: f64| Surface::Plane {
+        frame: Frame::new(Point3::origin() + u * far, n, u),
+    };
+    let image_on = |plane: &Surface<f64>| {
+        geom_brep::chart_pcurve(&carrier, plane, band())
+            .unwrap_or_else(|e| panic!("the circle's plane image mints: {e:?}"))
+    };
+    let far = 1e3_f64;
+    let plane = far_plane(far);
+    let Surface::Plane { frame } = plane else {
+        unreachable!("a plane")
+    };
+    let (d_w, d_seam) = frame.rounding();
+    let charge = (d_w + d_seam) * far;
+    let envelope =
+        geom_brep::PcurveCache::certify(image_on(&plane), m - w, m + w, &carrier, &plane, band())
+            .map(|c| c.certificate().envelope)
+            .unwrap_or_else(|e| panic!("L = {far:e}: certifies at f64: {e:?}"));
+    assert!(
+        charge > 0.0 && envelope >= charge,
+        "L = {far:e}: the envelope {envelope:e} holds the frame's rounding at the offset, {charge:e}"
+    );
+    let plane = far_plane(1e9);
+    let got = envelope_at_interval(&image_on(&plane), &carrier, &plane, (m, w));
+    assert!(got.is_err(), "L = 1e9 at Interval: {got:?}");
+}
+
 /// `chart_pcurve` then the certificate of `section` on `cone` over
 /// `±0.5/b` about the anchor `q`.
 fn certify_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> Result<(), String> {

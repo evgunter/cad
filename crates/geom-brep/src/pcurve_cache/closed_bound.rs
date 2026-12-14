@@ -82,13 +82,7 @@ pub(super) fn harmonic_residual<T: Real>(
     surface: &Surface<T>,
     span: EdgeSpan<T>,
 ) -> Result<Residual<T>, PcurveCertifyError> {
-    let chart = surface.kind();
-    let Some((period_u, period_v)) = surface.angle_periods() else {
-        unreachable!("harmonic_residual: a closed form takes this door on an analytic chart only")
-    };
-    if (u.winding().is_some(), v.winding().is_some()) != (period_u.is_some(), period_v.is_some()) {
-        return Err(PcurveCertifyError::ChannelKindMismatch { chart });
-    }
+    super::check_channels((u, v), surface, Some(carrier))?;
     let Some(form) = super::carrier_harmonic(carrier) else {
         return Err(unheld(
             PcurveKind::Harmonic,

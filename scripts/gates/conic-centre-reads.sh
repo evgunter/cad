@@ -16,7 +16,11 @@
 # centre (`Conic::frame`, `Conic::center`, `Circle::frame`,
 # `Ellipse::frame`, `Curve3::frame`), the one that reads a point about
 # it (`Conic::unit_in_plane`), and the two that take a conic restated on
-# a caller's frame (`Curve3::circle_at`, `Cover::arc`). The lint job's
+# a caller's frame (`Curve3::circle_at`, `Cover::arc`), and the three
+# that restate a chart image about the conic's centre, its constant
+# derived where the conic is held on its arc (`geom_brep::Channel::
+# coefficients`, `geom_brep::harmonic_form_of`,
+# `geom_brep::Pcurve::harmonic_form`). The lint job's
 # clippy runs with `--force-warn clippy::disallowed_methods`, which
 # reports every use whatever attribute sits over it, and
 # `scripts/conic_centre_census.py` reads those diagnostics and holds the
@@ -67,7 +71,7 @@ CENSUS=scripts/conic_centre_census.py
 WORKFLOW=.github/workflows/ci.yml
 ARMING='#![cfg_attr(not(test), deny(clippy::disallowed_methods))]'
 FORCE='--force-warn clippy::disallowed_methods'
-DOORS=(geom::Conic::frame geom::Conic::center geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc)
+DOORS=(geom::Conic::frame geom::Conic::center geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc geom_brep::Channel::coefficients geom_brep::harmonic_form_of geom_brep::Pcurve::harmonic_form)
 # The frame mints, whose library uses the census holds at $MINT_PINS.
 MINTS=(geom::Frame::new geom::Curve3::circle geom::Ellipse::anchored geom_core::RigidMotion::squared geom_core::RigidMotion::squared_about)
 
@@ -173,6 +177,11 @@ plant_door_dropped() {
   mv "$1/clippy.toml.new" "$1/clippy.toml"
 }
 
+plant_image_door_dropped() {
+  grep -v 'geom_brep::Channel::coefficients' "$1/clippy.toml" > "$1/clippy.toml.new"
+  mv "$1/clippy.toml.new" "$1/clippy.toml"
+}
+
 plant_pin_malformed() {
   printf 'crates/geom/src/reader.rs one\n' >> "$1/$PINS"
 }
@@ -194,6 +203,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_unarmed_root
   gate_selftest_case "$want" plant_unarmed_bin
   gate_selftest_case "$want" plant_door_dropped
+  gate_selftest_case "$want" plant_image_door_dropped
   gate_selftest_case "$want" plant_pin_malformed
   gate_selftest_case "$want" plant_mint_dropped
   gate_selftest_case "$want" plant_mint_pin_malformed
