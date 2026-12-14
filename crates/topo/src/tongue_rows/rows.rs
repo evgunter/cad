@@ -705,3 +705,88 @@ fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
         got.receipt
     );
 }
+
+// ===================== reviewer probes (delta 2), not for merge =====================
+
+/// The control tongue with `Te` moved by `dy` along `B`'s plane and `S1`
+/// by `ds` in `A`'s: the edges `T` and `S` are then chords in one face's
+/// plane that stand off the other's Newell plane by less than ε.
+fn probe_twisted_tongue(dy: f64, ds: f64) -> Built {
+    let (h, y0, w, xt) = (5.0 * band(), 1e-2, 0.2, 1.5);
+    let t = h / y0;
+    polyhedron(
+        &[
+            ("L0", [0.0, -1.0, -1.0]),
+            ("L1", [4.0, -1.0, -1.0]),
+            ("L2", [4.0, 1.0, -1.0]),
+            ("L3", [0.0, 1.0, -1.0]),
+            ("U0", [0.0, -1.0, 0.0]),
+            ("U1", [4.0, -1.0, 0.0]),
+            ("S0", [0.0, 0.0, 0.0]),
+            ("S1", [1.0, ds, 0.0]),
+            ("Ga", [1.0 + (xt - 1.0) * (1.0 + w), y0 * (1.0 + w), 0.0]),
+            ("Tb", [xt, y0, h]),
+            ("Fa", [4.0, y0 * (1.0 + w), 0.0]),
+            ("Te", [4.0, y0 + dy, t * (y0 + dy)]),
+            ("K0", [0.0, 1.0, t]),
+            ("K1", [4.0, 1.0, t]),
+        ],
+        &[
+            ("bottom", &["L0", "L3", "L2", "L1"]),
+            ("front", &["L0", "L1", "U1", "U0"]),
+            ("back", &["L2", "L3", "K0", "K1"]),
+            ("left", &["L0", "U0", "S0", "K0", "L3"]),
+            ("right", &["L1", "L2", "K1", "Te", "Fa", "U1"]),
+            ("A", &["U0", "U1", "Fa", "Ga", "S1", "S0"]),
+            ("F", &["Ga", "Fa", "Te", "Tb"]),
+            ("G", &["S1", "Ga", "Tb"]),
+            ("B", &["S0", "S1", "Tb", "Te", "K1", "K0"]),
+        ],
+        AS_BUILT,
+    )
+}
+
+#[test]
+fn probe_c_a_wall_twisted_under_eps() {
+    for (dy, ds) in [
+        (0.0, 0.0),
+        (1e-6, 0.0),
+        (1e-5, 0.0),
+        (-1e-5, 0.0),
+        (1e-4, 0.0),
+        (-1e-4, 0.0),
+        (0.0, 1e-5),
+        (0.0, -1e-5),
+        (0.0, 1e-4),
+        (0.0, -1e-4),
+    ] {
+        let mut built = None;
+        if let Some(message) = crate::surgery::tests::caught(std::panic::AssertUnwindSafe(|| {
+            built = Some(probe_twisted_tongue(dy, ds));
+        })) {
+            println!("PROBEC {SCALAR} dy={dy} ds={ds}: does not build: {}", message.chars().take(140).collect::<String>());
+            continue;
+        }
+        let built = built.unwrap();
+        let geometric = match crate::geometric(&built.body, tol()) {
+            Ok(g) => g,
+            Err(e) => {
+                println!("PROBEC {SCALAR} dy={dy} ds={ds}: tier 3: {}", format!("{e:?}").chars().take(140).collect::<String>());
+                continue;
+            }
+        };
+        for pair in [vec!["B", "F"], vec!["A", "B"], vec!["B", "G"], vec![]] {
+            let faces: Vec<FaceKey> = if pair.is_empty() {
+                built.body.faces().map(|(k, _)| k).collect()
+            } else {
+                pair.iter().map(|n| built.faces[n]).collect()
+            };
+            let got = crate::clearance::embedded(&geometric, faces, Band::linear(tol()).unwrap(), budgets());
+            println!(
+                "PROBEC {SCALAR} dy={dy} ds={ds} {pair:?}: {} | splits {}",
+                format!("{:?}", got.verdict).chars().take(230).collect::<String>(),
+                got.receipt.splits
+            );
+        }
+    }
+}

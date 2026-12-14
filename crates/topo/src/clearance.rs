@@ -2706,6 +2706,11 @@ where
                     let faces = (&x.poses, &y.poses);
                     let read = if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
+                    } else if *routed
+                        && (injective::wc("a1")
+                            || (injective::wc("y2") && (la.holds_nothing() || lb.holds_nothing())))
+                    {
+                        Outcome::Certified { corner: false }
                     } else if *routed {
                         // A routed pair is asked twice: on the strip, the
                         // two pieces grown to a shared edge, which holds
@@ -2725,7 +2730,11 @@ where
                         let region = &mut self.region;
                         let mut inside = |side_b: bool, u: (f64, f64), v: (f64, f64)| {
                             let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
-                            region.ask(side_b, index, w, Cell::on(w, u, v)) == CellRegion::Inside
+                            let r = region.ask(side_b, index, w, Cell::on(w, u, v));
+                            r == CellRegion::Inside
+                                || (injective::wc("e")
+                                    && injective::WC_AT.load(std::sync::atomic::Ordering::Relaxed)
+                                    && r != CellRegion::Outside)
                         };
                         injective::shown_to_cross(&px, &py, band, &mut inside)
                             .map_or(read, Outcome::Crosses)

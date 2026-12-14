@@ -1155,6 +1155,11 @@ pub(crate) struct Local {
 }
 
 impl Local {
+    /// REVIEW PROBE: the cell holds no boundary of its face.
+    pub(crate) fn holds_nothing(&self) -> bool {
+        self.edges.is_empty() && self.vertices.is_empty()
+    }
+
     /// Every feature of `b` the ball is not decided clear of.
     pub(crate) fn of(b: &Boundary, ball: Ball, band: Band) -> Self {
         let vertices: Vec<VertexKey> = b
@@ -17590,6 +17595,14 @@ fn through_read(v: VertexKey, against: Option<&Presented<'_>>) -> bool {
     })
 }
 
+/// REVIEW PROBE: the mutant named by `WC_MUT`.
+pub(crate) fn wc(m: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("WC_MUT").unwrap_or_default()) == m
+}
+/// REVIEW PROBE: set while the placement asked is the meeting set's.
+pub(crate) static WC_AT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// **Two cells shown to cross** (`[topology.tiers]`, "A pair of cells
 /// shown to cross"). One cell holds two stations whose points stand past
 /// the band on opposite sides of the other face's carrier, its signed
@@ -17647,6 +17660,9 @@ fn passes(
         match decide(SELF_INTERSECTION_DEPARTURE, Margin::of(s), band) {
             Ok(Sign::Positive) => Some((true, s.lo())),
             Ok(Sign::Negative) => Some((false, s.hi())),
+            // c: a side read inside the band; b: the negative side only.
+            _ if (wc("c") || wc("b")) && s.hi() < 0.0 => Some((false, s.hi())),
+            _ if (wc("c") || wc("b2")) && s.lo() > 0.0 => Some((true, s.lo())),
             _ => None,
         }
     };
@@ -17665,19 +17681,38 @@ fn passes(
                 .map(move |&(q, _, dq)| ((p, dp), (q, dq)))
         })
         .min_by(|l, r| length(l.0.0, l.1.0).total_cmp(&length(r.0.0, r.1.0)))?;
-    if !inside(x_is_b, u, v) {
+    if !(wc("a") || wc("z1")) && !inside(x_is_b, u, v) {
         return None;
     }
     let along = |t: f64| (p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1));
-    let (s0, s1) = where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
-        .ok()
-        .flatten()?;
+    let (s0, s1) = if wc("d") {
+        // d: one point, placed linearly between the two sides.
+        let t = dp / (dp - dq);
+        (t, t)
+    } else {
+        where_it_meets(x, &psi, (p, q), (0.0, 1.0), band)
+            .ok()
+            .flatten()?
+    };
     let (a, b) = (along(s0), along(s1));
     let enc = x
         .surface
         .rect_enclosure((a.0.min(b.0), a.0.max(b.0)), (a.1.min(b.1), a.1.max(b.1)));
     let at = chart_placement(y.surface, enc, about_u)?;
-    inside(!x_is_b, at.0, at.1).then_some(crate::clearance::SideChange {
+    WC_AT.store(true, std::sync::atomic::Ordering::Relaxed);
+    let placed = if wc("a") {
+        true
+    } else if wc("z2") {
+        // z2: the other face's cell stands in for the meeting set.
+        inside(!x_is_b, y.u, y.v)
+    } else {
+        inside(!x_is_b, at.0, at.1)
+    };
+    WC_AT.store(false, std::sync::atomic::Ordering::Relaxed);
+    if std::env::var("WC_SHOW").is_ok() && placed {
+        eprintln!("WCSHOW x={:?} y={:?} path={:?}->{:?} sides=({dp:e},{dq:e}) hull=({s0},{s1}) at={at:?}", x.face, y.face, p, q);
+    }
+    placed.then_some(crate::clearance::SideChange {
         faces: (x.face, y.face),
         path: [p, q],
         sides: [dp, dq],
