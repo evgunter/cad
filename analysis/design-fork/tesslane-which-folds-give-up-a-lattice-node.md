@@ -909,3 +909,25 @@ Both replies beside this file (`…-add34-A.md`, `…-add34-B.md`).
   the "close together" half-line still added.
 
 Nothing more is asked of the designers until the lane's run is in.
+
+## Held items 3 and 4 in; addendum 35 sent (2026-12-14 23:28Z)
+
+Beside this file, word for word and unchecked by me:
+`…-held3-floors-lane.md`, `…-held4-tolerances-lane.md`.
+
+- Floors: the "floor of 20" was the lattice step of a spindle face the
+  probe's arm skipped; with spindle read, that body equals main and no
+  floor fires on the test set.
+- Five tolerances: run-wide end lines mesh 100 of 100 runs (50 one-rim,
+  20 two-rim, 30 split-equator); the division without end lines 65;
+  today's main 28. Six split-equator runs take the one fold round of
+  addendum 33. Small cut bodies grow by up to ×1.54 (a two-rim body
+  +57% at coarse tolerances); none doubles.
+
+Addendum 35 (problem branch @ e60bd4bf61; its first commit 2baf6a1991
+carried a wrong sum, 85 for 65, corrected before it was sent) asks
+four things for yes: the floor clause stays with a constructed row;
+the `For Ev`'s first "Measured" bullet; a sentence on small bodies
+under *Finer meshes* and whether +57% on a body is inside the bound;
+"all three shapes" under Confidence. The lane was re-ordered at 23:27Z
+to do the clearance trace and run first.
