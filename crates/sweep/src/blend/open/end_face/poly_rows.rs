@@ -398,6 +398,53 @@ fn a_centre_held_conic_in_the_box_keeps_its_small_distances() {
     }
 }
 
+/// The lower ends of the in-the-box readings at a scalar `T`, a macro
+/// so each scalar is named where it is read: the point
+/// `(c, 0, 0)` from an ellipse of semi-axes `(a, 0.6·a)` about the
+/// origin, and the segments from it along `x` and through it along `y`
+/// from that ellipse and from a circle of radius `a`.
+macro_rules! in_the_box {
+    ($T:ty, $a:expr, $c:expr) => {{
+        use geom_core::{Bounds, Real};
+        type T = $T;
+        let (a, c): (f64, f64) = ($a, $c);
+        let f = T::from_f64;
+        let point = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
+        let (z, x) = (Vec3::<T>::unit_z(), Vec3::<T>::unit_x());
+        let ellipse = Curve3::ellipse(
+            point(0.0),
+            z,
+            Size::fixture(f(a)),
+            Size::fixture(f(0.6 * a)),
+            x,
+        )
+        .expect("an ellipse");
+        let circle = Curve3::Circle(geom::Circle::new(
+            Frame::new(point(0.0), z, x),
+            Size::fixture(f(a)),
+        ));
+        let window = (f(-0.5), f(0.5));
+        let (near, _) = piece_distance(&ellipse, window, point(c)).expect("an ellipse");
+        let mut out = vec![("ellipse, the point".to_owned(), near.lo())];
+        let segments = [
+            ("a segment end-on", UnitVec3::<T>::exact_x(), (0.0, 0.25)),
+            ("a segment beside", UnitVec3::<T>::exact_y(), (-0.1, 0.1)),
+        ];
+        for (name, curve) in [("circle", &circle), ("ellipse", &ellipse)] {
+            let k = curve.conic().expect("a conic");
+            for (how, dir, (s0, s1)) in segments {
+                let line = Curve3::Line(geom::Line {
+                    origin: point(c),
+                    dir,
+                });
+                let got = conic_off_segment(k, window, (&line, (f(s0), f(s1)))).expect("a segment");
+                out.push((format!("{name}, {how}"), got.lo()));
+            }
+        }
+        out
+    }};
+}
+
 /// **At `Interval` a conic held at its centre in the box keeps its
 /// small distances as at `f64`**: the f64 rows above
 /// ([`a_centre_held_conic_in_the_box_keeps_its_small_distances`]) read
@@ -414,8 +461,8 @@ fn a_centre_held_conic_at_interval_keeps_its_small_distances() {
         for delta in [1.0e-3, 1.0e-6, 1.0e-8] {
             let c = a + delta;
             let d = c - a;
-            let boxed = in_the_box::<geom_core::Interval>(a, c);
-            let at_f64 = in_the_box::<f64>(a, c);
+            let boxed = in_the_box!(geom_core::Interval, a, c);
+            let at_f64 = in_the_box!(f64, a, c);
             for ((what, got), (_, f64_got)) in boxed.into_iter().zip(at_f64) {
                 let what = format!("{what} a = {a} at {d:e}");
                 assert!(got <= d, "{what}: {got:e} past the truth");
@@ -427,47 +474,6 @@ fn a_centre_held_conic_at_interval_keeps_its_small_distances() {
             }
         }
     }
-}
-
-/// The lower ends of the in-the-box readings at `T`: the point
-/// `(c, 0, 0)` from an ellipse of semi-axes `(a, 0.6·a)` about the
-/// origin, and the segments from it along `x` and through it along `y`
-/// from that ellipse and from a circle of radius `a`.
-fn in_the_box<T: geom_core::Bounds + geom_core::Decide>(a: f64, c: f64) -> Vec<(String, f64)> {
-    let f = T::from_f64;
-    let point = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
-    let (z, x) = (Vec3::<T>::unit_z(), Vec3::<T>::unit_x());
-    let ellipse = Curve3::ellipse(
-        point(0.0),
-        z,
-        Size::fixture(f(a)),
-        Size::fixture(f(0.6 * a)),
-        x,
-    )
-    .expect("an ellipse");
-    let circle = Curve3::Circle(geom::Circle::new(
-        Frame::new(point(0.0), z, x),
-        Size::fixture(f(a)),
-    ));
-    let window = (f(-0.5), f(0.5));
-    let (near, _) = piece_distance(&ellipse, window, point(c)).expect("an ellipse");
-    let mut out = vec![("ellipse, the point".to_owned(), near.lo())];
-    let segments = [
-        ("a segment end-on", UnitVec3::<T>::exact_x(), (0.0, 0.25)),
-        ("a segment beside", UnitVec3::<T>::exact_y(), (-0.1, 0.1)),
-    ];
-    for (name, curve) in [("circle", &circle), ("ellipse", &ellipse)] {
-        let k = curve.conic().expect("a conic");
-        for (how, dir, (s0, s1)) in segments {
-            let line = Curve3::Line(geom::Line {
-                origin: point(c),
-                dir,
-            });
-            let got = conic_off_segment(k, window, (&line, (f(s0), f(s1)))).expect("a segment");
-            out.push((format!("{name}, {how}"), got.lo()));
-        }
-    }
-    out
 }
 
 /// **The arc-held distance at `Interval`** encloses its closed form and
