@@ -537,3 +537,11 @@ census reads them.
   solids touching at the nodes alone, one edge–edge record per node.
 
 Each as built and re-posed. The pieces touch at the nodes only.
+
+## 2026-12-14 — a witness: a ball less an inside tube, two solids touching along a rim (HELDRECORDS, `heldrecords/ball-tube-rims`)
+
+Measured on main `98ddaa265` (HELDRECORDS `heldrecords/ball-tube-rims`), with `crates/topo/src/boolean/slit.rs`'s `EdgeInFaceGap::PartsTouch` check switched off locally, not committed. The ball of radius `√2` less a `z`-axis tube inside it with one rim on the sphere (`crates/sweep/tests/a_tube_ending_on_a_ball.rs`, the inside poses: upright at `a = 1` and `0.7`, tilted at `a = 1`) builds two solids at the closed form (`8.706095181`, `9.956065530`). Tier 2 and the certificate pass, with one edge–edge record per rim arc. The pieces touch only along the rim. Tier 3′ refuses `CensusUndecidable { MayOverlap }` from `census::sweep_cross_solid_backstop`:
+- arm 1 (`Undecided::CurvedWithinReach`) fires on the five curved face pairs of the two pieces in reach;
+- arm 2 fires on the solid pair.
+
+The records license no deferral: they name edges, not face pairs or placements. Parked here: `work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md` (P1).

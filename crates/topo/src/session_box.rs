@@ -296,7 +296,7 @@ impl<T: Decide> Walls<T> {
     /// **The faces `name`'s decision finds definitely past**, each with
     /// its margin: the box decided face by face, as it bounds each
     /// coordinate. `None` where none is.
-    fn past(self, name: &'static str, band: Band) -> Option<PastWalls> {
+    fn past_as(self, name: &'static str, band: Band) -> Option<PastWalls> {
         PastWalls::new(
             BoxWall::ALL
                 .into_iter()
@@ -638,7 +638,7 @@ pub(crate) fn points_reach_in_session_box(
         .into_iter()
         .map(|p| Walls::by(|wall| unread(wall.along(p))))
         .fold(Walls::zero(), Walls::max);
-    match Walls::by(|wall| reach.0[wall.slot()] + slack).past(SESSION_BOX_REACH, band) {
+    match Walls::by(|wall| reach.0[wall.slot()] + slack).past_as(SESSION_BOX_REACH, band) {
         None => Ok(()),
         Some(walls) => Err(ValidationError::OutsideSessionBox { walls }),
     }
@@ -684,7 +684,7 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
         }
     }
     let unshown = if uncovered.is_empty() {
-        match cover.past(SESSION_BOX_REACH, band) {
+        match cover.past_as(SESSION_BOX_REACH, band) {
             None => return Ok(()),
             Some(walls) => vec![ValidationError::SessionBoxUnshown { walls }],
         }
@@ -709,7 +709,7 @@ fn past_its_carriers<T: geom_brep::ScalarLanes>(
     if !inside.is_bounded() {
         return Err(unshown);
     }
-    match inside.past(SESSION_BOX_POINT, band) {
+    match inside.past_as(SESSION_BOX_POINT, band) {
         Some(walls) => Err(vec![ValidationError::OutsideSessionBox { walls }]),
         None => Err(unshown),
     }
