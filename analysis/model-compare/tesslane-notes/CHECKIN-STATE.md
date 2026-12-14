@@ -1192,3 +1192,7 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - The 22:35Z check-in fired (old prompt); its items were done at 22:34-22:37Z. Next check-in 23:13Z.
 - NEXT for me: cut tesslane/ev-one-division off tesslane/ev-rim-chord-fold and draft the README edits (Change 1 paragraph, Change 2 strike, the three count clauses), bracket clause pending cell A.
 - 22:40Z: README DRAFT for the fork-12 [ev] PR: worktree ~/.local/share/cad-work/wt-ev-one-division, branch tesslane/ev-one-division off 671265c43b, UNCOMMITTED (placeholder @@END-LINE-CLAUSE@@ waits on cell A); diff saved ev12/README-draft-v1.diff. Four edits: count bullet clause; schedule clause + new paragraph (rim def, sentence, means, tie-break, origin walk from least-key face, lens order); removal paragraph struck; MAX_ANGULAR_TURNS note. The origin and lens-order sentences are MY assembly: show the draft to both designers in addendum 23 for yes/fewest words.
+
+## 2026-12-14 22:41Z — addendum 22 answered, 23 sent (problem branch 642c606992)
+- For Ev: ONE text agreed (ev12/JOINT-ForEv-v2-2240Z.md), brackets wait on the lane. repeat_columns settled as the unit's (further line; cell both means). README draft diff out to both for yes (six orchestrator-assembled clauses). Next addendum = 24.
+- Still waiting: lane (count/floors/laid-once + pipe + split-equator cell), PR 9299 fix pass, PR 9312.
