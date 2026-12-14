@@ -514,7 +514,7 @@ the_reader!(geom_core::Probe, true =>
     //   the arm, an f64 bound, entered as the scalar the sector charges compute in
     <geom_core::Probe as Real>::from_computed);
 
-impl<T: Real + ScalarLanes> ScalarLanes for geom_core::Sym<T>
+impl<T: ScalarLanes> ScalarLanes for geom_core::Sym<T>
 where
     geom_core::Sym<T>:
         Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure + geom_core::Certifies,

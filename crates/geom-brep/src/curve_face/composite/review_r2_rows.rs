@@ -70,3 +70,37 @@ fn a_shallow_crossing_before_a_knot_is_found_or_held_in_a_window() {
         );
     }
 }
+
+/// **Review r1 (delta): a crossing within the band's run of a knot,
+/// posed shallow, is placed.** A cubic B-spline with one interior knot at
+/// `½`, its speed unequal on the two pieces, whose height over the ground
+/// is `3·10⁻³·(t − ½ − δ)` in real arithmetic, `δ` three zero bands along
+/// the carrier past the knot (about 2.4 m per unit parameter there).
+/// Posed shallow, the knot arm hands `closed` the two pieces' runs,
+/// whose ends are where the form first reads past the band; the residual
+/// there reads a hair inside the escalation, and the bracket's ends step
+/// out within the two pieces until each is decided. One crossing.
+#[test]
+fn r1_a_knot_crossing_posed_shallow_is_placed() {
+    let zero = 1e-9;
+    let slope = 3e-3;
+    let delta = 3.0 * zero / 2.4;
+    let greville = [0.0, 1.0 / 6.0, 0.5, 5.0 / 6.0, 1.0];
+    let xs = [0.0, 0.1, 0.5, 2.0, 6.0];
+    let ys = [0.0, 0.3, -0.2, 0.4, 0.0];
+    let control = (0..5)
+        .map(|i| Point3::new(xs[i], ys[i], slope * (greville[i] - 0.5 - delta)))
+        .collect();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let net = NurbsCurve3::new(kv, control, vec![1.0; 5]).unwrap();
+    let ground = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let found = crate::curve_face::cross(&span, &ground, Band::new(zero, 10.0 * zero).unwrap());
+    assert!(
+        matches!(&found, Ok(found) if found.meetings.len() == 1),
+        "one crossing three bands past the knot: {found:?}"
+    );
+}

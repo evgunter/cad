@@ -412,6 +412,26 @@ fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
     let Err(refusal) = crate::curve_face::cross(&span, &fx.surface, band()) else {
         return false;
     };
+    // Numbers past the box: no pose reads there (`walk::lever_length`).
+    let posed = |w: &crate::curve_face::Undecided<f64, crate::curve_face::CrossWhy>| {
+        matches!(
+            w.why,
+            crate::curve_face::CrossWhy::Method {
+                fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                    row: "spline_composite_posed"
+                }),
+                ..
+            }
+        )
+    };
+    if refusal.windows.iter().all(posed) {
+        assert!(
+            past_the_box(fx),
+            "{}: only numbers past the box refuse the pose: {refusal:?}",
+            fx.label
+        );
+        return true;
+    }
     let walked = super::method(&span, &fx.surface, band());
     let inside = !walked.held.is_empty()
         && walked.held.iter().all(|held| {
@@ -435,6 +455,35 @@ fn long_band_bracket_refuses_reach(fx: &Fx) -> bool {
         walked.held
     );
     true
+}
+
+/// **Whether a fixture's numbers pass the session box**, per coordinate:
+/// a control point's coordinate (the net's hull holds the span) plus the
+/// surface's chart origin's, or the form's radius, past
+/// `SESSION_BOX_EXTENT`.
+fn past_the_box(fx: &Fx) -> bool {
+    let box_extent = geom_core::tolerance::SESSION_BOX_EXTENT;
+    let Some((origin, _)) = crate::pcurve_cache::projected::chart_frame(&fx.surface) else {
+        return true;
+    };
+    let most = |pick: fn(&Point3<f64>) -> f64| {
+        fx.net
+            .control()
+            .iter()
+            .map(|p| pick(p).abs())
+            .fold(0.0, f64::max)
+            + pick(&origin).abs()
+    };
+    let radius = match &fx.surface {
+        Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
+        Surface::Torus { .. } => fx.surface.revolved_radii().0,
+        _ => 0.0,
+    };
+    most(|p| p.x)
+        .max(most(|p| p.y))
+        .max(most(|p| p.z))
+        .max(radius)
+        > box_extent
 }
 
 /// The bracket a proposal holds, at its outer ends.
@@ -466,9 +515,11 @@ fn outer<T: geom_core::Real>(
 ///   change (or one where it reads zero), near parameter zero too, and
 ///   [`Place::decide_each`] reads it at one or two scalars. Its value is
 ///   read as a real number, its rounding the band's headroom's, so an
-///   exact root lies within a short chain's rounding of the far reach
-///   over the sine, `SHORT_CHAIN_ULPS · UNIT_ROUNDOFF · L ÷ s`, along the
-///   carrier: the test's oracle. A crossing posed shallow has a bracket
+///   exact root lies within the point's and the residual's rounding of
+///   the numbers' size over the sine,
+///   `(2d + SHORT_CHAIN_ULPS) · UNIT_ROUNDOFF · L ÷ s` along the carrier
+///   (`d` the degree, `L` the production one, `walk::lever_length`): the
+///   test's oracle, derived at the assertion. A crossing posed shallow has a bracket
 ///   on the residual's signs decided past the band, which holds an exact
 ///   root. The door admits the proposal inside the bracket, with the
 ///   bracket's length as its reach. A shallow bracket wider than its
@@ -510,17 +561,16 @@ fn a_crossings_bracket_encloses_the_models_root() {
         }
         let (places, carrier, surface) = proposed(&fx, &|x| x);
         let span = Span::new(&carrier, fx.span);
-        let scale = fx
-            .net
-            .control()
-            .iter()
-            .map(|&p| (p - Point3::origin()).norm())
-            .fold(1.0, f64::max)
-            + match &fx.surface {
-                Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
-                Surface::Torus { .. } => fx.surface.revolved_radii().0,
-                _ => 0.0,
-            };
+        // The production `L` the pose reads (`walk::lever_length`).
+        let chart = super::chart(&fx.surface, |v| v, f64::is_finite).unwrap();
+        let length = super::walk::lever_length(
+            &geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone())),
+            fx.span,
+            chart.origin,
+            chart.meters,
+        );
+        #[allow(clippy::cast_precision_loss)]
+        let degree = fx.net.knot_values().degree() as f64;
         for place in &places {
             let (lo, hi) = outer(place, |lo, hi| (lo, hi));
             let Place::Proposed(found) = place else {
@@ -546,16 +596,24 @@ fn a_crossings_bracket_encloses_the_models_root() {
                     "{label}: at f64 decide_each reads one or two scalars"
                 );
                 // A steep value is read as a real number, its rounding
-                // the band's headroom's: the exact root stands within a
-                // short chain's rounding of the far reach over the sine,
-                // `SHORT_CHAIN_ULPS · UNIT_ROUNDOFF · L ÷ s`, along the
-                // carrier.
+                // the band's headroom's. The `f64` residual at a parameter
+                // stands from the exact one by the point's rounding and
+                // the residual's: de Boor's convex combinations, `d` deep,
+                // round each coordinate by at most about `2d` units of `u`
+                // at its size, and the residual's own chain (the chart
+                // frame's difference and turn, the form, the metre) by a
+                // short chain's, `SHORT_CHAIN_ULPS` units at the size of
+                // the numbers it is formed from, `L` per coordinate. The
+                // residual grows at least at the sine `s` per metre, so
+                // the exact root stands within
+                // `(2d + SHORT_CHAIN_ULPS) · UNIT_ROUNDOFF · L ÷ s` of the
+                // bracket along the carrier: the test's oracle.
                 let h = 1e-6 * (fx.span.1 - fx.span.0);
                 let residual = |t: f64| crate::implicit_residual(&fx.surface, fx.net.eval(t));
                 let sine = ((residual(lo + h) - residual(lo - h)) / (2.0 * h)).abs() / speed_at(lo);
-                let slack = geom_core::running::SHORT_CHAIN_ULPS
+                let slack = (2.0 * degree + geom_core::running::SHORT_CHAIN_ULPS)
                     * geom_core::running::UNIT_ROUNDOFF
-                    * scale
+                    * length
                     / sine
                     / speed_at(lo);
                 assert!(
@@ -578,6 +636,13 @@ fn a_crossings_bracket_encloses_the_models_root() {
             assert!(
                 reach.along() <= (hi - lo) * speed_at(lo) * 100.0 + f64::MIN_POSITIVE,
                 "{label}: the reach is the bracket's length at a bound on the carrier's speed: {:e}",
+                reach.along()
+            );
+            // From below: the reach covers the bracket, at half the
+            // carrier's least speed at its ends (a zero reach is red).
+            assert!(
+                reach.along() >= 0.5 * (hi - lo) * speed_at(lo).min(speed_at(hi)),
+                "{label}: the reach covers the bracket: {:e} for ({lo:e}, {hi:e})",
                 reach.along()
             );
         }
@@ -643,10 +708,11 @@ fn a_span_end_on_the_surface_is_its_own_bracket() {
     );
 }
 
-/// **A near end whose residual reads the far side is the end's
-/// meeting.** A straight cubic crosses a cylinder a kilometre across at a
-/// sine of `10⁻³` at `t = 0.37`, and the span starts 195 float steps
-/// before that: within the band of the crossing. The form, read at the
+/// **A steep near end whose residual reads the far side is the end's
+/// meeting.** A straight cubic crosses a cylinder of a metre's radius at
+/// a sine of `10⁻²` at `t = 0.37` (posed steep: `L ÷ s` about 140 against
+/// the box), and the span starts 195 float steps before that: within the
+/// band of the crossing. The form, read at the
 /// start, is on the near side of its change, so the walk locates a
 /// crossing on the start's piece; the residual, read at the start, is
 /// already on the far side, so it has no change on the piece. The start
@@ -659,14 +725,7 @@ fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
     let d = unit(Vec3::new(0.61, 0.33, -0.2));
     let q = Point3::new(0.13, -0.27, 0.41);
     let line = segment(3, q - d * (0.37 * 0.5), q + d * (0.63 * 0.5));
-    let fx = crossing_at(
-        "near end",
-        "cylinder",
-        (1000.0, 0.0),
-        1e-3,
-        line.clone(),
-        0.37,
-    );
+    let fx = crossing_at("near end", "cylinder", (1.0, 0.0), 1e-2, line.clone(), 0.37);
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(line));
     let mut start = 0.37f64;
     for _ in 0..195 {
@@ -691,8 +750,12 @@ fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
 /// review's in-box fixtures (a 1 km sphere at `10⁻³`, a 1 km cylinder at
 /// `10⁻⁴` and `10⁻⁵`, at the default ε). Each the door answers, it
 /// answers with a bracket holding the exact root (the exact residual's
-/// signs at its two ends are opposite) and the stored value inside it;
-/// the others it refuses.
+/// signs at its two ends are opposite) and the stored value inside it.
+/// The two cylinders whose chart origin stands a kilometre off read
+/// numbers past the box per coordinate (`walk::lever_length`, its origin
+/// term), and refuse the pose's meter; the cylinder at `10⁻⁵` refuses its
+/// long bracket's reach ([`long_band_bracket_refuses_reach`]). Red where
+/// `L` drops the chart origin's term: the two then place.
 #[test]
 fn the_shallow_fixtures_hold_the_models_root() {
     let fine = Band::new(1e-12, 1e-11).unwrap();
@@ -747,24 +810,80 @@ fn the_shallow_fixtures_hold_the_models_root() {
             segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
         )
     };
+    // What each answers: placed, or the refusal it is owed.
+    let (placed, posed, reach) = (None, Some("posed"), Some("reach"));
     let fixtures = [
-        ("cylinder 1 km, sine 1e-3, ε 1e-12", fine, cylinder(1e-3)),
-        ("cylinder 1 km, sine 1e-2, ε 1e-12", fine, cylinder(1e-2)),
-        ("torus 100 × 0.1, sine 1e-3, ε 1e-12", fine, ring(1e-3)),
-        ("sphere 1 km, sine 1e-3", default, inbox("sphere", 1e-3)),
-        ("cylinder 1 km, sine 1e-4", default, inbox("cylinder", 1e-4)),
-        ("cylinder 1 km, sine 1e-5", default, inbox("cylinder", 1e-5)),
+        (
+            "cylinder 1 km, sine 1e-3, ε 1e-12",
+            fine,
+            cylinder(1e-3),
+            posed,
+        ),
+        (
+            "cylinder 1 km, sine 1e-2, ε 1e-12",
+            fine,
+            cylinder(1e-2),
+            posed,
+        ),
+        (
+            "torus 100 × 0.1, sine 1e-3, ε 1e-12",
+            fine,
+            ring(1e-3),
+            placed,
+        ),
+        (
+            "sphere 1 km, sine 1e-3",
+            default,
+            inbox("sphere", 1e-3),
+            placed,
+        ),
+        (
+            "cylinder 1 km, sine 1e-4",
+            default,
+            inbox("cylinder", 1e-4),
+            placed,
+        ),
+        (
+            "cylinder 1 km, sine 1e-5",
+            default,
+            inbox("cylinder", 1e-5),
+            reach,
+        ),
     ];
-    for (label, band, (surface, net)) in fixtures {
+    for (label, band, (surface, net), owed) in fixtures {
         let side = |t: f64| exact_side(&net, &surface, t);
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
         let span = Span::new(&carrier, (0.0, 1.0));
-        let found = match crate::curve_face::cross(&span, &surface, band) {
-            Ok(found) => found,
-            Err(refusal) => {
-                eprintln!("SIX {label}: refused: {refusal:?}");
-                continue;
-            }
+        let answer = crate::curve_face::cross(&span, &surface, band);
+        let refused = answer.as_ref().err().map(|refusal| {
+            let fault = |w: &crate::curve_face::Undecided<f64, crate::curve_face::CrossWhy>| match w
+                .why
+            {
+                crate::curve_face::CrossWhy::Method {
+                    fault:
+                        crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                            row: "spline_composite_posed",
+                        }),
+                    ..
+                } => "posed",
+                crate::curve_face::CrossWhy::Method {
+                    fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
+                    ..
+                } => "reach",
+                _ => "other",
+            };
+            refusal.windows.iter().map(fault).collect::<Vec<_>>()
+        });
+        assert!(
+            match (&refused, owed) {
+                (None, None) => true,
+                (Some(kinds), Some(owed)) => kinds.iter().all(|k| *k == owed),
+                _ => false,
+            },
+            "{label}: owed {owed:?}, answered {answer:?}"
+        );
+        let Ok(found) = answer else {
+            continue;
         };
         let [meeting] = &found.meetings[..] else {
             panic!("{label}: one meeting: {:?}", found.meetings);
@@ -784,10 +903,6 @@ fn the_shallow_fixtures_hold_the_models_root() {
              exact signs ({}, {})",
             side(lo),
             side(hi)
-        );
-        eprintln!(
-            "SIX {label}: bracket {:e} floats wide, ({lo:e}, {hi:e}), stored {t:e}",
-            hi.to_bits() - lo.to_bits()
         );
     }
 }
@@ -825,7 +940,7 @@ fn offset_circle(radius: f64, d: f64, (from, to): (f64, f64)) -> (Surface<f64>, 
 }
 
 /// **The slope's verdict is read only where its own pose holds**
-/// (`walk::slope_lever`). A circle crossing a cylinder of a kilometre at
+/// (`walk::slope_lever`). A circle crossing a cylinder of 800 m at
 /// the shallow sine `d ÷ R`, read with a zero of `2·10⁻¹³` m: the slope
 /// row's terms stand at `R²`, its least coefficient at `R · d`. Where
 /// `d` keeps the lever within the box, the crossing is placed, its
@@ -884,18 +999,228 @@ fn a_slope_verdict_past_its_lever_is_a_window() {
         )
     };
     assert_eq!(
-        read("inside", offset_circle(1e3, 1e-9, once)),
+        read("inside", offset_circle(800.0, 1e-9, once)),
         (true, false),
         "inside its lever the shallow crossing is placed"
     );
     assert_eq!(
-        read("past", offset_circle(1e3, 1e-11, once)),
+        read("past", offset_circle(800.0, 1e-11, once)),
         (false, true),
         "past its lever the slope's verdict is a window"
     );
     assert_eq!(
-        read("twice, past", offset_circle(1e3, 1e-11, twice)),
+        read("twice, past", offset_circle(800.0, 1e-11, twice)),
         (false, true),
         "a double crossing past its lever is the same window"
     );
+}
+
+/// **Numbers past the box read no pose** (`walk::lever_length`): a
+/// cylinder and a sphere a thousand kilometres across, a straight cubic
+/// crossing each at a sine of `10⁻⁴` about a point near the world's
+/// origin, at ε `10⁻¹²` and `2·10⁻¹³`. The form's radius alone passes
+/// the session box, so a sign decided past the band is read on numbers
+/// that round past the headroom: one review found band brackets there
+/// whose two ends read the same exact side, the root up to `6·10⁵` bands
+/// outside. At `f64` each refuses the pose's meter
+/// (`spline_composite_posed`) over the span; at `Interval` the proved
+/// signs decide or refuse, and where they answer, the bracket holds the
+/// exact root.
+#[test]
+fn numbers_past_the_box_read_no_pose() {
+    let q = Point3::new(0.13, -0.27, 0.41);
+    let d = unit(Vec3::new(0.61, 0.33, -0.2));
+    let side_dir = unit(d.cross(Vec3::new(0.1, 0.9, 0.3)));
+    let sin = 1e-4;
+    let n = d * sin + side_dir * (1.0f64 - sin * sin).sqrt();
+    for kind in ["cylinder", "sphere"] {
+        for zero in [1e-12, 2e-13] {
+            let band = Band::new(zero, 10.0 * zero).unwrap();
+            let surface = through(kind, q, n, (1.0e6, 0.0));
+            let len = 10.0;
+            let net = segment(3, q - d * (0.37 * len), q + d * (0.63 * len));
+            let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+            let span = Span::new(&carrier, (0.0, 1.0));
+            let answer = crate::curve_face::cross(&span, &surface, band);
+            assert!(
+                matches!(&answer, Err(refusal) if refusal.found.is_empty() && refusal.windows.iter().all(|w| matches!(
+                    w.why,
+                    crate::curve_face::CrossWhy::Method {
+                        fault: crate::curve_pair::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                            row: "spline_composite_posed"
+                        }),
+                        ..
+                    }
+                ))),
+                "{kind}, ε {zero:e}: no pose reads past the box: {answer:?}"
+            );
+            let lift = |v: f64| Interval::from_bounds(v, v);
+            let wide = carrier.map_scalar(geom_core::lift::Stated(&lift));
+            let wide_surface = surface.map_scalar(geom_core::lift::Stated(&lift));
+            let wide_span = Span::new(&wide, (lift(0.0), lift(1.0)));
+            if let Ok(found) = crate::curve_face::cross(&wide_span, &wide_surface, band) {
+                for meeting in &found.meetings {
+                    let (lo, hi) = outer(&meeting.place, |lo: Interval, hi: Interval| {
+                        (lo.lo(), hi.hi())
+                    });
+                    assert!(
+                        exact_side(&net, &surface, lo) * exact_side(&net, &surface, hi) <= 0,
+                        "{kind}, ε {zero:e}: at Interval the bracket holds the exact root"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A two-piece arm that refuses windows both pieces.** A cubic B-spline
+/// along a straight line at a sine of `10⁻³` to a plane, its knot at
+/// `½`, the piece before the knot a tenth of the line, crosses the plane
+/// a fifth of a zero band before the knot's point, so the walk reads the
+/// crossing at the knot's arm over both pieces. The line stands two
+/// kilometres off the world's origin, past the box, so the arm's pose
+/// refuses (`spline_composite_posed`, forced): its window holds the run
+/// it read, both pieces, and the root with it. Red where the window is
+/// the piece after the knot alone.
+#[test]
+fn a_knot_arm_that_refuses_windows_both_pieces() {
+    let sin = 1e-3;
+    let zero = 1e-9;
+    let band = Band::new(zero, 10.0 * zero).unwrap();
+    let d = Vec3::new((1.0f64 - sin * sin).sqrt(), 0.0, sin);
+    let o = Point3::new(2000.0, 0.0, 0.0);
+    let control: Vec<Point3<f64>> = [0.0, 0.05, 0.1, 0.6, 1.0]
+        .iter()
+        .map(|&s| o + d * s)
+        .collect();
+    let knotted = net(
+        3,
+        vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0],
+        control,
+        vec![1.0; 5],
+    );
+    let knot = knotted.eval(0.5);
+    let height = knot.z - 0.2 * zero;
+    let ground = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(knot.x, knot.y, height),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
+    };
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    for _ in 0..200 {
+        let c = 0.5 * (lo + hi);
+        if knotted.eval(c).z < height {
+            lo = c;
+        } else {
+            hi = c;
+        }
+    }
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(knotted));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let answer = crate::curve_face::cross(&span, &ground, band);
+    assert!(
+        matches!(&answer, Err(refusal) if refusal.found.is_empty()
+            && refusal.windows.iter().any(|w| w.window.0 <= lo && lo <= w.window.1 && w.window.0 < 0.5)),
+        "the window holds both pieces and the root {lo}: {answer:?}"
+    );
+}
+
+/// **The composite's refusals that remain, each typed, each holding
+/// what it refuses.**
+///
+/// - The curved rational cubic against a kilometre's cylinder at a sine
+///   of `10⁻⁵`, at a zero of `10⁻⁹`, crosses it twice `3·10⁻⁵` apart
+///   near `t = 0.41` (the cylinder bends back over the carrier): within
+///   the band's reach of each other, the form cannot part them, and the
+///   walk windows the two as a touch (`spline_composite_past_the_band`).
+///   The window holds both crossings, which a zero of `10⁻¹²` places.
+/// - A ring of 100 m by 0.1 m crossed at a sine of `10⁻⁵`: the slope's
+///   verdict is past its own lever (`walk::slope_lever`), and the span
+///   is the pose's meter (`spline_composite_posed`) at both zeros.
+///
+/// Numbers past the box are [`numbers_past_the_box_read_no_pose`]'s, and
+/// a long band bracket's reach [`long_band_bracket_refuses_reach`]'s.
+#[test]
+fn the_composites_remaining_refusals_hold_what_they_refuse() {
+    use crate::curve_face::CrossWhy;
+    use crate::curve_pair::MeetFault;
+    let control: Vec<Point3<f64>> = [
+        (0.0, 0.0, 0.0),
+        (1.0, 2.0, 0.5),
+        (3.0, -1.0, 1.5),
+        (4.0, 1.0, 0.2),
+    ]
+    .iter()
+    .map(|&(x, y, z)| Point3::new(x, y, z))
+    .collect();
+    let curve = net(
+        3,
+        vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+        control,
+        vec![1.0, 0.7, 1.3, 1.0],
+    );
+    let fx = crossing_at(
+        "curved rational cylinder sin=1e-5",
+        "cylinder",
+        (1000.0, 0.0),
+        1e-5,
+        curve,
+        0.41,
+    );
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone()));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let fine = crate::curve_face::cross(&span, &fx.surface, Band::new(1e-12, 1e-11).unwrap())
+        .unwrap_or_else(|e| panic!("at 1e-12 the crossings are read: {e:?}"));
+    let twins: Vec<f64> = fine
+        .meetings
+        .iter()
+        .map(|m| m.place.value())
+        .filter(|t| (t - 0.41).abs() < 1e-3)
+        .collect();
+    assert_eq!(twins.len(), 2, "two crossings by 0.41: {twins:?}");
+    let coarse = crate::curve_face::cross(&span, &fx.surface, Band::new(1e-9, 1e-8).unwrap());
+    assert!(
+        matches!(&coarse, Err(refusal) if refusal.windows.iter().any(|w| matches!(
+            w.why,
+            CrossWhy::Method { fault: MeetFault::Touch(_), .. }
+        ) && twins.iter().all(|&t| w.window.0 <= t && t <= w.window.1))),
+        "at 1e-9 a touch window holds both crossings {twins:?}: {coarse:?}"
+    );
+    let ring = |major: f64, minor: f64, sin: f64| {
+        let n = unit(Vec3::new(0.3, 0.5, 0.81));
+        let e1 = unit(n.cross(Vec3::unit_z()));
+        let e2 = n.cross(e1);
+        let q = Point3::new(0.1, 0.2, 0.3);
+        let surface = Surface::Torus {
+            frame: geom::Frame::new(q - e1 * (major + minor), n, e1),
+            ring: geom::RingTorus::fixture(major, minor, Tol::witness()),
+        };
+        let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
+        let len = 0.5 * (major + minor) * sin;
+        (
+            surface,
+            segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
+        )
+    };
+    for zero in [1e-9, 1e-12] {
+        let (surface, net) = ring(100.0, 0.1, 1e-5);
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+        let span = Span::new(&carrier, (0.0, 1.0));
+        let answer =
+            crate::curve_face::cross(&span, &surface, Band::new(zero, 10.0 * zero).unwrap());
+        assert!(
+            matches!(&answer, Err(refusal) if refusal.windows.iter().all(|w| matches!(
+                w.why,
+                CrossWhy::Method {
+                    fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                        row: "spline_composite_posed"
+                    }),
+                    ..
+                }
+            ))),
+            "zero {zero:e}: the slope's pose refuses: {answer:?}"
+        );
+    }
 }

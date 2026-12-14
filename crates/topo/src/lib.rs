@@ -1995,6 +1995,8 @@ pub use validate::{
     validate_pseudomanifold_certificate_structural, validate_pseudomanifold_structural,
 };
 #[cfg(test)]
+mod narrow_faces_rows;
+#[cfg(test)]
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
