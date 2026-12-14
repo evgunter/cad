@@ -528,6 +528,46 @@ macro_rules! nurbs_curve {
                 Ok(Self { knots, control, weights, speed: OnceLock::new(), speed_sup: OnceLock::new(), accel: OnceLock::new(), accel_spans: OnceLock::new(), $($spans: None,)? })
             }
 
+            /// **The same curve on its parameter times `k`**: every
+            /// breakpoint multiplied by `k`, the control net and the
+            /// weights carried over verbatim, so the result at `k·t` is
+            /// this curve at `t`, to the rounding of each product. A
+            /// knot `0` stays `0`, and two curves whose ends agree bit
+            /// for bit agree after the scale.
+            ///
+            /// [`Self::on_domain`] re-expresses the knots too, onto a
+            /// domain named by its ends, through an affine map formed
+            /// from them. It is kept separate because the product is
+            /// what keeps this door's ends bit-equal to a span scaled by
+            /// the same `k` elsewhere (a stretched line's edge), which
+            /// the affine map's rounding does not promise.
+            ///
+            /// # Errors
+            ///
+            /// [`Knots::new`]'s on the scaled runs (a `k` that is not
+            /// positive leaves them unordered, or rounding put two on
+            /// one value), and a scaled breakpoint wider than a point
+            /// ([`SplineError::CarrierKnotNotAPoint`]).
+            pub fn knots_scaled(&self, k: T) -> Result<Self, SplineError> {
+                let runs = self
+                    .knots
+                    .runs()
+                    .map(|(v, m)| {
+                        let Some(m) = core::num::NonZeroUsize::new(m) else {
+                            unreachable!("a knot structure holds no run of multiplicity zero")
+                        };
+                        (v * k, m)
+                    })
+                    .collect();
+                let knots = Knots::new(runs, self.knots.degree())?;
+                net::carrier_knots(&knots)?;
+                Ok(Self::from_validated_parts(
+                    knots,
+                    self.control.clone(),
+                    self.weights.clone(),
+                ))
+            }
+
             /// The same curve on another parameter domain: the knots
             /// re-expressed on `[lo, hi]` in `T` by [`Knots::on_domain`]
             /// (ends exact, interior affine over the held values), the
@@ -539,7 +579,8 @@ macro_rules! nurbs_curve {
             /// at `lo + (hi − lo)·s` is this curve at `a + (b − a)·s`,
             /// to the rounding of the knot map. The domain's own
             /// validity is the knot door's question, and its `Result`
-            /// is that door's and nothing else.
+            /// is that door's and nothing else. A parameter scaled by a
+            /// factor, ends included, is [`Self::knots_scaled`]'s.
             ///
             /// # Errors
             ///
