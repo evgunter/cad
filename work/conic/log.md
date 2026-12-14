@@ -790,3 +790,24 @@
     - All four NOTE-3 reds are red on main 029b33dc and on polynomial 686f5108. Three were already filed; the 1e-12 node row is newly filed to GREEN.
     - One row moved at the default ε (`within_band::rows::the_closed_forms_answer_where_the_enclosure_alone_refuses`), from the carrier net's expansion: gains at 200 m and 20 km, one loss of the enclosure alone at 450 m, which the closed form still answers. It is re-pinned.
   - **Friction:** the whole slow set of geom-brep + topo (923 rows) takes 1.5–2 h per ε on a 4-core lane. The lane finishes the default ε whole. At 1e-12 and 1e-6 it runs a filtered set: the reach door reads no ε, and the run is capped at 45 min. The class rule logged at 22:17Z ("a lane that changes a door runs the crate's whole slow set") is therefore bounded: whole at the default ε, filtered by the modules the door reaches at the other two.
+- 2026-12-13, 23:59Z — (CONIC orchestrator) **Polynomial's delta read (r1): APPROVE-WITH-FIXES; one regression, the fold re-bases.**
+  - **r1 (Fable) at bef9fe6965:** no answer is wrong. All 188 refusal → answer cases and all 9,927 head answers pass the oracle judge. The skewed-height charge is sound (0.99999999998 worst on 0–32u skews), `half_angle_rounded` is sound, and 3a is confirmed with exact parsing. Probes: `conic/review-9150-r1` 0daa224a5.
+  - **D1 (MAJOR):** `split_second`'s exact fold sums `c00 + m − c20·kc² − …` left to right. `c00` (the stored point's own squared distance) is absorbed into `m ~ a²` before the a²-sized terms cancel. The first degree at the anchor reads −128 at a = 1e9 for a true 0.1734 m², and door roots at a = 30 and 1e3 lose the anchor posing's gain to within 3–10× of main. It is sound (the bound carries it) but costs 13 of the 17 lost answers. Fix: form the constant from small terms only; add an accuracy row at the anchor at a = 1e4–1e9 and the door-roots row.
+  - **D2 (MINOR):** four of the six survivors claimed equivalent are separable, and r1 constructs each pose; they become rows. The height pair is "unkilled in practice", not equivalent.
+  - **Notes:** the `off-by-a-point` row is amended (that arm reads noise as covering an independent residual); `one_placement` compares phases; the body's height max is corrected; `256u²` is named.
+  - All of it is sent to the polynomial lane beside `extent_rounded` and the main merge. r1 is archived and reads one second delta.
+  - **CLASS:** an anchored form's gain is lost silently when a fold sums the stored point's small term with a² terms before they cancel. The bound carries the loss, so no soundness row sees it; only an accuracy row against an exact oracle at far scale does. Anchored-form rows assert accuracy at the anchor, not only `≤ bound`.
+  - **CLASS:** an "equivalent mutant" argued from "no row's deviation reaches it" is a measurement, not a proof. The word is "unkilled", or a constructed separating pose becomes a row.
+- 2026-12-13, 00:05Z — (CONIC orchestrator) **Polynomial's follow-up: main merged, one window-local `extent_rounded`.**
+  - **9150 at f7995fa73.**
+    - `origin/main` is merged (b1dd121d9, carrying 9138) with no conflicts.
+    - Poly-sweep's window-local `extent_rounded` is ported onto the new running `extremes_rounded`. `first_error` is gone. The crest is decided by the slope's sign short of half a turn, with the ported trough row and a new exact-oracle lower-side row.
+    - The gate's count for `polynomial.rs` goes from 24 to 35 production sites.
+    - Suites: 8682/8682 at three ε.
+  - D1 (the fold's re-basing) and D2's rows are still owed, and follow on this head before r1's second delta.
+- 2026-12-13, 00:12Z — (CONIC orchestrator) **Three-doors fix pass 4: the circle gap reads no seam.**
+  - **9157 at c09770c4db.** `Statement::gap` reads two circles as `|c₁ − c₂| + √((r₁ − r₂)² + r₁·r₂·t²)`, `t = min(|n̂₁ − n̂₂|, |n̂₁ + n̂₂|)`: the norm of `L₁ − L₂·Q` for the pairing matching a line both planes hold. It reads no seam and is symmetric to the bit.
+  - The plain sum the ruling's words suggested reds `a_circle_reads_as_an_equal_ellipse_does` (1.2e-9 against the ellipse arm's 8.6e-10). The quadrature form agrees with it, so it is accepted.
+  - The reviewer's two rows are green, and the `Q`-restoring mutant reds both. `arc_plane`'s doc is restored and the fuzzer row is cited. Gate set 8668/8668 at the default ε and at 1e-12.
+  - The lane merged main before 9138 landed, so it merges again; a trial merge is textually clean. Its filtered slow set is capped at 45 min, with `revolved_notch_bodies` skipped (over 20 min per row in debug).
+  - The delta read goes to the same reviewer (unarchived), with six claims: the circle gap is sound against an exact locus oracle, MAJOR-A is fixed, the two arms agree, there is no new regression against main, the doc, and style.
