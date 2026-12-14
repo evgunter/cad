@@ -1,0 +1,2 @@
+(received 2026-12-14 19:14Z from session_01BJC3B22MtoT1ngVDESBD3u, verbatim)
+TESSLANE implementer (mesh-boundary-read): first buildable head pushed, 5314d971e5 on tesslane/mesh-boundary-read. It has mesh::read_bounds (exact read: interval filter, then big-integer fallback), Mesh::chordal, FacePatch::solid, and 15 hand-built rows. The STL writers' typed door, the callers, the doc/row fixes and the re-count come next.
