@@ -70,6 +70,12 @@ rayon = { workspace = true }
 # Exact integers for `read_bounds`'s predicates where an interval
 # enclosure holds zero (`src/bounds/arith.rs`).
 num-bigint = { workspace = true }
+num-integer = { workspace = true }
+# The read's interval filter (`src/bounds/arith.rs`): the outward-rounded
+# interval geom-core's own `Interval` is built on.
+interval-transcendentals = { workspace = true }
+# The read's box tree (`src/bounds/solid.rs`).
+bvh = { path = "../bvh" }
 
 [dev-dependencies]
 # Distinct solid and face keys for hand-built meshes

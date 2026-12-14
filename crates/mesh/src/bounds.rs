@@ -12,19 +12,23 @@
 //! failure. Solids are read apart, and nothing is said between them.
 
 mod arith;
-mod bvh;
 mod pred;
 mod solid;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use topo::{FaceKey, SolidKey};
 
 use crate::types::Mesh;
 
-/// **A mesh whose every solid bounds a region**, as [`read_bounds`] read
-/// it. Only that read makes one, and it holds the mesh borrowed, so the
-/// mesh cannot change while it is held.
+/// **This mesh, as given, was read and each of its solids bounds a
+/// region** ([`read_bounds`]). Only that read makes one, and it holds the
+/// mesh borrowed, so the mesh cannot change while it is held.
+///
+/// It proves what the read read and no more: [`Mesh::chordal`] and
+/// [`crate::FacePatch::solid`] are public, so it does not prove the δ a
+/// body was meshed at, nor that the solids read apart are the body's (a
+/// mesh whose patches each name their own solid reads every face apart).
 #[derive(Clone, Copy, Debug)]
 pub struct Bounds<'m> {
     mesh: &'m Mesh,
@@ -51,7 +55,15 @@ pub struct Unbounded {
 }
 
 /// **What failed** in one solid's mesh. Coordinates are the file's, as
-/// `f32` holds them; a point the read built is reported to `f64`.
+/// `f32` holds them. An `at` is a float reading of an exact point the read
+/// built on the mesh, to within an ulp or two at every magnitude; nothing
+/// is decided on it.
+///
+/// [`Self::Edge`], [`Self::Winding`] and [`Self::Side`] are the clause's
+/// refusals, which name δ and say a finer δ may separate the faces
+/// (`crates/mesh/README.md` `[mesh.boundary]`). [`Self::IndexOutOfRange`]
+/// and [`Self::NotFinite`] are a mesh no file can hold, which no δ
+/// changes, so they say neither.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BoundaryFailure {
     /// A triangle names a position the mesh does not hold: the mesh is
@@ -166,9 +178,16 @@ impl std::error::Error for Unbounded {}
 ///
 /// # Errors
 ///
-/// [`Unbounded`], for the first solid in patch order that fails, naming
-/// what failed first in a fixed order: an index or a coordinate no file
-/// holds; then the least unbalanced edge; then a winding.
+/// [`Unbounded`]. First, over every patch in order before any solid is
+/// read, the first triangle corner naming a position the mesh does not
+/// hold or one with no finite `f32` coordinates. Then the solids, in the
+/// order their first patches come, each refused at its first failure: of
+/// its unbalanced edges, the one whose two corner ids (numbered in
+/// triangle order) are least; else two triangles overlapping in a plane,
+/// the first pair in triangle order; else the first stretch of line, in
+/// triangle order, whose windings fail; else the first class whose
+/// winding in front is not 0. So the failure named follows the triangles'
+/// order, and the verdict does not.
 pub fn read_bounds(mesh: &Mesh) -> Result<Bounds<'_>, Unbounded> {
     let refuse = |solid, failure| Unbounded {
         chordal: mesh.chordal,
@@ -184,7 +203,8 @@ pub fn read_bounds(mesh: &Mesh) -> Result<Bounds<'_>, Unbounded> {
         })
         .collect();
     let mut solids: Vec<SolidKey> = Vec::new();
-    for patch in &mesh.patches {
+    let mut patches_of: HashMap<SolidKey, Vec<usize>> = HashMap::new();
+    for (patch_index, patch) in mesh.patches.iter().enumerate() {
         for &i in patch.triangles.iter().flatten() {
             let Some(p) = narrowed.get(i as usize) else {
                 return Err(refuse(
@@ -196,25 +216,25 @@ pub fn read_bounds(mesh: &Mesh) -> Result<Bounds<'_>, Unbounded> {
                 return Err(refuse(patch.solid, BoundaryFailure::NotFinite { index: i }));
             }
         }
-        if !solids.contains(&patch.solid) {
+        let of = patches_of.entry(patch.solid).or_default();
+        if of.is_empty() {
             solids.push(patch.solid);
         }
+        of.push(patch_index);
     }
     for solid in solids {
         let mut ids: HashMap<[u32; 3], u32> = HashMap::new();
         let mut coords: Vec<[f64; 3]> = Vec::new();
         let mut tris = Vec::new();
-        for (patch_index, patch) in mesh.patches.iter().enumerate() {
-            if patch.solid != solid {
-                continue;
-            }
-            for tri in &patch.triangles {
+        for &patch_index in &patches_of[&solid] {
+            for tri in &mesh.patches[patch_index].triangles {
                 let mut v = [0; 3];
                 let mut p = [[0.0; 3]; 3];
                 for k in 0..3 {
                     // `+ 0.0` matches −0 with 0, as a reader of the file does.
                     let c = narrowed[tri[k] as usize].map(|x| x + 0.0);
-                    let next = u32::try_from(coords.len()).unwrap_or(u32::MAX);
+                    let next = u32::try_from(coords.len())
+                        .unwrap_or_else(|_| unreachable!("no more coordinates than u32 positions"));
                     v[k] = *ids.entry(c.map(f32::to_bits)).or_insert_with(|| {
                         coords.push(c.map(f64::from));
                         next
@@ -231,13 +251,11 @@ pub fn read_bounds(mesh: &Mesh) -> Result<Bounds<'_>, Unbounded> {
         solid::read(&tris, &coords).map_err(|found| {
             let face = |t: usize| mesh.patches[tris[t].patch].face;
             let faces = |ts: Vec<usize>| {
-                let mut faces: Vec<FaceKey> = Vec::new();
-                for t in ts {
-                    if !faces.contains(&face(t)) {
-                        faces.push(face(t));
-                    }
-                }
-                faces
+                let mut seen = HashSet::new();
+                ts.into_iter()
+                    .map(face)
+                    .filter(|f| seen.insert(*f))
+                    .collect::<Vec<FaceKey>>()
             };
             #[allow(clippy::cast_possible_truncation)]
             let narrow = |p: [f64; 3]| p.map(|c| c as f32);

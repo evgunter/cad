@@ -25,18 +25,71 @@
 //! Every predicate is a polynomial sign, decided exactly (`super::arith`);
 //! a ray or a point the read chooses is chosen again until no predicate
 //! it meets is zero, from a family that a finite set of planes and lines
-//! can only meet finitely often.
+//! can only meet finitely often. Which triangles a predicate is asked of
+//! is chosen by box queries (`bvh`) on bounds that enclose what they
+//! stand for, so a float narrows the candidates and decides nothing.
+//!
+//! **What it costs.** Each triangle is paired with every triangle whose
+//! box meets its own, so the pairs grow with the square of the number of
+//! triangles through one point (a fan about a pole) or along one line (a
+//! book of wedges about one edge); along one line each triangle also
+//! holds a contact with every other, and reads the line's stretches
+//! against all of them, so memory grows with that square too. Elsewhere
+//! the pairs are about linear in the triangles, and each class's ray is
+//! a box query. `work/tesslane/the-boundary-read-is-quadratic-in-the-triangles-through-one-point-or-line.md`
+//! has the measurements.
 
 use core::cmp::Ordering;
 use std::collections::HashMap;
 
+use bvh::{Aabb, Bvh};
+use geom_core::k_stats::QuerySite;
+
 use super::arith::sign;
-use super::bvh::{Aabb, Bvh};
 use super::pred::{
-    Arm, Dir, HPoint, Half, Line, LinePt, P, across_dot, along_pair, built, cmp_along, corner,
-    cross_component, crossing2, facing, jump, line_side, normal_component, on_plane, orient,
-    orient2, orient2_built, plane_side, turn, weighted,
+    Arm, Dir, HPoint, Half, Line, LinePt, P, across_dot, along_diff, apart_component, built,
+    cmp_along, corner, cross_component, crossing2, facing, jump, line_side, normal_component,
+    on_plane, orient, orient2, orient2_built, plane_side, turn, weighted,
 };
+
+const PAIRS: QuerySite = QuerySite::new(
+    "bounds::pairs",
+    "the triangles of a solid whose boxes meet a triangle's box",
+);
+const HOLDERS: QuerySite = QuerySite::new(
+    "bounds::held_by",
+    "the triangles of a solid whose boxes meet a built point's bounds",
+);
+const ALONG_AXIS: QuerySite = QuerySite::new(
+    "bounds::count",
+    "the triangles of a solid whose boxes an axis ray from a built point can reach",
+);
+
+/// A triangle's box, from the coordinates the file holds: exact, so it
+/// encloses the triangle. A triangle with no area gets the empty box,
+/// which meets nothing (`bvh::Aabb`'s convention), and is never asked.
+fn box_of(t: &Tri, live: bool) -> Aabb {
+    if !live {
+        return Aabb {
+            min_x: f64::INFINITY,
+            min_y: f64::INFINITY,
+            min_z: f64::INFINITY,
+            max_x: f64::NEG_INFINITY,
+            max_y: f64::NEG_INFINITY,
+            max_z: f64::NEG_INFINITY,
+        };
+    }
+    let lo = |i: usize| t.p.iter().map(|c| c[i]).fold(f64::INFINITY, f64::min);
+    let hi = |i: usize| t.p.iter().map(|c| c[i]).fold(f64::NEG_INFINITY, f64::max);
+    Aabb {
+        min_x: lo(0),
+        min_y: lo(1),
+        min_z: lo(2),
+        max_x: hi(0),
+        max_y: hi(1),
+        max_z: hi(2),
+    }
+}
 
 /// A triangle of one solid, its corners as the file holds them.
 pub(super) struct Tri {
@@ -74,9 +127,10 @@ pub(super) enum Found {
 /// coordinate.
 pub(super) fn read(tris: &[Tri], coords: &[P]) -> Result<(), Found> {
     balance(tris, coords)?;
-    let live: Vec<usize> = (0..tris.len()).filter(|&i| has_area(&tris[i])).collect();
-    let boxes: Vec<Aabb> = tris.iter().map(|t| Aabb::of(&t.p)).collect();
-    let bvh = Bvh::new(&boxes, live.clone());
+    let has: Vec<bool> = tris.iter().map(has_area).collect();
+    let live: Vec<usize> = (0..tris.len()).filter(|&i| has[i]).collect();
+    let boxes: Vec<Aabb> = tris.iter().zip(&has).map(|(t, &l)| box_of(t, l)).collect();
+    let bvh = Bvh::build(&boxes);
     let mut read = Read {
         tris,
         live: &live,
@@ -159,9 +213,17 @@ struct Contact {
 enum Along {
     /// `T`'s edge `e`, from corner `e` to `e + 1`.
     Edge(usize),
-    /// A line across `T`, where its plane meets `plane`; `chord` is `T`'s
-    /// stretch of it.
-    Interior(Box<([LinePt; 2], [P; 3])>),
+    /// A line across `T` ([`Across`]).
+    Interior(Box<Across>),
+}
+
+/// A line across `T`, where its plane meets `plane`.
+#[derive(Clone, Debug)]
+struct Across {
+    /// `T`'s stretch of the line.
+    chord: [LinePt; 2],
+    /// The other triangle's corners: the other plane.
+    plane: [P; 3],
 }
 
 struct Read<'a> {
@@ -269,11 +331,8 @@ impl Read<'_> {
 
     /// Every pair of triangles with area whose boxes meet, classified.
     fn pairs(&mut self) -> Result<(), Found> {
-        let mut near = Vec::new();
         for &a in self.live {
-            near.clear();
-            self.bvh.query(&self.boxes[a], &mut near, self.boxes);
-            near.sort_unstable();
+            let near = self.bvh.overlapping(PAIRS, &self.boxes[a]);
             for &b in near.iter().filter(|&&b| b > a) {
                 if let Some((ca, cb)) = self.classify(a, b)? {
                     self.contacts[a].push(ca);
@@ -345,7 +404,10 @@ impl Read<'_> {
         }
         let along = |e: Option<usize>, c: [LinePt; 2], other: &Tri| match e {
             Some(e) => Along::Edge(e),
-            None => Along::Interior(Box::new((c, other.p))),
+            None => Along::Interior(Box::new(Across {
+                chord: c,
+                plane: other.p,
+            })),
         };
         Ok(Some((
             Contact {
@@ -372,14 +434,7 @@ impl Read<'_> {
         let (ta, tb) = (&self.tris[a], &self.tris[b]);
         let k = face_axis(&ta.p);
         let o2 = |p: &P, q: &P, r: &P| sign!(orient2(k, p, q, r));
-        let wa = o2(&ta.p[0], &ta.p[1], &ta.p[2]);
-        let wb = o2(&tb.p[0], &tb.p[1], &tb.p[2]);
-        let separated = |x: &Tri, w: Ordering, y: &Tri| {
-            EDGES
-                .iter()
-                .any(|&(i, j)| y.p.iter().all(|r| o2(&x.p[i], &x.p[j], r) != w))
-        };
-        if !separated(ta, wa, tb) && !separated(tb, wb, ta) {
+        if !separated(k, &ta.p, &tb.p) && !separated(k, &tb.p, &ta.p) {
             return Err(self.overlap(a, b, k));
         }
         for (ea, &(i, j)) in EDGES.iter().enumerate() {
@@ -441,15 +496,13 @@ impl Read<'_> {
             match c.along {
                 Along::Edge(e) => edges[e].push(ci),
                 Along::Interior(ref at) => {
-                    let chord = at.0;
                     let same = |g: &Vec<usize>| {
                         let Along::Interior(ref first) = contacts[g[0]].along else {
                             return false;
                         };
-                        let plane = first.1;
-                        chord
+                        at.chord
                             .iter()
-                            .all(|x| sign!(on_plane(&plane, x)) == Ordering::Equal)
+                            .all(|x| sign!(on_plane(&first.plane, x)) == Ordering::Equal)
                     };
                     match interior.iter_mut().find(|g| same(g)) {
                         Some(g) => g.push(ci),
@@ -475,10 +528,9 @@ impl Read<'_> {
             let Along::Interior(ref at) = contacts[group[0]].along else {
                 unreachable!("an interior group holds interior contacts")
             };
-            let (chord, plane) = **at;
             let own = Stretch {
-                line: Line::Meet(tp, plane),
-                span: chord,
+                line: Line::Meet(tp, at.plane),
+                span: at.chord,
                 halves: [false, true]
                     .map(|flip| Half::Across { plane: tp, flip })
                     .to_vec(),
@@ -564,33 +616,17 @@ impl Read<'_> {
     /// every half-plane has the same winding in front.
     fn wedges(&self, line: &Line, mut arms: Vec<(Half, usize)>) -> Result<(), About> {
         let reference = Arm::Half(arms[0].0);
-        let class = |h: &Arm| -> u8 {
-            match sign!(turn(line, &reference, h)) {
-                Ordering::Greater => 1,
-                Ordering::Less => 3,
-                Ordering::Equal => match sign!(across_dot(line, &reference, h)) {
-                    Ordering::Less => 2,
-                    _ => 0,
-                },
-            }
+        let order = |x: &(Half, usize), y: &(Half, usize)| {
+            turning_order(line, &reference, &Arm::Half(x.0), &Arm::Half(y.0))
         };
-        let order = |x: &Arm, y: &Arm| -> Ordering {
-            class(x)
-                .cmp(&class(y))
-                .then_with(|| match sign!(turn(line, x, y)) {
-                    Ordering::Greater => Ordering::Less,
-                    Ordering::Less => Ordering::Greater,
-                    Ordering::Equal => Ordering::Equal,
-                })
-        };
-        arms[1..].sort_by(|x, y| order(&Arm::Half(x.0), &Arm::Half(y.0)));
+        arms[1..].sort_by(order);
         if arms[1..]
             .iter()
-            .any(|x| order(&Arm::Half(x.0), &reference) == Ordering::Equal)
+            .any(|x| order(x, &arms[0]) == Ordering::Equal)
             || arms
                 .windows(2)
                 .skip(1)
-                .any(|w| order(&Arm::Half(w[0].0), &Arm::Half(w[1].0)) == Ordering::Equal)
+                .any(|w| order(&w[0], &w[1]) == Ordering::Equal)
         {
             unreachable!(
                 "two half-planes at a stretch of line coincide only where two triangles \
@@ -623,15 +659,21 @@ impl Read<'_> {
     /// The failure at a stretch of line: the windings of its wedges made
     /// absolute by one ray from a point of it.
     fn line_failure(&self, line: &Line, about: &About, tris: &[usize], ends: [LinePt; 2]) -> Found {
+        let mut through = tris.to_vec();
+        through.sort_unstable();
         let (x0, x1) = (built(&ends[0]), built(&ends[1]));
         let y = (1..)
             .take(self.live.len() + 1)
             .map(|j| weighted(&[&x0, &x1], &[1, j]))
-            .find(|y| self.held_by(y).iter().all(|u| tris.contains(u)))
+            .find(|y| {
+                self.held_by(y, Holding::Closed)
+                    .iter()
+                    .all(|u| through.binary_search(u).is_ok())
+            })
             .unwrap_or_else(|| unreachable!("finitely many points of a line are on others"));
         let arms: Vec<Arm> = about.arms.iter().map(|(h, _)| Arm::Half(*h)).collect();
         let reference = arms[0];
-        let (offset, _) = rays()
+        let offset = rays()
             .take(self.ray_bound(arms.len()))
             .filter(|r| {
                 arms.iter()
@@ -643,15 +685,15 @@ impl Read<'_> {
                 // comes before it in turning order from the first.
                 let after = arms[1..]
                     .iter()
-                    .filter(|a| before_in_turn(line, &reference, a, &ray))
+                    .filter(|a| turning_order(line, &reference, a, &ray) == Ordering::Less)
                     .count();
-                let count = self.count(&y, &Dir::Ints(r), tris)?;
+                let count = self.count(&y, r, &through)?;
                 let wedge = if after + 1 == arms.len() {
                     0
                 } else {
                     about.before[after + 1]
                 };
-                Some((count - wedge, r))
+                Some(count - wedge)
             })
             .unwrap_or_else(|| unreachable!("finitely many rays from a point are degenerate"));
         let at = y.estimate();
@@ -686,46 +728,71 @@ impl Read<'_> {
 
     /// How many of [`rays`] can be degenerate from one point: a
     /// triangle's plane and the three planes through the point and its
-    /// edges hold two each, so do the facing triangle's plane and each of
-    /// `arms` half-planes' planes, and one more is a ray that passes.
+    /// edges hold two of the parabola's each, so do the facing triangle's
+    /// plane and each of `arms` half-planes' planes, the two axes before
+    /// it may be degenerate too, and one more is a ray that passes.
     fn ray_bound(&self, arms: usize) -> usize {
-        8 * self.live.len() + 2 * arms + 3
+        8 * self.live.len() + 2 * arms + 5
     }
 
-    /// The live triangles that hold `o` (closed).
-    fn held_by(&self, o: &HPoint) -> Vec<usize> {
-        let at = o.estimate();
-        let slack = |v: f64| v.abs() * 1e-6 + 1e-200;
+    /// The live triangles that hold `o`, in index order: on their plane
+    /// and inside them, closed, or `Strict`ly inside. Candidates are the
+    /// triangles whose boxes meet `o`'s exact bounds, so none that holds
+    /// it is missed.
+    fn held_by(&self, o: &HPoint, how: Holding) -> Vec<usize> {
+        let b = o.bounds();
         let q = Aabb {
-            lo: at.map(|v| v - slack(v)),
-            hi: at.map(|v| v + slack(v)),
+            min_x: b[0].0,
+            min_y: b[1].0,
+            min_z: b[2].0,
+            max_x: b[0].1,
+            max_y: b[1].1,
+            max_z: b[2].1,
         };
-        let mut near = Vec::new();
-        self.bvh.query(&q, &mut near, self.boxes);
-        near.sort_unstable();
-        near.retain(|&w| self.holds(w, o));
+        let mut near = self.bvh.overlapping(HOLDERS, &q);
+        near.retain(|&w| holds(&self.tris[w].p, o, how));
         near
     }
 
-    fn holds(&self, w: usize, o: &HPoint) -> bool {
-        let p = &self.tris[w].p;
-        sign!(plane_side(p, o)) == Ordering::Equal
-            && EDGES.iter().all(|&(i, j)| {
-                sign!(line_side(o, &Dir::Normal(*p), &p[i], &p[j])) != Ordering::Less
-            })
-    }
-
     /// The winding just past `o` along `r`: the signed count of the
-    /// triangles the ray crosses, those of `skip` (which hold `o`) aside.
-    /// `None` where the ray meets a triangle's edge or runs in its plane.
-    fn count(&self, o: &HPoint, r: &Dir, skip: &[usize]) -> Option<i64> {
+    /// triangles the ray crosses, those of `skip` (sorted; they hold `o`)
+    /// aside. `None` where the ray meets a triangle's edge or runs in its
+    /// plane. Along an axis only the triangles whose boxes the ray can
+    /// reach from `o`'s bounds are read.
+    fn count(&self, o: &HPoint, r: [i64; 3], skip: &[usize]) -> Option<i64> {
+        let axis = match r {
+            [1, 0, 0] => Some(0),
+            [0, 1, 0] => Some(1),
+            [0, 0, 1] => Some(2),
+            _ => None,
+        };
+        let reach: Vec<usize> = match axis {
+            Some(k) => {
+                let b = o.bounds();
+                let lo = |i: usize| b[i].0;
+                let hi = |i: usize| if i == k { f64::INFINITY } else { b[i].1 };
+                self.bvh.overlapping(
+                    ALONG_AXIS,
+                    &Aabb {
+                        min_x: lo(0),
+                        min_y: lo(1),
+                        min_z: lo(2),
+                        max_x: hi(0),
+                        max_y: hi(1),
+                        max_z: hi(2),
+                    },
+                )
+            }
+            None => self.live.to_vec(),
+        };
+        let r = Dir::Ints(r);
         let mut count = 0;
-        for &w in self.live {
-            if skip.contains(&w) {
+        for w in reach {
+            if skip.binary_search(&w).is_ok() {
                 continue;
             }
             let p = &self.tris[w].p;
-            let g = sign!(facing(p, r));
+            let g = sign!(facing(p, &r));
             let f = sign!(plane_side(p, o));
             if g == Ordering::Equal {
                 if f == Ordering::Equal {
@@ -736,7 +803,7 @@ impl Read<'_> {
             if f == Ordering::Equal || f == g {
                 continue;
             }
-            let sides = EDGES.map(|(i, j)| sign!(line_side(o, r, &p[i], &p[j])));
+            let sides = EDGES.map(|(i, j)| sign!(line_side(o, &r, &p[i], &p[j])));
             let (pos, neg) = (
                 sides.contains(&Ordering::Greater),
                 sides.contains(&Ordering::Less),
@@ -753,15 +820,18 @@ impl Read<'_> {
     }
 
     /// One winding per class: in front of a point of its first triangle
-    /// that lies on no other, it must be 0.
+    /// that lies on no other, it must be 0. The point is kept off every
+    /// other triangle because where others meet `t` at a point (a
+    /// tetrahedron's apex on its face), the wedges about that point need
+    /// not border `t`, and a ray from it may leave into one that winds
+    /// otherwise.
     fn classes(&mut self) -> Result<(), Found> {
-        let mut seen = Vec::new();
+        let mut seen = vec![false; self.tris.len()];
         for &t in self.live {
             let root = self.find(t);
-            if seen.contains(&root) {
+            if std::mem::replace(&mut seen[root], true) {
                 continue;
             }
-            seen.push(root);
             let p = self.tris[t].p;
             let corners = p.map(|c| corner(&c));
             let o = (0_i64..)
@@ -772,19 +842,18 @@ impl Read<'_> {
                         &[1 + j.pow(2), 1 + j, 1],
                     )
                 })
-                .find(|o| self.held_by(o) == [t])
+                .find(|o| self.held_by(o, Holding::Closed) == [t])
                 .unwrap_or_else(|| {
                     unreachable!("finitely many points of a triangle are on others")
                 });
             let front = rays()
                 .take(self.ray_bound(0))
                 .find_map(|r| {
-                    let dir = Dir::Ints(r);
-                    let side = sign!(facing(&p, &dir));
+                    let side = sign!(facing(&p, &Dir::Ints(r)));
                     if side == Ordering::Equal {
                         return None;
                     }
-                    let count = self.count(&o, &dir, &[t])?;
+                    let count = self.count(&o, r, &[t])?;
                     Some(if side == Ordering::Greater {
                         count
                     } else {
@@ -808,15 +877,9 @@ impl Read<'_> {
     fn overlap(&self, a: usize, b: usize, k: usize) -> Found {
         let (ta, tb) = (&self.tris[a], &self.tris[b]);
         let o2 = |p: &P, q: &P, r: &P| sign!(orient2(k, p, q, r));
-        let inside = |x: &Tri, p: &P| {
-            let w = o2(&x.p[0], &x.p[1], &x.p[2]);
-            EDGES
-                .iter()
-                .all(|&(i, j)| o2(&x.p[i], &x.p[j], p) != w.reverse())
-        };
         let mut candidates: Vec<HPoint> = Vec::new();
-        candidates.extend(ta.p.iter().filter(|p| inside(tb, p)).map(corner));
-        candidates.extend(tb.p.iter().filter(|p| inside(ta, p)).map(corner));
+        candidates.extend(ta.p.iter().filter(|p| inside(k, &tb.p, p)).map(corner));
+        candidates.extend(tb.p.iter().filter(|p| inside(k, &ta.p, p)).map(corner));
         for (i, j) in EDGES {
             for (m, n) in EDGES {
                 let (p, q, r, s) = (ta.p[i], ta.p[j], tb.p[m], tb.p[n]);
@@ -829,18 +892,18 @@ impl Read<'_> {
         }
         let three = three_apart(k, &candidates)
             .unwrap_or_else(|| unreachable!("an overlap with area has three corners apart"));
+        // The point is wanted strictly inside every triangle that holds
+        // it, and each of those in the plane: then only they meet it, and
+        // the winding steps across them alone.
         let (o, stack) = (0_i64..)
             .take(2 * self.live.len() + 1)
             .find_map(|j| {
                 let o = weighted(&three, &[1 + j.pow(2), 1 + j, 1]);
-                let held = self.held_by(&o);
+                let held = self.held_by(&o, Holding::Closed);
                 let flat = held.iter().all(|&w| {
                     let p = &self.tris[w].p;
                     p.iter().all(|c| sign!(orient(&ta.p, c)) == Ordering::Equal)
-                        && EDGES.iter().all(|&(i, j)| {
-                            sign!(line_side(&o, &Dir::Normal(*p), &p[i], &p[j]))
-                                == Ordering::Greater
-                        })
+                        && holds(p, &o, Holding::Strict)
                 });
                 flat.then_some((o, held))
             })
@@ -848,16 +911,15 @@ impl Read<'_> {
         let (count, other, toward) = rays()
             .take(self.ray_bound(0))
             .find_map(|r| {
-                let dir = Dir::Ints(r);
-                let toward = sign!(facing(&ta.p, &dir));
+                let toward = sign!(facing(&ta.p, &Dir::Ints(r)));
                 if toward == Ordering::Equal {
                     return None;
                 }
-                let count = self.count(&o, &dir, &stack)?;
+                let count = self.count(&o, r, &stack)?;
                 let jumps: i64 = stack
                     .iter()
                     .map(|&w| {
-                        if sign!(facing(&self.tris[w].p, &dir)) == Ordering::Greater {
+                        if sign!(facing(&self.tris[w].p, &Dir::Ints(r))) == Ordering::Greater {
                             1
                         } else {
                             -1
@@ -890,6 +952,47 @@ impl Read<'_> {
     }
 }
 
+/// How a triangle holds a point: anywhere on it, edges included, or
+/// strictly inside.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Holding {
+    Closed,
+    Strict,
+}
+
+/// Whether the triangle `p` holds `o`: on its plane, and on its inner
+/// side of each edge (or on it, where `Closed`).
+fn holds(p: &[P; 3], o: &HPoint, how: Holding) -> bool {
+    sign!(plane_side(p, o)) == Ordering::Equal
+        && EDGES.iter().all(|&(i, j)| {
+            let s = sign!(line_side(o, &Dir::Normal(*p), &p[i], &p[j]));
+            match how {
+                Holding::Closed => s != Ordering::Less,
+                Holding::Strict => s == Ordering::Greater,
+            }
+        })
+}
+
+/// Whether `c` lies in the closed triangle `t`, both in one plane seen
+/// along axis `k`.
+fn inside(k: usize, t: &[P; 3], c: &P) -> bool {
+    let w = sign!(orient2(k, &t[0], &t[1], &t[2]));
+    EDGES
+        .iter()
+        .all(|&(i, j)| sign!(orient2(k, &t[i], &t[j], c)) != w.reverse())
+}
+
+/// Whether an edge line of `x` leaves all of `y` on its outer side or on
+/// it, both in one plane seen along axis `k`: then their interiors are
+/// apart (two convex polygons whose interiors are apart are parted by an
+/// edge line of one of them).
+fn separated(k: usize, x: &[P; 3], y: &[P; 3]) -> bool {
+    let w = sign!(orient2(k, &x[0], &x[1], &x[2]));
+    EDGES
+        .iter()
+        .any(|&(i, j)| y.iter().all(|r| sign!(orient2(k, &x[i], &x[j], r)) != w))
+}
+
 /// A line of `t` and its own part in it.
 struct Stretch {
     line: Line,
@@ -904,13 +1007,11 @@ struct About {
     before: Vec<i64>,
 }
 
-/// `(p → q) · (x − y)`: where `x` falls against `y` along `p → q`.
-fn along_diff<R: super::arith::Ring>(p: &P, q: &P, x: &P, y: &P) -> R {
-    along_pair::<R>(p, q, x).sub(&along_pair::<R>(p, q, y))
-}
-
-/// Whether `a` comes before `x` turning from `reference`.
-fn before_in_turn(line: &Line, reference: &Arm, a: &Arm, x: &Arm) -> bool {
+/// **Turning order about a line**, from `reference`: `x` before `y`
+/// where it is reached first turning counterclockwise about the line's
+/// direction. The reference itself comes first, then the half turn after
+/// it, then the arm straight opposite, then the half turn back.
+fn turning_order(line: &Line, reference: &Arm, x: &Arm, y: &Arm) -> Ordering {
     let class = |h: &Arm| -> u8 {
         match sign!(turn(line, reference, h)) {
             Ordering::Greater => 1,
@@ -921,20 +1022,21 @@ fn before_in_turn(line: &Line, reference: &Arm, a: &Arm, x: &Arm) -> bool {
             },
         }
     };
-    match class(a).cmp(&class(x)) {
-        Ordering::Less => true,
-        Ordering::Greater => false,
-        Ordering::Equal => sign!(turn(line, a, x)) == Ordering::Greater,
-    }
+    class(x)
+        .cmp(&class(y))
+        .then_with(|| sign!(turn(line, x, y)).reverse())
 }
 
-/// Ray directions `(1, s, s²)` for `s = 0, 1, −1, 2, −2, …`: a plane
-/// through the origin holds at most two of them, a line at most one.
+/// Ray directions: the three axes, then `(1, s, s²)` for `s = 1, −1, 2,
+/// −2, …`. A plane through the origin holds at most two of the parabola's
+/// directions, a line at most one.
 fn rays() -> impl Iterator<Item = [i64; 3]> {
-    (0_i64..).map(|n| {
-        let s = if n % 2 == 1 { (n + 1) / 2 } else { -(n / 2) };
-        [1, s, s.pow(2)]
-    })
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+        .into_iter()
+        .chain((1_i64..).map(|n| {
+            let s = if n % 2 == 1 { (n + 1) / 2 } else { -(n / 2) };
+            [1, s, s.pow(2)]
+        }))
 }
 
 /// Three of `points` not on one line, seen along axis `k`.
@@ -942,16 +1044,9 @@ fn three_apart(k: usize, points: &[HPoint]) -> Option<[&HPoint; 3]> {
     let a = points.first()?;
     let b = points[1..]
         .iter()
-        .find(|b| (0..3).any(|i| sign!(cross_held(a, b, i)) != Ordering::Equal))?;
+        .find(|b| (0..3).any(|i| sign!(apart_component(a, b, i)) != Ordering::Equal))?;
     let c = points
         .iter()
         .find(|c| sign!(orient2_built(k, a, b, c)) != Ordering::Equal)?;
     Some([a, b, c])
-}
-
-/// A component of `a − b`, times `den_a · den_b`.
-fn cross_held<R: super::arith::Ring>(a: &HPoint, b: &HPoint, i: usize) -> R {
-    R::held(&a.num[i])
-        .mul(&R::held(&b.den))
-        .sub(&R::held(&b.num[i]).mul(&R::held(&a.den)))
 }

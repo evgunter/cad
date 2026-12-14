@@ -2,15 +2,17 @@
 //! predicate the read decides is a polynomial in the narrowed
 //! coordinates and in small integer constants, written once over
 //! [`Ring`] and evaluated twice: first over [`Iv`], an interval that
-//! encloses the real value, and where that interval holds zero, over
+//! encloses the real value (`interval_transcendentals`' own), and where
+//! that interval holds zero, over
 //! [`Dy`], the exact value as a big integer times a power of two. The
 //! sign is therefore the real polynomial's, whichever evaluation decided
 //! it.
 
 use core::cmp::Ordering;
 
-use geom_core::exact::{two_product, two_sum};
-use num_bigint::{BigInt, Sign};
+use interval_transcendentals::DInterval;
+use num_bigint::{BigInt, BigUint, Sign};
+use num_integer::Integer;
 
 /// A commutative ring a predicate is evaluated in.
 pub(crate) trait Ring: Clone {
@@ -26,123 +28,49 @@ pub(crate) trait Ring: Clone {
     fn neg(&self) -> Self;
 }
 
-/// **A real value enclosed**: `lo ≤ value ≤ hi`, kept by widening each
-/// rounded result one step outward, and kept a single point while every
-/// operation on points is exact (so an exact zero decides).
+/// **A real value enclosed**: `interval_transcendentals`' interval,
+/// which pads each inexact bound one step outward and keeps an exact
+/// result a point, so an exact zero decides without the exact arm.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Iv {
-    lo: f64,
-    hi: f64,
-}
-
-const WHOLE: Iv = Iv {
-    lo: f64::NEG_INFINITY,
-    hi: f64::INFINITY,
-};
-
-/// Below this a product's residual may not be representable, so a zero
-/// residual no longer proves the product exact.
-const EXACT_PRODUCT_FLOOR: f64 = 1e-280;
+pub(crate) struct Iv(DInterval);
 
 impl Iv {
-    const fn point(v: f64) -> Self {
-        Self { lo: v, hi: v }
-    }
-
-    const fn is_point(self) -> bool {
-        self.lo == self.hi
-    }
-
-    fn widened(lo: f64, hi: f64) -> Self {
-        if lo.is_nan() || hi.is_nan() {
-            WHOLE
-        } else {
-            Self {
-                lo: lo.next_down(),
-                hi: hi.next_up(),
-            }
-        }
-    }
-
     /// The sign the enclosure decides: `None` where it holds zero and is
-    /// not the point zero.
+    /// not the point zero, or is no interval (an overflow's NaI).
     pub(crate) fn sign(self) -> Option<Ordering> {
-        if self.lo > 0.0 {
+        let (lo, hi) = (self.0.lo(), self.0.hi());
+        if lo > 0.0 {
             Some(Ordering::Greater)
-        } else if self.hi < 0.0 {
+        } else if hi < 0.0 {
             Some(Ordering::Less)
-        } else if self.lo == 0.0 && self.hi == 0.0 {
+        } else if lo == 0.0 && hi == 0.0 {
             Some(Ordering::Equal)
         } else {
             None
         }
     }
 
-    /// The midpoint, for reporting where a failure is.
-    pub(crate) fn estimate(self) -> f64 {
-        if self.lo.is_finite() && self.hi.is_finite() {
-            geom_core::mid_param(self.lo, self.hi)
-        } else if self.lo.is_finite() {
-            self.lo
-        } else {
-            self.hi
-        }
-    }
-
-    /// An enclosure of an exact value.
+    /// An enclosure of an exact value ([`bounds_of`]).
     pub(crate) fn enclosing(v: &Dy) -> Self {
-        let (sign, magnitude) = v.m.clone().into_parts();
-        if sign == Sign::NoSign {
-            return Self::point(0.0);
-        }
-        let bits = magnitude.bits();
-        let shift = bits.saturating_sub(60);
-        let top = magnitude >> shift;
-        let head = top.iter_u64_digits().next().unwrap_or(0);
-        #[allow(clippy::cast_precision_loss, clippy::cast_possible_wrap)]
-        let approx = ldexp(head as f64, v.e + shift as i64);
-        // `head` holds 60 bits truncated, and its conversion and the
-        // scaling round: together far inside 2⁻⁴⁰ relative.
-        let slack = 1e-12;
-        let (lo, hi) = if approx > 1e300 || !approx.is_finite() {
-            (1e300, f64::INFINITY)
-        } else if approx < 1e-290 {
-            (0.0, 1e-289)
-        } else {
-            (approx * (1.0 - slack), approx * (1.0 + slack))
-        };
-        match sign {
-            Sign::Minus => Self { lo: -hi, hi: -lo },
-            _ => Self { lo, hi },
-        }
+        let (lo, hi) = bounds_of(v);
+        Self(DInterval::from_bounds(lo, hi))
     }
-}
 
-/// `x · 2ⁿ`, by exact powers of two.
-fn ldexp(mut x: f64, mut n: i64) -> f64 {
-    let pow2 = |k: i64| -> f64 {
-        #[allow(clippy::cast_sign_loss)]
-        f64::from_bits(((k + 1023) as u64) << 52)
-    };
-    while n > 1000 {
-        x *= pow2(1000);
-        n -= 1000;
+    #[cfg(test)]
+    fn bounds(self) -> (f64, f64) {
+        (self.0.lo(), self.0.hi())
     }
-    while n < -1000 {
-        x *= pow2(-1000);
-        n += 1000;
-    }
-    x * pow2(n)
 }
 
 impl Ring for Iv {
     fn coord(v: f64) -> Self {
-        Self::point(v)
+        Self(DInterval::point(v))
     }
 
     #[allow(clippy::cast_precision_loss)]
     fn int(v: i64) -> Self {
-        Self::point(v as f64)
+        // The read's constants are small: exactly representable.
+        Self(DInterval::point(v as f64))
     }
 
     fn held(h: &Held) -> Self {
@@ -150,49 +78,142 @@ impl Ring for Iv {
     }
 
     fn add(&self, o: &Self) -> Self {
-        if self.is_point() && o.is_point() {
-            let (s, e) = two_sum(self.lo, o.lo);
-            if s.is_finite() && e == 0.0 {
-                return Self::point(s);
-            }
-        }
-        Self::widened(self.lo + o.lo, self.hi + o.hi)
+        Self(self.0 + o.0)
     }
 
     fn sub(&self, o: &Self) -> Self {
-        self.add(&o.neg())
+        Self(self.0 - o.0)
     }
 
     fn mul(&self, o: &Self) -> Self {
-        if self.is_point() && o.is_point() {
-            let (a, b) = (self.lo, o.lo);
-            if a == 0.0 || b == 0.0 {
-                return Self::point(0.0);
-            }
-            let (p, e) = two_product(a, b);
-            if p.is_finite() && e == 0.0 && p.abs() >= EXACT_PRODUCT_FLOOR {
-                return Self::point(p);
-            }
-        }
-        let products = [
-            self.lo * o.lo,
-            self.lo * o.hi,
-            self.hi * o.lo,
-            self.hi * o.hi,
-        ];
-        if products.iter().any(|p| p.is_nan()) {
-            return WHOLE;
-        }
-        let lo = products.iter().copied().fold(f64::INFINITY, f64::min);
-        let hi = products.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        Self::widened(lo, hi)
+        Self(self.0 * o.0)
     }
 
     fn neg(&self) -> Self {
-        Self {
-            lo: -self.hi,
-            hi: -self.lo,
-        }
+        Self(-self.0)
+    }
+}
+
+/// `2^k` for `k` in f64's range, subnormal powers included.
+fn pow2(k: i64) -> f64 {
+    #[allow(clippy::cast_sign_loss)]
+    if k >= -1022 {
+        f64::from_bits(((k + 1023) as u64) << 52)
+    } else {
+        f64::from_bits(1u64 << (k + 1074))
+    }
+}
+
+/// Which way a bound may round.
+#[derive(Clone, Copy)]
+enum Toward {
+    Down,
+    Up,
+}
+
+/// `x · 2ⁿ` rounded no further than `toward` allows, for `x ≥ 1` finite:
+/// exact where the result is a double, one rounding then a step outward
+/// where it is not (under the normal range), and `f64::MAX` or `+∞` past
+/// the range.
+fn scaled(x: f64, n: i64, toward: Toward) -> f64 {
+    let bits = x.to_bits();
+    let k = i64::try_from((bits >> 52) & 0x7ff).unwrap_or_else(|_| unreachable!("11 bits")) - 1023;
+    let f = f64::from_bits((bits & ((1u64 << 52) - 1)) | (1023u64 << 52));
+    let t = k + n;
+    if t > 1023 {
+        return match toward {
+            Toward::Down => f64::MAX,
+            Toward::Up => f64::INFINITY,
+        };
+    }
+    if t >= -1022 {
+        return f * pow2(t);
+    }
+    // `f · 2^(t + 1074)` is exact; it is a whole number of the least
+    // subnormal step exactly where the subnormal result is.
+    let steps = if t >= -1075 { f * pow2(t + 1074) } else { 0.0 };
+    let r = steps * pow2(-1074);
+    if steps == steps.trunc() && steps != 0.0 {
+        return r;
+    }
+    match toward {
+        Toward::Down => r.next_down().max(0.0),
+        Toward::Up => r.next_up(),
+    }
+}
+
+/// `v ≤ r` for the least f64 `r` the conversion of `v` can be trusted to
+/// bound, and its mirror: one step out where the conversion rounded.
+fn lower(v: u128) -> f64 {
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    let f = v as f64;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    if f as u128 > v { f.next_down() } else { f }
+}
+
+fn upper(v: u128) -> f64 {
+    #[allow(clippy::cast_precision_loss)]
+    let f = v as f64;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    if (f as u128) < v { f.next_up() } else { f }
+}
+
+/// **f64 bounds on `a · 2^e`**, `a > 0` an integer known to within one
+/// below (`inexact`: the true value lies in `(a, a + 1)`): its top 64
+/// bits bound it, rounded outward, then scaled by [`scaled`].
+fn magnitude_bounds(a: &BigUint, inexact: bool, e: i64) -> (f64, f64) {
+    let shift = a.bits().saturating_sub(64);
+    let top: BigUint = a >> shift;
+    let t = top
+        .iter_u64_digits()
+        .next()
+        .unwrap_or_else(|| unreachable!("a > 0"));
+    let dropped = inexact || (&top << shift) != *a;
+    let exp = e + i64::try_from(shift).unwrap_or_else(|_| unreachable!("a big integer's bits"));
+    let hi = u128::from(t) + u128::from(dropped);
+    (
+        scaled(lower(u128::from(t)), exp, Toward::Down),
+        scaled(upper(hi), exp, Toward::Up),
+    )
+}
+
+/// **f64 bounds on an exact value**, at every magnitude: `lo ≤ v ≤ hi`.
+pub(crate) fn bounds_of(v: &Dy) -> (f64, f64) {
+    let (sign, a) = v.m.clone().into_parts();
+    if sign == Sign::NoSign {
+        return (0.0, 0.0);
+    }
+    signed(sign, magnitude_bounds(&a, false, v.e))
+}
+
+/// **f64 bounds on `num / den`**, `den > 0`, at every magnitude: the
+/// integer quotient carried to at least 64 bits, its remainder making
+/// it inexact.
+pub(crate) fn ratio_bounds(num: &Held, den: &Held) -> (f64, f64) {
+    let (sign, a) = num.exact.m.clone().into_parts();
+    if sign == Sign::NoSign {
+        return (0.0, 0.0);
+    }
+    let Some(b) = den.exact.m.to_biguint().filter(|b| b.bits() > 0) else {
+        unreachable!("a built point's denominator is positive")
+    };
+    let s = (64 + b.bits()).saturating_sub(a.bits()) + 1;
+    let scaled_a: BigUint = &a << s;
+    let (q, r) = scaled_a.div_rem(&b);
+    let e = num.exact.e
+        - den.exact.e
+        - i64::try_from(s).unwrap_or_else(|_| unreachable!("a big integer's bits"));
+    signed(sign, magnitude_bounds(&q, r.bits() > 0, e))
+}
+
+fn signed(sign: Sign, (lo, hi): (f64, f64)) -> (f64, f64) {
+    match sign {
+        Sign::Minus => (-hi, -lo),
+        _ => (lo, hi),
     }
 }
 
@@ -217,7 +238,7 @@ impl Ring for Dy {
     /// `v` must be finite (the read refuses a coordinate that is not).
     fn coord(v: f64) -> Self {
         let bits = v.to_bits();
-        let exp = i64::try_from((bits >> 52) & 0x7ff).unwrap_or(0);
+        let exp = i64::try_from((bits >> 52) & 0x7ff).unwrap_or_else(|_| unreachable!("11 bits"));
         let frac = bits & ((1u64 << 52) - 1);
         let (m, e) = if exp == 0 {
             (frac, -1074)
@@ -290,10 +311,6 @@ impl Held {
     pub(crate) fn new(exact: Dy) -> Self {
         let iv = Iv::enclosing(&exact);
         Self { exact, iv }
-    }
-
-    pub(crate) fn estimate(&self) -> f64 {
-        self.iv.estimate()
     }
 }
 
@@ -384,30 +401,60 @@ mod tests {
             a.mul(&a).sub(&R::coord(1.0)).sub(&h).sub(&h)
         }
         assert_eq!(g::<Iv>().sign(), None, "the enclosure holds zero");
-        assert!(g::<Iv>().estimate() < 0.0, "and its middle is below it");
+        let (lo, hi) = g::<Iv>().bounds();
+        assert!(lo + hi < 0.0, "and its middle is below it");
         assert_eq!(sign!(g()), Ordering::Greater, "the exact value is 2⁻¹⁰⁶");
     }
 
-    /// An enclosure of an exact value contains it, for values far
-    /// outside f64's normal range as well as inside it.
+    /// **Bounds on an exact value hold at every magnitude**, f64's
+    /// subnormals and its overflow included, and are tight where the value
+    /// is a double: `m · 2^e` against its own f64 where it has one, the
+    /// subnormal step where it is under the normal range.
     #[test]
-    fn an_enclosure_contains_its_value() {
-        for (m, e, at) in [
-            (3_i64, 0_i64, 3.0),
-            (-5, -3, -0.625),
-            (1, -1100, 0.0),
-            (7, 2000, f64::INFINITY),
+    fn bounds_hold_at_every_magnitude() {
+        let dy = |m: i64, e: i64| Dy {
+            m: BigInt::from(m),
+            e,
+        };
+        for (m, e, exact) in [
+            (3_i64, 0_i64, Some(3.0)),
+            (-5, -3, Some(-0.625)),
+            (1, -1074, Some(pow2(-1074))),
+            (3, -1074, Some(3.0 * pow2(-1074))),
+            (1, -1100, None),
+            (-7, -1080, None),
+            (7, 2000, None),
+            ((1 << 62) + 1, -1100, None),
         ] {
-            let v = Dy {
-                m: BigInt::from(m),
-                e,
-            };
+            let v = dy(m, e);
+            let (lo, hi) = bounds_of(&v);
+            match exact {
+                Some(x) => assert_eq!((lo, hi), (x, x), "{m}·2^{e} is a double"),
+                None => assert!(
+                    lo <= hi && lo.signum() * hi.signum() >= 0.0,
+                    "{m}·2^{e}: [{lo}, {hi}]"
+                ),
+            }
             let iv = Iv::enclosing(&v);
-            assert!(
-                iv.lo <= at && at <= iv.hi || at.is_infinite() && iv.hi.is_infinite(),
-                "{m}·2^{e}: {iv:?}"
-            );
             assert_eq!(iv.sign().unwrap_or(v.sign()), v.sign(), "{m}·2^{e}");
         }
+        // Under the subnormal range: (0, one step], on the value's side.
+        assert_eq!(bounds_of(&dy(1, -1100)), (0.0, pow2(-1074)));
+        assert_eq!(bounds_of(&dy(-1, -1100)), (-pow2(-1074), 0.0));
+        // Past the range: [MAX, ∞).
+        assert_eq!(bounds_of(&dy(7, 2000)), (f64::MAX, f64::INFINITY));
+        // A quotient whose value is subnormal: 3·2⁻¹¹⁰⁰ / 3 = 2⁻¹¹⁰⁰.
+        let num = Held::new(dy(3, -1100));
+        let den = Held::new(dy(3, 0));
+        assert_eq!(ratio_bounds(&num, &den), (0.0, pow2(-1074)));
+        // 1/3, bracketed by its two neighbours in f64.
+        let (lo, hi) = ratio_bounds(&Held::new(dy(1, 0)), &Held::new(dy(3, 0)));
+        assert!(
+            lo < hi && lo.next_up() == hi && lo <= 1.0 / 3.0 && 1.0 / 3.0 <= hi,
+            "[{lo}, {hi}]"
+        );
+        // 2⁻¹¹²⁰ / 2⁻¹¹⁰⁰ = 2⁻²⁰ exactly, though both are under the range.
+        let r = ratio_bounds(&Held::new(dy(1, -1120)), &Held::new(dy(1, -1100)));
+        assert_eq!(r, (pow2(-20), pow2(-20)));
     }
 }

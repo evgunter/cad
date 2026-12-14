@@ -2,7 +2,7 @@
 //! generic over [`Ring`] so `sign!` decides it exactly, and the exact
 //! constructions of the few points the read builds.
 
-use super::arith::{Dy, Held, Ring, V, cross, det, dot, ints, negv, pt, scale, sub};
+use super::arith::{Dy, Held, Ring, V, cross, det, dot, ints, negv, pt, ratio_bounds, scale, sub};
 
 /// A corner, as the file holds it (an `f32` widened exactly).
 pub(crate) type P = [f64; 3];
@@ -54,14 +54,27 @@ pub(crate) struct HPoint {
 }
 
 impl HPoint {
-    /// Where the point is, to report it.
+    /// **f64 bounds on each coordinate**, from the exact point at every
+    /// magnitude ([`ratio_bounds`]): what a box query about the point is
+    /// built from, so the candidates it hands on are a superset of the
+    /// triangles that hold the point.
+    pub(crate) fn bounds(&self) -> [(f64, f64); 3] {
+        core::array::from_fn(|i| ratio_bounds(&self.num[i], &self.den))
+    }
+
+    /// **A float reading of the exact point**, to report where a failure
+    /// is: the middle of [`Self::bounds`], within an ulp or two of it at
+    /// every magnitude. Nothing is decided on it.
     pub(crate) fn estimate(&self) -> [f64; 3] {
-        let d = self.den.estimate();
-        [
-            self.num[0].estimate() / d,
-            self.num[1].estimate() / d,
-            self.num[2].estimate() / d,
-        ]
+        self.bounds().map(|(lo, hi)| {
+            if lo.is_finite() && hi.is_finite() {
+                geom_core::mid_param(lo, hi)
+            } else if lo.is_finite() {
+                lo
+            } else {
+                hi
+            }
+        })
     }
 }
 
@@ -306,4 +319,16 @@ pub(crate) fn weighted(points: &[&HPoint], w: &[i64]) -> HPoint {
         num: held3(num),
         den: Held::new(total.mul(&all)),
     }
+}
+
+/// `(q − p) · (x − y)`: where `x` falls against `y` along `p → q`.
+pub(crate) fn along_diff<R: Ring>(p: &P, q: &P, x: &P, y: &P) -> R {
+    along_pair::<R>(p, q, x).sub(&along_pair::<R>(p, q, y))
+}
+
+/// A component of `a − b`, times `den_a · den_b`.
+pub(crate) fn apart_component<R: Ring>(a: &HPoint, b: &HPoint, i: usize) -> R {
+    R::held(&a.num[i])
+        .mul(&R::held(&b.den))
+        .sub(&R::held(&b.num[i]).mul(&R::held(&a.den)))
 }
