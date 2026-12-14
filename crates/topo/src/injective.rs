@@ -8592,9 +8592,8 @@ fn corner_read(
 
 /// **Whether three or four walls at `v` are read as a corner of two with
 /// the rest beside it** ([`beside_wall`]): two of them make a corner a
-/// corner reading reads ([`corner_read`]), and each of the rest is
-/// straight in the chart, a wall [`graph_read`] reads by how it leaves
-/// `v` ([`beside_leave`]). That reading may still refuse in a cell, but
+/// corner reading reads ([`corner_read`]), and each of the rest is a
+/// wall [`graph_read`] reads by how it leaves `v` ([`ends_at`]). That reading may still refuse in a cell, but
 /// a smaller one may read it; a corner none of this holds for is read
 /// at no depth.
 #[allow(clippy::too_many_arguments)]
@@ -8614,8 +8613,38 @@ fn beside_read(
                 && at_v
                     .iter()
                     .filter(|w| !pair.contains(w))
-                    .all(|&w| b.edges.get(w).is_some_and(|r| straight(s, r, v).is_some()))
+                    .all(|&w| b.edges.get(w).is_some_and(|r| ends_at(s, r, v)))
         })
+}
+
+/// **A wall beside a run read through the vertex `v` that is told by
+/// how it leaves `v`** ([`beside_leave`]), not by [`graph_beside`]: a
+/// line of a plane's chart ending at `v`. Only a plane's: a wall
+/// straight in another chart (a cylinder's ruling, a torus's iso line)
+/// is no line in space beside the curve, and its arms read no such
+/// wall, so it is left to [`graph_beside`], which refuses a wall that
+/// meets the run.
+fn ends_at(s: &Surface<Interval>, r: &Rim, v: VertexKey) -> bool {
+    matches!(s, Surface::Plane { .. }) && straight(s, r, v).is_some()
+}
+
+/// **`beside` parted into the walls that end at the vertex `v` the run
+/// is read through ([`ends_at`]), and the rest**; with no vertex, none
+/// ends there.
+fn ending_at(
+    piece: &Piece<'_>,
+    beside: &[usize],
+    v: Option<VertexKey>,
+) -> (Vec<usize>, Vec<usize>) {
+    beside.iter().copied().partition(|&w| {
+        v.is_some_and(|v| {
+            piece
+                .boundary
+                .edges
+                .get(w)
+                .is_some_and(|r| ends_at(piece.surface, r, v))
+        })
+    })
 }
 
 /// **The shared cells at `v`, as the pair near `v` alone holds them**:
@@ -14511,8 +14540,11 @@ fn lens_parts(
 /// a graph over every column of `R` ([`graph_read`]'s step 1), so at each
 /// column the parallel stands past it toward the face. The face is above
 /// the curve on the other axis (`above`), between it and the parallel,
-/// so the parallel's face side is toward the curve. `None` where it is
-/// not decided, or the columns are not the parallel's moving axis.
+/// so the parallel's face side is toward the curve. Every other wall
+/// beside the curve is off its far side ([`graph_beside`]): no wall
+/// ending at the vertex reaches this arm ([`graph_read`] refuses one).
+/// `None` where it is not decided, or the columns are not the
+/// parallel's moving axis.
 fn lens_graph(
     piece: &Piece<'_>,
     th: &Through,
@@ -14966,6 +14998,15 @@ fn graph(
 /// continues its conic, a curved `O` decided onto the face's side is
 /// read as one run, not alone, and the unclipped `R` is refused below
 /// the arms.
+///
+/// **A wall beside that ends at the vertex** ([`ending_at`]: a plane's
+/// line) meets the run there, so [`graph_beside`] cannot tell it. It is
+/// told by how it leaves the vertex ([`beside_leave`]): against the
+/// curve's slope over `R` where the curve is read alone or on its own
+/// conic, and on a run against the curve up to the vertex or the next
+/// edge past it, by which way it advances along the columns. The lens
+/// and notch arms read no such wall and refuse one; every other wall
+/// beside is cleared by [`graph_beside`].
 fn graph_read(
     piece: &Piece<'_>,
     ei: usize,
@@ -15119,17 +15160,7 @@ fn graph_read(
         rect: (x, y),
         above,
     };
-    let at_vertex = |w: &usize| {
-        through.is_some_and(|th| {
-            piece
-                .boundary
-                .edges
-                .get(*w)
-                .is_some_and(|r| straight(surface, r, th.corner.vertex).is_some())
-        })
-    };
-    let (ending, beside_rest): (Vec<usize>, Vec<usize>) =
-        beside.iter().copied().partition(|w| at_vertex(w));
+    let (ending, beside_rest) = ending_at(piece, &beside, through.map(|th| th.corner.vertex));
     if !beside_rest
         .iter()
         .all(|&w| graph_beside(piece, &read, w, band))
@@ -15176,7 +15207,11 @@ fn graph_read(
         // leaves it ([`Reading::Conic`]).
         if th.corner.lens {
             // A lens: the parallel decided onto the curve's face side at
-            // both ends, at second order; the curve is then read alone.
+            // both ends, at second order; the curve is then read alone,
+            // so no wall ending at the vertex is read beside it.
+            if !ending.is_empty() {
+                return None;
+            }
             lens_graph(piece, th, column, above, vertex, (x, y), band)?;
         } else if !th.conic {
             let o = piece.boundary.edges.get(th.corner.other)?;
@@ -15292,15 +15327,18 @@ fn graph_read(
                     // A notch: the curve continued past the vertex is the
                     // first piece's zero, and the other edge leaves onto
                     // its far side. The corner's other premises are
-                    // [`present_notch`]'s.
-                    return (leaves == Some(Leaves::Reflex)).then_some(Ok(Graph {
-                        x,
-                        y,
-                        above,
-                        t: (ta, tb),
-                        run: GraphRun::Notch,
-                        ends_at: None,
-                    }));
+                    // [`present_notch`]'s; it reads no wall ending at the
+                    // vertex beside the curve.
+                    return (ending.is_empty() && leaves == Some(Leaves::Reflex)).then_some(Ok(
+                        Graph {
+                            x,
+                            y,
+                            above,
+                            t: (ta, tb),
+                            run: GraphRun::Notch,
+                            ends_at: None,
+                        },
+                    ));
                 }
                 let runs_on = runs_through(surface)
                     || th.corner.on == OnShared::Alone
@@ -15342,8 +15380,7 @@ fn graph_read(
                 // A wall beside the run ends at the vertex, straight, and
                 // runs on one side of its column: read against the curve
                 // up to the vertex there, or against the next edge past it.
-                let (ending, rest): (Vec<usize>, Vec<usize>) =
-                    beside.iter().copied().partition(|w| at_vertex(w));
+                let (ending, rest) = ending_at(piece, &beside, Some(th.corner.vertex));
                 let t = th.end.pick(((th.t, tb), (ta, th.t)));
                 let up_to = Interval::from_bounds(t.0, t.1);
                 let curve_slope = (
@@ -33894,6 +33931,127 @@ mod presentation_rows {
         assert!(
             !matches!(got, Read::Of(..)),
             "a line past the vertex across the ellipse: {got:?}"
+        );
+    }
+
+    /// **Only a plane's line ending at the vertex is told by how it
+    /// leaves it** ([`ends_at`]): the quarter disc's line into its corner
+    /// at `(1, 0)` is; the ruling of [`ruling_corner`], straight in the
+    /// cylinder's chart and ending at its corner, is not, and is left to
+    /// [`graph_beside`]. Red if a wall straight in a curved chart is read
+    /// by [`beside_leave`], whose arms read lines in space.
+    #[test]
+    fn only_a_planes_line_ending_at_the_vertex_is_told_by_how_it_leaves_it() {
+        let disc = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
+        assert!(
+            ends_at(&floor(), &disc.edges[1], vertex(1)),
+            "the plane's line"
+        );
+        let walled = ruling_corner(
+            harmonic_rim(
+                11,
+                [3, 4],
+                harmonic([0.97, 0.0], 0.0, (0.0, 0.0, 1.0)),
+                (0.55, 0.95),
+            ),
+            Vec::new(),
+            (0.97, 0.55),
+        );
+        let (s, ruling) = (cylinder(), &walled.edges[0]);
+        assert!(
+            straight(&s, ruling, vertex(1)).is_some(),
+            "the ruling is straight in the cylinder's chart"
+        );
+        assert!(!ends_at(&s, ruling, vertex(1)), "the cylinder's ruling");
+    }
+
+    /// **A curve read alone through a corner reads a line ending at its
+    /// vertex only where it leaves onto the face** ([`graph_read`], the
+    /// arm with no run): the quarter disc's arc, shared, meets the line
+    /// from the origin at `(1, 0)`, which leaves into the circle, so the
+    /// arc is read alone; a third wall, a line from the vertex, is read
+    /// beside it into the quarter, to `(0.9, 0.3)`, and not out of the
+    /// circle, to `(1.3, 0.3)`. Red, the second, if that arm does not ask
+    /// how the wall leaves.
+    #[test]
+    fn a_curve_read_alone_reads_a_line_ending_at_its_vertex_where_it_leaves_onto_the_face() {
+        let with = |end: (f64, f64)| {
+            let b = quarter(
+                segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)),
+                vec![segment(21, [1, 4], (1.0, 0.0), end)],
+            );
+            on_floor(
+                &b,
+                vec![0, 1, 2],
+                vec![vertex(1)],
+                (0.98, 1.02),
+                (-0.02, 0.02),
+            )
+        };
+        for (end, what) in [
+            ((0.9, 0.3), "into the quarter"),
+            ((1.3, 0.3), "out of the circle"),
+            ((0.99, 0.3), "into the quarter, steep"),
+            ((1.0, 0.3), "along the tangent"),
+        ] {
+            eprintln!("[pfwl-m6] {what}: {:?}", with(end));
+        }
+        assert!(
+            matches!(with((0.9, 0.3)), Read::Of(..)),
+            "a line into the quarter: {:?}",
+            with((0.9, 0.3))
+        );
+        assert!(
+            !matches!(with((1.3, 0.3)), Read::Of(..)),
+            "a line out of the circle: {:?}",
+            with((1.3, 0.3))
+        );
+    }
+
+    /// **A run through a corner reads no wall beside it that the run's
+    /// own reach brings in** ([`graph_read`]'s run arm): the quarter
+    /// disc's arc, shared, meets at `(1, 0)` a line leaving out of the
+    /// circle to `(1.5, −0.05)`, so the two are read as one run, and over
+    /// the cell's columns, `v ∈ (−0.002, 0.002)`, the line runs out to
+    /// `u = 1.02`, far past the cell's `u ∈ (0.999, 1.001)`. A wall
+    /// `u = 1.01` across the line there, out of the cell's reach, is in
+    /// the run's: the run is not read. Red if the walls beside the run's
+    /// reach are not asked.
+    #[test]
+    fn a_run_reads_no_wall_its_own_reach_brings_in() {
+        let other = |end: (f64, f64)| segment(20, [1, 3], (1.0, 0.0), end);
+        let across = segment(21, [5, 6], (1.01, -0.05), (1.01, 0.05));
+        let cells = [
+            ((0.999, 1.001), (-0.002, 0.002)),
+            ((0.999, 1.001), (-0.0005, 0.0005)),
+        ];
+        for end in [(1.5, -0.05), (1.5, 0.05), (1.0, -0.5)] {
+            for cell in cells {
+                for (wall, what) in [(None, "alone"), (Some(across.clone()), "with the wall")] {
+                    let b = quarter(other(end), wall.into_iter().collect());
+                    let edges = if b.edges.len() > 2 {
+                        vec![0, 1, 2]
+                    } else {
+                        vec![0, 1]
+                    };
+                    eprintln!(
+                        "[pfwl-m7] {end:?} {cell:?} {what}, local {:?}: {:?} / {:?}",
+                        edges,
+                        on_floor(&b, vec![0, 1], vec![vertex(1)], cell.0, cell.1),
+                        on_floor(&b, edges.clone(), vec![vertex(1)], cell.0, cell.1)
+                    );
+                }
+            }
+        }
+        let (end, cell) = ((1.5, -0.05), cells[0]);
+        let alone = quarter(other(end), Vec::new());
+        let got = on_floor(&alone, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
+        assert!(matches!(got, Read::Of(..)), "the run alone: {got:?}");
+        let crossed = quarter(other(end), vec![across]);
+        let got = on_floor(&crossed, vec![0, 1], vec![vertex(1)], cell.0, cell.1);
+        assert!(
+            !matches!(got, Read::Of(..)),
+            "a wall across the run's reach: {got:?}"
         );
     }
 
