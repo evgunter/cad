@@ -1690,3 +1690,22 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
   - **Why the P2 rides.** The P2 row asks for one function that answers "is this window the end's, and with what allowance". The P1 row's reader is that answer for `edge_roots`. Building the P1 alone would make a fourth rule, the second-home trap.
 - **Tier: DUAL, letter M, sequential.** Logged before the draw. The reason: a soundness reading of the end's run, with three readers' rules folded into one. Read wrong, it answers silently, and that is P0-shaped.
 - **Still held on `[ev]` 9181:** `a-spline-crossing-on-a-trim-edge-within-its-reach-refuses` (P1). Its fix, a curve-against-edge reader, is the "no" side of Ev's open question.
+
+## 2026-12-14 13:10Z — 9241's second fix pass accepted; state-sync
+
+- **Read, with no third review, as the 10:59Z entry said.** The delta from `8ec75ebdc72` to `0c10529ff3d` touches `walk.rs`, `on_surface.rs`, `ray_walk.rs`, `region.rs` and `ruled_region_rows.rs`.
+  - Every item of `fdeff0ebf52` is done except item 3 in part and item 4.
+  - **Item 3, in part.** The end scan is sampled and goes red under `n14`. It stays green when the walk's within-band and past-the-end arcs are zeroed, and so does R2's whole scan. On that geometry the end comes in joined by its run, and `reach_of`'s run length covers the walk's arc. Each of those two arcs is pinned by its own row. Accepted.
+  - **Item 4, not built.** No fixture reaches the `several` arm; the attempts are recorded on the P3 row. Accepted.
+  - The lane first folded the P3 arms row into its new P2 row. It split them back at `0c10529ff3d`, a work- and comment-only commit.
+- **CI:** `gate ok` succeeded on `8a4b87e11a`, with every gate job green. `0c10529ff3d` and this state-sync are comment and `work/` only.
+- **Rows:**
+  - the unit row closes;
+  - `a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run` loses its `blocked_on` (it is dispatched, 13:08Z);
+  - `a-kept-crossings-reach-leaves-crossing-unread-blocked` (P2) and `the-walks-unclosed-and-stretch-end-arms-have-no-row` (P3) hold what is left.
+- **Implementer usage** (Opus 5.5, one session, as the harness reports at 13:09Z): 138,614 output tokens, $17.81. The session reads `worker_epoch` 2, and the figure did not move across its last two turns, so it may not cover the whole session. The second-reviewer row says so.
+
+## 2026-12-14 13:18Z — 9241's implementer usage corrected; a usage reading taken mid-run is stale
+
+- **Corrected:** the 13:10Z entry's implementer figure (138,614 output tokens, $17.81) was read while the session was running. Read again with the session idle (13:12Z), the total is 398,193 output tokens and $65.43. The second-reviewer row records both.
+- **Class, logged:** `get_session`'s usage can stand still while a session runs. Read a lane's usage for the record only once its turn has ended (`session_status` IDLE).
