@@ -242,3 +242,101 @@ fn the_tetrahedron_imports_and_its_diagonal_takes_a_general_row() {
         "the tetrahedron is embedded at rest: {report:?}"
     );
 }
+
+/// One step of a body turned step by step, as a jog or an animation
+/// moves it: 7 degrees about `(1, 2, 3)`.
+fn jog() -> geom_core::RigidMotion<f64> {
+    let band = geom_core::Band::linear(Tol::witness()).expect("a band");
+    let axis =
+        geom_core::UnitVec3::new(geom_core::Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band)
+            .expect("a unit axis");
+    geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).expect("a rotation")
+}
+
+/// The direction of each line edge whose stored row on a spline wall is
+/// `General`.
+fn general_lines(body: &topo::Body<f64>) -> Vec<geom_core::UnitVec3<f64>> {
+    body.half_edges()
+        .filter(|(he, _)| {
+            body.face_of_half_edge(*he)
+                .is_some_and(|f| matches!(body.face_surface(f), Ok(geom::Surface::Nurbs(_))))
+                && body
+                    .pcurve(*he)
+                    .is_some_and(|r| matches!(r.pcurve(), topo::Pcurve::General(_)))
+        })
+        .filter_map(|(_, h)| {
+            let curve = body
+                .get_curve_geom(body.get_edge(h.edge)?.curve)
+                .and_then(topo::CurveGeom::certified)?;
+            match curve.stored_carrier() {
+                geom::Curve3::Line(line) => Some(line.dir),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// **The imported diagonal keeps its `General` row under a motion that
+/// squares its direction.** The tetrahedron is turned step by step by
+/// [`jog`]; each step's image of the diagonal's direction is measured
+/// (`geom_core::UnitVec3::through_isometry`), and at the first step that
+/// squares it the line's parameter is stretched, so its row must be
+/// read on the new parameter. The move must not refuse the imported
+/// body as corrupt, through the data map or the finished body's door.
+///
+/// Red: `topo::transform`'s stretch reads the row through
+/// `geom_brep::Pcurve::stretched`, which answers `None` for a 2-D NURBS
+/// image (`work/scalar/a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt.md`).
+/// `cargo nextest run -p step-import --test all --run-ignored only -E 'test(a_jogged_diagonal)' --no-capture`
+#[test]
+#[ignore = "red: a stretched line refuses its General row as corrupt; see the doc for its run command"]
+fn a_jogged_diagonal_keeps_its_general_row() {
+    let StepImport::Solid { body, .. } =
+        import_step(&tetra_step(), &ImportOptions::default(), Tol::witness())
+            .unwrap_or_else(|e| panic!("the tetrahedron imports: {e_at}", e_at = e.render()))
+    else {
+        panic!("the tetrahedron is a solid")
+    };
+    assert_eq!(
+        general_lines(&body).len(),
+        1,
+        "the diagonal's one General row on the wall"
+    );
+    let motion = jog();
+    let linear = motion.to_affine().linear;
+    let mut moved = (*body).clone();
+    for n in 1..=400 {
+        let squares = general_lines(&moved)
+            .iter()
+            .any(|d| d.through_isometry(linear).1 != 1.0);
+        if squares {
+            let finished = topo::finish(topo::Built::of(moved.clone()), Tol::witness())
+                .unwrap_or_else(|e| panic!("step {n}: the jogged tetrahedron finishes: {e:?}"));
+            let through_door = topo::FinishedBody::moved_by(
+                &finished,
+                &topo::Isometry::Proper(motion),
+                Tol::witness(),
+            );
+            let through_map = topo::transform_rigid(&moved, &motion);
+            println!(
+                "step {n} squares the diagonal: transform_rigid {:?}; moved_by {:?}",
+                through_map.as_ref().err(),
+                through_door.as_ref().err()
+            );
+            assert!(
+                through_map.is_ok(),
+                "step {n}: the data map moves it: {:?}",
+                through_map.err()
+            );
+            assert!(
+                through_door.is_ok(),
+                "step {n}: the finished door moves it: {:?}",
+                through_door.err()
+            );
+            return;
+        }
+        moved = topo::transform_rigid(&moved, &motion)
+            .unwrap_or_else(|e| panic!("step {n}: a step that squares nothing moves it: {e:?}"));
+    }
+    panic!("no step of 400 squares the diagonal");
+}

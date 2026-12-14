@@ -338,3 +338,54 @@ fn the_fitted_replay_list_is_the_policys_holders() {
          the door"
     );
 }
+
+/// **A stated `General` image on a line keeps it under a motion that
+/// squares the line's direction.** The lamina's edges are lines, each
+/// described by a stated `General` image in its chart, every row
+/// minted; it is turned step by step, 7 degrees about `(1, 2, 3)`, and
+/// at the first step whose image of an edge's direction the door
+/// squares (`geom_core::UnitVec3::through_isometry`) the edge's
+/// parameter is stretched, so its description's image and its rows
+/// are read on the new parameter. The move must not refuse the lamina
+/// as corrupt.
+///
+/// Red: `topo::transform`'s stretch reads both through
+/// `geom_brep::Pcurve::stretched`, which answers `None` for a 2-D NURBS
+/// image (`work/scalar/a-rigid-motion-that-stretches-a-line-refuses-its-general-image-as-corrupt.md`).
+/// `cargo nextest run -p topo --test all --run-ignored only -E 'test(a_jogged_stated_general)' --no-capture`
+#[test]
+#[ignore = "red: a stretched line refuses its stated General image as corrupt; see the doc for its run command"]
+fn a_jogged_stated_general_image_is_kept() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let (mut body, faces) = lamina::<f64>(Carrier::Line);
+    assert_eq!(
+        topo::mint_pcurves_of(&mut body, &faces, tol),
+        Ok(HALF_EDGES),
+        "the rows mint"
+    );
+    let axis =
+        geom_core::UnitVec3::new(geom_core::Vec3::new(1.0, 2.0, 3.0), "the jog's axis", band)
+            .unwrap();
+    let motion = geom_core::RigidMotion::rotation(axis, 7f64.to_radians()).unwrap();
+    let linear = motion.to_affine().linear;
+    for n in 1..=400 {
+        let squares = body.edges().any(|(_, e)| {
+            matches!(
+                body.get_curve_geom(e.curve)
+                    .and_then(topo::CurveGeom::certified)
+                    .map(|c| c.stored_carrier().clone()),
+                Some(Curve3::Line(l)) if l.dir.through_isometry(linear).1 != 1.0
+            )
+        });
+        let next = topo::transform_rigid(&body, &motion);
+        if squares {
+            println!("step {n} squares an edge: {:?}", next.as_ref().err());
+            assert!(next.is_ok(), "step {n}: the lamina moves: {:?}", next.err());
+            return;
+        }
+        body = next
+            .unwrap_or_else(|e| panic!("step {n}: a step that squares nothing moves it: {e:?}"));
+    }
+    panic!("no step of 400 squares an edge");
+}
