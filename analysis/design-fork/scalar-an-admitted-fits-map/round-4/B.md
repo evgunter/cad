@@ -1,6 +1,6 @@
 # Designer B: round 4, as delivered (2026-12-14, about 01:45Z)
 
-Shown report A's round 3 by label (`~/.local/share/cad-work/scalar-fork-map-round4/report-A.md`), and asked whether a moved `f64` net is a sound reading, whether the convention objection survives a typed pair, whether closed-form rows stop being moved, and whether the difference needs Ev. Harness usage is read from the task notification when it lands.
+Shown report A's round 3 by label (`~/.local/share/cad-work/scalar-fork-map-round4/report-A.md`), and asked whether a moved `f64` net is a sound reading, whether the convention objection survives a typed pair, whether closed-form rows stop being moved, and whether the difference needs Ev. Harness usage, cumulative: 303,328 tokens (round 4 alone about 20,766 tokens, 3 tool uses, 108 s).
 
 ## For Ev
 
