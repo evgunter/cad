@@ -4,6 +4,7 @@ kind: issue
 title: A torus run turning square at its vertex is signed square to both faces in every pose at both scalars, and the bar less the ring is parted by the torus carrier in every pose
 status: closed
 closed: 2026-12-14
+pr: 9301
 branch: embedchart/after-torus-carrier
 opened: 2026-12-06
 priority: P2

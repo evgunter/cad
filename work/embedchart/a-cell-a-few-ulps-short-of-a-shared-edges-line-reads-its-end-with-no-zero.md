@@ -4,6 +4,7 @@ kind: issue
 title: A cell a few ulps short of the line a shared edge lies on, cut by a clip through the edge's end, is presented with no zero: the end lies at the rectangle's corner and no zero names it
 status: closed
 closed: 2026-12-14
+pr: 9301
 branch: embedchart/after-torus-carrier
 opened: 2026-12-05
 priority: P1

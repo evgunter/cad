@@ -4,6 +4,7 @@ kind: issue
 title: At Interval a chart line through a reflex corner is enclosed about a hundred ulps wide, past the touch, so the cell beside the corner is cut by it and refused at every depth
 status: closed
 closed: 2026-12-14
+pr: 9301
 branch: embedchart/after-torus-carrier
 opened: 2026-12-05
 priority: P1
