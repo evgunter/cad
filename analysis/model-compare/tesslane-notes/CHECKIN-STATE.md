@@ -1217,3 +1217,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - README draft v4 (ev12/README-draft-v4.diff): run-wide clause + schedule clause reworded. NOT yet with the four words.
 - For Ev v4 + pending edits: cell bracket text with "(one fold round, cured)"; "Why" third line if B says yes.
 - Lane owes: floors run-wide; 1v11 fold trace; ci set + pole map under run-wide with cost figures; then the rest.
+
+## 2026-12-14 22:56Z — addendum 27 answered; "or inside another rim's chord span" IN (README draft v5, For Ev v5 ev12/JOINT-ForEv-v5-2256Z.md); addendum 28 sent (760f4a53f7) for a one-line yes on the Why paragraph. Next addendum = 29.
+- Lane owes (run-wide ci report): outcomes, triangles, rounds, 60 split, route_disagree, laid-once sites, imported short pieces, end lines per run, faces with no line / ends outside outermost lines, 1v11 fold trace, floors run-wide.
