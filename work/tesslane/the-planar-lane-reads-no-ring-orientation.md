@@ -2,12 +2,14 @@
 id: the-planar-lane-reads-no-ring-orientation
 kind: issue
 title: The planar lane reads no ring orientation: a renaming copy of the chart lane's rule, and invalid loops that mesh or refuse under the wrong words
-status: dispatched
+status: closed
 opened: 2026-12-08
 priority: P1
 cost: M
 refs: [8771]
 branch: tesslane/one-home-for-the-ring-rule
+closed: 2026-12-14
+pr: 8777
 ---
 
 
@@ -40,3 +42,15 @@ One home for the ring rule, read up front by both lanes, which makes the planar 
 Implementer: the session that built PR 8771 (Opus 5.5, its own cloud session), branch `tesslane/one-home-for-the-ring-rule` from main. **Review tier: single, FULL** (Fable 5.2): the unit puts a refusal up front on the planar lane, and whether it can refuse a valid face (a ring's orientation misread, as `shoelace2-sums-about-the-chart-origin-so-a-thin-face-far-up-a-chart-can-read-the-wrong-orientation` describes) is not something a read of the diff can exclude.
 
 The spec: the ring rule (no ring of a face winds with its outer loop) gets one home that both lanes read before they fill; the planar lane's renaming of a failed fill check goes; what each lane does with a loop of no area stays as it is today and is said at the home. The clockwise island in a clockwise ring keeps the chord words (no ring there has the outer loop's sign) and stays recorded here. Reading the fill check once on the chart lane's first attempt is not in this unit.
+
+## Closed (2026-12-14, PR 8777)
+
+The rule "no ring of a face winds with its outer loop" has one home, `region::require_ring_against_outer`, and both lanes read it before they fill: the chart lane in `trimmed::trim_orientation`, the planar lane at the top of `planar::triangulate_chart`. The planar lane's renaming of a failed fill check is gone. A loop's orientation is `geom_brep::PolygonOrientation::of_polygon`, the sign of the exact area of the polygon its points draw.
+
+Of the witnesses above:
+
+- The ring wound with its outer loop and lying outside it (the area-17 square) refuses `TrimLoopOrientation`; `planar::fill_rows` holds the row.
+- A ring of no area reads no orientation. The planar lane fills it as its sides fall (a retraced ring meshes as its square); the chart lane refuses `TrimLoopOrientation`. The two lanes still differ there, on loops no valid face has.
+- The clockwise island in a clockwise ring still refuses under the chord words. It is pinned as a row and has its own file with the lanes' other differences on invalid loops: `a-ring-nested-in-a-ring-refuses-under-the-chord-words`.
+
+Reading the fill check once on the chart lane's first attempt ("Also read", second bullet) was not in this unit and is not filed: it is a cost on faces that refuse, not a defect.

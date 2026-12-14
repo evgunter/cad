@@ -854,3 +854,4 @@ The brick red (`main-red-the-brick-through-a-steep-elliptic-end-refuses-at-a-ver
 - 2026-12-14: filed a-chain-of-collinear-shared-line-edges-has-no-departure-separator-and-its-straight-corner-presents-as-two-pieces (P1) at EMBEDGATE's request: their gate is blocked on the departure arm's flush-line separator and present_plane's straight corner.
 
 - 2026-12-14: PR 8779 merged (test strength only). Every presentation row that matches a zero now asserts the face's side, and the flips of 11 side arms over injective:: leave no survivor. Thin spot: plane_lens_side is red on one row only (disclosed in the PR body). PR 9301 merged: three rows moved by the torus carrier closed, two P2 residues filed (one EMBED, one EMBEDCHART).
+- 2026-12-14: plane-curve-past-reflex trace dispatched (Opus); PR 8776 dual Opus review launched on frozen head 5eef85f980.

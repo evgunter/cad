@@ -1279,6 +1279,9 @@ failure-output = "immediate-final"
 # scan over the same files for other words.
 #    0.398 s viewer::all tree_badges::every_select_in_the_viewer_is_a_pick_and_every_link_follows
 #    (same) viewer::all tree_badges::every_sentence_the_viewer_speaks_is_said_by_its_document
+# A square at the largest finite scale walked round 2^20 times, against
+# the exact orientation's overflow (this box, dev, alone):
+#    2.4 s  geom-brep polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign
 # The census words row's scan of topo's sources (local dev, near the bar):
 #    0.22 s  topo::all census_words::every_census_name_spelled_has_words
 default-filter = """
@@ -1286,6 +1289,7 @@ not (
   (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::at_interval::rows::a_face_wholly_within_the_band_of_its_neighbour_is_refused_by_wholeness) | test(=near_run_bodies::cap_rows::a_cap_with_a_point_past_the_band_is_found_clear_at_every_depth_and_chart) | test(=near_run_bodies::cap_rows::a_cap_within_the_band_of_its_disc_refuses) | test(=revolved_notch_bodies::at_f64::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses) | test(=revolved_notch_bodies::at_interval::rows::the_turned_notch_whose_rim_is_a_thirtieth_of_a_band_over_its_plate_crosses))) |
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::a_closed_spine_reads_violated_top_against_bottom) | test(=self_intersection_proves_injectivity::a_copy_pushed_through_a_tangent_joint_crosses) | test(=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated) | test(=self_intersection_proves_injectivity::a_flush_union_mirrored_across_a_generic_plane_holds) | test(=self_intersection_proves_injectivity::a_mirrored_turned_flush_union_holds) | test(=self_intersection_proves_injectivity::a_needle_is_embedded_along_its_sides_in_every_pose) | test(=self_intersection_proves_injectivity::a_thin_slab_is_embedded_across_its_ends_in_every_pose) | test(=self_intersection_proves_injectivity::a_turned_flush_union_holds))) |
   (binary_id(topo) & (test(=near_run_bodies::at_f64::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_f64::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_f64::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified) | test(=near_run_bodies::at_f64::rows::the_controls_are_embedded_whole) | test(=near_run_bodies::at_interval::rows::a_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_interval::rows::a_cone_face_in_the_band_beyond_its_first_end_is_never_certified_by_its_pair) | test(=near_run_bodies::at_interval::rows::a_wall_whose_foot_passes_under_a_band_beneath_its_shared_edge_is_never_certified) | test(=near_run_bodies::at_interval::rows::the_controls_are_embedded_whole) | test(=near_run_bodies::at_f64::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces) | test(=near_run_bodies::at_interval::rows::the_verdicts_are_the_same_from_two_four_and_eight_pieces) | test(=near_run_bodies::at_f64::rows::a_part_within_the_band_of_the_other_face_refuses_by_name) | test(=near_run_bodies::at_interval::rows::a_part_within_the_band_of_the_other_face_refuses_by_name) | test(=near_run_bodies::at_f64::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds) | test(=near_run_bodies::at_interval::rows::a_notched_tongue_refuses_a_part_by_name_and_lifted_its_pair_holds) | test(=near_run_bodies::at_f64::rows::a_plane_sliver_is_refused_by_its_far_part_by_name) | test(=near_run_bodies::at_interval::rows::a_plane_sliver_is_refused_by_its_far_part_by_name) | test(=near_run_bodies::at_f64::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin) | test(=near_run_bodies::at_interval::rows::a_root_edge_on_a_fins_plane_past_its_end_clears_by_its_distance_to_the_fin) | test(=near_run_bodies::at_f64::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear) | test(=near_run_bodies::at_interval::rows::a_part_a_band_and_a_half_past_the_other_faces_edge_reads_clear))) |
+  (binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)) |
   (binary_id(topo::all) & test(=census_words::every_census_name_spelled_has_words)) |
   (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |
@@ -1848,6 +1852,14 @@ test-group = 'section-trims'
 
 [profile.ci.junit]
 path = "junit.xml"
+
+# The exact orientation's many-sided loop runs in seconds. A sum that
+# overflows keeps a NaN component per term and walks the rest of the loop
+# in quadratic time, so it would hang rather than fail; the bound turns
+# that into a red row.
+[[profile.default.overrides]]
+filter = 'binary_id(geom-brep) & test(=polygon_orientation::rows::a_loop_wound_round_many_times_reads_its_sign)'
+slow-timeout = { period = "10s", terminate-after = 3 }
 
 # The corner presentation's "stays" rows run in milliseconds. A lax
 # `leaves_line` that admits an undecided piece instead of refusing it walks
