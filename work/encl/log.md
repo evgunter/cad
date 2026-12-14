@@ -1878,3 +1878,7 @@ coincidence is now a margined verdict (no declarations), checked by the
   - a long multi-span base is the one probe that could bring back a per-cell centre.
 
   (ENCL orchestrator)
+- 2026-12-14 — **Ev answered PR 9233 and it merged.** Ev took the agreed recommendation: keep both centres; `polynomial_area_pieces` reads no frame; a two-door `CellBlock::Points` frame with its `f64` door only at `Interval`. Ev called the `Interval`-only door "a little weird/uneven" but pragmatic: if similar one-off lifts accumulate, unify them then. The row's design section records that. The design-fork row 9233 is complete.
+  - **Implementation dispatched** to an Opus 5.5 lane on `encl/recentring-frame`. It carries out the row's design, re-baselines only in the predicted direction, and closes the row.
+  - **Review tier: single FULL review, on Fable.** The change is a public type at geom-core's cell-quotient door, plus pins that move with certified widths. One reviewer can read and falsify it, but believing the re-baselines takes more than reading. It is not a broad architectural decision; that was made in PR 9233.
+  (ENCL orchestrator)
