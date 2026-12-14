@@ -93,14 +93,17 @@ fn named(b: &topo::AtRestBody<f64>) -> Named {
         .filter(|(_, p)| near(p.x, 0.0) && near(p.y, 0.0) && near(p.z, 0.0))
         .map(|(v, _)| *v)
         .collect();
-    let ([wall], [cylinder], [origin]) = (walls.as_slice(), cylinders.as_slice(), origins.as_slice())
+    let ([wall], [cylinder], [origin]) =
+        (walls.as_slice(), cylinders.as_slice(), origins.as_slice())
     else {
         let curved: Vec<_> = faces
             .iter()
             .filter(|&&f| kind(f) == Some(geom::SurfaceKind::Cylinder))
             .map(|&f| (f, corners(f)))
             .collect();
-        panic!("one wall, one cylinder, one origin: {walls:?} {cylinders:?} {origins:?}; {curved:?}");
+        panic!(
+            "one wall, one cylinder, one origin: {walls:?} {cylinders:?} {origins:?}; {curved:?}"
+        );
     };
     Named {
         wall: *wall,
@@ -150,8 +153,8 @@ fn the_tie_pair_is_parted_and_the_body_refuses_at_its_horn() {
             arm.name()
         );
     }
-    let got = topo::clearance::embedded(&b.geometric(), vec![n.wall, n.cylinder], band, budgets)
-        .verdict;
+    let got =
+        topo::clearance::embedded(&b.geometric(), vec![n.wall, n.cylinder], band, budgets).verdict;
     assert!(
         matches!(got, Embedding::Embedded),
         "the tie's pair, the wall and the cylinder: {got:?}"
