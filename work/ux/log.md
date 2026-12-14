@@ -1624,3 +1624,27 @@ Review record:
   clicked, a unilateral call put to Ev as an FYI on 9153), and gives
   back "every member".
 - Round 2 is the sideways-arrival fix.
+
+## 2026-12-14 — 9146 round 4 read; three unheld main reds filed
+
+PR 9146's round 4 (fc906cf7dc) got the orchestrator's read and passes:
+- Escape during a profile-field drag puts back the value held at the
+  press: `GestureVocabulary::held` takes an `abandon`;
+- the free-move probe is keyed;
+- one `CONTROLS`;
+- `DrawnField` is gone: the field id is a return value, and a variable
+  row's key is `None` under `row_scope`;
+- the stale prose is fixed;
+- ONECOPY's row has the ninth reader as evidence;
+- `refuse::CANCEL_DRAG` is one spelling;
+- `title()` is a match.
+
+`gate ok` is red, inherited only: `face_normal::no_source_file_folds_the_bit_by_hand`.
+It merges after 9033.
+
+Three of the five main reds the lane listed have no holding row: the
+test-utils censuses `hand_written_impl_census::every_hand_written_walk_is_held_to_its_declaration`,
+and `reader_census`'s source and scope ledgers. They are filed on
+GREEN's slate as
+`main-red-three-test-utils-censuses-unheld-at-e9e7d098f`. Their sites
+are editor-core, topo and geom-core, none of them ux's.
