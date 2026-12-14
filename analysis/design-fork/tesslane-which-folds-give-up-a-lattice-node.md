@@ -80,3 +80,11 @@ Both: **the recommendation stands, the README sentence is unchanged, the stated 
 ### M-c and M-d relayed (2026-12-14T20:52Z)
 
 Addendum 4 on `analysis/tesslane/fork12-problem` @ b41e2522ca, sent to A and B in one identical message. As the implementer reports it: the wide spelling and the boundary-corner spelling differ in nothing logged; with the columns hack no face of the ci set, the pole map or the cells needs a removal round to mesh (the hack is torus-only; the map's sphere faces still take removal, 30 meshings, and mesh the same 39 of 48 without it). Asked of each: which branch of the signed strike test this selects; which outstanding measurements block the question to Ev; the final `For Ev`; a `For the orchestrator`.
+
+### Answers on M-c and M-d (files `…-McMd-A.md`, `…-McMd-B.md`, queued 20:53Z)
+
+Both: M-d selects **strike** on everything measured, pending the two-rim body; README sentence as signed, scope left to the other arms' run; each wrote a `For Ev` with named blanks. They differ on what must come back before Ev is asked. A: the other arms, the two-rim body, thinner tubes under the hack, the overhang wider than a column, and a log read of rounds on the pole map. B: the two-rim body; the other arms only if the sentence is not scoped to the torus now; nothing else.
+
+### M-e and M-f, and round 5 (2026-12-14T20:54Z)
+
+M-f as the implementer reports it: the two-rim body's inner face at r 0.1 c 0.85 refuses on main, under the signed removal, and under the columns hack with removal off, and meshes under the hack with the signed removal on (one round, two nodes); at r 0.05 nothing measured meshes it; the hack takes columns from both rims (7 and 9 points). That is the last term of the strike test, and it answers the way that keeps the removal, on a face where the hack's columns are not aligned with either rim alone. Round 5 dispatched to both at once (`round5-for-{A,B}.md` @ abf578a06b on the problem branch): each shown the other's answer on M-c and M-d and addenda 5 and 6; asked for the final state of the rim sentence, the removal paragraph and that face, what moved it, and whether it holds its own blocking list. Further measurements asked of the implementer are listed at the end of addendum 6.
