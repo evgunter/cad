@@ -1319,3 +1319,38 @@ fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
         misses.iter().take(6).collect::<Vec<_>>()
     );
 }
+
+/// A tilted circle's path over a window reads, along each axis, about
+/// the range the arc sweeps there: `cos θ` and `sin θ` read together
+/// by the arc's cover, not as two independent enclosures summed.
+#[test]
+fn a_tilted_arcs_path_over_a_window_reads_about_its_range() {
+    use geom_core::{Bounds, Interval};
+    let circle = geom::Circle::new(
+        geom::Frame::new(
+            Point3::new(0.3, -0.2, 0.1),
+            Vec3::new(1.0, 1.0, 1.0).normalize(),
+            Vec3::new(1.0, -1.0, 0.0).normalize(),
+        ),
+        geom_core::Size::fixture(1.0),
+    );
+    let curve = Curve3::Circle(circle);
+    let carrier = super::SpanCarrier::of(&curve);
+    let path = super::Path::of(&carrier).unwrap();
+    for (t0, t1) in [(0.2, 0.9), (1.0, 1.6), (2.5, 2.8), (4.0, 5.2)] {
+        let got = path.at(Interval::from_bounds(t0, t1));
+        let samples: Vec<_> = (0..=512)
+            .map(|i| curve.eval(t0 + (t1 - t0) * f64::from(i) / 512.0))
+            .collect();
+        for (k, read) in got.iter().enumerate() {
+            let along = |p: &Point3<f64>| [p.x, p.y, p.z][k];
+            let lo = samples.iter().map(along).fold(f64::INFINITY, f64::min);
+            let hi = samples.iter().map(along).fold(f64::NEG_INFINITY, f64::max);
+            let ratio = (read.hi() - read.lo()) / (hi - lo);
+            assert!(
+                read.lo() <= lo && hi <= read.hi() && ratio <= 1.05,
+                "axis {k} over [{t0}, {t1}]: read {read:?}, range [{lo}, {hi}], ratio {ratio}"
+            );
+        }
+    }
+}

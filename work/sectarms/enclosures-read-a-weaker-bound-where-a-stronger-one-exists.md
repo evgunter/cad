@@ -52,3 +52,33 @@ Line numbers are as of `b173f9a63a`.
 - Each site is measured against the rows of the items it binds, and the PR body says which items move.
 - Sites 8–10 are each fixed or closed with a reason.
 - The items above are updated to match.
+
+## Sites 8–10
+
+- **Site 8 is closed and kept.** The `det3` gate in `krawczyk_with`
+  (`crates/geom-brep/src/curve_face/spline_face.rs:528`) is the
+  contract's own spelling ("its Jacobian enclosure definitely
+  invertible", `crates/geom-brep/README.md:1397`), and the module docs
+  say the inclusion implies it (`spline_face.rs:17-19`).
+  - Measured over all 426 `curve_face` rows, the slow set included, at
+    the default ε: the gate declined no box whose Krawczyk image lay
+    strictly inside it.
+  - So the gate costs no verdict and no cell, and removing it would
+    move no row.
+- **Site 9 is closed.** The stronger reading the audit named,
+  `Surface::cover_over`, does not exist; the only `cover_over` is the
+  conic curve's (`crates/geom/src/curves/conic.rs:673`, `:915`).
+  - Building a surface cover is new enclosure code, not a meet with
+    one the tree holds.
+  - It is filed as
+    `sectarms/an-analytic-surfaces-rect-enclosure-reads-cos-and-sin-as-two-enclosures`.
+  - `injective`'s quadrant-cell reads go with it, where they read
+    `Surface::rect_enclosure`.
+- **Site 10 is fixed for `Path::at`.** A conic's point over a window is
+  met, per axis, with the range of its cover over that window
+  (`Cover::range_along`).
+  - A unit circle tilted to `(1, 1, 1)` reads 8.6× its true range along
+    x over `[0.2, 0.9]` on main, and within 1.05× met with the cover.
+  - The row is `a_tilted_arcs_path_over_a_window_reads_about_its_range`.
+- **Site 10's `Path::tangent` is closed.** There is no cover of a
+  conic's derivative to meet it with, and `cover_over` covers points.

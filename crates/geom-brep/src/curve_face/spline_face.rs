@@ -336,7 +336,27 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
             Self::Line { o, d } => core::array::from_fn(|k| o[k] + d[k] * t),
             Self::Conic { curve } => curve.conic().map_or_else(poison, |c| {
                 let p = c.point_at(t);
-                [p.x, p.y, p.z]
+                let p = [p.x, p.y, p.z];
+                // The arc's cover over `t` reads `cos θ` and `sin θ`
+                // together, where the point reads them as two
+                // independent enclosures: its range along each axis is
+                // met with the point's.
+                let at = |x: f64| Interval::from_bounds(x, x);
+                let Some(cover) = (t.lo() < t.hi())
+                    .then(|| c.cover_over(geom::cover::ParamWindow::new(at(t.lo()), at(t.hi()))))
+                    .flatten()
+                else {
+                    return p;
+                };
+                let axis = |k: usize| {
+                    let e = |j: usize| at(f64::from(u8::from(k == j)));
+                    geom_core::Vec3::new(e(0), e(1), e(2))
+                };
+                let read = core::array::from_fn(|k| {
+                    let (lo, hi) = cover.range_along(axis(k));
+                    Interval::from_bounds(lo.lo(), hi.hi())
+                });
+                meet3(p, read).unwrap_or(p)
             }),
             Self::Spline { boxes, .. } => match certified_window(t) {
                 Some(w) => {
