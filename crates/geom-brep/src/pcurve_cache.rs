@@ -9233,21 +9233,37 @@ fn channel_jet<T: Real>(ch: Channel<T>, t: T) -> [T; 3] {
 
 /// **The focal-section envelope on a cone, read about the vertex**
 /// ([`focal_section_envelope`]'s cone arm). With `E = t − t0`, `v_V` the
-/// slant at the vertex and `A = sin α·v_V/(1 − e)` (the projection's
-/// semi-major times nothing else: `A·(1 − e)` is the vertex's distance
-/// from the axis), the chart's radial factor splits as
-/// `sin α·v(t) = A·(1 − e·cos E) + R(t)`,
-/// `R = sin α·(v(t) − v_V) + A·e·(cos E − 1)`, and Kepler's identities
-/// put `A·(1 − e·cos E)·ρ̂(u(t))` at
-/// `sin α·v_V·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`. So
-/// `Ŝ(P(t)) = H(t) + R(t)·ρ̂(u(t))` with
-/// `H = apex + n̂·cos α·v(t) + sin α·v_V·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`.
-/// Each world coordinate of `H − C` (`C` read from the point the
-/// carrier stores, [`geom::Position::height`]) and `R` are first-degree
-/// functions of `t`, bounded over the span about its middle
-/// ([`first_degree_sup`]): beside the vertex every term is at the arc's
-/// own scale, however far the section's centre lies. `drift` is the
-/// sense drift at the azimuth's lever `A`.
+/// slant at the vertex, `A` any length and `e`, `q` the image's own
+/// (from `β`), Kepler's identities put
+/// `A·(1 − e·cos E)·ρ̂(u(t))` at
+/// `A·(1 − e)·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`, so, exactly, with
+/// `κ = sin α·v_V − A·(1 − e)` (what the image's `β` leaves of the
+/// vertex's radial):
+///
+/// `Ŝ(P(t)) − C(t) = (H(t) − C(t)) + R(t)·ρ̂(u(t)) + κ·(ρ̂(u(t)) − d0)`,
+///
+/// - `H = apex + n̂·cos α·v(t) + sin α·v_V·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`,
+/// - `R = sin α·(v(t) − v_V) + A·e·(cos E − 1)`.
+///
+/// `H − C` (`C` read from the point the carrier stores,
+/// [`geom::Position::height`]) is a first-degree vector function of
+/// `t` and `R` a scalar one, each bounded over the span about its
+/// middle ([`first_degree_sup_vec`], [`first_degree_sup`]): beside the
+/// vertex every term is at the arc's own scale, however far the
+/// section's centre lies. `κ` is charged once, at the chord
+/// `|ρ̂(u(t)) − d0| ≤ min(2, |ν|)` of the azimuth's turn `ν` from the
+/// vertex, which is monotone in `E` with `ν(0) = 0`, so its largest
+/// `|ν|` over a span is at an end. Near a parabola the turn over a short span is large
+/// (`ν ≈ E·√(2/(1 − e))`), and `κ` carries the image's own `β`
+/// rounded.
+///
+/// The bound is taken at two `A`s, and the less is the envelope: the
+/// image's own, `A = sin α·v_V/(1 − e)`, which leaves no `κ` (the
+/// image's radius is the carrier's own slant, so what remains is its
+/// azimuth's miss), and the slant's mean over the vertex and its
+/// opposite, read with no division, which holds where the image's
+/// `1 − e` is no section's. `drift` is the sense drift at the azimuth's
+/// lever `A`.
 fn focal_cone_vertex_envelope<T: Real>(
     (curve, v): (&Curve3<T>, Channel<T>),
     (apex, n, (sin_a, cos_a)): (Point3<T>, Vec3<T>, (T, T)),
@@ -9268,12 +9284,7 @@ fn focal_cone_vertex_envelope<T: Real>(
     // `1 − e = (1 − β)²/(1 + β²)`, with no cancellation near a parabola.
     let short = (one - beta).powi(2) / (one + bb);
     let v_v = v.at(t0);
-    // `A` is the slant's mean over the vertex and its opposite, read
-    // with no division (on a section `v = v₀·(1 − e·cos E)`, so the two
-    // average `v₀`); `κ = sin α·v_V − A·(1 − e)` is what the image's
-    // own `β` leaves of the vertex's radial, carried by `R`.
-    let big_a = sin_a * (v_v + v.at(t0 + T::pi())) * half;
-    let kappa = sin_a * v_v - big_a * short;
+    let vertex = sin_a * v_v;
     let m = (s0 + s1) * half;
     let w = (s1 - s0).abs() * half;
     let phi = m - t0;
@@ -9283,35 +9294,43 @@ fn focal_cone_vertex_envelope<T: Real>(
     let sin_e = [sp, cp, T::zero() - sp];
     let vj = channel_jet(v, m);
     let position = conic.position();
-    let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
-    let along = |e: Vec3<T>| {
-        let g = position.height(apex, e).jet_at(m);
-        let (nk, ak, bk) = (n.dot(e) * cos_a, d0.dot(e), d1.dot(e));
-        let d = |i: usize| {
-            let vertex = if i == 0 {
-                (sin_a * v_v - kappa) * ak
-            } else {
-                T::zero()
-            };
-            nk * vj[i] + vertex + big_a * ak * cos_less_one[i] + big_a * root * bk * sin_e[i]
-                - g[i].value
+    let height = |e: Vec3<T>| position.height(apex, e).jet_at(m);
+    let (gx, gy, gz) = (
+        height(Vec3::unit_x()),
+        height(Vec3::unit_y()),
+        height(Vec3::unit_z()),
+    );
+    // The azimuth's turn from the vertex at the span's ends.
+    let turn = |s: T| focal_section_azimuth(T::zero(), beta, one, s - t0);
+    let chord = turn(s0).abs().max(turn(s1).abs()).min(two);
+    let bound = |big_a: T| {
+        let kappa = vertex - big_a * short;
+        let h = |i: usize| {
+            let at_vertex = if i == 0 { d0 * vertex } else { d0 * T::zero() };
+            n * (cos_a * vj[i])
+                + at_vertex
+                + d0 * (big_a * cos_less_one[i])
+                + d1 * (big_a * root * sin_e[i])
         };
-        first_degree_sup([d(0), d(1), d(2)], w)
-    };
-    let coefficients = axes
-        .into_iter()
-        .map(along)
-        .fold(T::zero(), |acc, x| acc + x.powi(2))
-        .sqrt();
-    let rem = |i: usize| {
-        let vertex = if i == 0 {
-            sin_a * v_v - kappa
-        } else {
-            T::zero()
+        let miss: [Vec3<T>; 3] =
+            core::array::from_fn(|i| h(i) - Vec3::new(gx[i].value, gy[i].value, gz[i].value));
+        let rem = |i: usize| {
+            let at_vertex = if i == 0 { vertex } else { T::zero() };
+            sin_a * vj[i] - at_vertex + big_a * ecc * cos_less_one[i]
         };
-        sin_a * vj[i] - vertex + big_a * ecc * cos_less_one[i]
+        first_degree_sup_vec(miss, w)
+            + first_degree_sup([rem(0), rem(1), rem(2)], w)
+            + kappa.abs() * chord
+            + drift(big_a)
     };
-    coefficients + first_degree_sup([rem(0), rem(1), rem(2)], w) + drift(big_a)
+    // `A` as the image's own, `sin α·v_V/(1 − e)`, leaves no `κ`; as
+    // the slant's mean over the vertex and its opposite (on a section
+    // `v = v₀·(1 − e·cos E)`, so the two average `v₀`), it is read with
+    // no division, and holds where the image's `1 − e` is no section's.
+    // The identity holds for any `A`, so either bound is one.
+    let own = vertex / short;
+    let mean = sin_a * (v_v + v.at(t0 + T::pi())) * half;
+    bound(own).min(bound(mean))
 }
 
 /// **A spiric image's copies of its carrier's three scalars**, decided
