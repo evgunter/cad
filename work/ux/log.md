@@ -2129,3 +2129,26 @@ Class findings:
   source census for the spelling that causes the defect.
 - **Excusing by object identity rests on a cache's semantics.** Excuse
   by where a thing is painted instead.
+
+## 2026-12-14 — 9161 round 5 green; narrow delta 5 dispatched
+
+PR 9161's round 5 is at b6cc8740d7, gate green. What the round did:
+- **Written rows:** a written row serves its doors, reading one list
+  (`HeldArgs::slot_rows`).
+- **The move check:** `now` = min(the open count, the landed run's
+  refused step), read free from `ProfileReplay`. The cap is 0 while the
+  draft is ahead of its evaluation. On the reviewer's 1907 lists,
+  0 moves that keep the prefix are greyed, against 19 before, and 0
+  let-throughs fall outside the disclosed classes.
+- **The offers line:** it is a hold block. It is not driven, because
+  no profile field produces an offer.
+- **Style:** every item done.
+- **Merges:** ux/inspector at d1b7b7ae65 is merged in, by ruling.
+
+**Tier:** narrow delta 5 on Opus (cloud,
+session_013mPGJ5RS5tJvuj19fKif2w). The round rests the move check on
+two claims that reading cannot settle: the evaluation read is of the
+list being judged, and kernel steps lower 1:1 to rows. If either
+fails, moves that keep the prefix are greyed again. The delta costs no
+latency: 9161 waits for 9151's round 5. Its tests go to
+`ux/profile-rows-reviewer-tests-6`.
