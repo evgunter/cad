@@ -1311,3 +1311,12 @@ Usage, per `get_session` at each phase's end:
   - One report is in: NOT-MERGEABLE (2 MAJOR). The other is pending; adjudication waits for both.
   - Hosted CI on `ad27299cd` is red in lint and in the slow set; I read that myself.
   - The lane is fixing those gates locally and holds the push until the pair is in, so the frozen head stays put.
+
+**2026-12-14 02:25Z, PR 9200's second fix pass read: NOT-MERGEABLE-AS-IS on one item; ruled.**
+- **The MAJOR (demonstrated at unit level).** Ruling (b) never reached the import. `topo::root_along` returns the spline lane's band reading as `Err`, so `rooted` never sees `CornerVerdict::Undecided`, and the touch shape still fails.
+  - Ruled: wire it at `root_along`/`root_on`. Only the band reading moves; every other `Err` stays unsettled.
+  - Rows go through `root_read(root_on(..))` on the four shapes, with a mutant. The import is shown at the new head.
+- **The backstop.** The lane cites where step-import's at-rest gate runs the planar residual check on every imported body, and its tolerance; it stops if the check does not run on every body.
+- **A behaviour move, ruled.** A non-derived corner's band reading moves from an abort to `Refusal::Margin`. The class move stays: it is a margin question, and a tighter ε decides the near shapes. `shell::offending_face` must keep naming the vertex's face, with a row.
+- **Class, to check and file:** a decided `Graze` against a cylinder or cone leaves the vertex free, and no at-rest check reads a curved face. The lane checks it and files on the gate owner's slate if it holds.
+- Fix list `briefs/fix-the-door-takes-the-enclosure-second-read.md` (`fddefc91004`). The same reviewer re-reads the wiring and the face only.
