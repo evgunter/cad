@@ -11,6 +11,7 @@ pub(crate) struct Face {
     pub kinds: [usize; 4], // folds by count of non-boundary corners
     pub nu: usize,
     pub rims: (usize, usize),
+    pub colnote: String,
     pub win: (f64, f64, f64, f64),
     pub rimpts: (Vec<f64>, Vec<f64>),
 }
@@ -46,14 +47,14 @@ pub(crate) fn flush(line: &str) {
         .open(p)
         .unwrap();
     let line = format!(
-        "{test}\t{line}\tout={}\tkinds={:?}\tbarred_corr={}\tbarred_centre={}\tnu={}\trims={:?}\tlabel={}\twin={:.3?}\trimpts={:.3?}\n",
+        "{test}\t{line}\tout={}\tkinds={:?}\tbarred_corr={}\tbarred_centre={}\tnu={}\trims={:?}\tlabel={}\twin={:.3?}\trimpts={:.3?}\tcols={}\n",
         face.nodes_out,
         face.kinds,
         face.barred_corr_first,
         face.barred_fold_centre,
         face.nu,
         face.rims,
-        LABEL.with(|l| l.borrow().clone()), face.win, face.rimpts
+        LABEL.with(|l| l.borrow().clone()), face.win, face.rimpts, face.colnote
     );
     f.write_all(line.as_bytes()).unwrap();
 }

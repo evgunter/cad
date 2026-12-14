@@ -456,7 +456,11 @@ fn tessellate_impl(
     // Chord pass: per-edge polylines, computed once (crate docs);
     // `chord_ts` is the matching parameter schedule (the chart lane
     // evaluates pcurves on it — one derivation, both consumers).
-    let chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
+    #[allow(unused_mut)]
+    let mut chords = compute_chords(body, chordal, &routes, &vids, &mut positions, &mut bounds)?;
+    if std::env::var_os("LANE_CUT").is_some() {
+        crate::lane_cut::cut(body, band, &mut chords, &mut positions)?;
+    }
     // Every id a face can SHARE with another face is now minted:
     // topology vertices, then chord points, then (per face, below) that
     // face's own interior grid. So a shared id is exactly an id below

@@ -290,6 +290,7 @@ mod chords;
 mod correction;
 mod join;
 pub(crate) mod lane_probe;
+mod lane_cut;
 // The per-face patch memo behind `tessellate_with`: its key, stated
 // per lane, and its eviction rule. Public for the memo type and the
 // digests a caller keeps alive; the key itself is crate-private.

@@ -793,6 +793,44 @@ pub(crate) fn tessellate_trimmed(
                 f.nu = nu; f.win = (u0.to_degrees(), u1.to_degrees(), v0.to_degrees(), v1.to_degrees()); f.rimpts = (polygon.points.iter().filter(|p| p.1 == v0).map(|p| p.0.to_degrees()).collect(), polygon.points.iter().filter(|p| p.1 == v1).map(|p| p.0.to_degrees()).collect());
                 f.rims = (bot, top);
             });
+            let general: Option<Vec<f64>> = if std::env::var_os("LANE_COLS").is_some() {
+                let rim_edges: HashSet<EdgeKey> = every_loop(lift)
+                    .flat_map(Lift::rows)
+                    .filter(|row| row.pcurve.coordinate_line().is_some_and(|h| h.line.axis == geom_brep::ChartAxis::V))
+                    .filter_map(|row| body.get_half_edge(row.half_edge).map(|he| he.edge))
+                    .collect();
+                let n = polygon.points.len();
+                let mut prev = vec![0usize; n];
+                for i in 0..n { prev[polygon.next(i)] = i; }
+                let seam = !crate::cdt::ids_at_two_uvs(polygon.points.iter().copied()).is_empty();
+                let mut us: Vec<f64> = (0..n)
+                    .filter(|&i| rim_edges.contains(&polygon.edges[i]) || rim_edges.contains(&polygon.edges[prev[i]]))
+                    .map(|i| polygon.points[i])
+                    .filter(|p| !singular.contains(&p.2) && p.0 > u0 && p.0 < u1)
+                    .map(|p| p.0)
+                    .collect();
+                us.sort_by(f64::total_cmp);
+                let before_dedup = us.len();
+                us.dedup_by(|a, b| (*a - *b).abs() <= 1e-9 * a.abs().max(1.0));
+                let near_cols = before_dedup - us.len();
+                let note = |what: &str| crate::lane_probe::with(|f| f.colnote = what.to_string());
+                if seam { note("seam-kept"); None }
+                else if us.is_empty() { note("no-rim-kept"); None }
+                else {
+                    #[allow(clippy::cast_precision_loss)]
+                    let h = (u1 - u0) / nu as f64;
+                    let (lo, hi) = (us[0], us[us.len() - 1]);
+                    let mut x = lo - h;
+                    while x > u0 + h / 2.0 { us.push(x); x -= h; }
+                    let mut x = hi + h;
+                    while x < u1 - h / 2.0 { us.push(x); x += h; }
+                    us.sort_by(f64::total_cmp);
+                    note(&format!("cols {} (nu was {nu}) near_merged {near_cols}", us.len() + 1));
+                    Some(us)
+                }
+            } else if onediv { Some(cols.clone()) } else { None };
+            let onediv = general.is_some();
+            let cols = general.unwrap_or(cols);
             let nu = if onediv { cols.len() + 1 } else { nu };
             (
                 if onediv {
