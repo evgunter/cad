@@ -1099,7 +1099,11 @@ pub(crate) enum Bracket<T> {
     Crossing(Bisected<T>, Closing),
     /// A span end, the meeting, and an upper bound on the carrier's
     /// length from the end over which the crossing could stand (`None`:
-    /// the end is proved the root itself).
+    /// the end is proved the root itself). The meeting is the end's, so
+    /// its bracket is the end alone ([`Self::length`] zero, as the span's
+    /// end rule and the storing door read it); the arc is read only by a
+    /// reader of where along another curve the crossing stands
+    /// ([`Self::reach`]).
     End(T, Option<T>),
 }
 
@@ -1116,7 +1120,7 @@ impl<T: geom_core::Real> Bracket<T> {
     pub(crate) fn length(&self) -> T {
         match self {
             Self::Crossing(bisected, _) => bisected.length(),
-            Self::End(_, arc) => arc.unwrap_or_else(T::zero),
+            Self::End(..) => T::zero(),
         }
     }
 

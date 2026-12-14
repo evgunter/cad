@@ -8572,7 +8572,12 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                             }
                         }
                         if meridian
-                            .section_of(carrier.mid_point(t0, t1), None, "bool_sphere_cut_half", band)
+                            .section_of(
+                                carrier.mid_point(t0, t1),
+                                None,
+                                "bool_sphere_cut_half",
+                                band,
+                            )
                             .map_err(|e| esc(e.diag()))?
                             != Sign::Negative
                         {

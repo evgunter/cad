@@ -1370,8 +1370,8 @@ fn along_ruling_spline(k: u64, s: f64, tail: f64) -> Edge<f64> {
     let c = wall(0.0, 0.8);
     let d = Vec3::new(0.0, s, 1.0);
     let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
-    let net = geom::NurbsCurve3::new(kv, vec![c - d * (1.0 - tail), c + d * tail], vec![1.0; 2])
-        .unwrap();
+    let net =
+        geom::NurbsCurve3::new(kv, vec![c - d * (1.0 - tail), c + d * tail], vec![1.0; 2]).unwrap();
     edge(
         k,
         geom::Curve3::Nurbs(std::sync::Arc::new(net)),
@@ -1396,8 +1396,14 @@ fn a_crossing_read_as_the_edges_end_carries_its_reach() {
         let (at, leg) = landed(spline(), 0.3, None);
         let (_, reach) = at.into_parts();
         let reach = reach.expect("an end joined to a crossing has a reach");
-        assert!(reach >= tail, "sine {s:e}: the reach {reach:e} covers the run {tail:e}");
-        assert!(matches!(placed(at, &leg), Ok(Some(_))), "sine {s:e}: on the leg");
+        assert!(
+            reach >= tail,
+            "sine {s:e}: the reach {reach:e} covers the run {tail:e}"
+        );
+        assert!(
+            matches!(placed(at, &leg), Ok(Some(_))),
+            "sine {s:e}: on the leg"
+        );
         let truth = landed(spline(), 0.3, Some((0.5 + 0.5 * tail, false))).1;
         assert_eq!(
             truth
@@ -1427,10 +1433,16 @@ fn a_parallel_at_the_cones_apex_read_with_a_reach_grazes() {
     let leg = region
         .parallel(foot(&region, on_cone(0.0, v)), true)
         .expect("the parallel builds");
-    let got = leg
-        .values()
-        .place(on_cone(1.0, v), Some(1e-15), RuledFaceRegion::<f64>::AT, b());
-    assert!(matches!(got, Err(crate::ray_walk::RayFault::Graze)), "{got:?}");
+    let got = leg.values().place(
+        on_cone(1.0, v),
+        Some(1e-15),
+        RuledFaceRegion::<f64>::AT,
+        b(),
+    );
+    assert!(
+        matches!(got, Err(crate::ray_walk::RayFault::Graze)),
+        "{got:?}"
+    );
 }
 
 /// A straight edge over `[at, at + 1]` running along `y` through
@@ -1468,14 +1480,20 @@ fn an_unsided_meeting_is_off_the_leg_only_where_its_reach_is() {
         .ruling(foot(&region, wall(0.0, 0.3)), true, true)
         .expect("the leg builds");
     let whole = crate::region::landings(&region, &spline(), &leg, b());
-    assert!(matches!(whole, Err(crate::ray_walk::RayFault::Graze)), "{whole:?}");
+    assert!(
+        matches!(whole, Err(crate::ray_walk::RayFault::Graze)),
+        "{whole:?}"
+    );
     leg.end = Some(crate::region::End {
         place: 0.5 - 1.01e-8,
         row: RuledFaceRegion::<f64>::AT,
         open: false,
     });
     let got = crate::region::landings(&region, &spline(), &leg, b());
-    assert!(matches!(got, Err(crate::ray_walk::RayFault::Graze)), "{got:?}");
+    assert!(
+        matches!(got, Err(crate::ray_walk::RayFault::Graze)),
+        "{got:?}"
+    );
 }
 
 /// **A window past the leg's end is off the leg only where its reach
@@ -1581,9 +1599,21 @@ fn a_circles_image_is_past_its_reach_and_wraps_the_start() {
     let s = s.unwrap().expect("ahead of the start");
     let a = at.into_parts().1.expect("a reach");
     assert!((1e-3..4e-3).contains(&a), "the reach: {a:e}");
-    assert_eq!(read(1e-5, 0.0, Some(s + a + 2e-6)).1, Err("in band"), "inside the image");
-    assert_eq!(read(1e-5, 0.0, Some(s + a + 2e-5)).1, Ok(Some(s)), "past the image");
-    assert_eq!(read(1e-3, 1.0 + 5e-6, None).1, Err("in band"), "the image wraps the start");
+    assert_eq!(
+        read(1e-5, 0.0, Some(s + a + 2e-6)).1,
+        Err("in band"),
+        "inside the image"
+    );
+    assert_eq!(
+        read(1e-5, 0.0, Some(s + a + 2e-5)).1,
+        Ok(Some(s)),
+        "past the image"
+    );
+    assert_eq!(
+        read(1e-3, 1.0 + 5e-6, None).1,
+        Err("in band"),
+        "the image wraps the start"
+    );
 }
 
 /// The straight spline as [`straight_spline`], crossing `y = 0` at the

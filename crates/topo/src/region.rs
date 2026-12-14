@@ -415,7 +415,11 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
     use geom_brep::roots::Unsettled;
     let curve = leg.course.curve();
     let on_leg = |y: Point3<T>, reach: Option<T>| -> Result<bool, Fault> {
-        on_section(curve.section_of(y, reach, D::COMPONENT, band).map_err(reached)?)
+        on_section(
+            curve
+                .section_of(y, reach, D::COMPONENT, band)
+                .map_err(reached)?,
+        )
     };
     // A point decided past the leg's end, or at an open one, before its
     // section is asked: where the leg stops (a sheet's or a cone's apex)
@@ -454,11 +458,7 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                         ..
                     },
                 ) => {
-                    // A window whose reach no cover bounds is read as one
-                    // that holds a meeting: it sets the path aside.
-                    let Some((y, reach)) = window_middle(edge, w.window) else {
-                        return Ok(false);
-                    };
+                    let (y, reach) = window_middle(edge, w.window);
                     Ok(
                         off_leg(y.map(T::without_tangent), Some(reach.without_tangent()))
                             || !on_leg(y, Some(reach))?,
@@ -550,19 +550,14 @@ fn off_leg<V: Decide>(
     matches!(values.place(y, reach, at, band), Ok(None))
 }
 
-/// **A window's middle on the edge, and its reach**: the farthest any
-/// point of the edge's cover over the window lies from the middle
-/// ([`geom::Curve3::cover_over`]'s ball), so every point of the window is
-/// within it, however far the window runs along the edge. `None` where
-/// the edge has no cover over the window.
-fn window_middle<T: Decide>(edge: &RegionEdge<T>, (t0, t1): (T, T)) -> Option<(Point3<T>, T)> {
-    let middle = edge.at(geom::mid_param(t0, t1));
-    let (centre, radius) = edge
-        .carrier
-        .cover_over(geom::cover::ParamWindow::new(t0, t1))
-        .ok()?
-        .ball();
-    Some((middle, (middle - centre).norm() + radius))
+/// **A window's middle on the edge, and its reach**: an upper bound on
+/// the edge's length from the middle to either end of the window
+/// ([`geom::carrier_speed::length_hi`]), so every point of the window is
+/// within it, however far the window runs along the edge.
+fn window_middle<T: Decide>(edge: &RegionEdge<T>, (t0, t1): (T, T)) -> (Point3<T>, T) {
+    let mid = geom::mid_param(t0, t1);
+    let length = |a, b| geom::carrier_speed::length_hi(&edge.carrier, a, b);
+    (edge.at(mid), length(t0, mid).max(length(mid, t1)))
 }
 
 /// **A crossing reading's windows, as a path's fault**: a fault among
@@ -993,13 +988,13 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         // At an open end `Zero` and `Negative` answer alike, off the leg:
         // where the far bound reads either, so does every place, whatever
         // the near bound reads.
-        if let (true, Some(image)) = (end.open, image) {
-            if matches!(
+        if let (true, Some(image)) = (end.open, image)
+            && matches!(
                 decide(end.row, Margin::of(end.place - s + image), band),
                 Ok(Sign::Zero | Sign::Negative)
-            ) {
-                return Ok(false);
-            }
+            )
+        {
+            return Ok(false);
         }
         match decide_reaching_signed(end.row, end.place - s, image, band).map_err(reached)? {
             Sign::Positive => Ok(true),
@@ -1445,7 +1440,8 @@ impl<T: Decide> Places<T> {
                         // antipode: the spread is then the half turn,
                         // covering both ways round. Selected, not decided,
                         // as `arc` selects its way round.
-                        let half = radius * geom::conic_period::<T>().length() / T::lit(geom_core::lit!(2.0));
+                        let half = radius * geom::conic_period::<T>().length()
+                            / T::lit(geom_core::lit!(2.0));
                         let across = ahead(circle, y).abs() - reach;
                         (
                             across.select_le_zero(half, arc(circle, y)),
@@ -1459,7 +1455,10 @@ impl<T: Decide> Places<T> {
             Self::Line(line) => {
                 let s = line.height(y);
                 match decide(s, reach)? {
-                    Sign::Positive => Ok(Some(Spread { place: s, image: reach })),
+                    Sign::Positive => Ok(Some(Spread {
+                        place: s,
+                        image: reach,
+                    })),
                     Sign::Negative => Ok(None),
                     Sign::Zero => Err(RayFault::Graze),
                 }
@@ -1907,15 +1906,14 @@ mod tests {
     /// ([`window_middle`]): a window `2e-8` wide on a segment along the
     /// leg, `0.4e-8` past its end, has its middle `1.4e-8` past, decided
     /// off the leg alone, and its near end in the end's zero band. Its
-    /// reach is the farthest the segment's cover over it lies from the
-    /// middle, half its width or more: with it the window straddles the
-    /// end, and is not off the leg.
+    /// reach is the segment's length from the middle to an end, half its
+    /// width: with it the window straddles the end, and is not off the
+    /// leg.
     #[test]
     fn a_windows_middle_is_read_with_its_reach() {
         let line = leg(x_line(), Some(1.0)).values();
         let segment = x_segment(0.0, 2.0);
-        let (y, reach) =
-            window_middle(&segment, (1.0 + 0.4e-8, 1.0 + 2.4e-8)).expect("a segment has a cover");
+        let (y, reach) = window_middle(&segment, (1.0 + 0.4e-8, 1.0 + 2.4e-8));
         assert!((0.99e-8..2e-8).contains(&reach), "the reach: {reach:e}");
         assert!(!off_leg(&line, y, Some(reach), AT, b()), "with its reach");
         assert!(off_leg(&line, y, None, AT, b()), "the middle alone");
@@ -1947,7 +1945,7 @@ mod tests {
         );
     }
 
-    /// **A window round most of a turn is read with the reach its cover
+    /// **A window round most of a turn is read with the reach its arc
     /// gives**: a window over `5°..355°` of the unit circle, its middle
     /// half a turn from its ends, is not decided off a leg ending at
     /// `1 rad`, a point of the window at `0.5 rad` being on it. Mutant: the
@@ -1955,8 +1953,7 @@ mod tests {
     #[test]
     fn a_window_round_most_of_a_turn_is_not_decided_off_the_leg() {
         let e = unit_arc(0.0, 2.0 * PI);
-        let (y, reach) =
-            window_middle(&e, (5f64.to_radians(), 355f64.to_radians())).expect("a cover");
+        let (y, reach) = window_middle(&e, (5f64.to_radians(), 355f64.to_radians()));
         let round = leg(unit_round(), Some(1.0)).values();
         assert!(matches!(round.place(e.at(0.5), None, AT, b()), Ok(Some(_))));
         assert!(!off_leg(&round, y, Some(reach), AT, b()), "reach {reach:e}");
@@ -1987,7 +1984,10 @@ mod tests {
         let tiny = round(3e-10);
         let y = Point3::new(0.0, 3e-10, 0.0);
         assert!(matches!(tiny.place(y, None, AT, b()), Err(RayFault::Graze)));
-        assert!(matches!(tiny.place(y, Some(2e-10), AT, b()), Err(RayFault::Graze)));
+        assert!(matches!(
+            tiny.place(y, Some(2e-10), AT, b()),
+            Err(RayFault::Graze)
+        ));
         let unit = round(1.0);
         let got = unit.place(Point3::new(0.0, 1.0, 0.0), Some(3.0), AT, b());
         assert!(matches!(got, Err(RayFault::InBand(_))), "{got:?}");
@@ -2013,7 +2013,10 @@ mod tests {
             .values()
         };
         let y = Point3::new(1.0 + 1.05e-8, 0.0, 0.0);
-        assert!(matches!(ending(true).place(y, Some(1e-8), AT, b()), Ok(None)));
+        assert!(matches!(
+            ending(true).place(y, Some(1e-8), AT, b()),
+            Ok(None)
+        ));
         assert!(matches!(
             ending(false).place(y, Some(1e-8), AT, b()),
             Err(RayFault::InBand(_))

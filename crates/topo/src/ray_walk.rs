@@ -745,8 +745,10 @@ mod tests {
             let got = walk(
                 rays.iter().copied(),
                 |ray| match ray {
-                    Some(margin) => crossing_side(decide("test_ray_walk_advance", Margin::of(margin), band()))
-                        .map_err(|fault| fault.map(|_| ())),
+                    Some(margin) => {
+                        crossing_side(decide("test_ray_walk_advance", Margin::of(margin), band()))
+                            .map_err(|fault| fault.map(|_| ()))
+                    }
                     None => Err(RayFault::Unread),
                 },
                 || (),

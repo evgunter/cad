@@ -1214,39 +1214,30 @@ pub enum CoSurface<T: Real> {
     Roots(Vec<Meeting<T>>),
 }
 
-/// What [`OnSurface::meet`] keeps of a reading's meetings: those on
-/// both sections, and a window over each whose reach no cover bounds.
-type Kept<T> = (
-    Vec<CoMeeting<T>>,
-    Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
-);
-
 /// **The one site a meeting's reach is made** ([`Reached`]), on the read
 /// carrier over its span `(t0, t1)`. A meeting its place stands for is
 /// that place's ([`crate::curve_face::Place::reach`]): a searched
 /// crossing's bracket length, none for a root in closed form or an end
 /// proved the root. An end a run joins roots to (`joined`, the end's
-/// parameter and point) may stand anywhere on the run: its reach is the
-/// farthest any point of the run's cover lies from the end's point
-/// ([`geom::Curve3::cover_over`]), the run running from the end to the
-/// place's bracket, or over the whole span where it joins several roots,
-/// the others' parameters not carried.
-///
-/// # Errors
-///
-/// The run's window, where the carrier has no cover over it.
+/// parameter and whether the run joins several) may stand anywhere on
+/// the run: its reach is an upper bound on the carrier's length over the
+/// run ([`geom::carrier_speed::length_hi`], read off the carrier's own
+/// speed, so a body placed by an enclosure does not widen it by its
+/// placement), the run running from the end to the place's bracket, or
+/// over the whole span where it joins several roots, the others'
+/// parameters not carried.
 fn reach_of<T: Decide>(
     place: &crate::curve_face::Place<T>,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
-    joined: Option<(T, Point3<T>, bool)>,
-) -> Result<Option<T>, (T, T)> {
+    joined: Option<(T, bool)>,
+) -> Option<T> {
     use crate::curve_face::Place;
-    let Some((at, point, several)) = joined else {
-        return Ok(place.reach());
+    let Some((at, several)) = joined else {
+        return place.reach();
     };
     let (lo, hi) = if several {
-        (t0.min(t1), t0.max(t1))
+        (t0, t1)
     } else {
         let (lo, hi) = match place {
             Place::Solved { t, .. } => (*t, *t),
@@ -1257,11 +1248,7 @@ fn reach_of<T: Decide>(
         };
         (lo.min(at), hi.max(at))
     };
-    let (centre, radius) = carrier
-        .cover_over(geom::cover::ParamWindow::new(lo, hi))
-        .map_err(|_| (lo, hi))?
-        .ball();
-    Ok(Some((point - centre).norm() + radius))
+    Some(geom::carrier_speed::length_hi(carrier, lo, hi))
 }
 
 impl<'a, T: Decide> OnSurface<'a, T> {
@@ -1480,11 +1467,9 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         // ([`crate::curve_face::Place::decide`]) for every point within
         // its reach, and what it hands on is on the value channel. A
         // spline edge's proposed crossing holds no `T`.
-        let keep = |meetings: Vec<Meeting<T>>| -> Result<Kept<T>, MeetRefusal<T>> {
-            use crate::curve_face::{CrossWhy, Undecided};
+        let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
             let section = self.section();
             let mut out = Vec::new();
-            let mut windows = Vec::new();
             for m in meetings {
                 let section_at = |point, reach| match read {
                     Read::EdgeOverLeg => curve.section_of(point, reach, row, band),
@@ -1502,24 +1487,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     OnSpan::Inside | OnSpan::End(_) => None,
                 };
                 let joined_at = joined.map(|(_, point, _)| point);
-                let reach = match reach_of(&m.place, read_carrier, read_span, joined) {
-                    Ok(reach) => reach,
-                    // A run with no cover bounds no reach: a window over it.
-                    Err(window) => {
-                        windows.push(Undecided {
-                            window,
-                            why: CrossWhy::Method {
-                                door: crate::curve_face::route(
-                                    read_carrier.kind(),
-                                    geom::SurfaceKind::Plane,
-                                )
-                                .door,
-                                fault: super::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
-                            },
-                        });
-                        continue;
-                    }
-                };
+                let reach = reach_of(
+                    &m.place,
+                    read_carrier,
+                    read_span,
+                    joined.map(|(at, _, several)| (at, several)),
+                );
                 let side = match joined_at {
                     Some(point) => section_at(point, reach),
                     None => m.place.decide(|_, point| section_at(point, reach)),
@@ -1562,28 +1535,17 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     sided,
                 });
             }
-            Ok((out, windows))
+            Ok(out)
         };
         match reading {
             Ok(CoSurface::InPlane) => Ok(Met::InPlane),
             Ok(CoSurface::Touch) => Ok(Met::Touch),
-            Ok(CoSurface::Roots(meetings)) => match keep(meetings)? {
-                (found, unread) if unread.is_empty() => Ok(Met::Meets(found)),
-                (found, unread) => Err(MeetRefusal::Windows {
-                    read,
-                    found,
-                    windows: unread,
-                }),
-            },
-            Err(AcrossRefusal::Windows(refusal)) => {
-                let (found, mut unread) = keep(refusal.found)?;
-                unread.extend(refusal.windows);
-                Err(MeetRefusal::Windows {
-                    read,
-                    found,
-                    windows: unread,
-                })
-            }
+            Ok(CoSurface::Roots(meetings)) => Ok(Met::Meets(keep(meetings)?)),
+            Err(AcrossRefusal::Windows(refusal)) => Err(MeetRefusal::Windows {
+                read,
+                found: keep(refusal.found)?,
+                windows: refusal.windows,
+            }),
             Err(AcrossRefusal::OffRecord { edge, curve }) => {
                 Err(MeetRefusal::OffRecord { edge, curve })
             }
