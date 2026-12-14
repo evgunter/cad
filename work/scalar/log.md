@@ -1535,3 +1535,9 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 - **Usage**, as the harness reports it:
   - implementer and fix passes, Opus 5.5: 196,987 output tokens, $29.47;
   - review, Fable 5.2: 76,605 output tokens, $13.16.
+
+### 2026-12-14 06:59Z — 9176 merged
+
+- 9176 merged at head `92e611e16c4` (`cf45ca06331`). That head is the state-synced head with main merged in. Hosted `gate ok`, closure and merge ref all succeeded, with no red rows. The lint's `run-gates` now runs, so the earlier `no-extra-real-bounds` red is gone.
+- 9241, which was stacked on it, is retargeted to main. Its lane is told to merge `origin/main` for the fix list's item 0.
+- The lane is archived. Final usage for implementer and fix passes, Opus 5.5: 211,774 output tokens, $36.97 (it was $29.47 at the state-sync).
