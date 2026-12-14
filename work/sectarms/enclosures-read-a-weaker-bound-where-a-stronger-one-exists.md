@@ -56,40 +56,61 @@ Line numbers are as of `b173f9a63a`.
 ## Sites 8–10
 
 - **Site 8 is closed and kept.** The `det3` gate in `krawczyk_with`
-  (`crates/geom-brep/src/curve_face/spline_face.rs:528`) is the
-  contract's own spelling ("its Jacobian enclosure definitely
-  invertible", `crates/geom-brep/README.md:1397`), and the module docs
-  say the inclusion implies it (`spline_face.rs:17-19`).
+  (`crates/geom-brep/src/curve_face/spline_face.rs`) is one reading of
+  the contract's "its Jacobian enclosure definitely invertible"
+  (`crates/geom-brep/README.md:1397`); the module docs say the
+  inclusion implies it.
   - Measured over all 426 `curve_face` rows, the slow set included, at
-    the default ε: the gate declined no box whose Krawczyk image lay
-    strictly inside it.
-  - So the gate costs no verdict and no cell, and removing it would
-    move no row.
-- **Site 9 is closed.** The stronger reading the audit named,
-  `Surface::cover_over`, does not exist; the only `cover_over` is the
-  conic curve's (`crates/geom/src/curves/conic.rs:673`, `:915`).
-  - Building a surface cover is new enclosure code, not a meet with
-    one the tree holds.
-  - It is filed as
-    `sectarms/an-analytic-surfaces-rect-enclosure-reads-cos-and-sin-as-two-enclosures`.
-  - `injective`'s quadrant-cell reads go with it, where they read
-    `Surface::rect_enclosure`.
-- **Site 10 is fixed for `Path::at`.** A conic's point over a window is
-  met, per axis, with the range of its cover over that window
-  (`Cover::range_along`).
-  - A unit circle tilted to `(1, 1, 1)` reads 8.6× its true range along
-    x over `[0.2, 0.9]` on main, and within 1.05× met with the cover.
-  - The row is `a_tilted_arcs_path_over_a_window_reads_about_its_range`.
-- **Site 10's `Path::tangent` is closed.** There is no cover of a
-  conic's derivative to meet it with, and `cover_over` covers points.
+    the default ε, and again by PR 9288's review over the 428 lib rows
+    (106 779 boxes passed, 28 439 declined): the gate declined no box
+    whose Krawczyk image lay strictly inside it.
+  - So it cost no verdict and no cell on those rows. Nothing guards
+    that; it is a measurement, recorded here.
+- **Site 9 is fixed.** An analytic carrier's `Surface::rect_enclosure`
+  (`crates/geom/src/surfaces.rs`) meets its evaluation at the
+  rectangle's two intervals, per world axis, with its cover over the
+  rectangle (`Surface::cover_over`, `crates/geom/src/cover/readings.rs`),
+  through the chart's own coordinate meet (`surfaces/nurbs.rs`
+  `meet_vec`).
+  - Over 0.05 × 0.05 rectangles of every analytic fixture, tilted: up
+    to 11× the sampled range on main (the torus), within 1.05× met.
+  - The row is `surfaces::tests::an_analytic_rect_enclosure_is_about_its_range`.
+  - Its readers are `topo`'s clearance, `cell_region` and `injective`;
+    their rows are measured on PR 9288.
+- **Site 10 is fixed, both halves.** A conic's point and tangent over a
+  parameter window are each met, per axis, with that axis's first
+  harmonic read over the window whole (`ConicPoly::extent` for the
+  point, `ArcWindow::extent` of the height's slope for the tangent),
+  the reading `curves::boxes` takes for a conic arc's box.
+  - A unit circle tilted to `(1, 1, 1)` reads 8.6× its point's range
+    along x over `[0.2, 0.9]` on main and 2.1× its tangent's; within
+    1.05× met.
+  - The row, `a_tilted_arcs_path_over_a_window_reads_about_its_range`,
+    takes a circle, an ellipse held at its centre and one held on its
+    arc, near the origin and 1.2 km out, over windows inside a quarter
+    turn, past `π` and past `2π`.
 
 ## Sites 2 and 4: measured, not taken
 
-Both were built: site 2 as `φ` over a window met with the mean-value form about its middle, and site 4 as `plane_partial` met with its ratio-by-ratio projection. They were built on PR 9281's met box, with the mean-value form read only where the first-order and met boxes did not decide. They were measured against the rows of the items site 2 was meant to bind, and not taken: **cost 2–4×, no verdict moved.**
+The mean-value form in `ChartPhi::over` (and site 4, `plane_partial`
+met with its ratio-by-ratio projection), as built, measured 2–4× slower
+on the node and carry rows, and the one reachable bound row still
+refuses: **not taken**.
 
-- `a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency`: its row `node_rows::a_node_the_reading_cannot_account_for_reads_as_a_tangency` still refuses as before (67 s on 9281's branch, 71 s with sites 2+4).
-- `the-spline-sweeps-cell-budget-is-per-piece` and `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc` are the regularity sweep's. It reads `φ` per cell on the wall's box directly (`spline_implicit/sweep.rs`), not through `ChartPhi::over`, so sites 2 and 4 do not reach them. The sweep's own slope and Hessian are out of this unit.
-- Cost, debug, one row per process, PR 9281's branch against sites 2+4 on it:
+- The build is on `sectarms/enclosure-mean-value-measured` (at
+  `cc7ba27b40`, on an earlier head of PR 9281), so it can be re-run.
+  There the mean-value form is read only where the first-order and the
+  narrowed boxes do not decide.
+- The row measured is
+  `node_rows::a_node_the_reading_cannot_account_for_reads_as_a_tangency`
+  (`a-spline-node-the-reading-cannot-account-for-reads-as-a-tangency`):
+  it still refuses.
+- Not measured: `a-curved-whole-reading-spends-its-cell-budget-before-refusing-a-near-touch`,
+  whose rows read through `ChartPhi::over` and whose cost is time to
+  refusal; PR 9281 answers its in-band poses by escalating.
+- Cost, debug, one row per process, on a box shared with other builds,
+  so wall clock and loaded (the same row reads 15 s in one table and
+  24 s in the other); no cell counts were taken:
 
   | row | 9281 | +2+4 |
   |---|---|---|
@@ -97,15 +118,18 @@ Both were built: site 2 as `φ` over a window met with the mean-value form about
   | `node_rows::a_loop_through_a_node_names_both_its_ends` | 99 s | 298 s |
   | the six `carry_rows` | 225 s | 521 s |
 
-- The two sites compound, measured on the four-arcs row with each switched off in one binary:
+- The two sites compound, on the four-arcs row with each switched off in
+  one binary: both 63.6 s, without site 4 33.5 s, without site 2 26.2 s,
+  neither 24.0 s. The mean-value form reads two partials per cell the
+  boxes leave undecided, and site 4 makes each partial dearer. Those
+  cells straddle the section, where the mean-value form cannot decide
+  either, so reading it lazily did not recover the cost.
 
-  | variant | time |
-  |---|---|
-  | both | 63.6 s |
-  | without site 4 | 33.5 s |
-  | without site 2 | 26.2 s |
-  | neither | 24.0 s |
-
-  The mean-value form reads two partials per cell the boxes leave undecided, and site 4 makes each partial dearer.
-- Those undecided cells straddle the section, where the mean-value form cannot decide either, so reading it lazily does not recover the cost.
-- What would make them worth taking is a reader whose verdict the order-0 reading costs. The mean-value form would then be confined to that reader, or to cells beside a critical point of `φ`.
+**Site 2's `cells.rs` / `sweep.rs` composition: not built, stays open.**
+`pair_section/spline_implicit/cells.rs` (`Reader::image`) and
+`spline_implicit/sweep.rs` compose `form.value(form.framed(rect_box))`
+directly, the order-0 composition site 2 names; the build above did not
+touch them. The regularity sweep's two items
+(`the-spline-sweeps-cell-budget-is-per-piece`,
+`the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`) read
+`φ` there.

@@ -1,8 +1,10 @@
 //! **The span × spline face arm** of the curve × face table
 //! ([`super::Door::SplineFace`]): a line, circle, ellipse or NURBS span
 //! against a NURBS chart, settled on boxes of the state `(t, u, v)` on
-//! `F = C(t) − S(u, v)`. A line or a conic reads `C` and `C′` over a
-//! parameter window in closed form; a NURBS span reads them off its
+//! `F = C(t) − S(u, v)`. A line reads `C` and `C′` over a parameter
+//! window in closed form, and a conic its evaluation there met, per
+//! axis, with each one's range as a first harmonic over the window
+//! ([`ArcWindow::extent`]); a NURBS span reads them off its
 //! ruled sheet (`sheet`), whose enclosures are the span's control hull
 //! and its hodograph's quotient bound, cut to the window.
 //!
@@ -85,7 +87,8 @@
 
 use core::num::NonZeroUsize;
 
-use geom::{Curve3, NurbsSurface};
+use geom::curves::boxes::ArcWindow;
+use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::interval::dot;
 use geom_core::k_stats::decide;
@@ -283,6 +286,28 @@ fn exact(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 
+/// **A conic's first harmonic per world axis, read over the window
+/// `t`**: `read` of the conic's height along each axis
+/// ([`Conic::height_along`], `c + p·cos θ + q·sin θ` about the point it
+/// stores) over the window's [`ArcWindow`], hulled. The point and the
+/// tangent along an axis are each such a harmonic, which an evaluation at
+/// the interval `t` reads as two independent enclosures of `cos θ` and
+/// `sin θ`. Refused (meeting nothing) on a point window.
+fn window_harmonics(
+    c: &dyn Conic<Interval>,
+    t: Interval,
+    read: impl Fn(&ConicPoly<Interval>, &ArcWindow<Interval>) -> (Interval, Interval),
+) -> [Interval; 3] {
+    let Some(window) = (t.lo() < t.hi()).then(|| ArcWindow::new(exact(t.lo()), exact(t.hi())))
+    else {
+        return poison();
+    };
+    [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|n| {
+        let (lo, hi) = read(&c.height_along(Point3::origin(), n), &window);
+        <Interval as geom_core::interval::certification::Certification>::hull(lo, hi)
+    })
+}
+
 /// The span's carrier crossed into certification arithmetic:
 /// `C(t) = o + d·t`, a conic lifted to its certified enclosure and read
 /// through its own evaluator (about the point it stores), or a NURBS
@@ -336,27 +361,8 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
             Self::Line { o, d } => core::array::from_fn(|k| o[k] + d[k] * t),
             Self::Conic { curve } => curve.conic().map_or_else(poison, |c| {
                 let p = c.point_at(t);
-                let p = [p.x, p.y, p.z];
-                // The arc's cover over `t` reads `cos θ` and `sin θ`
-                // together, where the point reads them as two
-                // independent enclosures: its range along each axis is
-                // met with the point's.
-                let at = |x: f64| Interval::from_bounds(x, x);
-                let Some(cover) = (t.lo() < t.hi())
-                    .then(|| c.cover_over(geom::cover::ParamWindow::new(at(t.lo()), at(t.hi()))))
-                    .flatten()
-                else {
-                    return p;
-                };
-                let axis = |k: usize| {
-                    let e = |j: usize| at(f64::from(u8::from(k == j)));
-                    geom_core::Vec3::new(e(0), e(1), e(2))
-                };
-                let read = core::array::from_fn(|k| {
-                    let (lo, hi) = cover.range_along(axis(k));
-                    Interval::from_bounds(lo.lo(), hi.hi())
-                });
-                meet3(p, read).unwrap_or(p)
+                let read = window_harmonics(c, t, |height, window| height.extent(window));
+                meet3([p.x, p.y, p.z], read).unwrap_or([p.x, p.y, p.z])
             }),
             Self::Spline { boxes, .. } => match certified_window(t) {
                 Some(w) => {
@@ -373,7 +379,11 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
             Self::Line { d, .. } => *d,
             Self::Conic { curve } => curve.conic().map_or_else(poison, |c| {
                 let d = c.derivative_at(t);
-                [d.x, d.y, d.z]
+                let read = window_harmonics(c, t, |height, window| {
+                    let (p, q) = height.pair();
+                    window.extent(Interval::zero(), q, -p)
+                });
+                meet3([d.x, d.y, d.z], read).unwrap_or([d.x, d.y, d.z])
             }),
             Self::Spline { boxes, .. } => match certified_window(t) {
                 Some(w) => {

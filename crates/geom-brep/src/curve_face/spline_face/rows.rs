@@ -1320,37 +1320,86 @@ fn a_conics_path_holds_the_curve_its_stored_numbers_state() {
     );
 }
 
-/// A tilted circle's path over a window reads, along each axis, about
-/// the range the arc sweeps there: `cos θ` and `sin θ` read together
-/// by the arc's cover, not as two independent enclosures summed.
+/// **A conic's path over a window reads, along each axis, about the
+/// range the arc and its tangent sweep there**: each is a first harmonic
+/// along an axis, read over the window whole ([`super::window_harmonics`]),
+/// not as two independent enclosures of `cos θ` and `sin θ` summed. A
+/// circle, an ellipse held at its centre and one held on its arc (whose
+/// height is stated about its anchor), tilted, near the origin and far
+/// from it, over windows inside a quarter turn, past `π` and past `2π`.
+/// Red on the evaluation alone: a unit circle tilted to `(1, 1, 1)` reads
+/// 8.6× its range along `x` over `[0.2, 0.9]`.
 #[test]
 fn a_tilted_arcs_path_over_a_window_reads_about_its_range() {
     use geom_core::{Bounds, Interval};
-    let circle = geom::Circle::new(
-        geom::Frame::new(
-            Point3::new(0.3, -0.2, 0.1),
-            Vec3::new(1.0, 1.0, 1.0).normalize(),
-            Vec3::new(1.0, -1.0, 0.0).normalize(),
-        ),
-        geom_core::Size::fixture(1.0),
+    let size = geom_core::Size::fixture;
+    let (normal, toward) = (
+        Vec3::new(1.0, 1.0, 1.0).normalize(),
+        Vec3::new(1.0, -1.0, 0.0).normalize(),
     );
-    let curve = Curve3::Circle(circle);
-    let carrier = super::SpanCarrier::of(&curve);
-    let path = super::Path::of(&carrier).unwrap();
-    for (t0, t1) in [(0.2, 0.9), (1.0, 1.6), (2.5, 2.8), (4.0, 5.2)] {
-        let got = path.at(Interval::from_bounds(t0, t1));
-        let samples: Vec<_> = (0..=512)
-            .map(|i| curve.eval(t0 + (t1 - t0) * f64::from(i) / 512.0))
-            .collect();
-        for (k, read) in got.iter().enumerate() {
-            let along = |p: &Point3<f64>| [p.x, p.y, p.z][k];
-            let lo = samples.iter().map(along).fold(f64::INFINITY, f64::min);
-            let hi = samples.iter().map(along).fold(f64::NEG_INFINITY, f64::max);
-            let ratio = (read.hi() - read.lo()) / (hi - lo);
-            assert!(
-                read.lo() <= lo && hi <= read.hi() && ratio <= 1.05,
-                "axis {k} over [{t0}, {t1}]: read {read:?}, range [{lo}, {hi}], ratio {ratio}"
-            );
+    for at in [
+        Point3::new(0.3, -0.2, 0.1),
+        Point3::new(612.5, -371.25, 903.0),
+    ] {
+        let frame = geom::Frame::new(at, normal, toward);
+        for (held, curve) in [
+            (
+                "circle",
+                Curve3::Circle(geom::Circle::new(frame, size(1.0))),
+            ),
+            (
+                "centre",
+                Curve3::Ellipse(geom::Ellipse::new(frame, size(2.0), size(0.5))),
+            ),
+            (
+                "arc",
+                Curve3::Ellipse(geom::Ellipse::anchored(
+                    at,
+                    normal,
+                    toward,
+                    size(2.0),
+                    size(0.5),
+                )),
+            ),
+        ] {
+            let carrier = super::SpanCarrier::of(&curve);
+            let path = super::Path::of(&carrier).unwrap();
+            // Far from the origin the point's own rounding sets a floor
+            // under its width; the tangent has none.
+            let floor = 1e-12 * (at - Point3::origin()).norm();
+            for (t0, t1) in [
+                (0.2, 0.9),
+                (1.0, 1.6),
+                (2.5, 2.8),
+                (4.0, 5.2),
+                (0.5, 4.0),
+                (-1.0, 6.0),
+            ] {
+                let t = Interval::from_bounds(t0, t1);
+                let samples = |f: &dyn Fn(f64) -> Vec3<f64>| -> Vec<Vec3<f64>> {
+                    (0..=2048)
+                        .map(|i| f(t0 + (t1 - t0) * f64::from(i) / 2048.0))
+                        .collect()
+                };
+                let point = samples(&|x| curve.eval(x) - Point3::origin());
+                let tangent = samples(&|x| curve.deriv(x));
+                for (what, got, sampled, floor) in [
+                    ("point", path.at(t), point, floor),
+                    ("tangent", path.tangent(t), tangent, 0.0),
+                ] {
+                    for (k, read) in got.iter().enumerate() {
+                        let along = |p: &Vec3<f64>| [p.x, p.y, p.z][k];
+                        let lo = sampled.iter().map(along).fold(f64::INFINITY, f64::min);
+                        let hi = sampled.iter().map(along).fold(f64::NEG_INFINITY, f64::max);
+                        let ratio = (read.hi() - read.lo() - floor) / (hi - lo);
+                        assert!(
+                            read.lo() <= lo && hi <= read.hi() && ratio <= 1.05,
+                            "{held} at {at:?}, {what} axis {k} over [{t0}, {t1}]: \
+                             read {read:?}, range [{lo}, {hi}], ratio {ratio}"
+                        );
+                    }
+                }
+            }
         }
     }
 }

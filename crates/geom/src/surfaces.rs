@@ -1175,17 +1175,33 @@ impl Surface<geom_core::Interval> {
     /// **An enclosure of the surface over the parameter rectangle
     /// `u × v`** that narrows as the rectangle does. A spline chart
     /// reads its restricted control net
-    /// ([`NurbsSurface::rect_enclosure`]); an analytic carrier is
-    /// [`Surface::eval`] at the rectangle's two intervals, whose closed
-    /// forms already narrow with their arguments.
+    /// ([`NurbsSurface::rect_enclosure`]). An analytic carrier is
+    /// [`Surface::eval`] at the rectangle's two intervals met, per world
+    /// axis, with its cover over the rectangle ([`Surface::cover_over`]):
+    /// `eval` reads `cos` and `sin` of one angle as two enclosures, which
+    /// the cover reads together.
     pub fn rect_enclosure(&self, u: (f64, f64), v: (f64, f64)) -> Point3<geom_core::Interval> {
-        match self.spline_chart() {
-            Some(net) => net.rect_enclosure(u, v),
-            None => self.eval(
-                geom_core::Interval::from_bounds(u.0, u.1),
-                geom_core::Interval::from_bounds(v.0, v.1),
-            ),
+        use geom_core::Interval;
+        use geom_core::interval::certification::Certification;
+        if let Some(net) = self.spline_chart() {
+            return net.rect_enclosure(u, v);
         }
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let p = self.eval(
+            Interval::from_bounds(u.0, u.1),
+            Interval::from_bounds(v.0, v.1),
+        );
+        let window = |(lo, hi): (f64, f64)| crate::cover::ParamWindow::new(at(lo), at(hi));
+        let covered = self.cover_over(window(u), window(v)).ok().map(|cover| {
+            let (lo, hi) = cover.box_in(&crate::cover::BoxAxes::World);
+            Vec3::new(
+                Interval::hull(lo.x, hi.x),
+                Interval::hull(lo.y, hi.y),
+                Interval::hull(lo.z, hi.z),
+            )
+        });
+        let met = nurbs::meet_vec(Vec3::new(p.x, p.y, p.z), covered);
+        Point3::new(met.x, met.y, met.z)
     }
 }
 
@@ -1458,6 +1474,45 @@ mod tests {
 
     fn t_center() -> Point3<f64> {
         Point3::new(-0.5, 4.0, 1.25)
+    }
+
+    /// **An analytic carrier's enclosure over a small rectangle is about
+    /// the range it sweeps there** ([`Surface::rect_enclosure`]): its
+    /// evaluation, which reads `cos` and `sin` of one angle as two
+    /// enclosures, met with its cover over the rectangle. Every analytic
+    /// fixture, tilted, over rectangles at three places round the turn:
+    /// each sample lies inside, and each axis is within 1.05× of the
+    /// sampled range (plus the rounding of a centre 4 m out). Red on the
+    /// evaluation alone, which reads the torus up to 11× its range.
+    #[test]
+    fn an_analytic_rect_enclosure_is_about_its_range() {
+        use geom_core::lift::Embed;
+        use geom_core::{Bounds, Interval};
+        let floor = 1e-13;
+        for (name, s) in all_surfaces() {
+            let lifted: Surface<Interval> = s.map_scalar(Embed);
+            for (u0, v0) in [(0.3, 0.2), (2.4, -0.5), (4.1, 0.9)] {
+                let h = 0.05;
+                let (u, v) = ((u0, u0 + h), (v0, v0 + h));
+                let got = lifted.rect_enclosure(u, v);
+                let n = 32;
+                let at = |i: i32, (a, b): (f64, f64)| a + (b - a) * f64::from(i) / f64::from(n);
+                let samples: Vec<Point3<f64>> = (0..=n)
+                    .flat_map(|i| (0..=n).map(move |j| (i, j)))
+                    .map(|(i, j)| s.eval(at(i, u), at(j, v)))
+                    .collect();
+                for (k, read) in [got.x, got.y, got.z].iter().enumerate() {
+                    let along = |p: &Point3<f64>| [p.x, p.y, p.z][k];
+                    let lo = samples.iter().map(along).fold(f64::INFINITY, f64::min);
+                    let hi = samples.iter().map(along).fold(f64::NEG_INFINITY, f64::max);
+                    let ratio = (read.hi() - read.lo() - floor) / (hi - lo);
+                    assert!(
+                        read.lo() <= lo && hi <= read.hi() && ratio <= 1.05,
+                        "{name} over {u:?} × {v:?}, axis {k}: read {read:?}, range [{lo}, {hi}], ratio {ratio}"
+                    );
+                }
+            }
+        }
     }
 
     fn all_surfaces() -> Vec<(&'static str, Surface<f64>)> {

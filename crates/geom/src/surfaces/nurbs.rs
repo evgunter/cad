@@ -2013,7 +2013,7 @@ fn quotient_pieces(
 /// NaI in a release build. A coordinate of `b` that is absent, not
 /// certified or not finite meets nothing, and so does one of `a` that is
 /// not certified: `a`'s stands there.
-fn meet_vec(a: Vec3<Interval>, b: Option<Vec3<Interval>>) -> Vec3<Interval> {
+pub(super) fn meet_vec(a: Vec3<Interval>, b: Option<Vec3<Interval>>) -> Vec3<Interval> {
     let Some(b) = b else {
         return a;
     };
