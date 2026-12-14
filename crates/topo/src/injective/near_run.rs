@@ -20,6 +20,19 @@ use crate::entity::{EdgeKey, VertexKey};
 /// ([`crate::clearance::CellBudget::RunCuts`]), never a silent stop.
 pub(crate) const RUN_CUTS: u32 = 4096;
 
+/// REVIEW PROBE: an env-switched mutant.
+pub(crate) fn nr_mut(name: &str) -> bool {
+    static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("NR_MUT").ok()).as_deref() == Some(name)
+}
+/// REVIEW PROBE: a trace line where NR_TRACE is set.
+pub(crate) fn nr_trace(line: impl FnOnce() -> String) {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *T.get_or_init(|| std::env::var("NR_TRACE").is_ok()) {
+        eprintln!("[nr] {}", line());
+    }
+}
+
 /// One edge of a face's boundary, by key: its end vertices and its
 /// geometry (`None` for an edge with none: null scaffolding, whose locus
 /// is its vertex).
@@ -88,7 +101,10 @@ impl<T: SpanLocate> Keyed<T> {
             .collect();
         let mut parts = Vec::new();
         for (&key, part) in &self.edges {
-            if other.edges.contains_key(&key) || part.ends.iter().any(|e| met.contains(e)) {
+            if other.edges.contains_key(&key)
+                || (!nr_mut("ownends") && part.ends.iter().any(|e| met.contains(e)))
+                || (nr_mut("ownends") && part.ends.iter().all(|e| met.contains(e)))
+            {
                 continue;
             }
             let at = match &part.arc {
@@ -241,5 +257,51 @@ mod rows {
             8,
             "every part bounds the face's distance"
         );
+    }
+
+    /// REVIEW PROBE (claim 1): a seam, null edges, a lone vertex.
+    #[test]
+    fn review_probe_seam_null_and_lone() {
+        let (shared_key, shared_part) = quarter(0); // edge 1: vertices 1, 2
+        let (_, arc) = quarter(2);
+        let seam = Part { ends: [vertex(3), vertex(4)], arc: arc.arc.clone(), seam: true };
+        let null_off = Part { ends: [vertex(5), vertex(5)], arc: None, seam: false };
+        let null_meets = Part { ends: [vertex(6), vertex(1)], arc: None, seam: false };
+        let null_lost = Part { ends: [vertex(9), vertex(9)], arc: None, seam: false };
+        let mine = Keyed {
+            edges: BTreeMap::from([
+                (shared_key, shared_part.clone()),
+                (edge(5), seam),
+                (edge(6), null_off),
+                (edge(7), null_meets),
+                (edge(8), null_lost),
+            ]),
+            vertices: BTreeMap::from([
+                (vertex(1), at(0)),
+                (vertex(2), at(1)),
+                (vertex(3), at(2)),
+                (vertex(4), at(3)),
+                (vertex(5), Point3::new(0.5, 0.5, 0.0)),
+                (vertex(6), Point3::new(0.2, 0.2, 0.0)),
+                (vertex(7), Point3::new(0.1, 0.0, 0.0)),
+            ]),
+        };
+        let other = face(&[0]);
+        let got = keys(&mine.parts_beside(&other));
+        eprintln!("[probe] parts: {got:?}");
+        assert_eq!(
+            got,
+            vec![
+                StrangerPart::Edge(edge(5)),
+                StrangerPart::Edge(edge(6)),
+                StrangerPart::Vertex(vertex(3)),
+                StrangerPart::Vertex(vertex(4)),
+                StrangerPart::Vertex(vertex(5)),
+                StrangerPart::Vertex(vertex(6)),
+                StrangerPart::Vertex(vertex(7)),
+            ]
+        );
+        let (trim, seams) = mine.trim_parts();
+        eprintln!("[probe] trim parts {} seams {seams} all {}", trim.len(), mine.all_parts().len());
     }
 }

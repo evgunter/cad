@@ -2331,7 +2331,9 @@ impl Sweep {
                         // the named refusal is held and the pair is walked; the
                         // verdict is the walk's crossing where it proves one,
                         // else the held refusal.
-                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
+                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. })
+                            if !crate::injective::near_run::nr_mut("atonce") =>
+                        {
                             held.get_or_insert(r);
                         }
                         Some(r) => {
@@ -2395,7 +2397,7 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
-            let lower_refusal = held.or(lower_refusal);
+            let lower_refusal = if crate::injective::near_run::nr_mut("heldrop") { lower_refusal } else { held.or(lower_refusal) };
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
             // each face twice, which is what "per window" means here.

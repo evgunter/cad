@@ -87,4 +87,40 @@ mod cap_rows {
             assert!(read.is_none(), "the cap {h} deep across the seam: {read:?}");
         }
     }
+
+    /// REVIEW PROBE (claims 6, 13): caps of several depths, both orders,
+    /// both charts, timed.
+    #[test]
+    fn review_probe_thin_caps() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap().escalate();
+        let frames = [
+            ("pole", Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())),
+            ("seam", Frame::new(Point3::origin(), Vec3::unit_y(), -Vec3::unit_z())),
+        ];
+        let only: Option<f64> = std::env::var("NR_CAP").ok().and_then(|s| s.parse().ok());
+        for (name, frame) in frames {
+            for k in [0.5, 1.2, 2.0, 3.0, 5.0, 10.0, 30.0, 100.0, 1000.0, 1e5] {
+                if only.is_some_and(|o| o != k) {
+                    continue;
+                }
+                let h = k * band;
+                let (body, cap) = crate::test_support_fixtures::sphere_cap_framed(h - 1.0, frame, tol);
+                let disc = body.faces().map(|(f, _)| f).find(|&f| f != cap).unwrap();
+                for (order, faces) in [("disc,cap", [disc, cap]), ("cap,disc", [cap, disc])] {
+                    let t = std::time::Instant::now();
+                    let read = body.asks_of(faces, Band::linear(tol).unwrap());
+                    eprintln!(
+                        "[probe] cap {name} {k} bands deep, asked {order}: {} in {:.2?}",
+                        match &read {
+                            Ok(None) => "None (clear)".to_string(),
+                            Ok(Some(r)) => r.payload(),
+                            Err(e) => format!("no window: {}", e.payload()),
+                        },
+                        t.elapsed()
+                    );
+                }
+            }
+        }
+    }
 }
