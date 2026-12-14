@@ -134,13 +134,11 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::CavityCrosses {
             face,
             other,
-            stations,
-            distance,
+            crossing,
         } => E::CavityCrosses {
             face,
             other,
-            stations,
-            distance,
+            crossing,
         },
         E::CavityUncertified { refusal } => E::CavityUncertified { refusal },
         E::ChartSenseMixed { face, other } => E::ChartSenseMixed { face, other },

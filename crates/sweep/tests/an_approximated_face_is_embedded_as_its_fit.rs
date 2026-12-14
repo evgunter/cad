@@ -170,7 +170,7 @@ fn an_approximated_cap_reads_as_its_fit_beside_and_through_a_brick() {
         match (&a.verdict, clear) {
             (Embedding::Embedded, true) => {}
             (Embedding::Crosses(c), false) => assert!(
-                c.faces.0 == cap || c.faces.1 == cap,
+                c.faces().0 == cap || c.faces().1 == cap,
                 "a brick {how} the cap crosses only the cap: {c:?}"
             ),
             (verdict, _) => panic!("a brick {how} the approximated cap reads {verdict:?}"),

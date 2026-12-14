@@ -342,7 +342,7 @@ fn a_lamina_through_a_trimmed_spline_face_crosses_it() {
     let (verdict, [lying, standing]) = standing_through(0.5);
     match verdict {
         Embedding::Crosses(c) => {
-            let mut faces = [c.faces.0, c.faces.1];
+            let mut faces = [c.faces().0, c.faces().1];
             faces.sort();
             let mut want = [lying, standing];
             want.sort();

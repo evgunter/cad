@@ -260,6 +260,13 @@ pub enum ClearanceOutcome {
     Within(PairOfPoints),
     /// Violated: this pair is closer than the lower bound.
     Violated(PairOfPoints),
+    /// Violated: the body crosses itself, a face passing through another
+    /// from one side of it to the other, standing `sides[0]` metres on
+    /// one and `sides[1]` on the other where it was shown.
+    Crosses {
+        /// The two sides' signed distances, metres.
+        sides: [f64; 2],
+    },
     /// Violated: every pair is certified clear of the upper bound.
     Exceeded,
     /// The third state: the engine's typed refusal, in words with its
@@ -309,6 +316,9 @@ impl ClearanceOutcome {
             ClearanceVerdict::Holds => Self::Holds,
             ClearanceVerdict::Within(w) => Self::Within(PairOfPoints::of(w)),
             ClearanceVerdict::Violated(w) => Self::Violated(PairOfPoints::of(w)),
+            ClearanceVerdict::Crosses(w) => Self::Crosses {
+                sides: w.passage.sides,
+            },
             ClearanceVerdict::Exceeded => Self::Exceeded,
             ClearanceVerdict::Refused(r) => Self::Refused {
                 name: r.name(),

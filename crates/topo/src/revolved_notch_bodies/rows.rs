@@ -395,7 +395,7 @@ impl Reads {
         };
         match (self, verdict) {
             (Self::Embedded, Embedding::Embedded) => true,
-            (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces.0, c.faces.1),
+            (Self::Crosses(f), Embedding::Crosses(c)) => names(f, c.faces().0, c.faces().1),
             (
                 Self::Pairs(f),
                 Embedding::Refused(EngineRefusal::Budget {

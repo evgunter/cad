@@ -393,6 +393,10 @@ pub enum ClearanceVerdict {
     /// The lower bound is violated: this pair, verified at `f64`, is
     /// closer than it.
     Violated(Box<Witness>),
+    /// The strict bound over one body is violated: two of its cells are
+    /// shown to cross ([`topo::clearance::Passage`]), with no pair of
+    /// points within the bound to show.
+    Crosses(Box<PassageWitness>),
     /// The upper bound is violated: every pair of the two scopes is
     /// certified clear of it.
     Exceeded,
@@ -405,7 +409,7 @@ impl ClearanceVerdict {
     pub fn label(&self) -> &'static str {
         match self {
             Self::Holds | Self::Within(_) => "Holds",
-            Self::Violated(_) | Self::Exceeded => "Violated",
+            Self::Violated(_) | Self::Crosses(_) | Self::Exceeded => "Violated",
             Self::Refused(_) => "Refused",
         }
     }
@@ -417,8 +421,48 @@ impl ClearanceVerdict {
     pub fn holds(&self) -> Option<bool> {
         match self {
             Self::Holds | Self::Within(_) => Some(true),
-            Self::Violated(_) | Self::Exceeded => Some(false),
+            Self::Violated(_) | Self::Crosses(_) | Self::Exceeded => Some(false),
             Self::Refused(_) => None,
+        }
+    }
+}
+
+/// **Two cells shown to cross**, where in the parameter box: the path of
+/// one face through the other ([`topo::clearance::Passage`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PassageWitness {
+    /// The parameter point the sweep read.
+    pub param: ParamWitness,
+    /// The path, its two sides and where it crosses.
+    pub passage: topo::clearance::Passage,
+    /// The body each face is of, as [`Witness::sides`].
+    pub sides: [(RecipeNodeId, u32); 2],
+}
+
+impl PassageWitness {
+    /// The goldening lines of this passage.
+    fn serialize(&self, s: &mut String) {
+        use core::fmt::Write as _;
+        let p = &self.passage;
+        let bits = |x: f64| format!("{:016x}", x.to_bits());
+        let uv = |(u, v): (f64, f64)| format!("{},{}", bits(u), bits(v));
+        let _ = writeln!(
+            s,
+            "verdict crosses faces=first:{:?}/second:{:?}",
+            p.faces.0, p.faces.1
+        );
+        let _ = writeln!(
+            s,
+            "passage path={}/{} sides={}/{} at={}x{}",
+            uv(p.path[0]),
+            uv(p.path[1]),
+            bits(p.sides[0]),
+            bits(p.sides[1]),
+            uv(p.at.0),
+            uv(p.at.1)
+        );
+        for (name, offset) in &self.param.offsets {
+            let _ = writeln!(s, "witness param {} {:016x}", name.full(), offset.to_bits());
         }
     }
 }
@@ -1139,6 +1183,7 @@ impl ClearanceReport {
             }
             ClearanceVerdict::Within(w) => w.serialize("within", &mut s),
             ClearanceVerdict::Violated(w) => w.serialize("violated", &mut s),
+            ClearanceVerdict::Crosses(w) => w.serialize(&mut s),
             ClearanceVerdict::Exceeded => {
                 let _ = writeln!(s, "verdict exceeded");
             }
@@ -1196,6 +1241,15 @@ impl ClearanceReport {
             ClearanceVerdict::Violated(w) => {
                 let _ = writeln!(s, "VIOLATED: a pair is closer than the lower bound");
                 w.render(&mut s);
+            }
+            ClearanceVerdict::Crosses(w) => {
+                let p = &w.passage;
+                let _ = writeln!(
+                    s,
+                    "VIOLATED: the body crosses itself: face {:?} passes through face {:?}, \
+                     from {:.3e} m on one side of it to {:.3e} m on the other",
+                    p.faces.0, p.faces.1, p.sides[0], p.sides[1]
+                );
             }
             ClearanceVerdict::Exceeded => {
                 let _ = writeln!(
@@ -1713,7 +1767,9 @@ impl ClearanceMass {
     fn price(&mut self, verdict: &ClearanceVerdict, mass: Result<f64, MeasureUnavailable>) {
         let column = match verdict {
             ClearanceVerdict::Holds | ClearanceVerdict::Within(_) => &mut self.holds,
-            ClearanceVerdict::Violated(_) | ClearanceVerdict::Exceeded => &mut self.violated,
+            ClearanceVerdict::Violated(_)
+            | ClearanceVerdict::Crosses(_)
+            | ClearanceVerdict::Exceeded => &mut self.violated,
             ClearanceVerdict::Refused(r) => self.refused.entry(r.name()).or_insert(Ok(0.0)),
         };
         // The FIRST refusal wins the column, exactly as the drive's own
@@ -1862,8 +1918,18 @@ impl LeafFold {
 /// the upper bound, and the first leaf's pair is one proof of it.
 fn combine(acc: ClearanceVerdict, next: ClearanceVerdict) -> ClearanceVerdict {
     match (&acc, &next) {
-        (ClearanceVerdict::Violated(_) | ClearanceVerdict::Exceeded, _) => acc,
-        (_, ClearanceVerdict::Violated(_) | ClearanceVerdict::Exceeded) => next,
+        (
+            ClearanceVerdict::Violated(_)
+            | ClearanceVerdict::Crosses(_)
+            | ClearanceVerdict::Exceeded,
+            _,
+        ) => acc,
+        (
+            _,
+            ClearanceVerdict::Violated(_)
+            | ClearanceVerdict::Crosses(_)
+            | ClearanceVerdict::Exceeded,
+        ) => next,
         (ClearanceVerdict::Refused(_), _) => acc,
         (_, ClearanceVerdict::Refused(_)) => next,
         (ClearanceVerdict::Within(_), _) => acc,
@@ -2286,6 +2352,11 @@ pub(crate) fn verdict_of(
         BoundVerdict::Holds => ClearanceVerdict::Holds,
         BoundVerdict::Within(geometry) => ClearanceVerdict::Within(at(geometry)),
         BoundVerdict::Violated(geometry) => ClearanceVerdict::Violated(at(geometry)),
+        BoundVerdict::Crossed(passage) => ClearanceVerdict::Crosses(Box::new(PassageWitness {
+            param: param(),
+            passage,
+            sides,
+        })),
         BoundVerdict::Exceeded => ClearanceVerdict::Exceeded,
         BoundVerdict::Refused(r) => ClearanceVerdict::Refused(refused(r)),
     }

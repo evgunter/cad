@@ -582,6 +582,7 @@ fn class<W>(verdict: &topo::clearance::BoundVerdict<W>) -> String {
     match verdict {
         BoundVerdict::Holds => "Holds".to_owned(),
         BoundVerdict::Violated(_) => "Violated".to_owned(),
+        BoundVerdict::Crossed(_) => "Crossed".to_owned(),
         BoundVerdict::Within(_) => "Within".to_owned(),
         BoundVerdict::Exceeded => "Exceeded".to_owned(),
         BoundVerdict::Refused(EngineRefusal::Uncertified { shared, arm, .. }) => {

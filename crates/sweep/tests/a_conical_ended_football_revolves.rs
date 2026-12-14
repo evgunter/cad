@@ -654,11 +654,14 @@ fn a_torus_band_copy_crossing_beside_its_rim_reads_its_crossing_there() {
         panic!("tier 3 refuses the body, so it is not asked: {findings:?}")
     });
     let report = topo::clearance::embedded(&of, faces, band, budgets);
-    let topo::clearance::Embedding::Crosses(crossing) = report.verdict else {
+    let topo::clearance::Embedding::Crosses(
+        crossing @ topo::clearance::Crossing::Coincidence { stations, .. },
+    ) = report.verdict
+    else {
         panic!("{:?} {:?}", report.verdict, report.receipt)
     };
     assert!(
-        crossing.stations.iter().all(|&(_, v)| v.abs() > 1.99),
+        stations.iter().all(|&(_, v)| v.abs() > 1.99),
         "the crossing read is the one beside the rims: {crossing:?}"
     );
 }

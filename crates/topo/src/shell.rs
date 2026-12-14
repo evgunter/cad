@@ -531,13 +531,11 @@ pub enum ShellError<T: Real> {
         /// The operand face whose moved wall holds the second; `face`
         /// itself when one wall folds through itself.
         other: FaceKey,
-        /// The two points, each as a `(u, v)` of its moved face's
-        /// stored chart.
-        stations: [(f64, f64); 2],
-        /// How far apart the two points are at most, in meters: the
-        /// upper end of the separation the verifier decided not strictly
-        /// positive at the self-intersection site.
-        distance: f64,
+        /// The witness, its charts the moved faces': two points of
+        /// pieces that do not meet decided coincident, or a path of one
+        /// wall shown to pass through the other
+        /// ([`crate::clearance::Crossing`]).
+        crossing: crate::clearance::Crossing,
     },
     /// **The cavity's self-intersection question refused**: the engine
     /// could not certify the moved clone embedded, so it is not
@@ -4608,7 +4606,7 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
     tol: Tol,
     band: Band,
 ) -> Result<(), ShellError<T>> {
-    use crate::clearance::{Budgets, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
     match CavityGate::at::<T>() {
         CavityGate::Asks => {}
         CavityGate::WaitsOnTheEngineRows => return Ok(()),
@@ -4624,16 +4622,12 @@ fn cavity_embedded<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds
         scope.re_scope(cavity, &[solid]);
         match embedded(&geometric, scope.faces_in_scope(), band, budgets).verdict {
             Embedding::Embedded => {}
-            Embedding::Crosses(Crossing {
-                faces: (face, other),
-                stations,
-                distance,
-            }) => {
+            Embedding::Crosses(crossing) => {
+                let (face, other) = crossing.faces();
                 return Err(ShellError::CavityCrosses {
                     face,
                     other,
-                    stations,
-                    distance,
+                    crossing,
                 });
             }
             Embedding::Refused(refusal) => {

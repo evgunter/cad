@@ -1486,9 +1486,9 @@ impl Value {
                 None,
             ),
             d::AssertionVerdict::Clearance(report) => match report.verdict() {
-                a::ClearanceVerdict::Holds | a::ClearanceVerdict::Exceeded => {
-                    (None, None, None, None, None)
-                }
+                a::ClearanceVerdict::Holds
+                | a::ClearanceVerdict::Exceeded
+                | a::ClearanceVerdict::Crosses(_) => (None, None, None, None, None),
                 a::ClearanceVerdict::Within(w) | a::ClearanceVerdict::Violated(w) => {
                     (None, None, None, None, Some(ClearancePair::of(w)))
                 }

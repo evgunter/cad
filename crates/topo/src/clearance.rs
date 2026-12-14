@@ -1489,6 +1489,9 @@ pub enum BoundVerdict<W> {
     /// A definite violation of the lower bound, confirmed by the
     /// verifier.
     Violated(W),
+    /// The injectivity question's own conviction: two cells shown to
+    /// cross ([`Passage`]), which no verifier reads.
+    Crossed(Passage),
     /// The upper bound is violated: every cell pair is certified clear
     /// of it, so no pair of the two scopes lies within it.
     Exceeded,
@@ -1948,6 +1951,7 @@ impl Sweep {
                 lower_refusal: None,
                 upper_refusal: None,
                 violation: None,
+                passage: None,
                 within: None,
                 box_dependent: core::cell::Cell::new(None),
                 verify,
@@ -2080,6 +2084,7 @@ impl Sweep {
                 lower_refusal,
                 upper_refusal,
                 violation,
+                passage,
                 within,
                 ..
             } = q;
@@ -2089,12 +2094,19 @@ impl Sweep {
             // each face twice, which is what "per window" means here.
             let decided = region.decided();
 
-            let verdict = match (violation, lower_refusal, self.bound.upper(), within) {
-                (Some(w), ..) => BoundVerdict::Violated(w),
-                (None, Some(refusal), ..) => BoundVerdict::Refused(refusal),
-                (None, None, None, _) => BoundVerdict::Holds,
-                (None, None, Some(_), Some(w)) => BoundVerdict::Within(w),
-                (None, None, Some(_), None) => {
+            let verdict = match (
+                passage,
+                violation,
+                lower_refusal,
+                self.bound.upper(),
+                within,
+            ) {
+                (Some(p), ..) => BoundVerdict::Crossed(p),
+                (None, Some(w), ..) => BoundVerdict::Violated(w),
+                (None, None, Some(refusal), ..) => BoundVerdict::Refused(refusal),
+                (None, None, None, None, _) => BoundVerdict::Holds,
+                (None, None, None, Some(_), Some(w)) => BoundVerdict::Within(w),
+                (None, None, None, Some(_), None) => {
                     upper_refusal.map_or(BoundVerdict::Exceeded, BoundVerdict::Refused)
                 }
             };
@@ -2300,6 +2312,8 @@ struct Bound<'q, W, F> {
     upper_refusal: Option<EngineRefusal>,
     /// The lower bound's verified violation, which ends the sweep.
     violation: Option<W>,
+    /// Two cells shown to cross, which ends the sweep.
+    passage: Option<Passage>,
     /// The upper bound's verified proof, which closes its question.
     within: Option<W>,
     /// The verifier's word on the last offer ([`Enclosure::box_dependent`]).
@@ -2384,7 +2398,9 @@ impl<W, F> Bound<'_, W, F> {
     /// Whether every question the bound asks has its answer: a lower
     /// violation, or an upper bound's proof where there is no lower one.
     fn answered(&self) -> bool {
-        self.violation.is_some() || (self.sweep.bound.lower().is_none() && self.within.is_some())
+        self.violation.is_some()
+            || self.passage.is_some()
+            || (self.sweep.bound.lower().is_none() && self.within.is_some())
     }
 
     /// The refusal an undecided reading is, where refinement cannot
@@ -2688,7 +2704,7 @@ where
                 } else if let Some((near, la, lb, routed)) = &near {
                     let (px, py) = (piece_of(x, pair.a, la), piece_of(y, pair.b, lb));
                     let faces = (&x.poses, &y.poses);
-                    if same {
+                    let read = if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
                         // A routed pair is asked twice: on the strip, the
@@ -2701,6 +2717,20 @@ where
                         })
                     } else {
                         injective::certify_pair_in(&px, &py, near, band, faces)
+                    };
+                    // A pair of two faces the certificate splits may be shown
+                    // to cross instead: read only there, where no certificate
+                    // holds, so a body the certificate certifies pays nothing.
+                    if !same && matches!(read, Outcome::Split { .. }) {
+                        let region = &mut self.region;
+                        let mut inside = |side_b: bool, u: (f64, f64), v: (f64, f64)| {
+                            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+                            region.ask(side_b, index, w, Cell::on(w, u, v)) == CellRegion::Inside
+                        };
+                        injective::shown_to_cross(&px, &py, band, &mut inside)
+                            .map_or(read, Outcome::Crosses)
+                    } else {
+                        read
                     }
                 } else {
                     unreachable!("a pair the certificate reads meets, is near or is routed")
@@ -2739,6 +2769,11 @@ where
                     Outcome::Refuse(r) => {
                         walk.receipt.refused += 1;
                         return self.refuse_below(r);
+                    }
+                    Outcome::Crosses(p) => {
+                        walk.receipt.violated += 1;
+                        self.passage = Some(p);
+                        return ControlFlow::Break(());
                     }
                     Outcome::Cusp { .. } => {
                         unreachable!("read as a split or a refusal above")
@@ -6750,6 +6785,7 @@ impl<T: geom_core::Certifies> ClearanceLaneOf<T> for ClearanceLane<T> {
             BoundVerdict::Holds => BoundVerdict::Holds,
             BoundVerdict::Exceeded => BoundVerdict::Exceeded,
             BoundVerdict::Refused(r) => BoundVerdict::Refused(r),
+            BoundVerdict::Crossed(p) => BoundVerdict::Crossed(p),
             BoundVerdict::Violated(()) => BoundVerdict::Violated(
                 violation.unwrap_or_else(|| unreachable!("the sweep stops at the verifier's `Ok`")),
             ),
@@ -6857,16 +6893,54 @@ pub enum Embedding {
 
 /// **A verified self-intersection**: the verdict door's witness.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Crossing {
-    /// The face holding the first point, then the face holding the
-    /// second: the same face when one face folds through itself.
+pub enum Crossing {
+    /// Two points of pieces that do not meet, decided within ε of each
+    /// other: the verifier's.
+    Coincidence {
+        /// The face holding the first point, then the face holding the
+        /// second: the same face when one face folds through itself.
+        faces: (FaceKey, FaceKey),
+        /// The two points, each as a `(u, v)` of its face's stored chart.
+        stations: [(f64, f64); 2],
+        /// How far apart the two points are at most, in metres: the
+        /// upper end of the separation decided not strictly positive at
+        /// [`SELF_INTERSECTION_GAP`].
+        distance: f64,
+    },
+    /// A path of one face through another: the walk's ([`Passage`]).
+    Passage(Passage),
+}
+
+impl Crossing {
+    /// The two faces the witness names: the coincidence's, or the face
+    /// whose path crosses and the face it crosses.
+    #[must_use]
+    pub fn faces(&self) -> (FaceKey, FaceKey) {
+        match self {
+            Self::Coincidence { faces, .. } => *faces,
+            Self::Passage(p) => p.faces,
+        }
+    }
+}
+
+/// **Two cells shown to cross** (`[topology.tiers]`): a path in one
+/// face's cell from one side of the other face's carrier to the other,
+/// each side decided past the band, the cell inside its face, and every
+/// point where the path can meet that carrier inside the other face.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Passage {
+    /// The face whose path crosses, then the face it crosses.
     pub faces: (FaceKey, FaceKey),
-    /// The two points, each as a `(u, v)` of its face's stored chart.
-    pub stations: [(f64, f64); 2],
-    /// How far apart the two points are at most, in metres: the upper
-    /// end of the separation decided not strictly positive at
-    /// [`SELF_INTERSECTION_GAP`].
-    pub distance: f64,
+    /// The path's two ends, each a `(u, v)` of the first face's chart.
+    pub path: [(f64, f64); 2],
+    /// The other face's carrier's signed distance at each end, metres:
+    /// its end nearest zero, past the band, the first positive and the
+    /// second negative.
+    pub sides: [f64; 2],
+    /// Where it crosses: a rectangle of the second face's chart holding
+    /// every point where the path can meet its carrier, decided inside
+    /// the face.
+    pub at: ((f64, f64), (f64, f64)),
 }
 
 /// [`embedded`]'s answer and the cells it rests on.
@@ -6963,7 +7037,7 @@ pub fn embedded<
         for (stations, distance) in pairs {
             ask.confirms(distance, band)?;
             if !over.joins(stations[0], stations[1], band) {
-                return Ok(Crossing {
+                return Ok(Crossing::Coincidence {
                     faces,
                     stations,
                     distance: distance.hi(),
@@ -6978,6 +7052,7 @@ pub fn embedded<
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,
         BoundVerdict::Violated(crossing) => Embedding::Crosses(crossing),
+        BoundVerdict::Crossed(passage) => Embedding::Crosses(Crossing::Passage(passage)),
         BoundVerdict::Refused(refusal) => Embedding::Refused(refusal),
         BoundVerdict::Within(_) | BoundVerdict::Exceeded => {
             unreachable!("the strict question has no upper bound")
@@ -10794,6 +10869,7 @@ mod first_finding_rows {
                 lower_refusal: None,
                 upper_refusal: None,
                 violation: None,
+                passage: None,
                 within: None,
                 box_dependent: core::cell::Cell::new(None),
                 verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
@@ -10861,6 +10937,7 @@ mod first_finding_rows {
             lower_refusal: None,
             upper_refusal: None,
             violation: None,
+            passage: None,
             within: None,
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, Interval>| Err::<(), _>("declined".to_owned()),
@@ -12117,6 +12194,7 @@ mod pole_part_rows {
             lower_refusal: None,
             upper_refusal: None,
             violation: None,
+            passage: None,
             within: None,
             box_dependent: core::cell::Cell::new(None),
             verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("unasked".to_owned()),
@@ -12711,9 +12789,15 @@ mod self_join_rows {
                 report.verdict, report.receipt
             )
         };
-        assert_eq!(c.faces, (top, top), "the crossing is the top's own: {c:?}");
+        let super::Crossing::Coincidence {
+            faces, stations, ..
+        } = c
+        else {
+            panic!("the folded top crosses itself at a coincidence: {c:?}")
+        };
+        assert_eq!(faces, (top, top), "the crossing is the top's own: {c:?}");
         assert!(
-            (c.stations[0].0 - c.stations[1].0).abs() > 0.2,
+            (stations[0].0 - stations[1].0).abs() > 0.2,
             "the stations are far apart along the face: {c:?}"
         );
     }

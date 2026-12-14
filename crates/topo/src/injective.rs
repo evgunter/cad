@@ -1280,6 +1280,9 @@ pub(crate) enum Outcome {
         /// smaller cell of that side changes.
         refine: Option<Refine>,
     },
+    /// The two cells are shown to cross ([`shown_to_cross`]): the walk's
+    /// conviction, where `Refuse` is its "cannot".
+    Crosses(crate::clearance::Passage),
     /// No arm can hold at any depth: refused now, typed.
     Refuse(EngineRefusal),
     /// The two faces meet at wedge 0 or 2π on the shared edge, which
@@ -16992,6 +16995,91 @@ fn through_read(v: VertexKey, against: Option<&Presented<'_>>) -> bool {
         | Zero::Corner(..)
         | Zero::Curve(..) => false,
     })
+}
+
+/// **Two cells shown to cross** (`[topology.tiers]`, "A pair of cells
+/// shown to cross"). One cell holds two stations whose points stand past
+/// the band on opposite sides of the other face's carrier, its signed
+/// distance read in closed form ([`implicit_of`]); the straight path
+/// between them in the cell's chart lies in the cell, and the cell is
+/// placed inside its own face; every point of the path's image, the
+/// points where it can meet that carrier among them, is placed in the
+/// other face's chart and that rectangle inside the other face, so off
+/// what the two cells share. `inside(side_b, u, v)` places a rectangle of
+/// `a`'s chart (`false`) or `b`'s (`true`) in its face. Read each way
+/// round; `None` where neither shows it: no closed-form side or chart
+/// placement for the other face's carrier, no two stations past the band
+/// on opposite sides, or a placement not decided inside.
+pub(crate) fn shown_to_cross(
+    a: &Piece<'_>,
+    b: &Piece<'_>,
+    band: Band,
+    inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
+) -> Option<crate::clearance::Passage> {
+    passes(a, b, false, band, inside).or_else(|| passes(b, a, true, band, inside))
+}
+
+/// [`shown_to_cross`] with `x`'s cell holding the path and `y`'s face
+/// crossed; `x_is_b` is which side of the pair `x` is.
+fn passes(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    x_is_b: bool,
+    band: Band,
+    inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
+) -> Option<crate::clearance::Passage> {
+    let psi = Psi::Carrier(implicit_of(y, band)?);
+    if !matches!(y.surface, Surface::Plane { .. }) {
+        return None;
+    }
+    let (u, v) = (x.u, x.v);
+    let m = |(l, h): (f64, f64)| geom::mid_param(l, h);
+    let stations = [
+        (u.0, v.0),
+        (u.1, v.0),
+        (u.1, v.1),
+        (u.0, v.1),
+        (m(u), v.0),
+        (u.1, m(v)),
+        (m(u), v.1),
+        (u.0, m(v)),
+        (m(u), m(v)),
+    ];
+    let side = |(su, sv): (f64, f64)| {
+        let s = psi.value(x.surface.point_eval(su, sv))?;
+        match decide(SELF_INTERSECTION_DEPARTURE, Margin::of(s), band) {
+            Ok(Sign::Positive) => Some((true, s.lo())),
+            Ok(Sign::Negative) => Some((false, s.hi())),
+            _ => None,
+        }
+    };
+    let read: Vec<((f64, f64), bool, f64)> = stations
+        .iter()
+        .filter_map(|&st| side(st).map(|(up, d)| (st, up, d)))
+        .collect();
+    let (p, _, dp) = *read.iter().find(|r| r.1)?;
+    let (q, _, dq) = *read.iter().find(|r| !r.1)?;
+    let path = ((p.0.min(q.0), p.0.max(q.0)), (p.1.min(q.1), p.1.max(q.1)));
+    let at = chart_placement(y.surface, x.surface.rect_enclosure(path.0, path.1))?;
+    (inside(x_is_b, u, v) && inside(!x_is_b, at.0, at.1)).then_some(crate::clearance::Passage {
+        faces: (x.face, y.face),
+        path: [p, q],
+        sides: [dp, dq],
+        at,
+    })
+}
+
+/// **Where the points of a box lie in a carrier's chart**, as a rectangle
+/// holding the place of every point of the box that is on the carrier: a
+/// plane's affine chart. `None` for a carrier with no such placement here,
+/// or where the enclosure does not certify.
+fn chart_placement(surface: &Surface<Interval>, p: Point3<Interval>) -> Option<ChartRect> {
+    let Surface::Plane { frame } = surface else {
+        return None;
+    };
+    let d = p - frame.origin();
+    let (cu, cv) = (d.dot(frame.u_ref()), d.dot(frame.v_ref()));
+    (cu.is_certified() && cv.is_certified()).then(|| ((cu.lo(), cu.hi()), (cv.lo(), cv.hi())))
 }
 
 /// The carrier of a face as a separator.
