@@ -942,18 +942,24 @@ impl<T: Real> ConicPoly<T> {
         )
     }
 
-    /// **The trough and the crest, read where they stand**, at the copies
-    /// of their parameters nearest the window `(t0, t1)`'s middle: `θc = atan2(q, p)`
-    /// (the crest about either placement, the placement moving only the
-    /// constant) and `θc + π`, each through [`Self::at`], so about an
-    /// anchor its operands are the evaluator's offsets there and not the
+    /// **The trough and the crest, read where they stand**: each at its
+    /// parameter, the direction `(p, q)` (the crest about either
+    /// placement, the placement moving only the constant) or `(−p, −q)`
+    /// turned back by the window `(t0, t1)`'s middle and read through
+    /// [`Azimuth::about`], then turned forward. That copy is the one
+    /// within half a turn of the middle, and an extreme a window short of
+    /// half a turn holds lies within a quarter turn of it, clear of the
+    /// read's cut. The height there is read through [`Self::at`], so about
+    /// an anchor its operands are the evaluator's offsets there, not the
     /// whole swing. The bound is the jet's at that parameter
-    /// ([`Self::jet_at`]) and [`Self::at`]'s distance from it, and the
+    /// ([`Self::jet_at`]) and [`Self::at`]'s distance from it, plus the
     /// parameter's own error at second order: the slope vanishes at an
-    /// extreme, so `δθ` off it moves the height by at most
-    /// `swing·δθ²/2`, `δθ` the coefficients' bounds over the swing and a
-    /// short chain's rounding of the angle. Read only for a window that
-    /// holds the extreme ([`Self::extent_rounded`]).
+    /// extreme, so `δθ` off it moves the height by at most `swing·δθ²/2`,
+    /// with `δθ` the coefficients' bounds over the swing plus a short
+    /// chain's rounding of the angle, and never past half a turn
+    /// (`swing·(1 − cos δθ) ≤ swing·δθ²/2` at every `δθ`). With no swing, the middle stands in
+    /// for the parameter. Read only for a window that holds the extreme
+    /// ([`Self::extent_rounded`]).
     fn crests_in(&self, (t0, t1): (T, T)) -> (Rounded<T>, Rounded<T>) {
         let [_, p, q] = self.first_rounded();
         let swing = self.swing();
@@ -967,8 +973,10 @@ impl<T: Real> ConicPoly<T> {
             let theta = middle + Azimuth::of(across, along).about(Quarter(0));
             let theta = Real::select_le_zero(swing, middle, theta);
             let (v, j) = (self.at(theta), self.jet_at(theta)[0]);
-            let off = (p.error + q.error) / swing.max(T::from_f64(f64::MIN_POSITIVE))
-                + rounding_charge(theta.abs() + T::one());
+            // No parameter lies further than half a turn from the extreme.
+            let off = ((p.error + q.error) / swing.max(T::from_f64(f64::MIN_POSITIVE))
+                + rounding_charge(theta.abs() + T::one()))
+            .min(T::pi());
             let second = swing * off.powi(2) * T::from_f64(0.5);
             exact(v).with_charge(j.error + (v - j.value).abs() + second)
         };
