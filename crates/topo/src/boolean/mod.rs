@@ -403,6 +403,87 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         crate::census::SPAN_ORDER_CHARGED
         | crate::census::EE_OVERLAP_CHARGED
         | crate::census::SPAN_ROUNDING => BooleanDecision::LineSpanPrecision.subject(),
+        // The census's other readings, which a finish's tier 3′ takes of
+        // the whole body.
+        "pm_census_vv_gap" => "whether two vertices of the body lie at one point",
+        "pm_census_ve_curved_sweep_end" => {
+            "whether a vertex of the body lies at an end of a curved edge of it"
+        }
+        "pm_census_vf_residual" => "how far a vertex of the body lies off the plane of a face of it",
+        "pm_census_ef_residual" => {
+            "how far an end of an edge of the body lies off the plane of a face of it"
+        }
+        "pm_census_ef_residual_side" => "which side of a face's plane an end of an edge lies on",
+        "pm_census_ee_gap" | "pm_census_ee_gap_straddle" => {
+            "how far apart two straight edges of the body pass where they come closest"
+        }
+        "pm_census_ee_span" | "pm_census_ee_span_straddle" => {
+            "whether the point where two straight edges of the body come closest lies inside \
+             both"
+        }
+        "pm_census_bound_end" => "whether a point on an edge of the body lies at one of its ends",
+        "pm_census_bound_vertex" => {
+            "whether a vertex of a face lies at a point on an edge of the body"
+        }
+        "pm_census_span_gap" => "whether two cuts along an edge of the body lie apart",
+        "pm_census_arc_cut_order" => "the order of two points along a curved edge",
+        "pm_census_arc_piece" => {
+            "whether a piece of a curved edge between two cuts has any length"
+        }
+        "pm_census_ef_cross_chord" => "whether a boundary edge of a face has any length",
+        "pm_census_ef_cross_arc_span" | "pm_census_ef_cross_arc_straddle" => {
+            "where an edge of the body crosses an arc bounding a face of it"
+        }
+        "pm_census_ef_curved_residual" => {
+            "whether a straight edge of the body lies on a curved face of it"
+        }
+        "pm_census_ef_curved_wall_side" => {
+            "which side of a straight edge lying in a curved face that face's material lies on"
+        }
+        "pm_census_ef_pierce_lever" | "pm_census_ef_pierce_lever_straddle" => {
+            "where the line of an edge of the body crosses the plane of a face of it"
+        }
+        "pm_census_ef_pierce_span"
+        | "pm_census_ef_pierce_span_straddle"
+        | "pm_census_ef_pierce_place"
+        | "pm_census_ef_pierce_straddle"
+        | "pm_census_ef_pierce_height"
+        | "pm_census_ef_pierce_height_straddle"
+        | "pm_census_ef_pierce_curve_clear" => {
+            "whether an edge of the body pierces a face of it inside the face"
+        }
+        "pm_census_confined_carrier" => {
+            "whether the point where two faces' boundary edges cross lies on the faces' shared \
+             carrier"
+        }
+        "pm_census_point_gap"
+        | "pm_census_point_centre"
+        | "pm_census_point_radii"
+        | "pm_census_point_kappa" => "whether two curved faces of the body touch at a point",
+        "pm_census_unread_shadow" | "pm_census_unread_shadow_end" => {
+            "whether a reading left undecided lies where a touch already found lies"
+        }
+        "pm_census_unread_slab" => {
+            "whether two flat faces of the body on near one plane share area thicker than the \
+             tolerance"
+        }
+        "pm_census_curved_speed_hi" | "pm_census_curved_speed_floor" => {
+            "whether a curved edge of the body is long enough to read along at this tolerance"
+        }
+        "pm_census_overlap_corner_after_leaving"
+        | "pm_census_overlap_corner_before_arriving"
+        | "pm_census_overlap_corner_turn"
+        | "pm_census_overlap_corner_straight"
+        | "pm_census_overlap_corner_straddle"
+        | "pm_census_overlap_corner_bend"
+        | "pm_census_overlap_corner_bend_straddle" => {
+            "how the corners of two faces of the body on one carrier overlap where they meet"
+        }
+        "pm_census_confirm_vv" => "whether two vertices a contact record names lie at one point",
+        "pm_census_confirm_vf" => "whether a vertex a contact record names lies inside its face",
+        "pm_census_confirm_ef" => {
+            "whether an edge a contact record names meets its face where the record says"
+        }
         slit::PARTING_ORDER | slit::PARTING_ONE_POINT | slit::PARTING_STRADDLE => {
             BooleanDecision::PartingOrder.subject()
         }
@@ -419,7 +500,10 @@ pub fn decision_words(predicate: &str) -> Option<&'static str> {
         crate::census::LINE_WEDGE_AFTER_LEAVING
         | crate::census::LINE_WEDGE_BEFORE_ARRIVING
         | crate::census::LINE_WEDGE_TURN
-        | crate::census::LINE_WEDGE_STRAIGHT => BooleanDecision::LineWedges.subject(),
+        | crate::census::LINE_WEDGE_STRAIGHT
+        | "pm_census_wedge_straddle"
+        | "pm_census_wedge_bend"
+        | "pm_census_wedge_bend_straddle" => BooleanDecision::LineWedges.subject(),
         "plane_eq_parallel" => PlaneRung::Parallel.subject(),
         "plane_eq_orient" => PlaneRung::Orientation.subject(),
         geom_brep::carrier_eq::CARRIER_CYL_AXIS_PARALLEL => refusal_routes::CYLINDER_AXES_PARALLEL,
