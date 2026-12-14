@@ -42,3 +42,14 @@ Both now hold aligned columns. They differ on the removal: B widens it now, A ke
 ## Round 2 (dispatched 2026-12-14T20:35Z)
 
 Each handed the other's round 1 answer whole (`round2-for-{A,B}.md` at `dd512d3184`), asked for one final state written as a conditional on the measurements, each branch written out.
+
+### Round 2 answers (files `…-round2-A.md`, `…-round2-B.md`)
+
+- **A (20:32Z):** concedes one question, one cause; takes B's fragility arithmetic (the equator clears the widest chord by 0.004 at tube 0.1, not below 0.096). Writes the conditional: the rim sentence always (scoped to the arms measured clean); removal KEPT with the any-node wording if some face meshes with it and refuses without, at δ 1e9 or 1, with columns aligned; STRUCK whole otherwise. Leans strike. Will not sign an unconditional "every lattice node of a fold is taken out".
+- **B (20:32Z):** withdraws "widen now"; signs A's rim sentence word for word; strike if no face takes a removal round with columns aligned; else the any-node wording unless it is measured to cost an outcome; else as signed. Will not sign "widened only if a removal is seen leaving a fold that cycles".
+
+Both moved. One clause open: strike when no face takes a removal round (B), or when no face needs removal for its outcome (A).
+
+## Round 3 (dispatched 2026-12-14T20:37Z)
+
+Each handed the other's round 2 answer whole (`round3-for-{A,B}.md` at `b5e936edb0`) with the orchestrator's reading of what is agreed, asked to confirm or correct it, settle or state the one clause, and write the final `For Ev` with the measurements as named blanks.
