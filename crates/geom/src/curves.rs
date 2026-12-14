@@ -66,7 +66,7 @@ use crate::rows::{SpiricReader, SpiricRegimeSites};
 use std::sync::Arc;
 
 pub use compose::{ComposeError, SeamSide, compose_chain};
-pub use conic::{Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
+pub use conic::{Centre, Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
@@ -779,6 +779,16 @@ pub struct LinePair<T> {
 }
 
 impl<T: Real> Line<T> {
+    /// This line on the value channel ([`Real::without_tangent`] of its
+    /// origin and direction), for a reading that decides there.
+    #[must_use]
+    pub fn without_tangent(self) -> Line<T::Value> {
+        Line {
+            origin: self.origin.map(Real::without_tangent),
+            dir: self.dir.map_scalar(Real::without_tangent),
+        }
+    }
+
     /// **The closest approach of this line and `other`**, in closed form
     /// ([`LinePair`]): `s` on this line and `t` on `other`, from the
     /// lines' Gram system, and the squared sine between them. It decides

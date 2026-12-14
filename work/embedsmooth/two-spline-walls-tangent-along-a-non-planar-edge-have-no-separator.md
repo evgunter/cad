@@ -22,8 +22,12 @@ shared spline edge are read by these separators:
   on the edge, by the rate across it. It has no value off its zero
   (`Psi::value` is `None` for `Psi::Graph`), so it cannot sign a cell
   near the edge that does not reach it.
-- Where the edge lies in one plane, that plane (`spline_plane`, in
-  `planes_through`). It reads every cell, by value or by rate.
+- A plane chosen through the edge's control points (`spline_plane`, in
+  `planes_through`), holding the edge only to the band (`Banded`). It
+  reads a cell on the edge where `ψ`'s value along the face's side is
+  within the band, and a cell off it by value or by rate. On an edge in
+  no plane the side reads past the band and the plane certifies
+  nothing there.
 - No carrier arm. A spline face has no `implicit_of`.
 - No second-order arm. Tier 3 classes no edge beside a spline face
   (`EdgeClass`: check 4 exempts it by kind), so `seam_parted` and the
@@ -62,3 +66,21 @@ measured. Until one exists, which reading it needs is not known.
    The pair becomes that net's self pair, read by the chart's own
    injectivity. It covers only a split knot line, and the faces' common
    parent has to be recorded at import.
+
+## A wedge-0 witness for option 2 (EMBEDSMOOTH lane `embedsmooth/wedge-zero`, 2026-12-13)
+
+These are not this row's case: their seams are straight, so they lie in
+a plane. They are a witness for option 2's half, though.
+
+- `a_swept_cusp_is_legal_at_rest::a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind`
+  is a spline–spline wedge-0 at a straight seam. At the census door it
+  refuses `Uncertified { Edge(9v1), SecondOrder }`.
+- `…::a_loft_whose_sections_disagree_passes_with_the_seam_unjudged_by_kind`
+  refuses `Edge(6v1)`, a wedge-0 at one end.
+
+The plane through the seam exists, but no first-order separator parts a
+wedge-0, so options 1 and 3 do not reach it. The separator choice for a
+wedge-0 is set out on
+`the-second-order-arm-certifies-a-declared-wedge-0-edge`. Whatever is
+chosen there for the spline separator, and for tier 3's classing of
+spline-beside edges, should be chosen once for both rows.

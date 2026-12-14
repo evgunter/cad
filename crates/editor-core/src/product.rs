@@ -1097,19 +1097,50 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     verdict: std::sync::OnceLock<Product<T>>,
 }
 
-/// **What a `⊔` door's finish decided over its graft**
-/// (`topo::AtRestPolicy::finish_assembled`): the body it finished, which
-/// holds the records, the census's rows as the door's value lists them,
-/// each with the two arrivals it is between, the read each arrival
-/// entered through, and the census's findings.
-#[derive(Debug)]
-pub struct Decided<T: topo::AtRestPolicy + Decide> {
-    /// The door's body.
-    pub body: crate::eval::Held<T>,
-    rows: Vec<crate::checks::at_rest::ArrivalRow>,
-    reads: Vec<crate::VarId>,
-    /// What the census reports and does not record.
-    pub findings: Vec<ValidationError>,
+/// **What decides a `⊔` door's census**: the door's own finish, or,
+/// where the door's body is a box scalar's leaf, that leaf's gate.
+pub(crate) enum Decided<T: topo::AtRestPolicy + Decide> {
+    /// What the door's finish decided over its graft
+    /// (`topo::AtRestPolicy::finish_assembled`): the body it finished,
+    /// which holds the records, the census's rows as the door's value
+    /// lists them, each with the two arrivals it is between, the read
+    /// each arrival entered through, and the census's findings.
+    Finished {
+        /// The door's body, finished.
+        body: Arc<T::Finished>,
+        rows: Vec<crate::checks::at_rest::ArrivalRow>,
+        reads: Vec<crate::VarId>,
+        /// What the census reports and does not record.
+        findings: Vec<ValidationError>,
+    },
+    /// A box scalar's `⊔` leaf, whose gate decides its census once for
+    /// every reader of the value ([`topo::AtRestPolicy::leaf_census`]):
+    /// the leaf, and what the door names that run's rows by, each row
+    /// between its two arrivals, each arrival the read it entered through.
+    AtItsGate {
+        leaf: Arc<T::Leaf>,
+        arrivals: crate::eval::Arrivals,
+        table: Arc<crate::names::NameTable>,
+    },
+}
+
+impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Decided<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Finished {
+                body,
+                rows,
+                reads: _,
+                findings,
+            } => f
+                .debug_struct("Decided::Finished")
+                .field("body", body)
+                .field("rows", &rows.len())
+                .field("findings", findings)
+                .finish_non_exhaustive(),
+            Self::AtItsGate { .. } => f.debug_struct("Decided::AtItsGate").finish_non_exhaustive(),
+        }
+    }
 }
 
 /// **A door's census as its gather reads it** ([`Decided`]), over the
@@ -1126,11 +1157,11 @@ impl<T: topo::AtRestPolicy + Decide> Decided<T> {
     /// named as the value lists them, between arrivals each of which
     /// entered through its read in `reads`; and `findings`.
     pub(crate) fn new(
-        body: crate::eval::Held<T>,
+        body: Arc<T::Finished>,
         (rows, reads): (Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>),
         findings: Vec<ValidationError>,
     ) -> Self {
-        Self {
+        Self::Finished {
             body,
             rows,
             reads,
@@ -1138,19 +1169,53 @@ impl<T: topo::AtRestPolicy + Decide> Decided<T> {
         }
     }
 
-    /// This as its gather reads it; `None` where the body is a leaf no
-    /// gate has finished (a box scalar's).
-    fn censused(&self) -> Option<DoorCensus<T>> {
-        let body = match &self.body {
-            crate::eval::Held::Finished(body) => T::Finished::clone(body),
-            crate::eval::Held::Leaf(leaf) => T::leaf_as_finished(leaf)?.clone(),
-        };
-        Some(DoorCensus {
-            body,
-            rows: self.rows.clone(),
-            reads: self.reads.clone(),
-            findings: self.findings.clone(),
-        })
+    /// **This as its gather reads it**: what the door's finish decided,
+    /// or what the box scalar's `⊔` leaf's one gate run decided, read and
+    /// not logged ([`topo::AtRestPolicy::leaf_census`]): a census verdict
+    /// asks the door's gate nothing of its own, and each taker logs the
+    /// gate's record ([`topo::take`]).
+    ///
+    /// # Errors
+    ///
+    /// [`ProductError::ProductInvalid`]: the gate's findings, where the
+    /// `⊔`'s gate refused.
+    fn censused(&self, tol: Tol) -> Result<DoorCensus<T>, ProductError> {
+        match self {
+            Self::Finished {
+                body,
+                rows,
+                reads,
+                findings,
+            } => Ok(DoorCensus {
+                body: T::Finished::clone(body),
+                rows: rows.clone(),
+                reads: reads.clone(),
+                findings: findings.clone(),
+            }),
+            Self::AtItsGate {
+                leaf,
+                arrivals,
+                table,
+            } => {
+                let run = T::leaf_census(leaf, tol).unwrap_or_else(|| {
+                    unreachable!(
+                        "a box scalar's `⊔` door holds its graft's replay, which its gate decides"
+                    )
+                });
+                let topo::LeafCensus {
+                    body,
+                    rows,
+                    findings,
+                } = run.map_err(|findings| ProductError::ProductInvalid { findings })?;
+                let (rows, reads) = arrivals.named(&body, table, rows);
+                Ok(DoorCensus {
+                    body: T::Finished::clone(&body),
+                    rows,
+                    reads,
+                    findings,
+                })
+            }
+        }
     }
 }
 
@@ -1231,8 +1296,10 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     }
 
     /// **The door's verdict**: run the first time it is asked for and
-    /// kept. A refusal is not kept: it is run again where it is asked
-    /// for again, and refuses again.
+    /// kept. A refusal is not kept here: where it is asked for again it is
+    /// read again, and refuses again (a `⊔` leaf's gate refusal is kept by
+    /// its replay, [`topo::AtRestPolicy::leaf_census`], and read again
+    /// unlogged).
     /// `tol` is the run's one committed tolerance, the one the door's
     /// finish ran at ([`Tol`] is a witness of it), so the verdict kept is
     /// the one every reader in the run asks for.
@@ -1255,7 +1322,11 @@ impl<T: Decide + AtRestPolicy> Census<T> {
                 self.node
             )
         };
-        let decided = self.decided.as_ref().and_then(Decided::censused);
+        let decided = self
+            .decided
+            .as_ref()
+            .map(|decided| decided.censused(tol))
+            .transpose()?;
         let verdict = census_of(doc, (self.node, record), &self.pieces, decided, tol)?;
         Ok(self.verdict.get_or_init(|| verdict))
     }
