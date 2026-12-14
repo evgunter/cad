@@ -1321,3 +1321,101 @@ fn a_straddles_refusal_reads_as_a_point_too_close_to_the_boundary() {
     );
     assert_eq!(standing, Ok(geom_core::ladder::Refusal::InBand));
 }
+
+
+/// R2 PROBE: a straight spline as [`straight_spline`], crossing `y = 0`
+/// at parameter `at` of `[0, 1]`.
+fn r2_spline(k: u64, x0: f64, s: f64, at: f64) -> Edge<f64> {
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let ends = vec![
+        Point3::new(x0 - 2.0 * at, -2.0 * at * s, 0.8),
+        Point3::new(x0 + 2.0 * (1.0 - at), 2.0 * (1.0 - at) * s, 0.8),
+    ];
+    let net = geom::NurbsCurve3::new(kv, ends, vec![1.0; 2]).unwrap();
+    edge(k, geom::Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0), true)
+}
+
+/// R2 PROBE (claim 10): a shallow crossing whose reach holds the edge's
+/// own end, at two bands.
+#[test]
+fn r2_probe_a_crossing_whose_reach_holds_the_edges_end() {
+    for tail in [0.75e-5, 0.5e-5, 0.25e-5, 1e-5, 2e-5] {
+        for band in [b(), Band::new(1e-7, 1e-6).unwrap(), Band::new(1e-10, 1e-9).unwrap()] {
+            let spline = r2_spline(7, 0.3, 1e-3, 1.0 - tail);
+            let region = cylinder(vec![spline.clone()]);
+            let leg = region
+                .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+                .expect("the leg builds");
+            let got = crate::region::landings(&region, &spline, &leg, band);
+            let text = format!("{got:?}");
+            println!("R2 end: tail {tail:e} band {band:?}: {}", &text[..text.len().min(260)]);
+        }
+    }
+}
+
+/// R2 PROBE (claim 13): a rim beside a parallel leg's plane, within the
+/// band's gap, round most of a turn, the leg ending at 1 rad.
+#[test]
+fn r2_probe_a_rim_beside_a_parallel_round_most_of_a_turn() {
+    for dz in [0.5e-9, 3e-9, 5e-9, 2e-8] {
+        let e = rim(7, 0.5 + dz, 1.0, (5f64.to_radians(), 355f64.to_radians()), true);
+        let region = cylinder(vec![e.clone()]);
+        let mut leg = region
+            .parallel(foot(&region, wall(0.0, 0.5)), true)
+            .expect("the leg builds");
+        leg.end = Some(crate::region::End {
+            place: 1.0,
+            row: RuledFaceRegion::<f64>::AT,
+            open: false,
+        });
+        let got = crate::region::landings(&region, &e, &leg, b());
+        let whole = {
+            let leg = region
+                .parallel(foot(&region, wall(0.0, 0.5)), true)
+                .expect("the leg builds");
+            crate::region::landings(&region, &e, &leg, b())
+        };
+        println!("R2 rim: dz {dz:e}: bounded {got:?}; whole turn {whole:?}");
+    }
+}
+
+/// R2 PROBE: a straight spline over `[0, 1]` running nearly ALONG the
+/// ruling at azimuth 0, crossing its plane `y = 0` at height `0.8` at a
+/// sine of `s`, the parameter `tail` before its end.
+fn r2_along_spline(k: u64, s: f64, tail: f64) -> Edge<f64> {
+    let c = wall(0.0, 0.8);
+    let d = Vec3::new(0.0, s, 1.0);
+    let at = 1.0 - tail;
+    let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let net = geom::NurbsCurve3::new(kv, vec![c - d * at, c + d * tail], vec![1.0; 2]).unwrap();
+    edge(k, geom::Curve3::Nurbs(std::sync::Arc::new(net)), (0.0, 1.0), true)
+}
+
+/// R2 PROBE (claim 2): a shallow crossing the composite reads as the
+/// edge's own end: its reach, and its place against a corner between the
+/// model's crossing and the edge's end.
+#[test]
+fn r2_probe_an_end_read_crossing_has_no_reach() {
+    for (s, tail) in [(1e-4, 8e-6), (1e-4, 4e-6), (1e-3, 8e-7), (1e-5, 5e-5), (1e-4, 1e-3)] {
+        let spline = || r2_along_spline(7, s, tail);
+        let region = cylinder(vec![spline()]);
+        let leg = region
+            .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+            .expect("the leg builds");
+        let got = crate::region::landings(&region, &spline(), &leg, b());
+        println!("R2 endread: sine {s:e} tail {tail:e} (end {:.2e} off the plane): {got:?}", s * tail);
+        let Ok(got) = got else { continue };
+        let [(at, _, _)] = &got[..] else { continue };
+        // The model's crossing stands 0.5 along the leg; the corner half
+        // the tail past it, the edge's end the whole tail past it.
+        let corner = 0.5 + 0.5 * tail;
+        let (_, end_leg) = landed(spline(), 0.3, Some((corner, false)));
+        let truth = end_leg.place(wall(0.0, 0.8), None, RuledFaceRegion::<f64>::AT, b());
+        println!(
+            "    corner {:.2e} past the model's crossing: placed {:?}; the model's crossing alone {:?}",
+            0.5 * tail,
+            placed(*at, &end_leg),
+            truth.map(|s| s.map(|s| s.place)).map_err(|_| "fault")
+        );
+    }
+}

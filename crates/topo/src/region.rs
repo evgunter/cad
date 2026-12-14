@@ -2025,6 +2025,47 @@ mod tests {
             Err(RegionRefusal::Escalated(_))
         ));
     }
+
+    /// R2 PROBE (claim 5): a meeting just past a round leg's antipode,
+    /// its candidate on the near side of the antipode and off the leg's
+    /// plane. The true point is `2e-8` PAST the leg's end.
+    #[test]
+    fn r2_probe_a_candidate_across_the_antipode() {
+        let (c, d) = (1e-6_f64, 1e-6_f64);
+        let truth = Point3::new(-d.cos(), -d.sin(), 0.0);
+        let y = Point3::new(-1.0, 1e-13, c);
+        let a = (y - truth).norm();
+        let end = PI + d - 2e-8;
+        let round = leg(unit_round(), Some(end)).values();
+        let got = round.place(y, Some(a), AT, b());
+        let alone = round.place(truth, None, AT, b());
+        println!("R2 antipode: reach {a:e}, with reach {got:?}; the true point alone {alone:?}");
+        assert!(
+            !matches!(got, Ok(Some(_))),
+            "decided short of the end, the true point being past it: {got:?}"
+        );
+    }
+
+    /// R2 PROBE (claim 13): a window round most of a turn; its chord is
+    /// short, its middle half a turn from both ends.
+    #[test]
+    fn r2_probe_a_window_round_most_of_a_turn() {
+        let e = unit_arc(0.0, 2.0 * PI);
+        let (t0, t1) = (5f64.to_radians(), 355f64.to_radians());
+        let (y, reach) = window_middle(&e, (t0, t1));
+        let round = leg(unit_round(), Some(1.0)).values();
+        // The window's points at parameters in (t0, 1.0) are ON the leg.
+        let near = e.at(0.5);
+        println!(
+            "R2 window: chord {reach:e}; a point of the window alone: {:?}; window off the leg: {}",
+            round.place(near, None, AT, b()),
+            off_leg(&round, y, Some(reach), AT, b())
+        );
+        assert!(
+            !off_leg(&round, y, Some(reach), AT, b()),
+            "the window is decided off the leg, a point of it being on it"
+        );
+    }
 }
 
 /// [`RegionRefusal::refusal`] as each variant's image in the point-in-solid
