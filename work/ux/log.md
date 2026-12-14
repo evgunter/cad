@@ -2563,3 +2563,19 @@ Filed by the lane: `the-graph-refits-its-camera-when-its-canvas-resizes`
 `the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane`
 is closed with PR 9262. Main is merged in, bringing nothing under
 `crates/viewer`, so this merges over its running CI.
+
+## 2026-12-14 — part-product lane dispatched, stacked on 9149
+
+`a-part-with-no-product-is-offered-then-fails` (P1) is dispatched to a
+cloud lane on branch `ux/part-product`. The lane stacks on PR 9149's
+branch and its PR is based on it. Ev approved decisions 1, 3, 4, 5 and
+6 on 12-14. Decision 2 (the toolbar's `product:` entry) waits on his
+reply to a clarification, so the lane builds it last, in its own
+commits, and on his reply if one has come by then. I chose to stack
+rather than wait because the approved decisions don't depend on
+decision 2, and the lane's PR doesn't merge before 9149 does.
+
+Review tier: a single FULL review on Opus. The change reaches the
+part loader's refusals (`eval/parts.rs`) and the chooser's store
+reads, so its correctness claims are worth testing, but it can be
+read and a missed defect is cheap.
