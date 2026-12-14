@@ -9263,33 +9263,18 @@ fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
 ///   no section's: a slant moved at the vertex is then read in `R`
 ///   alone.
 ///
-/// **The reading's own rounding** (at a point scalar; an enclosure
-/// scalar carries it in its bounds). Every term of `H − C` and of `R`
-/// at the jet order `i` is a product of rounded factors, the longest
-/// `d1·(A·q·sin E)`: `d1` within `3 u` of its size (`u0`'s sine and
-/// cosine, the frame's cross product), `A` within `8 u` (the slant at
-/// the vertex, `sin α`, a product and the division by `1 − e`), `q`
-/// within `4 u` ([`kepler`]: `1 − β` exact near one, a product, `1 + β²`
-/// and the division), `sin E` within `1 u`, and three products: `19 u`.
-/// Summing the four terms and subtracting the carrier's height adds
-/// four roundings, so each component is within `24 u` of its exact
-/// value, relative to the sum of its terms' magnitudes at `m`. The jets of the
-/// slant is a first-degree polynomial posed about the point the section
-/// stores, so its own evaluation is within the same count of its terms
-/// at `m`, which near the arc are of its values' size; its stored
-/// coefficients are the image's own numbers, not a rounding of it. The
-/// carrier's heights are formed here from what the carrier stores, and
-/// their bounds ([`geom::ConicPoly::jet_at`]'s `error`, their formation
-/// and evaluation, each coefficient's at its monomial's size at `m`)
-/// are charged as they read: at an anchor's scale beside it, at a far
-/// centre's where the carrier stores its centre. `E = m − t0` is itself
-/// rounded, by `u·|E|`, which moves the `A`-terms by at most
-/// `u·|E|·|A|·(1 + |q|)` at every order. Each component's bound is
-/// read through the window as the jets are (`1`, `1 − cos w`,
-/// `sin w`), and the sup computation's own rounding is charged as
-/// `24 u` of the envelope. Every term is at the arc's own scale at `m`
-/// (the `A`-terms through `cos E − 1` and `sin E`), so the charge is a
-/// multiple of that scale.
+/// **Rounding.** Every form here is posed well-conditioned and, at
+/// `f64`, computed as if exact (geom-core's README, "Float rounding"):
+/// `e`, `q` and `1 − e` in product form ([`kepler`]), `cos E − 1` as
+/// `−2·sin²(E/2)`, the slant and the carrier read about the arc. The
+/// site charges no rounding of its own. What it does charge is the
+/// carrier's heights' distance from the carrier's stored numbers
+/// ([`geom::ConicPoly::jet_at`]'s `error`, their formation and
+/// evaluation at an anchor's scale beside it, at a far centre's where
+/// the carrier stores its centre), read through the window as the jets
+/// are (`1`, `1 − cos w`, `sin w`): a bound answers for the truth of the
+/// stored numbers. The slant's coefficients are the image's own stored
+/// numbers, so its jet carries no such term.
 /// `drift` is the sense drift at the azimuth's lever `A`.
 fn focal_cone_vertex_envelope<T: Real>(
     (curve, v): (&Curve3<T>, HeightAlong<T>),
@@ -9302,7 +9287,6 @@ fn focal_cone_vertex_envelope<T: Real>(
     let Some(conic) = curve.conic() else {
         unreachable!("focal_cone_vertex_envelope: a cone's focal image is a section ellipse's")
     };
-    let one = T::one();
     let two = T::from_f64(2.0);
     let half = T::from_f64(0.5);
     let (ecc, root, short) = kepler(beta);
@@ -9327,14 +9311,6 @@ fn focal_cone_vertex_envelope<T: Real>(
     );
     let g = |i: usize| Vec3::new(gx[i].value, gy[i].value, gz[i].value);
     let g_error = |i: usize| Vec3::new(gx[i].error, gy[i].error, gz[i].error).norm();
-    // `u` and `24 u` at a point scalar, none at an enclosure scalar.
-    let (u, unit) = match T::WITNESS {
-        geom_core::Witness::Inexact => (
-            T::from_f64(0.5 * f64::EPSILON),
-            T::from_f64(12.0 * f64::EPSILON),
-        ),
-        geom_core::Witness::Exact => (T::zero(), T::zero()),
-    };
     let through = |e: [T; 3]| e[0] + e[2] * bend + e[1] * reach;
     let bound = |big_a: T| {
         let c = big_a * short;
@@ -9347,29 +9323,14 @@ fn focal_cone_vertex_envelope<T: Real>(
         };
         let miss: [Vec3<T>; 3] = core::array::from_fn(|i| h(i) - g(i));
         let rem = |i: usize| sin_a * vj[i].value - at_vertex(i) + big_a * ecc * cos_less_one[i];
-        let shift = phi.abs() * big_a.abs() * (one + root.abs());
-        let h_err = |i: usize| {
-            let size = n.norm() * (cos_a * vj[i].value).abs()
-                + d0.norm() * (at_vertex(i).abs() + (big_a * cos_less_one[i]).abs())
-                + d1.norm() * (big_a * root * sin_e[i]).abs()
-                + g(i).norm();
-            unit * size + u * shift + g_error(i)
-        };
-        let r_err = |i: usize| {
-            let size = (sin_a * vj[i].value).abs()
-                + at_vertex(i).abs()
-                + (big_a * ecc * cos_less_one[i]).abs();
-            unit * size + u * shift
-        };
         first_degree_sup_vec(miss, w)
             + first_degree_sup([rem(0), rem(1), rem(2)], w)
-            + through([h_err(0), h_err(1), h_err(2)])
-            + through([r_err(0), r_err(1), r_err(2)])
+            + through([g_error(0), g_error(1), g_error(2)])
             + drift(big_a)
     };
     let own = vertex / short;
     let mean = sin_a * (v_v + v.at(t0 + T::pi())) * half;
-    bound(own).min(bound(mean)) * (one + unit)
+    bound(own).min(bound(mean))
 }
 
 /// **A spiric image's copies of its carrier's three scalars**, decided

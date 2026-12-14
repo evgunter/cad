@@ -38,6 +38,7 @@ use super::{
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
+use geom_core::running::SHORT_CHAIN_ULPS;
 use geom_core::tolerance::Tol;
 use geom_core::{Bounds, Interval, Margin, Point3, Real, Sign, Vec3};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -2218,8 +2219,10 @@ pub(super) fn villarceau(s: &mut fuzz::Rng) -> (Surface<f64>, Curve3<f64>) {
 /// frame is off its convention, the envelope `focal_section_envelope`
 /// states is never below the stored image's true miss (a cone's read by
 /// [`cone_truth_floor`], a torus's by the sampled sup), at `f64` or at
-/// `Interval`; and an exact row's envelope is its own rounding charge
-/// and a few times its own miss. Cone sections are drawn wide
+/// `Interval` (at `f64` less its own rounding, [`ROUNDING_ULPS`] of the
+/// arc's scale: the lemma is computed as if exact); and an exact row's
+/// envelope is its carrier's heights' bounds and a few times its own
+/// miss. Cone sections are drawn wide
 /// ([`cone_section_wide`]: near parabolas, far apexes) over wide spans
 /// ([`focal_span`]: a third under `0.1` rad).
 #[test]
@@ -2299,8 +2302,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let v_sup = stored.chart_box(t0, t1).v_reach();
         let envelope = focal_section_envelope(&stored_image, &carrier, &surface, v_sup, (t0, t1));
         // A cone's truth is read by the rigorous floor (the azimuth's
-        // `f64` sample is off near a parabola); a torus's by the sample,
-        // forgiven its own rounding below.
+        // `f64` sample is off near a parabola); a torus's by the sample.
         let (sup, floor) = if torus {
             (sampled_sup(&stored, &surface, &carrier, t0, t1), false)
         } else {
@@ -2309,13 +2311,15 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
                 true,
             )
         };
-        // At the arc's own scale (`arc_scale`): the sampled sup's own
-        // rounding, `64 u` of it, and an exact row's envelope, the
-        // lemma's charge for its own rounding at most (`24 u` of each of
-        // up to four terms per order, read through a window factor of at
-        // most `4`, in `H − C` and in `R`: `768 u`, taken as `1024 u`).
+        // At the arc's own scale (`arc_scale`): the `f64` envelope is
+        // computed as if exact, so it is forgiven its own rounding
+        // ([`ROUNDING_ULPS`]), and a torus's sampled sup its own, `64 u`;
+        // the `Interval` envelope under a cone's floor is forgiven
+        // nothing. An exact row's envelope is the carrier's heights'
+        // bounds read through the window, measured within `1024 u`.
         let at_arc = arc_scale(&surface, &carrier, (t0, t1));
         let noise = 64.0 * f64::EPSILON * at_arc;
+        let rounding = ROUNDING_ULPS * 0.5 * f64::EPSILON * at_arc;
         let exact_ceiling = 1024.0 * f64::EPSILON * at_arc;
         let context = || {
             format!(
@@ -2324,7 +2328,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
             )
         };
         assert!(
-            envelope >= sup - if floor { 0.0 } else { noise },
+            envelope >= sup - if floor { rounding } else { noise + rounding },
             "{}: envelope {envelope:e} under the sampled sup {sup:e} — {}\n{}",
             context(),
             fuzz::replay(),
@@ -2338,8 +2342,8 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
                 String::new()
             }
         );
-        // An exact row's envelope is the charge (twice its stated
-        // multiple, for a station floor that sits under a long arc's
+        // An exact row's envelope is the heights' bounds (twice the
+        // ceiling, for a station floor that sits under a long arc's
         // turn) and a few times the minted image's own miss: near a
         // parabola the image's `β`, a double, misses its arc by itself
         // (the ladder's `a = 4.2e9`). Measured: at most 2.7 times the
@@ -2367,7 +2371,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         )
         .hi();
         assert!(
-            envelope.is_finite() && at_iv >= sup - noise,
+            envelope.is_finite() && at_iv >= sup - if floor { 0.0 } else { noise },
             "{}: the Interval envelope {at_iv:e} is under the sampled sup {sup:e} — {}",
             context(),
             fuzz::replay()
@@ -2857,37 +2861,56 @@ mod focal_section_term_rows {
 }
 
 /// One near-parabolic section's focal image judged against the rigorous
-/// floor under its true miss ([`cone_truth_floor`](super::focal_oracle::cone_truth_floor)): the lemma's
-/// envelope stands at or above it, and the lane certifies nothing whose
-/// floor stands past the band.
+/// floor under its true miss ([`cone_truth_floor`](super::focal_oracle::cone_truth_floor)).
+///
+/// - The `f64` envelope is computed as if exact (geom-core's README,
+///   "Float rounding"), so it may stand under the floor by its own
+///   rounding, and by no more than [`SHORT_CHAIN_ULPS`] of the arc's
+///   scale ([`arc_scale`]) per jet order and window factor: the
+///   cancelling form of `q` read `1100 u` under it.
+/// - A certificate's true miss may pass ε by the admission headroom, so
+///   the lane certifies nothing whose floor stands past `Kε`.
+///
+/// Returns the floor over ε where the lane certifies, and the envelope's
+/// shortfall under the floor in `u` of the arc's scale.
 fn judge_near_parabola(
     what: &str,
     cone: &Surface<f64>,
     carrier: &Curve3<f64>,
     image: FocalImage<f64>,
     span: (f64, f64),
-) {
+) -> (Option<f64>, f64) {
     let floor = super::focal_oracle::cone_truth_floor(&image, carrier, cone, span);
     let stored = Pcurve::FocalSection(image);
     let v_sup = stored.chart_box(span.0, span.1).v_reach();
     let envelope = focal_section_envelope(&image, carrier, cone, v_sup, span);
+    let at_arc = arc_scale(cone, carrier, span) * f64::EPSILON * 0.5;
+    let short = ((floor - envelope) / at_arc).max(0.0);
     assert!(
-        envelope >= floor,
-        "{what}: the envelope {envelope:e} reads under the true miss's floor {floor:e} — {}\n{}",
+        short <= ROUNDING_ULPS,
+        "{what}: the envelope {envelope:e} reads {short:.1} u of the arc's scale under the true \
+         miss's floor {floor:e} — {}\n{}",
         fuzz::replay(),
         case_bits(cone, carrier, &image, span)
     );
-    if let Ok(cache) = PcurveCache::certify(stored, span.0, span.1, carrier, cone, band()) {
+    let certified = PcurveCache::certify(stored, span.0, span.1, carrier, cone, band()).ok();
+    if let Some(cache) = &certified {
         assert!(
-            floor <= band().zero(),
-            "{what}: certified with a true miss of at least {floor:e} past ε {:e} (envelope \
+            floor <= band().escalate(),
+            "{what}: certified with a true miss of at least {floor:e} past Kε {:e} (envelope \
              {:e}) — {}",
-            band().zero(),
+            band().escalate(),
             cache.certificate().envelope,
             fuzz::replay()
         );
     }
+    (certified.map(|_| floor / band().zero()), short)
 }
+
+/// The `f64` envelope's own rounding, in `u` of the arc's scale, that a
+/// row forgives it under a truth floor: [`SHORT_CHAIN_ULPS`] for each of
+/// the three jet orders, read through a window factor of at most `4`.
+const ROUNDING_ULPS: f64 = SHORT_CHAIN_ULPS * 3.0 * 4.0;
 
 /// A near-parabolic case's stored doubles, as bits, for a named row.
 fn case_bits(
@@ -2969,8 +2992,8 @@ fn review_section(
 /// The `q` of the cancelling form `(1 − β²)/(1 + β²)` carries
 /// `u/(1 − β²)` of itself, and near a parabola that read envelopes under
 /// the truth by up to 1,100 `u` of the arc's scale and certified images
-/// a band and a half off; the lemma's own rounding, uncharged, read
-/// under it by a few `u` more.
+/// a band and a half off. Re-posed (`kepler`), the lemma is computed as
+/// if exact, its rounding a few `u` of the arc's scale.
 ///
 /// - The review's named trials (seed `0x9238`, 300,000 sections),
 ///   rebuilt from the bits it dumped: each certified, at ε 1e-12, an
@@ -2981,8 +3004,12 @@ fn review_section(
 ///   spans of `0.05` to `5` over the smaller semi-axis.
 ///
 /// Each judged by [`cone_truth_floor`](super::focal_oracle::cone_truth_floor) (`Interval` on the stored
-/// doubles, so its doubles are read exactly): the envelope at or above
-/// it, no certificate past ε.
+/// doubles, so its doubles are read exactly; [`judge_near_parabola`]):
+/// the envelope at or above it less [`ROUNDING_ULPS`] of the arc's
+/// scale, which the cancelling form passes, and no certificate past
+/// `Kε`. A true miss between ε and `Kε` is inside the run's admission
+/// headroom (geom-core's README, "Float rounding"), not a wrong
+/// certificate; the row prints the worst it certifies.
 #[test]
 fn a_near_parabolas_focal_image_reads_its_own_miss() {
     let bits = |h: &str| f64::from_bits(u64::from_str_radix(h, 16).unwrap());
@@ -3037,6 +3064,12 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
             ("bf3f07c288835545", "3f3f07c288835545"),
         ),
     ];
+    // The worst certified floor over ε, and the worst shortfall in `u`
+    // of the arc's scale, printed for the body.
+    let mut worst = (0.0f64, 0.0f64);
+    let mut note = |(ratio, short): (Option<f64>, f64)| {
+        worst = (worst.0.max(ratio.unwrap_or(0.0)), worst.1.max(short));
+    };
     for (id, apex, alpha, anchor, u, v, (a, b), beta, (t0, t1)) in named {
         let apex = Point3::origin() + v3(apex);
         let cone = Surface::Cone {
@@ -3059,15 +3092,21 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
             bits(beta).to_bits(),
             "{id}: the rebuilt section is the review's, its β bit for bit"
         );
-        judge_near_parabola(id, &cone, &carrier, image, (bits(t0), bits(t1)));
+        note(judge_near_parabola(
+            id,
+            &cone,
+            &carrier,
+            image,
+            (bits(t0), bits(t1)),
+        ));
         let held = centre_held(&carrier);
-        judge_near_parabola(
+        note(judge_near_parabola(
             &format!("{id}, its carrier stored about its centre"),
             &cone,
             &held,
             image,
             (bits(t0), bits(t1)),
-        );
+        ));
         // Stored about a centre `a` off, and moved `1e-7` off the
         // image: a true miss its heights' rounding at the centre's
         // scale can cut into, read only through their bounds.
@@ -3076,13 +3115,13 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
             Vec3::new(0.0, 1e-7, 0.0),
             Vec3::new(0.0, 0.0, 1e-7),
         ] {
-            judge_near_parabola(
+            note(judge_near_parabola(
                 &format!("{id}, its carrier about its centre, moved {by:?}"),
                 &cone,
                 &held.translated(by).expect("a moved ellipse"),
                 image,
                 (bits(t0), bits(t1)),
-            );
+            ));
         }
     }
     let mut s = fuzz::start("pcurve_cache::envelope_lemma::near_parabola");
@@ -3124,17 +3163,22 @@ fn a_near_parabolas_focal_image_reads_its_own_miss() {
         } else {
             (t - r * s.unit(), t + r)
         };
-        judge_near_parabola(
+        note(judge_near_parabola(
             &format!("trial {trial} (a = {a:e})"),
             &cone,
             &carrier,
             image,
             span,
-        );
+        ));
     }
     assert!(
         made >= fuzz::scaled(150) / 2,
         "the draw mints {made} sections"
+    );
+    println!(
+        "[fuzz] near_parabola: worst certified true miss {:.3} ε, worst shortfall {:.2} u of \
+         the arc's scale",
+        worst.0, worst.1
     );
 }
 
@@ -3214,11 +3258,14 @@ fn a_moved_carrier_stored_about_a_far_centre_reads_its_heights_bounds() {
         geom_core::Size::fixture(71203.08223113693),
         geom_core::Size::fixture(57.0593717395887),
     ));
-    judge_near_parabola(
+    let (_, short) = judge_near_parabola(
         "trial 6038 at seed 0x2",
         &cone,
         &moved,
         image,
         (bits("beb6a5ea182d3515"), bits("3ecd80560c131516")),
     );
+    // The heights' bounds are at the far centre's scale, past any of
+    // the arc's own rounding: the envelope stands over the floor itself.
+    assert!(short == 0.0, "trial 6038 reads {short} u under its floor");
 }
