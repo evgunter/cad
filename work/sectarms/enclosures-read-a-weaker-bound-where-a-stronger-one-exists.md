@@ -26,7 +26,7 @@ stronger, equally sound one. Ranked:
 
 1. **`NurbsBoxes::rect_box`** (`crates/geom-brep/src/ssi/enclose.rs:1680`).
    - The first-order box is read from the whole span cell's derivative and never met with the window's own net hull (`rect_enclosure`).
-   - Measured on a dome at h = 1/256: 512× the true range at the apex and 3.6× at a generic point. The restricted net reads 2× and 1.00×.
+   - Measured on a dome at h = 1/256: 512× the true range at the apex and 3.6× at a generic point. The restricted net reads 2× and 1.00×. PR 9281's scratch measurement on that dome read the apex at 1024×. Neither first-order ratio is pinned: the row `the_point_box_beside_a_domes_apex_is_its_ranges_width` pins the met box (at most 4× at the apex and 1.5× at a generic point).
    - Read through it: chart-lane exclusion, `Reader::clears`, `PairBoxes::residual`, `Pair::gap` and `one_arc`.
    - `ssiedge/the-chart-sweeps-first-order-box-reads-its-derivative-off-the-whole-span-cell` covers the derivative, not the missing hull meet.
 2. **φ composed at order 0 over an interior cell** (`implicit_chart.rs:141`, `cells.rs:192`, `ChartPhi::over`).
