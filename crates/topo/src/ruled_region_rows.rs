@@ -987,11 +987,9 @@ fn a_parallel_from_the_cones_apex_is_set_aside() {
 }
 
 /// The straight spline over `[at, at + 1]` in the plane `z = 0.8` that
-/// crosses the plane `y = 0` at `at + 0.35`, at `x = x0`, at a sine of
-/// `10⁻³` (`geom-brep`'s `section_side_rows` fixture). At `at = 10⁹` a
-/// scalar of its parameter is `2.4e-7` along it.
-fn shallow_spline(k: u64, at: f64, x0: f64) -> Edge<f64> {
-    let s = 1e-3;
+/// crosses the plane `y = 0` at `at + 0.35`, at `x = x0`, at a slope of
+/// `s` (`geom-brep`'s `section_side_rows` fixture).
+fn straight_spline(k: u64, at: f64, x0: f64, s: f64) -> Edge<f64> {
     let kv = geom_core::spline::KnotVector::clamped(vec![at, at, at + 1.0, at + 1.0], 1).unwrap();
     let ends = vec![
         Point3::new(x0 - 0.7, -0.7 * s, 0.8),
@@ -1006,59 +1004,79 @@ fn shallow_spline(k: u64, at: f64, x0: f64) -> Edge<f64> {
     )
 }
 
+/// The steep straight spline over `[10⁹, 10⁹ + 1]` in the plane
+/// `z = 0.8` whose crossing of `y = 0` stands `3e-10` past a scalar of
+/// its parameter, `x_lo` from the axis there, and the next scalar
+/// `2.4e-7` further along `x` (`geom-brep`'s `section_side_rows::far_edge`).
+fn far_spline(k: u64, x_lo: f64) -> Edge<f64> {
+    let (at, step) = (1e9, 1.0 / 8_388_608.0);
+    let lo = (0.35f64 / step).floor() * step;
+    let root = lo + 3e-10;
+    let a = Point3::new(x_lo - 2.0 * lo, -2.0 * root, 0.8);
+    let b = Point3::new(a.x + 2.0, a.y + 2.0, 0.8);
+    let kv = geom_core::spline::KnotVector::clamped(vec![at, at, at + 1.0, at + 1.0], 1).unwrap();
+    let net = geom::NurbsCurve3::new(kv, vec![a, b], vec![1.0; 2]).unwrap();
+    edge(
+        k,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (at, at + 1.0),
+        true,
+    )
+}
+
 /// **A spline crossing whose candidates stand on the two halves of a
-/// ruling's plane blocks the path on that edge**, one whose candidates
-/// stand on the axis and on one half grazes, and one whose candidates
-/// agree lands or is no meeting. The ruling at azimuth 0 runs in the
-/// half-plane `x > 0` of `y = 0`, bounded by the axis.
+/// ruling's plane, or along a stretch, blocks the path on that edge**;
+/// one whose candidates stand on the axis beside one half grazes; one
+/// whose candidates agree lands or is no meeting. The ruling at azimuth
+/// 0 runs in the half-plane `x > 0` of `y = 0`, bounded by the axis.
 ///
-/// - On `[10⁹, 10⁹ + 1]` at `x0 = 2.5e-8` the crossing's two adjacent
-///   scalars stand `−1.7e-7` and `+7e-8` from the axis. The meeting is
-///   left unread over its candidates
-///   (`geom_brep::roots::Unsettled::Reach`), and no tolerance moves
-///   either side, so the path is blocked on the spline edge
+/// - A steep crossing over `[10⁹, 10⁹ + 1]` ([`far_spline`]) whose two
+///   adjacent scalars stand `−1.2e-7` and `+1.2e-7` from the axis: the
+///   meeting is left unread over its candidates
+///   (`geom_brep::roots::Unsettled::Reach`), no tolerance moves either
+///   side, so the path is blocked on the spline edge
 ///   (`RegionRefusal::CrossingUnread`), not grazed and not read past.
-/// - At `x0 = 1.9073e-7` the lower scalar stands within the zero band of
-///   the axis and the upper one `2.4e-7` on the ruling's half: a tighter
-///   tolerance could decide the lower one, so the path grazes, as on a
-///   lone `Zero`, and is never blocked.
-///
-/// This row reaches both by definite readings at adjacent scalars, so it
-/// does not lean on a bracket the walk left wide.
+/// - The same with the lower scalar on the axis and the upper `2.4e-7`
+///   on the ruling's half: a tighter tolerance could decide the lower
+///   one, so the path grazes, as on a lone `Zero`, and is never blocked.
+/// - A crossing at a sine of `10⁻³` is held in the band's bracket, a
+///   stretch: blocked as two halves are.
+/// - At 45° on `[0, 1]` its two scalars read alike: on the ruling's half
+///   one sided landing, on the mirror half none.
 #[test]
 fn a_spline_crossing_on_two_halves_of_a_rulings_plane_blocks_the_path() {
-    let read = |at: f64, x0: f64| {
-        let spline = shallow_spline(7, at, x0);
+    let read = |spline: Edge<f64>| {
         let region = cylinder(vec![spline.clone()]);
         let leg = region
             .ruling(foot(&region, wall(0.0, 0.3)), true, true)
             .expect("the leg builds");
         crate::region::landings(&region, &spline, &leg, b())
     };
-    let two = read(1e9, 2.5e-8);
-    assert!(
-        matches!(
-            &two,
-            Err(crate::ray_walk::RayFault::Blocked(RegionRefusal::CrossingUnread { edge, .. }))
-                if *edge == key(7)
-        ),
-        "two halves block the path on the edge: {two:?}"
-    );
-    let axis = read(1e9, 1.9073e-7);
-    assert!(
-        matches!(&axis, Err(crate::ray_walk::RayFault::Graze)),
-        "the axis beside one half grazes: {axis:?}"
-    );
-    for at in [0.0, 1e9] {
-        let own = read(at, 3e-7);
+    let blocked = |label: &str, got: &Result<_, crate::region::Fault>| {
         assert!(
-            matches!(&own, Ok(l) if l.len() == 1 && !l[0].2 && (l[0].0.x - 3e-7).abs() < 3e-7),
-            "at {at}: on the ruling's half, one sided landing: {own:?}"
+            matches!(
+                got,
+                Err(crate::ray_walk::RayFault::Blocked(RegionRefusal::CrossingUnread { edge, .. }))
+                    if *edge == key(7)
+            ),
+            "{label} blocks the path on the edge: {got:?}"
         );
-        let mirror = read(at, -3e-7);
-        assert!(
-            matches!(&mirror, Ok(l) if l.is_empty()),
-            "at {at}: on the mirror half, no meeting: {mirror:?}"
-        );
-    }
+    };
+    blocked("two halves", &read(far_spline(7, -1.19e-7)));
+    let beside = read(far_spline(7, 0.0));
+    assert!(
+        matches!(&beside, Err(crate::ray_walk::RayFault::Graze)),
+        "the axis beside one half grazes: {beside:?}"
+    );
+    blocked("a stretch", &read(straight_spline(7, 0.0, 3e-7, 1e-3)));
+    let own = read(straight_spline(7, 0.0, 3e-7, 1.0));
+    assert!(
+        matches!(&own, Ok(l) if l.len() == 1 && !l[0].2 && (l[0].0.x - 3e-7).abs() < 3e-7),
+        "on the ruling's half, one sided landing: {own:?}"
+    );
+    let mirror = read(straight_spline(7, 0.0, -3e-7, 1.0));
+    assert!(
+        matches!(&mirror, Ok(l) if l.is_empty()),
+        "on the mirror half, no meeting: {mirror:?}"
+    );
 }
