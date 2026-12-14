@@ -14,18 +14,13 @@ mod tests {
     use pncad::document::ProfileDoc;
     use pncad::geom_core::Tol;
 
-    /// The first row the two records hold differently, if one does.
+    /// The first node the two records hold differently and what the
+    /// comparison of its records reads, if one does.
     fn parts(doc: &ProfileDoc, tol: Tol) -> Option<String> {
         let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
-        let [theirs, ours] = lanes_at_the_nominal(doc, &analyzed, &DriveConfig::default(), tol)
+        let lanes = lanes_at_the_nominal(doc, &analyzed, &DriveConfig::default(), tol)
             .expect("the witness builds");
-        let k = (0..theirs.rows.len().max(ours.rows.len()))
-            .find(|&k| theirs.rows.get(k) != ours.rows.get(k))?;
-        Some(format!(
-            "f64 {:?}\nbox lane {:?}",
-            theirs.rows.get(k),
-            ours.rows.get(k)
-        ))
+        lanes.first.map(|first| format!("{first:?}"))
     }
 
     /// **The plate studies and the chain record alike at the nominal**:

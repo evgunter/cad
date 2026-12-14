@@ -4925,6 +4925,49 @@ mod tests {
         super::preview(SketchPlane::xy(), &loops, Tol::witness(), 1.0e-4)
     }
 
+    /// **A slot closing on an undeclared tangent seam is refused there,
+    /// and one whose seam is declared closes with its closing arc drawn
+    /// as an arc**: `tangent_arc_to(Start)` at a tangent seam draws the
+    /// prefix; `tangent_arc_to(StartArriving)` closes, the closing cap
+    /// reaching x = 15 mm.
+    #[test]
+    fn a_slot_closes_with_its_arc_only_where_its_seam_is_declared() {
+        let p = Point2::new;
+        let pt = |x, y| Target::Point(p(x, y));
+        let typed = vec![
+            Step::At(p(0.020, 0.015)),
+            Step::LineTo(pt(0.040, 0.015)),
+            Step::Tangent,
+            Step::TangentArcTo(pt(0.040, 0.025)),
+            Step::Line(0.020),
+            Step::Tangent,
+            Step::TangentArcTo(Target::Start),
+        ];
+        let span = |loops: Vec<Vec<Step<f64>>>| {
+            previewed(loops).map(|drawn| {
+                let xs = drawn.loops[0].points.iter().map(|at| at[0]);
+                (
+                    xs.clone().fold(f64::INFINITY, f64::min),
+                    xs.fold(f64::NEG_INFINITY, f64::max),
+                    format!("{:?}", drawn.loops[0].end),
+                    drawn.invalid.is_some(),
+                )
+            })
+        };
+        let mut declared = typed.clone();
+        declared[6] = Step::TangentArcTo(Target::StartArriving);
+        let typed = span(vec![typed]).expect("the typed slot previews");
+        assert!(
+            typed.2.starts_with("Refused"),
+            "the issue's slot does not close: its close is refused, and the prefix is drawn: {typed:?}"
+        );
+        let declared = span(vec![declared]).expect("the declared slot previews");
+        assert!(
+            declared.2 == "Closed" && declared.0 < 0.0155,
+            "a slot whose seam is declared closes, its closing cap drawn to x = 15 mm: {declared:?}"
+        );
+    }
+
     /// A drawn loop's own vertices, as points.
     fn vertex_points(drawn: &PreviewLoop) -> Vec<[f64; 2]> {
         drawn.vertices.iter().map(|&at| drawn.points[at]).collect()

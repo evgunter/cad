@@ -1784,3 +1784,51 @@ still calls the bar less the ring untraced — the carrier moves it.
   - A panic, an `unwrap` on `Escalated SegmentStraightness`, is on the shallow arch row.
   - The lane now merges main into no-run-gate, re-runs the lost keys, and finds the cause per key. A budget is not raised to get green. If the clause itself makes a valid body refuse, the lane stops and it goes to the designers and Ev.
   - contact-depth does not take the merge until the stop clears.
+- 2026-12-13 10:35Z: **no-run-gate's stop has a cause, and it is not the clause.** Two defects in `part_distance.rs`:
+  - **(A)** The lower bound is an axis-aligned box separation. On a posed or same-carrier cell, the low end stays 0 until cells are about `d` wide, so its cost grows as (L/d)^k. The rod seam needs 27,737 cuts against a budget of 4096. Raising the budget would be a number that happens to pass, so it is not done.
+  - **(B)** The wholeness witnesses are a fixed 8×8 grid (`WITNESS_HALVINGS = 3`): a subdivision count that decides a verdict. The lens of two spheres refuses at every budget.
+
+  Ruled not a fork: `[topology.tiers]` asks for a distance enclosed over the faces and refined until it resolves against the band. The fixes:
+  - (A) A centred cell enclosure with a second-order remainder, read as an oriented slab's separation. A carrier reading may be added only if its doc proves a Euclidean lower bound, through a chord-arc constant enclosed over the reach.
+  - (B) A best-first witness search, stopped at the band's scale.
+
+  Other rows:
+  - Seven `Crosses → Sliver` rows are restated, each with a one-line reason.
+  - For the two carvetail "reads violated" rows, the crossing proof answers first if the ask order allows it cheaply. If not, they are filed P3.
+  - Two rows that newly certify are re-pinned only with an argument that the body is valid.
+  - The shallow arch was no kernel panic: its test helper unwrapped a typed sketch refusal.
+- 2026-12-13 10:48Z: **wedge-clears stops under ruling (b).** Head `b014f389d8`: with no routed-pair stop, every crossing setting pays a full pair-budget walk. All rows pass, and verdicts are identical to main apart from the tie bar, red on both. The cost:
+  - the fast-set tongue row goes from 0.2 s to 26 s;
+  - the tongue rows go from 1–12 s to 100–780 s;
+  - the slow set gains about 1 h 15 min.
+
+  It does not land. Neither of the lane's two options is taken:
+  - (b1) paying it costs every crossing body a user makes about 100×;
+  - (b2) a row-level budget hides that cost.
+
+  The lane measures, changing nothing: what refused each crossing quickly before, and whether the routed walk can refuse by proof, i.e. a crossing read as a sign, with no distance. If it can, cheaply, a routed pair refuses at its first proved crossing. If not, the question goes to the designers as the cost row's (d).
+- 2026-12-13 11:08Z: **no-run-gate's stop clears.** `part_distance.rs` is near-run's file; no-run-gate had it only as of `966048e69c` (6 Dec). Merging near-run's head `7698d5dab5`, with its placement, its carrier floors and its plane part, into no-run-gate:
+  - 0 ask stops; the worst clearing read is 127 cuts against the old 27,737;
+  - all 14 keys present certify as on main;
+  - the seven `Crosses → Sliver` rows go green with no restatement.
+
+  Two rows newly certify (the narrow sector, the cone cut 1e-6 past a graze). They are re-pinned with a validity argument. (A), the box bound, is not needed. (B), the witness count, is replaced in near-run before its freeze by a best-first search stopped at the band, since a count deciding a verdict is what that unit removes.
+  - **Class: a lane diagnosing a stale copy of another unit's file.** A stacked branch's diagnosis is made after merging the current head of each unit beneath it, not on the commit it last merged.
+- 2026-12-13 11:25Z: **wedge-clears goes to the designers.** The lane measured two things, changing nothing:
+  - Every quick refusal of the crossings was the pair-depth stop, `Uncertified` with no witness.
+  - The certificate has no reading that convicts. Its outcomes are `Certified | Split | Refuse | Cusp`, and every `Violated` comes from the distance path, which the clause forbids between faces that share an edge.
+
+  So the question of what ends a routed walk on a crossing body, what the user is told, and at what cost has no answer within the ruled design. It is a fork: one stop refuses a valid body, and the other costs about 100×. Statement: `embed/w3-briefs` `briefs/design-routed-crossing.md` at `fa237002ce`. The protocol's draw is on `analysis/design-fork/embed-what-stops-a-routed-walk-on-a-crossing`; three designers, dispatched concurrently. wedge-clears holds at `b014f389d8` and does not land.
+- 2026-12-13 13:23Z: **The routed-crossing fork goes to Ev: [ev] PR 9184.** Three designers, first reports in agreement, two closing rounds on the wording. The clause adds a conviction to `[topology.tiers]`: two cells are shown to cross by a change of side. That is two distances past the band with opposite signs, joined by a path in one cell, with every point where it can meet the other surface decided inside that face's trim, off what the cells share. No stop on a depth or a count; the budgets stay as the backstop. Scope: any two cells. Distance's conviction stays where it reads. Whether distance stops convicting for vertex-only and self pairs is left to PR 8359's classes 2 and 3. The fork record is `analysis/design-fork/embed-what-stops-a-routed-walk-on-a-crossing`.
+  - wedge-clears (PR 8359) holds at `b014f389d8` until Ev answers. Its tour run: the 84 bodies' verdicts are identical to main's, and summed walk time is 83.9 s against 76.5 s. The per-cell floor's cost lands only on crossing bodies.
+  - The unit after Ev answers: build the reading as an enclosure (closed-form sides, or an existence test on a box), seek the common point first or read at subtree roots, and search the reach (no reach constant). `Crossing` gets two variants and E7 names both. The rows: the control tongue and the flat cone keep "never `Crosses`"; mutants for sides read without the trim placements, for one side only, and for a reach under the band. Report the drum, lune and tour costs.
+  - **Class (designer B): "walks to the pair budget" is not routed-only.** It is main's class since PR 8930 (`work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`): `Outcome::Split` says "a smaller pair may" and nothing says "cannot". A change of side is the "cannot" for crossings, and typed-stuck is the one for touches at a shared cell. Design them as one enum growing, not two patches.
+  - Designer B's probe reads the carvetail fold as a transversal crossing off the seam, not only a wedge inversion at the seam as its row's doc says. To be checked when the unit pins it.
+  - Filed `a-departure-refusal-names-the-shared-edge-when-the-undecided-pair-lies-elsewhere` (P3): the `Uncertified` text names the shared edge whichever pair did not certify.
+
+## 2026-12-13 23:00Z — widths-as-signs through its delta round (orchestrator)
+
+- PR 9120's delta pair (R1, R2 on `25e019de00`, brief `acf1e58794`) both returned APPROVE-WITH-FIXES with no MAJOR and no verdict moved. The second fix pass (`f32eb5b2d2`) is test rows, doc comments and filings only; read by the orchestrator, no third round. Then a merge of main `c91b10709d` (census 363/142) and the twisted-loft filing closed: main's row is green again since `282c5fa2d1b` (PR 9186, `spline_plane` chosen near its points, banded at both scalars). The second-reviewer row rides last (`8886ce3cc8`); merge on `gate ok`.
+- **Class: a row's "Red if" sentence written from the brief's wording rather than from the mutant table.** Both delta reviewers found two such docs naming reds no built mutant produces (the cap row under `zero`/`abs`, the strip end's straight leg under `zero`); the fix pass checked every "Red if" sentence on the branch against the rows' panics under each mutant and found two more wrong. Any brief that asks a lane for "Red if" docs now asks for them to be read off the mutant run, not written ahead of it.
+- Ruled: `[topology.tiers]` has two kinds of reading, a sign and a distance; a sign of an advance, an eigenvalue or a slope is a sign, and no third kind is coined.
+- `embed/no-run-gate` (PR 8537) restated the twisted-loft row against main's then-red form; with main green again, the lane is to take main's form on its next merge and drop the restatement if main's row is green there.

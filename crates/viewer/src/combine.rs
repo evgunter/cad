@@ -61,11 +61,17 @@ use pncad::document::{SpokenVar, VarId, VarKind};
 ///
 /// **A family picked whole at a member or a tool seat (a `Bodies`) is
 /// every member**, and the panel says so ([`crate::seats::pick_said`]).
-/// A viewport pick on a drawn copy reads that member (`xs[i]`).
+/// A graph pick names the family whole at every seat; a click on one
+/// drawn member reads the family whole at a union's member and a
+/// subtraction's tool, and that member at an intersect's member and the
+/// body kept ([`Seat::reads_a_click_whole`]). The panel's member row
+/// chooses one member (`xs[i]`), or every member again.
 ///
 /// **Changing the operation re-seats what is held**, in pick order: a
 /// member list becomes the subtraction's body kept and its tools, and
-/// the subtraction's picks become a member list. Nothing is re-read
+/// the subtraction's picks become a member list. A clicked read is
+/// decided again for its new seat, and the member row's choice is kept
+/// ([`crate::seats::Port::reseated`]). Nothing is re-read
 /// from the document, so a pick keeps the label it was spoken with
 /// until the next respeak.
 ///
@@ -182,12 +188,26 @@ impl BooleanTool {
             (held, _) => held,
         };
         self.op = op;
+        let seats: Vec<(usize, Seat)> = self
+            .held
+            .each()
+            .into_iter()
+            .map(|(i, _)| (i, self.seat(i)))
+            .collect();
+        for (i, seat) in seats {
+            if let Some((_, port)) = self.held.at_mut(i) {
+                *port = core::mem::replace(port, Port::ALONE).reseated(seat);
+            }
+        }
     }
 
     /// **The seat pick `i` sits in**: a member, or for a subtraction the
     /// body kept (`0`) or a tool.
     fn seat(&self, i: usize) -> Seat {
         match (&self.held, i) {
+            (BooleanPicks::Members(_), _) if self.op == BooleanOp::Intersect => {
+                Seat::IntersectMember
+            }
             (BooleanPicks::Members(_), _) => Seat::Member,
             (BooleanPicks::Cut { .. }, 0) => Seat::SubtractFrom,
             (BooleanPicks::Cut { .. }, _) => Seat::SubtractTool,
@@ -251,10 +271,11 @@ impl BooleanTool {
     }
 
     /// [`Self::pick`] of the output `body` a viewport pick hit: a
-    /// split's half is read by its port and a family's member by its
-    /// index values. A split picked in the graph waits for its half
-    /// ([`Self::choose_half`]); a family picked there is read whole
-    /// until one member is chosen ([`Self::choose_member`]). A
+    /// split's half is read by its port, and a family's member, where
+    /// the seat reads a click as the member, by its index values. A split
+    /// picked in the graph waits for its half ([`Self::choose_half`]); a
+    /// family picked there, or clicked at a union's member or a tool, is
+    /// read whole until one member is chosen ([`Self::choose_member`]). A
     /// subtraction's pick fills the body kept while it is open, and
     /// appends a tool after.
     pub fn pick_at(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: Option<u32>) {
@@ -267,8 +288,9 @@ impl BooleanTool {
                 Port::at_seat(doc, node, read, body, seat),
             )
         };
+        let member = self.seat(0);
         match &mut self.held {
-            BooleanPicks::Members(members) => members.push(pick(Seat::Member)),
+            BooleanPicks::Members(members) => members.push(pick(member)),
             BooleanPicks::Cut { from, tools } => match from {
                 None => *from = Some(pick(Seat::SubtractFrom)),
                 Some(_) => tools.push(pick(Seat::SubtractTool)),
@@ -289,9 +311,31 @@ impl BooleanTool {
     /// copies, whole or one member: member `i` of a union or an
     /// intersect, pick `i` of a subtraction. A no-op on any other pick.
     pub fn choose_member(&mut self, i: usize, at: Vec<i64>) {
+        self.choose_members(i, Some(at));
+    }
+
+    /// **Pick `i` reads every member again**, where it reads a family
+    /// chosen down to one member: the member row's way back to the
+    /// family whole. A no-op on any other pick.
+    pub fn choose_every_member(&mut self, i: usize) {
+        self.choose_members(i, None);
+    }
+
+    /// [`Self::choose_member`] (`Some`) or [`Self::choose_every_member`]:
+    /// what the member row answers.
+    pub fn choose_members(&mut self, i: usize, at: Option<Vec<i64>>) {
         if let Some((_, port)) = self.held.at_mut(i) {
             *port = core::mem::replace(port, Port::ALONE).chosen_member(at);
         }
+    }
+
+    /// **Whether pick `i` reads one member a seat taking every member
+    /// could widen back to the family whole**: the member row offers
+    /// "every member" on it.
+    pub fn widens(&self, i: usize) -> bool {
+        self.held
+            .at(i)
+            .is_some_and(|(_, port)| port.reads_one_member() && self.seat(i).takes_every())
     }
 
     /// The picks reading a family, whole or one member, in pick
@@ -332,6 +376,7 @@ impl BooleanTool {
     /// node left the document leaves its list, and the body kept empties
     /// its seat.
     pub fn reconcile(&mut self, doc: &Doc<ProfileProgram>) -> Vec<SeatEvent> {
+        let member = self.seat(0);
         let lost = |list: &mut Vec<Pick>, seat: Seat| {
             let (kept, gone): (Vec<_>, Vec<_>) = core::mem::take(list)
                 .into_iter()
@@ -342,7 +387,7 @@ impl BooleanTool {
                 .collect::<Vec<_>>()
         };
         match &mut self.held {
-            BooleanPicks::Members(members) => lost(members, Seat::Member),
+            BooleanPicks::Members(members) => lost(members, member),
             BooleanPicks::Cut { from, tools } => {
                 let mut events = Vec::new();
                 if from
@@ -389,7 +434,7 @@ impl BooleanTool {
         };
         match &self.held {
             BooleanPicks::Members(members) if members.is_empty() => {
-                Err(SeatError::Empty { seat: Seat::Member })
+                Err(SeatError::Empty { seat: self.seat(0) })
             }
             BooleanPicks::Members(members) => {
                 let members = (0..members.len()).map(read).collect::<Result<_, _>>()?;

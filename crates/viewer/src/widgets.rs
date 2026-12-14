@@ -5961,7 +5961,15 @@ mod count_site_tests {
         let moved = bumped(
             (),
             move |ui, ()| {
-                crate::pane::create::member_rows(ui, [(0, "pick".to_owned(), members.clone())]);
+                crate::pane::create::member_rows(
+                    ui,
+                    [crate::pane::create::MemberRow {
+                        pick: 0,
+                        called: "pick".to_owned(),
+                        members: members.clone(),
+                        widens: false,
+                    }],
+                );
             },
             |(), painted| {
                 painted
@@ -6021,31 +6029,44 @@ pub(crate) fn offer_controls(
     offers: &[crate::recourse::Offer],
     theme: &Theme,
 ) -> Option<Taken> {
-    use crate::recourse::Offer;
     let mut taken = None;
-    let controls: Vec<_> = offers
-        .iter()
-        .filter_map(|offer| Some((offer.label()?, offer)))
-        .collect();
+    let (controls, words): (Vec<_>, Vec<_>) =
+        offers.iter().partition(|offer| offer.label().is_some());
     if !controls.is_empty() {
         ui.horizontal_wrapped(|ui| {
-            for (label, offer) in controls {
-                if ui.button(label).clicked() {
-                    taken = Some(match offer {
-                        Offer::Commit(commit) => Taken::Op(commit.op.clone()),
-                        Offer::Lead(lead) => Taken::Lead(lead.clone()),
-                        Offer::Unoffered(_) => unreachable!("words have no control"),
-                    });
-                }
+            for offer in controls {
+                taken = taken.take().or(offer_control(ui, offer, theme));
             }
         });
     }
-    for offer in offers {
-        if let Offer::Unoffered(act) = offer {
-            message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
-        }
+    for offer in words {
+        offer_control(ui, offer, theme);
     }
     taken
+}
+
+/// **One offer, drawn**: its button where it is an act this viewer
+/// takes, answering what a click took; its words where it is not.
+pub(crate) fn offer_control(
+    ui: &mut egui::Ui,
+    offer: &crate::recourse::Offer,
+    theme: &Theme,
+) -> Option<Taken> {
+    use crate::recourse::Offer;
+    match offer {
+        Offer::Commit(commit) => ui
+            .button(offer.label()?)
+            .clicked()
+            .then(|| Taken::Op(commit.op.clone())),
+        Offer::Lead(lead) => ui
+            .button(offer.label()?)
+            .clicked()
+            .then(|| Taken::Lead(lead.clone())),
+        Offer::Unoffered(act) => {
+            message_toned(ui, act.words(), theme, crate::frame::Tone::Advisory);
+            None
+        }
+    }
 }
 
 /// **A kernel sentence drawn by [`sentence`]**: a mention inside one
