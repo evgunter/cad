@@ -455,9 +455,15 @@ apart off the cells the faces share. (1) is a local certificate:
   edge or vertex along one tangent ray.
 
 A face on an analytic carrier is injective by its kind; a torus needs
-R > r decided first. A pair that is neither certified nor separated
-refuses typed. A non-touching pair at distance 0 is a violation, with
-a witness, unless its faces share an edge: that pair is refused. The clearance question between two scopes is metric only:
+R > r decided first. A pair is a violation, with a witness, in two
+ways: a non-touching pair at distance 0 whose faces share no edge (a
+*coincidence*: two points decided within ε), or a pair shown to cross
+by a change of side (a *passage*: a path in one cell from one side of
+the other face's carrier to the other, each side decided past the
+band, the cell inside its face and every point where the path can meet
+that carrier inside the other face; `[topology.tiers]`). A pair that is
+neither certified, separated nor shown to cross is split, and refuses
+typed at the walk's budgets. The clearance question between two scopes is metric only:
 scopes that meet are at distance 0, with the witness named on the
 shared cell.
 

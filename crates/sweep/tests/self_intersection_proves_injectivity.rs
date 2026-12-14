@@ -3573,11 +3573,11 @@ fn a_conical_and_a_toroidal_wall_hold_within_the_default_budget() {
 /// is presented on the one sheet of its own span a cell meets, and a
 /// cell that meets two is split, so the crossing is reached. The two
 /// share the strut, so the cells about the crossing are read by distance
-/// only to clear them; the angle reading neither certifies nor convicts
-/// them, so the walk halves them under the per-cell floor until the pair
-/// budget refuses the wall and the flap (`Budget { Pairs }`, the cost
-/// `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`). Red too if such a pair is certified without being
-/// asked: it then `Holds`.
+/// only to clear them; the angle reading does not certify them, and a
+/// pair of their cells about the crossing is shown to cross by a change
+/// of side: the wall and the flap are told `Crossed`, with the passage.
+/// Red too if such a pair is certified without being asked: it then
+/// `Holds`.
 #[test]
 fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     fn pierced<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -3696,20 +3696,16 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
         "[selfx] the seam-crossing wall and its flap: {:?} {:?}",
         report.verdict, report.receipt
     );
-    let BoundVerdict::Refused(EngineRefusal::Budget {
-        stop: CellBudget::Pairs { .. },
-        a,
-        b,
-    }) = report.verdict
-    else {
+    let BoundVerdict::Crossed(passage) = report.verdict else {
         panic!(
-            "the flap crosses the wall at u = 5 and is refused at the pair budget: {:?} {:?}",
+            "the flap crosses the wall at u = 5 and is told so by a passage: {:?} {:?}",
             report.verdict, report.receipt
         )
     };
+    let (a, b) = passage.faces;
     assert!(
         (a, b) == (wall, flap) || (a, b) == (flap, wall),
-        "refused on the wall {wall:?} and the flap {flap:?}: {a:?} {b:?}"
+        "the passage is the wall's {wall:?} and the flap's {flap:?}: {passage:?}"
     );
 }
 
@@ -11126,7 +11122,7 @@ fn tipped_about<T: Scalar>(
 }
 
 /// **A base tipped up through a cut cone's wall is never read embedded,
-/// and is refused on the base and the wall.** [`THROUGH_BASE`]'s base piece turned
+/// and is told it crosses the wall.** [`THROUGH_BASE`]'s base piece turned
 /// about the chord it shares with the cut cap, its rim side lifted: the
 /// lifted base stands outside the wall, which narrows upward, so the
 /// two faces cross beside the rim they share. That is a crossing INSIDE
@@ -11135,11 +11131,10 @@ fn tipped_about<T: Scalar>(
 /// [`a_cone_cut_out_through_its_base_holds_in_every_placement`] is no
 /// longer refused on at once. Going on with it splits it. The base and
 /// the wall share the rim, so their cells are read by distance only to
-/// clear them; the crossing is neither cleared nor certified, so the walk
-/// halves them under the per-cell floor until the pair budget refuses the
-/// lifted base on the base and the wall (`Budget { Pairs }`), at both
-/// scalars (the cost
-/// `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`).
+/// clear them; the crossing is neither cleared nor certified, and a pair
+/// of their cells is shown to cross by a change of side: the lifted base
+/// is told `Crossed` on the base and the wall, with the passage, at both
+/// scalars.
 /// No reading convicts
 /// it yet (`work/embed/` "a real crossing between faces that meet is
 /// refused without a witness"). Tipped the other way the base leaves
@@ -11206,11 +11201,10 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
                  told a crossing: {w:?}",
                 w.a, w.b
             ),
-            BoundVerdict::Refused(EngineRefusal::Budget {
-                stop: CellBudget::Pairs { .. },
-                a,
-                b,
-            }) => (a == base && wall(b)) || (b == base && wall(a)),
+            BoundVerdict::Crossed(passage) => {
+                let (a, b) = passage.faces;
+                (a == base && wall(b)) || (b == base && wall(a))
+            }
             _ => false,
         }
     }
@@ -11222,7 +11216,7 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
         if angle < 0.0 && tol().eps() >= 1e-10 {
             assert_eq!(
                 told, [true; 2],
-                "lifted by {angle}: refused on the base and the wall at both scalars"
+                "lifted by {angle}: told the base and the wall cross, at both scalars"
             );
         }
     }

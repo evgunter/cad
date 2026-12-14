@@ -6880,11 +6880,12 @@ pub enum Embedding {
     /// Every pair of the scope's faces, each face against itself
     /// included, is certified apart off the cells of M it shares.
     Embedded,
-    /// Two points of the boundary that are not one point of it, which
-    /// the verifier decided coincide: their separation decided `Zero`,
-    /// at most ε. A separation in the band is no coincidence; it is
-    /// declined. Never told of two faces that share an edge, whose pairs
-    /// distance only clears.
+    /// The boundary is not injective, with a witness ([`Crossing`]): two
+    /// points of pieces that do not meet, decided within ε of each other
+    /// (a coincidence; a separation in the band is declined, and two faces
+    /// that share an edge are never told one, since distance only clears
+    /// their pairs), or a pair of cells shown to cross by a change of side
+    /// (a passage).
     Crosses(Crossing),
     /// The engine could not certify the scope embedded: never read as
     /// [`Self::Embedded`].
@@ -6983,8 +6984,9 @@ pub struct EmbeddingReport {
 /// within the band (`Enclosure::joins`) is one point of the boundary
 /// there, so it is passed over for the next. Between two faces that
 /// share an edge, distance only clears a pair of cells: what it does not
-/// clear is the certificate's (`injective::strip`), which certifies,
-/// splits or refuses, and never convicts.
+/// clear is the certificate's (`injective::strip`), which certifies it,
+/// or splits it unless the pair is shown to cross by a change of side
+/// (`injective::shown_to_cross`), the other witness, a [`Passage`].
 ///
 /// **`band` beside a verdict decided at a tolerance.** Nothing ties the
 /// two: `of`'s facts carry no tolerance. Its runs are lengths, but an

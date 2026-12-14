@@ -17029,7 +17029,7 @@ fn passes(
     inside: &mut dyn FnMut(bool, (f64, f64), (f64, f64)) -> bool,
 ) -> Option<crate::clearance::Passage> {
     let psi = Psi::Carrier(implicit_of(y, band)?);
-    if !matches!(y.surface, Surface::Plane { .. }) {
+    if !matches!(y.surface, Surface::Plane { .. } | Surface::Cylinder { .. }) {
         return None;
     }
     let (u, v) = (x.u, x.v);
@@ -17060,7 +17060,8 @@ fn passes(
     let (p, _, dp) = *read.iter().find(|r| r.1)?;
     let (q, _, dq) = *read.iter().find(|r| !r.1)?;
     let path = ((p.0.min(q.0), p.0.max(q.0)), (p.1.min(q.1), p.1.max(q.1)));
-    let at = chart_placement(y.surface, x.surface.rect_enclosure(path.0, path.1))?;
+    let near_u = geom::mid_param(y.u.0, y.u.1);
+    let at = chart_placement(y.surface, x.surface.rect_enclosure(path.0, path.1), near_u)?;
     (inside(x_is_b, u, v) && inside(!x_is_b, at.0, at.1)).then_some(crate::clearance::Passage {
         faces: (x.face, y.face),
         path: [p, q],
@@ -17071,14 +17072,27 @@ fn passes(
 
 /// **Where the points of a box lie in a carrier's chart**, as a rectangle
 /// holding the place of every point of the box that is on the carrier: a
-/// plane's affine chart. `None` for a carrier with no such placement here,
+/// plane's affine chart, or a cylinder's height and its angle within half
+/// a turn of `near_u`. `None` for a carrier with no such placement here,
 /// or where the enclosure does not certify.
-fn chart_placement(surface: &Surface<Interval>, p: Point3<Interval>) -> Option<ChartRect> {
-    let Surface::Plane { frame } = surface else {
-        return None;
+fn chart_placement(
+    surface: &Surface<Interval>,
+    p: Point3<Interval>,
+    near_u: f64,
+) -> Option<ChartRect> {
+    let (cu, cv) = match surface {
+        Surface::Plane { frame } => {
+            let d = p - frame.origin();
+            (d.dot(frame.u_ref()), d.dot(frame.v_ref()))
+        }
+        Surface::Cylinder { frame, .. } => {
+            let d = p - frame.origin();
+            let angle = geom::Azimuth::of(d.dot(frame.v_ref()), d.dot(frame.u_ref()))
+                .near(Interval::from_bounds(near_u, near_u));
+            (angle, d.dot(frame.axis()))
+        }
+        _ => return None,
     };
-    let d = p - frame.origin();
-    let (cu, cv) = (d.dot(frame.u_ref()), d.dot(frame.v_ref()));
     (cu.is_certified() && cv.is_certified()).then(|| ((cu.lo(), cu.hi()), (cv.lo(), cv.hi())))
 }
 

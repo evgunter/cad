@@ -9,7 +9,7 @@
 
 use crate::EdgeKey;
 use crate::FaceKey;
-use crate::clearance::{Budgets, CertificateArm, Embedding, EngineRefusal, SharedCell};
+use crate::clearance::{Budgets, CertificateArm, Crossing, Embedding, EngineRefusal, SharedCell};
 use crate::polyhedron_by_euler_ops::P;
 use crate::test_support_fixtures::{describe_as_intersections, line, plane_every_face};
 use geom_core::{Band, Point3, Real as _, Tol};
@@ -436,16 +436,17 @@ fn the_tongue_through(t: f64, y0: f64, xt: f64, pose: Pose) -> Built {
 }
 
 /// **A face passing through its neighbour along the line of their edge,
-/// past its end, is never `Embedded`** (the split-wall tongue with `T`
+/// past its end, is told it crosses** (the split-wall tongue with `T`
 /// crossing `y = 0`). `A` and `B` share `S`; `B` runs on down through `A`
 /// along `y = z = 0` from about `x = xt` to `x = 4`, metres from `S`'s
 /// end. Both faces are planes and `S` a line, so the strip is live on
 /// every routed pair. Red if a routed pair is certified without being
 /// asked, or if a grown rectangle drops the cell it was grown from: the
-/// crossing then reads `Embedded`. Every setting that builds is read;
+/// crossing then reads `Embedded`; red too if the crossing is not shown by
+/// a change of side ([`Crossing::Passage`]). Every setting that builds is read;
 /// the census of those that do not is pinned at each ε measured.
 #[test]
-fn a_face_through_its_neighbour_past_their_edge_is_never_embedded() {
+fn a_face_through_its_neighbour_past_their_edge_is_told_it_crosses() {
     let mut seen = Census::default();
     for (t, y0) in THROUGH {
         for xt in THROUGH_XT {
@@ -454,8 +455,8 @@ fn a_face_through_its_neighbour_past_their_edge_is_never_embedded() {
                 seen.count(&read);
                 if let Ok(got) = read {
                     assert!(
-                        matches!(got.verdict, Embedding::Refused(_)),
-                        "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, {name}, is refused: {:?} {:?}",
+                        matches!(got.verdict, Embedding::Crosses(Crossing::Passage(_))),
+                        "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, {name}, is told it crosses: {:?} {:?}",
                         got.verdict,
                         got.receipt
                     );
@@ -590,36 +591,37 @@ const DIPS: [(f64, f64, f64, f64); 8] = [
 ];
 
 /// What the dip rows assert of one setting read: refused.
-fn assert_the_dip_refused(
+fn assert_the_dip_crosses(
     (t, y0, d, g): (f64, f64, f64, f64),
     name: &str,
     got: &crate::clearance::EmbeddingReport,
 ) {
     assert!(
-        matches!(got.verdict, Embedding::Refused(_)),
-        "{SCALAR}: the dip at t = {t}, y0 = {y0}, d = {d}, g = {g}, {name}, is refused: {:?} {:?}",
+        matches!(got.verdict, Embedding::Crosses(Crossing::Passage(_))),
+        "{SCALAR}: the dip at t = {t}, y0 = {y0}, d = {d}, g = {g}, {name}, is told it crosses: {:?} {:?}",
         got.verdict,
         got.receipt
     );
 }
 
-/// **A dip through a neighbour past their edge is never `Embedded`**
+/// **A dip through a neighbour past their edge is told it crosses**
 /// (the dipped tongue): `B` dips below `A` between `x ≈ 1.5` and `2.5`,
 /// half a metre past the end of the edge `S` they share, and crosses it
 /// there. Both faces are planes and `S` a line, so the strip is live.
 /// Red if a routed pair is certified without being asked, or if a grown
-/// rectangle drops the cell it was grown from. Every setting that builds
-/// is read; the census of those that do not is pinned at each ε
-/// measured.
+/// rectangle drops the cell it was grown from; red too if the crossing is
+/// not shown by a change of side ([`Crossing::Passage`]). Every setting
+/// that builds is read; the census of those that do not is pinned at
+/// each ε measured.
 #[test]
-fn a_dip_through_a_neighbour_past_their_edge_is_never_embedded() {
+fn a_dip_through_a_neighbour_past_their_edge_is_told_it_crosses() {
     let mut seen = Census::default();
     for (t, y0, d, g) in DIPS {
         for &(name, pose) in &POSES {
             let read = the_pair_read(|| the_dipped_tongue(t, y0, d, g, pose));
             seen.count(&read);
             if let Ok(got) = read {
-                assert_the_dip_refused((t, y0, d, g), name, &got);
+                assert_the_dip_crosses((t, y0, d, g), name, &got);
             }
         }
     }
@@ -639,16 +641,18 @@ fn a_dip_through_a_neighbour_past_their_edge_is_never_embedded() {
 /// **The fast gate's guard on a crossing through a face's inside**: the
 /// face-through row's setting `t = 0.5`, `y0 = 0.2`, `xt = 2.5`, as
 /// built, where `B` runs down through `A`'s inside from about `x = 2.5`
-/// to `x = 4`. Red if a routed pair is certified without being asked
-/// where either cell holds no boundary of its face: the crossing then
-/// reads `Embedded`.
+/// to `x = 4`, is told it crosses, with the passage of one face's cell
+/// through the other. Red if a routed pair is certified without being
+/// asked where either cell holds no boundary of its face (the crossing
+/// then reads `Embedded`), or if a crossing between faces that share an
+/// edge is not shown by a change of side.
 #[test]
-fn a_face_through_its_neighbours_inside_is_refused() {
+fn a_face_through_its_neighbours_inside_is_told_it_crosses() {
     let ((t, y0), xt) = (THROUGH[2], THROUGH_XT[2]);
     let got = the_pair_asked(&the_tongue_through(t, y0, xt, AS_BUILT));
     assert!(
-        matches!(got.verdict, Embedding::Refused(_)),
-        "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, as built, is refused: {:?} {:?}",
+        matches!(got.verdict, Embedding::Crosses(Crossing::Passage(_))),
+        "{SCALAR}: B through A at t = {t}, y0 = {y0}, xt = {xt}, as built, is told it crosses: {:?} {:?}",
         got.verdict,
         got.receipt
     );
