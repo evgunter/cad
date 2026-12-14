@@ -25901,11 +25901,13 @@ mod presentation_rows {
         }
     }
 
-    /// **A corner a rounding off straight is a corner's two pieces.** Its
-    /// rims' stored lines are not one line as values, so the corner is
-    /// not read as one side, however near straight: which side of
-    /// straight it lies on is never decided by value. Red if straightness
-    /// is read by an angle or a width instead of the stored lines.
+    /// **A corner a rounding off straight, and a slit, are a corner's two
+    /// pieces.** The first's rims' stored lines are not one line as
+    /// values, so it is not read as one side, however near straight:
+    /// which side of straight it lies on is never decided by value. The
+    /// slit's are one line, leaving the vertex along one ray. Red if
+    /// straightness is read by an angle or a width instead of the stored
+    /// lines, or a slit is taken for straight.
     #[test]
     fn a_corner_a_rounding_off_straight_is_two_pieces() {
         let f = sector_at_vertex_1(PZ, PX, heading(180.0 + 1e-7), (1, 2));
@@ -25923,6 +25925,21 @@ mod presentation_rows {
         assert!(
             matches!(first.zero, Zero::Point(..)) && matches!(second.zero, Zero::Side(..)),
             "the off-edge piece's corner and the shared edge's side"
+        );
+        // A slit: both rims along `+x`, one stored line, leaving the
+        // vertex along one ray. Not straight: the face is everything but
+        // the slit, no half-plane.
+        let slit = sector_at_vertex_1(PZ, PX, PX, (1, 2));
+        let read = present_plane(
+            &cell_of(&slit, &local, about, about),
+            &[1],
+            &[vertex(1)],
+            band(),
+        );
+        assert!(
+            !matches!(&read, Ok(Presentation::Of(p)) if matches!(p.zero, Zero::Past(..))),
+            "a slit read as one side: {:?}",
+            read.as_ref().map(|p| p.pieces().len())
         );
     }
 

@@ -359,6 +359,39 @@ fn a_keel_on_the_floor_subtracts_as_its_slit_form() {
     }
 }
 
+/// **The slit's two walls meet off any shared edge, and the embedding
+/// question finds it**: the keel's two wedge faces rest on the floor
+/// along the slit, so every door's result, in every pose, reads `Crosses`
+/// from `clearance::embedded`. The floor's rims at the keel's ends lie on
+/// the slit's line and leave their vertex along one ray, a slit, which is
+/// no straight corner. Red if a reading certifies the meeting on the
+/// slit away.
+#[test]
+fn every_door_s_slit_reads_crossing_its_floor() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = t();
+    let band = geom_core::Band::linear(tol).expect("a linear band");
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 1 << 16,
+    };
+    for row in &ROWS {
+        for pose in poses() {
+            for (what, r) in doors(row, &pose) {
+                let b: &Body<f64> = &r.body;
+                let geometric = topo::geometric(b, tol).expect("tier 3");
+                let faces = b.faces().map(|(k, _)| k).collect();
+                let report = embedded(&geometric, faces, band, budgets);
+                assert!(
+                    matches!(report.verdict, Embedding::Crosses(_)),
+                    "{what}: {:?}",
+                    report.verdict
+                );
+            }
+        }
+    }
+}
+
 /// **The doors agree**: the split's side holding the walls, of the box
 /// `[0, 4]² × [−1, 1]` less the trench split by `z = 0`, is the body the
 /// Boolean builds, at every extent: the same volume, solids, and
