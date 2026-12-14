@@ -43,26 +43,50 @@ The sites the reviews counted are all through it now:
 - `relations.rs`;
 - `session/refuse.rs` (`Refusal`'s `Display`, `render`, `undeclared_wording`).
 
-**What is left:**
-- **The scan's blind spot.** A sentence bound to a name and formatted by
-  that name (`let s = Said(..).sentence(); format!("{s}")`) is not seen,
-  and neither is a `Say` value whose own `Display` is the kernel's
-  outside this crate. A typed plain-text value (a newtype the formatting
-  macros cannot take a `Sentence` into) would close it.
-- **Plain lines cannot hover.** A seated tool's held-picks line
-  (`seats::seat_line`), the mirror's plane line and the placement
-  editor's row say two unlabelled nodes of one kind alike ("member 1:
-  Extrude; member 2: Extrude", two copies "on Place"). A node the
-  speaker cannot name reads `node`. Drawing those lines as sentences
-  (mentions, so each name's hover gives its tag) is the fix the ruling
-  points at.
+**What the second fix pass closed.**
+- The kernel no longer writes a tag as plain words: a node the
+  speaker's document did not hold (`node <tag>`), a space with no name
+  and no definer (`the space <id>`) and the read a name came through
+  (`read <tag>`) are `Run::ByTag` runs, which `tree::said` and a drawn
+  sentence say in words, the tag on hover.
+- The held-picks lines (`seats::picks_line` and every tool's `line`)
+  are sentences, drawn with their mentions (`create::picks_line_ui`), so
+  two unlabelled nodes of one kind each hover their tag.
+- `tree::Plain` bounds the viewer helpers that write what they are
+  handed into plain text (`ToolKind::says`/`refuses`, `PanelRefusal`,
+  `seats::open_pick`/`picks_line`, `placement::pick_lost`,
+  `widgets::message_toned`/`message_link`, `app::toned`), so a kernel
+  `Sentence` passed to one directly does not compile. It is a hint, not
+  a door: `String::from`, `.into()`, `.to_string()`, `format!` and
+  `format_args!` all still turn a sentence into the kernel's spelling,
+  and `frame::Message::new` and `Offer::commit` take a `String` outside
+  the bound.
+- An unnamed variable reads as its reader where the document is at
+  hand (`props::variable_label`, VR2) and as "an unnamed variable"
+  where not, its id on hover.
 
-## Seen again (ux/mate-picks, PR 9155)
+**What the third fix pass closed.**
+- **The class door is a check, not a list**: every frame the app
+  harness paints (`app::drive::painted`, under `Driven` and `Driver`)
+  fails when a run outside a tooltip spells a node's tag or a
+  variable's or space's id (`drive::tags_in_plain_view`), so every
+  driven test is a probe. `drive::KNOWN_TAG_SITES` is where a site it
+  cannot yet hold would be listed, by its row; it is empty.
+- What it found, now words: the placement editor's value fields while
+  a change lands (`placement::value_text`), the taken-name refusal
+  (`ByTag::Aside`), the status line's maintenance notices (a
+  sentence, not `row.to_string()`), and a name's profile step
+  (`ByTag::Step`). Fixed without a probe reaching them: the check
+  finding's offer buttons (`recourse.rs`), a driven field's formula
+  reading an undeclared or unnamed variable (`props::Definition::of`),
+  `EvalError` (a `Say` value now, its variables mentions),
+  `Speaker::output` and `Speaker::space` with no document.
 
-A landed mate's row now says its seats as written through the same
-door (`placement::SeatReads::said`, through `tree::said`), so it reads
-as the picks did. That includes the collision: in
-`mate_kinds::a_landed_frame_mate_says_each_seat_and_each_side`, the
-`on` and `to` of a frame between post_b's copy and post_a's copy read
-word for word alike (`…, on InstantiatePart`). The test therefore
-tells the two copies apart by what each seat holds, not by the line.
+**What is left** (outside what any probe reaches):
+- A sentence flattened by the kernel's spelling (`format!("{s}")`,
+  `.to_string()`, `String::from`) on a surface no driven test paints
+  still shows its tags; the painted-run check finds it the day a test
+  paints it. The scan (`tree::plain_text_tests`) catches the
+  spellings it names in source, not a sentence bound to a name first.
+- `refactor.rs` writes a profile step's tag as words in its own
+  refusals (`profile step {step}`); no viewer surface paints them yet.

@@ -5,7 +5,8 @@ cargo run -p viewer --features app -- [document.pncad]
 ```
 
 With no path it opens on an empty untitled document, what **New…**
-gives. The optional path is opened at startup through the same typed `Open`
+gives — except that New… names it, and the toolbar shows that name
+until a save gives the document a file. The optional path is opened at startup through the same typed `Open`
 operation the dialog feeds — and it is the only way to open a document
 on a system with no file-chooser backend (below).
 
@@ -505,12 +506,12 @@ gate's own header states the rest of its blind spots.
 
 ### The drivers
 
-**Two drivers, fourteen modules — and the table counts MODULES.** The
+**Two drivers, fifteen modules — and the table counts MODULES.** The
 rule above ratifies two drivers, `session` and `app`; the app driver is
-split for size across thirteen of the rows below (*The app driver, split for
-size*), so the roster is fourteen rows long. A reader who
+split for size across fourteen of the rows below (*The app driver, split for
+size*), so the roster is fifteen rows long. A reader who
 takes the two as a count over this table meets a contradiction, and the
-count that answers to it is **fourteen**.
+count that answers to it is **fifteen**.
 
 **This table is the roster**, not a summary of one:
 `viewer-module-kinds.sh` reads it, requires every module in it to
@@ -520,7 +521,7 @@ side of that pairing — the modules that declare the kind:
 
     rg --files-with-matches '^//! Module kind: \*\*driver\*\*' crates/viewer/src | wc -l
 
-which prints **14**, one per row below; drop the `| wc -l` and it names
+which prints **15**, one per row below; drop the `| wc -l` and it names
 them. That pairing is exactly what the gate holds the two sides to. So a new module OF the app driver is a row
 here plus its own header; a third DRIVER is an amendment to the rule
 above as well, and neither is a header edit alone.
@@ -540,6 +541,7 @@ above as well, and neither is a header edit alone.
 | `pane::view` | the view pane |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
+| `widgets::escape` | every read of the Escape key: who of egui's takers and this crate's readers claims a frame's Escape, and whether the floating windows get it |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver **and** the parent of six vocabularies, so
@@ -742,10 +744,14 @@ rows `permitted_during_value_gesture` says no to, checked once in
 dissolved under the pointer is the half-acted state that refusal
 exists to prevent. So the precondition is established before either
 door writes anything, and the reset re-checks nothing — a check there
-could only fire with the session already half-replaced. `path` and
+could only fire with the session already half-replaced. `backing` and
 `resolver` are facts about the backing file rather than about the
 document, and are the part of the two doors that genuinely differs:
-`Open` sets both, `NewDocument` clears both.
+`Open` makes `backing` the opened `File` and binds a resolver to its
+folder; `NewDocument` makes it `Named`, with the name New… was given
+and no file, and drops the resolver. `Backing` is one of untitled,
+that name, or a file, so the document's name and its path cannot
+disagree.
 
 **That table governs value gestures only, and there is a second.** The
 free-move drag `DisplayState` owns is a different value with a
@@ -1106,14 +1112,20 @@ tool's loads are built from the landed run alone, so `PickIndexError`,
 `UndrawnBody`, `IdMapError`, `EdgeNameFault`, `EdgeNamesRefused`, `PickError`,
 `DrawnBody`, `BlendEvent`, `PatchNameFault`, `idpass::IdAnswer` and
 `idpass::Disagreement` carry no document and implement `Say`; their
-`Display` says each node by its tag. The frame that draws one speaks
+`Display` is plain text as the viewer writes it (`tree::display_said`),
+where a node no document says is words (`a node not in this
+document`), its tag on the hover of a drawn sentence (GUI-DESIGN G4).
+VR2 reads an unnamed variable "as a hex tag in diagnostics, as a node
+does", which defers to the node's rule: the kernel keeps the hex, and
+the viewer, following G4, says an unnamed variable by its reader or as
+"an unnamed variable", its id on hover. The frame that draws one speaks
 it from the landed document (`DocSession::landed_pair`), the one whose
 ids it is spelled in: `frame::pick_refusal`, `frame::index_badge`,
 `frame::held_edges_badge`, `frame::tool_notice` (through
 `ToolNotice::said`), `Disagreement::notice`, the blend panel's target
 line and the profile-on-a-face form's latch readouts. A value carried past the frame
 that made it keeps the document it is spelled in (`frame::Spelled`),
-and is said by its tags from any other: the held-edge refusal the
+and is said in words from any other, its tags on hover: the held-edge refusal the
 viewport leaves for the next frame's toolbar is one, since an `Open`
 between the two lands another document. `BlendEvent::TargetLost`
 names its node by the last label the document gave it, since no later
@@ -1350,11 +1362,19 @@ has no verdict, an instance's standing, and the acts the failure
 offers. A status arriving or leaving there moves no row under the
 pointer, on any frame, and nor does anything else the pane keys as a
 block arriving, leaving or changing height above the pointer: each
-part of what is said about the selection (its header, its status, the
-display toggle, the product and placement lines, the sweep forms), a
-profile row's fields with the refused sentence under them, a
-`Close loop` offer, the profile editor's verdict, and a slot row's
-refused sentence (`pane::hold`). While the pointer is on the pane's
+part of what is said about the selection (its header, each piece of
+its status keyed by what it is and each of its offers on a line of its
+own, the display heading and toggle apart, why there is no free-move
+probe and the probe or its recourse apart, the product's sentence and
+its button apart, each placement offer's sentence and its button apart,
+the sweep forms), a profile row's fields, the
+refused sentence under a profile row or a slot row (the doors under it
+in no block), a `Close loop` offer, and the profile editor's verdict
+(`pane::hold`). Nothing a person can point at sits under a changing
+part of its own block, and a control others can arrive ahead of has a
+line of its own; where a block holds several pointables they change
+together, as one thing (a profile row's fields, a status's pointers,
+the selection's header). While the pointer is on the pane's
 rows, room a block above it gives up is left reserved, and room it
 takes comes from that reserve and then from a scroll, drawn again
 before the frame is shown. The reserve and the scroll are given back
@@ -2216,10 +2236,11 @@ is handed no slot row for a selection whose standing is not live, so a
 slot drag whose own preview lands an evaluation its picked face does
 not survive loses its only door under the pointer still holding it:
 nothing reports the release, the drag stays open with no pointer behind
-it, and `Refusal::GestureInFlight` — *"finish the drag first"* — then
-answers every operation that moves the document. A refusal naming a
-remedy that does not exist is the honesty rule inverted, and it was the
-state of both gestures: `SessionOp::CancelGesture` and
+it, and `Refusal::GestureInFlight` then answers every operation that
+moves the document. It names the toolbar's *Cancel drag*
+(`refuse::CANCEL_DRAG`, the door's own label), because a refusal naming
+a remedy that does not exist is the honesty rule inverted, and that was
+once the state of both gestures: `SessionOp::CancelGesture` and
 `SessionOp::CancelFreeMove` each had an arm in `perform` and no emitter
 anywhere in the crate.
 
@@ -2284,13 +2305,16 @@ drag's.
 `egui` aborts a drag on Escape and on nothing else, by clearing the
 dragged widget — so the abort arrives at `widgets::drag_gesture_ops` as
 an ordinary `drag_stopped` frame, and the chrome that does not read the
-key reports an abandonment as a release. That branch is the whole of
-what this crate reads a key for: which of the two things the toolkit
-already did is being reported. It decides no key→operation vocabulary
-(`input::PRESETS` states what one would have to decide first), and it
-is read directly from the key rather than inferred from the absence of
-a pointer release, because a long touch also ends a drag with no
-release and means something else.
+key reports an abandonment as a release. That branch decides which of
+the two things the toolkit already did is being reported, and it is
+read directly from the key rather than inferred from the absence of a
+pointer release, because a long touch also ends a drag with no release
+and means something else. It is one of the crate's readers of Escape,
+all of which are `widgets::escape`'s: refused text put back is
+another, and the floating windows close on an Escape none of them, and
+none of egui's own takers, took. None of it is a key→operation
+vocabulary a preset could change (`input::PRESETS` states what one
+would have to decide first).
 
 A drag has two ends and they mean opposite things, so the emitted
 operation is a parameter of the mapping beside the commit — and a
@@ -2361,9 +2385,13 @@ is its preview.
   keeps it as a draft over the document, shows the door's refusal, and
   commits the draft whole on the first later change that makes it pass.
   So an unclosed chain is a draft that waits, never a document state,
-  and nothing waits on an Apply button. **Undo takes back the editor's
-  changes one at a time**, a pending one as surely as one that landed
-  (`ProfileEdit::take_back`): a change the door has not taken is the
+  and nothing waits on an Apply button. The door judges only what no
+  values make valid (DESIGN `[recipe.doors]`), so a circle typed
+  across the outline before its radius lands, and the profile shows
+  its failure (a failed profile stands in as its loops, below) until
+  a later change clears it, in whichever order the values are typed.
+  **Undo takes back the editor's changes one at a time**, a pending
+  one as surely as one that landed (`ProfileEdit::take_back`): a change the door has not taken is the
   draft's to undo, and the reload after the history undoes a landed
   one reopens the draft as it stood before it (`ProfileEdit::resume`),
   so a chain written one row at a time unwinds one row at a time
@@ -2718,12 +2746,25 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`), for a viewport pick on that drawn member. A
-graph pick of a family names the node: a list seat (a member, a
-subtract's tool) reads the family whole until the panel's member row
-chooses one, and a one-body seat (a subtract's kept body) offers "each
-member", which writes a binder the graph shows. A member read keeps its
-output, so a pick of a drawn half reads one half of one member. A family
+indices (`pattern[1]`). A graph pick of a family names the node, and
+reads the family whole at every seat. A click on one drawn member reads
+the family whole at a union's member and a subtract's tool, the seats
+that take a family as every member (`[repetition]`), so a click on one
+pin of a row cuts the row, never one hole of it silently. At an
+intersect's member and at a one-body seat the click reads the member
+clicked: a row intersected whole is empty wherever its members stand
+apart. Either read holds until the panel's member row chooses one
+member, or, where the seat takes every member, every member again. A
+change of operation decides a click again for its new seat and keeps
+the row's choice. The seat decides all of this in one place
+(`seats::Members::picked`, which a pick and a re-seat both ask). A
+combine homes on its first operand's space (`session::in_one_space`):
+a family whole in another space is moved only by its pattern, so the
+combine is refused `SpaceMismatch` at the edit door, while a lone body
+in another space is placed into the first's. A graph pick of a family at a one-body seat
+(a subtract's kept body) offers "each member", which writes a binder
+the graph shows. A member read keeps its output, so a pick of a drawn
+half reads one half of one member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
 read does to a copy of its family is a takeover not yet ruled. Every other
@@ -2781,6 +2822,11 @@ not draw is said, never dropped. When the failure is fixed the
 stand-ins are intermediate again, with nothing stored. Show and hide in the View pane are display state on top of it,
 and never enter the model. The product stays the slot the document
 writes.
+
+A failed profile stands in the same way, as the loops it writes: they
+are drawn where the document puts them, in the stand-in mark, as far as
+they got where a step itself failed, with the failing place lit and the
+failure's callout at it. Clicking them selects the profile.
 
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The

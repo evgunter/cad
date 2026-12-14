@@ -79,41 +79,59 @@ fn three_dual_interval_bodies_copy_out_to_their_interval_builds() {
     );
 }
 
-/// **A fit's round count, which no re-derivation recomputes, read in the
-/// copy; and the two bodies' comparison reading an approximated face's
-/// certificate.** The cap's fit is restated as one that took seven rounds
-/// (`OffsetCertificate::rounds`: "whoever holds the honest count passes it
-/// across a re-derivation"). The copy's certificate is the base fit's
-/// re-derivation: its count reads 0, and `stored_differences` names no
-/// surface for it.
+/// **An approximated cap's copy earns its certificate on its own slot,
+/// and the comparison reads it.** The copy holds a certificate its
+/// base's fit derived on the copied surface, limb for limb the build's
+/// (the limbs are measurements of one triple), and `stored_differences`
+/// names no certificate. *Breaks if* the copy carries the build's
+/// certificate instead of earning one (the slot's support would be the
+/// build's surface, so the copy's finish would derive), or the
+/// comparison stops reading a slot's certificate.
 #[test]
-fn an_approximated_caps_round_count_and_the_comparison() {
-    use crate::common::approx::box_with_spline_cap;
+fn an_approximated_caps_copy_earns_its_certificate() {
     let tol = Tol::witness();
-    let (first, cap) = box_with_approx_cap(0.05, 1e-9);
-    let geom::Surface::Approx(a) = first.face(cap).unwrap().surface().unwrap() else {
-        panic!("an approximated cap")
-    };
-    let counted = geom::ApproxSurface::certify(a.spec(), |_, _, _| {
-        Ok::<_, ()>(a.certificate().carrying_rounds(7))
-    })
-    .unwrap();
-    let (body, cap) = box_with_spline_cap(geom::Surface::Approx(std::sync::Arc::new(counted)));
+    let (body, cap) = box_with_approx_cap(0.05, 1e-9);
     let copy = copied_out(&body, tol).expect("the capped box copies out");
-    let certificate = |b: &Body<f64>| match b.face(cap).unwrap().surface().unwrap() {
-        geom::Surface::Approx(a) => *a.certificate(),
-        _ => panic!("an approximated cap"),
+    let slot = |b: &Body<f64>| {
+        let record = b.get_face(cap).unwrap().surface;
+        b.surface_slot(record).unwrap().clone()
     };
-    let (theirs, ours) = (certificate(&body), certificate(&copy));
-    let differ = stored_differences(&copy, &body);
-    assert_eq!(theirs.rounds, 7, "the build's count");
-    assert!(
-        differ.iter().any(|d| d.starts_with("surfaces")) || ours.rounds == theirs.rounds,
-        "the caps' certificates differ ({} rounds against {}) and the comparison names no surface: {differ:?}",
-        ours.rounds,
-        theirs.rounds
+    let (theirs, ours) = (slot(&body), slot(&copy));
+    let (t, o) = (
+        theirs.certificate().expect("the build's cap holds one"),
+        ours.certificate().expect("the copy's cap earns one"),
     );
-    assert_eq!(ours.rounds, theirs.rounds, "the copy keeps the fit's count");
+    assert_eq!(
+        (
+            o.hull_sup,
+            o.on_locus_max,
+            o.normal_floor,
+            o.curvature_reach,
+            o.cells
+        ),
+        (
+            t.hull_sup,
+            t.on_locus_max,
+            t.normal_floor,
+            t.curvature_reach,
+            t.cells
+        ),
+        "the copy's certificate measures the same triple"
+    );
+    assert!(
+        matches!(ours.offset(), Some(topo::ApproxRead::Read(..))),
+        "the copy's certificate was derived on the copy's own surface"
+    );
+    assert_eq!(
+        ours.classified(),
+        Some(geom_brep::run_classification(tol).unwrap()),
+        "the copy earns its certificate at the run's ε"
+    );
+    let differ = stored_differences(&copy, &body);
+    assert!(
+        !differ.iter().any(|d| d.contains("certificate")),
+        "the caps' certificates agree limb for limb: {differ:?}"
+    );
 }
 
 /// **A box at the symbolic scalar copies out to itself**: `Sym<f64>` is

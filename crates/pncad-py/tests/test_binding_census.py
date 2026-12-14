@@ -1652,6 +1652,9 @@ BOUND_AS = {
     # the LANE decides.
     "ParamBoxError": "EvaluationError.kind",
     "SeedError": "EvaluationError.kind",
+    # `ParamBoxError::AxisUnbound`'s reason, crossing inside that tag
+    # (`axis_unrepresentable` or `axis_needs_session`).
+    "SpanRefusal": "EvaluationError.kind",
     # --- the certified range's doors and the two enums its answer
     # reads as words. The search itself, its field, its seed and its
     # answer types cross name for name (`src/py/range.rs`).
@@ -2603,6 +2606,10 @@ NOT_BOUND = {
     # mention's node rides as the payload's `NodeId`.
     "Mention": SHAPE,
     "Mentioned": SHAPE,
+    # A thing a sentence says only by its tag (an absent node, an
+    # unnamed space, a carry's read): Python reads it in the message
+    # text, spelled by its tag.
+    "ByTag": SHAPE,
     "Put": SHAPE,
     "Run": SHAPE,
     "SaidName": SHAPE,
@@ -2614,6 +2621,10 @@ NOT_BOUND = {
     "say": SHAPE,
     "sentence": SHAPE,
     "display_said": SHAPE,
+    # A load refusal said by the document the file spells: Python's
+    # `load` raises `PersistError`, whose message and payload carry the
+    # refusal, its nodes riding the payload as `NodeId`s.
+    "load_refusal_said": SHAPE,
     "node_text": SHAPE,
     "var_text": SHAPE,
     "VarDef": f"{GAP}: B-VAR-ID a variable's minted identity",
@@ -3809,6 +3820,10 @@ NOT_BOUND = {
     "MemoDial": SHAPE,
     "NodeStoreSize": SHAPE,
     "ParamBox": SHAPE,
+    # Where a `Parted` refusal's records part, the payload of
+    # `RefusalReason`'s `Parted` arm; the Python word is `"parted"` alone.
+    "PartedAt": SHAPE,
+    "Parting": SHAPE,
     "ParamBoxVerdict": SHAPE,
     "PerParam": SHAPE,
     "ReasonClass": SHAPE,

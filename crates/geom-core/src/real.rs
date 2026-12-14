@@ -422,7 +422,7 @@ pub trait Real:
     /// through [`CertifiedEnclosure::carried`] or by the bridge
     /// ([`Real::certified`]), so a scalar that holds records and cannot
     /// certify is not constructible from this side.
-    type Carries<C: Copy + Debug + Send + Sync + 'static>: Copy + Debug + Send + Sync + 'static;
+    type Carries<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
 
     /// **A certify half, reached from construction that runs at every
     /// scalar** (the crate README, DL5.3): `half` is run where the
@@ -2125,8 +2125,8 @@ pub mod bounds_allowlist {
     //! is what keeps `Bounds` off `topo`'s doors: the lane is a sealed
     //! VALUE (`geom_brep::NurbsLane`) whose one constructor carries the
     //! lane bound, handed to the certifying doors as their `lane`
-    //! argument, and `topo`'s doors reach those doors through the
-    //! scalar's policy (`AtRestPolicy::attach_edge`). Injection moves a
+    //! argument, and `topo`'s doors reach those doors through the edge
+    //! door's certify half (`geom_brep::EdgeCurve::attach`). Injection moves a
     //! bound onto a narrower signature; it does not remove one.
     //!
     //! **2026-09-02, amending the entry above rather than adding a row — the
@@ -2161,14 +2161,12 @@ pub mod bounds_allowlist {
     //!
     //! **2026-10-25 (Ev's ruling on PR 5689; `geom-brep` README C2) — the
     //! edge door split as a BOUND.** An edge door is two functions: the
-    //! mint (`geom_brep::EdgeCurve::mint`), construction at any deciding
-    //! scalar, and the certification (`EdgeCurve::certify`,
+    //! mint (`geom_brep::certify`'s `MintedEdge`), construction at any
+    //! deciding scalar, and the certification (`EdgeCurve::certify`,
     //! `certify_stated`, `recertify`, `recertify_stated` and the engine
     //! they share), bounded on `Decide + `[`CertifiedBounds`](super::CertifiedBounds)
     //! and taking the lane as a plain argument. `geom_brep::certify`
-    //! carries those doors for that reason, and `topo::policy_lane` the
-    //! certifying scalars' door bodies their policies run
-    //! (`certifying_attach`, `certifying_reattach`), and nothing else: the
+    //! carries those doors for that reason, and nothing else: the
     //! compound is forced for the reason the entry above gives, and what it
     //! buys is that no code path at a dual can name a certifying function —
     //! a compile error, not a runtime `None`. What an edge carries is the
@@ -2342,7 +2340,10 @@ pub mod bounds_allowlist {
     //! dual by the trait's own clause), and is counted in its own file:
     //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
     //! certification at rest, which hands its arguments to
-    //! `PcurveCache::recertify`.
+    //! `PcurveCache::recertify`; and `geom_brep::certify`'s `EdgeChecks`
+    //! and `AtRest`, the edge door's checks over a minted edge and at
+    //! rest, which hand theirs to the engine and to
+    //! `EdgeCurve::recertify_stated` with `NurbsLane::certified`.
     //!
     //! **2026-12-06 (Ev's answer on `[ev]` PR 7835, the crate README's
     //! DL5.2 place row) — `anchor_place`, the slide's place.** The one
@@ -2464,12 +2465,12 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// ([`Real::Carries`]): a constructor of a held record on the trait
     /// a dual does not implement. The other is the bridge
     /// ([`Real::certified`]), which holds the record of the half it ran.
-    fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
+    fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
     where
         Self: Real;
 
     /// The record `held` holds.
-    fn held<C: Copy + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
+    fn held<C: Clone + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
     where
         Self: Real;
 
@@ -2684,12 +2685,9 @@ impl ProvedZero {
 /// **A scalar that transports tangents and never certifies** — the
 /// dual's side of [`Real::Carries`]' partition: its doors construct and
 /// never check, and what they hold in a record's place is
-/// [`Uncertified`]. No scalar implements both this and
-/// [`CertifiedEnclosure`].
-pub trait TangentTransport: Real {
-    /// What this scalar holds in a record's place.
-    fn uncertified<C: Copy + Debug + Send + Sync + 'static>() -> Self::Carries<C>;
-}
+/// [`Uncertified`], which its bridge ([`Real::certified`]) returns. No
+/// scalar implements both this and [`CertifiedEnclosure`].
+pub trait TangentTransport: Real {}
 
 /// `f64` refuses on NaN and only on NaN: the bracket is the value, so
 /// the value being poison is the whole of its domain-violation channel
@@ -2700,11 +2698,11 @@ impl CertifiedEnclosure for f64 {
         (!self.is_nan()).then_some((self, self))
     }
 
-    fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
     }
 
@@ -2889,7 +2887,7 @@ impl Real for f64 {
 
     const NAME: &'static str = "f64";
 
-    type Carries<C: Copy + Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + Debug + Send + Sync + 'static> = C;
 
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,

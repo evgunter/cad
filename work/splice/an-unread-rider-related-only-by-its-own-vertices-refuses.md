@@ -234,3 +234,24 @@ would read, the lofted cylinder's shape before LATHE cut its walls at
 the sub-arc joints. The wall's pin now names this row
 (`walls::CURVED_JOIN_STOPS`). At 1e-6 the union stops before here, in the join
 (`ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`).
+
+## Lily wall 8 no longer reaches it (2026-12-11, SECTARMS `sectarms/join-spline-edge-in-face`)
+
+`slit::conic_or_line_on` now reads any carrier against a spline face by
+the curve × face table's spline-face arm
+(`geom_brep::NurbsLane::chart_meetings`, through `slit::chart_crosses`).
+Where every box of the span and the chart is clear of the band or holds
+one transverse meeting, the arm reads the carrier `Off`. That is a
+geometric certificate, as an analytic pair's pose is. It is not the
+lineage exemption, and it rests on nothing about the operand's
+embedding. Lily wall 8's rim arc meets the leaf's other wall's chart at
+its two ends alone, so it reads `Off`. The union builds and stops at
+its result's volume
+(`quad/a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane`);
+the probe and `walls::CURVED_JOIN_STOPS` are re-pinned there. The
+same reading covers a NURBS span against a plane it ends on: the
+composite door reads such a plane too, past the net's hull. The rows
+left here are the ones an `Unread` carrier still reaches: a spiric
+against a curved surface it is not read off (the tilted rod's other
+spins, their own row), a spline touching a surface or lying on it, and a
+`Periodic` carrier, which the table routes unbuilt everywhere.

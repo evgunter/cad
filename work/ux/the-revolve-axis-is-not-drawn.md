@@ -141,6 +141,16 @@ editor-core door above. A path sweep's
 `heading`, a bare `Angle` in the profile's plane, is the same class
 and wants a `Direction2` read; it needs its own row.
 
+## State (2026-12-13)
+
+The axis is drawn by PR 8981 (`ux/viewport`). The re-seat on a datum,
+which waits on nothing, is its own row,
+`a-profile-cannot-be-re-seated-on-a-datum`. What is left here (the
+axis as a line of the profile, its pick, re-pointing, no default axis)
+waits on SELFREF's chain ending in
+`work/selfref/a-revolves-axis-line-holds-a-point2-and-a-direction2.md`,
+so the row is parked on it.
+
 ## Landed: the display half, on today's stored axis (PR 8981)
 
 While a revolve, or a profile a revolve reads, is the selection, its
@@ -155,13 +165,3 @@ picked, and hidden with the profile's outline.
 
 Still open: the axis as a line of the profile (the design above), the
 kernel half, and the pick.
-
-## State (2026-12-13)
-
-The axis is drawn by PR 8981 (`ux/viewport`). The re-seat on a datum,
-which waits on nothing, is its own row,
-`a-profile-cannot-be-re-seated-on-a-datum`. What is left here (the
-axis as a line of the profile, its pick, re-pointing, no default axis)
-waits on SELFREF's chain ending in
-`work/selfref/a-revolves-axis-line-holds-a-point2-and-a-direction2.md`,
-so the row is parked on it.

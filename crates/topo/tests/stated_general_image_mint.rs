@@ -243,10 +243,9 @@ fn refuses_at_check_4_without_the_door<T: AtRestPolicy>(carrier: Carrier) {
     };
     let surface = body.get_surface(chart_curve.surface).unwrap().clone();
     let (t0, t1) = curve.params();
-    let got = geom_brep::PcurveCache::certify_general(
-        Arc::clone(image),
-        t0,
-        t1,
+    let got = geom_brep::PcurveCache::certify_stated_image(
+        &geom_brep::Pcurve::General(Arc::clone(image)),
+        (t0, t1),
         curve.carrier(),
         &surface,
         band,

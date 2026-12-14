@@ -46,20 +46,15 @@ impl ViewerBehavior<'_> {
     /// held as that expression, its number the reading, locked; text
     /// typed into any field is an expression the draft holds.
     ///
-    /// Returns `false`, having said why in the actionable colour, when
-    /// the node is no profile the editor can hold: the caller shows the
-    /// slot rows instead.
-    pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> bool {
+    /// Drawn only for a node the editor can hold
+    /// ([`crate::sketch::held_written`], which the inspector's
+    /// `EditSurface` asked): one it cannot is edited by its slot rows,
+    /// under why, and draws nothing here.
+    pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         let session = self.session;
         let doc = session.committed_doc();
-        if let Err(refusal) = self.drafts.profile_edit(doc, node) {
-            crate::widgets::message_toned(
-                ui,
-                format!("the profile editor cannot hold this profile: {refusal}"),
-                &self.theme,
-                frame::Tone::Actionable,
-            );
-            return false;
+        if self.drafts.profile_edit(doc, node).is_err() {
+            return;
         }
         self.profile_drawn.edit = true;
         notation_row(
@@ -115,11 +110,10 @@ impl ViewerBehavior<'_> {
         if let Some(note) = self.step_note.and_then(|note| note.for_held(edited)) {
             crate::widgets::message_toned(ui, note.to_string(), &theme, frame::Tone::Advisory);
         }
-        // Escape with no field keeping the keyboard puts back what the
-        // draft holds where refused text stood, as a slot row's does.
+        // Escape puts back what the draft holds where refused text
+        // stood, by the slot row's own rule.
         if news.standing.is_some()
-            && ui.input(|input| input.key_pressed(egui::Key::Escape))
-            && ui.memory(|memory| memory.focused().is_none())
+            && crate::widgets::escape::take_for_refused_text(ui.ctx(), news.standing_field)
         {
             news.standing = None;
         }
@@ -143,7 +137,6 @@ impl ViewerBehavior<'_> {
                 .take_heard(heard, self.tools, self.session.committed_doc());
             self.notices.extend(news);
         }
-        true
     }
 }
 
@@ -195,9 +188,16 @@ enum HeldAct {
     Number(SlotValue),
     /// Text typed into the field.
     Text(String),
-    /// A gesture's press, release or Escape: nothing is opened to land.
+    /// A drag's release: the draft already holds what it left.
     Rest,
+    /// A drag's Escape: the draft gets back what it held at the press.
+    Abandon,
 }
+
+/// What a held field's draft held when its drag was pressed: what
+/// Escape puts back.
+#[derive(Clone, Copy, Debug)]
+struct HeldAtPress(f64);
 
 /// **One argument's field over what the draft holds** — the slot row's
 /// value field ([`ViewerBehavior::slot_value_ui`]: the same widget, the
@@ -225,7 +225,7 @@ fn held_field(
     held: &mut f64,
     refused: Option<&str>,
     notices: &mut Vec<frame::Message>,
-) -> Option<HeldEntry> {
+) -> (Option<HeldEntry>, Option<egui::Id>) {
     // The step's arguments wrap on lines of their own (`step_rows_ui`):
     // a field that has no room left on this one goes to the next,
     // where it has all of it.
@@ -243,9 +243,13 @@ fn held_field(
         row.slot,
         props::rendering_unit(row.dimension, row.unit, notation),
     );
+    let key = crate::widgets::slot_field_key(node, row.slot);
+    // What the draft held when the drag was pressed, until it ends.
+    let pressed_at = key.with("held at press");
     let mut acts = Vec::new();
-    value_field_ops(
+    let drawn = value_field_ops(
         ui,
+        Some(key),
         showing,
         GestureVocabulary::held(
             HeldAct::Begin,
@@ -257,6 +261,7 @@ fn held_field(
                 }
             },
             HeldAct::Rest,
+            HeldAct::Abandon,
         ),
         FieldVocabulary {
             number: HeldAct::Number,
@@ -274,8 +279,21 @@ fn held_field(
                 if let Err(refusal) = crate::session::driven_refusal(node, row, notation) {
                     notices.push(frame::refusal_message_untargeted(&refusal));
                 }
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(pressed_at, HeldAtPress(*held)));
+            }
+            HeldAct::Abandon => {
+                if let Some(HeldAtPress(value)) = ui.ctx().data_mut(|data| {
+                    let at_press = data.get_temp::<HeldAtPress>(pressed_at);
+                    data.remove::<HeldAtPress>(pressed_at);
+                    at_press
+                }) {
+                    *held = value;
+                }
             }
             HeldAct::Hold(value) => *held = value,
+            // A typed lone `0` is written as a literal here, not the
+            // constant: work/ux/a-template-zero-is-written-as-a-typed-literal.md.
             HeldAct::Number(value) => match props::typed_formula(slot, value, unit) {
                 Ok(literal) => typed = Some(HeldEntry::Literal(literal)),
                 Err(error) => notices.push(frame::refusal_message_untargeted(
@@ -286,7 +304,7 @@ fn held_field(
             HeldAct::Rest => {}
         }
     }
-    typed
+    (typed, drawn.map(|field| field.id))
 }
 
 /// **The edit door's arguments**, for one held loop. Every argument
@@ -316,6 +334,8 @@ struct HeldArgs<'d, 'o> {
     drawn: Vec<(usize, SlotRow, String)>,
     /// Per field typed into: its row, its argument and the entry.
     typed: Vec<(usize, StepArg, HeldEntry)>,
+    /// The field the refused text stands in, once drawn.
+    standing_field: Option<egui::Id>,
     /// What the fields said.
     notices: Vec<frame::Message>,
 }
@@ -337,15 +357,19 @@ impl ArgDoors for HeldArgs<'_, '_> {
             .as_ref()
             .filter(|(at, each, _, _)| *at == row && *each == arg)
             .map(|(_, _, text, _)| text.as_str());
-        if let Some(entry) = held_field(
+        let (entry, drawn) = held_field(
             ui,
             (self.node, self.notation),
             (&held, name),
             value,
             refused,
             &mut self.notices,
-        ) {
+        );
+        if let Some(entry) = entry {
             self.typed.push((row, arg, entry));
+        }
+        if refused.is_some() {
+            self.standing_field = drawn;
         }
         if let Some(committed) = of(&self.committed) {
             self.drawn.push((row, committed, name.to_owned()));
@@ -463,6 +487,9 @@ pub(crate) struct FieldNews {
     /// draft keeps it as a committed step ([`ProfileEdit::ids`]): the
     /// step whose walls the picture lights.
     pub(crate) edited: Option<StepId>,
+    /// The field the refused text stands in, where it was drawn this
+    /// frame: whose Escape is that text's own.
+    pub(crate) standing_field: Option<egui::Id>,
 }
 
 /// **The edit door's body, over its draft**: one step list
@@ -534,12 +561,16 @@ pub(crate) fn edit_door_ui(
     // The rows the committed slots' doors read: the landed document's,
     // so a reading under a field follows a drag of what it reads.
     let committed_rows = props::slot_rows(landed, node);
-    // Each loop the rows hold, as an outline where they can be read at
-    // plain numbers: what a new loop keeps clear of when the preview
-    // drew nothing.
-    let outlines: Vec<Option<Vec<[f64; 2]>>> =
-        views.iter().map(|steps| row_outline(steps)).collect();
-    remember_drawn(ui, node, preview);
+    // Each loop as the preview's replay draws it alone, where its rows
+    // read at plain numbers: what a new loop keeps clear of when the
+    // whole preview draws nothing. Each by its identity: the committed
+    // step it starts with.
+    let loop_keys: Vec<Option<StepId>> = edit
+        .ids()
+        .iter()
+        .map(|ids| ids.iter().flatten().next().copied())
+        .collect();
+    remember_drawn(ui, node, preview, &loop_keys);
     let last_circle =
         views
             .iter()
@@ -614,6 +645,7 @@ pub(crate) fn edit_door_ui(
             standing,
             drawn: Vec::new(),
             typed: Vec::new(),
+            standing_field: None,
             notices: Vec::new(),
         };
         // A step with no view at plain numbers is shown as written.
@@ -675,6 +707,9 @@ pub(crate) fn edit_door_ui(
                 .map(|(row, arg, text)| ((index, row), arg, text)),
         );
         news.notices.append(&mut args.notices);
+        if args.standing_field.is_some() {
+            news.standing_field = args.standing_field;
+        }
         let held_steps = shown.iter().zip(&list).filter(|(was, _)| !was.is_blank());
         for (at, (was, now)) in held_steps.enumerate() {
             if let (StepRow::Step(was), StepRow::Step(now)) = (was, now)
@@ -730,7 +765,14 @@ pub(crate) fn edit_door_ui(
         .map(|(index, row)| Change::Row(index, row))
         .chain(removed.map(Change::RemoveLoop))
         .chain(added.and_then(|kind| {
-            let drawn = placed_among(ui, node, preview, &outlines);
+            // Only an add reads the loops drawn alone: replayed here, on
+            // its click.
+            let outlines: Vec<Option<Outline>> = edit
+                .steps(landed, tol)
+                .iter()
+                .map(|steps| drawn_alone(steps, tol))
+                .collect();
+            let drawn = placed_among(ui, node, preview, (&outlines, &loop_keys));
             let change = new_loop(kind, edit, last_circle, &drawn, (notation, landed));
             if change.is_none() {
                 news.notices.push(frame::Message::new(
@@ -792,7 +834,14 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
         }
         if let Some(sentence) = drivers_hold(edit, landed) {
-            crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
+            // Its mentions are words here: the editor's lines follow no
+            // link.
+            let _ = crate::widgets::sentence(
+                ui,
+                &sentence,
+                landed,
+                Some((&theme, frame::Tone::Actionable)),
+            );
         }
         // The door's refusal of a chain for not closing is the
         // preview's own news, said again in the lattice's words: only
@@ -818,108 +867,90 @@ fn drawn_id(node: RecipeNodeId) -> egui::Id {
     egui::Id::new("profile_last_drawn").with(node)
 }
 
-/// **Keep the loops a preview drew**, every frame one draws, per loop:
-/// [`placed_among`]'s fallback for a loop whose rows cannot be read.
+/// A loop's outline, as a closed polyline in sketch-plane metres.
+type Outline = Vec<[f64; 2]>;
+
+/// What a loop is remembered by: the committed step it starts with, and
+/// what the preview drew of it.
+type Remembered = Vec<(StepId, Outline)>;
+
+/// **Keep the loops a preview drew**, every frame one draws, each by the
+/// committed step it starts with (`keys`, in the draft's loop order): a
+/// loop the editor made has none, and is not kept. [`placed_among`]'s
+/// fallback for a loop that cannot be drawn alone.
 fn remember_drawn(
     ui: &egui::Ui,
     node: RecipeNodeId,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
+    keys: &[Option<StepId>],
 ) {
     if let Some(Ok(drawn)) = preview {
-        let loops: Vec<Vec<[f64; 2]>> =
-            drawn.loops.iter().map(|each| each.points.clone()).collect();
+        let loops: Remembered = keys
+            .iter()
+            .zip(&drawn.loops)
+            .filter_map(|(key, each)| Some(((*key)?, each.points.clone())))
+            .collect();
         ui.data_mut(|data| data.insert_temp(drawn_id(node), loops));
     }
 }
 
 /// **What a loop added to the profile is placed among**: the loops the
 /// preview draws; while it draws none (a loop not closed yet, a step it
-/// refuses), each loop as its own rows read (`outlines`, a circle's or a
-/// rectangle's shape, a chain through its points), and, for a loop the
-/// rows cannot be read for, that loop as the last preview that drew
-/// drew it ([`remember_drawn`]). The rows come first: an outline moved
-/// since the last preview is placed against where it is now.
+/// refuses), each loop as the preview's replay draws it alone (`drawn`,
+/// [`drawn_alone`]), and, for a loop that cannot be drawn alone, that
+/// loop as the last preview that drew drew it ([`remember_drawn`]),
+/// found by the committed step it starts with (`keys`).
 fn placed_among(
     ui: &egui::Ui,
     node: RecipeNodeId,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
-    outlines: &[Option<Vec<[f64; 2]>>],
+    (drawn, keys): (&[Option<Outline>], &[Option<StepId>]),
 ) -> Vec<Vec<[f64; 2]>> {
-    if let Some(Ok(drawn)) = preview {
-        return drawn.loops.iter().map(|each| each.points.clone()).collect();
+    if let Some(Ok(preview)) = preview {
+        return preview
+            .loops
+            .iter()
+            .map(|each| each.points.clone())
+            .collect();
     }
     let remembered = ui
-        .data(|data| data.get_temp::<Vec<Vec<[f64; 2]>>>(drawn_id(node)))
+        .data(|data| data.get_temp::<Remembered>(drawn_id(node)))
         .unwrap_or_default();
-    outlines
+    drawn
         .iter()
-        .enumerate()
-        .filter_map(|(at, outline)| outline.clone().or_else(|| remembered.get(at).cloned()))
+        .zip(keys)
+        .filter_map(|(drawn, key)| {
+            drawn.clone().or_else(|| {
+                let key = (*key)?;
+                remembered
+                    .iter()
+                    .find(|(each, _)| *each == key)
+                    .map(|(_, points)| points.clone())
+            })
+        })
         .collect()
 }
 
-/// **A loop's outline as its rows read**, at plain numbers: a circle's
-/// or a rectangle's shape ([`shape_outline`]), or a chain through the
-/// points its steps start at and reach — an arc by its ends, which is
-/// near enough to keep a new loop off it. `None` for a loop with a row
-/// that has no view at plain numbers, or a chain of fewer than three
-/// points.
-fn row_outline(steps: &[Result<Step<f64>, sketch::HeldStepFault>]) -> Option<Vec<[f64; 2]>> {
-    let steps: Vec<&Step<f64>> = steps
-        .iter()
-        .map(|step| step.as_ref().ok())
-        .collect::<Option<_>>()?;
-    if let [step] = steps.as_slice()
-        && let Some(outline) = shape_outline(step)
-    {
-        return Some(outline);
-    }
-    let points: Vec<[f64; 2]> = steps
-        .iter()
-        .filter_map(|step| match step {
-            Step::At(at) => Some(*at),
-            Step::LineTo(Target::Point(to))
-            | Step::ContinueTo(Target::Point(to))
-            | Step::TangentArcTo(Target::Point(to))
-            | Step::ArcOnto(Target::Point(to)) => Some(*to),
-            _ => None,
-        })
-        .map(|at| [at.x, at.y])
-        .collect();
-    (points.len() >= 3).then_some(points)
-}
+/// The chord a loop drawn alone for placing is flattened to, in metres.
+const PLACING_CHORD: f64 = 1.0e-5;
 
-/// **A circle's or a rectangle's outline**, as a closed polyline.
-fn shape_outline(step: &Step<f64>) -> Option<Vec<[f64; 2]>> {
-    const SIDES: u32 = 64;
-    match *step {
-        Step::Circle { centre, radius } => {
-            let turn = pncad::geom_core::period::Period::<f64>::angle().length();
-            Some(
-                (0..SIDES)
-                    .map(|i| {
-                        let t = f64::from(i) * turn / f64::from(SIDES);
-                        let (sin, cos) = pncad::geom_core::Real::sin_cos(t);
-                        [centre.x + radius * cos, centre.y + radius * sin]
-                    })
-                    .collect(),
-            )
-        }
-        Step::Rectangle {
-            centre,
-            width,
-            height,
-        } => {
-            let [dx, dy] = [0.5 * width, 0.5 * height];
-            Some(vec![
-                [centre.x - dx, centre.y - dy],
-                [centre.x + dx, centre.y - dy],
-                [centre.x + dx, centre.y + dy],
-                [centre.x - dx, centre.y + dy],
-            ])
-        }
-        _ => None,
-    }
+/// **A loop as the preview's replay draws it alone**
+/// ([`sketch::preview`], the viewport's geometry): every verb, an arc as
+/// the arc it is. `None` for a loop with a row that has no view at plain
+/// numbers, or drawn as fewer than three points (nothing, or a prefix of
+/// one leg, which bounds no room): such a loop is placed against as it
+/// was last drawn whole, where it was ([`placed_among`]).
+fn drawn_alone(
+    steps: &[Result<Step<f64>, sketch::HeldStepFault>],
+    tol: Tol,
+) -> Option<Vec<[f64; 2]>> {
+    let steps: Vec<Step<f64>> = steps
+        .iter()
+        .map(|step| step.as_ref().ok().copied())
+        .collect::<Option<_>>()?;
+    let drawn = sketch::preview(sketch::profile_plane(), &[steps], tol, PLACING_CHORD).ok()?;
+    let points = drawn.loops.into_iter().next()?.points;
+    (points.len() >= 3).then_some(points)
 }
 
 /// **The loop `Add … loop` appends** ([`crate::drafts::template_steps`]):
@@ -1110,7 +1141,8 @@ pub(crate) fn add_loop_row(ui: &mut egui::Ui) -> Option<ShapeKind> {
 fn drivers_hold(
     edit: &ProfileEdit,
     landed: &pncad::document::Doc<pncad::document::ProfileProgram>,
-) -> Option<String> {
+) -> Option<pncad::document::Sentence> {
+    use pncad::document::Sentence;
     let labels = |slots: &[SlotId]| {
         slots
             .iter()
@@ -1120,23 +1152,27 @@ fn drivers_hold(
     };
     let dropped = edit.dropped_drivers();
     if !dropped.is_empty() {
-        return Some(format!(
+        return Some(Sentence::from(format!(
             "{PENDING} {} is driven by an expression, and the step no longer has that argument \
              — discard the changes, write a number over the expression, then change the step",
             labels(&dropped)
-        ));
+        )));
     }
     let unread = edit.unread_drivers(landed);
     if unread.is_empty() {
         return None;
     }
-    let said: Vec<String> = unread
-        .iter()
-        .map(|(slot, fault)| format!("{}: {fault}", slot.label()))
-        .collect();
-    Some(format!(
-        "{PENDING} an expression driving this profile does not evaluate — {}",
-        said.join("; ")
+    // Each fault a sentence, its variables mentions: the editor draws
+    // them by name, never by id (G4).
+    let said = Sentence::joined(
+        unread.into_iter().map(|(slot, fault)| {
+            pncad::document::sentence!(format_args!("{}: ", slot.label()), fault)
+        }),
+        "; ",
+    );
+    Some(pncad::document::sentence!(
+        format_args!("{PENDING} an expression driving this profile does not evaluate — "),
+        said
     ))
 }
 
@@ -1435,11 +1471,12 @@ pub(crate) fn step_rows_ui(
                 verb.is_some()
             })
             .inner;
-        // A row's fields and what is said under them are one block: a
-        // row above the pointer's that changes height (its field's text
-        // rewrapped, a sentence handed to another row) moves no row
-        // under the pointer (`pane::hold`).
-        super::hold::block(ui, (salt, "row", index), |ui| {
+        // A row's fields are one block: a row above the pointer's that
+        // rewraps (its field's text refused or typed over) moves no row
+        // under the pointer (`pane::hold`). What is said under them, and
+        // the slot doors under that, are drawn outside it: the sentence a
+        // block of its own, the doors not under any changing part.
+        super::hold::block(ui, (salt, "fields", index), |ui| {
             // **The step's arguments on their own line(s)**, under its
             // controls: each field has the pane's width rather than what
             // the index, the controls and the verb leave, and a field the
@@ -1461,15 +1498,15 @@ pub(crate) fn step_rows_ui(
                     *step = placed;
                 }
             }
-            if !steps[index].is_blank() {
-                args.under(ui, place);
-                let now = drawn(ui);
-                if now && !was_drawn {
-                    *held = Some(place);
-                }
-                was_drawn = now;
-            }
         });
+        if !steps[index].is_blank() {
+            args.under(ui, place);
+            let now = drawn(ui);
+            if now && !was_drawn {
+                *held = Some(place);
+            }
+            was_drawn = now;
+        }
     }
     let whole = ui
         .horizontal(|ui| {
@@ -2902,7 +2939,9 @@ mod tests {
             .collect();
         assert_eq!(
             line,
-            vec![expected[0].to_string()],
+            vec![crate::tree::said(
+                &pncad::document::Said(&expected[0], pncad::document::Speaker::TAG).sentence()
+            )],
             "the status line carries it in its own words"
         );
     }
